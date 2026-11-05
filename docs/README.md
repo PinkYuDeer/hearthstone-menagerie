@@ -1,3 +1,14 @@
 # 文档入口
 
-已确认事实和约定见[project/docs](../project/docs/README.md)，工作记录见[project/records](../project/records/README.md)。禁止在旧docs目录新增正文。
+事实和约定只写现行规则，用短句维护；计划、过程、checklist 和验收证据写 [records/](records/README.md)。唯一任务进度在[主站记录](../../动物园里有什么/project/records/progress/optimization-progress.md)。
+
+- [协作与目录](governance/README.md)
+- [架构](architecture/README.md)
+- [产品规则](product/README.md)
+- [运维](operations/README.md)
+- [验收规则](testing/README.md)
+- [协议](protocol/README.md)
+- [确认的技术边界](research/README.md)
+- [长期参考资产](assets/README.md)
+- [经审查的公开数据](../data/reference/README.md)
+- [beta 目录整理计划与后续待办](records/plans/beta-repository-layout-plan-20261104.md)

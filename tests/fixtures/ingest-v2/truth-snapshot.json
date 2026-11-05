@@ -1,9 +1,0 @@
-{
-  "gameType": "unknown",
-  "role": "unknown",
-  "gameUuid": null,
-  "players": [],
-  "gameEntity": {"entityId": 7, "state": "RUNNING", "turn": 17, "step": "MAIN_START_TRIGGERS"},
-  "evidence": {"entityId": 2, "state": 4, "step": 7, "turn": 8},
-  "issues": ["CREATE_GAME is a running-game snapshot; turn 17 does not prove a new match", "No player identity, hero, perspective, round conversion, or game type occurs in this excerpt"]
-}

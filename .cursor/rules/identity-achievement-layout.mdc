@@ -1,6 +1,6 @@
 ---
 description: 身份成就统一尺寸、稀有度定位与共享渲染约束
-globs: dist/css/account.css,dist/css/achievement-previews.css,dist/css/catalog.css,dist/js/achievement-renderer.js,dist/js/achievement-previews.js,dist/js/achievements.js
+globs: src/main/web/css/account.css,src/main/web/css/achievement-previews.css,src/main/web/css/catalog.css,src/main/web/js/achievement-renderer.js,src/main/web/js/achievement-previews.js,src/main/web/js/achievements.js
 alwaysApply: false
 ---
 

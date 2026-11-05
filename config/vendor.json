@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "group": "identity",
+      "name": "HearthMirror.dll",
+      "version": "32.4.2",
+      "sha256": "952e65e9e023cfad2d45d1b4926c2a5aa11945a8741505f83d247c1aed60ffac",
+      "bytes": 353888,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\HearthMirror.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "identity",
+      "name": "Newtonsoft.Json.dll",
+      "version": "13.0.4.30916",
+      "sha256": "f0c07af0e84d4dd4da4bd7823ba4535bc0481b3bf623ed40b659b68147a6bb75",
+      "bytes": 721320,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\Newtonsoft.Json.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "identity",
+      "name": "System.Reflection.DispatchProxy.dll",
+      "version": "4.700.20.21406",
+      "sha256": "66113990a2c336cabd3c43fd9163b8c19fe76fe04e726dc02dd5ea35d0fb29cb",
+      "bytes": 35712,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\System.Reflection.DispatchProxy.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "identity",
+      "name": "msvcp140.dll",
+      "version": "14.51.36247.0",
+      "sha256": "7c26614e1d733892c2deac7e245ce115504b1d80592dd0a01b08e3e5a55f89ca",
+      "bytes": 643512,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\msvcp140.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "identity",
+      "name": "untapped-scry-dotnet.dll",
+      "version": "Unversioned; pinned by SHA-256",
+      "sha256": "36432a5b52c38e0e4f4e29f574cf68ca774e18ebaae8b93dfe2fdee0d757668a",
+      "bytes": 4465248,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\untapped-scry-dotnet.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "identity",
+      "name": "vcruntime140.dll",
+      "version": "14.51.36247.0",
+      "sha256": "d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7",
+      "bytes": 178616,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\vcruntime140.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "identity",
+      "name": "vcruntime140_1.dll",
+      "version": "14.51.36247.0",
+      "sha256": "a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e",
+      "bytes": 50112,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\vcruntime140_1.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "sakura",
+      "name": "SakuraLibrary.dll",
+      "version": "3.1.3.2",
+      "sha256": "6620c8e5a355d0e15f23faf46cf0c4bc06a14678dee5d1b230eca33ad5237795",
+      "bytes": 172584,
+      "source": "C:\\Program Files\\SakuraFrpLauncher\\SakuraLibrary.dll",
+      "sourceManifest": null,
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "sakura",
+      "name": "Google.Protobuf.dll",
+      "version": "3.30.2.0",
+      "sha256": "c3e0ad85223848ed385433995e999bc0093a244642e8ea291297be38183e16f3",
+      "bytes": 489568,
+      "source": "C:\\Program Files\\SakuraFrpLauncher\\Google.Protobuf.dll",
+      "sourceManifest": null,
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "sakura",
+      "name": "Grpc.Core.Api.dll",
+      "version": "2.70.0.0",
+      "sha256": "8c1fbe5bfd25a0167e504b3dea2517631cfeb2ea82a11f0c2fa19c37f50f7b6a",
+      "bytes": 70240,
+      "source": "C:\\Program Files\\SakuraFrpLauncher\\Grpc.Core.Api.dll",
+      "sourceManifest": null,
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "sakura",
+      "name": "Grpc.Net.Client.dll",
+      "version": "2.70.0.0",
+      "sha256": "df338ba5c22ab82f77bacf1b8a09cb7c38b5c9abf82fbc21c1cb9a87ade372b1",
+      "bytes": 222816,
+      "source": "C:\\Program Files\\SakuraFrpLauncher\\Grpc.Net.Client.dll",
+      "sourceManifest": null,
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "sakura",
+      "name": "Grpc.Net.Common.dll",
+      "version": "2.70.0.0",
+      "sha256": "a84344783600fec93d591648b5ced2e926f18244f4fc9e9894d8b771134298bc",
+      "bytes": 24160,
+      "source": "C:\\Program Files\\SakuraFrpLauncher\\Grpc.Net.Common.dll",
+      "sourceManifest": null,
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "sakura",
+      "name": "Microsoft.Extensions.Logging.Abstractions.dll",
+      "version": "9.0.425.16305",
+      "sha256": "6b5d9b388516a369fa7c8815396ea3ad98c0187ae6f1b2fe64d820f46ed8366a",
+      "bytes": 69384,
+      "source": "C:\\Program Files\\SakuraFrpLauncher\\Microsoft.Extensions.Logging.Abstractions.dll",
+      "sourceManifest": null,
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "identity-x86",
+      "name": "HearthMirror.dll",
+      "version": "32.4.2",
+      "sha256": "02dd13d7a1fcb253594e6a665cbf4ff058f8e406a8d83bc7a028c8beaee6366d",
+      "bytes": 325120,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries-x86-32.4.2\\HearthMirror.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries-x86-32.4.2\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "identity-x86",
+      "name": "untapped-scry-dotnet.dll",
+      "version": "Unversioned; pinned by SHA-256",
+      "sha256": "87b02b81892407174cb0f3d2a7e16091a1777937fcde9b93794af6e470367172",
+      "bytes": 2251264,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries-x86-32.4.2\\untapped-scry-dotnet.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries-x86-32.4.2\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "identity-x86",
+      "name": "System.Reflection.DispatchProxy.dll",
+      "version": "4.700.20.21406",
+      "sha256": "66113990a2c336cabd3c43fd9163b8c19fe76fe04e726dc02dd5ea35d0fb29cb",
+      "bytes": 35712,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries-x86-32.4.2\\System.Reflection.DispatchProxy.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries-x86-32.4.2\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "identity-x86",
+      "name": "msvcp140.dll",
+      "version": "14.50.35719.0",
+      "sha256": "546ee2af2ffff02a34dbc1139bc6eb0eb5d67d83b3be782cfead374d29c8e01e",
+      "bytes": 447568,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries-x86-32.4.2\\msvcp140.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries-x86-32.4.2\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "identity-x86",
+      "name": "vcruntime140.dll",
+      "version": "14.50.35719.0",
+      "sha256": "87fc734e0f2884985514edace58cf649a8ad67cb058dc7b7a4068f77af86810a",
+      "bytes": 91296,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries-x86-32.4.2\\vcruntime140.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries-x86-32.4.2\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    },
+    {
+      "group": "identity-x86",
+      "name": "Newtonsoft.Json.dll",
+      "version": "12.0.3.23909",
+      "sha256": "7f912b28a07c226e0be3acfb2f57f050538aba0100fa1f0bf2c39f1a1f1da814",
+      "bytes": 700336,
+      "source": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries-x86-32.4.2\\Newtonsoft.Json.dll",
+      "sourceManifest": "C:\\Users\\pinky\\Documents\\ChatGPT\\zoo-work\\dependencies\\IdentityLibraries-x86-32.4.2\\manifest.json",
+      "authorization": "User-owned local installation; redistribution license review required before distribution"
+    }
+  ]
+}

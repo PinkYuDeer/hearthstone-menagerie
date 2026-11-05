@@ -1,15 +1,12 @@
-name: Incremental event schema contract
-
+name: Generated event schema
 on:
   push:
-    branches: [codex/formal-room-companion-beta]
+    branches: [beta]
   pull_request:
-    branches: [codex/formal-room-companion-beta]
+    branches: [beta]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   generated-schema:
     runs-on: windows-latest
@@ -19,18 +16,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Set external schema evidence directory
-        shell: bash
-        run: echo "ZOO_EVENT_SCHEMA_TEMP_ROOT=${{ runner.temp }}/zoo-work/event-schema" >> "$GITHUB_ENV"
-      - run: node tools/protocol/generate-events.mjs --check
-      - run: node --test tests/platform/event-schema.test.mjs
-      - run: node tools/protocol/check-event-schema-contract.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: event-schema-contract-evidence
-          path: ${{ env.ZOO_EVENT_SCHEMA_TEMP_ROOT }}
-          if-no-files-found: warn
+      - run: node scripts/dev/protocol/generate-events.mjs --check

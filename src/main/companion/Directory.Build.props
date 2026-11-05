@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
+    <ZooRepositoryRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\'))</ZooRepositoryRoot>
+    <BaseOutputPath Condition="'$(ArtifactsPath)' == ''">$(ZooRepositoryRoot)build\bin\$(MSBuildProjectName)\</BaseOutputPath>
+    <BaseIntermediateOutputPath Condition="'$(ArtifactsPath)' == ''">$(ZooRepositoryRoot)build\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <Version Condition="$(MSBuildProjectName.StartsWith('Zoo.Collector.'))">0.1.19-local</Version>
+    <Version Condition="'$(Version)' == ''">0.1.2</Version>
+    <Product Condition="$(MSBuildProjectName.StartsWith('Zoo.Collector.'))">Zoo Battle Collector</Product>
+    <Product Condition="'$(Product)' == ''">Zoo Companion</Product>
+    <Description Condition="$(MSBuildProjectName.StartsWith('Zoo.Collector.'))">Local Hearthstone Battlegrounds telemetry collector</Description>
+    <Company>动物园</Company>
+    <MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver>
+  </PropertyGroup>
+</Project>

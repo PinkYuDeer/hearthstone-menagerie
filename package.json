@@ -4,15 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.mjs --port 4173 --host 0.0.0.0",
-    "test": "node tools/testing/run-tests.mjs all",
-    "test:smoke": "node tools/testing/run-tests.mjs smoke",
-    "test:ingest": "node --test --test-concurrency=4 --test-timeout=25000 tests/ingest/*.test.mjs",
-    "start:ingest": "node services/ingest/main.mjs",
-    "check:runtime": "node tools/maintenance/check-runtime.mjs",
-    "check:source": "node tools/maintenance/check-source-limits.mjs",
-    "work:archive": "node tools/maintenance/archive-work-products.mjs",
-    "check:lint": "eslint . --max-warnings=0"
+    "start": "node src/main/server/server.mjs --port 4173 --host 0.0.0.0",
+    "start:ingest": "node src/main/server/ingest/service/main.mjs",
+    "check:runtime": "node scripts/checks/check-runtime.mjs",
+    "check:source": "node scripts/checks/check-source-limits.mjs",
+    "work:archive": "node scripts/maintenance/archive-work-products.mjs",
+    "check:lint": "eslint --config config/eslint.config.mjs . --max-warnings=0",
+    "check:imports": "node scripts/checks/check-imports.mjs",
+    "check:syntax": "node scripts/checks/check-syntax.mjs",
+    "setup:lib": "node scripts/dev/setup-lib.mjs",
+    "collect:vendor": "node scripts/companion/collect-vendor.mjs"
   },
   "dependencies": {
     "@fastify/multipart": "10.1.4",
@@ -27,5 +28,10 @@
     "eslint": "10.13.0",
     "eslint-scope": "9.1.2",
     "espree": "11.2.0"
+  },
+  "imports": {
+    "#server/*": "./src/main/server/*",
+    "#web/*": "./src/main/web/*",
+    "#scripts/*": "./scripts/*"
   }
 }

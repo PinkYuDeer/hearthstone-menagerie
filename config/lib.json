@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "name": "hdt",
+      "type": "junction",
+      "source": "C:/Program Files (x86)/Heartstone plugin/HDT",
+      "purpose": "已安装的 Hearthstone Deck Tracker，只供参考与收集依赖。"
+    },
+    {
+      "name": "hsai",
+      "type": "junction",
+      "source": "C:/Program Files (x86)/Heartstone plugin/HDT/Plugins",
+      "purpose": "HSAI 插件 HsAiAssistant.dll 与 HaaData 参考。"
+    },
+    {
+      "name": "hsmod",
+      "type": "junction",
+      "source": "C:/Program Files (x86)/Heartstone plugin/HsMod-bepinex5",
+      "purpose": "当前 BepInEx 5 版 HsMod 源码、编译结果及酒馆战棋功能参考。"
+    },
+    {
+      "name": "hdt-source",
+      "type": "clone",
+      "source": "https://github.com/HearthSim/Hearthstone-Deck-Tracker.git",
+      "commit": "3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba",
+      "purpose": "HDT 源码参考；复用整理前已存在的干净克隆。"
+    },
+    {
+      "name": "firestone",
+      "type": "clone",
+      "source": "https://github.com/Zero-to-Heroes/firestone",
+      "commit": "0a30f066eb77a417637d95cec86444456f607ba1",
+      "purpose": "Firestone 源码参考，固定至本次克隆的提交。"
+    },
+    {
+      "name": "autotavern",
+      "type": "clone",
+      "source": "https://github.com/MCG-NJU/AutoTavern",
+      "commit": "1c2086a997afde46d68c6c5992cab194ddcfce88",
+      "purpose": "AutoTavern 源码参考，固定至本次克隆的提交。"
+    },
+    {
+      "name": "unitypy",
+      "type": "directory",
+      "source": "C:/Users/pinky/Documents/ChatGPT/zoo-work/dependencies/unitypy",
+      "upstream": "https://github.com/K0lb3/UnityPy",
+      "version": "1.25.4",
+      "pythonVersion": "3.12",
+      "packages": [
+        "archspec==0.2.7",
+        "astc-encoder-py==0.1.12",
+        "attrs==26.1.0",
+        "brotli==1.2.1",
+        "etcpak==0.9.15",
+        "fmod_toolkit==0.1.3",
+        "fsspec==2026.9.0",
+        "lz4==4.4.5",
+        "pillow==13.0.0",
+        "pyfmodex==0.7.2",
+        "texture2ddecoder==1.0.6",
+        "tpk_ar==0.2.4",
+        "UnityPy==1.25.4"
+      ],
+      "purpose": "Unity 资源解析参考库；迁入原安装目录，缺失时用 Python 3.12 和固定版本重建。"
+    }
+  ]
+}

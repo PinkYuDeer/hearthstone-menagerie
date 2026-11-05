@@ -1,0 +1,11 @@
+<Solution>
+  <Project Path="../../../scripts/dev/log-feeder/identity-bridge/ReplayIdentityBridge.csproj" />
+  <Project Path="../../../scripts/server/sakura-control/SakuraControl.csproj" />
+  <Project Path="Zoo.Agent.Contracts/Zoo.Agent.Contracts.csproj" />
+  <Project Path="Zoo.Agent/Zoo.Agent.csproj" />
+  <Project Path="Zoo.Collector.Core/Zoo.Collector.Core.csproj" />
+  <Project Path="Zoo.Collector.IdentityBridge/Zoo.Collector.IdentityBridge.csproj" />
+  <Project Path="Zoo.Collector.Replay/Zoo.Collector.Replay.csproj" />
+  <Project Path="Zoo.Collector.Windows/Zoo.Collector.Windows.csproj" />
+  <Project Path="Zoo.Desktop/Zoo.Desktop.csproj" />
+</Solution>

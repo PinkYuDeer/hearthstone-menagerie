@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <!-- Hearthstone is a 64-bit Mono process; the x64 reader cannot be hosted by x86. Override with -p:PlatformTarget=... -->
+    <PlatformTarget Condition="'$(PlatformTarget)' == ''">x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <HearthMirrorLibraryDir>$(ZooRepositoryRoot)data\vendor\identity</HearthMirrorLibraryDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Zoo.Collector.Core/NativeWarbandRaceRules.cs" Link="NativeWarbandRaceRules.cs" />
+    <Reference Include="Microsoft.CSharp" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <!-- The reviewed vendor copy is mandatory; collection verifies its fixed hash. -->
+    <Reference Include="HearthMirror">
+      <HintPath>$(HearthMirrorLibraryDir)\HearthMirror.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <Target Name="VerifyIdentityVendor" BeforeTargets="ResolveReferences">
+    <Exec Command="node &quot;$(ZooRepositoryRoot)scripts/companion/collect-vendor.mjs&quot; --check identity" />
+  </Target>
+</Project>
