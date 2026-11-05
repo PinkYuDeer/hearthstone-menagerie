@@ -200,4 +200,4 @@
 - 4.4 完成：D5 真实回合事实与局后核对最小修补后，全量 guard 1146/1146、规则测试1041/1041、smoke17/17，零失败/跳过/TODO。
 - 4.5 完成：独立审核通过；lint/source/import/syntax/边界检查通过；部署指针 8b6b74107152，22 项公网/本机探测通过，证据见共享 `zoo-work/logs/server-deploy/`。
 - 4.6 完成：逐文件清单 348/348；规则 worktree、本地与远端 `topic/rule-engine`、`zoo-work/logs/rule-engine/` 均已清理。
-- beta 收尾提交 `54c7505c` 已 push；分支仅剩 master、beta、wip/codex-ea60-20261011 及对应远端。清单下一个未勾选项为阶段 4 第一项。
+- beta 收尾提交 `38a931b6` 已 push；分支仅剩 master、beta、wip/codex-ea60-20261011 及对应远端。清单下一个未勾选项为阶段 4 第一项。
