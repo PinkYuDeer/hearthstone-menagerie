@@ -5,6 +5,7 @@ import { skillStagesFor, skillUseLimit, requiredEliminationTimingIds, PASSIVE_RO
 import { godBindingNotRequired } from '#server/ingest/settlement/ingest-game-termination.mjs';
 import { legacyIdFor, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { readPreparationChecks } from '#server/engine/rules/adapters/preparation-checks.mjs';
 
 export function readPreparationInputs(room, derivation) {
   const declarations = [];
@@ -27,7 +28,7 @@ export function readPreparationInputs(room, derivation) {
         uses: uses.map(({ useId, status }) => ({ useId, status })) });
     }
   }
-  return immutable({ declarations, bindingNotRequired: godBindingNotRequired(room)
+  return immutable({ declarations, checks: readPreparationChecks(room, derivation), bindingNotRequired: godBindingNotRequired(room)
       || !!room.current?.pufferfishPlayerId && room.roundNumber === 1
         && derivation.terminal?.state === 'known' && derivation.terminal.value < KERNEL_PARAMS.symbiosisFirstRound,
     requiredTimings: requiredEliminationTimingIds(room).map(playerId => ({ playerId,

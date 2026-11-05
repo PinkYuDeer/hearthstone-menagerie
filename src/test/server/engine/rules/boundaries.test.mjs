@@ -47,12 +47,12 @@ test('animal reads evidence provenance through a member, destructuring or comput
   check('export const read=fact=>fact.qualification;', [], 'src/main/server/engine/rules/adapters/fact-readers/example.mjs');
 });
 
-test('a scoring animal exceeds its agreed module size → C3 rejects the oversized source', () => {
-  for (const [file, limit] of [['src/main/server/engine/rules/animals/dog.mjs', 100], ['src/main/server/engine/rules/animals/rooster.mjs', 150]]) {
-    const source = Array.from({ length: limit }, (_, index) => `export const item${index}=${index};`).join('\n');
-    check(source, [], file); check(`${source}\nexport const overflow=true;`, ['C3-module-size'], file);
+test('R4a readability agreement: animal modules grow with readable steps → no obsolete C3 line cap', () => {
+  // Source: beta-release-plan-20261105.md, user change at 13:00.
+  for (const file of ['src/main/server/engine/rules/animals/dog.mjs', 'src/main/server/engine/rules/animals/rooster.mjs']) {
+    const source = Array.from({ length: 200 }, (_, index) => `export const item${index}=${index};`).join('\n');
+    check(source, [], file);
   }
-  check(Array.from({ length: 101 }, (_, index) => `export const item${index}=${index};`).join('\n'), [], 'src/main/server/engine/rules/animals/lion.mjs');
 });
 
 test('a computed import path hides dependencies → the guard refuses an uncheckable path (§1.8)', () => {

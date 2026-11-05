@@ -136,6 +136,7 @@ function physicalTimings(input, ruleDeaths, excludedEvents) {
 /** Batch slot: all puffer abilities share one physical explosion chain. */
 export function applyPufferPlacement({ activations, placements, contextFor, interactions }) {
   const ids = placements.map(row => row.playerId), needs = [], effects = [], inputs = [], candidates = [], activationRefs = new Map();
+  const blastCandidates = [];
   for (const activation of activations) {
     const fact = contextFor(activation).facts.get('puffer.input', { playerId: activation.instance.subject });
     if (fact.state !== 'known') { needs.push(request(activation, fact, 'input')); continue; }
@@ -150,7 +151,7 @@ export function applyPufferPlacement({ activations, placements, contextFor, inte
     }
   }
   const unavailable = outcome => immutable({ placements: ids.map(playerId => ({ playerId, outcome })),
-    eliminations: inputs[0]?.eliminations ?? [], terminal: outcome, effects: [], needs, blasts: [] });
+    eliminations: inputs[0]?.eliminations ?? [], terminal: outcome, effects: [], needs, blasts: [], blastCandidates });
   if (needs.length) return unavailable(unknown('puffer_input_unresolved'));
   // Merge the same source across abilities, retaining every distinct death candidate.
   const grouped = new Map();
@@ -227,7 +228,13 @@ export function applyPufferPlacement({ activations, placements, contextFor, inte
     const order = row.event.rankings;
     const casualtyOrder = ordered(casualties, order) ?? (casualties.length <= 1 ? [...casualties] : null);
     const priorOrder = ordered(prior, order) ?? ordered(prior, row.input.finalRankings);
-    if (!last && !order || !casualtyOrder || !priorOrder) {
+    // A qualified causal death and its protections exist before board order.
+    // Expose that work without inventing placements, rewards or an endpoint.
+    const awaitingRankings = !last && !order || !casualtyOrder || !priorOrder;
+    const candidate = { event: row.event, alivePlayerIds: alive, protectedPlayerIds: protectedIds,
+      reversed: protectedState.reversed, awaitingRankings: true };
+    blastCandidates.push(candidate);
+    if (awaitingRankings) {
       needs.push(request(row.activation, unknown('puffer_pre_explosion_order_missing'), `board.${row.event.id}`));
       return unavailable(unknown('puffer_pre_explosion_order_missing'));
     }
@@ -236,9 +243,11 @@ export function applyPufferPlacement({ activations, placements, contextFor, inte
     const nextSuffix = [...segment, ...suffix];
     if (!last && row.input.initialRankings.some((id, index) => id != null && prior.includes(id)
       && protectedIds.length + nextSuffix.indexOf(id) !== index)) {
+      candidate.rankingsConflict = true;
       needs.push(request(row.activation, conflict('puffer_prior_placement_conflict'), `prior.${row.event.id}`));
       return unavailable(conflict('puffer_prior_placement_conflict'));
     }
+    candidate.awaitingRankings = false;
     for (const id of [...casualties, row.event.victimId]) {
       eliminations.set(id, known(row.event.gameRound, protectedState.refs));
       ruleDeaths.set(id, known(row.event.gameRound, protectedState.refs));

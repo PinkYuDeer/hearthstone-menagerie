@@ -9,7 +9,8 @@ export default defineAnimal({
   uses: ['opponent.actual', 'game.terminal', 'board.minionCount', 'execution.confirmed'],
   interactions: CONSTRAINT_INTERACTIONS, params, paramsSchema: integerParamsSchema(params),
   declare: { stages: ['during'], charges: params.charges, schema: timedSchema(params) },
-  execution: { rules: ['board.maxMinions'], mode: 'acknowledgement', audience: 'affected' },
+  execution: { rules: ['board.maxMinions'], mode: 'acknowledgement', audience: 'affected',
+    notice: { targets: 'directed', resolutionKind: 'foxTarget', omitWhenClosed: true } },
   present: { catalogKey: 'fox', formKey: 'timed_constraint', texts: {} },
   window: timedWindow,
   resolve(activation, ctx) {

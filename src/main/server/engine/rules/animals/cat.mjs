@@ -9,7 +9,7 @@ export default defineAnimal({
   uses: ['tavern.upgrade', 'tavern.affordability', 'execution.confirmed'],
   interactions: CONSTRAINT_INTERACTIONS, params, paramsSchema: integerParamsSchema(params),
   declare: { stages: ['during'], charges: params.charges, schema: timedSchema(params) },
-  execution: { rules: ['tavern.noUpgrade', 'tavern.mustUpgrade'], mode: 'notification', audience: 'affected' },
+  execution: { rules: ['tavern.noUpgrade', 'tavern.mustUpgrade'], mode: 'notification', audience: 'affected', notice: { targets: 'global' } },
   present: { catalogKey: 'cat', formKey: 'timed_constraint', texts: {} },
   window: timedWindow,
   resolve: () => ({ state: 'bound', value: null }),

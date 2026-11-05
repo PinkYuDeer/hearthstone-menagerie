@@ -55,7 +55,7 @@ export default defineAnimal({
   declare: { targets: { count: 1, allowSelf: false, directed: true, visibility: 'owner_private' },
     schema: { type: 'object', required: ['targetId'], additionalProperties: false,
       properties: { targetId: { type: 'string' } } } },
-  present: { catalogKey: 'flamingo', formKey: 'flamingo_declaration', texts: {
+  present: { catalogKey: 'flamingo', formKey: 'flamingo_declaration', inactiveNoticeKeys: ['inactive'], texts: {
     kill: ({ gameRound, shared }) => `操纵：第${gameRound}回合目标真正击杀${shared ? '，操纵积分双方平分' : ''}`,
     noKills: '操纵：完整范围确认目标没有有效真击杀',
     inactive: '操纵：预先指定的目标后来成为共生者，本局不生效',

@@ -44,6 +44,29 @@ test('§7 current matching legacy ledgers → import exact receipts and screensh
   assert.deepEqual(migrateLegacyObligations(f.room, f.result.obligations), migrated);
 });
 
+test('§7 undelivered obligation → no collaboration; actual acknowledgement → preserve its completion time', () => {
+  const s = scenario().players().pick('A', 'cat')
+    .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+  const input = s.build(RULE_SET), first = runPipeline(input);
+  assert.equal(projectCollaboration(first.obligationState, 'use:A'), null);
+  let recorded = first.obligationState;
+  for (const row of first.obligations.filter(row => ['notify', 'acknowledge'].includes(row.kind))) {
+    const state = recorded[row.key];
+    for (const actorId of row.kind === 'notify' ? ['system'] : row.audience)
+      recorded = recordObligationReceipt(recorded, { id: `${row.key}:${actorId}`, key: row.key,
+        kind: row.kind, digest: row.digest, generation: state.generation, actorId,
+        actorRole: row.kind === 'notify' ? 'system' : 'player',
+        at: row.kind === 'notify' ? '2026-11-05T10:00:00Z' : '2026-11-05T10:01:00Z' });
+  }
+  const result = runPipeline({ ...input, recordedObligations: recorded });
+  const projection = projectCollaboration(result.obligationState, 'use:A', { at: '2026-11-05T11:00:00Z' });
+  assert.equal(projection.completedAt, '2026-11-05T10:01:00Z');
+  assert.ok(projection.completions.every(row => row.completedAt === projection.completedAt));
+  assert.deepEqual(projection.evidencePlayerIds, projection.playerIds);
+  assert.equal(projection.requireEvidence, false);
+  assert.equal(result.obligations.some(row => row.kind === 'evidence'), false);
+});
+
 test('§7 changed target/round/reflection signature or withdrawal → no stale legacy receipt promotion', () => {
   for (const change of [request => { request.collaboration.playerIds = ['D']; },
     request => { request.payload.effectiveRound = 3; }, request => { request.runtimeEffectSignature = '{}'; },

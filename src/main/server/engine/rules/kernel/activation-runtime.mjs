@@ -67,7 +67,7 @@ export function prepareAnimalRuntime({ instances, records, facts, scoreInputs, c
   }
   interactions = createInteractions({ activations, contextFor, terminal, constraints });
   function projectPlacement({ accept = effect => effect } = {}) {
-    const effects = [], blasts = [], triggered = new Set();
+    const effects = [], blasts = [], blastCandidates = [], triggered = new Set();
     for (const hook of batchHooks(activations, 'placement')) {
       const result = hook.apply(immutable({ activations: hook.activations, placements, terminal,
         facts: projectedFacts, contextFor, interactions }));
@@ -81,7 +81,7 @@ export function prepareAnimalRuntime({ instances, records, facts, scoreInputs, c
         throw new TypeError('Invalid projected terminal');
       if (typeof facts.withProjection !== 'function') throw new TypeError('Placement requires a projecting fact reader');
       projectedFacts = facts.withProjection({ placements, eliminations, terminal });
-      blasts.push(...(result.blasts ?? [])); needs.push(...result.needs);
+      blasts.push(...(result.blasts ?? [])); blastCandidates.push(...(result.blastCandidates ?? [])); needs.push(...result.needs);
       for (const key of result.triggered ?? []) {
         if (!interactions.layers.some(layer => layer.key === key)) throw new TypeError('Unknown triggered interceptor');
         triggered.add(key);
@@ -93,7 +93,7 @@ export function prepareAnimalRuntime({ instances, records, facts, scoreInputs, c
     const source = { instance: { instanceId: 'kernel:placement', animalKey: 'kernel', origin: 'native', owner: 'judge', subject: null } };
     for (const { playerId, outcome } of placements) if (outcome.state !== 'known')
       needs.push(need(source, outcome, { kind: 'placement.final', key: { playerId } }));
-    return Object.freeze({ facts: projectedFacts, placements, eliminations, terminal, blasts, effects,
+    return Object.freeze({ facts: projectedFacts, placements, eliminations, terminal, blasts, blastCandidates, effects,
       needs, diagnostics, triggered, interactions });
   }
   return Object.freeze({ activations: immutable(activations), contextFor, projectPlacement });

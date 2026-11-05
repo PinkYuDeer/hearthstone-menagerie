@@ -116,7 +116,7 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
     return applied.effect;
   }
   const placement = runtime.projectPlacement({ accept });
-  const { placements, eliminations, terminal, blasts, interactions, facts: projectedFacts } = placement;
+  const { placements, eliminations, terminal, blasts, blastCandidates, interactions, facts: projectedFacts } = placement;
   needs.push(...placement.needs); diagnostics.push(...placement.diagnostics); rawEffects.push(...placement.effects);
   placement.triggered.forEach(key => triggered.add(key));
   for (const activation of activations) {
@@ -227,7 +227,7 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
   });
   const unmet = uniqueNeeds(needs), state = unmet.length ? 'blocked' : diagnostics.length ? 'partial' : 'ready';
   const obligations = [...execution.obligations, ...animalWork];
-  return immutable({ stages: SCORE_PIPELINE_STAGES, effects: ordered, needs: unmet, diagnostics, placements, eliminations, terminal, blasts,
+  return immutable({ stages: SCORE_PIPELINE_STAGES, effects: ordered, needs: unmet, diagnostics, placements, eliminations, terminal, blasts, blastCandidates,
     obligations, obligationState: reconcileObligations(obligations, recordedObligations), penalties,
     settlement: { state, results: state === 'ready' ? preview : null, preview, trace } });
 }

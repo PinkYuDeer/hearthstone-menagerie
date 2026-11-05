@@ -34,7 +34,7 @@ export default defineAnimal({
   declare: { targets: { count: 1, allowSelf: false, directed: true },
     schema: { type: 'object', required: ['targetId'], properties: { targetId: { type: 'string' } }, additionalProperties: false },
     crossGame: { kind: 'differentPreviousTarget', field: 'targetId', animalKey: 'mouse', owner: 'actor', previousGameOnly: true } },
-  present: { catalogKey: 'mouse', formKey: 'mouse_declaration', texts: {
+  present: { catalogKey: 'mouse', formKey: 'mouse_declaration', inactiveNoticeKeys: ['boundSelf'], texts: {
     source: ({ targetId }) => `偷梁换柱：采用${targetId}的初始名次积分`,
     target: ({ subject }) => `偷梁换柱：采用${subject}的初始名次积分`,
     champion: '偷梁换柱：目标冠军，双方保留初始名次积分',

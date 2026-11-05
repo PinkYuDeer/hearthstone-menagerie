@@ -6,35 +6,35 @@ const booleanResult = (value, expected) => typeof value === 'boolean'
   ? value === expected ? 'satisfied' : 'violated' : 'unknown';
 const count = (value, maximum) => Number.isSafeInteger(value) && value >= 0
   ? value <= maximum ? 'satisfied' : 'violated' : 'unknown';
-const row = (rule, onReflect, fact, check, requirement, params = {}, exceptions = []) => defineConstraint({
+const row = (rule, onReflect, fact, check, requirement, notice, params = {}, exceptions = []) => defineConstraint({
   rule, onReflect, compliance: { fact, check }, exceptions, params,
-  penalty: { requirement, delta: -3 }, notice: `constraint.${rule}`,
+  penalty: { requirement, delta: -3 }, notice,
 });
 export const CONSTRAINT_DEFINITIONS = immutable([
   // Actual adjudication is a judge receipt, never inferred from natural death.
   row('elimination.adjudicate', { redirect: 'source' }, 'execution.confirmed',
-    value => value.confirmed === true ? 'satisfied' : 'unknown', 'surrender_before_combat'),
+    value => value.confirmed === true ? 'satisfied' : 'unknown', 'surrender_before_combat', '裁决淘汰，战斗开始前停止游戏操作'),
   row('tavern.noUpgrade', { inverse: 'tavern.mustUpgrade' }, 'tavern.upgrade',
-    value => booleanResult(value.upgraded, false), 'do_not_upgrade_tavern'),
+    value => booleanResult(value.upgraded, false), 'do_not_upgrade_tavern', '禁止升级酒馆'),
   row('tavern.mustUpgrade', { inverse: 'tavern.noUpgrade' }, 'tavern.upgrade',
-    value => booleanResult(value.upgraded, true), 'upgrade_tavern', {}, [
+    value => booleanResult(value.upgraded, true), 'upgrade_tavern', '必须升级酒馆（可靠证据确认无法升本时可豁免）', {}, [
       { fact: 'tavern.affordability', check: value => typeof value.exceptionAccepted === 'boolean' ? value.exceptionAccepted
         : typeof value.canUpgrade === 'boolean' ? !value.canUpgrade : null },
     ]),
   row('board.maxMinions', { redirect: 'source' }, 'board.minionCount',
     (value, ctx) => value.closed === true ? count(value.count, ctx.params.maximum) : 'unknown',
-    'maximum_six_minions', { maximum: 6 }),
+    'maximum_six_minions', '场上最多 {maximum} 个随从', { maximum: 6 }),
   row('minion.noPlay', { inverse: 'minion.mustPlay' }, 'minion.play',
-    value => value.closed === true ? booleanResult(value.present, false) : 'unknown', 'do_not_play_minion'),
+    value => value.closed === true ? booleanResult(value.present, false) : 'unknown', 'do_not_play_minion', '不得将随从放到场上'),
   row('minion.mustPlay', { inverse: 'minion.noPlay' }, 'minion.play',
-    value => value.closed === true ? booleanResult(value.present, true) : 'unknown', 'play_minion', {}, [
+    value => value.closed === true ? booleanResult(value.present, true) : 'unknown', 'play_minion', '必须将随从放到场上（无法上场时可豁免）', {}, [
       { fact: 'minion.play', check: value => typeof value.cannotPlay === 'boolean' ? value.cannotPlay : null },
     ]),
   row('darkGift.maxUses', { redirect: 'source' }, 'darkGift.count', (value, ctx) => {
     if (value.notApplicable === true) return 'notApplicable';
     const result = count(value.used, ctx.params.maximum);
     return result === 'violated' || value.closed === true ? result : 'unknown';
-  }, 'maximum_two_dark_gifts', { maximum: 2 }),
+  }, 'maximum_two_dark_gifts', '本局最多使用 {maximum} 次黑暗之赐', { maximum: 2 }),
 ]);
 
 export const EXECUTION_PENALTY_REQUIREMENTS = Object.freeze(CONSTRAINT_DEFINITIONS.map(row => row.penalty.requirement));

@@ -44,6 +44,8 @@ export default defineAnimal({
     const state = collect(activation, ctx);
     return [combatReviewObligation(activation, ctx, { targetId: state.targetId, window: state.window,
       terminal: state.terminal.value, death: state.death.value,
+      review: { triggerEvents: state.observed.items.filter(row => row.state === 'known').map(row => row.value),
+        pending: { victimId: state.targetId } },
       observations: state.observed.items.map(row => ({ state: row.state, value: row.value })) })];
   } },
   emit(activation, ctx) {

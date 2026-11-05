@@ -2,7 +2,7 @@ import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareOutcome, inStage } from '#scripts/dev/rules/comparison.mjs';
-import { workPath } from '#scripts/maintenance/work-root.mjs';
+import { logPath } from '#server/paths.mjs';
 
 async function* records(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -25,11 +25,13 @@ export async function compareCorpus(directory, { stage = 'all', evaluate, output
     if (!inStage(record.kind, stage)) continue;
     total++;
     for (const id of record.metadata?.effectiveRoleIds ?? []) coverage.add(id);
-    const comparison = compareOutcome(record, await evaluate(record), stage);
+    const candidate = await evaluate(record);
+    const comparison = compareOutcome(record, candidate, stage);
     const count = byKind[record.kind] ??= { equal: 0, total: 0 };
     count.total++;
     if (comparison.equal) { equal++; count.equal++; }
-    else differences.push({ path, inputDigest: record.inputDigest, kind: record.kind, ...comparison });
+    else differences.push({ path, inputDigest: record.inputDigest, kind: record.kind, ...comparison,
+      ...(candidate.error ? { evaluatorError: candidate.error } : {}) });
   }
   if (!total) throw new Error(`No ${stage} golden records in ${directory}`);
   const report = { stage, corpus: resolve(directory), total, equal,
@@ -45,7 +47,7 @@ export async function compareCorpus(directory, { stage = 'all', evaluate, output
 
 export async function main(args = process.argv.slice(2)) {
   const directory = args.shift();
-  if (!directory || directory.startsWith('--')) throw new Error('Usage: shadow-compare.mjs <corpus> --stage=<grants|scores|interactions|obligations|all> [--self-check|--engine=<module>]');
+  if (!directory || directory.startsWith('--')) throw new Error('Usage: shadow-compare.mjs <corpus> --stage=<grants|scores|interactions|obligations|collaboration|all> [--self-check|--engine=<module>]');
   let stage = 'all', selfCheck = false, enginePath;
   for (const option of args) {
     if (option.startsWith('--stage=')) stage = option.slice(8);
@@ -53,7 +55,7 @@ export async function main(args = process.argv.slice(2)) {
     else if (option.startsWith('--engine=')) enginePath = resolve(option.slice(9));
     else throw new Error(`Unknown option: ${option}`);
   }
-  if (!['grants', 'scores', 'interactions', 'obligations', 'all'].includes(stage)) throw new Error('Invalid shadow stage');
+  if (!['grants', 'scores', 'interactions', 'obligations', 'collaboration', 'all'].includes(stage)) throw new Error('Invalid shadow stage');
   if (selfCheck && enginePath) throw new Error('Choose --self-check or --engine');
   if (!selfCheck && !enginePath) throw new Error('Specify --self-check for the old engine or --engine for the candidate');
   // Shadow evaluation must never create additional migration inputs.
@@ -66,11 +68,13 @@ export async function main(args = process.argv.slice(2)) {
     module = await import('#scripts/dev/rules/scores-evaluator.mjs');
   else if (enginePath === fileURLToPath(import.meta.resolve('#scripts/dev/rules/grants-projection.mjs')))
     module = await import('#scripts/dev/rules/grants-projection.mjs');
-  else throw new Error('Unknown evaluator; use the registered scores-evaluator or grants-projection module');
-  const evaluate = module.evaluateGolden ?? module.evaluateLegacy;
+  else if (enginePath === fileURLToPath(import.meta.resolve('#scripts/dev/rules/obligations-evaluator.mjs')))
+    module = await import('#scripts/dev/rules/obligations-evaluator.mjs');
+  else throw new Error('Unknown evaluator; use a registered scores, grants or obligations module');
+  const evaluate = stage === 'collaboration' ? module.evaluateCollaborations : module.evaluateGolden ?? module.evaluateLegacy;
   if (typeof evaluate !== 'function') throw new Error('Evaluator must export evaluateGolden(record)');
   const report = await compareCorpus(directory, { stage, evaluate,
-    outputDirectory: workPath('logs', 'rule-engine', 'shadow', stage, selfCheck ? 'self-check' : 'candidate', basename(resolve(directory))) });
+    outputDirectory: logPath('rules', 'shadow', stage, selfCheck ? 'self-check' : 'candidate', basename(resolve(directory))) });
   console.log(`${stage}: ${report.equal}/${report.total} identical (${report.rate * 100}%); ${report.different} differences`);
   return report;
 }

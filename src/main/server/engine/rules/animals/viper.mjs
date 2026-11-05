@@ -30,7 +30,7 @@ export default defineAnimal({
       gameRound: { type: 'integer', minimum: params.minimumRound, maximum: params.maximumRound },
       targetRank: { type: 'integer', minimum: params.minimumRank, maximum: params.maximumRank },
     } }, validate: declaredHit },
-  present: { catalogKey: 'viper', formKey: 'viper_declaration', texts: {
+  present: { catalogKey: 'viper', formKey: 'viper_declaration', inactiveNoticeKeys: ['beforeEntry'], texts: {
     hit: ({ gameRound, targetRank }) => `毒液：确认第${gameRound}回合当时第${targetRank}名`,
     self: ({ gameRound, targetRank }) => `毒液：第${gameRound}回合当时第${targetRank}名为自己，改为加分`,
     beforeEntry: '毒液：声明回合早于共生生效，不产生分数',

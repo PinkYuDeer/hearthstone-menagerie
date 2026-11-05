@@ -29,8 +29,6 @@ const canonicalModule = value => isBuiltin(value) ? `node:${value.replace(/^node
 const animalName = value => /(?:^(?:roles?|animals?)(?:ids?|keys?)?$|(?:role|animal)(?:ids?|keys?)$)/i.test(String(value).replaceAll('_', ''));
 const animalKeys = new Set(['lion', 'elephant', 'mouse', 'deer', 'turtle', 'weasel', 'parrot', 'cat', 'rabbit', 'fox', 'bear', 'skunk', 'viper', 'monkey',
   'pangolin', 'goshawk', 'wolf', 'spider', 'mandarin-duck', 'panda', 'hedgehog', 'peacock', 'owl', 'rooster', 'flamingo', 'pufferfish', 'dog', 'koi']);
-const scoringAnimals = new Set(['elephant', 'deer', 'mouse', 'weasel', 'monkey', 'koi', 'panda', 'hedgehog',
-  'wolf', 'spider', 'flamingo', 'viper', 'peacock', 'owl', 'dog', 'rooster']);
 const picksName = node => node?.type === 'MemberExpression' && (key(node) === 'picks' || picksName(node.object));
 const numericLiteral = node => typeof literal(node) === 'number' || typeof literal(node) === 'string' && /^\d+$/.test(literal(node))
   || node?.type === 'UnaryExpression' && ['+', '-'].includes(node.operator) && numericLiteral(node.argument);
@@ -56,7 +54,6 @@ export const RULE_BOUNDARIES = Object.freeze({
   'B6-dynamic-module': 'Use a literal module path so rule dependencies can be checked.',
   'B7-numeric-animal': 'Use animalKey; historical numeric animal mappings belong only in ruleset.mjs.',
   'C2-evidence': 'Animal modules consume qualified facts; evidence provenance belongs in fact readers.',
-  'C3-module-size': 'Scoring animal modules allow at most 100 lines, or 150 for rooster.',
 });
 
 function walk(node, visit, ancestors = []) {
@@ -219,9 +216,8 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
   const { values, numeric, animal } = contextFor(ast);
   const pure = /^src\/main\/server\/engine\/rules\/(?:kernel|animals)\//.test(file), mapping = file === 'src/main/server/engine/rules/ruleset.mjs';
   const animalModule = /^src\/main\/server\/engine\/rules\/animals\//.test(file);
-  const animalKey = posix.basename(file, '.mjs');
-  if (animalModule && scoringAnimals.has(animalKey) && source.trimEnd().split(/\r?\n/).length > (animalKey === 'rooster' ? 150 : 100))
-    add(ast, 'C3-module-size');
+  // The 2026-11-05 plan change retires C3's line cap immediately.
+  // R4a introduces the complete animal-section check with the module migration.
   const borrowed = node => [...values(node)].some(inputOrigin);
   const moduleCheck = (node, specifier) => {
     if (typeof specifier !== 'string') { add(node, 'B6-dynamic-module'); return; }

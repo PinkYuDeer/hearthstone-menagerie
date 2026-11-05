@@ -150,6 +150,17 @@ test('puffer projection: missing first order and conflicting reflection layers b
   assert.equal(result.needs[0].state, 'conflict'); assert.deepEqual(rewards(result), []);
 });
 
+test('puffer projection: complete board order conflicts with an earlier placement → candidate still requires ranking review', () => {
+  const first = input(event('A', 10, ids.filter(id => !['A', 'D'].includes(id))), {
+    initialRankings: [null, null, null, null, null, null, 'D', null] });
+  const result = run({ A: first });
+  assert.equal(result.terminal.state, 'conflict');
+  assert.ok(result.needs.some(row => row.reason === 'puffer_prior_placement_conflict'));
+  assert.deepEqual(result.blasts, []); assert.deepEqual(result.effects, []);
+  assert.equal(result.blastCandidates[0].awaitingRankings, true);
+  assert.equal(result.blastCandidates[0].rankingsConflict, true);
+});
+
 test('puffer projection: frozen qualified inputs replay identically regardless of activation enumeration', () => {
   const first = input(event('A', 8)), second = input({ ...event('D', 10, ['B']), rankings: null });
   const inputs = frozen({ A: first, D: second }), before = structuredClone(inputs);

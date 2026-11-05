@@ -27,7 +27,7 @@ export default defineAnimal({
   declare: { schema: { type: 'object', required: ['gameRounds', 'tribes'], additionalProperties: false,
     properties: { gameRounds: { type: 'array', items: { type: 'integer', minimum: GAME_ROUND_MIN, maximum: GAME_ROUND_MAX } },
       tribes: { type: 'array', items: { type: 'string', enum: params.tribes } } } }, validate: declaration },
-  present: { catalogKey: 'peacock', formKey: 'peacock_declaration', texts: {
+  present: { catalogKey: 'peacock', formKey: 'peacock_declaration', inactiveNoticeKeys: ['inactive'], texts: {
     battle: ({ gameRound, selfCount, opponentCount }) => `开屏：第${gameRound}回合，双方所选种族随从合计${selfCount}、${opponentCount}个`,
     inactive: '开屏：声明回合均不在本局计分窗口内', outsideWindow: '开屏：战斗不在能力有效窗口内',
   } },

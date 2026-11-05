@@ -9,7 +9,8 @@ export default defineAnimal({
   uses: ['board.recruitStart', 'game.terminal', 'execution.confirmed'],
   interactions: CONSTRAINT_INTERACTIONS, params, paramsSchema: integerParamsSchema(params),
   declare: { stages: ['during'], charges: params.charges, schema: timedSchema(params) },
-  execution: { rules: ['elimination.adjudicate'], mode: 'two_step', audience: 'affected' },
+  execution: { rules: ['elimination.adjudicate'], mode: 'two_step', audience: 'affected',
+    notice: { targets: 'directed', resolutionKind: 'lionTarget' } },
   present: { catalogKey: 'lion', formKey: 'lion_declaration', texts: {} },
   window: timedWindow,
   resolve(activation, ctx) {

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
+import { RULE_SET, deriveScores, projectPreparation } from '#server/engine/rules/index.mjs';
 import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
 import { readObligationReviews } from '#server/engine/rules/adapters/obligation-reviews.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 const work = (s, animalKey, slot) => {
   const result = deriveScores(RULE_SET, s.room);
@@ -11,6 +12,21 @@ const work = (s, animalKey, slot) => {
   return result.obligationState[row.key];
 };
 
+test('passive postgame checks without declaration aliases → each instance retains its owner and private DTO', () => {
+  const s = scenario().players().pick('A', 'rooster').pick('B', 'parrot')
+    .copy('B', 'A', { status: 'approved' }).god('rooster', { bind: 'D' });
+  const room = s.productRoom(), derived = deriveScores(RULE_SET, room);
+  const checks = projectPreparation(room, derived, 'post', { isJudge: true }).combatChecks;
+  assert.equal(checks.length, 3);
+  assert.deepEqual(checks.map(row => [row.participantId, row.playerId, row.kind]).sort(),
+    [['A', 'A', 'player'], ['B', 'B', 'player'], ['god', 'D', 'god']]);
+  for (const playerId of ['A', 'B', 'D', 'god']) {
+    const own = projectPreparation(room, derived, 'post', { playerId }).combatChecks;
+    assert.deepEqual(own.map(row => row.participantId), playerId === 'D' ? [] : [playerId]);
+    assert.equal(own.some(row => Object.hasOwn(row, 'instanceId')), false);
+  }
+});
+
 test('spider G15: no kill → mandatory postgame check; player submission → open until judge approval', () => {
   const s = sourceScenario('spider', 'native'), q = declare(s, { targetId: s.id(3) });
   const before = JSON.stringify(s.room), initial = work(s, 'spider', 'combat');
@@ -18,6 +34,10 @@ test('spider G15: no kill → mandatory postgame check; player submission → op
   assert.equal(JSON.stringify(s.room), before);
   s.act('start_game'); rank(s); s.act('finish_game');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true }, s.players[0]);
+  const pending = projectPreparation(s.room, deriveScores(RULE_SET, s.room), 'post', { isJudge: true }).combatChecks[0];
+  assert.equal(pending.playerId, s.id(0)); assert.equal(pending.kind, 'player');
+  assert.equal(pending.noTrigger, true); assert.equal(pending.hasTrigger, false);
+  assert.equal(pending.submittedAt, s.room.current.postgameCombatChecks[0].createdAt);
   assert.equal(work(s, 'spider', 'combat').state, 'open');
   s.act('resolve_postgame_combat_check', { skillRequestId: q.id, approved: true });
   const approved = work(s, 'spider', 'combat');
@@ -30,9 +50,14 @@ test('spider G15: new combat after an approved no-trigger check → obsolete app
   s.act('start_game'); rank(s); s.act('finish_game');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true });
   const approved = work(s, 'spider', 'combat'); assert.equal(approved.state, 'completed');
-  s.act('record_combat', { skillRequestId: q.id, killerId: s.id(0), victimId: s.id(3), gameRound: 12 });
+  // D5: keep the new death consistent with the explicit timing from rank().
+  s.act('record_combat', { skillRequestId: q.id, killerId: s.id(0), victimId: s.id(3), gameRound: 20 });
   const changed = work(s, 'spider', 'combat');
   assert.equal(changed.state, 'open'); assert.equal(changed.resolution, null);
+  const check = projectPreparation(s.room, deriveScores(RULE_SET, s.room), 'post', { isJudge: true }).combatChecks[0];
+  assert.equal(check.status, 'waiting'); assert.equal(check.stale, true); assert.equal(check.hasTrigger, true);
+  assert.equal(check.noTrigger, false); assert.equal(check.trigger.killerId, s.id(0));
+  assert.equal(check.trigger.victimId, s.id(3));
 });
 
 test('rooster G16: champion zero armor → separate required work, pending report cannot conclude it', () => {
@@ -44,6 +69,9 @@ test('rooster G16: champion zero armor → separate required work, pending repor
   assert.equal(work(s, 'rooster', 'combat').state, 'completed');
   assert.equal(work(s, 'rooster', 'armor').state, 'open');
   s.act('record_skill_battle', { skillRequestId: q.id, metric: 'armored_win', gameRound: 20, armor: 0 }, s.players[0]);
+  const pending = projectPreparation(s.room, deriveScores(RULE_SET, s.room), 'post', { isJudge: true }).armorChecks[0];
+  assert.equal(pending.status, 'pending'); assert.equal(pending.armor, 0); assert.equal(pending.stale, false);
+  assert.equal(pending.reportId, s.room.current.battleReports[0].id);
   assert.equal(work(s, 'rooster', 'armor').state, 'open');
   s.act('resolve_skill_battle', { reportId: s.room.current.battleReports[0].id, approved: true });
   const approved = work(s, 'rooster', 'armor');
@@ -51,6 +79,8 @@ test('rooster G16: champion zero armor → separate required work, pending repor
   s.act('set_elimination_round', { playerId: s.id(1), gameRound: 21 });
   const corrected = work(s, 'rooster', 'armor');
   assert.equal(corrected.state, 'open'); assert.notEqual(corrected.digest, approved.digest);
+  const stale = projectPreparation(s.room, deriveScores(RULE_SET, s.room), 'post', { isJudge: true }).armorChecks[0];
+  assert.equal(stale.status, 'waiting'); assert.equal(stale.stale, true); assert.equal(stale.gameRound, 21);
 });
 
 test('panda checklist4.3: optional ruling → no blockers; explicit empty judge decision → completed without fabricated receipts', () => {

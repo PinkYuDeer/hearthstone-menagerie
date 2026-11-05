@@ -113,9 +113,34 @@ export default defineAnimal({
     const subject = activation.instance.subject;
     const first = ctx.facts.observe('kill.first', whole(), { playerId: subject }).items[0]
       ?? { state: 'unknown', value: null };
-    const terminal = ctx.timeline.finalRound(), rank = ctx.placement.rankOf(subject);
-    const work = [combatReviewObligation(activation, ctx, { first: { state: first.state, value: first.value },
-      window: activation.window, terminal: terminal.value })];
+    const terminal = ctx.timeline.finalRound();
+    const rank = ctx.placement.rankOf(subject);
+    let event = null;
+    if (first.state === 'known' && first.value.gameRound != null) {
+      const observedKills = ctx.facts.observe('kill', whole(), { id: first.value.id });
+      event = observedKills.items.find(row => row.state === 'known')?.value ?? null;
+    }
+    const triggerEvents = [];
+    if (event && contains(activation.window, event.gameRound)) {
+      triggerEvents.push({
+        id: event.id,
+        killerId: event.killerId,
+        victimId: event.victimId,
+        gameRound: event.gameRound,
+        alivePlayerIds: first.value.alivePlayerIds,
+      });
+    }
+    const review = {
+      triggerEvents,
+      pending: { killerId: subject, beforeRound: event?.gameRound ?? null },
+      ineffectiveKey: event && event.gameRound < activation.window.from ? 'renBeforeEntry' : null,
+    };
+    const work = [combatReviewObligation(activation, ctx, {
+      first: { state: first.state, value: first.value },
+      review,
+      window: activation.window,
+      terminal: terminal.value,
+    })];
     if (rank.state === 'known' && rank.value === ctx.params.winnerRank
       && (terminal.state !== 'known' || contains(activation.window, terminal.value))) {
       const armor = ctx.facts.get('armor.terminal', { playerId: subject });

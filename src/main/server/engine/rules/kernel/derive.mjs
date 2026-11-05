@@ -30,7 +30,7 @@ export function deriveScores(ruleSet, room) {
   const scores = runPipeline({ ruleSet, ...derivation, records, scoreInputs, recordedObligations: room.current?.obligations ?? {} });
   const facts = derivation.facts.withProjection({ placements: scores.placements,
     eliminations: scores.eliminations, terminal: scores.terminal });
-  const preparationInputs = readPreparationInputs(room, { ...derivation, ...scores, facts });
+  const preparationInputs = readPreparationInputs(room, { ...derivation, ...scores, records, facts });
   const obligations = [...scores.obligations, ...deriveRecordObligations({ records, needs: scores.needs, animals: ruleSet.animals }),
     ...derivePreparationObligations(preparationInputs)];
   const obligationState = reconcileObligations(obligations, room.current?.obligations ?? {});

@@ -12,7 +12,7 @@ export default defineAnimal({
     properties: { unluckyRanks: { type: 'array', items: { type: 'integer', minimum: 1 } }, unluckyReward: { type: 'number' } } },
   declare: { targets: { count: 1, allowSelf: false, directed: false },
     schema: { type: 'object', required: ['targetId'], properties: { targetId: { type: 'string' } }, additionalProperties: false } },
-  present: { catalogKey: 'mandarin-duck', formKey: 'duck_declaration', texts: {
+  present: { catalogKey: 'mandarin-duck', formKey: 'duck_declaration', inactiveNoticeKeys: ['boundSelf'], texts: {
     unlucky: '连锁：真实绑定双方分别第7、8名，先各获得苦命鸳鸯奖励',
     shared: ({ average }) => `连锁：相连成员统一平均为${average}分`,
     boundSelf: '连锁：预先指定目标后来成为共生者，本次不生效',

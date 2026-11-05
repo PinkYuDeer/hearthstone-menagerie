@@ -49,7 +49,7 @@ export function applyReflection(effect, layers, { constraints = [] } = {}) {
     return { effect: { ...effect, rule, recipient, originalRecipient: effect.recipient, originalRule: effect.rule,
       reflected: true, reflectedByRequestIds: layers.map(layer => layer.useId ?? layer.instanceId),
       reflectionLayers: layers.map((layer, index) => ({ key: layer.key, source: layer.source,
-        nonScoreReward: layer.nonScoreReward, selfReflection: layer.selfReflection, index })) }, derived: [] };
+        nonScoreReward: layer.nonScoreReward, rewardSign: layer.rewardSign, selfReflection: layer.selfReflection, index })) }, derived: [] };
   }
   if (!layers.length || effect.kind !== 'score' || effect.delta === 0) return { effect, derived: [] };
   const ledger = reflectionScoreLedger(effect.delta, layers);

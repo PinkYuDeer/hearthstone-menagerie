@@ -57,3 +57,4 @@ export { migrateLegacyObligations } from '#server/engine/rules/adapters/legacy-o
 export { bindExecutionPenalty, reviewExecutionPenalty, assessExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';
 export { canAdvance, evaluateLifecycleAction, hasPostgameObligations, recordDeclarationWaivers } from '#server/engine/rules/kernel/lifecycle.mjs';
 export { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
+export { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';

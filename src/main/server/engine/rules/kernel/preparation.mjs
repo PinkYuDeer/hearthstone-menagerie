@@ -10,11 +10,10 @@ export function projectPreparation(room, derivation, stage, viewer = {}) {
   const open = openObligations(derivation.obligationState);
   const declarationWork = all.filter(row => row.content.purpose === 'declaration' && row.content.stage === stage);
   const checks = stage === 'post' ? all.filter(row => row.kind === 'postgameCheck') : [];
-  const pending = derivation.records.decisions.filter(row => row.kind === 'recordReview'
-    || row.kind === 'postgameReview' && row.status === 'pending');
+  const metadata = check => derivation.preparationInputs.checks?.find(row => row.instanceId === check.instanceId
+    && row.useId === check.useId && row.slot === check.slot) ?? {};
   const checkStatus = check => check.state === 'completed' ? 'approved'
-    : pending.some(review => review.useId === check.useId && (check.slot === 'armor'
-      ? review.kind === 'recordReview' && review.metric === 'armored_win' : review.kind === 'postgameReview')) ? 'pending' : 'waiting';
+    : metadata(check).pending ? 'pending' : 'waiting';
   const acknowledgements = open.filter(row => row.kind === 'acknowledge' && row.blocks.includes('pregame->playing'));
   const godMissing = !!room.god && room.current?.god?.borrowedRoleId == null;
   const participants = [...(room.players ?? []), room.god].filter(Boolean).map(person => {
@@ -49,12 +48,12 @@ export function projectPreparation(room, derivation, stage, viewer = {}) {
   const visible = row => viewer.isJudge === true || row.visibility.includes(viewer.playerId);
   const combatAll = checks.filter(row => row.slot === 'combat');
   const armorAll = checks.filter(row => row.slot === 'armor');
-  const combatChecks = combatAll.filter(visible).map(row => ({ skillRequestId: row.useId,
-    participantId: derivation.instances.find(instance => instance.instanceId === row.instanceId)?.owner,
-    required: true, status: checkStatus(row) }));
-  const armorChecks = armorAll.filter(visible).map(row => ({ skillRequestId: row.useId,
-    participantId: derivation.instances.find(instance => instance.instanceId === row.instanceId)?.owner,
-    required: true, status: checkStatus(row) }));
+  const checkDTO = row => {
+    const { instanceId: _instance, useId: _use, slot: _slot, pending: _pending, ...detail } = metadata(row);
+    return { skillRequestId: row.useId, ...detail, required: true, status: checkStatus(row) };
+  };
+  const combatChecks = combatAll.filter(visible).map(checkDTO);
+  const armorChecks = armorAll.filter(visible).map(checkDTO);
   const pandas = all.filter(row => row.kind === 'decide');
   const pandaReviews = pandas.filter(visible).map(row => {
     const owner = derivation.instances.find(instance => instance.instanceId === row.instanceId)?.owner;
