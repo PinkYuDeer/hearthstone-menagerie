@@ -1,5 +1,7 @@
 # 无游戏插件身份采集：实现与上游调查
 
+> 历史证据状态（2026-11-05）：本文列出的 zoo-work 反编译输出、离线结果、摘要和清单等过程证据已按 beta 整理计划 R6 清理。保留原证据名称、路径及本文结论作历史索引；这些文件已不可访问。本轮未重跑原研究分析或旧验证，不计为通过。
+
 更新：2026-10-23（沿用任务开始日期命名）。
 
 结论：可以借鉴 MMRadar 和 HSMod 的数据来源，并已修复一个确定的漏读路径。**目前不能保证单台无插件客户端能在选英雄时取得全部八人、包含好友的完整 BattleTag。** 保留上游原值能避免主动丢失后缀；读取账号层可以补上某些裸名，但实际覆盖人数仍需运行游戏验证。
@@ -37,7 +39,7 @@
 
 这证明这两份私人房记录不能仅靠 DebugPrintGame 拼出八人；它不能证明当时实际有几名真人，也不能推定所有版本和模式都相同。日志没有可靠的好友关系标识，不能把裸名自动解释为好友。普通单人匹配、双打及选英雄时的内存名单均待补样本。
 
-可复用工具 [audit-power-identities.py](../../../scripts/companion/audit-power-identities.py) 按显式路径读取单个文件，统计分局、模式、版本、完整标签数、未知账号和虚拟账号。只写聚合统计，不输出姓名、账号值、姓名哈希或原始日志。摘要见 [local-log-summary.json](<../../../../zoo-work/workspaces/动物园里有什么/outputs/plugin-free-identity-2026-10-22/local-log-summary.json>)。
+可复用工具 [audit-power-identities.py](../../../scripts/companion/audit-power-identities.py) 按显式路径读取单个文件，统计分局、模式、版本、完整标签数、未知账号和虚拟账号。只写聚合统计，不输出姓名、账号值、姓名哈希或原始日志。摘要见 local-log-summary.json（历史路径 `zoo-work/workspaces/动物园里有什么/outputs/plugin-free-identity-2026-10-22/local-log-summary.json`）。
 
 ```powershell
 python tools/battle-collector/audit-power-identities.py '<本次 Power.log 路径>' --output outputs/identity-summary.json
@@ -65,7 +67,7 @@ HSMod 的选中复制经排行榜选择 → PlayerID → SharedPlayerInfo 的游
 - 当前对手缓存由 HSMod Harmony 补丁维护，只有单个最近值，不是按对局索引的八人名单，不能作为无插件来源。
 - HSMod 的显示补丁会影响 `GetBestName()`，最终可能写入 SharedPlayerInfo.m_name。因此在已运行该插件的环境中观察到 rawName 完整，不能证明无插件时也完整。
 
-2026-10-23 重新静态核对本机当前游戏程序集，确认原生数据链仍存在。当前 `Assembly-CSharp.dll` SHA256 为 `786376BDDAD544709639D4B3AB60CE8799D4B1C6C7D7FC4C225CE79FE07228C6`，不同于 10-12 历史研究样本。该检查验证磁盘字段，未验证运行时缓存覆盖。HearthMirror 附件版本、程序集哈希、原生 ID 字段、好友分支和源码位置详见 [HSMod 调查笔记](<../../../../zoo-work/workspaces/动物园里有什么/outputs/plugin-free-identity-2026-10-22/hsmod-upstream-findings.md>)。
+2026-10-23 重新静态核对本机当前游戏程序集，确认原生数据链仍存在。当前 `Assembly-CSharp.dll` SHA256 为 `786376BDDAD544709639D4B3AB60CE8799D4B1C6C7D7FC4C225CE79FE07228C6`，不同于 10-12 历史研究样本。该检查验证磁盘字段，未验证运行时缓存覆盖。HearthMirror 附件版本、程序集哈希、原生 ID 字段、好友分支和源码位置详见 HSMod 调查笔记（历史路径 `zoo-work/workspaces/动物园里有什么/outputs/plugin-free-identity-2026-10-22/hsmod-upstream-findings.md`）。
 
 ## Firestone / MindVision 备选
 
@@ -89,7 +91,7 @@ HSMod 的选中复制经排行榜选择 → PlayerID → SharedPlayerInfo 的游
 
 2026-10-23 按用户指出的工具调用规则重新审查：此前两次被拒绝的完整脚本，都混用了带 `-Force` 的只读检查与删除，第一次还包含文件写入。因此，先前的“删除权限阻塞”归因不充分。后续将此类只读检查与修改分别放在独立工具调用中。
 
-独立路径、哈希和链接检查通过后，普通逐文件删除已成功：清单 [retired-game-extension-files.json](<../../../../zoo-work/workspaces/动物园里有什么/outputs/retired-game-extension-files.json>) 中 184 个旧产物，以及 [hsmod-research-inventory.json](<../../../../zoo-work/workspaces/动物园里有什么/outputs/plugin-free-identity-2026-10-22/hsmod-research-inventory.json>) 中 240 个研究工作文件均已物理删除；两份清单作为记录保留。空的 tools/game-bridge 目录也已删除。全工作区再检查额外发现 data/formal-beta/package-backup-20261020T130130/dist/app/plugins 和 data/branch-migration/formal-package-copy/app/plugins，两处核验后删除，共 5 个文件。
+独立路径、哈希和链接检查通过后，普通逐文件删除已成功：清单 retired-game-extension-files.json（历史路径 `zoo-work/workspaces/动物园里有什么/outputs/retired-game-extension-files.json`） 中 184 个旧产物，以及 hsmod-research-inventory.json（历史路径 `zoo-work/workspaces/动物园里有什么/outputs/plugin-free-identity-2026-10-22/hsmod-research-inventory.json`） 中 240 个研究工作文件均已物理删除；两份清单当时作为记录保留，后按上述 R6 清理，结论保留在本文。空的 tools/game-bridge 目录也已删除。全工作区再检查额外发现 data/formal-beta/package-backup-20261020T130130/dist/app/plugins 和 data/branch-migration/formal-package-copy/app/plugins，两处核验后删除，共 5 个文件。
 
 研究副本最后的 work/research-hsmod/.git 内 11 个 Git 元数据文件，曾在普通递归删除时遇到隐藏或只读属性错误；随后单独的 `Remove-Item -Recurse -Force` 在执行前被自动审批拒绝，仅返回 `blocked by policy`，不能推定为账户权限不足。2026-10-23 用户执行根目录 `Cleanup-Old-Files.bat` 后已完成清理；复核报告 Completed=true，整个 work/research-hsmod 已不存在。
 

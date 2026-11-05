@@ -101,9 +101,9 @@ src/
 
 本次只处理**不被正在运行的服务使用**的数据；线上数据库、发布目录、主站配置与状态等留到服务阶段（§8 待办 P）。判断“是否在用”：未被运行中进程打开、未被计划任务或现行启动配置引用。
 
-- [ ] **D1 保留并归位**（不在用的部分）：`zoo-work/corpus/raw-logs` 与 `samples` 的原始采集文件 → 内测 `data/raw/`；`corpus/truth`、`truth-v2`（先确认为人工核实结果）→ `data/truth/`；`zoo-work/dependencies` → `data/vendor/` 与 `lib/`（§1.1）。
-- [ ] **D2 旧版内测数据**：核对 `data/formal-beta/`（旧版）中哪些仍被现行启动配置引用（重点 `companion-updates/`、`tls-tools/`、`card-data/`）；未被引用的（旧数据库、旧备份、旧安装包 zip 等）删除，被引用的保持原位，服务阶段再迁。
-- [ ] **D3 派生内容**：`zoo-work` 中的派生语料（`current-c4`、`legacy-reference`、`games*`、`simulated-rooms-v2` 等）、运行日志、临时目录、证据目录、`workspaces/` 下的仓库副本（worktree 已在 §4 B2 移除；先确认无进程占用）全部删除。保留：`zoo-work/tmp/beta-layout/`（本次整理用）、`workspaces/rule-engine/wt`（§4 B3）以及被运行中服务或计划任务使用的内容（如主站 `config/`、`state/`、采集器运行入口），后者在服务阶段处理。外部 Codex 工作区 `ea60` 不在 `zoo-work` 中，保持不动。
+- [x] **D1 保留并归位**（不在用的部分）：`zoo-work/corpus/raw-logs` 与 `samples` 的原始采集文件 → 内测 `data/raw/`；`corpus/truth`、`truth-v2`（先确认为人工核实结果）→ `data/truth/`；`zoo-work/dependencies` → `data/vendor/` 与 `lib/`（§1.1）。
+- [x] **D2 旧版内测数据**：核对 `data/formal-beta/`（旧版）中哪些仍被现行启动配置引用（重点 `companion-updates/`、`tls-tools/`、`card-data/`）；未被引用的（旧数据库、旧备份、旧安装包 zip 等）删除，被引用的保持原位，服务阶段再迁。
+- [x] **D3 派生内容**：`zoo-work` 中的派生语料（`current-c4`、`legacy-reference`、`games*`、`simulated-rooms-v2` 等）、运行日志、临时目录、证据目录、`workspaces/` 下的仓库副本（worktree 已在 §4 B2 移除；先确认无进程占用）全部删除。保留：`zoo-work/tmp/beta-layout/`（本次整理用）、`workspaces/rule-engine/wt`（§4 B3）以及被运行中服务或计划任务使用的内容（如主站 `config/`、`state/`、采集器运行入口），后者在服务阶段处理。外部 Codex 工作区 `ea60` 不在 `zoo-work` 中，保持不动。
 
 ## 4. 分支与 worktree
 
@@ -150,7 +150,7 @@ src/
 - [x] **R3 服务端与页面**：按 §2 搬移；加入 `imports` 别名、路径模块与目录白名单检查；启动配置中的路径改为经路径模块取得（线上数据与发布目录的实际位置在服务阶段再定，这里只保证代码能指向它们）。验收：lint、源码检查通过；新增 `scripts/checks/check-imports.mjs`，静态解析所有 `.mjs` 的导入说明符并确认目标文件存在（不执行代码）；`node --check` 全部通过。
 - [x] **R4 伴侣**：搬移 C# 主项目；合并 `Directory.Build.props`、输出到 `build/`；DLL 改从 `data/vendor/` 取（§1.1）；脚本到 `scripts/companion/`。验收：解决方案编译通过（只编译，不运行、不打包发布）。
 - [x] **R5 脚本、配置与 lib**：按 §2 搬移；建立 `config/lib.json`、`config/vendor.json`、`scripts/dev/setup-lib.mjs`、`scripts/companion/collect-vendor.mjs`，生成 `lib/` 首批条目；`.gitignore` 加入 `lib/` 等新忽略项；删除 §2 列出的杂项。验收：`setup-lib` 可重复执行；`collect-vendor` 哈希校验通过；R4 编译在只使用 `data/vendor/` 的情况下通过。
-- [ ] **R6 数据与 zoo-work**：完成 §3 D1–D3。
+- [x] **R6 数据与 zoo-work**：完成 §3 D1–D3。
 - [ ] **R7 收尾**：白名单与 `lib/` 引用检查改为失败模式；`docs/governance/` 写入 §1.2 规则与 §3 数据原则；更新用户约定中与路径相关的条目；静态检查与编译全部通过后 push `beta`；移除临时 worktree `zoo-work/tmp/beta-layout/`。
 
 验证口径：本次只做静态检查（lint、源码与目录检查、导入解析、`node --check`）与 C# 编译。服务能否运行、页面与伴侣是否可用，在服务阶段验收。
@@ -180,6 +180,7 @@ src/
 - **S 未搬脚本**：逐个评估 §2 未搬的实验与压测脚本，需要的按新结构重写，其余丢弃。
 - **P 服务阶段**（整理完成后进行）：
   1. 无对局时段先备份数据库；停止内测服务与采集服务；内测文件夹切到 `beta`。
+     整理已将私有 vendor 保存到内测 `data/vendor/`；四份参考目录在忽略的 `data/layout-staging/lib/`。切换后归位到 `lib/` 并执行 `npm run setup:lib` 补齐三个本机联接；原始数据已在 `data/raw/`，无需重复迁移。详细结果见 testing/beta-layout-static-20261105.md。
   2. 线上数据 `data/formal-beta-v2/live-*/` → `data/live/`（`feeder.token` → `config/local/`），备份只留最近 10 份启动快照与 7 天每日备份 → `data/backups/`；旧版目录中仍被引用的内容与 `release/` → `run/pages/`、`run/companion/`、`config/local/`；之后删除整个旧版目录。
   3. 更新启动参数与计划任务（`Zoo-Beta-E-Recovery`、`Zoo-Daily-Backup`、`Zoo-Work-Archive`）；启动；公网与本机探测（站点根、登录、房间页、SSE、伴侣更新源与登录）。失败则切回旧分支与原路径。
   4. 真实运行验收：测试机器人房间完整走一局（狮子、小猫或兔子、狐狸、熊、乌龟、臭鼬、鹦鹉复制、上帝共生、鸳鸯、河豚、锦鲤），选手、裁判、观战、上帝四视角检查，伴侣完整打包、签名校验、登录与上传各一次。
