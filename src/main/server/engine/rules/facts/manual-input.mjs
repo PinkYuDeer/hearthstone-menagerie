@@ -52,6 +52,7 @@ export function manualInput({ title, key = {}, value, check = () => true, queryF
   project = (data, query) => ({ ...data, ...query }) }) {
   const fields = immutable({ key, value });
   return Object.freeze({ title, fields, queryFields: Object.freeze([...queryFields]), legacyKey,
+    validateKey: (room, input) => readFields(room, input, key, '事实坐标'),
     validate(room, input) {
       if (!record(input) || Object.keys(input).some(name => !['key', 'value'].includes(name)))
         throw new TypeError('事实登记包含无效字段');

@@ -429,6 +429,7 @@ export function projectRoom(room, viewer = {}) {
     }
     section.ruleFacts = projectRuleFacts(section, viewer);
     delete section.ruleFactOperations;
+    delete section.ingestFactPool;
     section.settlementFacts = projectSettlementFacts(section, viewer, { revealed: section !== result.current || revealed });
     delete section.settlementFactOperations;
     delete section.ingestRuleObservations;

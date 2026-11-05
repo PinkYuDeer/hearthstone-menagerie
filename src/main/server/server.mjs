@@ -1192,6 +1192,7 @@ export async function createServer(options = {}) {
         const currentSnapshot = ingestRuleEvidenceStore.load(room);
         if (currentSnapshot?.digest !== snapshot.digest) return NO_MUTATION;
         const before = JSON.stringify(room);
+        engine.applyIngestFactEvidence(room.id, currentSnapshot);
         engine.applyIngestOpeningEvidence(room.id, currentSnapshot, { getVerifiedCardCatalog });
         engine.applyIngestHawkEvidence(room.id, currentSnapshot);
         engine.applyIngestCombatEvidence(room.id, currentSnapshot, { getVerifiedCardCatalog });
@@ -1289,6 +1290,7 @@ export async function createServer(options = {}) {
           const before = JSON.stringify(room);
           engine.applyIngestPangolinEvidence(roomId, snapshot);
           engine.applyIngestTavernUpgradeEvidence(roomId, snapshot);
+          engine.applyIngestFactEvidence(roomId, snapshot);
           engine.applyIngestOpeningEvidence(roomId, snapshot, { getVerifiedCardCatalog: preparedCardCatalogs.get(events) });
           engine.applyIngestSettlementEvidence(roomId, snapshot);
           engine.applyIngestCoinCapEvidence(roomId, snapshot);
@@ -1856,6 +1858,7 @@ export async function createServer(options = {}) {
                   && formal.gameUuid === ruleSnapshot.gameUuid) {
                 engine.applyIngestPangolinEvidence(id, ruleSnapshot);
                 engine.applyIngestTavernUpgradeEvidence(id, ruleSnapshot);
+                engine.applyIngestFactEvidence(id, ruleSnapshot);
                 engine.applyIngestOpeningEvidence(id, ruleSnapshot, { getVerifiedCardCatalog });
                 engine.applyIngestSettlementEvidence(id, ruleSnapshot);
                 engine.applyIngestCoinCapEvidence(id, ruleSnapshot);

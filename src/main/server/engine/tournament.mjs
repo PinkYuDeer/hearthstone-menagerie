@@ -15,6 +15,7 @@ import { isIngestHawkRequest, usesIngestHawkExecution, validateIngestHawkSnapsho
 import { applyIngestHawkLedger, reviewHawkLedger, recordHawkManualEvidence, hawkExecutionSatisfied, preserveHawkManualAction, invalidateHawkEffects } from "#server/ingest/rules/ingest-hawk-ledger.mjs";
 import { SETTLEMENT_FACT_ACTIONS, applySettlementFactAction, replaySettlementFactAction, pendingSettlementFacts } from "./settlement-facts.mjs";
 import { RULE_FACT_ACTIONS, applyRuleFactAction, replayRuleFactAction } from "./rule-fact-actions.mjs";
+import { buildIngestFactPool, ingestFactSnapshotIsStale } from '#server/engine/rules/adapters/ingest-facts.mjs';
 import { applyHawkArmor, applyHawkExecution } from "#server/ingest/rules/ingest-hawk-domain.mjs";
 import { applyIngestLionLedger, preserveLionManualAction, reviewIngestLionEvidence, lionEvidenceBlockers } from "#server/ingest/rules/ingest-lion-ledger.mjs";
 import { CURRENT_LION_SELECTION, lionSelectionFor, isLionRole, lionScope, lionEvidenceDigest, evaluateLionSurvivorBoard, currentLionBinding, applyLionTargetEvidence, lionPendingTargets } from "./lion-rule.mjs";
@@ -1855,7 +1856,7 @@ function commitSettlementRound(room, results, godResult) {
   for (const key of ['formalExecutionEvidence', 'formalExecutionPenalties', 'formalUpgradeAssessments', 'formalLionTargets', 'lionSurvivorBoards', 'ingestLionLedger', 'ingestLionReviews', 'ingestCombatLedger', 'ingestCombatReviews', 'ingestBattleReviews', 'ingestRuleReviews', 'ingestOpeningRegistrations', 'ingestHawkLedger', 'ingestSettlementLedger', 'ingestSettlementReviews', 'manualRuleHistory', 'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations']) {
     if (room.current[key] !== undefined) room.rounds.at(-1)[key] = clone(room.current[key]);
   }
-  for (const key of ['manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'companionAttemptId', 'combatCoverageLedger', 'postgameCombatCheckHistory'])
+  for (const key of ['manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'companionAttemptId', 'combatCoverageLedger', 'postgameCombatCheckHistory', 'ingestFactPool'])
     if (room.current[key] !== undefined) room.rounds.at(-1)[key] = clone(room.current[key]);
   results.forEach((result) => { room.totals[result.playerId] += result.finalScore; });
   room.totals[room.god.id] += godResult.finalScore;
@@ -2527,6 +2528,20 @@ export class TournamentEngine {
       if (JSON.stringify(room) !== JSON.stringify(before) && room.revision === before.revision) room.revision += 1;
       return result;
     } catch (error) { this.rooms[id] = before; throw error; }
+  }
+
+  /** Server-only: callers pin the latest validated cache seal in their staged transaction. */
+  applyIngestFactEvidence(id, snapshot) {
+    const room = this.getPrivateRoom(id);
+    if (!['playing', 'postgame', 'settlement'].includes(room.phase)) return { changed: false };
+    const missing = validateIngestOpeningSnapshotScope(room, snapshot);
+    if (missing.length) fail(`自动事实证据范围未核实：${missing.join('、')}`, 409);
+    if (room.current.ingestFactPool?.snapshotDigest === snapshot.digest || ingestFactSnapshotIsStale(room, snapshot))
+      return { changed: false };
+    const pool = buildIngestFactPool(room, snapshot);
+    room.current.ingestFactPool = pool;
+    room.revision += 1;
+    return { changed: true };
   }
 
   /** Synchronous server-only opening evidence transaction; the callback is a pinned verified registry. */

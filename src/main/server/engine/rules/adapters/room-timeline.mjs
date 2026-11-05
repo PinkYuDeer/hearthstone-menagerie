@@ -4,6 +4,7 @@ import { createTimeline } from '#server/engine/rules/kernel/timeline.mjs';
 import { whole, contains, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
 import { known, unknown, conflict, integer, requestedBounds, keyObject, canonicalFactKey, uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { manualFactKeys, readManualFact, hasManualCoordinates, readManualCoverage } from '#server/engine/rules/adapters/manual-facts.mjs';
+import { hasIngestFactPool, ingestFactKeys, readIngestFact } from '#server/engine/rules/adapters/ingest-facts.mjs';
 
 const copy = value => immutable(value);
 const inside = (definition, key, window) => key.gameRound == null || contains(window, key.gameRound, definition.boundary);
@@ -53,7 +54,9 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
     if (projected) return referenced(projected, fact, key);
     const manual = readManualFact(snapshot, fact, query);
     if (manual) return referenced(manual, fact, key);
-    return referenced(fact.read(snapshot, physicalQuery(fact, key), sourceContext(fact, window, key, mode)), fact, key);
+    const legacy = fact.read(snapshot, physicalQuery(fact, key), sourceContext(fact, window, key, mode));
+    const automatic = legacy.source === 'human' ? null : readIngestFact(snapshot, fact, query);
+    return referenced(automatic ?? legacy, fact, key);
   };
   const coverage = (kind, window = whole(), key = {}) => {
     const fact = definition(kind); checkKey(key);
@@ -78,10 +81,19 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
   const observations = (kind, window = whole(), key = {}, includeCoverage = true) => {
     const fact = definition(kind); checkKey(key);
     if (isEmpty(window)) return referenced(known([], 'empty_window', { items: [] }), fact, key);
-    const keys = [...new Map([...fact.keys(snapshot, sourceContext(fact, window, physicalQuery(fact, key)))
-      .filter(value => !hasManualCoordinates(snapshot, fact, value)), ...manualFactKeys(snapshot, fact)]
-      .map(value => [JSON.stringify(value), value])).values()]
-      .filter(value => inside(fact, value, window));
+    const poolActive = hasIngestFactPool(snapshot, fact);
+    const legacyKeys = fact.keys(snapshot, sourceContext(fact, window, physicalQuery(fact, key)))
+      .filter(value => !hasManualCoordinates(snapshot, fact, value)
+        && (!poolActive || fact.read(snapshot, value, sourceContext(fact, window, value)).source === 'human'));
+    const automaticKeys = ingestFactKeys(snapshot, fact).filter(value => !hasManualCoordinates(snapshot, fact, value));
+    const distinct = new Map();
+    for (const observation of [...legacyKeys, ...automaticKeys, ...manualFactKeys(snapshot, fact)]) {
+      const coordinates = fact.manual?.legacyKey(observation);
+      const value = poolActive ? Object.fromEntries(Object.keys(fact.manual.fields.key)
+        .map(name => [name, coordinates[name]])) : observation;
+      if (inside(fact, value, window)) distinct.set(JSON.stringify(value), value);
+    }
+    const keys = [...distinct.values()];
     const rows = keys.map(value => ({ key: value, outcome: get(kind, value, window, includeCoverage ? 'list' : 'observe') }))
       .filter(row => Object.entries(key).every(([name, expected]) => expected == null
         || fact.manual && (name === 'requestId' || fact.manual.queryFields.includes(name))

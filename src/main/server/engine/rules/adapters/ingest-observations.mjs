@@ -1,0 +1,44 @@
+import { openingPrimary, openingInterrupted, openingRef } from '#server/ingest/rules/ingest-opening-proof.mjs';
+
+/** Snapshot records have already passed account binding and fixed-seal checks.
+ * Recheck event ownership, physical turn, watermark and continuity for each fact. */
+export function ingestObservations(room, snapshot, section, select) {
+  const rows = [];
+  for (const source of snapshot.sources) for (const round of source.rounds)
+    for (const record of round.sections?.[section] ?? []) {
+      if (!openingPrimary(room, snapshot, source, record, round.round)) continue;
+      const observation = select(record, round.round);
+      if (!observation) continue;
+      const interrupted = openingInterrupted(snapshot, source, record.seq, record.seq, [section]);
+      rows.push({ ...observation, ...(interrupted ? { state: 'unknown', value: null, partial: null, reason: 'source_interrupted' } : {}),
+        sourceId: source.sourceId, seq: record.seq,
+        refs: [{ source: 'ingest_auto', authority: 'ingest_auto', identity: openingRef(source, record),
+          evidenceRefs: [{ ...openingRef(source, record), snapshotDigest: snapshot.digest }] }] });
+    }
+  return rows;
+}
+
+/** A pairing identifies a player even when its opponent is a dead player's ghost.
+ * Absence of death evidence is not evidence that the opponent is alive. */
+export function observedOpponent(room, record, gameRound) {
+  const value = record.value, playerId = value?.localPlayerId, opponentId = value?.opponentPlayerId;
+  if (record.playerId !== playerId || playerId === opponentId
+    || !room.players.some(player => !player.managed && player.id === opponentId)) return null;
+  const key = { playerId, gameRound };
+  const unresolved = (reason, partial = null) => ({ key, state: 'unknown', value: null, reason, partial });
+  if (value.round != null && value.round !== gameRound) return unresolved('opponent_round_mismatch');
+  if ((record.missing ?? []).some(issue => /^(localPlayerId|opponentPlayerId|players)([.:])/.test(issue)
+    && !/\.(armor|tavernTier):unknown$/.test(issue) && !/\.health:unknown$/.test(issue)))
+    return unresolved('opponent_identity_incomplete');
+  const opponent = value.players?.find(player => player.playerId === opponentId);
+  const dead = opponent && (Number.isFinite(opponent.health) && opponent.health <= 0
+    || ['LOST', 'CONCEDED', 'DEAD'].includes(opponent.playState));
+  const alive = opponent && (Number.isFinite(opponent.health) && opponent.health > 0
+    || ['PLAYING', 'ALIVE'].includes(opponent.playState));
+  const ghost = dead ? true : alive ? false : null;
+  if (typeof value.ghost === 'boolean' && ghost !== null && value.ghost !== ghost)
+    return { key, state: 'conflict', value: null, reason: 'opponent_ghost_disagrees' };
+  const confirmed = typeof value.ghost === 'boolean' ? value.ghost : ghost;
+  return confirmed === null ? unresolved('opponent_ghost_unproven', { opponentId })
+    : { key, state: 'known', value: { opponentId, ghost: confirmed } };
+}

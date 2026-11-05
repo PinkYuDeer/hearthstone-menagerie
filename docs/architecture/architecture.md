@@ -12,6 +12,8 @@
 - `rules/fact-timepoints.mjs` 定义本局与单回合的八个时点；事实定义拥有自己的时点、人工字段和来源契约，登记目录从事实定义推导。
 - 裁判用 `record_rule_fact`、`revise_rule_fact`、`withdraw_rule_fact` 保存 `current.ruleFacts` 与操作账本，随局归档；表单携带预期局/attempt，服务端阻止跨局排队写入。事实仅供新引擎读取，不改旧计分记录。
 - 人工事实更正覆盖同一物理坐标，保留历史与撤回恢复；通用事实和表单仅本房裁判可见，不伪造执行回执。客户端与服务器以操作编号保证重试幂等。
+- 自动事实提取由各事实文件声明，`applyIngestFactEvidence` 在网站事务中消费最新固定封印快照，逐条核对来源身份、水位、回合与连续性；目前接入预告与实际对位，不依赖动物声明。私有 `current.ingestFactPool` 随局归档，所有网页视角均隐藏。
+- 招募预告按来源取最新；实际开场是同一物理时点的观察，后续缺字段战果不能抹掉已知开场，矛盾仍保留冲突。幽灵状态缺证不默认存活，人工更正优先于自动事实。
 - 主站使用 Node HTTP、SQLite WAL 与逐视角鉴权 SSE。运行数据留在受忽略的 `data/`，不进入 Git。
 - 长期约定和确认事实放 `docs/`，过程记录放 `docs/records/`，编译产物放 `build/`；`zoo-work/` 只保临时文件。持久数据与运行依赖遵循[目录约定](../governance/workspace-guide.md)。
 - 架构文档描述代码与接口，不证明运行进程已加载该代码。部署与回退按[运维手册](../operations/runbook.md)执行。
