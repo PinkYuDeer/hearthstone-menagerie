@@ -154,9 +154,10 @@ export default defineAnimal({
     })];
     if (rank.state === 'known' && rank.value === ctx.params.winnerRank
       && (terminal.state !== 'known' || contains(activation.window, terminal.value))) {
-      const armor = ctx.facts.get('armor.terminal', { playerId: subject });
+      const key = { playerId: subject, ...(terminal.state === 'known' ? { gameRound: terminal.value } : {}) };
+      const armor = ctx.facts.get('armor.terminal', key), resolved = terminal.state === 'known' && armor.state === 'known';
       work.push(animalObligation(activation, { slot: 'armor', content: { terminal: terminal.value, rank: rank.value },
-        resolved: armor.state === 'known', resolution: armor.state === 'known' ? { kind: 'armor.terminal', ...armor } : null }));
+        resolved, resolution: resolved ? { kind: 'armor.terminal', ...armor } : null }));
     }
     return work;
   } },

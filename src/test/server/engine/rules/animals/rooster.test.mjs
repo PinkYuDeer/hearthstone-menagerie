@@ -164,3 +164,101 @@ test('rooster 图鉴: first actual kill before God entry and a later kill after 
   const [request] = coverageRequests(builder); assert.equal(request.ready, true); assert.equal(request.noTrigger, false);
   assert.equal(request.window.from, 1); assert.equal(request.window.until, 8);
 });
+
+// Guard-list 10: Wu and its postgame work refer to the actual terminal turn.
+// These are authored rule-boundary scenarios, not fabricated public game phases.
+function armorGame(origin = 'native', terminal = 20) {
+  const builder = scenario({ matchRound: origin === 'symbiosis' ? 1 : 2 }).players(players).rankings(players)
+    .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'armor-end' });
+  if (origin === 'native') builder.pick('A', 'rooster');
+  else if (origin === 'copy') builder.pick('B', 'rooster').pick('A', 'parrot')
+    .copy('A', 'B', { id: 'armor-copy', status: 'approved' });
+  else builder.god('rooster', { bind: 'A' });
+  return builder;
+}
+const terminalArmor = (builder, gameRound, { armor = rooster.params.minArmor + 1, id = `armor:${gameRound}` } = {}) =>
+  builder.fact('armor.terminal', { playerId: 'A', gameRound }, { playerId: 'A', gameRound, armor }, { id });
+const armorWork = (result, origin = 'native') => Object.values(result.obligationState).find(row => row.slot === 'armor'
+  && row.content.subjectId === 'A' && row.instanceId.startsWith(`${origin}:`));
+
+for (const origin of ['native', 'copy', 'symbiosis'])
+  test(`rooster guard10 ${origin}: armor from another turn → Wu missing and its armor obligation remains open`, () => {
+    const builder = terminalArmor(armorGame(origin), 2), result = evaluate(builder), work = armorWork(result, origin);
+    assert.equal(scores(result, 'wu').some(row => row.source.subjectId === 'A'), false);
+    assert.ok(result.needs.some(row => row.query.kind === 'armor.terminal' && row.query.key.gameRound === 20));
+    assert.equal(work.state, 'open'); assert.equal(work.resolution, null);
+    assert.equal(work.content.terminal, 20);
+  });
+
+for (const origin of ['native', 'copy', 'symbiosis'])
+  test(`rooster guard10 ${origin}: actual terminal armor including explicit zero → obligation completed from that round`, () => {
+    for (const armor of [rooster.params.minArmor, rooster.params.minArmor + 1]) {
+      const result = evaluate(terminalArmor(armorGame(origin), 20, { armor })), work = armorWork(result, origin);
+      assert.equal(work.state, 'completed'); assert.equal(work.resolution.value.gameRound, 20);
+      const effects = scores(result, 'wu').filter(row => row.source.subjectId === 'A');
+      assert.equal(effects.length, armor > rooster.params.minArmor ? 1 : 0);
+      if (effects.length) assert.equal(effects[0].round, work.content.terminal);
+    }
+  });
+
+for (const origin of ['native', 'copy', 'symbiosis']) for (const state of ['unknown', 'conflict'])
+  test(`rooster guard10 ${origin} terminal ${state}: a known turn's armor never completes unknown terminal work`, () => {
+    const builder = armorGame(origin).withdraw('armor-end')
+      .fact('game.terminal', { kind: 'rules' }, null, { id: 'unresolved-end', state });
+    const result = evaluate(terminalArmor(builder, 20));
+    assert.equal(armorWork(result, origin).state, 'open'); assert.equal(armorWork(result, origin).resolution, null);
+    assert.equal(scores(result, 'wu').length, 0);
+  });
+
+for (const origin of ['native', 'copy', 'symbiosis'])
+  test(`rooster guard10 ${origin}: terminal correction retires old completion, reopens armor and retains audit history`, () => {
+    const builder = terminalArmor(armorGame(origin), 20);
+    const initial = evaluate(builder), previous = armorWork(initial, origin);
+    assert.equal(previous.state, 'completed');
+    builder.withdraw('armor-end').fact('game.terminal', { kind: 'rules' }, 22, { id: 'new-end' });
+    let result = runPipeline({ ...builder.build(ruleSet), recordedObligations: initial.obligationState });
+    const reopened = armorWork(result, origin);
+    assert.equal(reopened.key, previous.key); assert.notEqual(reopened.digest, previous.digest);
+    assert.equal(reopened.generation, previous.generation + 1); assert.equal(reopened.state, 'open');
+    assert.equal(reopened.content.terminal, 22);
+    assert.equal(reopened.history.at(-1).state, 'superseded');
+    assert.equal(reopened.history.at(-1).previousState, 'completed');
+    assert.equal(reopened.history.at(-1).content.terminal, 20);
+    assert.equal(reopened.history.at(-1).resolution.value.gameRound, 20);
+    const wanted = result.obligationState;
+    terminalArmor(builder, 22);
+    result = runPipeline({ ...builder.build(ruleSet), recordedObligations: wanted });
+    const corrected = armorWork(result, origin);
+    assert.equal(corrected.state, 'completed'); assert.equal(corrected.generation, reopened.generation);
+    assert.equal(corrected.resolution.value.gameRound, 22);
+    assert.equal(corrected.history.at(-1).content.terminal, 20);
+    assert.equal(scores(result, 'wu').find(row => row.source.subjectId === 'A').round, 22);
+  });
+
+for (const origin of ['native', 'copy', 'symbiosis'])
+  test(`rooster guard15 ${origin}: terminal armor withdrawal → completion reopens without erasing the source history`, () => {
+    const builder = terminalArmor(armorGame(origin), 20), initial = evaluate(builder), previous = armorWork(initial, origin);
+    builder.withdraw('armor:20');
+    const result = runPipeline({ ...builder.build(ruleSet), recordedObligations: initial.obligationState });
+    const work = armorWork(result, origin);
+    assert.equal(work.state, 'open'); assert.equal(work.resolution, null); assert.equal(work.generation, previous.generation);
+    assert.equal(scores(result, 'wu').some(row => row.source.subjectId === 'A'), false);
+    assert.ok(builder.persisted().current.scenarioFacts.find(row => row.id === 'armor:20').withdrawn);
+  });
+
+test('rooster guard10 copied ability withdrawal → completed armor work retires rather than transferring completion', () => {
+  const builder = terminalArmor(armorGame('copy'), 20), initial = evaluate(builder), previous = armorWork(initial, 'copy');
+  builder.withdraw('armor-copy');
+  const result = runPipeline({ ...builder.build(ruleSet), recordedObligations: initial.obligationState });
+  const retired = result.obligationState[previous.key];
+  assert.equal(retired.state, 'withdrawn'); assert.equal(retired.history.at(-1).previousState, 'completed');
+  assert.equal(result.obligations.some(row => row.key === previous.key), false);
+});
+
+test('rooster guard10 symbiosis first-game window: terminal before entry → no armor work; entry round → current armor can complete', () => {
+  let result = evaluate(terminalArmor(armorGame('symbiosis', 8), 8));
+  assert.equal(armorWork(result, 'symbiosis'), undefined); assert.equal(scores(result, 'wu').length, 0);
+  result = evaluate(terminalArmor(armorGame('symbiosis', 9), 9));
+  assert.equal(armorWork(result, 'symbiosis').state, 'completed');
+  assert.equal(scores(result, 'wu')[0].round, 9);
+});
