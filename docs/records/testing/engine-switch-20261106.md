@@ -99,3 +99,10 @@
 - 影子：结算切换到新引擎后，影子只能拿新引擎和自己比对，测试语义失效；影子移除与测试删除并入结算组提交（原步骤 5 的影子部分提前）。
 - 复查结论：第二次试验里 demo 驱动只差“先补淘汰回合、再登记终局事实、最后 finish_game”的顺序；G18 的 0 结果是试验驱动跳过淘汰登记造成的，不是引擎缺陷。下次按此顺序实现结算组。
 - 试验代码已还原，工作区干净，全量恢复 1488 项通过。
+
+## 结算组第三次试验：G18 根因（2026-11-06）
+
+- `G18` 第 2 轮起，动作尾部的 `preserveSettlementManualAction` 会为普通房间创建 `ingestSettlementLedger`（ownership + acceptedFacts）。新引擎 `placement.final` 在演示房间返回 `accepted_fact_missing_or_scope`（refs 指向 `board.recruitStart`），导致 `settlement.preview` 为空、`skillResults` 为 0；旧引擎不读 ledger，所以旧测试通过。
+- 实验（全部还原）：补 rank 动作、补 `game.terminal` 事实、补下一招募榜事实、演示房跳过 ledger 创建，均未能让演示第 2 轮恢复 8 条；说明问题在 placement 事实读取/ledger 交互，不在演示驱动缺事实。
+- 下一步先写一个最小事实层测试复现：8 人名次 + ownership + 部分 `acceptedFacts` + `roundStartBoards`，断言 `placement.final` 应已知；由此判断是「人工名次优先于部分 ledger」规则缺失，还是演示驱动状态问题，再改实现。
+- 当前试验代码已还原，工作区干净；全量 1488 项通过。
