@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url';
 import { workRoot } from '#scripts/maintenance/work-root.mjs';
 import { inspectArchivedGame } from '#scripts/dev/rules/archive-reconstruction.mjs';
-import { canonical } from '#scripts/dev/rules/golden-recorder.mjs';
+import { canonical } from '#server/engine/rules/shared/immutable.mjs';
 
 export { inspectArchivedGame, reconstructArchivedGame } from '#scripts/dev/rules/archive-reconstruction.mjs';
 export { compareArchivedResults } from '#scripts/dev/rules/archive-comparison.mjs';
@@ -84,7 +84,7 @@ function readSnapshotRooms(database) {
 }
 
 export async function exportArchivedGames({ backupDirectory, snapshot = null, sharedRoot = workRoot(), output = null,
-  dryRun = false, calculate, reportName = 'archived-games' } = {}) {
+  dryRun = false, reportName = 'archived-games' } = {}) {
   const root = resolve(sharedRoot);
   backupDirectory ??= join(dirname(root), '动物园里有什么-正式内测', 'data', 'formal-beta-v2', 'live-20261027', 'backups');
   const copied = await copyStartupSnapshot({ backupDirectory, snapshot, sharedRoot: root });
@@ -99,7 +99,7 @@ export async function exportArchivedGames({ backupDirectory, snapshot = null, sh
     roomCount: rooms.length, archivedCount: 0, matchedCount: 0, excludedCount: 0, unsupportedCount: 0, games: [] };
   const records = new Map();
   for (const room of rooms) for (let index = 0; index < (room.rounds?.length ?? 0); index++) {
-    const inspected = inspectArchivedGame(room, index, { ...(calculate ? { calculate } : {}), metadata: { snapshotSha256: copied.sourceSha256 } });
+    const inspected = inspectArchivedGame(room, index, { metadata: { snapshotSha256: copied.sourceSha256 } });
     const { record, ...entry } = inspected;
     report.archivedCount++;
     if (record) {
