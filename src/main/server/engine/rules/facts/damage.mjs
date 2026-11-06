@@ -13,6 +13,61 @@ import { canonicalFactKey } from '#server/engine/rules/adapters/fact-readers/com
 import { effectiveFactEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { withinProjection } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { ingestObservations, ingestWindowInterrupted } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import battleResultFact from '#server/engine/rules/facts/battle-result.mjs';
+import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';
+
+function automaticDamage(room, snapshot) {
+  const raw = ingestObservations(room, snapshot, 'combatResults', (record, gameRound) => ({
+    key: { playerId: record.playerId, gameRound }, state: 'known', value: record.value,
+  }));
+  const boards = recruitBoardFact.automatic.extract(room, snapshot).filter(row => row.state === 'known');
+  const battles = battleResultFact.automatic.extract(room, snapshot);
+  const results = battles.filter(row => row.outcome != null);
+  const observations = results.flatMap(result => {
+    const actual = raw.find(row => row.sourceId === result.sourceId && row.seq === result.seq);
+    const opponentId = result.value?.opponentId ?? result.partial?.opponentId ?? actual?.value?.opponentPlayerId;
+    if (!opponentId || !actual || actual.state !== 'known' || !integer(actual.value.damageApplied, 0, 1_000_000)) return [];
+    if (result.state === 'known' && result.value.ghost === true) return [];
+    const source = snapshot.sources.find(source => source.sourceId === result.sourceId);
+    const start = Math.min(result.seq, ...result.refs.flatMap(ref => ref.identity?.sourceId === result.sourceId
+      ? [ref.identity.seq] : []));
+    const closure = boards.filter(row => row.sourceId === result.sourceId && row.key.gameRound === result.key.gameRound + 1
+      && row.intervalId === result.intervalId && row.seq > result.seq
+      && !ingestWindowInterrupted(snapshot, source, start, row.seq, result.intervalId,
+        ['players', 'combatOpenings', 'combatResults'])).toSorted((a, b) => a.seq - b.seq)[0];
+    const qualified = result.state === 'known' && result.value.ghost === false;
+    // A real pairing concerns both players. Another authenticated opening may
+    // refute that pairing, but cannot complete its missing result or closure.
+    const counterevidence = qualified ? battles.filter(row => {
+      if (row.key.gameRound !== result.key.gameRound) return false;
+      const expectedOpponent = row.key.playerId === result.key.playerId ? opponentId
+        : row.key.playerId === opponentId ? result.key.playerId : null;
+      if (!expectedOpponent) return false;
+      const pairing = row.value ?? row.partial;
+      return row.state === 'conflict' || pairing?.ghost === true
+        || pairing?.opponentId != null && pairing.opponentId !== expectedOpponent;
+    }) : [];
+    const conflicting = result.state === 'conflict' || counterevidence.length > 0;
+    const closed = qualified && !!closure && !conflicting;
+    return [[result.key.playerId, opponentId, result.outcome],
+      [opponentId, result.key.playerId, { win: 'loss', loss: 'win', tie: 'tie' }[result.outcome]]]
+      .map(([playerId, killerId, outcome]) => {
+        const value = { killerId, outcome, damage: outcome === 'loss' ? actual.value.damageApplied : 0 };
+        return { ...result, key: { playerId, gameRound: result.key.gameRound, occurrence: 1 },
+          state: conflicting ? 'conflict' : closed ? 'known' : 'unknown',
+          value: closed ? value : null, partial: !closed ? value : null,
+          refs: [...result.refs, ...(closure?.refs ?? []), ...counterevidence.flatMap(row => row.refs)],
+          ...(!closed ? { reason: conflicting ? 'damage_pairing_disagrees' : 'damage_round_unconfirmed' } : {}) };
+      });
+  });
+  const pairings = battles.filter(row => row.outcome == null && (row.partial?.opponentId || row.state === 'conflict'))
+    .map(row => ({ ...row, key: { ...row.key, occurrence: 1 }, value: null,
+      partial: row.partial?.opponentId ? { killerId: row.partial.opponentId } : null,
+      state: row.state === 'conflict' ? 'conflict' : 'unknown', reason: 'damage_result_unobserved' }));
+  return [...observations, ...pairings];
+}
 
 const damageIdentity = entry => canonicalFactKey(Object.fromEntries(['killerId', 'gameRound', 'damage', 'outcome']
   .map(name => [name, entry[name] ?? null])));
@@ -63,12 +118,13 @@ function damage(room, key = {}, context = {}) {
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
 
 export default defineFact({
+  automatic: { extract: automaticDamage },
   manual: manualInput({ title: '实际损失', legacyKey: key => ({ ...key, occurrence: key.occurrence ?? (key.entry ?? 0) + 1 }),
     key: { playerId: playerField('损失者'), gameRound: roundField(),
       occurrence: field('integer', '同回合次序', { min: 1, max: 100 }) },
     value: { killerId: playerField('伤害来源'), damage: countField('实际损失数值'),
       outcome: field('enum', '战斗胜负', { options: ['win', 'loss', 'tie'], optionLabels: { win: '胜', loss: '负', tie: '平' } }) },
     check: (_room, key, value) => key.playerId !== value.killerId }),
-  ...{"kind":"damage","scope":"event","shape":{"playerId":"player","gameRound":"integer|null","damage":"integer|null"},"boundary":"combatResult","coverage":"damage","visibility":"judge","sources":{"manual":{"formKey":"damage","authority":"judge"},"ingest":{"claimKinds":["battle.damage"],"sections":["battles"]}},"merge":"humanOverAuto"},
+  ...{"kind":"damage","scope":"event","shape":{"playerId":"player","gameRound":"integer|null","damage":"integer|null"},"boundary":"recruitStart","coverage":"damage","visibility":"judge","sources":{"manual":{"formKey":"damage","authority":"judge"},"ingest":{"claimKinds":["battle.damage"],"sections":["battles","players"]}},"merge":"humanOverAuto"},
   read: damage, keys: damageKeys, sourceModule: import.meta.url, readCoverage: metricCoverage('damage'),
 });
