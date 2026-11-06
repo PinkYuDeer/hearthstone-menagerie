@@ -64,3 +64,4 @@ export { pendingReviewBlockers } from '#server/engine/rules/adapters/review-queu
 export { lionEvidenceDigest, lionScope, sameLionScope } from '#server/engine/rules/adapters/lion-evidence.mjs';
 export { EXECUTION_ANIMAL_KEYS, GLOBAL_NOTIFICATION_ANIMAL_KEYS, collaborationAwaitingAcknowledgement,
   isExecutionRequest, isGlobalNotificationRequest, isTwoStepRequest } from '#server/engine/rules/kernel/execution-requests.mjs';
+export { accountRoundSkillImpact, attributedEffects, emptySkillImpact } from '#server/engine/rules/adapters/skill-impact.mjs';

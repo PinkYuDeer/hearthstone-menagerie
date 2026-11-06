@@ -60,13 +60,14 @@
 - ingest 评审队列：`rules/adapters/review-queue.mjs` 的 `pendingReviewBlockers(room)`；测试 `review-queue.test.mjs` 4 条。
 - execution 查询：`kernel/execution-requests.mjs` 的 `isExecutionRequest/isTwoStepRequest/isGlobalNotificationRequest/collaborationAwaitingAcknowledgement`；测试 `execution-requests.test.mjs` 4 条。
 - lion 证据工具：`rules/adapters/lion-evidence.mjs` 的 `lionEvidenceDigest/lionScope/sameLionScope`；测试 `lion-evidence.test.mjs` 2 条。
+- skill-impact 统计：`rules/adapters/skill-impact.mjs` 的 `attributedEffects/accountRoundSkillImpact/emptySkillImpact`；测试 `skill-impact.test.mjs` 4 条。
 
-仍缺（替换对应组时补/改）：
+缺失接口已全部补齐（2026-11-06），原列表保留作对照：
 
 1. ~~ingest 评审队列门禁~~ 已补：`pendingReviewBlockers`。
 2. ~~`requireFullSeats`~~ 已补：`canDraft`。
 3. ~~结算写回 DTO~~ 已补：`settlementWriteback`。
-4. `skill-impact.mjs` 全量（`attributedEffects`、`accountRoundSkillImpact`、`emptySkillImpact`）；`rules/` 检索无 impact/统计符号，`accounts/account-stats.mjs`、`engine/animal-stats.mjs` 仍依赖。
+4. ~~`skill-impact.mjs` 全量~~ 已补：`rules/adapters/skill-impact.mjs`；旧调用方在替换步骤改导入。
 5. ~~`execution.mjs` 按 request 查询~~ 已补：`execution-requests.mjs`（去掉旧版 lion 遗留选择分支，阶段 04 数据转换后无此类请求）。
 6. ~~`lion-rule` 证据工具~~ 已补：`lion-evidence.mjs`。
 
