@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1732">
+  <meta name="description" content="鸳鸯「连锁」平分与臭鼬「反弹」同时作用时的结算方法、公式与推导。">
+  <title>鸳鸯平分 × 臭鼬反弹：结算公式 · 萌友小酒馆</title>
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/navigation.css">
+  <link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/theme-controls.css">
+  <script src="js/navigation.js" defer></script>
+  <style>
+    /* 本页专用样式：只影响推导页，不改动全站样式。 */
+    .derivation{max-width:860px;margin:0 auto;padding:32px 20px 80px;line-height:1.8}
+    .derivation h1{font-size:2rem;margin:.2em 0 .4em}
+    .derivation h2{font-size:1.35rem;margin:2.2em 0 .6em;padding-top:.6em;border-top:1px solid #8884}
+    .derivation h3{font-size:1.1rem;margin:1.6em 0 .4em}
+    .derivation .lead{opacity:.85}
+    .derivation .status{display:inline-block;padding:2px 10px;border-radius:999px;border:1px solid currentColor;font-size:.85rem;opacity:.8}
+    .derivation .card{border:1px solid #8886;border-radius:14px;padding:16px 20px;margin:16px 0;background:#8881}
+    .derivation .card.key{border-color:#edcb70}
+    .derivation math[display="block"]{margin:12px 0;font-size:1.15em;overflow-x:auto}
+    .derivation table{border-collapse:collapse;width:100%;margin:12px 0;font-variant-numeric:tabular-nums}
+    .derivation th,.derivation td{border:1px solid #8885;padding:6px 10px;text-align:left}
+    .derivation th{background:#8882}
+    .derivation dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}
+    .derivation dt{font-weight:600}
+    .derivation dd{margin:0}
+    .derivation ol li,.derivation ul li{margin:.3em 0}
+    .derivation .note{font-size:.92rem;opacity:.85}
+  </style>
+</head>
+<body>
+  <a class="skip" href="#derivation">跳到推导正文</a>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">Z.</span><span>动物园里有什么？<span class="brand-sub">萌友小酒馆·补充资料</span></span></a>
+    <nav aria-label="赛事导航"><a data-nav-icon="catalog" href="/catalog">图鉴</a></nav>
+  </header>
+
+  <main id="derivation" class="derivation">
+    <p><span class="status">补充资料 · 规则草案，待上线</span></p>
+    <h1>鸳鸯平分 × 臭鼬反弹：结算公式</h1>
+    <p class="lead">鸳鸯「连锁」让相连绑定的成员同分。组内有人受臭鼬「反弹」作用时，按“<strong>平分 → 反弹 → 再平分一次</strong>”结算：第二次平分不再反弹、也不产生新的收益，因此全组最终同分。本页给出直接计算结果的公式、推导和例子。</p>
+
+    <div class="card key">
+      <strong>结论</strong>：设 <var>m</var> 为第一次平分的平均值，X 为被反弹的成员，<var>t</var><sub>X</sub> 为 X 的平分前得分，<var>n</var> 为参与平分的人数。全组最终得分为
+      <math display="block"><mi>F</mi><mo>=</mo><mi>m</mi><mo>+</mo><mfrac><mi>k</mi><mi>n</mi></mfrac><mo>(</mo><msub><mi>t</mi><mi>X</mi></msub><mo>−</mo><mi>m</mi><mo>)</mo></math>
+      <ul>
+        <li>臭鼬反弹组内另一名成员（施加者在组内）：<var>k</var> = 5/2；</li>
+        <li>臭鼬反弹自己，或施加者不在这个鸳鸯组：<var>k</var> = 2。</li>
+      </ul>
+      两人组时：臭鼬反弹鸳鸯 <var>F</var> = <var>m</var> + 1.25(<var>t</var><sub>X</sub> − <var>m</var>)；臭鼬反弹自己 <var>F</var> = <var>t</var><sub>臭鼬</sub>；组外臭鼬反弹其中一人 <var>F</var> = <var>t</var><sub>X</sub>。
+    </div>
+
+    <h2>1. 结算步骤</h2>
+    <ol>
+      <li><strong>平分前得分</strong> <var>t</var><sub>i</sub>：基础名次分、其他动物技能分（已按臭鼬「反弹」处理）、裁判修正、苦命鸳鸯奖励，全部先计入。</li>
+      <li><strong>第一次平分</strong>：<var>m</var> = 参与平分成员的 <var>t</var><sub>i</sub> 之和 ÷ <var>n</var>。成员 i 的平分差值为 <var>g</var><sub>i</sub> = <var>m</var> − <var>t</var><sub>i</sub>。</li>
+      <li><strong>反弹</strong>：被反弹成员 X 的平分差值取反，得到 −<var>g</var><sub>X</sub>；施加者获得这次变化的一半 −<var>g</var><sub>X</sub>/2，施加者就是 X 本人时没有收益。其余成员照常得到 <var>m</var>。</li>
+      <li><strong>再平分一次</strong>：以第 3 步后的得分再平分。这次平分的差值不再反弹，也不产生收益，全组同分，结束。</li>
+      <li><strong>熊</strong>不参与平分，得分不变；其余成员按剩余人数处理，只剩一人时不平分。</li>
+      <li><strong>乌龟</strong>：每次平分中，乌龟自己的平分差值按乌龟规则处理（正分减半、扣分免疫）。乌龟本身不触发额外的平分，所以组内有乌龟时最终可能不同分。</li>
+    </ol>
+
+    <h2>2. 推导</h2>
+    <p>若没有反弹，第一次平分后每人都是 <var>m</var>，总分仍是 <var>T</var> = <var>n</var><var>m</var>。反弹只改变两处：</p>
+    <ul>
+      <li>X 得到 −<var>g</var><sub>X</sub> 而不是 +<var>g</var><sub>X</sub>，比不反弹少了 2<var>g</var><sub>X</sub>，即多出 2(<var>t</var><sub>X</sub> − <var>m</var>)；</li>
+      <li>施加者在组内时，组内再多出收益 −<var>g</var><sub>X</sub>/2 = (<var>t</var><sub>X</sub> − <var>m</var>)/2；施加者是本人或在组外时，这一项不进入本组。</li>
+    </ul>
+    <p>所以第 3 步后组内总分为</p>
+    <math display="block"><mi>n</mi><mi>m</mi><mo>+</mo><mi>k</mi><mo>(</mo><msub><mi>t</mi><mi>X</mi></msub><mo>−</mo><mi>m</mi><mo>)</mo><mo>,</mo><mspace width="1em"/><mi>k</mi><mo>=</mo><mn>2</mn><mo>+</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>[</mo><mtext>施加者在组内且不是 X</mtext><mo>]</mo></math>
+    <p>第二次平分把总分除以 <var>n</var>，即得开头的公式。两人组 <var>n</var> = 2：</p>
+    <ul>
+      <li><var>k</var> = 2 时 <var>F</var> = <var>m</var> + (<var>t</var><sub>X</sub> − <var>m</var>) = <var>t</var><sub>X</sub>：反弹自己时等于臭鼬自己的平分前得分，组外臭鼬反弹时等于被反弹者的平分前得分；</li>
+      <li><var>k</var> = 5/2 时 <var>F</var> = <var>m</var> + 1.25(<var>t</var><sub>X</sub> − <var>m</var>)。</li>
+    </ul>
+
+    <h3>多层反弹</h3>
+    <p>一局中最多三层「反弹」（原生臭鼬 → 鹦鹉复制 → 上帝共生借用）。X 受 <var>L</var> 层作用时，第一次平分后的实际变化为 (−1)<sup><var>L</var></sup><var>g</var><sub>X</sub>，第 <var>j</var> 层施加者获得 (−1)<sup><var>j</var></sup><var>g</var><sub>X</sub>/2。把施加者在组内且不是 X 的各层系数相加记为 <var>C</var> = Σ (−1)<sup><var>j</var></sup>/2，则</p>
+    <math display="block"><mi>k</mi><mo>=</mo><mn>1</mn><mo>−</mo><msup><mrow><mo>(</mo><mo>−</mo><mn>1</mn><mo>)</mo></mrow><mi>L</mi></msup><mo>−</mo><mi>C</mi></math>
+    <p>单层时：施加者在组内 <var>C</var> = −1/2，<var>k</var> = 5/2；否则 <var>C</var> = 0，<var>k</var> = 2。组内有多名成员被反弹时，各自的 <var>k</var>(<var>t</var><sub>X</sub> − <var>m</var>) 相加后再除以 <var>n</var>。</p>
+
+    <h2>3. 例子</h2>
+    <table>
+      <thead><tr><th>情形</th><th>平分前</th><th>第一次平分 <var>m</var></th><th>反弹后</th><th>再平分（最终）</th></tr></thead>
+      <tbody>
+        <tr><td>两人，臭鼬反弹鸳鸯</td><td>臭鼬 10，鸳鸯 4</td><td>7</td><td>臭鼬 7 − 1.5 = 5.5，鸳鸯 4 − 3 = 1</td><td>两人 3.25</td></tr>
+        <tr><td>两人，第八名臭鼬反弹高分鸳鸯</td><td>臭鼬 1，鸳鸯 9</td><td>5</td><td>臭鼬 5 + 2 = 7，鸳鸯 9 + 4 = 13</td><td>两人 10</td></tr>
+        <tr><td>两人，臭鼬反弹自己</td><td>臭鼬 10，鸳鸯 4</td><td>7</td><td>臭鼬 13，鸳鸯 7</td><td>两人 10</td></tr>
+        <tr><td>两人，臭鼬反弹自己</td><td>臭鼬 1，鸳鸯 9</td><td>5</td><td>臭鼬 −3，鸳鸯 5</td><td>两人 1</td></tr>
+        <tr><td>组外臭鼬反弹组内一人</td><td>X 9，搭档 1</td><td>5</td><td>X 13，搭档 5；组外臭鼬 +2</td><td>两人 9</td></tr>
+        <tr><td>三人，臭鼬反弹另一成员</td><td>臭鼬 10，X 4，第三人 1</td><td>5</td><td>臭鼬 4.5，X 3，第三人 5</td><td>三人 25/6 ≈ 4.17</td></tr>
+      </tbody>
+    </table>
+    <p class="note">每行都可以用公式验证，例如第一行：<var>F</var> = 7 + 1.25 × (4 − 7) = 3.25；第二行：<var>F</var> = 5 + 1.25 × (9 − 5) = 10。</p>
+
+    <h2>4. 为什么只再平分一次</h2>
+    <p>如果一直平分到同分为止：两人组臭鼬反弹鸳鸯虽然收敛，但结果是 <var>F</var> = 3<var>t</var><sub>X</sub> − 2<var>t</var><sub>K</sub>，例如第八名臭鼬 1 分、鸳鸯 9 分时两人都得 25 分，偏离设计意图。而臭鼬反弹自己、组外臭鼬反弹、三人组反弹另一成员这三种情形根本不收敛。只再平分一次，所有情形都有确定结果，全组同分，幅度也可控。</p>
+
+    <h2>5. 与现行口径的差异</h2>
+    <table>
+      <thead><tr><th>项目</th><th>现行口径</th><th>新口径</th></tr></thead>
+      <tbody>
+        <tr><td>平分差值是否反弹</td><td>不反转受保护者的得分</td><td>第一次平分的差值反弹</td></tr>
+        <tr><td>施加者收益</td><td>实际变化取反后的一半</td><td>相同（只来自第一次平分）</td></tr>
+        <tr><td>派生收益是否重新平均</td><td>不重新平均</td><td>施加者在组内时，收益参与第二次平分</td></tr>
+        <tr><td>最终是否同分</td><td>被反弹者与其他成员可能不同</td><td>全组同分（组内有乌龟时除外）</td></tr>
+      </tbody>
+    </table>
+
+    <h2>6. 仍需确认</h2>
+    <ul>
+      <li><strong>小数</strong>：会出现 25/6 这类循环小数。建议引擎内部按分数精确计算，只在显示时保留两位小数。</li>
+      <li>臭鼬反弹组内的乌龟等组合，按第 1 节的顺序（免疫 → 反弹 → 乌龟）逐步处理即可，上线前为这些组合各补一个例子。</li>
+    </ul>
+  </main>
+</body>
+</html>

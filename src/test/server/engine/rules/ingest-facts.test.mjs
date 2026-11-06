@@ -4,9 +4,48 @@ import { createRoomFacts, at } from '#server/engine/rules/index.mjs';
 import { sourceScenario, declare } from '#test/server/support/room.mjs';
 import { bindFactGame, opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
 import { httpFixture } from '#test/server/support/http.mjs';
+import { signedFactCatalog, boardBuild, boardUnit, combatBoardCapture, combatBoardSnapshot } from '#test/server/support/combat-board-facts.mjs';
 
 const query = s => ({ playerId: s.id(0), gameRound: 4 });
 const apply = (s, options) => s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, options));
+
+test('R1.5 试运行隔离：新提取器抛错 → 保留原池与房间，旧采集仍登记真实狐狸目标', async t => {
+  const s = sourceScenario('fox', 'native'); bindFactGame(s);
+  const request = declare(s, { effectiveRound: 4 });
+  const getVerifiedCardCatalog = await signedFactCatalog();
+  const capture = combatBoardCapture({ friendly: [boardUnit('DUAL', 1)],
+    opponent: Array.from({ length: 7 }, (_, index) => boardUnit('NEUTRAL', index + 1, 4)) });
+  capture.events[1].seq = 3;
+  capture.events.push({ seq: 2, section: 'battles', phase: 'recruit', value: {
+    kind: 'combat_pairing', round: 4, playerId: 1, localPlayerId: 1, opponentPlayerId: 4, ghost: false,
+    source: 'next_opponent_player_id', boundary: 'next_opponent_observed', pairingScope: 'scheduled_in_recruit',
+    players: [{ playerId: 1, health: 30 }, { playerId: 4, health: 30 }],
+  } }, { seq: 4, round: 5, section: 'players', phase: 'recruit', value: { playerId: 1, boundary: 'round_start', health: 30 } });
+  const snapshot = combatBoardSnapshot(s, [capture]);
+  s.engine.applyIngestFactEvidence(s.room.id, snapshot, { getVerifiedCardCatalog });
+  const room = s.engine.getPrivateRoom(s.room.id), pool = room.current.ingestFactPool;
+  const before = structuredClone(room);
+  const failure = new Error('injected fact extractor failure');
+  let reads = 0;
+  const catalog = getVerifiedCardCatalog(boardBuild);
+  const broken = Object.freeze({ ...catalog, cards: new Proxy(catalog.cards, {
+    get() { reads += 1; throw failure; },
+  }) });
+  const log = t.mock.method(console, 'error', () => {});
+  const result = s.engine.applyIngestFactEvidence(s.room.id, snapshot, { getVerifiedCardCatalog: () => broken });
+  assert.ok(reads > 0, 'the real board extractor reached the injected card lookup failure');
+  assert.deepEqual(result, { changed: false });
+  assert.equal(room.current.ingestFactPool, pool);
+  assert.deepEqual(s.engine.getPrivateRoom(s.room.id), before);
+  assert.equal(log.mock.calls.length, 1);
+  assert.deepEqual(log.mock.calls[0].arguments, ['trial rule fact extraction failed', s.room.id, failure.message]);
+  s.engine.applyIngestOpeningEvidence(s.room.id, snapshot, { getVerifiedCardCatalog });
+  assert.equal(s.skill(request.id).payload.targetId, s.id(3));
+  assert.deepEqual(s.skill(request.id).collaboration.playerIds, [s.id(3)]);
+  assert.ok(s.room.current.ingestOpeningRegistrations.some(row => row.requestId === request.id && row.status === 'recorded'));
+  assert.equal(s.room.current.formalExecutionPenalties.filter(row => row.playerId === s.id(3) && row.active).length, 1);
+  assert.deepEqual(s.engine.getPrivateRoom(s.room.id).current.ingestFactPool, pool);
+});
 
 test('R1.5 自动对位：无需专用声明 → 招募预告与真实开场分别进入共享事实池', () => {
   const s = sourceScenario('deer', 'native'); bindFactGame(s);

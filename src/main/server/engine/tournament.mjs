@@ -2539,8 +2539,16 @@ export class TournamentEngine {
     if (ingestFactSnapshotIsStale(room, snapshot)) return { changed: false };
     // The seal fixes raw evidence, not the availability of trusted card data or
     // the contents of a rebuildable cache saved by an earlier extractor.
-    const pool = buildIngestFactPool(room, snapshot, options);
-    if (JSON.stringify(room.current.ingestFactPool) === JSON.stringify(pool)) return { changed: false };
+    let pool;
+    try {
+      pool = buildIngestFactPool(room, snapshot, options);
+      if (JSON.stringify(room.current.ingestFactPool) === JSON.stringify(pool)) return { changed: false };
+    } catch (error) {
+      // Until 5a, new facts are a trial cache. An extractor failure must leave
+      // the previous pool intact and allow the authoritative old ingestion on.
+      console.error('trial rule fact extraction failed', id, error.message);
+      return { changed: false };
+    }
     room.current.ingestFactPool = pool;
     room.revision += 1;
     return { changed: true };
