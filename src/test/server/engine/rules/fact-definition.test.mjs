@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { defineFact, createFactCatalog, createRoomFacts, loadRuleSet, FACT_DEFINITIONS,
+import { defineFact, createFactCatalog, createRoomFacts, loadRuleSet, FACT_DEFINITIONS, FACT_TIMEPOINTS,
   registryErrors, RULE_SET } from '#server/engine/rules/index.mjs';
 
 test('R1.5 单文件事实：击杀、覆盖、淘汰、战果与招募榜各自冷加载 → 无目录初始化顺序依赖', () => {
@@ -11,6 +11,16 @@ test('R1.5 单文件事实：击杀、覆盖、淘汰、战果与招募榜各自
     const output = execFileSync(process.execPath, ['--input-type=module', '--eval', code,
       `#server/engine/rules/facts/${file}.mjs`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     assert.equal(JSON.parse(output), kind);
+  }
+});
+
+test('R1.5 事实目录：每种事实都有裁判人工入口，时间点与生命周期来自唯一时间表', () => {
+  const derived = FACT_DEFINITIONS.filter(row => row.derived === true || row.kind === 'game.terminal').map(row => row.kind);
+  assert.deepEqual(derived.sort(), ['darkGift.total', 'game.terminal', 'kill.cause', 'kill.first', 'minion.play', 'tribe.count']);
+  for (const definition of FACT_DEFINITIONS) {
+    assert.ok(definition.sources.manual?.formKey, `missing manual input: ${definition.kind}`);
+    const point = FACT_TIMEPOINTS[definition.boundary];
+    assert.equal(definition.lifecycle, point.lifecycle, definition.kind);
   }
 });
 
