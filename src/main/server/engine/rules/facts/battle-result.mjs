@@ -11,8 +11,7 @@ import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs
 import { withinProjection } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { recordKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { ingestObservations, observedOpponent, isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
-import { openingInterrupted } from '#server/ingest/rules/ingest-opening-proof.mjs';
+import { ingestObservations, observedOpponent, isCombatStartObservation, ingestWindowInterrupted } from '#server/engine/rules/adapters/ingest-observations.mjs';
 import { actualBattleValue } from '#server/ingest/service/battle-claims.mjs';
 
 const references = (room, collection) => ({ refs: row => sourceRefs(room, row, row.factCollection ?? collection) });
@@ -68,7 +67,7 @@ function automaticResults(room, snapshot) {
     const related = openings.filter(row => row.sourceId === result.sourceId && result.intervalId != null
       && row.intervalId === result.intervalId && row.key.playerId === result.key.playerId
       && row.key.gameRound === result.key.gameRound && row.seq < result.seq
-      && !openingInterrupted(snapshot, source, row.seq, result.seq, ['combatOpenings', 'combatResults']));
+      && !ingestWindowInterrupted(snapshot, source, row.seq, result.seq, result.intervalId, ['combatOpenings', 'combatResults']));
     const reliable = related.filter(row => row.state === 'known');
     const disagrees = result.state === 'conflict' || related.some(row => row.state === 'conflict')
       || related.some(row => (row.value?.opponentId ?? row.partial?.opponentId) != null

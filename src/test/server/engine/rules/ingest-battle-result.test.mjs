@@ -56,6 +56,8 @@ test('R1.5 战果证明关联：不借预告、异源、异区间或中断前开
       reason: 'capture_gap', appliesFromSeq: 3, appliesThroughSeq: 4 } }] },
     { events: [result(), { seq: 6, section: 'continuity', value: {
       reason: 'capture_gap', appliesFromSeq: 5, appliesThroughSeq: 6 } }] },
+    { events: [result(), { seq: 3, section: 'players', phase: 'combat',
+      sourceContext: { intervalId: 'switched-in-between' }, value: { playerId: 1, health: 30 } }] },
     { accountId: 'other-account', events: [result()] },
     { sourceContext: { localRole: 'spectator' }, events: [result()] },
     { events: [{ ...result(), seq: 2 }] },

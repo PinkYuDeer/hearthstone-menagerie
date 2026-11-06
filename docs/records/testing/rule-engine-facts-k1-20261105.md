@@ -63,6 +63,10 @@
 - 黑赐次数自动接入：同一本人来源/区间的完整招募→严格战果窗口，主动按钮的server_confirmed选择按choiceId计一次；英雄/饰品发现、累计按钮和部分选择不能代替次数。幽灵闭合证明从原始载荷计算，客户端自报无效；快照提取修订10。
 - 黑赐先红后绿：重复开始帧绕过断流、过滤坏包制造零、部分来源下界丢失、无开始边界的选择自身矛盾、部分选项补齐与跨回合补报时点均覆盖；日志ingest-darkgift-{window,minimum,choice-review,time}-*，不完整来源不相加。
 - 初甲独立复验4/4、黑赐/战果/事实独立复验22/22通过；本检查点全量1359/1359（78文件，7.000秒）、smoke17/17（1.266秒），零失败/跳过。静态五项通过：486模块2177导入、609语法文件、114规则模块；日志armor-darkgift-final-*。R1.5未完成、未部署，其他自动来源与28动物证明继续。
+- 战斗开场生命/实际伤害自动接入：逐条读取双方正开战生命及严格战果，胜利取对手healthLost+armorLost，负/平/免疫零伤害取零；不依赖雄鸡声明，不在事实层判生命差或10点阈值。纠正通用人工字段的伤害方向标签，值形状不变。
+- 开场关联先红后绿：共享检查补全跨度区间切出再返回，不能仅核对端点；同源/跨源开场和伤害矛盾保留，独立半份证明不拼完整，人工更正/撤回可追溯。相关20/20、独立28/28通过，日志ingest-courage-{red,green,partial-*}。
+- 独审修复先红后绿：单边生命缺证仍保留另一边的有效partial；小数/超界伤害降未知，不使消费事务失败。主审补非法回合降级后不恢复对手partial；四相关37/37通过，日志ingest-courage-{review,shape,demotion}-*。
+- 开场生命/伤害检查点最终：独立复验37/37；全量1364/1364（79文件，7.207秒）、smoke17/17（1.311秒），零失败/跳过。静态五项全过：487模块2183导入、610语法文件、114规则模块；日志courage-final-*。R1.5未完成、未部署，旧guard不变。
 
 ## 5a 待改 guard（本阶段保持旧 guard）
 
@@ -82,7 +86,7 @@
 
 ## 尚未完成
 
-- 预告/实际对位、升本、战果、开战阵容数量、招募开始榜、淘汰回合、最终名次、初始护甲和逐回合黑赐次数已接入通用自动池，其余自动采集事实仍须接线；已有来源契约不等同于无需动物即可进入通用事实池。
+- 预告/实际对位、升本、战果、开战阵容数量、招募开始榜、淘汰回合、最终名次、初始护甲、逐回合黑赐次数和开战生命/实际伤害已接入通用自动池，其余自动采集事实仍须接线；已有来源契约不等同于无需动物即可进入通用事实池。
 - 十个无调用旧读取器已删除，combat/timing重复职责已归位；仍须逐事实完成观测时点/归属回合转换与最终边界核验，不能提前声称R1.5完成。
 - 28 动物仅用通用入口的证明、R1 C 类对照逐类补证与重跑尚未完成；原语料未补事实的 baseline 不作为通过。
 - 两个不同河豚同回合死亡的先后仍待用户决定，当前明确缺证阻塞，未按数组或榜单擅定顺序。
@@ -90,6 +94,6 @@
 
 ## 自动接线已核实的入口
 
-- `server.mjs` 三处已先调用通用 `applyIngestFactEvidence`，再调用保留的旧 `applyIngestOpeningEvidence`；自动提取不再受旧方法的动物/登记筛选限制。当前next/actual、upgrade、battle.result、board.minionCount、board.recruitStart、eliminationRound、placement.final、armor.initial与darkGift.count进入通用池。
+- `server.mjs` 三处已先调用通用 `applyIngestFactEvidence`，再调用保留的旧 `applyIngestOpeningEvidence`；自动提取不再受旧方法的动物/登记筛选限制。当前next/actual、upgrade、battle.result、board.minionCount、board.recruitStart、eliminationRound、placement.final、armor.initial、darkGift.count与battle.courage进入通用池。
 - 固定快照校验覆盖房间、本局、attempt、roster、contextRevision、digest；独立提取还须逐条验证primary、account、水位、证明和连续性，不能只保存整个快照。
 - 旧 `openingPair` 同时混用招募预告/实际对位并排除幽灵，不能直接作为新opponent.next/actual的权威读取器。

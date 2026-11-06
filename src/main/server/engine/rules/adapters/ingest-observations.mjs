@@ -8,6 +8,15 @@ export const isCombatStartObservation = record => record.phase === 'combat'
   && record.value?.trigger === 'combat_setup_complete' && combatStartQualities.has(record.value.quality)
   && record.value.complete !== false;
 
+/** Associating two observations requires their whole source interval, not just
+ * matching interval IDs at its endpoints. Missing IDs cannot prove continuity. */
+export function ingestWindowInterrupted(snapshot, source, start, end, intervalId, sections = []) {
+  if (intervalId == null) return true;
+  return source.rounds.some(round => [...round.players, ...Object.values(round.sections).flat()]
+    .some(record => record.seq >= start && record.seq <= end && record.sourceContext?.intervalId !== intervalId))
+    || openingInterrupted(snapshot, source, start, end, sections);
+}
+
 /** Snapshot records have already passed account binding and fixed-seal checks.
  * Recheck event ownership, physical turn, watermark and continuity for each fact. */
 export function ingestObservations(room, snapshot, section, select, { ownView = true } = {}) {
