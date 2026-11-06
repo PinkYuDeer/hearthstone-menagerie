@@ -26,7 +26,7 @@
 
 ## 时间点总表
 
-时间点来自 `rules/fact-timepoints.mjs`；自动来源按“当前是否有自动提取器或集成生产者”判定：armor.terminal 的伴侣采集按阶段 05 第 7 步做，标“无”的推导项（tribe.count、minion.play、game.terminal、kill.cause、kill.first、darkGift.total）定义中的 `sources.ingest` 只是上游声明、不是自身采集。人工入口每行均有（裁判通用表单）。逐行已对照 README 第 4 节第 2 条；`game.terminal` 的 read 也会从名次/淘汰/时钟推导，metadata 未标 derived，按基础事实列。
+时间点来自 `rules/fact-timepoints.mjs`。自动来源：有=定义声明了 `sources.ingest`，且 claimKinds 均在 `EXTRACTOR_CAPABILITIES.claimKinds` 内、由 source-catalog 注册；无=只有人工入口（execution.confirmed）。armor.terminal 的伴侣提取器尚未做，见未完成（阶段 05 第 7 步）。基础/推导按 metadata 的 `derived`+`inputKinds` 判定：5 种推导（tribe.count、minion.play、kill.cause、kill.first、darkGift.total）；game.terminal 未标 derived，按基础列，但其 read 会从名次/淘汰/时钟推导（基础+派生读取的特例）。人工入口每行均有（裁判通用表单）。逐行已对照 README 第 4 节第 2 条。
 
 | 事实 | 时间点 | 本局 / 单回合 | 自动来源 | 人工入口 | 基础 / 推导 |
 |---|---|---|---|---|---|
@@ -38,23 +38,23 @@
 | opponent.actual | 战斗开始 | 单回合 | 有 | 有 | 基础 |
 | board.recruitStart | 招募开始 | 单回合 | 有 | 有 | 基础 |
 | armor.initial | 本局开局 | 本局 | 有 | 有 | 基础 |
-| armor.terminal | 战斗结果 | 单回合 | 无 | 有 | 基础 |
+| armor.terminal | 战斗结果 | 单回合 | 有 | 有 | 基础 |
 | survival.killable | 战斗结果 | 单回合 | 有 | 有 | 基础 |
-| tribe.count | 战斗开始 | 单回合 | 无 | 有 | 推导 |
+| tribe.count | 战斗开始 | 单回合 | 有 | 有 | 推导 |
 | tavern.upgrade | 战斗开始 | 单回合 | 有 | 有 | 基础 |
 | tavern.affordability | 招募开始 | 单回合 | 有 | 有 | 基础 |
-| minion.play | 战斗开始 | 单回合 | 无 | 有 | 推导 |
+| minion.play | 战斗开始 | 单回合 | 有 | 有 | 推导 |
 | darkGift.count | 战斗结果 | 单回合 | 有 | 有 | 基础 |
 | board.minionCount | 战斗开始 | 单回合 | 有 | 有 | 基础 |
-| game.terminal | 本局终局 | 本局 | 无 | 有 | 基础 |
+| game.terminal | 本局终局 | 本局 | 有 | 有 | 基础 |
 | kill.coverage | 效果窗口结束 | 本局 | 有 | 有 | 基础 |
 | battle.courage | 战斗结果 | 单回合 | 有 | 有 | 基础 |
-| kill.cause | 战斗结果 | 单回合 | 无 | 有 | 推导 |
-| kill.first | 战斗结果 | 单回合 | 无 | 有 | 推导 |
+| kill.cause | 战斗结果 | 单回合 | 有 | 有 | 推导 |
+| kill.first | 战斗结果 | 单回合 | 有 | 有 | 推导 |
 | execution.confirmed | 效果窗口结束 | 本局 | 无 | 有 | 基础 |
 | game.clock | 招募中 | 单回合 | 有 | 有 | 基础 |
 | opponent.next | 招募开始 | 单回合 | 有 | 有 | 基础 |
-| darkGift.total | 战斗结果 | 单回合 | 无 | 有 | 推导 |
+| darkGift.total | 战斗结果 | 单回合 | 有 | 有 | 推导 |
 | board.combatStart | 战斗开始 | 单回合 | 有 | 有 | 基础 |
 
 注：kill/damage 的时间点是下一回合招募开始（确认上一回合）；事件本身发生在上一回合战斗结果，与 README 第 4 节第 2 条一致。
