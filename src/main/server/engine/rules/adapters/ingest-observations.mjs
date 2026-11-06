@@ -10,13 +10,13 @@ export const isCombatStartObservation = record => record.phase === 'combat'
 
 /** Snapshot records have already passed account binding and fixed-seal checks.
  * Recheck event ownership, physical turn, watermark and continuity for each fact. */
-export function ingestObservations(room, snapshot, section, select) {
+export function ingestObservations(room, snapshot, section, select, { ownView = true } = {}) {
   const rows = [];
   for (const source of snapshot.sources) for (const round of source.rounds)
-    for (const record of round.sections?.[section] ?? []) {
+    for (const record of (section === 'players' ? round.players : round.sections?.[section]) ?? []) {
       // Seals may retain pregame round 0. It is not a played-turn coordinate.
       if (!Number.isSafeInteger(round.round) || round.round < GAME_ROUND_MIN || round.round > GAME_ROUND_MAX) continue;
-      if (!openingPrimary(room, snapshot, source, record, round.round)) continue;
+      if (!openingPrimary(room, snapshot, source, record, round.round, ownView)) continue;
       const observation = select(record, round.round);
       if (!observation) continue;
       const interrupted = openingInterrupted(snapshot, source, record.seq, record.seq, [section]);

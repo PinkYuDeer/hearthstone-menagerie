@@ -1,5 +1,6 @@
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { applyIngestRoomEvents } from '#server/ingest/integration/ingest-room-projection.mjs';
+import { extractRound } from '#server/ingest/service/extractors.mjs';
 
 export function bindFactGame(s) {
   s.act('start_game');
@@ -51,8 +52,23 @@ export function opponentFactSnapshot(s, { revision = s.room.revision, throughSeq
     for (const event of options.events ?? []) {
       const gameRound = event.round ?? 4;
       const round = rounds[gameRound] ??= { round: gameRound, closed: false, firstSeq: 1, lastSeq: throughSeq, players: {} };
-      (round[event.section] ??= []).push(record(event.seq, event.phase ?? 'combat', event.value,
-        event.visibility ?? 'public', gameRound, { ...sourceContext, ...event.sourceContext }));
+      const observation = record(event.seq, event.phase ?? 'combat', event.value,
+        event.visibility ?? 'public', gameRound, { ...sourceContext, ...event.sourceContext });
+      if (event.eventId != null) observation.evidence.eventId = event.eventId;
+      if (event.section === 'players') {
+        const player = round.players[event.value.playerId] ??= { playerId: event.value.playerId, observations: [] };
+        player.observations.push(observation);
+      } else (round[event.section] ??= []).push(observation);
+    }
+    for (const event of options.frames ?? []) {
+      const gameRound = event.gameRound ?? 4;
+      const round = rounds[gameRound] ??= { round: gameRound, closed: false, firstSeq: 1, lastSeq: throughSeq, players: {} };
+      const extracted = extractRound([{ visibility: 'public', evidence: { eventId: `facts-${index}-${event.seq}` }, ...event }],
+        { round: gameRound, captureId: sourceId, contextAt: () => sourceContext });
+      for (const [rawId, player] of Object.entries(extracted.players)) {
+        const target = round.players[rawId] ??= { playerId: player.playerId, observations: [] };
+        target.observations.push(...player.observations);
+      }
     }
     return { sourceId, accountId: options.accountId ?? accountId, summary: { captureId: sourceId, throughSeq,
       context: sourceContext, identities: {}, rounds } };

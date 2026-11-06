@@ -8,7 +8,7 @@ import { memoryCombatRows } from "./extractors.mjs";
 // verdicts and public room events. Its caller must persist the returned value
 // with the seal, rather than reconstructing an old seal from newer summaries.
 export const RULE_SNAPSHOT_VERSION = 1;
-export const RULE_SNAPSHOT_EXTRACTION_REVISION = 7;
+export const RULE_SNAPSHOT_EXTRACTION_REVISION = 8;
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -45,6 +45,9 @@ const ENTITY_FIELDS = {
 const ENTITY_TAGS = new Set(['TAUNT', 'DIVINE_SHIELD', 'WINDFURY', 'MEGA_WINDFURY', 'REBORN', 'POISONOUS',
   'VENOMOUS', 'STEALTH', 'IMMUNE', 'HAS_DARK_GIFT', 'CANT_ATTACK', 'PREMIUM', 'TECH_LEVEL']);
 const PLAYER_FIELDS = {
+  ...fields('framePlayerCount', integer), ...fields('framePlayerIdsUnique', value => typeof value === 'boolean'),
+  ...fields('frameBoundary frameQuality', value => value === null || text(value)),
+  ...fields('frameComplete', value => value === null || typeof value === 'boolean'),
   ...fields('placement leaderboardPlace', value => value === null || Number.isSafeInteger(value) && value >= 1 && value <= 8),
   ...fields('health armor endHealth tavernTier damageCap', value => value === null || typeof value === 'number' && Number.isFinite(value)),
   ...fields('complete endHealthConfirmed immune iceBlock damageCapEnabled final', value => value === null || typeof value === 'boolean'),

@@ -270,6 +270,18 @@ function extractEvent(event, scope, scheduled) {
     if (p.playerId == null) return;
     const observed = pick(p, playerFields);
     observed.kind = event.kind;
+    if (event.kind === 'player_snapshot' && Array.isArray(event.payload.players)) {
+      const frame = event.payload.players;
+      // Compute before summary/snapshot deduplication. An identical ninth row
+      // must not turn a malformed frame into an apparently atomic eight-player one.
+      observed.framePlayerCount = frame.length;
+      observed.framePlayerIdsUnique = Object.keys(frame).length === frame.length
+        && frame.every(player => player && !Array.isArray(player) && Number.isSafeInteger(player.playerId) && player.playerId >= 0)
+        && new Set(frame.map(player => player.playerId)).size === frame.length;
+      observed.frameBoundary = event.payload.boundary ?? null;
+      observed.frameQuality = event.payload.quality ?? null;
+      if (own(event.payload, 'complete')) observed.frameComplete = event.payload.complete;
+    }
     if (!own(observed, 'boundary')) {
       const boundary = event.payload.boundary ?? (event.kind === 'board_snapshot' ? event.payload.trigger : null);
       if (typeof boundary === 'string') observed.boundary = boundary;

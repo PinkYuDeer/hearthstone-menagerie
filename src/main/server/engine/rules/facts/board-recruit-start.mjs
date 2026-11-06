@@ -12,6 +12,7 @@ import { sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs
 import { createHash } from 'node:crypto';
 import { known } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
 
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => [key, canonical(value[key])])) : value;
@@ -65,9 +66,46 @@ const recruitKeys = room => [...[...new Set([...Object.keys(room.current?.lionSu
   .map(round => ({ gameRound: Number(round) })), ...Object.entries(room.current?.formalLionTargets ?? {}).flatMap(([round, target]) =>
   Object.keys(target.byRequestId ?? {}).map(requestId => ({ gameRound: Number(round), requestId })))];
 
+const boardQualities = new Set(['observed', 'observed_partial', 'complete', 'observed_complete',
+  'log_local_binding', 'manual_identity_binding']);
+
+function automaticBoards(room, snapshot) {
+  const observations = ingestObservations(room, snapshot, 'players', (record, gameRound) => {
+    const v = record.value;
+    if (record.phase !== 'recruit' || v.kind !== 'player_snapshot' || v.boundary !== 'round_start') return null;
+    const key = { gameRound }, intervalId = record.sourceContext?.intervalId ?? null;
+    if (v.placement != null && v.leaderboardPlace != null && v.placement !== v.leaderboardPlace)
+      return { key, intervalId, state: 'conflict', value: null, reason: 'board_place_aliases_disagree' };
+    const place = v.leaderboardPlace ?? v.placement;
+    const complete = intervalId != null && v.framePlayerCount === 8 && v.framePlayerIdsUnique === true
+      && v.frameBoundary === 'round_start' && boardQualities.has(v.frameQuality) && v.frameComplete !== false
+      && v.complete !== false && boardQualities.has(v.quality)
+      && integer(place, 1, 8) && integer(v.health, -1_000_000, 1_000_000)
+      && !(record.missing ?? []).some(issue => /^(health|placement|leaderboardPlace|quality|complete|boundary|frameComplete):/.test(issue));
+    return { key, intervalId, state: complete ? 'known' : 'unknown',
+      value: complete ? { playerId: record.playerId, place, health: v.health } : null };
+  }, { ownView: false });
+  const groups = new Map();
+  for (const row of observations) {
+    const identity = row.refs[0].identity;
+    const id = JSON.stringify([row.sourceId, row.seq, identity.eventId, row.intervalId, row.key.gameRound]);
+    const group = groups.get(id) ?? []; group.push(row); groups.set(id, group);
+  }
+  return [...groups.values()].map(rows => {
+    const first = rows[0], refs = rows.flatMap(row => row.refs);
+    if (rows.some(row => row.state === 'conflict'))
+      return { ...first, state: 'conflict', value: null, refs, reason: 'atomic_board_disagrees' };
+    if (rows.some(row => row.state !== 'known'))
+      return { ...first, state: 'unknown', value: null, refs, reason: 'atomic_board_incomplete' };
+    const outcome = boardValue(room, first.key.gameRound, rows.map(row => row.value));
+    return { ...first, ...outcome, value: outcome.state === 'known' ? { players: outcome.value.players } : null, refs };
+  });
+}
+
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
 
 export default defineFact({
+  automatic: { extract: automaticBoards },
   manual: manualInput({ title: '招募开始原子排行榜', key: { gameRound: roundField() },
     value: { players: field('array', '同一时点的全员排行榜', { minItems: 8, maxItems: 8,
       items: field('object', '选手状态', { fields: { playerId: playerField('选手'),
