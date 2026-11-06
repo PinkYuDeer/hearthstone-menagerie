@@ -80,3 +80,13 @@
 
 - 结算/通知/门禁/义务四组的新引擎接口基本齐全，缺 6 项先补；补完按组替换并同步更新 guard。
 - 删除旧文件前先解除新引擎 3 个 adapter 的反向依赖：`rules/adapters/preparation-inputs.mjs`、`room-score-inputs.mjs`、`constraint-targets.mjs`。
+
+## 结算组替换试验（2026-11-06，未提交代码）
+
+- 试验：把 `calculateSkillResults` 改为 `settlementWriteback(room, deriveScores(RULE_SET, room))` 写回，跑全量。
+- 结果：全量 1488 项仅 10 失败（冒烟 16/17）：
+  - A22-1~3 孔雀 ×3：新引擎要求每个声明回合都有 `tribe.count` 证据；旧测试只登记第 12 回合。需在 guard 新增“孔雀按声明回合逐回合读取、缺证据阻塞”，并把 A22 补成三个回合。
+  - A26-1~3 河豚、G04 ×4：旧 `record_pufferfish_order` 不再进入新事实；按 guard 第 3 条改用真实死亡 + 下一招募榜（`board.recruitStart`），A26/G04 相应改写。
+  - 影子测试 ×1：替换后影子只能自比较；随影子删除一起处理（原步骤 5 的影子部分提前到结算提交，理由写进提交说明）。
+  - G18 demo、G19/G16 HTTP 雄鸡 ×2：待替换后逐项定位（预计与雄鸡终局甲 guard 第 10 条、正式说明相关）。
+- 结论：结算组可一次替换；guard 更新范围 = 第 3 条（河豚）、第 10 条（雄鸡）、新增孔雀证据条，外加影子测试删除。
