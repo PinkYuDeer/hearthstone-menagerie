@@ -136,3 +136,18 @@ export function evaluateLifecycleAction(room, derivation, action, payload = {}, 
 }
 
 export const hasPostgameObligations = hasPostgame;
+
+const validSeat = seat => Number.isInteger(seat) && seat >= 1 && seat <= 8;
+const activePlayer = player => (player.membership ?? 'active') === 'active' && validSeat(player.seat);
+const rosterLocked = room => (room.rounds?.length ?? 0) > 0
+  || (room.workflowVersion === 2 ? room.phase !== 'lobby' : !['lobby', 'draw'].includes(room.phase));
+
+/** Draft actions (draw/ban/pick) need a full active roster until an event
+ * locks its eight-player roster. Replaces tournament.requireFullSeats. */
+export function canDraft(room) {
+  const players = room.players ?? [];
+  if (rosterLocked(room) && players.length === 8) return result([]);
+  if (players.length !== 8 || !players.every(activePlayer) || new Set(players.map(player => player.seat)).size !== 8)
+    return result([blocker('invariant', 'roster')]);
+  return result([]);
+}

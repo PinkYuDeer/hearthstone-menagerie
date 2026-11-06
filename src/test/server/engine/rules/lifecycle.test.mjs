@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, deriveScores, canAdvance, evaluateLifecycleAction, projectPreparation,
+import { RULE_SET, deriveScores, canAdvance, canDraft, evaluateLifecycleAction, projectPreparation,
   recordDeclarationWaivers, migrateLegacyObligations, createRoomFacts } from '#server/engine/rules/index.mjs';
 import { pregamePreparation } from '#server/engine/pregame.mjs';
 import { postgamePreparation } from '#server/engine/postgame.mjs';
@@ -189,4 +189,17 @@ test('G14/G24 pending supplemental fact → preparation allowed, archive confirm
   s.act('review_settlement_fact', { operationId: 'review-fact-operation-0001', factId: fact.id, version: fact.version,
     approved: true, note: 'confirmed controlled test fact' });
   assert.equal(evaluateLifecycleAction(s.room, derive(s), 'confirm_settlement').ok, true);
+});
+
+test('lifecycle roster gate: draft actions need eight active unique seats until the roster locks', () => {
+  const player = (seat, membership = 'active') => ({ id: `p${seat}`, seat, membership });
+  const room = (players, extra = {}) => ({ players, rounds: [], workflowVersion: 2, phase: 'lobby', ...extra });
+  const eight = Array.from({ length: 8 }, (_, index) => player(index + 1));
+  assert.equal(canDraft(room(eight)).ok, true);
+  assert.equal(canDraft(room(eight.slice(0, 7))).ok, false);
+  assert.equal(canDraft(room([...eight.slice(0, 7), player(1)])).ok, false);
+  assert.equal(canDraft(room([...eight.slice(0, 7), player(8, 'left')])).ok, false);
+  assert.ok(canDraft(room(eight.slice(0, 7))).blockers.some(row => row.category === 'invariant'));
+  const locked = { players: [player(1, 'left'), ...eight.slice(1)], rounds: [{ number: 1 }], workflowVersion: 2, phase: 'playing' };
+  assert.equal(canDraft(locked).ok, true);
 });

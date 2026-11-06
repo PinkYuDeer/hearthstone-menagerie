@@ -11,6 +11,8 @@ const entries = [
   ['flamingo', '火烈鸟'], ['pufferfish', '河豚'], ['dog', '狗'], ['koi', '锦鲤'],
 ];
 export const ANIMAL_KEYS = Object.freeze(entries.map(([key]) => key));
+export const ANIMAL_ROLE_COUNT = ANIMAL_KEYS.length;
+export const GOD_ROLE_ID = ANIMAL_ROLE_COUNT + 1;
 export const ANIMAL_NAMES = immutable(Object.fromEntries(entries));
 export const LEGACY_ANIMAL_IDS = immutable(Object.fromEntries(entries.map(([key], index) => [key, index + 1])));
 export const GRANT_PRIORITY = immutable({ native: 0, copy: 1, symbiosis: 2 });

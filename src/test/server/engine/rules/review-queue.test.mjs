@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { pendingReviewBlockers } from '#server/engine/rules/index.mjs';
+
+// Pure projection over persisted review queues. Source: 02-engine-switch step 1
+// missing interface (old settlement/combat/lion evidence blockers).
+const room = current => ({ current });
+
+test('review queue: empty room → no blockers', () => {
+  const queue = pendingReviewBlockers(room({}));
+  assert.deepEqual([queue.settlement.length, queue.combat.length, queue.lion.length, queue.total], [0, 0, 0, 0]);
+  assert.equal(Object.isFrozen(queue), true);
+});
+
+test('review queue: settlement pending only, panda_order excluded and fields copied', () => {
+  const current = { ingestSettlementReviews: [
+    { id: 'a', status: 'pending', requirement: 'upgrade', playerId: 'p1', gameRound: 4, digest: 'd1', currentValue: { tier: 3 } },
+    { id: 'b', status: 'pending', requirement: 'panda_order', playerId: 'p2' },
+    { id: 'c', status: 'resolved', requirement: 'upgrade' },
+  ] };
+  const queue = pendingReviewBlockers(room(current));
+  assert.equal(queue.total, 1);
+  assert.deepEqual(queue.settlement.map(row => row.id), ['a']);
+  assert.equal(queue.settlement[0].currentValue.tier, 3);
+  assert.equal(queue.settlement[0].status, 'pending');
+});
+
+test('review queue: combat review rows plus pending/conflict evaluations become scoped blockers', () => {
+  const current = {
+    ingestCombatReviews: [
+      { id: 'c1', version: 1, kind: 'combat_evidence', status: 'pending', requestId: 'r1' },
+      { id: 'c2', version: 1, kind: 'combat_evidence', status: 'approved', requestId: 'r2' },
+      { id: 'c3', version: 2, kind: 'combat_evidence', status: 'pending', requestId: 'r3' },
+    ],
+    ingestCombatLedger: { evaluations: [
+      { requestId: 'r4', playerId: 'p1', animalKey: 'wolf', metric: 'kills', verdict: { state: 'pending_evidence', reason: 'waiting' }, evidenceDigest: 'd4' },
+      { requestId: 'r5', playerId: 'p2', animalKey: 'wolf', metric: 'kills', verdict: { state: 'conflict', reason: 'disagree' } },
+      { requestId: 'r6', playerId: 'p3', animalKey: 'wolf', metric: 'kills', verdict: { state: 'known' } },
+    ] },
+  };
+  const queue = pendingReviewBlockers(room(current));
+  assert.equal(queue.combat.length, 3);
+  assert.deepEqual(queue.combat.map(row => row.id ?? row.requestId), ['c1', 'r4', 'r5']);
+  assert.equal(queue.combat[1].kind, 'combat_scope');
+  assert.equal(queue.combat[1].status, 'pending');
+  assert.equal(queue.combat[2].state, 'conflict');
+  assert.equal(queue.combat.some(row => row.requestId === 'r6'), false);
+});
+
+test('review queue: lion pending reviews are safe-projected and resolved rows ignored', () => {
+  const current = { ingestLionReviews: [
+    { id: 'l1', status: 'pending', requestId: 'r1', playerId: 'p1', gameRound: 10, state: 'pending',
+      currentTargetId: 'p3', previousTargetId: 'p2', evidenceDigest: 'd1', authority: 'ingest_auto', secret: 'x' },
+    { id: 'l2', status: 'approved', requestId: 'r2', playerId: 'p1' },
+  ] };
+  const queue = pendingReviewBlockers(room(current));
+  assert.equal(queue.total, 1);
+  assert.deepEqual(Object.keys(queue.lion[0]).sort(), ['authority', 'currentTargetId', 'evidenceDigest', 'gameRound',
+    'id', 'playerId', 'previousTargetId', 'requestId', 'state'].sort());
+  assert.equal(queue.lion[0].secret, undefined);
+});

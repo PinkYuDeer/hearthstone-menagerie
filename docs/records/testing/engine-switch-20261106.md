@@ -54,9 +54,16 @@
 
 ## 表 4 缺失的新引擎接口（先补，再替换）
 
-1. ingest 评审队列门禁（`settlementEvidenceBlockers` 2589/2798、`combatEvidenceBlockers` 2679/2698/2798、`lionEvidenceBlockers` 2625/2644）。`deriveRecordObligations` 只收已复核记录（`room-records.mjs:202/207`），`rules/` 内无 pending `ingest*Reviews` 投影，`canAdvance` 的 review 分类接不到。
-2. `requireFullSeats`（draw/ban/pick 八人门禁，2191/2819/3051/3065/3147）。`canAdvance` 只在 `to==='pregame'` 校验 roster（`lifecycle.mjs:44`）。
-3. 结算写回 DTO：旧 `calculateSkillResults` 写 `current.skillResults/skillTrace/godResult`；`deriveScores` 只返回 `settlement.{state,results,preview,trace}`，无 `godResult` 与房间写回适配器。
+已补（2026-11-06）：
+- 结算写回：`rules/adapters/settlement-writeback.mjs` 的 `settlementWriteback(room, derivation)`，输出 `skillResults/skillTrace/godResult`；测试 `settlement-writeback.test.mjs` 3 条。
+- 抽签八人门禁：`kernel/lifecycle.mjs` 的 `canDraft(room)`；测试在 `lifecycle.test.mjs`。
+- ingest 评审队列：`rules/adapters/review-queue.mjs` 的 `pendingReviewBlockers(room)`；测试 `review-queue.test.mjs` 4 条。
+
+仍缺（替换对应组时补/改）：
+
+1. ~~ingest 评审队列门禁~~ 已补：`pendingReviewBlockers`。
+2. ~~`requireFullSeats`~~ 已补：`canDraft`。
+3. ~~结算写回 DTO~~ 已补：`settlementWriteback`。
 4. `skill-impact.mjs` 全量（`attributedEffects`、`accountRoundSkillImpact`、`emptySkillImpact`）；`rules/` 检索无 impact/统计符号，`accounts/account-stats.mjs`、`engine/animal-stats.mjs` 仍依赖。
 5. `execution.mjs` 的按 request 查询（`isExecutionAbility`、`isTwoStepExecution`、`isGlobalNotificationAbility`、`collaborationAwaitingAcknowledgement`）；语义散在 execution facet 与 `deriveExecutionObligations`，无同粒度查询。
 6. `lion-rule` 的证据工具（`lionEvidenceDigest`、`lionScope`、`sameLionScope`）；`ingest/rules/ingest-lion-ledger.mjs`、`ingest-lion-proof.mjs` 仍用，新引擎只有事实侧实现。

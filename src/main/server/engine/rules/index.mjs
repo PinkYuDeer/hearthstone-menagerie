@@ -1,5 +1,5 @@
 /** Public API for the current rule engine. */
-export { ANIMAL_KEYS, ANIMAL_NAMES, LEGACY_ANIMAL_IDS, GRANT_PRIORITY, RULES_VERSION,
+export { ANIMAL_KEYS, ANIMAL_NAMES, ANIMAL_ROLE_COUNT, GOD_ROLE_ID, LEGACY_ANIMAL_IDS, GRANT_PRIORITY, RULES_VERSION,
   WORKFLOW_VERSION, KERNEL_PARAMS, animalKeyFor, legacyIdFor, createRuleSet } from '#server/engine/rules/ruleset.mjs';
 export { FACT_STATES, GRANT_ORIGINS, INSTANCE_STATES, EFFECT_KINDS, EFFECT_TAGS,
   OBLIGATION_KINDS, GAME_ROUND_MIN, GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
@@ -56,6 +56,8 @@ export { obligationEvidenceReceipt } from '#server/engine/rules/adapters/obligat
 export { projectCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 export { migrateLegacyObligations } from '#server/engine/rules/adapters/legacy-obligations.mjs';
 export { bindExecutionPenalty, reviewExecutionPenalty, assessExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';
-export { canAdvance, evaluateLifecycleAction, hasPostgameObligations, recordDeclarationWaivers } from '#server/engine/rules/kernel/lifecycle.mjs';
+export { canAdvance, canDraft, evaluateLifecycleAction, hasPostgameObligations, recordDeclarationWaivers } from '#server/engine/rules/kernel/lifecycle.mjs';
 export { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
 export { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
+export { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
+export { pendingReviewBlockers } from '#server/engine/rules/adapters/review-queue.mjs';
