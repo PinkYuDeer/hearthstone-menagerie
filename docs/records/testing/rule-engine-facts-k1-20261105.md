@@ -73,6 +73,9 @@
 - 升本资源自动接入：同源/本人/正确招募边界冻结，真实实体分类的服务端resourceProof绑定事件/计数；满本观察独立证明，shortfall规范为非负缺口。饰品确认替换早期边界，未完成或跨源拼接不成立，不依赖兔子声明、不生成旧登记/裁判回执。
 - 资源独审先红后绿：坏选择过滤、同choice确认/元数据选项矛盾、重开待选、旧回合及坏质量历史补报、错误post/choice时点抹掉他源有效start均修复；保留历史refs。全量另发现roomScope空companion分支异常，由原约束测试复现并修复，独审29/29通过；日志ingest-affordability-{freeze,boundary,history,choice-boundary,scope}-*。
 - 资源检查点最终：全量1374/1374（81文件，7.088秒）、smoke17/17（1.253秒），零失败/跳过；五项静态通过，489模块2199导入、612语法文件、114规则模块。日志affordability-final-*；其余自动来源/28动物/C类补证未完成，R1.5未勾选、未部署，旧guard不变。
+- 击杀自动接入：严格致死战果由同源下一原子榜确认，双方按victim/round合并；非致死后死亡、非战斗退场、幽灵或缺确认榜不生成击杀，完整金额分歧不误作击杀归属冲突。已有死者/未来存活/严格非致死反证保留，killer早已死亡的幽灵反例先红后绿。
+- 淘汰衔接回归：unknown自动池不遮住有效击杀推导，归属争议不抹掉独立双榜死亡；人工移动victim与撤回即时生效，推导不写缓存。合并钩子属于事实定义，泛型入口无动物/事实名分支；独审49/49另验时点冲突/人工优先/撤回恢复通过，无循环。
+- 击杀检查点最终：全量1381/1381（82文件，7.223秒）、smoke17/17（1.148秒），零失败/跳过；静态五项通过，490模块2207导入、613语法文件、114规则模块。日志ingest-kill-*及kill-final-*；旧guard未改、R1.5未勾选且未部署。kill.first自动来源仍需完整前缀覆盖，不能把单次击杀/存活名单当首次证明。
 
 ## 5a 待改 guard（本阶段保持旧 guard）
 
@@ -92,7 +95,8 @@
 
 ## 尚未完成
 
-- 预告/实际对位、升本、战果、开战阵容数量、招募开始榜、淘汰回合、最终名次、初始护甲、逐回合黑赐次数、开战生命/实际伤害、次回合确认的实际损失和冻结升本资源已接入通用自动池，其余自动采集事实仍须接线；已有来源契约不等同于无需动物即可进入通用事实池。
+- 预告/实际对位、升本、战果、开战阵容数量、招募开始榜、淘汰回合、最终名次、初始护甲、逐回合黑赐次数、开战生命/实际伤害、次回合确认的实际损失、冻结升本资源和击杀已接入通用自动池，其余自动采集事实仍须接线；已有来源契约不等同于无需动物即可进入通用事实池。
+- 通用覆盖尚须消除request绑定与旧ren类别；人工登记一次普通kill也不能证明首次，kill.first现有人工跳过前缀检查需随覆盖接线修正，本检查点不计首次击杀完整验收。
 - 十个无调用旧读取器已删除，combat/timing重复职责已归位；仍须逐事实完成观测时点/归属回合转换与最终边界核验，不能提前声称R1.5完成。
 - 28 动物仅用通用入口的证明、R1 C 类对照逐类补证与重跑尚未完成；原语料未补事实的 baseline 不作为通过。
 - 两个不同河豚同回合死亡的先后仍待用户决定，当前明确缺证阻塞，未按数组或榜单擅定顺序。
@@ -100,6 +104,6 @@
 
 ## 自动接线已核实的入口
 
-- `server.mjs` 三处已先调用通用 `applyIngestFactEvidence`，再调用保留的旧 `applyIngestOpeningEvidence`；自动提取不再受旧方法的动物/登记筛选限制。当前next/actual、upgrade、battle.result、board.minionCount、board.recruitStart、eliminationRound、placement.final、armor.initial、darkGift.count、battle.courage、damage与tavern.affordability进入通用池。
+- `server.mjs` 三处已先调用通用 `applyIngestFactEvidence`，再调用保留的旧 `applyIngestOpeningEvidence`；自动提取不再受旧方法的动物/登记筛选限制。当前next/actual、upgrade、battle.result、board.minionCount、board.recruitStart、eliminationRound、placement.final、armor.initial、darkGift.count、battle.courage、damage、tavern.affordability与kill进入通用池。
 - 固定快照校验覆盖房间、本局、attempt、roster、contextRevision、digest；独立提取还须逐条验证primary、account、水位、证明和连续性，不能只保存整个快照。
 - 旧 `openingPair` 同时混用招募预告/实际对位并排除幽灵，不能直接作为新opponent.next/actual的权威读取器。

@@ -127,10 +127,19 @@ function automaticEliminations(room, snapshot) {
   });
 }
 
+function mergeAutomaticElimination(read, automatic) {
+  if (read.source !== 'kill') return automatic;
+  const refs = [...(read.refs ?? []), ...(automatic.refs ?? [])];
+  if (automatic.state === 'unknown') return { ...read, refs };
+  if (automatic.state !== 'known' || read.state !== 'known') return { ...automatic, refs };
+  return read.value === automatic.value ? { ...automatic, refs }
+    : { ...conflict('elimination_observations_disagree', 'ingest_auto'), refs };
+}
+
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
 
 export default defineFact({
-  automatic: { extract: automaticEliminations },
+  automatic: { extract: automaticEliminations, merge: mergeAutomaticElimination },
   manual: manualInput({ title: '实际淘汰回合', key: { playerId: playerField('淘汰选手') },
     value: { gameRound: roundField('实际淘汰回合') }, project: value => value.gameRound }),
   ...{"kind":"eliminationRound","scope":"player","shape":{"gameRound":"integer"},"boundary":"elimination","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"elimination-round","authority":"judge"},"ingest":{"claimKinds":["elimination.round"],"sections":["players","continuity"]}},"merge":"humanOverAuto"},
@@ -151,9 +160,9 @@ export default defineFact({
     if (explicit != null && existing.source !== 'ingest_auto') return existing;
     const deaths = context.observe('kill', whole(), { victimId: key.playerId });
     const disputed = deaths.items.find(row => row.state === 'conflict');
-    if (disputed) return disputed;
+    if (disputed) return { ...disputed, source: 'kill' };
     const unavailable = deaths.items.find(row => row.state !== 'known');
-    if (unavailable) return unavailable;
+    if (unavailable) return { ...unavailable, source: 'kill' };
     const confirmed = deaths.items.filter(row => row.state === 'known' && row.value.lethal === true);
     if (!confirmed.length) return existing;
     const rounds = confirmed.map(row => row.value.gameRound);

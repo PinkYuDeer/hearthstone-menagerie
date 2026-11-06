@@ -38,7 +38,8 @@ export function defineFact(definition) {
     || !['public', 'judge', 'owner_private'].includes(definition.visibility)
     || definition.merge !== 'humanOverAuto' || typeof definition.read !== 'function' || typeof definition.keys !== 'function'
     || (definition.readCoverage != null && typeof definition.readCoverage !== 'function')
-    || (definition.automatic != null && (!definition.manual || typeof definition.automatic.extract !== 'function')))
+    || (definition.automatic != null && (!definition.manual || typeof definition.automatic.extract !== 'function'
+      || definition.automatic.merge != null && typeof definition.automatic.merge !== 'function')))
     throw new TypeError('Invalid fact definition');
   const sources = definition.sources;
   if (!record(sources) || !Object.keys(sources).length

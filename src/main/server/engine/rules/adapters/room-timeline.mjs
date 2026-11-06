@@ -56,7 +56,8 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
     if (manual) return referenced(manual, fact, key);
     const legacy = fact.read(snapshot, physicalQuery(fact, key), sourceContext(fact, window, key, mode));
     const automatic = legacy.source === 'human' ? null : readIngestFact(snapshot, fact, query);
-    return referenced(automatic ?? legacy, fact, key);
+    const outcome = automatic && fact.automatic.merge ? fact.automatic.merge(legacy, automatic) : automatic ?? legacy;
+    return referenced(outcome, fact, key);
   };
   const coverage = (kind, window = whole(), key = {}) => {
     const fact = definition(kind); checkKey(key);

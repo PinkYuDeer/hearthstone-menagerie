@@ -10,6 +10,51 @@ import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs
 import { effectiveFactEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { withinProjection } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import damageFact from '#server/engine/rules/facts/damage.mjs';
+import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';
+
+function automaticKills(room, snapshot) {
+  const raw = ingestObservations(room, snapshot, 'combatResults', (record, gameRound) => ({
+    key: { playerId: record.playerId, gameRound }, state: 'known', value: record.value,
+  }));
+  const boards = recruitBoardFact.automatic.extract(room, snapshot).filter(row => row.state === 'known');
+  const events = damageFact.automatic.extract(room, snapshot).flatMap(damage => {
+    const value = damage.value ?? damage.partial;
+    if (value?.outcome !== 'loss' || !value.killerId) return [];
+    const result = raw.find(row => row.sourceId === damage.sourceId && row.seq === damage.seq);
+    if (result?.state !== 'known' || typeof result.value.lethal !== 'boolean') return [];
+    return [{ ...damage, key: { victimId: damage.key.playerId, gameRound: damage.key.gameRound },
+      killerId: value.killerId, lethal: result.value.lethal }];
+  });
+  const positives = events.filter(row => row.lethal);
+  return events.filter(row => positives.some(positive => positive.key.victimId === row.key.victimId
+    && positive.key.gameRound === row.key.gameRound)).map(event => {
+    const value = { killerId: event.killerId, lethal: event.lethal };
+    // A nonlethal result never creates a kill. It only refutes an already
+    // observed lethal candidate for this exact victim and physical turn.
+    if (!event.lethal) return { ...event, state: 'unknown', value: null, partial: value, reason: 'kill_lethal_disagrees' };
+    const closure = boards.find(board => board.sourceId === event.sourceId && board.key.gameRound === event.key.gameRound + 1
+      && board.intervalId === event.intervalId && board.seq > event.seq
+      && event.refs.some(ref => ref.identity.sourceId === board.sourceId && ref.identity.seq === board.seq));
+    const counterevidence = boards.filter(board => {
+      const victim = board.value.players.find(player => player.playerId === event.key.victimId);
+      const killer = board.value.players.find(player => player.playerId === event.killerId);
+      return victim && (board.key.gameRound <= event.key.gameRound ? victim.health <= 0 : victim.health > 0)
+        || board.key.gameRound <= event.key.gameRound && killer?.health <= 0;
+    });
+    const nonlethal = events.filter(row => !row.lethal && row.key.victimId === event.key.victimId
+      && row.key.gameRound === event.key.gameRound);
+    const conflicting = event.state === 'conflict' || counterevidence.length > 0 || nonlethal.length > 0;
+    const confirmed = event.state === 'known' && closure && !conflicting
+      && closure.value.players.find(player => player.playerId === event.key.victimId)?.health <= 0;
+    const alivePlayerIds = closure?.value.players.filter(player => player.health > 0).map(player => player.playerId).sort();
+    return { ...event, state: conflicting ? 'conflict' : confirmed ? 'known' : 'unknown',
+      value: confirmed ? { ...value, alivePlayerIds } : null, partial: confirmed ? null : value,
+      refs: [...event.refs, ...counterevidence.flatMap(row => row.refs), ...nonlethal.flatMap(row => row.refs)],
+      reason: conflicting ? 'kill_survival_or_pairing_disagrees' : 'kill_next_recruit_unconfirmed' };
+  });
+}
 
 const references = (room, collection) => ({ refs: row => sourceRefs(room, row, row.factCollection ?? collection) });
 
@@ -37,10 +82,13 @@ function kill(room, key, context = {}) {
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
 
 export default defineFact({
+  automatic: { extract: automaticKills },
   manual: manualInput({ title: '实际击杀', key: { victimId: playerField('被击杀者'), gameRound: roundField() },
-    value: { killerId: playerField('击杀者'), lethal: field('boolean', '是否致死') },
+    value: { killerId: playerField('击杀者'), lethal: field('boolean', '是否致死'),
+      alivePlayerIds: field('array', '该回合结束仍在场的选手', { optional: true, maxItems: 8, unique: true,
+        unordered: true, items: playerField('仍在场的选手') }) },
     check: (_room, key, value) => value.lethal === true && key.victimId !== value.killerId,
     project: (value, key) => ({ ...key, ...value, id: JSON.stringify(['kill', key.victimId, key.gameRound]) }) }),
-  ...{"kind":"kill","scope":"event","shape":{"killerId":"player","victimId":"player","gameRound":"integer","lethal":"boolean"},"boundary":"combatResult","coverage":"kills","visibility":"judge","sources":{"manual":{"formKey":"combat","authority":"judge"},"ingest":{"claimKinds":["kill.actor","battle.result"],"sections":["battles","eliminations"]}},"merge":"humanOverAuto"},
+  ...{"kind":"kill","scope":"event","shape":{"killerId":"player","victimId":"player","gameRound":"integer","lethal":"boolean"},"boundary":"recruitStart","coverage":"kills","visibility":"judge","sources":{"manual":{"formKey":"combat","authority":"judge"},"ingest":{"claimKinds":["kill.actor","battle.result"],"sections":["battles","eliminations","players"]}},"merge":"humanOverAuto"},
   read: kill, keys: combatKeys, sourceModule: import.meta.url, readCoverage: metricCoverage('kills'),
 });
