@@ -106,3 +106,10 @@
 - 实验（全部还原）：补 rank 动作、补 `game.terminal` 事实、补下一招募榜事实、演示房跳过 ledger 创建，均未能让演示第 2 轮恢复 8 条；说明问题在 placement 事实读取/ledger 交互，不在演示驱动缺事实。
 - 下一步先写一个最小事实层测试复现：8 人名次 + ownership + 部分 `acceptedFacts` + `roundStartBoards`，断言 `placement.final` 应已知；由此判断是「人工名次优先于部分 ledger」规则缺失，还是演示驱动状态问题，再改实现。
 - 当前试验代码已还原，工作区干净；全量 1488 项通过。
+
+## 结算组第四次试验：G18 只剩河豚终局事实（2026-11-06）
+
+- 按“先淘汰回合 → rank → 终局事实 → 下一招募榜 → prepare”驱动后，G18 第 1、2 轮已恢复 8 条结果；第 3 轮 preview 仍 0。
+- 第 3 轮定位：河豚结算 finalize 在 `board.recruitStart` 校验返回 `puffer_board_death_timing_conflict`；构造的下一招募榜（死亡回合+1）与 `eliminationRound` 时点仍矛盾（可能死亡回合取自旧顺序登记与实际战斗事件不一致，或存在多只河豚/复制河豚）。
+- 结论：G18 还差“演示房河豚终局事实”这一项；需要在 DemoController 里按旧 `pufferfishEndedRound`/实际死亡事件生成一致的 `board.recruitStart` 与幸存者名次，或让演示驱动不依赖河豚提前终局。下轮继续。
+- 试验代码已还原，工作区干净；全量 1488 项通过。
