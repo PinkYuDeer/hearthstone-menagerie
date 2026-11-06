@@ -4,11 +4,72 @@ import { manualInput, field, playerField, roundField } from '#server/engine/rule
 import { keyObject, known, unknown, conflict, integer, requestedBounds, uniqueRefs }
   from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { at, whole, contains } from '#server/engine/rules/kernel/windows.mjs';
+import battleResultFact from '#server/engine/rules/facts/battle-result.mjs';
+import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';
+import { ingestWindowInterrupted } from '#server/engine/rules/adapters/ingest-observations.mjs';
 
 const boundaries = { battles: 'combatResult', courage: 'combatResult', survival: 'combatResult',
   damage: 'recruitStart', kills: 'recruitStart' };
 const complete = (noTrigger = false, notApplicable = false) => known({ noTrigger, notApplicable }, 'physical_facts');
 const withRefs = (result, rows) => ({ ...result, refs: uniqueRefs(rows.flatMap(row => row.refs ?? [])) });
+
+function automaticGhostCoverage(room, snapshot) {
+  const boards = recruitBoardFact.automatic.extract(room, snapshot).filter(row => row.state === 'known');
+  return battleResultFact.automatic.extract(room, snapshot)
+    .filter(row => row.state === 'known' && row.value.ghost === true && row.outcome != null)
+    .flatMap(battle => {
+      const source = snapshot.sources.find(row => row.sourceId === battle.sourceId);
+      const start = Math.min(battle.seq, ...battle.refs.flatMap(ref => ref.identity?.sourceId === battle.sourceId
+        ? [ref.identity.seq] : []));
+      return boards.filter(board => board.sourceId === battle.sourceId && board.intervalId === battle.intervalId
+        && board.key.gameRound === battle.key.gameRound + 1 && board.seq > battle.seq
+        && !ingestWindowInterrupted(snapshot, source, start, board.seq, battle.intervalId,
+          ['players', 'combatOpenings', 'combatResults'])).flatMap(board => {
+        const dead = board.value.players.find(row => row.playerId === battle.value.opponentId)?.health <= 0;
+        return ['damage', 'kills'].map(metric => ({ ...battle,
+          key: { playerId: battle.key.playerId, metric, fromRound: battle.key.gameRound, throughRound: battle.key.gameRound },
+          state: dead ? 'known' : 'conflict', value: dead ? { closed: true, complete: true, noTrigger: true } : null,
+          refs: [...battle.refs, ...board.refs], ...(!dead ? { reason: 'ghost_next_recruit_player_alive' } : {}) }));
+      });
+    });
+}
+
+function ghostCoverage(context, playerId, metric, gameRound, battle, observed) {
+  const actual = context.get('opponent.actual', { playerId, gameRound });
+  if (actual.state === 'conflict' || actual.source === 'human' && actual.state !== 'known') return actual;
+  if (actual.state === 'known' && (actual.value.ghost !== true || actual.value.opponentId !== battle.value.opponentId))
+    return withRefs(conflict('ghost_actual_opponent_disagrees'), [battle, actual]);
+  const board = context.get('board.recruitStart', { gameRound: gameRound + 1 });
+  if (board.state !== 'known') return withRefs(board, [battle, actual, board]);
+  if (!(board.value.players.find(row => row.playerId === battle.value.opponentId)?.health <= 0))
+    return withRefs(conflict('ghost_next_recruit_player_alive'), [battle, actual, board]);
+  const damage = context.observe('damage', at(gameRound));
+  const relatedDamage = damage.items.filter(row => [playerId, battle.value.opponentId].includes(row.value?.playerId)
+    || [playerId, battle.value.opponentId].includes(row.value?.killerId)
+    || row.refs.some(ref => [playerId, battle.value.opponentId].includes(ref.key?.playerId)
+      || [playerId, battle.value.opponentId].includes(ref.key?.killerId)));
+  const kills = context.observe('kill', at(gameRound));
+  const related = kills.items.filter(row => [playerId, battle.value.opponentId].includes(row.value?.killerId)
+    || [playerId, battle.value.opponentId].includes(row.value?.victimId)
+    || row.refs.some(ref => [playerId, battle.value.opponentId].includes(ref.key?.killerId)
+      || [playerId, battle.value.opponentId].includes(ref.key?.victimId)));
+  const rows = [battle, actual, board, ...(observed ? [observed] : []), ...related, ...relatedDamage];
+  const observations = [...related, ...relatedDamage];
+  const disputed = observations.find(row => row.state === 'conflict') ?? observations.find(row => row.state !== 'known');
+  if (disputed) return withRefs(disputed, rows);
+  if (observations.length || observed?.items.some(row => row.state === 'known'))
+    return withRefs(conflict('ghost_has_real_battle_observation'), rows);
+  if (observed?.items.length) return withRefs(observed, rows);
+  const proof = context.automatic?.('kill.coverage', { playerId, metric, fromRound: gameRound, throughRound: gameRound });
+  const rawBattle = context.automatic?.('battle.result', { playerId, gameRound });
+  if (proof?.state === 'known' && (rawBattle?.state !== 'known'
+    || rawBattle.value.ghost !== true || rawBattle.value.opponentId !== battle.value.opponentId
+    || rawBattle.value.outcome !== battle.value.outcome))
+    return withRefs(unknown('ghost_automatic_battle_changed'), [...rows, proof, ...(rawBattle ? [rawBattle] : [])]);
+  return withRefs(proof?.state === 'known' ? complete(true, true)
+    : proof ?? unknown('ghost_next_recruit_confirmation_missing'),
+  [...rows, ...(proof ? [proof] : []), ...(rawBattle ? [rawBattle] : [])]);
+}
 
 function turnKills(context, playerId, gameRound, battle) {
   if (typeof battle.lethal !== 'boolean') return unknown('battle_lethality_missing');
@@ -70,11 +131,9 @@ function turnCoverage(context, playerId, metric, gameRound) {
     : context.observe(metric === 'courage' ? 'battle.courage' : 'damage', at(gameRound), { playerId });
   if (observed?.state === 'conflict') return withRefs(observed, [battle, observed]);
   if (battle.state === 'known' && battle.value.ghost === true) {
-    // The result closes this battle/courage window, not the next-recruit one.
-    if (observed?.items.some(row => row.state === 'known'))
-      return withRefs(conflict('ghost_has_real_battle_observation'), [battle, observed]);
-    return withRefs(metric === 'courage' ? complete(true, true)
-      : unknown('ghost_next_recruit_confirmation_missing'), [battle, ...(observed ? [observed] : [])]);
+    if (metric !== 'courage') return ghostCoverage(context, playerId, metric, gameRound, battle, observed);
+    return withRefs(observed?.items.some(row => row.state === 'known')
+      ? conflict('ghost_has_real_battle_observation') : complete(true, true), [battle, observed]);
   }
   if (battle.state !== 'known') return withRefs(battle, [battle, ...(observed ? [observed] : [])]);
   if (battle.value.ghost !== false) return withRefs(unknown('combat_opponent_ghost_unproven'), [battle]);
@@ -121,6 +180,9 @@ export function metricCoverage(metric) {
 }
 
 export default defineFact({
+  // Automatic range rows are raw closure proofs. Public get/coverage must still
+  // run turnCoverage so corrections and independent contradictions take effect.
+  automatic: { extract: automaticGhostCoverage, merge: read => read },
   manual: manualInput({ title: '基础战斗事实覆盖范围',
     key: { playerId: playerField('选手'), metric: field('enum', '事实类别', {
       options: ['kills', 'damage', 'battles', 'survival', 'courage', 'activities', 'selections'],

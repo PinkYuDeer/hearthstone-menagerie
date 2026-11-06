@@ -39,7 +39,8 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
     // Derived facts own their base dependencies. Consumers can only query the
     // declared derived kind; its internal reads use the full physical catalog.
     const base = allowed ? factFacade(snapshot, registry, null, scope, projection) : { get, observe, coverage };
-    return { ...scope, window, query, mode, get: base.get, observe: base.observe, coverage: base.coverage, projection };
+    return { ...scope, window, query, mode, get: base.get, observe: base.observe, coverage: base.coverage, projection,
+      automatic: (kind, key) => readIngestFact(snapshot, registry.get(kind), key) };
   };
   const physicalQuery = (fact, key) => (fact.manual || fact.derived)
     ? Object.fromEntries(Object.entries(keyObject(key)).filter(([name]) => name !== 'requestId')) : key;
