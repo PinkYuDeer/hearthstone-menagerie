@@ -112,3 +112,19 @@ test('R1.5 自动事实隐私：HTTP 四视角均不获得原始事实池或逐�
     assert.equal(room.current.ingestFactPool, undefined);
   }
 });
+
+test('R1.5 自动池恢复：旧派生缓存漏事实时，同一封印重提取且再次重放不增修订', () => {
+  const s = sourceScenario('deer', 'native'); bindFactGame(s);
+  const snapshot = opponentFactSnapshot(s);
+  s.engine.applyIngestFactEvidence(s.room.id, snapshot);
+  // Persisted cache boundary: an earlier extractor did not emit this fact kind.
+  // This is a rebuildable cache fixture, not a forged accepted business result.
+  const persisted = s.engine.getPrivateRoom(s.room.id).current.ingestFactPool;
+  persisted.facts = persisted.facts.filter(row => row.kind !== 'opponent.next');
+  assert.equal(createRoomFacts(s.room).get('opponent.next', query(s)).state, 'unknown');
+  assert.equal(s.engine.applyIngestFactEvidence(s.room.id, snapshot).changed, true);
+  assert.equal(createRoomFacts(s.room).get('opponent.next', query(s)).state, 'known');
+  const revision = s.room.revision;
+  assert.equal(s.engine.applyIngestFactEvidence(s.room.id, snapshot).changed, false);
+  assert.equal(s.room.revision, revision);
+});

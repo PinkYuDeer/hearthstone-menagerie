@@ -11,11 +11,11 @@ const partialsDisagree = (left, right) => Object.entries(left).some(([name, valu
 
 /** Every extractor belongs to its single fact definition. No animal dispatch or
  * accepted business conclusions enter this generic, server-private pool. */
-export function buildIngestFactPool(room, snapshot) {
+export function buildIngestFactPool(room, snapshot, options = {}) {
   const facts = [];
   for (const fact of FACT_DEFINITIONS.filter(row => row.automatic)) {
     const groups = new Map();
-    for (const observation of fact.automatic.extract(room, snapshot)) {
+    for (const observation of fact.automatic.extract(room, snapshot, options)) {
       const key = fact.manual.validateKey(room, observation.key);
       const value = observation.state === 'known' ? fact.manual.validate(room, { key, value: observation.value }).value : null;
       const id = stable(key), group = groups.get(id) ?? [];

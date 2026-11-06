@@ -2531,14 +2531,16 @@ export class TournamentEngine {
   }
 
   /** Server-only: callers pin the latest validated cache seal in their staged transaction. */
-  applyIngestFactEvidence(id, snapshot) {
+  applyIngestFactEvidence(id, snapshot, options = {}) {
     const room = this.getPrivateRoom(id);
     if (!['playing', 'postgame', 'settlement'].includes(room.phase)) return { changed: false };
     const missing = validateIngestOpeningSnapshotScope(room, snapshot);
     if (missing.length) fail(`自动事实证据范围未核实：${missing.join('、')}`, 409);
-    if (room.current.ingestFactPool?.snapshotDigest === snapshot.digest || ingestFactSnapshotIsStale(room, snapshot))
-      return { changed: false };
-    const pool = buildIngestFactPool(room, snapshot);
+    if (ingestFactSnapshotIsStale(room, snapshot)) return { changed: false };
+    // The seal fixes raw evidence, not the availability of trusted card data or
+    // the contents of a rebuildable cache saved by an earlier extractor.
+    const pool = buildIngestFactPool(room, snapshot, options);
+    if (JSON.stringify(room.current.ingestFactPool) === JSON.stringify(pool)) return { changed: false };
     room.current.ingestFactPool = pool;
     room.revision += 1;
     return { changed: true };

@@ -8,7 +8,7 @@ import { memoryCombatRows } from "./extractors.mjs";
 // verdicts and public room events. Its caller must persist the returned value
 // with the seal, rather than reconstructing an old seal from newer summaries.
 export const RULE_SNAPSHOT_VERSION = 1;
-export const RULE_SNAPSHOT_EXTRACTION_REVISION = 10;
+export const RULE_SNAPSHOT_EXTRACTION_REVISION = 11;
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -43,7 +43,7 @@ const ENTITY_FIELDS = {
   ...fields('races tribes darkGifts', strings),
 };
 const ENTITY_TAGS = new Set(['TAUNT', 'DIVINE_SHIELD', 'WINDFURY', 'MEGA_WINDFURY', 'REBORN', 'POISONOUS',
-  'VENOMOUS', 'STEALTH', 'IMMUNE', 'HAS_DARK_GIFT', 'CANT_ATTACK', 'PREMIUM', 'TECH_LEVEL']);
+  'VENOMOUS', 'STEALTH', 'IMMUNE', 'HAS_DARK_GIFT', 'CANT_ATTACK', 'PREMIUM', 'TECH_LEVEL', 'CARDRACE']);
 const PLAYER_FIELDS = {
   ...fields('framePlayerCount', integer), ...fields('framePlayerIdsUnique', value => typeof value === 'boolean'),
   ...fields('frameBoundary frameQuality', value => value === null || text(value)),
