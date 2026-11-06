@@ -15,7 +15,7 @@
 - skip 必须写明理由和日期；失败、超时、跳过和未运行均不得计为通过。
 - 测试文件不超过 800 行，共用构造放组件测试支持目录，不复制帮助函数。
 - 新测试统一放 src/test/server/、src/test/companion/、src/test/web/；内核、动物一致性、组合场景、房间流程、HTTP 隐私与采集契约按最低层划分。
-- 测试重写按[待办 T](../records/plans/beta-repository-layout-plan-20261104.md)，先列关键行为清单，再实现精简整合测试；目录整理阶段不运行旧测试或把编译当作行为通过。
+- 测试重写按[完成计划阶段 10](../records/plans/beta-completion-20261106/10-tests.md)，先列关键行为清单，再实现精简整合测试；目录整理阶段不运行旧测试或把编译当作行为通过。
 
 - 规则一致性优先使用 describeAnimal 和组合场景；内核纯函数构造例外须注明理由。文字本身是需求时标注 test-rules-allow: text 及理由。
 - 规则内核、动物与交互测试放 src/test/server/engine/rules/，事实/场景放其 fixtures/、共享构造放 kit/；旧非规则测试已由关键行为 guard 取代，不整份恢复。

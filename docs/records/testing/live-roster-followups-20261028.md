@@ -1,6 +1,6 @@
 # 实时信息后续验收
 
-任务状态唯一入口：主站 `project/records/progress/optimization-progress.md`；分节范围见内测计划 `../plans/live-roster-followups-20261028.md`。
+任务状态唯一入口：主站 `project/records/progress/optimization-progress.md`；分节范围见内测计划 `../archive/2026-11/live-roster-followups-20261028.md`（未完成的两项已并入 beta 完成计划阶段 11）。
 
 ## A 选择接入
 

@@ -67,7 +67,7 @@
 
 ## T. 测试现状调查（2026-11-03 只读，开工时须复核）
 
-在 2026-10-31 [全量测试审核](../testing/test-inventory-review-20261031.md) 基础上，针对本次重构补查内测测试：
+在 2026-10-31 [全量测试审核](../../testing/test-inventory-review-20261031.md) 基础上，针对本次重构补查内测测试：
 
 | 问题 | 数量（内测） | 对重构的影响 |
 |---|---|---|
@@ -97,7 +97,7 @@
   - 验收：worktree 内 `npm run test:smoke` 全绿，记录文件数/用例数/耗时。
 - [x] **0.3 测试基线**：在 worktree 运行 `npm run test:smoke`、`npm run test:ingest`、`npm test`（全量）。
   - 证据：097c987c，zoo-work/logs/rule-engine/baseline/；原始失败/超时/跳过完整保留于基线记录。
-  - 产出：[阶段0唯一记录](../testing/rule-engine-stage0-20261103.md)，保留全量失败/跳过/超时的精确证据入口（作为后续“不得新增失败”的对照）；日志放 `zoo-work/logs/rule-engine/baseline/`。
+  - 产出：[阶段0唯一记录](../../testing/rule-engine-stage0-20261103.md)，保留全量失败/跳过/超时的精确证据入口（作为后续“不得新增失败”的对照）；日志放 `zoo-work/logs/rule-engine/baseline/`。
 - [x] **0.4 记录用户决定**：把 §A 的 D1–D3 写进内测 `project/docs/governance/user-agreements.md`（一句一条，注明 2026-11-03）。在内测 `project/docs/architecture/architecture.md` 的“规则以主站为准”后补一句：动物规则引擎重构期间以内测分支为准，主站移植另行安排。
   - 证据：097c987c，project/docs/governance/user-agreements.md与project/docs/architecture/architecture.md。
 - [x] **0.5 进度登记**：在主站唯一进度文件 `project/records/progress/optimization-progress.md` 追加一节“2026-11 动物规则引擎重构”，只写一行指向本清单。
@@ -124,7 +124,7 @@
   - 输出 JSON 报告 + 人可读摘要到 `zoo-work/logs/rule-engine/shadow/<阶段>/`。
 - [x] **0.11 安装测试编写约束**：把 §N 原文写入内测 `project/docs/testing/test-writing-rules.md`；在内测 `AGENTS.md` 加一行指向它；在 `project/docs/testing/README.md`（如存在）加索引。
   - 证据：097c987c，project/docs/testing/test-writing-rules.md已安装§N全文，AGENTS与testing/README均有索引。
-- [x] **0.12 测试分诊（规则相关范围）**：复用 `zoo-work/logs/testing/test-review-20261031/inventory.mjs` 重新生成当前目录；对涉及动物规则、房间流程、技能 UI、结算、ingest 规则的测试文件逐个分类。摘要见[阶段0唯一记录](../testing/rule-engine-stage0-20261103.md)，逐文件详表与CSV保留在 `zoo-work/logs/rule-engine/test-triage/`，原完整记录为 `triage-review-20261103.md`：
+- [x] **0.12 测试分诊（规则相关范围）**：复用 `zoo-work/logs/testing/test-review-20261031/inventory.mjs` 重新生成当前目录；对涉及动物规则、房间流程、技能 UI、结算、ingest 规则的测试文件逐个分类。摘要见[阶段0唯一记录](../../testing/rule-engine-stage0-20261103.md)，逐文件详表与CSV保留在 `zoo-work/logs/rule-engine/test-triage/`，原完整记录为 `triage-review-20261103.md`：
   - 证据：a224b0d，zoo-work/logs/rule-engine/test-triage/validation.json；初始541与当前546分开保留，327相关文件逐项分类，PARAM已报告。
   - `KEEP`：经公开入口驱动、断言行为；
   - `REWRITE`：行为有价值，但依赖源码切片、内部函数、手工内部状态或文案；
@@ -186,11 +186,11 @@
 
 ## 阶段 2：计分管线与 16 只纯计分动物
 
-2026-11-04调整检查点：按调整D4确认16只计分功能与2.7影子接线，验证规则803/803、smoke557/557和静态检查；详见[阶段2记录](../testing/rule-engine-stage2-20261104.md)。以下恢复点描述保留历史，当前状态以下方复选项及调整页为准。
+2026-11-04调整检查点：按调整D4确认16只计分功能与2.7影子接线，验证规则803/803、smoke557/557和静态检查；详见[阶段2记录](../../testing/rule-engine-stage2-20261104.md)。以下恢复点描述保留历史，当前状态以下方复选项及调整页为准。
 
 **目标**：不含拦截器/汇聚器/河豚的房间，按图鉴与用户约定计分；旧 `calcSettlement` 仅作阶段门槛参考（调整A3）。
 
-阶段2恢复提交、D10调整、当前实现与最终门槛统一见[阶段2记录](../testing/rule-engine-stage2-20261104.md)。早期六份过程记录已收敛，历史保留在Git；当前16只默认注册，资格已归事实层，后续阶段继续删除旧实现。
+阶段2恢复提交、D10调整、当前实现与最终门槛统一见[阶段2记录](../../testing/rule-engine-stage2-20261104.md)。早期六份过程记录已收敛，历史保留在Git；当前16只默认注册，资格已归事实层，后续阶段继续删除旧实现。
 
 - [x] **2.1 `lib/rules/kernel/pipeline.mjs`**：阶段 ①Placement（暂不含河豚）→ ②Emit → ⑤Adjust → ⑥b Penalty（`formalExecutionPenalties` 的 −3，加在平分之后、不经拦截器，与 skills.mjs:1891 一致）→ ⑦Total。输出 `results` 形状与旧版相同（含 `penaltyScore`）。
 - [x] **2.2 效果工具 `lib/rules/kernel/effects.mjs`**：`score()`、`note()`、`constraint()`、`need()`；标签 `directed | undirected | derived | final | selfSource`（设计稿 §6.3）；稳定键 `<useId|instanceId>:<slot>:<discriminator>`，discriminator 只能取规范事实身份（击杀事件 ID、战斗登记 ID、接收者 ID、命中序号），禁止数组遍历下标与上传顺序。
@@ -224,7 +224,7 @@
     - 用户已按D8确认修复：同回合首杀名单合并已知死亡后仍冲突，须裁判更正后计仁分；阶段2实施并精确审计差异。原复现：`stage2-preflight/rooster-roster-normalization-proof.json`；D4最早回合不解决同回合名单矛盾。
   - 调整后证据：默认注册16个真实emit；`stage2/adjustment-rules-tests.tap`803/803，含16只功能套件、事实/管线与16项影子边界；smoke557/557。仅确认计分功能，不用测试数量代表C1–C3完成。
 - [x] **2.7 影子接入**：`TournamentEngine.calculateSkills` 在 `ZOO_RULES_SHADOW=1` 时额外调用新引擎并把差异写入 `zoo-work/logs/rule-engine/shadow/live/`，不影响返回值（默认关闭）。
-  - 证据：真实产品接线和关闭/开启、输入只读、返回/异常/房间不变、日志失败隔离均通过；详见[阶段2记录](../testing/rule-engine-stage2-20261104.md)。此临时入口在8.6删除。
+  - 证据：真实产品接线和关闭/开启、输入只读、返回/异常/房间不变、日志失败隔离均通过；详见[阶段2记录](../../testing/rule-engine-stage2-20261104.md)。此临时入口在8.6删除。
 - [x] **阶段 2 门槛**：全量、ingest、smoke与静态检查；参考对拍一次，按调整A3判断差异并写阶段记录，不要求旧引擎100%一致；一次独立审核；push。
   - 证据：本阶段收尾提交及push；阶段2记录§6–7。规则879/879、ingest1429/1429、smoke556/556及静态全过；全量7249/7277、25失败与3既有跳过按记录归因，raw退出1，不记全绿。参考一次、独立审核完成；E1删除被自动审批拒绝，E2仍待清理。
 
@@ -256,7 +256,7 @@
 **目标**：通知、协作、门禁、准备进度与旧实现一致；新增统一的义务调和与阶段门禁。
 
 - [x] **4.0 约束目录（扩展性）**：`lib/rules/constraints/` 与 `defineConstraint`（设计稿 §15.3：`rule/onReflect{inverse|redirect}/compliance{fact,check}/exceptions/penalty/notice`）；登记 6 种现行约束：裁决淘汰、禁止升本、必须升本、最多 6 随从、不得上怪（及其反向“必须上怪”）、黑暗之赐最多两次。反弹拦截器只读 `onReflect`；注册检查补齐“反向成对、合规事实存在”。
-  - 证据：[阶段4记录](../testing/rule-engine-stage4-20261105.md)；目录含六类现行规则及必须上怪反向项，反向成对/合规事实注册校验，1160全量与17冒烟零失败/跳过。
+  - 证据：[阶段4记录](../../testing/rule-engine-stage4-20261105.md)；目录含六类现行规则及必须上怪反向项，反向成对/合规事实注册校验，1160全量与17冒烟零失败/跳过。
 - [x] **4.1 约束效果**：`animals/` 下 lion、cat、rabbit、fox、pangolin、goshawk；约束经过 Immunity、Reflection（改向发动者或翻转限制），不经过 Armor；共生开始回合对狐狸/苍鹰的作用回合下限（旧 `runtimeSkillEffect` 中 `[10,16]` 分支）；苍鹰按每名受限者独立求反弹链；穿山甲反弹时发动者本人也受限。
   - 非积分反弹收益 ±0.5 及反噬：仅在对应执行义务完成后产生（旧 skills.mjs 中 `executionComplete` 条件）。
   - 测试：`tests/unit/reflection-execution`、`tests/integration/two-step-execution`、`pangolin-lion-flow`、`fox-knowledge`、`rabbit-confirmation`、`tests/rabbit-notification-window`、`tests/formal-fox-lifecycle`。
