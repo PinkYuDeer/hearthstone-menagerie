@@ -68,7 +68,7 @@ async function verify(root, files, independent = false) {
     if (s.size !== f.bytes || await hash(p) !== f.sha256) fail('PAYLOAD_DIGEST_MISMATCH'); }
 }
 function day(date) {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+  const parts = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
   return ['year', 'month', 'day'].map(type => parts.find(p => p.type === type).value).join('-');
 }
 async function local(root, date) {
@@ -196,7 +196,7 @@ export async function main(args = process.argv.slice(2), { mirror = importDaily,
       code: /^[A-Z_]+$/.test(error.code ?? '') ? error.code : 'DAILY_BACKUP_FAILED', events: error.events ?? [] }); }
   };
   if (!dryRun && !args.includes('--import-existing')) {
-    // Preserve NY dates before the shared backup's independent retention runs.
+    // Preserve local calendar dates before the shared backup's retention runs.
     await step('mirror-before', () => mirror({ dryRun: false })); await step('unified', () => unified());
   }
   await step('mirror-after', () => mirror({ dryRun }));
