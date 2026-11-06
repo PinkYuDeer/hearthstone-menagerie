@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readRoomScoreInputs, readRoomHistory, legacyIdFor, instanceIdFor, deriveGrants, roomRecords } from '#server/engine/rules/index.mjs';
+import { readRoomScoreInputs, readRoomHistory, legacyIdFor, instanceIdFor, deriveGrants, roomRecords, createRoomFacts } from '#server/engine/rules/index.mjs';
+import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
 // Pure adapter contract tests below intentionally supply persisted inputs.
@@ -380,4 +381,66 @@ test('D5 public corrections: God panda old binding observation → derived entry
   assert.equal(result.bindings.god.alivePlayerIds.includes(g.ids[6]), false);
   assert.equal(result.bindings.god.confirmedAlivePlayerIds.includes(g.ids[6]), true);
   assert.deepEqual(g.room().current.god, original);
+});
+
+const entryRoom = (current = {}) => room([], { god: { borrowedRoleId: legacyIdFor('panda'), boundPlayerId: 'A',
+  boundAtGameRound: 8, effectStartRound: 9, alivePlayerIds: ['A', 'B', 'C'] }, ...current });
+const entry = value => readRoomScoreInputs(value).bindings.god.confirmedAlivePlayerIds;
+const death = (victimId, gameRound, extra = {}) => ({ id: `death:${victimId}:${gameRound}`, killerId: 'A', victimId,
+  gameRound, lethal: true, ...extra });
+const eliminationFact = (playerId, gameRound, extra = {}) => ({ id: `fact:${playerId}`, kind: 'eliminationRound',
+  key: { playerId }, value: { gameRound }, status: 'accepted', scope, version: 1, ...extra });
+
+test('D5 entry observation: historical scalar without current ownership → cannot manufacture a human correction', () => {
+  const value = entryRoom({ eliminationRounds: { B: 6, D: 12 } });
+  assert.deepEqual(entry(value), ['A', 'B', 'C']);
+  value.current.ingestSettlementLedger = ledger({});
+  value.current.ingestSettlementLedger.ownership.eliminations = { B: { authority: 'human', value: 6 }, D: { authority: 'human', value: 12 } };
+  assert.deepEqual(entry(value), ['A', 'C', 'D']);
+  value.current.ingestSettlementLedger.ownership.eliminations.B.value = 7;
+  value.current.ingestSettlementLedger.ownership.eliminations.D.value = 11;
+  assert.deepEqual(entry(value), ['A', 'B', 'C']);
+  value.current.ingestSettlementLedger.scope = { ...scope, attemptId: 'previous' };
+  assert.deepEqual(entry(value), ['A', 'B', 'C']);
+});
+
+test('D4/D5 entry observation: physical death before, at and after the binding round → inclusive round boundary', () => {
+  const value = entryRoom({ combatEvents: [death('B', 7), death('C', 8), death('D', 9)] });
+  assert.deepEqual(entry(value), ['A', 'C', 'D']);
+  assert.deepEqual(value.current.god.alivePlayerIds, ['A', 'B', 'C']);
+});
+
+test('D4 entry observation: earlier valid death suppresses ghost killer; inactive and pending evidence do not rewrite entry', () => {
+  const value = entryRoom({ combatEvents: [death('B', 6), death('D', 7, { killerId: 'B' }),
+    death('C', 6, { ingestCombat: { state: 'suspended' } })], combatReports: [death('D', 9, { status: 'pending' })] });
+  assert.deepEqual(entry(value), ['A', 'C']);
+});
+
+test('facts-contract entry: explicit human elimination fact wins over automatic death and preserves saved binding input', () => {
+  const value = entryRoom({ ruleFacts: [eliminationFact('B', 12), eliminationFact('D', 12)],
+    combatEvents: [death('B', 6, { ingestCombat: { state: 'active', authority: 'ingest_auto' } })] });
+  const before = structuredClone(value);
+  assert.deepEqual(entry(value), ['A', 'B', 'C', 'D']);
+  assert.deepEqual(value, before);
+  value.current.ruleFacts.push(eliminationFact('D', 6, { id: 'conflicting-fact' }));
+  assert.deepEqual(entry(value), ['A', 'B', 'C']);
+});
+
+test('facts-contract entry: only current automatic physical facts update entry; stale pool cannot override observation', () => {
+  const value = entryRoom({ ingestFactPool: { scope, facts: [{ kind: 'eliminationRound', key: { playerId: 'D' },
+    state: 'known', value: { gameRound: 12 }, source: 'ingest_auto', refs: [] }] } });
+  assert.deepEqual(entry(value), ['A', 'B', 'C', 'D']);
+  value.current.ingestFactPool.scope = { ...scope, roomRound: 2 };
+  assert.deepEqual(entry(value), ['A', 'B', 'C']);
+});
+
+test('facts-contract entry: puffer projection and blast-written scalar → never become physical entry evidence', () => {
+  const value = entryRoom({ eliminationRounds: { B: 6, D: 12 }, pufferfishAutomaticEliminations: { B: 6, D: 12 } });
+  const physical = createRoomFacts(value), projected = physical.withProjection({ eliminations: [
+    { playerId: 'B', outcome: { state: 'known', value: 6, source: 'puffer_projection' } },
+    { playerId: 'D', outcome: { state: 'known', value: 12, source: 'puffer_projection' } },
+  ] });
+  assert.deepEqual(symbiosisEntryAlivePlayerIds(value, projected), ['A', 'B', 'C']);
+  delete value.current.god.alivePlayerIds;
+  assert.equal(symbiosisEntryAlivePlayerIds(value, projected), null);
 });

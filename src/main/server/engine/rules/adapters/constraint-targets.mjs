@@ -1,5 +1,15 @@
 /** Qualified current target records; binding ownership stays outside animal rules. */
-import { currentLionBinding } from '#server/engine/lion-rule.mjs';
+import { sameLionScope } from '#server/engine/rules/adapters/lion-evidence.mjs';
+
+const lionSelection = 'last_survivor_at_recruit_start';
+function currentLionBinding(room, use) {
+  if (use.lionSelection !== lionSelection) return null;
+  const gameRound = Number(use.payload?.effectiveRound ?? Number(use.payload?.gameRound) + 1);
+  const record = room.current?.formalLionTargets?.[gameRound]?.byRequestId?.[use.id];
+  return record?.selection === lionSelection && record.status === 'active' && record.requestId === use.id
+    && record.gameRound === gameRound && sameLionScope(room, record.scope)
+    && (room.players ?? []).some(player => player.id === record.targetId) ? record : null;
+}
 
 export function constraintTargetInputs(room, use, identity) {
   if (identity.animalKey === 'lion') {

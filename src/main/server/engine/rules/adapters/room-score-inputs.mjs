@@ -1,7 +1,7 @@
 /** Detached score inputs and explicit use/grant links, never cached effects.
  * Source: architecture §3/§5, facts-contract F6–F9, 1013/v2, 2026-11-03. */
 import { createHash } from 'node:crypto';
-import { godEntryAlivePlayerIds } from '#server/engine/skills.mjs'; // Adapter-only bridge; migrate at checklist stage 5.
+import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
 import { animalKeyFor } from '#server/engine/rules/ruleset.mjs';
 import { deriveGrants, instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
@@ -187,7 +187,7 @@ export function readRoomScoreInputs(room, { instances, records } = {}) {
     baseScores: room.baseScores ?? defaultBaseScores, provenance, executionInputs,
     activationInputs: activations(instances, records, rawUses, provenance, diagnostics),
     bindings: { god: god ? { ...select(god, ['boundPlayerId', 'boundAtGameRound', 'effectStartRound', 'bindingSource', 'alivePlayerIds', 'rankingsAtBinding']),
-      confirmedAlivePlayerIds: godEntryAlivePlayerIds(room) } : null },
+      confirmedAlivePlayerIds: symbiosisEntryAlivePlayerIds(room) } : null },
     resolutions: resolutions.map(row => ({ ...row, refs: resolutionReferences(row) })), diagnostics };
   return Object.freeze({ ...immutable(result), history: readRoomHistory(room) });
 }

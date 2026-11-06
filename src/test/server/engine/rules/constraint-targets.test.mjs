@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readRoomScoreInputs } from '#server/engine/rules/index.mjs';
-import { applyLionTargetEvidence } from '#server/engine/lion-rule.mjs';
+import { readRoomScoreInputs, lionScope } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 // Pure adapter contracts: existing command-owned bindings are read as inputs.
@@ -14,20 +13,47 @@ function room(animalKey, gameRound) {
 }
 const resolution = (room, kind) => readRoomScoreInputs(room).resolutions.find(row => row.kind === kind);
 
-test('lion binding adapter: complete recruit board binds living last; suspension or scope change → not known', () => {
+function bindLion(value) {
+  const use = value.current.skills[0];
+  use.lionSelection = 'last_survivor_at_recruit_start';
+  // Pure read boundary: target selection is already qualified by the owning
+  // command. Board evaluation belongs to board.recruitStart/lion rule tests.
+  const record = { selection: use.lionSelection, status: 'active', requestId: use.id,
+    gameRound: 11, targetId: 'G', scope: lionScope(value), authority: 'human' };
+  value.current.formalLionTargets = { 11: { byRequestId: { [use.id]: record } } };
+  return record;
+}
+
+test('lion binding adapter: current qualified binding → target retained without reading final placements or cached effect', () => {
   const value = room('lion', 10), use = value.current.skills[0];
   assert.equal(resolution(value, 'lionTarget').state, 'unknown');
-  use.lionSelection = 'last_survivor_at_recruit_start';
-  const players = ids.map((playerId, index) => ({ playerId, place: index + 1, health: index === 7 ? 0 : 30 }));
-  applyLionTargetEvidence(value, use, { status: 'active', gameRound: 11, players,
-    evidenceDigest: 'a'.repeat(64), authority: 'human' }, { at: 'recorded', by: { role: 'judge' } });
+  bindLion(value);
+  use.payload.targetId = 'H'; use.effectStatus = 'ineffective';
+  value.current.rankings = [...ids].reverse();
   assert.equal(resolution(value, 'lionTarget').targetId, 'G');
-  const saved = value.current.formalLionTargets[11].byRequestId[use.id];
-  saved.status = 'suspended';
-  assert.notEqual(resolution(value, 'lionTarget').state, 'known');
-  saved.status = 'active'; saved.scope.roomRound++;
-  assert.notEqual(resolution(value, 'lionTarget').state, 'known');
 });
+
+for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid'])
+  test(`lion binding adapter: stale ${field} → no qualified target`, () => {
+    const value = room('lion', 10), saved = bindLion(value);
+    saved.scope[field] = field === 'roomRound' ? 99 : 'other';
+    assert.equal(resolution(value, 'lionTarget').state, 'unknown');
+    assert.equal(resolution(value, 'lionTarget').targetId, null);
+  });
+
+for (const invalid of ['suspended', 'request', 'round', 'target', 'selection', 'missingSelection'])
+  test(`lion binding adapter: ${invalid} binding → no legacy or payload fallback`, () => {
+    const value = room('lion', 10), use = value.current.skills[0], saved = bindLion(value);
+    if (invalid === 'suspended') { saved.status = 'suspended'; use.lionTargetState = 'suspended'; }
+    if (invalid === 'request') saved.requestId = 'other';
+    if (invalid === 'round') saved.gameRound = 12;
+    if (invalid === 'target') saved.targetId = 'unknown';
+    if (invalid === 'selection') use.lionSelection = 'historical_explicit_target';
+    if (invalid === 'missingSelection') delete use.lionSelection;
+    use.payload.targetId = 'H';
+    assert.equal(resolution(value, 'lionTarget').state, invalid === 'suspended' ? 'conflict' : 'unknown');
+    assert.equal(resolution(value, 'lionTarget').targetId, null);
+  });
 
 test('fox binding adapter: actual manual opponent and closed window retained; suspension blocks stale target', () => {
   const value = room('fox', 1), use = value.current.skills[0];
