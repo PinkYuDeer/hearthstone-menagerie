@@ -25,11 +25,11 @@ export const emitTargets = (activation, rule, targets, gameRound, refs = [], thr
     discriminator: { playerId, gameRound, throughRound }, window: { fromRound: gameRound, throughRound },
     label: { key: rule } })), needs: [],
 });
-export function continuousConstraints(activation, ctx, rule, targets) {
+export function continuousConstraints(activation, ctx, rule, targets, refs = []) {
   const finish = ctx.timeline.finalRound();
   const window = intersect(activation.window, finish.state === 'known' ? until(finish.value) : whole());
   const boundaries = ctx.interactions.boundaries(window), effects = [];
   for (let index = 0; index < boundaries.length - 1; index++)
-    effects.push(...emitTargets(activation, rule, targets, boundaries[index], [], boundaries[index + 1] - 1).effects);
+    effects.push(...emitTargets(activation, rule, targets, boundaries[index], refs, boundaries[index + 1] - 1).effects);
   return { effects, needs: [] };
 }

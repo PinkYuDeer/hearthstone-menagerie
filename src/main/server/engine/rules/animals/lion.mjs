@@ -17,14 +17,12 @@ export default defineAnimal({
     const gameRound = effectiveRound(activation), key = { requestId: activation.use.useId, gameRound };
     const terminal = ctx.timeline.finalRound();
     if (terminal.state === 'known' && terminal.value < gameRound) return { state: 'notApplicable' };
-    const binding = ctx.resolutions.find(row => row.kind === 'lionTarget');
-    if (binding?.state !== 'known') return waiting(activation, 'lion.board', key, binding ?? undefined);
     const observed = ctx.facts.get('board.recruitStart', key);
     if (observed.state !== 'known') return waiting(activation, 'lion.board', key, observed);
     const living = observed.value.players.filter(player => player.health > 0).toSorted((a, b) => a.place - b.place);
-    if (!living.length || binding.gameRound !== gameRound || living.at(-1).playerId !== binding.targetId)
-      return waiting(activation, 'lion.board', key, { state: 'conflict', source: 'resolution', reason: 'binding_board_mismatch' });
-    return { state: 'bound', value: { targetId: binding.targetId, refs: observed.refs } };
+    if (!living.length) return waiting(activation, 'lion.board', key,
+      { state: 'conflict', source: observed.source, reason: 'living_board_empty' });
+    return { state: 'bound', value: { targetId: living.at(-1).playerId, refs: observed.refs } };
   },
   emit: (activation, _ctx, resolved) => emitTargets(activation, 'elimination.adjudicate', [resolved.targetId], effectiveRound(activation), resolved.refs),
 });

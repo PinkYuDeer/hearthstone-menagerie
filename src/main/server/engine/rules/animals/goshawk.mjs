@@ -16,7 +16,10 @@ export default defineAnimal({
     const armor = observed.value;
     if (ctx.players.some(player => !Number.isSafeInteger(armor[player.id]) || armor[player.id] < 0))
       return waiting(activation, 'goshawk.armor', key);
-    return { state: 'bound', value: ctx.players.filter(player => armor[player.id] > armor[activation.instance.subject]).map(player => player.id) };
+    return { state: 'bound', value: {
+      targets: ctx.players.filter(player => armor[player.id] > armor[activation.instance.subject]).map(player => player.id),
+      refs: observed.refs,
+    } };
   },
-  emit: (activation, ctx, targets) => continuousConstraints(activation, ctx, 'darkGift.maxUses', targets),
+  emit: (activation, ctx, resolved) => continuousConstraints(activation, ctx, 'darkGift.maxUses', resolved.targets, resolved.refs),
 });
