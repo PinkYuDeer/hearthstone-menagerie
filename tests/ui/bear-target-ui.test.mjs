@@ -51,7 +51,7 @@ test('every directed animal target picker excludes native and known copied bears
 
 test('global upgrade effects and automatic turtle/pangolin effects do not offer individual targets', () => {
   const f = fixture();
-  // The goshawk's 1014 direction choice is not a target picker.
+  // The goshawk's 1107 direction choice is not a target picker.
   const withoutDirection = html => html.replace(/<select\b[^>]*name="armorDirection"[\s\S]*?<\/select>/, '');
   for (const roleId of [5, 8, 9, 15, 16]) assert.equal(selects(withoutDirection(f.context.skillFields(roleId))).length, 0, `role ${roleId} has no individual target picker`);
 });

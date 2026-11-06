@@ -37,7 +37,7 @@
   let histories = window.ZOO_ANIMAL_HISTORY;
   let historyRequest;
   const params = new URLSearchParams(location.search);
-  const currentVersion = String(window.ZOO_VERSION || '1014');
+  const currentVersion = String(window.ZOO_VERSION || '1107');
   const versionLabel = window.ZooRulesVersions.format;
   const versionText = window.ZooRulesVersions.formatText;
   const dateLabel = value => {

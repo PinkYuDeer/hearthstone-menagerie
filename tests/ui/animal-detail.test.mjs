@@ -129,13 +129,20 @@ test('every animal shows the latest catalog description edit with its before/aft
   data.window.ZOO_ANIMAL_HISTORY = JSON.parse(readFileSync(new URL('../../dist/data/animal-history.json', import.meta.url), 'utf8'));
   for (const role of data.window.ZOO_ROLES) {
     const history = data.window.ZOO_ANIMAL_HISTORY[role.id].history;
+    // Animals introduced by 1107 adopted topics start with their proposal revision.
+    const introduced = history.find(event => event.version === '1107' && event.kind === 'introduced');
+    if (introduced) {
+      assert.equal(introduced.diffs.find(diff => diff.field === 'interactions').after, role.interactions.join('\n'), role.name);
+      assert.match(introduced.revisionId, /^topic-/);
+      continue;
+    }
     const edits = history.filter(event => event.editorialBatch === '2026-10-14-interactions');
     assert.equal(edits.length, 1, role.name);
     const edit = edits[0];
     assert.equal(edit.version, '1013');
     assert.equal(edit.date, role.id === 28 ? '2026-10-15T08:00:01+08:00' : '2026-10-14');
-    // A 1014 adopted-topic revision supersedes the 1013 editorial interaction text.
-    const adopted = history.find(event => event.version === '1014' && event.diffs?.some(diff => diff.field === 'interactions'));
+    // A 1107 adopted-topic revision supersedes the 1013 editorial interaction text.
+    const adopted = history.find(event => event.version === '1107' && event.diffs?.some(diff => diff.field === 'interactions'));
     const currentInteractions = adopted ? adopted.diffs.find(diff => diff.field === 'interactions').after : edit.after;
     assert.equal(currentInteractions, role.interactions.join('\n'), role.name);
     assert.notEqual(edit.before, edit.after);

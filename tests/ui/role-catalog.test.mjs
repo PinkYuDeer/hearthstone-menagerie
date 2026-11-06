@@ -10,17 +10,17 @@ runInNewContext(readFileSync(new URL('js/animal-photos.js', dist), 'utf8'), { wi
 const roles = window.ZOO_ROLES;
 const photos = window.ZOO_PHOTOS;
 
-test('28 animal IDs have attributed photographs; God remains separate', () => {
-  assert.equal(roles.length, 28);
-  const expected = [26, 27, 28, 25, 16, 3, 14, 19, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 17, 18, 20, 21, 22, 23, 24];
+test('29 animal IDs have attributed photographs; God remains separate', () => {
+  assert.equal(roles.length, 29);
+  const expected = [29, 26, 27, 28, 25, 16, 3, 14, 19, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 17, 18, 20, 21, 22, 23, 24];
   assert.deepEqual(Array.from(roles, role => role.id), expected);
-  assert.equal(window.ZOO_VERSION, '1014');
-  assert.deepEqual(Array.from(roles.filter(role => role.status), role => role.id), [26, 27, 28, 25, 16, 3, 14, 19]);
-  assert.ok(roles.filter(role => role.status).every(role => ['1012', '1013', '1014'].includes(role.changedVersion)));
+  assert.equal(window.ZOO_VERSION, '1107');
+  assert.deepEqual(Array.from(roles.filter(role => role.status), role => role.id), [29, 26, 27, 28, 25, 16, 3, 14, 19]);
+  assert.ok(roles.filter(role => role.status).every(role => ['1012', '1013', '1107'].includes(role.changedVersion)));
   const ordinaryIds = Array.from(roles.filter(role => !role.status), role => role.id);
   assert.deepEqual(ordinaryIds, [...ordinaryIds].sort((a, b) => a - b));
   assert.equal(roles.find(role => role.id === 26).effect, '跟你们爆了！');
-  assert.deepEqual(Array.from(photos, photo => photo.id), Array.from({ length: 28 }, (_, index) => index + 1));
+  assert.deepEqual(Array.from(photos, photo => photo.id), Array.from({ length: 29 }, (_, index) => index + 1));
   assert.ok(!expected.includes(window.ZOO_GOD.id));
   for (const role of roles) {
     const photo = photos.find(item => item.id === role.id);
@@ -81,7 +81,7 @@ test('every animal appears once under its activation time; skunk and hedgehog us
     assert.equal(roles.find(role => role.id === id).status, '');
   }
   assert.equal(roles.find(role => role.id === 24).when, '进入对局自动生效');
-  // 1011 badges expire once 1014 is the third newer release.
+  // 1011 badges expire once 1107 is the third newer release.
   assert.equal(roles.find(role => role.id === 24).status, '');
 });
 

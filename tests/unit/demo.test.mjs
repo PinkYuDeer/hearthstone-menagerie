@@ -6,7 +6,9 @@ import { ANIMAL_ROLE_COUNT, ROLE_NAMES, activatePassiveSkills, pendingViperTarge
 import { pregamePreparation } from '../../lib/pregame.mjs';
 import { postgamePreparation } from '../../lib/postgame.mjs';
 
-function fixture(seed = 29, plannedRounds = 3, Engine = TournamentEngine) {
+// The seed only selects a deterministic draw; each new animal shifts the
+// sequence, so pick one whose rounds still include pending reviews and combat.
+function fixture(seed = 30, plannedRounds = 3, Engine = TournamentEngine) {
   let current = seed;
   const random = () => {
     current = Math.imul(current, 1664525) + 1013904223 >>> 0;

@@ -9,14 +9,14 @@ const legacyKeys = Object.freeze([
   'white-wolf', 'spider', 'mandarin-duck', 'panda', 'hedgehog', 'peacock',
   'owl', 'rooster', 'flamingo', 'pufferfish', 'dog', 'koi',
 ]);
-// 1014 appends adopted animals after the legacy order; existing numbers keep their meaning.
-const keys1014 = Object.freeze([...legacyKeys]);
+// 1107 appends adopted animals after the legacy order; existing numbers keep their meaning.
+const keys1107 = Object.freeze([...legacyKeys, 'lark']);
 const legacyVersions = Object.freeze({
   ...Object.fromEntries(['宗师初版手册', '0930', '1007', '1011', '1012', '1013'].map(version => [version, legacyKeys])),
-  1014: keys1014,
+  1107: keys1107,
 });
 
-export const ANIMAL = Object.freeze(Object.fromEntries(keys1014.map(key => [key, key])));
+export const ANIMAL = Object.freeze(Object.fromEntries(keys1107.map(key => [key, key])));
 
 function keysForVersion(version) {
   const key = String(version);
@@ -25,7 +25,7 @@ function keysForVersion(version) {
 
 export function animalRulesVersion(reference = viewState.room?.current || viewState.room) {
   return String(reference?.rulesVersion || reference?.ruleVersion ||
-    viewState.room?.rulesVersion || globalThis.ZOO_VERSION || '1014');
+    viewState.room?.rulesVersion || globalThis.ZOO_VERSION || '1107');
 }
 
 export function animalKeyForRole(value, version = animalRulesVersion()) {

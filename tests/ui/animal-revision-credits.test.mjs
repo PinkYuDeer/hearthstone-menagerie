@@ -22,7 +22,7 @@ test('history drops retiring manual supplements and labels core introductions wh
 });
 
 test('every revision has a stable unique feedback identifier and an explicit credit state', () => {
-  // 1014 adds one proposal revision per applied adopted topic.
+  // 1107 adds one proposal revision per applied adopted topic.
   assert.equal(events.length, 170 + ADOPTED_TOPICS.length);
   assert.equal(new Set(events.map(event => event.revisionId)).size, events.length);
   for (const event of events) {

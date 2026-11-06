@@ -119,7 +119,8 @@ test('all current interaction descriptions emphasize precisely the referenced an
     assert.doesNotMatch(f.render(description, owner.id), /<\/a><\/strong>「[^」]+」/, `${owner.name} repeats a referenced skill`);
     checked++;
   }
-  assert.equal(checked, 80);
+  assert.equal(checked, roles.flatMap(role => role.interactions || []).length);
+  assert.ok(checked >= 80);
 });
 
 test('delegated hover previews links added after initialization and restores existing accessible descriptions', () => {

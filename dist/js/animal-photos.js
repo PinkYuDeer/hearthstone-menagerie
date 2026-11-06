@@ -251,5 +251,14 @@ window.ZOO_PHOTOS=[
     "license": "Pexels License",
     "licenseUrl": "https://www.pexels.com/license/",
     "position": "50% 50%"
+  },
+  {
+    "id": 29,
+    "src": "assets/animal-photos/29.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Crested_lark_singing.jpg",
+    "author": "Artemy Voikhansky",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "position": "50% 40%"
   }
 ];

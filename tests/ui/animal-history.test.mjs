@@ -24,8 +24,8 @@ test('all homepage animals have designer descriptions and sourced history', () =
           assert.equal(event.editorialBatch, '2026-10-14-interactions');
           assert.equal(event.revisionAuthor.name, event.editorialAuthor);
           assert.equal(event.revisionAuthor.status, 'confirmed');
-          // A 1014 adopted-topic revision supersedes the 1013 editorial interaction text.
-          const adopted = item.history.find(other => other.version === '1014' && other.diffs?.some(diff => diff.field === 'interactions'));
+          // A 1107 adopted-topic revision supersedes the 1013 editorial interaction text.
+          const adopted = item.history.find(other => other.version === '1107' && other.diffs?.some(diff => diff.field === 'interactions'));
           const current = adopted ? adopted.diffs.find(diff => diff.field === 'interactions').after : event.after;
           assert.equal(current, role.interactions.join('\n'), 'record the current catalog text without inventing an external source');
           assert.equal(event.diffs.find(diff => diff.field === 'interactions').before, event.before);
@@ -143,13 +143,13 @@ test('final optimizers remain separate and only unresolved attributions remain i
   }
   const exported = readFileSync(new URL('../../project/data/rules-history/animal-history-pending.csv', import.meta.url), 'utf8');
   assert.match(exported, /已确认原创作者.*已确认最终优化者/);
-  assert.match(exported, /"1","狮子","1013","念你一代宗师#51999",""/);
-  assert.match(exported, /"3","鼠鼠","1013","念你一代宗师#51999","大嘟丨落叶#5558、唛唛唛朴#5320"/);
+  assert.match(exported, /"1","狮子","1107","念你一代宗师#51999",""/);
+  assert.match(exported, /"3","鼠鼠","1107","念你一代宗师#51999","大嘟丨落叶#5558、唛唛唛朴#5320"/);
   assert.equal(exported.includes('"原始作者；'), false);
   const exportedAnimals = [...exported.matchAll(/^"(\d+)","([^"]+)",/gm)].map(([, id, name]) => ({ id: Number(id), name }));
   assert.equal(exportedAnimals.length, Object.values(records).filter(item => item.pending.length).length);
   for (const role of window.ZOO_ROLES) assert.equal(exportedAnimals.find(item => item.id === role.id)?.name, role.name);
-  assert.equal(exported.replaceAll('\r\n', '\n'), pendingCreditsCsv(records, exportedAnimals, '1013').replaceAll('\r\n', '\n'));
+  assert.equal(exported.replaceAll('\r\n', '\n'), pendingCreditsCsv(records, exportedAnimals, window.ZOO_VERSION).replaceAll('\r\n', '\n'));
   assert.equal(readFileSync(new URL('../../dist/assets/animal-history-pending.csv', import.meta.url), 'utf8'), exported);
 });
 

@@ -1,14 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { pathToFileURL } from 'node:url';
 import { readAnimalHistory, writeAnimalHistoryAssets } from './animal-history-assets.mjs';
+import { pendingCreditsCsv } from './update-animal-credits.mjs';
 
-// 1014 applies the discussion topics adopted before 2026-11-06. Before values
+// 1107 applies the discussion topics adopted before 2026-11-06. Before values
 // come from the fixed 1013 baseline commit, after values from the current
 // catalog, so rerunning this generator is idempotent.
 const BASELINE_COMMIT = 'dd79f28e';
-const VERSION = '1014';
+const VERSION = '1107';
 const DATE = '2026-11-07';
 const FIELDS = [
   ['brief', '核心机制一句话'], ['effect', '核心介绍'], ['skill', '技能名称'], ['title', '动物称号'],
@@ -18,6 +19,8 @@ const FIELDS = [
 export const ADOPTED_TOPICS = Object.freeze([
   { animalId: 16, topicId: '3d9ccfa8-7bf5-4260-9e7e-5166206e1b1c', title: '苍鹰', author: '木意#51658', kind: 'changed',
     summary: '苍鹰赛前可选择限制初始护甲高于或低于自己的玩家' },
+  { animalId: 29, topicId: 'fffc3123-1d72-4384-a3e2-00b2a702dd71', title: '百灵鸟', author: '大嘟丨落叶#5558', kind: 'introduced',
+    summary: '新增百灵鸟：赛前秘密为一人吟唱，按双方名次结算' },
 ]);
 
 function catalog(source) {
@@ -56,6 +59,7 @@ export function applyAdoptedHistory(records, before, after) {
         sourceUrl, sourceKind: 'proposal', sourceVersion: VERSION };
       record.optimizer = { name: '待确认', names: [], description: '最终优化者待确认。', status: 'pending',
         sourceUrl, sourceKind: 'proposal', sourceVersion: VERSION };
+      record.pending = [{ field: '最终优化者', reason: '新动物提案已应用；最终定稿或优化者署名待确认。' }];
     }
   }
   return records;
@@ -64,6 +68,8 @@ export function applyAdoptedHistory(records, before, after) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const before = catalog(execFileSync('git', ['show', `${BASELINE_COMMIT}:dist/js/roles.js`], { encoding: 'utf8' }));
   const after = catalog(readFileSync('dist/js/roles.js', 'utf8'));
-  writeAnimalHistoryAssets(applyAdoptedHistory(readAnimalHistory(), before, after));
+  const records = writeAnimalHistoryAssets(applyAdoptedHistory(readAnimalHistory(), before, after));
+  const csv = pendingCreditsCsv(records, [...after.values()], VERSION);
+  for (const path of ['project/data/rules-history/animal-history-pending.csv', 'dist/assets/animal-history-pending.csv']) writeFileSync(path, csv);
   console.log(`applied ${ADOPTED_TOPICS.length} adopted topic history events`);
 }
