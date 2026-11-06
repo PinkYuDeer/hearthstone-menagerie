@@ -33,6 +33,9 @@ export default defineAnimal({
       if (item.state !== 'known') { needs.push(need(activation, item,
         { kind: 'survival.killable', op: 'list', window, key })); continue; }
       const value = item.value;
+      // Preserve the existing v2 rule: ghost battles remain auditable facts,
+      // but do not qualify for 苟活加分.
+      if (value.ghost === true) continue;
       // New facts preserve observations. The legacy boundary's derived trigger
       // remains readable until its record migration at 5b.
       let triggered = value.triggered;

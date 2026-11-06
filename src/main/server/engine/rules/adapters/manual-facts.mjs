@@ -47,8 +47,11 @@ export function readManualFact(room, fact, key = {}) {
 export function readManualCoverage(room, fact, window, key) {
   if (key.playerId == null) return null;
   const { from, until } = requestedBounds(window);
-  const candidates = rowsFor(room, fact).filter(row => Object.entries(key).every(([name, value]) => value == null
-    || ['requestId', 'subjectId'].includes(name) || stable(row.key[name]) === stable(value)))
+  // Event coordinates carried by a caller are not interval dimensions. They
+  // must not hide a judge's explicit incomplete range at these same dimensions.
+  const dimensions = Object.keys(fact.manual.fields.key).filter(name => !['fromRound', 'throughRound'].includes(name));
+  const candidates = rowsFor(room, fact).filter(row => dimensions.every(name => key[name] == null
+    || stable(row.key[name]) === stable(key[name])))
     .filter(row => row.key.fromRound <= until && row.key.throughRound >= from);
   if (!candidates.length) return null;
   const refs = candidates.map(row => ({ kind: fact.kind, source: 'human', key: { ...row.key, factId: row.id },

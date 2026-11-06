@@ -69,6 +69,8 @@ test('R1.5 范围覆盖：离散回合只查所选回合；人工明确不完整
   record(s, 'kill.coverage', { playerId, metric: 'kills', fromRound: 4, throughRound: 4 },
     { closed: false, complete: false, noTrigger: false });
   assert.equal(read(s, 'kills').state, 'unknown');
+  assert.equal(createRoomFacts(s.room).coverage('kill.coverage', at(4),
+    { playerId, metric: 'kills', gameRound: 4 }).state, 'unknown');
   assert.equal(read(s, 'damage').state, 'known');
 });
 

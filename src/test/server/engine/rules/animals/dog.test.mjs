@@ -77,6 +77,15 @@ test('dog 覆盖闭合: no observations or only negative observations → zero r
   assert.equal(own(ready).length, 1); assert.equal(own(ready)[0].kind, 'note');
 });
 
+test('dog 现行v2资格：幽灵原始生还事实可审计，但不产生苟活得分', () => {
+  const builder = close(base().pick('A', 'dog').fact('survival.killable',
+    { playerId: 'A', gameRound: 4 }, { playerId: 'A', gameRound: 4, opponentId: 'B', ghost: true,
+      killable: true, survived: true, hasIceBlock: false }, { id: 'ghost-survival' }));
+  const result = evaluate(builder);
+  assert.equal(total(result), 0);
+  assert.equal(result.settlement.state, 'ready');
+});
+
 test('dog 覆盖闭合: one positive or partial window → show proven preview while settlement remains blocked', () => {
   const partial = close(survival(base().pick('A', 'dog')), { last: 8 });
   for (const builder of [survival(base().pick('A', 'dog')), partial]) {

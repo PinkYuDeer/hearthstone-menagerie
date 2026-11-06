@@ -5,7 +5,8 @@ import { keyObject, known, unknown, conflict, integer, requestedBounds, uniqueRe
   from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { at, whole, contains } from '#server/engine/rules/kernel/windows.mjs';
 
-const boundaries = { battles: 'combatResult', courage: 'combatResult', damage: 'recruitStart', kills: 'recruitStart' };
+const boundaries = { battles: 'combatResult', courage: 'combatResult', survival: 'combatResult',
+  damage: 'recruitStart', kills: 'recruitStart' };
 const complete = (noTrigger = false, notApplicable = false) => known({ noTrigger, notApplicable }, 'physical_facts');
 const withRefs = (result, rows) => ({ ...result, refs: uniqueRefs(rows.flatMap(row => row.refs ?? [])) });
 
@@ -50,6 +51,17 @@ function turnKills(context, playerId, gameRound, battle) {
 }
 
 function turnCoverage(context, playerId, metric, gameRound) {
+  if (metric === 'survival') {
+    const observed = context.observe('survival.killable', at(gameRound), { playerId });
+    if (observed.state !== 'known') return observed;
+    if (observed.items.length !== 1) return withRefs(unknown('physical_turn_incomplete'), [observed]);
+    const value = observed.items[0].value;
+    const noTrigger = value.ghost === true || value.survived === false
+      || value.killable === false || value.hasIceBlock === true;
+    const trigger = value.killable === true && value.survived === true && value.hasIceBlock === false;
+    return withRefs(noTrigger || trigger ? complete(noTrigger, value.ghost === true)
+      : unknown('survival_observation_incomplete'), [observed]);
+  }
   const battle = context.get('battle.result', { playerId, gameRound });
   if (battle.state === 'conflict') return battle;
   if (metric === 'battles') return withRefs(battle.state === 'known'

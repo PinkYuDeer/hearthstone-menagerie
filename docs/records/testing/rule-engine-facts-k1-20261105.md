@@ -89,6 +89,9 @@
 - 双板/计数独审已核实缓存/服务/隐私与物理坐标修复；最终全量1406/1406（84文件，7.527秒）、smoke17/17（1.317秒），静态五项全过（494模块2228导入、617语法文件、115规则模块），零失败/跳过。证据ingest-{combat-board,tribe}-*、ingest-pool-rebuild-*与combat-board-final-*；旧guard不变，R1.5未勾且未部署。
 
 - 河豚同轮顺序按2026-11-06用户决定实现，旧阻塞期望替换并先红后绿；独审动物14/14、交互15/15及熊/更早死者/反弹四组公开场景通过。全量1407/1407（84文件，7.967秒）、smoke17/17（1.441秒）、五项静态通过，零失败/跳过；日志puffer-{same-round-order,order-final}-*。旧guard不变，R1.5未勾且未部署。
+- 生还自动接入：同源/本地主体/回合/区间的开场→保护→严格战果，全跨度连续；实际星级与验签目录复用通用双板。免疫/cap计入可击杀，冰箱独立，胜负不混淆对手致死；不等下一招募，缺字段只作部分反证，跨源不能拼完整链。
+- 独审三项反例均先红后绿：迟到保护、倒序开场退回无板、小数金额；另修降级战果元数据复活和附加gameRound绕过人工不完整范围。幽灵事实保留，狗沿用现行v2资格排除计分；原生/复制/共生自动计分经公开房间场景验证，旧guard未改。日志ingest-survival-*及manual-coverage-coordinate-*。
+- 生还最终检查点：独审相关76/76及七组额外映射反例通过；全量1417/1417（85文件，7.984秒）、smoke17/17（1.363秒），五项静态通过（495模块2238导入、618语法文件、115规则模块），零失败/跳过。日志survival-final-*；R1.5未勾且未部署。
 
 ## 5a 待改 guard（本阶段保持旧 guard）
 
@@ -109,7 +112,7 @@
 
 ## 尚未完成
 
-- 预告/实际对位、升本、战果、开战数量/完整双板、招募开始榜、淘汰回合、最终名次、初甲、逐回合黑赐、开战生命/实际伤害、次回合损失、冻结升本资源和击杀已入通用自动池，种族计数从双板推导；survival与终局甲等自动来源仍须接线，已有契约不等同已完成。
+- 预告/实际对位、升本、战果、开战数量/完整双板、招募开始榜、淘汰回合、最终名次、初甲、逐回合黑赐、开战生命/实际伤害、次回合损失、冻结升本资源、击杀与生还已入通用自动池，种族计数从双板推导；终局甲等自动来源仍须接线，已有契约不等同已完成。
 - 通用覆盖已移除request绑定与ren公共类别；幽灵的损失/击杀范围、招募死亡的无战斗范围、缺下一招募的末战仍缺闭合来源，当前由裁判明确登记通用范围，不伪造零事件。其他自动来源与28动物完整证明继续。
 - 十个无调用旧读取器已删除，combat/timing重复职责已归位；仍须逐事实完成观测时点/归属回合转换与最终边界核验，不能提前声称R1.5完成。
 - 28 动物仅用通用入口的证明、R1 C 类对照逐类补证与重跑尚未完成；原语料未补事实的 baseline 不作为通过。
@@ -118,7 +121,7 @@
 
 ## 自动接线已核实的入口
 
-- `server.mjs` 三处已先调用通用 `applyIngestFactEvidence`，再调用保留的旧 `applyIngestOpeningEvidence`；自动提取不再受旧方法的动物/登记筛选限制。当前next/actual、upgrade、battle.result、board.minionCount、board.recruitStart、eliminationRound、placement.final、armor.initial、darkGift.count、battle.courage、damage、tavern.affordability与kill进入通用池。
+- `server.mjs` 三处已先调用通用 `applyIngestFactEvidence`，再调用保留的旧 `applyIngestOpeningEvidence`；自动提取不再受旧方法的动物/登记筛选限制。当前next/actual、upgrade、battle.result、board.minionCount、board.recruitStart、eliminationRound、placement.final、armor.initial、darkGift.count、battle.courage、damage、tavern.affordability、kill与survival.killable进入通用池。
 - 固定快照校验覆盖房间、本局、attempt、roster、contextRevision、digest；独立提取还须逐条验证primary、account、水位、证明和连续性，不能只保存整个快照。
 - 旧 `openingPair` 同时混用招募预告/实际对位并排除幽灵，不能直接作为新opponent.next/actual的权威读取器。
 - 双板在三个入口接收事务外准备的验签目录；tribe.count从board.combatStart读取，不在池中按声明枚举种族。客户端元数据不能替代原始日志标签或服务器目录。
