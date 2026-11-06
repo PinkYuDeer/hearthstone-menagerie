@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, loadRuleSet, registryErrors, BETA_SOURCE_CATALOG, at } from '#server/engine/rules/index.mjs';
+import { sourceScenario } from '#test/server/support/room.mjs';
 
 // Explicit persisted adapter boundary; public approval workflows are covered by rooster-skills.
 const room = () => ({ id: 'courage-facts', roundNumber: 1, players: [{ id: 'self' }, { id: 'opponent' }],
@@ -113,13 +114,17 @@ test('courage human authority overrides auto values and stable refs retain curre
   assert.deepEqual(stale.refs[0].evidenceRefs.map(ref => ref.eventId), ['opening-proof', 'report-proof']);
 });
 
-test('courage zero-trigger coverage is separate from an empty or positive report list', () => {
+test('R1.5 courage coverage: old request verdict cannot certify a physical range; explicit generic confirmation can', () => {
   const value = room(), key = { requestId: 'rooster-use' };
   assert.equal(createRoomFacts(value).list('battle.courage', at(10), key).state, 'unknown');
   value.current.ingestCombatLedger = { scope: scope(value), evaluations: [{ ...key, metric: 'courage', verdict: {
     state: 'no_trigger', window: { closed: true, fromRound: 1, throughRound: 20 }, evidence: { complete: true },
   } }] };
-  const facts = createRoomFacts(value);
-  assert.equal(facts.coverage('battle.courage', at(10), key).state, 'known');
-  assert.deepEqual(facts.list('battle.courage', at(10), key).value, []);
+  assert.equal(createRoomFacts(value).coverage('battle.courage', at(10), key).state, 'unknown');
+  const s = sourceScenario('deer', 'native'), playerId = s.id(0);
+  s.act('record_rule_fact', { kind: 'kill.coverage', key: { playerId, metric: 'courage', fromRound: 1, throughRound: 20 },
+    value: { closed: true, complete: true, noTrigger: true }, operationId: 'courage-physical-range' });
+  const facts = createRoomFacts(s.room);
+  assert.equal(facts.coverage('battle.courage', at(10), { playerId }).state, 'known');
+  assert.deepEqual(facts.list('battle.courage', at(10), { playerId }).value, []);
 });

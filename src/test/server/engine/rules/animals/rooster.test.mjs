@@ -43,7 +43,8 @@ const base = ({ winner = false, matchRound = 2, terminal = 20, god = false } = {
   if (god) builder.god('rooster', { bind: 'A' }); else builder.pick('A', 'rooster');
   return builder;
 };
-const peaceful = options => closed(closed(base(options), 'battle.courage'), 'kill.coverage', 'A', 20, 'ren');
+// R1.5：首次击杀与普通击杀使用同一种物理范围，不再登记动物专用ren类别。
+const peaceful = options => closed(closed(base(options), 'battle.courage'), 'kill.coverage', 'A', 20, 'kills');
 const kill = (builder, victimId, gameRound, alivePlayerIds, id = `kill:${victimId}`, extra = {}) => builder.fact('kill',
   { id, killerId: 'A', victimId, gameRound }, { id, killerId: 'A', victimId, gameRound, lethal: true,
     alivePlayerIds, ...extra }, { id, op: 'list' });
@@ -57,7 +58,7 @@ const baseline = () => courage(kill(armed(), 'H', 7, ['A', 'B', 'C']), 5)
   .fact('eliminationRound', key('H'), 7, { id: 'death:H' });
 const copied = () => closed(closed(peaceful().pick('D', 'parrot')
   .copy('D', 'A', { id: 'copy-rooster', status: 'approved' })
-  .fact('eliminationRound', key('D'), 20, { id: 'death:D' }), 'battle.courage', 'D'), 'kill.coverage', 'D', 20, 'ren');
+  .fact('eliminationRound', key('D'), 20, { id: 'death:D' }), 'battle.courage', 'D'), 'kill.coverage', 'D', 20, 'kills');
 const borrowed = (terminal, matchRound = 1) => peaceful({ god: true, terminal, matchRound });
 const interactions = scoringInteractionMatrix({ animalKey: 'rooster', baseline: baseline,
   recipient: 'A', deltas: [rooster.params.wenReward, rooster.params.wuReward, rooster.params.courageReward, rooster.params.renReward], others: { B: [rooster.params.renReward], C: [rooster.params.renReward] } });
@@ -157,5 +158,5 @@ test('rooster 图鉴: first actual kill before God entry and a later kill after 
   const builder = kill(kill(borrowed(20), 'H', 8, ['A', 'B']), 'G', 10, ['A', 'B']), result = evaluate(builder);
   assert.equal(scores(result, 'ren').length, 0);
   const [request] = coverageRequests(builder); assert.equal(request.ready, true); assert.equal(request.noTrigger, false);
-  assert.equal(request.window.from, 1); assert.equal(request.window.until, 20);
+  assert.equal(request.window.from, 1); assert.equal(request.window.until, 8);
 });

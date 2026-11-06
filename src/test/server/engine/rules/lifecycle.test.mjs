@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, deriveScores, canAdvance, evaluateLifecycleAction, projectPreparation,
-  recordDeclarationWaivers, migrateLegacyObligations } from '#server/engine/rules/index.mjs';
+  recordDeclarationWaivers, migrateLegacyObligations, createRoomFacts } from '#server/engine/rules/index.mjs';
 import { pregamePreparation } from '#server/engine/pregame.mjs';
 import { postgamePreparation } from '#server/engine/postgame.mjs';
 import { sourceScenario, secondRound, declare, rank } from '#test/server/support/room.mjs';
@@ -62,6 +62,11 @@ for (const enabled of [false, true]) test(`lifecycle G14/G15: postgame confirmat
   const pending = evaluateLifecycleAction(s.room, derive(s), 'prepare_settlement');
   assert.equal(pending.ok, false); assert.ok(pending.blockers.some(row => row.category === 'postgameCheck'));
   s.act('resolve_postgame_combat_check', { skillRequestId: q.id, approved: true });
+  // R1.5：旧技能局后审核不等于物理选手的完整击杀范围。
+  s.act('record_rule_fact', { kind: 'kill.coverage',
+    key: { playerId: s.id(3), metric: 'kills', fromRound: 1,
+      throughRound: createRoomFacts(s.room).get('game.terminal', { kind: 'rules' }).value },
+    value: { closed: true, complete: true, noTrigger: true }, operationId: 'lifecycle-physical-coverage' });
   const approved = derive(s), preparation = projectPreparation(s.room, approved, 'post', { isJudge: true });
   compareProgress(preparation, postgamePreparation(s.room));
   const payload = { skipPostgamePlayerIds: preparation.waitingIds };

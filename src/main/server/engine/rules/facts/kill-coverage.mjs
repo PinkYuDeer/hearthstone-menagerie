@@ -1,57 +1,107 @@
-/** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
+/** Physical interval proofs. Missing observations never establish a zero. */
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
-import { keyObject, known, unknown, conflict, integer, roomScope, sameScope, requestedBounds } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { readCombatCoverage } from '#server/ingest/combat/combat-coverage-state.mjs';
-import { readPostgameCoverage } from '#server/engine/postgame-coverage-state.mjs';
-import { terminal } from '#server/engine/rules/facts/game-terminal.mjs';
-import { legacyElimination as elimination } from '#server/engine/rules/facts/elimination-round.mjs';
+import { keyObject, known, unknown, conflict, integer, requestedBounds, uniqueRefs }
+  from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { at, whole, contains } from '#server/engine/rules/kernel/windows.mjs';
 
-export function killCoverage(room, key = {}, context = {}) {
-  const humanCoverage = readCombatCoverage(room, keyObject(key));
-  if (humanCoverage) return humanCoverage;
-  const { requestId, metric = 'kills' } = keyObject(key), ledger = room.current?.ingestCombatLedger;
-  const unified = Object.values(room.current?.combatCoverageLedger?.current ?? {})
-    .some(saved => saved.requestId === requestId && saved.metric === metric);
-  const postgameCoverage = !unified && readPostgameCoverage(room, keyObject(key), {
-    terminal: () => context.get ? context.get('game.terminal', { kind: 'rules' }) : terminal(room),
-    elimination: playerId => context.get ? context.get('eliminationRound', { playerId }) : elimination(room, { playerId }) });
-  if (postgameCoverage) return postgameCoverage;
-  if (!sameScope(ledger?.scope, roomScope(room))) return unknown('combat_coverage_scope');
-  const rows = (ledger.evaluations ?? []).filter(row => row.requestId === requestId && row.metric === metric);
-  if (rows.length > 1) return conflict('combat_coverage_duplicate');
-  const row = rows[0], verdict = row?.verdict;
-  if (!verdict) return unknown('combat_coverage_missing');
-  const scope = ledger.manualScopes?.[`${requestId}:${metric}`];
-  // A valid check already returned its bounded authority above. A persisted
-  // evaluation cannot broaden that range or revive a rejected/stale source.
-  const checkRefs = new Set((room.current?.postgameCombatChecks ?? []).filter(check => check.skillRequestId === requestId)
-    .map(check => `human-combat:${check.id}`));
-  const checkBacked = scope?.recordType === 'postgame_check'
-    || verdict.evidence?.refs?.some(ref => checkRefs.has(ref))
-    || ['kills', 'ren'].includes(metric) && verdict.reason === 'combat_human_scope_confirmed';
-  if (row.authority === 'human' && checkBacked) return unknown('postgame_coverage_stale', 'human');
-  if (verdict.state === 'conflict') return conflict('combat_coverage_conflict');
-  if (verdict.window?.closed !== true || verdict.evidence?.complete !== true
-    || !['satisfied', 'no_trigger', 'not_applicable'].includes(verdict.state)) return unknown('combat_coverage_open');
-  // Human confirmations bind to a fingerprint; domain writes invalidate them before this reader runs.
-  if (row.invalidatedAt || row.status === 'suspended' || row.manualScope?.invalidatedAt) return unknown('combat_coverage_stale');
-  return known({ ...verdict.window, complete: true, noTrigger: verdict.state === 'no_trigger',
-    notApplicable: verdict.state === 'not_applicable', refs: verdict.evidence.refs ?? [] }, row.authority ?? 'ingestCombatLedger');
+const boundaries = { battles: 'combatResult', courage: 'combatResult', damage: 'recruitStart', kills: 'recruitStart' };
+const complete = (noTrigger = false, notApplicable = false) => known({ noTrigger, notApplicable }, 'physical_facts');
+const withRefs = (result, rows) => ({ ...result, refs: uniqueRefs(rows.flatMap(row => row.refs ?? [])) });
+
+function turnKills(context, playerId, gameRound, battle) {
+  if (typeof battle.lethal !== 'boolean') return unknown('battle_lethality_missing');
+  // Even a nonlethal attack needs its same-source next-recruit confirmation.
+  const damage = context.observe('damage', at(gameRound), { playerId });
+  if (damage.state !== 'known') return damage;
+  if (damage.items.length !== 1) return withRefs(unknown('physical_turn_incomplete'), [damage]);
+  const loss = damage.items[0].value;
+  if (loss.killerId !== battle.opponentId || loss.outcome !== battle.outcome
+    || loss.outcome !== 'loss' && loss.damage !== 0)
+    return withRefs(conflict('battle_damage_disagrees'), [damage]);
+  const observed = context.observe('kill', at(gameRound));
+  const relevant = observed.items.filter(row => [playerId, battle.opponentId].includes(row.value?.victimId)
+    || [playerId, battle.opponentId].includes(row.value?.killerId)
+    || row.refs.some(ref => [playerId, battle.opponentId].includes(ref.key?.victimId)
+      || [playerId, battle.opponentId].includes(ref.key?.killerId)));
+  const disputed = relevant.find(row => row.state === 'conflict') ?? relevant.find(row => row.state !== 'known');
+  if (disputed) return withRefs(disputed, [damage, ...relevant]);
+  if (!battle.lethal) return withRefs(relevant.length
+    ? conflict('nonlethal_battle_has_kill') : complete(true), [damage, ...relevant]);
+  const victimId = battle.outcome === 'win' ? battle.opponentId : playerId;
+  const killerId = battle.outcome === 'win' ? playerId : battle.opponentId;
+  if (relevant.some(row => row.value.killerId !== killerId || row.value.victimId !== victimId))
+    return withRefs(conflict('battle_kill_disagrees'), [damage, ...relevant]);
+  const victimDamage = context.observe('damage', at(gameRound), { playerId: victimId });
+  // A confirmed kill may be usable on its own while the wider set of observed
+  // facts still requires review. Absence is different from an unresolved row.
+  if (victimDamage.items.length && victimDamage.state !== 'known')
+    return withRefs(victimDamage, [damage, victimDamage, ...relevant]);
+  if (victimDamage.items.length > 1)
+    return withRefs(unknown('physical_turn_incomplete'), [damage, victimDamage, ...relevant]);
+  if (victimDamage.items.some(row => row.state === 'known' && (row.value.damage <= 0
+    || row.value.killerId !== killerId || row.value.outcome !== 'loss')))
+    return withRefs(conflict('lethal_damage_disagrees'), [damage, victimDamage, ...relevant]);
+  const kill = context.get('kill', { victimId, gameRound });
+  const result = kill.state !== 'known' ? kill
+    : kill.value.killerId !== killerId || kill.value.lethal !== true
+      ? conflict('battle_kill_disagrees') : complete(battle.outcome !== 'win');
+  return withRefs(result, [damage, victimDamage, kill, ...relevant]);
 }
-export const coverageKeys = room => [...(room.current?.ingestCombatLedger?.evaluations ?? []),
-  ...(room.current?.postgameCombatChecks ?? []).flatMap(row => ['kills', 'ren'].map(metric => ({ requestId: row.skillRequestId, metric }))),
-  ...Object.values(room.current?.combatCoverageLedger?.current ?? {})]
-  .map(({ requestId, metric }) => ({ requestId, metric }));
-export function coverageFor(room, window = {}, key = {}, context = {}) {
-  const result = killCoverage(room, { ...key, requestId: key.requestId ?? context.requestId }, context);
-  if (result.state !== 'known') return result;
-  const { fromRound, throughRound } = result.value;
-  const bounds = requestedBounds(window);
-  if (!integer(fromRound) || !integer(throughRound) || throughRound < fromRound
-    || bounds.from != null && fromRound > bounds.from || bounds.until != null && throughRound < bounds.until)
-    return unknown('requested_window_not_covered');
-  return result;
+
+function turnCoverage(context, playerId, metric, gameRound) {
+  const battle = context.get('battle.result', { playerId, gameRound });
+  if (battle.state === 'conflict') return battle;
+  if (metric === 'battles') return withRefs(battle.state === 'known'
+    ? complete(battle.value.ghost === true, battle.value.ghost === true) : battle, [battle]);
+  const observed = metric === 'kills' ? null
+    : context.observe(metric === 'courage' ? 'battle.courage' : 'damage', at(gameRound), { playerId });
+  if (observed?.state === 'conflict') return withRefs(observed, [battle, observed]);
+  if (battle.state === 'known' && battle.value.ghost === true) {
+    // The result closes this battle/courage window, not the next-recruit one.
+    if (observed?.items.some(row => row.state === 'known'))
+      return withRefs(conflict('ghost_has_real_battle_observation'), [battle, observed]);
+    return withRefs(metric === 'courage' ? complete(true, true)
+      : unknown('ghost_next_recruit_confirmation_missing'), [battle, ...(observed ? [observed] : [])]);
+  }
+  if (battle.state !== 'known') return withRefs(battle, [battle, ...(observed ? [observed] : [])]);
+  if (battle.value.ghost !== false) return withRefs(unknown('combat_opponent_ghost_unproven'), [battle]);
+  if (metric === 'kills') {
+    const proof = battle.state === 'known' ? turnKills(context, playerId, gameRound, battle.value) : battle;
+    return withRefs(proof, [battle, proof]);
+  }
+  if (observed.state !== 'known') return withRefs(observed, [battle, observed]);
+  if (observed.items.length !== 1) return withRefs(unknown('physical_turn_incomplete'), [battle, observed]);
+  const value = observed.items[0].value;
+  const opponentId = metric === 'courage' ? value.opponentId : value.killerId;
+  if (battle.state === 'known' && (opponentId !== battle.value.opponentId
+    || metric === 'damage' && (value.outcome !== battle.value.outcome || value.outcome !== 'loss' && value.damage !== 0)))
+    return withRefs(conflict('battle_observation_disagrees'), [battle, observed]);
+  return withRefs(complete(metric === 'damage' && value.damage === 0), [battle, observed]);
+}
+
+export function coverageFor(room, window = whole(), key = {}, context = {}) {
+  const query = keyObject(key), playerId = query.playerId ?? query.killerId ?? context.subjectId;
+  const metric = query.metric ?? 'kills', boundary = boundaries[metric];
+  if (!room.players?.some(player => player.id === playerId)) return unknown('coverage_player_required');
+  if (!boundary || !context.get || !context.observe) return unknown('physical_coverage_unavailable');
+  const { from, until } = requestedBounds(window);
+  if (!integer(from) || !integer(until) || from > until) return unknown('coverage_window_invalid');
+  const selected = Array.from({ length: until - from + 1 }, (_, index) => index + from)
+    .filter(gameRound => contains(window, gameRound));
+  if (selected.some(gameRound => !contains(window, gameRound, boundary))) return unknown('coverage_boundary_not_in_window');
+  const proofs = selected.map(gameRound => turnCoverage(context, playerId, metric, gameRound));
+  const unresolved = proofs.find(row => row.state === 'conflict') ?? proofs.find(row => row.state !== 'known');
+  if (unresolved) return withRefs(unresolved, proofs);
+  return withRefs(known({ fromRound: from, throughRound: until, closed: true, complete: true,
+    noTrigger: proofs.every(row => row.value.noTrigger), notApplicable: proofs.every(row => row.value.notApplicable) },
+  'physical_facts'), proofs);
+}
+
+function killCoverage(room, key = {}, context = {}) {
+  const query = keyObject(key);
+  if (!integer(query.fromRound) || !integer(query.throughRound)) return unknown('coverage_range_required');
+  return coverageFor(room, { from: query.fromRound, until: query.throughRound, rounds: null, boundaries: null }, query, context);
 }
 
 export function metricCoverage(metric) {
@@ -69,5 +119,5 @@ export default defineFact({
       noTrigger: field('boolean', '该范围是否无记录') },
     check: (_room, key) => key.throughRound >= key.fromRound }),
   ...{"kind":"kill.coverage","scope":"game","shape":{"closed":"boolean","complete":"boolean","noTrigger":"boolean"},"boundary":"effectWindow","coverage":"kills","visibility":"judge","sources":{"manual":{"formKey":"combat-complete","authority":"judge"},"ingest":{"claimKinds":["kill.actor","battle.result"],"sections":["battles","eliminations"]}},"merge":"humanOverAuto"},
-  read: killCoverage, keys: coverageKeys, sourceModule: import.meta.url, readCoverage: coverageFor,
+  read: killCoverage, keys: () => [], sourceModule: import.meta.url, readCoverage: coverageFor,
 });

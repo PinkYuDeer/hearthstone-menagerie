@@ -51,8 +51,7 @@ function firstKill(room, key = {}, context = {}) {
   if (unresolved) return finish(unresolved);
   const automatic = first.some(item => item.source === 'ingest_auto' || item.value.ingestEvidenceVersion === 2);
   const explicit = first.filter(item => Array.isArray(item.value.alivePlayerIds));
-  if (automatic && !first.some(item => Array.isArray(item.value.alivePlayerIds)
-    && Number.isSafeInteger(item.value.ingestKillCoverageThroughRound) && item.value.ingestKillCoverageThroughRound >= firstRound)) {
+  if (kills.length) {
     prefixRequired = true; coverageWindow = until(firstRound);
     candidate.window = coverageWindow;
     candidate.endpoint = { factKind: 'kill', key: { killerId: subject }, gameRound: firstRound };
@@ -64,7 +63,15 @@ function firstKill(room, key = {}, context = {}) {
     key: { playerId: subject }, source: first[0].source });
   // First is selected over the entire game. An earlier trigger never becomes a later one.
   if (kills.length && context.grantWindow && !contains(context.grantWindow, firstRound)) {
-    candidate.ready = terminal.state === 'known'; return finish(known(value, observed.source));
+    candidate.ready = true;
+    if (context.mode !== 'observe') {
+      const proof = context.coverage('kill.coverage', coverageWindow, { playerId: subject, metric: 'kills' });
+      refs.push(...(proof.refs ?? []));
+      if (proof.state !== 'known') return finish(proof);
+      if (proof.value?.closed !== true || proof.value?.complete !== true)
+        return finish(unknown('combat_coverage_incomplete', proof.source));
+    }
+    return finish(known(value, observed.source));
   }
   if (kills.length) {
     const dead = new Set(), deaths = new Map();
@@ -97,7 +104,7 @@ function firstKill(room, key = {}, context = {}) {
   candidate.ready = (terminal.state === 'known' || prefixRequired) && !!coverageWindow;
   // Candidate discovery is a pure observation; settlement independently reads the existing proof.
   if (context.mode !== 'observe' && (!kills.length || prefixRequired)) {
-    const proof = context.coverage('kill.coverage', coverageWindow, { playerId: subject, metric: 'ren' });
+    const proof = context.coverage('kill.coverage', coverageWindow, { playerId: subject, metric: 'kills' });
     refs.push(...(proof.refs ?? []));
     if (proof.state !== 'known') return finish(proof);
     if (proof.value?.closed !== true || proof.value?.complete !== true)

@@ -39,11 +39,11 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
     const base = allowed ? factFacade(snapshot, registry, null, scope, projection) : { get, observe, coverage };
     return { ...scope, window, query, mode, get: base.get, observe: base.observe, coverage: base.coverage, projection };
   };
-  const physicalQuery = (fact, key) => (fact.manual || fact.derived) && fact.kind !== 'kill.coverage'
+  const physicalQuery = (fact, key) => (fact.manual || fact.derived)
     ? Object.fromEntries(Object.entries(keyObject(key)).filter(([name]) => name !== 'requestId')) : key;
   const sourceContext = (fact, window, key, mode) => {
     const ctx = context(window, key, mode);
-    return (fact.manual || fact.derived) && fact.kind !== 'kill.coverage' ? { ...ctx, requestId: null } : ctx;
+    return (fact.manual || fact.derived) ? { ...ctx, requestId: null } : ctx;
   };
   const get = (kind, key = {}, window = whole(), mode = 'get') => {
     const fact = definition(kind); checkKey(key);

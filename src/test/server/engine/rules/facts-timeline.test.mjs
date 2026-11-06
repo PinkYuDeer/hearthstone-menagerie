@@ -57,9 +57,13 @@ function samples() {
     ['board.minionCount', { requestId: 'opening' }, opening, openingConflict],
     ['game.terminal', {}, value => { value.current.rankings = ['p1', 'p2']; value.current.eliminationRounds.p2 = 4; },
       value => { value.current.eliminationRounds.p2 = 0; }],
-    ['kill.coverage', { requestId: 'covered' }, value => { value.current.ingestCombatLedger = { scope: scope(value), evaluations: [{ requestId: 'covered', metric: 'kills',
-      verdict: { state: 'no_trigger', window: { fromRound: 1, throughRound: 4, closed: true }, evidence: { complete: true } } }] }; },
-      value => { value.current.ingestCombatLedger.evaluations[0].verdict.state = 'conflict'; }],
+    // R1.5 persisted input contract: physical generic scope replaces request verdicts.
+    ['kill.coverage', { playerId: 'p1', metric: 'kills', fromRound: 1, throughRound: 4 }, value => {
+      value.current.ruleFacts = [{ id: 'covered', kind: 'kill.coverage', status: 'accepted', scope: scope(value), version: 1,
+        key: { playerId: 'p1', metric: 'kills', fromRound: 1, throughRound: 4 },
+        value: { closed: true, complete: true, noTrigger: true } }]; },
+    value => { value.current.ruleFacts.push({ ...value.current.ruleFacts[0], id: 'other',
+      value: { closed: true, complete: true, noTrigger: false } }); }],
   ];
 }
 function opening(value) {
@@ -244,17 +248,17 @@ test('facts hawk armor: current approved table → known zero; suspended or malf
 test('facts coverage architecture §8.5: zero kills → unknown until exact finite window closes', () => {
   const value = room(), setup = samples().find(([kind]) => kind === 'kill.coverage'); setup[2](value);
   const facts = createRoomFacts(value);
-  assert.equal(facts.coverage('kill.coverage', at(4), { requestId: 'covered' }).state, 'known');
-  assert.equal(facts.coverage('kill.coverage', whole(), { requestId: 'covered' }).state, 'unknown');
-  assert.deepEqual(facts.list('kill', at(4), { requestId: 'covered' }).value, []);
-  assert.equal(facts.coverage('kill', rounds([2, 4]), { requestId: 'covered' }).state, 'known');
-  assert.equal(facts.coverage('kill', rounds([2, 5]), { requestId: 'covered' }).state, 'unknown');
+  assert.equal(facts.coverage('kill.coverage', at(4), { playerId: 'p1' }).state, 'known');
+  assert.equal(facts.coverage('kill.coverage', whole(), { playerId: 'p1' }).state, 'unknown');
+  assert.deepEqual(facts.list('kill', at(4), { playerId: 'p1' }).value, []);
+  assert.equal(facts.coverage('kill', rounds([2, 4]), { playerId: 'p1' }).state, 'known');
+  assert.equal(facts.coverage('kill', rounds([2, 5]), { playerId: 'p1' }).state, 'unknown');
   assert.deepEqual(facts.list('kill', intersect(at(4), at(5))).value, []);
-  value.current.ingestCombatLedger.evaluations[0].verdict.evidence.complete = false;
-  assert.equal(createRoomFacts(value).list('kill', at(4), { requestId: 'covered' }).state, 'unknown');
-  value.current.ingestCombatLedger.evaluations[0].verdict.evidence.complete = true;
-  value.current.ingestCombatLedger.scope.roomRound--;
-  assert.equal(createRoomFacts(value).coverage('kill', at(4), { requestId: 'covered' }).state, 'unknown');
+  value.current.ruleFacts[0].value.complete = false;
+  assert.equal(createRoomFacts(value).list('kill', at(4), { playerId: 'p1' }).state, 'unknown');
+  value.current.ruleFacts[0].value.complete = true;
+  value.current.ruleFacts[0].scope.roomRound--;
+  assert.equal(createRoomFacts(value).coverage('kill', at(4), { playerId: 'p1' }).state, 'unknown');
 });
 
 test('facts coverage: a closed flag without observed round bounds → no proof of a whole game', () => {

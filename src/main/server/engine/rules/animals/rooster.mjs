@@ -114,8 +114,8 @@ export default defineAnimal({
     const subject = activation.instance.subject;
     const [first] = ctx.facts.observe('kill.first', whole(), { playerId: subject }).items;
     if (!first?.candidate) return [];
-    return [{ slot: 'ren', metric: 'ren', factKind: 'kill', subjectId: subject,
-      key: { playerId: subject, metric: 'ren' }, ...first.candidate, refs: first.refs,
+    return [{ slot: 'ren', metric: 'kills', factKind: 'kill', subjectId: subject,
+      key: { playerId: subject, metric: 'kills' }, ...first.candidate, refs: first.refs,
       needs: first.state === 'known' ? [] : [need(activation, first, { kind: 'kill.first', key: { playerId: subject } })] }];
   },
   execution: { obligations(activation, ctx) {

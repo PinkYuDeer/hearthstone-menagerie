@@ -13,6 +13,9 @@ const productRules = createRuleSet({ animals: [rooster, parrot,
   ...ANIMAL_KEYS.filter(key => !['rooster', 'parrot'].includes(key)).map(inert)], facts: FACT_DEFINITIONS });
 const authored = () => scenario().players(players).pick('A', 'rooster').rankings(['B', 'A', ...players.slice(2)])
   .fact('game.terminal', { kind: 'rules' }, 20, { id: 'terminal' });
+// R1.5：人工和自动都需要1..首次候选回合的通用范围；单次击杀及旧annotation不是覆盖。
+const prefix = builder => builder.fact('kill.coverage', { playerId: 'A', metric: 'kills' },
+  { closed: true, complete: true, fromRound: 1, throughRound: 7 }, { id: 'prefix', op: 'coverage' });
 const kill = (builder, victimId, alivePlayerIds, extra = {}) => builder.fact('kill',
   { id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7 },
   { id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7, lethal: true, alivePlayerIds, ...extra },
@@ -35,12 +38,12 @@ test('kill.first: conflicting first-round witnesses → retain both sources; kno
     assert.equal(result.reason, 'rooster_first_kill_roster_conflict');
     assert.deepEqual(result.refs.filter(ref => ref.kind === 'kill').map(ref => ref.identity.recordId).sort(), ['kill:G', 'kill:H']);
   }
-  const reconciled = first(kill(kill(authored(), 'H', ['A', 'B', 'G']), 'G', ['A', 'B']));
+  const reconciled = first(prefix(kill(kill(authored(), 'H', ['A', 'B', 'G']), 'G', ['A', 'B'])));
   assert.equal(reconciled.state, 'known'); assert.deepEqual(reconciled.value.alivePlayerIds, ['A', 'B']);
   assert.deepEqual(reconciled.refs.filter(ref => ref.kind === 'kill.first').map(ref => ref.identity.eventId), ['kill:G']);
   const mutual = kill(authored(), 'H', ['A', 'B', 'C'])
     .fact('eliminationRound', { playerId: 'A' }, 7).fact('eliminationRound', { playerId: 'B' }, 7);
-  assert.deepEqual(first(mutual).value.alivePlayerIds, ['C']);
+  assert.deepEqual(first(prefix(mutual)).value.alivePlayerIds, ['C']);
 });
 
 test('kill.first: automatic prefix and roster proof → closure belongs only to Ren; ordinary kill stays usable', () => {
@@ -49,8 +52,7 @@ test('kill.first: automatic prefix and roster proof → closure belongs only to 
   assert.equal(missing.state, 'unknown'); assert.equal(candidate.state, 'known');
   assert.equal(candidate.candidate.ready, true); assert.deepEqual(candidate.candidate.window, until(7));
   assert.deepEqual(candidate.candidate.endpoint, { factKind: 'kill', key: { killerId: 'A' }, gameRound: 7 });
-  const closed = builder.fact('kill.coverage', { playerId: 'A', metric: 'ren' },
-    { closed: true, complete: true, fromRound: 1, throughRound: 7 }, { id: 'prefix', op: 'coverage' });
+  const closed = prefix(builder);
   assert.deepEqual(first(closed).value.alivePlayerIds, ['A', 'B']);
   const absent = kill(authored(), 'H', null, { ingestEvidenceVersion: 2, ingestKillCoverageThroughRound: 7 });
   assert.equal(first(absent).reason, 'rooster_first_kill_roster_missing');
@@ -58,12 +60,13 @@ test('kill.first: automatic prefix and roster proof → closure belongs only to 
   assert.equal(facts.get('kill', { id: 'kill:H' }).state, 'known');
   const embedded = kill(kill(authored(), 'H', ['A', 'B'],
     { ingestEvidenceVersion: 2, ingestKillCoverageThroughRound: 7 }), 'G', null, { ingestEvidenceVersion: 2 });
-  assert.deepEqual(first(embedded).value.alivePlayerIds, ['A', 'B']);
+  assert.equal(first(embedded).state, 'unknown');
+  assert.deepEqual(first(prefix(embedded)).value.alivePlayerIds, ['A', 'B']);
 });
 
 test('kill.first: manual round-end inference → one shared boundary; actual later death overrides placement inference', () => {
-  const builder = kill(kill(authored(), 'H', null), 'F', null)
-    .fact('eliminationRound', { playerId: 'G' }, 9, { id: 'later:G' });
+  const builder = prefix(kill(kill(authored(), 'H', null), 'F', null)
+    .fact('eliminationRound', { playerId: 'G' }, 9, { id: 'later:G' }));
   for (const input of [builder, builder.permuteFacts()]) {
     const result = first(input); assert.equal(result.state, 'known');
     assert.deepEqual(result.value.alivePlayerIds, ['A', 'B', 'C', 'D', 'E', 'G']);
@@ -73,6 +76,9 @@ test('kill.first: manual round-end inference → one shared boundary; actual lat
 
 test('kill.first public correction: Ren scores resume for actual survivors while combat IDs survive correction and pending review', () => {
   const g = setup(), [a, b, c] = g.ids;
+  g.action(g.judge, 'record_rule_fact', { kind: 'kill.coverage',
+    key: { playerId: a, metric: 'kills', fromRound: 1, throughRound: 7 },
+    value: { closed: true, complete: true, noTrigger: false }, operationId: 'first-kill-public-prefix' });
   const put = (index, alivePlayerIds) => g.action(g.judge, 'record_combat',
     { killerId: a, victimId: g.ids[index], gameRound: 7, lethal: true, alivePlayerIds });
   put(7, [a, b]); put(6, [a, c]);
