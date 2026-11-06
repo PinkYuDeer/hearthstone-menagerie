@@ -123,3 +123,26 @@ test('R1.5 跨源开场：只用于发现矛盾，不能代替该来源缺失的
   apply(s);
   assert.equal(fact(s).state, 'unknown');
 });
+
+test('R1.5 战果覆盖基础：明确幽灵仍保留战果，致死状态不从击杀记录缺席推断', () => {
+  const s = setup();
+  apply(s, { actual: false, events: [result({ ghost: true })] });
+  assert.equal(fact(s).state, 'known');
+  assert.equal(fact(s).value.ghost, true);
+  assert.equal(fact(s).value.lethal, false);
+  const ghostFacts = createRoomFacts(s.room);
+  assert.notEqual(ghostFacts.get('damage', { ...query(s), occurrence: 1 }).state, 'known');
+  assert.notEqual(ghostFacts.get('battle.courage', query(s)).state, 'known');
+  assert.equal(ghostFacts.observe('kill', at(4)).items.length, 0);
+  apply(s, { events: [result({ lethal: true })] });
+  assert.equal(fact(s).value.lethal, true);
+  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [
+    { next: false, events: [result({ lethal: true })] }, { next: false, events: [result({ lethal: false })] },
+  ] }));
+  assert.equal(fact(s).state, 'conflict', '同一战果的致死反证不因胜负一致而丢失');
+  s.act('record_rule_fact', { kind: 'battle.result', key: query(s),
+    value: { opponentId: s.id(3), outcome: 'win', ghost: false }, operationId: 'battle-without-lethal' });
+  assert.equal(fact(s).value.lethal, undefined, '人工只登记胜负不能自动补为非致死');
+  assert.throws(() => s.act('record_rule_fact', { kind: 'battle.result', key: query(s),
+    value: { opponentId: s.id(3), outcome: 'tie', ghost: false, lethal: true }, operationId: 'battle-invalid-tie' }));
+});
