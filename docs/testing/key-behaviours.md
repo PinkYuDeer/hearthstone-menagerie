@@ -97,8 +97,8 @@
 | G06 | 鹦鹉复制授予目标真实技能并保留该技能次数与时机。 | roles.js / parrot | 房间 API | room-contracts | guard |
 | G07 | 上帝由累计最低分绑定并共享最终分，共生技能授予被绑定者。 | roles.js / 上帝 | 房间 API | room-contracts | guard |
 | G08 | 收到执行通知与实际执行是两步，未完成不得结算。 | 用户约定 / 两步执行 | 房间 API | room-contracts | guard |
-| G09 | 狐狸只通知实际对手，窗口关闭后不能补回执。 | roles.js / fox | 房间 API | room-contracts | guard |
-| G10 | 兔子仅前一轮与生效轮要求收到通知。 | roles.js / rabbit | 房间 API | room-contracts | guard |
+| G09 | 狐狸招募对手仅预告，实际对位才产生执行通知；幽灵免检，可信时钟或真实终局闭窗后不能补回执，更正重推保留真实审计。 | 用户约定 / 事实guard5；README狐狸与时间模型 | 房间 API | room-contracts、notification-guards | guard |
+| G10 | 兔子仅前一轮与生效轮要求收到通知；缺可信时钟以通用人工回合为准，陈旧战果不能打开或重开回执窗口。 | 用户约定 / 事实guard6；README兔子时钟 | 房间 API | room-contracts、notification-guards | guard |
 | G11 | 狮子只能用生效轮真实完整存活榜裁决。 | roles.js / lion | 房间 API | room-contracts | guard |
 | G12 | 未选完角色不得前进，赛前待审核不得开始游戏。 | 用户约定 / 房间流程 | 房间 API | room-contracts | guard |
 | G13 | 赛前和赛后未发动名单须精确确认，过期名单拒绝。 | 用户约定 / 房间流程 | 房间 API | room-contracts | guard |
@@ -108,8 +108,8 @@
 | G17 | 选手战报待审，裁判批准后才参与计分且归属不串。 | 用户约定 / 战斗事实 | 房间 API | room-contracts | guard |
 | G18 | 演示房公开动作可完整流转且不影响真实房间。 | 用户约定 / 演示 | 房间 API | room-contracts | guard |
 | G19 | 实战铸币上限更正须重新审核且仅本人和裁判可见。 | docs/governance/user-agreements.md / 铸币上限 | HTTP | room-contracts | guard |
-| G20 | 选手视角不暴露他人秘密目标或私密成就数值。 | 用户约定 / 四视角 | HTTP | room-contracts | guard |
-| G21 | 裁判视角可核对全部选手事实，观战不暴露秘密。 | 用户约定 / 四视角 | HTTP | room-contracts | guard |
+| G20 | 选手视角不暴露他人秘密目标、通知反弹层和内部效果明细或私密成就数值。 | 用户约定 / 四视角 | HTTP | room-contracts、notification-guards | guard |
+| G21 | 裁判可核对完整通知与事实，观战不暴露秘密；结算公开后的通知明细按公开契约呈现。 | 用户约定 / 四视角 | HTTP | room-contracts、notification-guards | guard |
 | G22 | 上帝操作权限属于房间上帝且共生来源不混淆。 | roles.js / 上帝；用户约定 / 四视角 | HTTP | room-contracts | guard |
 | G23 | 归档局在后续局登记、结算和重载后保持原结果；合法名次更正后的提前/自动完赛也只读冻结名次、分数与上帝结果。 | 用户约定 / 归档不可重算 | 房间 API | room-contracts、settlement-authority-guards | guard |
 | G24 | 赛后准备→结算预览→确认仅提交一次；缺证/冲突拒绝准备、快捷结算、确认与加赛归档，补证恢复。 | 用户约定 / 房间流程与事实池权威 | 房间 API | room-contracts、settlement-authority-guards | guard |

@@ -6,9 +6,10 @@
 
 | 工作线 | 负责人 | 当前任务与可修改范围 | 集成依赖 |
 |---|---|---|---|
-| 通知与共享入口 | implementer / t2 | `src/main/server/engine/tournament.mjs`、`src/main/server/engine/visibility.mjs`、`src/main/server/community/rabbit-notification-window.mjs`、`src/main/server/engine/rules/kernel/activation-runtime.mjs`、`src/main/server/engine/rules/adapters/notice-projection.mjs`、`src/main/server/engine/rules/animals/fox.mjs`；测试 `src/test/server/{animal-sources,notification-guards}.test.mjs`、`smoke/{opening-contracts,room-contracts}.test.mjs`、`support/opening.mjs` | 先完成通知组审核、提交，再集成门禁和义务；同一共享文件由本线整合 |
+| 通知与共享入口 | implementer / t2（通知提交已完成 `1786dfe2`） | `src/main/server/engine/tournament.mjs`、`src/main/server/engine/visibility.mjs`、`src/main/server/community/rabbit-notification-window.mjs`、`src/main/server/engine/rules/kernel/activation-runtime.mjs`、`src/main/server/engine/rules/adapters/notice-projection.mjs`、`src/main/server/engine/rules/animals/fox.mjs`；测试 `src/test/server/{animal-sources,notification-guards}.test.mjs`、`src/test/server/engine/rules/notice-projection.test.mjs`、`src/test/server/smoke/{opening-contracts,room-contracts}.test.mjs`、`src/test/server/support/opening.mjs` | t34独审通过；按通知→门禁→义务集成，当前提交未push |
 | 旧依赖解除 | adapter-engineer / t31 | `src/main/server/engine/rules/adapters/{preparation-inputs,room-score-inputs,constraint-targets}.mjs`；`src/main/server/engine/rules/adapters/symbiosis-entry.mjs`；测试 `src/test/server/engine/rules/{room-score-inputs,constraint-targets,preparation-inputs}.test.mjs`；其他新增职责 helper 先登记 | 可与通知并行实施；接口契约和旧依赖清理完成后独立审查，不提前接管门禁 |
-| 动物与剩余调用核查 | acceptance / t32（只读交付完成） | 已核查28动物、原生/复制/共生、待改guard及保留归档工具的调用矩阵；完整矩阵在团队任务t32 | 发现交对应负责人；不把核查当作测试或实战通过 |
+| 动物与剩余调用核查 | acceptance / t32（只读交付完成） | 已核查28动物、原生/复制/共生、待改guard及保留归档工具的调用矩阵；完整矩阵在团队任务t32；t35已交归档旧依赖迁移准备 | 发现交对应负责人；不把核查当作测试或实战通过 |
+| 雄鸡终局甲义务准备 | adapter-engineer / t37（准备提交 `af2198b5`） | `src/main/server/engine/rules/animals/rooster.mjs`、`src/test/server/engine/rules/animals/rooster.test.mjs` | t38独审通过；按后续义务组集成，未push，不修改共享入口 |
 | 独立审核 | reviewer | 只读审核各线 diff 与证据；可进一步分派独立审核子任务 | 对冻结范围审核，发现修复后复审，不审核自己写的实现 |
 | 协调、记录与Git | captain | `AGENTS.md`、`docs/governance/{working-agreement,user-agreements}.md`、本目录 `README.md`、`02-engine-switch.md`、本文件及阶段短记录 | 显式路径暂存提交；不纳入其他成员未完成实现，不写主站现场 |
 

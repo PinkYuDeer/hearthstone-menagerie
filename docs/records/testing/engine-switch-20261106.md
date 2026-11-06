@@ -81,38 +81,11 @@
 - 结算/通知/门禁/义务四组的新引擎接口基本齐全，缺 6 项先补；补完按组替换并同步更新 guard。
 - 删除旧文件前先解除新引擎 3 个 adapter 的反向依赖：`rules/adapters/preparation-inputs.mjs`、`room-score-inputs.mjs`、`constraint-targets.mjs`。
 
-## 结算组替换试验（2026-11-06，未提交代码）
+## 结算组早期试验结论（2026-11-06）
 
-- 试验：把 `calculateSkillResults` 改为 `settlementWriteback(room, deriveScores(RULE_SET, room))` 写回，跑全量。
-- 结果：全量 1488 项仅 10 失败（冒烟 16/17）：
-  - A22-1~3 孔雀 ×3：新引擎要求每个声明回合都有 `tribe.count` 证据；旧测试只登记第 12 回合。需在 guard 新增“孔雀按声明回合逐回合读取、缺证据阻塞”，并把 A22 补成三个回合。
-  - A26-1~3 河豚、G04 ×4：旧 `record_pufferfish_order` 不再进入新事实；按 guard 第 3 条改用真实死亡 + 下一招募榜（`board.recruitStart`），A26/G04 相应改写。
-  - 影子测试 ×1：替换后影子只能自比较；随影子删除一起处理（原步骤 5 的影子部分提前到结算提交，理由写进提交说明）。
-  - G18 demo、G19/G16 HTTP 雄鸡 ×2：待替换后逐项定位（预计与雄鸡终局甲 guard 第 10 条、正式说明相关）。
-- 结论：结算组可一次替换；guard 更新范围 = 第 3 条（河豚）、第 10 条（雄鸡）、新增孔雀证据条，外加影子测试删除。
-
-## 结算组第二次试验（2026-11-06）
-
-- 在第一次试验基础上修掉 A22 孔雀（补三回合 `tribe.count`，期望 5+3=8）、A26 河豚与 G04（补 `board.recruitStart` 下一招募榜事实）后：冒烟 16/17，全量剩 9 失败。
-- 剩余：G18 demo、G19/G16 HTTP 雄鸡、影子 1；A22/A26/G04 的修法已在试验中验证通过。
-- G18 定位：demo 第 1、2 轮结算正常（8 条结果）；第 3 轮进入 settlement 时新引擎 `settlement.preview` 为空（terminal/placement 事实不足，旧引擎按 rankings 直接出分）。demo 第 3 轮的生命周期与终局事实需要单独查清：是 demo 的提前终局演示，还是 DemoController 未记录终局/淘汰事实。
-- 影子：结算切换到新引擎后，影子只能拿新引擎和自己比对，测试语义失效；影子移除与测试删除并入结算组提交（原步骤 5 的影子部分提前）。
-- 复查结论：第二次试验里 demo 驱动只差“先补淘汰回合、再登记终局事实、最后 finish_game”的顺序；G18 的 0 结果是试验驱动跳过淘汰登记造成的，不是引擎缺陷。下次按此顺序实现结算组。
-- 试验代码已还原，工作区干净，全量恢复 1488 项通过。
-
-## 结算组第三次试验：G18 根因（2026-11-06）
-
-- `G18` 第 2 轮起，动作尾部的 `preserveSettlementManualAction` 会为普通房间创建 `ingestSettlementLedger`（ownership + acceptedFacts）。新引擎 `placement.final` 在演示房间返回 `accepted_fact_missing_or_scope`（refs 指向 `board.recruitStart`），导致 `settlement.preview` 为空、`skillResults` 为 0；旧引擎不读 ledger，所以旧测试通过。
-- 实验（全部还原）：补 rank 动作、补 `game.terminal` 事实、补下一招募榜事实、演示房跳过 ledger 创建，均未能让演示第 2 轮恢复 8 条；说明问题在 placement 事实读取/ledger 交互，不在演示驱动缺事实。
-- 下一步先写一个最小事实层测试复现：8 人名次 + ownership + 部分 `acceptedFacts` + `roundStartBoards`，断言 `placement.final` 应已知；由此判断是「人工名次优先于部分 ledger」规则缺失，还是演示驱动状态问题，再改实现。
-- 当前试验代码已还原，工作区干净；全量 1488 项通过。
-
-## 结算组第四次试验：G18 只剩河豚终局事实（2026-11-06）
-
-- 按“先淘汰回合 → rank → 终局事实 → 下一招募榜 → prepare”驱动后，G18 第 1、2 轮已恢复 8 条结果；第 3 轮 preview 仍 0。
-- 第 3 轮定位：河豚结算 finalize 在 `board.recruitStart` 校验返回 `puffer_board_death_timing_conflict`；构造的下一招募榜（死亡回合+1）与 `eliminationRound` 时点仍矛盾（可能死亡回合取自旧顺序登记与实际战斗事件不一致，或存在多只河豚/复制河豚）。
-- 结论：G18 还差“演示房河豚终局事实”这一项；需要在 DemoController 里按旧 `pufferfishEndedRound`/实际死亡事件生成一致的 `board.recruitStart` 与幸存者名次，或让演示驱动不依赖河豚提前终局。下轮继续。
-- 试验代码已还原，工作区干净；全量 1488 项通过。
+- 四次替换试验未通过：首次全量1488项中10失败、smoke16/17；第二次补孔雀三回合/河豚次榜后仍9失败、smoke16/17；第三次定位placement与ledger交互；第四次定位河豚榜/死亡时点冲突、G18第三局preview0。以上不计通过，回滚后的1488全绿不是切换成功证据。
+- 曾推测仅缺登记顺序、ledger交互；接续后最小复现确认实际是演示补证把物理死亡与爆炸推导混用，以下结果取代这些早期推测。试验及复查的历史提交保留，不再按旧推测修改规则。
+- 用户明确授权接管三项试验改动并继续G18，不降低门槛；旧影子在切换后只能自比较，按步骤5提前退役，归档重建工具仍保留。
 
 ## 结算组接续结果（2026-11-06）
 
@@ -126,6 +99,16 @@
 - 新公开回归修前0/3、修后3/3：缺证/冲突拒绝prepare、confirm、加赛与快捷结算且serialize不变；补证更正恢复。雄鸡先撤专用甲仍由通用甲供证，再撤最后有效甲则武移除/归档拒绝，重登记恢复；独立来源撤回语义不变。红绿见 `logs/engine-switch-authority-{red,repair1-complete}-20261106.log`。
 - 安全修复首轮全量1467/1483（16缺证）如实保留；补初甲/实际对位/完整范围后full2与final全绿。演示初甲pregame登记、狗明确无冰箱，合成裁判按已完成第2名物理死亡终点逐人登记范围，不读取needs制造零值/未来证明。G18新增准备与确认前ready断言。
 - t30复审2确认S02-SETTLEMENT-1已解决（独立12/12），另报S02-SETTLEMENT-2：合法更正前两名后results7/9而rankings仍旧序，完赛又变9/7。两条新公开回归修前失败（原3通过/新2失败），首轮修后5/5；归档rankings由新结果排序、physicalRankings留原输入，公共预览不写回私有物理榜，提前/最后局完赛与重载只读冻结结果/上帝/累计，已存旧档不重算。证据 `logs/engine-switch-frozen-{red,targeted-final}-20261106.log`；t30第三次独立复审通过，S02-1/2均关闭，无新阻塞，独立14/14及全量1485/1485（0失败0跳过），仅放行结算组提交，阶段02未完成。
+
+## 并行准备与通知组结果（2026-11-06）
+
+- 协作约定已提交 `4df9fbdb`，三路按文件并行；t32核查28动物/三来源及事实1–19，F1狐狸旧绑定交通知组、F2河豚无战斗死亡旧门禁/页面交门禁组、F3雄鸡终局甲义务回合交义务组；归档三脚本旧skills/golden及动态导入须删前解环，不整份免替代删除旧场景断言。
+- t31解除三个adapter对旧skills/lion-rule的反向导入：声明仅取definition.declare，时点取实例/activation/fact；symbiosis-entry保留原绑定观测、当前来源资格、人工优先与未投影物理事实，拒历史无ownership/错值owner或河豚派生死亡反推。狮子当前scope/selection/status/target资格保留，输出shape不变。
+- t31提交 `02cd389b`（仅7个已审adapter/测试）；红绿：preparation14项6过8红，来源38项37过1红、owner错值1红，最终及独立82/82，t36独审通过。隔离快照全量1518/1518、smoke17/17零失败取消跳过，五静态exit0（source7/0、imports515模块2309导入/0、syntax638/0、boundaries121/0、lint0）；证据 `logs/{rules/t31-adapters-*,t31-isolated-*}.log`。测试副本7文件与提交内容一致、仅行尾规范差异，临时worktree已清理；正式门禁/义务仍未接管。
+- 通知组局部127/127零失败取消跳过；guard5/6及G20/21驱动next预告/actual/ghost、可信或人工clock、四视角脱敏。旧绑定不补物理actual，重复placement更正中间态保留conflict/need不崩推导；t34第三次独审通过，通知组提交 `1786dfe2`，不表示门禁/义务或阶段02已完成。
+- 通知提交 `1786dfe2`；S02-NOTICES-1纯事实闭窗访问旧foxWindow崩溃：有/无真ack修前0/2→修后2/2；S02-NOTICES-2同轮complete仍开放：新三回归0/3→3/3；按明确终局/可信时钟关闭，事实更正或撤回可重推开放且真实审计不丢，不用未来派生终局提前关闭。t34第三次独立复审通过，公开21场景及局部127/127通过；证据 `logs/engine-switch-notices-{close,complete}-*.log`，未推送。
+- F3雄鸡义务准备t37/t38独审通过：义务甲查询同计分绑定实际终局回合且须终局known；三来源错误回合/未知冲突/零甲/终局更正generation与history/撤回/共生8–9边界，修前39项34过5红、修后51/51、受影响94/94，均零失败跳过。仅2文件，准备提交 `af2198b5` 已完成，正式义务接管仍待后续组，未push。
+- 稳定混合快照五静态exit0（source14/0、imports516模块2313导入/0、syntax639/0、boundaries121/0、lint0），smoke17/17/full1548/1548零失败取消跳过；证据 `logs/engine-switch-notices-complete-final-*-20261106.log`。独立通知提交 `1786dfe2` 加4份记录、不含雄鸡与归档在途代码的快照：五静态exit0（source0/0，其余计数同上）、smoke17/17/full1528/1528零失败取消跳过，证据 `logs/s02-notices-isolated-*-20261106.log`；验证worktree已清理。此前1525/1525仅对应S02-NOTICES-2修前快照。
 
 ### 删除测试清单（原 score-shadow.test.mjs；仅退役对照工具）
 
