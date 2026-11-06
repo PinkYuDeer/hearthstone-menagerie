@@ -69,7 +69,7 @@ export function opponentFactSnapshot(s, { revision = s.room.revision, throughSeq
         const target = round.players[rawId] ??= { playerId: player.playerId, observations: [] };
         target.observations.push(...player.observations);
       }
-      for (const section of ['continuity', 'placements'])
+      for (const section of ['continuity', 'placements', 'boundaries'])
         if (extracted[section]?.length) (round[section] ??= []).push(...extracted[section]);
     }
     return { sourceId, accountId: options.accountId ?? accountId, summary: { captureId: sourceId, throughSeq,
