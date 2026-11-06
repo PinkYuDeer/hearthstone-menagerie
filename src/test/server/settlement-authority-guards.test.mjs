@@ -1,0 +1,180 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
+import { animalKeys, roleId } from '#test/server/support/animals.mjs';
+import { TournamentEngine } from '#server/engine/tournament.mjs';
+import { RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
+
+// Stage02 review S02-SETTLEMENT-1; facts guards 3/4/15/17.
+// Public fact corrections and all actions which can prepare or archive a game.
+const record = (s, kind, key, value, suffix) => {
+  s.act('record_rule_fact', { kind, key, value, operationId: `authority-guard-${suffix}` });
+  return s.room.current.ruleFacts.find(fact => fact.kind === kind && JSON.stringify(fact.key) === JSON.stringify(key));
+};
+const withdraw = (s, fact, suffix) => s.act('withdraw_rule_fact', { factId: fact.id, version: fact.version,
+  note: '公开回归撤回不可靠证据', operationId: `authority-guard-${suffix}` });
+const revise = (s, fact, value, suffix) => s.act('revise_rule_fact', { factId: fact.id, version: fact.version,
+  key: fact.key, value, note: '公开回归更正实际事实', operationId: `authority-guard-${suffix}` });
+function blocked(s, actions) {
+  for (const action of actions) {
+    const before = s.engine.serialize();
+    assert.throws(() => s.act(action), { status: 409 }, action);
+    assert.deepEqual(s.engine.serialize(), before, `${action} must leave archive/totals/current unchanged`);
+  }
+}
+const score = (s, seat) => s.room.current.skillResults.find(row => row.playerId === s.id(seat));
+
+test('G24/A22 missing declared tribe counts cannot prepare or archive; full facts restore exact scores', () => {
+  const s = sourceScenario('peacock', 'native');
+  const q = declare(s, { gameRounds: [10, 12, 14], tribes: ['野兽'] });
+  s.act('start_game');
+  s.act('record_skill_battle', { skillRequestId: q.id, opponentId: s.id(3), gameRound: 12, selfCount: 2, opponentCount: 2 });
+  rank(s); s.act('finish_game');
+  assert.equal(deriveScores(RULE_SET, s.room).settlement.state, 'blocked');
+  blocked(s, ['prepare_settlement', 'settle_match']);
+  const count = record(s, 'tribe.count', { playerId: s.id(0), gameRound: 10, tribes: ['野兽'] },
+    { opponentId: s.id(3), selfCount: 2, opponentCount: 2 }, 'peacock-count-ten');
+  s.act('record_skill_battle', { skillRequestId: q.id, opponentId: s.id(3), gameRound: 14, selfCount: 2, opponentCount: 2 });
+  s.act('prepare_settlement'); assert.equal(score(s, 0).finalScore, 8);
+  withdraw(s, count, 'withdraw-peacock-count');
+  blocked(s, ['confirm_settlement', 'add_overtime', 'settle_match']);
+  record(s, 'tribe.count', { playerId: s.id(0), gameRound: 10, tribes: ['野兽'] },
+    { opponentId: s.id(3), selfCount: 2, opponentCount: 2 }, 'restored-peacock-count');
+  const expected = structuredClone(s.room.current.skillResults);
+  s.act('add_overtime');
+  assert.deepEqual(s.room.rounds.at(-1).results, expected);
+  assert.equal(s.room.rounds.at(-1).results.find(row => row.playerId === s.id(0)).finalScore, 8);
+});
+
+test('G04/G24 conflicting next-recruit board cannot prepare or archive; correction restores authoritative ranks', () => {
+  const s = sourceScenario('pufferfish', 'native'); s.act('start_game');
+  s.act('record_combat', { killerId: s.id(3), victimId: s.id(4), gameRound: 11, lethal: true });
+  s.act('record_combat', { killerId: s.id(3), victimId: s.id(0), gameRound: 12, lethal: true });
+  const board = dead => {
+    const order = [1, 3, 2, 5, 6, 7, 0, 4];
+    const physical = [...order.filter(seat => !dead.includes(seat)), ...order.filter(seat => dead.includes(seat))];
+    return { players: physical.map((seat, index) => ({ playerId: s.id(seat), place: index + 1, health: dead.includes(seat) ? 0 : 30 })) };
+  };
+  const fact = record(s, 'board.recruitStart', { gameRound: 13 }, board([0]), 'bad-puffer-board');
+  s.act('record_pufferfish_order', { rankings: [1, 3, 2, 0, 4, 5, 6, 7].map(seat => s.id(seat)) });
+  if (s.room.phase === 'playing') s.act('finish_game');
+  assert.equal(deriveScores(RULE_SET, s.room).terminal.reason, 'puffer_board_death_timing_conflict');
+  blocked(s, ['prepare_settlement', 'settle_match']);
+  revise(s, fact, board([0, 4]), 'fixed-puffer-board');
+  s.act('prepare_settlement');
+  const fixed = s.room.current.ruleFacts.find(row => row.id === fact.id);
+  revise(s, fixed, board([0]), 'conflicting-again');
+  assert.equal(s.room.current.skillResults.length, 0);
+  blocked(s, ['confirm_settlement', 'add_overtime', 'settle_match']);
+  revise(s, s.room.current.ruleFacts.find(row => row.id === fact.id), board([0, 4]), 'restored-puffer-board');
+  const expected = structuredClone(s.room.current.skillResults);
+  s.act('confirm_settlement');
+  assert.deepEqual(s.room.rounds.at(-1).results, expected);
+  assert.equal(expected.find(row => row.playerId === s.id(4)).rank, 8);
+});
+
+test('G16/G24 terminal armor withdrawal removes Wu and blocks every archive path; renewed fact restores it', () => {
+  const s = sourceScenario('rooster', 'native'); s.act('start_game');
+  const q = s.room.current.skills.find(row => row.playerId === s.id(0) && row.roleId === roleId('rooster'));
+  rank(s, [0, 1, 2, 3, 4, 5, 6, 7]); s.act('finish_game');
+  s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true });
+  const fact = record(s, 'armor.terminal', { playerId: s.id(0), gameRound: 20 }, { armor: 1 }, 'terminal-armor');
+  record(s, 'kill.coverage', { playerId: s.id(0), metric: 'kills', fromRound: 1, throughRound: 20 },
+    { closed: true, complete: true, noTrigger: true }, 'rooster-kills');
+  record(s, 'kill.coverage', { playerId: s.id(0), metric: 'courage', fromRound: 1, throughRound: 20 },
+    { closed: true, complete: true, noTrigger: true }, 'rooster-courage');
+  // The legacy postgame registration is still required until the later gate group.
+  s.act('record_skill_battle', { skillRequestId: q.id, metric: 'armored_win', gameRound: 20, armor: 1 });
+  s.act('prepare_settlement'); assert.equal(score(s, 0).finalScore, 12);
+  const report = s.room.current.battleReports.find(row => row.metric === 'armored_win');
+  s.act('remove_skill_battle', { reportId: report.id });
+  assert.equal(score(s, 0).finalScore, 12, 'the independent generic terminal armor still proves Wu');
+  withdraw(s, fact, 'withdraw-terminal-armor');
+  assert.equal(score(s, 0).finalScore, 11);
+  assert.ok(!score(s, 0).trace.some(row => row.label.includes('五德·武')));
+  const missing = deriveScores(RULE_SET, s.room);
+  assert.equal(missing.settlement.state, 'blocked');
+  assert.ok(missing.needs.some(row => row.query.kind === 'armor.terminal'));
+  blocked(s, ['confirm_settlement', 'add_overtime', 'settle_match']);
+  record(s, 'armor.terminal', { playerId: s.id(0), gameRound: 20 }, { armor: 1 }, 'renew-terminal-armor');
+  assert.equal(score(s, 0).finalScore, 12);
+  s.act('record_skill_battle', { skillRequestId: q.id, metric: 'armored_win', gameRound: 20, armor: 1 });
+  s.act('settle_match'); s.act('confirm_settlement');
+  assert.equal(s.room.rounds.at(-1).results.find(row => row.playerId === s.id(0)).finalScore, 12);
+});
+
+function correctedPlacements(s) {
+  if (s.room.phase === 'settlement') s.act('back_to_results');
+  const physical = structuredClone(s.room.current.rankings);
+  record(s, 'placement.final', { playerId: s.id(1) }, { rank: 2 }, `placement-second-${s.room.roundNumber}`);
+  record(s, 'placement.final', { playerId: s.id(3) }, { rank: 1 }, `placement-first-${s.room.roundNumber}`);
+  record(s, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, `terminal-corrected-${s.room.roundNumber}`);
+  const derivation = deriveScores(RULE_SET, s.room);
+  assert.equal(derivation.settlement.state, 'ready');
+  s.act('prepare_settlement');
+  const expected = structuredClone(s.room.current.skillResults), god = structuredClone(s.room.current.godResult);
+  assert.equal(expected.find(row => row.playerId === s.id(1)).finalScore, 7);
+  assert.equal(expected.find(row => row.playerId === s.id(3)).finalScore, 9);
+  const rankings = expected.toSorted((a, b) => a.rank - b.rank).map(row => row.playerId);
+  assert.deepEqual(s.room.current.rankings, rankings);
+  assert.deepEqual(s.engine.getPrivateRoom(s.room.id).current.rankings, physical, 'derived display cannot overwrite physical standings');
+  const pendingReload = new TournamentEngine(s.engine.serialize()), pendingRoom = pendingReload.getRoom(s.room.id);
+  assert.deepEqual(pendingReload.getPrivateRoom(s.room.id).current.rankings, physical);
+  assert.deepEqual(pendingRoom.current.rankings, rankings);
+  assert.deepEqual(pendingReload.results(pendingRoom), expected);
+  const previous = structuredClone(s.room.rounds);
+  s.act('confirm_settlement');
+  assert.deepEqual(s.room.rounds.slice(0, -1), previous);
+  return { physical, expected, god, rankings };
+}
+function frozenResults(s, snapshot) {
+  const archive = s.room.rounds.at(-1), totals = structuredClone(s.room.totals);
+  assert.deepEqual(archive.rankings, snapshot.rankings);
+  assert.deepEqual(archive.results, snapshot.expected);
+  assert.deepEqual(archive.godResult, snapshot.god);
+  assert.deepEqual(archive.physicalRankings, snapshot.physical);
+  assert.deepEqual(s.engine.results(s.room), snapshot.expected);
+  assert.deepEqual(s.engine.godResult(s.room), snapshot.god);
+  const before = structuredClone(archive);
+  const loaded = new TournamentEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id);
+  assert.deepEqual(room.rounds.at(-1), before);
+  assert.deepEqual(room.current.rankings, snapshot.rankings);
+  assert.deepEqual(loaded.results(room), snapshot.expected);
+  assert.deepEqual(loaded.godResult(room), snapshot.god);
+  assert.deepEqual(room.totals, totals);
+  assert.deepEqual(room.winnerIds, s.room.winnerIds);
+  const privateBefore = loaded.serialize();
+  loaded.calculateSkills(loaded.getPrivateRoom(room.id));
+  assert.deepEqual(loaded.serialize(), privateBefore, 'a finished calculation cannot mutate or recalculate the archive');
+  for (const row of [...snapshot.expected, snapshot.god]) {
+    const sum = room.rounds.reduce((value, round) => value + (row.kind === 'god' ? round.godResult.finalScore
+      : round.results.find(item => item.playerId === row.playerId).finalScore), 0);
+    assert.equal(room.totals[row.playerId], sum);
+  }
+}
+test('G23/G24 corrected placements → next-round finish_match and reload preserve frozen ranks, scores and God', () => {
+  const s = sourceScenario('deer', 'native'); s.act('start_game'); rank(s); s.act('finish_game');
+  const snapshot = correctedPlacements(s);
+  assert.equal(s.room.roundNumber, 3);
+  assert.equal(s.room.phase, 'ban');
+  s.act('finish_match');
+  assert.equal(s.room.phase, 'finished'); frozenResults(s, snapshot);
+});
+test('G23/G24 last planned round corrected placements → automatic finished and reload preserve frozen results', () => {
+  const s = sourceScenario('deer', 'native'); s.act('start_game'); rank(s); s.act('finish_game');
+  s.act('prepare_settlement'); s.act('confirm_settlement');
+  const picks = ['deer', 'mouse', 'monkey', 'fox', 'cat', 'rabbit', 'spider', 'mandarin-duck'];
+  const unused = animalKeys.filter(key => !picks.includes(key) && key !== 'bear');
+  while (s.room.phase === 'ban') {
+    const playerId = s.room.current.draftTurnId, seat = s.room.players.find(row => row.id === playerId).seat - 1;
+    const count = s.room.current.banOrder.indexOf(playerId) + 1;
+    s.act('stage_draft', { playerId, roleId: roleId(picks[seat]), roles: unused.splice(0, count).map(roleId), confirmed: true });
+  }
+  for (const [seat, key] of picks.entries()) if (!s.room.current.picks[s.id(seat)]) s.act('pick', { playerId: s.id(seat), roleId: roleId(key) });
+  for (const [seat, key] of picks.entries()) if (!s.room.current.lockedPickIds.includes(s.id(seat)))
+    s.act('confirm_pick_animal', { draftRound: 3, expectedRoleId: roleId(key) }, s.players[seat]);
+  s.act('advance'); s.act('choose_god_role', { roleId: roleId('bear') });
+  s.act('start_game'); rank(s); s.act('finish_game');
+  const snapshot = correctedPlacements(s);
+  assert.equal(s.room.phase, 'finished'); frozenResults(s, snapshot);
+});

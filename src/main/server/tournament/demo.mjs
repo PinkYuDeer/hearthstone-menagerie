@@ -10,6 +10,7 @@ import { pregamePreparation } from '#server/engine/pregame.mjs';
 import { postgamePreparation } from '#server/engine/postgame.mjs';
 import { rabbitReceiptWindow } from '#server/community/rabbit-notification-window.mjs';
 import { demoLionBoardPlan } from '#server/tournament/demo-lion.mjs';
+import { demoFactPlan, demoOpeningFactPlan } from '#server/tournament/demo-facts.mjs';
 import { effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
 
 const NAMES = Object.freeze(['云朵', '松果', '晚星', '团子', '竹叶', '泡泡', '月牙', '山风', '小满', '薄荷', '奶糖', '海盐', '小雪', '青柠', '麦芽', '柚子']);
@@ -465,7 +466,7 @@ export class DemoController {
         const gameRound = Math.max(6, start);
         if (endedRound != null && gameRound > endedRound) continue;
         return { token, playerId: request.playerId, roleId, payload: { type: 'record_skill_battle', skillRequestId: request.id,
-          opponentId: this.choose(others), gameRound, killable: true, survived: true } };
+          opponentId: this.choose(others), gameRound, killable: true, survived: true, hasIceBlock: false } };
       }
       if ([22, 23].includes(roleId)) {
         const rounds = roleId === 22 ? request.payload.gameRounds.filter(round => round >= start)
@@ -596,10 +597,33 @@ export class DemoController {
   }
 
   terminalRankingPlan(room, judgeToken) {
-    if (!['playing', 'postgame'].includes(room.phase) || room.current.pufferfishEndedRound == null || room.current.pufferfishPreRankings) return null;
-    const rankings = this.state(room.id).simulationRankings ?? this.simulationRankings(room);
-    return { token: judgeToken, playerId: room.current.pufferfishPlayerId, roleId: 26,
-      payload: { type: 'record_pufferfish_order', rankings: [...rankings] } };
+    if (!['playing', 'postgame'].includes(room.phase)) return null;
+    const deaths = effectiveCombatEvents(room).filter(event => event.lethal !== false);
+    const deathRound = playerId => {
+      const explicit = room.current.eliminationRounds?.[playerId];
+      if (explicit != null && room.current.pufferfishAutomaticEliminations?.[playerId] !== explicit) return explicit;
+      const rounds = deaths.filter(event => event.victimId === playerId).map(event => event.gameRound);
+      return rounds.length ? Math.min(...rounds) : null;
+    };
+    // This is the physical leaderboard after a simulated death, before animal
+    // effects. A blast's projected casualties are never physical death evidence.
+    const missing = deaths.find(event => !(room.current.ruleFacts ?? []).some(fact => fact.kind === 'board.recruitStart'
+      && fact.key.gameRound === event.gameRound + 1));
+    if (missing) {
+      const gameRound = missing.gameRound + 1;
+      const rankings = this.state(room.id).simulationRankings ?? this.simulationRankings(room);
+      const alive = playerId => deathRound(playerId) == null || deathRound(playerId) >= gameRound;
+      const ids = [...rankings.filter(alive), ...rankings.filter(playerId => !alive(playerId))];
+      return { token: judgeToken, payload: { type: 'record_rule_fact', kind: 'board.recruitStart', key: { gameRound },
+        value: { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: alive(playerId) ? 30 : 0 })) },
+        operationId: `demo-recruit-board-${room.roundNumber}-${gameRound}` } };
+    }
+    if (room.current.pufferfishEndedRound != null && !room.current.pufferfishPreRankings) {
+      const rankings = this.state(room.id).simulationRankings ?? this.simulationRankings(room);
+      return { token: judgeToken, playerId: room.current.pufferfishPlayerId, roleId: 26,
+        payload: { type: 'record_pufferfish_order', rankings: [...rankings] } };
+    }
+    return null;
   }
 
   simulationRankings(room) {
@@ -621,8 +645,11 @@ export class DemoController {
     if (ready) return ready;
     const draft = this.draftPlan(room, judgeToken);
     if (draft) return draft;
-    if (room.phase === 'settlement') return this.combatCheckPlan(room, judgeToken) ?? this.armorCheckPlan(room, judgeToken);
+    if (room.phase === 'settlement') return demoFactPlan(room, judgeToken)
+      ?? this.combatCheckPlan(room, judgeToken) ?? this.armorCheckPlan(room, judgeToken);
     if (!SKILL_PHASES.has(room.phase)) return null;
+    const openingFact = demoOpeningFactPlan(room, judgeToken);
+    if (openingFact) return openingFact;
     const acknowledgement = this.acknowledgementPlan(room);
     if (acknowledgement) return acknowledgement;
     const finalRanking = this.terminalRankingPlan(room, judgeToken);
@@ -638,6 +665,8 @@ export class DemoController {
       const report = this.reportPlan(room, judgeToken);
       if (report) return report;
     }
+    const fact = demoFactPlan(room, judgeToken);
+    if (fact) return fact;
     if (room.phase === 'postgame') return this.combatCheckPlan(room, judgeToken) ?? this.armorCheckPlan(room, judgeToken);
     return room.phase === 'playing' ? this.eliminationPlan(room, judgeToken) : null;
   }

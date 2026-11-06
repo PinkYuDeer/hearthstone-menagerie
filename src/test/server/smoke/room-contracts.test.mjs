@@ -8,6 +8,9 @@ import { DemoController } from '#server/tournament/demo.mjs';
 
 const score = (s, seat) => s.room.current.skillResults.find(result => result.playerId === s.id(seat));
 const neutral = ['deer', 'mouse', 'monkey', 'spider', 'mandarin-duck', 'flamingo', 'fox', 'cat'];
+const closeCoverage = (s, playerId, metric) => s.act('record_rule_fact', { kind: 'kill.coverage',
+  key: { playerId, metric, fromRound: 1, throughRound: 20 }, value: { closed: true, complete: true, noTrigger: true },
+  operationId: `smoke-coverage-${metric}-${playerId}` });
 export function clock(s, gameRound, phase = 'recruit') {
   const revision = (s.room.formalCompanion?.ingest?.roomRev ?? 0) + 1;
   applyIngestRoomEvents(s.engine, [{ cursor: revision, roomRev: revision, roomId: s.room.id,
@@ -36,7 +39,7 @@ test('G02 reflection → armor: reflected steal is a positive half bonus on turt
   assert.equal(score(s, 1).finalScore, 9.5);
 });
 
-test('G03 mandarin-duck terminal group: koi +6 before decimal sharing exactly once', () => {
+test('G03 mandarin-duck group: koi +6 precedes K1 sharing; without reflection one pass suffices', () => {
   const s = secondRound(['mandarin-duck', 'koi', ...neutral.filter(key => !['mandarin-duck'].includes(key)).slice(0, 6)], 'weasel');
   declare(s, { targetId: s.id(1) });
   s.act('start_game'); rank(s); s.act('finish_game');
@@ -50,6 +53,8 @@ test('G04 pufferfish explosion → bear survives and puffer remains eliminated',
   const s = secondRound(['pufferfish', 'bear', ...neutral.slice(0, 6)], 'weasel');
   s.act('start_game');
   s.act('record_combat', { killerId: s.id(3), victimId: s.id(0), gameRound: 12, lethal: true });
+  s.act('record_rule_fact', { operationId: 'G04-physical-board', kind: 'board.recruitStart', key: { gameRound: 13 }, value: {
+    players: [3, 1, 2, 4, 5, 6, 7, 0].map((seat, index) => ({ playerId: s.id(seat), place: index + 1, health: seat === 0 ? 0 : 30 })) } });
   s.act('record_pufferfish_order', { rankings: [3, 1, 2, 0, 4, 5, 6, 7].map(seat => s.id(seat)) });
   assert.equal(s.room.current.rankings[0], s.id(1));
   assert.equal(s.room.current.rankings[7], s.id(0));
@@ -147,6 +152,7 @@ test('G15 Spider no-trigger review is mandatory and player submission needs judg
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true }, s.players[0]);
   assert.throws(() => s.act('prepare_settlement'), { status: 409 });
   s.act('resolve_postgame_combat_check', { skillRequestId: q.id, approved: true });
+  closeCoverage(s, s.id(3), 'kills');
   s.act('prepare_settlement'); assert.equal(score(s, 0).finalScore, 5);
 });
 
@@ -160,6 +166,7 @@ test('G16 champion rooster: zero armor must be reviewed; approval yields base9 +
   assert.throws(() => s.act('prepare_settlement'), { status: 409 });
   const report = s.room.current.battleReports[0];
   s.act('resolve_skill_battle', { reportId: report.id, approved: true });
+  closeCoverage(s, s.id(0), 'kills'); closeCoverage(s, s.id(0), 'courage');
   s.act('prepare_settlement'); assert.equal(score(s, 0).finalScore, 11);
 });
 

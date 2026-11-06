@@ -1,6 +1,6 @@
 # 阶段 02 新引擎接管检查点（2026-11-06）
 
-依据 `docs/records/plans/beta-completion-20261106/02-engine-switch.md` 第 1 步。只读分析，未改业务代码；基线 `1014348e`。
+依据 `docs/records/plans/beta-completion-20261106/02-engine-switch.md`。入口清单基线 `1014348e`；结算组接续基线 `9672489b`，阶段 02 未完成，不部署。
 
 ## 与计划文字的差异
 
@@ -113,3 +113,35 @@
 - 第 3 轮定位：河豚结算 finalize 在 `board.recruitStart` 校验返回 `puffer_board_death_timing_conflict`；构造的下一招募榜（死亡回合+1）与 `eliminationRound` 时点仍矛盾（可能死亡回合取自旧顺序登记与实际战斗事件不一致，或存在多只河豚/复制河豚）。
 - 结论：G18 还差“演示房河豚终局事实”这一项；需要在 DemoController 里按旧 `pufferfishEndedRound`/实际死亡事件生成一致的 `board.recruitStart` 与幸存者名次，或让演示驱动不依赖河豚提前终局。下轮继续。
 - 试验代码已还原，工作区干净；全量 1488 项通过。
+
+## 结算组接续结果（2026-11-06）
+
+- 用户授权接管内测三项改动并继续 G18，门槛不降、主站现场不动；只读基线复核通过。
+- 结算写回唯一使用 `settlementWriteback(room, deriveScores(RULE_SET, room))`。G18 根因为旧补证仅看 scalar，将真实战斗死者标活、爆炸推导死者标死；DemoController 按实际模拟致死事件与独立人工死亡，经公开事实动作生成下一招募物理榜，未放宽河豚冲突校验。
+- G18 保留 seed29、动物/复制和三局各8结果，增加物理死亡/爆炸投影分离及真房隔离。强化测试在仅还原 demo 实现时 0/1（0!==8），恢复实现后与河豚矛盾测试16/16；证据为 `logs/engine-switch-g18-{strengthened-red,green}-20261106.log`。
+- guard依据：G03八条→事实记录1/2；A26/G04→3/4；A10→5；A27→7；A21→8；A24/G15/G16及HTTP雄鸡→10/14/15；A22三回合5+3=8→17；A16初甲→18（不是11黑赐）；权威归档→19。G18原完整流转依据不变。
+- 当前最终全量1485/1485（1488−16影子+8K1+5归档guard）、smoke17/17、受影响116/116，均0失败0取消0跳过；五静态exit0：lint0、source9/0、imports513模块2300导入/0、syntax636/0、boundaries120/0。证据 `logs/engine-switch-frozen-*-final-20261106.log`；首次组合静态超时不计通过，后单独重跑通过。
+- 影子hook与下列16条测试按阶段02步骤5提前并入结算提交，避免新权威自比较；剩余影子脚本/开关清理仍在步骤5。阶段02步骤2与阶段验收保持未勾。
+- 首审t30未放行（S02-SETTLEMENT-1）：孔雀缺两回合仍归档5分；河豚矛盾榜preview为空仍归档8条。修复后共用commit重新derive，校验ready/无needs与diagnostics/已知终局/完整唯一ID，直接存新引擎结果；prepare/快捷结算同校验，事实更正刷新预览，无旧rankings兜底归档。
+- 新公开回归修前0/3、修后3/3：缺证/冲突拒绝prepare、confirm、加赛与快捷结算且serialize不变；补证更正恢复。雄鸡先撤专用甲仍由通用甲供证，再撤最后有效甲则武移除/归档拒绝，重登记恢复；独立来源撤回语义不变。红绿见 `logs/engine-switch-authority-{red,repair1-complete}-20261106.log`。
+- 安全修复首轮全量1467/1483（16缺证）如实保留；补初甲/实际对位/完整范围后full2与final全绿。演示初甲pregame登记、狗明确无冰箱，合成裁判按已完成第2名物理死亡终点逐人登记范围，不读取needs制造零值/未来证明。G18新增准备与确认前ready断言。
+- t30复审2确认S02-SETTLEMENT-1已解决（独立12/12），另报S02-SETTLEMENT-2：合法更正前两名后results7/9而rankings仍旧序，完赛又变9/7。两条新公开回归修前失败（原3通过/新2失败），首轮修后5/5；归档rankings由新结果排序、physicalRankings留原输入，公共预览不写回私有物理榜，提前/最后局完赛与重载只读冻结结果/上帝/累计，已存旧档不重算。证据 `logs/engine-switch-frozen-{red,targeted-final}-20261106.log`；t30第三次独立复审通过，S02-1/2均关闭，无新阻塞，独立14/14及全量1485/1485（0失败0跳过），仅放行结算组提交，阶段02未完成。
+
+### 删除测试清单（原 score-shadow.test.mjs；仅退役对照工具）
+
+- `scores original room: public ready state → both golden envelopes agree without mutating input`：golden封装对照退役；现行公开结算由A01–A28、G23/G24覆盖。
+- `scores original room: unknown rankings block; implemented parrot copy is ready; isolated missing definition stays partial`：对照分类退役；G06/G14与规则定义测试保留。
+- `scores D9: two public same-round killers of spider target → conflict retains both evidence sources`：对照分类退役；`facts/spider-kill.test.mjs` 的 `two approved killers → retain both sources and conflict; withdrawing wrong event restores one cause` 保留同一事实行为。
+- `scores saved boundary: workflow1 or changed checksum → explicit unsupported results without fallback`：旧版本/golden校验工具退役，不再生产回退。
+- `scores archive: public confirmed game → live derivation is skipped while saved scores stay unchanged`：影子跳过分类退役；G23/G24归档冻结继续覆盖。
+- `shadow disabled: public old scoring → zero clone, candidate and log calls`：旧影子关闭行为退役，无替代需求。
+- `shadow switch: only ZOO_RULES_SHADOW=1 → candidate runs; other values have zero calls`：影子开关退役，无替代需求。
+- `shadow enabled: public old scoring → identical return, room and notices; evaluator sees frozen earlier snapshot`：双引擎观察隔离退役，无替代需求。
+- `shadow enabled: public old ranking rejection → same thrown error object and unchanged room/notices`：旧调用异常观察退役；正式名次门禁G14保留。
+- `shadow candidate failure: evaluator throws → old success survives and diagnostic records evaluate stage`：新引擎现为权威，旧引擎成功回退语义作废。
+- `shadow clone failure: snapshot or old-output clone throws → old operation still returns unchanged`：影子克隆容错退役，无替代需求。
+- `shadow sink failure: logging and failure reporter throw → original legacy error retains identity`：影子日志容错退役，无替代需求。
+- `shadow missing coverage: public dog choice → difference keeps every audit field and old scores/notices`：影子差异/旧分数保留退役；通用生还事实缺证行为由狗事实/规则测试覆盖。
+- `shadow default sink: diagnostic → JSONL is written under shared shadow/live directory`：影子落盘退役，无替代需求。
+- `TournamentEngine shadow hook: exact switch 1 → direct product scoring logs audit with identical room and return; disabled writes nothing`：生产影子hook移除，无替代需求。
+- `scores wrapper: original ready/blocked/copied/D3 rooms → all input paths and full audit retained in denominator`：新旧对照CLI与统计退役，无替代需求。

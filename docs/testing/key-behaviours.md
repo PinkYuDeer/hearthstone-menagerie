@@ -67,9 +67,9 @@
 | A21-1 | hedgehog（原生）：单回合对主体造成至少10伤害者扣1且不重复。 | roles.js / hedgehog 图鉴 | 房间 API | animal-sources | guard |
 | A21-2 | hedgehog（复制）：单回合对主体造成至少10伤害者扣1且不重复。 | roles.js / hedgehog 图鉴 | 房间 API | animal-sources | guard |
 | A21-3 | hedgehog（共生）：单回合对主体造成至少10伤害者扣1且不重复。 | roles.js / hedgehog 图鉴 | 房间 API | animal-sources | guard |
-| A22-1 | peacock（原生）：声明轮双方均有至少2指定种族随从，各加1。 | roles.js / peacock 图鉴 | 房间 API | animal-sources | guard |
-| A22-2 | peacock（复制）：声明轮双方均有至少2指定种族随从，各加1。 | roles.js / peacock 图鉴 | 房间 API | animal-sources | guard |
-| A22-3 | peacock（共生）：声明轮双方均有至少2指定种族随从，各加1。 | roles.js / peacock 图鉴 | 房间 API | animal-sources | guard |
+| A22-1 | peacock（原生）：三个声明回合分别补齐种族数量，双方均达标时主体共加3。 | roles.js / peacock 图鉴 | 房间 API | animal-sources | guard |
+| A22-2 | peacock（复制）：三个声明回合分别补齐种族数量，双方均达标时主体共加3。 | roles.js / peacock 图鉴 | 房间 API | animal-sources | guard |
+| A22-3 | peacock（共生）：三个声明回合分别补齐种族数量，双方均达标时主体共加3。 | roles.js / peacock 图鉴 | 房间 API | animal-sources | guard |
 | A23-1 | owl（原生）：分界轮之后主体获胜双方各加0.5。 | roles.js / owl 图鉴 | 房间 API | animal-sources | guard |
 | A23-2 | owl（复制）：分界轮之后主体获胜双方各加0.5。 | roles.js / owl 图鉴 | 房间 API | animal-sources | guard |
 | A23-3 | owl（共生）：分界轮之后主体获胜双方各加0.5。 | roles.js / owl 图鉴 | 房间 API | animal-sources | guard |
@@ -79,9 +79,9 @@
 | A25-1 | flamingo（原生）：指定目标击杀第三人，主体加1.5。 | roles.js / flamingo 图鉴 | 房间 API | animal-sources | guard |
 | A25-2 | flamingo（复制）：指定目标击杀第三人，主体加1.5。 | roles.js / flamingo 图鉴 | 房间 API | animal-sources | guard |
 | A25-3 | flamingo（共生）：指定目标击杀第三人，主体加1.5。 | roles.js / flamingo 图鉴 | 房间 API | animal-sources | guard |
-| A26-1 | pufferfish（原生）：死亡触发爆炸后按保护及发动前顺序确定最终名次。 | roles.js / pufferfish 图鉴 | 房间 API | animal-sources | guard |
-| A26-2 | pufferfish（复制）：死亡触发爆炸后按保护及发动前顺序确定最终名次。 | roles.js / pufferfish 图鉴 | 房间 API | animal-sources | guard |
-| A26-3 | pufferfish（共生）：死亡触发爆炸后按保护及发动前顺序确定最终名次。 | roles.js / pufferfish 图鉴 | 房间 API | animal-sources | guard |
+| A26-1 | pufferfish（原生）：真实死亡与下一招募榜触发爆炸，按保护及死后榜确定最终名次。 | 用户约定 / 河豚真实死亡与下一招募榜 | 房间 API | animal-sources | guard |
+| A26-2 | pufferfish（复制）：真实死亡与下一招募榜触发爆炸，按保护及死后榜确定最终名次。 | 用户约定 / 河豚真实死亡与下一招募榜 | 房间 API | animal-sources | guard |
+| A26-3 | pufferfish（共生）：真实死亡与下一招募榜触发爆炸，按保护及死后榜确定最终名次。 | 用户约定 / 河豚真实死亡与下一招募榜 | 房间 API | animal-sources | guard |
 | A27-1 | dog（原生）：可被击杀却存活的战斗每次加1。 | roles.js / dog 图鉴 | 房间 API | animal-sources | guard |
 | A27-2 | dog（复制）：可被击杀却存活的战斗每次加1。 | roles.js / dog 图鉴 | 房间 API | animal-sources | guard |
 | A27-3 | dog（共生）：可被击杀却存活的战斗每次加1。 | roles.js / dog 图鉴 | 房间 API | animal-sources | guard |
@@ -90,8 +90,9 @@
 | A28-3 | koi（共生）：服务器双六加6且重试不重新掷骰。 | roles.js / koi 图鉴 | 房间 API | animal-sources | guard |
 | G01 | 免疫先于反射与护甲，受保护主体不获动物正负分。 | roles.js / bear、skunk、turtle | 房间 API | room-contracts | guard |
 | G02 | 反射后再应用护甲，乌龟正分减半负分免疫。 | roles.js / skunk、turtle | 房间 API | room-contracts | guard |
-| G03 | 鸳鸯连通组只在所有其他动物效果之后平分一次，保留小数。 | roles.js / mandarin-duck 反弹规则 | 房间 API | room-contracts | guard |
-| G04 | 河豚爆炸使用发动前完整名次及受保护存活者。 | roles.js / pufferfish | 房间 API | room-contracts | guard |
+| G03 | 鸳鸯平分→反弹→再平分一次，二次无反弹收益，保留精确分数。 | 用户约定 / K1；skunk-duck-sharing.html | 房间 API | room-contracts、duck-sharing-guards | guard |
+| G03-1–8 | 推导页六例、反弹组内乌龟、组内有熊的八条公开动作guard。 | 用户约定 / K1；阶段02第2步 | 房间 API | duck-sharing-guards | guard |
+| G04 | 河豚真实死亡后使用下一招募榜，熊存活且已死者不复活。 | 用户约定 / 河豚真实死亡与下一招募榜 | 房间 API | room-contracts | guard |
 | G05 | 已裁定的执行违规每次独立扣3分。 | roles.js / 技能执行违规 | 房间 API | room-contracts | guard |
 | G06 | 鹦鹉复制授予目标真实技能并保留该技能次数与时机。 | roles.js / parrot | 房间 API | room-contracts | guard |
 | G07 | 上帝由累计最低分绑定并共享最终分，共生技能授予被绑定者。 | roles.js / 上帝 | 房间 API | room-contracts | guard |
@@ -110,5 +111,5 @@
 | G20 | 选手视角不暴露他人秘密目标或私密成就数值。 | 用户约定 / 四视角 | HTTP | room-contracts | guard |
 | G21 | 裁判视角可核对全部选手事实，观战不暴露秘密。 | 用户约定 / 四视角 | HTTP | room-contracts | guard |
 | G22 | 上帝操作权限属于房间上帝且共生来源不混淆。 | roles.js / 上帝；用户约定 / 四视角 | HTTP | room-contracts | guard |
-| G23 | 归档局在后续局登记、结算和重载后保持原结果。 | 用户约定 / 归档不可重算 | 房间 API | room-contracts | guard |
-| G24 | 赛后准备→结算预览→确认仅提交一次并开启下一局。 | 用户约定 / 房间流程 | 房间 API | room-contracts | guard |
+| G23 | 归档局在后续局登记、结算和重载后保持原结果；合法名次更正后的提前/自动完赛也只读冻结名次、分数与上帝结果。 | 用户约定 / 归档不可重算 | 房间 API | room-contracts、settlement-authority-guards | guard |
+| G24 | 赛后准备→结算预览→确认仅提交一次；缺证/冲突拒绝准备、快捷结算、确认与加赛归档，补证恢复。 | 用户约定 / 房间流程与事实池权威 | 房间 API | room-contracts、settlement-authority-guards | guard |

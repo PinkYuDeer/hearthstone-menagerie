@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '#server/engine/tournament.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
+import { RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
 import { animalKeys, roleId, animalKey } from '#test/server/support/animals.mjs';
 
 test('G18 demo public driver → three archived rounds including postgame checks and score previews', () => {
@@ -9,12 +10,13 @@ test('G18 demo public driver → three archived rounds including postgame checks
   const random = () => { seed = Math.imul(seed, 1664525) + 1013904223 >>> 0; return seed / 4294967296; };
   const engine = new TournamentEngine({}, { randomInt: max => Math.floor(random() * max) });
   const judge = engine.createSession({ name: 'DemoGuard#1001', role: 'judge' });
+  const real = engine.createRoom(judge.token, { title: 'real room remains untouched' });
   const id = engine.createRoom(judge.token, { title: 'public demo guard', plannedRounds: 3 }).id;
   const controller = new DemoController(engine, { random });
   const room = () => engine.getRoom(id);
   const act = (type, payload = {}, actor = judge) => engine.action(id, actor.token, { ...payload, type, revision: room().revision });
   for (let seat = 0; seat < 8; seat++) controller.fillSeat(id, judge.token);
-  let visitedPostgame = false;
+  let visitedPostgame = false, checkedPufferBoard = false;
   for (let step = 0; step < 1500; step++) {
     const result = controller.step(id, judge.token), current = room();
     if (current.phase === 'finished') break;
@@ -42,7 +44,10 @@ test('G18 demo public driver → three archived rounds including postgame checks
           const excluded = [...Object.values(current.current.picks), ...Object.values(current.current.bans).flat()];
           const key = animalKeys.find(key => !excluded.includes(roleId(key)) && ['bear', 'weasel', 'deer', 'mouse'].includes(key));
           act('choose_god_role', { roleId: roleId(key) });
-        } else act('start_game');
+        } else {
+          assert.ok(current.current.ruleFacts.some(row => row.kind === 'armor.initial' && row.status === 'accepted'));
+          act('start_game');
+        }
         break;
       }
       case 'playing': {
@@ -57,15 +62,39 @@ test('G18 demo public driver → three archived rounds including postgame checks
         visitedPostgame = true;
         const check = current.current.postgamePreparation.combatChecks?.find(c => c.status === 'pending');
         if (check) act('resolve_postgame_combat_check', { skillRequestId: check.skillRequestId, approved: true });
-        else act('prepare_settlement');
+        else {
+          const derived = deriveScores(RULE_SET, current);
+          assert.equal(derived.settlement.state, 'ready', JSON.stringify({ round: current.roundNumber, needs: derived.needs,
+            coverage: current.current.ruleFacts.filter(row => row.kind === 'kill.coverage') }));
+          act('prepare_settlement');
+        }
         break;
       }
-      case 'settlement': assert.equal(current.current.skillResults.length, 8); act('confirm_settlement'); break;
+      case 'settlement': {
+        const derived = deriveScores(RULE_SET, current);
+        assert.equal(derived.settlement.state, 'ready', JSON.stringify({ round: current.roundNumber, needs: derived.needs,
+          coverage: current.current.ruleFacts.filter(row => row.kind === 'kill.coverage') }));
+        assert.equal(current.current.skillResults.length, 8);
+        const deathRound = current.current.pufferfishEndedRound;
+        if (deathRound != null) {
+          const board = current.current.ruleFacts.find(fact => fact.kind === 'board.recruitStart' && fact.key.gameRound === deathRound + 1);
+          assert.ok(board, 'the demo records the physical next-recruit board, not blast casualties');
+          const deaths = current.current.combatEvents.filter(event => event.lethal !== false && event.gameRound <= deathRound);
+          for (const event of deaths) assert.equal(board.value.players.find(row => row.playerId === event.victimId).health, 0);
+          const projected = Object.keys(current.current.pufferfishAutomaticEliminations).filter(id => !deaths.some(event => event.victimId === id));
+          assert.ok(projected.length > 0, 'the fixed seed retains a living blast casualty');
+          for (const id of projected) assert.ok(board.value.players.find(row => row.playerId === id).health > 0);
+          checkedPufferBoard = true;
+        }
+        act('confirm_settlement'); break;
+      }
       default: assert.fail(`Unexpected public demo phase ${current.phase}`);
     }
   }
   assert.equal(room().phase, 'finished');
   assert.equal(room().rounds.length, 3);
   assert.equal(visitedPostgame, true);
+  assert.equal(checkedPufferBoard, true);
   assert.ok(room().rounds.every(round => round.results.length === 8));
+  assert.deepEqual(engine.getRoom(real.id), real);
 });

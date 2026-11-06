@@ -53,6 +53,9 @@ test('G19/G16 HTTP confirmed real rooster round grants five-virtues and golden-m
   rank(s, [0, 1, 2, 3, 4, 5, 6, 7]); s.act('set_elimination_round', { playerId: s.id(7), gameRound: 10 });
   s.act('finish_game');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: false });
+  // Facts guard 14: reviewing a skill does not prove the complete first-kill prefix.
+  s.act('record_rule_fact', { operationId: 'G16-first-kill-prefix', kind: 'kill.coverage', key: { playerId: s.id(0), metric: 'kills', fromRound: 1, throughRound: 10 },
+    value: { closed: true, complete: true, noTrigger: false } });
   s.act('record_skill_battle', { skillRequestId: q.id, metric: 'armored_win', gameRound: 20, armor: 1 });
   s.act('report_achievement', { playerId: s.id(0), coinCap: 18 });
   s.act('prepare_settlement');

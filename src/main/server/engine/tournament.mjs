@@ -6,7 +6,6 @@ import { effectiveCombatEvents, sourceActiveCombatEvents, isEffectiveCombatRecor
 import { reviewCombatManualScope, applyCombatManualScopes } from '#server/ingest/combat/ingest-combat-manual-scope.mjs';
 import { reviewCombatCoverage, invalidateCombatCoverage, confirmPostgameCoverage } from '#server/ingest/combat/combat-coverage-confirmation.mjs';
 import { preparePostgameCoverage, bindPostgameCheck, currentPostgameCheck } from '#server/engine/postgame-coverage-state.mjs';
-import { observeScoreCalculation } from '#scripts/dev/rules/live-score-shadow.mjs';
 import { reviseManualDamageReport } from '#server/engine/manual-damage-revision.mjs';
 import { normalizeManualRuleEvidence, rememberManualRuleConclusion, rememberManualRuleObservation } from '#server/ingest/integration/ingest-manual-rule.mjs';
 import { godBindingNotRequired, reviewManualEarlyGameEnd, invalidateManualEarlyGameEnd,
@@ -16,6 +15,8 @@ import { applyIngestHawkLedger, reviewHawkLedger, recordHawkManualEvidence, hawk
 import { SETTLEMENT_FACT_ACTIONS, applySettlementFactAction, replaySettlementFactAction, pendingSettlementFacts } from "./settlement-facts.mjs";
 import { RULE_FACT_ACTIONS, applyRuleFactAction, replayRuleFactAction } from "./rule-fact-actions.mjs";
 import { buildIngestFactPool, ingestFactSnapshotIsStale } from '#server/engine/rules/adapters/ingest-facts.mjs';
+import { RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
+import { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
 import { applyHawkArmor, applyHawkExecution } from "#server/ingest/rules/ingest-hawk-domain.mjs";
 import { applyIngestLionLedger, preserveLionManualAction, reviewIngestLionEvidence, lionEvidenceBlockers } from "#server/ingest/rules/ingest-lion-ledger.mjs";
 import { CURRENT_LION_SELECTION, lionSelectionFor, isLionRole, lionScope, lionEvidenceDigest, evaluateLionSurvivorBoard, currentLionBinding, applyLionTargetEvidence, lionPendingTargets } from "./lion-rule.mjs";
@@ -44,7 +45,7 @@ import { applySettlementLedger, preserveSettlementManualAction, reviewSettlement
 import { settlementEvidenceBlockers } from "#server/ingest/settlement/ingest-settlement-status.mjs";
 import { projectFormalAnimalAutomation } from "#server/engine/formal/formal-animal-automation.mjs";
 import { allowedAnimalRoleIds, isAnimalRoleAllowed, validateAllowedAnimalRoleIds } from "#server/engine/formal/formal-release-pool.mjs";
-import { validateSkillRequest, validateSkillBattleReport, validateCombatEvent, pufferfishDeathEvents, pufferfishEndEvent, pufferfishExplosions, pufferfishExplosionState, pufferfishSurvivorIds, pufferfishSettlementOrder, applySkill, activatePassiveSkills, calcSettlement, skillNotices, assertSkillPhase, skillStagesFor, confirmViperTarget, pendingViperTargets, finalizePandaAdjudication, roleForSkill, revisePendingSkill, bindGodDeclarations, GOD_FIRST_EFFECT_ROUND, GOD_ROLE_ID, ANIMAL_ROLE_COUNT, requiredEliminationTimingIds, eliminationRoundFor, finishedGameRoundFor, roosterArmorContext, godSkillEffectState, PASSIVE_ROLE_IDS, isArmorSkill, isLegacyArmorReport, runtimeSkillEffect, lionEliminationEvidence, REFLECTABLE_EXECUTION_ROLE_IDS } from "./skills.mjs";
+import { validateSkillRequest, validateSkillBattleReport, validateCombatEvent, pufferfishDeathEvents, pufferfishEndEvent, pufferfishExplosions, pufferfishExplosionState, pufferfishSurvivorIds, pufferfishSettlementOrder, applySkill, activatePassiveSkills, skillNotices, assertSkillPhase, skillStagesFor, confirmViperTarget, pendingViperTargets, finalizePandaAdjudication, roleForSkill, revisePendingSkill, bindGodDeclarations, GOD_FIRST_EFFECT_ROUND, GOD_ROLE_ID, ANIMAL_ROLE_COUNT, requiredEliminationTimingIds, eliminationRoundFor, finishedGameRoundFor, roosterArmorContext, godSkillEffectState, PASSIVE_ROLE_IDS, isArmorSkill, isLegacyArmorReport, runtimeSkillEffect, lionEliminationEvidence, REFLECTABLE_EXECUTION_ROLE_IDS } from "./skills.mjs";
 
 export class TournamentError extends Error {
   constructor(message, status = 400) {
@@ -640,6 +641,9 @@ function normalizeRooms(rooms, chooseJoinCode, draftWorkflowVersion = 3) {
       if (!Array.isArray(player.lineageIds) || !player.lineageIds.includes(player.id)) player.lineageIds = [player.id, ...(player.lineageIds ?? [])];
       if (!activePlayer(player) && validSeat(player.seat)) player.lastSeat ??= player.seat;
     }
+    // Finished snapshots are frozen. Never reactivate skills or recalculate an
+    // archive merely because the engine has restarted with newer rules.
+    if (room.phase === 'finished') continue;
     // An in-progress saved round retains its original draft. New lobby starts
     // and subsequent rounds use the new rules unless a test/legacy caller
     // explicitly opts into the previous workflow.
@@ -1720,6 +1724,10 @@ function requireEliminationTimings(room) {
 
 function publicRoom(room) {
   const result = clone(room);
+  const archived = confirmedCurrentRound(room);
+  if (archived) result.current = { ...result.current, rankings: clone(archived.rankings), results: clone(archived.results),
+    skillResults: clone(archived.results), skillTrace: clone(archived.skillTrace), godResult: clone(archived.godResult) };
+  else if (room.phase === 'settlement') result.current.rankings = room.current.skillResults.toSorted((left, right) => left.rank - right.rank).map(row => row.playerId);
   result.standingStats = standingStats(room);
   if (room.phase === 'finished') result.winnerIds = standingWinners(room, result.standingStats);
   delete result.judgeSessionToken;
@@ -1764,7 +1772,13 @@ function playerById(room, id) {
   return player;
 }
 
+function confirmedCurrentRound(room) {
+  return room.phase === 'finished' ? room.rounds.find(round => round.number === room.roundNumber && round.confirmedAt) : null;
+}
+
 function currentResults(room) {
+  if (room.phase === 'finished') return clone(confirmedCurrentRound(room)?.results ?? room.current.results ?? room.current.skillResults);
+  if (room.phase === 'settlement') return clone(room.current.skillResults);
   return room.current.rankings.map((playerId, index) => {
     const baseScore = room.baseScores[index];
     const skill = room.current.skillResults.find(result => result.playerId === playerId);
@@ -1776,6 +1790,7 @@ function currentResults(room) {
 }
 
 function currentGodResult(room, results = currentResults(room)) {
+  if (room.phase === 'finished') return clone(confirmedCurrentRound(room)?.godResult ?? room.current.godResult);
   const god = room.current.god;
   const source = room.god.automatic ? null : results.find(result => result.playerId === god.boundPlayerId);
   return {
@@ -1785,18 +1800,25 @@ function currentGodResult(room, results = currentResults(room)) {
   };
 }
 
-function calculateSkillResults(room) {
-  const computed = calcSettlement(room) ?? {};
-  const results = Array.isArray(computed) ? computed : computed.results ?? [];
-  if (!Array.isArray(results)) fail('技能结算结果无效');
-  room.current.skillResults = results.map(result => {
-    playerById(room, result.playerId);
-    const skillScore = result.skillScore ?? 0;
-    if (typeof skillScore !== 'number' || !Number.isFinite(skillScore)) fail('技能积分须为有限数字');
-    return { ...clone(result), skillScore };
-  });
-  room.current.skillTrace = clone(computed.trace ?? []);
-  room.current.godResult = currentGodResult(room);
+function calculateSkillResults(room, { requireReady = false } = {}) {
+  const archived = confirmedCurrentRound(room);
+  if (archived) return { skillResults: clone(archived.results), skillTrace: clone(archived.skillTrace), godResult: clone(archived.godResult) };
+  const derivation = deriveScores(RULE_SET, room), settlement = derivation.settlement;
+  if (requireReady) {
+    const ids = new Set(room.players.map(player => player.id));
+    if (settlement.state !== 'ready' || derivation.needs.length || derivation.diagnostics.length
+        || derivation.terminal.state !== 'known' || !Array.isArray(settlement.results)
+        || settlement.results.length !== ids.size || new Set(settlement.results.map(row => row.playerId)).size !== ids.size
+        || settlement.results.some(row => !ids.has(row.playerId))) {
+      const issues = [...new Set(derivation.needs.map(row => `${row.query.kind}:${row.reason}`))];
+      fail(`结算事实尚未完整或存在冲突，请补齐或更正后重试${issues.length ? `（${issues.join('；')}）` : ''}`, 409);
+    }
+  }
+  const written = settlementWriteback(room, derivation);
+  room.current.skillResults = written.skillResults.map(row => clone(row));
+  room.current.skillTrace = clone(written.skillTrace);
+  room.current.godResult = written.godResult ? clone(written.godResult) : null;
+  return written;
 }
 
 function orderByScore(room) {
@@ -1847,12 +1869,15 @@ function winners(room) {
 // Store the currently previewed settlement as a completed round.  Both the
 // normal confirmation action and the judge's "restart overtime" shortcut need
 // to commit exactly the same immutable snapshot before advancing the draft.
-function commitSettlementRound(room, results, godResult) {
+function commitSettlementRound(room) {
   invalidateCombatCoverage(room);
+  const written = calculateSkillResults(room, { requireReady: true });
+  const results = clone(written.skillResults), godResult = clone(written.godResult);
+  const rankings = results.toSorted((left, right) => left.rank - right.rank).map(row => row.playerId);
   captureRoundReferees(room);
   room.current.godResult = godResult;
   const pufferfishHistory = Object.fromEntries(Object.entries(room.current).filter(([key]) => key.startsWith('pufferfish')).map(([key, value]) => [key, clone(value)]));
-  room.rounds.push({ number: room.roundNumber, rulesVersion: room.current.rulesVersion ?? null, ...pufferfishHistory, rankings: [...room.current.rankings], eliminationRounds: clone(room.current.eliminationRounds ?? {}), bans: clone(room.current.bans), picks: clone(room.current.picks), skills: clone(room.current.skills), combatEvents: clone(room.current.combatEvents), combatReports: clone(room.current.combatReports ?? []), battleReports: clone(room.current.battleReports ?? []), achievementReports: clone(room.current.achievementReports ?? []), postgameCombatChecks: clone(room.current.postgameCombatChecks ?? []), damageReports: clone(room.current.damageReports ?? []), skillTrace: clone(room.current.skillTrace), referees: clone(room.current.referees), results, god: { ...clone(room.current.god), judgeName: godResult.judgeName, ...(room.god.automatic ? { automatic: true } : {}) }, godResult: clone(godResult), confirmedAt: now() });
+  room.rounds.push({ number: room.roundNumber, rulesVersion: room.current.rulesVersion ?? null, ...pufferfishHistory, rankings, physicalRankings: [...room.current.rankings], eliminationRounds: clone(room.current.eliminationRounds ?? {}), bans: clone(room.current.bans), picks: clone(room.current.picks), skills: clone(room.current.skills), combatEvents: clone(room.current.combatEvents), combatReports: clone(room.current.combatReports ?? []), battleReports: clone(room.current.battleReports ?? []), achievementReports: clone(room.current.achievementReports ?? []), postgameCombatChecks: clone(room.current.postgameCombatChecks ?? []), damageReports: clone(room.current.damageReports ?? []), skillTrace: clone(room.current.skillTrace), referees: clone(room.current.referees), results, god: { ...clone(room.current.god), judgeName: godResult.judgeName, ...(room.god.automatic ? { automatic: true } : {}) }, godResult: clone(godResult), confirmedAt: now() });
   for (const key of ['formalExecutionEvidence', 'formalExecutionPenalties', 'formalUpgradeAssessments', 'formalLionTargets', 'lionSurvivorBoards', 'ingestLionLedger', 'ingestLionReviews', 'ingestCombatLedger', 'ingestCombatReviews', 'ingestBattleReviews', 'ingestRuleReviews', 'ingestOpeningRegistrations', 'ingestHawkLedger', 'ingestSettlementLedger', 'ingestSettlementReviews', 'manualRuleHistory', 'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations']) {
     if (room.current[key] !== undefined) room.rounds.at(-1)[key] = clone(room.current[key]);
   }
@@ -4532,6 +4557,7 @@ export class TournamentEngine {
       case 'revise_rule_fact':
       case 'withdraw_rule_fact': {
         applyRuleFactAction(room, payload, { isJudge, name: actor.name }, fail);
+        if (room.phase === 'settlement') this.calculateSkills(room);
         break;
       }
       case 'submit_settlement_fact':
@@ -4662,7 +4688,7 @@ export class TournamentEngine {
           requireViperTargets(room);
           if (this.formalSettlementGuard || postgamePreparation(room).hasPostgame) room.phase = 'postgame';
           else {
-            this.calculateSkills(room);
+            this.calculateSkills(room, { requireReady: true });
             room.current.postgameSkipped = true;
             room.phase = 'settlement';
           }
@@ -4681,10 +4707,11 @@ export class TournamentEngine {
             const skipped = payload.skipPostgamePlayerIds ?? [];
             if (!Array.isArray(skipped) || new Set(skipped).size !== skipped.length || skipped.length !== waitingIds.length || skipped.some(id => !waitingIds.includes(id))) fail(waitingIds.length ? '请确认本局未发动局后技能的选手后进入结算' : '局后准备已更新，请重新核对未发动名单', 409);
           }
-          this.calculateSkills(room);
+          this.calculateSkills(room, { requireReady: true });
           room.phase = 'settlement';
         } else if (room.phase === 'settlement') {
           requirePostgameCombatChecks(room);
+          this.calculateSkills(room, { requireReady: true });
         } else {
           fail(`当前阶段不能直接结算对局（${room.phase}）`, 409);
         }
@@ -5012,7 +5039,7 @@ export class TournamentEngine {
           const skipped = payload.skipPostgamePlayerIds ?? [];
           if (!Array.isArray(skipped) || new Set(skipped).size !== skipped.length || skipped.length !== waitingIds.length || skipped.some(id => !waitingIds.includes(id))) fail(waitingIds.length ? '请确认本局未发动局后技能的选手后进入结算' : '局后准备已更新，请重新核对未发动名单', 409);
         }
-        this.calculateSkills(room);
+        this.calculateSkills(room, { requireReady: true });
         room.phase = 'settlement';
         break;
       }
@@ -5040,10 +5067,7 @@ export class TournamentEngine {
         requireNoPending(room);
         requireNoPendingCollaboration(room);
         requirePostgameCombatChecks(room);
-        this.calculateSkills(room);
-        const results = this.results(room);
-        const godResult = this.godResult(room, results);
-        commitSettlementRound(room, results, godResult);
+        commitSettlementRound(room);
         if (room.rounds.length >= room.plannedRounds) {
           room.phase = 'finished';
           winners(room);
@@ -5065,10 +5089,7 @@ export class TournamentEngine {
           requireEliminationTimings(room);
           requireViperTargets(room);
           requirePostgameCombatChecks(room);
-          this.calculateSkills(room);
-          const results = this.results(room);
-          const godResult = this.godResult(room, results);
-          commitSettlementRound(room, results, godResult);
+          commitSettlementRound(room);
         }
         room.plannedRounds += 1;
         nextRound(room);
@@ -5108,9 +5129,10 @@ export class TournamentEngine {
     return publicRoom(room);
   }
 
-  calculateSkills(room) {
+  calculateSkills(room, options) {
+    if (confirmedCurrentRound(room)) return calculateSkillResults(room, options);
     invalidateCombatCoverage(room);
-    return observeScoreCalculation(room, () => calculateSkillResults(room));
+    return calculateSkillResults(room, options);
   }
 
   results(room) {

@@ -19,6 +19,10 @@ export function animalCase(key, source) {
     return;
   }
   const s = sourceScenario(key, source);
+  const fact = (kind, coordinates, value, name) => s.act('record_rule_fact', { kind, key: coordinates, value,
+    operationId: `animal-source-${key}-${source}-${name}` });
+  const coverage = (seat, metric, noTrigger = true) => fact('kill.coverage', {
+    playerId: s.id(seat), metric, fromRound: 1, throughRound: 20 }, { closed: true, complete: true, noTrigger }, `${seat}-${metric}`);
   const isGod = source === 'god';
   const use = payload => declare(s, { ...payload, ...(source === 'copy' ? { mode: 'use', copiedRoleId: roleId(key) } : {}) }, source);
   if (source === 'copy') declare(s, { mode: 'copy', targetId: s.id(1) });
@@ -67,6 +71,9 @@ export function animalCase(key, source) {
     assert.deepEqual([...recipients].sort(), [...expectedRecipients].sort());
   }
   if (request) complete(s, request.id);
+  if (key === 'fox') fact('opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(3), ghost: false }, 'actual-opponent');
+  if (key === 'goshawk') fact('armor.initial', {}, {
+    initialArmorByPlayer: Object.fromEntries(s.room.players.map(player => [player.id, player.id === s.id(0) ? 0 : 10])) }, 'initial-armor');
   if (key === 'viper') s.act('confirm_viper_target', { requestId: request.id, payload: { targetId: s.id(3) } });
   if (['turtle', 'bear', 'skunk'].includes(key)) {
     if (key === 'bear') assert.throws(() => declare(s, { targetId: s.id(0) }, 'native', 2), { status: 409 });
@@ -74,10 +81,15 @@ export function animalCase(key, source) {
   if (key === 'hedgehog') s.act('record_combat', { killerId: s.id(3), victimId: s.id(0), damage: 10, lethal: false, gameRound: 12 });
   if (['wolf', 'spider'].includes(key)) s.act('record_combat', { killerId: s.id(0), victimId: s.id(3), gameRound: 12, lethal: true });
   if (key === 'flamingo') s.act('record_combat', { killerId: s.id(3), victimId: s.id(4), gameRound: 12, lethal: true });
-  if (['peacock', 'owl', 'dog'].includes(key)) s.act('record_skill_battle', { skillRequestId: request.id, opponentId: s.id(3), gameRound: 12,
-    ...(key === 'peacock' ? { selfCount: 2, opponentCount: 2 } : key === 'owl' ? { outcome: 'win' } : { killable: true, survived: true, hasIceBlock: false }) });
+  if (key === 'peacock') for (const gameRound of request.payload.gameRounds) s.act('record_skill_battle', {
+    skillRequestId: request.id, opponentId: s.id(3), gameRound, selfCount: 2, opponentCount: 2 });
+  if (['owl', 'dog'].includes(key)) s.act('record_skill_battle', { skillRequestId: request.id, opponentId: s.id(3), gameRound: 12,
+    ...(key === 'owl' ? { outcome: 'win' } : { killable: true, survived: true, hasIceBlock: false }) });
   if (key === 'pufferfish') {
     s.act('record_combat', { killerId: s.id(3), victimId: s.id(0), gameRound: 12, lethal: true });
+    const physicalOrder = [...order.filter(seat => seat !== 0), 0];
+    s.act('record_rule_fact', { operationId: `A26-${source}-physical-board`, kind: 'board.recruitStart', key: { gameRound: 13 }, value: {
+      players: physicalOrder.map((seat, index) => ({ playerId: s.id(seat), place: index + 1, health: seat === 0 ? 0 : 30 })) } });
     s.act('record_pufferfish_order', { rankings: order.map(seat => s.id(seat)) });
     // The puffer is eliminated by the triggering kill; its explosion retains
     // the original live ordering and never resurrects the puffer itself.
@@ -87,6 +99,14 @@ export function animalCase(key, source) {
     // A contradictory manual round deliberately suppresses that kill.
     const deaths = ['wolf', 'spider'].includes(key) ? { 3: 12 } : key === 'flamingo' ? { 4: 12 } : {};
     rank(s, undefined, deaths);
+  }
+  if (key === 'hedgehog' && source === 'copy') coverage(1, 'damage');
+  if (key === 'dog') {
+    coverage(0, 'survival', false);
+    if (source === 'copy') coverage(1, 'survival');
+  }
+  if (key === 'rooster') for (const seat of source === 'copy' ? [0, 1] : [0]) {
+    coverage(seat, 'kills'); coverage(seat, 'courage');
   }
   if (s.room.phase === 'playing') s.act('finish_game');
   if (['weasel', 'koi'].includes(key)) request = use(input());
@@ -106,7 +126,7 @@ export function animalCase(key, source) {
   assert.equal(s.room.phase, 'settlement');
   assert.equal(pending(s).length, 0);
   let expected = ({ elephant: 7, mouse: 7, deer: 7, weasel: 6, skunk: 5.5, monkey: 13, wolf: 7, spider: 6, 'mandarin-duck': 6,
-    hedgehog: 5, peacock: 6, owl: 5.5, rooster: 1, flamingo: 6.5, dog: 6, koi: 11, pufferfish: 1 })[key] ?? 5;
+    hedgehog: 5, peacock: 8, owl: 5.5, rooster: 1, flamingo: 6.5, dog: 6, koi: 11, pufferfish: 1 })[key] ?? 5;
   if (key === 'parrot') expected = 7;
   if (key === 'panda' && source === 'copy') expected = 6; // Native winner panda rewards every lower-ranked player, including the copied panda.
   assert.equal(score(s, 0).finalScore, expected, `${key}/${source} source final score`);
