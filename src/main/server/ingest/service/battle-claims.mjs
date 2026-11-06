@@ -7,7 +7,7 @@ const loss = value => typeof value === 'number' && Number.isFinite(value) && val
  * Core's explicit empty-board proof is the only zero-damage tie accepted here.
  * The caller binds both game player IDs and excludes previously dead opponents.
  */
-export function actualBattleValue(event) {
+export function combatResultBoundaryValue(event) {
   if (event?.kind !== 'combat_result' || event.phase !== 'combat'
       || !Number.isSafeInteger(event.gameRound) || event.gameRound < 1 || event.gameRound > 100) return null;
   const p = event.payload;
@@ -15,7 +15,7 @@ export function actualBattleValue(event) {
       || p.round !== undefined && p.round !== event.gameRound
       || !playerId(p.localPlayerId) || !playerId(p.opponentPlayerId) || p.localPlayerId === p.opponentPlayerId
       || !qualities.has(p.quality) || !Array.isArray(p.issues) || p.issues.some(issue => !bindingIssues.has(issue))
-      || Object.hasOwn(p, 'ghost') && p.ghost !== false || typeof p.lethal !== 'boolean'
+      || Object.hasOwn(p, 'ghost') && typeof p.ghost !== 'boolean' || typeof p.lethal !== 'boolean'
       || ![p.healthLost, p.armorLost, p.damageApplied].every(loss)
       || !Number.isFinite(p.healthLost + p.armorLost) || p.healthLost + p.armorLost !== p.damageApplied) return null;
   const source = p.source;
@@ -30,5 +30,12 @@ export function actualBattleValue(event) {
   } else return null;
   return { opponentPlayerId: p.opponentPlayerId, outcome: p.outcome,
     healthLost: p.healthLost, armorLost: p.armorLost, damageApplied: p.damageApplied,
-    lethal: p.lethal, ghost: false };
+    lethal: p.lethal, ghost: p.ghost ?? null };
+}
+
+/** Damage attribution excludes a ghost; ending the owner's recruit window does
+ * not. Both callers still require the same original Core result proof. */
+export function actualBattleValue(event) {
+  const result = combatResultBoundaryValue(event);
+  return result && result.ghost !== true ? { ...result, ghost: false } : null;
 }

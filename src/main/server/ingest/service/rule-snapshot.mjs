@@ -1,14 +1,14 @@
 import { bindGamePlayer, classifySource, websitePlayerId } from "./classification.mjs";
 import { canonicalJson, contentHash } from "./store.mjs";
 import { ruleSnapshotContentHash } from "./rule-snapshot-storage.mjs";
-import { actualBattleValue } from "./battle-claims.mjs";
+import { actualBattleValue, combatResultBoundaryValue } from "./battle-claims.mjs";
 import { memoryCombatRows } from "./extractors.mjs";
 
 // Server-only evidence. This is deliberately independent of declarations,
 // verdicts and public room events. Its caller must persist the returned value
 // with the seal, rather than reconstructing an old seal from newer summaries.
 export const RULE_SNAPSHOT_VERSION = 1;
-export const RULE_SNAPSHOT_EXTRACTION_REVISION = 9;
+export const RULE_SNAPSHOT_EXTRACTION_REVISION = 10;
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -278,6 +278,10 @@ function sanitizeCombat(value, result, env, missing) {
   // incomplete observation, rather than manufacturing actual loss or a tie.
   if (!actualBattleValue({ kind: value.kind, gameRound: env.round, phase: env.phase, payload: value }))
     missing.push('actual:unproven');
+  // Computed from the original payload, never copied from a client flag. A
+  // ghost result can close recruitment without proving damage to a live rival.
+  result.resultBoundaryProven = !!combatResultBoundaryValue({ kind: value.kind,
+    gameRound: env.round, phase: env.phase, payload: value });
 }
 
 function sanitizeOpeningPlayers(value, result, env, missing) {

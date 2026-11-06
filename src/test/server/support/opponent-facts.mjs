@@ -63,14 +63,17 @@ export function opponentFactSnapshot(s, { revision = s.room.revision, throughSeq
     for (const event of options.frames ?? []) {
       const gameRound = event.gameRound ?? 4;
       const round = rounds[gameRound] ??= { round: gameRound, closed: false, firstSeq: 1, lastSeq: throughSeq, players: {} };
-      const extracted = extractRound([{ visibility: 'public', evidence: { eventId: `facts-${index}-${event.seq}` }, ...event }],
+      const extracted = extractRound([{ visibility: 'public', ...event,
+        evidence: { eventId: `facts-${index}-${event.seq}`, ...event.evidence } }],
         { round: gameRound, captureId: sourceId, contextAt: () => sourceContext });
       for (const [rawId, player] of Object.entries(extracted.players)) {
         const target = round.players[rawId] ??= { playerId: player.playerId, observations: [] };
         target.observations.push(...player.observations);
       }
-      for (const section of ['continuity', 'placements', 'boundaries'])
+      for (const section of ['continuity', 'placements', 'boundaries', 'battles', 'combatOpenings'])
         if (extracted[section]?.length) (round[section] ??= []).push(...extracted[section]);
+      const choices = Object.values(extracted.selections).flat();
+      (round.selections ??= []).push(...choices);
     }
     return { sourceId, accountId: options.accountId ?? accountId, summary: { captureId: sourceId, throughSeq,
       context: sourceContext, identities: {}, rounds } };
