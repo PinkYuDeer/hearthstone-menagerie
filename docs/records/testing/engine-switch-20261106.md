@@ -58,6 +58,8 @@
 - 结算写回：`rules/adapters/settlement-writeback.mjs` 的 `settlementWriteback(room, derivation)`，输出 `skillResults/skillTrace/godResult`；测试 `settlement-writeback.test.mjs` 3 条。
 - 抽签八人门禁：`kernel/lifecycle.mjs` 的 `canDraft(room)`；测试在 `lifecycle.test.mjs`。
 - ingest 评审队列：`rules/adapters/review-queue.mjs` 的 `pendingReviewBlockers(room)`；测试 `review-queue.test.mjs` 4 条。
+- execution 查询：`kernel/execution-requests.mjs` 的 `isExecutionRequest/isTwoStepRequest/isGlobalNotificationRequest/collaborationAwaitingAcknowledgement`；测试 `execution-requests.test.mjs` 4 条。
+- lion 证据工具：`rules/adapters/lion-evidence.mjs` 的 `lionEvidenceDigest/lionScope/sameLionScope`；测试 `lion-evidence.test.mjs` 2 条。
 
 仍缺（替换对应组时补/改）：
 
@@ -65,8 +67,8 @@
 2. ~~`requireFullSeats`~~ 已补：`canDraft`。
 3. ~~结算写回 DTO~~ 已补：`settlementWriteback`。
 4. `skill-impact.mjs` 全量（`attributedEffects`、`accountRoundSkillImpact`、`emptySkillImpact`）；`rules/` 检索无 impact/统计符号，`accounts/account-stats.mjs`、`engine/animal-stats.mjs` 仍依赖。
-5. `execution.mjs` 的按 request 查询（`isExecutionAbility`、`isTwoStepExecution`、`isGlobalNotificationAbility`、`collaborationAwaitingAcknowledgement`）；语义散在 execution facet 与 `deriveExecutionObligations`，无同粒度查询。
-6. `lion-rule` 的证据工具（`lionEvidenceDigest`、`lionScope`、`sameLionScope`）；`ingest/rules/ingest-lion-ledger.mjs`、`ingest-lion-proof.mjs` 仍用，新引擎只有事实侧实现。
+5. ~~`execution.mjs` 按 request 查询~~ 已补：`execution-requests.mjs`（去掉旧版 lion 遗留选择分支，阶段 04 数据转换后无此类请求）。
+6. ~~`lion-rule` 证据工具~~ 已补：`lion-evidence.mjs`。
 
 ## 影子观察与开关
 

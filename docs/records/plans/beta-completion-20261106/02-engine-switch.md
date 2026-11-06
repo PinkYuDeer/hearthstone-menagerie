@@ -21,7 +21,7 @@
   - 写成表，放在新建的阶段记录 `docs/records/testing/engine-switch-<日期>.md`：`位置 | 旧函数 | 新引擎对应接口 | 属于哪一组`。
   - 新引擎的接口从 `rules/index.mjs` 的导出里找，例如 `derive`、`deriveScores`、`createCommandDeriver`、`runPipeline`。
   - 某个旧函数找不到对应的新接口：这说明新引擎缺功能。在表中标出，先在新引擎里补上这个功能（带规则测试），再继续。补不了就停止并报告。
-  - 结果（进行中，2026-11-06）：映射表已写入 `docs/records/testing/engine-switch-20261106.md`。`calculateSkills` 实际 35 处调用（计划写约 11 处，按实际全量列出并记录差异）；旧文件导入方 skills 66 条、execution 5、duck-sharing 1、lion-rule 13、skill-impact 2。新引擎缺 6 项接口（ingest 评审队列门禁、`requireFullSeats`、结算写回 DTO、skill-impact、execution 查询、lion 证据工具），已补 3 项（结算写回 settlementWriteback、抽签门禁 canDraft、ingest 评审队列 pendingReviewBlockers，8 条新测试）；余 3 项（skill-impact、execution 查询、lion 证据工具）留到替换对应组时补。新引擎 3 个 adapter 仍反向依赖旧文件，删旧代码前先解除。
+  - 结果（进行中，2026-11-06）：映射表已写入 `docs/records/testing/engine-switch-20261106.md`。`calculateSkills` 实际 35 处调用（计划写约 11 处，按实际全量列出并记录差异）；旧文件导入方 skills 66 条、execution 5、duck-sharing 1、lion-rule 13、skill-impact 2。新引擎缺 6 项接口（ingest 评审队列门禁、`requireFullSeats`、结算写回 DTO、skill-impact、execution 查询、lion 证据工具），已补 5 项（结算写回 settlementWriteback、抽签门禁 canDraft、ingest 评审队列 pendingReviewBlockers、execution 查询 execution-requests、lion 证据工具 lion-evidence，14 条新测试）；余 1 项 skill-impact 统计迁移。新引擎 3 个 adapter 仍反向依赖旧文件，删旧代码前先解除。
 
 - [ ] **2. 替换调用**。按组进行：**结算 → 通知 → 门禁 → 义务**，每组一个提交：
   1. 把这一组的调用点改为调用新引擎。

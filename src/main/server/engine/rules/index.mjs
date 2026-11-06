@@ -61,3 +61,6 @@ export { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs'
 export { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
 export { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
 export { pendingReviewBlockers } from '#server/engine/rules/adapters/review-queue.mjs';
+export { lionEvidenceDigest, lionScope, sameLionScope } from '#server/engine/rules/adapters/lion-evidence.mjs';
+export { EXECUTION_ANIMAL_KEYS, GLOBAL_NOTIFICATION_ANIMAL_KEYS, collaborationAwaitingAcknowledgement,
+  isExecutionRequest, isGlobalNotificationRequest, isTwoStepRequest } from '#server/engine/rules/kernel/execution-requests.mjs';
