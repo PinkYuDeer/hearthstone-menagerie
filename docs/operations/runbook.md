@@ -1,5 +1,7 @@
 # 内测运维
 
+2026-11-06 起 beta 服务暂停，新引擎完成后由完成计划阶段 11 恢复。
+
 - 内测公开源固定为 `https://test.pinkyudeer.asia`，默认网站 4175、ingest 4182；隔离验证使用 4176/4183 或独立回环端口。
 - 使用 `scripts/server/启动赛事.cmd` 或 `node scripts/server/restart-live.mjs` 原地启动和重启；无需另获确认，须尽快恢复并做本机与公网探测。正式内测文件夹检出 `beta`，禁止从旧 `tools/formal-beta/` 入口启动。
 - 启动前核对配置、实际 runner 绝对路径、进程创建时间、端口和数据归属；不抢占其他程序端口。
