@@ -63,7 +63,10 @@ for (const animalKey of ['lion', 'cat', 'rabbit', 'fox', 'goshawk'])
       resolutions: [...input.scoreInputs.resolutions.filter(row => row.kind !== 'lionTarget'),
         { kind: 'lionTarget', state: 'known', useId: 'use:A', gameRound: 11, targetId: 'D' }] } : input.scoreInputs;
     const derived = { ...input, ...runPipeline({ ...input, scoreInputs }), scoreInputs };
-    const notice = projectSkillNotices(input.room, derived, { isJudge: true }).find(row => row.roleId === legacyIdFor(animalKey));
+    if (animalKey === 'fox') assert.equal(projectSkillNotices(input.room, derived, { isJudge: true })
+      .some(row => row.roleId === legacyIdFor('fox')), false);
+    const notice = projectSkillNotices(input.room, derived, { isJudge: true, includeClosed: animalKey === 'fox' })
+      .find(row => row.roleId === legacyIdFor(animalKey));
     assert.ok(notice); assert.equal(notice.reflected, true);
     assert.equal(notice.reflectionLayers[0].requestId, 'use:C');
     assert.equal(notice.reflectionLayers[0].sourceId, 'C');

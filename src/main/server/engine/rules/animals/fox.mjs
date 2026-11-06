@@ -17,7 +17,7 @@ function preview({ use, instance, facts, nameFor }) {
 
 export default defineAnimal({
   key: 'fox', status: 'released', archetype: 'timedCommand',
-  uses: ['opponent.next', 'opponent.actual', 'game.terminal', 'board.minionCount', 'execution.confirmed'],
+  uses: ['opponent.next', 'opponent.actual', 'game.clock', 'game.terminal', 'board.minionCount', 'execution.confirmed'],
   interactions: CONSTRAINT_INTERACTIONS, params, paramsSchema: integerParamsSchema(params),
   declare: { stages: ['during'], charges: params.charges, schema: timedSchema(params) },
   execution: { rules: ['board.maxMinions'], mode: 'acknowledgement', audience: 'affected',
@@ -31,12 +31,9 @@ export default defineAnimal({
     const next = ctx.facts.get('opponent.next', key);
     if (next.state === 'conflict') return waiting(activation, 'opponent.next', key, next);
     const actual = ctx.facts.get('opponent.actual', key);
-    // Legacy bindings are only a migration fallback, never a replacement for physical facts.
-    const binding = next.state === 'unknown' && actual.state === 'unknown'
-      ? ctx.resolutions.find(row => row.kind === 'foxTarget') : null;
-    const observed = binding ?? actual;
+    const observed = actual;
     if (observed.state !== 'known') return waiting(activation, 'fox.opponent', key, observed);
-    const targetId = binding?.targetId ?? observed.value.opponentId;
+    const targetId = observed.value.opponentId;
     if (targetId === activation.instance.subject || !ctx.players.some(player => player.id === targetId))
       return waiting(activation, 'fox.opponent', key, { state: 'conflict', source: 'resolution', reason: 'invalid_actual_opponent' });
     if (observed.value?.ghost === true) return { state: 'notApplicable' };
@@ -44,7 +41,12 @@ export default defineAnimal({
       || next.value.ghost !== (observed.value?.ghost === true)))
       return waiting(activation, 'opponent.actual', key, { state: 'conflict', source: 'facts',
         reason: 'scheduled_actual_opponent_disagree', refs: [...next.refs, ...observed.refs] });
-    return { state: 'bound', value: { targetId, refs: [...(next.refs ?? []), ...(observed.refs ?? [])], closed: binding?.closed === true } };
+    const clock = ctx.facts.get('game.clock');
+    const observedTerminal = terminal.state === 'known' && terminal.value >= gameRound
+      && terminal.refs.some(ref => ref.kind === 'game.terminal' && ['human', 'ingest_auto'].includes(ref.source));
+    const closed = observedTerminal || clock.state === 'known'
+      && (clock.value.gameRound > gameRound || clock.value.phase === 'complete' && clock.value.gameRound >= gameRound);
+    return { state: 'bound', value: { targetId, refs: [...(next.refs ?? []), ...(observed.refs ?? [])], closed } };
   },
   emit(activation, _ctx, resolved) {
     const result = emitTargets(activation, 'board.maxMinions', [resolved.targetId], effectiveRound(activation), resolved.refs);

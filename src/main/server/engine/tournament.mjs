@@ -15,7 +15,7 @@ import { applyIngestHawkLedger, reviewHawkLedger, recordHawkManualEvidence, hawk
 import { SETTLEMENT_FACT_ACTIONS, applySettlementFactAction, replaySettlementFactAction, pendingSettlementFacts } from "./settlement-facts.mjs";
 import { RULE_FACT_ACTIONS, applyRuleFactAction, replayRuleFactAction } from "./rule-fact-actions.mjs";
 import { buildIngestFactPool, ingestFactSnapshotIsStale } from '#server/engine/rules/adapters/ingest-facts.mjs';
-import { RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
+import { RULE_SET, deriveScores, projectSkillNotices, animalKeyFor } from '#server/engine/rules/index.mjs';
 import { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
 import { applyHawkArmor, applyHawkExecution } from "#server/ingest/rules/ingest-hawk-domain.mjs";
 import { applyIngestLionLedger, preserveLionManualAction, reviewIngestLionEvidence, lionEvidenceBlockers } from "#server/ingest/rules/ingest-lion-ledger.mjs";
@@ -45,7 +45,7 @@ import { applySettlementLedger, preserveSettlementManualAction, reviewSettlement
 import { settlementEvidenceBlockers } from "#server/ingest/settlement/ingest-settlement-status.mjs";
 import { projectFormalAnimalAutomation } from "#server/engine/formal/formal-animal-automation.mjs";
 import { allowedAnimalRoleIds, isAnimalRoleAllowed, validateAllowedAnimalRoleIds } from "#server/engine/formal/formal-release-pool.mjs";
-import { validateSkillRequest, validateSkillBattleReport, validateCombatEvent, pufferfishDeathEvents, pufferfishEndEvent, pufferfishExplosions, pufferfishExplosionState, pufferfishSurvivorIds, pufferfishSettlementOrder, applySkill, activatePassiveSkills, skillNotices, assertSkillPhase, skillStagesFor, confirmViperTarget, pendingViperTargets, finalizePandaAdjudication, roleForSkill, revisePendingSkill, bindGodDeclarations, GOD_FIRST_EFFECT_ROUND, GOD_ROLE_ID, ANIMAL_ROLE_COUNT, requiredEliminationTimingIds, eliminationRoundFor, finishedGameRoundFor, roosterArmorContext, godSkillEffectState, PASSIVE_ROLE_IDS, isArmorSkill, isLegacyArmorReport, runtimeSkillEffect, lionEliminationEvidence, REFLECTABLE_EXECUTION_ROLE_IDS } from "./skills.mjs";
+import { validateSkillRequest, validateSkillBattleReport, validateCombatEvent, pufferfishDeathEvents, pufferfishEndEvent, pufferfishExplosions, pufferfishExplosionState, pufferfishSurvivorIds, pufferfishSettlementOrder, applySkill, activatePassiveSkills, assertSkillPhase, skillStagesFor, confirmViperTarget, pendingViperTargets, finalizePandaAdjudication, roleForSkill, revisePendingSkill, bindGodDeclarations, GOD_FIRST_EFFECT_ROUND, GOD_ROLE_ID, ANIMAL_ROLE_COUNT, requiredEliminationTimingIds, eliminationRoundFor, finishedGameRoundFor, roosterArmorContext, godSkillEffectState, PASSIVE_ROLE_IDS, isArmorSkill, isLegacyArmorReport, runtimeSkillEffect, lionEliminationEvidence, REFLECTABLE_EXECUTION_ROLE_IDS } from "./skills.mjs";
 
 export class TournamentError extends Error {
   constructor(message, status = 400) {
@@ -285,7 +285,7 @@ function restartBetaGame(room) {
   const godRequired = room.settings?.godWorkflowVersion === 2 && !room.god.automatic;
   if (!preparationRequired && !preparation.waitingIds.length && !preparation.reviewPendingCount
       && !preparation.awaitingAcknowledgementCount && (!godRequired || !preparation.godMissing)) room.phase = 'playing';
-  room.current.notices = skillNotices(room);
+  room.current.notices = currentSkillNotices(room);
 }
 
 function untouchedAutomaticAnimalSkill(request) {
@@ -652,7 +652,7 @@ function normalizeRooms(rooms, chooseJoinCode, draftWorkflowVersion = 3) {
     refreshDraftTurn(room);
     if (room.roundNumber > 1 && ['pregame', 'playing', 'postgame', 'settlement'].includes(room.phase) && room.players?.length === 8 && room.players.every((player) => room.current.picks?.[player.id]) && !room.current.god.boundPlayerId) bindGodByTotal(room);
     if (activatePassiveSkills(room)) {
-      room.current.notices = skillNotices(room);
+      room.current.notices = currentSkillNotices(room);
       if (room.phase === 'settlement') {
         const completeRanks = room.current.rankings?.length === 8 && new Set(room.current.rankings).size === 8 && room.current.rankings.every(id => room.players.some(player => player.id === id));
         const missingTiming = requiredEliminationTimingIds(room).some(id => eliminationRoundFor(room, id) == null);
@@ -1275,11 +1275,12 @@ function collaborationRecipients(room, request) {
   // 作用人，因此不再要求声明里携带单一 targetId；蝮蛇仍须由裁判补齐
   // 指定回合对应的实际目标后才能通知。
   if (roleId === 13 && !request.targetIds?.length) fail('请先由裁判补齐本次技能的实际目标，再通知选手', 409);
-  const runtime = REFLECTABLE_EXECUTION_ROLE_IDS.includes(roleId) ? runtimeSkillEffect(room, request) : null;
+  const runtime = animalKeyFor(roleId) === 'fox' ? notificationRuntime(room, request)
+    : REFLECTABLE_EXECUTION_ROLE_IDS.includes(roleId) ? runtimeSkillEffect(room, request) : null;
   if (runtime?.awaitingArmor) fail('请在进入游戏后先登记八名选手的英雄初始护甲', 409);
   if (runtime?.awaitingTarget) fail('请先确认本次技能的实际作用选手，再通知', 409);
   if (runtime?.immune || runtime?.ineffective) fail('本次技能的实际作用无效，无需通知协作', 409);
-  const recipients = executionRecipients(request, room);
+  const recipients = animalKeyFor(roleId) === 'fox' ? runtime.targetIds : executionRecipients(request, room);
   if (!recipients.length) fail('请先确认本次技能的实际作用选手，再通知', 409);
   recipients.forEach(id => playerById(room, id));
   return recipients;
@@ -1300,7 +1301,7 @@ function collaborationPrompt(room, request, requireEvidence, mode = request.coll
     return `${flippedNames.length ? `其中 ${flippedNames.join('、')} 受臭鼬反弹，限制反转为${roleForSkill(room, request) === 8 ? '必须升级酒馆' : '不得升级酒馆'}。` : ''}${restoredNames.length ? `${restoredNames.join('、')} 经偶数层反弹后恢复原限制。` : ''}`;
   })() : '';
   if (mode === 'acknowledgement' && roleForSkill(room, request) === 10) {
-    const notice = skillNotices(room).find(item => item.requestId === request.id);
+    const notice = currentSkillNotices(room).find(item => item.requestId === request.id);
     const fromRound = runtime?.effectiveFromRound ?? (request.actorType === 'god' ? room.current.god.effectStartRound : 1);
     const timing = fromRound > 1 ? `第 ${fromRound} 回合起，` : '本局';
     const immunity = notice?.immuneFromRound ? `第 ${notice.immuneFromRound} 回合起受到巨型保护，此后无需执行此限制。` : '';
@@ -1421,18 +1422,28 @@ function refreshReflectedCollaborations(room) {
   if (!['pregame', 'playing', 'postgame', 'settlement'].includes(room.phase)) return;
   for (const request of room.current.skills ?? []) {
     if (!['pending', 'approved'].includes(request.status) || (request.kind ?? request.payload?.mode) === 'copy' || !REFLECTABLE_EXECUTION_ROLE_IDS.includes(roleForSkill(room, request))) continue;
-    let runtime = runtimeSkillEffect(room, request);
+    let runtime = animalKeyFor(roleForSkill(room, request)) === 'fox' ? notificationRuntime(room, request) : runtimeSkillEffect(room, request);
     const oldCollaboration = request.collaboration;
     if (roleForSkill(room, request) === 10 && runtime.bindingSuspended) {
       request.executionConfirmed = false; request.executionStatus = 'conflict';
       request.requiredEvidenceFromIds = [];
       continue;
     }
-    if (roleForSkill(room, request) === 10 && runtime.windowClosed) {
+    if (animalKeyFor(roleForSkill(room, request)) === 'fox' && runtime.windowClosed) {
+      if (oldCollaboration && !oldCollaboration.closedAt) {
+        oldCollaboration.factWindowClosure = { previousExecutionStatus: request.executionStatus ?? null };
+        oldCollaboration.closedAt = now();
+      }
       request.executionStatus = 'window_closed';
-      request.requiredEvidenceFromIds = [];
-      if (oldCollaboration) oldCollaboration.closedAt ??= request.foxWindow.closedAt;
       continue;
+    }
+    if (animalKeyFor(roleForSkill(room, request)) === 'fox' && oldCollaboration?.factWindowClosure
+        && !runtime.awaitingTarget && !runtime.ineffective) {
+      const previousStatus = oldCollaboration.factWindowClosure.previousExecutionStatus;
+      delete oldCollaboration.closedAt;
+      delete oldCollaboration.factWindowClosure;
+      if (previousStatus == null) delete request.executionStatus;
+      else request.executionStatus = previousStatus;
     }
     // A fox still waiting for its actual opponent notifies nobody. A saved
     // room may hold an earlier field-wide notice for it; retire that notice
@@ -1558,7 +1569,7 @@ function ensureTwoStepCollaborations(room) {
       request.requiredEvidenceFromIds = [];
       continue;
     }
-    const notice = skillNotices(room).find(item => item.requestId === request.id);
+    const notice = currentSkillNotices(room).find(item => item.requestId === request.id);
     // Immunity removes the execution requirement; receiving a request does
     // not force an immune target to perform an otherwise ineffective effect.
     const immune = notice?.immune || runtime?.immune || pregameExecutionImmune(room, request);
@@ -1588,7 +1599,7 @@ function ensureFoxAcknowledgements(room) {
   if (room.phase !== 'playing') return;
   const requests = (room.current.skills ?? []).filter(request => request.status === 'approved' && (request.kind ?? request.payload?.mode) !== 'copy' && !request.collaboration && roleForSkill(room, request) === 10);
   if (!requests.length) return;
-  const notices = skillNotices(room);
+  const notices = currentSkillNotices(room);
   for (const request of requests) {
     const effect = godSkillEffectState(room, request);
     if (effect.awaitingBinding || effect.effectStatus === 'ineffective') continue;
@@ -1770,6 +1781,19 @@ function playerById(room, id) {
   const player = room.players.find((item) => item.id === id);
   if (!player) fail('该选手不在本房间');
   return player;
+}
+
+function currentSkillNotices(room) {
+  if (room.phase === 'finished') return clone(room.current.notices ?? []);
+  return clone(projectSkillNotices(room, deriveScores(RULE_SET, room), { isJudge: true }));
+}
+
+function notificationRuntime(room, request) {
+  const notice = projectSkillNotices(room, deriveScores(RULE_SET, room), { isJudge: true, includeClosed: true })
+    .find(row => row.requestId === request.id);
+  if (notice) return notice;
+  return { targetIds: [], reflectionRequestIds: [], reflectionLayers: [], effectRound: request.payload?.effectiveRound,
+    awaitingTarget: true, immune: false, ineffective: false };
 }
 
 function confirmedCurrentRound(room) {
@@ -2547,7 +2571,7 @@ export class TournamentEngine {
         action: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_HAWK_AUTHORITY) });
       const room = this.getPrivateRoom(id);
       for (const request of room.current.skills.filter(request => isIngestHawkRequest(room, request))) refreshFormalExecutionConclusion(room, request);
-      room.current.notices = skillNotices(room);
+      room.current.notices = currentSkillNotices(room);
       invalidateCombatCoverage(room);
       if (room.phase === 'settlement') this.calculateSkills(room);
       if (JSON.stringify(room) !== JSON.stringify(before) && room.revision === before.revision) room.revision += 1;
@@ -2594,7 +2618,7 @@ export class TournamentEngine {
         action: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_OPENING_AUTHORITY) });
       const room = this.getPrivateRoom(id);
       for (const request of room.current.skills.filter(request => isIngestOpeningRequest(room, request))) refreshFormalExecutionConclusion(room, request);
-      room.current.notices = skillNotices(room);
+      room.current.notices = currentSkillNotices(room);
       invalidateCombatCoverage(room);
       if (room.phase === 'settlement') this.calculateSkills(room);
       if (JSON.stringify(room) !== JSON.stringify(before) && room.revision === before.revision) room.revision += 1;
@@ -2788,7 +2812,7 @@ export class TournamentEngine {
         preparePostgameCoverage(existing);
         const result = applyIngestCombatRecord({ room: () => this.getPrivateRoom(id),
           domain: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_COMBAT_AUTHORITY),
-          refresh: () => { const current = this.getPrivateRoom(id); refreshPufferfishState(current); current.current.notices = skillNotices(current); } }, payload, fail);
+          refresh: () => { const current = this.getPrivateRoom(id); refreshPufferfishState(current); current.current.notices = currentSkillNotices(current); } }, payload, fail);
         invalidateCombatCoverage(this.getPrivateRoom(id));
         return result;
       } catch (error) { this.rooms[id] = before; throw error; }
@@ -3534,7 +3558,7 @@ export class TournamentEngine {
         room.current.skillResults = [];
         room.current.skillTrace = [];
         room.current.godResult = null;
-        room.current.notices = skillNotices(room);
+        room.current.notices = currentSkillNotices(room);
         // A withdrawn bear copy can remove an immunity that previously waived
         // another declaration's target acknowledgement and execution check.
         for (const item of room.current.skills) {
@@ -3818,7 +3842,7 @@ export class TournamentEngine {
         recordHawkManualEvidence(ctx, payload, actor, fail);
         applyIngestHawkLedger(ctx);
         for (const request of room.current.skills.filter(request => isIngestHawkRequest(room, request))) refreshFormalExecutionConclusion(room, request);
-        room.current.notices = skillNotices(room);
+        room.current.notices = currentSkillNotices(room);
         if (room.phase === 'settlement') this.calculateSkills(room);
         break;
       }
@@ -4180,7 +4204,7 @@ export class TournamentEngine {
         if (openingEvidence ? typeof payload.boundaryRef !== 'string' || !payload.boundaryRef
           || !Number.isSafeInteger(payload.observedEndRound) || (ended ? payload.observedEndRound < effectRound : payload.observedEndRound !== closeRound)
           : !clock || clock.gameRound < closeRound && !ended) fail('尚无下一回合招募或本局结束的可信时钟，不能提前结束狐狸限制', 409);
-        const runtime = runtimeSkillEffect(room, request), closedAt = now();
+        const runtime = notificationRuntime(room, request), closedAt = now();
         request.foxWindow = { ...(request.foxWindow ?? {}), effectRound, closeRound, targetIds: [...runtime.targetIds],
           closedAt, closedAtRound: openingEvidence ? payload.observedEndRound : ended?clock.gameRound:closeRound,
           endedWithGame:ended, source: 'companion', clock: openingEvidence ? { boundaryRef: payload.boundaryRef, gameRound: payload.observedEndRound } : clone(clock) };
@@ -4432,7 +4456,7 @@ export class TournamentEngine {
         const previousPayload = clone(request.payload);
         confirmViperTarget(room, request, payload.payload ?? {}, { allowSettlement: settlementEvidence, allowPartialTargets: settlementEvidence });
         assertCollaborationUnchanged(room, request, previousPayload);
-        room.current.notices = skillNotices(room);
+        room.current.notices = currentSkillNotices(room);
         break;
       }
       case 'adjudicate_panda': {
@@ -4912,7 +4936,7 @@ export class TournamentEngine {
         if (reviewHawkLedger(hawkCtx, review, payload, actor, fail)) {
           applyIngestHawkLedger(hawkCtx);
           for (const request of room.current.skills.filter(request => isIngestHawkRequest(room, request))) refreshFormalExecutionConclusion(room, request);
-          room.current.notices = skillNotices(room);
+          room.current.notices = currentSkillNotices(room);
           if (room.phase === 'settlement') this.calculateSkills(room);
           break;
         }
@@ -5120,7 +5144,7 @@ export class TournamentEngine {
     this.refreshRabbitReceiptWindows(room);
     ensureGlobalNotificationCompletions(room);
     ensureFoxAcknowledgements(room);
-    if (passiveChanged || accepted || ['restart_beta_game', 'refresh_animal', 'record_pufferfish_order', 'record_lion_survivor_board', 'apply_ingest_lion_target', 'request_skill', 'request_god_skill', 'start_game', 'bind_god', 'set_elimination_round', 'resolve_skill', 'revise_skill', 'bind_formal_fox_opponent', 'close_formal_fox_window', 'record_formal_lion_target', 'record_skill_battle', 'resolve_skill_battle', 'remove_skill_battle', 'record_combat', 'resolve_combat_report', 'remove_combat_report', 'remove_combat', 'report_skunk_damage', 'resolve_skunk_damage'].includes(payload.type)) room.current.notices = skillNotices(room);
+    if (RULE_FACT_ACTIONS.includes(payload.type) || passiveChanged || accepted || ['restart_beta_game', 'refresh_animal', 'record_pufferfish_order', 'record_lion_survivor_board', 'apply_ingest_lion_target', 'request_skill', 'request_god_skill', 'start_game', 'bind_god', 'set_elimination_round', 'resolve_skill', 'revise_skill', 'bind_formal_fox_opponent', 'close_formal_fox_window', 'record_formal_lion_target', 'record_skill_battle', 'resolve_skill_battle', 'remove_skill_battle', 'record_combat', 'resolve_combat_report', 'remove_combat_report', 'remove_combat', 'report_skunk_damage', 'resolve_skunk_damage'].includes(payload.type)) room.current.notices = currentSkillNotices(room);
     invalidateManualEarlyGameEnd(room);
     invalidateCombatCoverage(room);
     room.revision += 1;

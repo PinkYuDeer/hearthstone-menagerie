@@ -17,7 +17,8 @@ export function openingSnapshot(s, { local = 0, opponent = 3, round = 4, count =
   const current = { round, closed: false, firstSeq: 1, lastSeq: 0,
     battles: [record('recruit', { kind: 'combat_pairing', round, playerId: rawLocal, localPlayerId: rawLocal, opponentPlayerId: rawOpponent,
       ghost: false, source: 'next_opponent_player_id', boundary: 'next_opponent_observed', pairingScope: 'scheduled_in_recruit', players: [{ playerId: rawLocal, health: 30 }, { playerId: rawOpponent, health: 30 }] })],
-    combatOpenings: [record('combat', { localPlayerId: rawLocal, opponentPlayerId: rawOpponent, quality: 'complete', trigger: 'combat_setup_complete',
+    combatOpenings: [record('combat', { localPlayerId: rawLocal, opponentPlayerId: rawOpponent, ghost: false,
+      players: [{ playerId: rawLocal, health: 30 }, { playerId: rawOpponent, health: 30 }], quality: 'complete', trigger: 'combat_setup_complete',
       friendlyBoardComplete: true, opponentBoardComplete: true, friendlyBoard: minions(count, rawLocal), opponentBoard: minions(opponentCount, rawOpponent) }, 'owner_private')], players: {} };
   current.lastSeq = seq;
   const rounds = { [round]: current };

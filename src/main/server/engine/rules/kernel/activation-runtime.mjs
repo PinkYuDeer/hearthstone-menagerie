@@ -13,9 +13,17 @@ function placementFor(facts, scoreInputs) {
   const observed = players.map(player => ({ playerId: player.id,
     outcome: facts.get('placement.final', { playerId: player.id }) }));
   const known = observed.filter(row => row.outcome.state === 'known');
-  if (known.some(row => !Number.isSafeInteger(row.outcome.value) || row.outcome.value < 1 || row.outcome.value > players.length)
-    || new Set(known.map(row => row.outcome.value)).size !== known.length) throw new TypeError('Placement ranks must be distinct and in range');
-  return observed;
+  if (known.some(row => !Number.isSafeInteger(row.outcome.value) || row.outcome.value < 1 || row.outcome.value > players.length))
+    throw new TypeError('Placement ranks must be in range');
+  // Separate public corrections can temporarily assign two players the same
+  // place. Keep the observations as a conflict so notification reads remain
+  // usable while settlement stays blocked until the judge finishes correcting.
+  return observed.map(row => {
+    const duplicates = known.filter(other => other.outcome.value === row.outcome.value);
+    return row.outcome.state === 'known' && duplicates.length > 1 ? { ...row, outcome: {
+      state: 'conflict', value: null, source: 'placement.final', reason: 'duplicate_placement',
+      refs: duplicates.flatMap(other => other.outcome.refs ?? []) } } : row;
+  });
 }
 
 function validatePlacements(placements, players) {

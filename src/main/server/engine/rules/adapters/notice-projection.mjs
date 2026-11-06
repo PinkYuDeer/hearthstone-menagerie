@@ -53,12 +53,13 @@ function instructionText(effects, room) {
   }).join('；');
 }
 
-function constraintNotice(input, derivation, room) {
+function constraintNotice(input, derivation, room, { includeClosed = false } = {}) {
   const { use, instance, effects, god } = input, policy = instance.definition.execution.notice;
   const targetWork = derivation.needs.filter(row => row.query.key?.requestId === use.id
     && row.blocks.includes('playing->postgame'));
   const constraints = effects.filter(effect => effect.kind === 'constraint');
-  if (policy.omitWhenClosed && constraints.length && constraints.every(effect => effect.windowClosed)) return null;
+  const windowClosed = constraints.length > 0 && constraints.every(effect => effect.windowClosed);
+  if (policy.omitWhenClosed && windowClosed && !includeClosed) return null;
   const preview = !constraints.length ? policy.preview?.({ use, instance, facts: createRoomFacts(room),
     nameFor: id => room.players?.find(player => player.id === id)?.name ?? '选手' }) : null;
   if (policy.omitWithoutTargets && !constraints.length) return null;
@@ -107,7 +108,7 @@ function constraintNotice(input, derivation, room) {
       ineffective: !!effect.immune, effectRound: start(effect), effectiveFromRound: start(effect),
       reflectionRequestIds: (effect.reflectionLayers ?? []).map(layer => layer.source.useId ?? layer.source.legacyRequestId),
       reflectionLayers: (effect.reflectionLayers ?? []).map(layer => reflectionLayer(layer, effect)) })) } : {}),
-    ...(policy.omitWhenClosed && !awaitingTarget ? { activeTargetIds: [...targetIds], windowClosed: false, bindingSuspended: false } : {}),
+    ...(policy.omitWhenClosed && !awaitingTarget ? { activeTargetIds: windowClosed ? [] : [...targetIds], windowClosed, bindingSuspended: false } : {}),
     summary: awaitingTarget ? `${ANIMAL_NAMES[instance.animalKey]}：等待当前生效目标的可靠事实`
       : ineffective ? god.ineffectiveReason || '本次声明不产生场内限制'
       : immune ? '本次限制被巨型保护免疫' : instructions,
@@ -144,7 +145,7 @@ export function projectSkillNotices(room, derivation, viewer = {}) {
         targetIds: declaredTargets(use),
         ...god, ineffective: god.effectStatus === 'ineffective', consumed: true,
         summary: god.ineffectiveReason || '上帝声明已确认，等待绑定共生者' };
-    } else if (instance.definition.execution?.notice) notice = constraintNotice(input, derivation, room);
+    } else if (instance.definition.execution?.notice) notice = constraintNotice(input, derivation, room, { includeClosed: viewer.isJudge && viewer.includeClosed === true });
     else if (instance.definition.placement) notice = blastNotice(input, derivation);
     if (!notice) continue;
     if (!viewer.isJudge && !viewer.revealed) {

@@ -102,10 +102,12 @@ test('G10 rabbit receipt window: only previous/effect round requests receipt, la
   const q = declare(s, { effectiveRound: 4 });
   assert.equal(s.skill(q.id).collaboration.receiptWindow.receiptRequired, false);
   assert.throws(() => s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[3]), { status: 409 });
-  s.act('record_combat', { killerId: s.id(3), victimId: s.id(4), gameRound: 3, lethal: false });
+  s.act('record_rule_fact', { kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' }, operationId: 'G10-rabbit-clock-open' });
   assert.equal(s.skill(q.id).collaboration.receiptWindow.receiptRequired, true);
   receipts(s, q.id);
-  s.act('record_combat', { killerId: s.id(3), victimId: s.id(4), gameRound: 5, lethal: false });
+  const clockFact = s.room.current.ruleFacts.find(row => row.kind === 'game.clock');
+  s.act('revise_rule_fact', { factId: clockFact.id, version: clockFact.version, key: {}, value: { gameRound: 5, phase: 'recruit' },
+    note: '当前实际第五回合', operationId: 'G10-rabbit-clock-expired' });
   assert.equal(s.skill(q.id).collaboration.receiptWindow.receiptRequired, false);
   complete(s, q.id); settle(s);
   assert.equal(score(s, 0).finalScore, 5);

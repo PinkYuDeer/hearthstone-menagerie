@@ -398,6 +398,9 @@ export function projectRoom(room, viewer = {}) {
       const safe = structuredClone(notice);
       delete safe.reflectionRequestIds;
       delete safe.reflectionLayers;
+      delete safe.restrictionReversals;
+      delete safe.executionEffects;
+      delete safe.effectSegments;
       return safe;
     });
     // A recipient's calculated score and trace can disclose another skill's

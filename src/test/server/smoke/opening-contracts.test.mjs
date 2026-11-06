@@ -9,8 +9,16 @@ test('G05/G09 fox complete opening: actual target only, -3 once, closed window r
   const q = declare(s, { effectiveRound: 4 });
   applyIngestRoomEvents(s.engine, [{ cursor: 1, roomRev: 1, roomId: s.room.id, contextRevision: s.room.revision,
     eventId: 'guard-clock', sealId: 'guard-seal', key: [s.room.id, s.room.roundNumber, 'guard-public-game', 'game', 'game.clock', 'all'].join('/'),
-    value: { available: true, gameRound: 5, phase: 'recruit', evidenceFactId: 'guard-clock' } }]);
+    value: { available: true, gameRound: 4, phase: 'recruit', evidenceFactId: 'guard-clock' } }]);
+  const open = openingSnapshot(s, { close: false });
+  s.engine.applyIngestFactEvidence(s.room.id, open);
+  s.engine.applyIngestOpeningEvidence(s.room.id, open);
+  assert.deepEqual(s.skill(q.id).collaboration.playerIds, [s.id(3)]);
+  applyIngestRoomEvents(s.engine, [{ cursor: 2, roomRev: 2, roomId: s.room.id, contextRevision: s.room.revision,
+    eventId: 'guard-clock-closed', sealId: 'guard-seal-closed', key: [s.room.id, s.room.roundNumber, 'guard-public-game', 'game', 'game.clock', 'all'].join('/'),
+    value: { available: true, gameRound: 5, phase: 'recruit', evidenceFactId: 'guard-clock-closed' } }]);
   const snapshot = openingSnapshot(s);
+  s.engine.applyIngestFactEvidence(s.room.id, snapshot);
   s.engine.applyIngestOpeningEvidence(s.room.id, snapshot);
   assert.equal(s.skill(q.id).payload.targetId, s.id(3));
   assert.deepEqual(s.skill(q.id).collaboration.playerIds, [s.id(3)]);

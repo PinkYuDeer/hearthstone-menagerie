@@ -65,13 +65,16 @@ export function animalCase(key, source) {
     s.act('declare_hawk_armor', { requestId: request.id, payload: { initialArmorByPlayer: Object.fromEntries(s.room.players.map(player => [player.id, player.id === s.id(0) ? 0 : 10])) } });
     s.act('acknowledge_skill', { requestId: request.id });
   }
+  if (key === 'fox') {
+    assert.equal(s.skill(request.id).collaboration, undefined);
+    fact('opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(3), ghost: false }, 'actual-opponent');
+  }
   if (['cat', 'rabbit', 'fox', 'pangolin', 'goshawk'].includes(key)) {
     const recipients = s.skill(request.id).collaboration.playerIds;
     const expectedRecipients = key === 'fox' ? [s.id(3)] : s.room.players.filter(p => !['pangolin', 'goshawk'].includes(key) || p.id !== s.id(0)).map(p => p.id);
     assert.deepEqual([...recipients].sort(), [...expectedRecipients].sort());
   }
   if (request) complete(s, request.id);
-  if (key === 'fox') fact('opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(3), ghost: false }, 'actual-opponent');
   if (key === 'goshawk') fact('armor.initial', {}, {
     initialArmorByPlayer: Object.fromEntries(s.room.players.map(player => [player.id, player.id === s.id(0) ? 0 : 10])) }, 'initial-armor');
   if (key === 'viper') s.act('confirm_viper_target', { requestId: request.id, payload: { targetId: s.id(3) } });
