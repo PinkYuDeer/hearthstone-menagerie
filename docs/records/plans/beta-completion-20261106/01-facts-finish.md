@@ -18,15 +18,17 @@
 
 ## 步骤
 
-- [ ] **1. 复核事实层记录的“未完成”一节**
+- [x] **1. 复核事实层记录的“未完成”一节**
   - 逐条对照代码，确认仍然准确。已经做完的条目移到“已完成”。
   - 只与“影子对照”“受控补证”“旧数据兼容”有关的未完成条目，从记录中删除（本计划不包含这些工作），在本步骤结果里列出删掉了哪些。
   - 在本步骤结果里写剩余条数。
+  - 结果：删除 5 条（原 C 受控补证、C 组影子对照、5c 旧数据兼容残留、旧计划最终状态、O1/K4/P5 组合）；O1 已完成移入“已完成”，K4 转阶段 07、统一备份转阶段 13；剩余 2 条。
 
-- [ ] **2. 终局护甲 `armor.terminal`：确认人工入口**
+- [x] **2. 终局护甲 `armor.terminal`：确认人工入口**
   - 伴侣自动采集在阶段 05 第 7 步做。本阶段只确认裁判可以通过通用表单登记 `armor.terminal`。补两条规则测试（已有就写明测试名）：
     - 不登记时，读取它的动物（雄鸡）产生 `need`，不给分；
     - 登记后得出正确结果；撤回后回到缺证。
+  - 结果：人工入口已确认（`facts/armor-terminal.mjs` 的 manualInput，源目录推导出表单）。不登记→need/blocked：`rooster 图鉴: champion lacks terminal armor evidence → Wen previews while Wu blocks settlement` 与 `rooster architecture §15.6: missing:armor.terminal → contract holds`；登记→正确结果：describeAnimal baseline 期望（文2+武1+勇1+仁1）及 `champion with explicit zero armor`；撤回→缺证：新增 `rooster architecture §15.6: withdrawal:2 → contract holds`（武不给分、need、blocked）。rooster.test 31/31。
 
 - [ ] **3. 没有战斗的回合，以及最后一战**
   - 下面两种情况各确认一条规则测试。缺的就补：先写测试，看到它失败，再修实现。

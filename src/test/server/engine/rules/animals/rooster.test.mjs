@@ -105,6 +105,10 @@ describeAnimal(rooster, { ruleSet, baseline,
     assert.equal(result.effects.some(row => row.source.origin === 'copy'), false);
   } }, { recordId: 'courage:5', expected: result => {
     assert.equal(scores(result, 'yong').length, 0); assert.equal(result.settlement.state, 'ready');
+  } }, { recordId: 'armor', expected: result => {
+    assert.equal(scores(result, 'wu').length, 0);
+    assert.ok(result.needs.some(row => row.query.kind === 'armor.terminal'));
+    assert.equal(result.settlement.state, 'blocked');
   } }],
 });
 
