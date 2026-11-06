@@ -8,7 +8,7 @@ import { memoryCombatRows } from "./extractors.mjs";
 // verdicts and public room events. Its caller must persist the returned value
 // with the seal, rather than reconstructing an old seal from newer summaries.
 export const RULE_SNAPSHOT_VERSION = 1;
-export const RULE_SNAPSHOT_EXTRACTION_REVISION = 8;
+export const RULE_SNAPSHOT_EXTRACTION_REVISION = 9;
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -51,6 +51,8 @@ const PLAYER_FIELDS = {
   ...fields('placement leaderboardPlace', value => value === null || Number.isSafeInteger(value) && value >= 1 && value <= 8),
   ...fields('health armor endHealth tavernTier damageCap', value => value === null || typeof value === 'number' && Number.isFinite(value)),
   ...fields('complete endHealthConfirmed immune iceBlock damageCapEnabled final', value => value === null || typeof value === 'boolean'),
+  ...fields('eliminated', value => value === null || typeof value === 'boolean'),
+  ...fields('eliminationRound', value => Number.isSafeInteger(value) && value >= 1 && value <= 100),
   ...fields('kind boundary quality playState placementStatus terminalEvidence', value => value === null || text(value)),
   ...fields('evidence', value => value === null || text(value) || strings(value)),
 };
@@ -244,7 +246,11 @@ function sanitizeSettlement(value, env, missing) {
 
 function sanitizeOutcome(value, result, env, missing) {
   if (own(value, 'settlement')) result.settlement = sanitizeSettlement(value.settlement, env, missing);
-  if (own(value, 'eliminationEvidence') && optionalObject(value.eliminationEvidence, missing, 'eliminationEvidence')) {
+  sanitizeEliminationEvidence(value, result, missing);
+}
+
+function sanitizeEliminationEvidence(value, result, missing) {
+  if (value.eliminationEvidence != null && optionalObject(value.eliminationEvidence, missing, 'eliminationEvidence')) {
     const schema = { ...fields('heroEntityId transitionRound transitionLine confirmationRound confirmationLine', integer),
       ...fields('healthBefore healthAfter', value => Number.isSafeInteger(value)),
       ...fields('transitionTag confirmationBoundary', text) };
@@ -452,7 +458,9 @@ function normalizeRecord(record, section, round, env, fallbackSubject) {
   const value = section === 'players' ? pick(record.value, PLAYER_FIELDS, missing)
     : sanitizeValue(section, record.value, { ...env, round, phase: record.phase }, missing);
   if (section === 'players') {
-    if (!own(value, 'health') && !own(value, 'armor') && !own(value, 'endHealth') && !own(value, 'tavernTier')) return null;
+    sanitizeEliminationEvidence(record.value, value, missing);
+    if (value.kind !== 'player_outcome' && !own(value, 'health') && !own(value, 'armor')
+      && !own(value, 'endHealth') && !own(value, 'tavernTier')) return null;
     value.playerId = auth.playerId;
     for (const key of ['health', 'armor', 'endHealth']) if (own(value, key) && value[key] === null) missing.push(`${key}:unknown`);
   }

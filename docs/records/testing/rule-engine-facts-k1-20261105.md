@@ -53,6 +53,9 @@
 - 源审发现原子性信息丢失：九人含相同重复行的坏帧经snapshot去重后可能变八条。提取器从原始帧计算人数/唯一性，快照保存并升提取修订8，动物/客户端不能自报；真实extractRound夹具覆盖合法8人、重复9人和8人重复替换，均按预期。
 - 帧资格独审修复：选手行不能覆盖整帧的时点、质量或不完整标记，真实帧回归先红后绿。缓存独审修复：来源归约升18，真实SQLite恢复测试先证明17接受缺字段检查点，再证明18拒绝并从持久事件恢复五项帧证明；日志ingest-recruit-frame-qualification-*、ingest-checkpoint-*。
 - 招募榜最终检查点：两项独立审核通过，相关14/14；全量1326/1326（74文件，6.829秒）、smoke17/17（1.318秒），零失败/跳过。静态五项全过：482模块2149导入、605语法文件、114规则模块；日志recruit-board-final-*。R1.5仍未完成、未部署。
+- 淘汰自动接入：相邻完整招募榜同源同区间连续正→非正确认上一回合；结构化死亡/本人网络日志投降不依赖最终名次，快照修订9保留无数值玩家状态的真实outcome。Core现有player_changed缺免疫/冰箱等证明，最后一战无后续招募时保留通用人工入口，不以旧LOST或裸负血冒充时间。
+- 淘汰边界先红后绿：确认跨度断流、缺区间/中途变区间、跨回合旧proof、完整榜存活矛盾与WON/淘汰矛盾均覆盖；不混用Core行计数和transport seq，人工更正优先、撤回恢复冲突。日志ingest-elimination-*；独立复审21/21通过，无剩余实质问题。
+- 淘汰检查点最终：全量1334/1334（75文件，6.655秒）、smoke17/17（1.381秒），零失败/跳过。静态五项全过：483模块2157导入、606语法文件、114规则模块；日志elimination-save-*。R1.5仍未完成、未部署。
 
 ## 5a 待改 guard（本阶段保持旧 guard）
 
@@ -72,7 +75,7 @@
 
 ## 尚未完成
 
-- 预告/实际对位、升本、战果、开战阵容数量及招募开始榜已接入通用自动池，其余自动采集事实仍须接线；已有来源契约不等同于无需动物即可进入通用事实池。
+- 预告/实际对位、升本、战果、开战阵容数量、招募开始榜和淘汰回合已接入通用自动池，其余自动采集事实仍须接线；已有来源契约不等同于无需动物即可进入通用事实池。
 - 十个无调用旧读取器已删除，combat/timing重复职责已归位；仍须逐事实完成观测时点/归属回合转换与最终边界核验，不能提前声称R1.5完成。
 - 28 动物仅用通用入口的证明、R1 C 类对照逐类补证与重跑尚未完成；原语料未补事实的 baseline 不作为通过。
 - 两个不同河豚同回合死亡的先后仍待用户决定，当前明确缺证阻塞，未按数组或榜单擅定顺序。
@@ -80,6 +83,6 @@
 
 ## 自动接线已核实的入口
 
-- `server.mjs` 三处已先调用通用 `applyIngestFactEvidence`，再调用保留的旧 `applyIngestOpeningEvidence`；自动提取不再受旧方法的动物/登记筛选限制。当前next/actual、upgrade、battle.result、board.minionCount与board.recruitStart进入通用池。
+- `server.mjs` 三处已先调用通用 `applyIngestFactEvidence`，再调用保留的旧 `applyIngestOpeningEvidence`；自动提取不再受旧方法的动物/登记筛选限制。当前next/actual、upgrade、battle.result、board.minionCount、board.recruitStart与eliminationRound进入通用池。
 - 固定快照校验覆盖房间、本局、attempt、roster、contextRevision、digest；独立提取还须逐条验证primary、account、水位、证明和连续性，不能只保存整个快照。
 - 旧 `openingPair` 同时混用招募预告/实际对位并排除幽灵，不能直接作为新opponent.next/actual的权威读取器。
