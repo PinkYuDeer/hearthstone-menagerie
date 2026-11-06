@@ -1,0 +1,72 @@
+# 阶段 02 新引擎接管检查点（2026-11-06）
+
+依据 `docs/records/plans/beta-completion-20261106/02-engine-switch.md` 第 1 步。只读分析，未改业务代码；基线 `1014348e`。
+
+## 与计划文字的差异
+
+- 计划写 `calculateSkills`“约 11 处调用”；实际静态调用 35 处（`grep -c "calculateSkills("` 得 36，含定义；8 处 ingest 事务方法 + 27 处 `action` 分支），另有 `normalizeRooms:655` 直调 `calculateSkillResults` 绕过影子。步骤目标（列出全部调用点）不变，下表按实际全量列出。
+- 按 README 第 1 节第 7 条记录此差异，不猜测旧数字来源。
+
+## 表 1 旧规则入口（`src/main/server/engine/tournament.mjs`）
+
+| 位置 | 旧函数 | 新引擎对应接口 | 组 |
+|---|---|---|---|
+| 5111–5114 | `calculateSkills`（定义，包影子） | `deriveScores`（`kernel/derive.mjs:25`） | 结算 |
+| 1788–1800 | `calculateSkillResults`（写回 `skillResults/skillTrace/godResult`） | `deriveScores` 的 settlement；写回 DTO 待补 | 结算 |
+| 629/655 | `calculateSkillResults` 直调（`normalizeRooms` 启动补算） | `deriveScores` | 结算 |
+| 2527/2574/2591/2627/2680 | `calculateSkills`（ingest 证据事务后） | `deriveScores` | 结算 |
+| 2609/2644/2698 | `calculateSkills`（ingest 结算/狮子/战报复核且门禁为空） | `deriveScores` | 结算 |
+| 3392 | `calculateSkills`（`set_elimination_round` 非结算分支） | `deriveScores` | 结算 |
+| 3567/3797/3856/3958/3995/4106/4138 | `calculateSkills`（`resolve_skill`、苍鹰证据、升级复核、formal 目标/执行/罚分） | `deriveScores` | 结算 |
+| 4370/4423/4467/4552/4561 | `calculateSkills`（修订技能、熊猫裁定、臭鼬伤害、战果范围复核） | `deriveScores` | 结算 |
+| 4626/4665/4684/4867/4889/4901/4931/4956/4990/5015/5026/5043/5068/5096 | `calculateSkills`（`finish_game`、`settle_match`、穿山甲/ingest 复核、prepare/adjust/confirm/add_overtime、action 尾部） | `deriveScores` | 结算 |
+| 287/651/2525/2572/3512/3796/4410/4888/5102 | `skillNotices`（写 `current.notices`） | `projectSkillNotices`（`adapters/notice-projection.mjs:131`） | 通知 |
+| 1299/1557/1587/2766 | `skillNotices`（读取） | `projectSkillNotices` | 通知 |
+| 1232（定义）/1185/1355/1578/2252/2309/2394/2524/2571/3795/3901/3952/3994/4105/4866/4887/4900/4929 | `refreshFormalExecutionConclusion` | `deriveExecutionObligations`（`kernel/execution-obligations.mjs:29`，未导出）+ `reconcileObligations` | 义务 |
+| 417/677/688/695/699/703/929/1024/1256/1706/1710/1716 | 13 个 `require*`（`requireGodBinding/FullSeats/NoPending/NoPendingDamage/NoPendingCombat/NoPendingSkillBattle/PostgameCombatChecks/NoPendingCollaboration/PregameAcknowledgements/ViperTargets/Rankings/EliminationTimings`） | `evaluateLifecycleAction`/`canAdvance`（`kernel/lifecycle.mjs:39/109/138`）+ `projectPreparation` | 门禁 |
+| 2589/2609/2625/2644/2679/2698/2790/2794/2798 | 内联 `pending*/Blockers`：`pendingViperTargets`、`pendingSettlementFacts`、`lionPendingTargets`、`lionEvidenceBlockers`、`settlementEvidenceBlockers`、`combatEvidenceBlockers` | `canAdvance` 的 review 分类 + `needObligations`（ingest 评审队列投影缺失） | 门禁 |
+| 2191/2819/3051/3065/3147 | `requireFullSeats`（draw/ban/pick 八人门禁） | `canAdvance` 只在 `to==='pregame'` 校验 roster，缺抽签期接口 | 门禁 |
+| 9 + 5113 | `observeScoreCalculation` 导入与调用 | 无（阶段 02 第 5 步删除影子） | 影子 |
+| 5125 | `ZOO_RULES_GOLDEN_DIR/REPLAY` 动态导入 | 无（同删） | 影子 |
+
+## 表 2 旧规则文件导入方
+
+完整清单可复现：`git grep -n "skills.mjs\|execution.mjs\|duck-sharing.mjs\|lion-rule.mjs\|skill-impact.mjs" -- src scripts`。
+
+- `skills.mjs`：66 条（`src/main` 55 文件、`scripts` 4、`src/test` 7）。分目录：`engine/` 根 9（tournament.mjs 2 条、visibility、pregame、postgame、postgame-combat-facts、capture-plan、animal-catalog、animal-stats、execution）、`engine/formal/` 8、`rules/adapters/` 2（preparation-inputs、room-score-inputs，新引擎反向依赖）、`ingest/combat/` 8、`ingest/rules/` 11、`ingest/integration/` 3、`ingest/settlement/` 2、其余 main 约 8（server.mjs、accounts、achievements、community、tournament demo*）、scripts 4（archive-reconstruction 属阶段 09 保留、grants-projection、legacy-evaluator、preview-refresh-coins）、tests 7。
+- `execution.mjs`：5 文件：`pregame.mjs:2`、`tournament.mjs:31`、`visibility.mjs:7`、`tournament/demo-guide.mjs:3`、`tournament/demo.mjs:8`。
+- `duck-sharing.mjs`：1 条：`skills.mjs:3`（无外部导入方）。
+- `lion-rule.mjs`：13 文件：`tournament.mjs:21`、`skills.mjs:2`、`execution.mjs:1`、`postgame.mjs:8`、`formal/formal-target-evidence.mjs:4`、`rules/adapters/constraint-targets.mjs:2`（反向依赖）、`ingest/rules/ingest-lion-display.mjs:2`、`ingest-lion-ledger.mjs:2`、`ingest-lion-proof.mjs:4`、`achievements/gameplay-achievements.mjs:4`、`tournament/demo-lion.mjs:2`、测试 2。
+- `skill-impact.mjs`：2 文件：`accounts/account-stats.mjs:3`、`engine/animal-stats.mjs:2`。
+
+## 表 3 分组 → 新引擎接口
+
+| 组 | 旧入口 | 新引擎对应接口 | 所在位置 | `rules/index.mjs` 导出 |
+|---|---|---|---|---|
+| 结算 | `calculateSkills`、`calculateSkillResults` | `deriveScores`、`runPipeline`、`createCommandDeriver`；结果取 `settlement` | `kernel/derive.mjs:25/43`、`kernel/pipeline.mjs:78` | 是 |
+| 通知 | `skillNotices` | `projectSkillNotices` | `adapters/notice-projection.mjs:131` | 是 |
+| 义务 | `refreshFormalExecutionConclusion`、协作完成/回执 | `deriveExecutionObligations`、`reconcileObligations`、`recordObligationReceipt`、`projectCollaboration` | `kernel/execution-obligations.mjs:29`、`kernel/obligations.mjs:53/86` | 前两项否 |
+| 门禁 | `require*`、`pending*`、`*Blockers` | `evaluateLifecycleAction`、`canAdvance`、`hasPostgameObligations`、`projectPreparation`、`needObligations` | `kernel/lifecycle.mjs:39/109/138`、`kernel/preparation.mjs:7`、`kernel/obligations.mjs:107` | 是 |
+| 罚分 | `formalExecutionPenaltyScore`、`FORMAL_EXECUTION_PENALTY_REQUIREMENTS` | `assessExecutionPenalties`、`bindExecutionPenalty`、`reviewExecutionPenalty` | `kernel/execution-penalties.mjs:58/30/41` | 是 |
+| 事实输入 | 全部房间读取 | `createRoomFacts`、`buildRoomTimeline`、`readRoomScoreInputs`、`deriveGrants` | `adapters/room-timeline.mjs:26/126`、`adapters/room-score-inputs.mjs:157`、`kernel/grants.mjs` | 是 |
+| 鸳鸯/臭鼬 | `duckSharingGroups` | 动物模块 + `runPipeline` 的 interactions/finalize | `animals/mandarin-duck.mjs`、`animals/skunk.mjs` | 动物模块导出 |
+| 狮子 | `lionPendingTargets`、`evaluateLionSurvivorBoard` | `board.recruitStart` need + 事实文件 | `animals/lion.mjs:20-24`、`facts/board-recruit-start.mjs:29` | 证据读侧已迁移 |
+
+## 表 4 缺失的新引擎接口（先补，再替换）
+
+1. ingest 评审队列门禁（`settlementEvidenceBlockers` 2589/2798、`combatEvidenceBlockers` 2679/2698/2798、`lionEvidenceBlockers` 2625/2644）。`deriveRecordObligations` 只收已复核记录（`room-records.mjs:202/207`），`rules/` 内无 pending `ingest*Reviews` 投影，`canAdvance` 的 review 分类接不到。
+2. `requireFullSeats`（draw/ban/pick 八人门禁，2191/2819/3051/3065/3147）。`canAdvance` 只在 `to==='pregame'` 校验 roster（`lifecycle.mjs:44`）。
+3. 结算写回 DTO：旧 `calculateSkillResults` 写 `current.skillResults/skillTrace/godResult`；`deriveScores` 只返回 `settlement.{state,results,preview,trace}`，无 `godResult` 与房间写回适配器。
+4. `skill-impact.mjs` 全量（`attributedEffects`、`accountRoundSkillImpact`、`emptySkillImpact`）；`rules/` 检索无 impact/统计符号，`accounts/account-stats.mjs`、`engine/animal-stats.mjs` 仍依赖。
+5. `execution.mjs` 的按 request 查询（`isExecutionAbility`、`isTwoStepExecution`、`isGlobalNotificationAbility`、`collaborationAwaitingAcknowledgement`）；语义散在 execution facet 与 `deriveExecutionObligations`，无同粒度查询。
+6. `lion-rule` 的证据工具（`lionEvidenceDigest`、`lionScope`、`sameLionScope`）；`ingest/rules/ingest-lion-ledger.mjs`、`ingest-lion-proof.mjs` 仍用，新引擎只有事实侧实现。
+
+## 影子观察与开关
+
+- 调用链：`tournament.mjs:9` 导入 → `calculateSkills` 5111 → 5113 `observeScoreCalculation` → `live-score-shadow.mjs:73/44` → `evaluateRoom` → `deriveScores` → `compareOutcome` → `logs/rule-engine/shadow/live/*.jsonl`；`normalizeRooms:655` 绕过。
+- `ZOO_RULES_SHADOW` 唯一生产读取：`live-score-shadow.mjs:24`；测试在 `score-shadow.test.mjs:128/236` 读写。另 `tournament.mjs:5125` 的 `ZOO_RULES_GOLDEN_DIR/REPLAY` 与 `golden-recorder.mjs`、`instrument-engine.mjs` 同属对照工具，阶段 02 第 5 步一并清。
+
+## 结论
+
+- 结算/通知/门禁/义务四组的新引擎接口基本齐全，缺 6 项先补；补完按组替换并同步更新 guard。
+- 删除旧文件前先解除新引擎 3 个 adapter 的反向依赖：`rules/adapters/preparation-inputs.mjs`、`room-score-inputs.mjs`、`constraint-targets.mjs`。
