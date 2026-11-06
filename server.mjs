@@ -319,7 +319,8 @@ export async function createServer(options = {}) {
   const sqlitePersistence = options.persistenceMode !== 'legacy';
   const sqliteFile = resolve(options.sqliteFile ?? `${dataFile}.sqlite`);
   const staticDirectory = resolve(options.staticDirectory ?? resolve(ROOT, 'dist'));
-  const staticHttp = createStaticHttp({ staticDirectory, releaseRoot: resolve(options.releaseRoot ?? resolve(options.staticDirectory ? dirname(staticDirectory) : ROOT, 'release')) });
+  // ZOO_RELEASE_ROOT lets tests of an unpublished catalog serve dist via an empty release root.
+  const staticHttp = createStaticHttp({ staticDirectory, releaseRoot: resolve(options.releaseRoot ?? process.env.ZOO_RELEASE_ROOT ?? resolve(options.staticDirectory ? dirname(staticDirectory) : ROOT, 'release')) });
   const animalCatalogSeed = await readAnimalCatalogSeed((await staticHttp.locate({}, '/js/roles.js')).file);
   const attachmentRoot = resolve(dirname(dataFile), 'attachments');
   let attachments = await loadAttachments(attachmentRoot);

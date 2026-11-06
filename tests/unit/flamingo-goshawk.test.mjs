@@ -117,7 +117,7 @@ test('goshawk requires a complete immutable eight-player initial-armor map', () 
   }
   const payload = armor(r, { p1: 10, p2: '12' });
   const skill = declare(r, 'p1', { ...payload, targetId: 'p2' });
-  assert.deepEqual(skill.payload, { armorBased: true, initialArmorByPlayer: { ...payload.initialArmorByPlayer, p2: 12 } });
+  assert.deepEqual(skill.payload, { armorBased: true, armorDirection: 'higher', initialArmorByPlayer: { ...payload.initialArmorByPlayer, p2: 12 } });
   assert.equal(skillStageFor(r, skill), 'pre');
 });
 
@@ -125,7 +125,7 @@ test('goshawk confirms before play without armor and creates no target, notice o
   const r = room({ p1: 16, p2: 12 });
   declare(r, 'p2', { targetId: 'p4' });
   const skill = declare(r, 'p1', {});
-  assert.deepEqual(skill.payload, { armorBased: true, awaitingArmor: true });
+  assert.deepEqual(skill.payload, { armorBased: true, awaitingArmor: true, armorDirection: 'higher' });
   assert.deepEqual(skill.targetIds, []);
   assert.equal(skillStageFor(r, skill), 'pre');
   skill.executionConfirmed = true;
@@ -143,11 +143,35 @@ test('goshawk confirms before play without armor and creates no target, notice o
   assert.equal(scores(r).p2.skillScore, 0.5);
 });
 
+test('goshawk declares its armor direction before play and keeps it when armor is registered', () => {
+  const r = room({ p1: 16 });
+  assert.throws(() => validateSkillRequest(r, { playerId: 'p1', payload: { armorDirection: 'equal' } }), /高于或低于/);
+  const skill = declare(r, 'p1', { armorDirection: 'lower' });
+  assert.deepEqual(skill.payload, { armorBased: true, awaitingArmor: true, armorDirection: 'lower' });
+  assert.match(skill.summary ?? runtimeSkillEffect(r, skill).summary, /低于/);
+  r.phase = 'playing';
+  skill.payload = { ...skill.payload, ...armor(r, { p1: 10, p2: 15, p3: 10, p4: 4, p5: 12 }) };
+  delete skill.payload.awaitingArmor;
+  applySkill(r, skill);
+  const runtime = runtimeSkillEffect(r, skill);
+  // Strictly lower than the owner's 10: equal armor and higher armor stay free.
+  assert.deepEqual(runtime.targetIds.sort(), ['p4', 'p6', 'p7', 'p8']);
+  assert.match(runtime.summary, /严格低于该值/);
+});
+
+test('saved goshawk records without a direction keep the original higher-armor rule', () => {
+  const r = room({ p1: 16 });
+  r.phase = 'playing';
+  const skill = declare(r, 'p1', armor(r, { p1: 5, p2: 6, p3: 4 }));
+  delete skill.payload.armorDirection;
+  assert.deepEqual(runtimeSkillEffect(r, skill).targetIds, ['p2']);
+});
+
 test('God goshawk can reserve its first-game declaration before binding or knowing initial armor', () => {
   const r = room({}, { godRole: 16, roundNumber: 1 });
   r.current.god.boundPlayerId = null;
   const skill = declare(r, null, {}, { god: true });
-  assert.deepEqual(skill.payload, { armorBased: true, awaitingArmor: true });
+  assert.deepEqual(skill.payload, { armorBased: true, awaitingArmor: true, armorDirection: 'higher' });
   assert.equal(runtimeSkillEffect(r, skill).awaitingArmor, true);
   assert.deepEqual(runtimeSkillEffect(r, skill).targetIds, []);
   assert.deepEqual(skillNotices(r), []);

@@ -122,7 +122,7 @@ test('hawk declarations collect all eight initial armor values and submit the sa
 test('hawk pregame declares activation without armor, then its owner or judge submits the complete in-game armor form',async()=>{
   const f=fixture({role:16});f.room.phase='pregame';
   const markup=f.scope.skillFields(16,{});
-  assert.doesNotMatch(markup,/data-eagle-armor/);assert.match(markup,/赛前仅确认发动/);
+  assert.doesNotMatch(markup,/data-eagle-armor/);assert.match(markup,/赛前选择限制方向并确认发动/);assert.match(markup,/name="armorDirection"/);
   const declaration=new Form({},{id:'skill-form',role:16,markup});await f.submit(declaration);
   assert.deepEqual(f.calls[0].payload.payload,{armorBased:true,awaitingArmor:true});
   f.skill.payload={armorBased:true,awaitingArmor:true};

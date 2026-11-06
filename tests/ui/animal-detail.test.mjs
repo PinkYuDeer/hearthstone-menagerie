@@ -134,7 +134,10 @@ test('every animal shows the latest catalog description edit with its before/aft
     const edit = edits[0];
     assert.equal(edit.version, '1013');
     assert.equal(edit.date, role.id === 28 ? '2026-10-15T08:00:01+08:00' : '2026-10-14');
-    assert.equal(edit.after, role.interactions.join('\n'));
+    // A 1014 adopted-topic revision supersedes the 1013 editorial interaction text.
+    const adopted = history.find(event => event.version === '1014' && event.diffs?.some(diff => diff.field === 'interactions'));
+    const currentInteractions = adopted ? adopted.diffs.find(diff => diff.field === 'interactions').after : edit.after;
+    assert.equal(currentInteractions, role.interactions.join('\n'), role.name);
     assert.notEqual(edit.before, edit.after);
     const { html } = render({ history });
     const timeline = html.slice(html.indexOf('id="history"'));

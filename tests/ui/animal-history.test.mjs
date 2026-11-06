@@ -24,7 +24,10 @@ test('all homepage animals have designer descriptions and sourced history', () =
           assert.equal(event.editorialBatch, '2026-10-14-interactions');
           assert.equal(event.revisionAuthor.name, event.editorialAuthor);
           assert.equal(event.revisionAuthor.status, 'confirmed');
-          assert.equal(event.after, role.interactions.join('\n'), 'record the current catalog text without inventing an external source');
+          // A 1014 adopted-topic revision supersedes the 1013 editorial interaction text.
+          const adopted = item.history.find(other => other.version === '1014' && other.diffs?.some(diff => diff.field === 'interactions'));
+          const current = adopted ? adopted.diffs.find(diff => diff.field === 'interactions').after : event.after;
+          assert.equal(current, role.interactions.join('\n'), 'record the current catalog text without inventing an external source');
           assert.equal(event.diffs.find(diff => diff.field === 'interactions').before, event.before);
           assert.equal(event.diffs.find(diff => diff.field === 'interactions').after, event.after);
           continue;

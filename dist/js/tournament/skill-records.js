@@ -30,6 +30,7 @@ export function skillChoiceMarkup(request,{final=false}={}){
   else if(monkey&&!p.winnerId&&!p.lastId)add('火眼金睛','请登记八名选手各自的不重复最终名次');
   if(!Array.isArray(p.predictions)&&p.winnerId)add('猜吃鸡',viewActions.playerName(p.winnerId));
   if(!Array.isArray(p.predictions)&&p.lastId)add('猜第八',viewActions.playerName(p.lastId));
+  if(p.armorBased)add('鹰眼方向',p.armorDirection==='lower'?'限制初始护甲低于发动者的玩家':'限制初始护甲高于发动者的玩家');
   if(p.initialArmorByPlayer){add('英雄初始护甲',viewState.room.players.map(player=>`${player.name} ${p.initialArmorByPlayer[player.id]??'未登记'}`).join('、'));add('实际限制选手',runtime?.targetIds?.length?runtime.targetIds.map(viewActions.playerName).join('、'):'无');}if(p.copiedRoleId)add('复制能力',viewActions.roleById(p.copiedRoleId)?.name);
   if(p.gameRounds?.length)add('比美回合',p.gameRounds.map(round=>`第 ${round} 回合`).join('、'));
   if(p.tribes?.length||p.tribe)add('比美种族',viewActions.peacockTribes(p).join('、'));

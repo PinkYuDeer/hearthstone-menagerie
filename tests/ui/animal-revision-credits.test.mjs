@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { applyHistoryMetadata } from '../../tools/rules/animal-history-metadata.mjs';
+import { ADOPTED_TOPICS } from '../../tools/rules/apply-adopted-history.mjs';
 
 const records = JSON.parse(readFileSync(new URL('../../dist/data/animal-history.json', import.meta.url), 'utf8'));
 const events = Object.values(records).flatMap(record => record.history);
@@ -21,7 +22,8 @@ test('history drops retiring manual supplements and labels core introductions wh
 });
 
 test('every revision has a stable unique feedback identifier and an explicit credit state', () => {
-  assert.equal(events.length, 170);
+  // 1014 adds one proposal revision per applied adopted topic.
+  assert.equal(events.length, 170 + ADOPTED_TOPICS.length);
   assert.equal(new Set(events.map(event => event.revisionId)).size, events.length);
   for (const event of events) {
     assert.match(event.revisionId, /^(?:animal-[1-9]\d*-(?:pdf|proposal|commit|rules|editorial)-[a-z0-9-]+|topic-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/);
@@ -36,7 +38,7 @@ test('every revision has a stable unique feedback identifier and an explicit cre
 test('proposal authors are credited separately from the animal designer and from Git record authors', () => {
   const proposalEvents = events.filter(event => event.revisionAuthor.kind === 'proposal');
   const recordEvents = events.filter(event => event.revisionAuthor.kind === 'record' && event.sources.some(source => source.kind === 'implementation'));
-  assert.equal(proposalEvents.length, 10);
+  assert.equal(proposalEvents.length, 10 + ADOPTED_TOPICS.length);
   assert.equal(recordEvents.length, 59);
   for (const event of proposalEvents) {
     const names = [...new Set(Array.from(event.sources).filter(item => item.kind === 'proposal').map(item => item.author))];
@@ -47,7 +49,7 @@ test('proposal authors are credited separately from the animal designer and from
     assert.equal(event.revisionAuthor.status, 'confirmed');
   }
   const explicitProposals = proposalEvents.filter(event => event.revisionId.startsWith('topic-'));
-  assert.equal(explicitProposals.length, 2);
+  assert.equal(explicitProposals.length, 2 + ADOPTED_TOPICS.length);
   assert.equal(proposalEvents.length - explicitProposals.length, 8);
   for (const [topic, author, label] of [
     ['9a773477-cd99-47fa-88e0-a72957e00e10', '议事厅采纳记录', '采纳记录作者'],

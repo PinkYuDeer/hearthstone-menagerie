@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { RULES_VERSION } from '../../lib/rules-version.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -148,15 +149,15 @@ function readyToConfirm(g) {
 
 test('new round rulesVersion survives confirmation and subsequent round creation', () => {
   const g = game(2);
-  assert.equal(g.room.current.rulesVersion, '1013');
+  assert.equal(g.room.current.rulesVersion, RULES_VERSION);
   readyToConfirm(g);
   g.engine.action(g.room.id, g.judge.token, { type: 'confirm_settlement', revision: g.room.revision });
   const completed = g.engine.getPrivateRoom(g.room.id);
-  assert.equal(completed.rounds[0].rulesVersion, '1013');
-  assert.equal(completed.current.rulesVersion, '1013');
+  assert.equal(completed.rounds[0].rulesVersion, RULES_VERSION);
+  assert.equal(completed.current.rulesVersion, RULES_VERSION);
   assert.equal(completed.roundNumber, 2);
   const restored = new TournamentEngine(g.engine.serialize());
-  assert.equal(restored.getPrivateRoom(g.room.id).rounds[0].rulesVersion, '1013');
+  assert.equal(restored.getPrivateRoom(g.room.id).rounds[0].rulesVersion, RULES_VERSION);
 });
 
 test('restoring and confirming an old current keeps its unknown rule version', () => {

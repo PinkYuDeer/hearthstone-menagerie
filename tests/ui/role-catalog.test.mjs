@@ -12,11 +12,11 @@ const photos = window.ZOO_PHOTOS;
 
 test('28 animal IDs have attributed photographs; God remains separate', () => {
   assert.equal(roles.length, 28);
-  const expected = [26, 27, 28, 25, 24, 3, 14, 19, 16, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 17, 18, 20, 21, 22, 23];
+  const expected = [26, 27, 28, 25, 16, 3, 14, 19, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 17, 18, 20, 21, 22, 23, 24];
   assert.deepEqual(Array.from(roles, role => role.id), expected);
-  assert.equal(window.ZOO_VERSION, '1013');
-  assert.deepEqual(Array.from(roles.filter(role => role.status), role => role.id), [26, 27, 28, 25, 24, 3, 14, 19, 16]);
-  assert.ok(roles.filter(role => role.status).every(role => ['1011', '1012', '1013'].includes(role.changedVersion)));
+  assert.equal(window.ZOO_VERSION, '1014');
+  assert.deepEqual(Array.from(roles.filter(role => role.status), role => role.id), [26, 27, 28, 25, 16, 3, 14, 19]);
+  assert.ok(roles.filter(role => role.status).every(role => ['1012', '1013', '1014'].includes(role.changedVersion)));
   const ordinaryIds = Array.from(roles.filter(role => !role.status), role => role.id);
   assert.deepEqual(ordinaryIds, [...ordinaryIds].sort((a, b) => a - b));
   assert.equal(roles.find(role => role.id === 26).effect, '跟你们爆了！');
@@ -81,7 +81,8 @@ test('every animal appears once under its activation time; skunk and hedgehog us
     assert.equal(roles.find(role => role.id === id).status, '');
   }
   assert.equal(roles.find(role => role.id === 24).when, '进入对局自动生效');
-  assert.equal(roles.find(role => role.id === 24).status, '新角色');
+  // 1011 badges expire once 1014 is the third newer release.
+  assert.equal(roles.find(role => role.id === 24).status, '');
 });
 
 test('interaction references use the named animal and its current skill in plain text', () => {
