@@ -1,5 +1,5 @@
 /** 河豚：死亡后，按下一回合真实排行榜向存活者引爆。
- * 来源：发布计划 R1.5 第二部分第6条，用户确认 2026-11-05。 */
+ * 来源：发布计划 R1.5 第二部分第6条；同回合死亡按死后榜名次更后者先爆炸，用户确认2026-11-06。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { contains } from '#server/engine/rules/kernel/windows.mjs';
@@ -53,7 +53,7 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
   const actualEnd = base.get('game.terminal', { kind: 'rules' });
   const observedEnd = actualEnd.state === 'known' && actualEnd.refs.some(ref =>
     ref.kind === 'game.terminal' && ['human', 'ingest_auto'].includes(ref.source));
-  const projectedDeaths = new Map(), fired = new Set(), excluded = new Set();
+  const projectedDeaths = new Map(), fired = new Set(), excluded = new Set(), simultaneous = new Set();
   let remaining = [...ids], suffix = [], last = null;
   const ask = (activation, outcome, kind, key, slot) => needs.push(need(activation, outcome, { kind, key, slot }));
   const factsNow = () => base.withProjection({ eliminations: [...projectedDeaths].map(([playerId, outcome]) =>
@@ -69,8 +69,11 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
     for (const activation of ordered) {
       const subject = activation.instance.subject;
       if (fired.has(subject) || excluded.has(activation.instance.instanceId)) continue;
-      // A subject eliminated by an earlier blast cannot explode later.
-      if (last && !remaining.includes(subject)) { excluded.add(activation.instance.instanceId); continue; }
+      // Natural deaths in the same round still fire in their observed order.
+      // A living subject eliminated by an earlier blast cannot fire later.
+      if (last && !remaining.includes(subject) && !simultaneous.has(subject)) {
+        excluded.add(activation.instance.instanceId); continue;
+      }
       const death = facts.get('eliminationRound', { playerId: subject });
       if (death.state !== 'known') {
         const rank = facts.get('placement.final', { playerId: subject });
@@ -105,33 +108,35 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
     }
     const nextRound = Math.min(...[...candidates.values()].map(row => row.round));
     const batch = [...candidates.values()].filter(row => row.round === nextRound);
-    // No order is inferred from array order or the post-death board.
-    if (batch.length !== 1) {
-      const outcome = unresolved('puffer_same_round_order_unproven');
-      for (const row of batch) ask(row.activation, outcome, 'eliminationRound', { playerId: row.subject }, 'deathOrder');
-      return unavailable(outcome);
-    }
-    const row = batch[0], key = { gameRound: row.round + 1 };
-    const event = { id: JSON.stringify(['death', row.subject, row.round]), victimId: row.subject, gameRound: row.round };
-    const candidate = { event, alivePlayerIds: [], protectedPlayerIds: [], awaitingRankings: true };
-    blastCandidates.push(candidate);
+    const key = { gameRound: nextRound + 1 };
     const board = facts.get('board.recruitStart', key);
     if (board.state !== 'known') {
-      ask(row.activation, board, 'board.recruitStart', key, 'nextRecruitBoard');
+      for (const row of batch) {
+        blastCandidates.push({ event: { id: JSON.stringify(['death', row.subject, row.round]),
+          victimId: row.subject, gameRound: row.round }, alivePlayerIds: [], protectedPlayerIds: [], awaitingRankings: true });
+        ask(row.activation, board, 'board.recruitStart', key, 'nextRecruitBoard');
+      }
       return unavailable(board);
     }
     const table = board.value.players.toSorted((a, b) => a.place - b.place);
-    const subject = table.find(player => player.playerId === row.subject);
     const firstDead = table.findIndex(player => player.health <= 0);
     const invalid = table.length !== ids.length || new Set(table.map(player => player.playerId)).size !== ids.length
       || table.some((player, index) => !ids.includes(player.playerId) || player.place !== index + 1)
-      || !subject || subject.health > 0 || firstDead < 0
+      || batch.some(row => !table.some(player => player.playerId === row.subject && player.health <= 0)) || firstDead < 0
       || table.slice(firstDead).some(player => player.health > 0);
     if (invalid) {
       const outcome = conflict('puffer_next_board_invalid', 'board.recruitStart');
-      ask(row.activation, outcome, 'board.recruitStart', key, 'nextRecruitBoard');
+      for (const row of batch) ask(row.activation, outcome, 'board.recruitStart', key, 'nextRecruitBoard');
       return unavailable(outcome);
     }
+    // User-confirmed order: larger place (worse rank) explodes first. The
+    // complete board makes places unique; grant/record ordering is irrelevant.
+    const places = new Map(table.map(player => [player.playerId, player.place]));
+    const row = batch.toSorted((a, b) => places.get(b.subject) - places.get(a.subject))[0];
+    for (const other of batch) simultaneous.add(other.subject);
+    const event = { id: JSON.stringify(['death', row.subject, row.round]), victimId: row.subject, gameRound: row.round };
+    const candidate = { event, alivePlayerIds: [], protectedPlayerIds: [], awaitingRankings: true };
+    blastCandidates.push(candidate);
     const contradictions = table.filter(player => remaining.includes(player.playerId) && !projectedDeaths.has(player.playerId))
       .map(player => ({ player, death: facts.get('eliminationRound', { playerId: player.playerId }) }))
       .filter(({ player, death }) => death.state === 'conflict' || death.state === 'known'

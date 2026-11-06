@@ -157,13 +157,40 @@ test('puffer facts revision: changing death turn requires the new next board; wi
   assert.equal(g.room().current.ruleFacts.find(row => row.id === old.id).status, 'accepted');
 });
 
-test('puffer independent simultaneous subjects: no array-order decision is invented while death ordering is unproven', () => {
-  const g = publicCombatGame({ picks: { 0: 'pufferfish', 3: 'parrot' } });
-  g.declare(3, { mode: 'copy', targetId: g.ids[0] }); g.start();
-  death(g); death(g, 3); board(g, 11, [1, 2, 4, 5, 6, 7], [1, 2, 4, 5, 6, 7, 3, 0]);
-  const result = evaluate(g);
-  assert.equal(result.settlement.state, 'blocked'); assert.equal(result.blasts.length, 0);
-  assert.ok(result.needs.some(row => row.reason === 'puffer_same_round_order_unproven'));
-  const reversed = structuredClone(g.room()); reversed.current.ruleFacts.reverse();
-  assert.deepEqual(deriveScores(rules, reversed).settlement, result.settlement);
+test('puffer 用户确认2026-11-06：同回合死亡按下一招募榜名次更后者先爆炸，反弹只改变当次新死者', () => {
+  for (const worse of [0, 3]) for (const reflected of [0, 3]) {
+    const g = publicCombatGame({ picks: { 0: 'pufferfish', 2: 'skunk', 3: 'parrot' } });
+    g.declare(2, { targetId: g.ids[reflected] });
+    g.declare(3, { mode: 'copy', targetId: g.ids[0] }); g.start();
+    death(g); death(g, 3);
+    const alive = [1, 2, 4, 5, 6, 7], better = worse === 0 ? 3 : 0;
+    board(g, 11, alive, [...alive, better, worse]);
+    const result = evaluate(g);
+    assert.equal(result.settlement.state, 'ready');
+    assert.deepEqual(result.blasts.map(row => row.event.victimId), [g.ids[worse], g.ids[better]]);
+    assert.deepEqual(result.blasts.map(row => row.reversed), [worse === reflected, better === reflected]);
+    assert.equal(result.blasts[0].alivePlayerIds.length, alive.length);
+    assert.deepEqual(result.blasts[1].alivePlayerIds, []);
+    const casualties = worse === reflected ? alive.toReversed() : alive;
+    for (const [place, index] of [...casualties, better, worse].entries())
+      assert.equal(rank(result, g, index).value, place + 1);
+    assert.equal(result.terminal.value, 10);
+    assert.deepEqual(points(result, 'skunk').map(row => row.delta), [0.5]);
+    const reversed = structuredClone(g.room());
+    reversed.current.ruleFacts.reverse(); reversed.current.skills.reverse();
+    const replay = deriveScores(rules, reversed);
+    assert.deepEqual(replay.placements, result.placements);
+    assert.deepEqual(replay.blasts, result.blasts);
+  }
+});
+
+test('puffer 同回合顺序仍需完整死亡后榜，缺榜或其他河豚仍活着不可按来源顺序爆炸', () => {
+  for (const alive of [null, [1, 2, 3, 4, 5, 6, 7]]) {
+    const g = publicCombatGame({ picks: { 0: 'pufferfish', 3: 'parrot' } });
+    g.declare(3, { mode: 'copy', targetId: g.ids[0] }); g.start(); death(g); death(g, 3);
+    if (alive) board(g, 11, alive);
+    const result = evaluate(g);
+    assert.equal(result.settlement.state, 'blocked'); assert.equal(result.blasts.length, 0);
+    assert.ok(result.needs.some(row => row.query.kind === 'board.recruitStart'));
+  }
 });
