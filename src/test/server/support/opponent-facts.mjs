@@ -25,8 +25,8 @@ export function opponentFactSnapshot(s, { revision = s.room.revision, throughSeq
     const health = options.health === undefined ? 30 : options.health;
     const players = health === null ? [] : [{ playerId: 1, health: 30, armor: 2 },
       { playerId: rawOpponent, health, armor: 0 }];
-    const record = (seq, phase, value, visibility = 'public') => ({ seq, observedRound: 4, phase, visibility,
-      ownerPlayerId: visibility === 'owner_private' ? 1 : null, sourceContext,
+    const record = (seq, phase, value, visibility = 'public', gameRound = 4, context = sourceContext) => ({ seq, observedRound: gameRound, phase, visibility,
+      ownerPlayerId: visibility === 'owner_private' ? 1 : null, sourceContext: context,
       evidence: { eventId: `facts-${index}-${seq}` }, value });
     const pairing = (seq, opponentPlayerId = rawOpponent) => record(seq, 'recruit', {
       kind: 'combat_pairing', round: options.payloadRound ?? 4, playerId: 1, localPlayerId: 1, opponentPlayerId,
@@ -46,9 +46,16 @@ export function opponentFactSnapshot(s, { revision = s.room.revision, throughSeq
     const continuity = options.interrupted ? [record(4, 'combat', {
       reason: 'capture_gap', appliesFromSeq: 1, appliesThroughSeq: throughSeq,
     })] : [];
+    const rounds = { 4: { round: 4, closed: false, firstSeq: 1,
+      lastSeq: throughSeq, battles, combatOpenings, continuity, players: {} } };
+    for (const event of options.events ?? []) {
+      const gameRound = event.round ?? 4;
+      const round = rounds[gameRound] ??= { round: gameRound, closed: false, firstSeq: 1, lastSeq: throughSeq, players: {} };
+      (round[event.section] ??= []).push(record(event.seq, event.phase ?? 'combat', event.value,
+        event.visibility ?? 'public', gameRound, { ...sourceContext, ...event.sourceContext }));
+    }
     return { sourceId, accountId: options.accountId ?? accountId, summary: { captureId: sourceId, throughSeq,
-      context: sourceContext, identities: {}, rounds: { 4: { round: 4, closed: false, firstSeq: 1,
-        lastSeq: throughSeq, battles, combatOpenings, continuity, players: {} } } } };
+      context: sourceContext, identities: {}, rounds } };
   });
   return createRuleSnapshot({ context, sources });
 }

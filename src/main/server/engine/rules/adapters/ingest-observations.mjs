@@ -1,5 +1,12 @@
 import { openingPrimary, openingInterrupted, openingRef } from '#server/ingest/rules/ingest-opening-proof.mjs';
 
+const combatStartQualities = new Set(['complete', 'observed_complete', 'combat_setup_complete',
+  'observed_setup_boundary', 'log_local_binding', 'manual_identity_binding']);
+
+export const isCombatStartObservation = record => record.phase === 'combat'
+  && record.value?.trigger === 'combat_setup_complete' && combatStartQualities.has(record.value.quality)
+  && record.value.complete !== false;
+
 /** Snapshot records have already passed account binding and fixed-seal checks.
  * Recheck event ownership, physical turn, watermark and continuity for each fact. */
 export function ingestObservations(room, snapshot, section, select) {

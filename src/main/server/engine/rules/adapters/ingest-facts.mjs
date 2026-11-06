@@ -6,6 +6,8 @@ const currentPool = room => sameScope(room.current?.ingestFactPool?.scope, roomS
   ? room.current.ingestFactPool : null;
 const completeKey = (fact, key) => Object.keys(fact.manual.fields.key).every(name => key[name] != null);
 const coordinates = (fact, key) => Object.fromEntries(Object.keys(fact.manual.fields.key).map(name => [name, key[name]]));
+const partialsDisagree = (left, right) => Object.entries(left).some(([name, value]) =>
+  Object.hasOwn(right, name) && stable(value) !== stable(right[name]));
 
 /** Every extractor belongs to its single fact definition. No animal dispatch or
  * accepted business conclusions enter this generic, server-private pool. */
@@ -26,8 +28,9 @@ export function buildIngestFactPool(room, snapshot) {
         .some(other => other.sourceId === row.sourceId && other.seq > row.seq)) : observations;
       const reliable = latest.filter(row => row.state === 'known');
       const refs = uniqueRefs(latest.flatMap(row => row.refs.map(ref => ({ ...ref, kind: fact.kind, key: row.key }))));
-      const incompatiblePartial = latest.some(row => row.partial && reliable.some(complete => Object.entries(row.partial)
-        .some(([name, value]) => stable(complete.value[name]) !== stable(value))));
+      const partials = latest.filter(row => row.partial);
+      const incompatiblePartial = partials.some((row, index) => reliable.some(complete => partialsDisagree(row.partial, complete.value))
+        || partials.slice(index + 1).some(other => partialsDisagree(row.partial, other.partial)));
       const outcome = incompatiblePartial || latest.some(row => row.state === 'conflict') || new Set(reliable.map(row => stable(row.value))).size > 1
         ? conflict('independent_automatic_values', 'ingest_auto') : reliable.length ? known(reliable[0].value, 'ingest_auto')
           : unknown(latest[0].reason ?? 'automatic_observation_incomplete', 'ingest_auto');

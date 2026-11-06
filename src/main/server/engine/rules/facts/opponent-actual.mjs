@@ -9,7 +9,7 @@ import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs'
 import { withinProjection } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { recordKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { ingestObservations, observedOpponent } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { ingestObservations, observedOpponent, isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
 
 const currentRecord = row => active(row) && !row.withdrawn
   && !['rejected', 'withdrawn', 'superseded', 'suspended', 'revoked'].includes(row.status);
@@ -37,10 +37,7 @@ function opponent(room, key) {
 export default defineFact({
   automatic: { extract: (room, snapshot) => [
     ...ingestObservations(room, snapshot, 'combatOpenings', (record, gameRound) => {
-      if (record.phase !== 'combat' || record.value?.trigger !== 'combat_setup_complete'
-        || !['complete', 'observed_complete', 'combat_setup_complete', 'observed_setup_boundary',
-          'log_local_binding', 'manual_identity_binding'].includes(record.value.quality)
-        || record.value.complete === false) return null;
+      if (!isCombatStartObservation(record)) return null;
       return observedOpponent(room, record, gameRound);
     }),
     ...ingestObservations(room, snapshot, 'combatResults', (record, gameRound) => {

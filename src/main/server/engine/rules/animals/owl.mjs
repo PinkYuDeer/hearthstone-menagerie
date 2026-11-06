@@ -40,6 +40,9 @@ export default defineAnimal({
         || !ctx.players.some(player => player.id === battle.opponentId)
         || !Number.isSafeInteger(battle.gameRound) || !['win', 'loss', 'tie'].includes(battle.outcome))
         throw new TypeError('Invalid owl battle fact');
+      // Preserve the current v2 combat proof's exclusion of ghost opponents.
+      // The observed battle remains in the fact pool without 梦呓 scoring.
+      if (battle.ghost === true) continue;
       const day = battle.gameRound < boundary;
       const delta = day && battle.outcome === 'loss' ? ctx.params.dayPenalty : !day && battle.outcome === 'win' ? ctx.params.nightReward : 0;
       for (const recipient of [subject, battle.opponentId]) effects.push(score(activation, 'battle', recipient, delta,

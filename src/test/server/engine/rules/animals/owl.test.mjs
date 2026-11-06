@@ -14,8 +14,9 @@ const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], boundary = owl.params.m
 const ruleSet = scoringRuleSet(owl);
 const base = (matchRound = 2) => scenario({ id: 'owl-score', matchRound }).players(roster).rankings(roster);
 function observation(builder, { requestId = 'dream', playerId = 'A', opponentId = 'C', gameRound = boundary + 1,
-  outcome = 'win', id = `battle:${gameRound}`, state = 'known' } = {}) {
-  return builder.fact('battle.result', { id, requestId, playerId, gameRound }, { id, playerId, opponentId, gameRound, outcome }, { id, state, op: 'list' });
+  outcome = 'win', id = `battle:${gameRound}`, state = 'known', ghost } = {}) {
+  return builder.fact('battle.result', { id, requestId, playerId, gameRound },
+    { id, playerId, opponentId, gameRound, outcome, ...(ghost === undefined ? {} : { ghost }) }, { id, state, op: 'list' });
 }
 function native(options = {}) {
   return observation(base().pick('A', 'owl').declare('A', { gameRound: boundary }, { id: 'dream', status: 'approved' })
@@ -37,6 +38,17 @@ const effects = result => result.effects.filter(row => row.source.animalKey === 
 const interactions = scoringInteractionMatrix({ animalKey: 'owl', baseline: native,
   recipient: 'A', deltas: [owl.params.nightReward], others: { C: [owl.params.nightReward] } });
 const reward = owl.params.nightReward, penalty = owl.params.dayPenalty;
+test('owl 梦呓: observed ghost battles remain facts but never score for either player', () => {
+  for (const options of [{ gameRound: boundary - 1, outcome: 'loss' }, { gameRound: boundary + 1, outcome: 'win' }]) {
+    const builder = native({ ...options, ghost: true }), before = builder.persisted();
+    const result = evaluate(builder);
+    assert.equal(result.settlement.state, 'ready');
+    assert.deepEqual(effects(result), []);
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').skillScore, 0);
+    assert.equal(result.settlement.results.find(row => row.playerId === 'C').skillScore, 0);
+    assert.deepEqual(builder.persisted(), before);
+  }
+});
 const suite = describeAnimal(owl, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: reward }, C: { skillScore: reward } } },
   dependencies: [{ kind: 'battle.result' }, { kind: 'game.terminal' }],
