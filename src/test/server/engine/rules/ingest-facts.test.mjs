@@ -31,7 +31,7 @@ test('R1.5 自动对位：无需专用声明 → 招募预告与真实开场分�
 
 test('R1.5 自动事实来源：缺幽灵证明、中断、错账号或观战 → 保留缺证；确证死亡 → 幽灵', () => {
   for (const capture of [{ health: null }, { interrupted: true }, { accountId: 'wrong-facts-account' },
-    { sourceContext: { localRole: 'spectator' } }, { payloadRound: 5 }]) {
+    { sourceContext: { localRole: 'spectator' } }, { payloadRound: 5 }, { payloadRound: 'invalid' }]) {
     const s = sourceScenario('deer', 'native'); bindFactGame(s); apply(s, { captures: [capture] });
     for (const kind of ['opponent.next', 'opponent.actual'])
       assert.equal(createRoomFacts(s.room).get(kind, query(s)).state, 'unknown');

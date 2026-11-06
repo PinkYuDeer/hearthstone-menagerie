@@ -1,4 +1,5 @@
 import { openingPrimary, openingInterrupted, openingRef } from '#server/ingest/rules/ingest-opening-proof.mjs';
+import { GAME_ROUND_MIN, GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
 
 const combatStartQualities = new Set(['complete', 'observed_complete', 'combat_setup_complete',
   'observed_setup_boundary', 'log_local_binding', 'manual_identity_binding']);
@@ -13,11 +14,17 @@ export function ingestObservations(room, snapshot, section, select) {
   const rows = [];
   for (const source of snapshot.sources) for (const round of source.rounds)
     for (const record of round.sections?.[section] ?? []) {
+      // Seals may retain pregame round 0. It is not a played-turn coordinate.
+      if (!Number.isSafeInteger(round.round) || round.round < GAME_ROUND_MIN || round.round > GAME_ROUND_MAX) continue;
       if (!openingPrimary(room, snapshot, source, record, round.round)) continue;
       const observation = select(record, round.round);
       if (!observation) continue;
       const interrupted = openingInterrupted(snapshot, source, record.seq, record.seq, [section]);
-      rows.push({ ...observation, ...(interrupted ? { state: 'unknown', value: null, partial: null, reason: 'source_interrupted' } : {}),
+      // Sanitization removes malformed payload fields. An invalid explicit
+      // round must not become an apparently absent (and therefore optional) one.
+      const reason = interrupted ? 'source_interrupted'
+        : record.missing?.includes('round:invalid') ? 'source_round_incomplete' : null;
+      rows.push({ ...observation, ...(reason ? { state: 'unknown', value: null, partial: null, reason } : {}),
         sourceId: source.sourceId, seq: record.seq,
         refs: [{ source: 'ingest_auto', authority: 'ingest_auto', identity: openingRef(source, record),
           evidenceRefs: [{ ...openingRef(source, record), snapshotDigest: snapshot.digest }] }] });

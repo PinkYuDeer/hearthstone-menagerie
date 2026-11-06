@@ -40,6 +40,7 @@ test('R1.5 自动升本：首次观察、购物、错事件、缺等级和中断
   for (const events of [[], [upgrade(1, null, 3)], [upgrade(1, 3, 3)], [upgrade(1, 2, 8)],
     [upgrade(1, 2, 3, { kind: 'player_observed' })], [upgrade(1, 2, 3, { action: 'buy_minion' })],
     [upgrade(1, 2, 3, { evidence: 'first_observation' })], [upgrade(1, 2, 3, { round: 5 })],
+    [upgrade(1, 2, 3, { round: 'invalid' })],
     [upgrade(1, 2, 3), { seq: 2, section: 'continuity', value: { reason: 'capture_gap', appliesFromSeq: 1, appliesThroughSeq: 2 } }]]) {
     const s = setup(); apply(s, events);
     assert.equal(fact(s).state, 'unknown', JSON.stringify(events));
@@ -63,6 +64,7 @@ test('R1.5 升本时间点：只比较同源连续区间的相邻回合战斗开
     [tier(1, 3, 2), tier(4, 4, 3, { trigger: 'shop_observed' })],
     [tier(1, 3, 2), { ...tier(4, 4, 3), sourceContext: { intervalId: 'new-interval' } }],
     [tier(1, 3, 2), tier(4, 4, null)],
+    [tier(1, 3, 2), tier(4, 4, 3, { round: 'invalid' })],
     [tier(5, 3, 2), tier(4, 4, 3)],
     [tier(1, 3, 2), tier(4, 4, 3), { seq: 2, round: 3, section: 'continuity',
       value: { reason: 'capture_gap', appliesFromSeq: 2, appliesThroughSeq: 3 } }],
