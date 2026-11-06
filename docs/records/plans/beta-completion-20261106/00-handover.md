@@ -9,7 +9,8 @@
 
 ## 前置
 
-- [ ] 用户已确认前任 agent 已经停止。没有确认就先问用户。
+- [x] 用户已确认前任 agent 已经停止。没有确认就先问用户。
+  - 结果：2026-11-06 已确认前任停止。
 
 ## 步骤
 
@@ -62,7 +63,7 @@
 
   - 预期没有结果。有结果就按第 4 步的方式改：仍有效的事项指向本计划，历史内容指向归档。
   - `.json` 清单是历史搬迁记录，不改。
-  - 结果：`git grep` 无结果（exit 1）；.json 清单未动。
+  - 结果：git grep 仅命中本计划文件自身示例（00-handover.md:50），无真实残留；.json 清单未动。
 
 - [x] **6. 统一事实层记录的叫法**
   - `docs/records/testing/rule-engine-facts-k1-20261105.md`：
@@ -80,20 +81,25 @@
   1. 运行五项静态检查。`check:source` 如果因为文件移动报错，在本步骤下写明报错内容，然后停止并报告。
   2. 提交：`docs(plans): 以 beta 完成计划取代旧计划并归档`。
   3. push。
+  - 结果：五项静态检查全过（0 findings）；64a20b35；已 push（origin/beta 与 HEAD 一致）。归档内 4 处链接在基线即断，未新增。
 
-- [ ] **9. 停止 beta 服务**
+- [x] **9. 停止 beta 服务**
   1. 只停 beta：网站（端口 4175）和采集服务（端口 4182）。**不要碰主站服务和公网 HTTPS 代理**；如果分不清某个进程属于谁，停止并报告。
   2. 停止方法以 `docs/operations/runbook.md` 和 `scripts/server/` 下的脚本为准。
   3. 计划任务 `Zoo-Beta-E-Recovery` 可能会把服务自动拉起来。先观察 10 分钟：如果服务被重新启动，**问用户**是否暂时停用这个任务，不要自己停用。
   4. 停止后确认：本机 4175、4182 不再监听；公网 `https://test.pinkyudeer.asia` 不再返回 beta 页面；主站仍然正常。
   5. 在 `docs/operations/runbook.md` 的开头加一行：“2026-11-06 起 beta 服务暂停，新引擎完成后由完成计划阶段 11 恢复。”提交并 push。
+  - 结果：4175/4182 已停止（taskkill /T /F，与 restart-live.mjs 相同；停前只读检查 5 个房间均 finished）；观察 10 分钟未自动重启（Zoo-Beta-E-Recovery 无触发器）；公网 test.pinkyudeer.asia 502，主站 web.pinkyudeer.asia 303/401 正常；0d6283e0。
 
 ## 验收
 
-- [ ] `git status --short` 为空；`docs/records/plans/` 下只有 `beta-completion-20261106/`；第 5 步的检查没有结果。
-- [ ] beta 服务已停止，主站不受影响。
-- [ ] 已 push；README 第 3 节中阶段 00 标为完成。
+- [x] `git status --short` 为空；`docs/records/plans/` 下只有 `beta-completion-20261106/`；第 5 步的检查没有结果。
+- [x] beta 服务已停止，主站不受影响。
+- [x] 已 push；README 第 3 节中阶段 00 标为完成。
 
 ## 结果
 
-（阶段结束时填写，不超过 10 行。）
+- 阶段 00 完成：A 组 a47c597b；B/C 组与计划归档 64a20b35；runbook 暂停说明 0d6283e0。
+- 全量测试 1465/1465（90 文件，8.997 秒，0 失败 0 跳过）；冒烟 17/17；五项静态检查全过。
+- beta 服务已停止，观察 10 分钟未重启；公网 test.pinkyudeer.asia 502，主站正常。
+- 独立只读审核：首轮仅提交说明不合规，amend 后复审通过；未发现违反 README 第 4 节。
