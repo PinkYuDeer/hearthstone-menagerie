@@ -18,7 +18,8 @@ export const human = row => row?.authority === 'human' || row?.source === 'judge
     && (row?.killerId != null || row?.skillRequestId != null);
 export const roomScope = room => ({ roomId: room.id, roomRound: room.roundNumber ?? 0,
   attemptId: room.current?.companionAttemptId ?? null,
-  gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null });
+  gameUuid: room.formalCompanion && room.formalCompanion.roomRound === room.roundNumber
+    ? room.formalCompanion.gameUuid ?? null : null });
 export const sameScope = (left, right) => !!left && !!right
   && ['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => left[key] === right[key]);
 export const lionScope = room => ({ ...roomScope(room), gameUuid: room.formalCompanion?.gameUuid ?? null });

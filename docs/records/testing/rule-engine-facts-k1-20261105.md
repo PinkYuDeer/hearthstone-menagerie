@@ -70,6 +70,9 @@
 - 实际损失自动接入：按用户时间模型把damage时点改为recruitStart，同源同区间的round+1完整招募榜只作闭合，不拿榜差算金额。严格战果按受损方向投影双方，护甲吸收计入实际损失，攻击上限不计；真实反向账号双视角去重、tie/免疫零伤害和人工更正撤回通过。
 - 伤害独审反例均先红后绿：缺ghost/闭合不隐藏严格金额反证；对位conflict保留已校验raw身份；仅开场的对手反证也参与冲突；幽灵/对手资格反证阻塞该战双方，保留refs且不影响无关玩家。日志ingest-damage-{review-*,attribution-red,opening-*,ghost-*}；最后一战无新榜保持缺证，未启用单人game_ended替代。
 - 伤害检查点最终：独立复跑16/16，另验反向幽灵/错对手、无关玩家和一致半证明四场景。全量1369/1369（80文件，7.186秒）、smoke17/17（1.179秒），零失败/跳过。静态五项全过：488模块2192导入、611语法文件、114规则模块；日志damage-final-*。R1.5未完成、未部署，旧guard不变。
+- 升本资源自动接入：同源/本人/正确招募边界冻结，真实实体分类的服务端resourceProof绑定事件/计数；满本观察独立证明，shortfall规范为非负缺口。饰品确认替换早期边界，未完成或跨源拼接不成立，不依赖兔子声明、不生成旧登记/裁判回执。
+- 资源独审先红后绿：坏选择过滤、同choice确认/元数据选项矛盾、重开待选、旧回合及坏质量历史补报、错误post/choice时点抹掉他源有效start均修复；保留历史refs。全量另发现roomScope空companion分支异常，由原约束测试复现并修复，独审29/29通过；日志ingest-affordability-{freeze,boundary,history,choice-boundary,scope}-*。
+- 资源检查点最终：全量1374/1374（81文件，7.088秒）、smoke17/17（1.253秒），零失败/跳过；五项静态通过，489模块2199导入、612语法文件、114规则模块。日志affordability-final-*；其余自动来源/28动物/C类补证未完成，R1.5未勾选、未部署，旧guard不变。
 
 ## 5a 待改 guard（本阶段保持旧 guard）
 
@@ -89,7 +92,7 @@
 
 ## 尚未完成
 
-- 预告/实际对位、升本、战果、开战阵容数量、招募开始榜、淘汰回合、最终名次、初始护甲、逐回合黑赐次数、开战生命/实际伤害和次回合确认的实际损失已接入通用自动池，其余自动采集事实仍须接线；已有来源契约不等同于无需动物即可进入通用事实池。
+- 预告/实际对位、升本、战果、开战阵容数量、招募开始榜、淘汰回合、最终名次、初始护甲、逐回合黑赐次数、开战生命/实际伤害、次回合确认的实际损失和冻结升本资源已接入通用自动池，其余自动采集事实仍须接线；已有来源契约不等同于无需动物即可进入通用事实池。
 - 十个无调用旧读取器已删除，combat/timing重复职责已归位；仍须逐事实完成观测时点/归属回合转换与最终边界核验，不能提前声称R1.5完成。
 - 28 动物仅用通用入口的证明、R1 C 类对照逐类补证与重跑尚未完成；原语料未补事实的 baseline 不作为通过。
 - 两个不同河豚同回合死亡的先后仍待用户决定，当前明确缺证阻塞，未按数组或榜单擅定顺序。
@@ -97,6 +100,6 @@
 
 ## 自动接线已核实的入口
 
-- `server.mjs` 三处已先调用通用 `applyIngestFactEvidence`，再调用保留的旧 `applyIngestOpeningEvidence`；自动提取不再受旧方法的动物/登记筛选限制。当前next/actual、upgrade、battle.result、board.minionCount、board.recruitStart、eliminationRound、placement.final、armor.initial、darkGift.count、battle.courage与damage进入通用池。
+- `server.mjs` 三处已先调用通用 `applyIngestFactEvidence`，再调用保留的旧 `applyIngestOpeningEvidence`；自动提取不再受旧方法的动物/登记筛选限制。当前next/actual、upgrade、battle.result、board.minionCount、board.recruitStart、eliminationRound、placement.final、armor.initial、darkGift.count、battle.courage、damage与tavern.affordability进入通用池。
 - 固定快照校验覆盖房间、本局、attempt、roster、contextRevision、digest；独立提取还须逐条验证primary、account、水位、证明和连续性，不能只保存整个快照。
 - 旧 `openingPair` 同时混用招募预告/实际对位并排除幽灵，不能直接作为新opponent.next/actual的权威读取器。
