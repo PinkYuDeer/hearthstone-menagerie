@@ -36,9 +36,10 @@ function samples() {
       value => { value.current.battleReports[0].status = 'conflict'; }],
     ['board.recruitStart', { gameRound: 4 }, value => { value.current.ingestSettlementLedger = { acceptedFacts: { roundStartBoards: { 4: accepted(value, board()) } } }; },
       value => { value.current.ingestSettlementLedger.acceptedFacts.roundStartBoards[4].dispute = { reason: 'source_conflict' }; }],
-    ['armor.initial', { requestId: 'hawk' }, value => { value.current.skills.push({ id: 'hawk', status: 'approved', playerId: 'p1', roleId: legacyIdFor('goshawk'),
-      payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 0])) } }); },
-      value => { value.current.skills.push({ ...value.current.skills[0], payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 1])) } }); }],
+    ['armor.initial', {}, value => { value.current.ruleFacts = [{ id: 'armor', kind: 'armor.initial', status: 'accepted',
+      scope: scope(value), version: 1, key: {}, value: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 0])) } }]; },
+    value => { value.current.ruleFacts.push({ ...value.current.ruleFacts[0], id: 'other-armor',
+      value: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 1])) } }); }],
     ['armor.terminal', { id: 'armor' }, value => { value.current.battleReports.push({ id: 'armor', status: 'approved', playerId: 'p1', gameRound: 4, metric: 'armored_win', armor: 0 }); },
       value => { value.current.battleReports[0].status = 'conflict'; }],
     ['survival.killable', { id: 'survival' }, value => { value.current.battleReports.push({ id: 'survival', status: 'approved', playerId: 'p1', metric: 'survival',
@@ -49,7 +50,7 @@ function samples() {
       requirement: 'upgrade_tavern', verdict: 'satisfied', details: { upgraded: false, windowClosed: true, cannotUpgrade: true } }); },
       value => { value.current.formalExecutionEvidence[0].verdict = 'conflict'; }],
     ['tavern.affordability', { requestId: 'capacity' }, value => { value.current.formalUpgradeAssessments.push({ requestId: 'capacity', playerId: 'p1',
-      canUpgrade: false, atMaximumTier: true }); }, value => { value.current.formalUpgradeAssessments[0].status = 'conflict'; }],
+      gameRound: 4, canUpgrade: false, atMaximumTier: true }); }, value => { value.current.formalUpgradeAssessments[0].status = 'conflict'; }],
     ['minion.play', { requestId: 'opening' }, opening, openingConflict],
     ['darkGift.count', { requestId: 'gifts' }, value => { value.current.formalExecutionEvidence.push({ requestId: 'gifts', playerId: 'p1',
       requirement: 'maximum_two_dark_gifts', verdict: 'satisfied', details: { used: 0, windowClosed: true, effectFromRound: 4, observedThroughRound: 4 } }); },
@@ -136,11 +137,11 @@ test('facts D4: earlier death → later kills and ghost survival withheld; withd
   assert.deepEqual(facts.list('kill').value.map(row => row.id), ['early']);
 });
 
-test('facts elephant architecture §15.2: contradictory declaration timings → conflict remains outside D4 deaths', () => {
+test('R1.5 elephant: contradictory declarations do not become physical elimination observations', () => {
   const value = room();
   value.current.skills = [6, 10].map(gameRound => ({ id: `elephant-${gameRound}`, playerId: 'p1',
     roleId: legacyIdFor('elephant'), status: 'approved', payload: { gameRound } }));
-  assert.equal(buildRoomTimeline(value).eliminationRound('p1').state, 'conflict');
+  assert.equal(buildRoomTimeline(value).eliminationRound('p1').state, 'unknown');
 });
 
 test('facts D4 humanOverAuto: earlier automatic event → human death remains the strict kill and timing fact', () => {
@@ -236,13 +237,16 @@ test('facts lion: per-request human board → listable; withdrawing it cannot re
   assert.equal(createRoomFacts(value).get('board.recruitStart', { gameRound: 4, requestId: 'lion' }).reason, 'human_board_withdrawn');
 });
 
-test('facts hawk armor: current approved table → known zero; suspended or malformed request → withheld', () => {
-  const value = room(); samples().find(([kind]) => kind === 'armor.initial')[2](value);
-  assert.equal(createRoomFacts(value).get('armor.initial', { requestId: 'hawk', playerId: 'p1' }).value, 0);
+test('R1.5 explicit hawk migration decoder: approved table → zero; suspended or malformed input → withheld', () => {
+  const value = room();
+  value.current.skills.push({ id: 'hawk', status: 'approved', playerId: 'p1', roleId: legacyIdFor('goshawk'),
+    payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 0])) } });
+  const read = key => createRoomFacts(value).get('armor.initial', { compatibility: true, ...key });
+  assert.equal(read({ playerId: 'p1' }).value, 0);
   value.current.skills[0].ingestHawkSuspended = true;
-  assert.equal(createRoomFacts(value).get('armor.initial', { requestId: 'hawk' }).state, 'unknown');
+  assert.equal(read({}).state, 'unknown');
   value.current.skills[0].roleId = 'invalid-animal';
-  assert.equal(createRoomFacts(value).get('armor.initial', { requestId: 'hawk' }).state, 'conflict');
+  assert.equal(read({}).state, 'conflict');
 });
 
 test('facts coverage architecture §8.5: zero kills → unknown until exact finite window closes', () => {

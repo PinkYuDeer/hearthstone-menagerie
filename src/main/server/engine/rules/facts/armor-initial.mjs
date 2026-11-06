@@ -10,6 +10,7 @@ import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs
 import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { requestAnimal } from '#server/engine/rules/adapters/fact-readers/legacy-timing.mjs';
 import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 
 const initialQualities = new Set(['observed', 'observed_partial', 'complete', 'observed_complete',
   'log_local_binding', 'manual_identity_binding']);
@@ -41,7 +42,9 @@ function automaticInitialArmor(room, snapshot) {
   });
 }
 
-function initialArmor(room, key = {}) {
+// Temporary explicit persisted-format decoder for migration. Declared consumers
+// cannot use compatibility queries; a declaration is not a physical observation.
+function legacyInitialArmor(room, key = {}) {
   const { requestId, playerId } = keyObject(key);
   const requests = [];
   for (const row of room.current?.skills ?? []) {
@@ -63,10 +66,6 @@ function initialArmor(room, key = {}) {
   }, 'hawk_armor');
 }
 
-const armorKeys = room => (room.current?.skills ?? []).filter(row => row.payload?.armorBased
-  || row.payload?.initialArmorByPlayer || row.payload?.awaitingArmor)
-  .map(row => ({ requestId: row.id }));
-
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
 
 export default defineFact({
@@ -75,5 +74,6 @@ export default defineFact({
     value: { initialArmorByPlayer: field('playerRecord', '全员初始护甲', { items: countField('初始护甲') }) },
     project: (value, _key, query) => query.playerId == null ? value.initialArmorByPlayer : value.initialArmorByPlayer[query.playerId] }),
   ...{"kind":"armor.initial","scope":"game","shape":{"initialArmorByPlayer":"record<player,integer>"},"boundary":"gameStart","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"hawk-armor","authority":"judge"},"ingest":{"claimKinds":["player.armor"],"sections":["players"]}},"merge":"humanOverAuto"},
-  read: initialArmor, keys: armorKeys, sourceModule: import.meta.url,
+  read: (room, key) => key.compatibility === true ? legacyInitialArmor(room, key) : unknown('initial_armor_unobserved'),
+  keys: () => [], sourceModule: import.meta.url,
 });

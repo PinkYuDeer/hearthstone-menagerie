@@ -119,6 +119,14 @@
 - 同轮多个自然死亡河豚按死后榜名次从后往前爆炸；旧缺证期望已替换，覆盖不同反弹和来源重排。自动事实接线、读取器收拢与通用入口对照继续（2026-11-06用户决定）。
 - 正式阶段全门槛与22探测、影子关闭部署尚未执行；R1.5、K1与5a保持未勾选。
 
+## 读取器边界收拢（2026-11-06）
+
+- 普通初甲不扫苍鹰声明，普通淘汰不从大象发动补回合，升本能力不从兔子协作/截图推物理值；旧初甲与淘汰只供显式compatibility，已声明消费者禁止使用。5b须把截图裁定写入通用事实，5c再迁移可证明的旧物理输入。
+- 升本物理记录必须有gameRound，按选手/回合去重；人工移动坐标后旧源不复活，撤回恢复独立物理输入。证据引用只用实际来源身份，不随查询requestId变化。
+- 三条旧声明污染及两条调用方引用污染均修复前失败、修复后通过，日志source-{boundary,reference}-*。旧苍鹰/大象/兔子专属期望按R1.5替换或改为显式迁移适配测试；guard未改。
+- 独审105/105及48组隔离反例通过；全量1423/1423（86文件，7.405秒）、smoke17/17（0.845秒），零失败/跳过。五项静态通过：496模块2243导入、619语法文件、115规则文件，日志source-boundary-final-*。
+- 未补事实重跑为3388/3725、2023/2317，35/17组差异，包含隔离旧动物输入新增的缺证；仅保存诊断，不计R1.5通过。通用入口补证与剩余自动闭合继续，未部署、未勾选。
+
 ## 自动接线已核实的入口
 
 - `server.mjs` 三处已先调用通用 `applyIngestFactEvidence`，再调用保留的旧 `applyIngestOpeningEvidence`；自动提取不再受旧方法的动物/登记筛选限制。当前next/actual、upgrade、battle.result、board.minionCount、board.recruitStart、eliminationRound、placement.final、armor.initial、darkGift.count、battle.courage、damage、tavern.affordability、kill与survival.killable进入通用池。

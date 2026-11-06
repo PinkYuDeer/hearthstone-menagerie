@@ -15,7 +15,6 @@ import { roundNumber } from '#server/engine/rules/adapters/fact-readers/common.m
 import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { effectiveFactEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { legacyEliminationRound } from '#server/engine/rules/adapters/fact-readers/legacy-timing.mjs';
-import { requestAnimal } from '#server/engine/rules/adapters/fact-readers/legacy-timing.mjs';
 import { combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { hasManualCoordinates } from '#server/engine/rules/adapters/manual-facts.mjs';
 import killFact from '#server/engine/rules/facts/kill.mjs';
@@ -37,26 +36,22 @@ export function legacyElimination(room, key) {
       // An automatic scalar cannot bypass human-over-auto or turn unresolved
       // independent death evidence into a known time through the legacy reader.
       if (automatic && !deaths.length) return known(roundNumber(confirmed), 'ingest_auto');
-      const elephants = deaths.length ? [] : (room.current?.skills ?? []).filter(row => row.status === 'approved' && !row.automatic
-        && row.playerId === playerId && (row.kind ?? row.payload?.mode) !== 'copy' && row.payload?.gameRound != null
-        && requestAnimal(room, row) === 'elephant');
-      if (cleared && !deaths.length && !elephants.length) return unknown('human_cleared', 'human');
-      const rows = deaths.length ? deaths : elephants;
-      const manual = rows.filter(human), candidates = manual.length ? manual : rows;
+      if (!deaths.length) return cleared ? unknown('human_cleared', 'human') : unknown('elimination_round_missing');
+      const manual = deaths.filter(human), candidates = manual.length ? manual : deaths;
       const readRound = row => {
-        const value = roundNumber(deaths.length ? row.gameRound : row.payload.gameRound);
+        const value = roundNumber(row.gameRound);
         if (!integer(value)) throw new TypeError('invalid_elimination_round');
         return value;
       };
-      if (!deaths.length) return mergeRows(candidates, readRound, 'elephant_declarations');
       // D4 resolves different death rounds by their earliest time. mergeRows still
       // checks evidence status and human authority before returning that value.
       return mergeRows(candidates, () => Math.min(...candidates.map(readRound),
         ...(automatic ? [roundNumber(confirmed)] : [])), 'combatEvents');
     }
-    const value = legacyEliminationRound(room, playerId);
+    const value = compatibility ? legacyEliminationRound(room, playerId) : roundNumber(confirmed);
+    if (value != null && !integer(value)) throw new TypeError('invalid_elimination_round');
     return value == null ? unknown('elimination_round_missing') : known(value,
-      room.current?.eliminationRounds?.[playerId] != null ? owner?.authority ?? 'eliminationRounds' : 'combat_or_elephant');
+      confirmed != null ? owner?.authority ?? 'eliminationRounds' : 'legacy_timing');
   } catch { return conflict('elimination_round_invalid'); }
 }
 

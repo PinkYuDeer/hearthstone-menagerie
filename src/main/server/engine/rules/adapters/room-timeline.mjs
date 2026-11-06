@@ -14,8 +14,10 @@ function result(value) {
   return copy(value);
 }
 function referenced(value, fact, key) {
-  const fallbackIdentity = Object.fromEntries(Object.entries(keyObject(key)).filter(([name]) => name !== 'entry'));
-  const refs = value.refs?.length ? value.refs : [{ identity: fallbackIdentity, key: keyObject(key), source: value.source,
+  const coordinates = (fact.manual || fact.derived) && !keyObject(key).compatibility
+    ? Object.fromEntries(Object.entries(keyObject(key)).filter(([name]) => name !== 'requestId')) : keyObject(key);
+  const fallbackIdentity = Object.fromEntries(Object.entries(coordinates).filter(([name]) => name !== 'entry'));
+  const refs = value.refs?.length ? value.refs : [{ identity: fallbackIdentity, key: coordinates, source: value.source,
     ...(value.evidenceRefs ? { evidenceRefs: value.evidenceRefs } : {}) }];
   return result({ ...value, refs: uniqueRefs(refs.map(ref => ({ source: value.source, ...ref, kind: ref.kind ?? fact.kind, visibility: fact.visibility,
     identity: canonicalFactKey(ref.identity ?? fallbackIdentity), key: canonicalFactKey(ref.key ?? keyObject(key)) }))) });
