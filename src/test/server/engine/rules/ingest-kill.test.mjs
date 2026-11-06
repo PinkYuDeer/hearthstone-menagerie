@@ -109,3 +109,25 @@ test('R1.5 击杀幽灵反证：本回合开始已死的击杀者不能给其真
   apply(s, [capture([result()], [start, end])]);
   assert.equal(fact(s).state, 'conflict');
 });
+
+test('R1.5 末战没有下一回合招募榜：损失与击杀保持缺证、不生成零值；裁判登记后得出结果', () => {
+  const s = setup();
+  apply(s, [capture([result()], [])]); // final battle, no next recruit board to confirm it
+  const facts = createRoomFacts(s.room), damageKey = { playerId: s.id(0), gameRound: 4, occurrence: 1 };
+  for (const [kind, factKey] of [['kill', key(s)], ['damage', damageKey]]) {
+    const row = facts.get(kind, factKey);
+    assert.equal(row.state, 'unknown', kind);
+    assert.match(row.reason ?? '', /_unconfirmed$/, kind);
+    assert.equal(row.value, null, kind);
+  }
+  assert.equal(facts.observe('kill', whole()).items.length, 1);
+  assert.equal(facts.observe('kill', whole()).items[0].value, null);
+  s.act('record_rule_fact', { kind: 'kill', key: key(s), value: { killerId: s.id(3), lethal: true },
+    operationId: 'last-battle-kill-operation' });
+  s.act('record_rule_fact', { kind: 'damage', key: damageKey, value: { killerId: s.id(3), damage: 10, outcome: 'loss' },
+    operationId: 'last-battle-damage-operation' });
+  const after = createRoomFacts(s.room);
+  assert.equal(after.get('kill', key(s)).value.killerId, s.id(3));
+  assert.equal(after.get('kill', key(s)).value.lethal, true);
+  assert.equal(after.get('damage', damageKey).value.damage, 10);
+});

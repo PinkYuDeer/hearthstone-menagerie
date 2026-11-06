@@ -30,11 +30,12 @@
     - 登记后得出正确结果；撤回后回到缺证。
   - 结果：人工入口已确认（`facts/armor-terminal.mjs` 的 manualInput，源目录推导出表单）。不登记→need/blocked：`rooster 图鉴: champion lacks terminal armor evidence → Wen previews while Wu blocks settlement` 与 `rooster architecture §15.6: missing:armor.terminal → contract holds`；登记→正确结果：describeAnimal baseline 期望（文2+武1+勇1+仁1）及 `champion with explicit zero armor`；撤回→缺证：新增 `rooster architecture §15.6: withdrawal:2 → contract holds`（武不给分、need、blocked）。rooster.test 31/31。
 
-- [ ] **3. 没有战斗的回合，以及最后一战**
+- [x] **3. 没有战斗的回合，以及最后一战**
   - 下面两种情况各确认一条规则测试。缺的就补：先写测试，看到它失败，再修实现。
     - 招募阶段死亡（投降或自伤）：该回合不产生战斗类事实；淘汰回合由本局生命周期记录；裁判登记通用范围后，依赖它的动物能得出结果。
     - 最后一战之后没有下一回合的招募榜：损失、击杀保持缺证；裁判登记后能得出结果。
   - 两种情况都不允许生成零值或伪造战斗。
+  - 结果：新增两条测试并通过，现有实现已正确、未改实现，首轮失败均为测试自身问题（TDZ、damage_round_unconfirmed 断言）。无战斗回合：`flamingo 无战斗回合：招募阶段死亡由本局记录淘汰，不生成战斗类事实；登记通用击杀范围后得出结果`。末战：`R1.5 末战没有下一回合招募榜：损失与击杀保持缺证、不生成零值；裁判登记后得出结果`（kill 原因 kill_next_recruit_unconfirmed、damage 原因 damage_round_unconfirmed，value 均 null；登记后 known）。
 
 - [ ] **4. 时间点总表**
   - 对 `rules/facts/` 下的每个事实文件（`catalog.mjs`、`define.mjs`、`manual-input.mjs` 除外），在事实层记录中写一行：

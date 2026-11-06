@@ -63,7 +63,7 @@
 
   - 预期没有结果。有结果就按第 4 步的方式改：仍有效的事项指向本计划，历史内容指向归档。
   - `.json` 清单是历史搬迁记录，不改。
-  - 结果：git grep 仅命中本计划文件自身示例（00-handover.md:50），无真实残留；.json 清单未动。
+  - 结果：git grep 仅命中本计划文件自身示例（00-handover.md:51），无真实残留；.json 清单未动。
 
 - [x] **6. 统一事实层记录的叫法**
   - `docs/records/testing/rule-engine-facts-k1-20261105.md`：

@@ -61,6 +61,22 @@ test('flamingo D7: rankings without complete kill evidence → no penalty and an
   assert.equal(delta(evaluate(zero()), 'A'), flamingo.params.zeroKillPenalty);
 });
 
+test('flamingo 无战斗回合：招募阶段死亡由本局记录淘汰，不生成战斗类事实；登记通用击杀范围后得出结果', () => {
+  const builder = declaration().fact('eliminationRound', { playerId: 'B' }, 7, { id: 'death:B' });
+  const blocked = evaluate(builder);
+  assert.equal(blocked.settlement.state, 'blocked');
+  assert.ok(blocked.needs.some(row => row.query.kind === 'kill' && row.query.op === 'coverage'));
+  const kinds = new Set(builder.persisted().current.scenarioFacts.map(row => row.kind));
+  for (const kind of ['kill', 'damage', 'battle.result']) assert.equal(kinds.has(kind), false, kind);
+  assert.equal(kinds.has('eliminationRound'), true);
+  const covered = builder.fact('kill', { playerId: 'B', metric: 'kills' },
+    { closed: true, complete: true, fromRound: 1, throughRound: 7 }, { id: 'closed:7', op: 'coverage' });
+  const result = evaluate(covered);
+  assert.equal(result.settlement.state, 'ready');
+  assert.equal(delta(result, 'A'), flamingo.params.zeroKillPenalty);
+  assert.equal(effects(result).length, 1);
+});
+
 test('flamingo 图鉴: target kills the manipulator → all eligible kill rewards are shared including later kills', () => {
   const input = kill(kill(native(), 'A', 12), 'E', 15), result = evaluate(input);
   const share = 3 * flamingo.params.killReward / flamingo.params.shareDivisor;
