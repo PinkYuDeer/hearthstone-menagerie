@@ -14,13 +14,17 @@ test('R1.5 单文件事实：击杀、覆盖、淘汰、战果与招募榜各自
   }
 });
 
-test('R1.5 事实目录：每种事实都有裁判人工入口，时间点与生命周期来自唯一时间表', () => {
-  const derived = FACT_DEFINITIONS.filter(row => row.derived === true || row.kind === 'game.terminal').map(row => row.kind);
-  assert.deepEqual(derived.sort(), ['darkGift.total', 'game.terminal', 'kill.cause', 'kill.first', 'minion.play', 'tribe.count']);
+test('R1.5 事实目录：基础事实都有裁判人工入口，时间点与生命周期来自唯一时间表', () => {
+  const kinds = new Set(FACT_DEFINITIONS.map(row => row.kind));
   for (const definition of FACT_DEFINITIONS) {
-    assert.ok(definition.sources.manual?.formKey, `missing manual input: ${definition.kind}`);
-    const point = FACT_TIMEPOINTS[definition.boundary];
-    assert.equal(definition.lifecycle, point.lifecycle, definition.kind);
+    if (definition.derived === true) {
+      assert.ok(Array.isArray(definition.inputKinds) && definition.inputKinds.length > 0, `derived without inputKinds: ${definition.kind}`);
+      for (const kind of definition.inputKinds) assert.ok(kinds.has(kind), `${definition.kind} derives from unknown ${kind}`);
+    } else {
+      assert.equal(definition.inputKinds, undefined, `inputKinds without derived: ${definition.kind}`);
+      assert.ok(definition.sources.manual?.formKey, `missing manual input: ${definition.kind}`);
+    }
+    assert.equal(definition.lifecycle, FACT_TIMEPOINTS[definition.boundary].lifecycle, definition.kind);
   }
 });
 

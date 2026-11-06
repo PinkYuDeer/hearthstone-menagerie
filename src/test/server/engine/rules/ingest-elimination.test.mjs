@@ -77,7 +77,11 @@ test('R1.5 无战斗投降：本人网络日志确认实际回合，不补战果
   apply(s, [conceded]);
   assert.equal(fact(s, 0).state, 'known');
   assert.equal(fact(s, 0).value, 5);
-  assert.equal(createRoomFacts(s.room).observe('battle.result', whole(), { playerId: s.id(0) }).state, 'unknown');
+  const facts = createRoomFacts(s.room);
+  assert.equal(facts.observe('battle.result', whole(), { playerId: s.id(0) }).state, 'unknown');
+  assert.equal(facts.observe('kill', whole()).state, 'unknown');
+  assert.equal(facts.observe('damage', whole(), { playerId: s.id(0) }).state, 'unknown',
+    'no battle facts may be fabricated for a recruit-phase concession');
   for (const payload of [{ ...conceded.payload, playerId: 8 }, { ...conceded.payload, evidence: [] },
     { ...conceded.payload, eliminationRound: 4 }, { ...conceded.payload, eliminated: false }]) {
     apply(s, [{ ...conceded, payload }]); assert.equal(fact(s, payload.playerId - 1).state, 'unknown');

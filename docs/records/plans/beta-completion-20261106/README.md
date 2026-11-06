@@ -37,7 +37,7 @@
 | 序号 | 文件 | 内容 | 状态 |
 |---|---|---|---|
 | 00 | [00-handover.md](00-handover.md) | 交接：处理前任改动，提交本计划，停止 beta 服务 | 完成（2026-11-06） |
-| 01 | [01-facts-finish.md](01-facts-finish.md) | 事实层收尾 | 进行中 |
+| 01 | [01-facts-finish.md](01-facts-finish.md) | 事实层收尾 | 完成（2026-11-06） |
 | 02 | [02-engine-switch.md](02-engine-switch.md) | 新引擎成为唯一规则代码，删除旧规则代码 | 未开始 |
 | 03 | [03-declarations-forms.md](03-declarations-forms.md) | 技能声明统一校验；命令只写记录；表单由声明生成 | 未开始 |
 | 04 | [04-versions-and-data.md](04-versions-and-data.md) | 删除版本开关和数字动物编号；一次性转换已保存的数据 | 未开始 |

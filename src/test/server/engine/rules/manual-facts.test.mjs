@@ -286,6 +286,22 @@ test('R1.5 战斗结束护甲：终局8仅登记回合2护甲 → 不获得雄�
   assert.ok(derived.needs.some(need => need.query.kind === 'armor.terminal'));
 });
 
+test('R1.5 战斗结束护甲人工入口：登记终局回合护甲 → 武；撤回 → 缺证', () => {
+  const s = sourceScenario('rooster', 'native'), rules = createRuleSet({ animals: [rooster], facts: FACT_DEFINITIONS });
+  record(s, { kind: 'placement.final', key: { playerId: s.id(0) }, value: { rank: 1 } });
+  record(s, { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 8 } });
+  const missing = deriveScores(rules, s.room);
+  assert.equal(missing.effects.some(effect => effect.key.includes(':wu:')), false);
+  assert.ok(missing.needs.some(need => need.query.kind === 'armor.terminal'));
+  record(s, { kind: 'armor.terminal', key: { playerId: s.id(0), gameRound: 8 }, value: { armor: 5 } });
+  assert.ok(deriveScores(rules, s.room).effects.some(effect => effect.key.includes(':wu:')));
+  const fact = s.room.current.ruleFacts.find(row => row.kind === 'armor.terminal');
+  s.act('withdraw_rule_fact', { factId: fact.id, version: fact.version, note: '撤回终局护甲', operationId: 'armor-manual-withdraw' });
+  const withdrawn = deriveScores(rules, s.room);
+  assert.equal(withdrawn.effects.some(effect => effect.key.includes(':wu:')), false);
+  assert.ok(withdrawn.needs.some(need => need.query.kind === 'armor.terminal'));
+});
+
 test('R1.5 本回合黑赐次数：连续三回合各一次 → 累计三次违规；缺前序回合不证明未超限', () => {
   const s = sourceScenario('deer', 'native'), rule = CONSTRAINT_DEFINITIONS.find(item => item.rule === 'darkGift.maxUses');
   for (const gameRound of [2, 3, 4]) record(s, { kind: 'darkGift.count', key: { playerId: s.id(0), gameRound }, value: { used: 1 } });
