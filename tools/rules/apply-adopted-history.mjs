@@ -21,6 +21,8 @@ export const ADOPTED_TOPICS = Object.freeze([
     summary: '苍鹰赛前可选择限制初始护甲高于或低于自己的玩家' },
   { animalId: 29, topicId: 'fffc3123-1d72-4384-a3e2-00b2a702dd71', title: '百灵鸟', author: '大嘟丨落叶#5558', kind: 'introduced',
     summary: '新增百灵鸟：赛前秘密为一人吟唱，按双方名次结算' },
+  { animalId: 30, topicId: 'ca2f0028-39e5-400f-b3cf-323d07bb6125', title: '犀牛', author: '大嘟丨落叶#5558', kind: 'introduced',
+    summary: '新增犀牛：本局除自己外全场不能叠甲' },
 ]);
 
 function catalog(source) {

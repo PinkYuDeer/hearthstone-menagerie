@@ -35,7 +35,7 @@ export function lineupSkillState(playerId,original){
   if(pending)return {status:'pending',label:'待裁判确认',effective,detail:privateView?viewActions.requestSummary(pending):''};
   if(viewState.room.phase==='pregame'&&requests.some(request=>viewActions.collaborationAcknowledgementMissing(request).length))return {status:'pending',label:'等待目标确认收到',effective,detail:privateView?'裁判已收到申请，等待相关选手确认通知。':''};
   if(used){const usage=viewActions.skillUsage(requests,effective?.id);return {status:'approved',label:privateView?viewActions.skillUsageLabel(usage):'已经发动',effective,detail:privateView?requests.filter(request=>request.status==='approved'&&(request.kind||request.payload?.mode)!=='copy').map(viewActions.requestSummary).join('；'):''};}
-  if(Number(effective?.id)===viewActions.legacyRoleIdForAnimal('pangolin'))return {status:'not-required',label:'进入对局自动生效',effective,detail:privateView?'进入对局后由裁判确认已提醒全场，再自动生效。':''};
+  if([viewActions.legacyRoleIdForAnimal('pangolin'),viewActions.legacyRoleIdForAnimal('rhino')].includes(Number(effective?.id)))return {status:'not-required',label:'进入对局自动生效',effective,detail:privateView?'进入对局后由裁判确认已提醒全场，再自动生效。':''};
   const stage=viewActions.skillPhase(), isStage=viewActions.skillStages(effective?.id).includes(stage);
   const rank=viewState.room.current.rankings.indexOf(playerId)+1;
   const canUse=isStage&&!(effective?.id===viewActions.legacyRoleIdForAnimal('elephant')&&rank>0&&rank<4);

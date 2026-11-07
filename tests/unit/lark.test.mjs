@@ -25,8 +25,8 @@ const ranked = order => order.map(n => `p${n}`);
 
 test('lark is animal 29, declared before play, and God moves after it', () => {
   assert.equal(ROLE_NAMES[LARK], '百灵鸟');
-  assert.equal(ANIMAL_ROLE_COUNT, LARK);
-  assert.equal(GOD_ROLE_ID, LARK + 1);
+  assert.ok(ANIMAL_ROLE_COUNT >= LARK);
+  assert.equal(GOD_ROLE_ID, ANIMAL_ROLE_COUNT + 1);
   const r = room({ p1: LARK });
   const skill = declare(r, 'p1', { targetId: 'p2' });
   assert.equal(skillStageFor(r, skill), 'pre');

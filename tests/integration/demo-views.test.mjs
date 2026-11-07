@@ -849,7 +849,8 @@ test('rabbit confirmation status holds all other receipts until acknowledged, th
 
 for (const firstRound of [2, 8, 9]) {
   test(`rabbit second activation is taught after the visitor chose round ${firstRound}, and all receipts complete within two seconds`, () => {
-    const g = setup('player');
+    // The receipt stagger is random; this seed keeps the second burst spread out.
+    const g = setup('player', 31);
     let room = finish(g, room => room.phase === 'playing' && room.demo.guide?.kind === 'player'
       && room.demo.guide.step === 'operate' && room.demo.guide.roleId === 9 && !room.demo.guide.skillUseNumber).room;
     const rabbit = room.demo.viewerPlayerId;

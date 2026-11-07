@@ -15,7 +15,7 @@ export function isPassiveRole(roleId){return [viewActions.legacyRoleIdForAnimal(
 
 // @tournament-source {"order":357,"kind":"declaration","name":"skillStages"}
 
-export function skillStages(roleId){return [viewActions.legacyRoleIdForAnimal('pangolin')].includes(Number(roleId))?[]:viewActions.isPassiveRole(roleId)?[]:viewState.serverInfo.skillStages?.[roleId]||({1:['during'],2:['during','post'],8:['during'],9:['during'],10:['during']})[roleId]||['pre'];}
+export function skillStages(roleId){return [viewActions.legacyRoleIdForAnimal('pangolin'),viewActions.legacyRoleIdForAnimal('rhino')].includes(Number(roleId))?[]:viewActions.isPassiveRole(roleId)?[]:viewState.serverInfo.skillStages?.[roleId]||({1:['during'],2:['during','post'],8:['during'],9:['during'],10:['during']})[roleId]||['pre'];}
 // @tournament-end
 
 // @tournament-source {"order":358,"kind":"declaration","name":"skillPhase"}
@@ -67,7 +67,7 @@ export function collaborationAcknowledgementMissing(request){return request.stat
 
 // @tournament-source {"order":394,"kind":"declaration","name":"executionSkillRequest"}
 
-export function executionSkillRequest(request){const entryNotice=request.automaticReason==='entry_execution'&&Number(request.payload?.copiedRoleId||request.roleId)===viewActions.legacyRoleIdForAnimal('pangolin');return (entryNotice||!request.automatic)&&(request.kind||request.payload?.mode)!=='copy'&&[viewActions.legacyRoleIdForAnimal('lion'),viewActions.legacyRoleIdForAnimal('turtle'),viewActions.legacyRoleIdForAnimal('cat'),viewActions.legacyRoleIdForAnimal('rabbit'),viewActions.legacyRoleIdForAnimal('pangolin'),viewActions.legacyRoleIdForAnimal('goshawk')].includes(Number(request.payload?.copiedRoleId||request.roleId));}
+export function executionSkillRequest(request){const entryNotice=request.automaticReason==='entry_execution'&&[viewActions.legacyRoleIdForAnimal('pangolin'),viewActions.legacyRoleIdForAnimal('rhino')].includes(Number(request.payload?.copiedRoleId||request.roleId));return (entryNotice||!request.automatic)&&(request.kind||request.payload?.mode)!=='copy'&&[viewActions.legacyRoleIdForAnimal('lion'),viewActions.legacyRoleIdForAnimal('turtle'),viewActions.legacyRoleIdForAnimal('cat'),viewActions.legacyRoleIdForAnimal('rabbit'),viewActions.legacyRoleIdForAnimal('pangolin'),viewActions.legacyRoleIdForAnimal('rhino'),viewActions.legacyRoleIdForAnimal('goshawk')].includes(Number(request.payload?.copiedRoleId||request.roleId));}
 // @tournament-end
 
 // @tournament-source {"order":395,"kind":"declaration","name":"skillRequestComplete"}

@@ -260,5 +260,14 @@ window.ZOO_PHOTOS=[
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "position": "50% 40%"
+  },
+  {
+    "id": 30,
+    "src": "assets/animal-photos/30.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Indian_rhinoceros_(Rhinoceros_unicornis)_1.jpg",
+    "author": "Charles J. Sharp",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "position": "50% 45%"
   }
 ];
