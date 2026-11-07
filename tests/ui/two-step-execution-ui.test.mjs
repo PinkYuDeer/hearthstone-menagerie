@@ -586,3 +586,21 @@ test('cat and rabbit receipts stay yellow until complete execution facts close t
   request.executionStatus='conflict';assert.equal(f.scope.skillRequestComplete(request),false);
  }
 });
+
+test('a koala sleep held for announcement offers its owner and the judge one field notice button',async()=>{
+  for(const judge of [true,false]){
+    const f=fixture({judge,phase:'playing',mine:'source'});
+    const request=f.request(31,{status:'approved',executionStatus:'awaiting_announcement',payload:{gameRound:5}});
+    const markup=f.scope.skillRequestMarkup(request);
+    const announce=buttons(markup).filter(button=>button.action==='announce-skill');
+    assert.equal(announce.length,1,judge?'judge':'owner');
+    assert.match(announce[0].text,/通知全场沉睡/);
+    assert.match(f.scope.skillReviewStatus(request),/沉睡回合保密中/);
+    assert.equal(f.scope.skillRequestComplete(request),false);
+    await f.click(announce[0]);
+    assert.deepEqual(f.calls.map(call=>[call.type,call.payload]),[['announce_skill',{requestId:request.id}]]);
+  }
+  const other=fixture({judge:false,phase:'playing',mine:'target'});
+  const held=other.request(31,{status:'approved',executionStatus:'awaiting_announcement',payload:{gameRound:5}});
+  assert.equal(buttons(other.scope.skillRequestMarkup(held)).filter(button=>button.action==='announce-skill').length,0);
+});

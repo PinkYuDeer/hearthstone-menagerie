@@ -50,7 +50,6 @@ html[data-theme="dark"] .preview-kind input:checked + span { background:#454153;
 .preview-seat-panel .tag { font-size:10px; }
 .preview-seat-panel .seat-card.dimensional-identity { min-height:187px; }
 .preview-seat-panel .seat-card.dimensional-identity .dimensional-name { font-size:16px; }
-.preview-seat-panel .seat-card.dimensional-identity .seat-state { margin-top:15px; }
 .preview-live-layout .scoreboard { position:static; margin:0; padding:25px 23px; }
 .preview-live-layout .leaderboard { display:block; margin-top:17px; }
 .preview-live-layout .leaderboard li { padding-block:13px; }

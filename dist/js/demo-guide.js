@@ -863,7 +863,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     if (this.pending || this.room?.demo?.paused || this.automation?.key !== key || this.automation.manual) return;
     this.pending = true;
     const operation = this.automation, action = operation.payload?.type;
-    const names = { acknowledge_skill: 'acknowledge-skill', resolve_skill: 'confirm-skill', complete_skill_collaboration: 'complete-skill-collaboration', confirm_viper_target: 'confirm-viper-target', resolve_skill_battle: 'approve-skill-battle', resolve_skunk_damage: 'approve-skunk-report', resolve_combat_report: 'approve-combat-report' };
+    const names = { acknowledge_skill: 'acknowledge-skill', resolve_skill: 'confirm-skill', complete_skill_collaboration: 'complete-skill-collaboration', announce_skill: 'announce-skill', confirm_viper_target: 'confirm-viper-target', resolve_skill_battle: 'approve-skill-battle', resolve_skunk_damage: 'approve-skunk-report', resolve_combat_report: 'approve-combat-report' };
     const selector = this.room.demo.mode === 'player' && this.guide?.kind === 'player' && this.guide.step === 'operate' ? '[data-action="open-skill"]' : action ? `[data-action="${names[action] || action}"]` : '[data-demo-next]';
     const button = this.automation.silent ? null : this.preview?.dialog.open ? this.preview.dialog.querySelector('button[type="submit"]') : this.dialog.open ? this.dialog.querySelector('[data-demo-next]') : this.highlight?.matches?.(selector) ? this.highlight : this.highlight?.querySelector(selector) || document.querySelector(selector)
       || (['bind_god', 'set_elimination_round'].includes(action) ? this.highlight?.querySelector('button[type="submit"]') : null);

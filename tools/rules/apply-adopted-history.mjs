@@ -32,7 +32,7 @@ export const ADOPTED_TOPICS = Object.freeze([
   { animalId: 34, topicId: '8245bf08-7a1b-4966-9227-b262e99f5473', title: '变色龙', author: '目不转睛啊#5537', kind: 'introduced',
     summary: '新增变色龙：选角后随机三选一变身，身份隐藏到结算' },
   { animalId: 27, topicId: '35be5f2f-c821-45ae-af59-5d5cf3971f54', title: '狗', author: 'PinkYuDeer#5929', kind: 'changed',
-    summary: '狗的苟活加分要求生命+护甲低于 15，招募阶段失去门槛每次 −1' },
+    summary: '狗的苟活加分要求生命+护甲不超过 15，招募阶段失去门槛每次 −1' },
 ]);
 
 function catalog(source) {

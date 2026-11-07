@@ -91,3 +91,33 @@ test('a parrot picks its own round independently; a first-game God cannot borrow
   first.current.god.effectStartRound = 1;
   assert.equal(pregamePreparation(first).participants.find(item => item.kind === 'god').required, true);
 });
+
+test('without a companion the sleep round stays secret until the koala or the judge announces it', async () => {
+  const { TournamentEngine } = await import('../../lib/tournament.mjs');
+  const { projectRoom } = await import('../../lib/visibility.mjs');
+  const engine = new TournamentEngine({}, { autoConfirmScoreSkills: false });
+  const judge = engine.createSession({ name: '沉睡裁判', role: 'judge' });
+  const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `沉睡选手${index + 1}`, role: 'player' }));
+  const id = engine.createRoom(judge.token, { title: '考拉保密' }).id;
+  const room = () => engine.getPrivateRoom(id);
+  const act = (actor, type, payload = {}) => engine.action(id, actor.token, { type, revision: room().revision, ...payload });
+  actors.forEach((actor, index) => act(actor, 'join', { seat: index + 1 }));
+  const ids = room().players.map(player => player.id);
+  room().phase = 'pregame';
+  room().current.picks = Object.fromEntries(ids.map((playerId, index) => [playerId, [KOALA, 2, 3, 4, 6, 8, 9, 10][index]]));
+  act(actors[0], 'request_skill', { payload: { gameRound: 5 } });
+  const koala = () => room().current.skills.find(skill => skill.playerId === ids[0]);
+  act(judge, 'acknowledge_skill', { requestId: koala().id });
+  assert.equal(koala().status, 'approved');
+  assert.equal(koala().collaboration, undefined, 'approval alone notifies nobody');
+  assert.equal(koala().executionStatus, 'awaiting_announcement');
+  const seen = playerId => JSON.stringify(projectRoom(room(), { playerId }).current);
+  assert.doesNotMatch(seen(ids[3]), /全场（包含自己）沉睡|第 5 回合/);
+  assert.equal(pregamePreparation(room()).awaitingAcknowledgementCount, 0, 'the secret does not hold up pregame');
+  assert.throws(() => act(actors[3], 'announce_skill', { requestId: koala().id }), error => error.status === 403);
+  act(actors[0], 'announce_skill', { requestId: koala().id });
+  assert.equal(koala().fieldAnnouncedBy.role, 'player');
+  assert.deepEqual([...koala().collaboration.playerIds].sort(), [...ids].sort());
+  assert.match(seen(ids[3]), /第 5 回合全场（包含自己）沉睡/);
+  assert.throws(() => act(judge, 'announce_skill', { requestId: koala().id }), error => error.status === 409);
+});

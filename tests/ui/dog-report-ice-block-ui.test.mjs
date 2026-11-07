@@ -40,7 +40,7 @@ test('1107 dog forms register health plus armor and threshold losses', async () 
   };
   runInNewContext(definition('skillBattleFormMarkup') + '\n' + definition('submitSkillBattle'), scope);
   const markup = scope.skillBattleFormMarkup({ id: 'dog', playerId: 'p1', roleId: 27, payload: {} });
-  assert.match(markup, /name="healthArmor"[^>]*max="14"/);
+  assert.match(markup, /name="healthArmor"[^>]*max="15"/);
   assert.match(markup, /data-metric="threshold_loss"[\s\S]*name="cause"[\s\S]*value="ice_block"/);
   await scope.submitSkillBattle({ dataset: { skill: 'dog', effectiveRole: '27', metric: 'survival' }, reportValidity: () => true,
     elements: { killable: { checked: true }, survived: { checked: true }, healthArmor: {} } },

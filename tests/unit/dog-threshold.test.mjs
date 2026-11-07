@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calcSettlement, validateSkillBattleReport, dogThresholdApplies, DOG_HEALTH_ARMOR_LIMIT } from '../../lib/skills.mjs';
+import { calcSettlement, validateSkillBattleReport, dogThresholdApplies, DOG_HEALTH_ARMOR_LIMIT, battlegroundsDamageCap, dogHealthArmorLimit } from '../../lib/skills.mjs';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 import { RULES_VERSION } from '../../lib/rules-version.mjs';
 
@@ -26,14 +26,28 @@ test('the threshold applies to 1107 rooms and later, never to older or unversion
   for (const version of ['1013', '1007', '宗师初版手册', null]) assert.equal(dogThresholdApplies(fixture(version).room), false, String(version));
 });
 
-test('survival needs health plus armor below 15 at combat start', () => {
+test('survival needs health plus armor of at most 15 at combat start', () => {
   const { room, dog } = fixture();
   assert.throws(() => validateSkillBattleReport(room, dog, survival({ healthArmor: undefined })), /生命与护甲之和/);
-  assert.throws(() => validateSkillBattleReport(room, dog, survival({ healthArmor: 15 })), /低于 15/);
-  assert.equal(validateSkillBattleReport(room, dog, survival({ healthArmor: 14 })).healthArmor, 14);
-  room.current.battleReports = [approved(room, dog, survival({ healthArmor: 14 }), 'r8'), approved(room, dog, survival({ gameRound: 9, healthArmor: 3 }), 'r9')];
+  assert.throws(() => validateSkillBattleReport(room, dog, survival({ healthArmor: 16 })), /不超过 15/);
+  assert.equal(validateSkillBattleReport(room, dog, survival({ healthArmor: 15 })).healthArmor, 15);
+  room.current.battleReports = [approved(room, dog, survival({ healthArmor: 15 }), 'r8'), approved(room, dog, survival({ gameRound: 9, healthArmor: 3 }), 'r9')];
   assert.equal(score(room), 2);
-  assert.match(calcSettlement(room).results[0].trace[0].label, /生命\+护甲 14 低于 15/);
+  assert.match(calcSettlement(room).results[0].trace[0].label, /生命\+护甲 15 不超过 15/);
+});
+
+test('earlier rounds follow the Battlegrounds damage cap until the top four', () => {
+  assert.deepEqual([1, 3, 4, 7, 8, 20].map(battlegroundsDamageCap), [5, 5, 10, 10, 15, 15]);
+  const { room, dog } = fixture();
+  assert.equal(validateSkillBattleReport(room, dog, survival({ gameRound: 3, healthArmor: 5 })).healthArmor, 5);
+  assert.throws(() => validateSkillBattleReport(room, dog, survival({ gameRound: 3, healthArmor: 6 })), /不超过 5（当回合酒馆伤害上限 5）/);
+  assert.equal(validateSkillBattleReport(room, dog, survival({ gameRound: 6, healthArmor: 10 })).healthArmor, 10);
+  assert.throws(() => validateSkillBattleReport(room, dog, survival({ gameRound: 6, healthArmor: 11 })), /不超过 10/);
+  // Four players out before round 6: the cap is lifted, the dog's own 15 remains.
+  room.current.eliminationRounds = { p5: 4, p6: 5, p7: 5, p8: 5 };
+  assert.equal(dogHealthArmorLimit(room, 6), 15);
+  assert.equal(validateSkillBattleReport(room, dog, survival({ gameRound: 6, healthArmor: 15 })).healthArmor, 15);
+  assert.equal(dogHealthArmorLimit(room, 5), 10, 'players out during round 5 still fought in it');
 });
 
 test('older rooms keep the original survival rule and legacy combat events', () => {
@@ -92,7 +106,7 @@ test('record_skill_battle keeps one survival per round but accepts repeated thre
   act(judge, 'record_skill_battle', { ...base, metric: 'threshold_loss', cause: 'armor', lostThreshold: true });
   act(judge, 'record_skill_battle', { ...base, opponentId: ids[1], killable: true, survived: true, hasIceBlock: false, healthArmor: 9 });
   assert.throws(() => act(judge, 'record_skill_battle', { ...base, opponentId: ids[1], killable: true, survived: true, hasIceBlock: false, healthArmor: 9 }), error => error.status === 409);
-  assert.throws(() => act(judge, 'record_skill_battle', { ...base, gameRound: 9, opponentId: ids[1], killable: true, survived: true, healthArmor: 20 }), /低于 15/);
+  assert.throws(() => act(judge, 'record_skill_battle', { ...base, gameRound: 9, opponentId: ids[1], killable: true, survived: true, healthArmor: 16 }), /不超过 15/);
   ids.forEach((playerId, index) => act(judge, 'rank', { playerId, rank: index + 1 }));
   assert.equal(calcSettlement(room()).results.find(result => result.playerId === ids[0]).skillScore, -1);
 });

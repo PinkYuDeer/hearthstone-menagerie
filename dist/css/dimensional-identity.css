@@ -33,7 +33,8 @@ html[data-theme="dark"] .dimensional-identity {
 html[data-theme="dark"] [data-dimension-palette="champagne"] .dimensional-identity { --dimension-silver:#e8d4ae; --dimension-text:#fff8e9; --dimension-gold:#efce8a; --dimension-nebula-blue:#e2cda8; --dimension-nebula-violet:#c4a6c5; --dimension-sky:radial-gradient(ellipse at 0% 0%,#eadcc44a,transparent 58%),linear-gradient(145deg,#817a72,#585767 44%,#62596c 72%,#756773); }
 [data-dimension-palette="violet"] .dimensional-identity { --dimension-silver:#8b7eae; --dimension-text:#685688; --dimension-gold:#b9a9a2; --dimension-nebula-blue:#c5c4ed; --dimension-nebula-violet:#e2c8ee; }
 html[data-theme="dark"] [data-dimension-palette="violet"] .dimensional-identity { --dimension-silver:#ded4fa; --dimension-text:#faf4ff; --dimension-gold:#e3c8db; --dimension-nebula-blue:#b8c8ff; --dimension-nebula-violet:#dab3f0; --dimension-nebula-gold:#e3c8db; --dimension-sky:radial-gradient(ellipse at 0% 0%,#d9c6ff4a,transparent 58%),linear-gradient(145deg,#807997,#535273 44%,#60516f 72%,#78647f); }
-.dimensional-identity > :not(.dimensional-ornament) { position: relative; z-index:1; }
+/* Lift content above the ornament; the hover battletag hint keeps its own absolute placement. */
+.dimensional-identity > :not(.dimensional-ornament,.player-battletag-hint) { position: relative; z-index:1; }
 .dimensional-ornament { position:absolute; inset:0; display:block; overflow:hidden; border-radius:inherit; pointer-events:none; user-select:none; z-index:0; opacity:calc(var(--dimension-intensity,.85) * .7); contain:paint; }
 .dimensional-nebula { position:absolute; inset:-8%; background:url("../assets/night-sky/nebula.webp") 58% 50% / cover; mix-blend-mode:luminosity; opacity:.035; transform:translate3d(var(--dimension-nebula-x,0px),var(--dimension-nebula-y,0px),0) scale(1.035); transition:transform .65s ease-out; }
 html[data-theme="dark"] .dimensional-nebula { mix-blend-mode:screen; opacity:.24; }
@@ -62,18 +63,16 @@ html:not([data-theme="dark"]) .dimensional-glow { opacity:.3; }
 .dimensional-name-orbit { position:absolute; inset:calc(50% + .72em) 0 auto; height:1px; background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--dimension-silver) 65%,transparent),transparent); opacity:.5; }
 .dimensional-name-orbit::after { content:""; position:absolute; left:0; top:-1px; width:3px; height:3px; border-radius:50%; background:var(--dimension-gold); box-shadow:0 0 5px color-mix(in srgb,var(--dimension-silver) 40%,transparent); animation:dimension-name-orbit var(--dimension-period,18s) ease-in-out infinite; }
 
-/* Both occupied seat perspectives use the same steady constellation treatment. */
+/* Both occupied seat perspectives use the same steady constellation treatment.
+   Only the surface changes: spacing and height match the default seat card. */
 html .seat-phase .seat-card.occupied.dimensional-identity:is(.is-me,:not(.is-me)) {
   background:var(--dimension-sky);
   border-color:var(--dimension-border);
   box-shadow:inset 0 1px 0 #fff,0 0 0 1px #ffffffd9,0 0 25px #c5d9ef66,0 10px 24px #657c981a;
 }
 html[data-theme="dark"] .seat-phase .seat-card.occupied.dimensional-identity:is(.is-me,:not(.is-me)) { background:var(--dimension-sky); border-color:var(--dimension-border); box-shadow:inset 0 1px 0 #ffffffe0,inset 0 -1px 0 #ebd5ae45,0 0 0 1px #cbdfff21,0 0 28px #b6cfff2e,0 12px 26px #05071140; }
-.seat-card.dimensional-identity .seat-top { margin-bottom:29px; }
 html .seat-card.dimensional-identity .seat-label { color:var(--dimension-silver); }
 .seat-card.dimensional-identity .dimensional-name { letter-spacing:.025em; }
-.seat-card.dimensional-identity .seat-state { margin-top:16px; }
-.seat-card.dimensional-identity .seat-actions { margin-top:22px; }
 html .seat-card.dimensional-identity .seat-state { color:var(--dimension-muted); }
 html[data-theme="dark"] .seat-card.dimensional-identity .seat-label { color:#e0ebfc; }
 html[data-theme="dark"] .seat-card.dimensional-identity .dimensional-name-text { text-shadow:0 2px 8px #14274538; }

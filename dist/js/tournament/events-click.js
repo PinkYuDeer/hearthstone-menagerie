@@ -91,6 +91,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(action==='edit-skunk-target'){viewActions.openSkunkTargetDialog(button.dataset.request);return;}
   if(action==='reply-skill'){viewActions.openReplyDialog(button.dataset.request);return;}
   if(action==='acknowledge-skill'){await viewActions.receiveSkillRequest(button.dataset.request);return;}
+  if(action==='announce-skill'){await viewActions.act('announce_skill',{requestId:button.dataset.request},'已通知全场');return;}
   if(action==='notify-skill'){viewActions.openSkillNotificationDialog(button.dataset.request);return;}
   if(action==='confirm-skill'){await viewActions.confirmSkillRequest(button.dataset.request);return;}
   if(action==='confirm-skill-notification'){viewActions.openSkillNotificationConfirmationDialog(button.dataset.request);return;}
