@@ -5,7 +5,8 @@ import { TournamentEngine } from '../../lib/tournament.mjs';
 import { pregamePreparation } from '../../lib/pregame.mjs';
 import { projectRoom } from '../../lib/visibility.mjs';
 
-const activePreRoles = [3, 4, 7, 12, 13, 14, 15, 16, 17, 18, 19, 22, 23, 25, 29, 30, 31];
+// The chameleon (34) must first take its locked three-way disguise before play.
+const activePreRoles = [3, 4, 7, 12, 13, 14, 15, 16, 17, 18, 19, 22, 23, 25, 29, 30, 31, 34];
 
 function room(roleId = 3, borrowedRoleId) {
   const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `选手${i + 1}`, seat: i + 1 }));

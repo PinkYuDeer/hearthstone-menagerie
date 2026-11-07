@@ -36,11 +36,14 @@ const data = {
   28: { dice: [4, 4] }, 29: { targetId: 'p2' }, 31: { gameRound: 3 },
   32: { tavernTier: 3 },
   [roleIdForAnimal('electric-eel')]: { gameRound: 8, effectiveRound: 9, targetId: 'p2' },
+  // A borrowed chameleon disguised as the mouse declares like the mouse.
+  [roleIdForAnimal('chameleon')]: { targetId: 'p8' },
 };
 
 for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) test(`上帝借用第 ${roleId} 个动物：规范时机、独立次数、共生者主体`, () => {
   // The koala sleeps in rounds 1-7, before a first-game God's round nine.
   const room = state(roleId, [5, 15, 31].includes(roleId) ? 2 : 1);
+  if (roleId === roleIdForAnimal('chameleon')) room.current.chameleon = { [room.god.id]: { ownerId: room.god.id, actorType: 'god', options: [3, 6, 24], chosenRoleId: 3, status: 'confirmed' } };
   if (roleId === 24) {
     room.phase = 'playing';
     activatePassiveSkills(room);

@@ -3,7 +3,7 @@ import { ui as viewState, actions as viewActions } from './runtime.js';
 
 // @tournament-source {"order":266,"kind":"declaration","name":"ownEffectiveRole"}
 
-export function ownEffectiveRole(){const id=viewActions.myPlayer()?.id;if(!id)return null;const original=viewActions.roleById(viewState.room.current.picks[id]);if(original?.id!==viewActions.legacyRoleIdForAnimal('parrot'))return original;const copied=(viewState.room.current.skills||[]).find(x=>!viewActions.isGodSkill(x)&&x.playerId===id&&x.status==='approved'&&x.kind==='copy');return copied?.payload?.copiedRoleId?viewActions.roleById(copied.payload.copiedRoleId):original;}
+export function ownEffectiveRole(){const id=viewActions.myPlayer()?.id;if(!id)return null;const original=viewActions.roleById(viewState.room.current.chameleon?viewActions.abilityRoleId(id):viewState.room.current.picks[id]);if(original?.id!==viewActions.legacyRoleIdForAnimal('parrot'))return original;const copied=(viewState.room.current.skills||[]).find(x=>!viewActions.isGodSkill(x)&&x.playerId===id&&x.status==='approved'&&x.kind==='copy');return copied?.payload?.copiedRoleId?viewActions.roleById(copied.payload.copiedRoleId):original;}
 // @tournament-end
 
 // @tournament-source {"order":267,"kind":"declaration","name":"godRequests"}
@@ -13,7 +13,7 @@ export function godRequests(){return (viewState.room.current.skills||[]).filter(
 
 // @tournament-source {"order":268,"kind":"declaration","name":"godEffectiveRole"}
 
-export function godEffectiveRole(){const original=viewActions.roleById(viewState.room.current.god?.borrowedRoleId);if(original?.id!==viewActions.legacyRoleIdForAnimal('parrot'))return original;const copy=viewActions.godRequests().find(request=>request.status==='approved'&&(request.kind||request.payload?.mode)==='copy');return copy?viewActions.roleById(copy.payload?.copiedRoleId)||original:original;}
+export function godEffectiveRole(){const original=viewActions.roleById(viewState.room.current.chameleon?viewActions.godAbilityRoleId():viewState.room.current.god?.borrowedRoleId);if(original?.id!==viewActions.legacyRoleIdForAnimal('parrot'))return original;const copy=viewActions.godRequests().find(request=>request.status==='approved'&&(request.kind||request.payload?.mode)==='copy');return copy?viewActions.roleById(copy.payload?.copiedRoleId)||original:original;}
 // @tournament-end
 
 // @tournament-source {"order":269,"kind":"declaration","name":"godSkillAllowed"}
@@ -137,4 +137,53 @@ export function openSkunkTargetDialog(requestId){const request=viewState.room.cu
 // @tournament-source {"order":281,"kind":"declaration","name":"legacySkillCenterMarkup"}
 
 export function legacySkillCenterMarkup(){const player=viewActions.myPlayer();const ownRole=player?viewActions.roleById(viewState.room.current.picks[player.id]):null;const effective=viewActions.ownEffectiveRole();const ownRequests=(viewState.room.current.skills||[]).filter(s=>!viewActions.isGodSkill(s)&&s.playerId===player?.id&&s.status!=='rejected');const ownPending=ownRequests.some(s=>s.status==='pending');const usage=viewActions.skillUsage(ownRequests,effective?.id||ownRole?.id),completed=usage.exhausted;const targets=(viewState.room.current.skills||[]).filter(s=>s.status!=='rejected'&&(s.targetIds?.includes(player?.id)||s.payload?.targetId===player?.id));const requests=viewState.room.current.skills||[];return `<section class="panel skill-center"><div class="panel-heading"><div><p class="eyebrow muted">ANIMAL ABILITIES</p><h2>技能协作台</h2></div><span class="tag">${requests.filter(r=>r.status==='approved').length} 项已确认</span></div>${ownRole?`<div class="role-skill"><div><span class="eyebrow muted">我的本局身份${ownRole.id===viewActions.legacyRoleIdForAnimal('parrot')&&effective?.id!==viewActions.legacyRoleIdForAnimal('parrot')?' · 已复制 '+effective.name:''}</span><h3>${ownRole.name} <span>「${effective?.skill||ownRole.skill}」</span></h3><p>${effective?.brief||ownRole.brief}</p></div><button class="button gold" data-action="open-skill" ${ownPending||completed||viewState.room.phase!=='playing'?'disabled':''}>${ownPending?'等待裁判确认':completed?'技能次数已用完':viewState.room.phase!=='playing'?'本局申报已结束':usage.approved?'再次发动技能':ownRole.id===viewActions.legacyRoleIdForAnimal('parrot')&&effective?.id!==viewActions.legacyRoleIdForAnimal('parrot')?'发动复制技能':'发起技能'}</button></div><p class="field-help">${effective?.rules||ownRole.rules}</p>`:viewActions.isJudge()?'<p class="panel-description">选手发起技能后，相关玩家会收到提示。请核对目标和游戏内执行情况，再确认完成。</p>':'<p class="panel-description">本次未入座，技能和成绩只读。</p>'}${targets.length?`<div class="target-notices"><h3>与你有关的技能</h3>${targets.map(r=>`<article class="notice-card"><div><strong>${viewActions.escapeHTML(viewActions.skillActorName(r))} · ${viewActions.escapeHTML(viewActions.roleById(r.roleId)?.name||'技能')}</strong>${viewActions.skillStatusMarkup(r.status)}</div><p>${viewActions.escapeHTML(viewActions.requestSummary(r))}</p>${r.judgeNote?`<small>裁判：${viewActions.escapeHTML(r.judgeNote)}</small>`:''}</article>`).join('')}</div>`:''}${(viewState.room.current.notices||[]).length?`<div class="game-notices">${(viewState.room.current.notices||[]).filter(n=>viewActions.isJudge()||n.targetIds?.includes(player?.id)||n.sourceId===player?.id).map(n=>`<article class="notice-card ${n.immune?'immune-notice':''}"><strong>${n.immune?'技能免疫提示':n.ineffective?'技能失效记录':'游戏内执行提示'}</strong><p>${viewActions.escapeHTML(n.summary)}</p></article>`).join('')}</div>`:''}<div class="skill-log">${requests.length?requests.map(r=>`<article class="skill-item"><div class="skill-item-main"><strong>${viewActions.escapeHTML(viewActions.skillActorName(r))}<span>${viewActions.escapeHTML(viewActions.roleById(r.roleId)?.skill||'技能')}</span></strong><p>${viewActions.escapeHTML(viewActions.requestSummary(r))}</p>${r.judgeNote?`<small>${viewActions.escapeHTML(r.judgeNote)}</small>`:''}</div>${viewActions.skillStatusMarkup(r.status)}${viewActions.isJudge()&&r.status==='pending'?`<button class="button outline small" data-action="review-skill" data-request="${r.id}">处理申请</button>`:''}${viewActions.isJudge()&&r.status==='approved'&&Number(r.payload?.copiedRoleId||r.roleId)===viewActions.legacyRoleIdForAnimal('skunk')&&r.payload?.targetId?`<button class="button outline small" data-action="edit-skunk-target" data-request="${r.id}">更改反弹目标</button>`:''}</article>`).join(''):'<div class="empty-compact">本局技能申请会显示在这里。</div>'}</div></section>`;}
+// @tournament-end
+
+// @tournament-source {"order":470,"kind":"declaration","name":"chameleonForm"}
+
+export function chameleonForm(ownerId){const draw=viewState.room?.current?.chameleon?.[ownerId];const id=Number(draw?.chosenRoleId);return draw?.status==='confirmed'&&id&&viewActions.animalKeyForRole(id)!=='chameleon'?id:null;}
+// @tournament-end
+
+// @tournament-source {"order":471,"kind":"declaration","name":"abilityRoleId"}
+
+export function abilityRoleId(playerId){const pick=Number(viewState.room.current.picks?.[playerId]?.roleId??viewState.room.current.picks?.[playerId]);return viewActions.animalKeyForRole(pick)==='chameleon'?viewActions.chameleonForm(playerId)||pick:pick;}
+// @tournament-end
+
+// @tournament-source {"order":472,"kind":"declaration","name":"godAbilityRoleId"}
+
+export function godAbilityRoleId(){const borrowed=Number(viewState.room.current.god?.borrowedRoleId)||null;return viewActions.animalKeyForRole(borrowed)==='chameleon'?viewActions.chameleonForm(viewState.room.god?.id)||borrowed:borrowed;}
+// @tournament-end
+
+// @tournament-source {"order":473,"kind":"declaration","name":"disguisedRole"}
+
+export function disguisedRole(playerId,original){if(viewActions.animalKeyForRole(original?.id)!=='chameleon')return original;const form=viewActions.chameleonForm(playerId);return form?viewActions.roleById(form)||original:original;}
+// @tournament-end
+
+// @tournament-source {"order":474,"kind":"declaration","name":"chameleonPanelMarkup"}
+
+export function chameleonPanelMarkup(){
+  const draws=Object.values(viewState.room?.current?.chameleon||{}).filter(draw=>Array.isArray(draw?.options)&&(draw.actorType==='god'?viewActions.isJudge():viewActions.isJudge()||draw.ownerId===viewActions.myPlayer()?.id));
+  const open=viewState.room?.phase==='pregame'||viewState.room?.phase==='draw'&&viewState.room.roundNumber===1;
+  if(!draws.length||!open)return '';
+  const cards=draws.map(draw=>{
+    const god=draw.actorType==='god',judge=viewActions.isJudge(),chosen=Number(draw.chosenRoleId)||null,confirmed=draw.status==='confirmed';
+    const owner=god?`上帝 · ${viewActions.escapeHTML(viewState.room.god?.name||'')}`:viewActions.escapeHTML(viewActions.playerName(draw.ownerId));
+    const state=confirmed?`已确认伪装为 ${viewActions.escapeHTML(viewActions.roleById(chosen)?.name||'')}`:chosen?`已选择 ${viewActions.escapeHTML(viewActions.roleById(chosen)?.name||'')}，等待裁判确认`:'请从三只候选动物中选择一只';
+    const options=draw.options.map(id=>{const role=viewActions.roleById(id);const selected=id===chosen;const disabled=viewState.busy||!judge&&confirmed||judge&&confirmed&&selected;
+      const label=judge?confirmed?selected?'当前伪装':'改为此伪装':selected?'确认此选择':'代为选择并确认':selected?'已选择':'变身为它';
+      return `<li class="chameleon-option ${selected?'is-selected':''}"><strong>${viewActions.escapeHTML(role?.name||'动物 '+id)} · ${viewActions.escapeHTML(role?.skill||'')}</strong><small>${viewActions.escapeHTML(role?.brief||'')}</small><button type="button" class="button ${selected?'gold':'outline'} small" data-action="choose-chameleon" data-owner="${viewActions.escapeHTML(draw.ownerId)}" data-role="${id}" ${god?'data-god="true"':''} data-submit ${disabled?'disabled':''}>${label}</button></li>`;}).join('');
+    return `<article class="notice-card chameleon-choice" data-chameleon-owner="${viewActions.escapeHTML(draw.ownerId)}"><div><strong>${owner} · 变色龙「伪装」</strong><span class="skill-state ${confirmed?'approved':chosen?'pending':'idle'}">${state}</span></div><ol class="chameleon-options" aria-label="伪装候选动物">${options}</ol><p class="field-help">候选由服务器抽出并锁定，刷新、重连不会重投。变身后完全取得所选动物的技能，按其时机申报；伪装仅你和裁判可见，结算时公开。</p></article>`;
+  }).join('');
+  return `<div class="chameleon-panel" aria-label="变色龙伪装三选一">${cards}</div>`;
+}
+// @tournament-end
+
+// @tournament-source {"order":475,"kind":"declaration","name":"chooseChameleonForm"}
+
+export async function chooseChameleonForm(button){
+  const god=button.dataset.god==='true',roleId=Number(button.dataset.role),ownerId=button.dataset.owner;
+  if(!roleId||!ownerId)return false;
+  const payload=god?{god:true,roleId}:viewActions.isJudge()?{playerId:ownerId,roleId}:{roleId};
+  return viewActions.act('choose_chameleon_form',payload,viewActions.isJudge()?'伪装已确认':'已提交伪装选择，等待裁判确认');
+}
 // @tournament-end

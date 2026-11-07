@@ -1626,3 +1626,10 @@ html[data-theme="dark"] .animal-refresh-unknown { border-color: #b69a5566; backg
 .dung-beetle-voter > span:first-child { flex: 1 1 140px; }
 .dung-beetle-voter.is-own > span:first-child { font-weight: 700; }
 .dung-beetle-voter .skill-review-actions { margin-top: 0; padding-top: 0; }
+/* 变色龙「伪装」三选一：选手与裁判共用的赛前控件。 */
+.chameleon-panel { display: grid; gap: 12px; margin-top: 16px; }
+.chameleon-choice > div:first-child { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.chameleon-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0 8px; padding: 0; list-style: none; }
+.chameleon-option { display: grid; gap: 6px; align-content: start; padding: 12px; border: 1px solid rgba(110, 96, 130, .25); border-radius: 12px; }
+.chameleon-option.is-selected { border-color: var(--gold, #c9a227); }
+.chameleon-option small { color: var(--muted, #6d6578); }
