@@ -269,5 +269,14 @@ window.ZOO_PHOTOS=[
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "position": "50% 45%"
+  },
+  {
+    "id": 31,
+    "src": "assets/animal-photos/31.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Koala_climbing_tree.jpg",
+    "author": "Diliff",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "position": "50% 45%"
   }
 ];

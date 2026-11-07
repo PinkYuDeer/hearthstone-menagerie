@@ -32,11 +32,12 @@ const data = {
   16: { targetId: 'p2' }, 17: { targetIds: ['p2', 'p3', 'p5'] }, 18: { targetId: 'p2' },
   19: { targetId: 'p2' }, 20: {}, 21: {},
   22: { gameRounds: [6, 9, 10], tribe: '龙' }, 23: { gameRound: 8 }, 25: { targetId: 'p2' },
-  28: { dice: [4, 4] }, 29: { targetId: 'p2' },
+  28: { dice: [4, 4] }, 29: { targetId: 'p2' }, 31: { gameRound: 3 },
 };
 
 for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) test(`上帝借用第 ${roleId} 个动物：规范时机、独立次数、共生者主体`, () => {
-  const room = state(roleId, [5, 15].includes(roleId) ? 2 : 1);
+  // The koala sleeps in rounds 1-7, before a first-game God's round nine.
+  const room = state(roleId, [5, 15, 31].includes(roleId) ? 2 : 1);
   if (roleId === 24) {
     room.phase = 'playing';
     activatePassiveSkills(room);

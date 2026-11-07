@@ -23,6 +23,8 @@ export const ADOPTED_TOPICS = Object.freeze([
     summary: '新增百灵鸟：赛前秘密为一人吟唱，按双方名次结算' },
   { animalId: 30, topicId: 'ca2f0028-39e5-400f-b3cf-323d07bb6125', title: '犀牛', author: '大嘟丨落叶#5558', kind: 'introduced',
     summary: '新增犀牛：本局除自己外全场不能叠甲' },
+  { animalId: 31, topicId: '7a28cb2a-8690-416f-bf8f-4cc774a42544', title: '考拉', author: 'TheViolinGuy#5127', kind: 'introduced',
+    summary: '新增考拉：赛前秘密指定一回合，全员沉睡' },
   { animalId: 27, topicId: '35be5f2f-c821-45ae-af59-5d5cf3971f54', title: '狗', author: 'PinkYuDeer#5929', kind: 'changed',
     summary: '狗的苟活加分要求生命+护甲低于 15，招募阶段失去门槛每次 −1' },
 ]);
