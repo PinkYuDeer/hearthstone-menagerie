@@ -9,3 +9,4 @@
 - [规则引擎设计稿](animal-rule-engine-architecture-20261103.md)（仍可作设计参考，只读）
 - [28 种动物接入 goal 清单](connect-all-animals-goal-checklist-20261101.md)（已完成）
 - [对局实时信息后续](live-roster-followups-20261028.md)（两项真实对局验证并入新计划阶段 11）
+- [旧并行执行安排](parallel-execution.md)与[旧任务结构映射](task-structure.md)：2026-11-07 房间命令层改为重写后归档，仅保历史；进度以后只记现行阶段文件和阶段记录。

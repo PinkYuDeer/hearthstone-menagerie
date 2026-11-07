@@ -9,7 +9,7 @@
 ## 前置
 
 - [ ] 阶段 08 已完成。
-- [ ] 运行 `node scripts/dev/rules/report.mjs`（阶段 06 第 6 步），生成最新的规则矩阵。
+- [ ] 运行 `node scripts/dev/rules/report.mjs`（阶段 06 第 3 步），生成最新的规则矩阵。
 
 ## 步骤
 

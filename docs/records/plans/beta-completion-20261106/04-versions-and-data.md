@@ -1,8 +1,8 @@
-# 阶段 04 删除版本开关与数字编号；转换已保存的数据
+# 阶段 04 删除剩余版本开关与数字编号；转换已保存的数据
 
 目标：
-- 代码只保留最新行为：删除流程版本开关和数字动物编号；
-- beta 库中已保存的对局数据一次性转换为最新形状，已归档局的分数原样保留。
+- 代码只保留最新行为：阶段 02 的新房间命令层本身没有版本开关；本阶段删除其余地方（页面、事实层、采集、统计、脚本）残留的版本开关和数字动物编号；
+- beta 库中已保存的对局数据一次性转换为新房间形状（阶段 02 记录中的表 B），已归档局的分数原样保留。
 
 beta 库里还有从主站导入的真实账号和社区数据，这些不能丢（README 第 7 节）。
 
@@ -13,7 +13,7 @@ beta 库里还有从主站导入的真实账号和社区数据，这些不能丢
 ## 步骤
 
 - [ ] **1. 列出要删除的版本开关**
-  - 在代码中查找并列表：
+  - 在全部代码（`src/`、`scripts/`）中查找并列表：
     - `workflowVersion`、`draftWorkflowVersion`、`godWorkflowVersion`、`executionWorkflowVersion`；
     - `pregameConfirmationVersion`、`postgameConfirmationVersion`、`COMBAT_COVERAGE_VERSION`；
     - 狮子的 `lionSelection` 策略；
@@ -35,7 +35,7 @@ beta 库里还有从主站导入的真实账号和社区数据，这些不能丢
   - 输入：数据库路径。默认只做 dry-run，必须显式加 `--apply` 才写入。
   - 写入前：自动用 `VACUUM INTO` 在 `data/backups/convert-rooms-latest/<时间>/` 下创建快照，并检查快照可以打开。
   - 转换内容：
-    - 已归档局的 `picks`、`bans`、`skills`、`trace`、`results` 中，数字动物编号换成 `animalKey`；去掉版本字段；申请记录改为阶段 03 的新记录形状；
+    - 已归档局的 `picks`、`bans`、`skills`、`trace`、`results` 中，数字动物编号换成 `animalKey`；去掉版本字段；房间和申请记录按阶段 02 记录中的表 B 转换：“记录”类字段转为新形状，“删除”类字段去掉，“投影”类字段不保存（服务启动时由新命令层重建）；
     - **`results` 中保存的分数原样保留，不重算**；
     - 未完赛的房间：关闭并归档为“未完成”，不转换其中的技能记录。
   - 只改对局、成就、统计相关的表（成就和统计中的数字编号也换成 `animalKey`）；账号与社区的表不碰。
