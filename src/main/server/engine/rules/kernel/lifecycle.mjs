@@ -37,18 +37,22 @@ function waiveDeclarations(room, rows, edge, payload) {
 }
 
 export function canAdvance(room, derivation, from, to, payload = {}) {
-  const edge = `${from}->${to}`, blockers = [], open = openObligations(derivation.obligationState ?? {});
+  const edge = `${from}->${to}`, blockers = [];
   if (normalize(room.phase) !== from || !transitions.includes(edge)) return result([blocker('phase', 'phase')]);
   if (edge === 'settlement->postgame') return result([]);
+  const open = openObligations(derivation.obligationState ?? {});
   const ids = (room.players ?? []).map(row => row.id);
   if (to === 'pregame' && (ids.length !== 8 || new Set(ids).size !== 8
     || ids.some(id => room.current?.picks?.[id] == null))) blockers.push(blocker('invariant', 'roster'));
   if (to === 'playing' && room.settings?.godWorkflowVersion === 2 && !room.god?.automatic
     && room.current?.god?.borrowedRoleId == null) blockers.push(blocker('invariant', 'god_choice'));
   if (['postgame', 'settlement', 'committed'].includes(to)) {
-    const rankings = room.current?.rankings;
-    if (ids.length !== 8 || !Array.isArray(rankings) || rankings.length !== ids.length
-      || new Set(rankings).size !== ids.length || rankings.some(id => !ids.includes(id))) blockers.push(blocker('invariant', 'rankings'));
+    const placements = derivation.placements ?? [];
+    if (ids.length !== 8 || new Set(ids).size !== 8 || placements.length !== ids.length
+      || new Set(placements.map(row => row.playerId)).size !== ids.length
+      || placements.some(row => !ids.includes(row.playerId) || row.outcome?.state !== 'known'
+        || !Number.isInteger(row.outcome.value) || row.outcome.value < 1 || row.outcome.value > ids.length)
+      || new Set(placements.map(row => row.outcome?.value)).size !== ids.length) blockers.push(blocker('invariant', 'rankings'));
     if (room.current?.god?.borrowedRoleId != null && !room.current.god.boundPlayerId
       && !derivation.preparationInputs?.bindingNotRequired) blockers.push(blocker('invariant', 'god_binding'));
     if (from === 'playing') for (const timing of derivation.preparationInputs?.requiredTimings ?? [])
@@ -68,7 +72,9 @@ export function canAdvance(room, derivation, from, to, payload = {}) {
     if (blocked) blockers.push(blocker(declaration(row) ? 'declaration' : row.kind,
       declaration(row) ? 'declaration' : row.kind, row));
   }
-  if (to === 'committed' && derivation.settlement?.state !== 'ready') blockers.push(blocker('settlement', 'settlement'));
+  if (['settlement', 'committed'].includes(to) && (derivation.settlement?.state !== 'ready'
+      || derivation.needs?.length || derivation.diagnostics?.length || derivation.terminal?.state !== 'known'))
+    blockers.push(blocker('settlement', 'settlement'));
   return result(blockers);
 }
 

@@ -24,7 +24,10 @@ function requiredTimings(room, derivation) {
     if (animalKey === 'peacock') return (use?.payload?.gameRounds ?? []).some(round => round >= start);
     return true;
   });
-  const ranks = room.current?.rankings ?? [];
+  const placements = derivation.placements ?? (room.players ?? []).map(player => ({ playerId: player.id,
+    outcome: derivation.facts.get('placement.final', { playerId: player.id }) }));
+  const ranks = placements.filter(row => row.outcome.state === 'known')
+    .toSorted((left, right) => left.outcome.value - right.outcome.value).map(row => row.playerId);
   const godBear = hasGod('bear'), ordinaryPanda = active.some(input => input.origin !== 'symbiosis'
     && input.subjectId !== host && input.animalKey === 'panda');
   const elephantHost = ranks.indexOf(host) + 1 >= 4 && active.some(input => input.subjectId === host
@@ -57,7 +60,7 @@ export function readPreparationInputs(room, derivation) {
     }
   }
   return immutable({ declarations, checks: readPreparationChecks(room, derivation), bindingNotRequired: godBindingNotRequired(room)
-      || !!room.current?.pufferfishPlayerId && room.roundNumber === 1
+      || (derivation.blasts?.length ?? 0) > 0 && room.roundNumber === 1
         && derivation.terminal?.state === 'known' && derivation.terminal.value < KERNEL_PARAMS.symbiosisFirstRound,
     requiredTimings: requiredTimings(room, derivation) });
 }

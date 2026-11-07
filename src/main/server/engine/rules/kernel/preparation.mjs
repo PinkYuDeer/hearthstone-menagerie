@@ -65,7 +65,7 @@ export function projectPreparation(room, derivation, stage, viewer = {}) {
     combatWaitingIds: combatChecks.filter(row => row.status === 'waiting').map(row => row.skillRequestId),
     combatPendingCount: combatChecks.filter(row => row.status === 'pending').length,
     combatReady: combatAll.every(row => row.state === 'completed'), armorChecks,
-    armorReady: armorChecks.every(row => row.status === 'approved'), pandaReviews, pandaReviewCount: pandaReviews.length,
+    armorReady: armorAll.every(row => row.state === 'completed'), pandaReviews, pandaReviewCount: pandaReviews.length,
     settlementPendingCount, settlementReady: settlementPendingCount === 0,
     hasPostgame: hasPostgameObligations(derivation), ready: !waitingIds.length && !pendingCount && !settlementPendingCount });
 }

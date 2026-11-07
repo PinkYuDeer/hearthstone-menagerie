@@ -8,7 +8,7 @@ export default defineAnimal({
   key: 'pangolin', status: 'released', archetype: 'entryConstraint',
   uses: ['minion.play', 'execution.confirmed'], activation: { kind: 'passive' },
   interactions: CONSTRAINT_INTERACTIONS, params, paramsSchema: integerParamsSchema(params),
-  execution: { rules: ['minion.noPlay', 'minion.mustPlay'], mode: 'notification', audience: 'affected',
+  execution: { rules: ['minion.noPlay', 'minion.mustPlay'], mode: 'notification', audience: 'affected', pregameAcknowledgement: true,
     notice: { targets: 'global', firstRound: params.firstRound } },
   present: { catalogKey: 'pangolin', formKey: null, texts: {} },
   window: (_activation, ctx) => rounds([ctx.params.firstRound, ctx.params.lastRound]),

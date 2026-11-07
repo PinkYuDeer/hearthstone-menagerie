@@ -59,3 +59,12 @@ test('review queue: lion pending reviews are safe-projected and resolved rows ig
     'id', 'playerId', 'previousTargetId', 'requestId', 'state'].sort());
   assert.equal(queue.lion[0].secret, undefined);
 });
+
+test('review queue: pending battle/rule conclusions remain explicit blockers, resolved rows do not', () => {
+  const value = room({ ingestBattleReviews: [{ id: 'battle', status: 'pending', reason: 'changed' }, { id: 'old', status: 'resolved' }],
+    ingestRuleReviews: [{ id: 'rule', status: 'pending', reason: 'conflict' }] });
+  const before = structuredClone(value), queue = pendingReviewBlockers(value);
+  assert.deepEqual(queue.battle.map(row => row.id), ['battle']);
+  assert.deepEqual(queue.rule.map(row => row.id), ['rule']);
+  assert.equal(queue.total, 2); assert.deepEqual(value, before);
+});

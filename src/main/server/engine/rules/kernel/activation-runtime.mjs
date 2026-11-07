@@ -59,9 +59,7 @@ export function prepareAnimalRuntime({ instances, records, facts, scoreInputs, c
   const contextFor = activation => createAnimalContext({ definition: activation.instance.definition,
     activation, facts: projectedFacts, instances, records, scoreInputs, interactions });
   const activations = [];
-  for (const instance of instances.filter(row => row.state === 'pendingBinding'))
-    needs.push(need({ instance }, { state: 'unknown', source: 'grant', reason: 'awaiting_binding' },
-      { kind: 'god.binding', key: { instanceId: instance.instanceId } }));
+
   for (const instance of instances.filter(row => row.state === 'active')) {
     if (!['emit', 'intercept', 'placement', 'finalize', 'grants'].some(facet => instance.definition?.[facet])) {
       diagnostics.push({ kind: 'unmigratedAnimal', instanceId: instance.instanceId, animalKey: instance.animalKey });
@@ -96,6 +94,10 @@ export function prepareAnimalRuntime({ instances, records, facts, scoreInputs, c
       }
       for (const effect of result.effects) { const applied = accept(effect); if (applied) effects.push(applied); }
     }
+    for (const instance of instances.filter(row => row.state === 'pendingBinding'))
+      if (terminal.state !== 'known' || terminal.value >= instance.grantWindow.from)
+        needs.push(need({ instance }, { state: 'unknown', source: 'grant', reason: 'awaiting_binding' },
+          { kind: 'god.binding', key: { instanceId: instance.instanceId } }));
     interactions = createInteractions({ activations, contextFor, terminal, constraints });
     needs.push(...interactions.needs);
     const source = { instance: { instanceId: 'kernel:placement', animalKey: 'kernel', origin: 'native', owner: 'judge', subject: null } };

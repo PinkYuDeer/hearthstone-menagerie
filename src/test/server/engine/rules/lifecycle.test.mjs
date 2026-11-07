@@ -110,7 +110,7 @@ test('preparation privacy: public progress → no private postgame request detai
   const rooster = sourceScenario('rooster', 'god'); rooster.act('start_game');
   rank(rooster, [0, 1, 2, 3, 4, 5, 6, 7]); rooster.act('finish_game');
   const roosterProjection = derive(rooster), armor = projectPreparation(rooster.room, roosterProjection, 'post');
-  assert.deepEqual(armor.armorChecks, []); assert.equal(armor.armorReady, true);
+  assert.deepEqual(armor.armorChecks, []); assert.equal(armor.armorReady, false);
   const q = s.room.current.skills.find(row => row.playerId === s.id(0) && row.actorType !== 'god');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true }, s.players[0]);
   const pending = projectPreparation(s.room, derive(s), 'post');

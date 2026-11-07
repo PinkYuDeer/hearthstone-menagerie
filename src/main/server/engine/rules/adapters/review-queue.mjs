@@ -27,5 +27,8 @@ export function pendingReviewBlockers(room) {
     .filter(item => ['pending_evidence', 'conflict'].includes(item.verdict?.state)).map(combatScope)];
   const lion = (current.ingestLionReviews ?? [])
     .filter(item => item.status === 'pending').map(item => pick(item, lionFields));
-  return immutable({ settlement, combat, lion, total: settlement.length + combat.length + lion.length });
+  const battle = (current.ingestBattleReviews ?? []).filter(item => item.status === 'pending').map(clone);
+  const rule = (current.ingestRuleReviews ?? []).filter(item => item.status === 'pending').map(clone);
+  return immutable({ settlement, combat, lion, battle, rule,
+    total: settlement.length + combat.length + lion.length + battle.length + rule.length });
 }

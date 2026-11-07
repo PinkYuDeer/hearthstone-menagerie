@@ -113,7 +113,8 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
     if (board.state !== 'known') {
       for (const row of batch) {
         blastCandidates.push({ event: { id: JSON.stringify(['death', row.subject, row.round]),
-          victimId: row.subject, gameRound: row.round }, alivePlayerIds: [], protectedPlayerIds: [], awaitingRankings: true });
+          victimId: row.subject, gameRound: row.round }, alivePlayerIds: [], protectedPlayerIds: [],
+          awaitingRankings: board.state !== 'conflict', ...(board.state === 'conflict' ? { rankingsConflict: true } : {}) });
         ask(row.activation, board, 'board.recruitStart', key, 'nextRecruitBoard');
       }
       return unavailable(board);
@@ -126,7 +127,12 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
       || table.slice(firstDead).some(player => player.health > 0);
     if (invalid) {
       const outcome = conflict('puffer_next_board_invalid', 'board.recruitStart');
-      for (const row of batch) ask(row.activation, outcome, 'board.recruitStart', key, 'nextRecruitBoard');
+      for (const row of batch) {
+        blastCandidates.push({ event: { id: JSON.stringify(['death', row.subject, row.round]),
+          victimId: row.subject, gameRound: row.round }, alivePlayerIds: [], protectedPlayerIds: [],
+          awaitingRankings: false, rankingsConflict: true });
+        ask(row.activation, outcome, 'board.recruitStart', key, 'nextRecruitBoard');
+      }
       return unavailable(outcome);
     }
     // User-confirmed order: larger place (worse rank) explodes first. The
@@ -142,6 +148,7 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
       .filter(({ player, death }) => death.state === 'conflict' || death.state === 'known'
         && (player.health > 0 ? death.value <= row.round : death.value > row.round));
     if (contradictions.length) {
+      Object.assign(candidate, { awaitingRankings: false, rankingsConflict: true });
       const outcome = conflict('puffer_board_death_timing_conflict', 'board.recruitStart');
       ask(row.activation, { ...outcome, refs: uniqueRefs([...board.refs,
         ...contradictions.flatMap(item => item.death.refs)]) }, 'board.recruitStart', key, 'deathTiming');
@@ -236,7 +243,7 @@ export default defineAnimal({
     notice: ({ rankingsConflict, awaitingRankings, protectedCount }) => {
       const progress = rankingsConflict ? '排行榜存在冲突，请裁判核对'
         : awaitingRankings ? '请登记死亡后下一回合排行榜' : '已推导爆炸出局顺序';
-      return awaitingRankings ? `河豚已死亡；${progress}`
+      return awaitingRankings || rankingsConflict ? `河豚已死亡；${progress}`
         : `河豚已引爆；${progress}，${protectedCount}位受保护选手继续比赛`;
     },
   } },
