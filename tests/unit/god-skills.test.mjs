@@ -33,6 +33,7 @@ const data = {
   19: { targetId: 'p2' }, 20: {}, 21: {},
   22: { gameRounds: [6, 9, 10], tribe: '龙' }, 23: { gameRound: 8 }, 25: { targetId: 'p2' },
   28: { dice: [4, 4] }, 29: { targetId: 'p2' }, 31: { gameRound: 3 },
+  32: { tavernTier: 3 },
 };
 
 for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) test(`上帝借用第 ${roleId} 个动物：规范时机、独立次数、共生者主体`, () => {
@@ -51,6 +52,7 @@ for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) test(`上帝借用�
   }
   if ([1, 2, 8, 9, 10].includes(roleId)) room.phase = 'playing';
   if ([6, 28].includes(roleId)) room.phase = 'postgame';
+  if (roleId === 32) room.phase = 'postgame'; // The dung beetle declares after the game.
   const request = godRequest(room, data[roleId]);
   if (roleId === 9) request.payload.canUpgrade = true;
   approve(room, request);

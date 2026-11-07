@@ -74,6 +74,8 @@ export function postgameBlockers(){
   if(timings)blockers.push(`${timings} 位选手的必要淘汰回合尚未登记`);
   if(viewState.room.current.rankings.filter(Boolean).length!==8)blockers.push('请先登记完整的八人名次');
   if(viewState.room.roundNumber===1&&viewState.room.current.god?.borrowedRoleId&&!viewState.room.current.god.boundPlayerId)blockers.push('请先确认首局第 8 回合的共生者');
+  const beetleVotes=(viewState.room.current.postgamePreparation?.beetleChecks||[]).filter(check=>check.required&&check.status==='waiting').length;
+  if(beetleVotes)blockers.push(`${beetleVotes} 项蜣螂记名投票尚未投完`);
   return blockers;
 }
 // @tournament-end
@@ -161,5 +163,39 @@ export function postgamePandaMarkup(){
   const pandas=(viewState.room.current.skills||[]).filter(request=>request.status==='approved'&&(request.kind||request.payload?.mode)!=='copy'&&Number(request.payload?.copiedRoleId||request.roleId)===viewActions.legacyRoleIdForAnimal('panda'));
   if(!pandas.length)return '';
   return `<div class="postgame-panda-reviews"><h3>熊猫 · 同时出局裁定</h3><p class="field-help">团宠已按名次自动计分。同回合淘汰仍按名次判断先后；只有裁判确认同时出局时才需登记。</p><div class="skill-review-grid">${pandas.map(request=>`<article class="notice-card"><strong>${viewActions.escapeHTML(viewActions.skillActorName(request))} · 团宠</strong><p>${request.payload?.simultaneousPlayerIds?.length?'已登记同时出局：'+viewActions.escapeHTML(request.payload.simultaneousPlayerIds.map(viewActions.playerName).join('、')):'按名次自动计算，可补充同时出局的选手。'}</p><button type="button" class="button outline small" data-action="adjudicate-panda" data-request="${request.id}">登记同时出局</button></article>`).join('')}</div></div>`;
+}
+// @tournament-end
+
+// @tournament-source {"order":379.1,"kind":"declaration","name":"dungBeetleBallotsMarkup"}
+
+export function dungBeetleBallotsMarkup(){
+  if(!['postgame','settlement'].includes(viewState.room?.phase))return '';
+  const checks=viewState.room.current.postgamePreparation?.beetleChecks||[];
+  if(!checks.length)return '';
+  const judge=viewActions.isJudge(),mine=viewActions.myPlayer()?.id,open=viewState.room.phase==='postgame',esc=viewActions.escapeHTML;
+  const own=voter=>voter.kind==='player'&&voter.voterId===mine;
+  const waitingMine=open&&checks.some(check=>check.required&&check.voters.some(voter=>own(voter)&&voter.vote==null));
+  return `<section id="dung-beetle-ballots" class="postgame-combat-checks dung-beetle-ballots"><div class="panel-heading"><div><h3>蜣螂 · 酒馆清道夫记名投票</h3><p class="field-help">上帝与最终第 1–4 名各 1 票，记名公开，全部投完才能结算。判定本局是否在推粪球（包括但不限于非主流阵容、上限极低阵容）：≥3 票 +2，2 票 0，≤1 票 −1.5。上帝的票由裁判登记，缺席者可由裁判代登记。</p></div></div>${waitingMine?'<div class="pregame-attention" role="status"><span aria-hidden="true">✦</span><div><strong>请投出你的一票</strong><p>你位列最终前四，需要为蜣螂的阵容投票。</p></div></div>':''}<div class="skill-review-grid">${checks.map(check=>{
+    const cast=check.voters.filter(voter=>voter.vote!=null).length,done=!check.required||check.status==='approved';
+    const title=`${check.kind==='god'?'上帝共生 · ':''}${viewActions.playerName(check.subjectId)} 的阵容`;
+    const state=!check.required?'无需投票':done?`投票完成 · ${check.yesCount}/5 票认定推粪球`:`已投 ${cast}/5`;
+    const rows=check.voters.map(voter=>{
+      const canVote=open&&check.required&&(judge||own(voter));
+      const ballot=voter.vote==null?'<span class="skill-state waiting">未投</span>':`<span class="skill-state ${voter.vote?'approved':'idle'}">${voter.vote?'在推粪球':'不是'}</span>`;
+      const buttons=canVote?`<span class="skill-review-actions">${[[true,'是，在推粪球'],[false,'不是']].map(([value,label])=>`<button type="button" class="button ${voter.vote===value?'gold':'outline'} small" data-action="dung-beetle-vote" data-request="${esc(check.skillRequestId)}" data-voter="${esc(voter.voterId)}" data-vote="${value}" data-submit>${judge&&!own(voter)?(voter.kind==='god'?'上帝：':'代登记：'):''}${label}</button>`).join('')}</span>`:'';
+      return `<li class="dung-beetle-voter${own(voter)?' is-own':''}" data-beetle-voter="${esc(voter.voterId)}"><span>${voter.kind==='god'?'上帝':`第 ${voter.rank} 名`} · ${esc(voter.name)}${own(voter)?'（你）':''}</span>${ballot}${voter.onBehalf?'<span class="field-help">裁判代登记</span>':''}${buttons}</li>`;
+    }).join('');
+    const tier=check.tavernTier!=null?`<p class="field-help">已确认出局或夺冠瞬间的酒馆等级：${esc(check.tavernTier)} 本</p>`:check.declarationStatus==='pending'?'<p class="field-help">酒馆等级等待裁判确认，投票可以先进行。</p>':'';
+    return `<article id="dung-beetle-ballot-${esc(check.skillRequestId)}" class="notice-card skill-review-card ${done?'is-complete':'is-waiting'}"><div class="skill-review-heading"><strong>${esc(title)}</strong><span class="skill-state ${done?'approved':'waiting'}">${state}</span></div>${check.inactiveReason?`<p>${esc(check.inactiveReason)}</p>`:''}${tier}${check.required?`<ul class="dung-beetle-voters">${rows}</ul>`:''}</article>`;
+  }).join('')}</div></section>`;
+}
+// @tournament-end
+
+// @tournament-source {"order":379.2,"kind":"declaration","name":"castDungBeetleVote"}
+
+export async function castDungBeetleVote(button){
+  if(viewState.busy||viewState.room?.phase!=='postgame')return false;
+  const vote=button.dataset.vote==='true';
+  return viewActions.act('cast_dung_beetle_vote',{skillRequestId:button.dataset.request,voterId:button.dataset.voter,vote},vote?'已投票：在推粪球':'已投票：不是在推粪球');
 }
 // @tournament-end

@@ -1619,3 +1619,10 @@ html[data-theme="dark"] .animal-refresh-unknown { border-color: #b69a5566; backg
   .achievement-report-fact > .skill-state { margin-left: 0; }
   .achievement-report-actions > .button { flex: 1; }
 }
+
+/* 蜣螂「酒馆清道夫」记名投票 */
+.dung-beetle-voters { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.dung-beetle-voter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.dung-beetle-voter > span:first-child { flex: 1 1 140px; }
+.dung-beetle-voter.is-own > span:first-child { font-weight: 700; }
+.dung-beetle-voter .skill-review-actions { margin-top: 0; padding-top: 0; }

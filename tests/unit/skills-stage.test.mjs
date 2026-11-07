@@ -32,6 +32,7 @@ test('all animals distinguish declaration time from later scoring time', () => {
   }
   assert.equal(Object.keys(ROLE_SKILL_STAGES).length, ANIMAL_ROLE_COUNT);
   assert.deepEqual(skillStagesFor(state, { roleId: 2 }), ['during', 'post']);
+  assert.deepEqual(skillStagesFor(state, { roleId: 32 }), ['post'], 'the dung beetle declares its tier and collects votes after the game');
   assert.deepEqual(skillStagesFor(state, { roleId: 3 }), ['pre'], 'mouse declares its target before play, even though the swap scores afterward');
   assert.deepEqual(skillStagesFor(state, { roleId: 4 }), ['pre'], 'deer declares its binding before play');
   assert.ok(Object.isFrozen(ROLE_SKILL_STAGES) && Object.isFrozen(ROLE_SKILL_STAGES[2]));

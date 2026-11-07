@@ -32,7 +32,7 @@ function entry(room, id = 'p1') { return postgamePreparation(room).participants.
 test('all animals follow actual postgame stages and automatic passives never demand another use', () => {
   for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) {
     const room = state(roleId), progress = postgamePreparation(room);
-    const active = [6, 28].includes(roleId);
+    const active = [6, 28].includes(roleId) || roleId === 32;
     assert.equal(entry(room).required, active, `animal ${roleId}`);
     assert.equal(entry(room).status, active ? 'waiting' : 'unnecessary', `animal ${roleId}`);
     assert.equal(progress.hasPostgame, active, `animal ${roleId}`);
