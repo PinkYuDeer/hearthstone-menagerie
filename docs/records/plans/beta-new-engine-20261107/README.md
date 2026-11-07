@@ -41,7 +41,7 @@
 | 序号 | 文件 | 内容 | 状态 |
 |---|---|---|---|
 | 00 | [00-handover.md](00-handover.md) | 接手：提交现有工作，push | 完成 2026-11-07（push TLS 失败已记，阶段 01 重试） |
-| 01 | [01-command-core.md](01-command-core.md) | 命令层核心：公开房间搬入、测试入口、性能基线 | 进行中（2026-11-07 计划疑问停报） |
+| 01 | [01-command-core.md](01-command-core.md) | 命令层核心：公开房间搬入、测试入口、性能基线 | 进行中（2026-11-07 两轮修复后仍有 4 项隐私失败，停报） |
 | 02 | [02-rooms-draft.md](02-rooms-draft.md) | 房间、座位与选禁 | 未开始 |
 | 03 | [03-pregame.md](03-pregame.md) | 赛前声明 | 未开始 |
 | 04 | [04-playing.md](04-playing.md) | 对局中的登记与执行 | 未开始 |
