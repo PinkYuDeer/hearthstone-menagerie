@@ -110,6 +110,20 @@
 - F3雄鸡义务准备t37/t38独审通过：义务甲查询同计分绑定实际终局回合且须终局known；三来源错误回合/未知冲突/零甲/终局更正generation与history/撤回/共生8–9边界，修前39项34过5红、修后51/51、受影响94/94，均零失败跳过。仅2文件，准备提交 `af2198b5` 已完成，正式义务接管仍待后续组，未push。
 - 稳定混合快照五静态exit0（source14/0、imports516模块2313导入/0、syntax639/0、boundaries121/0、lint0），smoke17/17/full1548/1548零失败取消跳过；证据 `logs/engine-switch-notices-complete-final-*-20261106.log`。独立通知提交 `1786dfe2` 加4份记录、不含雄鸡与归档在途代码的快照：五静态exit0（source0/0，其余计数同上）、smoke17/17/full1528/1528零失败取消跳过，证据 `logs/s02-notices-isolated-*-20261106.log`；验证worktree已清理。此前1525/1525仅对应S02-NOTICES-2修前快照。
 
+## 保留归档工具接管（2026-11-06）
+
+- 准备提交 `57953f9b`：三个归档脚本解除旧skills/golden依赖，固定真实RULE_SET推导并严格ready校验，按归档scope和物理输入重建；不借当前伴侣/设置/最终结果推物理事实。仅保存的有限 `results.adjustment` 是独立人工输入例外，缺失/非法不猜零、不由总分倒推。
+- ARCHIVE-1坏trace整批TypeError已修：坏result/trace/entry精确invalid逐局排除，严格数值/trace字段不变；红25项22过3失败→归档25+writeback3共28/28。t42复审通过、独立28/28及6公开归档、24坏shape/严格trace差异通过；9局合成批次2matched/6excluded/1unsupported且末尾好局继续，原档与SQLite不变、临时夹具清理。
+- 四文件独立快照五静态exit0（source4/0、imports517模块2328导入/0、syntax640/0、boundaries121/0、lint0），smoke17/17、full1573/1573零失败取消跳过；证据 `logs/{rules/t44/archive-shape-*,t44-archive-isolated-*}.log`，提交内容与验证快照一致、worktree已安全清理。未执行真实导出，09前旧默认路径/输出根/只matched语料分母仍待处理；未push/未部署，不代表02或09验收。
+
+## 门禁与规范记录接管在途（未验收）
+
+- t2门禁首轮局部135项128过7失败；F2通用河豚死亡/次榜与首局早终局、穿山甲三来源提醒回归已局部通过。准备状态改走新规则投影；旧测试隐藏armorChecks不等于全场ready，夹具只补真实初甲/位置和双本人视角证据，不降低提取权威边界。
+- 规范收条准备提交 `bd193afe`（6文件）：S02-COMMAND-1逐人规范事件累积已修，t45复审独立105/105及两顺序矩阵通过。原隔离1623项1620过3失败因公开回归依赖在途接线，t51无损移3条至公开集成层（无skip/删断言），纯五文件快照full1620/1620通过；末尾空行暂存检查失败已清理重验。t54再分离通知/有限执行范围，t56独审120/120+32/32及终局代际矩阵通过，6文件快照五静态exit0（source6/0、imports520/2351、syntax643、boundaries122）、smoke17/17/full1667/1667零失败取消跳过，`logs/t56-execution-isolated-*.log`；与提交一致、worktree已清理，不代公开门禁验收。
+- 统计/消费者准备提交 `cdb8a0d1`（8文件）：t48/t50修复制乌龟归属及共生时点/复制目标矛盾，t49复审通过（独立61/61、原11与额外18边界），不改存分/trace、不借live；t46五消费者解除旧导入，t57独审36/36及混合历史/内存SQLite通过。独立快照五静态exit0（source8/0、imports518/2342、syntax641、boundaries121）、smoke17/17/full1605/1605零失败取消跳过；证据 `logs/{rules/t50/*,rules/t57-consumers-*,t57-stats-isolated-*}.log`，内容与提交一致、临时worktree已清理，未push/部署。
+- A16真实终局补齐使连续指令100→20错误撤销通知，公开23.4s失败保留；t53核合同：相同整局通知不重发，预终局judge事件不等于有限范围证明，t54分离修复并独审。t52纯探针排除临时subset调和持久污染，确认全表复制CPU放大；不裁审计/降预算。门禁局部HTTP8/8及准备41/41不代全组通过。
+- 河豚页面/授权图鉴提交 `3b76134e`（8文件）：catalog红4项1过3fail→4/4，t60独审仅4文案字段变；页面红8项1过7fail→连既有事实表单12/12，t58独审12/12及公开事实→ESM页面8组合通过。独立快照五静态exit0（source8/0、imports520/2360、syntax643、boundaries121）、smoke17/17/full1618/1618零失败取消跳过，`logs/t60-puffer-ui-isolated-*.log`；内容一致且worktree清理，主站待同步项已记。server冲突候选flag交t2，不代F2/02全验，未push/部署。原超3h与平台503停点保留，用户明确恢复后不重置计时/降门槛，主站不动。
+
 ### 删除测试清单（原 score-shadow.test.mjs；仅退役对照工具）
 
 - `scores original room: public ready state → both golden envelopes agree without mutating input`：golden封装对照退役；现行公开结算由A01–A28、G23/G24覆盖。

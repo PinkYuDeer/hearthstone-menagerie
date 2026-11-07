@@ -10,7 +10,13 @@
 | 旧依赖解除 | adapter-engineer / t31 | `src/main/server/engine/rules/adapters/{preparation-inputs,room-score-inputs,constraint-targets}.mjs`；`src/main/server/engine/rules/adapters/symbiosis-entry.mjs`；测试 `src/test/server/engine/rules/{room-score-inputs,constraint-targets,preparation-inputs}.test.mjs`；其他新增职责 helper 先登记 | 可与通知并行实施；接口契约和旧依赖清理完成后独立审查，不提前接管门禁 |
 | 动物与剩余调用核查 | acceptance / t32（只读交付完成） | 已核查28动物、原生/复制/共生、待改guard及保留归档工具的调用矩阵；完整矩阵在团队任务t32；t35已交归档旧依赖迁移准备 | 发现交对应负责人；不把核查当作测试或实战通过 |
 | 雄鸡终局甲义务准备 | adapter-engineer / t37（准备提交 `af2198b5`） | `src/main/server/engine/rules/animals/rooster.mjs`、`src/test/server/engine/rules/animals/rooster.test.mjs` | t38独审通过；按后续义务组集成，未push，不修改共享入口 |
-| 独立审核 | reviewer | 只读审核各线 diff 与证据；可进一步分派独立审核子任务 | 对冻结范围审核，发现修复后复审，不审核自己写的实现 |
+| 门禁接管 | implementer / t2 | `src/main/server/engine/{tournament,pregame,postgame}.mjs`、`rules/kernel/{lifecycle,preparation,activation-runtime}.mjs`、`rules/adapters/{lifecycle-command,review-queue,preparation-inputs}.mjs`、`rules/animals/pangolin.mjs`；`src/test/server/lifecycle-guards.test.mjs`及已登记夹具 | 门禁与页面准备同源，不用运行时旧collaboration导入；到边界统一验证和独审 |
+| 规范收条前置与修复 | adapter-engineer / t43/t47 | `src/main/server/engine/rules/adapters/{command-obligations,room-score-inputs}.mjs`、`kernel/execution-obligations.mjs`；`src/test/server/engine/rules/{command-obligations,execution-obligations}.test.mjs` | 仅本次真实命令写规范收条/独立通知确认，多受众执行进度须当前scope/digest/generation且全覆盖才完成；主线负责事务接线和协作DTO |
+| 归档工具解旧依赖 | archive-engineer / t39/t44（提交 `57953f9b`） | `scripts/dev/rules/{archive-reconstruction,archive-comparison,export-archived-games}.mjs`、`src/test/server/engine/rules/archive-reconstruction.test.mjs` | t42独审及4文件隔离门槛通过，坏局逐局排除；真实09验证未执行 |
+| 统计与消费者迁移 | archive-engineer / t46/t48/t50（提交 `cdb8a0d1`） | `src/main/server/engine/rules/adapters/skill-impact.mjs`及专测；`accounts/account-stats.mjs`、`engine/{animal-stats,animal-catalog}.mjs`、`achievements/god-bureau.mjs`、`community/discussions.mjs`与consumer专测 | t49统计/t57消费者独审通过，8文件独立门槛通过并提交，不混门禁/义务/Web，未push |
+| 连续指令分离 | adapter-engineer / t54 | `src/main/server/engine/rules/kernel/execution-obligations.mjs`、`shared/constraint-animal.mjs`、`adapters/command-obligations.mjs`及两专测 | t53合同核对后分离通知/有限执行，t56新独审通过、6文件独立门槛通过并提交bd193afe；不代t2公开接线验收 |
+| 河豚页面与图鉴 | ui-engineer / t55/t59 | t55：`src/main/web/js/tournament/{combat-registration,events-submit,form-drafts,render,skill-forms}.js`及`src/test/web/pufferfish-flow.test.mjs`；t59：`roles.js`与图鉴专测 | t58页面/t60图鉴独审通过、8文件独立门槛通过并提交3b76134e；用户授权与主站待同步项已记录，主站不动 |
+| 独立审核 | reviewer / notification-reviewer / acceptance | 只读审核各线 diff 与证据；可进一步分派独立审核子任务 | 对冻结范围审核，发现修复后复审，不审核自己写的实现 |
 | 协调、记录与Git | captain | `AGENTS.md`、`docs/governance/{working-agreement,user-agreements}.md`、本目录 `README.md`、`02-engine-switch.md`、本文件及阶段短记录 | 显式路径暂存提交；不纳入其他成员未完成实现，不写主站现场 |
 
 ## 并行与验证约定
