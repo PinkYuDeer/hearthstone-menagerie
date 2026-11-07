@@ -165,7 +165,7 @@ test('homepage and manual agree on first-round random draw and subsequent 8, 7, 
     const html = readFileSync(new URL(filename, dist), 'utf8');
     assert.match(html, new RegExp(`${roles.length} 位动物角色`));
     assert.match(html, /二十八种可能/);
-    assert.match(html, /v26\.10\.13 更新版/);
+    assert.match(html, /v26\.11\.7 更新版/);
     assert.match(html, /data-reflection-animal="24".*雄鸡/);
     assert.match(html, /首局不禁用，随机揭晓/);
     assert.match(html, /第 8、7、6 名依次选禁/);
