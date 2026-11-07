@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ROLE_NAMES, ANIMAL_ROLE_COUNT, GOD_ROLE_ID, KOALA_LAST_ROUND, validateSkillRequest, applySkill, runtimeSkillEffect, skillStageFor, skillUseLimit, calcSettlement, REFLECTABLE_EXECUTION_ROLE_IDS } from '../../lib/skills.mjs';
 import { isExecutionAbility, isGlobalNotificationAbility } from '../../lib/execution.mjs';
 import { roleIdForAnimal } from '../../lib/animal-keys.mjs';
+import { pregamePreparation } from '../../lib/pregame.mjs';
 
 const KOALA = roleIdForAnimal('koala');
 
@@ -83,4 +84,10 @@ test('a parrot picks its own round independently; a first-game God cannot borrow
   first.god = { id: 'god-seat', name: '裁判' };
   first.current.god = { boundPlayerId: 'p4', borrowedRoleId: KOALA, effectStartRound: 9 };
   assert.throws(() => validateSkillRequest(first, { actorType: 'god', ownerId: 'god-seat', playerId: 'p4', roleId: KOALA, payload: { gameRound: 5 } }), /首局借用无效/);
+  // The first-game God has nothing to declare, so pregame does not wait for it.
+  first.phase = 'pregame';
+  assert.equal(pregamePreparation(first).participants.find(item => item.kind === 'god').required, false);
+  first.roundNumber = 2;
+  first.current.god.effectStartRound = 1;
+  assert.equal(pregamePreparation(first).participants.find(item => item.kind === 'god').required, true);
 });
