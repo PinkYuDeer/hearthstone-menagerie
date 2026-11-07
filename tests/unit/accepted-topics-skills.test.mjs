@@ -171,7 +171,7 @@ test('dog judge battle reporting awards one point per confirmed killable surviva
   g.action(g.judge, 'start_game');
   const dog = g.room.current.skills.find(skill => skill.playerId === g.ids[0] && skill.roleId === 27);
   assert.equal(dog.automatic, true);
-  const fact = { skillRequestId: dog.id, gameRound: 8, opponentId: g.ids[1], killable: true, survived: true };
+  const fact = { skillRequestId: dog.id, gameRound: 8, opponentId: g.ids[1], killable: true, survived: true, healthArmor: 10 };
   for (const patch of [{ killable: false }, { survived: false }, { opponentId: g.ids[0] }]) {
     assert.throws(() => g.action(g.judge, 'record_skill_battle', { ...fact, ...patch }), error => error.status === 400);
   }

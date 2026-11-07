@@ -79,6 +79,8 @@ test('record_combat preserves Ice Block evidence through the tournament command 
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `寒冰屏障选手${index + 1}`, role: 'player' }));
   const roomId = engine.createRoom(judge.token, { title: '狗的寒冰屏障管道回归', plannedRounds: 1 }).id;
   const currentRoom = () => engine.getPrivateRoom(roomId);
+  // Legacy combat events only prove dog survival before the 1107 threshold.
+  currentRoom().current.rulesVersion = '1013';
   const action = (actor, type, payload = {}) => engine.action(roomId, actor.token, { type, ...payload, revision: currentRoom().revision });
   actors.forEach((actor, index) => action(actor, 'join', { seat: index + 1 }));
   const ids = currentRoom().players.map(player => player.id);

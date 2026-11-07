@@ -99,7 +99,8 @@ export function skillBattleDetailsMarkup(report,skill,{final=false}={}){
   let detail='',selfDelta=0,opponentDelta=0;
   if(roleId===viewActions.legacyRoleIdForAnimal('rooster'))return viewActions.roosterBattleDetailsMarkup(report,skill,{final});
   if(roleId===viewActions.legacyRoleIdForAnimal('dog')){
-    detail='战斗开始时可被击杀，战斗结束后仍存活';selfDelta=report.killable&&report.survived?1:0;
+    if(report.metric==='threshold_loss'){detail=`招募阶段因${report.cause==='ice_block'?'寒冰屏障':'叠甲'}从满足加分条件变为不满足`;selfDelta=-1;}
+    else{detail=`战斗开始时可被击杀${report.healthArmor!=null?`（生命+护甲 ${report.healthArmor}）`:''}，战斗结束后仍存活`;selfDelta=report.killable&&report.survived?1:0;}
   }else if(roleId===viewActions.legacyRoleIdForAnimal('peacock')){
     const both=Number(report.selfCount)>=2&&Number(report.opponentCount)>=2;
     selfDelta=both?1:Number(report.selfCount)<2?-1:0;opponentDelta=both?1:Number(report.opponentCount)<2?-1:0;
@@ -116,7 +117,7 @@ export function skillBattleDetailsMarkup(report,skill,{final=false}={}){
   const effects=traces.length?traces.map(trace=>`${viewActions.playerName(trace.playerId)} ${viewActions.signed(trace.delta??trace.score??0)} 分${trace.immune?' · 巨型免疫':''}${trace.reflected?' · 反弹后':''}`).join('；'):`${viewActions.playerName(subjectId)} ${viewActions.signed(selfDelta)} 分${roleId===viewActions.legacyRoleIdForAnimal('dog')?'':`；${viewActions.playerName(report.opponentId)} ${viewActions.signed(opponentDelta)} 分`}`;
   const label=final&&traces.length?'结算积分':'规则积分';
   const hint=firstGod?' · 首局第 9 回合前不生效':!final?' · 最终积分含免疫与反弹，见结算':'';
-  return `<div class="skill-battle-facts"><span>第 ${viewActions.escapeHTML(round)} 回合 · 对手 ${viewActions.escapeHTML(viewActions.playerName(report.opponentId))}</span><strong>${viewActions.escapeHTML(detail)}</strong></div><p class="skill-battle-effect">${viewActions.escapeHTML(label+'：'+effects+hint)}</p>`;
+  return `<div class="skill-battle-facts"><span>第 ${viewActions.escapeHTML(round)} 回合 · ${report.metric==='threshold_loss'?'招募阶段':`对手 ${viewActions.escapeHTML(viewActions.playerName(report.opponentId))}`}</span><strong>${viewActions.escapeHTML(detail)}</strong></div><p class="skill-battle-effect">${viewActions.escapeHTML(label+'：'+effects+hint)}</p>`;
 }
 // @tournament-end
 
@@ -130,7 +131,13 @@ export function skillBattleFormMarkup(skill){
     &&['satisfied','no_trigger','not_applicable'].includes(item.payload.verdict));
   if(automated)return '<p class="empty-compact">适用回合的战斗事实已核对，无需重复填写；证据更正请在本局信息登记中复核。</p>';
   if(roleId===viewActions.legacyRoleIdForAnimal('rooster'))return viewActions.roosterBattleFormMarkup(skill,reports);
-  if(roleId===viewActions.legacyRoleIdForAnimal('dog'))return `<form id="skill-battle-form-${viewActions.escapeHTML(skill.id)}" class="skill-battle-form" data-skill="${viewActions.escapeHTML(skill.id)}" data-effective-role="27"><label>游戏回合<input name="gameRound" type="number" min="1" max="100" step="1" placeholder="实际回合" required></label><label>实际对手<select name="opponentId" data-no-player-random required>${viewActions.playerOptions('',[skill.playerId],'选择实际对手',false)}</select></label><label class="checkbox-label"><input name="killable" type="checkbox" required>战斗开始时无寒冰屏障，且处于可被击杀状态</label><label class="checkbox-label"><input name="survived" type="checkbox" required>这场战斗结束后仍然存活</label><p class="field-help">两项事实均成立才计 +1 分；每回合最多登记一次，由裁判核对。</p><button class="button ${viewActions.isJudge()?'gold':'outline'} small" type="submit" data-submit>${viewActions.isJudge()?'确认苟活记录':'提交裁判核对'}</button></form>`;
+  if(roleId===viewActions.legacyRoleIdForAnimal('dog')){
+    // 1107 起苟活加分要求生命+护甲低于 15，招募阶段失去门槛逐次 −1；没有版本的旧房间按原规则。
+    const id=viewActions.escapeHTML(skill.id),judge=viewActions.isJudge(),threshold=!['宗师初版手册','0930','1007','1011','1012','1013'].includes(String(viewState.room.current?.rulesVersion??'1013'));
+    const survival=`<form id="skill-battle-form-${id}" class="skill-battle-form" data-skill="${id}" data-effective-role="27" data-metric="survival"><label>游戏回合<input name="gameRound" type="number" min="1" max="100" step="1" placeholder="实际回合" required></label><label>实际对手<select name="opponentId" data-no-player-random required>${viewActions.playerOptions('',[skill.playerId],'选择实际对手',false)}</select></label>${threshold?'<label>战斗开始时生命+护甲<input name="healthArmor" type="number" min="1" max="14" step="1" placeholder="低于 15" required></label>':''}<label class="checkbox-label"><input name="killable" type="checkbox" required>战斗开始时无寒冰屏障，且处于可被击杀状态</label><label class="checkbox-label"><input name="survived" type="checkbox" required>这场战斗结束后仍然存活</label><p class="field-help">${threshold?'生命+护甲低于 15 且两项事实均成立才计 +1 分':'两项事实均成立才计 +1 分'}；每回合最多登记一次，由裁判核对。</p><button class="button ${judge?'gold':'outline'} small" type="submit" data-submit>${judge?'确认苟活记录':'提交裁判核对'}</button></form>`;
+    if(!threshold)return survival;
+    return survival+`<form id="skill-battle-form-${id}-threshold_loss" class="skill-battle-form" data-skill="${id}" data-effective-role="27" data-metric="threshold_loss"><label>游戏回合<input name="gameRound" type="number" min="1" max="100" step="1" placeholder="招募阶段所在回合" required></label><label>招募阶段动作<select name="cause" required><option value="armor">叠甲</option><option value="ice_block">寒冰屏障（免死饰品或法术）</option></select></label><label class="checkbox-label"><input name="lostThreshold" type="checkbox" required>这次动作让狗从满足加分条件变为不满足</label><p class="field-help">按动作计，每次 −1，同回合可多次登记，由裁判核对。</p><button class="button ${judge?'gold':'outline'} small" type="submit" data-submit>${judge?'确认门槛扣分':'提交裁判核对'}</button></form>`;
+  }
   const rounds=skill.payload?.gameRounds||[],available=rounds.filter(round=>!reports.some(report=>Number(report.gameRound)===Number(round)));
   if(roleId===viewActions.legacyRoleIdForAnimal('peacock')&&!available.length)return '<p class="empty-compact">三个指定回合均已登记；待核对记录可撤回后重填。</p>';
   return `<form id="skill-battle-form-${viewActions.escapeHTML(skill.id)}" class="skill-battle-form" data-skill="${viewActions.escapeHTML(skill.id)}" data-effective-role="${roleId}"><label>游戏回合${roleId===viewActions.legacyRoleIdForAnimal('peacock')?`<select name="gameRound" required>${rounds.map(round=>`<option value="${viewActions.escapeHTML(round)}" ${available.includes(round)?'':'disabled'} ${round===available[0]?'selected':''}>第 ${viewActions.escapeHTML(round)} 回合${available.includes(round)?'':' · 已登记'}</option>`).join('')}</select>`:`<input name="gameRound" type="number" min="1" max="100" step="1" placeholder="实际回合" required>`}</label><label>实际对手<select name="opponentId" data-player-picker required>${viewActions.playerOptions('',[skill.playerId],'选择实际对手',false)}</select></label>${roleId===viewActions.legacyRoleIdForAnimal('peacock')?`<label>主体 · ${viewActions.escapeHTML(viewActions.peacockTribes(skill.payload).join('、'))}合计数<input name="selfCount" type="number" min="0" max="100" step="1" placeholder="主体数量" required></label><label>对手 · ${viewActions.escapeHTML(viewActions.peacockTribes(skill.payload).join('、'))}合计数<input name="opponentCount" type="number" min="0" max="100" step="1" placeholder="对手数量" required></label>`:`<label>主体的战斗结果<select name="outcome" required><option value="win">主体战胜对手</option><option value="loss">主体被对手战胜</option><option value="tie">双方平局</option></select></label><p class="skill-battle-phase" data-battle-phase>第 ${viewActions.escapeHTML(skill.payload.gameRound)} 回合为黄昏，不登记；之前白昼，之后黑夜。</p>`}${roleId===viewActions.legacyRoleIdForAnimal('peacock')?'<p class="field-help skill-battle-count-help">登记所选种族随从的合计数；双种族随从只计一次。</p>':''}<button class="button ${viewActions.isJudge()?'gold':'outline'} small" type="submit" data-submit>${viewActions.isJudge()?'确认代记战斗':'提交裁判核对'}</button></form>`;
@@ -161,7 +168,7 @@ export function syncSkillBattleForm(form){
   if(!form)return;const field=form.elements.namedItem('gameRound'),skill=(viewState.room.current.skills||[]).find(item=>item.id===form.dataset.skill);
   if(!field||!skill)return;
   if(Number(skill.payload?.copiedRoleId||skill.roleId)===viewActions.legacyRoleIdForAnimal('rooster')){viewActions.syncRoosterBattleForm(form,skill);return;}
-  const round=Number(field.value),occupied=(viewState.room.current.battleReports||[]).some(report=>report.skillRequestId===skill.id&&['pending','approved'].includes(report.status)&&Number(report.gameRound)===round);
+  const round=Number(field.value),occupied=form.dataset.metric!=='threshold_loss'&&(viewState.room.current.battleReports||[]).some(report=>report.skillRequestId===skill.id&&report.metric!=='threshold_loss'&&['pending','approved'].includes(report.status)&&Number(report.gameRound)===round);
   const owl=Number(skill.payload?.copiedRoleId||skill.roleId)===viewActions.legacyRoleIdForAnimal('owl'),boundary=Number(skill.payload.gameRound),twilight=owl&&field.value!==''&&round===boundary;
   field.setCustomValidity(twilight?'分界回合为黄昏，不触发技能，无需登记':occupied?'这一回合已有待核对或已确认记录，请先撤回':'' );
   const phase=form.querySelector('[data-battle-phase]');if(phase)phase.textContent=field.value!==''?twilight?'黄昏 · 不触发，无需登记':round<boundary?'白昼 · 主体被对手战胜时，双方各 −0.5 分':'黑夜 · 主体战胜对手时，双方各 +0.5 分':`第 ${boundary} 回合为黄昏，不登记；之前白昼，之后黑夜。`;
@@ -174,7 +181,8 @@ export async function submitSkillBattle(form,data){
   viewActions.syncSkillBattleForm(form);if(!form.reportValidity())return;
   const roleId=Number(form.dataset.effectiveRole),payload={skillRequestId:form.dataset.skill,opponentId:data.get('opponentId'),gameRound:Number(data.get('gameRound'))};
   if(roleId===viewActions.legacyRoleIdForAnimal('rooster')){payload.metric=form.dataset.metric;delete payload.opponentId;if(payload.metric==='courage'){payload.opponentId=data.get('opponentId');for(const name of ['selfHealth','opponentHealth','damage'])payload[name]=Number(data.get(name));}else payload.armor=data.get('armorStatus')==='no'?0:Number(data.get('armor'));}
-  else if(roleId===viewActions.legacyRoleIdForAnimal('dog')){payload.killable=form.elements.killable.checked;payload.survived=form.elements.survived.checked;payload.hasIceBlock=false;}
+  else if(roleId===viewActions.legacyRoleIdForAnimal('dog')&&form.dataset.metric==='threshold_loss'){payload.metric='threshold_loss';payload.cause=data.get('cause');payload.lostThreshold=form.elements.lostThreshold.checked;delete payload.opponentId;}
+  else if(roleId===viewActions.legacyRoleIdForAnimal('dog')){payload.killable=form.elements.killable.checked;payload.survived=form.elements.survived.checked;payload.hasIceBlock=false;if(form.elements.healthArmor)payload.healthArmor=Number(data.get('healthArmor'));}
   else if(roleId===viewActions.legacyRoleIdForAnimal('peacock')){payload.selfCount=Number(data.get('selfCount'));payload.opponentCount=Number(data.get('opponentCount'));}else payload.outcome=data.get('outcome');
   if(await viewActions.act('record_skill_battle',payload,viewActions.isJudge()?'技能战斗已确认，将参与结算':'战斗事实已提交，等待裁判核对'))viewActions.clearFormDraft(form);
 }
@@ -190,9 +198,9 @@ export async function resolveSkillBattleReport(reportId,approved){
 // @tournament-source {"order":427,"kind":"declaration","name":"refillSkillBattleReport"}
 
 export function refillSkillBattleReport(reportId){
-  const report=(viewState.room.current.battleReports||[]).find(item=>item.id===reportId),form=report&&document.getElementById('skill-battle-form-'+report.skillRequestId+(Number(report.roleId)===viewActions.legacyRoleIdForAnimal('rooster')?'-'+report.metric:''));
+  const report=(viewState.room.current.battleReports||[]).find(item=>item.id===reportId),form=report&&document.getElementById('skill-battle-form-'+report.skillRequestId+(Number(report.roleId)===viewActions.legacyRoleIdForAnimal('rooster')||report.metric==='threshold_loss'?'-'+report.metric:''));
   if(!form){viewActions.toast('此回合已有有效记录，请先撤回后重填',true);return;}
-  for(const name of ['gameRound','opponentId','selfCount','opponentCount','outcome','selfHealth','opponentHealth','damage','armor']){const field=form.elements.namedItem(name);if(field&&report[name]!=null)field.value=String(report[name]);}
+  for(const name of ['gameRound','opponentId','selfCount','opponentCount','outcome','selfHealth','opponentHealth','damage','armor','healthArmor','cause']){const field=form.elements.namedItem(name);if(field&&report[name]!=null)field.value=String(report[name]);}
   const armorStatus=form.elements.namedItem('armorStatus');if(armorStatus)armorStatus.value=Number(report.armor)>0?'yes':'no';
   viewActions.syncSkillBattleForm(form);viewActions.rememberFormDraft({target:form.elements.namedItem('gameRound')});form.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});form.elements.namedItem('gameRound').focus({preventScroll:true});
 }

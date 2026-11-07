@@ -302,7 +302,7 @@ const visibleIds = {
   tutorial:['player_tutorial','judge_tutorial'],
   gameplay:['true_five_virtues_rooster','unlucky_mandarin_ducks','flying_together_mandarin_ducks','great_sage_monkey','stone_monkey',
     'golden_miner','deer_spirit_guardian','king_of_forest','jungle_king_wolf','being_targeted',
-    'panda_savior','turtle_breath','chosen_one_koi','bomb_defusal_expert','fallen_lion_king','hello_npc','mastermind_flamingo','comeback_dog'],
+    'panda_savior','turtle_breath','chosen_one_koi','bomb_defusal_expert','fallen_lion_king','hello_npc','mastermind_flamingo','comeback_dog','eight_sided_dust'],
 };
 const allVisibleIds = Object.values(visibleIds).flat();
 
@@ -465,7 +465,7 @@ test('gameplay pagination shows nine cards, preserves other groups and guards bo
   assert.equal(cards(f, 'gameplay').length, 9);
   assert.equal(f.document.activeElement, f.get('catalog-achievement-page'));
   f.next();
-  assert.equal(cards(f, 'gameplay').length, 1);
+  assert.equal(cards(f, 'gameplay').length, visibleIds.gameplay.length + 1 - 18);
   assert.equal(f.get('catalog-achievement-page').textContent, '第 3 / 3 页');
   assert.equal(f.get('catalog-achievement-next').disabled, true);
   assert.equal(f.get('catalog-achievement-status').textContent, `共 ${allVisibleIds.length + 1} 项`);
@@ -526,7 +526,7 @@ test('account resolution updates filtered earned counts across pages without res
   f.next();
   resolveAccount({achievements:[{id:'stone_monkey'},{id:'developer'}]});
   await settle();
-  assert.equal(f.get('catalog-achievement-page').textContent, '第 2 / 2 页');
+  assert.equal(f.get('catalog-achievement-page').textContent, `第 2 / ${Math.ceil(visibleIds.gameplay.length / 9)} 页`);
   assert.equal(f.get('catalog-achievement-status').textContent, `共 ${allVisibleIds.length + 1} 项 · 已获得 2 项`);
   f.rarity('legendary');
   assert.equal(f.get('catalog-achievement-status').textContent, '共 6 项 · 已获得 1 项');
@@ -547,10 +547,10 @@ test('shared collection renderer clamps out-of-range pages and handles an empty 
     assert.equal(result.items.length, 9);
     assert.equal(result.pageSize, 9);
   }
-  const last = render({page:999});
-  assert.equal(last.page, 2);
-  assert.equal(last.pageCount, 2);
-  assert.equal(last.items.length, visibleIds.gameplay.length - 9);
+  const last = render({page:999}), pages = Math.ceil(visibleIds.gameplay.length / 9);
+  assert.equal(last.page, pages);
+  assert.equal(last.pageCount, pages);
+  assert.equal(last.items.length, visibleIds.gameplay.length - 9 * (pages - 1));
   const empty = render({rarity:'legendary',page:5});
   assert.equal(empty.total, 0);
   assert.equal(empty.collectionTotal, allVisibleIds.length);

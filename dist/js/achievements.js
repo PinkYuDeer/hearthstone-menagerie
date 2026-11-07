@@ -244,6 +244,17 @@
       "icon": { "type": "emoji", "value": "🐕" }
     },
     {
+      "id": "eight_sided_dust",
+      "title": "八面落尘",
+      "category": "gameplay",
+      "rarity": "common",
+      "descriptionLines": [
+        "持有雄鸡「五德」并以第 8 名出局。",
+        "本体、鹦鹉复制、上帝借用均算；投降出局不算，信的扣分被反弹或免疫仍解锁。"
+      ],
+      "icon": { "type": "emoji", "value": "🪶" }
+    },
+    {
       "id": "player_tutorial",
       "title": "选手证",
       "category": "tutorial",

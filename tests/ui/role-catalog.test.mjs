@@ -12,10 +12,10 @@ const photos = window.ZOO_PHOTOS;
 
 test('30 animal IDs have attributed photographs; God remains separate', () => {
   assert.equal(roles.length, 30);
-  const expected = [29, 30, 26, 27, 28, 25, 16, 3, 14, 19, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 17, 18, 20, 21, 22, 23, 24];
+  const expected = [29, 30, 26, 28, 25, 16, 27, 3, 14, 19, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 17, 18, 20, 21, 22, 23, 24];
   assert.deepEqual(Array.from(roles, role => role.id), expected);
   assert.equal(window.ZOO_VERSION, '1107');
-  assert.deepEqual(Array.from(roles.filter(role => role.status), role => role.id), [29, 30, 26, 27, 28, 25, 16, 3, 14, 19]);
+  assert.deepEqual(Array.from(roles.filter(role => role.status), role => role.id), [29, 30, 26, 28, 25, 16, 27, 3, 14, 19]);
   assert.ok(roles.filter(role => role.status).every(role => ['1012', '1013', '1107'].includes(role.changedVersion)));
   const ordinaryIds = Array.from(roles.filter(role => !role.status), role => role.id);
   assert.deepEqual(ordinaryIds, [...ordinaryIds].sort((a, b) => a - b));

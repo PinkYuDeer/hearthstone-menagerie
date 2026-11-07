@@ -333,7 +333,7 @@ test('dog Ice Block evidence survives real commands and excludes that round from
   current().current.picks = Object.fromEntries(ids.map((playerId, index) => [playerId, [27, 2, 3, 4, 6, 8, 9, 10][index]]));
   act(judge, 'start_game');
   const dog = current().current.skills.find(skill => skill.roleId === 27);
-  const report = gameRound => ({ skillRequestId: dog.id, opponentId: ids[1], gameRound, killable: true, survived: true, hasIceBlock: false });
+  const report = gameRound => ({ skillRequestId: dog.id, opponentId: ids[1], gameRound, killable: true, survived: true, hasIceBlock: false, healthArmor: 10 });
   assert.throws(() => act(judge, 'record_skill_battle', { ...report(10), hasIceBlock: true }), /没有寒冰屏障/);
   act(judge, 'record_combat', { killerId: ids[1], victimId: ids[0], gameRound: 10, lethal: false, killable: true, hasIceBlock: true });
   act(judge, 'record_skill_battle', report(10));
