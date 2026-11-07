@@ -4,16 +4,18 @@
 
 - 不在旧 `tournament.mjs` 上逐个调用点替换。新代码写在新目录里，按对局流程一段一段写、一段一段测，全部写完后一次切换。
 - 和规则无关的部分（会话、房间、座位、裁判、选禁、刷新币、测试机器人）原样搬进新结构，只改它们和规则交接的地方。
-- 对外接口不变：`server.mjs`、演示、测试调用的引擎方法名和参数不变；网页读取的公开房间字段名和形状不变，页面不用改。
+- 对外业务接口不变：`server.mjs`、演示实际使用的方法和动作名保持；无人发送的别名不搬。`calculateSkills` 不是对外接口，新层不提供；`refreshRabbitReceiptWindows` 不搬，读接口不更新。网页读取的公开房间字段名和形状不变，页面不用改。
 - 本阶段不部署。
 
 新命令层的原则（README 第 4 节第 12 条）：
 
 1. **命令只写记录。** 记录是房间的输入：选禁、声明、裁判登记、事实、战斗记录、确认与更正。命令不写推导结果。
 2. **每条命令只推导一次。** 命令执行器在写完记录后调用一次 `deriveScores`，通知、门禁、义务、结算预览都从这一次结果投影出来。推进阶段的命令最多两次（第 4 步）。只有命令执行器能调用推导。
+3. **校验读上一次的投影。** 命令执行前要知道的门禁和状态，读上一条命令留下的投影，不重新推导。
 4. **不读旧字段。** 新代码不读、不写只给旧规则代码用的缓存字段（例如 `pufferfish*` 系列、`legacy*`，以及第 3 步表 B 中标为“删除”的字段）。需要的信息从记录或推导结果得到。
-4. **不读旧字段。** 新代码不读、不写旧规则代码留下的缓存字段（例如 `pufferfish*`、`skillResults` 以外的旧结算缓存、`legacy*`）。需要的信息从记录或推导结果得到。
 5. **出错整体回滚。** 命令在房间的工作副本上执行，任何一步出错就丢弃副本，房间保持原样。
+
+2026-11-07 用户明确的记录边界：物理榜 `current.physicalRankings`、`god.manualBinding`、`locks[operationId]` 是记录，公开 `rankings`、`god.boundPlayerId` 与技能状态是投影；读接口不更新，可信时钟由采集/人工命令写事实后更新窗口。义务 `receipts/history/generation` 是记录，执行器仅在投影阶段追加新代际历史，这是其唯一记录写入例外；既有历史不改，收条用上次投影的当前代际。归档与重开尝试永不改写，旧字段保值但新层不读。混合账本按叶保人工/来源/审计，自动结论投影；具体拆分第9步更新附件表B。
 
 ## 已完成的部分（保留，新命令层直接使用）
 
@@ -58,7 +60,7 @@
   - 完成后 `git status --short` 为空。
   - 结果（2026-11-07）：在途33个已跟踪改动及7个未跟踪文件已保存至 `logs/stage02-inflight-20261107.patch` 与同名目录并校验指纹；独立规则修正11文件提交 `5d052d4e`，规则1536/1536、定向51/51、smoke17/17及五静态通过、独审通过。其余14个已跟踪文件恢复HEAD，5个未跟踪实现/专测移出源码树，备份保留；旧结构与分工说明已归档，计划提交 `2ae49da8`；push成功且远端beta核对同SHA，工作区干净，不再扩展旧入口或修复G18。
 
-- [ ] **3. 盘点**。写进新建的阶段记录 `docs/records/testing/room-commands-<日期>.md`：
+- [x] **3. 盘点**。结论写进 `docs/records/testing/room-commands-<日期>.md`（≤150行）；三张完整表放同名 `-tables.md` 附件（相同说明合行、每行一个主要证据，目标≤400行、150KB）：
   - **表 A 命令清单**：`action()` 中的全部动作类型，以及引擎的全部对外方法（`getPrivateRoom`、`session`、`serialize`、`applyCompanionAction`、`applyIngest*Evidence`、`advanceFormalRoom` 等，用 `git grep` 找全）。每行：`动作或方法 | 归属段（第 5–12 步） | 规则无关（搬）/ 规则相关（重写） | 现在读写的房间字段`。
   - **表 B 房间字段**：`room.*` 和 `room.current.*` 的每个字段，分为三类：
     - **记录**：命令写入的输入，保留；
@@ -68,6 +70,7 @@
     - 阶段 04 的数据转换以表 B 为准。
   - **表 C guard 分段**：`src/test/server/` 下（`engine/` 除外）每个测试文件、每条 guard 走到哪一段为止。第 5–12 步按这张表验证。
   - 表 A 中找不到归属段的动作：先在本步下写“疑问：”，然后停止并报告。
+  - 结果（2026-11-07）：107动作、44类方法、131用例盘点完成，主记录及三表附件分离。原63删除项复核为26记录、4投影、33删除；原1035路径重类873/129/33，附件新增manualBinding与locks映射两记录共1037路径。用户13项决定已落实，批准第4步；附件≤400行、150KB，主记录≤150行；别名发送与第8步旧读取器改法见附件。
 
 - [ ] **4. 命令执行器与测试入口**
   - **命令执行器** `command.mjs` 的 `runCommand(engine, roomId, actor, payload, capability)`，按顺序执行：
@@ -80,14 +83,15 @@
     7. `write(room, payload, ctx)`：只写记录。
     8. 推导一次：`ctx.derivation = deriveScores(RULE_SET, room)`。
     9. `advance(room, ctx)`（可选）：根据这次推导结果推进阶段。阶段变了以后需要新结果时，允许再推导一次，并且只能由执行器来做。
-    10. `projection.mjs` 写投影。
+    10. `projection.mjs` 写投影；义务定义变化时，由执行器分配新代际并向 `history` 追加，`receipts/history/generation` 保留为记录，不覆盖旧代际。此为执行器唯一允许追加的记录，命令本身使用上一次投影的当前代际写收条。
     11. 修订号加 1，用工作副本替换房间，返回公开房间。
     - 上面第 6–10 小步任何一步出错：丢弃工作副本，抛出原错误。
     - **命令和投影代码不得自己调用 `deriveScores`**，只有执行器可以。`restore` 时每个房间推导一次，重建投影。
-  - **执行器的测试**：权限、修订号、幂等、出错回滚、投影只由执行器写；以及推导次数：普通命令恰好 1 次，有 `advance` 的命令不超过 2 次。
+  - **执行器的测试**：权限、修订号、幂等、出错回滚、投影只由执行器写；以及推导次数：普通命令恰好 1 次，有 `advance` 的命令不超过 2 次。补代际只追加、旧历史不变、旧代收条不复活；读接口不写入；`restore` 每个活局推导一次并重建投影，归档内容原样保留。
   - **测试入口**：新增 `src/test/server/support/engine.mjs`，导出 `createTestEngine(state, options)`。环境变量 `ZOO_TEST_ENGINE=room` 时创建 `RoomEngine`，否则创建旧 `TournamentEngine`。
     - 把所有直接 `new TournamentEngine(` 的测试改为调用它。这一步只改测试的创建方式，不改断言，单独提交；改完全量必须仍然通过。
     - 这个环境变量只在本阶段使用，第 13 步切换时删除。
+     - 用户已批准将 `settlement-authority-guards.test.mjs` 原第147行直接 `calculateSkills` 改为 serialize→restore 后投影重建、结果相同的验证，断言含义不变；新层不提供该旧计算接口。执行器与测试入口改造分开提交，记录两次全量的数量与用时。
   - 提交后，第 5–12 步各段才能开始写。
 
 第 5–12 步每一段都按同样的做法：
@@ -108,13 +112,14 @@
   - `request_skill`、`request_god_skill`、`withdraw_skill`、`resolve_skill`、`revise_skill`、自动裁判下的声明接受、`start_game`。
   - 声明合法性由动物文件的 `declare` 统一校验：可发动阶段、次数、载荷字段、目标规则（数量、能否选自己、是否定向）、跨局不重复目标、确认方式（自动、裁判、本人登记）。熊的保护，以及上帝“赛前指定的目标后来成为共生者”的规则，由内核统一实现。动物的 `declare` 缺字段时补到动物文件里。
   - 旧代码里的这些函数和名单不搬：`normalizePayload`、`validateRequest`、`checkHistory`、`skillUseLimit`、`assertSkillPhase`、`skillStagesFor`、`SCORE_ONLY_ROLES`、`SELF_REGISTERED_ROLES`、`NOTIFY_ALL_ROLE_IDS`、`autoConfirmScoreRequest`、`autoAcceptNotificationRequests`、`applySkill`、`bindGodDeclarations` 中改写 `playerId` 的部分、`activatePassiveSkills` 中伪造被动申请的部分。被动技能不写入 `skills[]`。
-  - **锦鲤**：发动时由服务器掷骰，写入记录 `locks`；重试、刷新、重放都不重掷。测试：同一个 `operationId` 提交两次，结果相同。
+  - **锦鲤**：在 `request_skill.write` 用引擎注入的 `randomInt` 生成两颗骰子，写入 `room.current.locks[operationId]`；测试固定随机输入。重试、刷新、重放都不重掷；同一个 `operationId` 提交两次结果相同。
   - 全部使用 `animalKey`；不比较数字动物编号。
 
 - [ ] **8. 对局中：登记与执行**
   - 战斗记录系列、`record_rule_fact`、技能战斗系列、臭鼬伤害系列、`set_elimination_round`、`rank`、狐狸、狮子、苍鹰的登记、协作执行与确认、兔子通知窗口。
   - 河豚只用真实死亡和死亡后下一回合招募榜（README 第 4 节第 5 条）。旧的 `record_pufferfish_order` 不搬；页面已在 `3b76134e` 改好。
-  - 狐狸、苍鹰、狮子的通知和执行状态都从推导结果投影，不再按请求逐个重新计算。
+  - 狐狸、苍鹰、狮子的通知和执行状态都从推导结果投影，不再按请求逐个重新计算；`executionStatus/executionConfirmed/effectiveRoleId` 等不存入技能记录，由 `public-room.mjs` 组装同名公开字段。缺枚举在本步补，推导不出来就停报。
+   - `rank` 与采集只写 `current.physicalRankings`；公开 `current.rankings` 为投影。`legacy-timing.mjs`、河豚缓存等读取器在本步改读战斗记录、规则事实、物理榜，逐项改法见盘点附件；必须第13步切换前完成。
 
 - [ ] **9. 伴侣与采集**
   - **先写采集测试**（还在旧层上，全部通过后再写新层）：
@@ -154,7 +159,7 @@
 
 - [ ] **14. 删除旧代码**
   - 删除 `tournament.mjs`，以及只被它使用的旧规则文件：`skills.mjs`、`execution.mjs`、`duck-sharing.mjs`、`lion-rule.mjs`、`skill-impact.mjs`（旧的那个），以及 `pregame.mjs`、`postgame.mjs`、`formal/` 下等其他旧文件中已经没有调用方的。每个文件删除前用 `git grep` 确认没有调用方。
-  - 删除新引擎里给旧代码用的读取器：`rules/adapters/fact-readers/legacy-timing.mjs` 等读旧字段的代码。新引擎不再读表 B 中的“删除”类字段。
+  - 确认第8步已完成的旧缓存读取器退役：`rules/adapters/fact-readers/legacy-timing.mjs` 等已改读记录；不得把改读工作拖到切换后。本步删除已无调用方的旧实现，新引擎不读表B删除字段。
   - 删除影子观察和新旧对照工具：环境变量 `ZOO_RULES_SHADOW` 的全部读取；`scripts/dev/rules/` 下只用于新旧对照的脚本，例如 `shadow-compare.mjs`、`live-score-shadow.mjs`、`legacy-evaluator.mjs`、`comparison.mjs`、`difference-groups.mjs`、`compare-scores.mjs`、`golden-recorder.mjs`、`fact-supplements.mjs`、`obligations-evaluator.mjs`、`scores-evaluator.mjs`、`instrument-engine.mjs`。保留归档工具 `export-archived-games.mjs`、`archive-reconstruction.mjs`、`archive-comparison.mjs`。
   - `logs/rules/stage4/`、`logs/rules/stage-r1-5/` 下的对照语料删除，只保留阶段记录引用的失败复现日志。
   - 只测旧行为的测试一并删除。在阶段记录中逐个列出测试名、删除理由和替代它的测试名。

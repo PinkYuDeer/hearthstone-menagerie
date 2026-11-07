@@ -20,6 +20,7 @@ beta 库里还有从主站导入的真实账号和社区数据，这些不能丢
     - `RULES_VERSION`（`src/main/server/engine/rules-version.mjs` 与 `rules/ruleset.mjs`）；
     - 按版本解码数字编号的表，以及 `LEGACY_ANIMAL_IDS` 等所有数字动物编号映射。
   - 表写进新建的阶段记录 `docs/records/testing/versions-and-data-<日期>.md`：`名称 | 位置 | 读取方 | 最新行为是哪一支`。
+   - 先在数据库副本统计 `adjustment`、`ruleVersion`、`rulesVersionAssignment` 等旧字段实际出现次数。`adjustment` 是人工输入，必须迁移保留；其余确认无读取方后才去掉。
 
 - [ ] **2. 删除版本开关与数字编号**
   - 按第 1 步的表，每个开关只保留最新的一支，删除其余分支。
@@ -35,7 +36,7 @@ beta 库里还有从主站导入的真实账号和社区数据，这些不能丢
   - 输入：数据库路径。默认只做 dry-run，必须显式加 `--apply` 才写入。
   - 写入前：自动用 `VACUUM INTO` 在 `data/backups/convert-rooms-latest/<时间>/` 下创建快照，并检查快照可以打开。
   - 转换内容：
-    - 已归档局的 `picks`、`bans`、`skills`、`trace`、`results` 中，数字动物编号换成 `animalKey`；去掉版本字段；房间和申请记录按阶段 02 记录中的表 B 转换：“记录”类字段转为新形状，“删除”类字段去掉，“投影”类字段不保存（服务启动时由新命令层重建）；
+    - 活局房间和申请记录以阶段02第9步更新的附件表B转换：记录保留迁移，纯自动旧缓存去掉，投影启动时重建。冻结的 `rounds[]`、`betaGameAttempts[].current` 仅作数字编号等结构转换；其中 `pufferfish*` 等旧值原样保留，新代码不读，不按活局“删除”类清理，不重算。版本字段须先统计并确认读取方后处理；
     - **`results` 中保存的分数原样保留，不重算**；
     - 未完赛的房间：关闭并归档为“未完成”，不转换其中的技能记录。
   - 只改对局、成就、统计相关的表（成就和统计中的数字编号也换成 `animalKey`）；账号与社区的表不碰。
