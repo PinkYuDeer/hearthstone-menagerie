@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, legacyIdFor, at } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
-import { TournamentEngine } from '#server/engine/tournament.mjs';
+import { createTestEngine } from '#test/server/support/engine.mjs';
 
 // R1.5 persisted-input adapter boundary: old declarations are inputs to migration,
 // not physical observations. Public actions below exercise the replacement path.
@@ -72,7 +72,7 @@ test('R1.5 capacity storage: use identities do not duplicate a physical turn; wi
   const key = { playerId: s.id(0), gameRound: 4 };
   const assessment = { ...key, canUpgrade: false, atMaximumTier: true, source: 'judge', status: 'approved' };
   input.current.formalUpgradeAssessments = ['first-use', 'second-use'].map(requestId => ({ ...assessment, requestId }));
-  const engine = new TournamentEngine({ rooms: { [input.id]: input } });
+  const engine = createTestEngine({ rooms: { [input.id]: input } });
   const get = () => engine.getRoom(input.id);
   const judge = engine.createSession({ name: input.judges[0].name, role: 'judge' });
   const act = command => engine.action(input.id, judge.token, { ...command, revision: get().revision });

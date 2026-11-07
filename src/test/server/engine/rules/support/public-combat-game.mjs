@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { TournamentEngine } from '#server/engine/tournament.mjs';
+import { createTestEngine } from '#test/server/support/engine.mjs';
 import { ANIMAL_KEYS, legacyIdFor } from '#server/engine/rules/index.mjs';
 import { eliminationRoundFor, requiredEliminationTimingIds } from '#server/engine/skills.mjs';
 import { pregamePreparation } from '#server/engine/pregame.mjs';
@@ -13,7 +13,7 @@ const fillers = ['cat', 'rabbit', 'fox', 'weasel', 'peacock', 'goshawk', 'viper'
 export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, matchRound = 1,
   plannedRounds = matchRound, settings = {}, autoConfirmScoreSkills = false } = {}) {
   let randomStream = [];
-  const engine = new TournamentEngine({}, { randomInt: maximum => randomStream.length ? randomStream.shift() : maximum - 1,
+  const engine = createTestEngine({}, { randomInt: maximum => randomStream.length ? randomStream.shift() : maximum - 1,
     joinCodeRandomInt: maximum => maximum - 1, draftWorkflowVersion: 2, godWorkflowVersion: 1,
     autoConfirmScoreSkills, executionWorkflowVersion: 1 });
   const judge = engine.createSession({ name: '公开战斗裁判', role: 'judge' });

@@ -4,7 +4,7 @@ import { ROLE_NAMES, GOD_ROLE_ID, DEFAULT_BASE_SCORES, validateSkillRequest, app
   pufferfishExplosions, pufferfishSettlementOrder, finishedGameRoundFor, skillStagesFor, assertSkillPhase } from '#server/engine/skills.mjs';
 import { pregamePreparation } from '#server/engine/pregame.mjs';
 import { postgamePreparation } from '#server/engine/postgame.mjs';
-import { TournamentEngine } from '#server/engine/tournament.mjs';
+import { createTestEngine } from '#test/server/support/engine.mjs';
 import { CURRENT_LION_SELECTION, applyLionTargetEvidence, lionEvidenceDigest } from '#server/engine/lion-rule.mjs';
 import { combatScope } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { gateCategory } from '#scripts/dev/rules/golden-recorder.mjs';
@@ -74,7 +74,7 @@ function declare(room, step) {
 }
 
 function withEngine(room, projections, action) {
-  const engine = new TournamentEngine({}, { formalSettlementGuard: () => {} });
+  const engine = createTestEngine({}, { formalSettlementGuard: () => {} });
   engine.rooms = { [room.id]: room };
   engine.formalGameProjections = () => projections;
   engine.applyCompanionAction(room.id, action);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
 import { httpFixture } from '#test/server/support/http.mjs';
 import { deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
-import { TournamentEngine } from '#server/engine/tournament.mjs';
+import { createTestEngine } from '#test/server/support/engine.mjs';
 
 // Facts guard5/6; README §4 fox recruit/actual pairing and rabbit manual clock.
 const fact = (s, kind, key, value, suffix) => s.act('record_rule_fact', {
@@ -53,7 +53,7 @@ for (const acknowledged of [false, true]) test(`G09 generic fox clock closure wi
   assert.equal(notice(s, q), undefined);
   assert.throws(() => s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[1]), { status: 409 });
   assert.throws(() => s.act('confirm_skill_notification', { requestId: q.id, allPlayersInformed: true }), { status: 409 });
-  const loaded = new TournamentEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id);
+  const loaded = createTestEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id);
   const saved = room.current.skills.find(row => row.id === q.id);
   assert.equal(saved.foxWindow, undefined);
   assert.deepEqual(saved.collaboration, closed.collaboration);
@@ -82,7 +82,7 @@ for (const acknowledged of [false, true]) test(`G09 same-turn complete with real
   assert.equal(s.room.current.formalExecutionEvidence?.length ?? 0, 0);
   assert.equal(s.room.current.formalExecutionPenalties?.length ?? 0, 0);
   assert.throws(() => s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[1]), { status: 409 });
-  const loaded = new TournamentEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id);
+  const loaded = createTestEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id);
   assert.deepEqual(room.current.skills.find(row => row.id === q.id).collaboration, closed.collaboration);
   assert.equal(room.current.notices.some(row => row.requestId === q.id), false);
   assert.throws(() => loaded.action(room.id, s.players[1].token, { type: 'acknowledge_skill_collaboration',

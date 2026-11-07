@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { peacock, createRuleSet, FACT_DEFINITIONS, runPipeline, deriveScores, defineAnimal } from '#server/engine/rules/index.mjs';
-import { TournamentEngine } from '#server/engine/tournament.mjs';
+import { createTestEngine } from '#test/server/support/engine.mjs';
 import { projectRoom } from '#server/engine/visibility.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal, ANIMAL_CONTRACTS } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -175,7 +175,7 @@ test('peacock D6 public actions: terminal correction and report replacement → 
   // Other public picks remain explicitly unmigrated in this isolated rule set.
   assert.equal(restored.settlement.state, 'partial'); assert.equal(restored.settlement.results, null);
   assert.ok(restored.diagnostics.every(row => row.kind === 'unmigratedAnimal'));
-  const reloaded = new TournamentEngine(g.engine.serialize(), { draftWorkflowVersion: 2, godWorkflowVersion: 1 });
+  const reloaded = createTestEngine(g.engine.serialize(), { draftWorkflowVersion: 2, godWorkflowVersion: 1 });
   assert.deepEqual(effects(projected(reloaded.getPrivateRoom(g.room().id))), effects(original));
   assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.battleReports, audit);
   g.action(g.judge, 'remove_skill_battle', { reportId });
@@ -197,6 +197,6 @@ test('peacock D6 public actions: terminal correction and report replacement → 
   assert.deepEqual(g.room().current.battleReports.map(row => row.status), ['withdrawn', 'rejected', 'approved']);
   for (const field of ['id', 'skillRequestId', 'gameRound', 'selfCount', 'opponentCount', 'approvedAt'])
     assert.deepEqual(g.room().current.battleReports[0][field], audit[0][field]);
-  const replacementReload = new TournamentEngine(g.engine.serialize(), { draftWorkflowVersion: 2, godWorkflowVersion: 1 });
+  const replacementReload = createTestEngine(g.engine.serialize(), { draftWorkflowVersion: 2, godWorkflowVersion: 1 });
   assert.deepEqual(effects(projected(replacementReload.getPrivateRoom(g.room().id))), effects(replacement));
 });

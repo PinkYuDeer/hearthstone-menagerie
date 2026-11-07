@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TournamentEngine } from '#server/engine/tournament.mjs';
+import { createTestEngine } from '#test/server/support/engine.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
 import { RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
 import { animalKeys, roleId, animalKey } from '#test/server/support/animals.mjs';
@@ -8,7 +8,7 @@ import { animalKeys, roleId, animalKey } from '#test/server/support/animals.mjs'
 test('G18 demo public driver → three archived rounds including postgame checks and score previews', () => {
   let seed = 29;
   const random = () => { seed = Math.imul(seed, 1664525) + 1013904223 >>> 0; return seed / 4294967296; };
-  const engine = new TournamentEngine({}, { randomInt: max => Math.floor(random() * max) });
+  const engine = createTestEngine({}, { randomInt: max => Math.floor(random() * max) });
   const judge = engine.createSession({ name: 'DemoGuard#1001', role: 'judge' });
   const real = engine.createRoom(judge.token, { title: 'real room remains untouched' });
   const id = engine.createRoom(judge.token, { title: 'public demo guard', plannedRounds: 3 }).id;

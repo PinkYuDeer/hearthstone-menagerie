@@ -1,11 +1,11 @@
-import { TournamentEngine } from '#server/engine/tournament.mjs';
+import { createTestEngine } from '#test/server/support/engine.mjs';
 import { animalKeys, roleId } from '#test/server/support/animals.mjs';
 import { pregamePreparation } from '#server/engine/pregame.mjs';
 import { postgamePreparation } from '#server/engine/postgame.mjs';
 
 const first = ['deer', 'weasel', 'mouse', 'fox', 'cat', 'rabbit', 'spider', 'mandarin-duck'];
 export function lobby(settings = {}) {
-  const engine = new TournamentEngine({}, { randomInt: max => max - 1, allowedAnimalRoleIds: [...first, ...animalKeys.filter(key => !first.includes(key))].map(roleId) });
+  const engine = createTestEngine({}, { randomInt: max => max - 1, allowedAnimalRoleIds: [...first, ...animalKeys.filter(key => !first.includes(key))].map(roleId) });
   const judge = engine.createSession({ name: 'GuardJudge#1001', role: 'judge' });
   let room = engine.createRoom(judge.token, { title: 'guard public actions', plannedRounds: 3, settings });
   const players = [];

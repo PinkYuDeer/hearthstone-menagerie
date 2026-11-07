@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spider, FACT_DEFINITIONS, runPipeline, deriveScores } from '#server/engine/rules/index.mjs';
 import { projectRoom } from '#server/engine/visibility.mjs';
-import { TournamentEngine } from '#server/engine/tournament.mjs';
+import { createTestEngine } from '#test/server/support/engine.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -138,7 +138,7 @@ test('spider public commands: self-target and delayed death after the caster die
   const effect = own(result).find(row => row.source.useId === requestId);
   assert.equal(effect.recipient, g.ids[4]); assert.equal(effect.delta, spider.params.otherKillerPenalty);
   assert.ok(effect.refs.some(ref => ref.identity.eventId === eventId)); assert.deepEqual(g.room(), before);
-  const restored = new TournamentEngine(g.engine.serialize());
+  const restored = createTestEngine(g.engine.serialize());
   assert.deepEqual(own(deriveScores(publicRules, restored.getPrivateRoom(g.room().id))), own(result));
   const self = publicCombatGame({ picks: { 0: 'spider' } });
   const selfId = self.declare(0, { targetId: self.ids[0] }); self.start(); self.combat(2, 0, 10);

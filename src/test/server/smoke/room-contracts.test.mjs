@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { secondRound, sourceScenario, declare, receipts, complete, rank, settle, lobby } from '#test/server/support/room.mjs';
 import { roleId } from '#test/server/support/animals.mjs';
-import { TournamentEngine } from '#server/engine/tournament.mjs';
+import { createTestEngine } from '#test/server/support/engine.mjs';
 import { applyIngestRoomEvents } from '#server/ingest/integration/ingest-room-projection.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
 
@@ -185,7 +185,7 @@ test('G17 true kill player report → pending cannot score, approval is deduplic
 });
 
 test('G18 demo controller uses isolated public room actions without changing another real room', () => {
-  const engine = new TournamentEngine({}, { randomInt: max => max - 1 });
+  const engine = createTestEngine({}, { randomInt: max => max - 1 });
   const judge = engine.createSession({ name: 'DemoJudge#1001', role: 'judge' });
   const real = engine.createRoom(judge.token, { title: 'untouched' });
   const demo = engine.createRoom(judge.token, { title: 'controlled demo' });

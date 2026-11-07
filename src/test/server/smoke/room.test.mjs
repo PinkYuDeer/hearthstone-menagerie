@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TournamentEngine } from '#server/engine/tournament.mjs';
+import { createTestEngine } from '#test/server/support/engine.mjs';
 import { secondRound, settle } from '#test/server/support/room.mjs';
 
 test('G23/G24 public draft → settlement → archive remains immutable in next game', () => {
@@ -13,6 +13,6 @@ test('G23/G24 public draft → settlement → archive remains immutable in next 
   s.act('confirm_settlement');
   assert.equal(s.room.roundNumber, 3);
   assert.deepEqual(s.room.rounds[0], archive);
-  const restored = new TournamentEngine(s.engine.serialize());
+  const restored = createTestEngine(s.engine.serialize());
   assert.deepEqual(restored.getRoom(s.room.id).rounds[0], archive);
 });

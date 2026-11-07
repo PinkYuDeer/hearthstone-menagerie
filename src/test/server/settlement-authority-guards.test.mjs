@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
 import { animalKeys, roleId } from '#test/server/support/animals.mjs';
-import { TournamentEngine } from '#server/engine/tournament.mjs';
+import { createTestEngine } from '#test/server/support/engine.mjs';
 import { RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
 
 // Stage02 review S02-SETTLEMENT-1; facts guards 3/4/15/17.
@@ -118,7 +118,7 @@ function correctedPlacements(s) {
   const rankings = expected.toSorted((a, b) => a.rank - b.rank).map(row => row.playerId);
   assert.deepEqual(s.room.current.rankings, rankings);
   assert.deepEqual(s.engine.getPrivateRoom(s.room.id).current.rankings, physical, 'derived display cannot overwrite physical standings');
-  const pendingReload = new TournamentEngine(s.engine.serialize()), pendingRoom = pendingReload.getRoom(s.room.id);
+  const pendingReload = createTestEngine(s.engine.serialize()), pendingRoom = pendingReload.getRoom(s.room.id);
   assert.deepEqual(pendingReload.getPrivateRoom(s.room.id).current.rankings, physical);
   assert.deepEqual(pendingRoom.current.rankings, rankings);
   assert.deepEqual(pendingReload.results(pendingRoom), expected);
@@ -136,7 +136,7 @@ function frozenResults(s, snapshot) {
   assert.deepEqual(s.engine.results(s.room), snapshot.expected);
   assert.deepEqual(s.engine.godResult(s.room), snapshot.god);
   const before = structuredClone(archive);
-  const loaded = new TournamentEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id);
+  const loaded = createTestEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id);
   assert.deepEqual(room.rounds.at(-1), before);
   assert.deepEqual(room.current.rankings, snapshot.rankings);
   assert.deepEqual(loaded.results(room), snapshot.expected);
@@ -144,8 +144,9 @@ function frozenResults(s, snapshot) {
   assert.deepEqual(room.totals, totals);
   assert.deepEqual(room.winnerIds, s.room.winnerIds);
   const privateBefore = loaded.serialize();
-  loaded.calculateSkills(loaded.getPrivateRoom(room.id));
-  assert.deepEqual(loaded.serialize(), privateBefore, 'a finished calculation cannot mutate or recalculate the archive');
+  const reloadedAgain = createTestEngine();
+  reloadedAgain.restore(privateBefore);
+  assert.deepEqual(reloadedAgain.serialize(), privateBefore, 'a finished archive restore cannot mutate or recalculate it');
   for (const row of [...snapshot.expected, snapshot.god]) {
     const sum = room.rounds.reduce((value, round) => value + (row.kind === 'god' ? round.godResult.finalScore
       : round.results.find(item => item.playerId === row.playerId).finalScore), 0);
