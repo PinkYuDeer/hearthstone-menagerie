@@ -32,6 +32,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
     await viewActions.act('submit_postgame_combat_check',{skillRequestId:button.dataset.request,noTrigger:button.dataset.noTrigger==='true'},viewActions.isJudge()?'局后结果已确认':'局后结果已提交，等待裁判确认');
     return;
   }
+  if(action==='dung-beetle-vote'){await viewActions.castDungBeetleVote(button);return;}
   if(action==='approve-postgame-combat-check'||action==='reject-postgame-combat-check'){
     const approved=action==='approve-postgame-combat-check';
     await viewActions.act('resolve_postgame_combat_check',{skillRequestId:button.dataset.request,approved,note:approved?'已核对本局实际击杀结果':'请核对实际击杀与回合结束后的存活名单后重新登记'},approved?'局后结果已确认':'局后登记已退回');

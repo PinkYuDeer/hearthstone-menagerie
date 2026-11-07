@@ -116,6 +116,7 @@ export function demoToolbarDescription(view,{drawRolling=false}={}){
   if(guide?.kind==='player'&&guide.step==='operate'){
     if(player&&view.roundNumber===1&&phase==='playing'&&guide.number===2&&guide.roleId===viewActions.legacyRoleIdForAnimal('rabbit')&&action==='request_skill')return '现在切换到 2 号选手（兔子）的视角，现在发动技能，裁判会自动确认。随后在技能协作台查看其他选手的确认进度。';
     if(['submit_postgame_combat_check','resolve_postgame_combat_check'].includes(action))return '核对局后击杀结果；有触发确认已登记记录，未触发也需确认，然后进入结算。';
+    if(action==='cast_dung_beetle_vote')return '为蜣螂的阵容记名投票：上帝与最终前四各一票，判定是否在推粪球；全部投完才能结算。';
     if(['record_combat','record_skill_battle','report_skunk_damage'].includes(action))return '在技能协作台登记实际回合、作用人和结果。登记会同步显示，裁判核对后计入结算。';
     if(action==='acknowledge_skill_collaboration')return '你已收到技能通知。阅读本次效果并点击“确认收到”，让裁判与其他选手看到确认进度。';
     return player ? '现在发动技能。在技能协作台填写目标或回合并提交，裁判会自动确认；同类操作只教学一次。'
