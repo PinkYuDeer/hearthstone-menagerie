@@ -6,7 +6,7 @@ import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs'
 
 const encoded = value => JSON.stringify(canonical(value));
 const root = source => source.useId ?? source.legacyRequestId ?? source.instanceId;
-const exits = ['playing->postgame', 'playing->settlement', 'settlement->committed'];
+const exits = ['playing->postgame', 'playing->settlement', 'postgame->settlement', 'settlement->committed'];
 const sourceMatches = (activation, source) => activation.instance.instanceId === source.instanceId
   && (activation.use?.useId ?? activation.source?.legacyRequestId ?? null) === (source.useId ?? source.legacyRequestId ?? null);
 
@@ -22,6 +22,36 @@ function instructionsFor(effects) {
     }
   }
   return [...rows.values()].sort((a, b) => a.gameRound - b.gameRound || encoded(a).localeCompare(encoded(b)));
+}
+
+const reconcileOne = (row, recorded) => reconcileObligations([row], recorded[row.key] ? { [row.key]: recorded[row.key] } : {})[row.key];
+
+function notificationInstructions(effects, instructions) {
+  if (!effects.every(effect => effect.notificationWindow)) return instructions;
+  const output = [];
+  const ordered = effects.toSorted((a, b) => a.notificationWindow.fromRound - b.notificationWindow.fromRound);
+  for (const effect of ordered) {
+    const row = { playerId: effect.recipient, rule: effect.rule, ...effect.notificationWindow,
+      layers: (effect.reflectionLayers ?? []).map(layer => ({ key: layer.key, nonScoreReward: layer.nonScoreReward,
+        selfReflection: layer.selfReflection, source: layer.source })) };
+    const previous = output.at(-1);
+    if (previous && previous.throughRound === row.fromRound - 1 && previous.playerId === row.playerId
+      && previous.rule === row.rule && encoded(previous.layers) === encoded(row.layers)) previous.throughRound = row.throughRound;
+    else if (!output.some(item => encoded(item) === encoded(row))) output.push(row);
+  }
+  return output;
+}
+
+function notificationConfirmation(input, ack, recorded, owner, scope) {
+  const current = reconcileOne(ack, recorded);
+  return (input.notificationConfirmations ?? []).find(row => row.kind === 'notificationConfirmation'
+    && row.allPlayersInformed === true && typeof row.id === 'string' && row.id && typeof row.at === 'string' && row.at
+    && row.useId === ack.useId && row.instanceId === ack.instanceId && row.key === ack.key
+    && row.digest === ack.digest && row.generation === current.generation
+    && encoded(row.audience) === encoded(ack.audience) && encoded(row.scope) === encoded(scope)
+    && (row.actor?.role === 'judge' && (input.judgeIds ?? []).includes(row.actor.id)
+      || row.actor?.role === 'player' && row.actor.playerId === owner.instance.owner
+        && row.actor.id === row.actor.playerId && owner.instance.origin !== 'symbiosis')) ?? null;
 }
 
 /** Only qualified rule facts or a receipt for this exact digest can conclude
@@ -42,26 +72,39 @@ export function deriveExecutionObligations({ effects, activations, contextFor, c
     const facet = owner.instance.definition.execution;
     const input = executionInputs.find(row => row.useId === root(source) && row.instanceId === source.instanceId) ?? {};
     const instructions = instructionsFor(group.effects), audience = [...new Set(instructions.map(row => row.playerId))].sort();
+    const ranges = group.effects.map(effect => effect.executionRange).filter(Boolean);
+    const executionRange = ranges[0] ?? null;
+    if (ranges.some(range => encoded(range) !== encoded(executionRange))) throw new TypeError('Continuous execution ranges disagree');
     const content = { originalRecipient, instructions, evidenceRevision: input.evidenceRevision ?? 0,
-      requireEvidence: input.requireEvidence === true, mode: facet.mode, mechanical: input.mechanical === true };
+      requireEvidence: input.requireEvidence === true, mode: facet.mode, mechanical: input.mechanical === true,
+      ...(executionRange ? { executionRange } : {}) };
     const common = { useId: root(source), instanceId: source.instanceId, audience,
       slot: `execution:${encoded(originalRecipient)}`, visibility: ['judge', ...audience], content };
+    const notificationContent = executionRange ? { originalRecipient,
+      instructions: notificationInstructions(group.effects, instructions), evidenceRevision: content.evidenceRevision,
+      requireEvidence: content.requireEvidence, mode: content.mode, mechanical: content.mechanical } : content;
+    const notificationCommon = { ...common, content: notificationContent };
+    const finite = !executionRange || executionRange.state === 'known' && Number.isSafeInteger(executionRange.throughRound);
     const closed = group.effects.every(effect => effect.windowClosed === true);
     const optionalReceipt = facet.acknowledgementBlocksProgress === false;
     const receiptOnly = optionalReceipt && !input.mechanical && !input.requireEvidence;
-    const blocks = closed && !input.mechanical || receiptOnly ? [] : exits;
-    const template = defineObligation({ ...common, kind: 'confirmExecution', receiptRole: 'judge', blocks });
+    const blocks = closed && !input.mechanical && !input.requireEvidence || receiptOnly ? [] : exits;
+    const executionRole = finite ? 'judge' : null;
+    const template = defineObligation({ ...common, kind: 'confirmExecution', receiptRole: executionRole, blocks });
     const receiptKey = { requestId: root(source), obligationKey: template.key, obligationDigest: template.digest };
     const ownDeclaration = facet.applicantAcknowledges === true && owner.instance.origin === 'native'
       && audience.length === 1 && audience[0] === owner.instance.owner && owner.use?.status === 'approved';
-    const notice = defineObligation({ ...common, kind: 'notify', receiptRole: 'system', blocks: [] });
-    const ack = defineObligation({ ...common, kind: 'acknowledge', receiptRole: 'audience',
+    const notice = defineObligation({ ...notificationCommon, kind: 'notify', receiptRole: 'system', blocks: [] });
+    const pendingAck = defineObligation({ ...notificationCommon, kind: 'acknowledge', receiptRole: 'audience',
       blocks: [...(input.mechanical || optionalReceipt ? [] : blocks),
         ...(facet.pregameAcknowledgement ? ['pregame->playing'] : [])],
       resolved: ownDeclaration, resolution: ownDeclaration ? { kind: 'ownDeclaration', useId: owner.use.useId } : null });
+    const confirmation = notificationConfirmation(input, pendingAck, recorded, owner, contextFor(owner).scope);
+    const ack = confirmation && !ownDeclaration ? defineObligation({ ...pendingAck, resolved: true,
+      resolution: { kind: 'notificationConfirmation', ...confirmation } }) : pendingAck;
     wanted.push(notice, ack);
     const evidence = input.requireEvidence ? audience.map(playerId => defineObligation({ ...common, audience: [playerId],
-      kind: 'evidence', receiptRole: 'evidence', blocks, content: { ...content, playerId },
+      kind: 'evidence', receiptRole: finite ? 'evidence' : null, blocks, content: { ...content, playerId },
       // Evidence uploads after cutover bind their proof to this semantic digest.
       // Legacy screenshots are admitted only by the one-time migration adapter.
       resolved: false })) : [];
@@ -73,18 +116,18 @@ export function deriveExecutionObligations({ effects, activations, contextFor, c
         ? receiptKey : { requestId: root(source) }), playerId: instruction.playerId,
         gameRound: instruction.gameRound }, { ...instruction, window: owner.window });
     });
-    const actual = observations.length > 0 && observations.every(row => ['satisfied', 'violated', 'notApplicable'].includes(row.state));
+    const actual = finite && observations.length > 0 && observations.every(row => ['satisfied', 'violated', 'notApplicable'].includes(row.state));
     // Existing manual adjudications are exposed by the qualified fact reader;
     // they remain separate from the server's derived completion conclusion.
     const manual = owner.instance.definition.uses.includes('execution.confirmed')
       ? audience.map(playerId => ctx.facts.get('execution.confirmed', { ...receiptKey, playerId })) : [];
-    const confirmed = manual.length > 0 && manual.every(row => row.state === 'known' && row.value.confirmed === true);
-    const ackState = reconcileObligations([ack], recorded)[ack.key];
-    const notification = ['notification', 'acknowledgement'].includes(facet.mode) && !input.mechanical && !input.requireEvidence
+    const confirmed = finite && manual.length > 0 && manual.every(row => row.state === 'known' && row.value.confirmed === true);
+    const ackState = reconcileOne(ack, recorded);
+    const notification = finite && ['notification', 'acknowledgement'].includes(facet.mode) && !input.mechanical && !input.requireEvidence
       && ackState.state === 'completed';
     const proof = actual ? { kind: 'compliance', observations } : confirmed ? { kind: 'judge', observations: manual }
       : notification ? { kind: 'acknowledgement', key: ack.key, digest: ack.digest } : null;
-    const execution = defineObligation({ ...common, kind: 'confirmExecution', receiptRole: 'judge', blocks,
+    const execution = defineObligation({ ...common, kind: 'confirmExecution', receiptRole: executionRole, blocks,
       resolved: proof != null, resolution: proof });
     wanted.push(execution);
     const effectiveReversal = group.effects.some(effect => effect.reflected &&

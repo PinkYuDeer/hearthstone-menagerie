@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, runPipeline, recordObligationReceipt, deriveScores } from '#server/engine/rules/index.mjs';
+import { RULE_SET, runPipeline, recordObligationReceipt, deriveScores, reconcileObligations } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
 
@@ -13,10 +13,10 @@ function base(animal = 'cat', matchRound = 2) {
     .forEach((key, index) => s.pick(ids[index], key));
   return s.rankings(ids).fact('game.terminal', { kind: 'rules' }, 12);
 }
-const run = (s, recordedObligations = {}, mechanical = false) => {
+const run = (s, recordedObligations = {}, mechanical = false, notificationConfirmations = []) => {
   const input = s.build(RULE_SET);
   return runPipeline({ ...input, recordedObligations, scoreInputs: { ...input.scoreInputs,
-    executionInputs: input.scoreInputs.executionInputs.map(row => ({ ...row, mechanical })) } });
+    executionInputs: input.scoreInputs.executionInputs.map(row => ({ ...row, mechanical, notificationConfirmations })) } });
 };
 const work = (result, kind, originalRecipient) => result.obligations.find(row => row.useId === 'use:A'
   && row.kind === kind && row.content.originalRecipient === originalRecipient);
@@ -130,8 +130,191 @@ test('public native pregame request → derived review opens; approval → compl
   const pending = s.room.current.skills.findLast(row => row.playerId === s.id(0)), before = structuredClone(s.room);
   const first = deriveScores(RULE_SET, s.room), review = first.obligations.find(row => row.kind === 'review' && row.useId === pending.id);
   assert.equal(first.obligationState[review.key].state, 'open'); assert.ok(review.blocks.includes('pregame->playing'));
-  assert.deepEqual(s.room, before); assert.equal(s.room.current.obligations, undefined);
+  assert.deepEqual(s.room, before);
+  assert.deepEqual(s.room.current.obligations, before.current.obligations);
   s.act('resolve_skill', { requestId: pending.id, approved: true });
   const next = deriveScores(RULE_SET, s.room);
   assert.equal(next.obligationState[review.key].state, 'completed');
+});
+
+function informed(first, originalRecipient, actor = { role: 'player', id: 'A', playerId: 'A' }) {
+  const row = work(first, 'acknowledge', originalRecipient), current = first.obligationState[row.key];
+  return { id: `informed:${originalRecipient}`, kind: 'notificationConfirmation', useId: row.useId, instanceId: row.instanceId,
+    actor, audience: row.audience, key: row.key, digest: row.digest, generation: current.generation,
+    scope: { roomId: 'scenario', roomRound: 2, attemptId: null, gameUuid: null }, at: 'informed-time', allPlayersInformed: true };
+}
+
+test('G08 canonical all-informed: exact current owner declaration → notification work completes without fabricated personal receipts', () => {
+  const s = base().declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+  const first = run(s), decision = informed(first, 'D'), next = run(s, first.obligationState, false, [decision]);
+  const ack = next.obligationState[decision.key];
+  assert.equal(ack.state, 'completed'); assert.deepEqual(ack.receipts, []);
+  assert.equal(ack.resolution.kind, 'notificationConfirmation');
+  assert.equal(next.obligationState[work(next, 'confirmExecution', 'D').key].state, 'completed');
+});
+
+for (const change of ['digest', 'generation', 'audience', 'scope', 'owner', 'role'])
+  test(`G08 canonical all-informed ${change} mismatch → no completion`, () => {
+    const s = base().declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+    const first = run(s), decision = informed(first, 'D');
+    if (change === 'digest') decision.digest = 'wrong';
+    if (change === 'generation') decision.generation++;
+    if (change === 'audience') decision.audience = ['A'];
+    if (change === 'scope') decision.scope.roomRound++;
+    if (change === 'owner') decision.actor = { role: 'player', id: 'C', playerId: 'C' };
+    if (change === 'role') decision.actor = { role: 'system', id: 'system' };
+    const next = run(s, first.obligationState, false, [decision]);
+    assert.equal(next.obligationState[decision.key].state, 'open');
+  });
+
+test('G08 canonical all-informed is not mechanical execution; unresolved execution blocks postgame settlement too', () => {
+  const s = base().declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+  const first = run(s, {}, true), decision = informed(first, 'D'), next = run(s, first.obligationState, true, [decision]);
+  assert.equal(next.obligationState[decision.key].state, 'completed');
+  const execution = work(next, 'confirmExecution', 'D');
+  assert.equal(next.obligationState[execution.key].state, 'open');
+  assert.ok(execution.blocks.includes('postgame->settlement'));
+});
+
+test('G08 receipt-only rabbit → postgame execution is not made mandatory without mechanical or screenshot requirements', () => {
+  const s = base('rabbit').declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+  const first = run(s);
+  assert.deepEqual(work(first, 'confirmExecution', 'D').blocks, []);
+});
+
+function continuous({ terminal = null, reflected = false, evidence = false, evidenceRevision = 0 } = {}) {
+  const s = scenario({ matchRound: 1 }).players(ids).pick('A', 'goshawk').rankings(ids)
+    .declare('A', {}, { status: 'approved' })
+    .fact('armor.initial', {}, { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 });
+  if (terminal != null) s.fact('game.terminal', { kind: 'rules' }, terminal);
+  if (reflected) s.god('skunk', { bind: 'H' }).declare('god', { targetId: 'D' }, { status: 'approved' });
+  const evaluate = (state = {}, notificationConfirmations = []) => {
+    const input = s.build(RULE_SET);
+    return runPipeline({ ...input, recordedObligations: state, scoreInputs: { ...input.scoreInputs,
+      executionInputs: input.scoreInputs.executionInputs.map(row => ({ ...row, requireEvidence: evidence, evidenceRevision, notificationConfirmations })) } });
+  };
+  return { s, evaluate };
+}
+for (const reflected of [false, true])
+  test(`until-game-end notification reflected=${reflected}: unknown→20 keeps actual notify/ack receipts but retires unbounded execution`, () => {
+    const open = continuous({ reflected }), first = open.evaluate(), notice = work(first, 'notify', 'D');
+    let state = receipt(first, notice, 'system', 'system');
+    let current = open.evaluate(state);
+    for (const id of work(current, 'acknowledge', 'D').audience) {
+      state = receipt(current, work(current, 'acknowledge', 'D'), id, 'player'); current = open.evaluate(state);
+    }
+    const ack = work(current, 'acknowledge', 'D'), execution = work(current, 'confirmExecution', 'D');
+    assert.equal(execution.receiptRole, null);
+    assert.throws(() => receipt(current, execution, 'judge', 'judge'), TypeError);
+    const closed = continuous({ terminal: 20, reflected }).evaluate(state);
+    assert.equal(work(closed, 'notify', 'D').digest, notice.digest);
+    assert.equal(closed.obligationState[notice.key].state, 'completed');
+    assert.equal(work(closed, 'acknowledge', 'D').digest, ack.digest);
+    assert.equal(closed.obligationState[ack.key].state, 'completed');
+    assert.notEqual(work(closed, 'confirmExecution', 'D').digest, execution.digest);
+    assert.equal(closed.obligationState[work(closed, 'confirmExecution', 'D').key].state, 'open');
+  });
+
+test('until-game-end all-informed: first known terminal preserves the exact current notification decision without individual receipts', () => {
+  const open = continuous(), first = open.evaluate(), row = work(first, 'acknowledge', 'D');
+  const decision = { ...informed(first, 'D'), scope: { roomId: 'scenario', roomRound: 1, attemptId: null, gameUuid: null } };
+  const confirmed = open.evaluate(first.obligationState, [decision]);
+  const closed = continuous({ terminal: 20 }).evaluate(confirmed.obligationState, [decision]);
+  assert.equal(work(closed, 'acknowledge', 'D').digest, row.digest);
+  assert.equal(closed.obligationState[row.key].state, 'completed'); assert.deepEqual(closed.obligationState[row.key].receipts, []);
+});
+
+test('until-game-end early terminal: unrelated round-nine boundary does not change the same recipient notification', () => {
+  const open = continuous().s.god('bear', { bind: 'H' });
+  const first = run(open), notice = work(first, 'notify', 'D');
+  const closed = continuous({ terminal: 8 }).s.god('bear', { bind: 'H' });
+  assert.equal(work(run(closed), 'notify', 'D').digest, notice.digest);
+});
+
+test('until-game-end round9 reflection: first terminal8 removes the future recipient; terminal9 needs a real new audience acknowledgement', () => {
+  const open = continuous({ reflected: true }), first = open.evaluate(), oldAck = work(first, 'acknowledge', 'D');
+  let state = receipt(first, oldAck, 'D', 'player');
+  const early = continuous({ terminal: 8, reflected: true }).evaluate(state), earlyAck = work(early, 'acknowledge', 'D');
+  assert.deepEqual(earlyAck.audience, ['D']); assert.notEqual(earlyAck.key, oldAck.key);
+  assert.equal(early.obligationState[earlyAck.key].state, 'open');
+  assert.equal(rewards(early).length, 0);
+  const boundary = continuous({ terminal: 9, reflected: true }).evaluate(early.obligationState), newAck = work(boundary, 'acknowledge', 'D');
+  assert.deepEqual(newAck.audience, ['A', 'D']); assert.equal(boundary.obligationState[newAck.key].state, 'open');
+  assert.deepEqual(boundary.obligationState[newAck.key].receipts, []);
+  const onlyD = continuous({ terminal: 9, reflected: true }).evaluate(receipt(boundary, newAck, 'D', 'player'));
+  assert.equal(onlyD.obligationState[newAck.key].state, 'open');
+});
+
+for (const change of ['reflection', 'evidenceRevision', 'evidencePolicy'])
+  test(`until-game-end actual notification ${change} change → strict new digest instead of inherited receipt`, () => {
+    const first = continuous().evaluate(), old = work(first, 'acknowledge', 'D'), recorded = receipt(first, old, 'D', 'player');
+    const next = continuous({ reflected: change === 'reflection', evidenceRevision: change === 'evidenceRevision' ? 1 : 0,
+      evidence: change === 'evidencePolicy' }).evaluate(recorded);
+    const current = work(next, 'acknowledge', 'D');
+    assert.notEqual(current.digest, old.digest); assert.equal(next.obligationState[current.key].state, 'open');
+    assert.deepEqual(next.obligationState[current.key].receipts, []);
+  });
+
+test('until-game-end changed target or grant start → previous notification is not rebound to the new declaration', () => {
+  const build = ({ target = 'D', fromRound = 9 } = {}) => {
+    const s = scenario({ matchRound: 1 }).players(ids).god('goshawk', { bind: 'A', fromRound }).declare('god', {}, { status: 'approved' })
+      .fact('armor.initial', {}, Object.fromEntries(ids.map(id => [id, id === 'A' ? 2 : id === target ? 10 : 0])));
+    return recorded => runPipeline({ ...s.build(RULE_SET), recordedObligations: recorded ?? {} });
+  };
+  const initial = build()(), old = initial.obligations.find(row => row.kind === 'acknowledge');
+  const recorded = receipt(initial, old, 'D', 'player');
+  const changedTarget = build({ target: 'E' })(recorded), target = changedTarget.obligations.find(row => row.kind === 'acknowledge');
+  assert.notEqual(target.key, old.key); assert.equal(changedTarget.obligationState[old.key].state, 'withdrawn');
+  assert.equal(changedTarget.obligationState[target.key].state, 'open'); assert.deepEqual(changedTarget.obligationState[target.key].receipts, []);
+  const changedStart = build({ fromRound: 10 })(recorded), start = changedStart.obligations.find(row => row.kind === 'acknowledge');
+  assert.notEqual(start.digest, old.digest); assert.equal(changedStart.obligationState[start.key].state, 'open');
+});
+
+test('until-game-end complete current physical counts → finite execution completes without fabricating judge receipts', () => {
+  const make = complete => {
+    const s = continuous({ terminal: 3 }).s;
+    for (const gameRound of complete ? [1, 2, 3] : [1, 2]) s.fact('darkGift.count', { playerId: 'D', gameRound },
+      { playerId: 'D', gameRound, used: 0 }, { id: `count:${gameRound}`, op: 'list' });
+    return s;
+  };
+  const complete = run(make(true)), execution = work(complete, 'confirmExecution', 'D');
+  assert.equal(complete.obligationState[execution.key].state, 'completed');
+  assert.equal(execution.resolution.kind, 'compliance'); assert.deepEqual(complete.obligationState[execution.key].receipts, []);
+  const incomplete = run(make(false), complete.obligationState);
+  assert.equal(incomplete.obligationState[work(incomplete, 'confirmExecution', 'D').key].state, 'open');
+});
+
+test('until-game-end native/copy/symbiosis: first finite endpoint keeps each actual grant notification, never transfers ownership', () => {
+  for (const origin of ['native', 'copy', 'symbiosis']) {
+    const build = terminal => {
+      const s = scenario({ matchRound: 1 }).players(ids);
+      if (origin === 'native') s.pick('A', 'goshawk');
+      if (origin === 'copy') s.pick('B', 'goshawk').pick('A', 'parrot').copy('A', 'B', { status: 'approved' });
+      if (origin === 'symbiosis') s.god('goshawk', { bind: 'A' });
+      s.declare(origin === 'symbiosis' ? 'god' : 'A', {}, { status: 'approved' })
+        .fact('armor.initial', {}, { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 });
+      if (terminal != null) s.fact('game.terminal', { kind: 'rules' }, terminal);
+      return s;
+    };
+    const initial = run(build(null)), ack = initial.obligations.find(row => row.kind === 'acknowledge'
+      && row.instanceId.startsWith(`${origin}:`) && row.content.originalRecipient === 'D');
+    const state = receipt(initial, ack, 'D', 'player'), closed = run(build(20), state);
+    const current = closed.obligationState[ack.key];
+    assert.equal(current.digest, ack.digest); assert.equal(current.state, 'completed');
+    assert.equal(current.receipts[0].actorId, 'D'); assert.equal(current.instanceId, ack.instanceId);
+  }
+});
+
+test('single-key reconciliation micro-optimization: unrelated full-map retirement does not change selected receipt/generation/history', () => {
+  const s = base().declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' }), first = run(s);
+  const ack = work(first, 'acknowledge', 'D'), state = receipt(first, ack, 'D', 'player');
+  const changed = run(base().declare('A', { gameRound: 2, effectiveRound: 3 }, { status: 'approved' }), state);
+  const nextAck = work(changed, 'acknowledge', 'D'), nextState = receipt(changed, nextAck, 'D', 'player');
+  for (const [row, recorded] of [[ack, state], [nextAck, nextState]]) {
+    const full = reconcileObligations([row], recorded)[row.key];
+    const sameKey = reconcileObligations([row], { [row.key]: recorded[row.key] })[row.key];
+    assert.deepEqual(sameKey, full); assert.equal(full.receipts.length, 1);
+    assert.equal(full.generation, recorded[row.key].generation); assert.deepEqual(full.history, recorded[row.key].history);
+  }
+  assert.equal(nextState[nextAck.key].history.length, 1);
 });

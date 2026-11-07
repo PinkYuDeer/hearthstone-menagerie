@@ -28,8 +28,37 @@ export const emitTargets = (activation, rule, targets, gameRound, refs = [], thr
 export function continuousConstraints(activation, ctx, rule, targets, refs = []) {
   const finish = ctx.timeline.finalRound();
   const window = intersect(activation.window, finish.state === 'known' ? until(finish.value) : whole());
-  const boundaries = ctx.interactions.boundaries(window), effects = [];
-  for (let index = 0; index < boundaries.length - 1; index++)
-    effects.push(...emitTargets(activation, rule, targets, boundaries[index], refs, boundaries[index + 1] - 1).effects);
+  // Notification meaning follows the declared grant/interceptor boundaries,
+  // never the currently observed endpoint. Actual effects are still clipped.
+  const boundaries = ctx.interactions.boundaries(activation.window), effects = [];
+  const executionRange = { kind: 'untilGameEnd', state: finish.state, fromRound: activation.window.from,
+    throughRound: finish.state === 'known' ? finish.value : null };
+  const semanticWindows = new Map(targets.map(playerId => {
+    const segments = [];
+    for (let index = 0; index < boundaries.length - 1; index++) {
+      const fromRound = boundaries[index], throughRound = boundaries[index + 1] - 1;
+      const protection = ctx.interactions.targetProtection(playerId, fromRound);
+      const reflection = ctx.interactions.reflectionLayers(playerId, fromRound);
+      const sourceProtection = reflection.state === 'known' && reflection.value.length
+        ? ctx.interactions.targetProtection(activation.instance.subject, fromRound) : null;
+      const signature = JSON.stringify({ protection: [protection.state, protection.value],
+        reflection: reflection.state === 'known' ? reflection.value.map(layer => layer.key) : [reflection.state, fromRound],
+        sourceProtection: sourceProtection && [sourceProtection.state, sourceProtection.value] });
+      const previous = segments.at(-1);
+      if (previous?.signature === signature) previous.throughRound = throughRound;
+      else segments.push({ fromRound, throughRound, signature });
+    }
+    return [playerId, segments];
+  }));
+  for (let index = 0; index < boundaries.length - 1; index++) {
+    const fromRound = boundaries[index], end = boundaries[index + 1] - 1;
+    const throughRound = Math.min(end, window.until);
+    if (fromRound > throughRound) continue;
+    effects.push(...emitTargets(activation, rule, targets, fromRound, refs, throughRound).effects.map(effect => {
+      const semantic = semanticWindows.get(effect.recipient).find(row => row.fromRound <= fromRound && row.throughRound >= fromRound);
+      return { ...effect, notificationWindow: { fromRound: semantic.fromRound,
+        throughRound: semantic.throughRound === activation.window.until ? null : semantic.throughRound }, executionRange };
+    }));
+  }
   return { effects, needs: [] };
 }

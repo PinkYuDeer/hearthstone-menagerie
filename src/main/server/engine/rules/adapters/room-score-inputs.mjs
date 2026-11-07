@@ -181,7 +181,9 @@ export function readRoomScoreInputs(room, { instances, records } = {}) {
   const executionInputs = provenance.map(id => {
     const use = rawUses.find(use => use.id === id.useId);
     return { useId: id.useId, instanceId: id.instanceId, evidenceRevision: use.evidenceRevision ?? 0,
-      requireEvidence: use.evidenceRequired === true || use.collaboration?.requireEvidence === true, mechanical };
+      requireEvidence: use.evidenceRequired === true || use.collaboration?.requireEvidence === true, mechanical,
+      notificationConfirmations: list(room.current?.notificationConfirmations).filter(row => row.useId === id.useId
+        && row.instanceId === id.instanceId), judgeIds: list(room.judges).map(({ id }) => id) };
   });
   const result = { scope, matchRound: room.roundNumber ?? 0, players: list(room.players).map(({ id }) => ({ id })),
     baseScores: room.baseScores ?? defaultBaseScores, provenance, executionInputs,
