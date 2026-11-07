@@ -74,6 +74,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   }
   if(action==='join-seat'){const seat=Number(button.dataset.seat),previous=viewActions.vacantSeatRecord(seat),registered=viewState.session?.role==='player'?viewState.room.players.find(p=>p.id===viewState.ownedPlayerId||(!viewState.ownedPlayerId&&p.name===viewState.session.name)):null;if(previous&&!registered){viewActions.openSeatInheritanceDialog(seat,previous);return;}await viewActions.act('join',{seat},registered?'已重新入座，序号、角色和积分已保留':'入座成功');return;}
   if(action==='open-skill'){viewActions.openSkillDialog();return;}
+  if(action==='choose-chameleon'){await viewActions.chooseChameleonForm(button);return;}
   if(action==='open-animal-refresh'){await viewActions.openAnimalRefreshDialog();return;}
   if(action==='confirm-draw-animal'){await viewActions.confirmDrawAnimal(button.dataset.player||viewActions.myPlayer()?.id,button.dataset.ready!=='false');return;}
   if(action==='confirm-pick-animal'){await viewActions.confirmPickAnimal(button.dataset.ready!=='false');return;}

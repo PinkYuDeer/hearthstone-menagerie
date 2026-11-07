@@ -22,7 +22,7 @@
       "category": "gameplay",
       "rarity": "rare",
       "descriptionLines": [
-        "触发条件：以鹦鹉复制或上帝借用雄鸡，在同一局达成五德上限。"
+        "触发条件：以鹦鹉复制、变色龙伪装或上帝借用雄鸡，在同一局达成五德上限。"
       ],
       "icon": {
         "type": "emoji",

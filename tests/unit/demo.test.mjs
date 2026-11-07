@@ -38,6 +38,9 @@ function drain(g) {
 }
 
 function review(g) {
+  // A bot chameleon's disguise waits for the referee like a skill review.
+  const disguise = Object.values(g.room.current.chameleon ?? {}).find(draw => draw.actorType === 'player' && draw.status === 'pending');
+  if (disguise && g.room.phase === 'pregame') { g.act('choose_chameleon_form', { playerId: disguise.ownerId }); return true; }
   for (const request of g.room.current.skills) {
     if (request.status !== 'pending') continue;
     g.act('resolve_skill', { requestId: request.id, approved: true });
@@ -226,7 +229,8 @@ test('three real rounds demonstrate varied animals, skills, combat and score set
   const animals = new Set(g.room.rounds.flatMap(round => [...Object.values(round.picks), round.god.borrowedRoleId]));
   assert.equal(animals.size, Math.min(ANIMAL_ROLE_COUNT, 9 * g.room.rounds.length), 'each round has eight player animals and one God choice');
   const effects = new Set(g.room.rounds.flatMap(round => round.skills.filter(request => request.status === 'approved' && request.kind !== 'copy').map(request => roleForSkill({ ...g.room, current: round }, request))));
-  assert.ok([...animals].filter(role => role !== 7).every(role => effects.has(role)), 'every selected animal demonstrates its ordinary or copied effect');
+  // Parrots (7) and chameleons (34) demonstrate the animal they copy or disguise as.
+  assert.ok([...animals].filter(role => role !== 7 && role !== 34).every(role => effects.has(role)), 'every selected animal demonstrates its ordinary or copied effect');
   assert.ok([...effects].every(role => role >= 1 && role <= ANIMAL_ROLE_COUNT && role !== 7));
   assert.ok(g.room.rounds.some(round => round.battleReports.length));
   assert.ok(g.room.rounds.some(round => round.damageReports.length));

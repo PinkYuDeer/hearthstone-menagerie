@@ -21,9 +21,10 @@ export function skillUsageLabel(usage){return usage.limit>1?`已经发动 ${usag
 export function lineupSkillState(playerId,original){
   const requests=(viewState.room.current.skills||[]).filter(s=>!viewActions.isGodSkill(s)&&s.playerId===playerId);
   const pending=requests.find(s=>s.status==='pending'), used=requests.find(s=>s.status==='approved'&&(s.kind||s.payload?.mode)!=='copy');
-  const copied=original?.id===viewActions.legacyRoleIdForAnimal('parrot')?requests.find(s=>s.status==='approved'&&(s.kind||s.payload?.mode)==='copy'):null;
+  const base=viewState.room.current.chameleon?viewActions.disguisedRole(playerId,original):original;
+  const copied=base?.id===viewActions.legacyRoleIdForAnimal('parrot')?requests.find(s=>s.status==='approved'&&(s.kind||s.payload?.mode)==='copy'):null;
   const copiedRoleId=copied?.copiedRoleId||copied?.payload?.copiedRoleId;
-  const effective=copiedRoleId?viewActions.roleById(copiedRoleId)||original:original;
+  const effective=copiedRoleId?viewActions.roleById(copiedRoleId)||base:base;
   const privateView=viewActions.isJudge()||viewActions.myPlayer()?.id===playerId;
   const publicState=viewState.room.current.skillStates?.[playerId];
   const postState=viewState.room.phase==='postgame'?viewState.room.current.postgamePreparation?.participants.find(person=>person.id===playerId):null;
@@ -105,6 +106,7 @@ export function lineupMarkup(){
   return `${help}<div class="playing-lineup">${[...viewState.room.players].filter(p=>p.name).sort((a,b)=>drawing?a.seat-b.seat:a.number-b.number).map((p,i)=>{
     const original=viewActions.roleById(viewState.room.current.picks[p.id]);const state=viewActions.lineupSkillState(p.id,original);const effective=state.effective;
     const copied=effective&&effective.id!==original?.id;
+    const copyVerb=viewState.room.current.chameleon?.[p.id]?'伪装':'复制';
     const binding=viewActions.lineupBindingMarkup(p.id);
     const rank=viewState.room.current.rankings.indexOf(p.id)+1,available=playing&&canRecord&&!rank&&nextRank>1,correctable=playing&&canRecord&&rank>1;
     const placed=playing&&rank>0;
@@ -122,7 +124,7 @@ export function lineupMarkup(){
       ${preCue?'<span class="pregame-card-cue" aria-hidden="true"></span>':''}
       <header class="lineup-card-heading"><span class="number-chip" ${rolling&&!refreshing?'data-draw-number':''}>${rolling&&!refreshing?'—':p.number}</span><div class="lineup-player">${viewActions.playerNameMarkup(p,'strong','lineup')}</div></header>
       <div class="arena-card-stage" ${rolling?'':'data-flip-stage'}><div class="arena-card-turn">
-        <div class="arena-card-face arena-card-front">${placed?`<div class="lineup-placement"><span class="lineup-placement-label">${rank===1?'本局名次':'出局名次'}</span><strong class="lineup-placement-number" aria-label="第 ${rank} 名">${String(rank).padStart(2,'0')}</strong><span class="lineup-placement-state">${rank===1?'本局胜者':'已出局'}</span><small class="lineup-placement-animal">${viewActions.escapeHTML(original?.name||'动物身份')}${copied?` · 复制 ${viewActions.escapeHTML(effective.name)}`:''}</small></div>`:rolling?'<span class="animal-face-label">你的新身份即将落位</span><div class="draw-role-window"><strong class="lineup-animal-name" data-draw-name>正在随机</strong><small class="lineup-animal-skill" data-draw-skill>随机抽取剩余动物</small></div><p class="draw-roulette-note">每一次停下，都是新的可能。</p>':`<span class="animal-face-label">本局身份</span><strong class="lineup-animal-name">${original?.name||'—'}</strong><small class="lineup-animal-skill">${effective?.skill||''}${copied?` · 复制 ${effective.name}`:''}</small><p class="lineup-animal-effect">${viewActions.escapeHTML(effective?.effect||'等待本局身份')}</p>`}</div>
+        <div class="arena-card-face arena-card-front">${placed?`<div class="lineup-placement"><span class="lineup-placement-label">${rank===1?'本局名次':'出局名次'}</span><strong class="lineup-placement-number" aria-label="第 ${rank} 名">${String(rank).padStart(2,'0')}</strong><span class="lineup-placement-state">${rank===1?'本局胜者':'已出局'}</span><small class="lineup-placement-animal">${viewActions.escapeHTML(original?.name||'动物身份')}${copied?` · ${copyVerb} ${viewActions.escapeHTML(effective.name)}`:''}</small></div>`:rolling?'<span class="animal-face-label">你的新身份即将落位</span><div class="draw-role-window"><strong class="lineup-animal-name" data-draw-name>正在随机</strong><small class="lineup-animal-skill" data-draw-skill>随机抽取剩余动物</small></div><p class="draw-roulette-note">每一次停下，都是新的可能。</p>':`<span class="animal-face-label">本局身份</span><strong class="lineup-animal-name">${original?.name||'—'}</strong><small class="lineup-animal-skill">${effective?.skill||''}${copied?` · ${copyVerb} ${effective.name}`:''}</small><p class="lineup-animal-effect">${viewActions.escapeHTML(effective?.effect||'等待本局身份')}</p>`}</div>
         <div id="ability-${p.id}" class="arena-card-face arena-card-back" aria-hidden="true" inert>${rolling?'':`<div class="arena-card-scroll" tabindex="0"><strong>${effective?.name||'动物身份'} · ${effective?.skill||'技能'}</strong>${viewActions.skillDescriptionMarkup(effective)}<small class="arena-skill-detail">${viewActions.escapeHTML(state.detail)}</small></div>`}</div>
       </div></div>
       ${binding}

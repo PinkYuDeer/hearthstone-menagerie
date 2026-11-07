@@ -1,6 +1,7 @@
 import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { roleIdForAnimal } from '../../lib/animal-keys.mjs';
 import { validateSkillRequest, applySkill, activatePassiveSkills, assertSkillPhase, calcSettlement, skillNotices, revisePendingSkill, confirmViperTarget, bindGodDeclarations, requiredEliminationTimingIds, pendingViperTargets } from '../../lib/skills.mjs';
 
 function state(roleId, roundNumber = 1) {
@@ -33,11 +34,14 @@ const data = {
   19: { targetId: 'p2' }, 20: {}, 21: {},
   22: { gameRounds: [6, 9, 10], tribe: '龙' }, 23: { gameRound: 8 }, 25: { targetId: 'p2' },
   28: { dice: [4, 4] }, 29: { targetId: 'p2' }, 31: { gameRound: 3 },
+  // A borrowed chameleon disguised as the mouse declares like the mouse.
+  [roleIdForAnimal('chameleon')]: { targetId: 'p8' },
 };
 
 for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) test(`上帝借用第 ${roleId} 个动物：规范时机、独立次数、共生者主体`, () => {
   // The koala sleeps in rounds 1-7, before a first-game God's round nine.
   const room = state(roleId, [5, 15, 31].includes(roleId) ? 2 : 1);
+  if (roleId === roleIdForAnimal('chameleon')) room.current.chameleon = { [room.god.id]: { ownerId: room.god.id, actorType: 'god', options: [3, 6, 24], chosenRoleId: 3, status: 'confirmed' } };
   if (roleId === 24) {
     room.phase = 'playing';
     activatePassiveSkills(room);
