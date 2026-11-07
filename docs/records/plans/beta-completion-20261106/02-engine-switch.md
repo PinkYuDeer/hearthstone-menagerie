@@ -46,7 +46,7 @@
 
 - [x] **1. 列出旧代码入口**（2026-11-06 完成，见上方“已完成的部分”）
 
-- [ ] **2. 整理在途改动**
+- [x] **2. 整理在途改动**
   1. 停止所有在 `tournament.mjs` 上替换门禁和义务的工作，包括 G18 的修复。G18 改在第 12 步对新命令层验证。
   2. 保存在途改动：`git diff > logs/stage02-inflight-<日期>.patch`，未跟踪文件复制到 `logs/stage02-inflight-<日期>/`。
   3. 在途改动分三类：
@@ -56,7 +56,7 @@
   4. 把本目录的 `parallel-execution.md`、`task-structure.md` 移到 `docs/records/archive/2026-11/`，在该目录的 `README.md` 加一行说明。
   5. push。远端连不上就记下来，按 README 第 7 节在阶段结束时重试。
   - 完成后 `git status --short` 为空。
-  - 结果（清理与提交已完成，push待核）：在途33个已跟踪改动及7个未跟踪文件已保存至 `logs/stage02-inflight-20261107.patch` 与同名目录并校验指纹；独立规则修正11文件提交 `5d052d4e`，规则1536/1536、定向51/51、smoke17/17及五静态通过、独审通过。其余14个已跟踪文件恢复HEAD，5个未跟踪实现/专测移出源码树，备份保留；旧结构与分工说明已归档，不再扩展旧入口或修复G18。
+  - 结果（2026-11-07）：在途33个已跟踪改动及7个未跟踪文件已保存至 `logs/stage02-inflight-20261107.patch` 与同名目录并校验指纹；独立规则修正11文件提交 `5d052d4e`，规则1536/1536、定向51/51、smoke17/17及五静态通过、独审通过。其余14个已跟踪文件恢复HEAD，5个未跟踪实现/专测移出源码树，备份保留；旧结构与分工说明已归档，计划提交 `2ae49da8`；push成功且远端beta核对同SHA，工作区干净，不再扩展旧入口或修复G18。
 
 - [ ] **3. 盘点**。写进新建的阶段记录 `docs/records/testing/room-commands-<日期>.md`：
   - **表 A 命令清单**：`action()` 中的全部动作类型，以及引擎的全部对外方法（`getPrivateRoom`、`session`、`serialize`、`applyCompanionAction`、`applyIngest*Evidence`、`advanceFormalRoom` 等，用 `git grep` 找全）。每行：`动作或方法 | 归属段（第 5–12 步） | 规则无关（搬）/ 规则相关（重写） | 现在读写的房间字段`。
