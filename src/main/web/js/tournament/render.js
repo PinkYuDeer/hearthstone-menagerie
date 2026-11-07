@@ -67,7 +67,6 @@ export function renderContents(){
   viewActions.restoreFormDrafts();
   globalThis.ZooRosterEffectsMotion?.restore(viewState.app,previousRoster,rosterContext);
   viewState.app.querySelectorAll('.skill-battle-form').forEach(viewActions.syncSkillBattleForm);
-  viewState.app.querySelectorAll('#pufferfish-order-form').forEach(viewActions.syncPufferfishOrder);
   viewState.app.querySelectorAll('.player-combat-form[data-effective-role="24"]').forEach(viewActions.syncRoosterCombatForm);
   viewActions.enhancePlayerPickers(viewState.app);
   if(viewState.room?.demo&&!viewState.demoRenderer)viewActions.prepareDemoStageControls(viewState.app);

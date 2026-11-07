@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readAnimalCatalogSeed } from '#server/engine/animal-catalog.mjs';
+import { webPath } from '#server/paths.mjs';
+import { ANIMAL_KEYS, ANIMAL_NAMES, RULES_VERSION, RULE_SET, legacyIdFor, animalKeyFor,
+  deriveScores, projectSkillNotices } from '#server/engine/rules/index.mjs';
+import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
+
+// The production seed API executes the complete shipped catalog, including
+// release badges and ordering. Assertions below inspect its public data only.
+const seed = await readAnimalCatalogSeed(webPath('js', 'roles.js'));
+const puffer = seed.roles.find(role => animalKeyFor(role.id) === 'pufferfish');
+
+// test-rules-allow: text — user-approved catalog alignment to README 4.2/4.5
+// and facts guard 3/4 is specifically a wording/meaning requirement.
+test('pufferfish catalog: real death and next-recruit facts replace kill attribution and pre-blast entry prerequisites', () => {
+  assert.match(puffer.brief, /真实死亡/);
+  assert.match(puffer.brief, /下一回合/);
+  assert.match(puffer.rules, /死亡回合/);
+  assert.match(puffer.rules, /下一回合招募开始/);
+  assert.match(puffer.rules, /投降/);
+  assert.match(puffer.rules, /自伤/);
+  assert.match(puffer.note, /通用事实/);
+  assert.match(puffer.note, /不补造.*击杀/);
+  assert.match(puffer.note, /缺证.*待补证/);
+  const text = [puffer.brief, puffer.rules, puffer.note, ...puffer.interactions].join('\n');
+  assert.doesNotMatch(text, /被其他玩家真实击杀时引爆|被击杀引爆|自杀不触发|爆炸前.*名次|主体被击杀触发/);
+});
+
+test('pufferfish catalog: simultaneous natural deaths and protected survivors retain the confirmed interaction boundaries', () => {
+  const text = puffer.interactions.join('\n');
+  assert.match(text, /同一回合.*自然死亡.*名次更靠后.*先爆炸/);
+  assert.match(text, /已出局者.*不随反弹翻转.*不会复活/);
+  assert.match(text, /被前一次爆炸淘汰的河豚不会再触发爆炸/);
+  assert.match(text, /先检查熊「巨型」免疫.*免疫者不再处理反弹/);
+  assert.match(text, /作用于本技能主体时.*倒序/);
+  assert.match(text, /作用于其他存活选手时.*幸存/);
+  assert.match(text, /多名幸存者继续游戏/);
+  assert.match(text, /奇数层反转、偶数层恢复/);
+  assert.match(text, /首局上帝「共生」.*第 9 回合起/);
+});
+
+test('shipped catalog: all animal identities and global reference sections remain complete', () => {
+  assert.equal(seed.roles.length, ANIMAL_KEYS.length);
+  assert.deepEqual(new Set(seed.roles.map(role => animalKeyFor(role.id))), new Set(ANIMAL_KEYS));
+  for (const key of ANIMAL_KEYS) {
+    const role = seed.roles.find(row => row.id === legacyIdFor(key));
+    assert.equal(role.name, ANIMAL_NAMES[key]);
+    for (const field of ['title', 'skill', 'effect', 'brief', 'when', 'rules', 'note', 'position'])
+      assert.equal(typeof role[field], 'string');
+    assert.ok(role.interactions.length > 0);
+  }
+  assert.deepEqual(Object.keys(seed.globals).sort(), ['ZOO_GOD', 'ZOO_RELEASES', 'ZOO_TIMINGS', 'ZOO_TRIBES', 'ZOO_VERSION']);
+  assert.equal(seed.globals.ZOO_VERSION, RULES_VERSION);
+  assert.equal(seed.globals.ZOO_GOD.id, 'god');
+  assert.ok(seed.globals.ZOO_TIMINGS.some(timing => timing.ids.includes(puffer.id)));
+  assert.equal(puffer.name, '河豚');
+  assert.equal(puffer.emoji, '🐡');
+  assert.equal(puffer.title, '爆裂终局');
+  assert.equal(puffer.skill, '毒液飞溅');
+});
+
+test('pufferfish catalog facts: public non-combat death waits for physical next board, then projects the real blast notice', () => {
+  const g = publicCombatGame({ picks: { 0: 'pufferfish', 1: 'bear' } });
+  g.start();
+  const notices = () => projectSkillNotices(g.room(), deriveScores(RULE_SET, g.room()), { isJudge: true })
+    .filter(notice => animalKeyFor(notice.roleId) === 'pufferfish');
+  assert.deepEqual(notices(), []);
+  g.action(g.judge, 'record_rule_fact', { kind: 'eliminationRound', key: { playerId: g.ids[0] },
+    value: { gameRound: 10 }, operationId: 'catalog-natural-death-fact' });
+  const waiting = notices();
+  assert.equal(waiting.length, 1);
+  assert.equal(waiting[0].sourceId, g.ids[0]);
+  assert.equal(waiting[0].awaitingRankings, true);
+  assert.equal(deriveScores(RULE_SET, g.room()).blasts.length, 0);
+  g.action(g.judge, 'record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 11 },
+    value: { players: [...g.ids.slice(1), g.ids[0]].map((playerId, index) => ({ playerId, place: index + 1,
+      health: playerId === g.ids[0] ? 0 : 20 })) }, operationId: 'catalog-next-recruit-board' });
+  const derived = notices();
+  assert.equal(derived.length, 1);
+  assert.equal(derived[0].awaitingRankings, false);
+  assert.deepEqual(derived[0].survivingPlayerIds, [g.ids[1]]);
+  assert.equal(g.room().current.combatEvents.length, 0);
+  assert.match(puffer.rules, /下一回合招募开始/);
+});
