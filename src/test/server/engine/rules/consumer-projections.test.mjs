@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { accountStats, accountAnimals, accountPlayerRounds } from '#server/accounts/account-stats.mjs';
+import { animalStats } from '#server/engine/animal-stats.mjs';
+import { readAnimalCatalogSeed, AnimalCatalogStore } from '#server/engine/animal-catalog.mjs';
+import { godServiceEvents, godBureauParticipation } from '#server/achievements/god-bureau.mjs';
+import { DiscussionStore } from '#server/community/discussions.mjs';
+import { ANIMAL_KEYS, ANIMAL_NAMES, ANIMAL_ROLE_COUNT, GOD_ROLE_ID, RULES_VERSION, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { webPath } from '#server/paths.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+
+const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const at = '2026-11-06T12:00:00.000Z';
+const bases = [9, 7, 6, 5, 4, 3, 2, 1];
+const copy = structuredClone;
+const playerName = id => `Player${id}#1234`;
+
+// Public read-only consumers receive synthetic confirmed archive DTOs. Scenario
+// authors choices/copy grants; saved score/trace inputs are not recomputed here.
+function history(origin = 'copy') {
+  const choices = origin === 'native' ? ['turtle', 'hedgehog', 'parrot', 'cat', 'rabbit', 'fox', 'peacock', 'goshawk']
+    : origin === 'symbiosis' ? ['cat', 'hedgehog', 'parrot', 'rabbit', 'fox', 'peacock', 'goshawk', 'weasel']
+      : origin === 'god-copy' ? ['cat', 'hedgehog', 'turtle', 'rabbit', 'fox', 'peacock', 'goshawk', 'weasel']
+        : ['parrot', 'hedgehog', 'turtle', 'cat', 'rabbit', 'fox', 'peacock', 'goshawk'];
+  const b = scenario({ id: 'consumer-history', matchRound: 1 }).players(ids).rankings(ids);
+  choices.forEach((key, i) => b.pick(ids[i], key));
+  if (origin === 'copy') b.copy('A', 'C', { id: 'saved-copy', status: 'approved' });
+  if (origin === 'symbiosis' || origin === 'god-copy') b.god(origin === 'symbiosis' ? 'turtle' : 'parrot', { owner: 'god-seat', bind: 'A' });
+  if (origin === 'god-copy') b.copy('god', 'C', { id: 'saved-copy', status: 'approved' });
+  const authored = copy(b.productRoom()), god = origin === 'symbiosis' || origin === 'god-copy';
+  const trace = [{ playerId: 'A', sourceId: 'B', delta: 0, attemptedDelta: -1, turtleAdjusted: true, actorType: 'player', effectRound: 9 }];
+  const round = { ...authored.current, number: 1, confirmedAt: at,
+    results: ids.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: bases[index], skillScore: 0,
+      adjustment: 0, penaltyScore: 0, finalScore: bases[index], trace: playerId === 'A' ? copy(trace) : [] })),
+    skillTrace: trace, referees: [{ name: 'God#1234', role: 'god' }, { name: 'Auxiliary#1234', role: 'auxiliary' }],
+    ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', roleId: GOD_ROLE_ID, borrowedRoleId: authored.current.god.borrowedRoleId,
+      boundPlayerId: 'A', judgeName: 'God#1234', rank: 1, baseScore: 9, skillScore: 0, adjustment: 0, finalScore: 9, trace: copy(trace) } } : {}) };
+  const room = { id: authored.id, title: 'synthetic history', phase: 'settlement', workflowVersion: 2, roundNumber: 2,
+    players: ids.map(id => ({ id, name: playerName(id) })), god: { id: 'god-seat', name: 'God#1234' }, rounds: [round] };
+  return { rooms: { [room.id]: room }, results() { throw new Error('Confirmed archive must not read live result projection'); } };
+}
+const archivedRoom = engine => Object.values(engine.rooms)[0];
+
+test('consumer account/animal stats: native/copy/symbiosis ownership stays separate while saved totals and input remain frozen', () => {
+  for (const origin of ['native', 'copy', 'symbiosis', 'god-copy']) {
+    const engine = history(origin), room = archivedRoom(engine), before = copy(room), god = ['symbiosis', 'god-copy'].includes(origin);
+    const account = accountStats(engine, playerName('A'));
+    assert.equal(account.summary.totalScore, 9); assert.equal(account.summary.rounds, 1);
+    assert.equal(account.matches[0].details[0].animal, ANIMAL_NAMES[origin === 'native' ? 'turtle' : origin === 'copy' ? 'parrot' : 'cat']);
+    assert.equal(account.roleSummaries.player.skillImpact.samples, 1);
+    assert.equal(account.roleSummaries.player.skillImpact.averageSelfPositive, god ? 0 : 1);
+    assert.equal(account.roleSummaries.player.skillImpact.averageReceivedPositive, god ? 1 : 0);
+    assert.equal(account.roleSummaries.player.skillImpact.averageReceivedNegative, -1);
+    assert.equal(accountPlayerRounds(engine, playerName('A')), 1);
+    assert.equal(accountAnimals(engine, playerName('A')).animals[0].uses, 1);
+    const nativeKey = origin === 'native' ? 'turtle' : origin === 'copy' ? 'parrot' : 'cat';
+    const bucket = animalStats(engine, legacyIdFor(nativeKey)).versions[0];
+    assert.equal(bucket.selections, 1); assert.equal(bucket.scoreSamples, 1);
+    assert.equal(bucket.averageSelfPositive, god ? 0 : 1); assert.equal(bucket.averageFinalScore, 9);
+    if (god) {
+      const godAccount = accountStats(engine, 'God#1234');
+      assert.equal(godAccount.roleSummaries.god.skillImpact.samples, 1);
+      assert.equal(godAccount.roleSummaries.god.skillImpact.averageSelfPositive, 1);
+      assert.equal(godAccount.summary.totalScore, 9);
+    }
+    assert.deepEqual(room, before);
+  }
+});
+
+test('consumer stats: bad copy target or pregrant God protection stays unknown without losing recorded score samples', () => {
+  for (const origin of ['copy', 'symbiosis', 'god-copy']) {
+    const engine = history(origin), room = archivedRoom(engine), round = room.rounds[0];
+    if (origin === 'copy') round.skills.find(use => use.id === 'saved-copy').payload.targetId = 'D';
+    else round.skillTrace[0].effectRound = 8;
+    const before = copy(room), account = accountStats(engine, playerName('A'));
+    assert.equal(account.summary.totalScore, 9);
+    assert.equal(account.roleSummaries.player.skillImpact.samples, 0);
+    assert.equal(account.roleSummaries.player.skillImpact.unknownSamples, 1);
+    const nativeKey = origin === 'copy' ? 'parrot' : 'cat';
+    const bucket = animalStats(engine, legacyIdFor(nativeKey)).versions[0];
+    assert.equal(bucket.totalScoreSamples, 1); assert.equal(bucket.scoreSamples, 0); assert.equal(bucket.unknownScoreSamples, 1);
+    assert.deepEqual(room, before);
+  }
+});
+
+test('consumer unbound God: archived scoped manual early terminal → known zero; conflicting proof → unknown, never live-derived score', () => {
+  const engine = history('symbiosis'), room = archivedRoom(engine), round = room.rounds[0];
+  round.skillTrace = []; round.results[0].trace = [];
+  round.god.boundPlayerId = null; round.godResult.boundPlayerId = null; round.godResult.trace = [];
+  round.eliminationRounds = { B: 10 }; round.companionAttemptId = 'saved-attempt';
+  round.ruleFacts = [{ id: 'saved-terminal', kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 5 }, status: 'accepted',
+    scope: { roomId: room.id, roomRound: 1, attemptId: 'saved-attempt', gameUuid: null }, history: [] }];
+  room.current = { ruleFacts: [], companionAttemptId: 'LIVE' }; room.formalCompanion = { roomRound: 1, gameUuid: 'LIVE' };
+  const before = copy(room), known = accountStats(engine, 'God#1234');
+  assert.equal(known.roleSummaries.god.skillImpact.samples, 1);
+  assert.equal(known.roleSummaries.god.skillImpact.averageSelfPositive, 0);
+  assert.equal(known.summary.totalScore, 9); assert.deepEqual(room, before);
+  round.ruleFacts.push({ ...copy(round.ruleFacts[0]), id: 'conflicting-terminal', value: { gameRound: 6 } });
+  assert.equal(accountStats(engine, 'God#1234').roleSummaries.god.skillImpact.unknownSamples, 1);
+});
+
+test('consumer unknown role/history: invalid IDs preserve boundary results, missing versions stay unversioned', () => {
+  const engine = history('native'), room = archivedRoom(engine), round = room.rounds[0];
+  delete round.rulesVersion;
+  assert.equal(animalStats(engine, legacyIdFor('turtle')).unversioned.selections, 1);
+  for (const value of [0, -1, ANIMAL_ROLE_COUNT + 1, 1.5, 'unknown']) assert.throws(() => animalStats(engine, value), RangeError);
+  round.picks.A = ANIMAL_ROLE_COUNT + GOD_ROLE_ID;
+  const account = accountStats(engine, playerName('A'));
+  assert.equal(account.matches[0].details[0].roleId, null);
+  assert.equal(account.matches[0].details[0].finalScore, 9);
+  assert.deepEqual(accountStats(engine, '').summary, { tournaments: 0, rounds: 0, wins: 0, totalScore: 0, averageScore: 0 });
+});
+
+test('consumer God service: confirmed referee roster counts once, God result is never a player game', () => {
+  const engine = history('symbiosis'), room = archivedRoom(engine), before = copy(room);
+  const events = godServiceEvents(engine);
+  assert.deepEqual(events.map(row => [row.name, row.role]), [['Auxiliary#1234', 'auxiliary'], ['God#1234', 'god']]);
+  const participants = godBureauParticipation(engine);
+  assert.equal(participants.get('God#1234').totalParticipatedRounds, 1);
+  assert.equal(participants.get('God#1234').lastParticipationRole, 'god');
+  assert.equal(participants.get(playerName('A')).lastParticipationRole, 'player');
+  assert.equal(accountPlayerRounds(engine, 'God#1234'), 0);
+  assert.deepEqual(room, before);
+});
+
+test('consumer catalog/discussion: shipped catalog names/order stay intact, public animal boundaries share current role count', async () => {
+  const seed = await readAnimalCatalogSeed(webPath('js', 'roles.js'));
+  assert.equal(seed.roles.length, ANIMAL_ROLE_COUNT);
+  for (const key of ANIMAL_KEYS) assert.equal(seed.roles.find(row => row.id === legacyIdFor(key)).name, ANIMAL_NAMES[key]);
+  const db = new DatabaseSync(':memory:');
+  try {
+    const catalog = new AnimalCatalogStore(db, seed), stored = [];
+    for (const role of seed.roles) {
+      const row = catalog.get(role.id); assert.equal(row.version, RULES_VERSION); stored.push(row.animal.id);
+    }
+    assert.deepEqual(stored, seed.roles.map(row => row.id));
+    for (const value of [0, -1, ANIMAL_ROLE_COUNT + 1, 1.5, '1']) assert.equal(catalog.get(value), null);
+    const discussions = new DiscussionStore(db, { now: () => Date.parse(at) });
+    const actor = { token: 'synthetic-token', name: 'Author#1234', role: 'player' };
+    const created = discussions.create(actor, { kind: 'change', title: '合成议题', body: '仅验证公开动物边界', animalId: ANIMAL_ROLE_COUNT });
+    assert.equal(created.animalId, ANIMAL_ROLE_COUNT);
+    assert.equal(discussions.list({ animalId: ANIMAL_ROLE_COUNT }).items[0].id, created.id);
+    for (const value of [0, ANIMAL_ROLE_COUNT + 1, 1.5, '1']) assert.throws(() => discussions.list({ animalId: value }));
+  } finally { db.close(); }
+});

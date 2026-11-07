@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
-import { ROLE_NAMES } from "./skills.mjs";
+import { ANIMAL_KEYS, ANIMAL_NAMES } from "#server/engine/rules/ruleset.mjs";
 import { RULES_VERSION } from "./rules-version.mjs";
+
+const ROLE_NAMES = Object.freeze(['', ...ANIMAL_KEYS.map(key => ANIMAL_NAMES[key])]);
 
 /** The shipped browser catalog remains the single release seed. Evaluating
  * this trusted local bundle preserves its computed ordering and badges; no

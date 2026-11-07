@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accountRoundSkillImpact, attributedEffects, emptySkillImpact } from '#server/engine/rules/index.mjs';
+import { accountRoundSkillImpact, attributedEffects, emptySkillImpact, legacyIdFor } from '#server/engine/rules/index.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 // Historical attribution moved from engine/skill-impact.mjs.
 // Source: 02-engine-switch step 1 missing interface.
@@ -51,4 +52,269 @@ test('skill impact: incomplete or inconsistent trace → unknown instead of a wr
   // A saved trace whose sums disagree with the recorded skill score is not a sample.
   const inconsistent = round([{ playerId: 'p1', delta: 1, sourceId: 'p1', requestId: 's1' }]);
   assert.equal(accountRoundSkillImpact(room(), inconsistent, { playerId: 'p1' }), null);
+});
+
+const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const keys = ['parrot', 'weasel', 'turtle', 'cat', 'rabbit', 'fox', 'peacock', 'goshawk'];
+const copy = structuredClone;
+const scopes = ['roomId', 'roomRound', 'attemptId', 'gameUuid'];
+const scope = { roomId: 'historical-impact', roomRound: 1, attemptId: 'archived-attempt', gameUuid: 'archived-game' };
+
+// Pure historical attribution boundary: scenario authors valid identities and
+// declarations; saved traces/aliases are explicit archive DTO inputs, not a
+// fabricated public lifecycle. No saved scores are recalculated by this adapter.
+function turtleArchive(origin = 'copy') {
+  const builder = scenario({ id: scope.roomId, matchRound: 2 }).players(ids).rankings(ids);
+  const choices = origin === 'native' ? ['turtle', 'weasel', 'parrot', ...keys.slice(3)] : keys;
+  choices.forEach((key, index) => builder.pick(ids[index], key));
+  if (origin === 'copy') builder.copy('A', 'C', { id: 'turtle-grant', status: 'approved' });
+  if (origin === 'symbiosis') builder.god('turtle', { bind: 'A', owner: 'archived-god' });
+  if (origin === 'god-copy') builder.god('parrot', { bind: 'A', owner: 'archived-god' })
+    .copy('god', 'C', { id: 'turtle-grant', status: 'approved' });
+  builder.declare('B', { targetId: 'A' }, { id: 'weasel-origin', status: 'approved' });
+  const input = copy(builder.productRoom());
+  const current = input.current;
+  const god = origin === 'symbiosis' || origin === 'god-copy';
+  if (origin !== 'native') current.skills.push({ id: 'turtle-alias', playerId: 'A',
+    roleId: legacyIdFor(origin === 'symbiosis' ? 'turtle' : 'parrot'), kind: 'use', status: 'approved',
+    ...(god ? { actorType: 'god', ownerId: 'archived-god' } : {}),
+    ...(origin !== 'symbiosis' ? { sourceUseId: 'turtle-grant' } : {}),
+    payload: origin === 'symbiosis' ? {} : { copiedRoleId: legacyIdFor('turtle') } });
+  const trace = [{ playerId: 'A', sourceId: 'B', requestId: 'weasel-origin', delta: 0, attemptedDelta: -1, turtleAdjusted: true }];
+  const archived = { ...current, number: 2, skillTrace: trace,
+    results: ids.map(playerId => ({ playerId, skillScore: 0, trace: [] })),
+    ...(god ? { godResult: { playerId: 'archived-god', boundPlayerId: 'A', borrowedRoleId: current.god.borrowedRoleId } } : {}) };
+  return { room: { id: input.id, workflowVersion: 2, players: input.players, ...(input.god ? { god: input.god } : {}) }, round: archived };
+}
+const nativeRows = round => new Map(round.results.map(row => [row.playerId, row]));
+const impact = fixture => accountRoundSkillImpact(fixture.room, fixture.round, fixture.round.results[0]);
+
+test('historical turtle: native/copy/symbiosis/copied symbiosis protection → original and protection owners sum to saved delta', () => {
+  for (const origin of ['native', 'copy', 'symbiosis', 'god-copy']) {
+    const fixture = turtleArchive(origin), before = copy(fixture), god = ['symbiosis', 'god-copy'].includes(origin);
+    const effects = attributedEffects(fixture.room, fixture.round, nativeRows(fixture.round), { includeGod: true, strict: true });
+    assert.deepEqual(effects, [{ sourceId: 'B', playerId: 'A', delta: -1, actorType: 'player' },
+      { sourceId: 'A', playerId: 'A', delta: 1, actorType: god ? 'god' : 'player', ...(god ? { ownerId: 'archived-god' } : {}) }]);
+    assert.equal(effects.reduce((sum, effect) => sum + effect.delta, 0), fixture.round.skillTrace[0].delta);
+    assert.equal(impact(fixture).selfPositive, god ? 0 : 1);
+    assert.equal(impact(fixture).receivedNegative, -1);
+    if (god) {
+      const godImpact = accountRoundSkillImpact(fixture.room, fixture.round, fixture.round.godResult, true);
+      assert.equal(godImpact.selfPositive, 1); assert.equal(godImpact.receivedNegative, -1);
+      assert.deepEqual(attributedEffects(fixture.room, fixture.round, nativeRows(fixture.round)), [{ sourceId: 'B', playerId: 'A', delta: -1 }]);
+    }
+    assert.deepEqual(fixture, before);
+  }
+});
+
+test('historical passive turtle: copy/symbiosis grants without synthesized use aliases retain auditable ownership', () => {
+  for (const origin of ['copy', 'symbiosis', 'god-copy']) {
+    const fixture = turtleArchive(origin);
+    fixture.round.skills = fixture.round.skills.filter(use => use.id !== 'turtle-alias');
+    const before = copy(fixture), god = origin !== 'copy';
+    const found = attributedEffects(fixture.room, fixture.round, nativeRows(fixture.round), { includeGod: true, strict: true });
+    assert.equal(found[1].delta, 1); assert.equal(found[1].sourceId, 'A');
+    assert.equal(found[1].actorType, god ? 'god' : 'player');
+    assert.deepEqual(fixture, before);
+  }
+});
+
+test('historical copied turtle: withdrawn/rejected/missing/ambiguous grant or alias identity → unknown, never trust copied payload alone', () => {
+  const changes = [
+    round => { round.skills.find(row => row.id === 'turtle-grant').withdrawn = true; },
+    round => { round.skills.find(row => row.id === 'turtle-grant').status = 'rejected'; },
+    round => { round.skills = round.skills.filter(row => row.id !== 'turtle-grant'); },
+    round => { round.skills.push({ ...copy(round.skills.find(row => row.id === 'turtle-grant')), id: 'ambiguous-grant' }); },
+    round => { round.skills.push(copy(round.skills.find(row => row.id === 'turtle-grant'))); },
+    round => { round.skills.find(row => row.id === 'turtle-alias').withdrawnAt = 'synthetic-withdrawal'; },
+    round => { round.skills.find(row => row.id === 'turtle-alias').status = 'rejected'; },
+    round => { round.skills.push({ ...copy(round.skills.find(row => row.id === 'turtle-alias')), id: 'ambiguous-alias' }); },
+    round => { round.skills.find(row => row.id === 'turtle-alias').sourceUseId = 'unrelated'; },
+    round => { round.skills.find(row => row.id === 'turtle-alias').payload.copiedRoleId = legacyIdFor('bear'); },
+    round => { round.skills.find(row => row.id === 'turtle-grant').playerId = 'D'; },
+  ];
+  for (const change of changes) {
+    const fixture = turtleArchive(); change(fixture.round); const before = copy(fixture);
+    assert.equal(impact(fixture), null);
+    assert.deepEqual(fixture, before);
+  }
+});
+
+test('historical symbiosis turtle: wrong god/subject owner, duplicate identity or trace source → unknown', () => {
+  for (const change of [
+    round => { round.skills.find(row => row.id === 'turtle-alias').ownerId = 'wrong-god'; },
+    round => { round.skills.find(row => row.id === 'turtle-alias').playerId = 'D'; },
+    round => { round.skills.push(copy(round.skills.find(row => row.id === 'turtle-alias'))); },
+    round => { round.skillTrace[0].sourceId = 'D'; },
+  ]) {
+    const fixture = turtleArchive('symbiosis'); change(fixture.round);
+    assert.equal(impact(fixture), null);
+  }
+});
+
+// t49's pure archive-boundary probe uses a passive hedgehog source. This
+// isolates the protection event's round from a postgame weasel declaration.
+function windowArchive(origin = 'symbiosis', effectRound = 4) {
+  const b = scenario({ id: 't49-window-probe', matchRound: 1 }).players(ids).rankings(ids);
+  ['parrot', 'hedgehog', 'turtle', 'cat', 'rabbit', 'fox', 'peacock', 'goshawk'].forEach((key, i) => b.pick(ids[i], key));
+  if (origin === 'copy') b.copy('A', 'C', { id: 'copy-turtle', status: 'approved' });
+  else b.god(origin === 'god-copy' ? 'parrot' : 'turtle', { bind: 'A', owner: 'saved-god' });
+  if (origin === 'god-copy') b.copy('god', 'C', { id: 'copy-turtle', status: 'approved' });
+  const input = copy(b.productRoom()), round = { ...input.current, number: 1,
+    skillTrace: [{ sourceId: 'B', playerId: 'A', actorType: 'player', delta: 0, attemptedDelta: -1, turtleAdjusted: true,
+      ...(effectRound == null ? {} : { effectRound }) }],
+    results: ids.map(playerId => ({ playerId, skillScore: 0, trace: [] })),
+    ...(origin === 'copy' ? {} : { godResult: { playerId: 'saved-god', boundPlayerId: 'A', borrowedRoleId: input.current.god.borrowedRoleId } }) };
+  return { room: { id: input.id, workflowVersion: 2, players: input.players }, round };
+}
+const protection = fixture => attributedEffects(fixture.room, fixture.round, nativeRows(fixture.round), { includeGod: true, strict: true });
+
+for (const origin of ['symbiosis', 'god-copy']) for (const turn of [4, 8, null, 9]) {
+  test(`historical turtle S02-IMPACT-1: ${origin} event round ${turn} → ${turn === 9 ? 'known at grant boundary' : 'unknown before/unproven window'}`, () => {
+    const fixture = windowArchive(origin, turn), before = copy(fixture), found = protection(fixture);
+    if (turn === 9) assert.equal(found?.[1]?.ownerId, 'saved-god'); else assert.equal(found, null);
+    assert.deepEqual(fixture, before);
+  });
+}
+for (const target of ['D', 'unknown', 'A']) {
+  test(`historical turtle S02-IMPACT-2: copy target ${target} contradicts actual archived turtle choice → unknown`, () => {
+    const fixture = windowArchive('copy', 4); fixture.round.skills.find(use => use.id === 'copy-turtle').payload.targetId = target;
+    const before = copy(fixture); assert.equal(protection(fixture), null); assert.deepEqual(fixture, before);
+  });
+}
+
+test('historical turtle grant boundary: valid native and pregame copy remain known at early/unrecorded event rounds', () => {
+  for (const turn of [4, 8, null, 9]) {
+    const fixture = windowArchive('copy', turn), before = copy(fixture);
+    assert.equal(protection(fixture)?.[1]?.actorType, 'player'); assert.deepEqual(fixture, before);
+  }
+  const native = turtleArchive('native');
+  assert.equal(impact(native)?.selfPositive, 1);
+});
+
+test('historical turtle copy target: missing choice/parrot choice/mismatched copied animal or missing target → unknown', () => {
+  for (const change of [
+    round => { delete round.picks.C; },
+    round => { round.picks.C = legacyIdFor('parrot'); },
+    round => { round.skills.find(use => use.id === 'copy-turtle').payload.copiedRoleId = legacyIdFor('bear'); },
+    round => { delete round.skills.find(use => use.id === 'copy-turtle').payload.targetId; },
+  ]) {
+    const fixture = windowArchive('copy', 4); change(fixture.round); const before = copy(fixture);
+    assert.equal(protection(fixture), null); assert.deepEqual(fixture, before);
+  }
+});
+
+test('historical copied turtle: saved use role must belong to the copy grant, not a forged direct turtle declaration', () => {
+  for (const origin of ['copy', 'god-copy']) {
+    const fixture = turtleArchive(origin);
+    fixture.round.skills.find(use => use.id === 'turtle-alias').roleId = legacyIdFor('turtle');
+    const before = copy(fixture); assert.equal(protection(fixture), null); assert.deepEqual(fixture, before);
+  }
+});
+
+test('historical God-copy turtle: actual target/choice/link remains mandatory inside round-nine window', () => {
+  for (const target of ['D', 'unknown', 'A']) {
+    const fixture = windowArchive('god-copy', 9); fixture.round.skills.find(use => use.id === 'copy-turtle').payload.targetId = target;
+    const before = copy(fixture); assert.equal(protection(fixture), null); assert.deepEqual(fixture, before);
+  }
+});
+
+test('historical copied turtle: explicit pregame grant stays known; during/postgame or withdrawn approval cannot prove earlier protection', () => {
+  for (const phase of ['pre', 'pregame', 'during', 'post']) {
+    const fixture = windowArchive('copy', 4); fixture.round.skills.find(use => use.id === 'copy-turtle').declarationPhase = phase;
+    const before = copy(fixture), found = protection(fixture);
+    if (['pre', 'pregame'].includes(phase)) assert.equal(found?.[1]?.delta, 1); else assert.equal(found, null);
+    assert.deepEqual(fixture, before);
+  }
+  const retired = windowArchive('god-copy', 9); retired.round.skills.find(use => use.id === 'copy-turtle').withdrawnAt = '2026-11-06T12:01:00.000Z';
+  assert.equal(protection(retired), null); // a wall timestamp alone cannot date its game-round withdrawal
+});
+
+test('historical God turtle: delayed binding/grant and malformed event rounds cannot be guessed from saved zero delta', () => {
+  for (const change of [
+    round => { round.god.effectStartRound = 10; },
+    round => { round.god.boundAtGameRound = 10; },
+    round => { round.skillTrace[0].effectRound = '9'; },
+    round => { round.skillTrace[0].effectRound = 0; },
+    round => { round.god.effectStartRound = 1; round.skillTrace[0].effectRound = 4; },
+  ]) {
+    const fixture = windowArchive('symbiosis', 9); change(fixture.round); const before = copy(fixture);
+    assert.equal(protection(fixture), null); assert.deepEqual(fixture, before);
+  }
+});
+
+function earlyArchive() {
+  const fixture = turtleArchive('native');
+  fixture.round.number = 1; fixture.round.skills = []; fixture.round.skillTrace = [];
+  fixture.round.god = { borrowedRoleId: legacyIdFor('cat'), boundPlayerId: null };
+  fixture.round.godResult = { playerId: 'archived-god', borrowedRoleId: legacyIdFor('cat'), boundPlayerId: null };
+  fixture.round.eliminationRounds = { B: 10 };
+  fixture.round.companionAttemptId = scope.attemptId;
+  fixture.round.ruleFacts = [{ id: 'manual-terminal', kind: 'game.terminal', key: { kind: 'rules' },
+    value: { gameRound: 5 }, status: 'accepted', scope: copy(scope), history: [] }];
+  return fixture;
+}
+const godImpact = fixture => accountRoundSkillImpact(fixture.room, fixture.round, fixture.round.godResult, true);
+
+test('historical unbound God: scoped archived manual terminal overrides later scalar → known zero, never changes saved scores', () => {
+  const fixture = earlyArchive(), before = copy(fixture);
+  assert.equal(godImpact(fixture).selfPositive, 0);
+  assert.deepEqual(fixture, before);
+  delete fixture.round.companionAttemptId;
+  assert.equal(godImpact(fixture).selfPositive, 0); // scope is itself saved raw evidence of the attempt
+});
+
+test('historical unbound God: fact pool supplies archived scope, manual terminal remains authoritative over automatic placement', () => {
+  const fixture = earlyArchive(); delete fixture.round.companionAttemptId;
+  fixture.round.ingestFactPool = { scope: copy(scope), facts: [], sourceWatermarks: {} };
+  fixture.room.current = { companionAttemptId: 'LIVE', ruleFacts: copy(fixture.round.ruleFacts) };
+  fixture.room.formalCompanion = { roomRound: 1, gameUuid: 'LIVE' };
+  const before = copy(fixture);
+  assert.equal(godImpact(fixture).selfPositive, 0);
+  assert.deepEqual(fixture, before);
+});
+
+test('historical unbound God: only saved pool placement/elimination proves early end; incomplete/conflicting pool remains unknown', () => {
+  for (const state of ['known', 'unknown', 'conflict']) {
+    const fixture = earlyArchive();
+    delete fixture.round.ruleFacts; delete fixture.round.eliminationRounds.B; delete fixture.round.companionAttemptId;
+    fixture.round.rankings = []; // saved rule projection cannot supply the physical board
+    fixture.round.ingestFactPool = { scope: copy(scope), facts: [
+      ...ids.map((playerId, index) => ({ kind: 'placement.final', key: { playerId }, state: 'known', value: { rank: index + 1 }, source: 'ingest_auto', refs: [] })),
+      { kind: 'eliminationRound', key: { playerId: 'B' }, state, value: state === 'known' ? { gameRound: 5 } : null, source: 'ingest_auto', refs: [] },
+    ] };
+    const before = copy(fixture), found = godImpact(fixture);
+    if (state === 'known') assert.equal(found.selfPositive, 0); else assert.equal(found, null);
+    assert.deepEqual(fixture, before);
+  }
+});
+
+test('historical unbound God: missing/conflicting/stale/incomplete scopes or terminal proof → unknown without live fallback', () => {
+  const changes = [
+    round => { delete round.ruleFacts; delete round.eliminationRounds.B; },
+    round => { round.ruleFacts.push({ ...copy(round.ruleFacts[0]), id: 'conflicting-terminal', value: { gameRound: 6 } }); },
+    round => { round.ruleFacts[0].scope.roomRound = 2; },
+    round => { round.ruleFacts[0].scope.attemptId = 'other'; },
+    round => { delete round.ruleFacts[0].scope.attemptId; },
+    round => { round.ruleFacts[0].value.gameRound = 9; },
+    round => { round.ingestFactPool = { scope: { ...scope, attemptId: 'different' }, facts: [] }; },
+    round => { round.ingestSettlementLedger = { scope: { ...scope, gameUuid: 'different' } }; round.ingestFactPool = { scope: copy(scope), facts: [] }; },
+    round => { round.ingestFactPool = { scope: copy(scope), facts: [] }; delete round.ingestFactPool.scope.gameUuid; },
+  ];
+  for (const change of changes) {
+    const fixture = earlyArchive(); change(fixture.round);
+    fixture.room.current = copy(earlyArchive().round); fixture.room.formalCompanion = { roomRound: 1, gameUuid: scope.gameUuid };
+    const before = copy(fixture);
+    assert.equal(godImpact(fixture), null);
+    assert.deepEqual(fixture, before);
+  }
+});
+
+test('historical unbound God: pool/ledger scope fields belong to this game, never copied from a current companion', () => {
+  for (const field of scopes) {
+    const fixture = earlyArchive();
+    fixture.round.ingestFactPool = { scope: { ...scope, [field]: field === 'roomRound' ? 2 : 'different' }, facts: [] };
+    fixture.round.ingestSettlementLedger = { scope: copy(scope) };
+    assert.equal(godImpact(fixture), null);
+  }
 });

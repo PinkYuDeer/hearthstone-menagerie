@@ -1,5 +1,5 @@
-import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from "./skills.mjs";
-import { attributedEffects } from "./skill-impact.mjs";
+import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from "#server/engine/rules/ruleset.mjs";
+import { attributedEffects } from "#server/engine/rules/adapters/skill-impact.mjs";
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const roleNumber = value => {

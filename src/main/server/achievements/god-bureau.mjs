@@ -1,6 +1,6 @@
 import { cleanBattleTag } from "#server/accounts/battletag.mjs";
 import { businessTimestamp } from "#server/engine/business-time.mjs";
-import { GOD_ROLE_ID } from "#server/engine/skills.mjs";
+import { GOD_ROLE_ID } from "#server/engine/rules/ruleset.mjs";
 
 /** Permanent service honors. These never grant invitation or referee powers. */
 export const GOD_SERVICE_ACHIEVEMENTS = Object.freeze(Object.fromEntries([

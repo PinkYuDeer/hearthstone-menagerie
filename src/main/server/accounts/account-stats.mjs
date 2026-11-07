@@ -1,6 +1,8 @@
-import { ROLE_NAMES, GOD_ROLE_ID } from "#server/engine/skills.mjs";
+import { ANIMAL_KEYS, ANIMAL_NAMES, GOD_ROLE_ID } from "#server/engine/rules/ruleset.mjs";
 import { compareStanding } from "#server/engine/standings.mjs";
-import { accountRoundSkillImpact, emptySkillImpact } from "#server/engine/skill-impact.mjs";
+import { accountRoundSkillImpact, emptySkillImpact } from "#server/engine/rules/adapters/skill-impact.mjs";
+
+const ROLE_NAMES = Object.freeze(['', ...ANIMAL_KEYS.map(key => ANIMAL_NAMES[key])]);
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const score = value => finite(value) ? value : 0;
