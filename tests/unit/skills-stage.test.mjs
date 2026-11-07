@@ -1,4 +1,5 @@
 import { ANIMAL_ROLE_COUNT } from '../../lib/skills.mjs';
+import { roleIdForAnimal } from '../../lib/animal-keys.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -30,6 +31,7 @@ test('all animals distinguish declaration time from later scoring time', () => {
   for (const [stage, roles] of Object.entries(expected)) {
     for (const roleId of roles) assert.equal(skillStageFor(state, { roleId }), stage, `role ${roleId}`);
   }
+  assert.equal(skillStageFor(state, { roleId: roleIdForAnimal('electric-eel') }), 'during', 'the eel declares during play, one round ahead');
   assert.equal(Object.keys(ROLE_SKILL_STAGES).length, ANIMAL_ROLE_COUNT);
   assert.deepEqual(skillStagesFor(state, { roleId: 2 }), ['during', 'post']);
   assert.deepEqual(skillStagesFor(state, { roleId: 3 }), ['pre'], 'mouse declares its target before play, even though the swap scores afterward');

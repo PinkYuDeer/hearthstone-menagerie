@@ -1,6 +1,7 @@
 import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isAnimal, roleIdForAnimal } from '../../lib/animal-keys.mjs';
 import { validateSkillRequest, applySkill, activatePassiveSkills, assertSkillPhase, calcSettlement, skillNotices, revisePendingSkill, confirmViperTarget, bindGodDeclarations, requiredEliminationTimingIds, pendingViperTargets } from '../../lib/skills.mjs';
 
 function state(roleId, roundNumber = 1) {
@@ -33,6 +34,7 @@ const data = {
   19: { targetId: 'p2' }, 20: {}, 21: {},
   22: { gameRounds: [6, 9, 10], tribe: '龙' }, 23: { gameRound: 8 }, 25: { targetId: 'p2' },
   28: { dice: [4, 4] }, 29: { targetId: 'p2' }, 31: { gameRound: 3 },
+  [roleIdForAnimal('electric-eel')]: { gameRound: 8, effectiveRound: 9, targetId: 'p2' },
 };
 
 for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) test(`上帝借用第 ${roleId} 个动物：规范时机、独立次数、共生者主体`, () => {
@@ -50,6 +52,7 @@ for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) test(`上帝借用�
     return;
   }
   if ([1, 2, 8, 9, 10].includes(roleId)) room.phase = 'playing';
+  if (isAnimal(roleId, 'electric-eel')) room.phase = 'playing';
   if ([6, 28].includes(roleId)) room.phase = 'postgame';
   const request = godRequest(room, data[roleId]);
   if (roleId === 9) request.payload.canUpgrade = true;
@@ -59,6 +62,12 @@ for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) test(`上帝借用�
   if ([8, 9].includes(roleId)) {
     godRequest(room, data[roleId]);
     assert.throws(() => godRequest(room, data[roleId]), /只能.*两次/);
+  } else if (isAnimal(roleId, 'electric-eel')) {
+    // Paralysis: three independent uses, one per round, no repeated target in consecutive rounds.
+    assert.throws(() => godRequest(room, { gameRound: 8, effectiveRound: 9, targetId: 'p3' }), /每回合只能/);
+    assert.throws(() => godRequest(room, { gameRound: 9, effectiveRound: 10, targetId: 'p2' }), /连续两回合/);
+    godRequest(room, { gameRound: 9, effectiveRound: 10, targetId: 'p3' }); godRequest(room, { gameRound: 10, effectiveRound: 11, targetId: 'p2' });
+    assert.throws(() => godRequest(room, { gameRound: 12, effectiveRound: 13, targetId: 'p5' }), /只能.*三次/);
   } else if (roleId === 10) {
     godRequest(room, data[roleId]); godRequest(room, data[roleId]);
     assert.throws(() => godRequest(room, data[roleId]), /只能.*三次/);
