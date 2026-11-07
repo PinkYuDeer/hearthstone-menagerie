@@ -1,0 +1,255 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { legacyIdFor, GOD_ROLE_ID } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { setup, room, command, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
+
+const actors = ['judge', 'player-A', 'player-B', 'player-C', 'player-D', null];
+const phases = ['pregame', 'playing', 'postgame', 'settlement'];
+const byId = (rows, id) => rows.find(row => row.id === id);
+const factScope = { roomId: 'room', roomRound: 1, attemptId: null };
+const end = { authority: 'human', scope: factScope, gameRound: 20, evidenceDigest: 'private-end-digest',
+  decision: 'withdraw', note: 'private judge decision', reviewedAt: at, reviewedBy: { role: 'judge', id: 'J' } };
+const ownUpdate = { id: 'own-update', kind: 'request_revision', createdAt: at,
+  payload: { gameRounds: [10, 12, 14], tribes: ['野兽'] }, previousPayload: { tribes: ['机械'] }, note: 'own original audit' };
+function skill(id, animal, playerId, payload, god = false) {
+  return { id, playerId, roleId: legacyIdFor(animal), kind: 'use', status: 'approved', resolvedAt: at, createdAt: at,
+    ...(god ? { actorType: 'god', ownerId: 'GOD' } : {}), payload, replies: [], judgeUpdates: [] };
+}
+function formalInput() {
+  return { enabled: true, version: 2, roomRound: 1, gameUuid: 'private-game-id',
+    gameClock: { gameRound: 10, phase: 'recruit', evidenceFactId: 'private-clock-proof', unknownProof: 'defensive' },
+    gameNames: { A: { gameName: 'Game A', evidenceFactId: 'name-proof-A' }, B: { gameName: 'Game B', evidenceFactId: 'name-proof-B' } },
+    rosterStatus: { gameRound: 10, observedAt: at, players: [
+      { playerId: 'A', health: 30, armor: 2 }, { playerId: 'B', heroCardId: 'HERO_B', health: 27, armor: 7, gameRank: 2, unknownProof: 'defensive' }] },
+    battles: { A: { playerId: 'A', gameRound: 10, opponentPlayerId: 'B', damage: 3 },
+      B: { playerId: 'B', gameRound: 10, opponentPlayerId: 'A', damage: 4, evidenceRefs: ['private-battle-proof'] } },
+    coinCaps: [{ playerId: 'A', coinCap: 101, gameRound: 20, final: true, state: 'known', source: 'owner', evidenceFactId: 'coin-proof' },
+      { playerId: 'B', coinCap: 77, gameRound: 20, final: true, state: 'known', source: 'owner' }],
+    gameOver: { at, localPlayerId: 'A', placement: 1, simulated: false, evidenceFactId: 'private-end-proof' },
+    actualBattles: { raw: { evidenceRefs: ['private-raw-battle'] } }, gameClockBinding: { evidence: 'private-binding' },
+    ingest: { sources: ['private-source'] } };
+}
+function input(phase) {
+  const value = room({ phase }); value.god = { id: 'GOD', name: 'Judge', roleId: GOD_ROLE_ID };
+  value.current.god = { borrowedRoleId: legacyIdFor('peacock'), chosenAt: at,
+    manualBinding: { playerId: 'C', gameRound: 8, alivePlayerIds: ids, actor: 'J', at, operationId: 'private-bind-operation' } };
+  value.formalCompanion = formalInput();
+  value.formerPlayers = [{ id: 'OLD', name: 'Former', gameNameDisplay: { mode: 'game', gameName: 'Old game', evidenceFactId: 'former-choice' } }];
+  value.current.picks = { A: legacyIdFor('peacock'), E: legacyIdFor('cat') };
+  value.current.skills = [skill('own-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }),
+    skill('god-use', 'peacock', 'C', { gameRounds: [10, 12, 14], tribes: ['机械'] }, true),
+    skill('cat-use', 'cat', 'E', { gameRound: 1, effectiveRound: 2 })];
+  value.current.physicalRankings = [...ids];
+  for (const [index, playerId] of ids.entries()) physicalFact(value, 'placement.final', { playerId }, { rank: index + 1 }, `place:${playerId}`);
+  physicalFact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
+  value.betaGameAttempts = [{ attemptId: 'old', current: { manualEarlyGameEnd: structuredClone(end) } }];
+  return value;
+}
+function fixture(phase = 'playing') {
+  const delivery = Symbol('delivery');
+  const write = command('record_public_exit_inputs', { recordPaths: ['current.manualEarlyGameEnd', 'current.manualEarlyGameEndHistory',
+    'current.manualEarlyGameEndGeneration', 'current.earlyGameEndObservations', 'current.ruleFacts', 'current.settlementFacts',
+    'current.skills', 'current.notes', 'players'], write: previous => {
+    const skills = structuredClone(previous.current.skills), own = byId(skills, 'own-use');
+    own.judgeUpdates = [structuredClone(ownUpdate)];
+    byId(skills, 'cat-use').replies = ['B', 'D', null].map(playerId => ({ id: `cat-reply:${playerId ?? 'judge'}`, playerId,
+      role: playerId ? 'player' : 'judge', note: `cat-note:${playerId}`, createdAt: at, evidenceRevision: 0, evidenceForIds: ['B'],
+      attachments: [{ id: `cat-shot:${playerId ?? 'judge'}`, requestId: 'cat-use', uploadedBy: { role: playerId ? 'player' : 'judge', playerId } }] }));
+    own.replies = ['A', 'B'].map(playerId => ({ id: `reply:${playerId}`, playerId, role: 'player', note: `private-note:${playerId}`, createdAt: at,
+      attachments: [{ id: `shot:${playerId}`, requestId: own.id, url: `/attachments/${playerId}`, uploadedBy: { role: 'player', playerId } }] }));
+    const facts = structuredClone(previous.current.ruleFacts);
+    facts.push({ id: 'manual-clock', kind: 'game.clock', key: {}, value: { gameRound: 10, phase: 'recruit' },
+      status: 'accepted', authority: 'human', scope: factScope, version: 1, createdAt: at, history: [{ note: 'manual history' }] });
+    const settlement = { id: 'supplement', schema: 'settlement-fact-v1', source: 'manual', roundNumber: 1, rulesVersion: '1013',
+      submitter: { playerId: 'A', role: 'player', name: 'A' }, fact: { type: 'health_loss', subjectId: 'A', targetId: 'B', gameRound: 4, value: 1, occurrence: 1, note: 'actual measured loss' },
+      status: 'approved', version: 2, createdAt: at, updatedAt: at, review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'current approved', factVersion: 2 },
+      history: [{ id: 'supplement-history-1', kind: 'rejected', actor: { role: 'judge', name: 'Judge', playerId: null }, at,
+        note: 'old private review', version: 1, status: 'rejected',
+        fact: { type: 'health_loss', subjectId: 'A', targetId: 'B', gameRound: 4, value: 99, occurrence: 1, note: 'private-old-rejected' },
+        review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'old private review', factVersion: 1 } }] };
+    return { patch: { 'current.manualEarlyGameEnd': structuredClone(end), 'current.manualEarlyGameEndHistory': [{ ...end, note: 'old manual decision' }],
+      'current.manualEarlyGameEndGeneration': 2, 'current.earlyGameEndObservations': { scope: factScope, knownRound: 20, sourceId: 'private-observation' },
+      'current.ruleFacts': facts, 'current.settlementFacts': [settlement], 'current.skills': skills,
+      'current.notes': { A: 'canonical note' }, players: previous.players.map(player => player.id === 'A' ? { ...player,
+        gameNameDisplay: { mode: 'game', gameName: 'Game A', evidenceFactId: 'name-proof-A' } } : player) } };
+  } });
+  const deliver = command('deliver_public_exit', { authority: ['capability:delivery'], recordPaths: [], receipts: true,
+    write: previous => ({ receipts: Object.values(previous.current.obligations).filter(row => row.useId === 'cat-use'
+      && row.kind === 'notify' && row.audience.includes('B')).map(({ key, digest, generation, kind }) => ({ key, digest, generation, kind })) }) });
+  const f = setup([write, deliver], { capabilities: { delivery } }, input(phase));
+  f.act('record_public_exit_inputs', { operationId: 'public-exit-record-operation' });
+  f.act('deliver_public_exit', {}, null, delivery); f.calls.length = 0;
+  const state = f.engine.serialize();
+  assert.ok(Object.values(state.rooms.room.current.obligations).some(row => row.useId === 'cat-use' && row.kind === 'notify'
+    && row.state === 'completed' && row.audience.includes('B')), 'the collaborator has a genuine delivered canonical notification');
+  return f;
+}
+const identity = token => token?.startsWith('player-') ? token.slice(7) : null;
+function immutableQueries(f, check) {
+  const before = f.engine.serialize();
+  for (const token of actors) check(f.engine.getRoom('room', token), token, before.rooms.room);
+  assert.equal(f.calls.length, 0, 'public queries do not derive'); assert.deepEqual(f.engine.serialize(), before);
+}
+
+for (const phase of phases) for (const token of ['player-D', null])
+  test(`ROOM3 direct ${phase}/${token ?? 'anonymous'}: raw manual decision and history stay private before any judge assertion`, () => {
+    const f = fixture(phase), before = f.engine.serialize(), dto = f.engine.getRoom('room', token);
+    assert.equal(dto.current.manualEarlyGameEnd, undefined); assert.equal(dto.current.manualEarlyGameEndHistory, undefined);
+    assert.equal(f.calls.length, 0); assert.deepEqual(f.engine.serialize(), before);
+  });
+for (const token of ['player-D', null])
+  test(`ROOM3 direct confirmed/${token ?? 'anonymous'}: a real archived reference does not disclose the judge input`, () => {
+    const f = fixture('settlement'), saved = f.engine.serialize();
+    saved.rooms.room.rounds.push({ ...structuredClone(saved.rooms.room.current), number: 1, confirmedAt: at });
+    f.engine.restore(saved); f.calls.length = 0;
+    const before = f.engine.serialize(), dto = f.engine.getRoom('room', token);
+    for (const section of [dto.current, dto.rounds[0]]) {
+      assert.equal(section.manualEarlyGameEnd, undefined); assert.equal(section.manualEarlyGameEndHistory, undefined);
+    }
+    assert.equal(f.calls.length, 0); assert.deepEqual(f.engine.serialize(), before);
+  });
+
+for (const phase of phases) {
+  test(`public exits ${phase}: six identities keep manual end judge-only and canonical facts/forms judge-visible`, () => {
+    const f = fixture(phase);
+    immutableQueries(f, (dto, token, raw) => {
+      if (token === 'judge') {
+        assert.deepEqual(dto.current.manualEarlyGameEnd, raw.current.manualEarlyGameEnd);
+        assert.deepEqual(dto.current.manualEarlyGameEndHistory, raw.current.manualEarlyGameEndHistory);
+        assert.deepEqual(dto.current.ruleFacts, raw.current.ruleFacts);
+        assert.deepEqual(dto.ruleFactForms.map(row => row.kind), FACT_DEFINITIONS.filter(row => row.manual).map(row => row.kind));
+      } else {
+        assert.equal(dto.current.manualEarlyGameEnd, undefined); assert.equal(dto.current.manualEarlyGameEndHistory, undefined);
+        assert.deepEqual(dto.current.ruleFacts, []); assert.deepEqual(dto.ruleFactForms, []);
+      }
+      for (const field of ['manualEarlyGameEndGeneration', 'earlyGameEndObservations', 'ingestFactPool', 'ruleFactOperations', 'obligationRecords', 'obligations'])
+        assert.equal(dto.current[field], undefined);
+      assert.equal(dto.betaGameAttempts, undefined); assert.equal(dto.operations, undefined);
+    });
+  });
+  test(`public exits ${phase}: supplement author/judge audit stays full while approved others receive only current selected fact`, () => {
+    const f = fixture(phase);
+    immutableQueries(f, (dto, token, raw) => {
+      const own = token === 'judge' || token === 'player-A', revealed = phase === 'settlement';
+      if (own) { assert.deepEqual(dto.current.settlementFacts[0].history, raw.current.settlementFacts[0].history); assert.equal(dto.current.settlementFacts[0].visibility, 'full'); }
+      else if (revealed) {
+        const fact = dto.current.settlementFacts[0]; assert.equal(fact.visibility, 'confirmed'); assert.equal(fact.history, undefined);
+        assert.deepEqual(fact.fact, raw.current.settlementFacts[0].fact); assert.deepEqual(fact.review, raw.current.settlementFacts[0].review);
+      } else assert.deepEqual(dto.current.settlementFacts, []);
+    });
+  });
+  test(`public exits ${phase}: formal raw proof is omitted, true game status and owner-only coin/name evidence remain usable`, () => {
+    const f = fixture(phase);
+    immutableQueries(f, (dto, token) => {
+      const formal = dto.formalCompanion, playerId = identity(token);
+      for (const field of ['gameUuid', 'ingest', 'gameClockBinding', 'actualBattles', 'leaderboards', 'healthRounds', 'heroRounds', 'roundStartPlaces'])
+        assert.equal(formal[field], undefined);
+      assert.equal(formal.gameObserved, true); assert.deepEqual(formal.gameClock, { gameRound: 10, phase: 'recruit' });
+      assert.deepEqual(formal.gameOver, { at, localPlayerId: 'A', placement: 1, simulated: false });
+      for (const [id, name] of Object.entries(formal.gameNames)) assert.deepEqual(name,
+        { gameName: `Game ${id}`, ...(id === playerId ? { evidenceFactId: `name-proof-${id}` } : {}) });
+      assert.deepEqual(formal.coinCaps.map(row => row.playerId), token === 'judge' ? ['A', 'B'] : ['A', 'B'].filter(id => id === playerId));
+      for (const row of formal.coinCaps) assert.equal(row.evidenceFactId, undefined);
+    });
+  });
+  test(`public exits ${phase}: game display preference belongs only to the real player and nonGod owner keeps original judgeUpdates`, () => {
+    const f = fixture(phase);
+    immutableQueries(f, (dto, token) => {
+      const person = byId(dto.players, 'A'); assert.equal(person.displayName, 'Game A');
+      assert.deepEqual(person.gameNameDisplay, token === 'player-A' ? { mode: 'game', gameName: 'Game A', evidenceFactId: 'name-proof-A' } : undefined);
+      assert.equal(dto.formerPlayers[0].gameNameDisplay.evidenceFactId, 'former-choice', 'former roster follows the original unchanged display contract');
+      const updates = byId(dto.current.skills, 'own-use').judgeUpdates;
+      assert.deepEqual(updates, token === 'judge' || token === 'player-A' ? [ownUpdate] : undefined);
+      if (token !== 'judge' && phase === 'settlement') {
+        assert.equal(dto.current.god.manualBinding, undefined); assert.equal(dto.current.god.boundPlayerId, 'C');
+        assert.equal(dto.current.god.effectStartRound, 9);
+      }
+      if (token === 'judge') assert.equal(dto.current.god.manualBinding.operationId, 'private-bind-operation');
+    });
+  });
+}
+for (const phase of phases)
+  test(`public exits ${phase}: delivered collaborator sees only self uploads and private work never makes global readiness true`, () => {
+    const f = fixture(phase);
+    immutableQueries(f, (dto, token, raw) => {
+      const use = byId(dto.current.skills, 'cat-use');
+      assert.deepEqual(use.replies.map(reply => reply.id), token === 'judge' ? ['cat-reply:B', 'cat-reply:D', 'cat-reply:judge']
+        : token === 'player-B' ? ['cat-reply:B'] : []);
+      if (token === 'player-B') assert.deepEqual(use.replies[0].attachments.map(attachment => attachment.id), ['cat-shot:B']);
+      assert.equal(dto.current.preparation.ready, raw.current.preparation.ready);
+      assert.equal(dto.current.postgamePreparation.settlementReady, raw.current.postgamePreparation.settlementReady);
+      assert.equal(dto.current.postgamePreparation.armorReady, raw.current.postgamePreparation.armorReady);
+    });
+  });
+
+for (const phase of ['pregame', 'playing'])
+  test(`public exits ${phase}: own hero selection gates other selected heroes without changing judge/observer contract`, () => {
+    const f = fixture(phase);
+    immutableQueries(f, (dto, token) => {
+      const rows = dto.formalCompanion.rosterStatus.players;
+      for (const row of rows) assert.equal(row.unknownProof, undefined);
+      if (token === 'judge' || token == null || token === 'player-B') {
+        assert.equal(rows.find(row => row.playerId === 'B').heroCardId, 'HERO_B');
+        assert.equal(dto.formalCompanion.battles.B.damage, 4);
+      } else {
+        assert.equal(dto.formalCompanion.heroSelectionPending, true);
+        assert.deepEqual(rows.find(row => row.playerId === 'B'), { playerId: 'B' });
+        assert.ok(Object.values(dto.formalCompanion.battles).every(row => row.playerId === identity(token)));
+      }
+      for (const row of Object.values(dto.formalCompanion.battles)) assert.equal(row.evidenceRefs, undefined);
+    });
+  });
+
+test('public exits frozen selection preview: owner selected metadata stays usable without exposing other candidate offers or unknown proof', () => {
+  const f = fixture('playing'), saved = f.engine.serialize();
+  saved.rooms.room.formalCompanion.selectionPreviews = { roomId: 'room', roundNumber: 1, players: [
+    { playerId: 'A', category: 'hero_selection', status: 'selected', at, selectionKey: 'selected-A',
+      candidates: [{ cardId: 'HERO_A', name: 'Hero A', unknownProof: 'defensive' }], selected: [{ cardId: 'HERO_A', name: 'Hero A' }] },
+    { playerId: 'B', category: 'quest', status: 'offered', at, candidates: [{ cardId: 'QUEST_B', name: 'Private quest' }], selected: [] }] };
+  // This field is an existing accepted restore input, not a new companion command.
+  saved.rooms.room.phase = 'finished'; f.engine.restore(saved); f.calls.length = 0;
+  const before = f.engine.serialize(), own = f.engine.getRoom('room', 'player-A'), anonymous = f.engine.getRoom('room', null);
+  assert.equal(own.formalCompanion.rosterStatus.players.find(row => row.playerId === 'B').heroCardId, 'HERO_B');
+  assert.deepEqual(own.formalCompanion.selectionPreviews.players.map(row => row.playerId), ['A']);
+  assert.equal(own.formalCompanion.selectionPreviews.players[0].candidates[0].unknownProof, undefined);
+  assert.deepEqual(anonymous.formalCompanion.selectionPreviews.players, []);
+  assert.deepEqual(f.engine.serialize(), before); assert.equal(f.calls.length, 0);
+});
+
+test('public exits confirmed archives: manual/fact/supplement/binding permissions still apply and raw archive/current/attempt never change', () => {
+  const f = fixture('settlement'), saved = f.engine.serialize(), current = saved.rooms.room.current;
+  saved.rooms.room.rounds.push({ ...structuredClone(current), number: 1, confirmedAt: at, results: structuredClone(current.skillResults),
+    formalCompanion: structuredClone(saved.rooms.room.formalCompanion) });
+  f.engine.restore(saved); f.calls.length = 0;
+  immutableQueries(f, (dto, token, raw) => {
+    for (const section of [dto.current, dto.rounds[0]]) {
+      assert.deepEqual(section.manualEarlyGameEnd, token === 'judge' ? end : undefined);
+      assert.deepEqual(section.manualEarlyGameEndHistory, token === 'judge' ? raw.current.manualEarlyGameEndHistory : undefined);
+      assert.deepEqual(section.ruleFacts, token === 'judge' ? raw.current.ruleFacts : []);
+      assert.equal(section.god.manualBinding?.operationId, token === 'judge' ? 'private-bind-operation' : undefined);
+      const fact = section.settlementFacts[0];
+      assert.equal(fact.history?.[0].fact.note, token === 'judge' || token === 'player-A' ? 'private-old-rejected' : undefined);
+    }
+    assert.equal(dto.rounds[0].formalCompanion.gameUuid, undefined);
+    assert.deepEqual(dto.rounds[0].formalCompanion.gameClock, { gameRound: 10, phase: 'recruit' });
+    assert.deepEqual(dto.rounds[0].results, raw.rounds[0].results);
+  });
+});
+
+test('public exits frozen unknown schema defense: public root/current/companion children are bounded, private stored values remain intact', () => {
+  const f = fixture('settlement'), saved = f.engine.serialize(); saved.rooms.room.phase = 'finished';
+  saved.rooms.room.unknownPrivate = { secret: 'root' }; saved.rooms.room.current.unknownPrivate = { secret: 'current' };
+  saved.rooms.room.formalCompanion.unknownPrivate = { secret: 'formal' };
+  saved.rooms.room.current.skills[0].ingestHawkSuspended = 'private-old-marker';
+  saved.rooms.room.current.skills[0].lionExecutionHistory = [{ at, reason: 'old audit', evidenceDigest: 'lion audit', unknownPrivate: 'not selected' }];
+  saved.rooms.room.current.skills[0].formalTargetConflicts = [{ digest: 'private-target' }];
+  f.engine.restore(saved); f.calls.length = 0;
+  immutableQueries(f, (dto, token) => {
+    assert.equal(dto.unknownPrivate, undefined); assert.equal(dto.current.unknownPrivate, undefined);
+    assert.equal(dto.formalCompanion.unknownPrivate, undefined); assert.equal(byId(dto.current.skills, 'own-use').ingestHawkSuspended, undefined);
+    const skill = byId(dto.current.skills, 'own-use');
+    if (token === 'judge') assert.equal(skill.lionExecutionHistory[0].unknownPrivate, undefined);
+    else { assert.equal(skill.lionExecutionHistory, undefined); assert.equal(skill.formalTargetConflicts, undefined); }
+  });
+});

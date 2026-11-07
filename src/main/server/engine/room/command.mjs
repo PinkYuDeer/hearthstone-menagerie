@@ -1,0 +1,315 @@
+/** The sole derivation boundary. Commands return record patches, never results. */
+import { randomInt, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { canonical } from '#server/engine/rules/shared/immutable.mjs';
+import { reconcileObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
+import { authenticate, authorize, reject } from '#server/engine/room/authority.mjs';
+import { projectRoom, assertProjectionPatch } from '#server/engine/room/projection.mjs';
+import { publicRoom } from '#server/engine/room/public-room.mjs';
+
+const runtimes = new WeakMap();
+const copy = structuredClone;
+export function readonly(value, seen = new WeakSet()) {
+  if (value && typeof value === 'object' && !seen.has(value)) {
+    seen.add(value); Object.values(value).forEach(child => readonly(child, seen)); Object.freeze(value);
+  }
+  return value;
+}
+const own = (object, key) => Object.hasOwn(object ?? {}, key);
+const lookup = (object, key) => own(object, key) ? object[key] : undefined;
+const setOwn = (object, key, value) => Object.defineProperty(object, key, {
+  value, writable: true, enumerable: true, configurable: true });
+const select = (object, keys) => Object.fromEntries(keys.filter(key => own(object, key)).map(key => [key, copy(object[key])]));
+const encoded = value => JSON.stringify(canonical(value));
+const scopeOf = room => ({ roomId: room.id, roomRound: room.roundNumber,
+  attemptId: room.current?.companionAttemptId ?? null,
+  gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null });
+const currentFields = ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickReady', 'pickReadinessOverride',
+  'drawStartedAt', 'animalDrawConfirmed', 'animalRefreshes', 'companionAttemptId', 'companionAttemptStartedAt',
+  'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports',
+  'battleReports', 'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory',
+  'referees', 'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations', 'locks',
+  'declarationWaivers', 'notificationConfirmations', 'executionConfirmations', 'combatCoverageLedger',
+  'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
+  'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool'];
+const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
+  'orderBasis', 'revision', 'roundNumber', 'phase', 'createdAt', 'players', 'formerPlayers', 'judges', 'god',
+  'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'settings',
+  'betaTest', 'liveTest', 'demo', 'tutorial', 'formalCompanion'];
+const godFields = ['borrowedRoleId', 'chosenAt', 'manualBinding'];
+const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'roleId', 'kind', 'payload', 'status', 'createdAt',
+  'resolvedAt', 'approvedAt', 'revision', 'operationId', 'sourceUseId', 'declarationPhase', 'declaredBeforeBinding',
+  'withdrawn', 'withdrawnAt', 'withdrawnBy', 'withdrawalReason', 'withdrawnWithRequestId', 'judgeNote',
+  'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision'];
+export const RECORD_PATHS = Object.freeze([...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
+  ...currentFields.map(key => `current.${key}`), ...godFields.map(key => `current.god.${key}`)]);
+const sync = value => {
+  if (value && typeof value.then === 'function') throw new TypeError('Room commands must be synchronous');
+  return value;
+};
+const runtime = engine => {
+  const found = runtimes.get(engine); if (!found) throw new TypeError('RoomEngine is not initialized'); return found;
+};
+function records(room) {
+  const result = select(room, rootFields.filter(key => key !== 'formalCompanion'));
+  if (room.formalCompanion) result.formalCompanion = select(room.formalCompanion,
+    ['enabled', 'version', 'roomRound', 'gameUuid', 'ingest', 'gameClock', 'gameClockBinding', 'gameClockRevision',
+      'gameNames', 'leaderboards', 'actualBattles', 'battles', 'rosterStatus', 'coinCaps', 'gameOver',
+      'healthRounds', 'heroRounds', 'roundStartPlaces']);
+  result.current = select(room.current, currentFields.filter(key => key !== 'skills'));
+  result.current.god = select(room.current?.god, godFields);
+  if (own(room.current, 'skills')) result.current.skills = room.current.skills.map(row => select(row, skillFields));
+  return result;
+}
+function lastDefinition(record) {
+  const last = record?.history?.at(-1);
+  return last?.kind === 'defined' ? last : null;
+}
+function recordedObligations(recordMap = {}, scope = null) {
+  const output = {};
+  for (const [key, record] of Object.entries(recordMap)) {
+    const last = record.history?.at(-1), defined = [...(record.history ?? [])].reverse().find(row => row.kind === 'defined');
+    if (!defined) throw new TypeError('Obligation generation has no definition history');
+    const matchingScope = scope == null || isDeepStrictEqual(defined.scope, scope);
+    const receipts = matchingScope ? record.receipts.filter(row => row.generation === record.generation) : [];
+    // A previous derived resolution is not a persistent receipt. Feed only the
+    // immutable instruction and authentic events back into the rules boundary.
+    const definition = { ...defined.definition, resolved: false, resolution: null };
+    const seed = { ...definition, generation: record.generation, receipts, history: [], state: 'open' };
+    const row = reconcileObligations([definition], { [key]: seed })[key];
+    output[key] = last.kind === 'retired' || !matchingScope ? { ...row, state: 'withdrawn' } : row;
+  }
+  return output;
+}
+/** Detached coordinates for the existing rules readers; no output is read back. */
+function ruleInput(work) {
+  const input = records(work), god = input.current.god;
+  input.current.rankings = copy(input.current.physicalRankings ?? []);
+  if (god.manualBinding) {
+    const { playerId, gameRound, alivePlayerIds, rankings } = god.manualBinding;
+    Object.assign(god, { boundPlayerId: playerId, boundAtGameRound: gameRound,
+      ...(alivePlayerIds ? { alivePlayerIds } : {}), ...(rankings ? { rankingsAtBinding: rankings } : {}) });
+  }
+  input.current.obligations = recordedObligations(work.current.obligationRecords, scopeOf(work));
+  // Cross-game target policy reads frozen declarations, never archived scores or
+  // old rule caches. Keep only the exact history adapter's canonical metadata.
+  input.rounds = (work.rounds ?? []).map(round => ({ ...select(round,
+    ['number', 'roundNumber', 'rulesVersion', 'confirmedAt', 'picks']),
+  god: select(round.god, ['id', 'ownerId', 'borrowedRoleId', 'boundPlayerId']),
+  skills: (round.skills ?? []).map(use => select(use, skillFields)) }));
+  return readonly(input);
+}
+function derive(runtime, work) { return readonly(sync(runtime.derive(RULE_SET, ruleInput(work)))); }
+
+/** Only the final definition of a transaction receives a generation. */
+function allocateGenerations(work, wanted, at, id) {
+  const old = work.current.obligationRecords ?? {}, next = copy(old);
+  const scope = scopeOf(work), projected = reconcileObligations(wanted, recordedObligations(old, scope));
+  for (const [key, row] of Object.entries(projected)) {
+    const previous = old[key], live = lastDefinition(previous), active = ['open', 'completed'].includes(row.state);
+    const retained = active && live?.definition.digest === row.digest && isDeepStrictEqual(live.scope, scope);
+    if (!previous && !active) continue;
+    const record = next[key] ?? { generation: 0, receipts: [], history: [] };
+    if (live && !retained) record.history.push({ id: id(), kind: 'retired', at, generation: record.generation,
+      digest: live.definition.digest });
+    if (active && !retained) {
+      record.generation += 1;
+      const { generation: _generation, history: _history, receipts: _receipts, state: _state, ...definition } = row;
+      record.history.push({ id: id(), kind: 'defined', at, scope, generation: record.generation, definition: copy(definition) });
+    }
+    next[key] = record;
+    if (record.generation !== row.generation) throw new TypeError('Obligation generation diverged');
+  }
+  work.current.obligationRecords = next;
+  return projected;
+}
+function immutableArchives(before, work) {
+  if (!isDeepStrictEqual(before.rounds ?? [], work.rounds ?? [])
+      || !isDeepStrictEqual(before.betaGameAttempts ?? [], work.betaGameAttempts ?? []))
+    throw new TypeError('Archived games cannot be changed by a record command');
+}
+const recordShapes = {
+  players: ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
+    'autoDepartedAt', 'lineageIds', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
+  god: ['id', 'name', 'roleId', 'automatic'],
+  'current.god.manualBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
+  'current.skills': skillFields,
+};
+function checkRecordShape(path, value) {
+  const fields = recordShapes[path];
+  if (fields) for (const row of Array.isArray(value) ? value : [value])
+    if (!row || Object.keys(row).some(key => !fields.includes(key))) throw new TypeError(`Record contains a projected field: ${path}`);
+  if (path === 'current.locks' && (!value || Array.isArray(value) || Object.values(value).some(dice =>
+    !Array.isArray(dice) || dice.length !== 2 || dice.some(die => !Number.isInteger(die) || die < 1 || die > 6))))
+    throw new TypeError('Dice locks must map operationId to two server dice');
+}
+function patchRecords(work, patch, command) {
+  for (const [path, value] of Object.entries(patch ?? {})) {
+    if (!command.recordPaths.includes(path) || !RECORD_PATHS.includes(path)) throw new TypeError(`Not a registered record path: ${path}`);
+    checkRecordShape(path, value);
+    if (path === 'current.locks') for (const [operationId, dice] of Object.entries(work.current.locks ?? {}))
+      if (!isDeepStrictEqual(value[operationId], dice)) throw new TypeError('A committed dice lock cannot be changed or removed');
+    const parts = path.split('.'); let target = work;
+    for (const part of parts.slice(0, -1)) target = target[part] ??= {};
+    target[parts.at(-1)] = copy(value);
+  }
+  // Whole-collection writes may not smuggle projected skill fields.
+  if (patch && own(patch, 'current.skills')) for (const row of work.current.skills) {
+    if (Object.keys(row).some(key => !skillFields.includes(key))) throw new TypeError('Skill records contain a projection field');
+    // Payload is the declaration's raw input; derived states may not be hidden
+    // inside the wrapper to bypass the explicit record leaf boundary.
+    if (row.payload && ['executionConfirmed', 'executionStatus', 'effectiveRoleId', 'runtimeEffectSignature',
+      'collaboration', 'skillResults', 'pufferfishAutomaticEliminations'].some(key => own(row.payload, key)))
+      throw new TypeError('Declaration payload contains a projection field');
+  }
+}
+function appendReceipts(work, previous, receipts, actor, command, ctx) {
+  if (receipts?.length && !command.receipts) throw new TypeError('Command cannot write obligation receipts');
+  let state = recordedObligations(previous.current.obligationRecords, scopeOf(previous));
+  if (receipts?.length && !isDeepStrictEqual(scopeOf(work), scopeOf(previous)))
+    reject('义务确认已变化，请刷新后重试', 409);
+  for (const input of receipts ?? []) {
+    const row = previous.current.obligations?.[input.key];
+    if (!row || !['open', 'completed'].includes(row.state) || row.digest !== input.digest || row.generation !== input.generation)
+      reject('义务确认已变化，请刷新后重试', 409);
+    if (Object.keys(input).some(key => !['key', 'digest', 'generation', 'kind', 'evidence'].includes(key)))
+      throw new TypeError('Receipt contains transport identity fields');
+    const receipt = { ...copy(input), id: ctx.id(), at: ctx.at, actorId: actor.id,
+      actorRole: actor.role === 'companion' ? 'system' : actor.role };
+    state = recordObligationReceipt(state, receipt);
+    work.current.obligationRecords[input.key].receipts.push(receipt);
+  }
+}
+function project(runtime, work, derivation, at) {
+  const obligations = allocateGenerations(work, derivation.obligations, at, runtime.id);
+  const final = Object.freeze({ ...derivation, obligationState: obligations });
+  const patch = sync(runtime.project(readonly(records(work)), final));
+  assertProjectionPatch(patch);
+  if (!isDeepStrictEqual(patch['current.obligations'], obligations))
+    throw new TypeError('Projector must preserve current obligation generations and receipts');
+  for (const [path, value] of Object.entries(patch)) {
+    const parts = path.split('.'); let target = work;
+    for (const part of parts.slice(0, -1)) target = target[part] ??= {};
+    target[parts.at(-1)] = copy(value);
+  }
+}
+function revision(room, payload, replay = false) {
+  const staged = payload.type === 'stage_draft', draft = staged || ['ban', 'pick'].includes(payload.type);
+  const context = draft && (payload.draftRound !== undefined || payload.draftPhase !== undefined);
+  if (context && (payload.draftRound !== room.roundNumber || payload.draftPhase !== room.phase
+      || payload.draftPhase !== (staged ? 'ban' : payload.type))) reject('禁用或选角阶段已变化，请刷新后重试', 409);
+  if (!Number.isSafeInteger(payload.revision) || payload.revision < 0 || payload.revision > room.revision
+      || payload.revision !== room.revision && !context && !replay) reject('房间已更新，请刷新后重试', 409);
+}
+function operationIdentity(room, actor, payload) {
+  return encoded({ actor: select(actor, ['role', 'id', 'playerId', 'capability']), type: payload.type, scope: scopeOf(room), content: Object.fromEntries(Object.entries(payload)
+    .filter(([key]) => !['revision', 'operationId'].includes(key))) });
+}
+export function initializeEngine(engine, options = {}) {
+  const capabilities = { ...options.capabilities };
+  if (Object.values(capabilities).some(value => typeof value !== 'symbol')
+      || new Set(Object.values(capabilities)).size !== Object.keys(capabilities).length) throw new TypeError('Capabilities must be unique server symbols');
+  const commands = new Map();
+  for (const command of options.commands ?? []) {
+    if (!command.type || commands.has(command.type) || !Array.isArray(command.authority)
+        || !Array.isArray(command.recordPaths) || command.recordPaths.some(path => !RECORD_PATHS.includes(path))
+        || typeof command.write !== 'function') throw new TypeError('Invalid command registration');
+    commands.set(command.type, readonly({ ...command, authority: copy(command.authority), recordPaths: [...command.recordPaths],
+      ...(command.phases ? { phases: [...command.phases] } : {}) }));
+  }
+  runtimes.set(engine, { state: { sessions: {}, rooms: {}, operations: {} }, commands, capabilities,
+    derive: options.derive ?? deriveScores, project: options.project ?? projectRoom,
+    publicRoom: options.publicRoom ?? publicRoom, now: options.now ?? (() => new Date().toISOString()),
+    id: options.id ?? randomUUID, randomInt: options.randomInt ?? randomInt });
+}
+function rebuildEngine(engine, state = {}) {
+  const rt = runtime(engine), next = { sessions: copy(state.sessions ?? {}), rooms: {}, operations: copy(state.operations ?? {}) };
+  for (const [key, input] of Object.entries(state.rooms ?? {})) {
+    if (input.phase === 'finished') { setOwn(next.rooms, key, copy(input)); continue; }
+    const work = records(input);
+    work.rounds = copy(input.rounds ?? []); work.betaGameAttempts = copy(input.betaGameAttempts ?? []);
+    work.current.obligationRecords = copy(input.current?.obligationRecords ?? {});
+    const derivation = derive(rt, work);
+    project(rt, work, derivation, rt.now());
+    immutableArchives(input, work);
+    setOwn(next.rooms, key, work);
+  }
+  rt.state = next;
+}
+export function snapshotEngine(engine) { return copy(runtime(engine).state); }
+function readRoom(engine, roomId, supplied = null, privateView = false) {
+  const rt = runtime(engine), room = lookup(rt.state.rooms, roomId); if (!room) reject('房间不存在', 404);
+  if (privateView) return copy(room);
+  const actor = authenticate(rt.state.sessions, room, supplied, null, rt.capabilities);
+  return copy(sync(rt.publicRoom(readonly(copy(room)), actor)));
+}
+export function querySession(engine, token) {
+  const session = lookup(runtime(engine).state.sessions, token); if (!session) reject('请先选择身份登录', 403); return copy(session);
+}
+function executeCommand(engine, roomId, supplied, payload = {}, capability = null) {
+  const rt = runtime(engine), command = rt.commands.get(payload?.type);
+  if (!command) reject('未知操作', 400);
+  const before = lookup(rt.state.rooms, roomId); if (!before) reject('房间不存在', 404);
+  const actor = authenticate(rt.state.sessions, before, supplied, capability, rt.capabilities);
+  authorize(command, actor, payload);
+  // Replay still authenticates current authority, rejects bad/future revisions
+  // and checks draft context. An exact existing operation may carry its original
+  // (now stale) revision, just like the original fact/refresh replay contract.
+  revision(before, payload, true);
+  const operationId = payload.operationId;
+  if (operationId != null && (typeof operationId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(operationId)))
+    reject('请提供有效的操作编号', 400);
+  const identity = operationIdentity(before, actor, payload);
+  const prior = operationId && lookup(lookup(rt.state.operations, roomId), operationId);
+  if (prior) {
+    if (prior.identity !== identity) reject('该操作编号已用于其他内容或对局', 409);
+    return copy(prior.result);
+  }
+  revision(before, payload);
+  if (command.phases && !command.phases.includes(before.phase)) reject(`当前阶段不能执行此操作（${before.phase}）`, 409);
+  if (before.phase === 'finished') reject('已归档的对局不能修改', 409);
+  const previous = readonly(copy(before)), work = copy(before), frozenPayload = readonly(copy(payload));
+  const at = rt.now(), ctx = Object.freeze({ actor, at, id: rt.id, randomInt: rt.randomInt,
+    scope: readonly(scopeOf(before)), projection: previous.current.ruleProjection,
+    obligations: previous.current.obligations });
+  sync(command.validate?.(previous, frozenPayload, ctx));
+  const output = sync(command.write(previous, frozenPayload, ctx)) ?? {};
+  if (Object.keys(output).some(key => !['patch', 'receipts'].includes(key))) throw new TypeError('Record command returned an invalid result');
+  patchRecords(work, output.patch, command);
+  appendReceipts(work, previous, output.receipts, actor, command, ctx);
+  let derivation = derive(rt, work);
+  if (command.advance) {
+    const nextPhase = sync(command.advance(readonly(copy(work)), frozenPayload, Object.freeze({ ...ctx, derivation })));
+    if (nextPhase != null && !['lobby', 'draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement', 'finished'].includes(nextPhase))
+      throw new TypeError('Advance can only return a valid phase');
+    if (nextPhase != null && nextPhase !== work.phase) { work.phase = nextPhase; derivation = derive(rt, work); }
+  }
+  project(rt, work, derivation, at);
+  immutableArchives(before, work);
+  work.revision = before.revision + 1;
+  // Rendering and replay-result cloning must also succeed before either commit.
+  const result = copy(sync(rt.publicRoom(readonly(copy(work)), actor)));
+  const operation = operationId ? { identity, result: copy(result) } : null;
+  const committed = copy(work), operations = copy(lookup(rt.state.operations, roomId) ?? {});
+  if (operation) setOwn(operations, operationId, operation);
+  setOwn(rt.state.rooms, roomId, committed);
+  if (operation) setOwn(rt.state.operations, roomId, operations);
+  return result;
+}
+function exclusive(engine, operation) {
+  const rt = runtime(engine);
+  if (rt.busy) throw new TypeError('Nested room transactions are not allowed');
+  rt.busy = true;
+  try { return operation(); } finally { rt.busy = false; }
+}
+export function runCommand(engine, roomId, supplied, payload = {}, capability = null) {
+  return exclusive(engine, () => executeCommand(engine, roomId, supplied, payload, capability));
+}
+export function restoreEngine(engine, state = {}) {
+  return exclusive(engine, () => rebuildEngine(engine, state));
+}
+export function queryRoom(engine, roomId, supplied = null, privateView = false) {
+  return exclusive(engine, () => readRoom(engine, roomId, supplied, privateView));
+}
