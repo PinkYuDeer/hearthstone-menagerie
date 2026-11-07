@@ -1,0 +1,60 @@
+# 阶段 10 删除剩余版本开关与数字编号；转换已保存的数据
+
+目标：
+- 新命令层本身没有版本开关。本阶段删除其余地方（页面、事实层、采集、统计、脚本）残留的版本开关和数字动物编号；
+- beta 库中已保存的对局数据一次性转换为新房间形状（盘点附件表 B），已归档局的分数原样保留。
+
+beta 库里有从主站导入的真实账号和社区数据，不能丢（README 第 7 节）。
+
+新建记录 `docs/records/testing/data-conversion-<日期>.md`，不超过 100 行。
+
+## 前置
+
+- [ ] 阶段 09 已完成。
+
+## 任务
+
+- [ ] **任务 1. 列出残留**
+  - 在 `src/`、`scripts/` 中查找并列表（写进记录）：`workflowVersion`、`draftWorkflowVersion`、`godWorkflowVersion`、`executionWorkflowVersion`、`pregameConfirmationVersion`、`postgameConfirmationVersion`、`COMBAT_COVERAGE_VERSION`、`lionSelection`、`RULES_VERSION`（`rules-version.mjs` 与 `rules/ruleset.mjs`）、按版本解码数字编号的表、`LEGACY_ANIMAL_IDS` 等数字动物编号映射。每行：`名称 | 位置 | 读取方 | 保留哪一支`。
+  - 在数据库副本上统计旧字段的实际出现次数：`adjustment`、`ruleVersion`、`rulesVersionAssignment`，以及表 B“删除”类字段。副本放 `data/tmp/convert-<日期>/`。
+
+- [ ] **任务 2. 删除残留**
+  - 改动范围：任务 1 列出的位置。
+  - 每个开关只保留最新的一支；删除所有数字动物编号表和映射；`check:source` 中的数字编号检查在服务端和页面全面启用。
+  - 事实层里残留的动物名：`rules/facts/tribe-count.mjs` 的 `formKey: 'peacock-counts'` 改为按事实命名；`rules/facts/board-minion-count.mjs` 中狐狸旧契约的分支删除；`rules/facts/armor-initial.mjs` 的 `legacyInitialArmor` 删除；`rules/adapters/room-records.mjs`、`room-score-inputs.mjs` 中手写的 `passiveAnimals` 名单改为从动物定义推导。
+  - 抽选：保留 `status` 与 `draft.firstGameDrawable`，取代 `FIRST_ROUND_DRAW_EXCLUSIONS`。正式抽选和选禁池只取 `released`；测试和演示可以启用 `testing`。
+  - 提交：`refactor: 删除剩余版本开关与数字动物编号`。
+
+- [ ] **任务 3. 转换工具** `scripts/maintenance/convert-rooms-latest.mjs`
+  - 输入数据库路径。默认 dry-run，显式加 `--apply` 才写入。
+  - 写入前自动用 `VACUUM INTO` 在 `data/backups/convert-rooms-latest/<时间>/` 创建快照，并检查快照能打开。
+  - 转换内容：
+    - 房间按表 B：“记录”类字段转为新形状，“删除”类字段去掉，“投影”类字段不保存（服务启动时重建）；
+    - 已归档局的 `picks`、`bans`、`skills`、`trace`、`results` 中，数字动物编号换成 `animalKey`，去掉版本字段；**`results` 中保存的分数原样保留，不重算**；归档里的其他旧字段不动；
+    - `adjustment` 是人工输入，迁移保留；其他旧字段确认没有读取方后去掉；
+    - 未完赛的房间：关闭并归档为“未完成”，不转换其中的技能记录；
+    - 成就和统计中的数字编号换成 `animalKey`；账号与社区的表不碰。
+  - 一个事务内完成，任何一条失败就整体回滚；再次运行时 dry-run 报告 0 处改动。
+  - 报告输出到 `logs/maintenance/convert-rooms-latest/`：每张表改了多少行，转换前后的分数汇总（必须相等）。
+  - 测试（合成数据库）：dry-run 不写入；apply 后形状正确；分数不变；账号与社区不变；第二次 0 改动；中途失败整体回滚。
+  - 提交：`feat(maintenance): 房间数据一次性转换工具`。
+
+- [ ] **任务 4. 在副本上验证**
+  1. 在任务 1 的副本上依次运行 dry-run、`--apply`、再一次 dry-run（应为 0 改动）。
+  2. 用转换后的副本在本机启动测试服务（换一个不冲突的端口，数据目录指向副本），打开历史对局、成就、统计、账号页面，显示正常、分数与转换前一致。
+  3. 用自动快照恢复副本，确认能回到转换前的状态。
+  - 结果写进记录。
+
+- [ ] **任务 5. 转换 beta 库**
+  - beta 服务是停止状态。对 `data/live/` 中的网站库先 dry-run，核对报告与副本结果一致，再 `--apply`。
+  - 失败时用自动快照恢复，然后停止并报告。
+
+## 验收
+
+- [ ] 代码中不再有任务 1 列出的版本开关和数字编号表（`git grep` 证明）。
+- [ ] beta 库已转换；分数汇总相等；账号与社区数据不变；再次 dry-run 为 0 改动。
+- [ ] 全部门槛通过；独立审核重点是转换工具满足任务 3 的要求；已 push。
+
+## 结果
+
+（阶段结束时填写，不超过 10 行。）

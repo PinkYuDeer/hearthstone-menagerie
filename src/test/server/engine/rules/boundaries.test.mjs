@@ -48,7 +48,7 @@ test('animal reads evidence provenance through a member, destructuring or comput
 });
 
 test('R4a readability agreement: animal modules grow with readable steps → no obsolete C3 line cap', () => {
-  // Source: beta-completion-20261106/README.md 第 4 节第 7 条, user change at 13:00.
+  // Source: beta-new-engine-20261107/README.md 第 4 节第 7 条, user change at 13:00.
   for (const file of ['src/main/server/engine/rules/animals/dog.mjs', 'src/main/server/engine/rules/animals/rooster.mjs']) {
     const source = Array.from({ length: 200 }, (_, index) => `export const item${index}=${index};`).join('\n');
     check(source, [], file);

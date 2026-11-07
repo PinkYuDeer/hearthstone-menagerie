@@ -112,4 +112,4 @@
 
 - 路径统一由 `src/main/server/paths.mjs` 提供，脚本共用；跨子目录导入使用 imports 别名。
 - 根 `lib/` 是被忽略的参考与依赖目录；C# 仅引用按 `config/vendor.json` 校验后的 `data/vendor/`，不依赖本机来源路径。
-- 内测切分支、线上数据库与发布目录迁移、计划任务和公网运行验收属于[服务阶段 P](../records/archive/2026-11/beta-repository-layout-plan-20261104.md)（未完成的 P5、P6 见[完成计划阶段 13](../records/plans/beta-completion-20261106/13-cleanup.md)），静态检查和编译不能证明已经部署。
+- 内测切分支、线上数据库与发布目录迁移、计划任务和公网运行验收属于[服务阶段 P](../records/archive/2026-11/beta-repository-layout-plan-20261104.md)（未完成的 P5、P6 见[完成计划阶段 19](../records/plans/beta-new-engine-20261107/19-cleanup.md)），静态检查和编译不能证明已经部署。

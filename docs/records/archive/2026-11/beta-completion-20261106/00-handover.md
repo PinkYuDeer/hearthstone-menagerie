@@ -48,10 +48,10 @@
   - 结果：a47c597b；`node --test src/test/server/backup-daily.test.mjs` 3/3；五项静态检查 0 findings；`test:smoke` 17/17。未运行 backup-daily.mjs。
 
 - [x] **4. 更新前任文件里的旧链接**（第 3 步提交之后再做，以免混在一个提交里）
-  - `docs/governance/user-facts.md` 第 15 行附近，把 `[待办](../records/plans/beta-repository-layout-plan-20261104.md)` 改为 `[完成计划](../records/plans/beta-completion-20261106/README.md)`。
+  - `docs/governance/user-facts.md` 第 15 行附近，把 `[待办](../../../plans/records/plans/beta-repository-layout-plan-20261104.md)` 改为 `[完成计划](../../../plans/records/plans/beta-completion-20261106/README.md)`。
   - `docs/operations/runbook.md`：
-    - 第 45 行附近，把 `[待办 T](...)` 改为 `[完成计划阶段 10](../records/plans/beta-completion-20261106/10-tests.md)`；
-    - 第 50 行附近，把 `[整理计划 P](...)` 的链接改为 `../records/archive/2026-11/beta-repository-layout-plan-20261104.md`，并在句末加“未完成的部分见[完成计划阶段 13](../records/plans/beta-completion-20261106/13-cleanup.md)”；
+    - 第 45 行附近，把 `[待办 T](...)` 改为 `[完成计划阶段 10](../../../plans/records/plans/beta-completion-20261106/10-tests.md)`；
+    - 第 50 行附近，把 `[整理计划 P](...)` 的链接改为 `../records/archive/2026-11/beta-repository-layout-plan-20261104.md`，并在句末加“未完成的部分见[完成计划阶段 13](../../../plans/records/plans/beta-completion-20261106/13-cleanup.md)”；
     - 第 53 行“仍按 P5–P7 单独执行”改为“见完成计划阶段 13”。
   - `src/test/server/engine/rules/boundaries.test.mjs` 第 51 行的注释，把 `beta-release-plan-20261105.md` 改为 `beta-completion-20261106/README.md 第 4 节第 7 条`。只改注释。
   - 结果：user-facts 改为完成计划 README；runbook 三处改为阶段 10/归档/阶段 13；boundaries.test.mjs 注释改指 README 第 4 节第 7 条。

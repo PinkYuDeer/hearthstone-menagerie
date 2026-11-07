@@ -1,0 +1,41 @@
+# 阶段 09 页面表单由声明生成
+
+目标：房间页面的技能表单由动物声明生成，页面脚本里不再按动物写分支。
+
+表单字段的说明和提示写在动物文件的 `declare` 里（README 第 4 节第 7 条）。
+
+## 前置
+
+- [ ] 阶段 08 已完成。
+
+## 任务
+
+- [ ] **任务 1. 页面测试**（先有守护，再改页面）
+  - 改动范围：新增 `src/test/web/support/`（DOM 替身）和页面测试；`docs/testing/key-behaviours.md` 新增“页面”一节。
+  - 不新增依赖包。DOM 替身只实现被测代码用到的方法。
+  - 读 `src/main/web/js/tournament/` 下的 `skill-forms.js`、`combat-registration.js`、`settlement-facts.js`、`rule-facts.js`、`lion-target.js`、`manual-evidence.js`，列出每个会提交载荷的表单：动作名、字段、属于哪只动物或是通用表单。写进“页面”一节，编号以 `W` 开头；同一类表单合并为一条，最多 15 条。
+  - 每类表单一条测试：渲染、填入合法值、提交，断言发出的动作名和载荷与预期完全相等。
+  - 选手、裁判、观战、上帝四个视角各用一个固定的合成房间渲染一次，断言该看到的字段出现、私密字段不出现。
+  - 预期值取当前代码的实际行为；与图鉴矛盾时，按 README 第 8 节第 2 条停止。
+  - 提交：`test(web): 房间表单与视角页面测试`。
+
+- [ ] **任务 2. 表单由声明生成**
+  - 改动范围：`src/main/web/js/tournament/skill-forms.js`、`skill-records.js`、`skill-workflow.js`、`skill-dialogs.js`；`room/projection.mjs`（需要时在公开房间里提供声明 schema 的公开投影）。
+  - 复杂表单通过 `present.formKey` 指向专用组件，只有 5 个：狮子、猴子、蝮蛇、苍鹰护甲、孔雀。
+  - `skill-records.js`、`skill-workflow.js`、`skill-dialogs.js` 改为读取义务投影。
+  - 任务 1 的测试保持通过。载荷有变化时必须有依据，按 README 第 4 节第 10 条更新测试。
+  - 提交：`refactor(web): 技能表单由声明生成`。
+
+- [ ] **任务 3. 教程与演示页面**
+  - 改动范围：`src/main/web/js/tournament/demo-adapter.js`、`src/main/web/js/demo-guide.js`。
+  - 同步更新选手教程、裁判教程、自动演示和测试视角；本机用测试机器人房间各走一遍。
+  - 提交：`refactor(web): 教程与演示页面跟随声明表单`。
+
+## 验收
+
+- [ ] 页面脚本中没有按动物键写的表单分支；专用组件只有 5 个。
+- [ ] 页面测试通过；教程与演示能走完；全部门槛通过；已 push。
+
+## 结果
+
+（阶段结束时填写，不超过 10 行。）

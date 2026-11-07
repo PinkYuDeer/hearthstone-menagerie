@@ -1,0 +1,64 @@
+# 阶段 08 一次切换，删除旧代码
+
+目标：服务和测试全部改用新命令层；旧房间代码、旧规则文件、影子开关和新旧对照工具一次删除。
+
+## 前置
+
+- [ ] 阶段 07 已完成：`ZOO_TEST_ENGINE=room npm test` 0 失败、0 跳过。
+
+## 任务
+
+- [ ] **任务 1. 切换**
+  - 改动范围：`src/test/server/support/engine.mjs`；`src/main/server/server.mjs` 及其他导入 `TournamentEngine` 的生产代码（`git grep -n "TournamentEngine" -- src/main scripts`）。
+  - 做法：
+    1. `createTestEngine` 只创建 `RoomEngine`，删除 `ZOO_TEST_ENGINE`。
+    2. 生产代码改为导入 `RoomEngine`。
+    3. `server.mjs` 中三处重复的采集调用序列（每处依次调用 `applyIngestFactEvidence` 和 7–8 个 `applyIngest*`）改为调用 `reconcileRules`。仍在同一个 SQLite 事务内提交房间、事件应用记录、消费游标和私密证据，提交后再发布。
+  - 完成标准：`npm test` 全量 0 失败、0 跳过；`git grep -n "applyIngest" -- src/main/server/server.mjs` 为空。
+  - 提交：`feat(room): 服务与测试切换到新命令层`。
+
+- [ ] **任务 2. 本机走一局**
+  - 用测试机器人在本机完整走一局三轮的房间。选手、裁判、观战、上帝四个视角各看一次：该看到的都能看到，私密信息没有泄露。
+  - 截图和日志放 `logs/acceptance/cutover-<日期>/`。发现问题：先写一条复现的测试，再修。
+
+- [ ] **任务 3. 归档局重算对照**
+  - 把最新启动快照复制到 `data/tmp/cutover-<日期>/`。用 `scripts/dev/rules/export-archived-games.mjs --output data/tmp/cutover-<日期>/export` 导出（一定要写 `--output`），再用 `archive-reconstruction.mjs`、`archive-comparison.mjs` 以新引擎重算，与保存的结果比较。
+  - 新建记录 `docs/records/testing/cutover-<日期>.md`，不超过 80 行。差异分组，每组看一个样例，归为：
+    - **规则变更**（README 第 4 节第 2–6 条造成的）：列出，不改；
+    - **新引擎错**：写复现测试，修复后重跑；
+    - **不明确**：攒在一起，一次报告用户。
+  - 因缺事实算不出的局单独计数，写明缺哪个事实。只比较，不改任何已保存的结果。
+
+- [ ] **任务 4. 删除旧代码**
+  - 改动范围：下面列出的文件和只测旧行为的测试。每个文件删除前用 `git grep` 确认没有调用方。
+  - 删除：
+    - `src/main/server/engine/tournament.mjs`；
+    - `skills.mjs`、`execution.mjs`、`duck-sharing.mjs`、`lion-rule.mjs`、旧的 `engine/skill-impact.mjs`、`visibility.mjs`；
+    - `pregame.mjs`、`postgame.mjs`、`formal/` 以及 `engine/` 下其他已经没有调用方的文件；
+    - 影子观察：环境变量 `ZOO_RULES_SHADOW` 的全部读取；
+    - `scripts/dev/rules/` 下只用于新旧对照的脚本：`shadow-compare.mjs`、`live-score-shadow.mjs`、`legacy-evaluator.mjs`、`comparison.mjs`、`difference-groups.mjs`、`compare-scores.mjs`、`golden-recorder.mjs`、`fact-supplements.mjs`、`obligations-evaluator.mjs`、`scores-evaluator.mjs`、`instrument-engine.mjs`。保留 `export-archived-games.mjs`、`archive-reconstruction.mjs`、`archive-comparison.mjs`；
+    - 阶段 01 任务 1 的新旧公开房间对照测试；
+    - `logs/rules/stage4/`、`logs/rules/stage-r1-5/` 下的对照语料。
+  - 确认下面这些在代码中已不存在（`git grep` 为空）：1006 定向记录、`LEGACY_DEFERRED`、`LEGACY_DIRECTED`、`isLegacyArmorReport`、白狼单目标、猴子旧竞猜、`workflowVersion !== 2`、`refreshRabbitReceiptWindows`、`calculateSkills`。
+  - 只测旧行为的测试一并删除；提交说明列出测试名、理由和替代它的测试名。
+  - 更新代码注释里指向旧计划的说明（`git grep -n "02-engine-switch"`）。
+  - 提交：`refactor: 删除旧房间代码与新旧对照工具`。
+
+- [ ] **任务 5. 正式说明与文案**
+  - 改动范围：`src/main/web/js/tournament/rule-facts.js`、`src/main/web/js/roles.js`、`20-finish.md` 的“待同步回主站”一节。
+  - 裁判事实登记面板去掉“新引擎试运行，不影响当前结算”，改为正式说明。
+  - 按推导页第 5 节的差异表，更新臭鼬和鸳鸯的图鉴文案；在 `20-finish.md` 的“待同步回主站”加一行“臭鼬、鸳鸯图鉴文案（鸳鸯平分规则）”。推导页链接留到阶段 12。
+  - 提交：`docs(web): 事实面板正式说明与臭鼬鸳鸯文案`。
+
+- [ ] **任务 6. 性能**
+  - 运行 `scripts/dev/rules/command-timing.mjs`、全量、冒烟，记下用时。要求见 README 第 7 节；不满足时按那里的办法优化。
+
+## 验收
+
+- [ ] 生产代码和测试只使用 `RoomEngine`；旧文件、影子开关、对照工具已删除；只有命令执行器调用 `deriveScores`。
+- [ ] 归档局对照的每处差异都已分类，“新引擎错”为 0。
+- [ ] 性能满足要求；全部门槛通过；已 push。
+
+## 结果
+
+（阶段结束时填写，不超过 10 行。）

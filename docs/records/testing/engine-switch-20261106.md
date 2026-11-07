@@ -1,6 +1,6 @@
 # 阶段 02 新引擎接管检查点（2026-11-06）
 
-依据 `docs/records/plans/beta-completion-20261106/02-engine-switch.md`。入口清单基线 `1014348e`；结算组接续基线 `9672489b`，阶段 02 未完成，不部署。
+依据 `docs/records/archive/2026-11/beta-completion-20261106/02-engine-switch.md`。入口清单基线 `1014348e`；结算组接续基线 `9672489b`，阶段 02 未完成，不部署。
 
 ## 与计划文字的差异
 

@@ -2,7 +2,7 @@
 
 基线 `2ae49da8`；用户2026-11-07决定优先。表格按相同职责合行，`{a,b}`是精确字段/名称集合，`[]`是列表元素、`{}`是映射值；容器边界与叶字段分开计数，不扫描真实数据库。每行只留一个主要位置；原始逐项证据保存在忽略的logs，不作为新任务进度文件。
 
-统计：A=107动作、44类方法；B=1037规范路径（记录875、投影129、删除33）；C=10文件45定义展开131用例。
+盘点快照：A=107动作、44类方法；B=1037路径（记录875、投影129、删除33）；C=10文件45定义展开131用例。第4新增规范存储另列B对应行：obligationRecords承接真实记录、obligations仅投影，engine.operations保幂等；不将新存储与旧路径数量混计。
 
 ## 表 A 命令、方法和保留边界
 
@@ -137,9 +137,7 @@ r=room，c=room.current，p=players[]，q=skills[]。共有旧尾钩子只作盘
 | `c.notificationConfirmations` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；规范独立全员知晓声明；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [command-obligations.mjs:39](<../../../src/main/server/engine/rules/adapters/command-obligations.mjs#L39>) |
 | `c.executionConfirmations` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；规范逐受众judge执行事件；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [command-obligations.mjs:41](<../../../src/main/server/engine/rules/adapters/command-obligations.mjs#L41>) |
 | `c.combatCoverageLedger` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；人工覆盖确认/依赖指纹/失效历史；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [combat-coverage-confirmation.mjs:42](<../../../src/main/server/ingest/combat/combat-coverage-confirmation.mjs#L42>) |
-| `c.manualEarlyGameEnd` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；人工提前终局确认/撤回；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [ingest-game-termination.mjs:132](<../../../src/main/server/ingest/settlement/ingest-game-termination.mjs#L132>) |
-| `c.manualEarlyGameEndHistory` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；真实提前终局确认/失效历史；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [ingest-game-termination.mjs:138](<../../../src/main/server/ingest/settlement/ingest-game-termination.mjs#L138>) |
-| `c.manualEarlyGameEndGeneration` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；生成代号防恢复旧完成；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [ingest-game-termination.mjs:118](<../../../src/main/server/ingest/settlement/ingest-game-termination.mjs#L118>) |
+| `c.{manualEarlyGameEnd,manualEarlyGameEndHistory,manualEarlyGameEndGeneration}` | 记录 | 人工提前终局确认/撤回、失效历史和防重代号；读:事实/采集/审核/归档；更正保原记录 | [ingest-game-termination.mjs:132](<../../../src/main/server/ingest/settlement/ingest-game-termination.mjs#L132>) |
 | `c.earlyGameEndObservations` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；当前scope可信原始边界观察；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [ingest-game-termination.mjs:79](<../../../src/main/server/ingest/settlement/ingest-game-termination.mjs#L79>) |
 | `c.manualRuleHistory` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；人工实际判定/修订历史；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [room-records.mjs:199](<../../../src/main/server/engine/rules/adapters/room-records.mjs#L199>) |
 | `c.ingestRuleObservations` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；原始采集观察定位（非规则真结论）；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [ingest-manual-rule.mjs:50](<../../../src/main/server/ingest/integration/ingest-manual-rule.mjs#L50>) |
@@ -157,7 +155,9 @@ r=room，c=room.current，p=players[]，q=skills[]。共有旧尾钩子只作盘
 | `c.formalLionTargets` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；人工完整榜/来源与target派生混合容器；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [ingest-lion-ledger.mjs:9](<../../../src/main/server/ingest/rules/ingest-lion-ledger.mjs#L9>) |
 | `c.lionSurvivorBoards` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；裁判真实完整八人榜/生命/authority；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [board-recruit-start.mjs:64](<../../../src/main/server/engine/rules/facts/board-recruit-start.mjs#L64>) |
 | `c.god` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；借用选择/人工绑定观察容器；累计绑定/生效等投影另列；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [ingest-battle-registration.mjs:28](<../../../src/main/server/ingest/combat/ingest-battle-registration.mjs#L28>) |
-| `c.obligations` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；规范收条/历史载体（定义与state/digest投影叶另列）；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [command-obligations.mjs:38](<../../../src/main/server/engine/rules/adapters/command-obligations.mjs#L38>) |
+| `c.obligations` | 投影 | 旧容器混存记录与投影；新层仅保存本次规范义务视图，真实收条/代际/历史转入obligationRecords，下列旧叶按来源迁移保留 | [command.mjs:185](<../../../src/main/server/engine/room/command.mjs#L185>) |
+| `c.obligationRecords{key}.{generation,receipts,history}` | 记录 | 新规范：命令追加精确绑定收条；执行器投影时只追加defined/retired历史与新代，已有条目不改；定义快照用于审计，不复用旧resolved结果 | [command.mjs:106](<../../../src/main/server/engine/room/command.mjs#L106>) |
+| `engine.operations{roomId}{operationId}.{identity,result}` | 记录 | 幂等审计：同actor/type/content/scope返回原公开结果，不写不推导；当前权限、有效修订号和选禁上下文仍先验；serialize/restore保留，不进入规则输入 | [command.mjs:247](<../../../src/main/server/engine/room/command.mjs#L247>) |
 | `c.obligationsMigration` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；旧迁移审计与原始来源，不作新命令执行依据；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [legacy-obligations.mjs:35](<../../../src/main/server/engine/rules/adapters/legacy-obligations.mjs#L35>) |
 | `c.postgameSkipped` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；当前旧writer记录路径事实但新层应以明确skip/waiver动作保留；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [tournament.mjs:5049](<../../../src/main/server/engine/tournament.mjs#L5049>) |
 | `c.adjustment` | 记录 | 现writer见AST；emptyCurrent/命令/ingest事实接纳；旧singular人工输入reader-only，值须阶段04迁至adjustments后去别名；读:网页visibility/表单；统计/成就归档；ingest；演示；rules适配 | [room-records.mjs:189](<../../../src/main/server/engine/rules/adapters/room-records.mjs#L189>) |

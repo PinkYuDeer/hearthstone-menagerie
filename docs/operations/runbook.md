@@ -44,12 +44,12 @@
 - reducer checkpoint 版本不匹配时从持久事件恢复；迟到事实需要原回合索引，恢复验证前不得清理 frames/events。
 - fixture 必须重新运行各来源 Collector，使用与 Agent 相同的 br-stream-v1 和差量协议，不用预制结果冒充链路运行。
 - 公网压测使用受保护环境变量传入秘密，预检账号与认证后再建房；正式服务替换按服务阶段的备份、切换和回退约定执行。
-- 旧测试与运行器可从基点 `3503ae84faa0d55e6f60ed98449b91fd8df312ef` 取回，按[完成计划阶段 10](../records/plans/beta-completion-20261106/10-tests.md)重写；当前没有可记为通过的冒烟结果。
+- 旧测试与运行器可从基点 `3503ae84faa0d55e6f60ed98449b91fd8df312ef` 取回，按[完成计划阶段 16](../records/plans/beta-new-engine-20261107/16-tests.md)重写；当前没有可记为通过的冒烟结果。
 - 新增计算式 import、模块循环或共享状态懒加载时补行为验证；静态模块在发布快照合并后再计算哈希与压缩。
 
 ## 服务阶段边界
 
-- [整理计划 P](../records/archive/2026-11/beta-repository-layout-plan-20261104.md)统一安排：无对局时备份并停写、内测文件夹切到 beta、数据和发布目录迁移、更新计划任务、启动与公网和四视角完整对局验收。未完成的部分见[完成计划阶段 13](../records/plans/beta-completion-20261106/13-cleanup.md)。
+- [整理计划 P](../records/archive/2026-11/beta-repository-layout-plan-20261104.md)统一安排：无对局时备份并停写、内测文件夹切到 beta、数据和发布目录迁移、更新计划任务、启动与公网和四视角完整对局验收。未完成的部分见[完成计划阶段 19](../records/plans/beta-new-engine-20261107/19-cleanup.md)。
 - 线上数据库在 data/live/，令牌与密钥在 config/local/，页面版本与伴侣发布在 run/pages/、run/companion/；改运行路径前须备份并停写，禁止搬动正在使用的文件。
 - 启动快照位于 data/backups/startup/，成功生成新份后保留最近十份。内测日备在 data/backups/daily/，按服务器本机日期保留今天及前六天、每天最新一份两库与附件；只清理校验通过且由本脚本创建的过期副本，未知文件或链接会阻止清理。统一日备仍保留 D:/zoo-backups/ 的双站历史及既有14日/8周策略，主站 P5 另行处理。迁移先验证隔离恢复，生产库不得直接试改。
-- 主站持久内容迁回与其运行任务修改、最终清空 zoo-work/、删除旧回退分支见[完成计划阶段 13](../records/plans/beta-completion-20261106/13-cleanup.md)。
+- 主站持久内容迁回与其运行任务修改、最终清空 zoo-work/、删除旧回退分支见[完成计划阶段 19](../records/plans/beta-new-engine-20261107/19-cleanup.md)。

@@ -11,4 +11,4 @@
 - [确认的技术边界](research/README.md)
 - [长期参考资产](assets/README.md)
 - [经审查的公开数据](../data/reference/README.md)
-- [beta 完成计划（现行唯一计划）](records/plans/beta-completion-20261106/README.md)；旧计划见[2026-11 归档](records/archive/2026-11/)
+- [beta 新引擎完成计划（现行唯一计划）](records/plans/beta-new-engine-20261107/README.md)；旧计划见[2026-11 归档](records/archive/2026-11/)
