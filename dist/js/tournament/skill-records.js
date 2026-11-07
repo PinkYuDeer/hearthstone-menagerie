@@ -5,6 +5,7 @@ import { ui as viewState, actions as viewActions } from './runtime.js';
 
 export function skillReviewStatus(request){
   if(request.status==='rejected')return `<span class="skill-state rejected">${request.withdrawnAt?'已撤回':'已退回'}</span>`;
+  if(request.eelInterruption)return '<span class="skill-state rejected">被电鳗麻痹打断 · 次数不返还</span>';
   if(request.status==='approved'&&request.payload?.awaitingArmor)return '<span class="skill-state waiting">'+(viewState.room.phase==='pregame'?'赛前已确认 · 开局后登记护甲':'等待登记全员初始护甲')+'</span>';if(viewActions.skillRequestComplete(request))return '<span class="skill-state approved">发动完成</span>';
   const entryNotice=request.automaticReason==='entry_execution'&&[viewActions.legacyRoleIdForAnimal('pangolin'),viewActions.legacyRoleIdForAnimal('rhino')].includes(Number(request.payload?.copiedRoleId||request.roleId));
   const label=request.executionStatus==='conflict'?'等待裁判核对事实':request.executionStatus==='pending_evidence'?'等待完整执行事实':request.conditionReviewRequired?'等待重新核对金币条件':request.collaboration?.mode==='two_step'?viewActions.collaborationAcknowledgementMissing(request).length?'等待目标确认收到':request.collaboration.autoCompleteOnAcknowledgement?'通知已确认':viewState.room.phase==='pregame'?'赛前准备已完成':'等待裁判确认完成':viewActions.collaborationMissing(request).length?request.collaboration?.mode==='acknowledgement'?'等待目标知晓':'等待完成要求':request.status==='pending'?entryNotice?'待裁判确认已提醒全场':request.acknowledgedAt?'裁判已收到':'待裁判确认':request.executionStatus==='awaiting_target'?'等待确认目标':request.effectStatus==='awaiting_binding'?'等待共生绑定':'待裁判确认';
@@ -20,6 +21,7 @@ export function skillChoiceMarkup(request,{final=false}={}){
   const monkey=Number(p.copiedRoleId||request.roleId)===viewActions.legacyRoleIdForAnimal('monkey')&&(request.kind||p.mode)!=='copy';
   const editable=viewActions.canEditSkillDeclaration(request);
   const add=(label,value,reflection=false,editChoice=true)=>{if(value!==undefined&&value!==null&&value!==''){const edit=editable&&!reflection&&editChoice?`<button type="button" class="skill-choice-edit" data-edit-skill="1" data-request="${request.id}" aria-label="编辑${viewActions.escapeHTML(label)}" title="编辑${viewActions.escapeHTML(label)}">编辑</button>`:'';items.push(`<div class="skill-choice${reflection?' reflection-choice':''}"><span>${viewActions.escapeHTML(label)}</span><strong>${viewActions.escapeHTML(value)}</strong>${edit}</div>`);}};
+  if(request.eelInterruption&&request.status!=='rejected')add('麻痹打断',request.eelInterruption.summary,true);
   if(p.targetIds?.length)add('选择目标',p.targetIds.map(viewActions.playerName).join('、'));
   else if(p.targetId)add(request.kind==='copy'?'复制对象':reflected?'原始选择':Number(p.copiedRoleId||request.roleId)===viewActions.legacyRoleIdForAnimal('mandarin-duck')?'绑定选手':'选择目标',viewActions.playerName(p.targetId));
   if(Array.isArray(p.predictions)){

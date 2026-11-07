@@ -8,7 +8,7 @@ export function playerOptions(selected='',exclude=[],emptyLabel='选择选手'){
 
 // @tournament-source {"order":246,"kind":"declaration","name":"skillUsage"}
 
-export function skillUsage(requests,roleId){const limit=Number(roleId)===viewActions.legacyRoleIdForAnimal('fox')?3:[viewActions.legacyRoleIdForAnimal('cat'),viewActions.legacyRoleIdForAnimal('rabbit')].includes(Number(roleId))?2:1;const uses=requests.filter(request=>(request.kind||request.payload?.mode)!=='copy'&&request.status!=='rejected');const approved=uses.filter(request=>request.status==='approved').length;return {limit,approved,remaining:Math.max(0,limit-uses.length),exhausted:approved>=limit};}
+export function skillUsage(requests,roleId){const limit=Number(roleId)===viewActions.legacyRoleIdForAnimal('fox')||Number(roleId)===viewActions.legacyRoleIdForAnimal('electric-eel')?3:[viewActions.legacyRoleIdForAnimal('cat'),viewActions.legacyRoleIdForAnimal('rabbit')].includes(Number(roleId))?2:1;const uses=requests.filter(request=>(request.kind||request.payload?.mode)!=='copy'&&request.status!=='rejected');const approved=uses.filter(request=>request.status==='approved').length;return {limit,approved,remaining:Math.max(0,limit-uses.length),exhausted:approved>=limit};}
 // @tournament-end
 
 // @tournament-source {"order":247,"kind":"declaration","name":"skillUsageLabel"}
