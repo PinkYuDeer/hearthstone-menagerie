@@ -10,7 +10,7 @@ const legacyKeys = Object.freeze([
   'owl', 'rooster', 'flamingo', 'pufferfish', 'dog', 'koi',
 ]);
 // 1107 appends adopted animals after the legacy order; existing numbers keep their meaning.
-const keys1107 = Object.freeze([...legacyKeys, 'lark', 'rhino', 'koala']);
+const keys1107 = Object.freeze([...legacyKeys, 'lark', 'rhino', 'koala', 'dung-beetle', 'electric-eel', 'chameleon']);
 const legacyVersions = Object.freeze({
   ...Object.fromEntries(['宗师初版手册', '0930', '1007', '1011', '1012', '1013'].map(version => [version, legacyKeys])),
   1107: keys1107,

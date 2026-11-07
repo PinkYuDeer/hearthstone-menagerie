@@ -278,5 +278,32 @@ window.ZOO_PHOTOS=[
     "license": "CC BY-SA 3.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
     "position": "50% 45%"
+  },
+  {
+    "id": 32,
+    "src": "assets/animal-photos/32.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Flattened_Giant_Dung_Beetle_(Pachylomerus_femoralis)_rolling_a_ball_of_elephant_dung_..._(46628617921).jpg",
+    "author": "Bernard DUPONT from FRANCE",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "position": "50% 50%"
+  },
+  {
+    "id": 33,
+    "src": "assets/animal-photos/33.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Electrophorus_electricus_in_Gdynia_Oceanarium.jpg",
+    "author": "Oleksandr (Alex) Zakletsky",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "position": "50% 50%"
+  },
+  {
+    "id": 34,
+    "src": "assets/animal-photos/34.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Blue-nosed_chameleon_(Calumma_linotum)_male_Montagne_d%E2%80%99Ambre.jpg",
+    "author": "Charles J. Sharp",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "position": "50% 50%"
   }
 ];

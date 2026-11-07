@@ -25,6 +25,12 @@ export const ADOPTED_TOPICS = Object.freeze([
     summary: '新增犀牛：本局除自己外全场不能叠甲' },
   { animalId: 31, topicId: '7a28cb2a-8690-416f-bf8f-4cc774a42544', title: '考拉', author: 'TheViolinGuy#5127', kind: 'introduced',
     summary: '新增考拉：赛前秘密指定一回合，全员沉睡' },
+  { animalId: 32, topicId: '7c0260fd-ae53-4779-bc88-ef76951e0460', title: '蜣螂', author: 'MMM#5212', kind: 'introduced',
+    summary: '新增蜣螂：局后由上帝与前四投票判定推粪球，并按终局酒馆等级加分' },
+  { animalId: 33, topicId: '65d295b5-4acc-45aa-ab93-484c1c17c47d', title: '电鳗', author: '岚田#5941', kind: 'introduced',
+    summary: '新增电鳗：提前一回合麻痹一名玩家，令其下一回合动物技能失效' },
+  { animalId: 34, topicId: '8245bf08-7a1b-4966-9227-b262e99f5473', title: '变色龙', author: '目不转睛啊#5537', kind: 'introduced',
+    summary: '新增变色龙：选角后随机三选一变身，身份隐藏到结算' },
   { animalId: 27, topicId: '35be5f2f-c821-45ae-af59-5d5cf3971f54', title: '狗', author: 'PinkYuDeer#5929', kind: 'changed',
     summary: '狗的苟活加分要求生命+护甲低于 15，招募阶段失去门槛每次 −1' },
 ]);
