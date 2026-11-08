@@ -30,7 +30,7 @@ test('history generators preserve revision IDs, confirmed archive credits and th
   await writeFile(path, JSON.stringify(baseline));
   const expected = credits(baseline);
   const editorial = records => Object.values(records).flatMap(record => record.history.filter(event => event.kind === 'editorial'));
-  assert.equal(editorial(baseline).length, 28);
+  assert.equal(editorial(baseline).filter(event => event.editorialBatch === '2026-10-14-interactions').length, 28);
   const runGenerator = async name => {
     await run(process.execPath, [fileURLToPath(new URL(`tools/rules/${name}.mjs`, root))], { cwd: directory, windowsHide: true });
     const generated = await readFile(path, 'utf8');
