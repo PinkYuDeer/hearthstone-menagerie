@@ -176,8 +176,8 @@ test('every animal shows the latest catalog description edit with its before/aft
     const edit = edits[0];
     assert.equal(edit.version, '1013');
     assert.equal(edit.date, role.id === 28 ? '2026-10-15T08:00:01+08:00' : '2026-10-14');
-    // A 1107 adopted-topic revision supersedes the 1013 editorial interaction text.
-    const adopted = history.find(event => event.version === '1107' && event.diffs?.some(diff => diff.field === 'interactions'));
+    // The latest 1107 revision supersedes earlier interaction text.
+    const adopted = history.findLast(event => event.version === '1107' && event.diffs?.some(diff => diff.field === 'interactions'));
     const currentInteractions = adopted ? adopted.diffs.find(diff => diff.field === 'interactions').after : edit.after;
     assert.equal(currentInteractions, role.interactions.join('\n'), role.name);
     assert.notEqual(edit.before, edit.after);

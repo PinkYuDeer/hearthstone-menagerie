@@ -21,11 +21,15 @@ test('all homepage animals have designer descriptions and sourced history', () =
       assert.notEqual(event.before, event.after, `${role.name}: ${event.summary}`);
       if (!event.sources.length) {
         if (event.kind === 'editorial') {
-          assert.equal(event.editorialBatch, '2026-10-14-interactions');
-          assert.equal(event.revisionAuthor.name, event.editorialAuthor);
-          assert.equal(event.revisionAuthor.status, 'confirmed');
-          // A 1107 adopted-topic revision supersedes the 1013 editorial interaction text.
-          const adopted = item.history.find(other => other.version === '1107' && other.diffs?.some(diff => diff.field === 'interactions'));
+          if (event.editorialBatch === '2026-10-14-interactions') {
+            assert.equal(event.revisionAuthor.name, event.editorialAuthor);
+            assert.equal(event.revisionAuthor.status, 'confirmed');
+          } else {
+            assert.match(event.revisionId, /^animal-7-editorial-2026-11-08-parrot-interactions/);
+            assert.equal(event.revisionAuthor.status, 'pending');
+          }
+          // The latest 1107 revision supersedes earlier interaction text.
+          const adopted = item.history.findLast(other => other.version === '1107' && other.diffs?.some(diff => diff.field === 'interactions'));
           const current = adopted ? adopted.diffs.find(diff => diff.field === 'interactions').after : event.after;
           assert.equal(current, role.interactions.join('\n'), 'record the current catalog text without inventing an external source');
           assert.equal(event.diffs.find(diff => diff.field === 'interactions').before, event.before);
