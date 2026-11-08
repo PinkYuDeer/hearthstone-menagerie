@@ -8,8 +8,9 @@
 
 ## 任务
 
-- [x] **任务 1. 赛后**
-  - 结果：房间288/288，默认1802/2149通过且余347为固定失败；五项静态及独立审核通过。罚分自动链与真实核对回归12/12通过。
+- [ ] **任务 1. 赛后**
+  - 补做（2026-11-08 核对）：表 A 第 10 段还有 7 个动作新层没有注册：`review_combat_manual_scope`、`review_formal_execution_evidence`、`review_formal_fox_penalty`、`review_formal_target_conflict`、`review_formal_upgrade_affordability`、`revise_settlement_fact`、`withdraw_settlement_fact`。全部补上，各有测试；做完再勾选。
+  - 结果（旧勾选作废，2026-11-08）：赛后主体和自动罚分已通过，但表A第10段仍有7个动作未注册；补做完成前不计任务1完成。
   - 改动范围：新增 `room/commands/postgame.mjs`；对应测试。
   - 补充范围：`postgame-checks.mjs`、`postgame-decisions.mjs` 按核对和裁定拆分；`command.mjs` 仅注册命令与真实记录叶，`playing.mjs` 补原始名次槽位归属，`room/projection.mjs`、`public-room.mjs` 透出同次门禁、罚分及核对所需证据，不增加推导。
   - 补充范围：`rules/adapters/obligation-reviews.mjs`、`room-score-inputs.mjs`、`room-records.mjs`、`settlement-facts.mjs`、`coverage-records.mjs`、`facts/kill-coverage.mjs` 接真实审核、熊猫裁定和覆盖原证；`kernel/execution-penalties.mjs`、`pipeline.mjs` 仅在既有罚分阶段消费本次已计算违规观察、按原目录扣分及去重，不新增阶段或改动物算法。
@@ -22,8 +23,9 @@
   - 自动罚分修复后的最终门槛：房间288/288、默认1802/2149，余347固定失败；新入口1747/2149，余402项与前次相同；新增3项罚分回归及9项赛后裁定均通过，0取消/跳过。
   - 提交：`feat(room): 赛后命令`。
 
-- [x] **任务 2. 结算与归档**
-  - 结果：结算公开流程4/4通过；确认冻结归档、序列化恢复和下一局重置已提交，任务2当前未扩展加赛、重开与成就动作。
+- [ ] **任务 2. 结算与归档**
+  - 补做（2026-11-08 核对）：表 A 第 11 段还有 7 个动作新层没有注册：`adjust`（裁判调分，真实发送方 `web/js/tournament/events-submit.js:111` 和演示）、`add_overtime`、`finish_match`、`settle_match`、`restart_beta_game`、`report_achievement`、`resolve_achievement_report`。全部补上，各有测试；`adjust` 先做，任务 3 依赖它。做完再勾选。
+  - 结果（旧勾选作废，2026-11-08）：结算确认与归档主体4/4已通过，但表A第11段仍有7个动作未注册；先补动作和调分测试后再勾选。
   - 改动范围：新增 `room/commands/settlement.mjs`；`room/projection.mjs`（结算写回）；对应测试。
   - 内容：结算写回（`settlementWriteback`）、`confirm_settlement`、加赛、`settle_match`、归档冻结、`restart_beta_game`、成就上报、`results`、`godResult`。
   - 已归档的结果冻结，不再重算；`serialize` → `restore` 后结果相同。
@@ -43,4 +45,4 @@
 
 ## 结果
 
-（阶段结束时填写，不超过 10 行。按 README 第 6 节第 6 条写新层通过数。）
+（阶段结束时填写，不超过 10 行。按 README 第 6 节第 7 条写新层通过数。）
