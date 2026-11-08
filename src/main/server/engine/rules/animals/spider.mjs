@@ -31,8 +31,11 @@ export default defineAnimal({
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
   params, paramsSchema: { type: 'object', required: Object.keys(params), additionalProperties: false,
     properties: { targetCount: { type: 'integer', minimum: 1 }, selfKillReward: { type: 'number', minimum: 0 }, otherKillerPenalty: { type: 'number', maximum: 0 } } },
-  declare: { targets: { count: params.targetCount, allowSelf: true, directed: true },
-    schema: { type: 'object', required: ['targetId'], additionalProperties: false, properties: { targetId: { type: 'string' } } } },
+  declare: { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
+    targets: { count: params.targetCount, allowSelf: true, directed: true, field: 'targetId' },
+    schema: { type: 'object', required: ['targetId'], additionalProperties: false,
+      properties: { targetId: { type: 'string', minLength: 1, title: '投毒目标',
+        description: '选择一名本房间选手作为投毒目标，可以选择自己。', placeholder: '请选择投毒的选手' } } } },
   present: { catalogKey: 'spider', formKey: 'spider_declaration', texts: {
     ownKill: ({ gameRound, targetId }) => `投毒：第${gameRound}回合亲手真正击杀${targetId}`,
     otherKill: ({ gameRound, targetId }) => `投毒：第${gameRound}回合真正击杀${targetId}`,

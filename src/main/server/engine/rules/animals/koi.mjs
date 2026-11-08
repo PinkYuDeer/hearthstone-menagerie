@@ -12,6 +12,9 @@ export default defineAnimal({
     diceCount: { type: 'integer', minimum: 1 }, minimumDie: { type: 'integer', minimum: 1 }, maximumDie: { type: 'integer', minimum: 1 },
     negativeThrough: { type: 'integer', minimum: 0 }, divisor: { type: 'number', minimum: 1 }, doubleMaximumReward: { type: 'number' },
   } },
+  declare: { stages: ['post'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
+    targets: { count: 0, allowSelf: false, directed: false },
+    schema: { type: 'object', properties: {}, additionalProperties: false } },
   random: { dice: params.diceCount },
   present: { catalogKey: 'koi', formKey: 'koi_activation', texts: {
     roll: ({ dice, delta }) => `好运来：已锁定骰子 ${dice.join('、')}，得分 ${delta}`,

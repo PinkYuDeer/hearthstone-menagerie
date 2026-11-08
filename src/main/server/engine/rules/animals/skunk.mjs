@@ -4,8 +4,11 @@ import { applyReflection } from '#server/engine/rules/interactions/reflection.mj
 
 export default defineAnimal({
   key: 'skunk', archetype: 'declaredInterceptor', status: 'released', uses: [],
-  declare: { stages: ['pre'], charges: 1, targets: { count: 1, allowSelf: true, directed: true },
-    schema: { type: 'object', required: ['targetId'], properties: { targetId: { type: ['string', 'number'] } }, additionalProperties: false } },
+  declare: { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
+    targets: { count: 1, allowSelf: true, directed: true, field: 'targetId' },
+    schema: { type: 'object', required: ['targetId'], additionalProperties: false,
+      properties: { targetId: { type: ['string', 'number'], minLength: 1, title: '反弹目标',
+        description: '选择一名本房间选手，可以选择自己。', placeholder: '请选择受到反弹作用的选手' } } } },
   interactions: { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore', armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
   params: { scoreShareDivisor: 2, nonScoreReward: 0.5 },
   paramsSchema: { type: 'object', required: ['scoreShareDivisor', 'nonScoreReward'], additionalProperties: false,

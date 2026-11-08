@@ -12,6 +12,8 @@ export default defineAnimal({
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
   params, paramsSchema: { type: 'object', required: Object.keys(params), additionalProperties: false,
     properties: { minDamage: { type: 'number', minimum: 0 }, penalty: { type: 'number', maximum: 0 } } },
+  declare: { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
+    crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } },
   present: { catalogKey: 'hedgehog', formKey: null, texts: {
     hit: ({ subject, minDamage }) => `反甲：对${subject}单回合造成至少${minDamage}伤害，同一攻击者本能力仅扣一次`,
     noTrigger: '反甲：完整证据确认没有符合条件的单回合伤害', outsideWindow: '反甲：伤害不在能力有效窗口内',

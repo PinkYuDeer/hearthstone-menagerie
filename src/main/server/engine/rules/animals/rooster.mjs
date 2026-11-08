@@ -103,6 +103,8 @@ export default defineAnimal({
       minCourageDamage: { type: 'number', minimum: 0 }, courageReward: { type: 'number', minimum: 0 },
       courageLimit: { type: 'integer', minimum: 1, maximum: 1 }, renReward: { type: 'number', minimum: 0 },
       xinRankMultiplier: { type: 'number', maximum: 0 } } },
+  declare: { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
+    crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } },
   present: { catalogKey: 'rooster', formKey: null, texts: {
     wen: '五德·文：夺冠', wu: ({ armor }) => `五德·武：夺冠时仍有${armor}点护甲`,
     yong: ({ gameRound, opponentId }) => `五德·勇：第${gameRound}回合对更高生命的${opponentId}造成达标伤害`,

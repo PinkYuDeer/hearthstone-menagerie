@@ -12,7 +12,8 @@ export const INTERACTION_POLICIES = immutable({
 const FACETS = ['declare', 'window', 'resolve', 'emit', 'placement', 'intercept', 'finalize', 'grants', 'execution', 'random', 'coverageRequests'];
 const FUNCTION_FACETS = ['window', 'resolve', 'emit', 'grants', 'coverageRequests'];
 const TYPES = ['null', 'boolean', 'object', 'array', 'number', 'integer', 'string'];
-const SCHEMA_KEYS = ['type', 'required', 'properties', 'additionalProperties', 'enum', 'minimum', 'maximum', 'items'];
+const SCHEMA_KEYS = ['type', 'required', 'properties', 'additionalProperties', 'enum', 'minimum', 'maximum', 'items',
+  'title', 'description', 'placeholder', 'minItems', 'maxItems', 'uniqueItems', 'minLength', 'maxLength'];
 const own = (value, key) => Object.hasOwn(value, key);
 const record = value => value !== null && typeof value === 'object'
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -62,6 +63,12 @@ function schemaErrors(schema, path, errors, ancestors = new Set()) {
   for (const key of ['minimum', 'maximum']) if (own(schema, key)
     && (typeof schema[key] !== 'number' || !Number.isFinite(schema[key]))) errors.push(`${path}.${key} must be finite`);
   if (schema.minimum > schema.maximum) errors.push(`${path}.minimum cannot exceed maximum`);
+  for (const key of ['title', 'description', 'placeholder']) if (own(schema, key) && !text(schema[key])) errors.push(`${path}.${key} must be text`);
+  for (const key of ['minItems', 'maxItems', 'minLength', 'maxLength']) if (own(schema, key)
+    && (!Number.isSafeInteger(schema[key]) || schema[key] < 0)) errors.push(`${path}.${key} must be a nonnegative integer`);
+  for (const [min, max] of [['minItems', 'maxItems'], ['minLength', 'maxLength']])
+    if (schema[min] > schema[max]) errors.push(`${path}.${min} cannot exceed ${max}`);
+  if (own(schema, 'uniqueItems') && typeof schema.uniqueItems !== 'boolean') errors.push(`${path}.uniqueItems must be boolean`);
   if (own(schema, 'items')) schemaErrors(schema.items, `${path}.items`, errors, ancestors);
   if (own(schema, 'enum')) {
     if (!Array.isArray(schema.enum) || !schema.enum.length) errors.push(`${path}.enum must be a nonempty array`);
@@ -107,21 +114,32 @@ function parameterErrors(value, schema, path, errors) {
 
 function declarationErrors(declare, archetype, errors) {
   if (!record(declare)) { errors.push('declare must be an object'); return; }
+  const passive = archetype.declaration == null;
   const stages = own(declare, 'stages') ? declare.stages : archetype.declaration?.stages;
   const charges = own(declare, 'charges') ? declare.charges : archetype.declaration?.charges;
-  if (!strings(stages) || !stages.length || stages.some(stage => !archetype.declaration?.stages.includes(stage)))
-    errors.push('declare.stages are incompatible with archetype');
-  if (!Number.isSafeInteger(charges) || charges < 1) errors.push('declare.charges must be a positive integer');
+  if (!strings(stages) || (passive ? stages.length !== 0 : !stages.length
+      || stages.some(stage => !archetype.declaration?.stages.includes(stage)))) errors.push('declare.stages are incompatible with archetype');
+  if (!Number.isSafeInteger(charges) || (passive ? charges !== 0 : charges < 1)) errors.push('declare.charges are incompatible with archetype');
+  if (own(declare, 'acceptance') && !['auto', 'judge', 'selfRegistered'].includes(declare.acceptance)) errors.push('declare.acceptance is invalid');
+  if (passive && (declare.acceptance !== 'auto' || declare.targets?.count !== 0
+      || declare.schema?.type !== 'object' || declare.schema?.additionalProperties !== false
+      || Object.keys(declare.schema?.properties ?? {}).length)) errors.push('passive declaration metadata cannot accept a request');
   if (own(declare, 'targets') && !record(declare.targets)) errors.push('declare.targets must be an object');
-  if (record(declare.targets)) for (const key of ['directed', 'deferred'])
-    if (own(declare.targets, key) && typeof declare.targets[key] !== 'boolean') errors.push(`declare.targets.${key} must be boolean`);
+  if (record(declare.targets)) {
+    for (const key of ['allowSelf', 'directed', 'deferred']) if (own(declare.targets, key) && typeof declare.targets[key] !== 'boolean')
+      errors.push(`declare.targets.${key} must be boolean`);
+    if (own(declare.targets, 'count') && (!Number.isSafeInteger(declare.targets.count) || declare.targets.count < 0)) errors.push('declare.targets.count is invalid');
+    if (own(declare.targets, 'field') && !text(declare.targets.field)) errors.push('declare.targets.field must be text');
+    if (own(declare.targets, 'onBoundSelf') && !['ineffective', 'omitSelf'].includes(declare.targets.onBoundSelf)) errors.push('declare.targets.onBoundSelf is invalid');
+  }
+  if (own(declare, 'crossGame') && (!record(declare.crossGame) || typeof declare.crossGame.noRepeatTarget !== 'boolean')) errors.push('declare.crossGame.noRepeatTarget must be boolean');
   if (own(declare, 'validate') && typeof declare.validate !== 'function') errors.push('declare.validate must be a function');
   if (own(declare, 'schema')) schemaErrors(declare.schema, 'declare.schema', errors);
 }
 
 function facetErrors(definition, archetype, errors) {
-  for (const facet of FACETS) if (own(definition, facet) && !archetype.allowedFacets.includes(facet))
-    errors.push(`${facet} is incompatible with ${definition.archetype}`);
+  for (const facet of FACETS) if (own(definition, facet) && !archetype.allowedFacets.includes(facet)
+      && !(facet === 'declare' && archetype.declaration == null)) errors.push(`${facet} is incompatible with ${definition.archetype}`);
   for (const facet of archetype.requiredFacets) if (facet !== 'declare' && !own(definition, facet)) errors.push(`${facet} is required`);
   for (const facet of FUNCTION_FACETS) if (own(definition, facet) && typeof definition[facet] !== 'function')
     errors.push(`${facet} must be a function`);
@@ -136,7 +154,7 @@ function facetErrors(definition, archetype, errors) {
     for (const key of Object.keys(hook)) if (!['slot', 'apply', ...(facet === 'intercept' ? ['target'] : [])].includes(key))
       errors.push(`${facet}.${key} is not supported`);
   }
-  if (archetype.declaration) declarationErrors(own(definition, 'declare') ? definition.declare : {}, archetype, errors);
+  if (archetype.declaration || own(definition, 'declare')) declarationErrors(own(definition, 'declare') ? definition.declare : {}, archetype, errors);
   if (record(definition.random) && (!Number.isSafeInteger(definition.random.dice) || definition.random.dice < 1))
     errors.push('random.dice must be a positive integer');
   if (record(definition.execution) && own(definition.execution, 'obligations')

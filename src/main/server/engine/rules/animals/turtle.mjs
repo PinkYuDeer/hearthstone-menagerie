@@ -7,6 +7,8 @@ export default defineAnimal({
   interactions: { targeting: 'notDirected', immunity: 'none', reflection: 'none', armor: 'none', copy: 'allowed', symbiosis: 'window' },
   params: { bonusDivisor: 2 }, paramsSchema: { type: 'object', required: ['bonusDivisor'], additionalProperties: false,
     properties: { bonusDivisor: { type: 'number', minimum: 1 } } },
+  declare: { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
+    crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } },
   present: { catalogKey: 'turtle', formKey: null, texts: { noTrigger: '玄甲回响：本局没有需要调整的技能分', outsideWindow: '玄甲回响未在有效回合生效' } },
   intercept: { slot: 'armor', target: activation => activation.instance.subject, apply: applyArmor },
 });

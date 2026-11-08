@@ -11,8 +11,11 @@ export default defineAnimal({
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
   params, paramsSchema: { type: 'object', required: ['disabledRank'], additionalProperties: false,
     properties: { disabledRank: { type: 'integer', minimum: 1 } } },
-  declare: { targets: { count: 1, allowSelf: false, directed: true }, schema: { type: 'object', required: ['targetId'],
-    properties: { targetId: { type: 'string' } }, additionalProperties: false } },
+  declare: { stages: ['pre'], charges: 1, acceptance: 'auto',
+    targets: { count: 1, allowSelf: false, directed: true, field: 'targetId' }, crossGame: { noRepeatTarget: false },
+    schema: { type: 'object', required: ['targetId'], additionalProperties: false,
+      properties: { targetId: { type: 'string', minLength: 1, title: '联动目标',
+        description: '选择另一名本房间选手，采用其初始名次积分。', placeholder: '请选择联动的选手' } } } },
   present: { catalogKey: 'deer', formKey: 'deer_declaration', texts: {
     linked: ({ targetId }) => `联动：采用 ${targetId} 的初始名次积分`,
     disabled: '联动：技能主体最终位于停用名次，保留自身初始名次积分',

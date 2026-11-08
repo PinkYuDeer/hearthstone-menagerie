@@ -30,6 +30,8 @@ export default defineAnimal({
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
   params, paramsSchema: { type: 'object', required: Object.keys(params), additionalProperties: false,
     properties: { winnerRank: { type: 'integer', minimum: 1 }, reward: { type: 'number', minimum: 0 }, penalty: { type: 'number', maximum: 0 } } },
+  declare: { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
+    crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } },
   present: { catalogKey: 'panda', formKey: null, texts: {
     below: '团宠：最终名次低于技能主体', above: '团宠：最终名次高于技能主体',
     winner: '团宠：自己夺冠', own: '团宠：自己未夺冠，不自动加减分',

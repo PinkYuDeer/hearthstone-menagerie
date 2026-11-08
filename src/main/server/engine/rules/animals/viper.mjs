@@ -25,10 +25,13 @@ export default defineAnimal({
     maximumRank: { type: 'integer', minimum: 1 }, selfReward: { type: 'number', minimum: 0 },
     otherPenalty: { type: 'number', maximum: 0 },
   } },
-  declare: { targets: { count: 1, allowSelf: true, directed: true, deferred: true },
+  declare: { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
+    targets: { count: 1, allowSelf: true, directed: true, deferred: true },
     schema: { type: 'object', required: ['gameRound', 'targetRank'], additionalProperties: false, properties: {
-      gameRound: { type: 'integer', minimum: params.minimumRound, maximum: params.maximumRound },
-      targetRank: { type: 'integer', minimum: params.minimumRank, maximum: params.maximumRank },
+      gameRound: { type: 'integer', minimum: params.minimumRound, maximum: params.maximumRound,
+        title: '命中回合', description: '指定毒液命中的游戏回合。', placeholder: '请输入游戏回合（1–100）' },
+      targetRank: { type: 'integer', minimum: params.minimumRank, maximum: params.maximumRank,
+        title: '当时名次', description: '指定该回合排行榜上的名次，目标按真实榜单确定。', placeholder: '请选择当时名次（1–8）' },
     } }, validate: declaredHit },
   present: { catalogKey: 'viper', formKey: 'viper_declaration', inactiveNoticeKeys: ['beforeEntry'], texts: {
     hit: ({ gameRound, targetRank }) => `毒液：确认第${gameRound}回合当时第${targetRank}名`,

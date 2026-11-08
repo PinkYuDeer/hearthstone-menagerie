@@ -43,7 +43,7 @@
 | 00 | [00-handover.md](00-handover.md) | 接手：提交现有工作，push | 完成 2026-11-07（2026-11-08 push 已补齐） |
 | 01 | [01-command-core.md](01-command-core.md) | 命令层核心：公开房间搬入、测试入口、性能基线 | 完成 2026-11-08 |
 | 02 | [02-rooms-draft.md](02-rooms-draft.md) | 房间、座位与选禁 | 完成 2026-11-08 |
-| 03 | [03-pregame.md](03-pregame.md) | 赛前声明 | 未开始 |
+| 03 | [03-pregame.md](03-pregame.md) | 赛前声明 | 进行中（2026-11-08 用户明确全自动、无裁判，继续） |
 | 04 | [04-playing.md](04-playing.md) | 对局中的登记与执行 | 未开始 |
 | 05 | [05-ingest.md](05-ingest.md) | 伴侣与采集入口 | 未开始 |
 | 06 | [06-postgame-settlement.md](06-postgame-settlement.md) | 赛后、结算与归档 | 未开始 |

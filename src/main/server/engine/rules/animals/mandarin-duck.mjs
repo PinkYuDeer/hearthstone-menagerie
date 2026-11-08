@@ -143,8 +143,11 @@ export default defineAnimal({
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
   params, paramsSchema: { type: 'object', required: Object.keys(params), additionalProperties: false,
     properties: { unluckyRanks: { type: 'array', items: { type: 'integer', minimum: 1 } }, unluckyReward: { type: 'number' } } },
-  declare: { targets: { count: 1, allowSelf: false, directed: false },
-    schema: { type: 'object', required: ['targetId'], properties: { targetId: { type: 'string' } }, additionalProperties: false } },
+  declare: { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
+    targets: { count: 1, allowSelf: false, directed: false, field: 'targetId', onBoundSelf: 'ineffective' },
+    schema: { type: 'object', required: ['targetId'], additionalProperties: false,
+      properties: { targetId: { type: 'string', minLength: 1, title: '连锁目标',
+        description: '选择另一名本房间选手建立积分平分绑定。', placeholder: '请选择连锁的选手' } } } },
   present: { catalogKey: 'mandarin-duck', formKey: 'duck_declaration', inactiveNoticeKeys: ['boundSelf'], texts: {
     unlucky: '连锁：真实绑定双方分别第7、8名，先各获得苦命鸳鸯奖励',
     shared: ({ average }) => `连锁：相连成员统一平均为${average}分`,

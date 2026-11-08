@@ -13,6 +13,8 @@ export default defineAnimal({
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
   params, paramsSchema: { type: 'object', required: Object.keys(params), additionalProperties: false,
     properties: { reward: { type: 'number', minimum: 0 } } },
+  declare: { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
+    crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } },
   present: { catalogKey: 'dog', formKey: null, texts: {
     survived: ({ gameRound, reward }) => `苟活加分：第${gameRound}回合开战时可被击杀且实际存活，+${reward}`,
     noTrigger: '苟活加分：完整证据确认没有符合条件的存活回合', outsideWindow: '苟活加分：不在能力生效窗口内',

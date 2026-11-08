@@ -236,6 +236,8 @@ export default defineAnimal({
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'constraint',
     armor: 'none', copy: 'allowed', symbiosis: 'window' },
   params: {}, paramsSchema: { type: 'object', additionalProperties: false },
+  declare: { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
+    crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } },
   present: { catalogKey: 'pufferfish', formKey: null, texts: {
     triggered: ({ gameRound }) => `毒液飞溅：第${gameRound}回合死亡，按下一回合排行榜引爆；受保护者继续比赛`,
     notTriggered: '毒液飞溅：已确认能力窗口内没有死亡，本项不触发',

@@ -60,8 +60,9 @@ test('weasel 窃取: declaration metadata → postgame schema and previous-game 
   assert.deepEqual(weasel.declare.stages, ['post']);
   assert.deepEqual(weasel.declare.schema.required, ['targetId']);
   assert.equal(weasel.declare.targets.allowSelf, false);
-  assert.deepEqual(weasel.declare.crossGame, { kind: 'differentPreviousTarget', field: 'targetId',
-    animalKey: 'weasel', owner: 'actor', previousGameOnly: true });
+  // Stage 03 standardizes this policy; kernel declaration tests exercise the
+  // same-owner, immediately previous-game target restriction through the API.
+  assert.deepEqual(weasel.declare.crossGame, { noRepeatTarget: true });
 });
 
 test('weasel 窃取: authored self target → native and God postgame uses reject', () => {

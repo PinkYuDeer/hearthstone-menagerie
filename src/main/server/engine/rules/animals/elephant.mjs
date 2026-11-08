@@ -11,6 +11,8 @@ export default defineAnimal({
   params: { promote: 2, minRank: 4 },
   paramsSchema: { type: 'object', required: ['promote', 'minRank'], additionalProperties: false,
     properties: { promote: { type: 'integer', minimum: 1 }, minRank: { type: 'integer', minimum: 1 } } },
+  declare: { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
+    crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } },
   present: { catalogKey: 'elephant', formKey: null, texts: {
     promote: ({ rank, promotedRank }) => `庇护：第${rank}名按第${promotedRank}名积分`,
     top: '庇护：最终名次无需提升', outsideWindow: '本次淘汰不在能力有效窗口内',

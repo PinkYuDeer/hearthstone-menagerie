@@ -7,10 +7,11 @@ export default defineAnimal({
   params: {},
   paramsSchema: { type: 'object', additionalProperties: false },
   declare: {
-    stages: ['pre'], charges: 1,
-    targets: { directed: true, allowSelf: false, count: 1 },
+    stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
+    targets: { directed: false, allowSelf: false, count: 1, field: 'targetId' },
     schema: { type: 'object', required: ['targetId'], additionalProperties: false,
-      properties: { targetId: { type: ['string', 'number'] } } },
+      properties: { targetId: { type: ['string', 'number'], minLength: 1, title: '复制目标',
+        description: '选择另一名本房间选手复制其动物能力；可以选择熊。', placeholder: '请选择要复制的选手' } } },
   },
   interactions: {
     targeting: 'bearBlocks', immunity: 'none', reflection: 'none',
