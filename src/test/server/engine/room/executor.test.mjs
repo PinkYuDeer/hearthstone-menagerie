@@ -148,7 +148,7 @@ test('judge/player/observer DTO never exposes raw obligations, private facts, to
     assert.equal(dto.current.obligationRecords, undefined); assert.equal(dto.current.obligations, undefined);
     assert.equal(dto.current.ruleProjection, undefined); assert.deepEqual(dto.current.ruleFacts, token === 'judge' ? input.current.ruleFacts : []);
     assert.equal(dto.players.some(row => row.sessionToken), false);
-    assert.deepEqual(dto.current.achievementReports, token === 'judge' || token === 'player-A' ? [{ playerId: 'A', coinCap: 99 }] : []);
+    assert.deepEqual(dto.current.achievementReports, token === 'judge' || token === 'player-A' ? [{ playerId: 'A', coinCap: 99, visibility: 'full' }] : []);
   }
 });
 test('runCommand public entry has the same transaction contract as RoomEngine.action', () => {

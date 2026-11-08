@@ -127,7 +127,7 @@ test('real delivered notification grants collaborators only their own uploaded e
     assert.equal(skill.evidenceSubmitted, true);
     assert.equal(JSON.stringify(skill).includes('judge-image'), false);
   }
-  assert.equal(find(f.engine.getRoom('room', null).current.skills, cat.id).replies.length, 0);
+  assert.deepEqual(find(f.engine.getRoom('room', null).current.skills, cat.id).replies ?? [], []);
   assert.equal(f.calls.length, 0); assert.deepEqual(f.engine.serialize(), before);
 });
 test('settlement reveals real reports, not private revisions or all unconfirmed attachments; raw source and coverage annotations stay internal', () => {

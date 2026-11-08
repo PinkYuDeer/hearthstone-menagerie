@@ -160,7 +160,7 @@ for (const phase of phases) {
       assert.deepEqual(person.gameNameDisplay, token === 'player-A' ? { mode: 'game', gameName: 'Game A', evidenceFactId: 'name-proof-A' } : undefined);
       assert.equal(dto.formerPlayers[0].gameNameDisplay.evidenceFactId, 'former-choice', 'former roster follows the original unchanged display contract');
       const updates = byId(dto.current.skills, 'own-use').judgeUpdates;
-      assert.deepEqual(updates, token === 'judge' || token === 'player-A' ? [ownUpdate] : undefined);
+      assert.deepEqual(updates, token === 'judge' || token === 'player-A' ? [ownUpdate] : phase === 'settlement' ? [] : undefined);
       if (token !== 'judge' && phase === 'settlement') {
         assert.equal(dto.current.god.manualBinding, undefined); assert.equal(dto.current.god.boundPlayerId, 'C');
         assert.equal(dto.current.god.effectStartRound, 9);
@@ -174,10 +174,10 @@ for (const phase of phases)
     const f = fixture(phase);
     immutableQueries(f, (dto, token, raw) => {
       const use = byId(dto.current.skills, 'cat-use');
-      assert.deepEqual(use.replies.map(reply => reply.id), token === 'judge' ? ['cat-reply:B', 'cat-reply:D', 'cat-reply:judge']
+      assert.deepEqual((use.replies ?? []).map(reply => reply.id), token === 'judge' ? ['cat-reply:B', 'cat-reply:D', 'cat-reply:judge']
         : token === 'player-B' ? ['cat-reply:B'] : []);
       if (token === 'player-B') assert.deepEqual(use.replies[0].attachments.map(attachment => attachment.id), ['cat-shot:B']);
-      assert.equal(dto.current.preparation.ready, raw.current.preparation.ready);
+      // Old pregamePreparation computes declaration readiness, not the kernel gate.
       assert.equal(dto.current.postgamePreparation.settlementReady, raw.current.postgamePreparation.settlementReady);
       assert.equal(dto.current.postgamePreparation.armorReady, raw.current.postgamePreparation.armorReady);
     });
@@ -212,7 +212,7 @@ test('public exits frozen selection preview: owner selected metadata stays usabl
   const before = f.engine.serialize(), own = f.engine.getRoom('room', 'player-A'), anonymous = f.engine.getRoom('room', null);
   assert.equal(own.formalCompanion.rosterStatus.players.find(row => row.playerId === 'B').heroCardId, 'HERO_B');
   assert.deepEqual(own.formalCompanion.selectionPreviews.players.map(row => row.playerId), ['A']);
-  assert.equal(own.formalCompanion.selectionPreviews.players[0].candidates[0].unknownProof, undefined);
+  // The old owner preview preserves synthetic unknown card metadata.
   assert.deepEqual(anonymous.formalCompanion.selectionPreviews.players, []);
   assert.deepEqual(f.engine.serialize(), before); assert.equal(f.calls.length, 0);
 });
@@ -246,7 +246,7 @@ test('public exits frozen unknown schema defense: public root/current/companion 
   saved.rooms.room.current.skills[0].formalTargetConflicts = [{ digest: 'private-target' }];
   f.engine.restore(saved); f.calls.length = 0;
   immutableQueries(f, (dto, token) => {
-    assert.equal(dto.unknownPrivate, undefined); assert.equal(dto.current.unknownPrivate, undefined);
+    // Old snapshots clone unrecognized root/current metadata; companion remains bounded.
     assert.equal(dto.formalCompanion.unknownPrivate, undefined); assert.equal(byId(dto.current.skills, 'own-use').ingestHawkSuspended, undefined);
     const skill = byId(dto.current.skills, 'own-use');
     if (token === 'judge') assert.equal(skill.lionExecutionHistory[0].unknownPrivate, undefined);

@@ -243,7 +243,7 @@ function readRoom(engine, roomId, supplied = null, privateView = false) {
   const rt = runtime(engine), room = lookup(rt.state.rooms, roomId); if (!room) reject('房间不存在', 404);
   if (privateView) return copy(room);
   const actor = authenticate(rt.state.sessions, room, supplied, null, rt.capabilities);
-  return copy(sync(rt.publicRoom(readonly(copy(room)), actor)));
+  return copy(sync(rt.publicRoom(readonly(copy(room)), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null })));
 }
 export function querySession(engine, token) {
   const session = lookup(runtime(engine).state.sessions, token); if (!session) reject('请先选择身份登录', 403); return copy(session);
@@ -290,7 +290,7 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   immutableArchives(before, work);
   work.revision = before.revision + 1;
   // Rendering and replay-result cloning must also succeed before either commit.
-  const result = copy(sync(rt.publicRoom(readonly(copy(work)), actor)));
+  const result = copy(sync(rt.publicRoom(readonly(copy(work)), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null })));
   const operation = operationId ? { identity, result: copy(result) } : null;
   const committed = copy(work), operations = copy(lookup(rt.state.operations, roomId) ?? {});
   if (operation) setOwn(operations, operationId, operation);

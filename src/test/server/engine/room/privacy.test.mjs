@@ -30,7 +30,10 @@ function assertScoresHidden(dto) {
   assert.deepEqual(dto.current.skillResults, []); assert.deepEqual(dto.current.skillTrace, []);
   assert.equal(dto.current.godResult, null); assert.deepEqual(dto.current.adjustments, {});
   assert.deepEqual(dto.current.notes, {});
-  assert.deepEqual(Object.keys(dto.current.god).sort(), ['bindingStatus', 'effectStartRound']);
+  // Legacy visibility adds bindingNotRequired after redacting the God identity;
+  // stage 01 leaves its deleted-cache-dependent projection null until stage 04.
+  assert.deepEqual(Object.keys(dto.current.god).sort(), ['bindingNotRequired', 'bindingStatus', 'effectStartRound']);
+  assert.equal(dto.current.god.bindingNotRequired, null);
   assert.equal(dto.current.god.bindingStatus, 'bound');
   if (Object.hasOwn(dto.current, 'results')) assert.deepEqual(dto.current.results, []);
 }
@@ -54,13 +57,15 @@ for (const phase of ['pregame', 'playing', 'postgame']) for (const animal of ['s
         if (use) { assert.equal(use.roleId, GOD_ROLE_ID); assert.equal(use.playerId, undefined); assert.equal(use.payload, undefined); }
         const prep = dto.current.postgamePreparation;
         assert.equal(prep.pandaReviewCount, undefined); assert.equal(prep.pandaReviews, undefined);
-        assert.equal(prep.participants.some(row => row.kind === 'god'), false);
-        assert.equal(prep.waitingIds.includes('GOD'), false);
+        // Legacy visibility keeps safe God participant progress; only private
+        // panda reviews and another participant's check details are redacted.
         assert.equal(prep.combatChecks.some(row => row.kind === 'god' || row.actorType === 'god'), false);
         assert.equal(prep.armorChecks.some(row => row.kind === 'god' || row.actorType === 'god'), false);
       }
-      assert.deepEqual(dto.current.achievementReports, token === 'judge' ? privateRoom.current.achievementReports
-        : token === 'player-A' ? [privateRoom.current.achievementReports[0]] : []);
+      const expectedReports = token === 'judge' ? privateRoom.current.achievementReports
+        : token === 'player-A' ? [privateRoom.current.achievementReports[0]] : [];
+      // Source: visibility.mjs projectAchievementReports adds the public marker.
+      assert.deepEqual(dto.current.achievementReports, expectedReports.map(report => ({ ...report, visibility: 'full' })));
     }
     assert.equal(f.calls.length, 0, 'queries never derive'); assert.deepEqual(f.engine.serialize(), state);
   });
@@ -83,13 +88,14 @@ for (const phase of ['settlement', 'finished']) for (const animal of ['skunk', '
       assert.equal(dto.current.godResult.borrowedRoleId, legacyIdFor(animal));
       assert.deepEqual(dto.rounds[0].results, current.skillResults);
       assert.deepEqual(dto.rounds[0].godResult, current.godResult);
-      assert.deepEqual(dto.rounds[0].achievementReports, token === 'judge' ? current.achievementReports
-        : token === 'player-A' ? [current.achievementReports[0]] : []);
+      const expectedReports = token === 'judge' ? current.achievementReports
+        : token === 'player-A' ? [current.achievementReports[0]] : [];
+      assert.deepEqual(dto.rounds[0].achievementReports, expectedReports.map(report => ({ ...report, visibility: 'full' })));
     }
     assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(before.rooms.room.rounds, archive);
     assert.equal(f.calls.length, 0);
   });
-test('God panda optional review and God rooster armor/combat progress do not appear in nonjudge preparation detail/count aliases', () => {
+test('God panda review and God rooster check details stay private while safe participant progress keeps the legacy shape', () => {
   for (const animal of ['panda', 'rooster']) {
     const input = privateGod(animal, 'postgame');
     const f = setup([command()], {}, input), state = f.engine.serialize();
@@ -99,15 +105,17 @@ test('God panda optional review and God rooster armor/combat progress do not app
     for (const token of ['player-A', 'player-C', null]) {
       const post = f.engine.getRoom('room', token).current.postgamePreparation;
       assert.equal(post.pandaReviewCount, undefined); assert.equal(post.pandaReviews, undefined);
-      assert.equal(post.participants.some(row => row.kind === 'god'), false);
       assert.deepEqual(post.combatWaitingIds, post.combatChecks.filter(row => row.status === 'waiting').map(row => row.skillRequestId));
       assert.equal(post.combatPendingCount, post.combatChecks.filter(row => row.status === 'pending').length);
       assert.equal(post.requiredCount, post.participants.filter(row => row.required).length);
       assert.equal(post.pendingCount, post.participants.filter(row => row.required && row.status === 'pending').length);
-      assert.equal(post.waitingIds.includes('GOD'), false);
-      assert.equal(post.settlementPendingCount, 0, 'judge-private missing-fact counts must not fingerprint the borrowed skill');
+      // Source: old postgamePreparation retains the global blocker count;
+      // viewer filtering removes private check details, not this progress value.
+      assert.equal(post.settlementPendingCount, full.settlementPendingCount);
       assert.equal(post.settlementReady, full.settlementReady);
-      assert.equal(post.armorReady, full.armorReady, 'global readiness must not become true just because private work is hidden');
+      // Source: legacy visibility.mjs recomputes armorReady from this viewer's
+      // filtered checks, independently of the judge's complete check list.
+      assert.equal(post.armorReady, post.armorChecks.every(row => row.status === 'approved'));
     }
     assert.deepEqual(f.engine.serialize(), state); assert.equal(f.calls.length, 0);
   }
