@@ -275,7 +275,7 @@ test('full skills and interactions are always visible, without supplementary sou
   assert.match(html, /<(?:section|article|div)\b[^>]*id="animal-skill-full"/);
   assert.match(html, /<(?:section|article|div)\b[^>]*id="animal-interactions-current"/);
   assert.doesNotMatch(html, /<details\b[^>]*id="animal-(?:skill-full|interactions-current)"/);
-  assert.match(html, /<strong><a class="animal-reference" data-animal-preview="2" href="\/animal\.html\?id=2">测试对手<\/a><\/strong>/);
+  assert.match(html, /<strong><a class="animal-reference" data-animal-preview="2" data-animal="2" href="\/animal\.html\?id=2">测试对手<\/a><\/strong>/);
   assert.match(html, /交互&lt;script&gt;/);
   assert.match(html, /class="detail-description-label">核心介绍<\/p>/);
   assert.doesNotMatch(html, /交互补充资料与规则来源|\/manual\.html#animal-interaction-/);
@@ -303,7 +303,7 @@ test('database rules replace the cached mechanics and interactions with escaped,
   assert.match(mechanics.innerHTML, /数据库规则&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(mechanics.innerHTML, /执行提示&lt;svg&gt;/);
   assert.doesNotMatch(mechanics.innerHTML, /完整规则|<script>|<img>|<svg>|<details\b/);
-  assert.match(interactions.innerHTML, /数据库更新： 测试动物与 <strong><a class="animal-reference" data-animal-preview="2" href="\/animal\.html\?id=2">测试对手<\/a><\/strong>/);
+  assert.match(interactions.innerHTML, /数据库更新： 测试动物与 <strong><a class="animal-reference" data-animal-preview="2" data-animal="2" href="\/animal\.html\?id=2">测试对手<\/a><\/strong>/);
   assert.match(interactions.innerHTML, /交互&lt;img onerror=bad&gt;/);
   assert.doesNotMatch(interactions.innerHTML, /href="[^"]*\?id=1"|<img|<details\b|来源|manual\.html/);
   assert.equal(f.elements.get('animal-role-status').innerHTML, '');
