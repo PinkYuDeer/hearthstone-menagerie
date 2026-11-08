@@ -120,7 +120,14 @@
     ]);
     return discussionRecords.length ? '<div class="detail-sources"><span>议事厅记录</span>' + discussionRecords.map(record => link(record.label, record.url)).join('') + '</div>' : '';
   }
+  // Historical catalog payloads predate animalKey. Keep the reference's legacy
+  // wire mapping scoped to the versions recorded in tournament/animal-identity.js.
+  const referenceKeysByVersion = Object.fromEntries(
+    ['宗师初版手册', '0930', '1007', '1011', '1012', '1013', '1107'].map(version => [version, { 12:'skunk' }]),
+  );
   function renderRole(role) {
+    const animalKey = role.animalKey || referenceKeysByVersion[currentVersion]?.[role.id];
+    const reflection = animalKey === 'skunk' ? document.getElementById('skunk-reflection-reference')?.innerHTML || '' : '';
     const data = histories?.[role.id] || {};
     const author = data.author || {};
     const optimizer = data.optimizer || {};
@@ -136,12 +143,20 @@
     document.title = `${role.name} · 动物详情 · 萌友小酒馆`;
     main.innerHTML = `<div class="detail-breadcrumb"><a href="/catalog#animals">动物图鉴</a><span aria-hidden="true">/</span><span>${escape(role.name)}</span></div>
       <section class="detail-hero" aria-labelledby="animal-name">${photo ? `<figure class="detail-photo"><img src="${escape(safeUrl(photo.src))}" alt="${escape(role.name)}的真实摄影" style="object-position:${escape(/^[\d.%\s]+$/.test(detailPhotoFocus[role.id] || photo.position || '') ? detailPhotoFocus[role.id] || photo.position : '50% 50%')}" width="600" height="450"><figcaption>摄影：${escape(photo.author)} · ${link(photo.license || '授权信息', photo.licenseUrl || photo.source)} · ${link('原图来源', photo.source)}</figcaption></figure>` : '<p class="detail-status">动物摄影资料暂不可用。</p>'}<div class="detail-identity"><p class="detail-kicker">THE ZOO / ${escape(versionLabel(currentVersion))}</p><h1 id="animal-name">${escape(role.name)}<small>${escape(role.title)}</small></h1><p class="detail-effect">${escape(role.effect)}</p>${creditHtml(author, '原创作者')}${showOptimizer ? creditHtml(optimizer, '最终优化者') : ''}<div id="animal-provenance"${provenance ? '' : ' hidden'}>${provenance}</div></div></section>
-      <nav class="detail-index" aria-label="图鉴详情目录"><a href="#mechanics"><span>01</span>技能机制<span aria-hidden="true">↘</span></a><a href="#interactions"><span>02</span>动物交互<span aria-hidden="true">↘</span></a><a href="#performance"><span>03</span>对局表现<span aria-hidden="true">↘</span></a><a href="#history"><span>04</span>版本沿革<span aria-hidden="true">↘</span></a></nav>
+      <nav class="detail-index${reflection ? ' has-reflection' : ''}" aria-label="图鉴详情目录"><a href="#mechanics"><span>01</span>技能机制<span aria-hidden="true">↘</span></a><a href="#interactions"><span>02</span>动物交互<span aria-hidden="true">↘</span></a>${reflection ? '<a href="#reflection-rules"><span>03</span>反弹规则<span aria-hidden="true">↘</span></a>' : ''}<a href="#performance"><span>${reflection ? '04' : '03'}</span>对局表现<span aria-hidden="true">↘</span></a><a href="#history"><span>${reflection ? '05' : '04'}</span>版本沿革<span aria-hidden="true">↘</span></a></nav>
       <section id="mechanics" class="detail-section" aria-labelledby="skill-title">${sectionHeading('01', 'ABILITY', '技能机制', 'skill-title')}<div class="detail-section-content"><div id="animal-mechanics" aria-busy="true">${skillHtml(role)}</div><div id="animal-role-status" role="status"></div></div></section>
       <section id="interactions" class="detail-section" aria-labelledby="interactions-title">${sectionHeading('02', 'INTERACTIONS', '动物交互', 'interactions-title')}<div id="animal-interactions-current" class="detail-section-content" aria-busy="true">${interactionsHtml(role)}</div></section>
-      <section id="performance" class="detail-section" aria-labelledby="stats-title">${sectionHeading('03', 'PERFORMANCE', '对局表现', 'stats-title')}<div class="detail-section-content"><div class="detail-stat-heading"><p>用真实对局，认识一种打法。</p><label for="animal-stat-version">规则版本<select id="animal-stat-version" disabled><option value="${escape(currentVersion)}">${escape(versionLabel(currentVersion))}</option></select></label></div><div id="animal-stats" aria-live="polite" aria-busy="true"><p class="detail-status">正在读取对局数据……</p></div><details class="detail-methodology"><summary>统计口径<span aria-hidden="true">＋</span></summary><ul><li>仅统计本版本已确认的真实对局，教程不计入。选用统计原生动物，复制与借用不另计出场。</li><li>出场率按出场局数 ÷ 本版总局数计算；禁用率按禁用局数 ÷ 有禁用记录的局数计算。同局分别去重。</li><li>名次和总分按有效结算记录分别统计。技能影响只计算该动物产生的积分变化，排除名次基础分与裁判调整；非积分效果不折算。</li><li>自己按技能记录完整的出场样本取均值；对手按实际受影响人次取均值，同场同人去重。记录不足时显示「—」。</li></ul></details></div></section>
-      <section id="history" class="detail-section" aria-labelledby="history-title">${sectionHeading('04', 'EVOLUTION', '版本沿革', 'history-title')}<div id="animal-history-content" class="detail-section-content" aria-busy="${!Array.isArray(data.history)}">${Array.isArray(data.history) ? timelineHtml(data.history, role.id) : '<p class="detail-status">正在读取历史资料……</p>'}</div></section>`;
+      ${reflection}
+      <section id="performance" class="detail-section" aria-labelledby="stats-title">${sectionHeading(reflection ? '04' : '03', 'PERFORMANCE', '对局表现', 'stats-title')}<div class="detail-section-content"><div class="detail-stat-heading"><p>用真实对局，认识一种打法。</p><label for="animal-stat-version">规则版本<select id="animal-stat-version" disabled><option value="${escape(currentVersion)}">${escape(versionLabel(currentVersion))}</option></select></label></div><div id="animal-stats" aria-live="polite" aria-busy="true"><p class="detail-status">正在读取对局数据……</p></div><details class="detail-methodology"><summary>统计口径<span aria-hidden="true">＋</span></summary><ul><li>仅统计本版本已确认的真实对局，教程不计入。选用统计原生动物，复制与借用不另计出场。</li><li>出场率按出场局数 ÷ 本版总局数计算；禁用率按禁用局数 ÷ 有禁用记录的局数计算。同局分别去重。</li><li>名次和总分按有效结算记录分别统计。技能影响只计算该动物产生的积分变化，排除名次基础分与裁判调整；非积分效果不折算。</li><li>自己按技能记录完整的出场样本取均值；对手按实际受影响人次取均值，同场同人去重。记录不足时显示「—」。</li></ul></details></div></section>
+      <section id="history" class="detail-section" aria-labelledby="history-title">${sectionHeading(reflection ? '05' : '04', 'EVOLUTION', '版本沿革', 'history-title')}<div id="animal-history-content" class="detail-section-content" aria-busy="${!Array.isArray(data.history)}">${Array.isArray(data.history) ? timelineHtml(data.history, role.id) : '<p class="detail-status">正在读取历史资料……</p>'}</div></section>`;
     main.setAttribute('aria-busy', 'false');
+    if (reflection) {
+      const revealReflection = () => {
+        if (location.hash === '#reflection-rules') document.getElementById('reflection-rules').scrollIntoView({ behavior:'instant', block:'start' });
+      };
+      window.addEventListener('hashchange', revealReflection);
+      revealReflection();
+    }
     if (!Array.isArray(data.history)) historyRequest = loadHistory(role);
     loadRole(role.id);
     loadStats(role.id);

@@ -21,7 +21,7 @@ const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;'
 const plain=value=>JSON.parse(JSON.stringify(value));
 function link(html){
   const match=html.match(/<a\b[^>]*class="skill-rules-link"[^>]*>[\s\S]*?<\/a>/);assert.ok(match,'a reference link is visible');
-  assert.match(match[0],/href="\/manual\.html#reflection-rules"/);assert.match(match[0],/target="_blank"/);
+  assert.match(match[0],/href="\/animal\.html\?id=12#reflection-rules"/);assert.match(match[0],/target="_blank"/);
   assert.match(match[0],/rel="[^\"]*\bnoopener\b[^\"]*"/);assert.match(match[0],/>角色图鉴 · 臭鼬反弹 · 逐动物规则表<\/a>/);
   return match[0];
 }

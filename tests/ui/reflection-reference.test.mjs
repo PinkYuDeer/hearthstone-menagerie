@@ -6,20 +6,22 @@ import { runInNewContext } from 'node:vm';
 const window = {};
 const dist = new URL('../../dist/', import.meta.url);
 runInNewContext(readFileSync(new URL('js/roles.js', dist), 'utf8'), { window });
-const pages = ['index.html', 'manual.html'].map(name => readFileSync(new URL(name, dist), 'utf8'));
+const pages = ['index.html', 'manual.html', 'animal.html'].map(name => readFileSync(new URL(name, dist), 'utf8'));
 const reference = pages[0];
 const referenceSection = reference.match(/<details class="appendix reflection-reference" id="reflection-rules">([\s\S]*?)<\/details>/)?.[1] ?? '';
 const rows = [...referenceSection.matchAll(/<tr data-reflection-animal="(\d+)"><th[^>]*>.*?<strong>(.*?)<\/strong>.*?<\/th>(.*?)<\/tr>/gs)]
   .map(match => [match[2], ...[...match[3].matchAll(/<td(?: [^>]*)?>(.*?)<\/td>/gs)].map(cell => cell[1])]);
 
-test('both expandable guide tables cover every animal with identical mappings', () => {
+test('home, manual and skunk detail tables cover every animal with identical mappings', () => {
   assert.equal(rows.length, window.ZOO_ROLES.length);
   const numericRoles = [...window.ZOO_ROLES].sort((left, right) => left.id - right.id);
   assert.deepEqual(rows.map(row => row[0]), numericRoles.map(role => role.name));
   assert.match(reference, /逐动物规则表/);
   assert.doesNotMatch(reference, /尚未定稿|效果草案|暂保持原效果/);
   for (const page of pages) {
-    const section = page.match(/<details class="appendix reflection-reference" id="reflection-rules">([\s\S]*?)<\/details>/)?.[1];
+    const detail = page.includes('class="animal-detail-body"');
+    const section = detail ? page.match(/<template id="skunk-reflection-reference"[^>]*>([\s\S]*?)<\/template>/)?.[1]
+      : page.match(/<details class="appendix reflection-reference" id="reflection-rules">([\s\S]*?)<\/details>/)?.[1];
     assert.ok(section);
     const pageRows = [...section.matchAll(/<tr data-reflection-animal="(\d+)"><th[^>]*>.*?<strong>(.*?)<\/strong>.*?<\/th>(.*?)<\/tr>/gs)];
     assert.equal(pageRows.length, window.ZOO_ROLES.length);
@@ -28,10 +30,15 @@ test('both expandable guide tables cover every animal with identical mappings', 
       const cells = [...match[3].matchAll(/<td(?: [^>]*)?>(.*?)<\/td>/gs)].map(cell => cell[1]);
       assert.deepEqual([match[2], ...cells], rows[index]);
     });
-    assert.match(page, /href="css\/reflection-rules\.css"/);
+    assert.match(page, detail ? /href="css\/animal-reflection\.css"/ : /href="css\/reflection-rules\.css"/);
     assert.match(section, new RegExp(`role="region" aria-label="${window.ZOO_ROLES.length} 位动物反弹规则，可横向滚动" tabindex="0"`));
-    assert.ok(page.indexOf('id="reflection-rules"') > page.indexOf('id="supplements"'));
-    assert.match(page, /class="appendix photo-credits"/);
+    if (detail) {
+      assert.match(section, /id="reflection-rules" class="detail-section detail-reflection"/);
+      assert.match(page, /id="skunk-reflection-reference" data-animal-key="skunk"/);
+    } else {
+      assert.ok(page.indexOf('id="reflection-rules"') > page.indexOf('id="supplements"'));
+      assert.match(page, /class="appendix photo-credits"/);
+    }
   }
 });
 
@@ -86,7 +93,7 @@ test('God selection documents only the selected-skunk exception and always exclu
   assert.match(window.ZOO_GOD.brief, /未被 BAN.*仅臭鼬反弹可与选手同选.*其余须未被选用/);
   assert.match(window.ZOO_GOD.interactions.join(' '), /未被 BAN.*仅臭鼬「反弹」可与选手同选.*其余动物须未被选用/);
   assert.match(reference, /仅臭鼬反弹可与选手同选，其余须未被选手使用/);
-  for (const page of pages) {
+  for (const page of pages.slice(0, 2)) {
     const god = page.match(/<article class="god-guide-card">([\s\S]*?)<\/article>/)?.[1];
     assert.match(god, /第九人局外计分/);
     assert.match(page, /id="god-rules"/);

@@ -59,7 +59,7 @@ export function lineupBindingMarkup(playerId){
 export function skillDescriptionMarkup(role,{className='',includeNote=true}={}){
   const classAttribute=className?` class="${viewActions.escapeHTML(className)}"`:'';
   if(Number(role?.id)===viewActions.legacyRoleIdForAnimal('skunk')){
-    return `<p${classAttribute}>赛前给一名玩家赋予本局反弹，可选自己。动物技能加减分反向，指定场内效果反转。给自己时无额外积分；给他人时，分享反转后积分变化的一半（可加可减），每次有效场内反转 +0.5 分。</p><p class="${className?viewActions.escapeHTML(className)+' ':''}skill-rule-reference">具体以<a class="skill-rules-link" href="/manual.html#reflection-rules" target="_blank" rel="noopener">角色图鉴 · 臭鼬反弹 · 逐动物规则表</a>为准。</p>`;
+    return `<p${classAttribute}>赛前给一名玩家赋予本局反弹，可选自己。动物技能加减分反向，指定场内效果反转。给自己时无额外积分；给他人时，分享反转后积分变化的一半（可加可减），每次有效场内反转 +0.5 分。</p><p class="${className?viewActions.escapeHTML(className)+' ':''}skill-rule-reference">具体以<a class="skill-rules-link" href="/animal.html?id=${viewActions.legacyRoleIdForAnimal('skunk')}#reflection-rules" target="_blank" rel="noopener">角色图鉴 · 臭鼬反弹 · 逐动物规则表</a>为准。</p>`;
   }
   return `${String(role?.rules||role?.brief||'本局尚未选择身份。').split('\n').map(line=>`<p${classAttribute}>${viewActions.escapeHTML(line)}</p>`).join('')}${includeNote&&role?.note?`<small>${viewActions.escapeHTML(role.note)}</small>`:''}${role?.interactions?.length?`<p class="skill-rule-reference"><a class="animal-interaction-link" href="/manual.html#animal-interaction-${viewActions.escapeHTML(role.id)}" target="_blank" rel="noopener">${viewActions.escapeHTML(role.name)} · 动物交互补充说明 ↗</a></p>`:''}`;
 }

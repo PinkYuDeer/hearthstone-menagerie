@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { animalKeyForRole } from '../../dist/js/tournament/animal-identity.js';
 
 const source = name => readFileSync(new URL(`../../dist/js/${name}`, import.meta.url), 'utf8');
+const detailPage = readFileSync(new URL('../../dist/animal.html', import.meta.url), 'utf8');
 const context = { window: {} };
 runInNewContext(source('animal-diff.js'), context);
+runInNewContext(source('roles.js'), context);
 const diff = context.window.ZOO_ANIMAL_DIFF;
 
 test('word diff preserves common text and reconstructs both complete sentences', () => {
@@ -36,11 +39,13 @@ test('older browsers retain a Unicode-safe diff without Intl.Segmenter', () => {
   assert.equal(parts.filter(part => part.kind === 'insert').map(part => part.text).join(''), '狗');
 });
 
-function render({ search = '?id=1', authorName = '设计师#1234', authorSource = '/discussions?topic=source', optimizer, history, response, lazyHistory = false } = {}) {
+function render({ search = '?id=1', hash = '', animal, authorName = '设计师#1234', authorSource = '/discussions?topic=source', optimizer, history, response, lazyHistory = false } = {}) {
   const elements = new Map();
+  const windowListeners = new Map();
   const calls = [];
   let redirectedTo;
   const initialContent = id => {
+    if (id === 'skunk-reflection-reference') return detailPage.match(/<template id="skunk-reflection-reference"[^>]*>([\s\S]*?)<\/template>/)?.[1] || '';
     const html = elements.get('animal-content')?.innerHTML || '';
     const opening = new RegExp(`<([a-z][\\w-]*)\\b[^>]*\\bid="${id}"[^>]*>`, 'i').exec(html);
     if (!opening) return '';
@@ -73,12 +78,14 @@ function render({ search = '?id=1', authorName = '设计师#1234', authorSource 
   const sandbox = {
     window: { ZOO_VERSION: '1013', ZOO_ROLES: [{ id: 1, name: '测试动物', title: '<img onerror=bad>', skill: '技能', effect: '描述', brief: '核心机制', when: '赛后', rules: '完整规则', interactions: ['与测试对手交互<script>'] }, { id: 2, name: '测试对手' }],
       ZOO_PHOTOS: [], ZOO_ANIMAL_HISTORY: { 1: { author: { name: authorName, status: 'confirmed', description: '<script>bad()</script>', sourceUrl: authorSource }, pending: [{ field: '早期规则', reason: '<b>待确认</b>' }], history: [{ version: '1013', before: '旧的<script>', after: '新的<script>', summary: '调整', sources: [{ label: '来源', kind: 'proposal', url: 'javascript:bad()' }] }] } } },
-    document: { getElementById: element, querySelectorAll, addEventListener() {}, title: '' }, location: { origin: 'http://localhost', pathname: '/animal.html', search, replace(url) { redirectedTo = url; } },
+    document: { getElementById: element, querySelectorAll, addEventListener() {}, title: '' }, location: { origin: 'http://localhost', pathname: '/animal.html', search, hash, replace(url) { redirectedTo = url; } },
     URL, URLSearchParams, Intl, AbortController, fetch: async (url, options) => {
       calls.push({ url, options });
       return response ? response(url, options, calls.filter(call => call.url === url).length) : { ok: false };
     }, setTimeout,
   };
+  if (animal) sandbox.window.ZOO_ROLES[0] = animal;
+  sandbox.window.addEventListener = (type, listener) => windowListeners.set(type, listener);
   sandbox.window.ZOO_ANIMAL_HISTORY[1].optimizer = optimizer;
   if (history) sandbox.window.ZOO_ANIMAL_HISTORY[1].history = history;
   if (lazyHistory) {
@@ -96,8 +103,36 @@ function render({ search = '?id=1', authorName = '设计师#1234', authorSource 
     get html() { return element('animal-content').innerHTML; }, get redirectedTo() { return redirectedTo; }, elements, calls,
     settle: () => new Promise(setImmediate),
     click: id => (element(id).listeners.get('click') || element(id).onclick)?.(),
+    changeHash(hash) { sandbox.location.hash = hash; windowListeners.get('hashchange')?.(); },
   };
 }
+
+test('only the skunk identity gets a full reference chapter, which survives live-rule loading and supports deep links', async () => {
+  const skunk = context.window.ZOO_ROLES.find(role => animalKeyForRole(role.id, context.window.ZOO_VERSION) === 'skunk');
+  assert.ok(skunk);
+  const page = render({ animal:skunk, search:`?id=${skunk.id}`, hash:'#reflection-rules', response:async url =>
+    url === `/api/animals/${skunk.id}` ? { ok:true, json:async () => ({ animal:skunk }) } : { ok:false } });
+  await page.settle();
+  assert.equal([...page.html.matchAll(/data-reflection-animal="/g)].length, context.window.ZOO_ROLES.length);
+  assert.ok(page.html.indexOf('id="reflection-rules"') > page.html.indexOf('id="interactions"'));
+  assert.ok(page.html.indexOf('id="reflection-rules"') < page.html.indexOf('id="performance"'));
+  assert.match(page.html, /class="detail-index has-reflection"/);
+  assert.match(page.html, /href="#reflection-rules"><span>03<\/span>反弹规则/);
+  assert.match(page.html, /href="#performance"><span>04<\/span>/);
+  assert.match(page.html, /href="#history"><span>05<\/span>/);
+  assert.equal(page.elements.get('reflection-rules').scrolled, true);
+  page.elements.get('reflection-rules').scrolled = false;
+  page.changeHash('#mechanics');
+  assert.equal(page.elements.get('reflection-rules').scrolled, false);
+  page.changeHash('#reflection-rules');
+  assert.equal(page.elements.get('reflection-rules').scrolled, true);
+  assert.doesNotMatch(page.elements.get('animal-interactions-current').innerHTML, /data-reflection-animal/);
+  for (const other of [undefined, { ...skunk, animalKey:'bear' }]) {
+    const normal = render({ animal:other, search:other ? `?id=${other.id}` : '?id=1' });
+    assert.doesNotMatch(normal.html, /id="reflection-rules"|has-reflection/);
+    assert.match(normal.html, /href="#performance"><span>03<\/span>/);
+  }
+});
 
 test('detail renders red/green semantic changes and escapes all supplied text and source URLs', () => {
   const { html } = render({ authorSource: 'javascript:bad()' });
