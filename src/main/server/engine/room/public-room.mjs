@@ -2,7 +2,7 @@
 import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { projectSettlementFacts } from '#server/engine/settlement-facts.mjs';
 import { projectRuleFacts, ruleFactForms } from '#server/engine/rule-fact-actions.mjs';
-import { ROLE_SKILL_STAGES, roleForSkill, PASSIVE_ROLE_IDS, isArmorSkill, isLegacyArmorReport, GOD_FIRST_EFFECT_ROUND, skillStagesFor, skillUseLimit, REFLECTABLE_EXECUTION_ROLE_IDS } from '#server/engine/skills.mjs';
+import { ROLE_SKILL_STAGES, roleForSkill, PASSIVE_ROLE_IDS, isArmorSkill, isLegacyArmorReport, GOD_FIRST_EFFECT_ROUND, skillStagesFor, skillUseLimit, REFLECTABLE_EXECUTION_ROLE_IDS, godSkillEffectState } from '#server/engine/skills.mjs';
 import { GOD_ROLE_ID, animalKeyFor, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { pregamePreparation } from '#server/engine/pregame.mjs';
 import { collaborationAwaitingAcknowledgement } from '#server/engine/execution.mjs';
@@ -11,6 +11,7 @@ import { settlementReviewCurrentValue } from '#server/ingest/settlement/ingest-s
 import { projectHeroSelectionVisibility } from '#server/engine/hero-selection-visibility.mjs';
 import { projectRoomDisplayNames, projectRoomGameNames } from '#server/tournament/room-game-names.mjs';
 import { standingStats, standingWinners } from '#server/engine/standings.mjs';
+import { coverageActive } from '#server/ingest/combat/combat-coverage-state.mjs';
 import { projectCollaboration as obligationCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 const clone = structuredClone;
 const validAnimal = value => { try { animalKeyFor(value); return true; } catch { return false; } };
@@ -586,9 +587,14 @@ function projectVisibleRoom(room, viewer = {}) {
     }
   }
   result.current.god ??= {};
-  // Stage 04 supplies coverage without deleted ledger conflicts/suppression.
-  result.current.combatCoverageRequirements = room.current.combatCoverageRequirements == null ? null
-    : room.current.combatCoverageRequirements.map(item => visibleRegistrationRequirement(item, viewer)).filter(Boolean);
+  // Inactive coverage with no retired ledger entries returns before the old
+  // candidate reader touches deleted fields. Preserve that safe empty branch.
+  const inactiveEmptyCoverage = !coverageActive(room)
+    && Object.keys(room.current.combatCoverageLedger?.current ?? {}).length === 0;
+  // Stage 04 supplies active/retired coverage without deleted ledger readers.
+  result.current.combatCoverageRequirements = inactiveEmptyCoverage ? []
+    : room.current.combatCoverageRequirements == null ? null
+      : room.current.combatCoverageRequirements.map(item => visibleRegistrationRequirement(item, viewer)).filter(Boolean);
   // Stage 04 supplies these conclusions without the old blast-cache readers.
   result.current.god.bindingNotRequired = room.roundNumber !== 1 ? false : room.current.god?.bindingNotRequired ?? null;
   if (viewer.isJudge && room.roundNumber === 1 && ['playing', 'postgame', 'settlement'].includes(room.phase)
@@ -671,8 +677,13 @@ function assembleSkillViews(room) {
       request.executionConfirmed = null;
       try { request.effectiveRoleId = roleForSkill(room, request); } catch { request.effectiveRoleId = null; }
     }
-    if (request.actorType === 'god') for (const key of ['awaitingBinding', 'effectStartRound', 'effectStatus', 'ineffectiveReason'])
-      request[key] = clone(notice?.[key] ?? null);
+    if (request.actorType === 'god') {
+      // The legacy helper reads deleted death caches only in the first game.
+      // Later games retain the original safe binding/window/conflict branches.
+      const state = room.roundNumber !== 1 ? godSkillEffectState(room, request) : notice;
+      for (const key of ['awaitingBinding', 'effectStartRound', 'effectStatus', 'ineffectiveReason'])
+        request[key] = clone(state?.[key] ?? null);
+    }
     const projected = obligationCollaboration(room.current.obligations ?? {}, request.id, {
       prompt: notice?.summary ?? '', receiptWindow: notice?.receiptWindow,
       executionConfirmations: room.current.executionConfirmations ?? [],

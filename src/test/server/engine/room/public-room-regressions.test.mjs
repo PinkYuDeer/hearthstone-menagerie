@@ -4,7 +4,7 @@ import { TournamentEngine } from '#server/engine/tournament.mjs';
 import { projectRoom } from '#server/engine/visibility.mjs';
 import { publicRoom } from '#server/engine/room/public-room.mjs';
 import { room, ids, at } from '#test/server/engine/room/support/fixture.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { legacyIdFor, GOD_ROLE_ID } from '#server/engine/rules/ruleset.mjs';
 
 function input() {
   const value = room({ phase: 'playing' });
@@ -49,4 +49,42 @@ test('public DTO never touches retired leaves or mutates canonical input', () =>
   value.formalCompanion = { enabled: true }; poison(value.formalCompanion, ['foxBindingsRejected', 'godBindingRejected']);
   assert.doesNotThrow(() => publicRoom(value, { role: 'judge' }));
   assert.equal(value.current.skills[0].payload.targetId, 'B');
+});
+
+// Source: coverage-requests.mjs returns before any deleted-cache read while
+// coverage is inactive; an empty ledger has no retired public requirements.
+test('inactive ban coverage without ledger entries retains the legacy empty list for every viewer', () => {
+  const value = input(); value.phase = 'ban';
+  value.current.combatCoverageLedger = { current: {} };
+  const engine = new TournamentEngine(); engine.rooms.room = structuredClone(value);
+  const viewers = [{ role: 'judge' }, { role: 'player', playerId: 'A' }, { role: 'observer' }];
+  for (const actor of viewers) {
+    const old = projectRoom(engine.getRoom('room'), { isJudge: actor.role === 'judge', playerId: actor.playerId ?? null });
+    assert.deepEqual(old.current.combatCoverageRequirements, []);
+    assert.deepEqual(publicRoom(value, actor).current.combatCoverageRequirements, old.current.combatCoverageRequirements);
+  }
+});
+
+// Source: skills.mjs godEffectState reads death caches only in the first game.
+// Later games retain the safe binding/window and declared-before-binding branch.
+test('later-game God without a notice keeps legacy bound, waiting and declaration-conflict states', () => {
+  const keys = ['awaitingBinding', 'effectStartRound', 'effectStatus', 'ineffectiveReason'];
+  for (const sample of [
+    { animal: 'deer', bound: 'A', target: 'B', beforeBinding: false, status: 'active' },
+    { animal: 'deer', bound: null, target: 'B', beforeBinding: false, status: 'awaiting_binding' },
+    { animal: 'mouse', bound: 'A', target: 'A', beforeBinding: true, status: 'ineffective' },
+  ]) {
+    const value = input();
+    value.god = { id: 'GOD', name: 'Judge', roleId: GOD_ROLE_ID };
+    value.current.god = { borrowedRoleId: legacyIdFor(sample.animal), boundPlayerId: sample.bound, effectStartRound: 1 };
+    value.current.skills = [{ id: 'god-use', actorType: 'god', ownerId: 'GOD', playerId: sample.bound,
+      roleId: legacyIdFor(sample.animal), kind: 'use', status: 'approved', resolvedAt: at,
+      declaredBeforeBinding: sample.beforeBinding, payload: { targetId: sample.target }, replies: [], judgeUpdates: [] }];
+    const engine = new TournamentEngine(); engine.rooms.room = structuredClone(value);
+    const old = projectRoom(engine.getRoom('room'), { isJudge: true }).current.skills[0];
+    assert.equal(old.effectStatus, sample.status);
+    const current = publicRoom(value, { role: 'judge' }).current.skills[0];
+    assert.deepEqual(Object.fromEntries(keys.map(key => [key, current[key]])),
+      Object.fromEntries(keys.map(key => [key, old[key]])));
+  }
 });

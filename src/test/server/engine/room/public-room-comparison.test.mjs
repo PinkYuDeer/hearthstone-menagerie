@@ -102,9 +102,9 @@ const lionRuntimeMissing = () => ({ path: '$.current.skills[1].runtimeEffect', c
     summary: '狮子已发动，等待第 11 回合最后一个真实出局者作为裁决对象。', effectRound: 11, effectiveFromRound: 11, awaitingTarget: true },
   reason: 'Old targetless lion runtime reads lionSelection/lionTargetState and the old death cache; no matching notice yet, stage 04 fills null.' });
 const deletedCacheReadDifferences = {
-  'ban/player': [coverageMissing()],
-  'ban/judge': [coverageMissing()],
-  'ban/observer': [coverageMissing()],
+  'ban/player': [],
+  'ban/judge': [],
+  'ban/observer': [],
   'playing/player': [coverageMissing()],
   'playing/judge': [lionRuntimeMissing(), coverageMissing()],
   'playing/observer': [coverageMissing()],
