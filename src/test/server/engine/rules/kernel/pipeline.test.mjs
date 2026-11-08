@@ -36,7 +36,7 @@ const realElephant = () => {
 };
 
 test('pipeline architecture §6 Placement: missing rank → blocked need without final results or fabricated zero', () => {
-  const result = pipeline(saved({ physicalRankings: [null, ...ids.slice(1)] }), [definition()]);
+  const result = pipeline(saved({ physicalRankings: ['B', null, ...ids.slice(2)] }), [definition()]);
   assert.equal(result.settlement.state, 'blocked');
   assert.equal(result.settlement.results, null);
   const missing = result.needs.find(row => row.query.kind === 'placement.final' && row.query.key.playerId === 'A');

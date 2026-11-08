@@ -1,0 +1,240 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
+import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { setup, room, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
+
+// Executor integration boundary: authored existing declarations are inputs;
+// every registration, approval, correction and withdrawal uses the public action.
+function state(animals = {}, options = {}) {
+  const input = room(options); input.workflowVersion = 2;
+  for (const [id, animalKey] of Object.entries(animals)) input.current.picks[id] = legacyIdFor(animalKey);
+  return input;
+}
+function use(input, id, animalKey, payload) {
+  input.current.picks[id] = legacyIdFor(animalKey);
+  input.current.skills.push({ id: `${animalKey}-${id}`, playerId: id, kind: 'use', status: 'approved',
+    roleId: legacyIdFor(animalKey), payload, createdAt: at, approvedAt: at, judgeUpdates: [], replies: [] });
+  return `${animalKey}-${id}`;
+}
+const start = input => setup(PLAYING_COMBAT_COMMANDS, {}, input);
+const snapshot = f => f.engine.getPrivateRoom('room');
+const combat = { killerId: 'A', victimId: 'B', gameRound: 5, lethal: true };
+const oneDerive = (f, type, payload, token = 'judge') => {
+  const before = f.calls.length; const result = f.act(type, payload, token);
+  assert.equal(f.calls.length, before + 1); return result;
+};
+function unchanged(f, action, expected = /./) {
+  const before = f.engine.serialize(), calls = f.calls.length;
+  assert.throws(action, expected); assert.deepEqual(f.engine.serialize(), before); assert.equal(f.calls.length, calls);
+}
+
+test('playing combat: judge physical registration and correction → one derivation, shared event, original audit', () => {
+  const f = start(state());
+  oneDerive(f, 'record_combat', { ...combat, damage: 12 });
+  const id = snapshot(f).current.combatEvents[0].id;
+  oneDerive(f, 'record_combat', { ...combat, damage: 14, alivePlayerIds: ['A', 'C', 'D', 'E', 'F', 'G', 'H'] });
+  const events = snapshot(f).current.combatEvents;
+  assert.equal(events.length, 1); assert.equal(events[0].id, id); assert.equal(events[0].damage, 14);
+  assert.equal(events[0].manualHistory[0].previous.damage, 12);
+  assert.equal(events[0].recordedBy.role, 'judge');
+  assert.equal(createRoomFacts(snapshot(f)).get('kill', { victimId: 'B', gameRound: 5 }).state, 'known');
+});
+
+test('wolf selfRegistered: own legal kill → immediate accepted report; unrelated kill and forged source → rollback', () => {
+  const input = state(), requestId = use(input, 'A', 'wolf', { targetIds: ['B', 'C', 'D'] }), f = start(input);
+  oneDerive(f, 'record_combat', { ...combat, skillRequestId: requestId }, 'player-A');
+  const current = snapshot(f).current;
+  assert.equal(current.combatReports[0].status, 'approved'); assert.equal(current.combatReports[0].automatic, true);
+  assert.equal(current.combatEvents[0].reportIds[0], current.combatReports[0].id);
+  unchanged(f, () => f.act('record_combat', { ...combat, skillRequestId: requestId }, 'player-A'), /已经登记/);
+  unchanged(f, () => f.act('record_combat', { ...combat, victimId: 'H', skillRequestId: requestId }, 'player-A'), /狩猎/);
+  unchanged(f, () => f.act('record_combat', { ...combat, skillRequestId: requestId, ingestEvidenceVersion: 2 }, 'player-A'), /无效字段/);
+  unchanged(f, () => f.act('record_combat', { ...combat, skillRequestId: requestId, source: 'companion' }, 'player-A'), /无效字段/);
+});
+
+test('combat source merge: wolf accepted report plus spider manual report → one event survives until final source withdrawal', () => {
+  const input = state(), wolf = use(input, 'A', 'wolf', { targetIds: ['B', 'C', 'D'] });
+  const spider = use(input, 'C', 'spider', { targetId: 'B' }), f = start(input);
+  f.act('record_combat', { ...combat, skillRequestId: wolf }, 'player-A');
+  f.act('record_combat', { ...combat, skillRequestId: spider }, 'player-C');
+  let current = snapshot(f).current, report = current.combatReports.find(row => row.skillRequestId === spider);
+  assert.equal(report.status, 'pending');
+  unchanged(f, () => f.act('resolve_combat_report', { reportId: report.id, approved: true }, 'player-C'), /权限/);
+  oneDerive(f, 'resolve_combat_report', { reportId: report.id, approved: true, note: '真实击杀' });
+  current = snapshot(f).current;
+  assert.equal(current.combatEvents.length, 1); assert.equal(current.combatEvents[0].reportIds.length, 2);
+  const wolfReport = current.combatReports.find(row => row.skillRequestId === wolf);
+  oneDerive(f, 'remove_combat_report', { reportId: wolfReport.id });
+  assert.equal(snapshot(f).current.combatEvents.length, 1);
+  oneDerive(f, 'remove_combat_report', { reportId: report.id });
+  current = snapshot(f).current;
+  assert.equal(current.combatEvents.length, 0);
+  assert.ok(current.combatReports.every(row => row.status === 'withdrawn' && row.eventSnapshot && row.withdrawnBy.role === 'judge'));
+  assert.equal(createRoomFacts(snapshot(f)).get('kill', { victimId: 'B', gameRound: 5 }).state, 'unknown');
+});
+
+test('combat pending: own manual report may withdraw; other players cannot → source audit never becomes a real kill', () => {
+  const input = state(), requestId = use(input, 'A', 'spider', { targetId: 'B' }), f = start(input);
+  f.act('record_combat', { ...combat, killerId: 'C', skillRequestId: requestId }, 'player-A');
+  const report = snapshot(f).current.combatReports[0];
+  assert.equal(snapshot(f).current.combatEvents.length, 0);
+  unchanged(f, () => f.act('remove_combat_report', { reportId: report.id }, 'player-B'), /只能撤回/);
+  oneDerive(f, 'remove_combat_report', { reportId: report.id }, 'player-A');
+  assert.equal(snapshot(f).current.combatReports[0].withdrawnBy.playerId, 'A');
+});
+
+test('combat direct removal: preserve explicit audit tombstone without active event or pending fake kill', () => {
+  const f = start(state()); f.act('record_combat', combat);
+  const event = snapshot(f).current.combatEvents[0];
+  oneDerive(f, 'remove_combat', { eventId: event.id });
+  const current = snapshot(f).current, audit = current.combatReports[0];
+  assert.equal(current.combatEvents.length, 0); assert.equal(audit.status, 'withdrawn');
+  assert.equal(audit.sourceType, 'directCombatWithdrawal'); assert.equal(audit.directEventId, event.id);
+  assert.deepEqual(audit.eventSnapshot, event); assert.equal(audit.eventId, null);
+});
+
+test('combat source conflict: same victim/time different killers → both original records retained, fact conflicts', () => {
+  const f = start(state()); f.act('record_combat', combat);
+  oneDerive(f, 'record_combat', { ...combat, killerId: 'C' });
+  assert.equal(snapshot(f).current.combatEvents.length, 2);
+  assert.equal(createRoomFacts(snapshot(f)).get('kill', { victimId: 'B', gameRound: 5 }).state, 'conflict');
+});
+
+test('peacock physical battle: explicit measured tribes required → pending/approve retains independent coordinates', () => {
+  const input = state(), requestId = use(input, 'A', 'peacock', { gameRounds: [4, 5, 6], tribes: ['野兽'] }), f = start(input);
+  const fields = { skillRequestId: requestId, opponentId: 'B', gameRound: 4, selfCount: 2, opponentCount: 1 };
+  unchanged(f, () => f.act('record_skill_battle', fields, 'player-A'), /种族集合/);
+  oneDerive(f, 'record_skill_battle', { ...fields, tribes: ['野兽'] }, 'player-A');
+  const report = snapshot(f).current.battleReports[0];
+  assert.equal(report.status, 'pending'); assert.deepEqual(report.tribes, ['野兽']);
+  unchanged(f, () => f.act('record_skill_battle', { ...fields, tribes: ['野兽'] }, 'player-A'), /已有/);
+  oneDerive(f, 'resolve_skill_battle', { reportId: report.id, approved: true });
+  const fact = createRoomFacts(snapshot(f)).get('tribe.count', { playerId: 'A', gameRound: 4, tribes: ['野兽'] });
+  assert.equal(fact.state, 'known'); assert.equal(fact.value.selfCount, 2);
+  oneDerive(f, 'remove_skill_battle', { reportId: report.id });
+  assert.equal(snapshot(f).current.battleReports[0].status, 'withdrawn');
+});
+
+test('dog passive: physical survival report → no pseudo use, false observations retained rather than forged success', () => {
+  const f = start(state({ A: 'dog' }));
+  oneDerive(f, 'record_skill_battle', { opponentId: 'B', gameRound: 4, killable: false, survived: true, hasIceBlock: true }, 'player-A');
+  const report = snapshot(f).current.battleReports[0];
+  assert.equal(report.skillRequestId, null); assert.equal(snapshot(f).current.skills.length, 0);
+  oneDerive(f, 'resolve_skill_battle', { reportId: report.id, approved: true });
+  const fact = createRoomFacts(snapshot(f)).get('survival.killable', { playerId: 'A', gameRound: 4 });
+  assert.equal(fact.state, 'known'); assert.equal(fact.value.killable, false); assert.equal(fact.value.hasIceBlock, true);
+});
+
+test('rooster passive: raw courage measurements and terminal armor → no declaration or execution receipt invented', () => {
+  const input = state({ A: 'rooster' }, { phase: 'postgame' });
+  input.current.physicalRankings = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 12 });
+  const f = start(input);
+  oneDerive(f, 'record_skill_battle', { playerId: 'A', metric: 'courage', opponentId: 'C', gameRound: 8,
+    selfHealth: 30, opponentHealth: 20, damage: 3 });
+  oneDerive(f, 'record_skill_battle', { playerId: 'A', metric: 'armored_win', gameRound: 12, armor: 0 });
+  const current = snapshot(f).current;
+  assert.equal(current.skills.length, 0); assert.equal(current.battleReports[0].damage, 3);
+  assert.equal(current.battleReports[1].armor, 0); assert.deepEqual(current.executionConfirmations ?? [], []);
+});
+
+test('hedgehog physical damage: real per-round quantities → judge correction/withdraw preserve all original versions', () => {
+  const f = start(state({ A: 'hedgehog' }));
+  const entries = [{ gameRound: 4, killerId: 'B', damage: 5 }, { gameRound: 5, killerId: 'B', damage: 12 }];
+  oneDerive(f, 'report_skunk_damage', { entries }, 'player-A');
+  const reportId = snapshot(f).current.damageReports[0].id;
+  oneDerive(f, 'resolve_skunk_damage', { reportId, approved: true, note: '真实数值' });
+  oneDerive(f, 'revise_skunk_damage', { reportId, reportRevision: 0, decision: 'revise', noTrigger: false,
+    entries: [{ gameRound: 4, killerId: 'B', damage: 11 }], note: '更正回合伤害' });
+  let report = snapshot(f).current.damageReports[0];
+  assert.equal(report.reportRevision, 1); assert.equal(report.manualRevisionHistory[0].previous.entries[0].damage, 5);
+  unchanged(f, () => f.act('revise_skunk_damage', { reportId, reportRevision: 0, decision: 'withdraw', note: '旧版本' }), /已更新/);
+  oneDerive(f, 'revise_skunk_damage', { reportId, reportRevision: 1, decision: 'withdraw', note: '撤回错误测量' });
+  report = snapshot(f).current.damageReports[0];
+  assert.equal(report.status, 'withdrawn'); assert.equal(report.manualRevisionHistory.length, 2);
+  assert.equal(report.manualRevisionHistory[1].previous.entries[0].damage, 11);
+  assert.equal(createRoomFacts(snapshot(f)).get('damage', { playerId: 'A', gameRound: 4, occurrence: 1 }).state, 'unknown');
+});
+
+test('D6 peacock/owl: reports after terminal remain approved raw evidence → no score until terminal correction', () => {
+  for (const animalKey of ['peacock', 'owl']) {
+    const input = state(), requestId = use(input, 'A', animalKey, animalKey === 'peacock'
+      ? { gameRounds: [4, 5, 6], tribes: ['野兽'] } : { gameRound: 6 });
+    input.current.physicalRankings = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+    physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: animalKey === 'peacock' ? 3 : 6 });
+    const f = start(input), fields = animalKey === 'peacock'
+      ? { gameRound: 4, tribes: ['野兽'], selfCount: 2, opponentCount: 2 }
+      : { gameRound: 7, outcome: 'win' };
+    oneDerive(f, 'record_skill_battle', { skillRequestId: requestId, opponentId: 'B', ...fields }, 'player-A');
+    const reportId = snapshot(f).current.battleReports[0].id;
+    oneDerive(f, 'resolve_skill_battle', { reportId, approved: true });
+    const before = snapshot(f), report = before.current.battleReports[0];
+    assert.equal(report.status, 'approved'); assert.equal(report.gameRound, fields.gameRound);
+    assert.equal(before.current.skillTrace.some(row => row.requestId === requestId && row.delta !== 0), false);
+    assert.equal(before.current.skillResults.find(row => row.playerId === 'A')?.skillDelta ?? 0, 0);
+    const saved = f.engine.serialize();
+    saved.rooms.room.current.ruleFacts.find(row => row.kind === 'game.terminal').value.gameRound = fields.gameRound;
+    f.engine.restore(saved);
+    const corrected = snapshot(f);
+    assert.deepEqual(corrected.current.battleReports[0], report);
+    assert.ok(corrected.current.skillTrace.some(row => row.requestId === requestId && row.delta > 0));
+  }
+});
+
+function godPassive(animalKey, native = 'turtle') {
+  const input = state({ A: native });
+  input.god = { id: 'GOD', name: 'Judge', roleId: legacyIdFor(animalKey) };
+  input.current.god = { borrowedRoleId: legacyIdFor(animalKey), manualBinding: { playerId: 'A', gameRound: 8,
+    alivePlayerIds: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] } };
+  return input;
+}
+
+test('God passive dog/rooster/hedgehog: real bound grant without a use → judge writes physical measurements, never pseudo declarations', () => {
+  for (const animalKey of ['dog', 'rooster', 'hedgehog']) {
+    const f = start(godPassive(animalKey));
+    const fields = animalKey === 'dog' ? { opponentId: 'B', gameRound: 4, killable: true, survived: true, hasIceBlock: false }
+      : animalKey === 'rooster' ? { metric: 'courage', opponentId: 'B', gameRound: 4, selfHealth: 20, opponentHealth: 30, damage: 12 }
+        : { entries: [{ gameRound: 4, killerId: 'B', damage: 12 }] };
+    const type = animalKey === 'hedgehog' ? 'report_skunk_damage' : 'record_skill_battle';
+    oneDerive(f, type, { playerId: 'A', ...fields });
+    const current = snapshot(f).current, report = animalKey === 'hedgehog' ? current.damageReports[0] : current.battleReports[0];
+    assert.equal(report.actorType, 'god'); assert.equal(report.ownerId, 'GOD'); assert.equal(report.playerId, 'A');
+    assert.equal(report.skillRequestId, null); assert.equal(report.status, 'approved');
+    assert.deepEqual(current.skills, []); assert.deepEqual(current.executionConfirmations ?? [], []);
+    assert.equal(current.skillTrace.some(row => row.actorType === 'god' && row.delta > 0), false);
+    unchanged(f, () => f.act(type, { playerId: 'A', actorType: 'god', ownerId: 'GOD', ...fields }, 'player-A'), /上帝|本人|只能/);
+  }
+});
+
+test('passive native/copy/God choices: ambiguous eligible grants require explicit owner; selected God stays judge-only', () => {
+  const f = start(godPassive('dog', 'dog'));
+  const fields = { playerId: 'A', opponentId: 'B', gameRound: 4, killable: true, survived: true, hasIceBlock: false };
+  unchanged(f, () => f.act('record_skill_battle', fields), /明确|多个|歧义/);
+  oneDerive(f, 'record_skill_battle', { ...fields, actorType: 'god', ownerId: 'GOD' });
+  assert.equal(snapshot(f).current.battleReports[0].ownerId, 'GOD');
+  oneDerive(f, 'record_skill_battle', { ...fields, actorType: 'player', ownerId: 'A' }, 'player-A');
+  assert.equal(snapshot(f).current.battleReports[1].ownerId, 'A');
+  assert.deepEqual(snapshot(f).current.skills, []);
+  const copied = godPassive('rooster', 'parrot');
+  copied.current.picks.B = legacyIdFor('dog');
+  copied.current.skills.push({ id: 'copy-dog', playerId: 'A', roleId: legacyIdFor('parrot'), kind: 'copy',
+    status: 'approved', payload: { targetId: 'B', copiedRoleId: legacyIdFor('dog') }, judgeUpdates: [] });
+  const g = start(copied);
+  unchanged(g, () => g.act('record_skill_battle', fields), /明确|多个|歧义/);
+  oneDerive(g, 'record_skill_battle', { ...fields, actorType: 'player', ownerId: 'A' }, 'player-A');
+  assert.equal(snapshot(g).current.battleReports[0].ownerId, 'A');
+  assert.equal(snapshot(g).current.battleReports[0].skillRequestId, null);
+  assert.equal(snapshot(g).current.skills.length, 1);
+});
+
+test('combat payload boundary: unknown, malformed, impersonated or source-marked inputs → atomic rollback', () => {
+  const f = start(state({ A: 'dog' }));
+  for (const payload of [{ ...combat, killerId: 'B' }, { ...combat, gameRound: 0 }, { ...combat, lethal: 'true' },
+    { ...combat, alivePlayerIds: ['B'] }, { ...combat, capabilities: ['combat'] }, { ...combat, authority: 'human' }])
+    unchanged(f, () => f.act('record_combat', payload));
+  unchanged(f, () => f.act('record_skill_battle', { playerId: 'B', opponentId: 'C', gameRound: 3,
+    killable: true, survived: true, hasIceBlock: false }, 'player-A'), /只能登记/);
+  unchanged(f, () => f.act('record_combat', combat, 'observer'), /权限/);
+});

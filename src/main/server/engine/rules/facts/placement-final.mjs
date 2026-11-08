@@ -212,6 +212,10 @@ function placement(room, key) {
     if (physicalRankings.filter(id => id === playerId).length > 1) return conflict('duplicate_placement', 'physicalRankings');
     return known(rank, owner?.authority ?? 'physicalRankings');
   }
+  const ids = (room.players ?? []).map(player => player.id), out = physicalRankings.slice(1);
+  if (ids.length === 8 && new Set(ids).size === 8 && physicalRankings[0] == null
+      && out.length === 7 && out.every(id => ids.includes(id)) && new Set(out).size === 7
+      && ids.includes(playerId) && !out.includes(playerId)) return known(1, 'physicalRankings');
   if (owner?.authority === 'human') return unknown('human_placement_missing', 'human');
   return acceptedFact(room, room.current?.ingestSettlementLedger?.acceptedFacts?.placements?.[playerId], value => integer(value, 1, 8));
 }

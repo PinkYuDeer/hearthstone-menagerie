@@ -11,6 +11,7 @@ import { publicRoom } from '#server/engine/room/public-room.mjs';
 import { ROOM_COMMANDS } from '#server/engine/room/commands/rooms.mjs';
 import { DRAFT_COMMANDS } from '#server/engine/room/commands/draft.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
+import { PLAYING_COMMANDS } from '#server/engine/room/commands/playing.mjs';
 import { standingStats, compareStanding } from '#server/engine/standings.mjs';
 
 const runtimes = new WeakMap();
@@ -37,7 +38,7 @@ const currentFields = ['rulesVersion', 'draftWorkflowVersion', 'bans', 'banConfi
   'referees', 'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations', 'locks',
   'declarationWaivers', 'notificationConfirmations', 'executionConfirmations', 'combatCoverageLedger',
   'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
-  'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool'];
+  'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger'];
 const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'workflowVersion', 'plannedRounds', 'baseScores',
   'orderBasis', 'revision', 'roundNumber', 'phase', 'createdAt', 'players', 'formerPlayers', 'judges', 'god',
   'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'settings',
@@ -64,6 +65,7 @@ function records(room) {
       'gameNames', 'leaderboards', 'actualBattles', 'battles', 'rosterStatus', 'coinCaps', 'gameOver',
       'healthRounds', 'heroRounds', 'roundStartPlaces']);
   result.current = select(room.current, currentFields.filter(key => key !== 'skills'));
+  if (room.current?.ingestSettlementLedger) result.current.ingestSettlementLedger = select(room.current.ingestSettlementLedger, ['scope', 'ownership', 'acceptedFacts']);
   result.current.god = select(room.current?.god, godFields);
   if (own(room.current, 'skills')) result.current.skills = room.current.skills.map(row => select(row, skillFields));
   return result;
@@ -148,6 +150,9 @@ const recordShapes = {
   'current.skills': skillFields,
 };
 function checkRecordShape(path, value) {
+  if (path === 'current.ingestSettlementLedger' && (!value || Array.isArray(value)
+      || Object.keys(value).some(key => !['scope', 'ownership', 'acceptedFacts'].includes(key))))
+    throw new TypeError('Settlement ledger can only contain physical source records');
   const fields = recordShapes[path];
   if (fields) for (const row of Array.isArray(value) ? value : [value])
     if (!row || Object.keys(row).some(key => !fields.includes(key))) throw new TypeError(`Record contains a projected field: ${path}`);
@@ -225,7 +230,7 @@ export function initializeEngine(engine, options = {}) {
   if (Object.values(capabilities).some(value => typeof value !== 'symbol')
       || new Set(Object.values(capabilities)).size !== Object.keys(capabilities).length) throw new TypeError('Capabilities must be unique server symbols');
   const commands = new Map();
-  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS] : options.commands) {
+  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...PLAYING_COMMANDS] : options.commands) {
     if (!command.type || commands.has(command.type) || !Array.isArray(command.authority)
         || !Array.isArray(command.recordPaths) || command.recordPaths.some(path => !RECORD_PATHS.includes(path))
         || typeof command.write !== 'function') throw new TypeError('Invalid command registration');

@@ -8,7 +8,8 @@
 
 ## 任务
 
-- [ ] **任务 1. 事实读取器改读记录**（先做，后面的任务依赖它）
+- [x] **任务 1. 事实读取器改读记录**（先做，后面的任务依赖它）
+  - 结果：`acbb6bf8`；新增38项定向全过，默认1615/1962、347失败与首次固定名单逐项重合，smoke1/17（其余16同属固定名单），无新增失败/取消/跳过；五静态及独审复审通过。
   - 改动范围：`src/main/server/engine/rules/adapters/fact-readers/`、`rules/facts/` 中读旧缓存字段的文件（包括 `legacy-timing.mjs`、`facts/elimination-round.mjs`、读 `pufferfish*` 字段的读取器）；对应规则测试。
   - 编排补充范围（2026-11-08）：任务 1 包含盘点旧读取器清单中本次规则推导的记录适配器：`constraint-targets`、`room-timeline`、`room-records`、`room-score-inputs`、`review-queue`、`preparation-inputs`、`symbiosis-entry`、`manual-facts` 与 `kernel/timeline` 的机械去旧字段接线，以及 `room/command.mjs` 去旧榜注入桥；`scripts/dev/rules/archive-reconstruction.mjs` 仅将已保存物理榜放入同名规范重建输入，不改写归档源或重算归档结果。旧 tournament/ingest producer 不改；新规则不再间接调用依赖旧 cache 的 helper，保原始人工记录与冻结档案。测量事实对应的 `animals/dog.mjs`、`hedgehog.mjs`、`rooster.mjs` 仅删除旧 trigger/threshold/eligibility 回退；`coverage-requests`、`obligation-reviews` 的物理证据资格桥（必要时新增规则内共享 `coverage-records`）随任务 1 一起切断旧读取；`kernel/derive.mjs` 仅传递已经构造的 facts/instances 供资格检查，不增加推导阶段。通知/收条/执行的适配器与 `kernel/execution-requests` 归任务 3，任务 2 只登记记录；对应测试各随任务，不并行启动后续任务。
   - 做法：按盘点附件最后一节“旧读取器”的清单，逐个改为读记录：战斗记录、规则事实、`physicalRankings`。改完后 `legacy-timing.mjs` 没有调用方的，删除。
@@ -20,8 +21,12 @@
 
 - [ ] **任务 2. 登记命令**
   - 改动范围：新增 `room/commands/playing.mjs`（超过 800 行时拆为 `playing-combat.mjs`、`playing-facts.mjs`）；对应测试。
+  - 编排补充范围（2026-11-08）：登记动作数量较多，预先按不重叠职责拆为 `playing.mjs`（名次/淘汰/绑定及组合导出）、`playing-facts.mjs`（通用事实与动物物理测量）、`playing-combat.mjs`（战斗/伤害原记录）；准许 `room/command.mjs` 默认注册及所需真实记录叶白名单接线，`room/projection.mjs` 仅补绑定门禁需要的本次物理淘汰三态，`facts/placement-final.mjs` 仅从已记录七个出局位投影唯一存活者第一名（不回填物理榜、不恢复 autoWinnerId），不读写旧派生状态。分组仍属于任务 2 同一交付物/提交；任务 3 接协作投影，不提前写。
   - 内容：战斗记录系列、`record_rule_fact`、技能战斗系列、臭鼬伤害系列、`set_elimination_round`、`rank`（只写 `physicalRankings`）、`bind_god`（只写 `god.manualBinding`）、狐狸、狮子、苍鹰的登记。
+  - 首轮独审修复前：名次4/4、测量11/11、战斗13/13；确证专用 rank/淘汰更正未退役同坐标旧通用人工事实，表面成功但投影仍用旧值。仅在同一事务退役该坐标旧人工事实、追加真实更正历史及原始 ownership（含明确清空），不改人工优先、不写投影；新增通用→专用更正/清空回归先红后绿。另确证无伪 skills[] 的共生被动无法登记，限定来源解析选择已有原生/复制/共生合法 grant、歧义拒绝、玩家不可冒充 God，不造被动申请；同轮红绿修复。
+  - 完整门槛修复前：房间196/196、五静态通过，默认1644/1992、348失败，其中347项为固定旧Engine名单；唯一新增纯规则缺位夹具恰为七个完整出局位，现按已确认唯一存活者规则可推冠军。仅迁为缺第二名且冠军已登记的真实缺位输入，保缺证阻塞/无最终分数断言，不改guard、不扩名单。
   - 河豚只用真实死亡和死亡后下一回合招募榜；旧的 `record_pufferfish_order` 不搬。
+  - 任务 2 验证：房间196/196，默认1645/1992（347项固定旧Engine失败、extra=0），smoke1/17（其余16同名单），0取消/跳过；五静态与两项P2限定复审通过。新入口1589/1992、403失败，尚未完成执行通知/后续推进，不计全绿。
   - 提交：`feat(room): 对局登记命令`。
 
 - [ ] **任务 3. 执行与通知**

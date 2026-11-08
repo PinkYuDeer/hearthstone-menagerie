@@ -1,0 +1,152 @@
+/** Physical placement, death and first-game binding inputs. Never rule rankings. */
+import { reject as fail } from '#server/engine/room/authority.mjs';
+import { integer } from '#server/engine/room/commands/room-roster.mjs';
+import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
+import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
+import { PLAYING_FACT_COMMANDS } from '#server/engine/room/commands/playing-facts.mjs';
+
+const phases = ['playing', 'postgame', 'settlement'];
+function exact(payload, fields) {
+  if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', ...fields].includes(key))) fail('登记包含无效字段');
+}
+function participant(room, id) {
+  const person = room.players.find(player => player.id === id);
+  if (!person) fail('该选手不在本房间');
+  return person;
+}
+function registrar(room, ctx) {
+  if (ctx.actor.role === 'judge') return;
+  if (ctx.actor.role !== 'player' || !room.players.some(player => player.id === ctx.actor.playerId)) fail('请先以选手身份加入本房间', 403);
+  if (room.phase !== 'playing') fail('对局后更正须由本房间裁判登记', 403);
+}
+const orderOf = room => [...(room.current.physicalRankings ?? Array(8).fill(null))];
+const eliminated = room => orderOf(room).slice(1).reverse().filter(Boolean);
+function orderedEliminations(room, ids) {
+  const order = [orderOf(room)[0] ?? null, ...Array(7).fill(null)];
+  ids.forEach((id, index) => { order[7 - index] = id; });
+  return order;
+}
+function audit(room, payload, ctx, previous, next) {
+  return [...(room.current.manualRuleHistory ?? []), { id: ctx.id(), type: payload.type, at: ctx.at,
+    actor: { role: ctx.actor.role, id: ctx.actor.id, name: ctx.actor.name ?? null },
+    ...(payload.operationId ? { operationId: payload.operationId } : {}), previous, next }];
+}
+function command(type, authority, validate, write, recordPaths) {
+  return { type, authority, phases, recordPaths, validate, write };
+}
+const placementPaths = ['current.physicalRankings', 'current.eliminationRounds', 'current.manualRuleHistory',
+  'current.ruleFacts', 'current.ingestSettlementLedger'];
+function physicalPatch(room, payload, ctx, patch) {
+  const scope = roomScope(room), facts = structuredClone(room.current.ruleFacts ?? []);
+  const previous = room.current.ingestSettlementLedger;
+  const ledger = sameRuleFactScope(previous?.scope, scope) ? structuredClone(previous) : {};
+  ledger.scope = scope; ledger.ownership ??= {};
+  const write = (group, id, value) => {
+    const kind = group === 'placements' ? 'placement.final' : 'eliminationRound';
+    for (const fact of facts.filter(row => row.kind === kind && row.key?.playerId === id
+        && row.status !== 'withdrawn' && sameRuleFactScope(row.scope, scope))) {
+      fact.version += 1; fact.status = 'withdrawn'; fact.updatedAt = ctx.at;
+      (fact.history ??= []).push({ version: fact.version, key: structuredClone(fact.key), value: structuredClone(fact.value),
+        status: 'withdrawn', actor: { role: ctx.actor.role, name: ctx.actor.name ?? null, playerId: ctx.actor.playerId ?? null },
+        at: ctx.at, note: '由物理登记命令更正同坐标事实', operationId: payload.operationId ?? ctx.id() });
+    }
+    ledger.ownership[group] ??= {};
+    ledger.ownership[group][id] = { authority: 'human', value, at: ctx.at,
+      actor: { role: ctx.actor.role, id: ctx.actor.id } };
+  };
+  if (patch['current.physicalRankings']) {
+    const before = orderOf(room), after = patch['current.physicalRankings'];
+    for (const person of room.players) {
+      const oldRank = before.indexOf(person.id) + 1, newRank = after.indexOf(person.id) + 1;
+      if (oldRank !== newRank || payload.type === 'rank' && person.id === payload.playerId)
+        write('placements', person.id, newRank || null);
+    }
+  }
+  if (patch['current.eliminationRounds']) {
+    const before = room.current.eliminationRounds ?? {}, after = patch['current.eliminationRounds'];
+    for (const person of room.players) if (before[person.id] !== after[person.id]
+        || person.id === payload.playerId && ['set_elimination_round', 'undo_elimination'].includes(payload.type))
+      write('eliminations', person.id, after[person.id] ?? null);
+  }
+  return { patch: { ...patch, 'current.ruleFacts': facts, 'current.ingestSettlementLedger': ledger } };
+}
+const commands = [
+  command('rank', ['judge', 'player'], (room, payload, ctx) => {
+    exact(payload, ['rank', 'playerId']); registrar(room, ctx); integer(payload.rank, 1, 8, '名次');
+    if (payload.playerId !== null) participant(room, payload.playerId);
+    if (payload.playerId != null && orderOf(room).some((id, index) => id === payload.playerId && index !== payload.rank - 1))
+      fail('该选手已登记其他名次，请先清除原名次', 409);
+  }, (room, payload, ctx) => {
+    const order = orderOf(room), previous = [...order]; order[payload.rank - 1] = payload.playerId;
+    return physicalPatch(room, payload, ctx, { 'current.physicalRankings': order,
+      'current.manualRuleHistory': audit(room, payload, ctx, { physicalRankings: previous }, { physicalRankings: order }) });
+  }, placementPaths),
+  command('record_elimination', ['judge', 'player'], (room, payload, ctx) => {
+    exact(payload, ['playerId']); registrar(room, ctx); participant(room, payload.playerId);
+    if (orderOf(room).includes(payload.playerId)) fail('该选手已登记名次，请先撤回或更正原记录', 409);
+    if (!orderOf(room).slice(1).some(id => id == null)) fail('全部出局名次已登记，请等待核对完赛', 409);
+  }, (room, payload, ctx) => {
+    const order = orderOf(room), previous = [...order];
+    for (let index = 7; index >= 1; index--) if (order[index] == null) { order[index] = payload.playerId; break; }
+    return physicalPatch(room, payload, ctx, { 'current.physicalRankings': order,
+      'current.manualRuleHistory': audit(room, payload, ctx, { physicalRankings: previous }, { physicalRankings: order }) });
+  }, placementPaths),
+  command('undo_elimination', ['judge', 'player'], (room, payload, ctx) => {
+    exact(payload, ['playerId']); registrar(room, ctx); participant(room, payload.playerId);
+    if (!eliminated(room).includes(payload.playerId)) fail('只能撤回已登记出局的选手，第一名不能撤回出局', 409);
+  }, (room, payload, ctx) => {
+    const order = orderedEliminations(room, eliminated(room).filter(id => id !== payload.playerId));
+    const deaths = { ...room.current.eliminationRounds }; delete deaths[payload.playerId];
+    return physicalPatch(room, payload, ctx, { 'current.physicalRankings': order, 'current.eliminationRounds': deaths,
+      'current.manualRuleHistory': audit(room, payload, ctx,
+        { physicalRankings: orderOf(room), eliminationRounds: room.current.eliminationRounds }, { physicalRankings: order, eliminationRounds: deaths }) });
+  }, placementPaths),
+  command('move_elimination', ['judge', 'player'], (room, payload, ctx) => {
+    exact(payload, ['playerId', 'rank']); registrar(room, ctx); participant(room, payload.playerId);
+    if (!eliminated(room).includes(payload.playerId)) fail('只能调整已登记出局的选手，第一名不能调整出局顺序', 409);
+    integer(payload.rank, 9 - eliminated(room).length, 8, '已登记的出局名次');
+  }, (room, payload, ctx) => {
+    const ids = eliminated(room).filter(id => id !== payload.playerId); ids.splice(8 - payload.rank, 0, payload.playerId);
+    const order = orderedEliminations(room, ids);
+    return physicalPatch(room, payload, ctx, { 'current.physicalRankings': order,
+      'current.manualRuleHistory': audit(room, payload, ctx, { physicalRankings: orderOf(room) }, { physicalRankings: order }) });
+  }, placementPaths),
+  command('set_elimination_round', ['judge'], (room, payload) => {
+    exact(payload, ['playerId', 'gameRound']); participant(room, payload.playerId);
+    if (payload.gameRound !== null) integer(payload.gameRound, 1, 100, '实际淘汰回合');
+  }, (room, payload, ctx) => {
+    const deaths = { ...room.current.eliminationRounds };
+    if (payload.gameRound === null) delete deaths[payload.playerId]; else deaths[payload.playerId] = payload.gameRound;
+    return physicalPatch(room, payload, ctx, { 'current.eliminationRounds': deaths,
+      'current.manualRuleHistory': audit(room, payload, ctx, { eliminationRounds: room.current.eliminationRounds }, { eliminationRounds: deaths }) });
+  }, placementPaths),
+  { type: 'bind_god', authority: ['judge'], phases: ['playing'], recordPaths: ['current.god.manualBinding'],
+    validate(room, payload) {
+      exact(payload, ['playerId', 'gameRound', 'rankings', 'alivePlayerIds']);
+      if (room.roundNumber !== 1) fail('后续局按累计总积分自动确定共生对象', 409);
+      if (room.current.god?.manualBinding || room.current.god?.boundPlayerId) fail('本局共生对象已经确认，不能更改', 409);
+      if (payload.gameRound !== 8) fail('首局共生只能在第 8 回合开始时确认', 409);
+      const order = payload.rankings ?? (payload.playerId == null ? payload.alivePlayerIds : undefined);
+      if (order != null) {
+        if (!Array.isArray(order) || order.length !== 8 || new Set(order).size !== 8) fail('请提交第 8 回合完整八人排名，包括已淘汰者', 409);
+        order.forEach(id => participant(room, id));
+        if (payload.playerId != null && payload.playerId !== order.at(-1)) fail('共生对象必须是完整排名最后一人', 409);
+      } else participant(room, payload.playerId);
+      if (payload.alivePlayerIds != null && (!Array.isArray(payload.alivePlayerIds)
+          || new Set(payload.alivePlayerIds).size !== payload.alivePlayerIds.length)) fail('第八回合存活观察不能重复');
+      payload.alivePlayerIds?.forEach(id => participant(room, id));
+    },
+    write(room, payload, ctx) {
+      const rankings = payload.rankings ?? (payload.playerId == null ? payload.alivePlayerIds : undefined);
+      const actual = room.current.ruleProjection?.physicalEliminations ?? [];
+      const alivePlayerIds = payload.alivePlayerIds ?? room.players.filter(player => {
+        const death = actual.find(row => row.playerId === player.id)?.outcome;
+        return death?.state !== 'known' || death.value >= payload.gameRound;
+      }).map(player => player.id);
+      return { patch: { 'current.god.manualBinding': { playerId: rankings?.at(-1) ?? payload.playerId,
+        gameRound: payload.gameRound, alivePlayerIds: [...alivePlayerIds], ...(rankings ? { rankings: [...rankings] } : {}),
+        actor: { role: ctx.actor.role, id: ctx.actor.id }, at: ctx.at, ...(payload.operationId ? { operationId: payload.operationId } : {}) } } };
+    } },
+];
+export const PLAYING_COMMANDS = [...commands, ...PLAYING_COMBAT_COMMANDS, ...PLAYING_FACT_COMMANDS];
