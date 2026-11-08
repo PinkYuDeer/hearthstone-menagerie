@@ -92,6 +92,30 @@ for (const path of ['current.rankings', 'current.obligations', 'current.god.boun
     const f = setup([command('bad', { write: () => ({ patch: { [path]: [] } }) })]);
     const before = f.engine.serialize(); assert.throws(() => f.act(), TypeError); assert.deepEqual(f.engine.serialize(), before);
   });
+test('only the settlement, overtime and next-game commands may append one frozen archive entry', () => {
+  assert.throws(() => setup([command('bad', { appendArchives: true, recordPaths: ['rounds'] })]), TypeError);
+  assert.throws(() => setup([command('bad', { appendArchives: false, recordPaths: ['rounds'] })]), TypeError);
+  const grow = (type, path, row) => command(type, { appendArchives: true, recordPaths: [path],
+    write: room => ({ patch: { [path]: [...room[path], row] } }) });
+  const settled = setup([grow('confirm_settlement', 'rounds', { number: 2, results: [] })]);
+  settled.act(); assert.equal(settled.engine.getPrivateRoom('room').rounds.length, 1);
+  const restarted = setup([grow('restart_beta_game', 'betaGameAttempts', { attemptId: 'attempt-2' })]);
+  restarted.act(); assert.equal(restarted.engine.getPrivateRoom('room').betaGameAttempts.at(-1).attemptId, 'attempt-2');
+  const frozen = room(); frozen.rounds.push({ number: 1, results: [] });
+  const rewrite = command('confirm_settlement', { appendArchives: true, recordPaths: ['rounds'],
+    write: room => ({ patch: { rounds: [{ number: 9 }, ...room.rounds] } }) });
+  assert.throws(() => setup([rewrite], {}, frozen).act(), TypeError);
+});
+test('only add_overtime may reopen a finished room, and only back into the draft', () => {
+  assert.throws(() => setup([command('other', { allowFinished: true, reopenFinished: true })]), TypeError);
+  assert.throws(() => setup([command('add_overtime', { reopenFinished: true })]), TypeError);
+  const finished = room({ phase: 'finished' });
+  assert.throws(() => setup([command('ordinary')], {}, finished).act(), { status: 409 });
+  const reopen = command('add_overtime', { allowFinished: true, reopenFinished: true,
+    write: () => ({}), advance: () => 'ban' });
+  const f = setup([reopen], {}, finished);
+  f.act(); assert.equal(f.engine.getPrivateRoom('room').phase, 'ban');
+});
 test('write cannot smuggle projected skill leaves or mutate archives through its readonly argument', () => {
   const f = setup([command('bad', { recordPaths: ['current.skills'], write: () => ({ patch: {
     'current.skills': [{ id: 'fake', executionConfirmed: true }] } }) })]);

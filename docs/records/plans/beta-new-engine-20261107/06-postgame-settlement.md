@@ -6,6 +6,13 @@
 
 - [x] 阶段 05 已完成（`84dc7a66`；开工工作区干净，与远端一致）。
 
+## 接手（2026-11-08 交接，先做）
+
+- [ ] 修复 `b6f3029e` 引入的 3 项失败（`executor.test.mjs`：`rounds`、`betaGameAttempts` 受保护路径，容器定义夹带归档修改）。
+  - 改法：`rounds`、`betaGameAttempts` 不作为任意命令可写的记录路径；只有结算归档和下一局重置这两条命令能**追加**新条目，执行器检查已有条目逐字不变。
+  - 原 guard 的意思不变：其他命令写这两处仍然抛错。guard 需要改的，只能补“允许追加”的正例，不删原断言；提交说明写明对应关系。
+  - 完成后房间层测试（`src/test/server/engine/room/`）全部通过。
+
 ## 任务
 
 - [ ] **任务 1. 赛后**
@@ -27,6 +34,7 @@
   - 补做（2026-11-08 核对）：表 A 第 11 段还有 7 个动作新层没有注册：`adjust`（裁判调分，真实发送方 `web/js/tournament/events-submit.js:111` 和演示）、`add_overtime`、`finish_match`、`settle_match`、`restart_beta_game`、`report_achievement`、`resolve_achievement_report`。全部补上，各有测试；`adjust` 先做，任务 3 依赖它。做完再勾选。
   - 结果（旧勾选作废，2026-11-08）：结算确认与归档主体4/4已通过，但表A第11段仍有7个动作未注册；先补动作和调分测试后再勾选。
   - 改动范围：新增 `room/commands/settlement.mjs`；`room/projection.mjs`（结算写回）；对应测试。
+  - 补充范围：`room/engine.mjs` 增加 `results`、`godResult` 纯读接口（finished 读冻结归档，其余读上一次投影，不重新推导）。
   - 内容：结算写回（`settlementWriteback`）、`confirm_settlement`、加赛、`settle_match`、归档冻结、`restart_beta_game`、成就上报、`results`、`godResult`。
   - 已归档的结果冻结，不再重算；`serialize` → `restore` 后结果相同。
   - 提交：`feat(room): 结算与归档命令`。
@@ -40,9 +48,10 @@
 
 ## 验收
 
-- [ ] 表 C 中走到结算、归档为止的 guard 在 `ZOO_TEST_ENGINE=room` 下全部通过；鸳鸯平分 8 条通过；阶段 05 任务 1 的采集用例在新层全部通过（含阶段 05 留下的黄鼠狼、锦鲤两条）。
-- [ ] 默认全量除“旧引擎已知失败”外通过；全部门槛通过；已 push。
+- [ ] 表 A 第 10、11 段的动作全部在新层注册（含补做的 14 个），各有成功和被拒两条测试。
+- [ ] 房间层测试全部通过；鸳鸯平分 8 条在新层通过。
+- [ ] 全部门槛通过；已 push。旧测试的新层失败留到阶段 07 任务 3。
 
 ## 结果
 
-（阶段结束时填写，不超过 10 行。按 README 第 6 节第 7 条写新层通过数。）
+（阶段结束时填写，不超过 10 行。按 README 第 6 节第 7 条写模块测试数和动作覆盖数。）

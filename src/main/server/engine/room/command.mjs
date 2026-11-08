@@ -54,8 +54,14 @@ const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'roleId', 'kind',
   'autoAccepted', 'approvedOrder', 'reusedPregameDeclaration', 'acknowledgedAt'];
 const formalRecordFields = ['enabled', 'version', 'roomRound', 'gameUuid', 'ingest', 'gameClock', 'gameClockBinding', 'gameClockRevision',
   'gameNames', 'leaderboards', 'actualBattles', 'battles', 'rosterStatus', 'coinCaps', 'gameOver', 'healthRounds', 'heroRounds', 'roundStartPlaces'];
-export const RECORD_PATHS = Object.freeze(['formalCompanion', 'rounds', 'betaGameAttempts', 'current', ...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
+const ARCHIVE_PATHS = Object.freeze(['rounds', 'betaGameAttempts']);
+// Frozen game archives may only grow by the two real archive transitions: the
+// settlement commit (including the overtime shortcut) and the next-game reset.
+const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'restart_beta_game']);
+export const RECORD_PATHS = Object.freeze(['formalCompanion', 'current', ...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
   ...currentFields.map(key => `current.${key}`), ...godFields.map(key => `current.god.${key}`)]);
+const writablePath = (command, path) => RECORD_PATHS.includes(path)
+  || command.appendArchives === true && ARCHIVE_PATHS.includes(path);
 const sync = value => {
   if (value && typeof value.then === 'function') throw new TypeError('Room commands must be synchronous');
   return value;
@@ -169,7 +175,13 @@ function checkRecordShape(path, value) {
 }
 function patchRecords(work, patch, command) {
   for (const [path, value] of Object.entries(patch ?? {})) {
-    if (!command.recordPaths.includes(path) || !RECORD_PATHS.includes(path)) throw new TypeError(`Not a registered record path: ${path}`);
+    if (!command.recordPaths.includes(path) || !writablePath(command, path)) throw new TypeError(`Not a registered record path: ${path}`);
+    if (value === undefined) {
+      const parts = path.split('.'); let owner = work;
+      for (const part of parts.slice(0, -1)) owner = owner?.[part];
+      if (owner) delete owner[parts.at(-1)];
+      continue;
+    }
     checkRecordShape(path, value);
     if (path === 'current.locks') for (const [operationId, dice] of Object.entries(work.current.locks ?? {}))
       if (!isDeepStrictEqual(value[operationId], dice)) throw new TypeError('A committed dice lock cannot be changed or removed');
@@ -179,14 +191,8 @@ function patchRecords(work, patch, command) {
   }
   // Whole-collection writes may not smuggle projected skill fields.
   if (command.resetCurrent && patch && own(patch, 'current')) {
-    if (Object.keys(patch).some(path => path !== 'current' && path !== 'rounds' && path !== 'roundNumber')) throw new TypeError('Reset command cannot mix record leaves');
-    if (Object.keys(patch.current ?? {}).some(key => !['rulesVersion', 'draftWorkflowVersion', 'bans', 'banConfirmed', 'picks', 'pickReady',
-      'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports', 'battleReports',
-      'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory', 'referees', 'ruleFacts',
-      'ruleFactOperations', 'settlementFacts', 'settlementFactOperations', 'locks', 'declarationWaivers', 'notificationConfirmations',
-      'executionConfirmations', 'combatCoverageLedger', 'god', 'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration',
-      'earlyGameEndObservations', 'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence',
-      'ingestReviewDecisions', 'ingestCoinCapLedger', 'postgameTransitions', 'formalExecutionPenalties', 'obligationRecords'].includes(key)))
+    if (Object.keys(patch).some(path => !['current', 'rounds', 'roundNumber', 'betaGameAttempts', 'plannedRounds', 'formalCompanion', 'betaTest', 'players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
+    if (Object.keys(patch.current ?? {}).some(key => ![...currentFields, 'god', 'obligationRecords'].includes(key)))
       throw new TypeError('Reset command contains a projected field');
   }
   if (patch && own(patch, 'current.skills')) for (const row of work.current.skills) {
@@ -271,7 +277,9 @@ export function initializeEngine(engine, options = {}) {
   const commands = new Map();
   for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...PLAYING_COMMANDS, ...INGEST_COMMANDS, ...POSTGAME_COMMANDS, ...SETTLEMENT_COMMANDS] : options.commands) {
     if (!command.type || commands.has(command.type) || !Array.isArray(command.authority)
-        || !Array.isArray(command.recordPaths) || command.recordPaths.some(path => !RECORD_PATHS.includes(path))
+        || !Array.isArray(command.recordPaths) || command.recordPaths.some(path => !writablePath(command, path))
+        || command.appendArchives !== undefined && (command.appendArchives !== true || !ARCHIVE_COMMANDS.includes(command.type))
+        || command.reopenFinished !== undefined && (command.reopenFinished !== true || command.type !== 'add_overtime' || command.allowFinished !== true)
         || typeof command.write !== 'function') throw new TypeError('Invalid command registration');
     commands.set(command.type, readonly({ ...command, authority: copy(command.authority), recordPaths: [...command.recordPaths],
       ...(command.phases ? { phases: [...command.phases] } : {}) }));
@@ -375,7 +383,8 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
       throw new TypeError('Advance can only return a valid phase');
     if (nextPhase != null && nextPhase !== work.phase) { work.phase = nextPhase; derivation = derive(rt, work); }
   }
-  if (before.phase === 'finished' && work.phase !== 'finished') throw new TypeError('Archived room phase cannot change');
+  if (before.phase === 'finished' && work.phase !== 'finished' && !(command.reopenFinished && work.phase === 'ban'))
+    throw new TypeError('Archived room phase cannot change');
   if (derivation) project(rt, work, derivation, at);
   if (command.resetCurrent && ['draw', 'ban', 'pick'].includes(work.phase)) work.current.obligationRecords = {};
   immutableArchives(before, work, command);
