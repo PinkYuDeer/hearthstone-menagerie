@@ -301,3 +301,11 @@ test('a room restored without its stored projection cannot be validated into a s
   assert.throws(() => other.action(f.roomId, f.judge.token, { type: 'confirm_settlement', revision: other.getPrivateRoom(f.roomId).revision }), { status: 409 });
   assert.equal(calls, before);
 });
+
+test('a judge reporting an achievement approves it immediately as one human record', () => {
+  const f = game(); f.settle(); const playerId = f.ids[5];
+  f.act('report_achievement', { playerId, coinCap: 5, roundNumber: 1 });
+  const report = f.raw().current.achievementReports[0];
+  assert.equal(report.status, 'approved'); assert.equal(report.revision, 1);
+  assert.equal(report.submittedBy.role, 'judge'); assert.equal(report.resolvedBy.role, 'judge');
+});

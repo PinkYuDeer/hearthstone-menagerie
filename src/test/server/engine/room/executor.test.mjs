@@ -116,6 +116,17 @@ test('only add_overtime may reopen a finished room, and only back into the draft
   const f = setup([reopen], {}, finished);
   f.act(); assert.equal(f.engine.getPrivateRoom('room').phase, 'ban');
 });
+test('deletion is limited to declared whole root records and cannot bypass locked record leaves', () => {
+  const locked = room(); locked.current.locks = { lock_operation_0001: [1, 2] };
+  const removeLocks = command('bad', { recordPaths: ['current.locks'],
+    write: () => ({ patch: { 'current.locks': undefined } }) });
+  const f = setup([removeLocks], {}, locked), before = f.engine.serialize();
+  assert.throws(() => f.act(), TypeError); assert.deepEqual(f.engine.serialize(), before);
+  const removeCompanion = command('bad', { recordPaths: ['formalCompanion'],
+    write: () => ({ patch: { formalCompanion: undefined } }) });
+  const g = setup([removeCompanion], {}, room()); g.act();
+  assert.equal(g.engine.getPrivateRoom('room').formalCompanion, undefined);
+});
 test('write cannot smuggle projected skill leaves or mutate archives through its readonly argument', () => {
   const f = setup([command('bad', { recordPaths: ['current.skills'], write: () => ({ patch: {
     'current.skills': [{ id: 'fake', executionConfirmed: true }] } }) })]);

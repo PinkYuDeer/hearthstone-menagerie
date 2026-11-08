@@ -58,6 +58,9 @@ const ARCHIVE_PATHS = Object.freeze(['rounds', 'betaGameAttempts']);
 // Frozen game archives may only grow by the two real archive transitions: the
 // settlement commit (including the overtime shortcut) and the next-game reset.
 const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'restart_beta_game']);
+// Only whole root records that lifecycle transitions replace may be deleted;
+// leaves such as committed dice locks stay write-protected even for a deletion.
+const DELETABLE_PATHS = Object.freeze(['formalCompanion']);
 export const RECORD_PATHS = Object.freeze(['formalCompanion', 'current', ...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
   ...currentFields.map(key => `current.${key}`), ...godFields.map(key => `current.god.${key}`)]);
 const writablePath = (command, path) => RECORD_PATHS.includes(path)
@@ -177,6 +180,7 @@ function patchRecords(work, patch, command) {
   for (const [path, value] of Object.entries(patch ?? {})) {
     if (!command.recordPaths.includes(path) || !writablePath(command, path)) throw new TypeError(`Not a registered record path: ${path}`);
     if (value === undefined) {
+      if (!DELETABLE_PATHS.includes(path)) throw new TypeError(`Record path cannot be deleted: ${path}`);
       const parts = path.split('.'); let owner = work;
       for (const part of parts.slice(0, -1)) owner = owner?.[part];
       if (owner) delete owner[parts.at(-1)];
