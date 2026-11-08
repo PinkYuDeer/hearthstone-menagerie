@@ -16,7 +16,7 @@ export function createTimeline(facts) {
   };
   return Object.freeze({ facts, finalRound, eliminationRound,
     finishedGameRoundFor: () => value(finalRound()),
-    eliminationRoundFor: playerId => value(facts.get('eliminationRound', { playerId, compatibility: true })),
+    eliminationRoundFor: playerId => value(eliminationRound(playerId)),
     boundary: (gameRound, boundary = 'recruitStart', key = {}) => boundary === 'recruitStart'
       ? facts.get('board.recruitStart', { ...key, gameRound })
       : facts.list('battle.result', at(gameRound, boundary), key),

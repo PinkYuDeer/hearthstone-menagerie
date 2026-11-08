@@ -48,10 +48,10 @@ function readFields(room, value, fields, label) {
 }
 
 /** Schema is owned by its fact file and is also the source of the judge form. */
-export function manualInput({ title, key = {}, value, check = () => true, queryFields = [], legacyKey = query => query,
+export function manualInput({ title, key = {}, value, check = () => true, queryFields = [],
   project = (data, query) => ({ ...data, ...query }) }) {
   const fields = immutable({ key, value });
-  return Object.freeze({ title, fields, queryFields: Object.freeze([...queryFields]), legacyKey,
+  return Object.freeze({ title, fields, queryFields: Object.freeze([...queryFields]),
     validateKey: (room, input) => readFields(room, input, key, '事实坐标'),
     validate(room, input) {
       if (!record(input) || Object.keys(input).some(name => !['key', 'value'].includes(name)))

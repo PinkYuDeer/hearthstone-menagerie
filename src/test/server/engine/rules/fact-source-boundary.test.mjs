@@ -70,7 +70,8 @@ test('R1.5 physical facts share coordinates across uses; moving a correction ret
 test('R1.5 capacity storage: use identities do not duplicate a physical turn; withdrawal restores independent evidence', () => {
   const s = sourceScenario('deer', 'native'), input = structuredClone(s.room);
   const key = { playerId: s.id(0), gameRound: 4 };
-  const assessment = { ...key, canUpgrade: false, atMaximumTier: true, source: 'judge', status: 'approved' };
+  const assessment = { ...key, canUpgrade: false, atMaximumTier: true, acceptedCannotUpgrade: true,
+    source: 'judge', status: 'approved' };
   input.current.formalUpgradeAssessments = ['first-use', 'second-use'].map(requestId => ({ ...assessment, requestId }));
   const engine = createTestEngine({ rooms: { [input.id]: input } });
   const get = () => engine.getRoom(input.id);

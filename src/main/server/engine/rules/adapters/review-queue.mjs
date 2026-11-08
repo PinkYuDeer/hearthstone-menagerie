@@ -11,9 +11,6 @@ const settlementFields = ['id', 'requirement', 'playerId', 'requestId', 'hitInde
 const lionFields = [...['id', 'canUseCurrent', 'canKeep'], 'requestId', 'playerId', 'gameRound', 'state',
   'reason', 'currentTargetId', 'previousTargetId', 'evidenceDigest', 'authority'];
 const combatReview = item => item?.version === 1 && item?.kind === 'combat_evidence';
-const combatScope = item => ({ version: 1, kind: 'combat_scope', requestId: item.requestId, playerId: item.playerId,
-  animalKey: item.animalKey, metric: item.metric, status: 'pending', state: item.verdict?.state,
-  reason: item.verdict?.reason, evidenceDigest: item.evidenceDigest });
 
 /** Settlement, combat and lion review queues split so callers can classify. */
 export function pendingReviewBlockers(room) {
@@ -21,10 +18,8 @@ export function pendingReviewBlockers(room) {
   const settlement = (current.ingestSettlementReviews ?? [])
     .filter(item => item.status === 'pending' && item.requirement !== 'panda_order')
     .map(item => pick(item, settlementFields));
-  const combat = [...(current.ingestCombatReviews ?? [])
-    .filter(item => combatReview(item) && item.status === 'pending').map(clone),
-  ...(current.ingestCombatLedger?.evaluations ?? [])
-    .filter(item => ['pending_evidence', 'conflict'].includes(item.verdict?.state)).map(combatScope)];
+  const combat = (current.ingestCombatReviews ?? [])
+    .filter(item => combatReview(item) && item.status === 'pending').map(clone);
   const lion = (current.ingestLionReviews ?? [])
     .filter(item => item.status === 'pending').map(item => pick(item, lionFields));
   const battle = (current.ingestBattleReviews ?? []).filter(item => item.status === 'pending').map(clone);

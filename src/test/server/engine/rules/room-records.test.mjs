@@ -121,14 +121,14 @@ test('symbiosis/checklist 1.6: God declared before binding → owner identity re
   assert.equal(declaration.declaredBeforeBinding, true);
 });
 
-test('viper/checklist 1.6: human target withdrawal → declaration keeps numbers and decision keeps ownership tombstone', () => {
+test('viper/stage04: human target withdrawal → declaration keeps exact target coordinates and ownership tombstone', () => {
   const use = savedUse('viper', { status: 'approved',
     payload: { hits: [{ gameRound: 5, targetRank: 2, targetId: 'target' }] } });
   const records = roomRecords(savedRoom([use], { ingestSettlementLedger: { registrations: {
     'viper:use:0': { manual: true, withdrawn: true, reviewedDigest: 'reviewed',
       appliedValue: { targetId: 'target', gameRound: 5, targetRank: 2 } },
   } } }));
-  assert.deepEqual(records.declarations[0].payload, { hits: [{ gameRound: 5, targetRank: 2 }] });
+  assert.deepEqual(records.declarations[0].payload, { hits: [{ gameRound: 5, targetRank: 2, targetId: 'target' }] });
   const decision = records.decisions.find(item => item.kind === 'viperTarget');
   assert.equal(decision.authority, 'human');
   assert.equal(decision.withdrawn, true);

@@ -14,7 +14,7 @@ function result(value) {
   return copy(value);
 }
 function referenced(value, fact, key) {
-  const coordinates = (fact.manual || fact.derived) && !keyObject(key).compatibility
+  const coordinates = (fact.manual || fact.derived)
     ? Object.fromEntries(Object.entries(keyObject(key)).filter(([name]) => name !== 'requestId')) : keyObject(key);
   const fallbackIdentity = Object.fromEntries(Object.entries(coordinates).filter(([name]) => name !== 'entry'));
   const refs = value.refs?.length ? value.refs : [{ identity: fallbackIdentity, key: coordinates, source: value.source,
@@ -33,7 +33,7 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
     return registry.get(kind);
   };
   const checkKey = key => {
-    if (allowed && keyObject(key).compatibility === true) throw new RangeError('Compatibility facts are not available to declared consumers');
+    if (Object.hasOwn(keyObject(key), 'compatibility')) throw new RangeError('Fact queries require canonical coordinates');
   };
   const context = (window, query, mode = 'get') => {
     // Derived facts own their base dependencies. Consumers can only query the
@@ -86,13 +86,13 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
     const fact = definition(kind); checkKey(key);
     if (isEmpty(window)) return referenced(known([], 'empty_window', { items: [] }), fact, key);
     const poolActive = hasIngestFactPool(snapshot, fact);
-    const legacyKeys = fact.keys(snapshot, sourceContext(fact, window, physicalQuery(fact, key)))
+    const recordedKeys = fact.keys(snapshot, sourceContext(fact, window, physicalQuery(fact, key)))
       .filter(value => !hasManualCoordinates(snapshot, fact, value)
         && (!poolActive || fact.read(snapshot, value, sourceContext(fact, window, value)).source === 'human'));
     const automaticKeys = ingestFactKeys(snapshot, fact).filter(value => !hasManualCoordinates(snapshot, fact, value));
     const distinct = new Map();
-    for (const observation of [...legacyKeys, ...automaticKeys, ...manualFactKeys(snapshot, fact)]) {
-      const coordinates = fact.manual?.legacyKey(observation);
+    for (const observation of [...recordedKeys, ...automaticKeys, ...manualFactKeys(snapshot, fact)]) {
+      const coordinates = observation;
       const value = poolActive ? Object.fromEntries(Object.keys(fact.manual.fields.key)
         .map(name => [name, coordinates[name]])) : observation;
       if (inside(fact, value, window)) distinct.set(JSON.stringify(value), value);

@@ -35,7 +35,7 @@ function recruitBoard(room, key = {}) {
   const { gameRound } = keyObject(key), scope = lionScope(room);
   const sources = [room.current?.lionSurvivorBoards?.[gameRound],
     ...Object.values(room.current?.formalLionTargets?.[gameRound]?.byRequestId ?? {})]
-    .filter(row => row?.authority === 'human' && sameScope(row.scope, scope));
+    .filter(row => row?.authority === 'human' && sameScope(row.scope, scope) && (row.board != null || row.withdrawn));
   if (sources.length) {
     const active = sources.filter(row => !row.withdrawn);
     if (!active.length) return unknown('human_board_withdrawn', 'human');

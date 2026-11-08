@@ -17,7 +17,7 @@ export function acceptedEarlyEnd(room) {
   const ranks = new Map(), deaths = new Map();
   for (const id of ids) {
     const place = acceptedFact(room, facts.placements?.[id], value => integer(value, 1, 8));
-    if (place.state !== 'known' || room.current.rankings?.[place.value - 1] !== id) return missing();
+    if (place.state !== 'known' || room.current.physicalRankings?.[place.value - 1] !== id) return missing();
     ranks.set(id, place.value);
     const death = acceptedFact(room, facts.eliminations?.[id], value => integer(value, 1, before - 1));
     if (place.value > 1) {
@@ -36,7 +36,7 @@ export function acceptedEarlyEnd(room) {
 }
 function manualCandidate(room) {
   const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room), data = room.current?.ingestSettlementLedger;
-  const ids = roster(room), rankings = room.current?.rankings;
+  const ids = roster(room), rankings = room.current?.physicalRankings;
   if (room.workflowVersion !== 2 || room.roundNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
     || !room.current?.god?.borrowedRoleId || room.current.god.boundPlayerId || !scope.gameUuid
     || !sameScope(data?.scope, scope) || ids.length !== 8 || rankings?.length !== 8

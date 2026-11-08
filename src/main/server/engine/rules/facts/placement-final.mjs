@@ -207,10 +207,10 @@ function automaticPlacements(room, snapshot) {
 function placement(room, key) {
   const { playerId } = keyObject(key), owner = canonicalOwner(room, 'placements', playerId);
   if (owner?.authority === 'human' && owner.value === null) return unknown('human_cleared', 'human');
-  const rank = (room.current?.rankings ?? []).indexOf(playerId) + 1;
+  const physicalRankings = room.current?.physicalRankings ?? [], rank = physicalRankings.indexOf(playerId) + 1;
   if (rank) {
-    if (room.current.rankings.filter(id => id === playerId).length > 1) return conflict('duplicate_placement', 'rankings');
-    return known(rank, owner?.authority ?? 'rankings');
+    if (physicalRankings.filter(id => id === playerId).length > 1) return conflict('duplicate_placement', 'physicalRankings');
+    return known(rank, owner?.authority ?? 'physicalRankings');
   }
   if (owner?.authority === 'human') return unknown('human_placement_missing', 'human');
   return acceptedFact(room, room.current?.ingestSettlementLedger?.acceptedFacts?.placements?.[playerId], value => integer(value, 1, 8));

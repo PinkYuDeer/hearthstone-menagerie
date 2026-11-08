@@ -43,7 +43,7 @@ test('FactRef contract: equal battle values with different provenance → known 
 for (const [kind, fields, visibility] of [
   ['armor.terminal', { metric: 'armored_win', armor: 0 }, 'judge'],
   ['survival.killable', { metric: 'survival', killable: true, survived: true }, 'owner_private'],
-  ['tribe.count', { selfCount: 0, opponentCount: 2 }, 'owner_private'],
+  ['tribe.count', { tribes: ['野兽'], selfCount: 0, opponentCount: 2 }, 'owner_private'],
 ]) test(`FactRef contract ${kind}: persisted report → original report and request are recoverable`, () => {
   const value = room(); value.current.battleReports = [report('original', fields)];
   const facts = createRoomFacts(value), result = facts.get(kind, { id: 'original' });
@@ -295,7 +295,7 @@ for (const [kind, fields] of [['battle.result', { outcome: 'tie' }],
 
 for (const [kind, fields, collection = 'battleReports'] of [['battle.result', { outcome: 'loss' }],
   ['survival.killable', { metric: 'survival', killable: true, survived: true }],
-  ['tribe.count', { selfCount: 2, opponentCount: 2 }],
+  ['tribe.count', { tribes: ['野兽'], selfCount: 2, opponentCount: 2 }],
   ['damage', { entries: [{ killerId: 'p2', damage: 12, gameRound: 4 }] }, 'damageReports']])
   test(`FactRef ${kind}: withdrawn or rejected history → approved replacement is the sole current source`, () => {
     for (const retirement of [{ status: 'withdrawn' }, { status: 'rejected' }, { status: 'superseded' },
@@ -323,13 +323,13 @@ test('FactRef coverage contract: observed nonempty list → no implicit complete
 });
 
 test('armor.terminal context: champion, runner-up or final timing corrected → old approval is audit-only and a current replacement remains usable', () => {
-  const value = room(); value.current.rankings = ['p1', 'p2', 'p3']; value.current.eliminationRounds = { p2: 20 };
+  const value = room(); value.current.physicalRankings = ['p1', 'p2', 'p3']; value.current.eliminationRounds = { p2: 20 };
   const armor = report('armor', { metric: 'armored_win', armor: 3, gameRound: 20,
     armorContext: JSON.stringify(['p1', 'p2', 20]) });
   value.current.battleReports = [armor];
   assert.equal(createRoomFacts(value).get('armor.terminal', { playerId: 'p1' }).state, 'known');
-  for (const change of [input => { input.current.rankings = ['p2', 'p1', 'p3']; },
-    input => { input.current.rankings = ['p1', 'p3', 'p2']; input.current.eliminationRounds.p3 = 20; },
+  for (const change of [input => { input.current.physicalRankings = ['p2', 'p1', 'p3']; },
+    input => { input.current.physicalRankings = ['p1', 'p3', 'p2']; input.current.eliminationRounds.p3 = 20; },
     input => { input.current.eliminationRounds.p2 = 21; },
     input => { delete input.current.eliminationRounds.p2; }]) {
     const changed = structuredClone(value); change(changed);
@@ -345,7 +345,7 @@ test('armor.terminal context: champion, runner-up or final timing corrected → 
 });
 
 test('armor.terminal context: unknown final becomes the matching recorded round or old report lacks context → retain the legitimate armor fact', () => {
-  const value = room(); value.current.rankings = ['p1', 'p2', 'p3'];
+  const value = room(); value.current.physicalRankings = ['p1', 'p2', 'p3'];
   value.current.battleReports = [report('armor', { metric: 'armored_win', armor: 0, gameRound: 20,
     armorContext: JSON.stringify(['p1', 'p2', null]) })];
   assert.equal(createRoomFacts(value).get('armor.terminal', { playerId: 'p1' }).state, 'known');
@@ -378,7 +378,7 @@ test('FactRef declaration boundary: restrict reuses frozen snapshot → all quer
   assert.throws(() => restricted.restrict([]).get(definition.kind), RangeError);
 });
 
-test('FactRef stage1 source contract: restricted consumers stay strict → root compatibility query still uses legacy timing', () => {
+test('FactRef source contract: root and restricted consumers share canonical physical timing and both reject compatibility', () => {
   const value = room();
   value.current.combatEvents = [
     { id: 'auto', killerId: 'p2', victimId: 'p1', gameRound: 4, ingestCombat: { state: 'active', authority: 'ingest_auto' } },
@@ -386,6 +386,7 @@ test('FactRef stage1 source contract: restricted consumers stay strict → root 
   ];
   const facts = createRoomFacts(value), restricted = facts.restrict(['eliminationRound']);
   assert.equal(restricted.get('eliminationRound', { playerId: 'p1' }).value, 6);
-  assert.equal(facts.get('eliminationRound', { playerId: 'p1', compatibility: true }).value, 4);
+  assert.equal(facts.get('eliminationRound', { playerId: 'p1' }).value, 6);
+  assert.throws(() => facts.get('eliminationRound', { playerId: 'p1', compatibility: true }), RangeError);
   assert.throws(() => restricted.get('eliminationRound', { playerId: 'p1', compatibility: true }), RangeError);
 });

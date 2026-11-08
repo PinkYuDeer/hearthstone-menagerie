@@ -6,7 +6,8 @@ import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
 import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { recordKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { recordKeys, integer, roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { ingestObservations, isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
 import { openingInterrupted } from '#server/ingest/rules/ingest-opening-proof.mjs';
 
@@ -14,15 +15,20 @@ const upgradeKeys = recordKeys('formalExecutionEvidence', row =>
   ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(row.requirement));
 
 function tavernUpgrade(room, key) {
-  const rows = (room.current?.formalExecutionEvidence ?? []).filter(row => selected(row, key)
-    && ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(row.requirement))
-    .map(row => ({ ...row, status: row.verdict === 'conflict' ? 'conflict' : row.verdict === 'withdrawn' ? 'withdrawn' : 'approved' }));
+  const rows = (room.current?.formalExecutionEvidence ?? []).filter(row => selected(row, key) && integer(row.gameRound)
+    && row.playerId != null && ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(row.requirement)
+    && (row.scope == null || sameScope(row.scope, roomScope(room))))
+    .map(({ verdict, ...row }) => ({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
   return mergeRows(rows, row => {
     const d = row.details;
-    if (typeof d?.upgraded !== 'boolean' || !d.upgraded && d.windowClosed !== true) return null;
-    return { playerId: row.playerId, gameRound: row.gameRound, upgraded: d.upgraded, fromTier: d.fromTier ?? null,
-      toTier: d.toTier ?? null, closed: d.windowClosed === true, cannotUpgrade: d.cannotUpgrade === true };
-  }, 'formalExecutionEvidence');
+    const comparison = validTier(d?.fromTier) && validTier(d?.toTier) && d.windowClosed === true;
+    const explicit = d?.explicitEvent === true && d.upgraded === true;
+    if (!comparison && !explicit) return null;
+    const upgraded = explicit || d.toTier > d.fromTier;
+    return { playerId: row.playerId, gameRound: row.gameRound, upgraded,
+      fromTier: comparison ? d.fromTier : null, toTier: comparison ? d.toTier : null,
+      explicitEvent: explicit, closed: d.windowClosed === true, cannotUpgrade: d.cannotUpgrade === true };
+  }, 'formalExecutionEvidence', { refs: row => sourceRefs(room, row, 'formalExecutionEvidence') });
 }
 
 const validTier = value => Number.isSafeInteger(value) && value >= 1 && value <= 7;

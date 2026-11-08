@@ -11,7 +11,7 @@ const ids = Array.from({ length: 8 }, (_, index) => `p${index + 1}`);
 function room() {
   return { id: 'fact-room', workflowVersion: 2, roundNumber: 2, phase: 'postgame', players: ids.map((id, index) => ({ id, seat: index + 1 })),
     current: { rulesVersion: '1013', picks: Object.fromEntries(ids.map(id => [id, legacyIdFor('deer')])),
-      rankings: [], eliminationRounds: {}, skills: [], combatEvents: [], battleReports: [], damageReports: [],
+      physicalRankings: [], eliminationRounds: {}, skills: [], combatEvents: [], battleReports: [], damageReports: [],
       formalExecutionEvidence: [], formalUpgradeAssessments: [] } };
 }
 const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
@@ -24,7 +24,7 @@ const canonical = value => Array.isArray(value) ? value.map(canonical) : value &
 const hash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 function samples() {
   return [
-    ['placement.final', { playerId: 'p1' }, value => { value.current.rankings = ['p1']; }, value => { value.current.rankings = ['p1', 'p1']; }],
+    ['placement.final', { playerId: 'p1' }, value => { value.current.physicalRankings = ['p1']; }, value => { value.current.physicalRankings = ['p1', 'p1']; }],
     ['eliminationRound', { playerId: 'p1' }, value => { value.current.eliminationRounds.p1 = 4; }, value => { value.current.eliminationRounds.p1 = 0; }],
     ['kill', { id: 'kill' }, value => { value.current.combatEvents.push({ id: 'kill', killerId: 'p2', victimId: 'p1', gameRound: 4 }); },
       value => { value.current.combatEvents.push({ ...value.current.combatEvents[0], killerId: 'p3' }); }],
@@ -44,19 +44,19 @@ function samples() {
       value => { value.current.battleReports[0].status = 'conflict'; }],
     ['survival.killable', { id: 'survival' }, value => { value.current.battleReports.push({ id: 'survival', status: 'approved', playerId: 'p1', metric: 'survival',
       opponentId: 'p2', gameRound: 4, killable: true, survived: true, hasIceBlock: false }); }, value => { value.current.battleReports[0].status = 'conflict'; }],
-    ['tribe.count', { id: 'tribe' }, value => { value.current.battleReports.push({ id: 'tribe', status: 'approved', playerId: 'p1', gameRound: 4, selfCount: 0, opponentCount: 2 }); },
+    ['tribe.count', { id: 'tribe' }, value => { value.current.battleReports.push({ id: 'tribe', status: 'approved', playerId: 'p1', opponentId: 'p2', gameRound: 4, tribes: ['野兽'], selfCount: 0, opponentCount: 2 }); },
       value => { value.current.battleReports[0].status = 'conflict'; }],
     ['tavern.upgrade', { requestId: 'upgrade' }, value => { value.current.formalExecutionEvidence.push({ requestId: 'upgrade', playerId: 'p1', gameRound: 4,
-      requirement: 'upgrade_tavern', verdict: 'satisfied', details: { upgraded: false, windowClosed: true, cannotUpgrade: true } }); },
-      value => { value.current.formalExecutionEvidence[0].verdict = 'conflict'; }],
+      requirement: 'upgrade_tavern', verdict: 'satisfied', details: { fromTier: 2, toTier: 2, windowClosed: true, cannotUpgrade: true } }); },
+      value => { value.current.formalExecutionEvidence[0].status = 'conflict'; }],
     ['tavern.affordability', { requestId: 'capacity' }, value => { value.current.formalUpgradeAssessments.push({ requestId: 'capacity', playerId: 'p1',
-      gameRound: 4, canUpgrade: false, atMaximumTier: true }); }, value => { value.current.formalUpgradeAssessments[0].status = 'conflict'; }],
+      gameRound: 4, canUpgrade: false, atMaximumTier: true, source: 'judge' }); }, value => { value.current.formalUpgradeAssessments[0].status = 'conflict'; }],
     ['minion.play', { requestId: 'opening' }, opening, openingConflict],
     ['darkGift.count', { requestId: 'gifts' }, value => { value.current.formalExecutionEvidence.push({ requestId: 'gifts', playerId: 'p1',
       requirement: 'maximum_two_dark_gifts', verdict: 'satisfied', details: { used: 0, windowClosed: true, effectFromRound: 4, observedThroughRound: 4 } }); },
-      value => { value.current.formalExecutionEvidence[0].verdict = 'conflict'; }],
+      value => { value.current.formalExecutionEvidence[0].status = 'conflict'; }],
     ['board.minionCount', { requestId: 'opening' }, opening, openingConflict],
-    ['game.terminal', {}, value => { value.current.rankings = ['p1', 'p2']; value.current.eliminationRounds.p2 = 4; },
+    ['game.terminal', {}, value => { value.current.physicalRankings = ['p1', 'p2']; value.current.eliminationRounds.p2 = 4; },
       value => { value.current.eliminationRounds.p2 = 0; }],
     // R1.5 persisted input contract: physical generic scope replaces request verdicts.
     ['kill.coverage', { playerId: 'p1', metric: 'kills', fromRound: 1, throughRound: 4 }, value => {
@@ -71,7 +71,7 @@ function opening(value) {
   value.current.formalExecutionEvidence.push({ requestId: 'opening', playerId: 'p1', gameRound: 4, requirement: 'play_minion', verdict: 'satisfied',
     details: { boardComplete: true, windowClosed: true, observedCount: 0, cannotPlay: true } });
 }
-function openingConflict(value) { value.current.formalExecutionEvidence[0].verdict = 'conflict'; }
+function openingConflict(value) { value.current.formalExecutionEvidence[0].status = 'conflict'; }
 
 for (const [kind, key, fill, contradict] of samples()) test(`facts ${kind} architecture §15.2: missing → unknown; accepted → known; contradictory → conflict`, () => {
   const value = room();
@@ -105,7 +105,7 @@ test('facts humanOverAuto: explicit human clear → automatic placement and deat
   const timeline = buildRoomTimeline(value);
   assert.equal(timeline.finalPlacement('p1').reason, 'human_cleared');
   assert.equal(timeline.eliminationRound('p1').reason, 'human_cleared');
-  assert.equal(timeline.eliminationRoundFor('p1'), 4);
+  assert.equal(timeline.eliminationRoundFor('p1'), undefined);
 });
 
 test('facts humanOverAuto: cleared scalar timing plus independent manual death → manual death remains known', () => {
@@ -237,15 +237,22 @@ test('facts lion: per-request human board → listable; withdrawing it cannot re
   assert.equal(createRoomFacts(value).get('board.recruitStart', { gameRound: 4, requestId: 'lion' }).reason, 'human_board_withdrawn');
 });
 
-test('R1.5 explicit hawk migration decoder: approved table → zero; suspended or malformed input → withheld', () => {
-  const value = room();
+test('04初始护甲：动物申请不代观测；人工完整八人表 → 零值，撤回 → unknown，独立异值 → conflict', () => {
+  const value = room(), initialArmorByPlayer = Object.fromEntries(ids.map(id => [id, 0]));
   value.current.skills.push({ id: 'hawk', status: 'approved', playerId: 'p1', roleId: legacyIdFor('goshawk'),
-    payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 0])) } });
-  const read = key => createRoomFacts(value).get('armor.initial', { compatibility: true, ...key });
-  assert.equal(read({ playerId: 'p1' }).value, 0);
-  value.current.skills[0].ingestHawkSuspended = true;
+    payload: { initialArmorByPlayer } });
+  const read = key => createRoomFacts(value).get('armor.initial', key);
   assert.equal(read({}).state, 'unknown');
-  value.current.skills[0].roleId = 'invalid-animal';
+  const observation = { id: 'armor', kind: 'armor.initial', status: 'accepted', scope: scope(value), version: 1,
+    key: {}, value: { initialArmorByPlayer } };
+  value.current.ruleFacts = [observation];
+  assert.equal(read({ playerId: 'p1' }).value, 0);
+  assert.equal(read({}).source, 'human');
+  observation.status = 'withdrawn';
+  assert.equal(read({}).state, 'unknown');
+  observation.status = 'accepted';
+  value.current.ruleFacts.push({ ...observation, id: 'other-armor',
+    value: { initialArmorByPlayer: { ...initialArmorByPlayer, p1: 1 } } });
   assert.equal(read({}).state, 'conflict');
 });
 
@@ -290,16 +297,19 @@ test('facts survival: trusted false and Ice Block → known observations rather 
   assert.deepEqual([legacy.value[0].killable, legacy.value[0].survived, legacy.value[0].hasIceBlock], [true, true, null]);
 });
 
-test('facts minion count: legacy confirmed fox count → accepted without later boardComplete flag', () => {
+test('04阵容测量：已确认完整阵容 → 零值；缺窗口或完整性 → unknown，不按动物要求放宽', () => {
   const value = room();
   value.current.formalExecutionEvidence = [{ requestId: 'fox', playerId: 'p1', gameRound: 4, requirement: 'maximum_six_minions',
-    verdict: 'satisfied', source: 'judge', details: { observedCount: 0, windowClosed: true } }];
+    verdict: 'satisfied', source: 'judge', details: { observedCount: 0, boardComplete: true, windowClosed: true } }];
   assert.equal(createRoomFacts(value).get('board.minionCount', { requestId: 'fox' }).value.count, 0);
   delete value.current.formalExecutionEvidence[0].details.windowClosed;
   assert.equal(createRoomFacts(value).get('board.minionCount', { requestId: 'fox' }).state, 'unknown');
   value.current.formalExecutionEvidence[0].details.windowClosed = true;
-  value.current.formalExecutionEvidence[0].requirement = 'do_not_play_minion';
-  assert.equal(createRoomFacts(value).get('board.minionCount', { requestId: 'fox' }).state, 'unknown');
+  delete value.current.formalExecutionEvidence[0].details.boardComplete;
+  for (const requirement of ['maximum_six_minions', 'do_not_play_minion']) {
+    value.current.formalExecutionEvidence[0].requirement = requirement;
+    assert.equal(createRoomFacts(value).get('board.minionCount', { requestId: 'fox' }).state, 'unknown');
+  }
 });
 
 test('facts list: unrelated reports → each fact enumerates only its own source rows and requested round', () => {
@@ -307,7 +317,7 @@ test('facts list: unrelated reports → each fact enumerates only its own source
   value.current.battleReports = [
     { id: 'owl', playerId: 'p1', opponentId: 'p2', gameRound: 4, outcome: 'tie', status: 'approved' },
     { id: 'armor', playerId: 'p3', gameRound: 4, metric: 'armored_win', armor: 1, status: 'approved' },
-    { id: 'tribe', playerId: 'p4', opponentId: 'p5', gameRound: 5, selfCount: 2, opponentCount: 0, status: 'approved' },
+    { id: 'tribe', playerId: 'p4', opponentId: 'p5', gameRound: 5, tribes: ['野兽'], selfCount: 2, opponentCount: 0, status: 'approved' },
   ];
   value.current.damageReports = [{ id: 'damage', playerId: 'p1', skillRequestId: 'skunk', status: 'approved',
     entries: [{ gameRound: 4, killerId: 'p2', damage: 10 }, { gameRound: 5, killerId: 'p3', damage: 11 }] }];
@@ -349,7 +359,7 @@ test('facts humanOverAuto: matching manual event → automatic contradictory cop
   assert.equal(createRoomFacts(value).get('kill', { id: 'kill' }).state, 'unknown');
 });
 
-test('timeline D4: manual register → earliest effective lethal → approved elephant timing', () => {
+test('04死亡时点：人工登记/最早真实致死可用；已批准大象申请不代死亡', () => {
   const value = room(); value.current.combatEvents = [
     { killerId: 'p2', victimId: 'p1', gameRound: 8, ingestCombat: { state: 'suspended' } },
     { killerId: 'p2', victimId: 'p1', gameRound: 7 }, { killerId: 'p2', victimId: 'p1', gameRound: 6 },
@@ -367,7 +377,8 @@ test('timeline D4: manual register → earliest effective lethal → approved el
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').value, 5);
   value.current.combatEvents = []; delete value.current.eliminationRounds.p1;
   value.current.skills = [{ id: 'elephant', roleId: legacyIdFor('elephant'), playerId: 'p1', status: 'approved', payload: { gameRound: 4 } }];
-  assert.equal(buildRoomTimeline(value).eliminationRoundFor('p1'), 4);
+  assert.equal(buildRoomTimeline(value).eliminationRoundFor('p1'), undefined);
+  assert.equal(buildRoomTimeline(value).eliminationRound('p1').state, 'unknown');
 });
 
 test('timeline elimination: no observation → unknown; duplicate matching deaths → known; human wins over auto', () => {
@@ -399,7 +410,7 @@ test('timeline early end: saved flag alone → unknown; matching current human e
   const value = room(); value.roundNumber = 1; value.phase = 'playing';
   value.current.god = { borrowedRoleId: legacyIdFor('deer') };
   value.formalCompanion = { roomRound: 1, gameUuid: 'game' };
-  value.current.rankings = [...ids];
+  value.current.physicalRankings = [...ids];
   const currentScope = { ...scope(value), gameUuid: 'game' };
   value.current.manualEarlyGameEnd = { decision: 'confirm', scope: currentScope, evidenceDigest: 'saved' };
   assert.equal(createRoomFacts(value).get('game.terminal', { kind: 'manualEarlyEnd' }).state, 'unknown');
@@ -418,7 +429,7 @@ test('timeline early end: saved flag alone → unknown; matching current human e
 });
 
 test('timeline early end: eight independently accepted outcomes → known; later recruit boundary → unknown', () => {
-  const value = room(); value.roundNumber = 1; value.current.rankings = [...ids];
+  const value = room(); value.roundNumber = 1; value.current.physicalRankings = [...ids];
   value.formalCompanion = { roomRound: 1, gameUuid: 'game' };
   const currentScope = { ...scope(value), gameUuid: 'game' };
   const fact = data => ({ ...accepted(value, data), scope: currentScope });

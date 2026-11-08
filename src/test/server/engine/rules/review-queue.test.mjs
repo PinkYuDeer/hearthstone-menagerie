@@ -25,7 +25,7 @@ test('review queue: settlement pending only, panda_order excluded and fields cop
   assert.equal(queue.settlement[0].status, 'pending');
 });
 
-test('review queue: combat review rows plus pending/conflict evaluations become scoped blockers', () => {
+test('stage04 review queue: actual pending combat reviews → blockers; cached evaluations never add work', () => {
   const current = {
     ingestCombatReviews: [
       { id: 'c1', version: 1, kind: 'combat_evidence', status: 'pending', requestId: 'r1' },
@@ -39,12 +39,13 @@ test('review queue: combat review rows plus pending/conflict evaluations become 
     ] },
   };
   const queue = pendingReviewBlockers(room(current));
-  assert.equal(queue.combat.length, 3);
-  assert.deepEqual(queue.combat.map(row => row.id ?? row.requestId), ['c1', 'r4', 'r5']);
-  assert.equal(queue.combat[1].kind, 'combat_scope');
-  assert.equal(queue.combat[1].status, 'pending');
-  assert.equal(queue.combat[2].state, 'conflict');
-  assert.equal(queue.combat.some(row => row.requestId === 'r6'), false);
+  assert.deepEqual(queue.combat, [current.ingestCombatReviews[0]]);
+  assert.notEqual(queue.combat[0], current.ingestCombatReviews[0]);
+  assert.equal(queue.total, 1);
+  current.ingestCombatLedger.evaluations.reverse();
+  assert.deepEqual(pendingReviewBlockers(room(current)), queue);
+  current.ingestCombatReviews[0].status = 'resolved';
+  assert.equal(pendingReviewBlockers(room(current)).total, 0);
 });
 
 test('review queue: lion pending reviews are safe-projected and resolved rows ignored', () => {

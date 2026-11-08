@@ -91,7 +91,6 @@ function recordedObligations(recordMap = {}, scope = null) {
 /** Detached coordinates for the existing rules readers; no output is read back. */
 function ruleInput(work) {
   const input = records(work), god = input.current.god;
-  input.current.rankings = copy(input.current.physicalRankings ?? []);
   if (god.manualBinding) {
     const { playerId, gameRound, alivePlayerIds, rankings } = god.manualBinding;
     Object.assign(god, { boundPlayerId: playerId, boundAtGameRound: gameRound,

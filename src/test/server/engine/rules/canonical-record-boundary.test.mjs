@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRoomFacts, runPipeline, createRuleSet, FACT_DEFINITIONS, dog, hedgehog } from '#server/engine/rules/index.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { coverageFingerprint } from '#server/engine/rules/adapters/coverage-records.mjs';
+import { readObligationReviews, postgameReviewDependencies } from '#server/engine/rules/adapters/obligation-reviews.mjs';
+import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
+import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+
+const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const physical = () => ({ id: 'physical', roundNumber: 1, workflowVersion: 2, phase: 'playing',
+  players: roster.map(id => ({ id })), current: { rulesVersion: '1013', picks: {}, skills: [], ruleFacts: [],
+    physicalRankings: roster, eliminationRounds: { B: 12 } } });
+
+test('fact facade requires canonical coordinates and never exposes legacy timing queries', () => {
+  const room = physical(), before = structuredClone(room), facts = createRoomFacts(room);
+  assert.throws(() => facts.get('eliminationRound', { playerId: 'B', compatibility: true }), /canonical coordinates/);
+  assert.equal(facts.get('eliminationRound', { playerId: 'B' }).value, 12);
+  assert.deepEqual(room, before);
+});
+
+test('restored incomplete accepted initial armor is a conflict, never an authoritative partial opening frame', () => {
+  const room = physical();
+  room.current.ruleFacts.push({ id: 'incomplete', kind: 'armor.initial', status: 'accepted', version: 1,
+    scope: { roomId: room.id, roomRound: 1, attemptId: null }, key: {}, value: { initialArmorByPlayer: { A: 5 } } });
+  const before = structuredClone(room), row = createRoomFacts(room).get('armor.initial', { playerId: 'A' });
+  assert.equal(row.state, 'conflict'); assert.equal(row.reason, 'manual_fact_invalid');
+  assert.deepEqual(room, before);
+});
+
+for (const [animal, kind, value] of [
+  [dog, 'survival.killable', { playerId: 'A', gameRound: 10, triggered: true }],
+  [hedgehog, 'damage', { playerId: 'A', killerId: 'B', gameRound: 10, thresholdMet: true }],
+]) test(`${animal.key} requires real measurements instead of a legacy trigger flag`, () => {
+  const rules = createRuleSet({ animals: [animal], facts: FACT_DEFINITIONS });
+  const input = scenario().players(roster).pick('A', animal.key).rankings(roster)
+    .fact('game.terminal', { kind: 'rules' }, 12).fact(kind, { playerId: 'A', gameRound: 10 }, value, { op: 'list' }).build(rules);
+  const result = runPipeline(input);
+  assert.equal(result.effects.some(effect => effect.delta !== undefined), false);
+  assert.ok(result.needs.some(need => need.query.kind === kind));
+});
+
+test('coverage fingerprint follows physical inputs and ignores derived score/old puffer caches', () => {
+  const room = physical(), dependencies = { requestId: 'use', factKinds: ['kill'] };
+  const baseline = coverageFingerprint(room, dependencies), changed = structuredClone(room);
+  changed.current.rankings = roster.toReversed(); changed.current.pufferfishAutomaticEliminations = { B: 2 };
+  changed.current.skillResults = [{ playerId: 'A', totalScore: 999 }];
+  assert.equal(coverageFingerprint(changed, dependencies), baseline);
+  changed.current.physicalRankings = roster.toReversed();
+  assert.notEqual(coverageFingerprint(changed, dependencies), baseline);
+  for (const leaf of [{ ownership: { eliminations: { B: { authority: 'human', value: null } } } },
+    { acceptedFacts: { placements: { A: { value: 2 } } } }, { scope: { roomRound: 2 } }]) {
+    const corrected = structuredClone(room); corrected.current.ingestSettlementLedger = leaf;
+    assert.notEqual(coverageFingerprint(corrected, dependencies), baseline, 'physical source and ownership changes retire coverage');
+  }
+});
+
+function spider(room, noTrigger) {
+  room.current.picks.A = legacyIdFor('spider');
+  room.current.skills = [{ id: 'spider-use', roleId: legacyIdFor('spider'), playerId: 'A', kind: 'use', payload: { targetId: 'B' }, status: 'approved' }];
+  const instance = deriveGrants(room).find(row => row.animalKey === 'spider');
+  const provenance = [{ useId: 'spider-use', instanceId: instance.instanceId, animalKey: 'spider',
+    ownerId: 'A', subjectId: 'A', actorType: 'player' }];
+  const fingerprint = coverageFingerprint(room, postgameReviewDependencies('spider-use'));
+  room.current.postgameCombatChecks = [{ id: 'check', skillRequestId: 'spider-use', playerId: 'A', status: 'approved',
+    submittedBy: { role: 'judge' }, noTrigger, fingerprint,
+    coverageBaseline: { checkId: 'check', requestId: 'spider-use',
+      scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null }, fingerprint } }];
+  return provenance;
+}
+
+test('human postgame attestation requires a current grant and exact physical fingerprint, not a saved legacy approval', () => {
+  const room = physical(), provenance = spider(room, true);
+  assert.equal(readObligationReviews(room, provenance).length, 1);
+  const before = structuredClone(room); room.current.physicalRankings = roster.toReversed();
+  assert.deepEqual(readObligationReviews(room, provenance), []);
+  assert.deepEqual(readObligationReviews(before, provenance).map(row => row.checkId), ['check']);
+});
+
+test('physical authority correction changing the actual killer invalidates the old human attestation even when noTrigger stays false', () => {
+  const room = physical();
+  room.current.ingestSettlementLedger = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null },
+    ownership: { eliminations: { B: { authority: 'human', value: 12 } } } };
+  room.current.combatEvents = [
+    { id: 'death-old', killerId: 'D', victimId: 'B', gameRound: 10, lethal: true,
+      authority: 'ingest_auto', ingestCombat: { state: 'active', authority: 'ingest_auto' } },
+    { id: 'death-current', killerId: 'C', victimId: 'B', gameRound: 12, lethal: true,
+      authority: 'ingest_auto', ingestCombat: { state: 'active', authority: 'ingest_auto' } },
+  ];
+  const provenance = spider(room, false), before = structuredClone(room);
+  assert.deepEqual(createRoomFacts(room).observe('kill').value.map(row => row.id), ['death-current']);
+  assert.equal(readObligationReviews(room, provenance).length, 1);
+  room.current.ingestSettlementLedger.ownership.eliminations.B.authority = 'ingest_auto';
+  assert.deepEqual(createRoomFacts(room).observe('kill').value.map(row => row.id), ['death-old']);
+  assert.deepEqual(readObligationReviews(room, provenance), []);
+  assert.equal(readObligationReviews(before, provenance).length, 1);
+});

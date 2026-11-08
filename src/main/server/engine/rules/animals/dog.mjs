@@ -38,17 +38,13 @@ export default defineAnimal({
       // Preserve the existing v2 rule: ghost battles remain auditable facts,
       // but do not qualify for 苟活加分.
       if (value.ghost === true) continue;
-      // New facts preserve observations. The legacy boundary's derived trigger
-      // remains readable until its record migration at 5b.
-      let triggered = value.triggered;
-      if (typeof triggered !== 'boolean') {
-        if (value.hasIceBlock === true || value.survived === false || value.killable === false) triggered = false;
-        else if (value.killable === true && value.survived === true && value.hasIceBlock === false) triggered = true;
-        else {
-          needs.push(need(activation, { ...item, state: 'unknown', value: null, reason: 'survival_observation_incomplete' },
-            { kind: 'survival.killable', op: 'list', window, key }));
-          continue;
-        }
+      let triggered;
+      if (value.hasIceBlock === true || value.survived === false || value.killable === false) triggered = false;
+      else if (value.killable === true && value.survived === true && value.hasIceBlock === false) triggered = true;
+      else {
+        needs.push(need(activation, { ...item, state: 'unknown', value: null, reason: 'survival_observation_incomplete' },
+          { kind: 'survival.killable', op: 'list', window, key }));
+        continue;
       }
       if (!triggered) continue;
       const gameRound = item.value.gameRound, previous = grouped.get(gameRound);

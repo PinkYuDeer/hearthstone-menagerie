@@ -29,6 +29,7 @@ const resolvedInput = (builder, fields) => {
 };
 const productWithRegistration = (builder, registration) => {
   const room = structuredClone(builder.productRoom());
+  room.current.physicalRankings = [...roster];
   room.current.ingestSettlementLedger = { scope: { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null },
     registrations: { 'viper:poison:0': registration }, ownership: { eliminations: {} } };
   return room;
@@ -100,6 +101,7 @@ test('viper 毒液: final placements alone precede an unconfirmed hit → do not
 test('viper 毒液: accepted completed clock precedes an unconfirmed hit → no effect is emitted and the raw declaration survives', () => {
   const builder = base().declare('A', { gameRound: 10, targetRank: 3 }, { id: 'poison', status: 'approved' });
   const room = structuredClone(builder.productRoom());
+  room.current.physicalRankings = [...roster];
   room.formalCompanion = { version: 2, roomRound: room.roundNumber, gameUuid: 'game',
     gameClockBinding: { roomRound: room.roundNumber, gameUuid: 'game' }, gameClockRevision: 1,
     gameClock: { gameRound: 9, phase: 'complete', evidenceFactId: 'clock' } };

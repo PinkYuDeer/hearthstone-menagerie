@@ -14,45 +14,32 @@ import { human } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { roundNumber } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { effectiveFactEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { legacyEliminationRound } from '#server/engine/rules/adapters/fact-readers/legacy-timing.mjs';
-import { combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
+import { physicalEliminationTiming } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { hasManualCoordinates } from '#server/engine/rules/adapters/manual-facts.mjs';
 import killFact from '#server/engine/rules/facts/kill.mjs';
 import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';
 import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
 import { openingInterrupted } from '#server/ingest/rules/ingest-opening-proof.mjs';
 
-export function legacyElimination(room, key) {
-  const { playerId, compatibility = false } = keyObject(key), owner = canonicalOwner(room, 'eliminations', playerId);
-  // Ownership clears the scalar ingest timing, not independent manual combat
-  // records. Ranking/undo actions also create null ownership without deleting a kill.
+export function physicalElimination(room, key, context = {}) {
+  const { playerId } = keyObject(key), owner = canonicalOwner(room, 'eliminations', playerId);
   const cleared = owner?.authority === 'human' && owner.value === null;
-  try {
-    const confirmed = room.current?.eliminationRounds?.[playerId];
-    const automatic = confirmed != null && combatEliminationTiming(room, playerId)?.authority === 'ingest_auto';
-    if (!compatibility && (confirmed == null || automatic)) {
-      const deaths = effectiveFactEvents(room).filter(row => row.lethal !== false && row.victimId === playerId
-        && (!cleared || human(row)));
-      // An automatic scalar cannot bypass human-over-auto or turn unresolved
-      // independent death evidence into a known time through the legacy reader.
-      if (automatic && !deaths.length) return known(roundNumber(confirmed), 'ingest_auto');
-      if (!deaths.length) return cleared ? unknown('human_cleared', 'human') : unknown('elimination_round_missing');
-      const manual = deaths.filter(human), candidates = manual.length ? manual : deaths;
-      const readRound = row => {
-        const value = roundNumber(row.gameRound);
-        if (!integer(value)) throw new TypeError('invalid_elimination_round');
-        return value;
-      };
-      // D4 resolves different death rounds by their earliest time. mergeRows still
-      // checks evidence status and human authority before returning that value.
-      return mergeRows(candidates, () => Math.min(...candidates.map(readRound),
-        ...(automatic ? [roundNumber(confirmed)] : [])), 'combatEvents');
-    }
-    const value = compatibility ? legacyEliminationRound(room, playerId) : roundNumber(confirmed);
-    if (value != null && !integer(value)) throw new TypeError('invalid_elimination_round');
-    return value == null ? unknown('elimination_round_missing') : known(value,
-      confirmed != null ? owner?.authority ?? 'eliminationRounds' : 'legacy_timing');
-  } catch { return conflict('elimination_round_invalid'); }
+  const confirmed = room.current?.eliminationRounds?.[playerId];
+  if (confirmed != null && !integer(roundNumber(confirmed))) return conflict('elimination_round_invalid');
+  const timing = physicalEliminationTiming(room, playerId);
+  if (timing?.authority === 'human') return known(timing.round, 'human');
+  const deaths = effectiveFactEvents(room, context).filter(row => row.lethal !== false && row.victimId === playerId
+    && (!cleared || human(row)));
+  if (!deaths.length) return cleared ? unknown('human_cleared', 'human')
+    : timing ? known(timing.round, timing.authority) : unknown('elimination_round_missing');
+  const manual = deaths.filter(human), candidates = manual.length ? manual : deaths;
+  // Availability precedes value validation: a pending/withdrawn malformed row
+  // is missing evidence, not an authoritative contradictory physical death.
+  const availability = mergeRows(candidates, () => true, 'combatEvents');
+  if (availability.state !== 'known') return availability;
+  if (candidates.some(row => !integer(roundNumber(row.gameRound)))) return conflict('elimination_round_invalid');
+  return mergeRows(candidates, () => Math.min(...candidates.map(row => roundNumber(row.gameRound)),
+    ...(!manual.length && timing ? [timing.round] : [])), 'combatEvents');
 }
 
 function outcomeElimination(record, observedRound) {
@@ -127,8 +114,7 @@ function mergeAutomaticElimination(read, automatic) {
   const refs = [...(read.refs ?? []), ...(automatic.refs ?? [])];
   if (automatic.state === 'unknown') return { ...read, refs };
   if (automatic.state !== 'known' || read.state !== 'known') return { ...automatic, refs };
-  return read.value === automatic.value ? { ...automatic, refs }
-    : { ...conflict('elimination_observations_disagree', 'ingest_auto'), refs };
+  return known(Math.min(read.value, automatic.value), 'ingest_auto', { refs });
 }
 
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
@@ -139,17 +125,11 @@ export default defineFact({
     value: { gameRound: roundField('实际淘汰回合') }, project: value => value.gameRound }),
   ...{"kind":"eliminationRound","scope":"player","shape":{"gameRound":"integer"},"boundary":"elimination","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"elimination-round","authority":"judge"},"ingest":{"claimKinds":["elimination.round"],"sections":["players","continuity"]}},"merge":"humanOverAuto"},
   read(room, key, context) {
-    if (key.compatibility === true) return legacyElimination(room, key);
-    // A correction may move a death to another turn. Its replaced physical
-    // coordinates must not survive through the legacy timing fallback.
-    const eliminationRounds = { ...room.current?.eliminationRounds };
-    for (const [playerId, round] of Object.entries(room.current?.pufferfishAutomaticEliminations ?? {})) {
-      if (eliminationRounds[playerId] === round && canonicalOwner(room, 'eliminations', playerId)?.authority !== 'human')
-        delete eliminationRounds[playerId];
-    }
-    const physicalRoom = { ...room, current: { ...room.current, eliminationRounds,
-      combatEvents: effectiveFactEvents(room, context).filter(row => !hasManualCoordinates(room, killFact, row)) } };
-    const existing = legacyElimination(physicalRoom, key);
+    // A corrected manual kill owns its physical coordinates. Exclude only that
+    // replaced source from raw combat decoding; preserve the original audit row.
+    const combatEvents = effectiveFactEvents(room, context).filter(row => !hasManualCoordinates(room, killFact, row));
+    const physicalRoom = { ...room, current: { ...room.current, combatEvents } };
+    const existing = physicalElimination(physicalRoom, key, context);
     if (existing.reason === 'human_cleared') return existing;
     const explicit = physicalRoom.current.eliminationRounds?.[key.playerId];
     if (explicit != null && existing.source !== 'ingest_auto') return existing;

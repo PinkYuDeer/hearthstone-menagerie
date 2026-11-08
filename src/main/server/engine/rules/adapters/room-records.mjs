@@ -59,7 +59,7 @@ function payloadInput(use, animalKey, room, payload = use.payload ?? {}) {
   }
   if (animalKey === 'viper') {
     const hits = Array.isArray(payload.hits) ? payload.hits : own(payload, 'gameRound') || own(payload, 'targetRank') ? [payload] : [];
-    return { hits: hits.map(hit => pick(hit, ['gameRound', 'targetRank'])) };
+    return { hits: hits.map(hit => pick(hit, ['gameRound', 'targetRank', 'targetId'])) };
   }
   const result = pick(payload, declarationFields[animalKey] ?? []);
   if (result.predictions) result.predictions = result.predictions.map(item => pick(item, ['playerId', 'rank']));
@@ -143,14 +143,12 @@ function requestDecisions(room, use, id, output) {
         ...pick(saved, ['reviewedDigest', 'appliedValue']) });
     }
   }
-  if (id.animalKey === 'fox' && use.ingestFoxManualTarget && use.payload?.targetId != null) output.push({
-    useId: use.id, kind: 'foxOpponent', authority: 'human', ...pick(use.payload, ['targetId', 'effectiveRound']) });
 }
 
 function penaltyRecord(penalty) {
   const result = pick(penalty, ['id', 'identity', 'playerId', 'gameRound', 'requirement', 'delta', 'active',
-    'source', 'sourceRequestIds', 'createdAt', 'reviewedAt', 'reviews', 'suppressedByAssessment',
-    'suppressedByConflict', 'suppressedByTargetConflict', 'suppressedByLionTarget', 'obligationBindings', 'obligationReview', 'obligationReviewHistory']);
+    'source', 'sourceRequestIds', 'createdAt', 'reviewedAt', 'reviews',
+    'obligationBindings', 'obligationReview', 'obligationReviewHistory']);
   if (penalty.roleId != null) result.animalKey = animalKeyFor(penalty.roleId);
   if (penalty.sourceRoleIds) result.sourceAnimalKeys = penalty.sourceRoleIds.map(id => animalKeyFor(id));
   result.authority = penalty.reviewedAt ? 'human' : authority(penalty, 'ingest_auto');

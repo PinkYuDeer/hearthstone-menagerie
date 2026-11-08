@@ -17,7 +17,8 @@ const base = (matchRound = 2, { terminal = 20, death = 12 } = {}) => {
   return builder;
 };
 const survival = (builder, { id = 'survived', subject = 'A', gameRound = 4, triggered = true, state = 'known' } = {}) => builder
-  .fact('survival.killable', { id, playerId: subject, gameRound }, { playerId: subject, gameRound, triggered }, { id, state });
+  .fact('survival.killable', { id, playerId: subject, gameRound }, { playerId: subject, gameRound,
+    killable: triggered, survived: triggered, hasIceBlock: false }, { id, state });
 const close = (builder, { subject = 'A', first = 1, last = 12, complete = true } = {}) => builder
   .fact('survival.killable', { playerId: subject }, { closed: true, complete, fromRound: first, throughRound: last },
     { id: `closed:${subject}`, op: 'coverage' });

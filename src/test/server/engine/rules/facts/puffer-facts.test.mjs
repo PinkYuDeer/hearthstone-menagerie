@@ -51,16 +51,21 @@ test('R1.5 physical correction: explicit death round supersedes old combat time 
   assert.deepEqual(g.room().current.combatEvents, saved);
 });
 
-test('R1.5 legacy blast cache: derived casualties cannot become physical death or certify terminal', () => {
-  // Persisted compatibility boundary: these old cache fields are deliberately stale.
-  const g = game(), copy = structuredClone(g.room());
-  copy.current.rankings = [...g.ids];
-  copy.current.eliminationRounds = Object.fromEntries(g.ids.slice(1).map(id => [id, 10]));
-  copy.current.pufferfishAutomaticEliminations = { ...copy.current.eliminationRounds };
-  copy.current.pufferfishEndedRound = 10; copy.current.pufferfishEventId = 'missing-source';
-  const facts = createRoomFacts(copy);
-  assert.equal(facts.get('eliminationRound', { playerId: g.ids[1] }).state, 'unknown');
+test('R1.5 retired blast metadata: pollution cannot create death or terminal, actual physical records remain authoritative', () => {
+  // Pure persisted-reader input: no old engine action is used to assert migration.
+  const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  const copy = { id: 'physical-puffer-cache', roundNumber: 1, players: ids.map(id => ({ id })),
+    current: { rulesVersion: '1013', picks: {}, skills: [], physicalRankings: [...ids], rankings: [...ids].reverse(),
+      eliminationRounds: {}, combatEvents: [], ruleFacts: [], pufferfishAutomaticEliminations: { B: 10 },
+      pufferfishEndedRound: 10, pufferfishEventId: 'missing-source' } };
+  const before = structuredClone(copy), facts = createRoomFacts(copy);
+  assert.equal(facts.get('eliminationRound', { playerId: 'B' }).state, 'unknown');
   assert.equal(facts.get('game.terminal').state, 'unknown');
+  assert.deepEqual(copy, before);
+  copy.current.eliminationRounds.B = 12;
+  const corrected = createRoomFacts(copy);
+  assert.equal(corrected.get('eliminationRound', { playerId: 'B' }).value, 12);
+  assert.equal(corrected.get('game.terminal').value, 12);
 });
 
 test('R1.5 board contract: all eight unique players and places are required; old attempts cannot provide current board', () => {

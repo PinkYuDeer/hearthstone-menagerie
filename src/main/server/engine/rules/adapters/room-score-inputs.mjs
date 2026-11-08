@@ -9,7 +9,6 @@ import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
 import { readRoomHistory } from '#server/engine/rules/adapters/room-history.mjs';
 import { resolutionReferences } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
-import { constraintTargetInputs } from '#server/engine/rules/adapters/constraint-targets.mjs';
 
 const passiveAnimals = new Set(['elephant', 'turtle', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog']);
 const defaultBaseScores = [9, 7, 6, 5, 4, 3, 2, 1];
@@ -121,15 +120,14 @@ function pandaResolution(use, id, saved, validScope) {
 function viperResolution(room, use, id, hit, hitIndex, saved, validScope, diagnostics) {
   const row = { ...id, kind: 'viperTarget', hitIndex, ...select(hit, ['gameRound', 'targetRank']),
     targetId: null, state: 'unknown', authority: saved?.manual || !saved ? 'human' : 'ingest_auto',
-    withdrawn: saved?.withdrawn === true || saved?.status === 'withdrawn', suspended: list(use.ingestViperSuspendedHits).includes(hitIndex) || saved?.status === 'suspended',
-    executionStatus: use.executionStatus ?? null,
+    withdrawn: withdrawn(use) || saved?.withdrawn === true,
     provenance: { recordType: saved ? 'settlementRegistration' : 'skill', recordId: saved?.key ?? `viper:${use.id}:${hitIndex}`,
       ...select(saved, ['status', 'manual', 'automatic', 'withdrawn', 'appliedValue', 'declarationDigest', 'appliedDigest', 'reviewedDigest']) } };
   const observedClock = readGameClock(room);
   const clock = observedClock.state === 'known' ? observedClock.value : null;
   row.pastGameEnd = clock?.phase === 'complete' && clock.gameRound < Number(hit.gameRound);
   if (saved && !validScope) return { ...row, reason: 'stale_scope' };
-  if (row.withdrawn || row.suspended) return { ...row, reason: row.withdrawn ? 'withdrawn' : 'suspended' };
+  if (row.withdrawn) return { ...row, reason: 'withdrawn' };
   const revision = list(use.judgeUpdates).findLast(update => update.kind === 'request_revision' && update.id != null);
   const revisedHit = revision && viperHits(revision.payload)[hitIndex];
   if (saved?.manual && revisedHit && hit.targetId != null && hit.targetId !== ''
@@ -141,7 +139,7 @@ function viperResolution(room, use, id, hit, hitIndex, saved, validScope, diagno
   if (applied && (applied.requestId != null && applied.requestId !== use.id || applied.hitIndex != null && applied.hitIndex !== hitIndex
     || applied.gameRound != null && applied.gameRound !== hit.gameRound || applied.targetRank != null && applied.targetRank !== hit.targetRank))
     return { ...row, reason: 'declaration_changed' };
-  if (saved?.automatic && !saved.manual && (!applied || !['recorded', undefined].includes(saved.status))) return { ...row, reason: saved.status ?? 'missing_applied_value' };
+  if (saved?.automatic && !saved.manual && !applied) return { ...row, reason: 'missing_applied_value' };
   if (saved?.automatic && !saved.manual && !saved.declarationDigest
     && (applied?.gameRound !== hit.gameRound || applied?.targetRank !== hit.targetRank)) return { ...row, reason: 'declaration_unproven' };
   if (saved?.automatic && !saved.manual && applied?.targetId !== hit.targetId) {
@@ -171,7 +169,6 @@ export function readRoomScoreInputs(room, { instances, records } = {}) {
   for (const id of provenance) {
     const use = rawUses.find(use => use.id === id.useId);
     if (kindOf(use) === 'copy') continue;
-    resolutions.push(...constraintTargetInputs(room, use, id));
     if (id.animalKey === 'panda') resolutions.push(pandaResolution(use, id, ledger?.registrations?.[`panda:${use.id}`], validScope));
     if (id.animalKey === 'viper') for (const [hitIndex, hit] of viperHits(use.payload).entries())
       resolutions.push(viperResolution(room, use, id, hit, hitIndex, ledger?.registrations?.[`viper:${use.id}:${hitIndex}`], validScope, diagnostics));

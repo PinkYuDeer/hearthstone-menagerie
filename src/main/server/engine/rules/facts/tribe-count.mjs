@@ -9,16 +9,17 @@ import { whole } from '#server/engine/rules/kernel/windows.mjs';
 
 const sortedTribes = value => Array.isArray(value) ? value.toSorted() : value;
 const observations = (room, context) => (room.current?.battleReports ?? [])
-  .filter(row => currentRecord(row) && withinProjection(row, context) && (row.selfCount != null || row.opponentCount != null))
-  .map(row => ({ ...row, tribes: sortedTribes(row.tribes ?? (room.current?.skills ?? [])
-    .find(use => use.id === (row.skillRequestId ?? row.requestId))?.payload?.tribes) }));
+  .filter(row => currentRecord(row) && withinProjection(row, context) && integer(row.gameRound)
+    && row.playerId != null && row.opponentId != null && row.playerId !== row.opponentId
+    && (row.selfCount != null || row.opponentCount != null) && selectedTribes(row.tribes))
+  .map(row => ({ ...row, tribes: sortedTribes(row.tribes) }));
 const legacyTribeKeys = (room, context = {}) => [...new Map(observations(room, context)
   .filter(row => context.subjectId == null || row.playerId === context.subjectId)
   .map(row => ({ playerId: row.playerId, gameRound: row.gameRound, opponentId: row.opponentId,
     ...(row.tribes ? { tribes: row.tribes } : {}) })).map(key => [JSON.stringify(key), key])).values()];
 
-/** Historical reports identify what was counted through their original declaration.
- * This is measurement metadata; it never limits which ability may read the count. */
+/** A report must identify its measured tribes itself. A mutable declaration
+ * cannot supply missing physical coordinates after the observation. */
 function legacyTribeCount(room, key, context = {}) {
   const { requestId: _requestId, ...query } = keyObject(key);
   if (query.tribes) query.tribes = sortedTribes(query.tribes);

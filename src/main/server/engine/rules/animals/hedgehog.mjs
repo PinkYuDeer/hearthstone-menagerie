@@ -27,7 +27,12 @@ export default defineAnimal({
     for (const item of observed.items) {
       if (item.state !== 'known') { needs.push(need(activation, item, { kind: 'damage', op: 'list', window, key })); continue; }
       const hit = item.value;
-      if (hit.outcome != null && hit.outcome !== 'loss' || !(hit.damage == null ? hit.thresholdMet : hit.damage >= ctx.params.minDamage)) continue;
+      if (hit.outcome != null && hit.outcome !== 'loss') continue;
+      if (!Number.isFinite(hit.damage)) {
+        needs.push(need(activation, { ...item, state: 'unknown', value: null, reason: 'damage_value_missing' },
+          { kind: 'damage', op: 'list', window, key })); continue;
+      }
+      if (hit.damage < ctx.params.minDamage) continue;
       const previous = grouped.get(hit.killerId), rounds = [previous?.gameRound, hit.gameRound].filter(value => value != null);
       grouped.set(hit.killerId, { ...hit, gameRound: rounds.length ? Math.min(...rounds) : null,
         refs: refsOf([...(previous?.refs ?? []), ...item.refs]) });

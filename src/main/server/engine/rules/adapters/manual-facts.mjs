@@ -24,15 +24,23 @@ export function manualFactKeys(room, fact) {
  * The old row and its provenance remain available through its own audit identity. */
 export function hasManualCoordinates(room, fact, key) {
   if (!fact.manual) return false;
-  const coordinates = fact.manual.legacyKey(key);
+  const coordinates = key;
   return rowsFor(room, fact).some(row => replacedKeys(row).some(previous => sameCoordinates(fact, previous, coordinates)));
 }
 
 export function readManualFact(room, fact, key = {}) {
   if (!fact.manual) return null;
   const { factId, ...query } = key;
-  const rows = rowsFor(room, fact).filter(row => (factId == null || row.id === factId)
-    && matches({ ...row.value, ...row.key, ...fact.manual.project(row.value, row.key, {}) }, query, fact));
+  const candidates = rowsFor(room, fact).filter(row => factId == null || row.id === factId);
+  const rows = [];
+  for (const row of candidates) {
+    try {
+      fact.manual.validate(room, { key: row.key, value: row.value });
+      if (matches({ ...row.value, ...row.key, ...fact.manual.project(row.value, row.key, {}) }, query, fact)) rows.push(row);
+    } catch {
+      if (matches(row.key ?? {}, query, fact)) return conflict('manual_fact_invalid', 'human');
+    }
+  }
   if (!rows.length) return hasManualCoordinates(room, fact, query)
     ? unknown('manual_coordinates_corrected', 'human') : null;
   const refs = rows.map(row => ({ kind: fact.kind, source: 'human', key: { ...row.key, factId: row.id },

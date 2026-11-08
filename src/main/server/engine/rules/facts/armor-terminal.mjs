@@ -26,7 +26,7 @@ function currentArmorContext(room, row, context) {
   const ranks = context?.get ? (room.players ?? []).map(player => ({ id: player.id,
     outcome: context.get('placement.final', { playerId: player.id }) })) : null;
   const pair = ranks ? [1, 2].map(rank => ranks.find(item => item.outcome.state === 'known' && item.outcome.value === rank)?.id ?? null)
-    : [room.current?.rankings?.[0] ?? null, room.current?.rankings?.[1] ?? null];
+    : [room.current?.physicalRankings?.[0] ?? null, room.current?.physicalRankings?.[1] ?? null];
   return row.armorContext === JSON.stringify([...pair, end])
     || end != null && Number(row.gameRound) === end && row.armorContext === JSON.stringify([...pair, null]);
 }

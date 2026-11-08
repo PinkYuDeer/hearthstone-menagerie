@@ -9,7 +9,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const saved = (current = {}, extra = {}) => ({ id: 'pipeline-room', workflowVersion: 2, roundNumber: 1,
   players: ids.map(id => ({ id })), god: { id: 'GOD' }, rounds: [],
   current: { rulesVersion: '1013', skills: [], picks: { A: rules.legacyIdFor('elephant') },
-    rankings: [...ids], eliminationRounds: {}, ...current }, ...extra });
+    physicalRankings: [...ids], eliminationRounds: {}, ...current }, ...extra });
 const freeze = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     Object.values(value).forEach(freeze); Object.freeze(value);
@@ -36,7 +36,7 @@ const realElephant = () => {
 };
 
 test('pipeline architecture §6 Placement: missing rank → blocked need without final results or fabricated zero', () => {
-  const result = pipeline(saved({ rankings: [null, ...ids.slice(1)] }), [definition()]);
+  const result = pipeline(saved({ physicalRankings: [null, ...ids.slice(1)] }), [definition()]);
   assert.equal(result.settlement.state, 'blocked');
   assert.equal(result.settlement.results, null);
   const missing = result.needs.find(row => row.query.kind === 'placement.final' && row.query.key.playerId === 'A');
@@ -45,7 +45,7 @@ test('pipeline architecture §6 Placement: missing rank → blocked need without
 });
 
 test('pipeline architecture §6 Placement: duplicate persisted player rank → retain conflict and missing-person needs', () => {
-  const result = pipeline(saved({ rankings: ['A', 'A', ...ids.slice(2)] }), [definition()]);
+  const result = pipeline(saved({ physicalRankings: ['A', 'A', ...ids.slice(2)] }), [definition()]);
   assert.equal(result.settlement.state, 'blocked');
   assert.equal(result.needs.some(row => row.query.key.playerId === 'A' && row.state === 'conflict'), true);
   assert.equal(result.needs.some(row => row.query.key.playerId === 'B' && row.state === 'unknown'), true);
@@ -57,7 +57,7 @@ test('pipeline Placement contract: invalid score table → reject before partial
 });
 
 test('elephant catalog 庇护: native rank eight with unknown death → promotion uses immutable placement without unrelated timing gate', () => {
-  const animal = realElephant(), input = saved({ rankings: [...ids.slice(1), ids[0]] });
+  const animal = realElephant(), input = saved({ physicalRankings: [...ids.slice(1), ids[0]] });
   const before = structuredClone(input), result = pipeline(freeze(input), [animal]), row = person(result);
   assert.equal(result.settlement.state, 'ready');
   const expected = result.settlement.preview.find(item => item.rank === row.rank - animal.params.promote).baseScore - row.baseScore;
@@ -330,7 +330,7 @@ test('passive context provenance: own Panda ruling alias → available to its in
 });
 
 test('public deriveScores contract: full kernel adapter wiring → same scores, needs, refs and immutable inputs as explicit pipeline', () => {
-  const set = ruleSet([realElephant()]), input = freeze(saved({ rankings: [...ids.slice(1), ids[0]] }));
+  const set = ruleSet([realElephant()]), input = freeze(saved({ physicalRankings: [...ids.slice(1), ids[0]] }));
   const result = rules.deriveScores(set, input), explicit = pipeline(input, [realElephant()]);
   assert.deepEqual(result.effects, explicit.effects); assert.deepEqual(result.settlement, explicit.settlement);
   assert.deepEqual(result.needs, explicit.needs); assert.equal(result.scoreInputs.activationInputs[0].use, null);

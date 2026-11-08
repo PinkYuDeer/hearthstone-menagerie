@@ -226,13 +226,15 @@ test('facts-contract F6 viper: authenticated declaration revision follows a manu
   assert.equal(readRoomScoreInputs(input).resolutions[0].reason, 'withdrawn');
 });
 
-test('facts-contract F6 viper: human legacy target, suspended and withdrawn hit → distinguish available target from audit-only data', () => {
+test('viper/stage04: real target and explicit withdrawal → ignore stale suspension cache but preserve retirement audit', () => {
   const viper = use('viper', { payload: { gameRound: 10, targetRank: 2, targetId: 'C' } });
   const input = room([viper], { picks: { A: viper.roleId } });
-  assert.equal(readRoomScoreInputs(input).resolutions[0].authority, 'human');
-  viper.ingestViperSuspendedHits = [0];
-  assert.equal(readRoomScoreInputs(input).resolutions[0].reason, 'suspended');
-  delete viper.ingestViperSuspendedHits;
+  const original = readRoomScoreInputs(input).resolutions[0];
+  assert.equal(original.authority, 'human');
+  assert.equal(original.targetId, 'C');
+  viper.ingestViperSuspendedHits = [0]; viper.executionStatus = 'conflict';
+  assert.deepEqual(readRoomScoreInputs(input).resolutions[0], original);
+  delete viper.ingestViperSuspendedHits; delete viper.executionStatus;
   input.current.ingestSettlementLedger = ledger({ 'viper:use:0': { manual: true, withdrawn: true } });
   const result = readRoomScoreInputs(input).resolutions[0];
   assert.equal(result.reason, 'withdrawn'); assert.equal(result.targetId, null);

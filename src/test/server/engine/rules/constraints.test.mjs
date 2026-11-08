@@ -83,7 +83,7 @@ test('R1.5 capacity: legacy screenshot receipts cannot replace a physical assess
     availableCoins: 0, upgradeCost: 6, boardMinionCount: 0, handMinionCount: 0,
     coinSpellCount: 0, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 0, shortfall: 6 };
   assert.equal(read({ current: { ...room.current, formalUpgradeAssessments: [assessment] } }).state, 'known');
-  assert.equal(read({ current: { ...room.current, formalUpgradeAssessments: [{ ...assessment, canUpgrade: true }] } })
+  assert.equal(read({ current: { ...room.current, formalUpgradeAssessments: [{ ...assessment, availableCoins: assessment.upgradeCost, shortfall: 0 }] } })
     .value.exceptionAccepted, false);
   for (const replacement of [{ ...request, replies: [] }, { ...request, evidenceRevision: 2 },
     { ...request, collaboration: {} }, { ...request, withdrawn: true }])

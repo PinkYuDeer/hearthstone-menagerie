@@ -49,7 +49,7 @@ export class RuleScenario {
     this.at = at;
     this.input = { id, phase: 'playing', workflowVersion: WORKFLOW_VERSION, roundNumber: matchRound,
       revision: 0, players: [], rounds: [], baseScores: copy(baseScores), judge: { id: 'judge' },
-      current: { rulesVersion: RULES_VERSION, picks: {}, rankings: [], skills: [], god: {},
+      current: { rulesVersion: RULES_VERSION, picks: {}, physicalRankings: [], rankings: [], skills: [], god: {},
         scenarioFacts: [], adjustments: {}, combatEvents: [], battleReports: [], damageReports: [], notices: [] } };
     this.operations = new Map(); this.commands = [];
   }
@@ -127,7 +127,7 @@ export class RuleScenario {
     }
     if (type === 'rankings') {
       if (data.ids.length !== this.input.players.length || new Set(data.ids).size !== data.ids.length) throw new TypeError('A full distinct ranking is required');
-      data.ids.forEach(player); current.rankings = data.ids;
+      data.ids.forEach(player); current.physicalRankings = [...data.ids]; current.rankings = [...data.ids];
       current.scenarioFacts = current.scenarioFacts.filter(row => row.kind !== 'placement.final');
       data.ids.forEach((playerId, index) => current.scenarioFacts.push({ id: `placement:${playerId}`, kind: 'placement.final',
         key: { playerId }, value: index + 1, state: 'known', op: 'get', source: 'human' })); return;
@@ -192,7 +192,7 @@ export class RuleScenario {
   replay() { for (const command of [...this.commands]) this.apply(command); return this; }
   withoutFacts(kind) {
     const next = this.clone(); next.input.current.scenarioFacts = next.input.current.scenarioFacts.filter(row => row.kind !== kind);
-    if (kind === 'placement.final') next.input.current.rankings = []; return next;
+    if (kind === 'placement.final') { next.input.current.physicalRankings = []; next.input.current.rankings = []; } return next;
   }
   permuteFacts() { const next = this.clone(); next.input.current.scenarioFacts.reverse(); return next; }
   persisted() { return freeze(copy(this.input)); }

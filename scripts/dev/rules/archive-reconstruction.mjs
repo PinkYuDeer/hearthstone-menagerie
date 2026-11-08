@@ -98,10 +98,10 @@ export function reconstructArchivedGame(sourceRoom, index) {
   try { players.forEach(player => animalKeyFor(game.picks[player.id], game.rulesVersion)); }
   catch (_error) { invalid(['picks']); }
   const current = clone(game);
-  for (const field of ['results', 'number', 'confirmedAt', 'godResult', 'physicalRankings', 'skillResults', 'skillTrace', 'settings']) delete current[field];
+  for (const field of ['results', 'number', 'confirmedAt', 'godResult', 'rankings', 'skillResults', 'skillTrace', 'settings']) delete current[field];
   // rankings/results are saved rule projections, not physical placement evidence.
-  // Old archives can still derive from saved ruleFacts, the fact pool or ledgers.
-  current.rankings = clone(game.physicalRankings ?? []);
+  // Archives without a physical board need saved ruleFacts, the fact pool or ledgers.
+  current.physicalRankings = clone(game.physicalRankings ?? []);
   current.adjustments = {};
   // The saved result row is the archive's explicit storage contract for this
   // independent human input only; never infer it from score totals or ranks.

@@ -56,12 +56,6 @@ function courageEffects(activation, ctx, window, terminal) {
   const qualifying = observed.items.filter(item => item.state === 'known'
     && item.value.opponentHealth > item.value.selfHealth && item.value.damage >= ctx.params.minCourageDamage)
     .filter(item => {
-      const legacy = item.value.eligibility;
-      if (legacy) {
-        if (legacy.state === 'known') return legacy.value;
-        needs.push(need(activation, legacy, { kind: 'battle.courage', op: 'list', window, key }));
-        return false;
-      }
       const deaths = [item.value.playerId, item.value.opponentId].map(playerId => ({ playerId,
         outcome: ctx.timeline.eliminationRound(playerId) }));
       for (const row of deaths) if (row.outcome.state === 'conflict')

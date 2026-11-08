@@ -119,7 +119,7 @@ function damage(room, key = {}, context = {}) {
 
 export default defineFact({
   automatic: { extract: automaticDamage },
-  manual: manualInput({ title: '实际损失', legacyKey: key => ({ ...key, occurrence: key.occurrence ?? (key.entry ?? 0) + 1 }),
+  manual: manualInput({ title: '实际损失',
     key: { playerId: playerField('损失者'), gameRound: roundField(),
       occurrence: field('integer', '同回合次序', { min: 1, max: 100 }) },
     value: { killerId: playerField('伤害来源'), damage: countField('实际损失数值'),

@@ -8,27 +8,28 @@ import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { recordKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { ingestObservations, isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
 
 const minionKeys = recordKeys('formalExecutionEvidence', row =>
   ['maximum_six_minions', 'play_minion', 'do_not_play_minion'].includes(row.requirement));
 
 function executionRows(room, key, requirements) {
-  return (room.current?.formalExecutionEvidence ?? []).filter(row => selected(row, key) && requirements.includes(row.requirement))
-    .map(row => ({ ...row, status: row.verdict === 'conflict' || row.ingestHawk && row.ingestHawk.state !== 'active'
-      ? 'conflict' : row.verdict === 'withdrawn' ? 'withdrawn' : 'approved' }));
+  return (room.current?.formalExecutionEvidence ?? []).filter(row => selected(row, key) && integer(row.gameRound)
+    && row.playerId != null && requirements.includes(row.requirement)
+    && (row.scope == null || sameScope(row.scope, roomScope(room))))
+    .map(({ verdict, ...row }) => ({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
 }
 
 function minionCount(room, key) {
   return mergeRows(executionRows(room, key, ['maximum_six_minions', 'play_minion', 'do_not_play_minion']), row => {
-    const fox = row.requirement === 'maximum_six_minions', details = row.details;
-    // The saved fox contract predates boardComplete and permits counts through 100.
-    // Pangolin requires an explicitly complete board; neither uses recruit PLAY history.
-    return details?.windowClosed === true && (fox || details.boardComplete === true)
-      && integer(details.observedCount, 0, fox ? 100 : 7)
+    const details = row.details;
+    // Rule requirements and verdicts cannot certify a physical board's completeness.
+    return details?.windowClosed === true && details.boardComplete === true && integer(details.observedCount, 0, 7)
       ? { playerId: row.playerId, gameRound: row.gameRound, count: details.observedCount,
         cannotPlay: details.cannotPlay === true, closed: true } : null;
-  }, 'formalExecutionEvidence');
+  }, 'formalExecutionEvidence', { refs: row => sourceRefs(room, row, 'formalExecutionEvidence') });
 }
 
 const boardSignature = board => JSON.stringify(board.map(entity => [entity?.entityId, entity?.controller,

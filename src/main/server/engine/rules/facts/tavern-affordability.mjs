@@ -6,7 +6,7 @@ import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { human } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { human, roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { ingestObservations, ingestWindowInterrupted } from '#server/engine/rules/adapters/ingest-observations.mjs';
 import { openingRef } from '#server/ingest/rules/ingest-opening-proof.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
@@ -119,19 +119,33 @@ const affordabilityKeys = room => [...new Map((room.current?.formalUpgradeAssess
   .map(({ playerId, gameRound }) => [JSON.stringify([playerId, gameRound]), { playerId, gameRound }])).values()];
 
 function tavernAffordability(room, key) {
-  const rows = (room.current?.formalUpgradeAssessments ?? []).filter(row => integer(row.gameRound) && selected(row, key));
-  const manual = rows.filter(human), candidates = manual.length ? manual : rows;
+  const rows = (room.current?.formalUpgradeAssessments ?? []).filter(row => integer(row.gameRound) && row.playerId != null
+    && selected(row, key) && (row.scope == null || sameScope(row.scope, roomScope(room))))
+    .map(({ verdict, ...row }) => ({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
   const valueOf = row => {
-    if (typeof row.canUpgrade !== 'boolean' || row.suspended || row.invalidatedAt) return null;
-    const maximum = row.atMaximumTier === true || integer(row.maximumTavernTier, 1, 7) && row.tavernTier >= row.maximumTavernTier;
-    const counts = ['boardMinionCount', 'handMinionCount', 'coinSpellCount', 'bloodCoinSpellCount', 'corruptedCoinSpellCount'];
-    if (!maximum && (!integer(row.upgradeCost, 0, 1000) || !integer(row.availableCoins, 0, 1000)
-      || counts.some(field => !integer(row[field], 0, 1000)))) return null;
-    return { ...Object.fromEntries(['playerId', 'gameRound', 'canUpgrade', 'trigger', 'upgradeCost', 'availableCoins', ...counts,
-      'shortfall', 'tavernTier', 'maximumTavernTier', 'atMaximumTier', 'acceptedCannotUpgrade'].map(field => [field, row[field] ?? null])),
-    exceptionAccepted: row.canUpgrade === false && row.acceptedCannotUpgrade !== false };
+    if (row.suspended || row.invalidatedAt) return null;
+    const manual = human(row), decision = manual && typeof row.acceptedCannotUpgrade === 'boolean'
+      && (row.reviewedEvidenceDigest == null || row.reviewedEvidenceDigest === row.evidenceDigest)
+      ? row.acceptedCannotUpgrade : null;
+    // A judge's independent exception is an input, not an automatic default.
+    // Unreviewed companion summaries still need their immutable raw commitment.
+    const commitment = /^[a-f0-9]{64}$/.test(row.evidenceDigest ?? '')
+      || Array.isArray(row.evidenceFactIds) && row.evidenceFactIds.length > 0;
+    if (!manual && (!commitment || !['round_start', 'trinket_selection_completed'].includes(row.trigger)
+      || !['observed_complete', 'observed_maximum_tier'].includes(row.quality))) return null;
+    const maximum = row.atMaximumTier === true || integer(row.tavernTier, 1, 7)
+      && integer(row.maximumTavernTier, 1, 7) && row.tavernTier >= row.maximumTavernTier;
+    const resources = integer(row.upgradeCost, 0, 1000) && integer(row.availableCoins, 0, 1000)
+      && resourceCounts.every(name => integer(row[name], 0, 1000));
+    if (!maximum && !resources && decision !== true) return null;
+    const shortfall = maximum || !resources ? null : row.upgradeCost - row.availableCoins - row.boardMinionCount
+      - row.handMinionCount - row.coinSpellCount - row.bloodCoinSpellCount - 2 * row.corruptedCoinSpellCount;
+    const canUpgrade = !maximum && resources && shortfall <= 0;
+    return { playerId: row.playerId, gameRound: row.gameRound, canUpgrade,
+      shortfall: shortfall == null ? null : Math.max(0, shortfall),
+      exceptionAccepted: !canUpgrade && (decision ?? !manual) };
   };
-  return mergeRows(candidates, valueOf, 'formalUpgradeAssessments',
+  return mergeRows(rows, valueOf, 'formalUpgradeAssessments',
     { refs: row => sourceRefs(room, row, 'formalUpgradeAssessments') });
 }
 

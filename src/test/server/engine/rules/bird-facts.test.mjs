@@ -8,7 +8,7 @@ const room = () => ({ id: 'bird-facts', roundNumber: 2, players: ['A', 'B', 'C']
 const report = (id, fields = {}) => ({ id, skillRequestId: 'use-A', playerId: 'A', opponentId: 'B',
   gameRound: 7, status: 'approved', authority: 'human', ...fields });
 const binding = { requestId: 'use-A', subjectId: 'A' };
-const cases = [['battle.result', { outcome: 'win' }], ['tribe.count', { selfCount: 2, opponentCount: 2 }]];
+const cases = [['battle.result', { outcome: 'win' }], ['tribe.count', { tribes: ['野兽'], selfCount: 2, opponentCount: 2 }]];
 
 for (const [kind, fields] of cases) {
   const factsFor = value => createRoomFacts(value).restrict([kind], binding);
@@ -18,7 +18,7 @@ for (const [kind, fields] of cases) {
       report('other-subject', { ...fields, playerId: 'C' })];
     const facts = factsFor(value), observed = facts.list(kind, at(7));
     assert.equal(observed.state, 'known'); assert.equal(observed.items.length, 1);
-    assert.equal(observed.items[0].value.id, JSON.stringify(['A', 'B', 7]));
+    assert.equal(observed.items[0].value.id, JSON.stringify(['A', 'B', 7, ...(fields.tribes ? [fields.tribes] : [])]));
     assert.deepEqual(observed.refs.map(ref => ref.identity.reportId), ['current', 'other-use']);
     assert.equal(facts.get(kind, { gameRound: 7 }).value.id, observed.items[0].value.id);
   });
@@ -54,15 +54,15 @@ for (const [kind, fields] of cases) {
       const value = room(); value.current.battleReports = [report('old', { ...fields, ...retirement }), report('replacement', fields)];
       const result = factsFor(value).list(kind, at(7));
       assert.equal(result.state, 'known'); assert.equal(result.items.length, 1);
-      assert.equal(result.items[0].value.id, JSON.stringify(['A', 'B', 7]));
+      assert.equal(result.items[0].value.id, JSON.stringify(['A', 'B', 7, ...(fields.tribes ? [fields.tribes] : [])]));
       assert.deepEqual(result.refs.map(ref => ref.identity.reportId), ['replacement']);
     }
   });
 }
 
 test('R1.5 tribe.count: contradictory physical counts across uses → conflict retains both observations', () => {
-  const value = room(); value.current.battleReports = [report('first', { selfCount: 2, opponentCount: 2 }),
-    report('second', { skillRequestId: 'use-B', selfCount: 1, opponentCount: 2 })];
+  const value = room(); value.current.battleReports = [report('first', { tribes: ['野兽'], selfCount: 2, opponentCount: 2 }),
+    report('second', { skillRequestId: 'use-B', tribes: ['野兽'], selfCount: 1, opponentCount: 2 })];
   const result = createRoomFacts(value).restrict(['tribe.count'], binding).get('tribe.count', { playerId: 'A', gameRound: 7 });
   assert.equal(result.state, 'conflict');
   assert.deepEqual(result.refs.map(ref => ref.identity.reportId), ['first', 'second']);

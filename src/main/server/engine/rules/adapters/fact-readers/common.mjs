@@ -1,5 +1,4 @@
 /** Read-only room facts. A missing observation is never a zero. */
-import { effectiveCombatEvents, sourceActiveCombatEvents, consistentCombatDeath } from '#server/ingest/combat/ingest-combat-state.mjs';
 
 export const known = (value, source, extra = {}) => ({ state: 'known', value, source, ...extra });
 export const unknown = (reason, source = null) => ({ state: 'unknown', value: null, source, reason });
@@ -35,10 +34,8 @@ const stable = value => JSON.stringify(value, (_key, child) => child && typeof c
 export const canonicalFactKey = value => JSON.parse(stable(value));
 export const uniqueRefs = refs => [...new Map(refs.map(ref => [stable(ref), canonicalFactKey(ref)])).values()]
   .sort((left, right) => stable(left).localeCompare(stable(right)));
-const disputed = row => ['conflict', 'suspended'].includes(row.status ?? row.verdict)
-  || row.verdict === 'conflict' || row.currentIngestEvidence?.state === 'conflict';
-const unavailable = row => ['withdrawn', 'pending', 'rejected'].includes(row.status)
-  || row.withdrawn || row.currentIngestEvidence?.state === 'pending_evidence';
+const disputed = row => ['conflict', 'suspended'].includes(row.status ?? row.verdict) || row.verdict === 'conflict';
+const unavailable = row => ['withdrawn', 'pending', 'rejected'].includes(row.status) || row.withdrawn;
 export function mergeRows(rows, value, source, { allowEmpty = false, refs = null } = {}) {
   const manual = rows.filter(human), candidates = manual.length ? manual : rows;
   const finish = result => refs ? { ...result, refs: uniqueRefs(candidates.flatMap(refs)) } : result;
@@ -63,10 +60,50 @@ export function canonicalOwner(room, group, id) {
   const ledger = room.current?.ingestSettlementLedger;
   return sameScope(ledger?.scope, roomScope(room)) ? ledger.ownership?.[group]?.[id] : null;
 }
-export const effectiveEvents = effectiveCombatEvents;
-/** Strict facts keep their declared human-over-auto merge contract. Availability
- * survives projection so an unresolved late record cannot certify a complete set.
- * The temporary legacy timing projection retains its existing source semantics. */
+export function physicalEliminationTiming(room, playerId) {
+  const value = room.current?.eliminationRounds?.[playerId], gameRound = roundNumber(value);
+  if (!integer(gameRound)) return null;
+  const owner = canonicalOwner(room, 'eliminations', playerId);
+  if (owner?.authority === 'human' && owner.value === null) return null;
+  return { round: gameRound, authority: owner?.authority === 'ingest_auto' ? 'ingest_auto' : 'human' };
+}
+function eventTiming(room, playerId, context = {}) {
+  const projected = context.projection?.eliminations?.find(row => row.playerId === playerId)?.outcome;
+  if (projected) return projected.state === 'known' ? { round: projected.value, authority: 'projection' } : null;
+  return physicalEliminationTiming(room, playerId);
+}
+function consistentDeath(room, event, context = {}) {
+  const timing = eventTiming(room, event.victimId, context), gameRound = roundNumber(event.gameRound);
+  return event.lethal === false || !integer(gameRound) || timing?.authority !== 'human' || gameRound === timing.round;
+}
+function recordEvents(room, events, context = {}) {
+  const rounds = new Map();
+  for (const row of events) {
+    const gameRound = roundNumber(row.gameRound);
+    if (!integer(gameRound)) continue;
+    if (!rounds.has(gameRound)) rounds.set(gameRound, []);
+    rounds.get(gameRound).push(row);
+  }
+  const dead = new Set(), suppressed = new Set();
+  const eliminatedBefore = (id, gameRound) => {
+    const timing = eventTiming(room, id, context);
+    return dead.has(id) || timing && timing.round < gameRound;
+  };
+  for (const [gameRound, batch] of [...rounds].sort(([left], [right]) => left - right)) {
+    const victims = [];
+    for (const row of batch) {
+      if (!consistentDeath(room, row, context) || eliminatedBefore(row.killerId, gameRound) || eliminatedBefore(row.victimId, gameRound)) suppressed.add(row);
+      else if (row.lethal !== false && row.victimId != null) victims.push(row.victimId);
+    }
+    victims.forEach(id => dead.add(id));
+  }
+  return events.filter(row => !suppressed.has(row));
+}
+export function effectiveEvents(room) {
+  return recordEvents(room, (room.current?.combatEvents ?? []).filter(active));
+}
+/** Strict facts retain human-over-auto priority and unresolved evidence instead
+ * of turning an old automatic conclusion into a physical observation. */
 export function withinProjection(row, context = {}) {
   const gameRound = roundNumber(row.gameRound), projection = context.projection;
   if (!projection || !integer(gameRound)) return true;
@@ -77,17 +114,11 @@ export function withinProjection(row, context = {}) {
   });
 }
 export function effectiveFactEvents(room, context = {}) {
-  const raw = sourceActiveCombatEvents(room).filter(row => consistentCombatDeath(room, row) && withinProjection(row, context));
+  const raw = (room.current?.combatEvents ?? []).filter(active).filter(row => consistentDeath(room, row, context) && withinProjection(row, context));
   const manualDeaths = new Set(raw.filter(row => row.lethal !== false && human(row)).map(row => row.victimId));
   const priority = raw.filter(row => row.lethal === false || !manualDeaths.has(row.victimId) || human(row));
   const resolved = priority.filter(row => !disputed(row) && !unavailable(row));
-  const eliminationRounds = { ...room.current?.eliminationRounds }, automatic = { ...room.current?.pufferfishAutomaticEliminations };
-  for (const { playerId, outcome } of context.projection?.eliminations ?? []) {
-    delete eliminationRounds[playerId]; delete automatic[playerId];
-    if (outcome.state === 'known') eliminationRounds[playerId] = outcome.value;
-  }
-  const projected = new Set(effectiveCombatEvents({ ...room, current: { ...room.current, combatEvents: resolved,
-    eliminationRounds, pufferfishAutomaticEliminations: automatic } }));
+  const projected = new Set(recordEvents(room, resolved, context));
   return priority.filter(row => disputed(row) || unavailable(row) || projected.has(row));
 }
 export function verdictFact(verdict, source) {

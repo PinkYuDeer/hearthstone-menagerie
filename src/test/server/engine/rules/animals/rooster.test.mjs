@@ -51,7 +51,7 @@ const kill = (builder, victimId, gameRound, alivePlayerIds, id = `kill:${victimI
 const courage = (builder, gameRound, extra = {}, id = `courage:${gameRound}`) => builder.fact('battle.courage',
   { id, playerId: 'A', gameRound }, { playerId: 'A', opponentId: 'B', gameRound,
     selfHealth: 10, opponentHealth: 20, damage: rooster.params.minCourageDamage,
-    eligibility: { state: 'known', value: true, refs: [] }, ...extra }, { id, op: 'list' });
+    ...extra }, { id, op: 'list' });
 const armed = () => peaceful({ winner: true }).fact('armor.terminal', { playerId: 'A', gameRound: 20 },
   { playerId: 'A', gameRound: 20, armor: rooster.params.minArmor + 1 }, { id: 'armor' });
 const baseline = () => courage(kill(armed(), 'H', 7, ['A', 'B', 'C']), 5)
@@ -149,10 +149,11 @@ test('rooster 图鉴: known courage beside an earlier unresolved battle → prev
 
 test('rooster 勇: participation conflict → sub-threshold battle stays irrelevant; qualifying battle retains the conflict', () => {
   for (const damage of [rooster.params.minCourageDamage - 1, rooster.params.minCourageDamage]) {
-    const result = evaluate(courage(peaceful(), 7, { damage,
-      eligibility: { state: 'conflict', value: null, source: 'timeline', reason: 'death_conflict', refs: [] } }));
+    const builder = courage(peaceful(), 7, { damage }).fact('eliminationRound', { playerId: 'B' }, null,
+      { id: 'physical-death-conflict', state: 'conflict' });
+    const result = evaluate(builder);
     assert.equal(scores(result, 'yong').length, 0);
-    const conflict = result.needs.find(row => row.query.kind === 'battle.courage');
+    const conflict = result.needs.find(row => row.query.kind === 'eliminationRound');
     if (damage < rooster.params.minCourageDamage) { assert.equal(conflict, undefined); assert.equal(result.settlement.state, 'ready'); }
     else { assert.equal(conflict.state, 'conflict'); assert.equal(result.settlement.state, 'blocked'); }
   }

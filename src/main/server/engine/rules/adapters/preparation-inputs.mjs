@@ -1,6 +1,5 @@
 /** Current declaration metadata and first-game symbiosis timing invariants.
  * Animal definitions own stages/charges; grants and facts own eligibility. */
-import { godBindingNotRequired } from '#server/ingest/settlement/ingest-game-termination.mjs';
 import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { readPreparationChecks } from '#server/engine/rules/adapters/preparation-checks.mjs';
@@ -59,8 +58,7 @@ export function readPreparationInputs(room, derivation) {
         uses: uses.map(({ useId, status }) => ({ useId, status })) });
     }
   }
-  return immutable({ declarations, checks: readPreparationChecks(room, derivation), bindingNotRequired: godBindingNotRequired(room)
-      || (derivation.blasts?.length ?? 0) > 0 && room.roundNumber === 1
-        && derivation.terminal?.state === 'known' && derivation.terminal.value < KERNEL_PARAMS.symbiosisFirstRound,
+  return immutable({ declarations, checks: readPreparationChecks(room, derivation), bindingNotRequired: room.roundNumber === 1
+      && derivation.terminal?.state === 'known' && derivation.terminal.value < KERNEL_PARAMS.symbiosisFirstRound,
     requiredTimings: requiredTimings(room, derivation) });
 }

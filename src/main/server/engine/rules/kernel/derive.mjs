@@ -45,7 +45,7 @@ export function deriveScores(ruleSet, room) {
   const derivation = derive(ruleSet, room);
   const scoreInputs = readRoomScoreInputs(room, derivation);
   const records = immutable({ ...derivation.records,
-    decisions: [...derivation.records.decisions, ...readObligationReviews(room, scoreInputs.provenance)] });
+    decisions: [...derivation.records.decisions, ...readObligationReviews(room, scoreInputs.provenance, derivation)] });
   const scores = runPipeline({ ruleSet, ...derivation, records, scoreInputs, recordedObligations: room.current?.obligations ?? {} });
   const facts = derivation.facts.withProjection({ placements: scores.placements,
     eliminations: scores.eliminations, terminal: scores.terminal });

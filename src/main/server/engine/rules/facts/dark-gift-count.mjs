@@ -6,6 +6,8 @@ import { countField } from '#server/engine/rules/facts/manual-input.mjs';
 import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
 import { openingPrimary, openingInterrupted, openingRef } from '#server/ingest/rules/ingest-opening-proof.mjs';
 
@@ -193,9 +195,10 @@ const darkGiftKeys = room => (room.current?.formalExecutionEvidence ?? [])
 
 function executionRows(room, key, requirements) {
   return (room.current?.formalExecutionEvidence ?? []).filter(row => selected({ ...row,
-    gameRound: singleRound(row) ? row.details.effectFromRound : null }, key) && requirements.includes(row.requirement))
-    .map(row => ({ ...row, status: row.verdict === 'conflict' || row.ingestHawk && row.ingestHawk.state !== 'active'
-      ? 'conflict' : row.verdict === 'withdrawn' ? 'withdrawn' : 'approved' }));
+    gameRound: singleRound(row) ? row.details.effectFromRound : null }, key) && row.playerId != null
+    && singleRound(row) && requirements.includes(row.requirement)
+    && (row.scope == null || sameScope(row.scope, roomScope(room))))
+    .map(({ verdict, ...row }) => ({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
 }
 
 function darkGiftCount(room, key) {
@@ -206,7 +209,7 @@ function darkGiftCount(room, key) {
       && integer(d.effectFromRound) && d.effectFromRound === d.observedThroughRound
       ? { playerId: row.playerId, gameRound: d.effectFromRound, used: d.used,
         fromRound: d.effectFromRound, throughRound: d.effectFromRound, closed: true } : null;
-  }, 'formalExecutionEvidence');
+  }, 'formalExecutionEvidence', { refs: row => sourceRefs(room, row, 'formalExecutionEvidence') });
 }
 
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */

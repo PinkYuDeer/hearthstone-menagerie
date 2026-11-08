@@ -7,7 +7,7 @@ import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
-import { coverageActive, coverageScope, coverageFingerprint, coverageHash } from '#server/ingest/combat/combat-coverage-state.mjs';
+import { coverageActive, coverageScope, coverageFingerprint, coverageHash } from '#server/engine/rules/adapters/coverage-records.mjs';
 
 function endpoint(room, facts, request) {
   const ids = (room.players ?? []).map(row => row.id);

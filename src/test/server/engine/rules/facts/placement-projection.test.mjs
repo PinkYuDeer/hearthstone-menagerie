@@ -6,7 +6,7 @@ import { createRoomFacts, until, whole } from '#server/engine/rules/index.mjs';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const known = value => ({ state: 'known', value, source: 'placement_projection', refs: [] });
 const room = () => ({ id: 'projected-facts', roundNumber: 2, players: ids.map(id => ({ id })),
-  current: { rankings: [...ids], eliminationRounds: { B: 12 }, picks: {}, skills: [],
+  current: { physicalRankings: [...ids], eliminationRounds: { B: 12 }, picks: {}, skills: [],
     combatEvents: [{ id: 'late-kill', killerId: 'C', victimId: 'D', gameRound: 11, lethal: true }],
     battleReports: [{ id: 'armor', playerId: 'A', gameRound: 12, metric: 'armored_win', armor: 4,
       armorContext: JSON.stringify(['A', 'B', 12]), status: 'approved' }], damageReports: [] } });

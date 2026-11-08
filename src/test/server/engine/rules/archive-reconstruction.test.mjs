@@ -8,7 +8,7 @@ import { exportArchivedGames } from '#scripts/dev/rules/export-archived-games.mj
 import { workRoot } from '#scripts/maintenance/work-root.mjs';
 import { inspectArchivedGame, reconstructArchivedGame } from '#scripts/dev/rules/archive-reconstruction.mjs';
 import { compareArchivedResults } from '#scripts/dev/rules/archive-comparison.mjs';
-import { deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
+import { createRoomFacts, deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
 import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -119,8 +119,8 @@ test('archive physical rankings → stay separate from corrected derived ranking
   record(game, 'eliminationRound', { playerId: 'A' }, { gameRound: 20 }, 'death-A');
   game.rankings = order; game.results = scores(order);
   const before = copy(source), input = reconstructArchivedGame(source, 0);
-  assert.deepEqual(input.current.rankings, ids);
-  assert.equal(Object.hasOwn(input.current, 'physicalRankings'), false);
+  assert.deepEqual(input.current.physicalRankings, ids);
+  assert.equal(Object.hasOwn(input.current, 'rankings'), false);
   assert.equal(inspectArchivedGame(source, 0).status, 'matched');
   assert.deepEqual(source, before);
 });
@@ -128,7 +128,10 @@ test('archive physical rankings → stay separate from corrected derived ranking
 test('archive without physical rankings → never infer physical facts from archived rankings or result ranks', () => {
   const source = archive(), game = source.rounds[0];
   delete game.physicalRankings;
-  assert.deepEqual(reconstructArchivedGame(source, 0).current.rankings, []);
+  const input = reconstructArchivedGame(source, 0);
+  assert.deepEqual(input.current.physicalRankings, []);
+  assert.equal(Object.hasOwn(input.current, 'rankings'), false);
+  for (const playerId of ids) assert.equal(createRoomFacts(input).get('placement.final', { playerId }).state, 'unknown');
   const found = excluded(source, 'missing-archived-evidence');
   assert.ok(found.needs.some(row => row.query.kind === 'placement.final'));
   assert.equal(Object.hasOwn(found, 'differences'), false);
@@ -140,7 +143,8 @@ test('old archive without physical rankings but explicit original manual facts �
   for (const [index, playerId] of ids.entries()) record(game, 'placement.final', { playerId }, { rank: index + 1 }, `rank-${playerId}`);
   const found = inspectArchivedGame(source, 0);
   assert.equal(found.status, 'matched');
-  assert.deepEqual(found.record.input.current.rankings, []);
+  assert.deepEqual(found.record.input.current.physicalRankings, []);
+  assert.equal(Object.hasOwn(found.record.input.current, 'rankings'), false);
 });
 
 test('archive missing terminal → explicit missing evidence, never matched via injected calculate', () => {
@@ -240,7 +244,7 @@ test('archive manual ruleFacts scope → room/round/attempt checked; gameUuid at
 test('archive missing archived facts → cannot borrow source current facts, god identity or settings', () => {
   const source = archive(), game = source.rounds[0];
   delete game.physicalRankings;
-  source.current = copy(game); source.current.rankings = [...ids];
+  source.current = copy(game); source.current.rankings = [...ids]; source.current.physicalRankings = [...ids];
   record(source.current, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'live-terminal');
   source.god = { id: 'live-god' }; source.settings = { postgameConfirmationVersion: 1 };
   source.formalCompanion = { roomRound: 1, gameUuid: 'live-game' };
