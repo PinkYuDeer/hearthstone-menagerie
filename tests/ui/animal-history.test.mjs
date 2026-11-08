@@ -26,7 +26,8 @@ test('all homepage animals have designer descriptions and sourced history', () =
             assert.equal(event.revisionAuthor.status, 'confirmed');
           } else {
             assert.match(event.revisionId, /^animal-7-editorial-2026-11-08-parrot-interactions/);
-            assert.equal(event.revisionAuthor.status, 'pending');
+            assert.equal(event.revisionAuthor.status, 'confirmed');
+            assert.equal(event.revisionAuthor.name, 'PinkYuDeer#5929');
           }
           // The latest 1107 revision supersedes earlier interaction text.
           const adopted = item.history.findLast(other => other.version === '1107' && other.diffs?.some(diff => diff.field === 'interactions'));
@@ -48,6 +49,17 @@ test('all homepage animals have designer descriptions and sourced history', () =
       if (event.date) assert.ok(Number.isFinite(Date.parse(event.date)));
     }
   }
+});
+
+test('parrot has one consolidated editorial revision today with the confirmed author and final interactions', () => {
+  const edits = records[7].history.filter(event => event.kind === 'editorial' && event.date === '2026-11-08');
+  assert.equal(edits.length, 1);
+  assert.equal(edits[0].revisionAuthor.name, 'PinkYuDeer#5929');
+  assert.equal(edits[0].revisionAuthor.status, 'confirmed');
+  assert.equal(window.ZOO_ROLES.find(role => role.name === '鹦鹉').interactions.length, 10);
+  assert.equal(edits[0].after, window.ZOO_ROLES.find(role => role.name === '鹦鹉').interactions.join('\n'));
+  assert.ok(edits[0].before.includes('复制小鹿「联动」或鼠鼠「偷梁换柱」'), 'retain the initial text before all edits today');
+  assert.ok(edits[0].after.includes('复制穿山甲「禁上怪」或犀牛「铁皮铁甲」时，原持有者与复制者不受限制。'));
 });
 
 test('both supplied PDFs cover exactly their documented animals and preserve earlier mechanisms', () => {

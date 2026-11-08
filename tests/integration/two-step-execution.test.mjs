@@ -372,7 +372,7 @@ for (const role of [5, 15, 16]) test(`parrot's copied role ${role} has independe
   const id = role === 15 ? g.room.current.skills.find(skill => skill.playerId === g.ids[0] && skill.kind === 'use').id : g.request({ mode: 'use', targetId: g.ids[5] });
   g.action(g.judge, 'acknowledge_skill', { requestId: id });
   assert.equal(g.skill(id).collaboration.mode, 'two_step');
-  const recipients = role === 15 ? g.ids.filter(playerId => ![g.ids[0], g.ids[1]].includes(playerId)) : [g.ids[5]];
+  const recipients = role === 15 ? g.ids.filter(playerId => ![g.ids[0], g.ids[1], g.ids[4]].includes(playerId)) : [g.ids[5]];
   assert.deepEqual(g.skill(id).collaboration.playerIds, recipients);
   g.reject(g.judge, 'start_game');
   for (const playerId of recipients) g.action(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
