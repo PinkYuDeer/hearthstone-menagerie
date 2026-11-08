@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POSTGAME_DECISION_COMMANDS } from '#server/engine/room/commands/postgame-decisions.mjs';
+import { PLAYING_FACT_COMMANDS } from '#server/engine/room/commands/playing-facts.mjs';
+import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { room, setup, physicalFact, ids, at } from '#test/server/engine/room/support/fixture.mjs';
 import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { bindExecutionPenalty } from '#server/engine/rules/kernel/execution-penalties.mjs';
@@ -131,4 +133,99 @@ test('unbound legacy penalties and foreign scopes cannot be silently rebound dur
   const f = init(input), before = snapshot(f);
   assert.throws(() => f.act('review_formal_execution_penalty', { penaltyId: 'unbound', active: true, note: 'cannot fake binding' }), { status: 409 });
   assert.deepEqual(snapshot(f), before);
+});
+
+// Both replacements below use only public judge commands over synthetic room
+// inputs: no sealed companion snapshot, no fabricated ingest evidence.
+const manualCommands = [...POSTGAME_DECISION_COMMANDS, ...PLAYING_FACT_COMMANDS, ...INGEST_COMMANDS];
+const manual = (input, options = {}) => setup(manualCommands, options, input);
+function rabbitRoom() {
+  const input = room({ phase: 'playing' });
+  input.current.picks.A = legacyIdFor('rabbit');
+  input.current.skills.push({ id: 'rabbit-use', playerId: 'A', roleId: legacyIdFor('rabbit'), kind: 'use',
+    status: 'approved', payload: { gameRound: 1, effectiveRound: 2 }, createdAt: at, judgeUpdates: [], replies: [] });
+  return input;
+}
+function foxRoom() {
+  const input = room({ phase: 'playing' });
+  input.current.picks.A = legacyIdFor('fox');
+  input.current.skills.push({ id: 'fox-use', playerId: 'A', roleId: legacyIdFor('fox'), kind: 'use',
+    status: 'approved', payload: { gameRound: 1, effectiveRound: 2 }, createdAt: at, judgeUpdates: [], replies: [] });
+  return input;
+}
+function affordabilityFixture() {
+  const f = manual(rabbitRoom());
+  f.act('record_rule_fact', { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 12 },
+    operationId: 'postgame-affordability-terminal-01' });
+  f.act('record_rule_fact', { kind: 'tavern.upgrade', key: { playerId: 'B', gameRound: 2 },
+    value: { upgraded: false, fromTier: 2, toTier: 2, explicitEvent: false }, operationId: 'postgame-affordability-upgrade-01' });
+  f.act('record_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
+    assessment: { upgradeCost: 10, availableCoins: 1, boardMinionCount: 1, handMinionCount: 1,
+      coinSpellCount: 0, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 0, canUpgrade: false },
+    acceptedCannotUpgrade: true, note: '完整资源观测' });
+  return f;
+}
+const activeUpgradePenalty = f => raw(f).current.ruleProjection.executionPenalties.filter(row =>
+  row.playerId === 'B' && row.requirement === 'upgrade_tavern' && row.active);
+
+test('review_formal_upgrade_affordability revises the current tavern.affordability rule fact and the same derivation reflects the new penalty', () => {
+  const f = affordabilityFixture();
+  const before = raw(f).current.ruleFacts.find(row => row.kind === 'tavern.affordability');
+  assert.equal(before.value.exceptionAccepted, true); assert.equal(before.version, 1);
+  assert.deepEqual(activeUpgradePenalty(f), []);
+  f.act('review_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
+    acceptedCannotUpgrade: false, note: '裁判确认应当升本', operationId: 'postgame-affordability-review-01' });
+  const saved = raw(f).current.ruleFacts.find(row => row.kind === 'tavern.affordability');
+  assert.equal(saved.value.exceptionAccepted, false); assert.equal(saved.version, 2);
+  assert.deepEqual(saved.history.map(row => row.value.exceptionAccepted), [true, false]);
+  const review = raw(f).current.manualRuleHistory.at(-1);
+  assert.equal(review.kind, 'upgrade_affordability_review'); assert.equal(review.acceptedCannotUpgrade, false);
+  assert.equal(review.factId, saved.id);
+  assert.equal(activeUpgradePenalty(f).length, 1); assert.equal(activeUpgradePenalty(f)[0].delta, -3);
+});
+
+test('review_formal_upgrade_affordability rejects forged reviewers, missing facts, wrong rounds and an unstated decision without record changes', () => {
+  const f = affordabilityFixture(), before = snapshot(f), calls = f.calls.length;
+  assert.throws(() => f.act('review_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
+    acceptedCannotUpgrade: false, note: 'forged reviewer' }, 'player-A'), { status: 403 });
+  assert.throws(() => f.act('review_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'C', gameRound: 2,
+    acceptedCannotUpgrade: false, note: 'no rule fact' }), { status: 409 });
+  assert.throws(() => f.act('review_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 3,
+    acceptedCannotUpgrade: false, note: 'wrong effect round' }), { status: 409 });
+  assert.throws(() => f.act('review_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
+    note: 'missing decision' }), { status: 400 });
+  assert.deepEqual(snapshot(f), before); assert.equal(f.calls.length, calls);
+});
+
+test('the old execution-evidence review decision is expressed by a judge-recorded physical fact and the derived catalog penalty in a manual-only room', () => {
+  const f = manual(foxRoom());
+  f.act('record_rule_fact', { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 12 },
+    operationId: 'postgame-execution-terminal-01' });
+  f.act('bind_formal_fox_opponent', { requestId: 'fox-use', targetId: 'B', gameRound: 2, source: 'manual' });
+  f.act('record_rule_fact', { kind: 'board.minionCount', key: { playerId: 'B', gameRound: 2 },
+    value: { count: 7, cannotPlay: false }, operationId: 'postgame-execution-board-01' });
+  assert.equal(raw(f).current.ruleProjection.executionStates['fox-use'].executionStatus, 'violation');
+  const [penalty] = raw(f).current.ruleProjection.executionPenalties.filter(row => row.playerId === 'B'
+    && row.requirement === 'maximum_six_minions' && row.active);
+  assert.ok(penalty); assert.equal(penalty.delta, -3);
+  assert.deepEqual(raw(f).current.formalExecutionEvidence ?? [], []);
+  const calls = f.calls.length;
+  f.act('review_formal_execution_penalty', { penaltyId: penalty.id, active: false, note: '真实裁判复核撤销' });
+  assert.equal(raw(f).current.ruleProjection.executionPenalties.some(row => row.playerId === 'B'
+    && row.requirement === 'maximum_six_minions' && row.active), false);
+  assert.ok(f.calls.length > calls);
+});
+
+test('the old target-conflict confirmation is expressed by the authoritative target command in a manual-only room', () => {
+  const input = room({ phase: 'playing' });
+  input.current.picks.A = legacyIdFor('viper');
+  input.current.skills.push({ id: 'viper-use', playerId: 'A', roleId: legacyIdFor('viper'), kind: 'use',
+    status: 'approved', payload: { hits: [{ gameRound: 3, targetRank: 2 }] }, createdAt: at, judgeUpdates: [], replies: [] });
+  const f = manual(input), calls = f.calls.length;
+  f.act('confirm_viper_target', { requestId: 'viper-use', payload: { targetId: 'B' } });
+  const saved = raw(f).current.skills.find(row => row.id === 'viper-use');
+  assert.equal(saved.payload.hits[0].targetId, 'B');
+  assert.equal(saved.judgeUpdates.at(-1).kind, 'viper_target_confirmation');
+  assert.equal(saved.judgeUpdates.at(-1).payload.targetId, 'B');
+  assert.ok(f.calls.length > calls);
 });

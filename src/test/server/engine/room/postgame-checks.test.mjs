@@ -143,3 +143,20 @@ test('postgame payload boundary: forged actor, source, verdict, unknown aliases 
   unchanged(f, () => f.act('submit_postgame_combat_check', { skillRequestId: 'spider-use', noTrigger: true }), 409);
   assert.equal(createRoomFacts(raw(f)).get('kill', { victimId: 'B' }).state, 'unknown');
 });
+
+test('manual combat scope replacement: a judge kill.coverage interval fact is a manual-only finite proof and withdrawal restores unknown', () => {
+  const f = fixture();
+  f.act('record_rule_fact', { kind: 'kill.coverage',
+    key: { playerId: 'A', metric: 'damage', fromRound: 1, throughRound: 9 },
+    value: { closed: true, complete: true, noTrigger: true }, operationId: 'manual-combat-scope-0001' });
+  const coverage = () => createRoomFacts(raw(f)).coverage('damage', { from: 1, until: 9, rounds: null, boundaries: null },
+    { playerId: 'A' });
+  const proof = coverage();
+  assert.equal(proof.state, 'known'); assert.equal(proof.source, 'human');
+  assert.equal(proof.value.complete, true); assert.equal(proof.value.noTrigger, true);
+  const fact = raw(f).current.ruleFacts.find(row => row.kind === 'kill.coverage');
+  f.act('withdraw_rule_fact', { factId: fact.id, version: fact.version, note: '撤回人工完整范围',
+    operationId: 'manual-combat-scope-withdraw-01' });
+  assert.notEqual(coverage().state, 'known');
+  assert.equal(raw(f).current.ruleFacts.find(row => row.kind === 'kill.coverage').status, 'withdrawn');
+});

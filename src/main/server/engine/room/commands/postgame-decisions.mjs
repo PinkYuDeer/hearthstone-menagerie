@@ -2,7 +2,9 @@
  * calculate scores, infer a receipt or approve a rule from a cached verdict. */
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { SETTLEMENT_FACT_ACTIONS, applySettlementFactAction } from '#server/engine/settlement-facts.mjs';
+import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
 import { roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { bindExecutionPenalty, reviewExecutionPenalty } from '#server/engine/rules/kernel/execution-penalties.mjs';
@@ -97,7 +99,51 @@ function definition(type, authority, recordPaths, check, mutate, allowedPhases =
     validate(room, payload, ctx) { check(room, payload, ctx); },
     write(room, payload, ctx) { return { patch: mutate(room, payload, ctx, check(room, payload, ctx)) }; } };
 }
+/** The old review confirmed a companion-computed cannot-upgrade assessment. The
+ * new layer's only source for that decision is the judge's own tavern.affordability
+ * rule fact; review keeps one fact with complete version history, never a cache. */
+function affordability(room, payload) {
+  exact(payload, ['requestId', 'playerId', 'gameRound', 'acceptedCannotUpgrade', 'evidenceDigest', 'note']);
+  if (typeof payload.acceptedCannotUpgrade !== 'boolean') fail('请选择裁判复核结论');
+  const use = room.current.skills?.find(row => row.id === payload.requestId);
+  if (!use || use.status !== 'approved' || use.withdrawn || use.withdrawnAt || use.withdrawnWithRequestId
+    || (use.kind ?? use.payload?.mode) === 'copy') fail('请选择当前有效的小猫或兔子声明', 409);
+  let animalKey; try { animalKey = animalForUse(room, use); } catch { fail('升本技能授予来源不明确', 409); }
+  if (!['cat', 'rabbit'].includes(animalKey)) fail('当前技能不是小猫或兔子', 409);
+  const gameRound = use.payload?.effectiveRound ?? Number(use.payload?.gameRound) + 1;
+  if (!Number.isSafeInteger(gameRound) || payload.gameRound !== gameRound) fail('资源观察须对应声明生效回合', 409);
+  if (!(room.players ?? []).some(player => player.id === payload.playerId)) fail('请选择本局受影响的选手');
+  if (payload.evidenceDigest !== undefined && (typeof payload.evidenceDigest !== 'string'
+    || payload.evidenceDigest.length > 128)) fail('证据摘要无效');
+  const scope = roomScope(room);
+  const rows = (room.current.ruleFacts ?? []).filter(row => row.kind === 'tavern.affordability'
+    && row.status === 'accepted' && sameRuleFactScope(row.scope, scope)
+    && row.key?.playerId === payload.playerId && row.key?.gameRound === payload.gameRound);
+  if (rows.length !== 1) fail('没有当前回合的升本能力事实', 409);
+  const record = rows[0];
+  if (record.value?.canUpgrade !== false) fail('当前升本能力事实不是无法升本', 409);
+  return { record, note: note(payload.note), reviewedValue: { canUpgrade: false,
+    exceptionAccepted: payload.acceptedCannotUpgrade, shortfall: record.value.shortfall ?? null } };
+}
 const commands = [
+  definition('review_formal_upgrade_affordability', ['judge'],
+    ['current.ruleFacts', 'current.ruleFactOperations', 'current.manualRuleHistory'], affordability,
+    (room, payload, ctx, value) => {
+      const work = clone(room);
+      const result = applyRuleFactAction(work, { type: 'revise_rule_fact', factId: value.record.id,
+        version: value.record.version, key: clone(value.record.key), value: value.reviewedValue,
+        note: value.note || '裁判复核升本条件', operationId: `upgrade-review-${ctx.id()}` },
+      { isJudge: true, name: ctx.session?.name ?? ctx.actor.name }, fail, { now: () => ctx.at, id: ctx.id });
+      const review = { id: ctx.id(), kind: 'upgrade_affordability_review', type: payload.type,
+        requestId: payload.requestId, playerId: payload.playerId, gameRound: payload.gameRound,
+        acceptedCannotUpgrade: payload.acceptedCannotUpgrade, factId: result.factId,
+        fromVersion: value.record.version, note: value.note, at: ctx.at, actor: actor(ctx),
+        scope: clone(ctx.scope) };
+      work.current.manualRuleHistory = [...(work.current.manualRuleHistory ?? []), review];
+      return { 'current.ruleFacts': work.current.ruleFacts ?? [],
+        'current.ruleFactOperations': work.current.ruleFactOperations ?? [],
+        'current.manualRuleHistory': work.current.manualRuleHistory };
+    }),
   definition('review_early_game_end', ['judge'], ['current.manualEarlyGameEnd', 'current.manualEarlyGameEndHistory', 'current.manualEarlyGameEndGeneration'], early,
     (room, payload, ctx, value) => {
       const saved = { id: ctx.id(), authority: 'human', scope: clone(ctx.scope), gameRound: value.candidate.gameRound,

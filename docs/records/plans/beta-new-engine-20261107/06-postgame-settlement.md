@@ -28,7 +28,14 @@
       - 某个决定在新层表达不了：这一项停下报告，不要硬说“已替代”。
       - 同时更新表 B 这几行的分类和去向，写明阶段 10 怎么转换已保存的数据。
     - 验收写“表 A 第 10 段：已注册 / 已替代（附对照）/ 不搬”三个数，加起来等于应有数。
-  - 疑问（2026-11-08 接手核对）：清单与代码现状对不上，已停止并报告。`revise_settlement_fact`、`withdraw_settlement_fact` 已注册并有成功/被拒测试；`review_formal_fox_penalty` 盘点附录写“不搬：无实际发送”；`review_formal_execution_evidence`、`review_formal_target_conflict`、`review_combat_manual_scope` 依赖的正式证据/战斗账本记录未进新层执行器，按原语义没有可复核候选。
+  - 处理（2026-11-08）：按 A 口径完成。`revise_settlement_fact`、`withdraw_settlement_fact` 确认在既有已注册动作内；`review_formal_upgrade_affordability` 按原名实现；`review_formal_fox_penalty` 不搬；其余三个旧动作不按原名注册，对照表如下。目标冲突的“纯确认自动冲突记录”路径在新层没有候选源，阶段 08 网页改发 ingest 复核或删除，阶段 10 把人工决定转成 `manualRuleHistory` 审计。
+  - 对照表（旧动作表达的裁判决定 → 新层动作 → 证明测试）：
+    | 旧动作（旧决定） | 新层表达 | 证明测试 |
+    |---|---|---|
+    | `review_formal_execution_evidence`（裁判给开战执行冲突的实际观测/结论：狐狸随从数、穿山甲上怪、苍鹰黑暗之赐、猫兔升本） | 裁判用 `record_rule_fact`/`revise_rule_fact` 登记对应物理事实（`board.minionCount`、`tavern.upgrade`、`tavern.affordability`、`darkGift.count`），同一次推导自动判违反并生成 −3；对罚分有异议用 `review_formal_execution_penalty` 复核 | `postgame-decisions.test.mjs` 纯手工狐狸 `board.minionCount=7 → violation + 派生 −3`；`automatic-penalties.test.mjs` 小猫证据；既有 `review_formal_execution_penalty` 测试 |
+    | `review_formal_target_conflict`（裁判确认目标/初甲登记） | 按动物用权威人工动作：狮子 `record_lion_survivor_board`、狐狸 `bind_formal_fox_opponent`、蝮蛇 `confirm_viper_target`、苍鹰 `declare_hawk_armor`；声明本身改 `revise_skill`。伴侣证据与人工事实冲突用 `review_ingest_lion`/`review_ingest_rule` 的 keep/use_current/withdraw | `postgame-decisions.test.mjs` 纯手工 `confirm_viper_target`；`playing-facts.test.mjs` 的狮子/狐狸/苍鹰纯手工；`ingest-reviews.test.mjs` 的复核 keep/use_current/withdraw |
+    | `review_combat_manual_scope`（裁判确认有限战斗范围完整及是否触发） | 蜘蛛/公鸡：`review_combat_coverage`（confirm/withdraw，指纹变化自动失效）；其余 metric：`record_rule_fact` 的 `kill.coverage` 区间事实（closed/complete/noTrigger，支持 kills/damage/battles/survival/courage） | `postgame-checks.test.mjs` 纯手工 `kill.coverage` 确认+撤回；既有 `review_combat_coverage` 确认/撤回/失效测试 |
+  - 段 10 覆盖口径：合计 19 = 已注册 15 / 已替代 3 / 不搬 1。已注册 15 = 既有 14 + `review_formal_upgrade_affordability`（`revise_settlement_fact`、`withdraw_settlement_fact` 在既有 14 内）；已替代 3 = 上表三项；不搬 1 = `review_formal_fox_penalty`。
   - 结果（旧勾选作废，2026-11-08）：赛后主体和自动罚分已通过，但表A第10段仍有7个动作未注册；补做完成前不计任务1完成。
   - 改动范围：新增 `room/commands/postgame.mjs`；对应测试。
   - 补充范围：`postgame-checks.mjs`、`postgame-decisions.mjs` 按核对和裁定拆分；`command.mjs` 仅注册命令与真实记录叶，`playing.mjs` 补原始名次槽位归属，`room/projection.mjs`、`public-room.mjs` 透出同次门禁、罚分及核对所需证据，不增加推导。
@@ -60,7 +67,7 @@
 
 ## 验收
 
-- [ ] 表 A 第 10、11 段的动作全部在新层注册（含补做的 14 个），各有成功和被拒两条测试。
+- [ ] 表 A 第 11 段动作全部在新层注册（含补做的 7 个），各有成功和被拒测试；第 10 段写“已注册 / 已替代（附对照）/ 不搬”三个数，合计 19，替代项有等价测试与表 B 转换去向。
 - [ ] 房间层测试全部通过；鸳鸯平分 8 条在新层通过。
 - [ ] 全部门槛通过；已 push。旧测试的新层失败留到阶段 07 任务 3。
 
