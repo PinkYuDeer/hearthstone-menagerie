@@ -4,7 +4,7 @@
   const animals = () => [...(window.ZOO_ROLES || []), ...(window.ZOO_GOD ? [window.ZOO_GOD] : [])]
     .filter(role => role.name && (Number.isSafeInteger(role.id) && role.id > 0 || role.id === 'god'));
   const roleFor = id => animals().find(role => String(role.id) === String(id));
-  function render(value, ownerId, { preserveLabel = false } = {}) {
+  function render(value, ownerId) {
     const text = String(value ?? ''), roles = animals().sort((a, b) => b.name.length - a.name.length);
     let cursor = 0, html = '';
     while (cursor < text.length) {
@@ -16,24 +16,17 @@
       if (!found) { html += escape(text.slice(cursor)); break; }
       const { role, at } = found;
       html += escape(text.slice(cursor, at));
-      if (!preserveLabel && text[at - 1] !== ' ') html += ' ';
+      if (text[at - 1] !== ' ') html += ' ';
       cursor = at + role.name.length;
       if (String(role.id) === String(ownerId)) { html += escape(role.name); continue; }
       const skill = String(role.skill || '');
       // Current database descriptions already include the canonical skill.
       // Bare names from older saved descriptions use the same presentation.
-      let label = role.name;
-      if (preserveLabel) {
-        const suffix = text.slice(cursor).match(/^「[^」\n]+」/)?.[0] || '';
-        label += suffix;
-        cursor += suffix.length;
-      } else {
-        if (skill && text.startsWith(`「${skill}」`, cursor)) cursor += skill.length + 2;
-        else if (skill && text.startsWith(skill, cursor)) cursor += skill.length;
-        label += skill ? `「${skill}」` : '';
-      }
+      if (skill && text.startsWith(`「${skill}」`, cursor)) cursor += skill.length + 2;
+      else if (skill && text.startsWith(skill, cursor)) cursor += skill.length;
+      const label = role.name + (skill ? `「${skill}」` : '');
       const url = role.id === 'god' ? '/manual.html#god-role' : `/animal.html?id=${role.id}`;
-      html += `<strong><a class="animal-reference" data-animal-preview="${escape(role.id)}" data-animal="${escape(role.id)}" href="${url}">${escape(label)}</a></strong>`;
+      html += `<strong><a class="animal-reference" data-animal-preview="${escape(role.id)}" href="${url}">${escape(label)}</a></strong>`;
     }
     return html;
   }

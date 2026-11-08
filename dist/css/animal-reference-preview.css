@@ -1,10 +1,5 @@
 .animal-reference{font-weight:650;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:4px;text-decoration-thickness:1px}
 .animal-reference:hover,.animal-reference:focus-visible{text-decoration-color:currentColor}
-/* Reuse each card's pigment, adjusting the ink to the actual reading surface. */
-a.animal-reference[data-animal]:not([data-animal="god"]){--animal-reference-ink:color-mix(in srgb,var(--animal-accent) 64%,#172132);color:var(--animal-reference-ink);text-decoration-color:color-mix(in srgb,currentColor 55%,transparent)}
-html[data-theme="dark"] a.animal-reference[data-animal]:not([data-animal="god"]),:is(.detail-description,.detail-interactions,.detail-diff) a.animal-reference[data-animal]:not([data-animal="god"]){--animal-reference-ink:color-mix(in srgb,var(--animal-accent) 65%,#fff)}
-a.animal-reference[data-animal]:not([data-animal="god"]):is(:hover,:focus-visible){color:var(--animal-reference-ink);text-decoration-color:currentColor}
-a.animal-reference[data-animal]:not([data-animal="god"]):focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:2px}
 /* God keeps the homepage's champagne, violet and blue identity. */
 a.animal-reference[data-animal-preview="god"]{--god-reference-colors:#94712f,#9c4f88,#6657aa,#3d7ca6;--god-reference-line:#8d6ca5;--god-reference-color:#80649b;color:var(--god-reference-color);text-decoration-color:color-mix(in srgb,var(--god-reference-line) 50%,transparent)}
 html[data-theme="dark"] a.animal-reference[data-animal-preview="god"],:is(.detail-description,.detail-interactions,.detail-diff) a.animal-reference[data-animal-preview="god"]{--god-reference-colors:#ecd196,#efbacd,#c7b3f2,#9dcced;--god-reference-line:#cab5eb;--god-reference-color:#cab5eb}
@@ -26,5 +21,5 @@ html[data-theme="dark"] .animal-reference-preview [data-animal="god"]{--animal-b
 html[data-theme="dark"] .animal-reference-preview .role-preview-hint{color:var(--muted)}
 @keyframes animal-preview-appear{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.animal-reference-preview{animation:none}}
-@media(forced-colors:active){a.animal-reference[data-animal]{background:none!important;color:LinkText!important;text-decoration-color:LinkText!important}a.animal-reference[data-animal]:is(:hover,:focus-visible){color:LinkText!important;text-decoration-color:LinkText!important;outline-color:Highlight!important}}
-@media print{.animal-reference-preview{display:none!important}a.animal-reference[data-animal]{background:none!important;color:inherit!important;text-decoration-color:currentColor}}
+@media(forced-colors:active){a.animal-reference[data-animal-preview="god"]{background:none;color:LinkText;text-decoration-color:LinkText}a.animal-reference[data-animal-preview="god"]:is(:hover,:focus-visible){text-decoration-color:LinkText;outline-color:Highlight}}
+@media print{.animal-reference-preview{display:none!important}a.animal-reference[data-animal-preview="god"]{background:none;color:inherit;text-decoration-color:currentColor}}
