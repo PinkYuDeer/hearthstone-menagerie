@@ -44,7 +44,7 @@
 | 01 | [01-command-core.md](01-command-core.md) | 命令层核心：公开房间搬入、测试入口、性能基线 | 完成 2026-11-08 |
 | 02 | [02-rooms-draft.md](02-rooms-draft.md) | 房间、座位与选禁 | 完成 2026-11-08 |
 | 03 | [03-pregame.md](03-pregame.md) | 赛前声明 | 完成 2026-11-08 |
-| 04 | [04-playing.md](04-playing.md) | 对局中的登记与执行 | 进行中（任务1事实读取改为记录） |
+| 04 | [04-playing.md](04-playing.md) | 对局中的登记与执行 | 进行中（任务1、2已完成，待执行与通知） |
 | 05 | [05-ingest.md](05-ingest.md) | 伴侣与采集入口 | 未开始 |
 | 06 | [06-postgame-settlement.md](06-postgame-settlement.md) | 赛后、结算与归档 | 未开始 |
 | 07 | [07-demo.md](07-demo.md) | 演示与教程 | 未开始 |
