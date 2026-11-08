@@ -6,4 +6,5 @@
 - 相关现有页面测试45/45、主站smoke41/41文件及534/534测试、内测smoke17/17均零失败/跳过。主站lint/source通过；内测source及本任务JS定向lint通过，内测全量lint当时被其他会话正在修改的`room/command.mjs:286 patchSessions no-undef`阻断，未记为通过。
 - 主站smoke日志：`zoo-work/logs/optimization/smoke-2026-11-08T07-51-15-059Z.{json,tap}`；浏览器截图、完整对比度与检查结果在`zoo-work/evidence/animal-reference-colors/`。
 - 内测仅移植共享引用JS/CSS和技能正文渲染，不覆盖内测动物目录或其他会话的引擎/计划改动；源码原地生效。
-- 发布与公网验收待完成。
+- `publish.mjs`发布页面包`20261108T075716146Z-af3dcd82`，发布门smoke534/534、41/41文件零失败/跳过（17.471秒）。来源`c39b4465`与最终独立源码提交`93240489`的完整`dist`树指纹同为`af8c223fb80284d3a0c673236fb1a83ce19a0bda`，复用该成功包而未重复构建；内测源码`95601050`，两主线均已push。
+- 正式4173和公网实际登录页均加载`animal-reference-preview.aa92e37104d8.css`，专属色、上帝渐变与明暗截图正常，无脚本错误；本次页面发布原地生效，未重启服务。7项本机/公网探测通过，含登录后哈希样式200；首次匿名样式请求返回既有鉴权401，改按登录约束探测后通过，未把首次失败计为成功。结果见同一证据目录`deployment.json`及`production-{light,dark}.png`。
