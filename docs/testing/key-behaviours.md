@@ -91,7 +91,7 @@
 | G01 | 免疫先于反射与护甲，受保护主体不获动物正负分。 | roles.js / bear、skunk、turtle | 房间 API | room-contracts | guard |
 | G02 | 反射后再应用护甲，乌龟正分减半负分免疫。 | roles.js / skunk、turtle | 房间 API | room-contracts | guard |
 | G03 | 鸳鸯平分→反弹→再平分一次，二次无反弹收益，保留精确分数。 | 用户约定 / K1；skunk-duck-sharing.html | 房间 API | room-contracts、duck-sharing-guards | guard |
-| G03-1–8 | 推导页六例、反弹组内乌龟、组内有熊的八条公开动作guard。 | 用户约定 / K1；阶段02第2步 | 房间 API | duck-sharing-guards | guard |
+| G03-1–8 | 推导页六例、反弹组内乌龟、组内有熊的八条公开动作guard；平分前分数由裁判公开 adjust 命令设置，结算投影须给出八条结果。 | 用户约定 / K1；阶段02第2步；阶段06任务3 | 房间 API | duck-sharing-guards | guard |
 | G04 | 河豚真实死亡后使用下一招募榜，熊存活且已死者不复活。 | 用户约定 / 河豚真实死亡与下一招募榜 | 房间 API | room-contracts | guard |
 | G05 | 已裁定的执行违规每次独立扣3分。 | roles.js / 技能执行违规 | 房间 API | room-contracts | guard |
 | G06 | 鹦鹉复制授予目标真实技能并保留该技能次数与时机。 | roles.js / parrot | 房间 API | room-contracts | guard |
