@@ -1,5 +1,6 @@
 /** Temporary independent stage-four projection evaluator; never calls legacy rules. */
-import { RULE_SET, deriveScores, migrateLegacyObligations, projectSkillNotices,
+import { migrateLegacyObligations } from '#scripts/dev/rules/legacy-obligations.mjs';
+import { RULE_SET, deriveScores, projectSkillNotices,
   projectPreparation, projectCollaboration, evaluateLifecycleAction } from '#server/engine/rules/index.mjs';
 import { digest } from '#scripts/dev/rules/golden-recorder.mjs';
 import { guardCallScope } from '#scripts/dev/rules/instrument-engine.mjs';

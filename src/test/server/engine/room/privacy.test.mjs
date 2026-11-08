@@ -30,10 +30,10 @@ function assertScoresHidden(dto) {
   assert.deepEqual(dto.current.skillResults, []); assert.deepEqual(dto.current.skillTrace, []);
   assert.equal(dto.current.godResult, null); assert.deepEqual(dto.current.adjustments, {});
   assert.deepEqual(dto.current.notes, {});
-  // Legacy visibility adds bindingNotRequired after redacting the God identity;
-  // stage 01 leaves its deleted-cache-dependent projection null until stage 04.
+  // Stage 04 supplies the safe boolean after redacting the God identity;
+  // the actual terminal is after entry, so this fixture requires binding.
   assert.deepEqual(Object.keys(dto.current.god).sort(), ['bindingNotRequired', 'bindingStatus', 'effectStartRound']);
-  assert.equal(dto.current.god.bindingNotRequired, null);
+  assert.equal(dto.current.god.bindingNotRequired, false);
   assert.equal(dto.current.god.bindingStatus, 'bound');
   if (Object.hasOwn(dto.current, 'results')) assert.deepEqual(dto.current.results, []);
 }

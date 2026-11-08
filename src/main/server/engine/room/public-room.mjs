@@ -2,12 +2,12 @@
 import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { projectSettlementFacts } from '#server/engine/settlement-facts.mjs';
 import { projectRuleFacts, ruleFactForms } from '#server/engine/rule-fact-actions.mjs';
-import { roleForSkill, isArmorSkill, isLegacyArmorReport, GOD_FIRST_EFFECT_ROUND, REFLECTABLE_EXECUTION_ROLE_IDS, godSkillEffectState } from '#server/engine/skills.mjs';
+import { roleForSkill, isArmorSkill, isLegacyArmorReport, GOD_FIRST_EFFECT_ROUND, REFLECTABLE_EXECUTION_ROLE_IDS } from '#server/engine/skills.mjs';
 import { GOD_ROLE_ID, animalKeyFor, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
-import { collaborationAwaitingAcknowledgement } from '#server/engine/execution.mjs';
+import { collaborationAwaitingAcknowledgement } from '#server/engine/rules/kernel/execution-requests.mjs';
 import { visibleRegistrationRequirement, visibleRegistrationRecord } from '#server/engine/formal/formal-registration-visibility.mjs';
 import { settlementReviewCurrentValue } from '#server/ingest/settlement/ingest-settlement-display.mjs';
 import { projectHeroSelectionVisibility } from '#server/engine/hero-selection-visibility.mjs';
@@ -45,10 +45,9 @@ function publicSnapshot(room) {
   // Hide those obsolete actions in live snapshots without rewriting history.
   result.current.notices = (result.current.notices ?? []).filter(notice => Number(notice.roleId) !== legacyIdFor('spider') || !notice.eventId && !/同时死亡|淘汰顺序/.test(notice.summary ?? ''));
 
-  // Stage 04 supplies these arrays without the deleted blast-elimination cache.
   const timingRelevant = room.roundNumber === 1 && !!room.current.god?.boundPlayerId;
-  result.current.timingRequiredPlayerIds = timingRelevant ? clone(room.current.timingRequiredPlayerIds ?? null) : [];
-  result.current.timingMissingPlayerIds = timingRelevant ? clone(room.current.timingMissingPlayerIds ?? null) : [];
+  result.current.timingRequiredPlayerIds = timingRelevant ? clone(room.current.timingRequiredPlayerIds ?? []) : [];
+  result.current.timingMissingPlayerIds = timingRelevant ? clone(room.current.timingMissingPlayerIds ?? []) : [];
   if (['postgame', 'settlement'].includes(room.phase)) result.current.postgamePreparation = postgamePreparation(room);
   return result;
 }
@@ -280,7 +279,7 @@ function publicSkillStates(room, viewer = {}, revealed = false) {
       const canDeclare = !!stage && !passive && definition?.declare?.stages.includes(stage) && !ineligibleElephant && !(god && room.phase !== 'pregame' && !subjectId);
       status = canDeclare ? room.phase === 'playing' ? 'unused' : 'ready' : 'unnecessary';
     }
-    const awaitingAcknowledgement = room.phase === 'pregame' && requests.some(request => request.status === 'approved' && collaborationAwaitingAcknowledgement(request));
+    const awaitingAcknowledgement = room.phase === 'pregame' && requests.some(request => request.status === 'approved' && collaborationAwaitingAcknowledgement(request, room.current.obligations));
     if (awaitingAcknowledgement) status = 'pending';
     let label = awaitingAcknowledgement ? '等待目标确认收到' : { pending: '待裁判确认', approved: '已经发动', ready: '等待发动', unused: '未发动', unnecessary: '无需发动' }[status];
     const knowsAbility = revealed || viewer.isJudge || viewer.playerId === participant.id || !god && (Number(selectedRole) !== legacyIdFor('parrot') || publicCopiedRoleId(room, copy) != null);
@@ -289,11 +288,11 @@ function publicSkillStates(room, viewer = {}, revealed = false) {
     if (Number(roleId) === legacyIdFor('elephant') && knowsAbility) {
       const subjectId = god ? room.current.god?.boundPlayerId : participant.id;
       const rank = subjectId ? (room.current.rankings ?? []).indexOf(subjectId) + 1 : 0;
-      // Stage 04 supplies timing without the deleted blast-elimination cache.
-      const timing = room.current.ruleProjection?.eliminationRounds?.[subjectId] ?? null;
+      const observedTiming = room.current.ruleProjection?.physicalEliminations?.find(row => row.playerId === subjectId)?.outcome;
+      const timing = observedTiming?.state === 'known' ? observedTiming.value : null;
       const firstGod = god && room.roundNumber === 1;
       status = rank >= 4 ? 'approved' : 'unnecessary';
-      label = !subjectId && god ? room.phase === 'pregame' ? '无需发动' : '等待共生' : !rank ? '淘汰时自动生效' : rank <= 3 ? '前 3 名不生效' : firstGod && timing == null ? null : firstGod && timing < GOD_FIRST_EFFECT_ROUND ? '本局未生效' : '已生效';
+      label = !subjectId && god ? room.phase === 'pregame' ? '无需发动' : '等待共生' : !rank ? '淘汰时自动生效' : rank <= 3 ? '前 3 名不生效' : firstGod && timing == null ? '等待登记实际淘汰回合' : firstGod && timing < GOD_FIRST_EFFECT_ROUND ? '本局未生效' : '已生效';
     }
     result[participant.id] = { status, label };
   }
@@ -348,9 +347,7 @@ function visibleDuckBindings(room, viewer, revealed) {
       try {
         if (roleForSkill(sourceRoom, request) !== legacyIdFor('mandarin-duck')) continue;
         if (request.actorType === 'god' && sourceRoom.current.god?.boundPlayerId !== sourceId) continue;
-        // The old candidate read executionStatus and God death caches. Stage 04
-        // supplies the exact binding; absence is not permission to recompute it.
-        if (sourceRoom.current.duckBindings == null) return false;
+        if (sourceRoom.current.duckBindings == null) continue;
         if (!sourceRoom.current.duckBindings.some(binding => binding.playerIds.includes(sourceId) && binding.playerIds.includes(targetId))) continue;
       } catch { continue; }
       if (!viewer.isJudge && !publicRelationships && viewer.playerId !== sourceId && viewer.playerId !== targetId) continue;
@@ -360,7 +357,7 @@ function visibleDuckBindings(room, viewer, revealed) {
       result.push({ playerIds: [sourceId, targetId] });
     }
   };
-  if (addBindings(room, revealed) === false) return null;
+  addBindings(room, revealed);
   // Duck pairings are a current-round visual effect. Once settlement confirms
   // the round, nextRound() clears current.skills and the old pairing must not
   // leak into the following ban, pick, or pregame screens.
@@ -484,7 +481,11 @@ function projectVisibleRoom(room, viewer = {}) {
     immunityByPlayer.set(window.playerId, Math.min(immunityByPlayer.get(window.playerId) ?? Infinity, window.fromRound));
   }
   result.current.skillTargetImmunity = [...immunityByPlayer].map(([playerId, fromRound]) => ({ playerId, fromRound }));
-  if (publicGodBearPending(room) && (viewer.isJudge || revealed)) result.current.skillTargetImmunity = null;
+  if (!viewer.isJudge && !revealed) {
+    delete result.current.skillTargetImmunityState;
+    delete result.current.skillTargetImmunityOutcomes;
+    delete result.current.duckBindingsState;
+  }
   if (room.phase === 'pregame') result.current.preparation = clone(room.current.preparation);
   delete result.current.postgameCombatChecks;
   if (['postgame', 'settlement'].includes(room.phase)) {
@@ -600,12 +601,13 @@ function projectVisibleRoom(room, viewer = {}) {
   // candidate reader touches deleted fields. Preserve that safe empty branch.
   const inactiveEmptyCoverage = !coverageActive(room)
     && Object.keys(room.current.combatCoverageLedger?.current ?? {}).length === 0;
-  // Stage 04 supplies active/retired coverage without deleted ledger readers.
   result.current.combatCoverageRequirements = inactiveEmptyCoverage ? []
-    : room.current.combatCoverageRequirements == null ? null
-      : room.current.combatCoverageRequirements.map(item => visibleRegistrationRequirement(item, viewer)).filter(Boolean);
-  // Stage 04 supplies these conclusions without the old blast-cache readers.
-  result.current.god.bindingNotRequired = room.roundNumber !== 1 ? false : room.current.god?.bindingNotRequired ?? null;
+    : (room.current.combatCoverageRequirements ?? []).filter(item => viewer.isJudge
+      || item.actorType !== 'god' && !!viewer.playerId && item.ownerId === viewer.playerId).map(item => ({
+      ...selected(item, ['requestId', 'slot', 'metric', 'animalKey', 'fromRound', 'throughRound', 'noTrigger', 'reason']),
+      canConfirm: viewer.isJudge === true && item.canConfirm === true, confirmed: item.confirmed === true,
+      ...(viewer.isJudge ? { digest: item.digest } : {}) }));
+  result.current.god.bindingNotRequired = room.roundNumber === 1 && room.current.god?.bindingNotRequired === true;
   if (viewer.isJudge && room.roundNumber === 1 && ['playing', 'postgame', 'settlement'].includes(room.phase)
     && room.current.god?.borrowedRoleId && !room.current.god?.boundPlayerId)
     result.current.earlyGameEndConfirmation = clone(room.current.earlyGameEndConfirmation ?? null);
@@ -624,11 +626,12 @@ function projectedRuntime(room, request) {
     reflected: false, immune: false, ineffective: false, summary: request.summary ?? '' };
   // The original runtime returns this safe block before reading any retired cache.
   if ((request.kind ?? data.mode) === 'copy' || !REFLECTABLE_EXECUTION_ROLE_IDS.includes(roleId)) return base;
-  // Stage 04 supplies the rest without lion/fox/execution/death-cache readers.
-  return clone(room.current.notices?.find(notice => notice.requestId === request.id) ?? null);
+  return clone(room.current.ruleProjection?.executionStates?.[request.id]
+    ?? room.current.notices?.find(notice => notice.requestId === request.id) ?? null);
 }
 
 function publicBearImmunityWindows(room) {
+  if (Array.isArray(room.current.skillTargetImmunity)) return room.current.skillTargetImmunity;
   const windows = [];
   const effectiveRole = source => {
     const selected = Number(typeof source.roleId === 'object' ? source.roleId?.roleId : source.roleId);
@@ -647,12 +650,6 @@ function publicBearImmunityWindows(room) {
   }
   return windows;
 }
-function publicGodBearPending(room) {
-  if (!room.god?.id || !room.current.god?.boundPlayerId || room.current.skillTargetImmunity != null) return false;
-  try { return roleForSkill(room, { actorType: 'god', ownerId: room.god.id,
-    playerId: room.current.god.boundPlayerId, roleId: room.current.god.borrowedRoleId, kind: 'use', payload: {} }) === legacyIdFor('bear'); }
-  catch { return false; }
-}
 const deletedCurrent = new Set(['autoWinnerId', 'pufferfishAdditionalEliminations', 'pufferfishAutomaticEliminations',
   'pufferfishEffectSignature', 'pufferfishEndedRound', 'pufferfishEventId', 'pufferfishLivingPlayerIds',
   'pufferfishPlayerId', 'pufferfishReversed', 'pufferfishSurvivingPlayerIds']);
@@ -670,8 +667,6 @@ function recordSnapshot(room) {
   result.current.god ??= {};
   result.current.skills = (room.current?.skills ?? []).map(use => {
     const request = without(use, new Set([...deletedSkill, 'collaboration', 'foxWindow']));
-    if (use.collaboration) request.collaboration = without(use.collaboration, new Set(['waivedReason', 'factWindowClosure']));
-    if (use.foxWindow) request.foxWindow = without(use.foxWindow, new Set(['targetIds']));
     return request;
   });
   return result;
@@ -686,22 +681,13 @@ function assembleSkillViews(room) {
       } catch { /* A malformed declaration never grants another animal a roll. */ }
     }
     const notice = room.current.notices?.find(row => row.requestId === request.id);
-    // Public states are DTOs, never stored back in skills[]. Stage 04 supplies
-    // missing enums instead of consulting the deleted execution/lion/fox caches.
-    if (notice) {
-      request.executionStatus = null;
-      request.executionConfirmed = null;
-      try { request.effectiveRoleId = roleForSkill(room, request); } catch { request.effectiveRoleId = null; }
-    }
-    if (request.actorType === 'god') {
-      // The legacy helper reads deleted death caches only in the first game.
-      // Later games retain the original safe binding/window/conflict branches.
-      const state = room.roundNumber !== 1 ? godSkillEffectState(room, request) : notice;
-      for (const key of ['awaitingBinding', 'effectStartRound', 'effectStatus', 'ineffectiveReason'])
-        request[key] = clone(state?.[key] ?? null);
-    }
+    const state = room.current.ruleProjection?.executionStates?.[request.id];
+    if (state) for (const key of ['executionStatus', 'executionConfirmed', 'effectiveRoleId', 'targetIds',
+      'awaitingBinding', 'effectStartRound', 'effectStatus', 'ineffectiveReason', 'immune', 'ineffective',
+      'awaitingTarget', 'awaitingArmor', 'windowClosed', 'receiptWindow', 'lionSelection', 'lionTargetState',
+      'lionTargetId', 'hawkArmorState', 'foxWindow']) if (Object.hasOwn(state, key)) request[key] = clone(state[key]);
     const projected = obligationCollaboration(room.current.obligations ?? {}, request.id, {
-      prompt: notice?.summary ?? '', receiptWindow: notice?.receiptWindow,
+      prompt: notice?.summary ?? state?.summary ?? '', receiptWindow: state?.receiptWindow ?? notice?.receiptWindow,
       executionConfirmations: room.current.executionConfirmations ?? [],
       roomScope: { roomId: room.id, roomRound: room.roundNumber, attemptId: room.current.companionAttemptId ?? null,
         gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null },

@@ -34,7 +34,7 @@ export function acceptedEarlyEnd(room) {
       && ['accepted', 'conflict'].includes(row.status))) return missing();
   return known({ gameRound: terminal, complete: true }, 'accepted_early_end');
 }
-function manualCandidate(room) {
+export function manualEarlyGameEndCandidate(room) {
   const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room), data = room.current?.ingestSettlementLedger;
   const ids = roster(room), rankings = room.current?.physicalRankings;
   if (room.workflowVersion !== 2 || room.roundNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
@@ -70,7 +70,7 @@ function manualCandidate(room) {
   return { gameRound, evidenceDigest };
 }
 export function manualEarlyEnd(room) {
-  const saved = room.current?.manualEarlyGameEnd, current = manualCandidate(room);
+  const saved = room.current?.manualEarlyGameEnd, current = manualEarlyGameEndCandidate(room);
   return saved?.decision === 'confirm' && !saved.invalidatedAt && current && sameScope(saved.scope, roomScope(room))
     && saved.evidenceDigest === current.evidenceDigest ? known(current, 'human') : unknown('manual_early_end_unproven');
 }

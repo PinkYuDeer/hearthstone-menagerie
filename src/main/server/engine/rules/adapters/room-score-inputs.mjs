@@ -175,16 +175,18 @@ export function readRoomScoreInputs(room, { instances, records } = {}) {
   }
   const god = room.current?.god;
   const mechanical = room.formalCompanion?.enabled === true || room.betaTest?.fullCompanionTest === true;
-  const executionInputs = provenance.map(id => {
+  const activationInputs = activations(instances, records, rawUses, provenance, diagnostics);
+  const passiveInputs = activationInputs.filter(input => input.useId == null && input.legacyRequestId == null);
+  const executionInputs = [...provenance, ...passiveInputs.map(input => ({ ...input, useId: input.instanceId }))].map(id => {
     const use = rawUses.find(use => use.id === id.useId);
-    return { useId: id.useId, instanceId: id.instanceId, evidenceRevision: use.evidenceRevision ?? 0,
-      requireEvidence: use.evidenceRequired === true || use.collaboration?.requireEvidence === true, mechanical,
+    return { useId: id.useId, instanceId: id.instanceId, evidenceRevision: use?.evidenceRevision ?? 0,
+      requireEvidence: use?.evidenceRequired === true, mechanical,
       notificationConfirmations: list(room.current?.notificationConfirmations).filter(row => row.useId === id.useId
         && row.instanceId === id.instanceId), judgeIds: list(room.judges).map(({ id }) => id) };
   });
   const result = { scope, matchRound: room.roundNumber ?? 0, players: list(room.players).map(({ id }) => ({ id })),
     baseScores: room.baseScores ?? defaultBaseScores, provenance, executionInputs,
-    activationInputs: activations(instances, records, rawUses, provenance, diagnostics),
+    activationInputs,
     bindings: { god: god ? { ...select(god, ['boundPlayerId', 'boundAtGameRound', 'effectStartRound', 'bindingSource', 'alivePlayerIds', 'rankingsAtBinding']),
       confirmedAlivePlayerIds: symbiosisEntryAlivePlayerIds(room) } : null },
     resolutions: resolutions.map(row => ({ ...row, refs: resolutionReferences(row) })), diagnostics };

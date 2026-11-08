@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, runPipeline, defineObligation, migrateLegacyObligations, projectCollaboration,
+import { migrateLegacyObligations } from '#scripts/dev/rules/legacy-obligations.mjs';
+import { RULE_SET, runPipeline, defineObligation, projectCollaboration,
   obligationEvidenceReceipt, recordObligationReceipt, reconcileObligations } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
@@ -163,14 +164,23 @@ test('§7 completed migration then changed requirement → fresh generation, nev
 test('§7 evidence must match revision and covered player; judge may attach an actual screenshot for that player', () => {
   const f = fixture(), row = evidence(f.result), reference = { key: row.key, digest: row.digest,
     generation: f.result.obligationState[row.key].generation, replyId: 'screenshot' };
-  f.request.replies[0].obligationBindings = [{ key: reference.key, digest: reference.digest, generation: reference.generation }];
+  const scope = { roomId: f.room.id, roomRound: f.room.roundNumber, attemptId: null, gameUuid: null };
+  f.room.judges = [{ id: 'J', name: 'Evidence judge' }];
+  const reply = f.request.replies[0];
+  reply.actorId = 'A';
+  reply.obligationBindings = [{ key: reference.key, digest: reference.digest, generation: reference.generation,
+    useId: row.useId, instanceId: row.instanceId, scope, audience: [...row.audience] }];
+  assert.equal(obligationEvidenceReceipt(f.room, f.result.obligationState, reference).actorId, 'A');
   for (const change of [reply => { reply.evidenceRevision = 0; }, reply => { reply.playerId = 'D'; },
     reply => { reply.attachments = []; }, reply => { reply.attachments = [{}]; }]) {
     const room = structuredClone(f.room); change(room.current.skills[0].replies[0]);
     assert.throws(() => obligationEvidenceReceipt(room, f.result.obligationState, reference), TypeError);
   }
-  f.request.replies[0].role = 'judge'; f.request.replies[0].playerId = null; f.request.replies[0].evidenceForIds = ['A'];
+  reply.role = 'judge'; reply.actorId = 'J'; reply.playerId = null; reply.evidenceForIds = ['A'];
   const receipt = obligationEvidenceReceipt(f.room, f.result.obligationState, reference);
+  assert.equal(receipt.actorId, 'J');
+  assert.equal(receipt.useId, row.useId); assert.equal(receipt.instanceId, row.instanceId);
+  assert.deepEqual(receipt.scope, scope); assert.deepEqual(receipt.audience, row.audience);
   const map = recordObligationReceipt(f.result.obligationState, receipt);
   assert.equal(map[row.key].state, 'completed');
   assert.throws(() => obligationEvidenceReceipt(f.room, map, { ...reference, digest: 'previous' }), /stale/);
@@ -178,7 +188,12 @@ test('§7 evidence must match revision and covered player; judge may attach an a
 
 test('§7 changed instruction with unchanged evidence revision → old screenshot cannot bind itself to the new digest', () => {
   const f = fixture(), row = evidence(f.result), old = f.result.obligationState[row.key];
-  f.request.replies[0].obligationBindings = [{ key: row.key, digest: old.digest, generation: old.generation }];
+  f.request.replies[0].actorId = 'A';
+  f.request.replies[0].obligationBindings = [{ key: row.key, digest: old.digest, generation: old.generation,
+    useId: row.useId, instanceId: row.instanceId, audience: [...row.audience],
+    scope: { roomId: f.room.id, roomRound: f.room.roundNumber, attemptId: null, gameUuid: null } }];
+  assert.equal(obligationEvidenceReceipt(f.room, f.result.obligationState, { key: row.key, digest: old.digest,
+    generation: old.generation, replyId: 'screenshot' }).evidence.replyId, 'screenshot');
   const revised = defineObligation({ ...row, content: { ...row.content, instructions: [{ changed: true }] } });
   const map = reconcileObligations([revised], f.result.obligationState), next = map[row.key];
   assert.throws(() => obligationEvidenceReceipt(f.room, map, { key: next.key, digest: next.digest,

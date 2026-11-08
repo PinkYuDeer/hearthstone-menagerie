@@ -76,7 +76,7 @@ function uniqueNeeds(needs) {
 }
 
 export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, recordedObligations = {} }) {
-  const needs = [], rawEffects = [], diagnostics = [], triggered = new Set();
+  const needs = [], rawEffects = [], diagnostics = [], triggered = new Set(), coverageInputs = [];
   const runtime = prepareAnimalRuntime({ instances, records, facts, scoreInputs, constraints: ruleSet.constraints });
   const { players, baseScores } = scoreInputs;
   if (!Array.isArray(baseScores) || baseScores.length !== players.length || baseScores.some(value => !Number.isFinite(value)))
@@ -131,6 +131,8 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
     if (resolution.state === 'need') { needs.push(...resolution.needs); continue; }
     if (resolution.state === 'notApplicable') continue;
     if (resolution.state !== 'bound') throw new TypeError('Invalid ability resolution');
+    if (typeof definition.coverageRequests === 'function') for (const request of definition.coverageRequests(activation, ctx, resolution.value))
+      coverageInputs.push({ request, instance: activation.instance, source: activation.source });
     const emission = definition.emit(activation, ctx, resolution.value);
     if (!emission || !Array.isArray(emission.effects) || !Array.isArray(emission.needs))
       throw new TypeError('Animal emit must return effects and needs arrays');
@@ -194,11 +196,13 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
       total: baseScore + skillScore + adjustment.amount, exactTotal };
   });
   const exactShares = new Map(), finalDerivedKeys = new Set();
+  let duckBindingProjection = { state: 'known', edges: [] };
   for (const hook of batchHooks(activations.filter(activation => terminal.state !== 'known' || terminal.value >= activation.window.from), 'finalize')) {
     const result = hook.apply(immutable({ activations: hook.activations, totals: totals(), effects: uniqueEffects(processed),
       placements, terminal, facts: projectedFacts, contextFor, interactions }));
     if (!result || !Array.isArray(result.effects) || !Array.isArray(result.needs)) throw new TypeError('Finalize hook must return effects and needs');
     needs.push(...result.needs);
+    if (result.duckBindingProjection) duckBindingProjection = result.duckBindingProjection;
     const raw = result.effects.map(effect => accept(effect)).filter(Boolean);
     const finalEffects = result.intercepted === true ? raw : intercept(raw);
     result.triggered?.forEach(key => triggered.add(key));
@@ -238,6 +242,6 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
   const unmet = uniqueNeeds(needs), state = unmet.length ? 'blocked' : diagnostics.length ? 'partial' : 'ready';
   const obligations = [...execution.obligations, ...animalWork];
   return immutable({ stages: SCORE_PIPELINE_STAGES, effects: ordered, needs: unmet, diagnostics, placements, eliminations, terminal, blasts, blastCandidates,
-    obligations, obligationState: reconcileObligations(obligations, recordedObligations), penalties,
+    obligations, obligationState: reconcileObligations(obligations, recordedObligations), executionGroups: execution.groups, duckBindingProjection, coverageInputs, penalties,
     settlement: { state, results: state === 'ready' ? preview : null, preview, trace } });
 }

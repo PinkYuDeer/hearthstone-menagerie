@@ -54,7 +54,6 @@ export { obligationKey, defineObligation, reconcileObligations, recordObligation
   needObligations, openObligations, deriveRecordObligations } from '#server/engine/rules/kernel/obligations.mjs';
 export { obligationEvidenceReceipt } from '#server/engine/rules/adapters/obligation-evidence.mjs';
 export { projectCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
-export { migrateLegacyObligations } from '#server/engine/rules/adapters/legacy-obligations.mjs';
 export { bindExecutionPenalty, reviewExecutionPenalty, assessExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';
 export { canAdvance, canDraft, evaluateLifecycleAction, hasPostgameObligations, recordDeclarationWaivers } from '#server/engine/rules/kernel/lifecycle.mjs';
 export { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
@@ -62,6 +61,6 @@ export { projectSkillNotices } from '#server/engine/rules/adapters/notice-projec
 export { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
 export { pendingReviewBlockers } from '#server/engine/rules/adapters/review-queue.mjs';
 export { lionEvidenceDigest, lionScope, sameLionScope } from '#server/engine/rules/adapters/lion-evidence.mjs';
-export { EXECUTION_ANIMAL_KEYS, GLOBAL_NOTIFICATION_ANIMAL_KEYS, collaborationAwaitingAcknowledgement,
+export { collaborationAwaitingAcknowledgement,
   isExecutionRequest, isGlobalNotificationRequest, isTwoStepRequest } from '#server/engine/rules/kernel/execution-requests.mjs';
 export { accountRoundSkillImpact, attributedEffects, emptySkillImpact } from '#server/engine/rules/adapters/skill-impact.mjs';

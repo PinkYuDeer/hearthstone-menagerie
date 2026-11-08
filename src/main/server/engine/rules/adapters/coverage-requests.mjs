@@ -35,6 +35,25 @@ function endpoint(room, facts, request) {
     || complete && finish.state === 'known' && actual(finish.value) && finish.value <= request.window.until;
 }
 
+export function projectCombatCoverageCandidates(room, derivation) {
+  if (!coverageActive(room)) return immutable([]);
+  return immutable((derivation.coverageInputs ?? []).flatMap(({ request, instance, source }) => {
+    const definition = instance.definition;
+    if (typeof request.slot !== 'string' || !request.slot || !definition.uses.includes(request.factKind)
+        || typeof request.noTrigger !== 'boolean' || isEmpty(request.window)) return [];
+    const requestId = source.useId ?? source.legacyRequestId ?? instance.instanceId;
+    const dependencies = { requestId, grantUseId: instance.sourceUseId, instanceId: instance.instanceId,
+      factKinds: definition.uses, params: definition.params };
+    const canConfirm = request.ready === true && endpoint(room, derivation.facts, request);
+    const candidate = { requestId, slot: request.slot, metric: request.metric, animalKey: instance.animalKey,
+      ownerId: instance.owner, actorType: source.actorType, subjectId: request.subjectId,
+      fromRound: request.window.from, throughRound: request.window.until, noTrigger: request.noTrigger,
+      canConfirm, reason: canConfirm ? null : 'coverage_requires_complete_current_finite_facts',
+      scope: coverageScope(room), fingerprint: coverageFingerprint(room, dependencies), dependencies };
+    return [{ ...candidate, digest: coverageHash(candidate) }];
+  }));
+}
+
 export function combatCoverageCandidates(room, { definitions = [] } = {}) {
   if (!coverageActive(room)) return [];
   const registered = new Map([...ANIMAL_IMPLEMENTATIONS, ...definitions].map(definition => [definition.key, definition]));

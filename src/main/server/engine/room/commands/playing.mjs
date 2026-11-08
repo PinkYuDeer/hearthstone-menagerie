@@ -5,6 +5,7 @@ import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs
 import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
 import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
 import { PLAYING_FACT_COMMANDS } from '#server/engine/room/commands/playing-facts.mjs';
+import { PLAYING_EXECUTION_COMMANDS } from '#server/engine/room/commands/playing-execution.mjs';
 
 const phases = ['playing', 'postgame', 'settlement'];
 function exact(payload, fields) {
@@ -149,4 +150,4 @@ const commands = [
         actor: { role: ctx.actor.role, id: ctx.actor.id }, at: ctx.at, ...(payload.operationId ? { operationId: payload.operationId } : {}) } } };
     } },
 ];
-export const PLAYING_COMMANDS = [...commands, ...PLAYING_COMBAT_COMMANDS, ...PLAYING_FACT_COMMANDS];
+export const PLAYING_COMMANDS = [...commands, ...PLAYING_COMBAT_COMMANDS, ...PLAYING_FACT_COMMANDS, ...PLAYING_EXECUTION_COMMANDS];

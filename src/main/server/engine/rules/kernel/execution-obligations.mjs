@@ -133,7 +133,8 @@ export function deriveExecutionObligations({ effects, activations, contextFor, c
     const effectiveReversal = group.effects.some(effect => effect.reflected &&
       (originalRecipient !== source.subjectId || constraints.find(row => row.rule === (effect.originalRule ?? effect.rule))?.onReflect.inverse));
     groups.push({ ...group, instructions, executionKey: execution.key, evidenceKeys: evidence.map(row => row.key), effectiveReversal,
-      actual, confirmed, notification, noEffect: observations.every(row => row.state === 'notApplicable') });
+      actual, confirmed, notification, observations, useId: common.useId, instanceId: common.instanceId,
+      noEffect: observations.every(row => row.state === 'notApplicable') });
   }
   const obligationState = reconcileObligations(wanted, recorded);
   return immutable({ obligations: wanted, obligationState, groups: groups.map(({ owner: _owner, ...group }) => ({ ...group,

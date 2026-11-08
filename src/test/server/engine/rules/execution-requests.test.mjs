@@ -1,43 +1,47 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXECUTION_ANIMAL_KEYS, GLOBAL_NOTIFICATION_ANIMAL_KEYS, collaborationAwaitingAcknowledgement,
-  isExecutionRequest, isGlobalNotificationRequest, isTwoStepRequest } from '#server/engine/rules/index.mjs';
+import { RULE_SET, defineObligation, reconcileObligations, recordObligationReceipt,
+  collaborationAwaitingAcknowledgement, isExecutionRequest, isGlobalNotificationRequest, isTwoStepRequest }
+  from '#server/engine/rules/index.mjs';
 
-// Request-level execution queries replacing engine/execution.mjs.
-// Source: 02-engine-switch step 1 missing interface.
-test('execution requests: only the five workflow animals and never copies', () => {
-  assert.deepEqual([...EXECUTION_ANIMAL_KEYS], ['lion', 'cat', 'rabbit', 'pangolin', 'goshawk']);
-  for (const animal of EXECUTION_ANIMAL_KEYS) assert.equal(isExecutionRequest(animal, { kind: 'use' }), true, animal);
-  assert.equal(isExecutionRequest('lion', { kind: 'copy' }), false);
-  assert.equal(isExecutionRequest('lion', { payload: { mode: 'copy' } }), false);
-  assert.equal(isExecutionRequest('deer', { kind: 'use' }), false);
+// Stage04: animal definitions and the executor's current projection are authority.
+const definition = key => RULE_SET.animals.find(row => row.key === key);
+test('execution requests: metadata declares execution work → accepted; copying the grant itself is never work', () => {
+  for (const animal of RULE_SET.animals)
+    assert.equal(isExecutionRequest(animal, { kind: 'use' }), !!animal.execution, animal.key);
+  assert.equal(isExecutionRequest(definition('lion'), { kind: 'copy' }), false);
+  assert.equal(isExecutionRequest(definition('lion'), { payload: { mode: 'copy' } }), false);
+  assert.equal(isExecutionRequest(definition('deer'), { kind: 'use' }), false);
+  assert.equal(isExecutionRequest({ key: 'future', execution: { mode: 'two_step' } }, { kind: 'use' }), true);
 });
 
-test('execution requests: global notification only for untargeted cat/rabbit/pangolin', () => {
-  assert.deepEqual([...GLOBAL_NOTIFICATION_ANIMAL_KEYS], ['cat', 'rabbit', 'pangolin']);
-  assert.equal(isGlobalNotificationRequest('cat', { kind: 'use', payload: {} }), true);
-  assert.equal(isGlobalNotificationRequest('rabbit', { kind: 'use', payload: {} }), true);
-  assert.equal(isGlobalNotificationRequest('pangolin', { kind: 'use', payload: {} }), true);
-  assert.equal(isGlobalNotificationRequest('cat', { kind: 'use', payload: { targetId: 'p1' } }), false);
-  assert.equal(isGlobalNotificationRequest('goshawk', { kind: 'use', payload: {} }), false);
-  assert.equal(isGlobalNotificationRequest('lion', { kind: 'use', payload: {} }), false);
+test('execution requests: global notification follows metadata → no animal-name or cached target inference', () => {
+  for (const animal of RULE_SET.animals) assert.equal(isGlobalNotificationRequest(animal, { kind: 'use' }),
+    !!animal.execution && animal.execution.notice?.targets === 'global', animal.key);
+  assert.equal(isGlobalNotificationRequest({ key: 'future', execution: { notice: { targets: 'global' } } }, { kind: 'use' }), true);
+  assert.equal(isGlobalNotificationRequest(definition('goshawk'), { kind: 'use', payload: {} }), false);
+  assert.equal(isGlobalNotificationRequest(definition('lion'), { kind: 'use', payload: {} }), false);
 });
 
-test('execution requests: two-step execution requires either saved collaboration or v2 workflow', () => {
-  assert.equal(isTwoStepRequest('lion', { kind: 'use', collaboration: { mode: 'two_step' } }), true);
-  assert.equal(isTwoStepRequest('cat', { kind: 'use', executionWorkflowVersion: 2 }), true);
-  assert.equal(isTwoStepRequest('deer', { kind: 'use', executionWorkflowVersion: 2 }), false);
-  assert.equal(isTwoStepRequest('cat', { kind: 'use' }), false);
+test('execution requests: two-step follows animal execution mode → workflow and old collaboration flags have no effect', () => {
+  for (const animal of RULE_SET.animals) assert.equal(isTwoStepRequest(animal, { kind: 'use' }),
+    !!animal.execution && animal.execution.mode === 'two_step', animal.key);
+  const old = { kind: 'use', executionWorkflowVersion: 2, collaboration: { mode: 'two_step' } };
+  assert.equal(isTwoStepRequest(definition('deer'), old), false);
+  assert.equal(isTwoStepRequest({ key: 'future', execution: { mode: 'two_step' } }, { kind: 'use' }), true);
 });
 
-test('execution requests: collaboration acknowledgement rules', () => {
-  const base = { mode: 'two_step', playerIds: ['a', 'b'], acknowledgedPlayerIds: ['b'] };
-  assert.equal(collaborationAwaitingAcknowledgement({ collaboration: base }), true);
-  assert.equal(collaborationAwaitingAcknowledgement({ collaboration: { ...base, acknowledgedPlayerIds: ['a', 'b'] } }), false);
-  assert.equal(collaborationAwaitingAcknowledgement({ collaboration: { ...base, completedAt: 't' } }), false);
-  assert.equal(collaborationAwaitingAcknowledgement({ collaboration: { ...base, closedAt: 't' } }), false);
-  assert.equal(collaborationAwaitingAcknowledgement({ collaboration: { ...base, judgeNotificationConfirmation: { at: 't' } } }), false);
-  assert.equal(collaborationAwaitingAcknowledgement({ collaboration: { ...base,
-    receiptWindow: { kind: 'rabbit_upgrade', receiptRequired: false } } }), false);
+test('execution requests: current open acknowledgement → waiting; real completion/retirement removes it without old flag fallback', () => {
+  const row = defineObligation({ useId: 'use', instanceId: 'native:A:cat', kind: 'acknowledge', slot: 'execution:one',
+    audience: ['A', 'B'], receiptRole: 'audience', content: { mode: 'two_step' } });
+  let obligations = reconcileObligations([row]);
+  const request = { id: 'use', collaboration: { completedAt: 'old', closedAt: 'old',
+    judgeNotificationConfirmation: { at: 'old' }, receiptWindow: { receiptRequired: false } } };
+  assert.equal(collaborationAwaitingAcknowledgement(request, obligations), true);
+  for (const actorId of ['A', 'B']) obligations = recordObligationReceipt(obligations, { id: actorId, key: row.key,
+    digest: row.digest, generation: obligations[row.key].generation, kind: 'acknowledge', at: 'recorded', actorId, actorRole: 'player' });
+  assert.equal(collaborationAwaitingAcknowledgement(request, obligations), false);
+  assert.equal(collaborationAwaitingAcknowledgement(request, reconcileObligations([], obligations)), false);
+  assert.equal(collaborationAwaitingAcknowledgement({ id: 'other' }, reconcileObligations([row])), false);
   assert.equal(collaborationAwaitingAcknowledgement({}), false);
 });

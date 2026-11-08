@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, deriveScores, canAdvance, canDraft, evaluateLifecycleAction, projectPreparation,
-  recordDeclarationWaivers, migrateLegacyObligations, createRoomFacts } from '#server/engine/rules/index.mjs';
+  recordDeclarationWaivers, createRoomFacts } from '#server/engine/rules/index.mjs';
+import { migrateLegacyObligations } from '#scripts/dev/rules/legacy-obligations.mjs';
 import { pregamePreparation } from '#server/engine/pregame.mjs';
 import { postgamePreparation } from '#server/engine/postgame.mjs';
 import { sourceScenario, secondRound, declare, rank } from '#test/server/support/room.mjs';

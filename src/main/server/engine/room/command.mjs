@@ -192,7 +192,26 @@ function appendReceipts(work, previous, receipts, actor, command, ctx) {
     if (Object.keys(input).some(key => !['key', 'digest', 'generation', 'kind', 'evidence'].includes(key)))
       throw new TypeError('Receipt contains transport identity fields');
     const receipt = { ...copy(input), id: ctx.id(), at: ctx.at, actorId: actor.id,
-      actorRole: actor.role === 'companion' ? 'system' : actor.role };
+      actorRole: actor.role === 'companion' ? 'system' : actor.role,
+      useId: row.useId, instanceId: row.instanceId, scope: copy(scopeOf(previous)), audience: copy(row.audience),
+      ...(row.content.executionRange ? { executionRange: copy(row.content.executionRange) } : {}) };
+    state = recordObligationReceipt(state, receipt);
+    work.current.obligationRecords[input.key].receipts.push(receipt);
+  }
+}
+function appendDeliveries(work, previous, deliveries, command, ctx) {
+  if (!deliveries?.length) return;
+  if (!command.deliveries || !isDeepStrictEqual(scopeOf(work), scopeOf(previous)))
+    throw new TypeError('Command cannot deliver this instruction');
+  let state = recordedObligations(previous.current.obligationRecords, scopeOf(previous));
+  for (const input of deliveries) {
+    if (Object.keys(input).some(key => !['key', 'digest', 'generation', 'kind'].includes(key)))
+      throw new TypeError('Delivery cannot contain actor or projection fields');
+    const row = previous.current.obligations?.[input.key];
+    if (input.kind !== 'notify' || !row || row.kind !== 'notify' || !['open', 'completed'].includes(row.state)
+        || row.digest !== input.digest || row.generation !== input.generation) reject('投递义务已变化，请刷新后重试', 409);
+    const receipt = { ...copy(input), id: ctx.id(), at: ctx.at, actorId: 'notification-dispatcher', actorRole: 'system',
+      source: 'notify_skill', useId: row.useId, instanceId: row.instanceId, scope: copy(scopeOf(previous)), audience: copy(row.audience) };
     state = recordObligationReceipt(state, receipt);
     work.current.obligationRecords[input.key].receipts.push(receipt);
   }
@@ -309,7 +328,7 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
     obligations: previous.current.obligations });
   sync(command.validate?.(previous, frozenPayload, ctx));
   const output = sync(command.write(previous, frozenPayload, ctx)) ?? {};
-  if (Object.keys(output).some(key => !['patch', 'receipts', 'sessionPatches', 'removeRoom'].includes(key))) throw new TypeError('Record command returned an invalid result');
+  if (Object.keys(output).some(key => !['patch', 'receipts', 'deliveries', 'sessionPatches', 'removeRoom'].includes(key))) throw new TypeError('Record command returned an invalid result');
   const nextSessions = patchSessions(rt.state.sessions, output.sessionPatches);
   if (output.removeRoom) {
     if (!command.removeRoom || Object.keys(output).some(key => !['removeRoom', 'sessionPatches'].includes(key)))
@@ -322,6 +341,7 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   }
   patchRecords(work, output.patch, command);
   appendReceipts(work, previous, output.receipts, actor, command, ctx);
+  appendDeliveries(work, previous, output.deliveries, command, ctx);
   let derivation = before.phase === 'finished' ? null : derive(rt, work);
   if (command.advance) {
     const nextPhase = sync(command.advance(readonly(copy(work)), frozenPayload, Object.freeze({ ...ctx, derivation })));

@@ -1,5 +1,10 @@
 /** Pure projection of the executor's one final derivation. No record writes. */
 import { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
+import { projectExecutionStates } from '#server/engine/rules/adapters/execution-state-projection.mjs';
+import { projectRoomStates } from '#server/engine/rules/adapters/room-state-projection.mjs';
+import { projectCombatCoverageCandidates } from '#server/engine/rules/adapters/coverage-requests.mjs';
+import { currentCoverageConfirmation } from '#server/engine/rules/adapters/coverage-records.mjs';
+import { manualEarlyGameEndCandidate, manualEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
 import { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
@@ -9,7 +14,10 @@ import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 const allowed = new Set(['current.obligations', 'current.notices', 'current.preparation', 'current.postgamePreparation',
   'current.rankings', 'current.skillResults', 'current.skillTrace', 'current.godResult', 'current.ruleProjection',
   'current.god.boundPlayerId', 'current.god.effectStartRound', 'totals', 'winnerIds',
-  'current.banOrder', 'current.pickOrder', 'current.draftTurnId', 'current.lockedPickIds', 'current.animalRefreshOpensAt']);
+  'current.banOrder', 'current.pickOrder', 'current.draftTurnId', 'current.lockedPickIds', 'current.animalRefreshOpensAt',
+  'current.timingRequiredPlayerIds', 'current.timingMissingPlayerIds', 'current.duckBindings', 'current.duckBindingsState',
+  'current.skillTargetImmunity', 'current.skillTargetImmunityState', 'current.skillTargetImmunityOutcomes',
+  'current.god.bindingNotRequired', 'current.combatCoverageRequirements', 'current.earlyGameEndConfirmation']);
 export function assertProjectionPatch(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)
       || Object.keys(patch).some(key => !allowed.has(key))) throw new TypeError('Projector can only return projection fields');
@@ -73,9 +81,22 @@ export function projectRoom(room, derivation) {
   const transitions = [['draft', 'pregame'], ['pregame', 'playing'], ['playing', 'postgame'],
     ['playing', 'settlement'], ['postgame', 'settlement'], ['settlement', 'committed']];
   const gates = Object.fromEntries(transitions.map(([from, to]) => [`${from}->${to}`, canAdvance(godRoom, prepared, from, to)]));
-  const notices = projectSkillNotices(room, derivation, { isJudge: true });
-  const totals = cumulativeTotals(room);
+  const projectedNotices = projectSkillNotices(room, derivation, { isJudge: true, includeClosed: true });
+  const executionStates = projectExecutionStates(room, derivation, { notices: projectedNotices });
+  const notices = projectedNotices.filter(notice => !notice.windowClosed);
+  const totals = cumulativeTotals(room), roomStates = projectRoomStates(room, derivation);
+  const earlyEnd = manualEarlyGameEndCandidate(room);
   return { ...draftProjection(room, totals), totals,
+    'current.timingRequiredPlayerIds': roomStates.timingRequiredPlayerIds,
+    'current.timingMissingPlayerIds': roomStates.timingMissingPlayerIds,
+    'current.duckBindings': roomStates.duckBindings, 'current.duckBindingsState': roomStates.duckBindingsState,
+    'current.skillTargetImmunity': roomStates.skillTargetImmunity,
+    'current.skillTargetImmunityState': roomStates.skillTargetImmunityState,
+    'current.skillTargetImmunityOutcomes': roomStates.skillTargetImmunityOutcomes,
+    'current.god.bindingNotRequired': roomStates.god.bindingNotRequired,
+    'current.combatCoverageRequirements': projectCombatCoverageCandidates(room, derivation)
+      .map(candidate => ({ ...candidate, confirmed: currentCoverageConfirmation(room, candidate) })),
+    'current.earlyGameEndConfirmation': earlyEnd ? { ...earlyEnd, confirmed: manualEarlyEnd(room).state === 'known' } : null,
     winnerIds: room.phase === 'finished' ? standingWinners({ ...room, totals }) : [],
     'current.obligations': derivation.obligationState,
     'current.notices': notices,
@@ -84,7 +105,7 @@ export function projectRoom(room, derivation) {
     'current.skillTrace': written.skillTrace, 'current.godResult': written.godResult,
     'current.god.boundPlayerId': binding?.boundPlayerId ?? null,
     'current.god.effectStartRound': derivation.instances.find(row => row.origin === 'symbiosis')?.grantWindow.from ?? null,
-    'current.ruleProjection': { terminal: plainOutcome(derivation.terminal), gates,
+    'current.ruleProjection': { terminal: plainOutcome(derivation.terminal), gates, executionStates,
       settlementState: derivation.settlement.state,
       needs: derivation.needs.map(row => ({ kind: row.query.kind, state: row.state, reason: row.reason })),
       diagnostics: derivation.diagnostics.map(row => ({ code: row.code })),

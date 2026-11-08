@@ -3,10 +3,38 @@
 import { legacyIdFor, ANIMAL_NAMES } from '#server/engine/rules/ruleset.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+/** Root identities agree with kernel/execution-obligations, including passive grants. */
+export const executionRoot = source => source.useId ?? source.legacyRequestId ?? source.instanceId;
+export function projectionUses(derivation) {
+  const result = new Map(), declarations = derivation.records?.declarations ?? [];
+  const add = (identity, declaration = null) => {
+    const instance = derivation.instances.find(row => row.instanceId === identity.instanceId);
+    if (!instance) return;
+    const id = executionRoot(identity);
+    if (!id || result.has(id)) return;
+    const use = { ...(declaration ?? {}), id, status: declaration?.status ?? 'approved',
+      payload: declaration?.payload ?? {}, kind: declaration?.kind ?? 'use' };
+    result.set(id, { use, instance, identity, effects: derivation.effects.filter(effect =>
+      effect.source.instanceId === instance.instanceId && executionRoot(effect.source) === id) });
+  };
+  for (const identity of derivation.scoreInputs.provenance) {
+    const declaration = declarations.find(row => row.useId === identity.useId);
+    // Old passive aliases are never separate uses in the new projection. The
+    // actual activation below supplies its kernel root without fabricating skills.
+    if (declaration || !derivation.scoreInputs.activationInputs.some(row => row.instanceId === identity.instanceId))
+      add(identity, declaration);
+  }
+  for (const identity of derivation.scoreInputs.activationInputs) add(identity,
+    identity.use ?? declarations.find(row => row.useId === executionRoot(identity)));
+  for (const instance of derivation.instances.filter(row => row.state === 'pendingBinding'
+    && row.definition.activation?.kind === 'passive')) add({ instanceId: instance.instanceId });
+  return [...result.values()];
+}
+export const needsForUse = (derivation, use, instance) => derivation.needs.filter(row =>
+  row.query.key?.requestId === use.id || row.query.key?.useId === use.id
+  || row.query.key?.instanceId === instance.instanceId || row.key.startsWith(`${encodeURIComponent(use.id)}:`));
 
 const unique = values => [...new Set(values)];
-const root = effect => effect.source.useId ?? effect.source.legacyRequestId;
 const original = effect => effect.originalRecipient ?? effect.recipient;
 const start = effect => effect.window?.fromRound ?? effect.round;
 const kindOf = use => use.kind ?? use.payload?.mode ?? 'use';
@@ -25,7 +53,7 @@ function reflectionLayer(layer, effect) {
     nonScoreReward: layer.nonScoreReward, selfReflection: layer.selfReflection };
 }
 
-function godState(instance, effects, terminal) {
+export function godState(instance, effects, terminal) {
   if (instance.origin !== 'symbiosis') return {};
   const awaitingBinding = instance.state === 'pendingBinding';
   const inactiveKeys = ['outsideWindow', ...(instance.definition.present.inactiveNoticeKeys ?? [])];
@@ -53,14 +81,13 @@ function instructionText(effects, room) {
   }).join('；');
 }
 
-function constraintNotice(input, derivation, room, { includeClosed = false } = {}) {
+function constraintNotice(input, derivation, room, { includeClosed = false, clock } = {}) {
   const { use, instance, effects, god } = input, policy = instance.definition.execution.notice;
-  const targetWork = derivation.needs.filter(row => row.query.key?.requestId === use.id
-    && row.blocks.includes('playing->postgame'));
+  const targetWork = needsForUse(derivation, use, instance).filter(row => row.blocks.includes('playing->postgame'));
   const constraints = effects.filter(effect => effect.kind === 'constraint');
   const windowClosed = constraints.length > 0 && constraints.every(effect => effect.windowClosed);
   if (policy.omitWhenClosed && windowClosed && !includeClosed) return null;
-  const preview = !constraints.length ? policy.preview?.({ use, instance, facts: createRoomFacts(room),
+  const preview = !constraints.length ? policy.preview?.({ use, instance, facts: derivation.facts,
     nameFor: id => room.players?.find(player => player.id === id)?.name ?? '选手' }) : null;
   if (policy.omitWithoutTargets && !constraints.length) return null;
   // A late grant cannot erase the valid prefix of a continuous instruction.
@@ -86,7 +113,6 @@ function constraintNotice(input, derivation, room, { includeClosed = false } = {
   let receiptWindow;
   if (policy.receipt) {
     const lastRound = declaredRound(use), firstRound = lastRound - policy.receipt.leadRounds;
-    const clock = createRoomFacts(room).get('game.clock');
     const gameRound = clock.state === 'known' ? clock.value.gameRound : null;
     const state = room.phase !== 'playing' ? 'closed' : gameRound == null ? 'unknown'
       : gameRound < firstRound ? 'upcoming' : gameRound > lastRound ? 'expired' : 'active';
@@ -131,12 +157,11 @@ function blastNotice({ use, instance }, derivation) {
  * grant access to God's declarations or reflection identities. */
 export function projectSkillNotices(room, derivation, viewer = {}) {
   const result = [];
-  for (const identity of derivation.scoreInputs.provenance) {
-    const use = room.current?.skills?.find(row => row.id === identity.useId);
-    if (!use || use.status !== 'approved' || use.withdrawn || use.withdrawnAt || use.withdrawnWithRequestId || kindOf(use) === 'copy') continue;
-    const instance = derivation.instances.find(row => row.instanceId === identity.instanceId && row.state !== 'revoked');
-    if (!instance) continue;
-    const effects = derivation.effects.filter(effect => effect.source.instanceId === instance.instanceId && root(effect) === use.id);
+  let clock;
+  const currentClock = () => clock ??= derivation.facts.get('game.clock');
+  for (const { use, instance, effects } of projectionUses(derivation)) {
+    if (use.status !== 'approved' || use.withdrawn || use.withdrawnAt || use.withdrawnWithRequestId
+      || kindOf(use) === 'copy' || instance.state === 'revoked') continue;
     const god = godState(instance, effects, derivation.terminal);
     const input = { use, instance, effects, god };
     let notice;
@@ -145,7 +170,8 @@ export function projectSkillNotices(room, derivation, viewer = {}) {
         targetIds: declaredTargets(use),
         ...god, ineffective: god.effectStatus === 'ineffective', consumed: true,
         summary: god.ineffectiveReason || '上帝声明已确认，等待绑定共生者' };
-    } else if (instance.definition.execution?.notice) notice = constraintNotice(input, derivation, room, { includeClosed: viewer.isJudge && viewer.includeClosed === true });
+    } else if (instance.definition.execution?.notice) notice = constraintNotice(input, derivation, room, { includeClosed: viewer.isJudge && viewer.includeClosed === true,
+      ...(instance.definition.execution.notice.receipt ? { clock: currentClock() } : {}) });
     else if (instance.definition.placement) notice = blastNotice(input, derivation);
     if (!notice) continue;
     if (!viewer.isJudge && !viewer.revealed) {

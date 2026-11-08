@@ -131,6 +131,8 @@ function applySharing({ activations, totals, contextFor, interactions }) {
   const afterFirst = new Map(values);
   for (const group of groups) if (reflectedGroups.has(group)) share(group, afterFirst, true);
   return { effects, needs, triggered, intercepted: true,
+    duckBindingProjection: { state: needs.some(row => row.state === 'conflict') ? 'conflict' : needs.length ? 'unknown' : 'known',
+      edges: edges.map(metadata) },
     finalShares: totals.filter(row => changed.has(row.playerId)).map(row => ({ playerId: row.playerId,
       total: number(values.get(row.playerId)), effectKey: effects.find(effect => effect.recipient === row.playerId).key })) };
 }

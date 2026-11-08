@@ -5,6 +5,19 @@ import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs
 
 export const coverageHash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 export const coverageScope = roomScope;
+export function currentCoverageConfirmation(room, candidate) {
+  const identity = JSON.stringify([candidate.requestId, candidate.slot]);
+  const saved = room.current?.combatCoverageLedger?.current?.[identity];
+  return coverageActive(room) && candidate.canConfirm === true && !!saved && saved.decision === 'confirm' && !saved.invalidatedAt
+    && saved.reviewedBy?.role === 'judge' && (room.judges ?? []).some(judge => saved.reviewedBy.id != null
+      ? judge.id === saved.reviewedBy.id : judge.name === saved.reviewedBy.name)
+    && Number.isSafeInteger(candidate.fromRound) && Number.isSafeInteger(candidate.throughRound)
+    && candidate.fromRound >= 1 && candidate.throughRound >= candidate.fromRound && candidate.throughRound <= 100
+    && saved.fingerprint === candidate.fingerprint && saved.digest === candidate.digest
+    && coverageHash(saved.scope) === coverageHash(coverageScope(room))
+    && ['requestId', 'slot', 'metric', 'subjectId', 'ownerId', 'fromRound', 'throughRound', 'noTrigger']
+      .every(key => saved[key] === candidate[key]);
+}
 export const coverageActive = room => room.workflowVersion === 2 && String(room.current?.rulesVersion) === '1013'
   && ['playing', 'postgame', 'settlement'].includes(room.phase)
   && !room.rounds?.some(row => (row.number ?? row.roundNumber) === room.roundNumber && row.confirmedAt);

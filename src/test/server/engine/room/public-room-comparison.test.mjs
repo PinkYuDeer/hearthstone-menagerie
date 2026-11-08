@@ -94,8 +94,6 @@ function fieldDifferences(legacy, current, path = '$', result = []) {
 // Add ONLY observed, causally verified Table B deleted-cache read differences.
 // Each entry must bind a scenario/actor/path, exact old/new values, and reason;
 // no wildcard exclusions for skillStates, preparation, skills or other DTOs.
-const coverageMissing = () => ({ path: '$.current.combatCoverageRequirements', legacy: [], current: null,
-  reason: 'Old coverage requests inspect suppressedBy* and ledger conflicts; stage 04 supplies this missing projection.' });
 const lionRuntimeMissing = () => ({ path: '$.current.skills[1].runtimeEffect', current: null,
   legacy: { roleId: legacyIdFor('lion'), sourceId: 'C', originalTargetId: null, targetIds: [], reflectionRequestIds: [],
     reflectionLayers: [], restrictionReversals: [], reflectionCount: 0, reflected: false, immune: false, ineffective: false,
@@ -105,12 +103,12 @@ const deletedCacheReadDifferences = {
   'ban/player': [],
   'ban/judge': [],
   'ban/observer': [],
-  'playing/player': [coverageMissing()],
-  'playing/judge': [lionRuntimeMissing(), coverageMissing()],
-  'playing/observer': [coverageMissing()],
-  'settlement/player': [lionRuntimeMissing(), coverageMissing()],
-  'settlement/judge': [lionRuntimeMissing(), coverageMissing()],
-  'settlement/observer': [lionRuntimeMissing(), coverageMissing()],
+  'playing/player': [],
+  'playing/judge': [lionRuntimeMissing()],
+  'playing/observer': [],
+  'settlement/player': [lionRuntimeMissing()],
+  'settlement/judge': [lionRuntimeMissing()],
+  'settlement/observer': [lionRuntimeMissing()],
 };
 
 for (const phase of ['ban', 'playing', 'settlement']) for (const actor of actors)

@@ -104,17 +104,34 @@ test('lion catalog: natural elimination or aggregate completion flag → no actu
   assert.equal(createRoomFacts(room).get('execution.confirmed', { requestId: 'use', playerId: 'p' }).state, 'unknown');
 });
 
-test('lion execution: exact current judge receipt → confirmed; notification/history/withdrawal → no proof', () => {
-  const receipt = { playerId: 'p', completedAt: 'recorded', completedBy: { role: 'judge' } };
-  const request = { id: 'use', status: 'approved', collaboration: { playerIds: ['p'], completions: [receipt] } };
-  const room = { current: { skills: [request] } }, key = { requestId: 'use', playerId: 'p' };
+test('lion execution: exact current judge receipt → confirmed; notification/history/withdrawal → no proof', async () => {
+  const { defineObligation, reconcileObligations, recordObligationReceipt } = await import('#server/engine/rules/kernel/obligations.mjs');
+  // Pure authenticated-record boundary: a real judge confirms this exact finite instruction.
+  const judge = { id: 'J', role: 'judge' }, scope = { roomId: 'lion-receipt', roomRound: 2, attemptId: null, gameUuid: null };
+  const executionRange = { kind: 'round', state: 'known', fromRound: 11, throughRound: 11 };
+  const definition = defineObligation({ useId: 'use', instanceId: 'native:owner:lion', kind: 'confirmExecution',
+    slot: 'execution:target', audience: ['p'], receiptRole: 'judge', content: { mode: 'two_step', executionRange,
+      instructions: [{ playerId: 'p', gameRound: 11, rule: 'elimination.adjudicate' }] } });
+  const initial = reconcileObligations([definition]), row = initial[definition.key];
+  const receipt = { id: 'judge-execution', key: row.key, digest: row.digest, generation: row.generation,
+    useId: row.useId, instanceId: row.instanceId, kind: 'confirmExecution', actorId: judge.id, actorRole: judge.role,
+    scope, audience: [...row.audience], executionRange, at: 'recorded' };
+  const room = { id: scope.roomId, roundNumber: scope.roomRound, judges: [judge], players: [{ id: 'p' }],
+    current: { obligations: recordObligationReceipt(initial, receipt), skills: [] } };
+  const key = { requestId: row.useId, playerId: 'p', obligationKey: row.key, obligationDigest: row.digest,
+    obligationGeneration: row.generation, instanceId: row.instanceId };
   assert.equal(createRoomFacts(room).get('execution.confirmed', key).value.confirmed, true);
-  for (const changed of [{ ...receipt, automatic: true }, { ...receipt, reason: 'judge_notification_confirmation' },
-    { ...receipt, completedBy: { role: 'player' } }, { ...receipt, playerId: 'other' }]) {
-    const next = { current: { skills: [{ ...request, collaboration: { ...request.collaboration, completions: [changed] } }] } };
+  for (const changed of [{ ...receipt, actorRole: 'system', actorId: 'automatic' }, { ...receipt, kind: 'notify' },
+    { ...receipt, actorRole: 'player' }, { ...receipt, audience: ['other'] }]) {
+    const next = structuredClone(room); next.current.obligations[row.key].receipts = [changed];
     assert.equal(createRoomFacts(next).get('execution.confirmed', key).state, 'unknown');
   }
-  assert.equal(createRoomFacts({ current: { skills: [{ ...request, withdrawnAt: 'later' }] } })
-    .get('execution.confirmed', key).state, 'unknown');
+  const historical = structuredClone(room);
+  historical.current.obligations[row.key].receipts = [];
+  historical.current.obligations[row.key].history = [{ ...row, state: 'superseded', receipts: [receipt] }];
+  assert.equal(createRoomFacts(historical).get('execution.confirmed', key).state, 'unknown');
+  const withdrawn = { ...room, current: { ...room.current, obligations: reconcileObligations([], room.current.obligations) } };
+  assert.equal(withdrawn.current.obligations[row.key].state, 'withdrawn');
+  assert.equal(createRoomFacts(withdrawn).get('execution.confirmed', key).state, 'unknown');
   assert.equal(createRoomFacts(room).get('execution.confirmed', { ...key, requestId: 'other' }).state, 'unknown');
 });

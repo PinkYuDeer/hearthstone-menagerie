@@ -1,7 +1,34 @@
-/** One-time import of current collaboration receipts, never historical caches.
- * Returns detached state; the caller saves it in the room transaction at 5a. */
+/** Explicit detached legacy receipt decoder for migration-copy tools only.
+ * Never imported by the runtime engine or restore; no data is migrated here. */
 import { reconcileObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
-import { legacyObligationEvidenceReceipt } from '#server/engine/rules/adapters/obligation-evidence.mjs';
+/** Bind a persisted screenshot reply to the instruction it actually proves.
+ * Called after upload authorization; no attachment paths enter public output. */
+function evidenceReceipt(room, recorded, { key, digest, generation, replyId }, legacy) {
+  const obligation = recorded?.[key];
+  if (!obligation || obligation.kind !== 'evidence' || !['open', 'completed'].includes(obligation.state)
+    || obligation.digest !== digest || obligation.generation !== generation) throw new RangeError('Evidence instruction is stale');
+  const request = room.current?.skills?.find(row => row.id === obligation.useId && row.status === 'approved'
+    && !row.withdrawn && !row.withdrawnAt && !row.withdrawnWithRequestId);
+  const reply = request?.replies?.find(row => row.id === replyId);
+  const revision = request?.evidenceRevision ?? 0;
+  const bound = reply?.obligationBindings?.some(binding => binding.key === key && binding.digest === digest && binding.generation === generation);
+  if (!bound && !legacy) throw new TypeError('Screenshot belongs to a different instruction');
+  if (!reply || revision !== obligation.content.evidenceRevision || (reply.evidenceRevision ?? 0) !== revision
+    || !reply.createdAt || !reply.attachments?.length || !obligation.audience.every(playerId => reply.playerId === playerId
+      || reply.role === 'judge' && reply.evidenceForIds?.includes(playerId))) throw new TypeError('Screenshot does not prove this instruction');
+  const attachmentRefs = reply.attachments.map(attachment => typeof attachment === 'string' ? attachment : attachment?.id ?? attachment?.url);
+  if (!attachmentRefs.every(value => typeof value === 'string' && value.length > 0)) throw new TypeError('Screenshot reference is missing');
+  return { id: `evidence:${reply.id}`, key, digest, generation, kind: 'evidence', at: reply.createdAt,
+    actorId: reply.playerId ?? 'judge', actorRole: reply.role === 'judge' ? 'judge' : 'player',
+    evidence: { replyId: reply.id, evidenceRevision: revision, attachmentRefs } };
+}
+
+/** Unbound screenshots are admitted exactly once, by the migration adapter. */
+function legacyObligationEvidenceReceipt(room, recorded, reference) {
+  if (room.current?.obligationsMigration?.legacyCollaboration === true) throw new RangeError('Legacy evidence migration is complete');
+  return evidenceReceipt(room, recorded, reference, true);
+}
+
 
 const setKey = values => JSON.stringify([...new Set(values)].sort());
 function currentInstruction(request, rows) {

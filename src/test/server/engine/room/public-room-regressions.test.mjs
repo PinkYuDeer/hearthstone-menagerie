@@ -5,6 +5,9 @@ import { projectRoom } from '#server/engine/visibility.mjs';
 import { publicRoom } from '#server/engine/room/public-room.mjs';
 import { room, ids, at } from '#test/server/engine/room/support/fixture.mjs';
 import { legacyIdFor, GOD_ROLE_ID } from '#server/engine/rules/ruleset.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { projectExecutionStates } from '#server/engine/rules/adapters/execution-state-projection.mjs';
 
 function input() {
   const value = room({ phase: 'playing' });
@@ -83,8 +86,11 @@ test('later-game God without a notice keeps legacy bound, waiting and declaratio
     const engine = new TournamentEngine(); engine.rooms.room = structuredClone(value);
     const old = projectRoom(engine.getRoom('room'), { isJudge: true }).current.skills[0];
     assert.equal(old.effectStatus, sample.status);
+    const derived = deriveScores(RULE_SET, value), states = projectExecutionStates(value, derived);
+    value.current.ruleProjection = { executionStates: states };
     const current = publicRoom(value, { role: 'judge' }).current.skills[0];
+    assert.equal(current.effectStatus, sample.status);
     assert.deepEqual(Object.fromEntries(keys.map(key => [key, current[key]])),
-      Object.fromEntries(keys.map(key => [key, old[key]])));
+      Object.fromEntries(keys.map(key => [key, states['god-use'][key]])));
   }
 });
