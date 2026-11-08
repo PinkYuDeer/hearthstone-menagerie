@@ -2,6 +2,7 @@
 import { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
 import { projectExecutionStates } from '#server/engine/rules/adapters/execution-state-projection.mjs';
 import { projectRoomStates } from '#server/engine/rules/adapters/room-state-projection.mjs';
+import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-projection.mjs';
 import { projectCombatCoverageCandidates } from '#server/engine/rules/adapters/coverage-requests.mjs';
 import { currentCoverageConfirmation } from '#server/engine/rules/adapters/coverage-records.mjs';
 import { manualEarlyGameEndCandidate, manualEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
@@ -85,7 +86,7 @@ export function projectRoom(room, derivation) {
   const executionStates = projectExecutionStates(room, derivation, { notices: projectedNotices });
   const notices = projectedNotices.filter(notice => !notice.windowClosed);
   const totals = cumulativeTotals(room), roomStates = projectRoomStates(room, derivation);
-  const earlyEnd = manualEarlyGameEndCandidate(room);
+  const earlyEnd = manualEarlyGameEndCandidate(room), ingestStates = projectIngestStates(room, derivation);
   return { ...draftProjection(room, totals), totals,
     'current.timingRequiredPlayerIds': roomStates.timingRequiredPlayerIds,
     'current.timingMissingPlayerIds': roomStates.timingMissingPlayerIds,
@@ -105,7 +106,7 @@ export function projectRoom(room, derivation) {
     'current.skillTrace': written.skillTrace, 'current.godResult': written.godResult,
     'current.god.boundPlayerId': binding?.boundPlayerId ?? null,
     'current.god.effectStartRound': derivation.instances.find(row => row.origin === 'symbiosis')?.grantWindow.from ?? null,
-    'current.ruleProjection': { terminal: plainOutcome(derivation.terminal), gates, executionStates,
+    'current.ruleProjection': { terminal: plainOutcome(derivation.terminal), gates, executionStates, ...ingestStates,
       settlementState: derivation.settlement.state,
       needs: derivation.needs.map(row => ({ kind: row.query.kind, state: row.state, reason: row.reason })),
       diagnostics: derivation.diagnostics.map(row => ({ code: row.code })),

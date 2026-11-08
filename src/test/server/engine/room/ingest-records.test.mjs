@@ -1,0 +1,211 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { acceptIngestSnapshot, validateIngestSnapshot, acceptCompanionObservation } from '#server/ingest/integration/ingest-command-records.mjs';
+import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
+import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
+import { ruleSnapshotContentHash } from '#server/ingest/service/rule-snapshot-storage.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+
+const at = '2026-11-08T16:00:00.000Z';
+const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+function room() {
+  return { id: 'sealed-admission-room', workflowVersion: 2, roundNumber: 1, revision: 10, phase: 'playing',
+    players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, membership: 'active' })),
+    rounds: [], current: { picks: {}, god: {}, skills: [], ruleFacts: [], physicalRankings: [], eliminationRounds: {}, combatEvents: [] } };
+}
+function snapshot(input, captures = [{ sourceId: 'source-A', armor: 2, count: 1 }], revision = input.revision) {
+  const sources = captures.map(({ sourceId, armor, count }) => {
+    const reducer = createSourceReducer({ captureId: sourceId, verify: true, sourceContext: {
+      gameUuid: 'synthetic-sealed-game', gameType: 'friendly', localRole: 'player', localPlayerId: 1,
+      perspectiveOwner: 1, intervalId: `interval-${sourceId}` } });
+    reducer.applyBatch(Array.from({ length: count }, (_, index) => ({ seq: index + 1, kind: 'player_snapshot', gameRound: 1,
+      phase: 'recruit', visibility: 'public', observedAt: at, evidence: { eventId: `${sourceId}-event-${index + 1}` },
+      payload: { boundary: 'round_start', quality: 'observed_partial', players: ids.map((_, seat) => ({ playerId: seat + 1,
+        armor: seat ? seat : armor, health: 30, placement: seat + 1 })) } })));
+    return { sourceId, accountId: 'synthetic-account-A', summary: structuredClone(reducer.getSummary()) };
+  });
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision,
+    gameUuid: 'synthetic-sealed-game', attemptId: input.current.companionAttemptId ?? null,
+    players: input.players.map((player, index) => ({ ...player, accountId: `synthetic-account-${ids[index]}` })),
+    bindings: Object.fromEntries(sources.map(source => [source.sourceId, Object.fromEntries(ids.map((id, index) => [index + 1, id]))])) }, sources });
+}
+function apply(input, patch) {
+  const work = structuredClone(input);
+  for (const [path, value] of Object.entries(patch)) {
+    const keys = path.split('.'); let target = work;
+    for (const key of keys.slice(0, -1)) target = target[key] ??= {};
+    target[keys.at(-1)] = structuredClone(value);
+  }
+  return work;
+}
+function admit(input, sealed, options = {}) { return acceptIngestSnapshot(input, sealed, { at, id: () => 'real-admission-event', ...options }); }
+function reseal(value) { const { digest: _digest, ...body } = structuredClone(value); return { ...body, digest: ruleSnapshotContentHash(body) }; }
+
+test('first trusted snapshot establishes raw game binding and observational facts while retaining all manual inputs unchanged', () => {
+  const input = room(), scope = { roomId: input.id, roomRound: 1, attemptId: null };
+  input.current.ruleFacts.push({ id: 'manual-armor', kind: 'armor.initial', scope, key: {},
+    value: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 8])) }, version: 1,
+    status: 'accepted', authority: 'human', history: [], createdAt: at });
+  input.formalCompanion = { enabled: true, version: 2, gameNames: { A: { gameName: 'Raw name' } }, oldDerivedTarget: 'forbidden' };
+  const sealed = snapshot(input), before = structuredClone(input), result = admit(input, sealed), committed = apply(input, result.patch);
+  assert.equal(result.changed, true); assert.deepEqual(input, before);
+  assert.equal(committed.formalCompanion.gameUuid, sealed.gameUuid); assert.deepEqual(committed.formalCompanion.gameNames, before.formalCompanion.gameNames);
+  assert.equal(committed.formalCompanion.oldDerivedTarget, undefined);
+  assert.deepEqual(committed.current.ruleFacts, before.current.ruleFacts); assert.deepEqual(committed.current.physicalRankings, []);
+  assert.equal(createRoomFacts(committed).get('armor.initial', { playerId: 'A' }).value, 8);
+  assert.equal(committed.current.ingestFactPool.facts.find(row => row.kind === 'armor.initial').value.initialArmorByPlayer.A, 2);
+  assert.deepEqual(committed.current.ingestEvidence.snapshot, sealed); assert.equal(committed.current.ingestEvidence.history.length, 1);
+  assert.equal(Object.keys(result.patch).some(path => /skills|penalt|receipt|notification|clock/i.test(path)), false);
+});
+
+test('first binding adopts only a pre-game ledger scope so explicit human ownership cannot be replaced by automatic placement', () => {
+  const input = room(); input.current.physicalRankings = ['A', 'C', 'D', 'B'];
+  input.current.ingestSettlementLedger = { scope: { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: null },
+    ownership: { placements: { B: { authority: 'human', value: 4 } } }, acceptedFacts: { retainedRawInput: 'unchanged' } };
+  const before = structuredClone(input.current.ingestSettlementLedger), sealed = snapshot(input), result = admit(input, sealed);
+  assert.deepEqual(result.patch['current.ingestSettlementLedger'], { ...before, scope: { ...before.scope, gameUuid: sealed.gameUuid } });
+  assert.deepEqual(input.current.ingestSettlementLedger, before);
+  const committed = apply(input, result.patch);
+  const direct = acceptCompanionObservation(committed, { type: 'rank', playerId: 'B', rank: 2 }, { at, id: () => 'automatic-place' });
+  assert.equal(createRoomFacts(apply(committed, direct.patch)).get('placement.final', { playerId: 'B' }).value, 4);
+});
+
+test('exact seal replay and lower source/revision watermarks are no-ops without allocating an audit identity', () => {
+  const input = room(), first = snapshot(input, [{ sourceId: 'source-A', armor: 2, count: 2 }], 9);
+  const committed = apply(input, admit(input, first).patch), before = structuredClone(committed);
+  const options = { at, id() { assert.fail('no-op cannot consume a new audit id'); } };
+  assert.deepEqual(acceptIngestSnapshot(committed, first, options), { changed: false, patch: {} });
+  const lower = snapshot(input, [{ sourceId: 'source-A', armor: 2, count: 1 }], 8);
+  assert.equal(validateIngestSnapshot(committed, lower), false);
+  assert.deepEqual(acceptIngestSnapshot(committed, lower, options), { changed: false, patch: {} });
+  assert.deepEqual(committed, before);
+});
+
+test('same-sequence changed raw seal conflicts, while a genuinely added independent source preserves both sources and exposes their disagreement', () => {
+  const input = room(), first = snapshot(input), committed = apply(input, admit(input, first).patch);
+  const contradictory = snapshot(input, [{ sourceId: 'source-A', armor: 7, count: 1 }]);
+  const before = structuredClone(committed);
+  assert.throws(() => admit(committed, contradictory), { status: 409 }); assert.deepEqual(committed, before);
+  const expanded = snapshot(input, [{ sourceId: 'source-A', armor: 2, count: 1 }, { sourceId: 'source-B', armor: 7, count: 1 }]);
+  const result = apply(committed, admit(committed, expanded).patch);
+  assert.equal(result.current.ingestEvidence.sources.length, 2); assert.equal(result.current.ingestEvidence.history.length, 2);
+  assert.equal(createRoomFacts(result).get('armor.initial').state, 'conflict');
+  assert.deepEqual(result.current.ingestEvidence.history[0], before.current.ingestEvidence.history[0]);
+});
+
+test('wrong room/attempt/roster/future revision and altered seal are rejected without a patch or source mutation', () => {
+  const input = room(), sealed = snapshot(input), before = structuredClone(input);
+  const variants = [reseal({ ...sealed, roomId: 'other-room' }), reseal({ ...sealed, attemptId: 'other-attempt' }),
+    reseal({ ...sealed, rosterDigest: 'a'.repeat(64) }), reseal({ ...sealed, contextRevision: 11 }), { ...sealed, digest: 'b'.repeat(64) }];
+  for (const value of variants) assert.throws(() => admit(input, value), { status: 409 });
+  assert.deepEqual(input, before);
+});
+
+test('extraction exceptions propagate atomically rather than logging-and-retaining a partially admitted evidence record', async () => {
+  const { signedFactCatalog, boardUnit, boardBuild } = await import('#test/server/support/combat-board-facts.mjs');
+  const { combatOpening } = await import('#test/server/support/ingest-animal-evidence.mjs');
+  const input = room(), before = structuredClone(input), sourceId = 'throwing-board-source';
+  const reducer = createSourceReducer({ captureId: sourceId, verify: true, sourceContext: {
+    gameUuid: 'synthetic-sealed-game', gameType: 'friendly', localRole: 'player', localPlayerId: 1,
+    perspectiveOwner: 1, intervalId: 'throwing-board-interval' } });
+  const events = [{ kind: 'game_build_observed', gameRound: 4, phase: 'recruit', payload: { build: boardBuild } },
+    combatOpening({ gameRound: 4, localPlayerId: 1, opponentPlayerId: 2,
+      players: [{ playerId: 1, health: 30, armor: 0 }, { playerId: 2, health: 30, armor: 0 }],
+      friendlyBoard: [boardUnit('DUAL', 1, 1)], opponentBoard: [] })];
+  reducer.applyBatch(events.map((event, index) => ({ visibility: 'public', observedAt: at, ...event,
+    seq: index + 1, evidence: { eventId: `throwing-board-${index + 1}`, ...event.evidence } })));
+  const sealed = createRuleSnapshot({ context: { roomId: input.id, roomRound: 1, revision: input.revision,
+    gameUuid: 'synthetic-sealed-game', attemptId: null,
+    players: input.players.map((player, index) => ({ ...player, accountId: `synthetic-account-${ids[index]}` })),
+    bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
+  sources: [{ sourceId, accountId: 'synthetic-account-A', summary: structuredClone(reducer.getSummary()) }] });
+  const getCatalog = await signedFactCatalog(), catalog = getCatalog(boardBuild);
+  const failure = new Error('synthetic-card-lookup-failure'); let calls = 0;
+  const broken = Object.freeze({ ...catalog, cards: new Proxy(catalog.cards, {
+    get() { calls++; throw failure; },
+  }) });
+  assert.throws(() => acceptIngestSnapshot(input, sealed, { at,
+    id() { assert.fail('extraction failure cannot allocate an admission record'); },
+    getVerifiedCardCatalog: () => broken }), error => error === failure);
+  assert.ok(calls > 0, 'the actual board extractor reached the trusted catalog card lookup');
+  assert.deepEqual(input, before); assert.equal(input.current.ingestEvidence, undefined);
+});
+
+test('authenticated companion rank/death observations remain automatic facts; manual values win and rule-result side actions are forbidden', () => {
+  const input = room(), sealed = snapshot(input), bound = apply(input, admit(input, sealed).patch);
+  bound.current.ruleFacts.push({ id: 'human-death', kind: 'eliminationRound', key: { playerId: 'B' }, value: { gameRound: 12 },
+    scope: { roomId: input.id, roomRound: 1, attemptId: null }, status: 'accepted', authority: 'human', version: 1, history: [], createdAt: at });
+  const before = structuredClone(bound), death = acceptCompanionObservation(bound, { type: 'set_elimination_round', playerId: 'B', gameRound: 10 },
+    { at, id: () => 'companion-death-01' });
+  const committed = apply(bound, death.patch);
+  assert.equal(createRoomFacts(committed).get('eliminationRound', { playerId: 'B' }).value, 12);
+  const place = acceptCompanionObservation(committed, { type: 'rank', playerId: 'B', rank: 2 }, { at, id: () => 'companion-place-01' });
+  const ranked = apply(committed, place.patch);
+  assert.equal(createRoomFacts(ranked).get('placement.final', { playerId: 'B' }).value, 2);
+  assert.equal(ranked.current.ingestEvidence.observations[0].refs[0].authority, 'companion');
+  assert.deepEqual(bound, before); assert.deepEqual(ranked.current.physicalRankings, []); assert.equal(ranked.current.eliminationRounds.B, undefined);
+  for (const type of ['resolve_skill', 'complete_skill_collaboration', 'bind_god', 'record_formal_lion_target', 'confirm_viper_target'])
+    assert.throws(() => acceptCompanionObservation(bound, { type }, { at, id: () => 'forbidden' }), { status: 403 });
+});
+
+function boundRoom(animal = 'owl') {
+  const input = room(), result = apply(input, admit(input, snapshot(input)).patch);
+  result.current.picks.A = legacyIdFor(animal);
+  result.current.skills.push({ id: 'real-use', playerId: 'A', roleId: legacyIdFor(animal), kind: 'use', status: 'approved', payload: {}, replies: [] });
+  return result;
+}
+const observe = (input, payload) => apply(input, acceptCompanionObservation(input, payload, { at, id: () => `physical-${payload.type}` }).patch);
+
+test('direct combat admits actual lethal attribution and measured damage but never deduces death from damage alone', () => {
+  const input = room(); input.formalCompanion = { enabled: true, version: 2, roomRound: 1, gameUuid: 'synthetic-sealed-game' };
+  const before = structuredClone(input);
+  const payload = { type: 'record_combat', killerId: 'A', victimId: 'B', gameRound: 4, lethal: true,
+    damage: 13, alivePlayerIds: ['A', 'C', 'D', 'E', 'F', 'G', 'H'], ingestEvidenceVersion: 2 };
+  const committed = observe(input, payload), facts = createRoomFacts(committed);
+  assert.match(committed.current.ingestFactPool.snapshotDigest, /^[a-f0-9]{64}$/);
+  assert.equal(committed.current.ingestEvidence.snapshot, null); assert.equal(committed.current.ingestEvidence.digest, undefined);
+  assert.equal(facts.get('kill', { victimId: 'B', gameRound: 4 }).value.killerId, 'A');
+  assert.equal(facts.get('kill', { victimId: 'B', gameRound: 4 }).value.lethal, true);
+  assert.equal(facts.get('damage', { playerId: 'B', gameRound: 4, occurrence: 1 }).value.damage, 13);
+  const survived = observe(input, { ...payload, victimId: 'C', lethal: false });
+  assert.equal(createRoomFacts(survived).get('kill', { victimId: 'C', gameRound: 4 }).state, 'unknown');
+  assert.throws(() => observe(input, { ...payload, lethal: undefined }), { status: 400 });
+  assert.deepEqual(input, before); assert.deepEqual(committed.current.combatEvents, []);
+});
+
+test('direct battle uses the real granted skill subject and retains unknown ghost rather than inventing a non-ghost result', () => {
+  const input = boundRoom(), before = structuredClone(input), payload = { type: 'record_skill_battle', skillRequestId: 'real-use',
+    opponentId: 'B', gameRound: 4, outcome: 'win', ingestEvidenceVersion: 2 };
+  const unknown = observe(input, payload), unknownFact = createRoomFacts(unknown).get('battle.result', { playerId: 'A', gameRound: 4 });
+  assert.equal(unknownFact.state, 'unknown');
+  const raw = unknown.current.ingestEvidence.observations.at(-1); assert.equal(raw.partial.outcome, 'win'); assert.equal(Object.hasOwn(raw.partial, 'ghost'), false);
+  const known = observe(unknown, { ...payload, ghost: false }), outcome = createRoomFacts(known).get('battle.result', { playerId: 'A', gameRound: 4 });
+  assert.equal(outcome.state, 'known'); assert.equal(outcome.value.outcome, 'win'); assert.equal(outcome.value.opponentId, 'B');
+  assert.throws(() => observe(input, { ...payload, playerId: 'C' }), { status: 409 });
+  assert.throws(() => observe(input, { ...payload, ghost: false, won: false }), { status: 403 });
+  assert.deepEqual(input, before); assert.deepEqual(known.current.skills, input.current.skills);
+});
+
+test('direct skunk loss entries preserve real measurements and empty no-trigger observations create audit only, not zero/coverage proof', () => {
+  const input = boundRoom('hedgehog'), before = structuredClone(input), payload = { type: 'report_skunk_damage', skillRequestId: 'real-use',
+    playerId: 'A', noTrigger: false, entries: [{ killerId: 'B', gameRound: 4, damage: 11, outcome: 'loss' },
+      { killerId: 'C', gameRound: 5, damage: 12, outcome: 'loss' }], ingestEvidenceVersion: 2 };
+  const committed = observe(input, payload), facts = createRoomFacts(committed);
+  assert.equal(facts.get('damage', { playerId: 'A', gameRound: 4, occurrence: 1 }).value.damage, 11);
+  assert.equal(facts.get('damage', { playerId: 'A', gameRound: 5, occurrence: 2 }).value.killerId, 'C');
+  const audited = observe(input, { ...payload, noTrigger: true, entries: [] });
+  assert.deepEqual(audited.current.ingestFactPool, input.current.ingestFactPool);
+  assert.deepEqual(audited.current.ingestEvidence.observations, input.current.ingestEvidence.observations);
+  assert.equal(audited.current.ingestEvidence.history.length, input.current.ingestEvidence.history.length + 1);
+  assert.deepEqual(audited.current.ingestEvidence.history.at(-1).raw.entries, []);
+  assert.deepEqual(input, before);
+});
+
+test('opaque computed skill metrics and caller verdicts cannot become raw physical evidence', () => {
+  const input = boundRoom(), before = structuredClone(input);
+  for (const extra of [{ metric: 'survival', killable: true, survived: true, hasIceBlock: false },
+    { metric: 'armored_win', armor: 4 }, { selfCount: 2, opponentCount: 3 }, { verdict: 'satisfied' }, { executionConfirmed: true }])
+    assert.throws(() => observe(input, { type: 'record_skill_battle', skillRequestId: 'real-use', opponentId: 'B', gameRound: 4, ...extra }), { status: 403 });
+  assert.deepEqual(input, before);
+});

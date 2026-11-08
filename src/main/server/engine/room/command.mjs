@@ -5,13 +5,14 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
 import { reconcileObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
-import { authenticate, authorize, reject } from '#server/engine/room/authority.mjs';
+import { authenticate, authorize, reject, INGEST_CAPABILITY_COMMANDS, authorizeIngestEntry } from '#server/engine/room/authority.mjs';
 import { projectRoom, assertProjectionPatch, cumulativeTotals } from '#server/engine/room/projection.mjs';
 import { publicRoom } from '#server/engine/room/public-room.mjs';
 import { ROOM_COMMANDS } from '#server/engine/room/commands/rooms.mjs';
 import { DRAFT_COMMANDS } from '#server/engine/room/commands/draft.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { PLAYING_COMMANDS } from '#server/engine/room/commands/playing.mjs';
+import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { standingStats, compareStanding } from '#server/engine/standings.mjs';
 
 const runtimes = new WeakMap();
@@ -38,7 +39,7 @@ const currentFields = ['rulesVersion', 'draftWorkflowVersion', 'bans', 'banConfi
   'referees', 'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations', 'locks',
   'declarationWaivers', 'notificationConfirmations', 'executionConfirmations', 'combatCoverageLedger',
   'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
-  'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger'];
+  'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence', 'ingestReviewDecisions', 'ingestCoinCapLedger'];
 const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'workflowVersion', 'plannedRounds', 'baseScores',
   'orderBasis', 'revision', 'roundNumber', 'phase', 'createdAt', 'players', 'formerPlayers', 'judges', 'god',
   'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'settings',
@@ -49,7 +50,9 @@ const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'roleId', 'kind',
   'withdrawn', 'withdrawnAt', 'withdrawnBy', 'withdrawalReason', 'withdrawnWithRequestId', 'judgeNote',
   'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'automatic', 'automaticReason',
   'autoAccepted', 'approvedOrder', 'reusedPregameDeclaration', 'acknowledgedAt'];
-export const RECORD_PATHS = Object.freeze([...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
+const formalRecordFields = ['enabled', 'version', 'roomRound', 'gameUuid', 'ingest', 'gameClock', 'gameClockBinding', 'gameClockRevision',
+  'gameNames', 'leaderboards', 'actualBattles', 'battles', 'rosterStatus', 'coinCaps', 'gameOver', 'healthRounds', 'heroRounds', 'roundStartPlaces'];
+export const RECORD_PATHS = Object.freeze(['formalCompanion', ...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
   ...currentFields.map(key => `current.${key}`), ...godFields.map(key => `current.god.${key}`)]);
 const sync = value => {
   if (value && typeof value.then === 'function') throw new TypeError('Room commands must be synchronous');
@@ -60,10 +63,7 @@ const runtime = engine => {
 };
 function records(room) {
   const result = select(room, rootFields.filter(key => key !== 'formalCompanion'));
-  if (room.formalCompanion) result.formalCompanion = select(room.formalCompanion,
-    ['enabled', 'version', 'roomRound', 'gameUuid', 'ingest', 'gameClock', 'gameClockBinding', 'gameClockRevision',
-      'gameNames', 'leaderboards', 'actualBattles', 'battles', 'rosterStatus', 'coinCaps', 'gameOver',
-      'healthRounds', 'heroRounds', 'roundStartPlaces']);
+  if (room.formalCompanion) result.formalCompanion = select(room.formalCompanion, formalRecordFields);
   result.current = select(room.current, currentFields.filter(key => key !== 'skills'));
   if (room.current?.ingestSettlementLedger) result.current.ingestSettlementLedger = select(room.current.ingestSettlementLedger, ['scope', 'ownership', 'acceptedFacts']);
   result.current.god = select(room.current?.god, godFields);
@@ -146,6 +146,7 @@ const recordShapes = {
   players: ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
     'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
   god: ['id', 'name', 'roleId', 'automatic'],
+  formalCompanion: formalRecordFields,
   'current.god.manualBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
   'current.skills': skillFields,
 };
@@ -243,13 +244,15 @@ function operationIdentity(room, actor, payload) {
     .filter(([key]) => !['revision', 'operationId'].includes(key))) });
 }
 export function initializeEngine(engine, options = {}) {
-  if (Object.keys(options.capabilities ?? {}).some(key => ['setup', 'declaration'].includes(key)))
-    throw new TypeError('Setup and declaration capabilities are private');
-  const capabilities = { ...options.capabilities, setup: Symbol('room-setup'), declaration: Symbol('room-declaration') };
+  const privateCapabilities = ['setup', 'declaration', ...Object.keys(INGEST_CAPABILITY_COMMANDS)];
+  if (Object.keys(options.capabilities ?? {}).some(key => privateCapabilities.includes(key)))
+    throw new TypeError('Setup, declaration and ingest capabilities are private');
+  const capabilities = { ...options.capabilities,
+    ...Object.fromEntries(privateCapabilities.map(kind => [kind, Symbol(`room-${kind}`)])) };
   if (Object.values(capabilities).some(value => typeof value !== 'symbol')
       || new Set(Object.values(capabilities)).size !== Object.keys(capabilities).length) throw new TypeError('Capabilities must be unique server symbols');
   const commands = new Map();
-  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...PLAYING_COMMANDS] : options.commands) {
+  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...PLAYING_COMMANDS, ...INGEST_COMMANDS] : options.commands) {
     if (!command.type || commands.has(command.type) || !Array.isArray(command.authority)
         || !Array.isArray(command.recordPaths) || command.recordPaths.some(path => !RECORD_PATHS.includes(path))
         || typeof command.write !== 'function') throw new TypeError('Invalid command registration');
@@ -328,7 +331,13 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
     obligations: previous.current.obligations });
   sync(command.validate?.(previous, frozenPayload, ctx));
   const output = sync(command.write(previous, frozenPayload, ctx)) ?? {};
-  if (Object.keys(output).some(key => !['patch', 'receipts', 'deliveries', 'sessionPatches', 'removeRoom'].includes(key))) throw new TypeError('Record command returned an invalid result');
+  if (Object.keys(output).some(key => !['patch', 'receipts', 'deliveries', 'sessionPatches', 'removeRoom', 'changed', 'result'].includes(key))) throw new TypeError('Record command returned an invalid result');
+  if (output.result !== undefined && !command.result) throw new TypeError('Command cannot return a record result');
+  if (output.changed === false) {
+    if (!command.noChange || Object.keys(output.patch ?? {}).length || output.receipts?.length || output.deliveries?.length
+      || output.sessionPatches || output.removeRoom) throw new TypeError('A no-change result cannot mutate records');
+    return copy(output.result ?? { changed: false });
+  }
   const nextSessions = patchSessions(rt.state.sessions, output.sessionPatches);
   if (output.removeRoom) {
     if (!command.removeRoom || Object.keys(output).some(key => !['removeRoom', 'sessionPatches'].includes(key)))
@@ -354,7 +363,8 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   immutableArchives(before, work);
   work.revision = before.revision + 1;
   // Rendering and replay-result cloning must also succeed before either commit.
-  const result = copy(sync(rt.publicRoom(readonly(copy(work)), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null })));
+  const rendered = copy(sync(rt.publicRoom(readonly(copy(work)), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null })));
+  const result = output.result === undefined ? rendered : copy(output.result);
   const operation = operationId ? { identity, result: copy(result) } : null;
   const committed = copy(work), operations = copy(lookup(rt.state.operations, roomId) ?? {});
   if (operation) setOwn(operations, operationId, operation);
@@ -435,6 +445,12 @@ export function runServerCommand(engine, roomId, payload, kind) {
   const rt = runtime(engine), room = lookup(rt.state.rooms, roomId);
   if (!room) reject('房间不存在', 404);
   return runCommand(engine, roomId, null, { ...payload, revision: room.revision }, rt.capabilities[kind]);
+}
+export function runIngestCommand(engine, roomId, payload, capability) {
+  authorizeIngestEntry(capability, payload?.type);
+  const rt = runtime(engine), room = lookup(rt.state.rooms, roomId);
+  if (!room) reject('房间不存在', 404);
+  return runCommand(engine, roomId, null, { ...payload, revision: room.revision }, rt.capabilities[capability]);
 }
 export function restoreEngine(engine, state = {}) {
   return exclusive(engine, () => rebuildEngine(engine, state));

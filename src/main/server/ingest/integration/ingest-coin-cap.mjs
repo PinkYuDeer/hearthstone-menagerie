@@ -45,7 +45,7 @@ function evaluate(snapshot, playerId) {
       gameRound: row.gameRound, proof: row.proof, value: row.value, missing: row.missing }))) };
 }
 
-function applyReport(room, result) {
+function applyReport(room, result, { now, id }) {
   const reports = room.current.achievementReports ??= [];
   const previous = reports.find(report => report.playerId === result.playerId);
   // Existing reports predate automatic evidence and belong to their human authors.
@@ -54,9 +54,9 @@ function applyReport(room, result) {
   const status = result.state === 'final' ? 'approved' : 'pending';
   if (previous && previous.evidenceDigest === result.evidenceDigest && previous.status === status
       && previous.coinCap === result.coinCap) return;
-  const at = new Date().toISOString(), actor = { name: '伴侣自动采集', role: 'system', playerId: result.playerId };
+  const at = now(), actor = { name: '伴侣自动采集', role: 'system', playerId: result.playerId };
   if (previous) remember(previous, at);
-  const report = { id: previous?.id ?? randomUUID(), playerId: result.playerId,
+  const report = { id: previous?.id ?? id(), playerId: result.playerId,
     playerName: room.players.find(player => player.id === result.playerId)?.name ?? '',
     coinCap: result.state === 'final' ? result.coinCap : null, status,
     revision: (previous?.revision ?? 0) + 1, createdAt: previous?.createdAt ?? at, updatedAt: at,
@@ -68,7 +68,7 @@ function applyReport(room, result) {
 }
 
 /** Called by the website inside its room/evidence/cursor SQLite transaction. */
-export function applyIngestCoinCaps(room, snapshot) {
+export function applyIngestCoinCaps(room, snapshot, { now = () => new Date().toISOString(), id = randomUUID } = {}) {
   if (!room || room.workflowVersion !== 2 || room.formalCompanion?.version !== 2 || !snapshot || !ingestRuleSnapshotMatchesRoom(snapshot, room)
       || room.rounds?.some(round => round.number === room.roundNumber && round.confirmedAt)) return false;
   validateIngestRuleSnapshot(snapshot, { ...snapshot, snapshotId: `rules-${snapshot.digest}` });
@@ -78,6 +78,32 @@ export function applyIngestCoinCaps(room, snapshot) {
     && player.seat >= 1 && player.seat <= 8).map(player => evaluate(snapshot, player.id));
   room.current.ingestCoinCapLedger = { scope: currentScope, snapshotDigest: snapshot.digest };
   room.formalCompanion.coinCaps = results.map(({ evidenceDigest: _digest, ...result }) => result);
-  for (const result of results) applyReport(room, result);
+  for (const result of results) applyReport(room, result, { now, id });
   return true;
+}
+
+/** Pure display projection over the admitted seal, never stored as a verdict. */
+export function projectCoinCapStates(room) {
+  const snapshot = room.current?.ingestEvidence?.snapshot;
+  if (!snapshot || !ingestRuleSnapshotMatchesRoom(snapshot, room)) return [];
+  return room.players.filter(player => !player.managed && !['left', 'retired'].includes(player.membership))
+    .map(player => {
+      const { evidenceDigest: _digest, ...result } = evaluate(snapshot, player.id);
+      return result;
+    });
+}
+
+/** Record-only admission for the new command transaction. Automatic display
+ * evaluations remain a projection and are deliberately absent from this patch. */
+export function coinCapEvidencePatch(room, snapshot, { at, id } = {}) {
+  if (typeof at !== 'string' || !at || typeof id !== 'function') throw new TypeError('Coin-cap admission requires injected time and id');
+  if (!room || room.workflowVersion !== 2 || room.formalCompanion?.version !== 2 || !snapshot
+      || !ingestRuleSnapshotMatchesRoom(snapshot, room)
+      || room.rounds?.some(round => (round.number ?? round.roundNumber) === room.roundNumber && round.confirmedAt))
+    throw Object.assign(new Error('铸币原始证据不属于当前进行中的对局'), { status: 409 });
+  validateIngestRuleSnapshot(snapshot, { ...snapshot, snapshotId: `rules-${snapshot.digest}` });
+  const work = clone(room);
+  if (!applyIngestCoinCaps(work, snapshot, { now: () => at, id })) return { patch: {} };
+  return { patch: { 'current.achievementReports': work.current.achievementReports ?? [],
+    'current.ingestCoinCapLedger': work.current.ingestCoinCapLedger } };
 }

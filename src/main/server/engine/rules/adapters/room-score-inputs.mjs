@@ -3,6 +3,9 @@
 import { createHash } from 'node:crypto';
 import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
+import { readIngestFact } from '#server/engine/rules/adapters/ingest-facts.mjs';
+import recruitBoard from '#server/engine/rules/facts/board-recruit-start.mjs';
+import { readManualFact } from '#server/engine/rules/adapters/manual-facts.mjs';
 import { animalKeyFor } from '#server/engine/rules/ruleset.mjs';
 import { deriveGrants, instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
@@ -147,8 +150,23 @@ function viperResolution(room, use, id, hit, hitIndex, saved, validScope, diagno
     return { ...row, state: 'conflict', reason: 'target_mismatch' };
   }
   const targetId = saved?.automatic && !saved.manual ? applied?.targetId : hit.targetId;
-  return targetId == null || targetId === '' ? { ...row, reason: 'awaiting_target' }
-    : { ...row, targetId, state: 'known', authority: saved?.manual || !saved?.automatic ? 'human' : 'ingest_auto' };
+  if (targetId != null && targetId !== '') return { ...row, targetId, state: 'known', authority: saved?.manual || !saved?.automatic ? 'human' : 'ingest_auto' };
+  const explicit = Object.hasOwn(hit, 'targetId') || saved?.manual
+    || list(use.judgeUpdates).some(update => update.kind === 'viper_target_confirmation' || update.kind === 'request_revision'
+      && (Object.hasOwn(update.payload ?? {}, 'targetId') || update.payload?.hits?.some(value => Object.hasOwn(value, 'targetId'))));
+  if (!explicit) {
+    const observed = readManualFact(room, recruitBoard, { gameRound: hit.gameRound })
+      ?? readIngestFact(room, recruitBoard, { gameRound: hit.gameRound });
+    const board = observed?.value?.players, ids = room.players.map(player => player.id);
+    const complete = observed?.state === 'known' && Array.isArray(board) && board.length === 8
+      && new Set(board.map(player => player.playerId)).size === 8 && new Set(board.map(player => player.place)).size === 8
+      && board.every(player => ids.includes(player.playerId) && Number.isSafeInteger(player.place) && player.place >= 1 && player.place <= 8
+        && Number.isFinite(player.health));
+    const target = complete ? board.find(player => player.place === hit.targetRank && player.health > 0) : null;
+    if (target) return { ...row, targetId: target.playerId, state: 'known', authority: observed.source,
+      provenance: { recordType: 'physicalBoard', recordId: `board:${hit.gameRound}`, refs: observed.refs ?? [] } };
+  }
+  return { ...row, reason: 'awaiting_target' };
 }
 
 /** One immutable adapter boundary for activation, provenance and scoring context. */
@@ -189,6 +207,6 @@ export function readRoomScoreInputs(room, { instances, records } = {}) {
     activationInputs,
     bindings: { god: god ? { ...select(god, ['boundPlayerId', 'boundAtGameRound', 'effectStartRound', 'bindingSource', 'alivePlayerIds', 'rankingsAtBinding']),
       confirmedAlivePlayerIds: symbiosisEntryAlivePlayerIds(room) } : null },
-    resolutions: resolutions.map(row => ({ ...row, refs: resolutionReferences(row) })), diagnostics };
+    resolutions: resolutions.map(row => ({ ...row, refs: [...resolutionReferences(row), ...(row.provenance?.refs ?? [])] })), diagnostics };
   return Object.freeze({ ...immutable(result), history: readRoomHistory(room) });
 }

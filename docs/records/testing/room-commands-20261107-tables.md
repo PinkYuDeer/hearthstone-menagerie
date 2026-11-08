@@ -265,6 +265,17 @@ r=room，c=room.current，p=players[]，q=skills[]。共有旧尾钩子只作盘
 | `c.god.manualBinding` | 记录 | bind_god.write保存人工绑定原值及其操作信息；读:God绑定投影/隐私视角；boundPlayerId优先manualBinding，否则按累计分推导 | [tournament.mjs:3380](<../../../src/main/server/engine/tournament.mjs#L3380>) |
 | `c.locks{operationId}` | 记录 | 第7步request_skill.write使用注入randomInt生成两颗骰子；读:koi规则/重试/重放；operationId→两颗骰子，不保存为旧locks[] DTO | [tournament.mjs:140](<../../../src/main/server/engine/tournament.mjs#L140>) |
 
+### 阶段05采集命令拆叶补充（2026-11-08）
+
+| 字段 | 分类 | 记录与投影边界 | 主位置 |
+|---|---|---|---|
+| `c.ingestEvidence.{scope,digest,contextRevision,sourceWatermarks,sourceDigests,sources,snapshot,observations,history}` | 记录 | 可信封印原证、原始来源、实际接纳与直接测量审计；不存动物目标、触发、违规、完成或罚分结论。 | [ingest-command-records.mjs](<../../../src/main/server/ingest/integration/ingest-command-records.mjs>) |
+| `c.ingestFactPool.{scope,snapshotDigest,contextRevision,sourceWatermarks,facts}` | 记录输入适配 | 校验后的物理测量及来源/缺证，不含动物业务判决；可由封印原证重提取。保存原始封印以供审计，提取失败原子报错。 | [ingest-facts.mjs](<../../../src/main/server/engine/rules/adapters/ingest-facts.mjs>) |
+| `c.ingestReviewDecisions[]` | 记录 | 裁判实际保留、采用或撤回决定，绑定scope、原坐标、封印摘要及来源，包含操作者、时点和说明；撤回仅屏蔽该封印来源，不改写原证。 | [ingest-reviews.mjs](<../../../src/main/server/engine/room/commands/ingest-reviews.mjs>) |
+| `c.ruleProjection.{ingestReviews,viperTargetConflicts,coinCaps}` | 投影 | 同次推导生成复核候选、蝮蛇榜位不符和铸币显示状态；不把自动候选/目标或状态写回旧混合账本。蝮蛇仍按裁判确认计分，冲突只向裁判公开。 | [ingest-state-projection.mjs](<../../../src/main/server/engine/rules/adapters/ingest-state-projection.mjs>) |
+| `c.ingestSettlementLedger.{scope,ownership,acceptedFacts}` | 记录 | 仍只保存物理原证与人工归属；首次取得gameUuid仅衔接同局同attempt的空UUID范围，ownership和值保持不变，不采用旧registrations自动目标。 | [ingest-command-records.mjs](<../../../src/main/server/ingest/integration/ingest-command-records.mjs>) |
+| `c.ingestCoinCapLedger.{scope,snapshotDigest}`、`c.achievementReports[].{coinCap,authority,source,evidenceDigest,revisions}` | 记录 | 本人可信终局铸币原值、接纳封印与真实修订；人工记录不被自动证据覆盖。`formalCompanion.coinCaps`自动状态在新层只投影，不作为新采集命令记录写回。 | [ingest-coin-cap.mjs](<../../../src/main/server/ingest/integration/ingest-coin-cap.mjs>) |
+
 ### 删除候选复核与改类理由
 
 | 字段（原分类删除） | 复核结论/理由 | 主位置 |

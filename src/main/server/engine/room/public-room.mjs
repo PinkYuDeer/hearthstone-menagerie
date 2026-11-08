@@ -406,9 +406,17 @@ const ingestReviewFields = ['id', 'eventId', 'requestId', 'reportType', 'reportI
 function projectVisibleRoom(room, viewer = {}) {
   const result = structuredClone(room);
   result.ruleFactForms = ruleFactForms(viewer);
+  if (viewer.isJudge && (room.current.ingestEvidence || room.current.ingestFactPool)) {
+    result.current.viperTargetConflicts = clone(room.current.ruleProjection?.viperTargetConflicts ?? []);
+    result.current.ingestReviews = clone(room.current.ruleProjection?.ingestReviews ?? []);
+  } else {
+    delete result.current.viperTargetConflicts;
+    delete result.current.ingestReviews;
+  }
   for (const section of [result.current, ...(result.rounds ?? [])])
     if (section?.combatEvents) section.combatEvents = section.combatEvents.filter(isEffectiveCombatRecord);
-  if (result.formalCompanion) result.formalCompanion = projectIngestCompanion(result.formalCompanion, viewer, { phase: room.phase });
+  if (result.formalCompanion) result.formalCompanion = projectIngestCompanion({ ...result.formalCompanion,
+    ...(room.current.ruleProjection?.coinCaps?.length ? { coinCaps: room.current.ruleProjection.coinCaps } : {}) }, viewer, { phase: room.phase });
   for (const section of [result.current, ...result.rounds ?? []]) {
     if (!section) continue;
     for (const key of ['obligations', 'obligationRecords', 'ruleProjection', 'physicalRankings', 'locks',
@@ -551,6 +559,8 @@ function projectVisibleRoom(room, viewer = {}) {
     section.ruleFacts = projectRuleFacts(section, viewer);
     delete section.ruleFactOperations;
     delete section.ingestFactPool;
+    delete section.ingestEvidence;
+    delete section.ingestReviewDecisions;
     section.settlementFacts = projectSettlementFacts(section, viewer, { revealed: section !== result.current || revealed });
     delete section.settlementFactOperations;
     delete section.ingestRuleObservations;

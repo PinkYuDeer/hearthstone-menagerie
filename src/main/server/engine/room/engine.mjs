@@ -1,7 +1,7 @@
 /** Minimal new command container; business commands are registered in steps 5–12.
  * It neither subclasses nor delegates to the retired TournamentEngine. */
 import { initializeEngine, restoreEngine, snapshotEngine, queryRoom, querySession,
-  runCommand, runContainer, queryOptions, runServerCommand } from '#server/engine/room/command.mjs';
+  runCommand, runContainer, queryOptions, runServerCommand, runIngestCommand } from '#server/engine/room/command.mjs';
 import { randomInt } from 'node:crypto';
 import { ROOM_CONTAINER_COMMANDS, resolveRoomId, listRooms, shuffle } from '#server/engine/room/commands/rooms.mjs';
 import { animalRefreshAvailability, activePlayer } from '#server/engine/room/commands/room-roster.mjs';
@@ -48,6 +48,18 @@ export class RoomEngine {
     return advanceFormalRoom(this, id, { ...queryOptions(this), ...options },
       (roomId, payload, kind) => runServerCommand(this, roomId, payload, kind));
   }
+  applyCompanionAction(id, observation = {}) {
+    return runIngestCommand(this, id, { type: 'apply_companion_observation', observation }, 'companion');
+  }
+  applyIngestFactEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_facts_evidence', snapshot }, 'ingest_facts'); }
+  applyIngestPangolinEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_pangolin_evidence', snapshot }, 'ingest_pangolin'); }
+  applyIngestTavernUpgradeEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_tavern_upgrade_evidence', snapshot }, 'ingest_tavern_upgrade'); }
+  applyIngestOpeningEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_opening_evidence', snapshot }, 'ingest_opening'); }
+  applyIngestSettlementEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_settlement_evidence', snapshot }, 'ingest_settlement'); }
+  applyIngestCoinCapEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_coin_cap_evidence', snapshot }, 'ingest_coin_cap'); }
+  applyIngestHawkEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_hawk_evidence', snapshot }, 'ingest_hawk'); }
+  applyIngestLionEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_lion_evidence', snapshot }, 'ingest_lion'); }
+  applyIngestCombatEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_combat_evidence', snapshot }, 'ingest_combat'); }
   getPrivateRoom(id) { return queryRoom(this, id, null, true); }
   getRoom(id, token = null) { return queryRoom(this, id, token); }
   get rooms() { return this.serialize().rooms; }

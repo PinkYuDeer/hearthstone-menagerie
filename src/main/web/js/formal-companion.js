@@ -548,6 +548,18 @@
 
   function ingestReviewsMarkup(room, data, context, viewer) {
     if (!viewer.isJudge) return '';
+    if (Array.isArray(room.current?.ingestReviews)) {
+      const reviews = room.current.ingestReviews;
+      const conflicts = array(room.current.viperTargetConflicts);
+      if (!reviews.length && !conflicts.length) return '';
+      const name = id => context.players.find(person => person.id === id)?.name || id;
+      return `<section class="formal-ingest-reviews" aria-label="采集原始事实复核"><h3>采集原始事实复核</h3>${conflicts.map(item =>
+        `<article class="formal-target-conflict" data-request="${esc(item.requestId)}"><strong>与可信榜单不符</strong><p>第 ${esc(item.gameRound)} 回合第 ${esc(item.targetRank)} 名：可信榜单为 ${esc(name(item.observedTargetId))}，裁判确认为 ${esc(name(item.confirmedTargetId))}。当前仍按裁判确认计分，双方记录均保留。</p></article>`).join('')}${reviews.map(item => {
+        const kind = item.category === 'combat' ? 'combat_evidence' : item.category;
+        const options = `${item.canKeep ? '<option value="true">保留人工核实值</option>' : ''}${item.canUseCurrent ? '<option value="use_current">采用当前可靠证据</option>' : ''}<option value="false">撤回本项来源</option>`;
+        return `<article class="formal-ingest-review"><strong>${esc(item.kind)}</strong><p class="formal-help">${esc(JSON.stringify(item.key))}</p><form class="formal-ingest-review-form" data-canonical="true" data-kind="${esc(kind)}" data-review="${esc(item.id)}" data-digest="${esc(item.digest)}"><label>裁判复核<select name="approved" required><option value="">请选择</option>${options}</select></label><label>核对说明<textarea name="note" maxlength="500"></textarea></label><button type="submit" class="button outline small" data-submit>保存事实复核</button></form></article>`;
+      }).join('')}</section>`;
+    }
     const name = id => context.players.find(person => person.id === id)?.name || '相关选手';
     const records = ['combat', 'battle', 'rule', 'settlement', 'lion'].flatMap(kind => array((data.simulated ? data : room.current)?.[{ combat: 'ingestCombatReviews', battle: 'ingestBattleReviews', rule: 'ingestRuleReviews', settlement: 'ingestSettlementReviews', lion: 'ingestLionReviews' }[kind]])
       .filter(item => item?.status === 'pending').map(item => ({ ...item, kind: item.kind === 'combat_evidence' ? 'combat_evidence' : kind, ...(kind === 'lion' ? { digest: item.evidenceDigest, requirement: 'lion_survivor_target' } : item.kind === 'combat_evidence' ? { digest: item.evidenceDigest } : {}) })));

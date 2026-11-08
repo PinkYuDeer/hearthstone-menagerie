@@ -1,0 +1,88 @@
+/** Private ingest diagnostics never choose targets, rewrite facts or alter scores.
+ * Source: user agreement 2026-11-08, judge confirmation retains priority. */
+import { createHash } from 'node:crypto';
+import { immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
+import { readIngestFact, ingestObservationDigest } from '#server/engine/rules/adapters/ingest-facts.mjs';
+import { roomScope, sameScope, integer, uniqueRefs, canonicalFactKey } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import recruitBoard from '#server/engine/rules/facts/board-recruit-start.mjs';
+import { projectCoinCapStates } from '#server/ingest/integration/ingest-coin-cap.mjs';
+
+function completeBoard(room, observed) {
+  const players = observed?.value?.players, ids = (room.players ?? []).map(row => row.id);
+  return observed?.state === 'known' && ids.length === 8 && new Set(ids).size === 8
+    && Array.isArray(players) && players.length === ids.length
+    && new Set(players.map(row => row.playerId)).size === ids.length
+    && new Set(players.map(row => row.place)).size === ids.length
+    && players.every(row => ids.includes(row.playerId) && integer(row.place, 1, 8)
+      && integer(row.health, -1_000_000, 1_000_000));
+}
+
+const stable = value => JSON.stringify(canonicalFactKey(value));
+const categoryFor = kind => ['kill', 'damage'].includes(kind) ? 'combat'
+  : ['battle.result', 'board.combatStart'].includes(kind) ? 'battle'
+    : ['placement.final', 'eliminationRound'].includes(kind) ? 'settlement' : kind === 'board.recruitStart' ? 'lion' : 'rule';
+
+function reviewCandidates(room, scope) {
+  const pool = room.current?.ingestFactPool;
+  if (!sameScope(pool?.scope, scope)) return [];
+  const result = [];
+  for (const automatic of pool.facts) {
+    const fact = FACT_DEFINITIONS.find(row => row.kind === automatic.kind && row.automatic && row.manual);
+    if (!fact || !['known', 'unknown', 'conflict'].includes(automatic.state)) continue;
+    let key, value;
+    try {
+      key = fact.manual.validateKey(room, automatic.key);
+      if (automatic.state === 'known') value = fact.manual.validate(room, { key, value: automatic.value }).value;
+    } catch { continue; }
+    const manual = [];
+    for (const row of room.current?.ruleFacts ?? []) {
+      if (row.kind !== fact.kind || row.status !== 'accepted' || !sameRuleFactScope(row.scope, scope)) continue;
+      try {
+        const validated = fact.manual.validate(room, { key: row.key, value: row.value });
+        if (stable(validated.key) === stable(key)) manual.push({ id: row.id, version: row.version, value: validated.value });
+      } catch { /* Invalid persisted evidence is not an adoptable judge observation. */ }
+    }
+    manual.sort((a, b) => stable(a).localeCompare(stable(b)));
+    const different = automatic.state === 'known' && manual.some(row => stable(row.value) !== stable(value));
+    if (automatic.state === 'known' && !different) continue;
+    const automaticRefs = automatic.refs ?? [];
+    const digest = createHash('sha256').update(stable({ scope, kind: fact.kind, key,
+      automatic: { state: automatic.state, value: value ?? null, refs: uniqueRefs(automaticRefs) }, manual })).digest('hex');
+    const retained = manual.length === 1 ? manual[0] : null;
+    result.push({ id: `ingest-review-${digest}`, digest, category: categoryFor(fact.kind), kind: fact.kind, key, scope,
+      snapshotDigest: pool.snapshotDigest, observationDigest: ingestObservationDigest(automatic), state: automatic.state,
+      reason: different ? 'manual_and_automatic_values_differ' : automatic.reason ?? 'automatic_evidence_unresolved',
+      ...(automatic.state === 'known' ? { currentValue: value } : {}),
+      ...(retained ? { retainedValue: retained.value, manualFactId: retained.id, manualVersion: retained.version } : {}),
+      canUseCurrent: automatic.state === 'known', canKeep: retained != null, automaticRefs,
+      refs: uniqueRefs([...automaticRefs, ...manual.map(row => ({ kind: fact.kind, source: 'human', key,
+        identity: { factId: row.id, version: row.version }, authority: 'human' }))]) });
+  }
+  return result.filter(candidate => !(room.current?.ingestReviewDecisions ?? []).some(decision =>
+    sameScope(decision.scope, scope) && decision.kind === candidate.kind && stable(decision.key) === stable(candidate.key)
+      && decision.observationDigest === candidate.observationDigest
+      && (decision.decision === 'withdraw' || decision.candidateDigest === candidate.digest)))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+export function projectIngestStates(room, derivation) {
+  const scope = roomScope(room), viperTargetConflicts = [];
+  if (!sameScope(derivation.scoreInputs.scope, scope)) return immutable({ viperTargetConflicts, ingestReviews: [] });
+  for (const resolution of derivation.scoreInputs.resolutions.filter(row => row.kind === 'viperTarget'
+    && row.state === 'known' && row.authority === 'human' && !row.withdrawn && row.targetId != null
+    && integer(row.gameRound) && integer(row.targetRank, 1, 8))) {
+    const observed = readIngestFact(room, recruitBoard, { gameRound: resolution.gameRound });
+    if (!completeBoard(room, observed)) continue;
+    const target = observed.value.players.find(row => row.place === resolution.targetRank);
+    if (!target || target.playerId === resolution.targetId) continue;
+    viperTargetConflicts.push({ requestId: resolution.useId, hitIndex: resolution.hitIndex,
+      instanceId: resolution.instanceId, gameRound: resolution.gameRound, targetRank: resolution.targetRank,
+      confirmedTargetId: resolution.targetId, observedTargetId: target.playerId, state: 'mismatch',
+      reason: 'confirmed_target_differs_from_trusted_board', scope,
+      snapshotDigest: room.current.ingestFactPool.snapshotDigest,
+      refs: uniqueRefs([...(resolution.refs ?? []), ...(observed.refs ?? [])]) });
+  }
+  return immutable({ viperTargetConflicts, ingestReviews: reviewCandidates(room, scope), coinCaps: projectCoinCapStates(room) });
+}
