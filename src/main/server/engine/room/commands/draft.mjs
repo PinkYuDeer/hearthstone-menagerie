@@ -28,9 +28,10 @@ function playerById(room, id) {
 }
 function allowedAnimals(room, firstGameDrawable = false) {
   const configured = room.settings?.allowedAnimalRoleIds;
-  return RULE_SET.animals.filter(animal => animal.status === 'released'
-    && (!firstGameDrawable || animal.draft.firstGameDrawable))
-    .map(animal => legacyIdFor(animal.key)).filter(roleId => configured == null || configured.includes(roleId));
+  const eligible = new Set(RULE_SET.animals.filter(animal => animal.status === 'released'
+    && (!firstGameDrawable || animal.draft.firstGameDrawable)).map(animal => legacyIdFor(animal.key)));
+  const ordered = configured ?? RULE_SET.animals.map(animal => legacyIdFor(animal.key));
+  return ordered.filter(roleId => eligible.has(roleId));
 }
 function selectedAnimal(room, value) {
   try { animalKeyFor(value); } catch { fail('请选择合法动物'); }

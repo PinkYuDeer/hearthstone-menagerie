@@ -227,9 +227,10 @@ export const ANIMAL_REFRESH_REVEAL_MS = 2800;
 export function animalRefreshCandidates(room) {
   const excluded = new Set([...Object.values(room.current?.picks ?? {}), ...Object.values(room.current?.bans ?? {}).flat()]);
   const configured = room.settings?.allowedAnimalRoleIds;
-  return RULE_SET.animals.filter(animal => animal.status === 'released' && animal.draft.firstGameDrawable)
-    .map(animal => legacyIdFor(animal.key))
-    .filter(roleId => !excluded.has(roleId) && (configured == null || configured.includes(roleId)));
+  const eligible = new Set(RULE_SET.animals.filter(animal => animal.status === 'released' && animal.draft.firstGameDrawable)
+    .map(animal => legacyIdFor(animal.key)));
+  const ordered = configured ?? RULE_SET.animals.map(animal => legacyIdFor(animal.key));
+  return ordered.filter(roleId => eligible.has(roleId) && !excluded.has(roleId));
 }
 function hasCurrentActivity(room, request) {
   const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: room.current.companionAttemptId ?? null,

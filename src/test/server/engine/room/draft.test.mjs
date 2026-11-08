@@ -64,6 +64,14 @@ test('first-game draw commits real random number/animal records once and transit
   assert.equal(f.calls() - counts, 1); assert.deepEqual(after.rounds, rawBeforeChoice.rounds);
 });
 
+test('configured release-pool order stays the deterministic draw input rather than catalog order', () => {
+  const first = ['deer', 'weasel', 'mouse', 'fox', 'cat', 'rabbit', 'spider', 'mandarin-duck'];
+  const ordered = [...first, ...RULE_SET.animals.map(animal => animal.key).filter(key => !first.includes(key))];
+  const f = setup({ randomInt: maximum => maximum - 1, allowedAnimalRoleIds: ordered.map(key => legacyIdFor(key)) });
+  f.act(f.judge, 'draw');
+  assert.deepEqual(f.raw().players.map(player => animalKeyFor(f.raw().current.picks[player.id])), first);
+});
+
 test('first draw readiness enforces shared reveal deadline, real owner confirmation and judge offline-only delegation', () => {
   const f = setup({ refreshAnimalEnabled: true }); f.act(f.judge, 'draw');
   const first = f.raw().players[0];
