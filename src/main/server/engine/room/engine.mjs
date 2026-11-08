@@ -51,6 +51,9 @@ export class RoomEngine {
   applyCompanionAction(id, observation = {}) {
     return runIngestCommand(this, id, { type: 'apply_companion_observation', observation }, 'companion');
   }
+  reconcileRules(id, snapshot, options = {}) {
+    return runIngestCommand(this, id, { type: 'reconcile_rules', snapshot }, 'ingest_reconcile', options);
+  }
   applyIngestFactEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_facts_evidence', snapshot }, 'ingest_facts'); }
   applyIngestPangolinEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_pangolin_evidence', snapshot }, 'ingest_pangolin'); }
   applyIngestTavernUpgradeEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_tavern_upgrade_evidence', snapshot }, 'ingest_tavern_upgrade'); }

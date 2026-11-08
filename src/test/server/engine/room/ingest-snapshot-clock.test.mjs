@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
+import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
+import { readSnapshotClock, snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
+import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+
+const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], at = '2026-11-08T18:00:00.000Z';
+function room() {
+  return { id: 'clock-room', workflowVersion: 2, phase: 'playing', revision: 100, roundNumber: 1, rounds: [],
+    players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, accountId: `account-${id}` })),
+    current: { skills: [], picks: {}, god: {}, ruleFacts: [] } };
+}
+const recruit = round => ({ kind: 'player_snapshot', gameRound: round, phase: 'recruit',
+  payload: { boundary: 'round_start', quality: 'observed_partial', players: ids.map((_, index) => ({ playerId: index + 1, health: 30, armor: 0 })) } });
+const combat = round => ({ kind: 'board_snapshot', gameRound: round, phase: 'combat', visibility: 'owner_private',
+  evidence: { ownerPlayerId: 1 }, payload: { localPlayerId: 1, opponentPlayerId: 2, trigger: 'combat_setup_complete', quality: 'complete',
+    players: [{ playerId: 1, health: 30, armor: 0 }, { playerId: 2, health: 30, armor: 0 }],
+    localBoardComplete: true, friendlyBoardComplete: true, opponentBoardComplete: true, friendlyBoard: [], opponentBoard: [] } });
+const ended = round => ({ kind: 'game_ended', gameRound: round, phase: 'complete', payload: { gameUuid: 'clock-game' } });
+const gap = round => ({ kind: 'coverage_gap', gameRound: round, phase: 'combat', payload: { reason: 'capture_gap' } });
+function snapshot(input, captures) {
+  const sources = captures.map(({ events, role = 'player', sourceId = 'clock-source-A', playerIndex = 0 }) => {
+    const reducer = createSourceReducer({ captureId: sourceId, verify: true, sourceContext: {
+      gameUuid: 'clock-game', gameType: 'friendly', localRole: role, localPlayerId: playerIndex + 1,
+      perspectiveOwner: playerIndex + 1, intervalId: `interval-${sourceId}` } });
+    reducer.applyBatch(events.map((event, index) => ({ visibility: 'public', observedAt: at, ...event,
+      seq: index + 1, evidence: { eventId: `${sourceId}-event-${index + 1}`, ...event.evidence } })));
+    return { sourceId, accountId: `account-${ids[playerIndex]}`, summary: structuredClone(reducer.getSummary()) };
+  });
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision: input.revision,
+    attemptId: input.current.companionAttemptId ?? null, gameUuid: 'clock-game', players: input.players,
+    bindings: Object.fromEntries(sources.map(source => [source.sourceId, Object.fromEntries(ids.map((id, index) => [index + 1, id]))])) }, sources });
+}
+function apply(input, patch) {
+  const result = structuredClone(input);
+  for (const [path, value] of Object.entries(patch)) {
+    const keys = path.split('.'); let target = result;
+    for (const key of keys.slice(0, -1)) target = target[key] ??= {};
+    target[keys.at(-1)] = structuredClone(value);
+  }
+  return result;
+}
+
+test('real sealed recruit/combat/complete boundaries yield only a physical clock with source refs, never terminal scores', () => {
+  const input = room(), sealed = snapshot(input, [{ events: [recruit(4), combat(4), ended(4)] }]), before = structuredClone(input);
+  const result = readSnapshotClock(sealed, input);
+  assert.deepEqual(result.clock, { gameRound: 4, phase: 'complete', evidenceFactId: 'clock-source-A-event-3' });
+  assert.deepEqual(result.refs, [{ sourceId: 'clock-source-A', seq: 3, eventId: 'clock-source-A-event-3', intervalId: 'interval-clock-source-A' }]);
+  const admitted = apply(input, acceptIngestSnapshot(input, sealed, { at, id: () => 'admission-clock' }).patch);
+  const committed = apply(admitted, snapshotClockPatch(admitted, sealed).patch);
+  assert.equal(createRoomFacts(committed).get('game.clock').value.phase, 'complete');
+  assert.equal(createRoomFacts(committed).get('game.terminal', { kind: 'rules' }).state, 'unknown');
+  assert.deepEqual(input, before); assert.deepEqual(snapshotClockPatch(committed, sealed), { patch: {} });
+});
+
+test('late older boundaries and post-boundary gaps invalidate a source, while a later reliable boundary can recover it', () => {
+  const input = room();
+  assert.equal(readSnapshotClock(snapshot(input, [{ events: [combat(5), recruit(4)] }]), input).clock, null);
+  assert.equal(readSnapshotClock(snapshot(input, [{ events: [recruit(5), gap(5)] }]), input).clock, null);
+  const recovered = readSnapshotClock(snapshot(input, [{ events: [recruit(5), gap(5), recruit(6)] }]), input);
+  assert.equal(recovered.clock.gameRound, 6); assert.equal(recovered.clock.phase, 'recruit');
+});
+
+test('independent trustworthy source replaces an unavailable peer, but a stale phase cannot revive beyond the highest observed frontier', () => {
+  const input = room();
+  const equal = snapshot(input, [{ events: [recruit(5), gap(5)] }, { sourceId: 'clock-source-B', playerIndex: 1, events: [recruit(5)] }]);
+  assert.equal(readSnapshotClock(equal, input).clock.gameRound, 5);
+  const behind = snapshot(input, [{ events: [combat(6), gap(6)] }, { sourceId: 'clock-source-B', playerIndex: 1, events: [recruit(5)] }]);
+  assert.equal(readSnapshotClock(behind, input).clock, null);
+  const active = snapshot(input, [{ events: [recruit(5), ended(5)] }, { sourceId: 'clock-source-B', playerIndex: 1, events: [recruit(5)] }]);
+  assert.equal(readSnapshotClock(active, input).clock.phase, 'recruit');
+});
+
+test('only authorized own-player semantic observations can establish a clock; role interruption and absent phase proof leave it unavailable', () => {
+  const input = room();
+  assert.equal(readSnapshotClock(snapshot(input, [{ role: 'spectator', events: [recruit(4), ended(4)] }]), input).clock, null);
+  const changed = snapshot(input, [{ events: [recruit(4), { kind: 'role_changed', gameRound: 4, phase: 'combat', payload: { after: 'spectator' } }] }]);
+  assert.equal(readSnapshotClock(changed, input).clock, null);
+  const none = snapshot(input, [{ events: [{ kind: 'player_changed', gameRound: 9, phase: 'recruit', payload: { playerId: 1, health: 20 } }] }]);
+  assert.equal(readSnapshotClock(none, input).clock, null);
+  const publicOwn = readSnapshotClock(snapshot(input, [{ events: [recruit(4)] }]), input);
+  assert.equal(publicOwn.clock.phase, 'recruit');
+  const privateOther = combat(4); privateOther.evidence.ownerPlayerId = 2;
+  assert.equal(readSnapshotClock(snapshot(input, [{ events: [privateOther] }]), input).clock, null);
+});
+
+test('new no-clock seal clears stale automatic clock, preserves manual clock priority, and low watermarks cannot rewind it', () => {
+  const input = room(), first = snapshot(input, [{ events: [recruit(4)] }]);
+  let committed = apply(input, acceptIngestSnapshot(input, first, { at, id: () => 'first-clock' }).patch);
+  committed = apply(committed, snapshotClockPatch(committed, first).patch);
+  committed.current.ruleFacts.push({ id: 'human-clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
+    scope: { roomId: input.id, roomRound: 1, attemptId: null }, version: 1, status: 'accepted', authority: 'human', history: [], createdAt: at });
+  assert.equal(createRoomFacts(committed).get('game.clock').value.gameRound, 3);
+  const unavailable = snapshot(input, [{ events: [recruit(4), gap(4)] }]);
+  committed = apply(committed, acceptIngestSnapshot(committed, unavailable, { at, id: () => 'clock-gap' }).patch);
+  committed = apply(committed, snapshotClockPatch(committed, unavailable).patch);
+  assert.equal(committed.formalCompanion.gameClock, null);
+  assert.equal(createRoomFacts(committed).get('game.clock').value.gameRound, 3);
+  assert.deepEqual(snapshotClockPatch(committed, first), { patch: {} });
+  const wrong = room(); wrong.id = 'other'; assert.throws(() => snapshotClockPatch(wrong, first), { status: 409 });
+});

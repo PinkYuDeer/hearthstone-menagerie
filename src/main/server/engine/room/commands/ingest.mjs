@@ -1,6 +1,7 @@
 /** Private companion capabilities admit observations, never rule conclusions. */
 import { INGEST_CAPABILITY_COMMANDS, reject } from '#server/engine/room/authority.mjs';
 import { acceptIngestSnapshot, validateIngestSnapshot, acceptCompanionObservation } from '#server/ingest/integration/ingest-command-records.mjs';
+import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
@@ -26,10 +27,19 @@ const snapshots = Object.entries(INGEST_CAPABILITY_COMMANDS).filter(([capability
     },
     write(room, payload, ctx) {
       const accepted = acceptIngestSnapshot(room, payload.snapshot, snapshotOptions(ctx, capability));
-      if (!accepted.changed) return { ...accepted, result: { changed: false } };
-      const input = { ...room, formalCompanion: accepted.patch.formalCompanion ?? room.formalCompanion };
+      if (!accepted.changed) {
+        const clock = capability === 'ingest_reconcile' ? snapshotClockPatch(room, payload.snapshot) : { patch: {} };
+        const changed = Object.keys(clock.patch).length > 0;
+        return { patch: clock.patch, changed, result: { changed } };
+      }
+      const input = structuredClone(room);
+      for (const [path, value] of Object.entries(accepted.patch)) {
+        if (path.startsWith('current.')) input.current[path.slice('current.'.length)] = value;
+        else input[path] = value;
+      }
       const coin = coinCapEvidencePatch(input, payload.snapshot, { at: ctx.at, id: ctx.id });
-      return { ...accepted, patch: { ...accepted.patch, ...coin.patch }, result: { changed: true } };
+      const clock = capability === 'ingest_reconcile' ? snapshotClockPatch(input, payload.snapshot) : { patch: {} };
+      return { ...accepted, patch: { ...accepted.patch, ...coin.patch, ...clock.patch }, result: { changed: true } };
     } }));
 const companion = { type: 'apply_companion_observation', authority: ['capability:companion'], phases, recordPaths,
   result: true, noChange: true,

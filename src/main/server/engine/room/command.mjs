@@ -326,7 +326,7 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   const suppliedToken = typeof supplied === 'string' ? supplied : supplied?.token;
   const at = rt.now(), ctx = Object.freeze({ actor, at, id: rt.id, token: rt.token, randomInt: rt.randomInt,
     session: suppliedToken == null ? null : readonly(copy(lookup(rt.state.sessions, suppliedToken))),
-    sessions: readonly(copy(rt.state.sessions)), options: rt.options,
+    sessions: readonly(copy(rt.state.sessions)), options: rt.admissionOptions ? Object.freeze({ ...rt.options, ...rt.admissionOptions }) : rt.options,
     scope: readonly(scopeOf(before)), projection: previous.current.ruleProjection,
     obligations: previous.current.obligations });
   sync(command.validate?.(previous, frozenPayload, ctx));
@@ -446,11 +446,18 @@ export function runServerCommand(engine, roomId, payload, kind) {
   if (!room) reject('房间不存在', 404);
   return runCommand(engine, roomId, null, { ...payload, revision: room.revision }, rt.capabilities[kind]);
 }
-export function runIngestCommand(engine, roomId, payload, capability) {
+export function runIngestCommand(engine, roomId, payload, capability, options = {}) {
   authorizeIngestEntry(capability, payload?.type);
-  const rt = runtime(engine), room = lookup(rt.state.rooms, roomId);
-  if (!room) reject('房间不存在', 404);
-  return runCommand(engine, roomId, null, { ...payload, revision: room.revision }, rt.capabilities[capability]);
+  if (Object.keys(options).some(key => key !== 'getVerifiedCardCatalog')
+    || options.getVerifiedCardCatalog !== undefined && typeof options.getVerifiedCardCatalog !== 'function')
+    throw new TypeError('Only a trusted prepared card catalog can accompany source evidence');
+  return exclusive(engine, () => {
+    const rt = runtime(engine), room = lookup(rt.state.rooms, roomId);
+    if (!room) reject('房间不存在', 404);
+    rt.admissionOptions = options;
+    try { return executeCommand(engine, roomId, null, { ...payload, revision: room.revision }, rt.capabilities[capability]); }
+    finally { delete rt.admissionOptions; }
+  });
 }
 export function restoreEngine(engine, state = {}) {
   return exclusive(engine, () => rebuildEngine(engine, state));

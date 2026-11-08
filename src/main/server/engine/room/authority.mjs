@@ -8,6 +8,7 @@ export const reject = (message, status = 400) => { throw new RoomError(message, 
  * verdict or capability name can grant a room lifecycle/receipt permission. */
 export const INGEST_CAPABILITY_COMMANDS = Object.freeze(Object.fromEntries([
   ['companion', ['apply_companion_observation']],
+  ['ingest_reconcile', ['reconcile_rules']],
   ...['facts', 'pangolin', 'tavern_upgrade', 'opening', 'settlement', 'coin_cap', 'hawk', 'lion', 'combat']
     .map(kind => [`ingest_${kind}`, [`ingest_${kind}_evidence`]]),
 ].map(([key, values]) => [key, Object.freeze(values)])));

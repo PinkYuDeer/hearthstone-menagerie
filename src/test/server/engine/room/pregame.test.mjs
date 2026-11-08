@@ -174,6 +174,21 @@ test('automatic pregame advance is bounded and requires private exact real readi
   assert.equal(f.derives(), count); assert.deepEqual(f.engine.serialize(), before);
 });
 
+test('current empty-schema sender: activate true is accepted until stage09, false/extra fields and nonempty declarations are rejected atomically', () => {
+  const f = setup('goshawk');
+  for (const payload of [{ activate: false }, { activate: 'true' }, { activate: true, extra: 1 }]) {
+    const before = f.engine.serialize(), count = f.derives();
+    assert.throws(() => f.act(f.players[0], 'request_skill', { payload }), { status: 400 });
+    assert.deepEqual(f.engine.serialize(), before); assert.equal(f.derives(), count);
+  }
+  f.act(f.players[0], 'request_skill', { payload: { activate: true } });
+  assert.equal(f.raw().current.skills[0].status, 'approved');
+  assert.deepEqual(f.raw().current.skills[0].payload, {});
+  const deer = setup('deer'), before = deer.engine.serialize();
+  assert.throws(() => deer.act(deer.players[0], 'request_skill', { payload: { activate: true, targetId: ids(deer)[1] } }), { status: 400 });
+  assert.deepEqual(deer.engine.serialize(), before);
+});
+
 test('koi activation records one server lock and publishes the same roll without storing a dice copy in skills', () => {
   const f = setup('koi'), saved = f.engine.serialize(); saved.rooms[f.room.id].phase = 'postgame'; f.engine.restore(saved);
   const operationId = 'pregame-koi-operation-0001';

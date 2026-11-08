@@ -23,6 +23,7 @@
   - 改动范围：`src/main/web/js/tournament/skill-forms.js`、`skill-records.js`、`skill-workflow.js`、`skill-dialogs.js`；`room/projection.mjs`（需要时在公开房间里提供声明 schema 的公开投影）。
   - 复杂表单通过 `present.formKey` 指向专用组件，只有 5 个：狮子、猴子、蝮蛇、苍鹰护甲、孔雀。
   - `skill-records.js`、`skill-workflow.js`、`skill-dialogs.js` 改为读取义务投影。
+  - 苍鹰、锦鲤等无字段声明的表单和 `beta-test-bots.mjs` 不再发送 `activate`；同时删除阶段 05 在新层为它保留的兼容，以及发送它的测试夹具。
   - 任务 1 的测试保持通过。载荷有变化时必须有依据，按 README 第 4 节第 10 条更新测试。
   - 提交：`refactor(web): 技能表单由声明生成`。
 
