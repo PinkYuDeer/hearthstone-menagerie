@@ -8,7 +8,7 @@ const source = readFileSync(new URL('js/animal-reference-preview.js', dist), 'ut
 const frontSource = readFileSync(new URL('js/animal-card-front.js', dist), 'utf8');
 const rolesSource = readFileSync(new URL('js/roles.js', dist), 'utf8');
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const references = html => [...html.matchAll(/<strong><a class="animal-reference" data-animal-preview="([^"]+)" href="([^"]+)">([^]*?)<\/a><\/strong>/g)].map(match => ({ id: match[1], href: match[2], label: match[3] }));
+const references = html => [...html.matchAll(/<strong><a class="animal-reference" data-animal-preview="([^"]+)" data-animal="\1" href="([^"]+)">([^]*?)<\/a><\/strong>/g)].map(match => ({ id: match[1], href: match[2], label: match[3] }));
 
 function fixture({ hover = true, width = 1200, height = 900, previewWidth = 294, previewHeight = 350 } = {}) {
   const documentListeners = new Map(), windowListeners = new Map(), timers = new Map(), nodes = [];
