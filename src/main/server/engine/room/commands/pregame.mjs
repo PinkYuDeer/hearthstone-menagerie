@@ -5,7 +5,7 @@ import { reject as fail } from '#server/engine/room/authority.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { animalKeyFor } from '#server/engine/rules/ruleset.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
-import { approvedCopy } from '#server/engine/rules/kernel/grants.mjs';
+import { approvedCopy, animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 
 const clone = structuredClone;
@@ -47,8 +47,35 @@ function source(room, payload, ctx, god) {
 }
 function checked(room, envelope, options = {}) {
   const value = validateDeclaration(RULE_SET, room, envelope, options);
-  if (value.animalKey === 'koi' && value.kind !== 'copy') fail('锦鲤服务器锁骰将在独立骰子命令接入后开放', 409);
   return value;
+}
+const koiUse = value => value.animalKey === 'koi' && value.kind !== 'copy';
+function koiHistory(room, ownerId) {
+  return room.current.skills.some(use => {
+    if (kindOf(use) === 'copy' || (use.actorType === 'god' ? use.ownerId : use.playerId) !== ownerId) return false;
+    try { return animalForUse(room, use) === 'koi'; } catch { return false; }
+  });
+}
+function validateKoiRequest(room, payload, value) {
+  if (!koiUse(value)) return;
+  if (typeof payload.operationId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(payload.operationId)) fail('锦鲤发动须提供有效操作编号');
+  if (koiHistory(room, value.ownerId)) fail('本局该技能所有者已经生成锦鲤锁骰，不能重新掷骰', 409);
+  if (Object.hasOwn(room.current.locks ?? {}, payload.operationId)) fail('该操作编号已存在锁骰，不能关联其他声明', 409);
+}
+function requireKoiLock(room, use, value) {
+  if (!koiUse(value)) return;
+  const dice = use.operationId && Object.hasOwn(room.current.locks ?? {}, use.operationId) ? room.current.locks[use.operationId] : null;
+  if (!Array.isArray(dice) || dice.length !== 2 || dice.some(die => !Number.isSafeInteger(die) || die < 1 || die > 6))
+    fail('锦鲤声明缺少合法服务器锁骰，不能重验时补掷', 409);
+}
+function lockedDice(ctx) {
+  const result = [];
+  for (let index = 0; index < 2; index++) {
+    const value = ctx.randomInt(6);
+    if (!Number.isSafeInteger(value) || value < 0 || value >= 6) fail('服务器骰子随机数返回无效结果', 500);
+    result.push(value + 1);
+  }
+  return result;
 }
 function systemAudit(ctx, kind, fields = {}) {
   return { id: ctx.id(), kind, createdAt: ctx.at, source: 'server', recordedBy: { role: 'system', id: 'declaration-validator' }, ...fields };
@@ -113,18 +140,23 @@ function startGate(room, derivation, payload) {
   if (!gate.ok) fail(gate.blockers[0]?.message ?? '当前仍有未完成的赛前义务', 409);
 }
 function command(type, authority, validate, write, advance, allowedPhases = phases) {
-  return { type, authority, phases: allowedPhases, recordPaths: ['current.skills', 'current.declarationWaivers'],
+  return { type, authority, phases: allowedPhases, recordPaths: ['current.skills', 'current.declarationWaivers', 'current.locks'],
     validate, write, ...(advance ? { advance } : {}) };
 }
 const request = god => command(god ? 'request_god_skill' : 'request_skill', god ? ['judge', 'capability:declaration'] : ['player'],
   (room, payload, ctx) => {
     exactFields(payload, ['payload', 'kind']); requirePhase(room);
-    checked(room, source(room, payload, ctx, god));
+    validateKoiRequest(room, payload, checked(room, source(room, payload, ctx, god)));
   }, (room, payload, ctx) => {
     const envelope = source(room, payload, ctx, god), validated = checked(room, envelope);
     const use = acceptedRecord(room, envelope, validated, ctx);
     if (payload.operationId) use.operationId = payload.operationId;
-    return { patch: { 'current.skills': [...room.current.skills, use] } };
+    const patch = { 'current.skills': [...room.current.skills, use] };
+    if (koiUse(validated)) {
+      validateKoiRequest(room, payload, validated);
+      patch['current.locks'] = { ...(room.current.locks ?? {}), [payload.operationId]: lockedDice(ctx) };
+    }
+    return { patch };
   });
 
 export const PREGAME_COMMANDS = [request(false), request(true),
@@ -142,10 +174,11 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     const use = findUse(room, payload.requestId); owns(room, use, ctx, true);
     if (!active(use)) fail('已撤回声明不能更正', 409);
     if (!Number.isSafeInteger(payload.version) || payload.version !== (use.revision ?? 0)) fail('声明已更新，请刷新后重试', 409);
-    checked(room, { ...use, payload: clone(object(payload.payload, '技能更正载荷')) }, { excludeUseId: use.id });
+    requireKoiLock(room, use, checked(room, { ...use, payload: clone(object(payload.payload, '技能更正载荷')) }, { excludeUseId: use.id }));
   }, (room, payload, ctx) => {
     const skills = clone(room.current.skills), use = skills.find(use => use.id === payload.requestId), previousPayload = clone(use.payload);
     const validated = checked(room, { ...use, payload: payload.payload }, { excludeUseId: use.id });
+    requireKoiLock(room, use, validated);
     if (kindOf(use) === 'copy' && JSON.stringify(previousPayload) !== JSON.stringify(validated.payload)) withdrawDependents(skills, use, ctx, 'copy_revised');
     use.judgeUpdates ??= [];
     use.judgeUpdates.push(mutationAudit(ctx, 'request_revision', { payload: clone(validated.payload), previousPayload, previousStatus: use.status }));
@@ -159,14 +192,15 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     if (typeof payload.approved !== 'boolean') fail('请明确接受或撤销声明');
     if (!active(use)) fail('已撤回声明不能重新处理', 409);
     if (payload.note !== undefined && (typeof payload.note !== 'string' || payload.note.length > 500)) fail('说明须为500字以内文字');
-    if (payload.approved) checked(room, { ...use, payload: payload.payload === undefined ? use.payload
-      : { ...use.payload, ...object(payload.payload, '技能补充载荷') } }, { excludeUseId: use.id });
+    if (payload.approved) requireKoiLock(room, use, checked(room, { ...use, payload: payload.payload === undefined ? use.payload
+      : { ...use.payload, ...object(payload.payload, '技能补充载荷') } }, { excludeUseId: use.id }));
   }, (room, payload, ctx) => {
     const skills = clone(room.current.skills), use = skills.find(use => use.id === payload.requestId);
     if (!payload.approved) { if (kindOf(use) === 'copy') withdrawDependents(skills, use, ctx, 'copy_invalidated'); withdraw(use, ctx, 'declaration_invalidated'); }
     else {
       const previousPayload = clone(use.payload), validated = checked(room, { ...use, payload: payload.payload === undefined ? use.payload
         : { ...use.payload, ...payload.payload } }, { excludeUseId: use.id });
+      requireKoiLock(room, use, validated);
       const changed = !isDeepStrictEqual(previousPayload, validated.payload);
       if (kindOf(use) === 'copy' && changed) withdrawDependents(skills, use, ctx, 'copy_revised');
       Object.assign(use, { payload: clone(validated.payload), status: 'approved', autoAccepted: true, resolvedAt: ctx.at, approvedAt: use.approvedAt ?? ctx.at,

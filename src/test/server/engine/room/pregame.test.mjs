@@ -174,9 +174,14 @@ test('automatic pregame advance is bounded and requires private exact real readi
   assert.equal(f.derives(), count); assert.deepEqual(f.engine.serialize(), before);
 });
 
-test('Task2 koi is explicitly unsupported before lock-dice task rather than defaulting dice', () => {
+test('koi activation records one server lock and publishes the same roll without storing a dice copy in skills', () => {
   const f = setup('koi'), saved = f.engine.serialize(); saved.rooms[f.room.id].phase = 'postgame'; f.engine.restore(saved);
-  const before = f.engine.serialize();
-  assert.throws(() => f.act(f.players[0], 'request_skill', { payload: {} }), { status: 409 });
-  assert.deepEqual(f.engine.serialize(), before); assert.equal(f.raw().current.locks, undefined);
+  const operationId = 'pregame-koi-operation-0001';
+  f.act(f.players[0], 'request_skill', { payload: {}, operationId });
+  const raw = f.raw(), own = f.engine.getRoom(f.room.id, f.players[0].token), anonymous = f.engine.getRoom(f.room.id);
+  assert.deepEqual(raw.current.locks[operationId], [1, 1]);
+  assert.equal(raw.current.skills[0].operationId, operationId);
+  assert.equal(raw.current.skills[0].koiRoll, undefined); assert.equal(raw.current.skills[0].payload.dice, undefined);
+  assert.deepEqual(own.current.skills[0].koiRoll.dice, raw.current.locks[operationId]);
+  assert.deepEqual(anonymous.current.skills[0].koiRoll, own.current.skills[0].koiRoll);
 });

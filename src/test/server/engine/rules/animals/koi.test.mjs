@@ -58,12 +58,14 @@ test('koi 好运来: pure kernel declaration contains dice but no recorded lock 
   assert.equal(result.needs[0].state, 'unknown');
 });
 
-test('koi 好运来: historical persisted payload dice → read adapter supplies a recorded lock for replay', () => {
-  const room = base().declare('A', { dice: [6, 6] }, { id: 'historical-roll', status: 'approved' }).productRoom();
+test('koi 好运来: canonical room dice → read adapter supplies the operation-bound server lock for replay', () => {
+  const saved = base().declare('A', {}, { id: 'recorded-roll', status: 'approved' }).productRoom();
+  const operationId = saved.current.skills[0].operationId;
+  const room = { ...saved, current: { ...saved.current, locks: { [operationId]: [6, 6] } } };
   const result = deriveScores(ruleSet, room);
   assert.equal(result.effects[0].delta, koi.params.doubleMaximumReward);
-  assert.equal(result.effects[0].source.useId, 'historical-roll');
-  assert.equal(result.effects[0].refs.find(ref => ref.kind === 'lock.dice').source, 'recorded');
+  assert.equal(result.effects[0].source.useId, 'recorded-roll');
+  assert.equal(result.effects[0].refs.find(ref => ref.kind === 'lock.dice').source, 'server');
 });
 
 test('koi 好运来: invalid or independently conflicting recorded locks → stable conflict rather than selecting first', () => {
@@ -81,9 +83,9 @@ test('koi 好运来: invalid or independently conflicting recorded locks → sta
 
 test('koi 好运来: immutable saved server roll → deriveScores reads the recorded lock and replays exactly', () => {
   // Explicit persisted read boundary: this does not stand in for the server roll command.
-  const saved = base().declare('A', { dice: [1, 1] }, { id: 'saved-roll', status: 'approved' }).productRoom();
-  const room = { ...saved, current: { ...saved.current, skills: saved.current.skills.map(use => ({ ...use,
-    koiRoll: { id: 'server-roll', source: 'server', dice: [6, 6] } })) } };
+  const saved = base().declare('A', {}, { id: 'saved-roll', status: 'approved' }).productRoom();
+  const operationId = saved.current.skills[0].operationId;
+  const room = { ...saved, current: { ...saved.current, locks: { [operationId]: [6, 6] } } };
   const before = structuredClone(room), first = deriveScores(ruleSet, room), replay = deriveScores(ruleSet, room);
   assert.equal(first.effects[0].delta, koi.params.doubleMaximumReward);
   assert.deepEqual(first.effects, replay.effects);

@@ -47,9 +47,8 @@ test('mouse/checklist 1.6: pending, rejected and withdrawn submissions → all d
 
 test('koi/checklist 1.6: automatic score-only acceptance of a real submission → declaration and server dice preserved', () => {
   const request = savedUse('koi', { status: 'approved', automatic: true, automaticReason: 'score_only',
-    resolvedAt: at, revision: 2, operationId: 'operation', payload: { dice: [2, 5] },
-    koiRoll: { id: 'roll', dice: [2, 5], rolledAt: at, source: 'server' } });
-  const records = roomRecords(savedRoom([request]));
+    resolvedAt: at, revision: 2, operationId: 'operation', payload: {} });
+  const records = roomRecords(savedRoom([request], { locks: { [request.operationId]: [2, 5] } }));
   assert.equal(records.declarations.length, 1);
   assert.deepEqual(records.declarations[0].payload, {});
   assert.equal(records.declarations[0].approvedAt, at);
@@ -58,8 +57,8 @@ test('koi/checklist 1.6: automatic score-only acceptance of a real submission �
   assert.equal(records.decisions[0].authority, 'system');
   assert.deepEqual(records.locks, [{ useId: request.id,
     instanceId: instanceIdFor('native', request.playerId, 'koi'), kind: 'dice',
-    ...request.koiRoll, authority: 'server', refs: [{ kind: 'lock.dice',
-      identity: { useId: request.id, id: 'roll' }, key: { useId: request.id }, source: 'server', visibility: 'public' }] }]);
+    id: request.operationId, dice: [2, 5], rolledAt: at, source: 'server', authority: 'server', refs: [{ kind: 'lock.dice',
+      identity: { useId: request.id, id: request.operationId }, key: { useId: request.id }, source: 'server', visibility: 'public' }] }]);
 });
 
 test('koi/checklist 1.6: saved dice predates server metadata → preserved as recorded lock without invented server provenance', () => {

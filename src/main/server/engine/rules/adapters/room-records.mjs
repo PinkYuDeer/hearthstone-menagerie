@@ -167,7 +167,11 @@ export function roomRecords(room) {
     const id = identity(room, use);
     if (isDeclaration(use, id.animalKey)) result.declarations.push(declaration(room, use, id));
     requestDecisions(room, use, id, result.decisions);
-    if (use.koiRoll) result.locks.push({ useId: use.id, instanceId: id.instanceId, kind: 'dice',
+    if (id.animalKey === 'koi' && kindOf(use) !== 'copy' && use.operationId != null) {
+      if (own(current.locks, use.operationId)) result.locks.push({ useId: use.id, instanceId: id.instanceId,
+        kind: 'dice', id: use.operationId, dice: clone(current.locks[use.operationId]), rolledAt: use.createdAt,
+        source: 'server', authority: 'server' });
+    } else if (use.koiRoll) result.locks.push({ useId: use.id, instanceId: id.instanceId, kind: 'dice',
       ...pick(use.koiRoll, ['id', 'dice', 'rolledAt', 'source']), authority: 'server' });
     else if (id.animalKey === 'koi' && Array.isArray(use.payload?.dice)) result.locks.push({
       useId: use.id, instanceId: id.instanceId, kind: 'dice', dice: clone(use.payload.dice),

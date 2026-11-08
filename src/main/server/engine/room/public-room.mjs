@@ -678,6 +678,13 @@ function recordSnapshot(room) {
 }
 function assembleSkillViews(room) {
   for (const request of room.current.skills) {
+    const dice = request.operationId && room.current.locks?.[request.operationId];
+    if (request.kind !== 'copy' && dice) {
+      try {
+        if (animalForUse(room, request) === 'koi') request.koiRoll = {
+          id: request.operationId, dice: clone(dice), rolledAt: request.createdAt, source: 'server' };
+      } catch { /* A malformed declaration never grants another animal a roll. */ }
+    }
     const notice = room.current.notices?.find(row => row.requestId === request.id);
     // Public states are DTOs, never stored back in skills[]. Stage 04 supplies
     // missing enums instead of consulting the deleted execution/lion/fox caches.
