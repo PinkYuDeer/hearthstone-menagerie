@@ -1,7 +1,10 @@
 /** Minimal new command container; business commands are registered in steps 5–12.
  * It neither subclasses nor delegates to the retired TournamentEngine. */
 import { initializeEngine, restoreEngine, snapshotEngine, queryRoom, querySession,
-  runCommand } from '#server/engine/room/command.mjs';
+  runCommand, runContainer, queryOptions } from '#server/engine/room/command.mjs';
+import { randomInt } from 'node:crypto';
+import { ROOM_CONTAINER_COMMANDS, resolveRoomId, listRooms, shuffle } from '#server/engine/room/commands/rooms.mjs';
+import { animalRefreshAvailability } from '#server/engine/room/commands/room-roster.mjs';
 export { RoomError } from '#server/engine/room/authority.mjs';
 
 export class RoomEngine {
@@ -13,6 +16,23 @@ export class RoomEngine {
   serialize() { return snapshotEngine(this); }
   restore(state) { restoreEngine(this, state); }
   session(token) { return querySession(this, token); }
+  createSession(payload = {}) { return runContainer(this, ROOM_CONTAINER_COMMANDS.createSession, payload); }
+  createRoom(token, payload = {}) { return runContainer(this, ROOM_CONTAINER_COMMANDS.createRoom, { token, payload }); }
+  updateSessionIdentity(token, payload = {}) { return runContainer(this, ROOM_CONTAINER_COMMANDS.updateSessionIdentity, { token, payload }); }
+  expireAuxiliaryJudge(id, judgeId) { return runContainer(this, ROOM_CONTAINER_COMMANDS.expireAuxiliaryJudge, { id, judgeId }); }
+  expirePlayer(id, playerId, expectedToken) { return runContainer(this, ROOM_CONTAINER_COMMANDS.expirePlayer, { id, playerId, expectedToken }); }
+  resumePlayer(id, playerId, expectedToken) { return runContainer(this, ROOM_CONTAINER_COMMANDS.resumePlayer, { id, playerId, expectedToken }); }
+  resolveRoomId(reference) { return resolveRoomId(snapshotEngine(this), reference); }
+  listRooms() { return listRooms(snapshotEngine(this)); }
+  shuffle(values) { return shuffle(values, queryOptions(this).randomInt ?? randomInt); }
+  animalRefreshNow() {
+    const options = queryOptions(this);
+    return options.demoAnimalRefreshEnabled ? (options.demoAnimalRefreshNow?.() ?? Date.now()) + (options.demoAnimalRefreshClockOffset ?? 0) : Date.now();
+  }
+  animalRefreshAvailability(room, playerId) { return animalRefreshAvailability(room, playerId, { allowDemo: queryOptions(this).demoAnimalRefreshEnabled }); }
+  confirmUnavailableDrawAnimals(room, options = {}) { return runContainer(this, ROOM_CONTAINER_COMMANDS.confirmUnavailableDrawAnimals, { id: room.id, ...options }); }
+  chooseAnimalRefreshIndex(room, player, candidates) { return (queryOptions(this).randomInt ?? randomInt)(candidates.length); }
+  isJudge(room, actor) { return actor?.role === 'judge' && (room.judges ?? []).some(judge => judge.name === actor.name); }
   getPrivateRoom(id) { return queryRoom(this, id, null, true); }
   getRoom(id, token = null) { return queryRoom(this, id, token); }
   get rooms() { return this.serialize().rooms; }

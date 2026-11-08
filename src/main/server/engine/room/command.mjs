@@ -1,5 +1,5 @@
 /** The sole derivation boundary. Commands return record patches, never results. */
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
@@ -8,6 +8,7 @@ import { reconcileObligations, recordObligationReceipt } from '#server/engine/ru
 import { authenticate, authorize, reject } from '#server/engine/room/authority.mjs';
 import { projectRoom, assertProjectionPatch } from '#server/engine/room/projection.mjs';
 import { publicRoom } from '#server/engine/room/public-room.mjs';
+import { ROOM_COMMANDS } from '#server/engine/room/commands/rooms.mjs';
 
 const runtimes = new WeakMap();
 const copy = structuredClone;
@@ -26,7 +27,7 @@ const encoded = value => JSON.stringify(canonical(value));
 const scopeOf = room => ({ roomId: room.id, roomRound: room.roundNumber,
   attemptId: room.current?.companionAttemptId ?? null,
   gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null });
-const currentFields = ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickReady', 'pickReadinessOverride',
+const currentFields = ['rulesVersion', 'draftWorkflowVersion', 'bans', 'banConfirmed', 'picks', 'pickReady', 'pickReadinessOverride',
   'drawStartedAt', 'animalDrawConfirmed', 'animalRefreshes', 'companionAttemptId', 'companionAttemptStartedAt',
   'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports',
   'battleReports', 'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory',
@@ -34,7 +35,7 @@ const currentFields = ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickRea
   'declarationWaivers', 'notificationConfirmations', 'executionConfirmations', 'combatCoverageLedger',
   'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
   'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool'];
-const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
+const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'workflowVersion', 'plannedRounds', 'baseScores',
   'orderBasis', 'revision', 'roundNumber', 'phase', 'createdAt', 'players', 'formerPlayers', 'judges', 'god',
   'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'settings',
   'betaTest', 'liveTest', 'demo', 'tutorial', 'formalCompanion'];
@@ -42,7 +43,8 @@ const godFields = ['borrowedRoleId', 'chosenAt', 'manualBinding'];
 const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'roleId', 'kind', 'payload', 'status', 'createdAt',
   'resolvedAt', 'approvedAt', 'revision', 'operationId', 'sourceUseId', 'declarationPhase', 'declaredBeforeBinding',
   'withdrawn', 'withdrawnAt', 'withdrawnBy', 'withdrawalReason', 'withdrawnWithRequestId', 'judgeNote',
-  'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision'];
+  'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'automatic', 'automaticReason',
+  'autoAccepted', 'approvedOrder', 'reusedPregameDeclaration', 'acknowledgedAt'];
 export const RECORD_PATHS = Object.freeze([...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
   ...currentFields.map(key => `current.${key}`), ...godFields.map(key => `current.god.${key}`)]);
 const sync = value => {
@@ -132,7 +134,7 @@ function immutableArchives(before, work) {
 }
 const recordShapes = {
   players: ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
-    'autoDepartedAt', 'lineageIds', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
+    'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
   god: ['id', 'name', 'roleId', 'automatic'],
   'current.god.manualBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
   'current.skills': skillFields,
@@ -185,7 +187,8 @@ function appendReceipts(work, previous, receipts, actor, command, ctx) {
 function project(runtime, work, derivation, at) {
   const obligations = allocateGenerations(work, derivation.obligations, at, runtime.id);
   const final = Object.freeze({ ...derivation, obligationState: obligations });
-  const patch = sync(runtime.project(readonly(records(work)), final));
+  const projectionInput = { ...records(work), rounds: copy(work.rounds ?? []) };
+  const patch = sync(runtime.project(readonly(projectionInput), final));
   assertProjectionPatch(patch);
   if (!isDeepStrictEqual(patch['current.obligations'], obligations))
     throw new TypeError('Projector must preserve current obligation generations and receipts');
@@ -212,7 +215,7 @@ export function initializeEngine(engine, options = {}) {
   if (Object.values(capabilities).some(value => typeof value !== 'symbol')
       || new Set(Object.values(capabilities)).size !== Object.keys(capabilities).length) throw new TypeError('Capabilities must be unique server symbols');
   const commands = new Map();
-  for (const command of options.commands ?? []) {
+  for (const command of options.commands === undefined ? ROOM_COMMANDS : options.commands) {
     if (!command.type || commands.has(command.type) || !Array.isArray(command.authority)
         || !Array.isArray(command.recordPaths) || command.recordPaths.some(path => !RECORD_PATHS.includes(path))
         || typeof command.write !== 'function') throw new TypeError('Invalid command registration');
@@ -222,7 +225,8 @@ export function initializeEngine(engine, options = {}) {
   runtimes.set(engine, { state: { sessions: {}, rooms: {}, operations: {} }, commands, capabilities,
     derive: options.derive ?? deriveScores, project: options.project ?? projectRoom,
     publicRoom: options.publicRoom ?? publicRoom, now: options.now ?? (() => new Date().toISOString()),
-    id: options.id ?? randomUUID, randomInt: options.randomInt ?? randomInt });
+    id: options.id ?? randomUUID, randomInt: options.randomInt ?? randomInt,
+    token: options.token ?? (() => randomBytes(24).toString('base64url')), options: Object.freeze({ ...options }) });
 }
 function rebuildEngine(engine, state = {}) {
   const rt = runtime(engine), next = { sessions: copy(state.sessions ?? {}), rooms: {}, operations: copy(state.operations ?? {}) };
@@ -239,6 +243,17 @@ function rebuildEngine(engine, state = {}) {
   rt.state = next;
 }
 export function snapshotEngine(engine) { return copy(runtime(engine).state); }
+export function queryOptions(engine) { return Object.freeze({ ...runtime(engine).options }); }
+function patchSessions(previous, changes = {}) {
+  const next = copy(previous);
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new TypeError('Session patches must be a token map');
+  for (const [token, session] of Object.entries(changes)) {
+    if (!session || session.token !== token || !['player', 'judge'].includes(session.role)
+        || typeof session.name !== 'string' || !session.name.trim()) throw new TypeError('Invalid session record');
+    setOwn(next, token, copy(session));
+  }
+  return next;
+}
 function readRoom(engine, roomId, supplied = null, privateView = false) {
   const rt = runtime(engine), room = lookup(rt.state.rooms, roomId); if (!room) reject('房间不存在', 404);
   if (privateView) return copy(room);
@@ -269,24 +284,38 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   }
   revision(before, payload);
   if (command.phases && !command.phases.includes(before.phase)) reject(`当前阶段不能执行此操作（${before.phase}）`, 409);
-  if (before.phase === 'finished') reject('已归档的对局不能修改', 409);
+  if (before.phase === 'finished' && !command.allowFinished) reject('已归档的对局不能修改', 409);
   const previous = readonly(copy(before)), work = copy(before), frozenPayload = readonly(copy(payload));
-  const at = rt.now(), ctx = Object.freeze({ actor, at, id: rt.id, randomInt: rt.randomInt,
+  const suppliedToken = typeof supplied === 'string' ? supplied : supplied?.token;
+  const at = rt.now(), ctx = Object.freeze({ actor, at, id: rt.id, token: rt.token, randomInt: rt.randomInt,
+    session: suppliedToken == null ? null : readonly(copy(lookup(rt.state.sessions, suppliedToken))),
+    sessions: readonly(copy(rt.state.sessions)), options: rt.options,
     scope: readonly(scopeOf(before)), projection: previous.current.ruleProjection,
     obligations: previous.current.obligations });
   sync(command.validate?.(previous, frozenPayload, ctx));
   const output = sync(command.write(previous, frozenPayload, ctx)) ?? {};
-  if (Object.keys(output).some(key => !['patch', 'receipts'].includes(key))) throw new TypeError('Record command returned an invalid result');
+  if (Object.keys(output).some(key => !['patch', 'receipts', 'sessionPatches', 'removeRoom'].includes(key))) throw new TypeError('Record command returned an invalid result');
+  const nextSessions = patchSessions(rt.state.sessions, output.sessionPatches);
+  if (output.removeRoom) {
+    if (!command.removeRoom || Object.keys(output).some(key => !['removeRoom', 'sessionPatches'].includes(key)))
+      throw new TypeError('Command cannot remove this room');
+    const result = { deleted: true, id: roomId };
+    const nextRooms = { ...rt.state.rooms }; delete nextRooms[roomId];
+    const nextOperations = { ...rt.state.operations }; delete nextOperations[roomId];
+    rt.state = { sessions: nextSessions, rooms: nextRooms, operations: nextOperations };
+    return result;
+  }
   patchRecords(work, output.patch, command);
   appendReceipts(work, previous, output.receipts, actor, command, ctx);
-  let derivation = derive(rt, work);
+  let derivation = before.phase === 'finished' ? null : derive(rt, work);
   if (command.advance) {
     const nextPhase = sync(command.advance(readonly(copy(work)), frozenPayload, Object.freeze({ ...ctx, derivation })));
     if (nextPhase != null && !['lobby', 'draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement', 'finished'].includes(nextPhase))
       throw new TypeError('Advance can only return a valid phase');
     if (nextPhase != null && nextPhase !== work.phase) { work.phase = nextPhase; derivation = derive(rt, work); }
   }
-  project(rt, work, derivation, at);
+  if (before.phase === 'finished' && work.phase !== 'finished') throw new TypeError('Archived room phase cannot change');
+  if (derivation) project(rt, work, derivation, at);
   immutableArchives(before, work);
   work.revision = before.revision + 1;
   // Rendering and replay-result cloning must also succeed before either commit.
@@ -296,7 +325,66 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   if (operation) setOwn(operations, operationId, operation);
   setOwn(rt.state.rooms, roomId, committed);
   if (operation) setOwn(rt.state.operations, roomId, operations);
+  rt.state.sessions = nextSessions;
   return result;
+}
+const phases = new Set(['lobby', 'draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement', 'finished']);
+function containerTransaction(engine, definition, payload) {
+  const rt = runtime(engine);
+  if (!definition || typeof definition.write !== 'function') throw new TypeError('Invalid container operation');
+  const before = readonly(copy(rt.state));
+  const ctx = Object.freeze({ at: rt.now(), id: rt.id, token: rt.token, randomInt: rt.randomInt, options: rt.options,
+    session(token) { const found = lookup(before.sessions, token); if (!found) reject('请先选择身份登录', 403); return found; },
+    publicRoom(room, actor = { role: 'observer' }) { return copy(sync(rt.publicRoom(readonly(copy(room)), actor))); } });
+  const output = sync(definition.write(before, readonly(copy(payload)), ctx)) ?? {};
+  if (Object.keys(output).some(key => !['sessions', 'createRooms', 'removeRooms', 'roomPatches', 'result'].includes(key)))
+    throw new TypeError('Invalid container transaction output');
+  const next = { sessions: patchSessions(rt.state.sessions, output.sessions), rooms: { ...rt.state.rooms }, operations: { ...rt.state.operations } };
+  const removed = new Set(output.removeRooms ?? []);
+  for (const id of removed) {
+    if (!own(rt.state.rooms, id)) reject('房间不存在', 404);
+    delete next.rooms[id]; delete next.operations[id];
+  }
+  for (const [id, specification] of Object.entries(output.roomPatches ?? {})) {
+    const original = lookup(rt.state.rooms, id);
+    if (!original || removed.has(id)) reject('房间不存在', 404);
+    if (!specification || Object.keys(specification).some(key => !['patch', 'phase'].includes(key)))
+      throw new TypeError('Invalid container room patch');
+    const work = copy(original);
+    patchRecords(work, specification.patch, { recordPaths: RECORD_PATHS });
+    if (specification.phase != null) {
+      if (!phases.has(specification.phase) || original.phase === 'finished' && specification.phase !== 'finished')
+        throw new TypeError('Invalid container phase');
+      work.phase = specification.phase;
+    }
+    if (work.phase !== 'finished') project(rt, work, derive(rt, work), ctx.at);
+    immutableArchives(original, work);
+    work.revision = original.revision + 1;
+    setOwn(next.rooms, id, copy(work));
+  }
+  for (const [id, record] of Object.entries(output.createRooms ?? {})) {
+    if (own(rt.state.rooms, id) || removed.has(id) || own(output.roomPatches, id)) throw new TypeError('Room identity already exists');
+    if (!record || record.id !== id || !phases.has(record.phase) || record.phase === 'finished'
+        || record.revision !== 0 || (record.rounds?.length ?? 0) || (record.betaGameAttempts?.length ?? 0))
+      throw new TypeError('Invalid new room record');
+    if (Object.keys(record).some(key => !rootFields.includes(key) && !['current', 'rounds', 'betaGameAttempts'].includes(key))
+        || Object.keys(record.current ?? {}).some(key => !currentFields.includes(key) && key !== 'god'))
+      throw new TypeError('New room contains a projection field');
+    for (const [path, fields] of Object.entries(recordShapes)) {
+      const value = path.split('.').reduce((parent, key) => parent?.[key], record);
+      if (value != null && fields) checkRecordShape(path, value);
+    }
+    const work = records(record);
+    work.rounds = []; work.betaGameAttempts = []; work.current.obligationRecords = {};
+    project(rt, work, derive(rt, work), ctx.at);
+    setOwn(next.rooms, id, copy(work));
+  }
+  const result = output.result == null ? undefined : copy(sync(output.result(readonly(copy(next)), ctx)));
+  rt.state = next;
+  return result;
+}
+export function runContainer(engine, definition, payload = {}) {
+  return exclusive(engine, () => containerTransaction(engine, definition, payload));
 }
 function exclusive(engine, operation) {
   const rt = runtime(engine);

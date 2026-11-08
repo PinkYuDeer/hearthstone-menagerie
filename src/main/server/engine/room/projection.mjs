@@ -3,15 +3,43 @@ import { projectSkillNotices } from '#server/engine/rules/adapters/notice-projec
 import { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
+import { standingWinners } from '#server/engine/standings.mjs';
+import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const allowed = new Set(['current.obligations', 'current.notices', 'current.preparation', 'current.postgamePreparation',
   'current.rankings', 'current.skillResults', 'current.skillTrace', 'current.godResult', 'current.ruleProjection',
-  'current.god.boundPlayerId', 'current.god.effectStartRound']);
+  'current.god.boundPlayerId', 'current.god.effectStartRound', 'totals', 'winnerIds']);
 export function assertProjectionPatch(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)
       || Object.keys(patch).some(key => !allowed.has(key))) throw new TypeError('Projector can only return projection fields');
 }
 const plainOutcome = outcome => ({ state: outcome.state, value: outcome.value, reason: outcome.reason ?? null });
+function cumulativeTotals(room) {
+  const people = [...(room.players ?? []), ...(room.formerPlayers ?? []), ...(room.god ? [room.god] : [])];
+  return Object.fromEntries(people.map(person => {
+    const lineage = new Set([person.id, ...(person.lineageIds ?? [])]);
+    let total = 0;
+    for (const round of room.rounds ?? []) {
+      const scores = [...(round.results ?? []), ...(round.godResult ? [round.godResult] : [])];
+      for (const score of scores) if (lineage.has(score.playerId) && Number.isFinite(score.finalScore)) total += score.finalScore;
+    }
+    return [person.id, total];
+  }));
+}
+function refreshRestrictions(room, derivation, notices) {
+  return (room.current.skills ?? []).filter(use => use.status !== 'rejected' && !use.withdrawn).map(use => {
+    const provenance = derivation.scoreInputs.provenance.find(row => row.useId === use.id);
+    const instance = provenance && derivation.instances.find(row => row.instanceId === provenance.instanceId);
+    const effects = derivation.effects.filter(row => (row.source.useId ?? row.source.legacyRequestId) === use.id);
+    const notice = notices.find(row => row.requestId === use.id);
+    const targetIds = [...new Set([...(notice?.targetIds ?? []), ...effects.map(row => row.recipient).filter(Boolean)])];
+    const originalTargetIds = [...new Set([...(notice?.originalTargetIds ?? []), notice?.originalTargetId,
+      ...effects.map(row => row.originalRecipient)].filter(Boolean))];
+    return { useId: use.id, roleId: instance ? legacyIdFor(instance.animalKey) : use.roleId,
+      targetIds, originalTargetIds, unknown: use.status !== 'approved' || !provenance
+        || derivation.needs.some(row => row.query.key?.requestId === use.id) };
+  });
+}
 export function projectRoom(room, derivation) {
   const rankings = Array(room.players.length).fill(null);
   for (const row of derivation.placements) if (row.outcome.state === 'known') rankings[row.outcome.value - 1] = row.playerId;
@@ -22,13 +50,19 @@ export function projectRoom(room, derivation) {
     borrowedRoleId: room.current.god?.borrowedRoleId ?? null, boundPlayerId: binding?.boundPlayerId ?? null } } };
   const written = settlementWriteback(godRoom, derivation);
   const prepared = { ...derivation, obligationState: derivation.obligationState };
-  const pre = projectPreparation(godRoom, prepared, 'pre', { isJudge: true });
-  const post = projectPreparation(godRoom, prepared, 'post', { isJudge: true });
+  const incompleteLobby = room.phase === 'lobby' && room.players.length < 8;
+  const pre = { ...projectPreparation(godRoom, prepared, 'pre', { isJudge: true }),
+    ...(incompleteLobby ? { ready: false } : {}) };
+  const post = { ...projectPreparation(godRoom, prepared, 'post', { isJudge: true }),
+    ...(incompleteLobby ? { ready: false, settlementReady: false } : {}) };
   const transitions = [['draft', 'pregame'], ['pregame', 'playing'], ['playing', 'postgame'],
     ['playing', 'settlement'], ['postgame', 'settlement'], ['settlement', 'committed']];
   const gates = Object.fromEntries(transitions.map(([from, to]) => [`${from}->${to}`, canAdvance(godRoom, prepared, from, to)]));
-  return { 'current.obligations': derivation.obligationState,
-    'current.notices': projectSkillNotices(room, derivation, { isJudge: true }),
+  const notices = projectSkillNotices(room, derivation, { isJudge: true });
+  const totals = cumulativeTotals(room);
+  return { totals, winnerIds: room.phase === 'finished' ? standingWinners({ ...room, totals }) : [],
+    'current.obligations': derivation.obligationState,
+    'current.notices': notices,
     'current.preparation': pre, 'current.postgamePreparation': post,
     'current.rankings': rankings, 'current.skillResults': written.skillResults,
     'current.skillTrace': written.skillTrace, 'current.godResult': written.godResult,
@@ -39,5 +73,6 @@ export function projectRoom(room, derivation) {
       needs: derivation.needs.map(row => ({ kind: row.query.kind, state: row.state, reason: row.reason })),
       diagnostics: derivation.diagnostics.map(row => ({ code: row.code })),
       god: { boundPlayerId: binding?.boundPlayerId ?? null },
+      refreshRestrictions: refreshRestrictions(room, derivation, notices),
       obligations: derivation.obligationState } };
 }

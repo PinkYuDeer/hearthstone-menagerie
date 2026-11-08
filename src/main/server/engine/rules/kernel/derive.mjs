@@ -23,6 +23,25 @@ export function derive(ruleSet, room) {
 /** Read-only scoring projection while callers migrate from stage-one derivation.
  * Incomplete migrations remain explicit diagnostics, never authoritative totals. */
 export function deriveScores(ruleSet, room) {
+  if (room?.phase === 'lobby' && Array.isArray(room.players) && room.players.length < 8) {
+    const ids = room.players.map(player => player?.id);
+    if (ids.some(id => !(typeof id === 'string' && id || typeof id === 'number' && Number.isFinite(id)))
+        || new Set(ids).size !== ids.length) throw new TypeError('Lobby players must have unique identities');
+    if (!Array.isArray(room.baseScores) || room.baseScores.length !== 8 || room.baseScores.some(score => !Number.isFinite(score)))
+      throw new TypeError('Lobby placement score table must contain eight finite scores');
+    if (Object.values(room.current?.picks ?? {}).some(value => value != null)
+        || (room.current?.skills?.length ?? 0) || room.current?.god?.borrowedRoleId != null)
+      throw new TypeError('An incomplete lobby cannot contain animal choices or declarations');
+    const derivation = derive(ruleSet, room), scoreInputs = readRoomScoreInputs(room, derivation);
+    const records = immutable({ ...derivation.records, decisions: [...derivation.records.decisions] });
+    const obligations = [], obligationState = reconcileObligations(obligations, room.current?.obligations ?? {});
+    return Object.freeze({ ...derivation, records, scoreInputs, placements: Object.freeze([]), eliminations: Object.freeze([]),
+      terminal: Object.freeze({ state: 'unknown', value: null, source: 'roster', reason: 'incomplete_lobby' }),
+      blasts: Object.freeze([]), blastCandidates: Object.freeze([]), obligations: Object.freeze(obligations), obligationState,
+      penalties: Object.freeze([]), diagnostics: Object.freeze([{ code: 'incomplete_roster' }]),
+      preparationInputs: immutable({ declarations: [], checks: [], bindingNotRequired: false, requiredTimings: [] }),
+      settlement: immutable({ state: 'blocked', results: null, preview: [], trace: [] }) });
+  }
   const derivation = derive(ruleSet, room);
   const scoreInputs = readRoomScoreInputs(room, derivation);
   const records = immutable({ ...derivation.records,
