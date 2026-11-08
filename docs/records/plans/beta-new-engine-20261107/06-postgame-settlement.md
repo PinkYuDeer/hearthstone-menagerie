@@ -22,13 +22,15 @@
   - 自动罚分修复后的最终门槛：房间288/288、默认1802/2149，余347固定失败；新入口1747/2149，余402项与前次相同；新增3项罚分回归及9项赛后裁定均通过，0取消/跳过。
   - 提交：`feat(room): 赛后命令`。
 
-- [ ] **任务 2. 结算与归档**
+- [x] **任务 2. 结算与归档**
+  - 结果：结算公开流程4/4通过；确认冻结归档、序列化恢复和下一局重置已提交，任务2当前未扩展加赛、重开与成就动作。
   - 改动范围：新增 `room/commands/settlement.mjs`；`room/projection.mjs`（结算写回）；对应测试。
   - 内容：结算写回（`settlementWriteback`）、`confirm_settlement`、加赛、`settle_match`、归档冻结、`restart_beta_game`、成就上报、`results`、`godResult`。
   - 已归档的结果冻结，不再重算；`serialize` → `restore` 后结果相同。
   - 提交：`feat(room): 结算与归档命令`。
 
 - [ ] **任务 3. 鸳鸯平分 guard**
+  - 疑问：现有八条公开 guard 在 `ZOO_TEST_ENGINE=room` 下均执行 `adjust` 后得到“未知操作”；新房间命令层没有 `adjust` 命令，而任务3改动范围只有测试和文档，无法在不新增生产命令或改写行为的情况下满足“公开动作驱动”。按约定暂停并报告。
   - 改动范围：`src/test/server/duck-sharing-guards.test.mjs`；`docs/testing/key-behaviours.md`。
   - 推导页第 3 节的 6 个例子各一条，再加“臭鼬反弹组内乌龟”“组内有熊”各一条，共 8 条，全部通过公开房间动作驱动。已有的算在内，缺的补上。
   - 完成标准：8 条在新层通过。
