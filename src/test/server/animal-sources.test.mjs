@@ -71,7 +71,7 @@ export function animalCase(key, source) {
   }
   if (['cat', 'rabbit', 'fox', 'pangolin', 'goshawk'].includes(key)) {
     const recipients = s.skill(request.id).collaboration.playerIds;
-    const expectedRecipients = key === 'fox' ? [s.id(3)] : s.room.players.filter(p => !['pangolin', 'goshawk'].includes(key) || p.id !== s.id(0)).map(p => p.id);
+    const expectedRecipients = key === 'fox' ? [s.id(3)] : s.room.players.filter(p => (!['pangolin', 'goshawk'].includes(key) || p.id !== s.id(0)) && !(key === 'pangolin' && source === 'copy' && p.id === s.id(1))).map(p => p.id);
     assert.deepEqual([...recipients].sort(), [...expectedRecipients].sort());
   }
   if (request) complete(s, request.id);

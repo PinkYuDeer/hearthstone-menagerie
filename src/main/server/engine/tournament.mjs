@@ -1,3 +1,4 @@
+import { pangolinPlayRequired } from '#server/engine/rules/shared/animal-holders.mjs';
 import { applyIngestCoinCaps } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { settleIngestPufferfish } from '#server/ingest/combat/ingest-pufferfish.mjs';
 import { applyIngestCombatRecord, preserveCombatManualRecords } from '#server/ingest/combat/ingest-combat-adapter.mjs';
@@ -1194,7 +1195,7 @@ function formalExecutionRequirement(room,request,playerId,effect=runtimeSkillEff
   const role=roleForSkill(room,request);
   const reversed=effect.restrictionReversals?.some(item=>item.targetId===playerId && item.reversed)===true;
   if ([8,9].includes(role)) return (role===9)!==reversed?'upgrade_tavern':'do_not_upgrade_tavern';
-  if (role===15) return playerId!==effect.sourceId && reversed?'play_minion':'do_not_play_minion';
+  if (role===15) return pangolinPlayRequired(effect,playerId)?'play_minion':'do_not_play_minion';
   return {1:'surrender_before_combat',10:'maximum_six_minions',16:'maximum_two_dark_gifts'}[role];
 }
 

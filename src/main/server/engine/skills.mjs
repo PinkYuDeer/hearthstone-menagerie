@@ -1,5 +1,8 @@
+import { animalKeyFor } from '#server/engine/rules/ruleset.mjs';
 import { effectiveCombatEvents, sourceActiveCombatEvents, isEffectiveCombatRecord, currentCombatVerdict, combatScope, sameCombatScope, combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { CURRENT_LION_SELECTION, lionSelectionFor, currentLionBinding, isLionRole } from '#server/engine/lion-rule.mjs';
+import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
+import { animalHolderIds } from '#server/engine/rules/shared/animal-holders.mjs';
 import { duckSharingGroups } from '#server/engine/duck-sharing.mjs';
 
 import { rabbitReceiptWindow } from '#server/community/rabbit-notification-window.mjs';
@@ -1322,18 +1325,21 @@ export function runtimeSkillEffect(room, request) {
   }
   // 小猫、兔子、穿山甲不再指向一名选手，而是直接产生全场限制。
   // 熊的巨型仍按作用回合免疫，因此从通知对象中排除受保护选手；
-  // 穿山甲按规则排除技能主体本人。
+  // 穿山甲原持有者与复制者共同豁免，仍按各自反弹处理。
   if ([8, 9, 15].includes(roleId) && originalTargetId == null) {
+    const isPangolin = animalKeyFor(roleId) === 'pangolin';
     const protection = bearImmunityWindows(room);
     const protectedAt = id => protection.some(window => window.playerId === id && effectRound >= window.fromRound);
-    const targetIds = [...players.keys()].filter(id => (roleId !== 15 || id !== sourceId) && !protectedAt(id));
+    const exemptPlayerIds = isPangolin ? [...animalHolderIds(deriveGrants(room), 'pangolin', effectRound)] : [];
+    if (isPangolin && sourceId != null && !exemptPlayerIds.includes(sourceId)) exemptPlayerIds.push(sourceId);
+    const targetIds = [...players.keys()].filter(id => !exemptPlayerIds.includes(id) && !protectedAt(id));
     const ineffective = !!state.awaitingBinding || state.effectStatus === 'ineffective';
     const labels = {
       8: `第 ${effectRound} 回合，全场（包含自己）禁止升级酒馆${protection.length ? '；熊受到巨型保护，不受本项限制' : ''}。`,
       9: `第 ${effectRound} 回合，全场（包含自己）必须升级酒馆${protection.length ? '；熊受到巨型保护，不受本项限制' : ''}。`,
-      15: `第 1、2 回合除 ${name(sourceId)} 外，全场其他选手不能将随从放到场上${protection.length ? '；熊受到巨型保护，不受本项限制' : ''}。`,
+      15: `第 1、2 回合除 ${exemptPlayerIds.map(name).join('、')} 外，全场其他选手不能将随从放到场上${protection.length ? '；熊受到巨型保护，不受本项限制' : ''}。`,
     };
-    const reversalTargets = roleId === 15 && sourceId != null && !protectedAt(sourceId) ? [...targetIds, sourceId] : targetIds;
+    const reversalTargets = isPangolin ? [...targetIds, ...exemptPlayerIds.filter(id => !protectedAt(id))] : targetIds;
     const restrictionReversals = ineffective ? [] : reversalTargets.map(targetId => {
       const layers = reflectionLayerLedger(reflectionSkills(room).filter(skill => skill.payload.targetId === targetId && effectRound >= godStartRound(room, skill)), targetId);
       return layers.length ? { targetId, reversed: layers.length % 2 === 1, reflectionRequestIds: layers.map(layer => layer.requestId), reflectionLayers: layers.map(layer => ({ ...layer, targetId })) } : null;
@@ -1342,12 +1348,12 @@ export function runtimeSkillEffect(room, request) {
     const reflectedNames = restrictionReversals.filter(item => item.reversed).map(item => name(item.targetId));
     const restoredNames = restrictionReversals.filter(item => !item.reversed).map(item => name(item.targetId));
     const flipped = roleId === 8 ? '必须升级酒馆' : roleId === 9 ? '不能升级酒馆' : '必须将随从上场（无法上怪除外）';
-    const sourceReversed = roleId === 15 && restrictionReversals.some(item => item.targetId === sourceId && item.reversed);
-    if (sourceReversed) targetIds.push(sourceId);
-    const flippedNames = roleId === 15 ? restrictionReversals.filter(item => item.reversed && item.targetId !== sourceId).map(item => name(item.targetId)) : reflectedNames;
-    const reversalNote = [flippedNames.length ? `其中 ${flippedNames.join('、')} 受臭鼬反弹，改为${flipped}` : '', sourceReversed ? `${name(sourceId)} 受臭鼬反弹，第 1、2 回合本人也不得将随从上场` : ''].filter(Boolean).join('；');
+    const reversedHolders = isPangolin ? restrictionReversals.filter(item => item.reversed && exemptPlayerIds.includes(item.targetId)).map(item => item.targetId) : [];
+    targetIds.push(...reversedHolders);
+    const flippedNames = isPangolin ? restrictionReversals.filter(item => item.reversed && !exemptPlayerIds.includes(item.targetId)).map(item => name(item.targetId)) : reflectedNames;
+    const reversalNote = [flippedNames.length ? `其中 ${flippedNames.join('、')} 受臭鼬反弹，改为${flipped}` : '', reversedHolders.length ? `${reversedHolders.map(name).join('、')} 受臭鼬反弹，第 1、2 回合也不得将随从上场` : ''].filter(Boolean).join('；');
     const restoredNote = restoredNames.length ? `；${restoredNames.join('、')} 经偶数层反弹后恢复原限制` : '';
-    return { ...base, ...state, targetIds: ineffective ? [] : targetIds, effectRound, effectiveFromRound: effectRound, restrictionReversals, reflectionRequestIds: allRestrictionLayers.map(layer => layer.requestId), reflectionLayers: allRestrictionLayers, reflectionCount: allRestrictionLayers.length, reflected: allRestrictionLayers.length > 0, reversalChanged: restrictionReversals.length > 0, immune: !ineffective && targetIds.length === 0, ineffective, summary: ineffective ? state.ineffectiveReason || base.summary : `${labels[roleId]}${reversalNote ? `；${reversalNote}` : ''}${restoredNote}` };
+    return { ...base, ...state, ...(isPangolin ? { exemptPlayerIds } : {}), targetIds: ineffective ? [] : targetIds, effectRound, effectiveFromRound: effectRound, restrictionReversals, reflectionRequestIds: allRestrictionLayers.map(layer => layer.requestId), reflectionLayers: allRestrictionLayers, reflectionCount: allRestrictionLayers.length, reflected: allRestrictionLayers.length > 0, reversalChanged: restrictionReversals.length > 0, immune: !ineffective && targetIds.length === 0, ineffective, summary: ineffective ? state.ineffectiveReason || base.summary : `${labels[roleId]}${reversalNote ? `；${reversalNote}` : ''}${restoredNote}` };
   }
   // 狐狸先申报、下回合才知道实际对手。没有 targetId 时保留等待状态，
   // 不把“尚未配对”误判成免疫或无效，也不向任何选手发送错误通知。

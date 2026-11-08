@@ -1,3 +1,4 @@
+import { pangolinPlayRequired } from '#server/engine/rules/shared/animal-holders.mjs';
 import { createAnimalVerdict } from "#server/ingest/service/animal-verdict.mjs";
 import { RULE_SNAPSHOT_VERSION, ruleSnapshotRosterDigest } from "#server/ingest/service/rule-snapshot.mjs";
 import { contentHash } from "#server/ingest/service/store.mjs";
@@ -150,7 +151,7 @@ export function evaluateIngestPangolin({ room, snapshot, requestId, playerId, ga
       else if (!effect.targetIds.includes(playerId) || effect.immune) { state = 'not_applicable'; reason = 'not_actual_target_or_immune'; }
       else {
         applicable = true;
-        const reversed = playerId !== effect.sourceId && effect.restrictionReversals?.some(item => item.targetId === playerId && item.reversed);
+        const reversed = pangolinPlayRequired(effect, playerId);
         requirement = reversed ? 'play_minion' : 'do_not_play_minion';
         const observations = [];
         for (const source of snapshot.sources) for (const round of source.rounds ?? []) if (round.round === gameRound)
@@ -195,7 +196,7 @@ export function evaluateIngestPangolin({ room, snapshot, requestId, playerId, ga
     // Only these declaration fields can select C15's actual identity/window.
     payload: Object.fromEntries(['mode', 'copiedRoleId', 'targetId'].filter(key => own(request.payload, key)).map(key => [key, request.payload[key]])),
   } : null, playerId, gameRound, effect: effect ? { sourceId: effect.sourceId,
-    actualTarget: effect.targetIds.includes(playerId), immune: effect.immune, ineffective: effect.ineffective,
+    actualTarget: effect.targetIds.includes(playerId), exempt: effect.exemptPlayerIds?.includes(playerId) ?? playerId === effect.sourceId, immune: effect.immune, ineffective: effect.ineffective,
     reversed: reversal?.reversed ?? false, reflectionRequestIds: reversal?.reflectionRequestIds ?? [],
     effectStartRound: godState?.effectStartRound ?? null, awaitingBinding: godState?.awaitingBinding ?? false } : null })}`);
   const verdict = createAnimalVerdict({ animalKey: 'pangolin', rulesVersion, declarationId: request?.id ?? null, state,

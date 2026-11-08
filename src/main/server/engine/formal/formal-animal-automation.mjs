@@ -1,3 +1,4 @@
+import { pangolinPlayRequired } from '#server/engine/rules/shared/animal-holders.mjs';
 import * as layout from '#server/paths.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -703,7 +704,7 @@ export function projectFormalAnimalAutomation({ room, projections = [], projecti
         if(!local && stream.bindings[data.opponentPlayerId]!==playerId) continue;
         const board=data[local?'friendlyBoard':'opponentBoard'];
         if (data[local?'friendlyBoardComplete':'opponentBoardComplete']!==true || !Array.isArray(board)) continue;
-        const gameRound=fact.payload.gameRound, reversed=playerId!==effect.sourceId && effect.restrictionReversals?.some(r=>r.targetId===playerId && r.reversed);
+        const gameRound=fact.payload.gameRound, reversed=pangolinPlayRequired(effect, playerId);
         const played=stream.journal.filter(f=>f.kind==='player_activity' && f.payload.phase==='recruit' && f.payload.gameRound===gameRound
           && f.payload.data.action==='play_minion' && stream.bindings[f.payload.data.playerId]===playerId);
         const start=stream.journal.find(f=>f.kind==='player_snapshot' && f.payload.gameRound===gameRound && f.payload.phase==='recruit' && f.payload.data.boundary==='round_start');
