@@ -108,7 +108,8 @@
   }
   const sectionHeading = (number, english, title, id) => `<header class="detail-section-heading"><p class="detail-section-index"><span>${number}</span>${english}</p><h2 id="${id}">${title}</h2></header>`;
   function skillHtml(role) {
-    return `<div class="detail-skill-heading"><h3 class="detail-skill-name">${escape(role.skill)}</h3><div class="detail-timing"><span>发动时机</span><strong>${escape(role.when)}</strong></div></div><div class="detail-description"><p class="detail-description-label">核心介绍</p><p class="detail-core">${escape(role.brief || role.effect)}</p><div id="animal-skill-full" class="detail-skill-full"><p class="detail-rules">${escape(role.rules)}</p>${role.note ? `<aside class="detail-execution"><span>执行提示</span><p>${escape(role.note)}</p></aside>` : ''}</div></div>`;
+    const reference = text => window.ZooAnimalReferences.render(text, role.id, { preserveLabel:true });
+    return `<div class="detail-skill-heading"><h3 class="detail-skill-name">${escape(role.skill)}</h3><div class="detail-timing"><span>发动时机</span><strong>${escape(role.when)}</strong></div></div><div class="detail-description"><p class="detail-description-label">核心介绍</p><p class="detail-core">${reference(role.brief || role.effect)}</p><div id="animal-skill-full" class="detail-skill-full"><p class="detail-rules">${reference(role.rules)}</p>${role.note ? `<aside class="detail-execution"><span>执行提示</span><p>${reference(role.note)}</p></aside>` : ''}</div></div>`;
   }
   function interactionsHtml(role) {
     return (role.interactions || []).length ? `<ol class="detail-interactions">${role.interactions.map((text, index) => `<li><span class="detail-interaction-index" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><p>${interactionText(text, role.id)}</p></li>`).join('')}</ol>` : '<p class="detail-empty-copy">这只动物暂时没有额外的交互规则。</p>';
