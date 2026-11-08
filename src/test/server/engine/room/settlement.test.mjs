@@ -5,12 +5,18 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const at = '2026-11-08T20:00:00.000Z';
-function game({ plannedRounds = 1 } = {}) {
+const projectedFields = ['skillResults', 'godResult', 'skillTrace', 'rankings', 'results', 'autoWinnerId', 'notices',
+  'ruleProjection', 'preparation', 'postgamePreparation', 'obligations', 'pickOrder', 'banOrder', 'draftTurnId',
+  'lockedPickIds', 'animalRefreshOpensAt', 'winnerIds', 'totals', 'postgameSkipped', 'earlyGameEndConfirmation',
+  'combatCoverageRequirements', 'timingRequiredPlayerIds', 'timingMissingPlayerIds', 'duckBindings', 'duckBindingsState',
+  'skillTargetImmunity', 'skillTargetImmunityState', 'skillTargetImmunityOutcomes'];
+function game({ plannedRounds = 1, guard = false, beta = false } = {}) {
   const draws = ['mouse', 'deer', 'weasel', 'cat', 'rabbit', 'fox', 'peacock', 'viper', 'owl', 'goshawk', 'spider', 'flamingo', 'monkey'];
-  let counter = 0, calls = 0;
+  let counter = 0, calls = 0, deriveImpl = (set, input) => deriveScores(set, input);
   const options = { now: () => at, id: () => `settlement-test-${++counter}`, randomInt: max => max - 1, joinCodeRandomInt: max => max - 1,
     allowedAnimalRoleIds: draws.map(key => legacyIdFor(key)),
-    derive(set, input) { calls++; return deriveScores(set, input); } };
+    ...(guard ? { formalSettlementGuard() {} } : {}), betaTestRoomsEnabled: beta,
+    derive(set, input) { calls++; return deriveImpl(set, input); } };
   const engine = new RoomEngine({}, options), judge = engine.createSession({ name: 'SettlementJudge#1', role: 'judge' });
   const roomId = engine.createRoom(judge.token, { title: 'Synthetic public settlement flow', plannedRounds,
     settings: { pregameConfirmationVersion: 1, postgameConfirmationVersion: 1 } }).id;
@@ -33,7 +39,23 @@ function game({ plannedRounds = 1 } = {}) {
     if (raw().phase === 'postgame') act('prepare_settlement', { skipPostgamePlayerIds: raw().current.postgamePreparation.waitingIds });
     assert.equal(raw().phase, 'settlement');
   };
-  return { engine, options, judge, players, ids, roomId, raw, act, settle, calls: () => calls };
+  return { engine, options, judge, players, ids, roomId, raw, act, settle, calls: () => calls,
+    setDerive(fn) { deriveImpl = fn; } };
+}
+function unchanged(f, action, status = 409) {
+  const before = f.engine.serialize(), calls = f.calls();
+  assert.throws(action, { status });
+  assert.deepEqual(f.engine.serialize(), before); assert.equal(f.calls(), calls);
+}
+function markBeta(f, { fullCompanionTest = true, bots = 2 } = {}) {
+  const state = f.engine.serialize(), room = state.rooms[f.roomId];
+  room.betaTest = { enabled: true, started: true, fullCompanionTest, requiredCompanions: 8 };
+  room.players.forEach((player, index) => {
+    if (index >= bots) return;
+    player.testBot = true; player.betaPlaceholderName = `人机${index + 1}`;
+    player.name = `OldBot${index + 1}#1`; player.betaIdentityRound = 1;
+  });
+  f.engine.restore(state);
 }
 
 test('real public finish and preparation → confirmation freezes eight results and the God result with at most two derivations', () => {
@@ -84,4 +106,198 @@ test('the same authenticated confirmation operation replays without another arch
   assert.deepEqual(f.engine.serialize(), state); assert.equal(f.calls(), count); assert.equal(f.raw().rounds.length, 1);
   assert.throws(() => f.act('rank', { rank: 1, playerId: null }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), state);
+});
+
+test('judge adjustment records only its two input leaves and the settlement projection applies it once', () => {
+  const f = game(); f.settle(); const before = f.raw(), playerId = f.ids[0];
+  const row = before.current.skillResults.find(item => item.playerId === playerId), count = f.calls();
+  const records = { physicalRankings: before.current.physicalRankings, skills: before.current.skills, ruleFacts: before.current.ruleFacts };
+  f.act('adjust', { playerId, value: 5, note: '裁判补分' });
+  const after = f.raw();
+  assert.equal(after.current.adjustments[playerId], 5);
+  assert.equal(after.current.notes[playerId], '裁判补分');
+  assert.equal(after.current.skillResults.find(item => item.playerId === playerId).finalScore, row.finalScore + 5);
+  assert.equal(f.calls() - count, 1);
+  for (const [key, value] of Object.entries(records)) assert.deepEqual(after.current[key], value, key);
+  assert.deepEqual(after.current.rounds, before.current.rounds);
+  unchanged(f, () => f.act('adjust', { playerId: 'missing-player', value: 1 }), 400);
+  unchanged(f, () => f.act('adjust', { playerId, value: 1.5 }), 400);
+  unchanged(f, () => f.act('adjust', { playerId, value: 1, source: 'client' }), 400);
+  unchanged(f, () => f.act('adjust', { playerId, value: 1 }, f.players[0]), 403);
+});
+
+test('achievement report and judge resolution keep one human record with revision history and honest rejections', () => {
+  const f = game(); f.settle(); const playerId = f.ids[2];
+  f.act('report_achievement', { playerId, coinCap: 7, roundNumber: 1 }, f.players[2]);
+  let reports = f.raw().current.achievementReports;
+  assert.equal(reports.length, 1); assert.equal(reports[0].status, 'pending'); assert.equal(reports[0].revision, 1);
+  assert.equal(reports[0].submittedBy.role, 'player'); assert.equal(reports[0].submittedBy.playerId, playerId);
+  const reportId = reports[0].id, count = f.calls();
+  f.act('resolve_achievement_report', { reportId, reportRevision: 1, approved: true, note: '已核对' });
+  reports = f.raw().current.achievementReports;
+  assert.equal(reports[0].status, 'approved'); assert.equal(reports[0].revision, 2);
+  assert.equal(reports[0].resolvedBy.role, 'judge'); assert.equal(reports[0].judgeNote, '已核对');
+  assert.equal(reports[0].revisions.length, 1); assert.equal(reports[0].revisions[0].coinCap, 7);
+  assert.equal(f.calls() - count, 1);
+  // An unchanged confirmed value needs no second review and no new revision.
+  f.act('report_achievement', { playerId, coinCap: 7, roundNumber: 1 }, f.players[2]);
+  assert.equal(f.raw().current.achievementReports[0].revision, 2);
+  assert.equal(f.raw().current.achievementReports[0].status, 'approved');
+  unchanged(f, () => f.act('report_achievement', { playerId: f.ids[3], coinCap: 1 }, f.players[2]), 403);
+  unchanged(f, () => f.act('report_achievement', { playerId, coinCap: 1001 }), 400);
+  unchanged(f, () => f.act('report_achievement', { playerId, coinCap: 1, status: 'approved' }), 400);
+  unchanged(f, () => f.act('report_achievement', { playerId, coinCap: 1, roundNumber: 2 }), 409);
+  unchanged(f, () => f.act('report_achievement', { coinCap: 1 }), 400);
+});
+
+test('an already resolved achievement report cannot be re-resolved or silently revised', () => {
+  const f = game(); f.settle(); const playerId = f.ids[4];
+  f.act('report_achievement', { playerId, coinCap: 3 }, f.players[4]);
+  const reportId = f.raw().current.achievementReports[0].id;
+  unchanged(f, () => f.act('resolve_achievement_report', { reportId, reportRevision: 2, approved: true }), 409);
+  unchanged(f, () => f.act('resolve_achievement_report', { reportId, reportRevision: 1, approved: 'yes' }), 400);
+  unchanged(f, () => f.act('resolve_achievement_report', { reportId, reportRevision: 1, approved: true }, f.players[4]), 403);
+  f.act('resolve_achievement_report', { reportId, reportRevision: 1, approved: false, note: '请重新登记' });
+  assert.equal(f.raw().current.achievementReports[0].status, 'rejected');
+  unchanged(f, () => f.act('resolve_achievement_report', { reportId, reportRevision: 2, approved: true }), 409);
+  unchanged(f, () => f.act('resolve_achievement_report', { reportId: 'missing', reportRevision: 0, approved: true }), 409);
+});
+
+test('settle_match is the judge header shortcut: playing follows the finish gates, postgame goes to settlement, settlement only revalidates', () => {
+  const f = game(); const count = f.calls();
+  f.act('settle_match'); assert.equal(f.raw().phase, 'postgame');
+  assert.equal(f.calls() - count, 2); assert.equal(f.raw().current.postgameTransitions[0].action, 'settle_match');
+  const countPostgame = f.calls();
+  assert.throws(() => f.act('settle_match'), { status: 409 });
+  assert.equal(f.calls(), countPostgame);
+  f.act('settle_match', { skipPostgamePlayerIds: f.raw().current.postgamePreparation.waitingIds });
+  assert.equal(f.raw().phase, 'settlement'); assert.equal(f.raw().current.skillResults.length, 8);
+  assert.equal(f.raw().current.postgameSkipped, false);
+  const records = f.engine.serialize();
+  f.act('settle_match'); assert.equal(f.raw().phase, 'settlement');
+  assert.deepEqual({ ...f.engine.serialize().rooms[f.roomId], revision: records.rooms[f.roomId].revision },
+    records.rooms[f.roomId]);
+  const h = game(); h.act('rank', { rank: 2, playerId: null });
+  unchanged(h, () => h.act('settle_match'));
+  unchanged(h, () => h.act('settle_match', {}, h.players[0]), 403);
+});
+
+test('finish_match restores the last frozen archive as the finished current without rewriting it', () => {
+  const f = game({ plannedRounds: 2 }); f.settle(); f.act('confirm_settlement');
+  const before = f.raw(), archive = JSON.stringify(before.rounds), totals = before.totals, count = f.calls();
+  f.act('finish_match');
+  const after = f.raw();
+  assert.equal(after.phase, 'finished'); assert.equal(after.roundNumber, before.rounds.at(-1).number);
+  assert.equal(JSON.stringify(after.rounds), archive);
+  assert.deepEqual(after.totals, totals);
+  assert.deepEqual(after.current.physicalRankings, before.rounds.at(-1).physicalRankings);
+  assert.deepEqual(after.current.adjustments, Object.fromEntries(before.rounds.at(-1).results.map(row => [row.playerId, row.adjustment ?? 0])));
+  assert.deepEqual(after.current.skillResults, before.rounds.at(-1).results);
+  assert.ok(after.winnerIds.length > 0);
+  assert.equal(f.calls() - count, 2);
+  const state = f.engine.serialize(); f.engine.restore(state); assert.deepEqual(f.engine.serialize(), state);
+  unchanged(f, () => f.act('finish_match'));
+  const g = game();
+  unchanged(g, () => g.act('finish_match'));
+  unchanged(g, () => g.act('finish_match', {}, g.players[0]), 403);
+});
+
+test('add_overtime in settlement freezes the played round, extends the plan and opens a fresh draft', () => {
+  const f = game(); f.settle(); const before = f.raw(), results = before.current.skillResults;
+  f.act('add_overtime');
+  const after = f.raw();
+  assert.equal(after.phase, 'ban'); assert.equal(after.plannedRounds, 2);
+  assert.equal(after.roundNumber, 2); assert.equal(after.rounds.length, 1);
+  assert.deepEqual(after.rounds[0].results, results);
+  assert.equal(after.current.skills.length, 0); assert.equal(after.current.picks && Object.keys(after.current.picks).length, 0);
+  unchanged(f, () => f.act('add_overtime', {}, f.players[0]), 403);
+  const g = game();
+  unchanged(g, () => g.act('add_overtime'));
+});
+
+test('add_overtime from the finished archive only extends the plan and reopens the draft; rounds stay frozen', () => {
+  const f = game(); f.settle(); f.act('confirm_settlement'); const before = f.raw(), archive = JSON.stringify(before.rounds);
+  assert.equal(before.phase, 'finished');
+  f.act('add_overtime');
+  const after = f.raw();
+  assert.equal(after.phase, 'ban'); assert.equal(after.plannedRounds, 2); assert.equal(after.roundNumber, 2);
+  assert.equal(JSON.stringify(after.rounds), archive); assert.deepEqual(after.totals, before.totals);
+  assert.equal(after.current.skills.length, 0);
+  const state = f.engine.serialize(), room = state.rooms[f.roomId]; room.plannedRounds = 99; room.phase = 'finished'; f.engine.restore(state);
+  unchanged(f, () => f.act('add_overtime'));
+});
+
+test('restart_beta_game archives the discarded attempt as records only and starts a pristine attempt from the completed draft', () => {
+  const f = game({ beta: true }); markBeta(f); const before = f.raw();
+  f.act('restart_beta_game');
+  const after = f.raw();
+  assert.equal(after.phase, 'pregame'); assert.equal(after.roundNumber, 1);
+  assert.equal(after.betaGameAttempts.length, 1);
+  const attempt = after.betaGameAttempts[0];
+  assert.equal(attempt.roundNumber, 1); assert.equal(attempt.attemptId, 'legacy'); assert.equal(attempt.archivedAt, at);
+  for (const key of projectedFields) assert.equal(key in attempt.current, false, key);
+  assert.deepEqual(attempt.current.picks, before.current.picks);
+  assert.deepEqual(attempt.current.physicalRankings, before.current.physicalRankings);
+  assert.deepEqual(attempt.current.skills, before.current.skills);
+  assert.deepEqual(after.current.picks, before.current.picks);
+  assert.equal(after.current.companionAttemptId == null, false);
+  assert.equal(typeof after.current.companionAttemptId, 'string');
+  assert.notEqual(after.current.companionAttemptId, 'legacy');
+  assert.notEqual(after.current.companionAttemptId, attempt.attemptId);
+  assert.equal(after.current.companionAttemptStartedAt, at);
+  assert.deepEqual(after.current.skills, []); assert.deepEqual(after.current.physicalRankings, Array(8).fill(null));
+  assert.equal(after.formalCompanion, undefined);
+  assert.equal(after.betaTest.identityRound, null);
+  assert.deepEqual(after.players.filter(player => player.testBot).map(player => player.name),
+    before.players.filter(player => player.testBot).map((player, index) => `人机${index + 1}`));
+  assert.deepEqual(f.engine.serialize().rooms[f.roomId].betaGameAttempts, after.betaGameAttempts);
+});
+
+test('restart_beta_game rejects non-test rooms, other phases, incomplete drafts and non-judges without writing', () => {
+  const f = game({ beta: true });
+  unchanged(f, () => f.act('restart_beta_game'), 403); assert.equal(f.raw().phase, 'playing');
+  const g = game({ beta: true }); markBeta(g, { fullCompanionTest: false });
+  unchanged(g, () => g.act('restart_beta_game'), 403);
+  const h = game({ beta: true }); markBeta(h); h.settle();
+  unchanged(h, () => h.act('restart_beta_game'));
+  const i = game({ beta: true }); markBeta(i);
+  const state = i.engine.serialize(), room = state.rooms[i.roomId], removed = room.players.at(-1).id;
+  delete room.current.picks[removed]; i.engine.restore(state);
+  unchanged(i, () => i.act('restart_beta_game'));
+  const j = game({ beta: true }); markBeta(j);
+  unchanged(j, () => j.act('restart_beta_game', {}, j.players[0]), 403);
+});
+
+test('results and godResult read the frozen archive when finished and the last projection otherwise, always without deriving', () => {
+  const f = game(); f.settle(); const live = f.raw(), count = f.calls();
+  assert.deepEqual(f.engine.results(live), live.current.skillResults);
+  assert.deepEqual(f.engine.godResult(live), live.current.godResult);
+  assert.equal(f.calls(), count);
+  f.act('confirm_settlement');
+  const finished = f.raw(), countFinished = f.calls();
+  assert.deepEqual(f.engine.results(finished), finished.rounds[0].results);
+  assert.deepEqual(f.engine.godResult(finished), finished.rounds[0].godResult);
+  assert.equal(f.calls(), countFinished);
+  const detached = f.engine.results(finished); detached[0].finalScore = 12345;
+  assert.notEqual(f.raw().rounds[0].results[0]?.finalScore, 12345);
+});
+
+test('gates validate against the last stored projection: no derivation happens during rejected settlement commands', () => {
+  const f = game(); f.settle();
+  f.setDerive(() => { throw new Error('validation must not derive'); });
+  assert.throws(() => f.act('adjust', { playerId: 'missing', value: 1 }), { status: 400 });
+  assert.throws(() => f.act('report_achievement', { playerId: f.ids[0], coinCap: 1, roundNumber: 2 }), { status: 409 });
+  assert.throws(() => f.act('add_overtime', { force: true }), { status: 400 });
+});
+
+test('a room restored without its stored projection cannot be validated into a settlement commit', () => {
+  const f = game(); f.settle(); const state = f.engine.serialize();
+  let armed = false, calls = 0;
+  const other = new RoomEngine({ sessions: state.sessions, rooms: { [f.roomId]: state.rooms[f.roomId] } }, {
+    now: () => at, id: () => 'restored-projection-check', project(room, derivation) { return { 'current.obligations': derivation.obligationState }; },
+    derive(set, input) { calls++; if (armed) throw new Error('validation must not derive'); return deriveScores(set, input); } });
+  armed = true; const before = calls;
+  assert.equal(other.getPrivateRoom(f.roomId).current.ruleProjection, undefined);
+  assert.throws(() => other.action(f.roomId, f.judge.token, { type: 'confirm_settlement', revision: other.getPrivateRoom(f.roomId).revision }), { status: 409 });
+  assert.equal(calls, before);
 });

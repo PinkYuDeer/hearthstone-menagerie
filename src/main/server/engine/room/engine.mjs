@@ -9,6 +9,8 @@ import { reject } from '#server/engine/room/authority.mjs';
 import { acceptFormalDeclarations, advanceFormalRoom } from '#server/engine/room/commands/pregame.mjs';
 export { RoomError } from '#server/engine/room/authority.mjs';
 
+const confirmedRound = room => (room?.rounds ?? []).find(round => round.number === room?.roundNumber && round.confirmedAt) ?? null;
+
 export class RoomEngine {
   constructor(state = {}, options = {}) {
     initializeEngine(this, options);
@@ -63,6 +65,16 @@ export class RoomEngine {
   applyIngestHawkEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_hawk_evidence', snapshot }, 'ingest_hawk'); }
   applyIngestLionEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_lion_evidence', snapshot }, 'ingest_lion'); }
   applyIngestCombatEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_combat_evidence', snapshot }, 'ingest_combat'); }
+  /** Public result reads: frozen archive when finished, last projection otherwise.
+   * Pure reads — they never derive, refresh or write the room record. */
+  results(room) {
+    const archived = room?.phase === 'finished' ? confirmedRound(room) : null;
+    return structuredClone(archived ? archived.results ?? [] : room?.current?.skillResults ?? []);
+  }
+  godResult(room) {
+    const archived = room?.phase === 'finished' ? confirmedRound(room) : null;
+    return structuredClone(archived ? archived.godResult ?? null : room?.current?.godResult ?? null);
+  }
   getPrivateRoom(id) { return queryRoom(this, id, null, true); }
   getRoom(id, token = null) { return queryRoom(this, id, token); }
   get rooms() { return this.serialize().rooms; }

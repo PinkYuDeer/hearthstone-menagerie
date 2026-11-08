@@ -14,6 +14,7 @@
     1. `createTestEngine` 只创建 `RoomEngine`，删除 `ZOO_TEST_ENGINE`。
     2. 生产代码改为导入 `RoomEngine`。
     3. `server.mjs` 中三处重复的采集调用序列（每处依次调用 `applyIngestFactEvidence` 和 7–8 个 `applyIngest*`）改为调用 `reconcileRules`。仍在同一个 SQLite 事务内提交房间、事件应用记录、消费游标和私密证据，提交后再发布。
+  - 网页里发送旧审核动作的地方改为发送阶段 06 对照表中的新动作：`web/js/tournament/events-submit.js`（执行证据复核、目标冲突复核）、`manual-evidence.js`（战斗人工范围确认）。演示里的同类调用在阶段 07 任务 1 一起改。
   - 完成标准：`npm test` 全量 0 失败、0 跳过；`git grep -n "applyIngest" -- src/main/server/server.mjs` 为空。
   - 提交：`feat(room): 服务与测试切换到新命令层`。
 

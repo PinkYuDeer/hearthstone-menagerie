@@ -8,15 +8,27 @@
 
 ## 接手（2026-11-08 交接，先做）
 
-- [ ] 修复 `b6f3029e` 引入的 3 项失败（`executor.test.mjs`：`rounds`、`betaGameAttempts` 受保护路径，容器定义夹带归档修改）。
+- [x] 修复 `b6f3029e` 引入的 3 项失败（`executor.test.mjs`：`rounds`、`betaGameAttempts` 受保护路径，容器定义夹带归档修改）。
   - 改法：`rounds`、`betaGameAttempts` 不作为任意命令可写的记录路径；只有结算归档和下一局重置这两条命令能**追加**新条目，执行器检查已有条目逐字不变。
   - 原 guard 的意思不变：其他命令写这两处仍然抛错。guard 需要改的，只能补“允许追加”的正例，不删原断言；提交说明写明对应关系。
   - 完成后房间层测试（`src/test/server/engine/room/`）全部通过。
+  - 结果：提交 `22e7eb45`；受保护路径恢复拒绝，仅结算、加赛、重开三条命令可追加且旧条目不变，房间层 294/294 通过。
 
 ## 任务
 
 - [ ] **任务 1. 赛后**
   - 补做（2026-11-08 核对）：表 A 第 10 段还有 7 个动作新层没有注册：`review_combat_manual_scope`、`review_formal_execution_evidence`、`review_formal_fox_penalty`、`review_formal_target_conflict`、`review_formal_upgrade_affordability`、`revise_settlement_fact`、`withdraw_settlement_fact`。全部补上，各有测试；做完再勾选。
+  - 补做口径（用户 2026-11-08，选 A 并加条件）：
+    - `revise_settlement_fact`、`withdraw_settlement_fact`：已注册，清单误列，不用做。
+    - `review_formal_fox_penalty`：按盘点附录“不搬”，不加兼容别名（第 4 节第 13 条：只为真实发送方保留）。
+    - `review_formal_upgrade_affordability`：按原名实现，读新层 `tavern.affordability` 规则事实。
+    - `review_formal_execution_evidence`、`review_formal_target_conflict`、`review_combat_manual_scope`：可以由新层的 `review_ingest_*`、`review_combat_coverage` 或人工事实登记替代，但要先证明等价。这三个动作有真实网页发送方（`events-submit.js:26–27`、`manual-evidence.js:87`），对应的记录在表 B 里是“记录”类（裁判的真实决定）。
+      - 在本任务下写对照表：旧动作表达的是裁判的哪个决定 → 新层用哪个动作表达 → 哪条测试证明。
+      - 每个决定都要有新层测试，而且至少一条是**无伴侣的纯手工对局**（用户约定：无伴侣时支持完全手工登记）。
+      - 某个决定在新层表达不了：这一项停下报告，不要硬说“已替代”。
+      - 同时更新表 B 这几行的分类和去向，写明阶段 10 怎么转换已保存的数据。
+    - 验收写“表 A 第 10 段：已注册 / 已替代（附对照）/ 不搬”三个数，加起来等于应有数。
+  - 疑问（2026-11-08 接手核对）：清单与代码现状对不上，已停止并报告。`revise_settlement_fact`、`withdraw_settlement_fact` 已注册并有成功/被拒测试；`review_formal_fox_penalty` 盘点附录写“不搬：无实际发送”；`review_formal_execution_evidence`、`review_formal_target_conflict`、`review_combat_manual_scope` 依赖的正式证据/战斗账本记录未进新层执行器，按原语义没有可复核候选。
   - 结果（旧勾选作废，2026-11-08）：赛后主体和自动罚分已通过，但表A第10段仍有7个动作未注册；补做完成前不计任务1完成。
   - 改动范围：新增 `room/commands/postgame.mjs`；对应测试。
   - 补充范围：`postgame-checks.mjs`、`postgame-decisions.mjs` 按核对和裁定拆分；`command.mjs` 仅注册命令与真实记录叶，`playing.mjs` 补原始名次槽位归属，`room/projection.mjs`、`public-room.mjs` 透出同次门禁、罚分及核对所需证据，不增加推导。
