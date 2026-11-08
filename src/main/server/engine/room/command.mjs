@@ -14,6 +14,7 @@ import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { PLAYING_COMMANDS } from '#server/engine/room/commands/playing.mjs';
 import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { POSTGAME_COMMANDS } from '#server/engine/room/commands/postgame.mjs';
+import { SETTLEMENT_COMMANDS } from '#server/engine/room/commands/settlement.mjs';
 import { standingStats, compareStanding } from '#server/engine/standings.mjs';
 
 const runtimes = new WeakMap();
@@ -53,7 +54,7 @@ const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'roleId', 'kind',
   'autoAccepted', 'approvedOrder', 'reusedPregameDeclaration', 'acknowledgedAt'];
 const formalRecordFields = ['enabled', 'version', 'roomRound', 'gameUuid', 'ingest', 'gameClock', 'gameClockBinding', 'gameClockRevision',
   'gameNames', 'leaderboards', 'actualBattles', 'battles', 'rosterStatus', 'coinCaps', 'gameOver', 'healthRounds', 'heroRounds', 'roundStartPlaces'];
-export const RECORD_PATHS = Object.freeze(['formalCompanion', ...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
+export const RECORD_PATHS = Object.freeze(['formalCompanion', 'rounds', 'betaGameAttempts', 'current', ...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
   ...currentFields.map(key => `current.${key}`), ...godFields.map(key => `current.god.${key}`)]);
 const sync = value => {
   if (value && typeof value.then === 'function') throw new TypeError('Room commands must be synchronous');
@@ -138,10 +139,14 @@ function allocateGenerations(work, wanted, at, id) {
   work.current.obligationRecords = next;
   return projected;
 }
-function immutableArchives(before, work) {
-  if (!isDeepStrictEqual(before.rounds ?? [], work.rounds ?? [])
-      || !isDeepStrictEqual(before.betaGameAttempts ?? [], work.betaGameAttempts ?? []))
-    throw new TypeError('Archived games cannot be changed by a record command');
+function immutableArchives(before, work, command) {
+  const checks = [['rounds', before.rounds ?? [], work.rounds ?? []], ['betaGameAttempts', before.betaGameAttempts ?? [], work.betaGameAttempts ?? []]];
+  for (const [name, oldValue, nextValue] of checks) {
+    if (isDeepStrictEqual(oldValue, nextValue)) continue;
+    if (!command.appendArchives || !Array.isArray(nextValue) || nextValue.length !== oldValue.length + 1
+        || !oldValue.every((row, index) => isDeepStrictEqual(row, nextValue[index])))
+      throw new TypeError('Archived games cannot be changed by a record command');
+  }
 }
 const recordShapes = {
   players: ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
@@ -173,6 +178,17 @@ function patchRecords(work, patch, command) {
     target[parts.at(-1)] = copy(value);
   }
   // Whole-collection writes may not smuggle projected skill fields.
+  if (command.resetCurrent && patch && own(patch, 'current')) {
+    if (Object.keys(patch).some(path => path !== 'current' && path !== 'rounds' && path !== 'roundNumber')) throw new TypeError('Reset command cannot mix record leaves');
+    if (Object.keys(patch.current ?? {}).some(key => !['rulesVersion', 'draftWorkflowVersion', 'bans', 'banConfirmed', 'picks', 'pickReady',
+      'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports', 'battleReports',
+      'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory', 'referees', 'ruleFacts',
+      'ruleFactOperations', 'settlementFacts', 'settlementFactOperations', 'locks', 'declarationWaivers', 'notificationConfirmations',
+      'executionConfirmations', 'combatCoverageLedger', 'god', 'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration',
+      'earlyGameEndObservations', 'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence',
+      'ingestReviewDecisions', 'ingestCoinCapLedger', 'postgameTransitions', 'formalExecutionPenalties', 'obligationRecords'].includes(key)))
+      throw new TypeError('Reset command contains a projected field');
+  }
   if (patch && own(patch, 'current.skills')) for (const row of work.current.skills) {
     if (Object.keys(row).some(key => !skillFields.includes(key))) throw new TypeError('Skill records contain a projection field');
     // Payload is the declaration's raw input; derived states may not be hidden
@@ -253,7 +269,7 @@ export function initializeEngine(engine, options = {}) {
   if (Object.values(capabilities).some(value => typeof value !== 'symbol')
       || new Set(Object.values(capabilities)).size !== Object.keys(capabilities).length) throw new TypeError('Capabilities must be unique server symbols');
   const commands = new Map();
-  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...PLAYING_COMMANDS, ...INGEST_COMMANDS, ...POSTGAME_COMMANDS] : options.commands) {
+  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...PLAYING_COMMANDS, ...INGEST_COMMANDS, ...POSTGAME_COMMANDS, ...SETTLEMENT_COMMANDS] : options.commands) {
     if (!command.type || commands.has(command.type) || !Array.isArray(command.authority)
         || !Array.isArray(command.recordPaths) || command.recordPaths.some(path => !RECORD_PATHS.includes(path))
         || typeof command.write !== 'function') throw new TypeError('Invalid command registration');
@@ -275,7 +291,7 @@ function rebuildEngine(engine, state = {}) {
     work.current.obligationRecords = copy(input.current?.obligationRecords ?? {});
     const derivation = derive(rt, work);
     project(rt, work, derivation, rt.now());
-    immutableArchives(input, work);
+    immutableArchives(input, work, { appendArchives: false });
     setOwn(next.rooms, key, work);
   }
   rt.state = next;
@@ -361,7 +377,8 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   }
   if (before.phase === 'finished' && work.phase !== 'finished') throw new TypeError('Archived room phase cannot change');
   if (derivation) project(rt, work, derivation, at);
-  immutableArchives(before, work);
+  if (command.resetCurrent && ['draw', 'ban', 'pick'].includes(work.phase)) work.current.obligationRecords = {};
+  immutableArchives(before, work, command);
   work.revision = before.revision + 1;
   // Rendering and replay-result cloning must also succeed before either commit.
   const rendered = copy(sync(rt.publicRoom(readonly(copy(work)), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null })));

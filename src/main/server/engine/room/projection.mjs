@@ -142,6 +142,7 @@ export function projectRoom(room, derivation) {
         diagnostics: derivation.diagnostics, preparationInputs: { bindingNotRequired: derivation.preparationInputs.bindingNotRequired,
           requiredTimings: derivation.preparationInputs.requiredTimings },
         settlement: { state: derivation.settlement.state, results: derivation.settlement.results } },
+      settlementArchive: { results: written.skillResults, godResult: written.godResult, skillTrace: written.skillTrace },
       postgameChecks: postgameChecks(room, derivation),
       executionPenalties: derivation.penalties,
       needs: derivation.needs.map(row => ({ kind: row.query.kind, state: row.state, reason: row.reason })),
