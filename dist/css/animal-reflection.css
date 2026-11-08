@@ -21,7 +21,7 @@
 .detail-reflection .detail-reflection-table thead th{padding-block:12px;color:var(--muted);font-size:11px;letter-spacing:.5px;font-weight:500;border-block:1px solid var(--line)}
 .detail-reflection .detail-reflection-table :is(th,td):last-child{padding-right:0;max-width:none}
 .detail-reflection .detail-reflection-table tbody td{color:var(--muted)}
-.detail-reflection .detail-reflection-table tbody th{position:sticky;left:0;background:var(--paper);font-weight:600}
+.detail-reflection .detail-reflection-table tbody th{font-weight:600}
 .detail-reflection .detail-reflection-table tbody tr:last-child :is(th,td){border-bottom:1px solid var(--ink)}
 .detail-reflection .detail-reflection-animal{display:flex;align-items:baseline;gap:12px;white-space:nowrap;color:var(--ink)}
 .detail-reflection .detail-reflection-animal span{color:var(--muted);font-size:10px;font-weight:400;font-variant-numeric:tabular-nums}
@@ -46,7 +46,6 @@
   .detail-reflection .detail-reflection-table-scroll{overflow:visible}
   .detail-reflection .detail-reflection-table{min-width:0;table-layout:auto}
   .detail-reflection .detail-reflection-table :is(th,td){padding:9px 9px 9px 0;font-size:10px}
-  .detail-reflection .detail-reflection-table tbody th{position:static}
   .detail-reflection .detail-reflection-animal{white-space:normal}
   .detail-reflection .detail-reflection-table tr{break-inside:avoid}
 }
