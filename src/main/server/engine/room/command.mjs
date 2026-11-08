@@ -10,6 +10,7 @@ import { projectRoom, assertProjectionPatch, cumulativeTotals } from '#server/en
 import { publicRoom } from '#server/engine/room/public-room.mjs';
 import { ROOM_COMMANDS } from '#server/engine/room/commands/rooms.mjs';
 import { DRAFT_COMMANDS } from '#server/engine/room/commands/draft.mjs';
+import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { standingStats, compareStanding } from '#server/engine/standings.mjs';
 
 const runtimes = new WeakMap();
@@ -219,11 +220,13 @@ function operationIdentity(room, actor, payload) {
     .filter(([key]) => !['revision', 'operationId'].includes(key))) });
 }
 export function initializeEngine(engine, options = {}) {
-  const capabilities = { ...options.capabilities };
+  if (Object.keys(options.capabilities ?? {}).some(key => ['setup', 'declaration'].includes(key)))
+    throw new TypeError('Setup and declaration capabilities are private');
+  const capabilities = { ...options.capabilities, setup: Symbol('room-setup'), declaration: Symbol('room-declaration') };
   if (Object.values(capabilities).some(value => typeof value !== 'symbol')
       || new Set(Object.values(capabilities)).size !== Object.keys(capabilities).length) throw new TypeError('Capabilities must be unique server symbols');
   const commands = new Map();
-  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS] : options.commands) {
+  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS] : options.commands) {
     if (!command.type || commands.has(command.type) || !Array.isArray(command.authority)
         || !Array.isArray(command.recordPaths) || command.recordPaths.some(path => !RECORD_PATHS.includes(path))
         || typeof command.write !== 'function') throw new TypeError('Invalid command registration');
@@ -402,6 +405,12 @@ function exclusive(engine, operation) {
 }
 export function runCommand(engine, roomId, supplied, payload = {}, capability = null) {
   return exclusive(engine, () => executeCommand(engine, roomId, supplied, payload, capability));
+}
+export function runServerCommand(engine, roomId, payload, kind) {
+  if (!['setup', 'declaration'].includes(kind)) throw new TypeError('Unknown server command authority');
+  const rt = runtime(engine), room = lookup(rt.state.rooms, roomId);
+  if (!room) reject('房间不存在', 404);
+  return runCommand(engine, roomId, null, { ...payload, revision: room.revision }, rt.capabilities[kind]);
 }
 export function restoreEngine(engine, state = {}) {
   return exclusive(engine, () => rebuildEngine(engine, state));

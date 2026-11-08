@@ -2,9 +2,11 @@
 import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { projectSettlementFacts } from '#server/engine/settlement-facts.mjs';
 import { projectRuleFacts, ruleFactForms } from '#server/engine/rule-fact-actions.mjs';
-import { ROLE_SKILL_STAGES, roleForSkill, PASSIVE_ROLE_IDS, isArmorSkill, isLegacyArmorReport, GOD_FIRST_EFFECT_ROUND, skillStagesFor, skillUseLimit, REFLECTABLE_EXECUTION_ROLE_IDS, godSkillEffectState } from '#server/engine/skills.mjs';
+import { roleForSkill, isArmorSkill, isLegacyArmorReport, GOD_FIRST_EFFECT_ROUND, REFLECTABLE_EXECUTION_ROLE_IDS, godSkillEffectState } from '#server/engine/skills.mjs';
 import { GOD_ROLE_ID, animalKeyFor, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
-import { pregamePreparation } from '#server/engine/pregame.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
+import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { collaborationAwaitingAcknowledgement } from '#server/engine/execution.mjs';
 import { visibleRegistrationRequirement, visibleRegistrationRecord } from '#server/engine/formal/formal-registration-visibility.mjs';
 import { settlementReviewCurrentValue } from '#server/ingest/settlement/ingest-settlement-display.mjs';
@@ -17,6 +19,12 @@ const clone = structuredClone;
 const validAnimal = value => { try { animalKeyFor(value); return true; } catch { return false; } };
 const requestKind = request => request.kind ?? request.payload?.mode ?? (Number(request.roleId) === legacyIdFor('parrot') ? 'copy' : 'use');
 const confirmedCurrentRound = room => room.phase === 'finished' ? (room.rounds ?? []).find(round => round.number === room.roundNumber && round.confirmedAt) : null;
+const definitionForRole = role => {
+  try { const key = animalKeyFor(role); return RULE_SET.animals.find(animal => animal.key === key); } catch { return null; }
+};
+const declarationDefinition = (room, source) => {
+  try { const key = animalForUse(room, source); return RULE_SET.animals.find(animal => animal.key === key); } catch { return null; }
+};
 
 function publicSnapshot(room) {
   const result = clone(room);
@@ -69,17 +77,17 @@ function postgamePreparation(room) {
     const copied = roleId === legacyIdFor('parrot') && own.some(request => request.status === 'approved' && requestKind(request) === 'copy');
     let required = false, status = 'unnecessary';
     if (validAnimal(roleId) && (roleId !== legacyIdFor('parrot') || copied)) {
-      const effective = roleForSkill(room, source);
-      const eligible = !PASSIVE_ROLE_IDS.includes(effective) && skillStagesFor(room, source).includes('post') && (!god || !!source.playerId);
+      const definition = declarationDefinition(room, source);
+      const eligible = definition && !isPassiveAnimal(definition) && definition.declare.stages.includes('post') && (!god || !!source.playerId);
       const approved = uses.filter(request => request.status === 'approved');
       const pending = uses.filter(request => request.status === 'pending');
-      if (effective === legacyIdFor('panda')) {
+      if (definition?.key === 'panda') {
         // Panda is already active; simultaneous-elimination review is optional.
         for (const request of approved) pandaReviews.push({ id: participant.id, name: participant.name ?? '', kind: god ? 'god' : 'player', requestId: request.id });
       }
       if (eligible) {
         required = true;
-        const limit = skillUseLimit(room, source);
+        const limit = definition.declare.charges;
         if (pending.length) status = 'pending';
         else if (approved.length >= limit) status = 'approved';
         else status = 'waiting';
@@ -260,7 +268,8 @@ function publicSkillStates(room, viewer = {}, revealed = false) {
     const selectedRole = god ? room.current.god?.borrowedRoleId : room.current.picks?.[participant.id];
     const copy = requests.find(request => request.status === 'approved' && (request.kind ?? request.payload?.mode) === 'copy');
     const roleId = copy?.payload?.copiedRoleId ?? publicCopiedRoleId(room, copy) ?? selectedRole;
-    const passive = PASSIVE_ROLE_IDS.includes(Number(roleId));
+    const definition = definitionForRole(roleId);
+    const passive = definition ? isPassiveAnimal(definition) : false;
     let status;
     if (requests.some(request => request.status === 'pending')) status = 'pending';
     else if (requests.some(request => request.status === 'approved' && (request.kind ?? request.payload?.mode) !== 'copy')) status = 'approved';
@@ -268,7 +277,7 @@ function publicSkillStates(room, viewer = {}, revealed = false) {
       const subjectId = god ? room.current.god?.boundPlayerId : participant.id;
       const rank = subjectId ? (room.current.rankings ?? []).indexOf(subjectId) + 1 : 0;
       const ineligibleElephant = Number(roleId) === legacyIdFor('elephant') && rank >= 1 && rank <= 3;
-      const canDeclare = !!stage && !passive && ROLE_SKILL_STAGES[roleId]?.includes(stage) && !ineligibleElephant && !(god && room.phase !== 'pregame' && !subjectId);
+      const canDeclare = !!stage && !passive && definition?.declare?.stages.includes(stage) && !ineligibleElephant && !(god && room.phase !== 'pregame' && !subjectId);
       status = canDeclare ? room.phase === 'playing' ? 'unused' : 'ready' : 'unnecessary';
     }
     const awaitingAcknowledgement = room.phase === 'pregame' && requests.some(request => request.status === 'approved' && collaborationAwaitingAcknowledgement(request));
@@ -476,7 +485,7 @@ function projectVisibleRoom(room, viewer = {}) {
   }
   result.current.skillTargetImmunity = [...immunityByPlayer].map(([playerId, fromRound]) => ({ playerId, fromRound }));
   if (publicGodBearPending(room) && (viewer.isJudge || revealed)) result.current.skillTargetImmunity = null;
-  if (room.phase === 'pregame') result.current.preparation = pregamePreparation(room);
+  if (room.phase === 'pregame') result.current.preparation = clone(room.current.preparation);
   delete result.current.postgameCombatChecks;
   if (['postgame', 'settlement'].includes(room.phase)) {
     result.current.postgamePreparation = postgamePreparation(room);

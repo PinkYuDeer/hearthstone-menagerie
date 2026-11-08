@@ -1,11 +1,12 @@
 /** Minimal new command container; business commands are registered in steps 5–12.
  * It neither subclasses nor delegates to the retired TournamentEngine. */
 import { initializeEngine, restoreEngine, snapshotEngine, queryRoom, querySession,
-  runCommand, runContainer, queryOptions } from '#server/engine/room/command.mjs';
+  runCommand, runContainer, queryOptions, runServerCommand } from '#server/engine/room/command.mjs';
 import { randomInt } from 'node:crypto';
 import { ROOM_CONTAINER_COMMANDS, resolveRoomId, listRooms, shuffle } from '#server/engine/room/commands/rooms.mjs';
 import { animalRefreshAvailability, activePlayer } from '#server/engine/room/commands/room-roster.mjs';
 import { reject } from '#server/engine/room/authority.mjs';
+import { acceptFormalDeclarations, advanceFormalRoom } from '#server/engine/room/commands/pregame.mjs';
 export { RoomError } from '#server/engine/room/authority.mjs';
 
 export class RoomEngine {
@@ -39,6 +40,13 @@ export class RoomEngine {
     const player = room.players.find(item => item.sessionToken === actor?.token && activePlayer(item));
     if (actor?.role !== 'player' || !player) reject('请先以选手身份加入本房间', 403);
     return structuredClone(player);
+  }
+  acceptFormalDeclarations(id) {
+    return acceptFormalDeclarations(this, id, queryOptions(this), (roomId, payload, kind) => runServerCommand(this, roomId, payload, kind));
+  }
+  advanceFormalRoom(id, options = {}) {
+    return advanceFormalRoom(this, id, { ...queryOptions(this), ...options },
+      (roomId, payload, kind) => runServerCommand(this, roomId, payload, kind));
   }
   getPrivateRoom(id) { return queryRoom(this, id, null, true); }
   getRoom(id, token = null) { return queryRoom(this, id, token); }

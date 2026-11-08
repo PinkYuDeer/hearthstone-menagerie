@@ -94,7 +94,7 @@ function crowdPickReady(room, playerId) {
   return !!ready && ready.roundNumber === room.roundNumber && ready.roleId === room.current.picks[playerId];
 }
 function command(type, authority, validate, write, advance) {
-  return { type, authority, recordPaths, validate,
+  return { type, authority: ['draw', 'begin_ban', 'advance'].includes(type) ? [...authority, 'capability:setup'] : authority, recordPaths, validate,
     write(previous, payload, ctx) {
       const work = structuredClone(previous); write?.(work, payload, ctx);
       return { patch: roomRecordPatch(previous, work) };
