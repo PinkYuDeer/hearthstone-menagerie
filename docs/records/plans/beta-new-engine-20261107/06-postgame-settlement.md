@@ -16,7 +16,8 @@
 
 ## 任务
 
-- [ ] **任务 1. 赛后**
+- [x] **任务 1. 赛后**
+  - 结果：`18d82654`；表 A 第 10 段动作覆盖 19 = 已注册 15 / 已替代 3（附对照）/ 不搬 1；房间层 311/311、五项静态检查与独立审核通过。
   - 补做（2026-11-08 核对）：表 A 第 10 段还有 7 个动作新层没有注册：`review_combat_manual_scope`、`review_formal_execution_evidence`、`review_formal_fox_penalty`、`review_formal_target_conflict`、`review_formal_upgrade_affordability`、`revise_settlement_fact`、`withdraw_settlement_fact`。全部补上，各有测试；做完再勾选。
   - 补做口径（用户 2026-11-08，选 A 并加条件）：
     - `revise_settlement_fact`、`withdraw_settlement_fact`：已注册，清单误列，不用做。
@@ -36,7 +37,7 @@
     | `review_formal_target_conflict`（裁判确认目标/初甲登记） | 按动物用权威人工动作：狮子 `record_lion_survivor_board`、狐狸 `bind_formal_fox_opponent`、蝮蛇 `confirm_viper_target`、苍鹰 `declare_hawk_armor`；声明本身改 `revise_skill`。伴侣证据与人工事实冲突用 `review_ingest_lion`/`review_ingest_rule` 的 keep/use_current/withdraw | `postgame-decisions.test.mjs` 纯手工 `confirm_viper_target`；`playing-facts.test.mjs` 的狮子/狐狸/苍鹰纯手工；`ingest-reviews.test.mjs` 的复核 keep/use_current/withdraw |
     | `review_combat_manual_scope`（裁判确认有限战斗范围完整及是否触发） | 蜘蛛/公鸡：`review_combat_coverage`（confirm/withdraw，指纹变化自动失效）；其余 metric：`record_rule_fact` 的 `kill.coverage` 区间事实（closed/complete/noTrigger，支持 kills/damage/battles/survival/courage） | `postgame-checks.test.mjs` 纯手工 `kill.coverage` 确认+撤回；既有 `review_combat_coverage` 确认/撤回/失效测试 |
   - 段 10 覆盖口径：合计 19 = 已注册 15 / 已替代 3 / 不搬 1。已注册 15 = 既有 14 + `review_formal_upgrade_affordability`（`revise_settlement_fact`、`withdraw_settlement_fact` 在既有 14 内）；已替代 3 = 上表三项；不搬 1 = `review_formal_fox_penalty`。
-  - 结果（旧勾选作废，2026-11-08）：赛后主体和自动罚分已通过，但表A第10段仍有7个动作未注册；补做完成前不计任务1完成。
+  - 结果（旧勾选作废，2026-11-08）：赛后主体和自动罚分已通过；补做与替代按用户 A 口径完成，见上“处理”和“对照表”。
   - 改动范围：新增 `room/commands/postgame.mjs`；对应测试。
   - 补充范围：`postgame-checks.mjs`、`postgame-decisions.mjs` 按核对和裁定拆分；`command.mjs` 仅注册命令与真实记录叶，`playing.mjs` 补原始名次槽位归属，`room/projection.mjs`、`public-room.mjs` 透出同次门禁、罚分及核对所需证据，不增加推导。
   - 补充范围：`rules/adapters/obligation-reviews.mjs`、`room-score-inputs.mjs`、`room-records.mjs`、`settlement-facts.mjs`、`coverage-records.mjs`、`facts/kill-coverage.mjs` 接真实审核、熊猫裁定和覆盖原证；`kernel/execution-penalties.mjs`、`pipeline.mjs` 仅在既有罚分阶段消费本次已计算违规观察、按原目录扣分及去重，不新增阶段或改动物算法。
@@ -49,17 +50,19 @@
   - 自动罚分修复后的最终门槛：房间288/288、默认1802/2149，余347固定失败；新入口1747/2149，余402项与前次相同；新增3项罚分回归及9项赛后裁定均通过，0取消/跳过。
   - 提交：`feat(room): 赛后命令`。
 
-- [ ] **任务 2. 结算与归档**
+- [x] **任务 2. 结算与归档**
+  - 结果：`c67ef6d0`；表 A 第 11 段动作注册 7/7；结算测试 16/16、房间层 306/306、五项静态检查与独立审核通过。
   - 补做（2026-11-08 核对）：表 A 第 11 段还有 7 个动作新层没有注册：`adjust`（裁判调分，真实发送方 `web/js/tournament/events-submit.js:111` 和演示）、`add_overtime`、`finish_match`、`settle_match`、`restart_beta_game`、`report_achievement`、`resolve_achievement_report`。全部补上，各有测试；`adjust` 先做，任务 3 依赖它。做完再勾选。
-  - 结果（旧勾选作废，2026-11-08）：结算确认与归档主体4/4已通过，但表A第11段仍有7个动作未注册；先补动作和调分测试后再勾选。
+  - 结果（旧勾选作废，2026-11-08）：结算确认与归档主体已通过；补做 7 个动作后按上一条结果完成。
   - 改动范围：新增 `room/commands/settlement.mjs`；`room/projection.mjs`（结算写回）；对应测试。
   - 补充范围：`room/engine.mjs` 增加 `results`、`godResult` 纯读接口（finished 读冻结归档，其余读上一次投影，不重新推导）。
   - 内容：结算写回（`settlementWriteback`）、`confirm_settlement`、加赛、`settle_match`、归档冻结、`restart_beta_game`、成就上报、`results`、`godResult`。
   - 已归档的结果冻结，不再重算；`serialize` → `restore` 后结果相同。
   - 提交：`feat(room): 结算与归档命令`。
 
-- [ ] **任务 3. 鸳鸯平分 guard**
-  - 疑问：现有八条公开 guard 在 `ZOO_TEST_ENGINE=room` 下均执行 `adjust` 后得到“未知操作”；新房间命令层没有 `adjust` 命令，而任务3改动范围只有测试和文档，无法在不新增生产命令或改写行为的情况下满足“公开动作驱动”。按约定暂停并报告。
+- [x] **任务 3. 鸳鸯平分 guard**
+  - 结果：`a16331ed`；8 条在新层（`ZOO_TEST_ENGINE=room`）8/8 通过且原期望值未改；默认旧引擎同 8 项属阶段 04 固定名单，留阶段 07 任务 3。
+  - 说明：`adjust` 已由任务 2 注册，八条 guard 的“未知操作”已消失；本轮只加固公开动作与结算投影断言。
   - 改动范围：`src/test/server/duck-sharing-guards.test.mjs`；`docs/testing/key-behaviours.md`。
   - 推导页第 3 节的 6 个例子各一条，再加“臭鼬反弹组内乌龟”“组内有熊”各一条，共 8 条，全部通过公开房间动作驱动。已有的算在内，缺的补上。
   - 完成标准：8 条在新层通过。
@@ -67,10 +70,16 @@
 
 ## 验收
 
-- [ ] 表 A 第 11 段动作全部在新层注册（含补做的 7 个），各有成功和被拒测试；第 10 段写“已注册 / 已替代（附对照）/ 不搬”三个数，合计 19，替代项有等价测试与表 B 转换去向。
-- [ ] 房间层测试全部通过；鸳鸯平分 8 条在新层通过。
-- [ ] 全部门槛通过；已 push。旧测试的新层失败留到阶段 07 任务 3。
+- [x] 表 A 第 11 段动作全部在新层注册（7/7），各有成功和被拒测试；第 10 段覆盖 19 = 已注册 15 / 已替代 3（附对照）/ 不搬 1，替代项有等价测试与表 B 转换去向。
+- [x] 房间层测试 313/313 通过；鸳鸯平分 8 条在新层 8/8 通过。
+- [x] 各项门槛通过；独立审核 1 项必须修复（删除可绕过骰子锁）已修复并复审关闭。随本页收尾提交一同 push。旧测试的新层失败留到阶段 07 任务 3。
 
 ## 结果
 
-（阶段结束时填写，不超过 10 行。按 README 第 6 节第 7 条写模块测试数和动作覆盖数。）
+- 2026-11-08完成：接手修复 `22e7eb45`、任务2 `c67ef6d0`、任务1 `18d82654`、任务3 `a16331ed`、审核修复 `f78b52f3`；未部署、未改主站。
+- 房间层 313/313、结算 16/16、鸳鸯平分新层 8/8、五项静态检查通过；测试按第 4 节 15 条只跑本模块与房间层。
+- 表 A 第 11 段动作注册 7/7；第 10 段覆盖 19 = 已注册 15 / 已替代 3（附对照）/ 不搬 1，替代项有无伴侣纯手工测试和表 B 阶段 10 去向。
+- 执行器只允许结算、加赛、重开追加归档且旧条目逐字不变；删除仅限 `formalCompanion`；`results`/`godResult` 纯读。
+- 独立审核 1 项必须修复（`undefined` 删除绕过骰子锁）已修复复审；剩余建议项 `finish_match` 二次推导按统一投影设计不修。
+- 旧测试在新层失败按第 4 节 15 条留阶段 07 任务 3；默认旧引擎鸳鸯 guard 8 项属阶段 04 固定名单；阶段 05 的黄鼠狼、锦鲤两条同在阶段 07 任务 3 验收。
+- 全程未部署、未修改主站、未向任何伴侣更新源发布。

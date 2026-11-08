@@ -58,7 +58,7 @@
 | 03 | [03-pregame.md](03-pregame.md) | 赛前声明 | 完成 2026-11-08 |
 | 04 | [04-playing.md](04-playing.md) | 对局中的登记与执行 | 完成 2026-11-08 |
 | 05 | [05-ingest.md](05-ingest.md) | 伴侣与采集入口 | 完成 2026-11-08（两项赛后验证依约留阶段06） |
-| 06 | [06-postgame-settlement.md](06-postgame-settlement.md) | 赛后、结算与归档 | 进行中（任务 1、2 补做中；先修 3 项新增失败） |
+| 06 | [06-postgame-settlement.md](06-postgame-settlement.md) | 赛后、结算与归档 | 完成 2026-11-08 |
 | 07 | [07-demo.md](07-demo.md) | 演示与教程 | 未开始 |
 | 08 | [08-cutover.md](08-cutover.md) | 一次切换，删除旧代码 | 未开始 |
 | 09 | [09-page-forms.md](09-page-forms.md) | 页面表单由声明生成 | 未开始 |
