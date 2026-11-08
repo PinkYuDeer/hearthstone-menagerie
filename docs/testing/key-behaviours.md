@@ -113,3 +113,40 @@
 | G22 | 上帝操作权限属于房间上帝且共生来源不混淆。 | roles.js / 上帝；用户约定 / 四视角 | HTTP | room-contracts | guard |
 | G23 | 归档局在后续局登记、结算和重载后保持原结果；合法名次更正后的提前/自动完赛也只读冻结名次、分数与上帝结果。 | 用户约定 / 归档不可重算 | 房间 API | room-contracts、settlement-authority-guards | guard |
 | G24 | 赛后准备→结算预览→确认仅提交一次；缺证/冲突拒绝准备、快捷结算、确认与加赛归档，补证恢复。 | 用户约定 / 房间流程与事实池权威 | 房间 API | room-contracts、settlement-authority-guards | guard |
+
+## 采集
+
+阶段05使用合成来源与真实上传/证据接纳接口；以下30组（原29组加蝮蛇裁判优先对照）覆盖上传契约和28种动物。规则结果必须实际断言，依赖齐备不能替代结果；缺证不视为零，人工更正优先。旧入口验证后，同一批场景由新入口重新验证。
+
+| 编号 | 行为 | 组件 | 门槛 |
+|---|---|---|---|
+| I01 | 无效或已撤销设备凭证拒绝上传，不推进确认序号或改变原始证据。 | ingest-upload-contracts | guard |
+| I02 | 相同上传重试只保存一次，确认序号和来源摘要不重复推进。 | ingest-upload-contracts | guard |
+| I03 | 乱序上传不越过缺口，连续重传后按原始序号接纳。 | ingest-upload-contracts | guard |
+| I04 | 非法帧、事件或对象字段原子拒绝，不妨碍后续合法上传。 | ingest-upload-contracts | guard |
+| I05 | lion：真实生效轮八人榜进入事实后，裁决目标为仍存活的末位。 | ingest-animal-special-evidence | guard |
+| I06 | elephant：来源实际名次参与庇护计分，声明不代替死亡。 | ingest-animal-evidence | guard |
+| I07 | mouse：来源实际名次参与互换，采用真实目标名次。 | ingest-animal-evidence | guard |
+| I08 | deer：来源实际名次用于联动分数。 | ingest-animal-evidence | guard |
+| I09 | weasel：真实终局和目标事实支持窃取计分。 | ingest-animal-special-evidence | guard |
+| I10 | parrot：已接纳复制授予与来源事实共同产生实际复制结果。 | ingest-animal-special-evidence | guard |
+| I11 | cat：实际升本证据用于禁升本规则评估。 | ingest-animal-evidence | guard |
+| I12 | rabbit：实际升本或不能升本证据用于必升本规则评估。 | ingest-animal-evidence | guard |
+| I13 | fox：真实对位及开场阵容用于目标和限制评估。 | ingest-animal-evidence | guard |
+| I14 | skunk：真实伤害与动物作用用于反弹结果，不以设备结论代计分。 | ingest-animal-evidence | guard |
+| I15 | viper：保存真实回合榜位，按裁判确认的对象计分；榜位一致时被确认者扣2分。 | ingest-animal-evidence | guard |
+| I16 | monkey：来源实际名次用于预测命中计分。 | ingest-animal-special-evidence | guard |
+| I17 | goshawk：完整初甲与真实主动选择观测用于限制评估。 | ingest-animal-evidence | guard |
+| I18 | wolf：真实击杀事实用于登记狩猎结果。 | ingest-animal-evidence | guard |
+| I19 | spider：目标真实死亡与唯一击杀者用于投毒结果。 | ingest-animal-evidence | guard |
+| I20 | mandarin-duck：真实名次与有效绑定用于最终平分。 | ingest-animal-evidence | guard |
+| I21 | panda：真实淘汰时点与名次用于翻滚结果。 | ingest-animal-evidence | guard |
+| I22 | hedgehog：来源实际伤害数值用于反甲阈值。 | ingest-animal-evidence | guard |
+| I23 | peacock：真实开战种族数量用于声明回合计分。 | ingest-animal-evidence | guard |
+| I24 | owl：真实战斗结果用于声明回合得分。 | ingest-animal-evidence | guard |
+| I25 | rooster：真实生命、护甲或击杀事实用于五德对应结果。 | ingest-animal-evidence | guard |
+| I26 | flamingo：真实目标击杀证据用于连结结果，缺覆盖不冒零击杀。 | ingest-animal-evidence | guard |
+| I27 | pufferfish：真实死亡与死后下一招募榜用于爆炸推导。 | ingest-animal-evidence | guard |
+| I28 | dog：真实开战可击杀、生还与保护观测用于存活奖励。 | ingest-animal-evidence | guard |
+| I29 | bear、turtle、pangolin、koi：自动授予或服务器锁骰不伪造采集证据，其真实规则结果仍须验证。 | ingest-animal-special-evidence | guard |
+| I30 | viper裁判优先：可信榜单第2名为A、裁判确认B时仍由B扣2分，榜单与裁判确认记录都保留；新层的裁判专见冲突标记在任务2验证。依据：用户约定2026-11-08。 | ingest-animal-evidence | guard |
