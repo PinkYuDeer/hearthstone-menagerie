@@ -66,8 +66,8 @@ function snapshot(record) {
     ...(record.review ? { review: clone(record.review) } : {}) };
 }
 
-function audit(record, kind, actor, at, note = '') {
-  record.history.push({ id: randomUUID(), kind, actor: clone(actor), at, note, ...snapshot(record) });
+function audit(record, kind, actor, at, note = '', createId = randomUUID) {
+  record.history.push({ id: createId(), kind, actor: clone(actor), at, note, ...snapshot(record) });
 }
 
 function operationIdentity(payload, context, fail) {
@@ -98,7 +98,7 @@ export function replaySettlementFactAction(room, payload, context, fail) {
 }
 
 /** Manual claims are deliberately outside the automatic evidence and scoring arrays. */
-export function applySettlementFactAction(room, payload, context, fail) {
+export function applySettlementFactAction(room, payload, context, fail, { now = () => new Date().toISOString(), id = randomUUID } = {}) {
   const operation = operationIdentity(payload, context, fail);
   const replay = replayedOperation(room, payload, operation, fail);
   if (replay) return replay;
@@ -107,15 +107,15 @@ export function applySettlementFactAction(room, payload, context, fail) {
   if (!['postgame', 'settlement'].includes(room.phase)) fail('请在局后或结算时补充事实', 409);
   const records = room.current.settlementFacts ?? [];
   let record;
-  const at = new Date().toISOString();
+  const at = now();
   if (payload.type === 'submit_settlement_fact') {
     if (context.isJudge || !context.playerId) fail('补充事实须由本房间选手本人提交', 403);
     const fact = factValue(room, payload.fact, fail);
     noDuplicate(records, room, context.playerId, fact, null, fail);
-    record = { id: randomUUID(), schema: 1, source: 'player_supplement', roundNumber: room.roundNumber,
+    record = { id: id(), schema: 1, source: 'player_supplement', roundNumber: room.roundNumber,
       rulesVersion: room.current.rulesVersion ?? room.rulesVersion ?? null,
       submitter: actor, fact, status: 'pending', version: 1, createdAt: at, updatedAt: at, history: [] };
-    audit(record, 'submitted', actor, at);
+    audit(record, 'submitted', actor, at, '', id);
     records.push(record);
   } else {
     record = records.find(value => value.id === payload.factId);
@@ -136,11 +136,11 @@ export function applySettlementFactAction(room, payload, context, fail) {
     if (payload.type === 'review_settlement_fact') {
       record.status = payload.approved ? 'approved' : 'rejected';
       record.review = { actor, at, note, factVersion: record.version };
-      audit(record, payload.approved ? 'approved' : 'rejected', actor, at, note);
+      audit(record, payload.approved ? 'approved' : 'rejected', actor, at, note, id);
     } else {
       record.status = payload.type === 'withdraw_settlement_fact' ? 'withdrawn' : 'pending';
       delete record.review;
-      audit(record, record.status === 'withdrawn' ? 'withdrawn' : 'revised', actor, at, note);
+      audit(record, record.status === 'withdrawn' ? 'withdrawn' : 'revised', actor, at, note, id);
     }
   }
   operations.push({ id: payload.operationId, actorKey, digest: fingerprint, factId: record.id });

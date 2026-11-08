@@ -191,6 +191,17 @@ export function readRoomScoreInputs(room, { instances, records } = {}) {
     if (id.animalKey === 'viper') for (const [hitIndex, hit] of viperHits(use.payload).entries())
       resolutions.push(viperResolution(room, use, id, hit, hitIndex, ledger?.registrations?.[`viper:${use.id}:${hitIndex}`], validScope, diagnostics));
   }
+  for (const instance of instances.filter(row => row.animalKey === 'panda' && row.state === 'active')) {
+    const ruling = list(room.current?.manualRuleHistory).findLast(row => row.kind === 'panda_adjudication'
+      && row.instanceId === instance.instanceId && row.actor?.role === 'judge' && sameScope(row.scope, scope));
+    if (!ruling) continue;
+    for (let index = resolutions.length - 1; index >= 0; index--) if (resolutions[index].kind === 'pandaRuling'
+      && resolutions[index].instanceId === instance.instanceId) resolutions.splice(index, 1);
+    resolutions.push({ kind: 'pandaRuling', state: 'known', authority: 'human', instanceId: instance.instanceId,
+      useId: provenance.find(row => row.instanceId === instance.instanceId && row.animalKey === 'panda')?.useId ?? null,
+      overrides: ruling.overrides, simultaneousPlayerIds: ruling.simultaneousPlayerIds, withdrawn: false,
+      provenance: { recordType: 'judgeUpdate', recordId: ruling.id } });
+  }
   const god = room.current?.god;
   const mechanical = room.formalCompanion?.enabled === true || room.betaTest?.fullCompanionTest === true;
   const activationInputs = activations(instances, records, rawUses, provenance, diagnostics);

@@ -54,6 +54,8 @@ test('采集 monkey：首局God合法赛前八人竞猜，伴侣真实名次逐�
 
 function finishPublic(g) {
   const order = [...g.ids.filter(id => id !== g.subject), g.subject];
+  if (g.raw().current.god.borrowedRoleId != null && !g.raw().current.god.boundPlayerId)
+    g.bindGod({ gameRound: 8, rankings: [...order], alivePlayerIds: [...g.ids] });
   g.fact('game.terminal', { kind: 'rules' }, { gameRound: 20 });
   for (const [index, playerId] of order.entries()) {
     g.fact('placement.final', { playerId }, { rank: index + 1 });
@@ -149,7 +151,9 @@ test('采集自动能力组 bear/turtle/pangolin/koi：真实免疫、护甲、�
   }
   {
     const g = evidenceGame('koi'); g.start(); finishPublic(g);
-    const use = g.declare({});
+    g.act(g.actors[g.subjectIndex], 'request_skill', { payload: {}, operationId: 'ingest-koi-source-operation-0001' });
+    const useId = g.raw().current.skills.at(-1).id;
+    const use = g.engine.getRoom(g.roomId, g.actors[g.subjectIndex].token).current.skills.find(row => row.id === useId);
     assert.deepEqual(use.koiRoll.dice, [6, 6]); assert.equal(use.koiRoll.source, 'server');
     const d = g.derive(), score = d.effects.find(effect => effect.source.useId === use.id && effect.kind === 'score');
     assert.ok(score); assert.equal(score.delta, 6);

@@ -7,7 +7,7 @@ import { legacyTrace } from '#server/engine/rules/compat/trace.mjs';
 import { batchHooks, prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
 import { deriveExecutionObligations, completedReflectionRewards } from '#server/engine/rules/kernel/execution-obligations.mjs';
 import { reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
-import { assessExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';
+import { deriveExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';
 import { CONSTRAINT_DEFINITIONS, EXECUTION_PENALTY_REQUIREMENTS } from '#server/engine/rules/constraints/catalog.mjs';
 import { rational, sum, number } from '#server/engine/rules/shared/rational.mjs';
 
@@ -224,8 +224,8 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
   const trace = legacyTrace(ordered, { definitions: ruleSet.animals,
     defaultRound: terminal.state === 'known' ? terminal.value : params.untimedLegacyRound,
     untimedRound: params.untimedLegacyRound });
-  const penalties = assessExecutionPenalties(records.penalties, execution.obligationState,
-    ruleSet.constraints?.length ? ruleSet.constraints : CONSTRAINT_DEFINITIONS, { allowUnbound: true });
+  const penalties = deriveExecutionPenalties(execution.groups, execution.obligationState,
+    ruleSet.constraints?.length ? ruleSet.constraints : CONSTRAINT_DEFINITIONS, records.penalties, scoreInputs.scope);
   const preview = totals().map(row => {
     const playerTrace = trace.filter(entry => entry.playerId === row.playerId), adjustment = adjustmentFor(adjustmentRecords, row.playerId);
     const penaltyScore = penalties.filter(record => record.playerId === row.playerId && record.active === true)

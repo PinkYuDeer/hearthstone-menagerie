@@ -1,5 +1,6 @@
 /** Penalties bind to the exact instruction that was adjudicated.
  * Source: checklist 4.4 / suppressedByLionTarget semantics, 2026-11-05. */
+import { createHash } from 'node:crypto';
 import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
 
 const encoded = value => JSON.stringify(canonical(value));
@@ -51,6 +52,62 @@ export function reviewExecutionPenalty(record, obligations, review) {
   }
   return immutable({ ...record, active: review.active, obligationReview: candidate,
     obligationReviewHistory: [...history, ...(record.obligationReview ? [record.obligationReview] : [])] });
+}
+
+/** The existing penalty stage consumes observations already computed for the
+ * exact execution instructions. No second fact evaluation or rule pass occurs. */
+export function deriveExecutionPenalties(groups, obligations, constraints, records = [], scope = {}) {
+  const candidates = new Map();
+  for (const group of groups) {
+    const source = obligations[group.executionKey];
+    if (!current(source) || !group.instructions?.length || group.observations?.length !== group.instructions.length) continue;
+    for (let index = 0; index < group.instructions.length; index++) {
+      if (group.observations[index].state !== 'violated') continue;
+      const instruction = group.instructions[index], definition = constraints.find(row => row.rule === instruction.rule);
+      if (!definition) continue;
+      const identity = encoded([scope.roomRound ?? null, instruction.playerId, instruction.gameRound, definition.penalty.requirement]);
+      if (!candidates.has(identity)) candidates.set(identity, { identity,
+        id: `derived-penalty:${createHash('sha256').update(identity).digest('hex')}`,
+        playerId: instruction.playerId, gameRound: instruction.gameRound, requirement: definition.penalty.requirement,
+        delta: definition.penalty.delta, active: true, source: 'rules', authority: 'ingest_auto', scope,
+        sourceRequestIds: [], obligationBindings: [], evidenceRefs: [] });
+      const row = candidates.get(identity);
+      if (!row.sourceRequestIds.includes(source.useId)) row.sourceRequestIds.push(source.useId);
+      if (!row.obligationBindings.some(binding => binding.key === source.key)) row.obligationBindings.push({ key: source.key,
+        digest: source.digest, generation: source.generation, source: { useId: source.useId, instanceId: source.instanceId,
+          originalRecipient: source.content.originalRecipient } });
+      row.evidenceRefs.push(...(group.observations[index].refs ?? []));
+    }
+  }
+  const observation = value => Array.isArray(value) ? value.map(observation)
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value)
+      .filter(([key]) => !['snapshotDigest', 'snapshotId'].includes(key)).map(([key, child]) => [key, observation(child)])) : value;
+  for (const candidate of candidates.values()) {
+    candidate.obligationBindings.sort((left, right) => encoded(left).localeCompare(encoded(right)));
+    candidate.sourceRequestIds.sort();
+    candidate.observationDigest = createHash('sha256').update(encoded(candidate.evidenceRefs.map(observation))).digest('hex');
+    candidate.id = `derived-penalty:${createHash('sha256').update(encoded({ scope, identity: candidate.identity,
+      bindings: candidate.obligationBindings, observationDigest: candidate.observationDigest })).digest('hex')}`;
+  }
+  const assessed = assessExecutionPenalties(records, obligations, constraints, { allowUnbound: true }).map(row => {
+    if (row.source !== 'rules') return row;
+    const candidate = candidates.get(row.identity);
+    const unchanged = candidate?.observationDigest === row.observationDigest;
+    return { ...row, active: row.active && unchanged,
+      suppression: unchanged ? row.suppression : 'physical_observation_changed' };
+  });
+  const automatic = [...candidates.values()].filter(candidate => {
+    const same = assessed.filter(row => row.playerId === candidate.playerId && row.gameRound === candidate.gameRound
+      && row.requirement === candidate.requirement && row.delta === candidate.delta);
+    const currentDecision = same.some(row => row.active || (row.source !== 'rules' || row.observationDigest === candidate.observationDigest)
+      && row.obligationBindings?.length
+      && row.obligationBindings.every(binding => {
+        const currentRow = obligations[binding.key];
+        return current(currentRow) && currentRow.digest === binding.digest && currentRow.generation === binding.generation;
+      }));
+    return !currentDecision;
+  });
+  return immutable([...assessed, ...automatic]);
 }
 
 /** Unbound rows are temporarily readable for stage-four shadow parity. The

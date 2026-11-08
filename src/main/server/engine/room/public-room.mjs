@@ -405,6 +405,8 @@ const ingestReviewFields = ['id', 'eventId', 'requestId', 'reportType', 'reportI
 
 function projectVisibleRoom(room, viewer = {}) {
   const result = structuredClone(room);
+  if (room.current.ruleProjection?.executionPenalties?.length || room.current.formalExecutionPenalties?.length)
+    result.current.formalExecutionPenalties = clone(room.current.ruleProjection?.executionPenalties ?? room.current.formalExecutionPenalties);
   result.ruleFactForms = ruleFactForms(viewer);
   if (viewer.isJudge && (room.current.ingestEvidence || room.current.ingestFactPool)) {
     result.current.viperTargetConflicts = clone(room.current.ruleProjection?.viperTargetConflicts ?? []);
@@ -416,7 +418,8 @@ function projectVisibleRoom(room, viewer = {}) {
   for (const section of [result.current, ...(result.rounds ?? [])])
     if (section?.combatEvents) section.combatEvents = section.combatEvents.filter(isEffectiveCombatRecord);
   if (result.formalCompanion) result.formalCompanion = projectIngestCompanion({ ...result.formalCompanion,
-    ...(room.current.ruleProjection?.coinCaps?.length ? { coinCaps: room.current.ruleProjection.coinCaps } : {}) }, viewer, { phase: room.phase });
+    ...(room.current.ruleProjection?.coinCaps?.length ? { coinCaps: room.current.ruleProjection.coinCaps } : {}),
+    ...(room.current.ruleProjection?.executionPenalties?.length ? { executionPenalties: room.current.ruleProjection.executionPenalties } : {}) }, viewer, { phase: room.phase });
   for (const section of [result.current, ...result.rounds ?? []]) {
     if (!section) continue;
     for (const key of ['obligations', 'obligationRecords', 'ruleProjection', 'physicalRankings', 'locks',

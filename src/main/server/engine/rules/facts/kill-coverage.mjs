@@ -7,6 +7,7 @@ import { at, whole, contains } from '#server/engine/rules/kernel/windows.mjs';
 import battleResultFact from '#server/engine/rules/facts/battle-result.mjs';
 import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';
 import { ingestWindowInterrupted } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { recordedCoverage } from '#server/engine/rules/adapters/coverage-records.mjs';
 
 const boundaries = { battles: 'combatResult', courage: 'combatResult', survival: 'combatResult',
   damage: 'recruitStart', kills: 'recruitStart' };
@@ -162,7 +163,22 @@ export function coverageFor(room, window = whole(), key = {}, context = {}) {
     .filter(gameRound => contains(window, gameRound));
   if (selected.some(gameRound => !contains(window, gameRound, boundary))) return unknown('coverage_boundary_not_in_window');
   const proofs = selected.map(gameRound => turnCoverage(context, playerId, metric, gameRound));
-  const unresolved = proofs.find(row => row.state === 'conflict') ?? proofs.find(row => row.state !== 'known');
+  const disputed = proofs.find(row => row.state === 'conflict');
+  if (disputed) return withRefs(disputed, proofs);
+  const attested = recordedCoverage(room, { from, until }, { playerId, metric });
+  if (attested) {
+    const observed = context.observe(metric === 'kills' ? 'kill' : metric === 'damage' ? 'damage'
+      : metric === 'battles' ? 'battle.result' : metric === 'courage' ? 'battle.courage' : 'survival.killable', window);
+    const related = observed.items.filter(row => row.refs.some(ref => ref.key?.playerId === playerId
+      || ref.key?.victimId === playerId || ref.key?.killerId === playerId) || row.value?.playerId === playerId
+      || row.value?.killerId === playerId || row.value?.victimId === playerId);
+    if (related.some(row => row.state === 'conflict')) return withRefs(conflict('attestation_has_conflicting_observations'), related);
+    if (attested.value.noTrigger && related.some(row => row.state === 'known' && (metric === 'kills'
+      ? row.value.lethal === true : metric === 'damage' ? row.value.damage > 0 : true)))
+      return withRefs(conflict('attestation_trigger_disagrees'), [...proofs, observed]);
+    return { ...attested, refs: uniqueRefs([...attested.refs, ...proofs.flatMap(row => row.refs ?? [])]) };
+  }
+  const unresolved = proofs.find(row => row.state !== 'known');
   if (unresolved) return withRefs(unresolved, proofs);
   return withRefs(known({ fromRound: from, throughRound: until, closed: true, complete: true,
     noTrigger: proofs.every(row => row.value.noTrigger), notApplicable: proofs.every(row => row.value.notApplicable) },

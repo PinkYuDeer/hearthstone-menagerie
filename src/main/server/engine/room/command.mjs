@@ -13,6 +13,7 @@ import { DRAFT_COMMANDS } from '#server/engine/room/commands/draft.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { PLAYING_COMMANDS } from '#server/engine/room/commands/playing.mjs';
 import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
+import { POSTGAME_COMMANDS } from '#server/engine/room/commands/postgame.mjs';
 import { standingStats, compareStanding } from '#server/engine/standings.mjs';
 
 const runtimes = new WeakMap();
@@ -39,7 +40,7 @@ const currentFields = ['rulesVersion', 'draftWorkflowVersion', 'bans', 'banConfi
   'referees', 'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations', 'locks',
   'declarationWaivers', 'notificationConfirmations', 'executionConfirmations', 'combatCoverageLedger',
   'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
-  'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence', 'ingestReviewDecisions', 'ingestCoinCapLedger'];
+  'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence', 'ingestReviewDecisions', 'ingestCoinCapLedger', 'postgameTransitions', 'formalExecutionPenalties'];
 const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'workflowVersion', 'plannedRounds', 'baseScores',
   'orderBasis', 'revision', 'roundNumber', 'phase', 'createdAt', 'players', 'formerPlayers', 'judges', 'god',
   'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'settings',
@@ -252,7 +253,7 @@ export function initializeEngine(engine, options = {}) {
   if (Object.values(capabilities).some(value => typeof value !== 'symbol')
       || new Set(Object.values(capabilities)).size !== Object.keys(capabilities).length) throw new TypeError('Capabilities must be unique server symbols');
   const commands = new Map();
-  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...PLAYING_COMMANDS, ...INGEST_COMMANDS] : options.commands) {
+  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...PLAYING_COMMANDS, ...INGEST_COMMANDS, ...POSTGAME_COMMANDS] : options.commands) {
     if (!command.type || commands.has(command.type) || !Array.isArray(command.authority)
         || !Array.isArray(command.recordPaths) || command.recordPaths.some(path => !RECORD_PATHS.includes(path))
         || typeof command.write !== 'function') throw new TypeError('Invalid command registration');

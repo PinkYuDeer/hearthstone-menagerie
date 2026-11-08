@@ -18,6 +18,28 @@ export function currentCoverageConfirmation(room, candidate) {
     && ['requestId', 'slot', 'metric', 'subjectId', 'ownerId', 'fromRound', 'throughRound', 'noTrigger']
       .every(key => saved[key] === candidate[key]);
 }
+/** Read an explicit finite judge attestation from record leaves only. No
+ * candidate regeneration or animal runtime is permitted at this fact boundary. */
+export function recordedCoverage(room, bounds, { playerId, metric }) {
+  if (!coverageActive(room)) return null;
+  const candidates = Object.values(room.current?.combatCoverageLedger?.current ?? {}).filter(row => {
+    if (row.subjectId !== playerId || row.metric !== metric || row.decision !== 'confirm' || row.invalidatedAt
+      || row.canConfirm !== true || !Number.isSafeInteger(row.fromRound) || !Number.isSafeInteger(row.throughRound)
+      || row.fromRound < 1 || row.throughRound > 100 || row.fromRound > bounds.from || row.throughRound < bounds.until
+      || !row.dependencies || row.fingerprint !== coverageFingerprint(room, row.dependencies)
+      || coverageHash(row.scope) !== coverageHash(coverageScope(room))) return false;
+    const original = Object.fromEntries(['requestId', 'slot', 'metric', 'animalKey', 'ownerId', 'actorType', 'subjectId',
+      'fromRound', 'throughRound', 'noTrigger', 'canConfirm', 'reason', 'scope', 'fingerprint', 'dependencies']
+      .filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]]));
+    return row.digest === coverageHash(original) && row.reviewedBy?.role === 'judge'
+      && (room.judges ?? []).some(judge => row.reviewedBy.id != null ? judge.id === row.reviewedBy.id : judge.name === row.reviewedBy.name);
+  });
+  if (!candidates.length) return null;
+  return { state: 'known', source: 'human', value: { fromRound: bounds.from, throughRound: bounds.until,
+    closed: true, complete: true, noTrigger: candidates.every(row => row.noTrigger) },
+  refs: candidates.map(row => ({ kind: 'kill.coverage', source: 'human', authority: 'human',
+    identity: { confirmationId: row.id }, key: { requestId: row.requestId, slot: row.slot } })) };
+}
 export const coverageActive = room => room.workflowVersion === 2 && String(room.current?.rulesVersion) === '1013'
   && ['playing', 'postgame', 'settlement'].includes(room.phase)
   && !room.rounds?.some(row => (row.number ?? row.roundNumber) === room.roundNumber && row.confirmedAt);
@@ -36,7 +58,7 @@ export function coverageFingerprint(room, dependencies) {
     'createdAt', 'approvedAt', 'declaredBeforeBinding', 'declarationPhase', 'judgeUpdates']));
   return coverageHash({ dependencies, scope: coverageScope(room), picks: current.picks,
     declarations: rows(declarations.map(row => ({ ...domain(row), createdAt: row.createdAt }))),
-    god: select(current.god, ['borrowedRoleId', 'manualBinding', 'boundPlayerId', 'boundAtGameRound', 'alivePlayerIds']),
+    god: { borrowedRoleId: current.god?.borrowedRoleId ?? null, manualBinding: current.god?.manualBinding ?? null },
     roster: rows((room.players ?? []).map(row => ({ id: row.id }))), physicalRankings: current.physicalRankings,
     eliminationRounds: current.eliminationRounds, ruleFacts: rows(domain(current.ruleFacts)),
     settlement: domain(select(current.ingestSettlementLedger, ['scope', 'ownership', 'acceptedFacts'])),

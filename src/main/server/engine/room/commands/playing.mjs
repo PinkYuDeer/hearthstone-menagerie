@@ -58,6 +58,12 @@ function physicalPatch(room, payload, ctx, patch) {
   };
   if (patch['current.physicalRankings']) {
     const before = orderOf(room), after = patch['current.physicalRankings'];
+    ledger.ownership.slots ??= {};
+    after.forEach((value, index) => {
+      if (before[index] !== value || payload.type === 'rank' && payload.rank === index + 1)
+        ledger.ownership.slots[index + 1] = { authority: 'human', value, at: ctx.at,
+          actor: { role: ctx.actor.role, id: ctx.actor.id } };
+    });
     for (const person of room.players) {
       const oldRank = before.indexOf(person.id) + 1, newRank = after.indexOf(person.id) + 1;
       if (oldRank !== newRank || payload.type === 'rank' && person.id === payload.playerId)

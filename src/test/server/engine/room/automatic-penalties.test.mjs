@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
+
+function fixture({ doubled = false } = {}) {
+  const input = room({ cat: true, phase: 'postgame' }); input.workflowVersion = 2;
+  input.current.physicalRankings = [...ids];
+  physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 12 }, 'terminal');
+  if (doubled) {
+    input.current.picks.C = legacyIdFor('cat');
+    input.current.skills.push({ id: 'cat-use-2', playerId: 'C', roleId: legacyIdFor('cat'), kind: 'use',
+      status: 'approved', payload: { gameRound: 1, effectiveRound: 2 }, createdAt: at, approvedAt: at });
+  }
+  for (const id of ids) physicalFact(input, 'tavern.upgrade', { playerId: id, gameRound: 2 },
+    { upgraded: id === 'B', fromTier: 2, toTier: id === 'B' ? 3 : 2, explicitEvent: id === 'B' }, `upgrade-${id}`);
+  const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { now: () => at });
+  const raw = () => engine.getPrivateRoom('room');
+  const act = (type, payload = {}) => engine.action('room', 'judge', { type, revision: raw().revision, ...payload });
+  return { engine, raw, act };
+}
+const score = f => f.raw().current.skillResults.find(row => row.playerId === 'B');
+
+test('complete actual cat violation automatically deducts catalog penalty after skills without persisting an invented source record', () => {
+  const f = fixture();
+  assert.equal(f.raw().current.ruleProjection.executionStates['cat-use'].executionStatus, 'violation');
+  assert.equal(score(f).penaltyScore, -3); assert.equal(score(f).skillScore, 0);
+  assert.deepEqual(f.raw().current.formalExecutionPenalties ?? [], []);
+  const [candidate] = f.raw().current.ruleProjection.executionPenalties;
+  assert.equal(candidate.playerId, 'B'); assert.equal(candidate.gameRound, 2);
+  assert.equal(candidate.requirement, 'do_not_upgrade_tavern'); assert.ok(candidate.obligationBindings.length);
+});
+
+test('same player/turn/requirement from two genuine sources deducts once and retains both obligation sources', () => {
+  const f = fixture({ doubled: true });
+  assert.equal(score(f).penaltyScore, -3);
+  const candidates = f.raw().current.ruleProjection.executionPenalties.filter(row => row.active);
+  assert.equal(candidates.length, 1); assert.equal(candidates[0].sourceRequestIds.length, 2);
+});
+
+test('actual judge revocation applies only to the reviewed instruction; new factual source changes are evaluated rather than silently rebinding', () => {
+  const f = fixture(), [candidate] = f.raw().current.ruleProjection.executionPenalties;
+  f.act('review_formal_execution_penalty', { penaltyId: candidate.id, active: false, note: '真实裁判复核撤销' });
+  assert.equal(score(f).penaltyScore, 0);
+  const saved = f.engine.serialize(); f.engine.restore(saved); assert.equal(score(f).penaltyScore, 0);
+  const fact = f.raw().current.ruleFacts.find(row => row.id === 'upgrade-B');
+  f.act('revise_rule_fact', { factId: fact.id, version: fact.version, key: fact.key,
+    value: { upgraded: false, fromTier: 2, toTier: 2, explicitEvent: false }, note: '更正真实升级结果', operationId: 'penalty-physical-correction-01' });
+  assert.equal(score(f).penaltyScore, 0);
+  assert.equal(f.raw().current.ruleProjection.executionPenalties.some(row => row.active), false);
+  const corrected = f.raw().current.ruleFacts.find(row => row.id === 'upgrade-B');
+  f.act('revise_rule_fact', { factId: corrected.id, version: corrected.version, key: corrected.key,
+    value: { upgraded: true, fromTier: 2, toTier: 3, explicitEvent: true }, note: '新证据再次核实真实升级',
+    operationId: 'penalty-new-physical-observation-01' });
+  assert.equal(score(f).penaltyScore, -3);
+  const active = f.raw().current.ruleProjection.executionPenalties.find(row => row.active);
+  assert.notEqual(active.id, candidate.id);
+});

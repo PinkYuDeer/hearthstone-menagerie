@@ -148,7 +148,7 @@ function requestDecisions(room, use, id, output) {
 function penaltyRecord(penalty) {
   const result = pick(penalty, ['id', 'identity', 'playerId', 'gameRound', 'requirement', 'delta', 'active',
     'source', 'sourceRequestIds', 'createdAt', 'reviewedAt', 'reviews',
-    'obligationBindings', 'obligationReview', 'obligationReviewHistory']);
+    'obligationBindings', 'obligationReview', 'obligationReviewHistory', 'observationDigest', 'evidenceRefs']);
   if (penalty.roleId != null) result.animalKey = animalKeyFor(penalty.roleId);
   if (penalty.sourceRoleIds) result.sourceAnimalKeys = penalty.sourceRoleIds.map(id => animalKeyFor(id));
   result.authority = penalty.reviewedAt ? 'human' : authority(penalty, 'ingest_auto');

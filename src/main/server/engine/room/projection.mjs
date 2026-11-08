@@ -8,6 +8,8 @@ import { currentCoverageConfirmation } from '#server/engine/rules/adapters/cover
 import { manualEarlyGameEndCandidate, manualEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
 import { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
+import { coverageFingerprint, coverageScope } from '#server/engine/rules/adapters/coverage-records.mjs';
+import { postgameReviewDependencies } from '#server/engine/rules/adapters/obligation-reviews.mjs';
 import { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
 import { standingStats, compareStanding, standingWinners } from '#server/engine/standings.mjs';
 import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
@@ -18,7 +20,8 @@ const allowed = new Set(['current.obligations', 'current.notices', 'current.prep
   'current.banOrder', 'current.pickOrder', 'current.draftTurnId', 'current.lockedPickIds', 'current.animalRefreshOpensAt',
   'current.timingRequiredPlayerIds', 'current.timingMissingPlayerIds', 'current.duckBindings', 'current.duckBindingsState',
   'current.skillTargetImmunity', 'current.skillTargetImmunityState', 'current.skillTargetImmunityOutcomes',
-  'current.god.bindingNotRequired', 'current.combatCoverageRequirements', 'current.earlyGameEndConfirmation']);
+  'current.god.bindingNotRequired', 'current.combatCoverageRequirements', 'current.earlyGameEndConfirmation',
+  'current.postgameSkipped']);
 export function assertProjectionPatch(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)
       || Object.keys(patch).some(key => !allowed.has(key))) throw new TypeError('Projector can only return projection fields');
@@ -64,6 +67,28 @@ function refreshRestrictions(room, derivation, notices) {
         || derivation.needs.some(row => row.query.key?.requestId === use.id) };
   });
 }
+function postgameChecks(room, derivation) {
+  const rows = derivation.obligations.filter(row => row.kind === 'postgameCheck' && row.slot === 'combat');
+  return rows.map(work => {
+    const instance = derivation.instances.find(row => row.instanceId === work.instanceId);
+    const useId = work.useId ?? work.instanceId;
+    const detail = derivation.preparationInputs.checks.find(row => row.instanceId === work.instanceId && row.slot === 'combat') ?? {};
+    const terminal = derivation.facts.get('game.terminal', { kind: 'rules' });
+    const target = instance.animalKey === 'spider' ? derivation.facts.get('eliminationRound', { playerId: work.content.targetId }) : null;
+    const ends = [terminal, target].filter(row => row?.state === 'known').map(row => row.value);
+    const observed = work.content.review?.triggerEvents ?? [];
+    return { useId, instanceId: instance.instanceId, ownerId: instance.owner, subjectId: instance.subject,
+      animalKey: instance.animalKey, actorType: instance.origin === 'symbiosis' ? 'god' : 'player', scope: coverageScope(room),
+      fromRound: instance.grantWindow.from, throughRound: ends.length ? Math.min(...ends) : null,
+      fingerprint: coverageFingerprint(room, postgameReviewDependencies(useId)), hasTrigger: observed.length > 0,
+      hasPendingCombat: detail.hasPendingCombat === true,
+      observedState: work.content.observations?.some(row => row.state === 'conflict') ? 'conflict'
+        : work.content.observations?.some(row => row.state !== 'known') ? 'unknown' : 'known',
+      terminalState: terminal.state, targetState: target?.state ?? null, triggerEvents: observed,
+      refs: [...terminal.refs, ...(target?.refs ?? [])], obligationKey: work.key, digest: work.digest,
+      generation: derivation.obligationState[work.key]?.generation ?? 1 };
+  });
+}
 export function projectRoom(room, derivation) {
   const rankings = Array(room.players.length).fill(null);
   for (const row of derivation.placements) if (row.outcome.state === 'known') rankings[row.outcome.value - 1] = row.playerId;
@@ -79,6 +104,9 @@ export function projectRoom(room, derivation) {
     ...(incompleteLobby ? { ready: false } : {}) };
   const post = { ...projectPreparation(godRoom, prepared, 'post', { isJudge: true }),
     ...(incompleteLobby ? { ready: false, settlementReady: false } : {}) };
+  post.combatChecks = post.combatChecks.map(check => check.skillRequestId == null
+    ? { ...check, skillRequestId: derivation.preparationInputs.checks.find(row => row.slot === 'combat'
+      && row.playerId === check.playerId && row.participantId === check.participantId)?.instanceId ?? null } : check);
   const transitions = [['draft', 'pregame'], ['pregame', 'playing'], ['playing', 'postgame'],
     ['playing', 'settlement'], ['postgame', 'settlement'], ['settlement', 'committed']];
   const gates = Object.fromEntries(transitions.map(([from, to]) => [`${from}->${to}`, canAdvance(godRoom, prepared, from, to)]));
@@ -101,6 +129,8 @@ export function projectRoom(room, derivation) {
     winnerIds: room.phase === 'finished' ? standingWinners({ ...room, totals }) : [],
     'current.obligations': derivation.obligationState,
     'current.notices': notices,
+    'current.postgameSkipped': room.phase === 'settlement' && room.current.postgameTransitions?.at(-1)?.to === 'settlement'
+      && room.current.postgameTransitions.at(-1).from === 'playing',
     'current.preparation': pre, 'current.postgamePreparation': post,
     'current.rankings': rankings, 'current.skillResults': written.skillResults,
     'current.skillTrace': written.skillTrace, 'current.godResult': written.godResult,
@@ -108,6 +138,12 @@ export function projectRoom(room, derivation) {
     'current.god.effectStartRound': derivation.instances.find(row => row.origin === 'symbiosis')?.grantWindow.from ?? null,
     'current.ruleProjection': { terminal: plainOutcome(derivation.terminal), gates, executionStates, ...ingestStates,
       settlementState: derivation.settlement.state,
+      lifecycle: { placements: derivation.placements, terminal: derivation.terminal, needs: derivation.needs,
+        diagnostics: derivation.diagnostics, preparationInputs: { bindingNotRequired: derivation.preparationInputs.bindingNotRequired,
+          requiredTimings: derivation.preparationInputs.requiredTimings },
+        settlement: { state: derivation.settlement.state, results: derivation.settlement.results } },
+      postgameChecks: postgameChecks(room, derivation),
+      executionPenalties: derivation.penalties,
       needs: derivation.needs.map(row => ({ kind: row.query.kind, state: row.state, reason: row.reason })),
       diagnostics: derivation.diagnostics.map(row => ({ code: row.code })),
       god: { boundPlayerId: binding?.boundPlayerId ?? null },

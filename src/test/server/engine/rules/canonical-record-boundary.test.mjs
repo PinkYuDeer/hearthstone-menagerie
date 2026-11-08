@@ -56,6 +56,7 @@ test('coverage fingerprint follows physical inputs and ignores derived score/old
 });
 
 function spider(room, noTrigger) {
+  room.judges = [{ id: 'J', name: 'Judge' }];
   room.current.picks.A = legacyIdFor('spider');
   room.current.skills = [{ id: 'spider-use', roleId: legacyIdFor('spider'), playerId: 'A', kind: 'use', payload: { targetId: 'B' }, status: 'approved' }];
   const instance = deriveGrants(room).find(row => row.animalKey === 'spider');
@@ -63,7 +64,7 @@ function spider(room, noTrigger) {
     ownerId: 'A', subjectId: 'A', actorType: 'player' }];
   const fingerprint = coverageFingerprint(room, postgameReviewDependencies('spider-use'));
   room.current.postgameCombatChecks = [{ id: 'check', skillRequestId: 'spider-use', playerId: 'A', status: 'approved',
-    submittedBy: { role: 'judge' }, noTrigger, fingerprint,
+    submittedBy: { role: 'judge', id: 'J', name: 'Judge' }, noTrigger, fingerprint,
     coverageBaseline: { checkId: 'check', requestId: 'spider-use',
       scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null }, fingerprint } }];
   return provenance;

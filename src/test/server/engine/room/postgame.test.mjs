@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
+
+function fixture({ forcePostgame = false, weasel = false, incomplete = false, confirmation = false } = {}) {
+  const input = room(); input.workflowVersion = 2; input.current.physicalRankings = incomplete ? [null, ...ids.slice(1, 7)] : [...ids];
+  if (weasel) input.current.picks.A = legacyIdFor('weasel');
+  if (confirmation) input.settings.postgameConfirmationVersion = 1;
+  physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
+  let calls = 0, counter = 0;
+  const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { now: () => at,
+    id: () => `postgame-server-${++counter}`, ...(forcePostgame ? { formalSettlementGuard() {} } : {}),
+    derive(set, value) { calls++; return deriveScores(set, value); } });
+  const raw = () => engine.getPrivateRoom('room');
+  const act = (type, payload = {}, token = 'judge') => engine.action('room', token, { type, revision: raw().revision, ...payload });
+  return { engine, raw, act, calls: () => calls };
+}
+function unchanged(f, action, status = 409) {
+  const before = f.engine.serialize(), calls = f.calls(); assert.throws(action, { status });
+  assert.deepEqual(f.engine.serialize(), before); assert.equal(f.calls(), calls);
+}
+
+test('finish without postgame work: previous gate and fresh derivation both allow settlement → eight nonempty results, at most two derivations', () => {
+  const f = fixture(), before = f.calls();
+  f.act('finish_game'); assert.equal(f.raw().phase, 'settlement'); assert.equal(f.calls() - before, 2);
+  assert.equal(f.raw().current.skillResults.length, 8); assert.equal(f.raw().current.postgameSkipped, true);
+  assert.equal(f.raw().current.postgameTransitions[0].action, 'finish_game');
+  const count = f.calls(), state = f.engine.serialize(); f.engine.getRoom('room', 'judge'); f.engine.getRoom('room');
+  assert.equal(f.calls(), count); assert.deepEqual(f.engine.serialize(), state);
+});
+
+test('postgame declarations: finish enters postgame, real weasel declaration → prepare uses same complete facts and cannot produce empty settlement', () => {
+  const f = fixture({ weasel: true, forcePostgame: true }); f.act('finish_game'); assert.equal(f.raw().phase, 'postgame');
+  f.act('request_skill', { payload: { targetId: 'B' } }, 'player-A');
+  const before = f.calls(); f.act('prepare_settlement'); assert.equal(f.raw().phase, 'settlement');
+  assert.equal(f.calls() - before, 2); assert.equal(f.raw().current.skillResults.length, 8);
+  assert.equal(f.raw().current.skillResults.find(row => row.playerId === 'A').skillScore, 1);
+  assert.equal(f.raw().current.skillResults.find(row => row.playerId === 'B').skillScore, -1);
+});
+
+test('finish blocks missing physical ranks and browser-forged force/phase, all failed transactions retain original records', () => {
+  const f = fixture({ incomplete: true }); unchanged(f, () => f.act('finish_game'));
+  const g = fixture(); unchanged(g, () => g.act('finish_game', { forcePostgame: true }), 400);
+  unchanged(g, () => g.act('finish_game', {}, 'player-A'), 403);
+});
+
+test('exact postgame opt-out: stale or extra owner list rejected; matching declaration only waiver yields nonempty settlement and preserves receipt identity', () => {
+  const f = fixture({ weasel: true, confirmation: true }); f.act('finish_game'); assert.equal(f.raw().phase, 'postgame');
+  unchanged(f, () => f.act('prepare_settlement', { skipPostgamePlayerIds: [] }));
+  unchanged(f, () => f.act('prepare_settlement', { skipPostgamePlayerIds: ['A', 'B'] }));
+  f.act('prepare_settlement', { skipPostgamePlayerIds: ['A'] });
+  assert.equal(f.raw().phase, 'settlement'); assert.equal(f.raw().current.skillResults.length, 8);
+  const waived = Object.values(f.raw().current.obligations).find(row => row.kind === 'review'
+    && row.content?.purpose === 'declaration' && row.content.ownerId === 'A' && row.content.stage === 'post');
+  assert.equal(waived.state, 'completed'); assert.equal(waived.receipts[0].actorRole, 'judge');
+  assert.deepEqual(f.raw().current.executionConfirmations ?? [], []);
+});
+
+test('prepare refuses missing skill evidence even when eight placements exist, and a return to postgame revalidates after real correction', () => {
+  const f = fixture({ forcePostgame: true }); f.act('finish_game'); f.act('prepare_settlement'); f.act('back_to_results');
+  f.act('rank', { rank: 3, playerId: null });
+  unchanged(f, () => f.act('prepare_settlement'));
+  f.act('rank', { rank: 3, playerId: 'C' }); f.act('prepare_settlement');
+  assert.equal(f.raw().current.skillResults.length, 8);
+});
