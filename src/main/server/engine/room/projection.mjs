@@ -3,18 +3,19 @@ import { projectSkillNotices } from '#server/engine/rules/adapters/notice-projec
 import { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
-import { standingWinners } from '#server/engine/standings.mjs';
+import { standingStats, compareStanding, standingWinners } from '#server/engine/standings.mjs';
 import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const allowed = new Set(['current.obligations', 'current.notices', 'current.preparation', 'current.postgamePreparation',
   'current.rankings', 'current.skillResults', 'current.skillTrace', 'current.godResult', 'current.ruleProjection',
-  'current.god.boundPlayerId', 'current.god.effectStartRound', 'totals', 'winnerIds']);
+  'current.god.boundPlayerId', 'current.god.effectStartRound', 'totals', 'winnerIds',
+  'current.banOrder', 'current.pickOrder', 'current.draftTurnId', 'current.lockedPickIds', 'current.animalRefreshOpensAt']);
 export function assertProjectionPatch(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)
       || Object.keys(patch).some(key => !allowed.has(key))) throw new TypeError('Projector can only return projection fields');
 }
 const plainOutcome = outcome => ({ state: outcome.state, value: outcome.value, reason: outcome.reason ?? null });
-function cumulativeTotals(room) {
+export function cumulativeTotals(room) {
   const people = [...(room.players ?? []), ...(room.formerPlayers ?? []), ...(room.god ? [room.god] : [])];
   return Object.fromEntries(people.map(person => {
     const lineage = new Set([person.id, ...(person.lineageIds ?? [])]);
@@ -25,6 +26,20 @@ function cumulativeTotals(room) {
     }
     return [person.id, total];
   }));
+}
+function draftProjection(room, totals) {
+  const stats = standingStats({ ...room, totals });
+  const order = room.roundNumber > 1 ? [...room.players].sort((left, right) =>
+    compareStanding(stats[left.id], stats[right.id]) || (left.number ?? left.seat ?? 0) - (right.number ?? right.seat ?? 0))
+    .map(player => player.id) : [];
+  const banOrder = order.slice(0, 3);
+  const lockedPickIds = banOrder.filter(id => room.current.banConfirmed?.[id]);
+  return { 'current.pickOrder': order, 'current.banOrder': banOrder,
+    'current.lockedPickIds': lockedPickIds,
+    'current.draftTurnId': room.phase === 'ban' ? banOrder.find(id => !room.current.banConfirmed?.[id]) ?? null : null,
+    'current.animalRefreshOpensAt': room.roundNumber === 1 && room.current.drawStartedAt
+      && !Number.isNaN(Date.parse(room.current.drawStartedAt))
+      ? new Date(Date.parse(room.current.drawStartedAt) + 7200).toISOString() : null };
 }
 function refreshRestrictions(room, derivation, notices) {
   return (room.current.skills ?? []).filter(use => use.status !== 'rejected' && !use.withdrawn).map(use => {
@@ -60,7 +75,8 @@ export function projectRoom(room, derivation) {
   const gates = Object.fromEntries(transitions.map(([from, to]) => [`${from}->${to}`, canAdvance(godRoom, prepared, from, to)]));
   const notices = projectSkillNotices(room, derivation, { isJudge: true });
   const totals = cumulativeTotals(room);
-  return { totals, winnerIds: room.phase === 'finished' ? standingWinners({ ...room, totals }) : [],
+  return { ...draftProjection(room, totals), totals,
+    winnerIds: room.phase === 'finished' ? standingWinners({ ...room, totals }) : [],
     'current.obligations': derivation.obligationState,
     'current.notices': notices,
     'current.preparation': pre, 'current.postgamePreparation': post,

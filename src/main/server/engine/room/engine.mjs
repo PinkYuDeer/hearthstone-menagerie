@@ -4,7 +4,8 @@ import { initializeEngine, restoreEngine, snapshotEngine, queryRoom, querySessio
   runCommand, runContainer, queryOptions } from '#server/engine/room/command.mjs';
 import { randomInt } from 'node:crypto';
 import { ROOM_CONTAINER_COMMANDS, resolveRoomId, listRooms, shuffle } from '#server/engine/room/commands/rooms.mjs';
-import { animalRefreshAvailability } from '#server/engine/room/commands/room-roster.mjs';
+import { animalRefreshAvailability, activePlayer } from '#server/engine/room/commands/room-roster.mjs';
+import { reject } from '#server/engine/room/authority.mjs';
 export { RoomError } from '#server/engine/room/authority.mjs';
 
 export class RoomEngine {
@@ -33,6 +34,12 @@ export class RoomEngine {
   confirmUnavailableDrawAnimals(room, options = {}) { return runContainer(this, ROOM_CONTAINER_COMMANDS.confirmUnavailableDrawAnimals, { id: room.id, ...options }); }
   chooseAnimalRefreshIndex(room, player, candidates) { return (queryOptions(this).randomInt ?? randomInt)(candidates.length); }
   isJudge(room, actor) { return actor?.role === 'judge' && (room.judges ?? []).some(judge => judge.name === actor.name); }
+  judge(room, actor) { if (!this.isJudge(room, actor)) reject('只有本房间裁判可以执行此操作', 403); }
+  ownedPlayer(room, actor) {
+    const player = room.players.find(item => item.sessionToken === actor?.token && activePlayer(item));
+    if (actor?.role !== 'player' || !player) reject('请先以选手身份加入本房间', 403);
+    return structuredClone(player);
+  }
   getPrivateRoom(id) { return queryRoom(this, id, null, true); }
   getRoom(id, token = null) { return queryRoom(this, id, token); }
   get rooms() { return this.serialize().rooms; }

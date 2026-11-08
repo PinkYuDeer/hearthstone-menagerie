@@ -14,7 +14,7 @@ function predictionsFor(payload, ctx) {
   return predictions;
 }
 export default defineAnimal({
-  key: 'monkey', status: 'released', archetype: 'declaredScore',
+  key: 'monkey', status: 'released', archetype: 'declaredScore', draft: { firstGameDrawable: false },
   uses: ['placement.final', 'game.terminal'],
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },

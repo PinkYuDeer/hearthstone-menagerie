@@ -202,6 +202,17 @@ test('synthetic restored draw refresh uses last projection, replays one debit an
   assert.throws(() => f.act(sessions[0], 'refresh_animal', { expectedRoleId: raw.current.picks[own.id], operationId: 'room-refresh-operation-0002' }), { status: 409 });
 });
 
+test('join-code entropy stays independent from fixed draft randomness and pure legacy authority helpers are available', () => {
+  const f = setup({ joinCodeRandomInt: undefined, randomInt: max => max - 1 });
+  const second = f.engine.createRoom(f.judge.token, { title: 'Independent short-code entropy' });
+  assert.notEqual(second.joinCode, f.room.joinCode);
+  assert.equal(f.engine.judge(f.engine.getPrivateRoom(f.room.id), f.engine.session(f.judge.token)), undefined);
+  const alice = f.player('AuthorityPlayer#1'); f.act(alice, 'join', { seat: 1 });
+  const raw = f.engine.getPrivateRoom(f.room.id);
+  assert.equal(f.engine.ownedPlayer(raw, f.engine.session(alice.token)).id, raw.players[0].id);
+  assert.throws(() => f.engine.judge(raw, f.engine.session(alice.token)), { status: 403 });
+});
+
 test('automatic test-room creation gates site options and human creator role without fabricating a referee membership', () => {
   const f = setup({ formalSettlementGuard() {}, betaTestRoomsEnabled: true });
   const alice = f.player('Alice#1');

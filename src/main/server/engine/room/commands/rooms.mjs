@@ -1,5 +1,6 @@
 /** Room/session container definitions moved from TournamentEngine. No rule derivation. */
 import { reject } from '#server/engine/room/authority.mjs';
+import { randomInt } from 'node:crypto';
 import { GOD_ROLE_ID, RULES_VERSION } from '#server/engine/rules/ruleset.mjs';
 import { cleanBattleTag } from '#server/accounts/battletag.mjs';
 import { standingStats, standingWinners } from '#server/engine/standings.mjs';
@@ -74,7 +75,7 @@ const createRoom = {
       ...(actor.role === 'judge' ? { fullCompanionTest: true, requiredCompanions: 8 } : {}) };
     if (payload.settings?.pregameConfirmationVersion === 1) room.settings.pregameConfirmationVersion = 1;
     if (payload.settings?.postgameConfirmationVersion === 1) room.settings.postgameConfirmationVersion = 1;
-    room.joinCode = createJoinCode(new Set(Object.values(state.rooms).map(room => room.joinCode)), options.joinCodeRandomInt ?? ctx.randomInt);
+    room.joinCode = createJoinCode(new Set(Object.values(state.rooms).map(room => room.joinCode)), options.joinCodeRandomInt ?? randomInt);
     room.judges ??= [{ id: `judge-${id}`, name: actor.name, joinedAt: ctx.at }];
     room.god ??= { id: `god-${id}`, name: room.judgeName, roleId: GOD_ROLE_ID };
     return { createRooms: { [id]: room }, result: roomResult(id) };

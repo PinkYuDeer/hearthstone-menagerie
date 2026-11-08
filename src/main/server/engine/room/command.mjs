@@ -6,9 +6,11 @@ import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
 import { reconcileObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 import { authenticate, authorize, reject } from '#server/engine/room/authority.mjs';
-import { projectRoom, assertProjectionPatch } from '#server/engine/room/projection.mjs';
+import { projectRoom, assertProjectionPatch, cumulativeTotals } from '#server/engine/room/projection.mjs';
 import { publicRoom } from '#server/engine/room/public-room.mjs';
 import { ROOM_COMMANDS } from '#server/engine/room/commands/rooms.mjs';
+import { DRAFT_COMMANDS } from '#server/engine/room/commands/draft.mjs';
+import { standingStats, compareStanding } from '#server/engine/standings.mjs';
 
 const runtimes = new WeakMap();
 const copy = structuredClone;
@@ -93,6 +95,12 @@ function ruleInput(work) {
     const { playerId, gameRound, alivePlayerIds, rankings } = god.manualBinding;
     Object.assign(god, { boundPlayerId: playerId, boundAtGameRound: gameRound,
       ...(alivePlayerIds ? { alivePlayerIds } : {}), ...(rankings ? { rankingsAtBinding: rankings } : {}) });
+  } else if (work.roundNumber > 1 && ['pregame', 'playing', 'postgame', 'settlement'].includes(work.phase)
+      && work.players.length === 8) {
+    const stats = standingStats({ ...work, totals: cumulativeTotals(work) });
+    const host = [...work.players].sort((left, right) => compareStanding(stats[left.id], stats[right.id])
+      || (right.number ?? right.seat ?? 0) - (left.number ?? left.seat ?? 0))[0];
+    Object.assign(god, { boundPlayerId: host.id, boundAtGameRound: 1, effectStartRound: 1, bindingSource: 'total-score' });
   }
   input.current.obligations = recordedObligations(work.current.obligationRecords, scopeOf(work));
   // Cross-game target policy reads frozen declarations, never archived scores or
@@ -215,7 +223,7 @@ export function initializeEngine(engine, options = {}) {
   if (Object.values(capabilities).some(value => typeof value !== 'symbol')
       || new Set(Object.values(capabilities)).size !== Object.keys(capabilities).length) throw new TypeError('Capabilities must be unique server symbols');
   const commands = new Map();
-  for (const command of options.commands === undefined ? ROOM_COMMANDS : options.commands) {
+  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS] : options.commands) {
     if (!command.type || commands.has(command.type) || !Array.isArray(command.authority)
         || !Array.isArray(command.recordPaths) || command.recordPaths.some(path => !RECORD_PATHS.includes(path))
         || typeof command.write !== 'function') throw new TypeError('Invalid command registration');

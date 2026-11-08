@@ -153,6 +153,9 @@ export function animalDefinitionErrors(definition) {
     if (!own(definition, field)) errors.push(`${field} is required`);
   if (typeof definition.key !== 'string' || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(definition.key)) errors.push('key must be a stable animal key');
   if (!ANIMAL_STATUSES.includes(definition.status)) errors.push('status is invalid');
+  if (own(definition, 'draft') && (!record(definition.draft)
+      || Object.keys(definition.draft).some(key => key !== 'firstGameDrawable')
+      || typeof definition.draft.firstGameDrawable !== 'boolean')) errors.push('draft.firstGameDrawable must be boolean');
   if (!Array.isArray(definition.uses) || !Array.from(definition.uses).every(factKind)
     || new Set(definition.uses).size !== definition.uses.length) errors.push('uses must be a unique fact-kind array');
   if (!record(definition.interactions)) errors.push('interactions must explicitly declare all six policies');
@@ -197,7 +200,7 @@ export function validateAnimalDefinition(definition) {
 export function defineAnimal(definition) {
   validateAnimalDefinition(definition);
   const archetype = ANIMAL_ARCHETYPES[definition.archetype];
-  const normalized = { ...definition };
+  const normalized = { ...definition, draft: { firstGameDrawable: true, ...definition.draft } };
   if (archetype.declaration) normalized.declare = { ...archetype.declaration, ...definition.declare };
   return immutable(normalized);
 }

@@ -227,8 +227,8 @@ export const ANIMAL_REFRESH_REVEAL_MS = 2800;
 export function animalRefreshCandidates(room) {
   const excluded = new Set([...Object.values(room.current?.picks ?? {}), ...Object.values(room.current?.bans ?? {}).flat()]);
   const configured = room.settings?.allowedAnimalRoleIds;
-  return RULE_SET.animals.filter(animal => animal.status === 'released' && animal.draft?.firstGameDrawable !== false
-    && !['lion', 'monkey'].includes(animal.key)).map(animal => legacyIdFor(animal.key))
+  return RULE_SET.animals.filter(animal => animal.status === 'released' && animal.draft.firstGameDrawable)
+    .map(animal => legacyIdFor(animal.key))
     .filter(roleId => !excluded.has(roleId) && (configured == null || configured.includes(roleId)));
 }
 function hasCurrentActivity(room, request) {
