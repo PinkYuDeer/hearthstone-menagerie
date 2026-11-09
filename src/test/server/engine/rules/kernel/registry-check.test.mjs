@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ANIMAL_KEYS, ANIMAL_NAMES, animalKeyFor, legacyIdFor, createRuleSet,
   registryErrors, assertRegistry, RULE_SET, loadRuleSet,
   defineAnimal, animalDefinitionErrors, INTERACTION_POLICIES } from '#server/engine/rules/index.mjs';
-import { ROLE_NAMES } from '#server/engine/skills.mjs';
+import { ROLE_NAMES } from '#server/engine/record-readers.mjs';
 import { ANIMAL_KEYS as INGEST_ANIMAL_KEYS } from '#server/ingest/service/evidence-rules.mjs';
 
 const fact = () => ({ kind: 'test.fact', scope: 'player', shape: { value: 'number' }, boundary: 'recruit',

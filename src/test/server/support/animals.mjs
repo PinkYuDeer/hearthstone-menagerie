@@ -1,7 +1,7 @@
 // Versioned API compatibility adapter. Business cases use stable animal keys;
 // the old public room API still accepts legacy IDs until engine migration.
-import { ROLE_NAMES } from '#server/engine/skills.mjs';
 import { RULES_VERSION } from '#server/engine/rules-version.mjs';
+import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 export const animals = Object.freeze({
   lion: '狮子', elephant: '大象', mouse: '鼠鼠', deer: '小鹿', turtle: '乌龟', weasel: '黄鼠狼', parrot: '鹦鹉',
@@ -11,8 +11,7 @@ export const animals = Object.freeze({
 });
 export const animalKeys = Object.keys(animals);
 export function roleId(key) {
-  const id = ROLE_NAMES.indexOf(animals[key]);
-  if (id < 1) throw new Error(`Unknown ${RULES_VERSION} animalKey: ${key}`);
-  return id;
+  if (!Object.hasOwn(animals, key)) throw new Error(`Unknown ${RULES_VERSION} animalKey: ${key}`);
+  return legacyIdFor(key);
 }
 export const animalKey = id => animalKeys.find(key => roleId(key) === id);

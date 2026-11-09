@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { TournamentError } from "#server/engine/tournament.mjs";
+import { RoomError } from "#server/engine/room/engine.mjs";
 import { ANIMAL_ROLE_COUNT as ANIMAL_MAX } from "#server/engine/rules/ruleset.mjs";
 import { applyDiscussionMigration1011 } from "#server/migrations/1011-discussions.mjs";
 import { applyAcceptedBirdTopics } from "#server/migrations/accepted-birds.mjs";
@@ -119,7 +119,7 @@ function migrateTopicConstraints(db) {
   }
 }
 
-const fail = (message, status = 400) => { throw new TournamentError(message, status); };
+const fail = (message, status = 400) => { throw new RoomError(message, status); };
 const topicIsFrozen = topic => topic && topic.status !== 'pending';
 const topicParticipationIsClosed = topic => ['applied', 'expired', 'voided'].includes(topic?.status);
 // This capability is attached by the HTTP controller from the authenticated

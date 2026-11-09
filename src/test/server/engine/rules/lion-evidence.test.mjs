@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lionEvidenceDigest, lionScope, sameLionScope } from '#server/engine/rules/index.mjs';
 
-// Pure evidence helpers for the ingest ledger. Source: 02-engine-switch step 1
+// Pure evidence helpers for the ingest ledger. Source: beta-new-engine-20261107 stage 08 cutover
 // missing interface (old lion-rule evidence digest/scope).
 test('lion evidence: canonical digest ignores key order and undefined fields', () => {
   assert.equal(lionEvidenceDigest({ b: 1, a: [2, { d: 3, c: 4 }] }),

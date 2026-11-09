@@ -4,7 +4,7 @@ import { accountRoundSkillImpact, attributedEffects, emptySkillImpact, legacyIdF
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 // Historical attribution moved from engine/skill-impact.mjs.
-// Source: 02-engine-switch step 1 missing interface.
+// Source: beta-new-engine-20261107 stage 08 cutover missing interface.
 const players = [{ id: 'p1' }, { id: 'p2' }];
 const room = () => ({ id: 'room', players, formerPlayers: [] });
 const request = { id: 's1', playerId: 'p1', roleId: 12, status: 'approved', kind: 'use' };

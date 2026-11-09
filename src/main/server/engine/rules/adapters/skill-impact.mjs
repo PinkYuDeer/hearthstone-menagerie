@@ -1,6 +1,6 @@
 /** Historical skill-impact attribution for settled rounds. Moved out of the
  * old engine so deleting skills.mjs leaves account and animal statistics
- * intact. Source: beta-completion 02-engine-switch step 1 missing interface. */
+ * intact. Source: beta-new-engine-20261107 stage 08 cutover. */
 import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID, KERNEL_PARAMS, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { buildRoomTimeline } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';

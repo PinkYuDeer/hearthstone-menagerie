@@ -2,8 +2,6 @@
 // Hearthstone logs through real headless Agents into a judge's full companion
 // test room. Requests carry a separate feeder token that only the beta runner
 // writes to its ignored data directory; the routes do not exist without it.
-import { pregamePreparation } from "#server/engine/pregame.mjs";
-
 const ROOM = /^\/internal\/feeder\/rooms\/([A-Za-z0-9_-]{1,64})\/restart$/;
 const BATTLE_TAG = /^.{1,40}#[0-9]{4,10}$/u;
 
@@ -64,7 +62,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
         if (engine.getPrivateRoom(id).phase === 'pregame') try {
           await transaction(id, () => {
             const room = engine.getPrivateRoom(id);
-            const skipped = room.settings?.pregameConfirmationVersion === 1 ? pregamePreparation(room).waitingIds : undefined;
+            const skipped = room.settings?.pregameConfirmationVersion === 1 ? room.current?.preparation?.waitingIds : undefined;
             engine.action(id, token, { type: 'start_game', revision: room.revision, ...(skipped ? { skipPregamePlayerIds: skipped } : {}) });
             return engine.getRoom(id);
           }, result => publish(result));

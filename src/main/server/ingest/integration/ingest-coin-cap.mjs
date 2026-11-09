@@ -68,7 +68,7 @@ function applyReport(room, result, { now, id }) {
 }
 
 /** Called by the website inside its room/evidence/cursor SQLite transaction. */
-export function applyIngestCoinCaps(room, snapshot, { now = () => new Date().toISOString(), id = randomUUID } = {}) {
+export function applyCoinCapSnapshot(room, snapshot, { now = () => new Date().toISOString(), id = randomUUID } = {}) {
   if (!room || room.workflowVersion !== 2 || room.formalCompanion?.version !== 2 || !snapshot || !ingestRuleSnapshotMatchesRoom(snapshot, room)
       || room.rounds?.some(round => round.number === room.roundNumber && round.confirmedAt)) return false;
   validateIngestRuleSnapshot(snapshot, { ...snapshot, snapshotId: `rules-${snapshot.digest}` });
@@ -103,7 +103,7 @@ export function coinCapEvidencePatch(room, snapshot, { at, id } = {}) {
     throw Object.assign(new Error('铸币原始证据不属于当前进行中的对局'), { status: 409 });
   validateIngestRuleSnapshot(snapshot, { ...snapshot, snapshotId: `rules-${snapshot.digest}` });
   const work = clone(room);
-  if (!applyIngestCoinCaps(work, snapshot, { now: () => at, id })) return { patch: {} };
+  if (!applyCoinCapSnapshot(work, snapshot, { now: () => at, id })) return { patch: {} };
   return { patch: { 'current.achievementReports': work.current.achievementReports ?? [],
     'current.ingestCoinCapLedger': work.current.ingestCoinCapLedger } };
 }

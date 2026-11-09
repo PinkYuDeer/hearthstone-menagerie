@@ -41,6 +41,12 @@ function boardSnapshot(f, order = ids, seq = 1) {
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'source-account', summary: structuredClone(reducer.getSummary()) }] });
 }
+const ingestFacts = (f, snapshot = boardSnapshot(f)) =>
+  runIngestCommand(f.engine, 'room', { type: 'ingest_facts_evidence', snapshot }, 'ingest_facts');
+const INGEST_ENTRIES = [['ingest_pangolin_evidence', 'ingest_pangolin'],
+  ['ingest_tavern_upgrade_evidence', 'ingest_tavern_upgrade'], ['ingest_opening_evidence', 'ingest_opening'],
+  ['ingest_settlement_evidence', 'ingest_settlement'], ['ingest_coin_cap_evidence', 'ingest_coin_cap'],
+  ['ingest_hawk_evidence', 'ingest_hawk'], ['ingest_lion_evidence', 'ingest_lion'], ['ingest_combat_evidence', 'ingest_combat']];
 function unchanged(f, action, status = 403) {
   const state = f.engine.serialize(), calls = f.calls(); assert.throws(action, { status });
   assert.deepEqual(f.engine.serialize(), state); assert.equal(f.calls(), calls);
@@ -48,16 +54,16 @@ function unchanged(f, action, status = 403) {
 
 test('private ingest entry: sealed observations → one derivation, exact replay and stale source do not mutate or derive', () => {
   const f = fixture(), snapshot = boardSnapshot(f), before = f.calls();
-  assert.deepEqual(f.engine.applyIngestFactEvidence('room', snapshot), { changed: true });
+  assert.deepEqual(ingestFacts(f, snapshot), { changed: true });
   assert.equal(f.calls() - before, 1);
   assert.equal(createRoomFacts(f.raw()).get('board.recruitStart', { gameRound: 4 }).state, 'known');
   assert.equal(f.raw().current.ingestEvidence.snapshot.digest, snapshot.digest);
   const state = f.engine.serialize();
-  assert.deepEqual(f.engine.applyIngestFactEvidence('room', snapshot), { changed: false });
+  assert.deepEqual(ingestFacts(f, snapshot), { changed: false });
   assert.deepEqual(f.engine.serialize(), state); assert.equal(f.calls() - before, 1);
-  const next = boardSnapshot(f, ids, 2); f.engine.applyIngestFactEvidence('room', next);
+  const next = boardSnapshot(f, ids, 2); ingestFacts(f, next);
   const after = f.engine.serialize(), count = f.calls();
-  assert.deepEqual(f.engine.applyIngestFactEvidence('room', snapshot), { changed: false });
+  assert.deepEqual(ingestFacts(f, snapshot), { changed: false });
   assert.deepEqual(f.engine.serialize(), after); assert.equal(f.calls(), count);
 });
 
@@ -71,11 +77,11 @@ test('capability table: browser identities and forged symbols cannot enter inges
   assert.throws(() => new RoomEngine({}, { capabilities: { companion: Symbol('forged') } }), /private/);
 });
 
-test('all named evidence methods: domain capabilities only admit the fixed raw snapshot, never skill verdicts or fake receipts', () => {
-  for (const method of ['applyIngestPangolinEvidence', 'applyIngestTavernUpgradeEvidence', 'applyIngestOpeningEvidence',
-    'applyIngestSettlementEvidence', 'applyIngestCoinCapEvidence', 'applyIngestHawkEvidence', 'applyIngestLionEvidence', 'applyIngestCombatEvidence']) {
+test('all named evidence entries: domain capabilities only admit the fixed raw snapshot, never skill verdicts or fake receipts', () => {
+  for (const [type, capability] of INGEST_ENTRIES) {
     const f = fixture(), snapshot = boardSnapshot(f), before = f.calls();
-    assert.deepEqual(f.engine[method]('room', snapshot), { changed: true }); assert.equal(f.calls() - before, 1);
+    assert.deepEqual(runIngestCommand(f.engine, 'room', { type, snapshot }, capability), { changed: true });
+    assert.equal(f.calls() - before, 1);
     assert.deepEqual(f.raw().current.skills, []); assert.deepEqual(f.raw().current.executionConfirmations ?? [], []);
     assert.equal(f.raw().current.ingestEvidence.snapshot.digest, snapshot.digest);
   }
@@ -88,7 +94,7 @@ test('all named evidence methods: domain capabilities only admit the fixed raw s
 test('manual physical facts survive new source evidence and direct companion observations retain source without rewriting human records', () => {
   const f = fixture(); f.act('rank', { rank: 4, playerId: 'B' });
   const manual = structuredClone(f.raw().current.ingestSettlementLedger.ownership);
-  f.engine.applyIngestFactEvidence('room', boardSnapshot(f));
+  ingestFacts(f);
   f.engine.applyCompanionAction('room', { type: 'rank', playerId: 'B', rank: 2 });
   assert.equal(createRoomFacts(f.raw()).get('placement.final', { playerId: 'B' }).value, 4);
   assert.deepEqual(f.raw().current.ingestSettlementLedger.ownership, manual);
@@ -100,7 +106,7 @@ test('manual physical facts survive new source evidence and direct companion obs
 
 test('viper pending target: complete physical source board resolves transiently, human board and explicit clearing retain priority', () => {
   const f = fixture({ viper: true });
-  f.engine.applyIngestFactEvidence('room', boardSnapshot(f));
+  ingestFacts(f);
   assert.equal(f.raw().current.skills[0].payload.targetId, undefined);
   assert.equal(f.raw().current.skillResults.find(row => row.playerId === 'B').skillScore, -2);
   f.act('record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 4 }, value: {
@@ -114,7 +120,7 @@ test('viper pending target: complete physical source board resolves transiently,
 });
 
 test('viper consistent board: judge confirmation counts normally, no mismatch marker appears', () => {
-  const f = fixture({ viper: true }); f.engine.applyIngestFactEvidence('room', boardSnapshot(f));
+  const f = fixture({ viper: true }); ingestFacts(f);
   f.act('confirm_viper_target', { requestId: 'viper-use', payload: { targetId: 'B' } });
   assert.deepEqual(f.engine.getRoom('room', 'judge').current.viperTargetConflicts, []);
   const score = f.raw().current.skillResults.find(row => row.playerId === 'B'); assert.equal(score.skillScore, -2);
@@ -122,7 +128,7 @@ test('viper consistent board: judge confirmation counts normally, no mismatch ma
 
 test('viper conflicting board: judge B still loses two, source says rank-two A, only the judge sees the current mismatch', () => {
   const f = fixture({ viper: true });
-  f.engine.applyIngestFactEvidence('room', boardSnapshot(f, ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H']));
+  ingestFacts(f, boardSnapshot(f, ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H']));
   f.act('confirm_viper_target', { requestId: 'viper-use', payload: { targetId: 'B' } });
   const judge = f.engine.getRoom('room', 'judge'), [conflict] = judge.current.viperTargetConflicts;
   assert.equal(conflict.confirmedTargetId, 'B'); assert.equal(conflict.observedTargetId, 'A');

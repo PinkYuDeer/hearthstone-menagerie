@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pendingReviewBlockers } from '#server/engine/rules/index.mjs';
 
-// Pure projection over persisted review queues. Source: 02-engine-switch step 1
+// Pure projection over persisted review queues. Source: beta-new-engine-20261107 stage 08 cutover
 // missing interface (old settlement/combat/lion evidence blockers).
 const room = current => ({ current });
 

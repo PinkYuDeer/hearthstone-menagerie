@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coinCapEvidencePatch, applyIngestCoinCaps } from '#server/ingest/integration/ingest-coin-cap.mjs';
+import { coinCapEvidencePatch, applyCoinCapSnapshot } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { room, at, ids } from '#test/server/engine/room/support/fixture.mjs';
@@ -66,7 +66,7 @@ test('coin-cap admission: human report keeps ownership; newer own value retains 
   apply(value, revised.patch);
   assert.deepEqual(coinCapEvidencePatch(value, newer, { at, id: () => { throw new Error('replay must not allocate'); } }), { patch: {} });
   // The original two-argument writer retains its public signature and default behavior.
-  const legacy = input(); assert.equal(applyIngestCoinCaps(legacy, first, { now: () => at, id: () => 'legacy-report' }), true);
+  const legacy = input(); assert.equal(applyCoinCapSnapshot(legacy, first, { now: () => at, id: () => 'legacy-report' }), true);
   assert.equal(legacy.current.achievementReports[0].coinCap, 25); assert.equal(legacy.formalCompanion.coinCaps[0].state, 'final');
 });
 

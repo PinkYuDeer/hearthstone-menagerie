@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { createServer } from "#server/server.mjs";
 import { DiscussionStore } from "#server/community/discussions.mjs";
-import { ANIMAL_ROLE_COUNT } from "#server/engine/skills.mjs";
+import { ANIMAL_ROLE_COUNT } from "#server/engine/rules/ruleset.mjs";
 
 // Deliberately disposable: never open the normal data directory or real accounts.
 const directory = await mkdtemp(join(tmpdir(), 'zoo-refresh-preview-'));

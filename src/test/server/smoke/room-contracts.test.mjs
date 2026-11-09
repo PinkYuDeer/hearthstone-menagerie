@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { secondRound, sourceScenario, declare, receipts, complete, rank, settle, lobby } from '#test/server/support/room.mjs';
 import { roleId } from '#test/server/support/animals.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
-import { applyIngestRoomEvents } from '#server/ingest/integration/ingest-room-projection.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
 
 const score = (s, seat) => s.room.current.skillResults.find(result => result.playerId === s.id(seat));
@@ -11,14 +10,6 @@ const neutral = ['deer', 'mouse', 'monkey', 'spider', 'mandarin-duck', 'flamingo
 const closeCoverage = (s, playerId, metric) => s.act('record_rule_fact', { kind: 'kill.coverage',
   key: { playerId, metric, fromRound: 1, throughRound: 20 }, value: { closed: true, complete: true, noTrigger: true },
   operationId: `smoke-coverage-${metric}-${playerId}` });
-export function clock(s, gameRound, phase = 'recruit') {
-  const revision = (s.room.formalCompanion?.ingest?.roomRev ?? 0) + 1;
-  applyIngestRoomEvents(s.engine, [{ cursor: revision, roomRev: revision, roomId: s.room.id,
-    contextRevision: s.room.revision, eventId: `guard-${revision}`, sealId: `guard-seal-${revision}`,
-    key: [s.room.id, s.room.roundNumber, 'guard-public-game', 'game', 'game.clock', 'all'].join('/'),
-    value: { available: true, gameRound, phase, evidenceFactId: `guard-clock-${revision}` } }]);
-}
-
 test('G01 immunity → reflection: panda gain/penalty never reaches immune bear', () => {
   const s = secondRound(['deer', 'panda', 'skunk', ...neutral.filter(key => key !== 'deer').slice(0, 5)], 'owl');
   declare(s, { targetId: s.id(0) }, 'native', 2);

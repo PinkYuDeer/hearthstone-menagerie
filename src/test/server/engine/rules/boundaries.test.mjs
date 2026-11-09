@@ -20,8 +20,8 @@ const check = (source, expected, file = kernel) => {
 
 test('tournament dependency is imported, re-exported or required → B6 rejects the dependency (§1.8)', () => {
   for (const source of [
-    "import {TournamentEngine} from '../../tournament.mjs';",
-    "export {TournamentEngine} from '../../tournament.mjs';",
+    "import {LegacyRoomEngine} from '../../tournament.mjs';",
+    "export {LegacyRoomEngine} from '../../tournament.mjs';",
     "export * from '../../tournament.mjs';",
     "await import('../../tournament.mjs');",
     "const load=require; load('../../tournament.mjs');",

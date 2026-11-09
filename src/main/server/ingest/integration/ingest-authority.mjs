@@ -1,4 +1,4 @@
-import { pufferfishUploadRequired } from "#server/ingest/combat/ingest-pufferfish.mjs";
+import { pufferfishUploadRequired } from "#server/engine/record-readers.mjs";
 
 // Website-owned capture resolution.  Ingest may ask for a decision, but it
 // never supplies room membership or player identity itself.

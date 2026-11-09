@@ -2,13 +2,13 @@
 import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { projectSettlementFacts } from '#server/engine/settlement-facts.mjs';
 import { projectRuleFacts, ruleFactForms } from '#server/engine/rule-fact-actions.mjs';
-import { roleForSkill, isArmorSkill, isLegacyArmorReport, GOD_FIRST_EFFECT_ROUND, REFLECTABLE_EXECUTION_ROLE_IDS } from '#server/engine/skills.mjs';
+import { roleForSkill, isArmorSkill, GOD_FIRST_EFFECT_ROUND, REFLECTABLE_EXECUTION_ROLE_IDS } from '#server/engine/record-readers.mjs';
 import { GOD_ROLE_ID, animalKeyFor, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { collaborationAwaitingAcknowledgement } from '#server/engine/rules/kernel/execution-requests.mjs';
-import { visibleRegistrationRequirement, visibleRegistrationRecord } from '#server/engine/formal/formal-registration-visibility.mjs';
+import { visibleRegistrationRequirement, visibleRegistrationRecord } from '#server/engine/room/registration-visibility.mjs';
 import { settlementReviewCurrentValue } from '#server/ingest/settlement/ingest-settlement-display.mjs';
 import { projectIngestCompanionDisplay } from '#server/ingest/integration/ingest-companion-projection.mjs';
 import { projectHeroSelectionVisibility } from '#server/engine/hero-selection-visibility.mjs';
@@ -40,10 +40,10 @@ function publicSnapshot(room) {
   delete result.judgeSessionToken;
   delete result.offlineDepartures;
   delete result.betaGameAttempts;
-  result.players = result.players.map(({ sessionToken, ...player }) => player);
+  result.players = (result.players ?? []).map(({ sessionToken, ...player }) => player);
   result.formerPlayers = (result.formerPlayers ?? []).map(({ sessionToken, ...player }) => player);
   result.seatHistory = clone(result.seatHistory ?? {});
-  result.judges = result.judges.map(({ id, name, joinedAt }) => ({ id, name, joinedAt }));
+  result.judges = (result.judges ?? []).map(({ id, name, joinedAt }) => ({ id, name, joinedAt }));
   // Older ongoing rooms cache spider's former forced-elimination instructions.
   // Hide those obsolete actions in live snapshots without rewriting history.
   result.current.notices = (result.current.notices ?? []).filter(notice => Number(notice.roleId) !== legacyIdFor('spider') || !notice.eventId && !/同时死亡|淘汰顺序/.test(notice.summary ?? ''));
@@ -530,7 +530,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room) {
       ?.every(check => check.status === 'approved') ?? null;
   }
   result.current.duckBindings = visibleDuckBindings(room, viewer, revealed);
-  result.current.damageReports = (room.current.damageReports ?? []).filter(report => report.status !== 'pending' || !isLegacyArmorReport(room, report)).map(report => projectDamageReport(room, report, viewer, revealed));
+  result.current.damageReports = (room.current.damageReports ?? []).map(report => projectDamageReport(room, report, viewer, revealed));
   result.current.combatReports = (room.current.combatReports ?? []).filter(report => viewer.isJudge || revealed || report.playerId === viewer.playerId).map(report => ({ ...structuredClone(report), visibility: 'full' }));
   result.current.battleReports = (room.current.battleReports ?? []).filter(report => viewer.isJudge || revealed || report.actorType !== 'god' && report.ownerId === viewer.playerId && ownRequestIds.has(report.skillRequestId)).map(report => ({ ...structuredClone(report), visibility: 'full' }));
   if (!viewer.isJudge && !revealed) {
@@ -739,4 +739,24 @@ export function publicRoom(room, actor = { role: 'observer' }) {
   const cloneSource = { ...snapshot, current: { ...snapshot.current } };
   for (const key of PUBLIC_CLONE_OMIT) delete cloneSource.current[key];
   return projectVisibleRoom(snapshot, viewer, cloneSource);
+}
+
+/** Evidence attachments stay private until the round is confirmed; a
+ * confirmed archive reference is public history. */
+export function canViewAttachment(room, attachment, viewer) {
+  if (viewer.isJudge) return true;
+  const current = (room.current.skills ?? []).find(request => request.id === attachment.requestId);
+  if (current && !isConfirmed(room)) {
+    return ownsSkill(current, viewer) || (canCollaborate(current, viewer) && attachment.uploadedBy?.role === 'player' && attachment.uploadedBy.playerId === viewer.playerId);
+  }
+  // Confirmed evidence is part of the now-public round history. Unreferenced
+  // temporary uploads never become public simply because the round ended.
+  return (room.rounds ?? []).some(round => !!round.confirmedAt && (round.skills ?? []).some(request => request.id === attachment.requestId
+    && (request.replies ?? []).some(reply => (reply.attachments ?? []).some(item => item.id === attachment.id))));
+}
+
+export function projectAttachment(attachment, viewer) {
+  const result = structuredClone(attachment);
+  attachmentUrls(result, viewer);
+  return result;
 }

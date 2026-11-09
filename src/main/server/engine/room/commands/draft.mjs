@@ -1,4 +1,4 @@
-/** Latest sequential-v3 draft blocks moved from TournamentEngine. Commands write
+/** Latest sequential-v3 draft blocks moved from the retired old room engine. Commands write
  * only committed choices/random inputs; four turn/order fields are projections. */
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';

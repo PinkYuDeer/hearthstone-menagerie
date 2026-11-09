@@ -2,12 +2,10 @@
  * No room mutation, restored business state or fabricated accepted fact pool. */
 import assert from 'node:assert/strict';
 import { createTestEngine } from '#test/server/support/engine.mjs';
-import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { ANIMAL_KEYS, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
-import { applyIngestRoomEvents } from '#server/ingest/integration/ingest-room-projection.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
@@ -16,8 +14,6 @@ let operation = 0;
 const rawFields = fields => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 export function evidenceGame(animalKey, {
   engineFactory = createTestEngine,
-  applyEvidence = (engine, id, snapshot, options) => engine instanceof RoomEngine
-    ? engine.reconcileRules(id, snapshot, options) : engine.applyIngestFactEvidence(id, snapshot, options),
   source = 'native', companionAnimals = [],
 } = {}) {
   // These two animals are excluded from the real first-game draw. Borrow them
@@ -31,7 +27,6 @@ export function evidenceGame(animalKey, {
     && !['lion', 'monkey', 'pangolin', ...(source === 'god' ? [animalKey] : [])].includes(key)));
   const pool = [...first, ...ANIMAL_KEYS.filter(key => !first.includes(key))].map(key => legacyIdFor(key));
   const engine = engineFactory({}, { randomInt: max => max - 1, allowedAnimalRoleIds: pool, godWorkflowVersion: 1 });
-  const newEngine = engine instanceof RoomEngine;
   const judge = engine.createSession({ role: 'judge', name: 'EvidenceJudge#1' });
   const roomId = engine.createRoom(judge.token, { title: `Synthetic evidence ${animalKey}` }).id;
   const actors = [];
@@ -45,7 +40,7 @@ export function evidenceGame(animalKey, {
   const plannedSubjectIndex = ids.findIndex(id => raw().current.picks[id] === legacyIdFor(hostAnimal));
   assert.ok(plannedSubjectIndex >= 0, `${animalKey}: deterministic real draw must select the requested host`);
   if (source === 'god') act(judge, 'choose_god_role', { roleId: legacyIdFor(animalKey) });
-  else if (newEngine) {
+  else {
     // The new lifecycle always requires a real God choice. An undeclared
     // non-passive monkey grant does not introduce another ability's effects.
     assert.equal(Object.values(raw().current.picks).includes(legacyIdFor('monkey')), false);
@@ -62,7 +57,7 @@ export function evidenceGame(animalKey, {
     return raw().current.skills.find(row => row.id === use.id);
   };
   const start = () => {
-    if (newEngine) {
+    {
       // Complete only actual pregame recipient work through the public delivery
       // and authenticated personal acknowledgement commands, never raw receipts.
       const roots = [...new Set(Object.values(raw().current.obligations ?? {}).filter(row => row.kind === 'acknowledge'
@@ -81,17 +76,9 @@ export function evidenceGame(animalKey, {
   const bindGod = payload => act(judge, 'bind_god', Array.isArray(payload)
     ? { gameRound: 8, rankings: payload } : payload);
   const gameUuid = 'animal-evidence-game';
-  let gameBound = false;
-  const bind = ({ gameRound = 4, phase = 'recruit' } = {}) => {
-    if (gameBound) return;
-    if (newEngine) return; // reconcileRules admits the sealed game scope itself.
-    const result = applyIngestRoomEvents(engine, [{ cursor: 1, roomRev: 1, roomId, contextRevision: raw().revision,
-      eventId: 'animal-evidence-clock', sealId: 'animal-evidence-seal',
-      key: [roomId, 1, gameUuid, 'game', 'game.clock', 'all'].join('/'),
-      value: { available: true, gameRound, phase, evidenceFactId: 'animal-evidence-clock' } }]);
-    gameBound = true;
-    return result;
-  };
+  // reconcileRules admits the sealed game scope itself; retained for fixtures
+  // that call the setup hook before their first upload.
+  const bind = () => undefined;
   const snapshot = (events, { localPlayerIndex = subjectIndex(), sourceIndex = 0, throughSeq } = {}) => {
     assert.ok(ids[localPlayerIndex], 'snapshot localPlayerIndex must identify an actual seat');
     const sourceId = `animal-evidence-source-${sourceIndex}`;
@@ -119,12 +106,9 @@ export function evidenceGame(animalKey, {
       summary: structuredClone(reducer.getSummary()) }] });
   };
   const apply = (events, { localPlayerIndex, sourceIndex, throughSeq, ...options } = {}) => {
-    // Establish the game's UUID once; later uploads must not rewind its clock.
-    if (!newEngine && !gameBound) bind({ gameRound: events[0]?.gameRound ?? 4, phase: events[0]?.phase ?? 'recruit' });
     const value = snapshot(events, { localPlayerIndex, sourceIndex, throughSeq });
-    const result = applyEvidence(engine, roomId, value, options);
+    const result = engine.reconcileRules(roomId, value, options);
     assert.equal(result.changed, true);
-    if (newEngine) gameBound = true;
     return value;
   };
   const local = options => ({ localPlayerId: subjectIndex() + 1, ...options });

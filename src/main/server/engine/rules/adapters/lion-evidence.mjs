@@ -1,6 +1,6 @@
 /** Lion evidence helpers used by the ingest ledger. Scope comes from the
  * shared fact-reader helper so saved evidence and fact readers agree.
- * Source: beta-completion 02-engine-switch step 1 missing interface. */
+ * Source: beta-new-engine-20261107 stage 08 cutover. */
 import { createHash } from 'node:crypto';
 import { lionScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';

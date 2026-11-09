@@ -1,7 +1,7 @@
 /** Room write-back projection for the settlement transition: skill results,
  * trace and the god row. Result shape matches the old calcSettlement write
  * (skills.mjs:1921) so callers can switch without touching storage shape.
- * Source: beta-completion 02-engine-switch step 1 missing interface. */
+ * Source: beta-new-engine-20261107 stage 08 cutover. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { GOD_ROLE_ID } from '#server/engine/rules/ruleset.mjs';
 

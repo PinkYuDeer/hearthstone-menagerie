@@ -1,4 +1,4 @@
-/** Authored adapter/kernel inputs, never a substitute for TournamentEngine/HTTP tests.
+/** Authored adapter/kernel inputs, never a substitute for old room-engine or HTTP tests.
  * Source: architecture §§3,15.6 / test-writing-rules §N, 1013/v2, 2026-11-03. */
 import { RULES_VERSION, WORKFLOW_VERSION, FACT_DEFINITIONS, defineFact, createRoomFacts,
   deriveGrants, roomRecords, readRoomScoreInputs, legacyIdFor, animalKeyFor }

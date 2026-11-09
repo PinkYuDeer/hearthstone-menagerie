@@ -1,5 +1,5 @@
 /** Minimal new command container; business commands are registered in steps 5–12.
- * It neither subclasses nor delegates to the retired TournamentEngine. */
+ * It neither subclasses nor delegates to the retired old room engine. */
 import { initializeEngine, restoreEngine, snapshotEngine, queryRoom, querySession, queryRoomIds, queryRoomState,
   queryRoomStates, querySessionStates, queryOptionalSession, rollbackRoomState, rollbackSessionStates,
   runCommand, runContainer, queryOptions, runServerCommand, runIngestCommand } from '#server/engine/room/command.mjs';
@@ -64,15 +64,6 @@ export class RoomEngine {
     return runIngestCommand(this, id, { type: 'reconcile_rules', snapshot,
       ...(roomEvent ? { roomEvent } : {}), ...(refreshCatalog ? { refreshCatalog: true } : {}) }, 'ingest_reconcile', admission);
   }
-  applyIngestFactEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_facts_evidence', snapshot }, 'ingest_facts'); }
-  applyIngestPangolinEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_pangolin_evidence', snapshot }, 'ingest_pangolin'); }
-  applyIngestTavernUpgradeEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_tavern_upgrade_evidence', snapshot }, 'ingest_tavern_upgrade'); }
-  applyIngestOpeningEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_opening_evidence', snapshot }, 'ingest_opening'); }
-  applyIngestSettlementEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_settlement_evidence', snapshot }, 'ingest_settlement'); }
-  applyIngestCoinCapEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_coin_cap_evidence', snapshot }, 'ingest_coin_cap'); }
-  applyIngestHawkEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_hawk_evidence', snapshot }, 'ingest_hawk'); }
-  applyIngestLionEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_lion_evidence', snapshot }, 'ingest_lion'); }
-  applyIngestCombatEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_combat_evidence', snapshot }, 'ingest_combat'); }
   /** Public result reads: frozen archive when finished, last projection otherwise.
    * Pure reads — they never derive, refresh or write the room record. */
   results(room) {

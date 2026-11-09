@@ -1,7 +1,7 @@
 import { isEffectiveCombatRecord, effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { archivedRuleContext } from '#server/engine/archived-rule-context.mjs';
-import { roleForSkill, runtimeSkillEffect, godSkillEffectState, finishedGameRoundFor, eliminationRoundFor } from '#server/engine/skills.mjs';
-import { CURRENT_LION_SELECTION, lionSelectionFor, currentLionBinding, evaluateLionSurvivorBoard } from '#server/engine/lion-rule.mjs';
+import { CURRENT_LION_SELECTION, currentLionBinding, eliminationRoundFor, evaluateLionSurvivorBoard,
+  finishedGameRoundFor, godSkillEffectState, lionSelectionFor, roleForSkill, runtimeSkillEffect } from '#server/engine/record-readers.mjs';
 
 export const GAMEPLAY_ACHIEVEMENTS = {
   true_five_virtues_rooster: { id: 'true_five_virtues_rooster', title: '真·五德鸡', description: '使用雄鸡在同一局触发文、武、勇、仁的实际加分，且信不扣分。' },

@@ -1,6 +1,6 @@
 /** Pending ingest review queues as public-safe blockers. Replaces the three
  * tournament reads without importing old ingest rule modules.
- * Source: beta-completion 02-engine-switch step 1 missing interface
+ * Source: beta-new-engine-20261107 stage 08 cutover
  * (settlementEvidenceBlockers / combatEvidenceBlockers / lionEvidenceBlockers). */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 

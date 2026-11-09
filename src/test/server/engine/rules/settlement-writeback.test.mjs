@@ -4,7 +4,7 @@ import { deriveScores, createRuleSet, FACT_DEFINITIONS, settlementWriteback, dee
   ANIMAL_KEYS, ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
-// Public settlement projection → room write-back shape. Source: 02-engine-switch
+// Public settlement projection → room write-back shape. Source: beta-new-engine-20261107 stage 08 cutover
 // step 1 missing interface (old write in tournament.calculateSkillResults).
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = createRuleSet({ animals: [deer], facts: FACT_DEFINITIONS });

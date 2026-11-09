@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, until, hedgehog, createRuleSet, FACT_DEFINITIONS, deriveScores } from '#server/engine/rules/index.mjs';
-import { projectRoom } from '#server/engine/visibility.mjs';
+import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
 

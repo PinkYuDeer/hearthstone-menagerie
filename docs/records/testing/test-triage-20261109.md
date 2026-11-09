@@ -77,3 +77,21 @@
 - 执行证据复核、目标冲突复核：按 [08-cutover 任务 1](../plans/beta-new-engine-20261107/08-cutover.md) 与 [06 对照表](../plans/beta-new-engine-20261107/06-postgame-settlement.md) 的处理，`review_formal_execution_evidence` 的裁判决定改由 `record_rule_fact`/`revise_rule_fact` 登记物理事实并自动判违规，罚分异议用 `review_formal_execution_penalty`；`review_formal_target_conflict` 改由 `record_lion_survivor_board`、`bind_formal_fox_opponent`、`confirm_viper_target`、`declare_hawk_armor`、`revise_skill` 及 `review_ingest_lion`/`review_ingest_rule` 的 keep/use_current/withdraw 表达。旧网页冲突表单与提交处理（`events-submit.js:26–27`、`formal-companion.js` 的 `executionConflictsMarkup`/`targetConflictsMarkup`、`formal-companion.css:123–126`）删除；新引擎下旧 `formalCompanion.executionConflicts`/`targetConflicts` 无数据源。
 - 战斗人工范围：`review_combat_manual_scope` 改发 `review_combat_coverage`，表单改读裁判公开房 `room.current.combatCoverageRequirements`（`public-room.mjs:621–626`），按 `postgame-checks.mjs:101–113` 发送 `{requestId, slot, digest, decision, confirmedComplete, noTrigger, note, operationId}`；旧 `metric`/`evidenceDigest`/`fromRound`/`throughRound` 不再发送。公开房间已把旧 `formalCompanion.requirements` 投影为空（`public-room.mjs:428–433`），表单改在正式面板独立渲染。替代证明见 `postgame-checks.test.mjs` 的纯手工 `kill.coverage` 及 `review_combat_coverage` 确认、撤回、失效用例（06 对照表第 3 行）。
 - `node --test src/test/web/*.test.mjs` 18/18 通过；现有 web 测试未引用被删函数或表单，无需按“旧行为删除”改测试。`record_manual_rule_evidence`、`record_hawk_manual_evidence` 保持原样（后者已注册；前者不在本批）。
+
+## 阶段 08 任务 4 删除旧行为测试（2026-11-09）
+
+判断依据：本页前面的逐文件结论、[04 附录](../plans/beta-new-engine-20261107/04-playing.md) 的固定旧引擎失败名单、[08-cutover 任务 4](../plans/beta-new-engine-20261107/08-cutover.md)。删除旧引擎后默认全量 2138/2138（0 失败、0 跳过）、冒烟 17/17、五项静态通过。
+
+| 删除的测试/文件 | 删除理由（测的旧行为） | 替代 |
+|---|---|---|
+| `engine/room/public-room-comparison.test.mjs` | 阶段 01 的新旧公开房间逐字段对照（`TournamentEngine.getRoom` 对 `visibility.projectRoom`）；两个对照对象随旧引擎删除 | `engine/room/privacy.test.mjs`、`report-privacy.test.mjs`；`rules/*/animals/*` 的 privacy 契约改调生产 `publicRoom` |
+| `engine/room/public-room-regressions.test.mjs` | 旧 `visibility.projectRoom` 的已确认回执泄漏等回归 | 同上 |
+| `engine/rules/kit/legacy-scenario.mjs`、`rules/scenarios/legacy-corpus.test.mjs`、`rules/fixtures/scenarios/` | 用旧 `TournamentEngine` 重放对照语料作 oracle | `rules/archive-reconstruction.test.mjs`、各动物 §15.6 契约 |
+| `rules/fact-supplements.test.mjs` | 新旧对照工具 `fact-supplements` 的 golden 补充 | `rules/ingest-*.test.mjs`、`rules/facts/*` 的原证用例 |
+| `rules/difference-groups.test.mjs` | 新旧差异分组报表工具 | 无（只服务新旧对照） |
+| `rules/grants-shadow.test.mjs` | 旧/新 grants 投影对照 | `rules/kernel/*` 的 grants 用例、`generic-animal-entry.test.mjs`、`animal-sources.test.mjs` |
+| `rules/obligations-shadow.test.mjs` | golden obligations 新旧对照 | `command-obligations.test.mjs`、`execution-obligations.test.mjs` |
+| `rules/lifecycle.test.mjs` 的 `pregamePreparation` 对照行 | 旧 `pregame.mjs` 的准备进度；同文件已有 `projectPreparation` 断言 | 同文件 `projectPreparation` 与公开 `current.postgamePreparation` 比较 |
+| `scripts/dev/manual-opening.fixture.mjs` | 旧 opening 投影的手工夹具 | `rules/ingest-opening*` 采集用例 |
+
+对照工具本身（`shadow-compare`、`live-score-shadow`、`legacy-evaluator`、`comparison`、`difference-groups`、`compare-scores`、`golden-recorder`、`fact-supplements`、`obligations-evaluator`、`scores-evaluator`、`instrument-engine`，以及只为它们服务且无其他调用方的 `grants-projection`、`grants-corpus`、`combination-corpus`、`earliest-acceptance`）随任务删除；保留 `export-archived-games`、`archive-reconstruction`、`archive-comparison`。`executor.test.mjs` 中“`calculateSkills`、`refreshRabbitReceiptWindows` 不存在”的断言属于新层缺失接口 guard，保留。

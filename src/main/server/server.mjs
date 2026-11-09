@@ -14,9 +14,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { snapshotBeforeStartup } from "#server/http/database-snapshot.mjs";
 import { RoomEngine, RoomError } from "#server/engine/room/engine.mjs";
 import { cleanBattleTag, isBattleTag, requireBattleTag } from "#server/accounts/battletag.mjs";
-import { ROLE_NAMES, ROLE_SKILL_STAGES } from "#server/engine/skills.mjs";
+import { ROLE_NAMES, ROLE_SKILL_STAGES } from "#server/engine/record-readers.mjs";
 import { animalRefreshAvailability } from "#server/engine/room/commands/room-roster.mjs";
-import { canSubmitSkillEvidence, canViewAttachment, projectAttachment } from "#server/engine/visibility.mjs";
+import { canSubmitSkillEvidence, canViewAttachment, projectAttachment } from "#server/engine/room/public-room.mjs";
 import { DiscussionStore } from "#server/community/discussions.mjs";
 import { reconcileDiscussionBoosts } from "#server/community/discussion-boosts.mjs";
 import { AccountStore } from "#server/accounts/accounts.mjs";
@@ -46,7 +46,7 @@ import { feederAccount, resolveIngestCapture } from "#server/ingest/integration/
 import { MAX_INGEST_RESOLVE_BYTES } from "#server/ingest/integration/ingest-body-limits.mjs";
 import { createLogFeederHttp } from "#server/http/log-feeder-http.mjs";
 import { createIngestRoomEventConsumer } from "#server/ingest/integration/ingest-room-events.mjs";
-import { createIngestRoomEventReader } from "#server/ingest/integration/ingest-room-projection.mjs";
+import { createIngestRoomEventReader } from "#server/ingest/integration/ingest-room-events.mjs";
 import { createIngestRuleEvidenceStore } from "#server/ingest/integration/ingest-rule-evidence.mjs";
 import { planIngestRoomAdmission, ingestRoomEventMetadata } from "#server/ingest/integration/ingest-room-batch.mjs";
 import { createVerifiedCardCatalogRegistry, createCardCatalogHttp, ruleSnapshotCardBuilds } from "#server/engine/verified-card-catalog.mjs";
@@ -64,9 +64,6 @@ import { streamCookieToken, setStreamCookie } from "#server/http/room-stream-coo
 import { RULE_SET, assertRegistry } from '#server/engine/rules/index.mjs';
 
 const ROOT = layout.repositoryRoot;
-// Stage 08 keeps the historical error name at the HTTP boundary; both engines
-// report failures through a class with `status`. Task 4 deletes this alias.
-const TournamentError = RoomError;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.pdf': 'application/pdf', '.woff2': 'font/woff2' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DISCUSSION_ID = UUID;
@@ -117,7 +114,7 @@ async function readBodyJson(request, maximum = 65536) {
   const chunks = [];
   for await (const chunk of request) {
     length += chunk.length;
-    if (length > maximum) throw new TournamentError(maximum === 65536 ? '请求内容超过 64 KB' : '内部事实批次超过 8 MB', 413);
+    if (length > maximum) throw new RoomError(maximum === 65536 ? '请求内容超过 64 KB' : '内部事实批次超过 8 MB', 413);
     chunks.push(chunk);
   }
   try {
@@ -125,14 +122,14 @@ async function readBodyJson(request, maximum = 65536) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('object required');
     return value;
   } catch {
-    throw new TournamentError('请求须为有效 JSON 对象');
+    throw new RoomError('请求须为有效 JSON 对象');
   }
 }
 
 function imageBody(request) {
   if (Number(request.headers['content-length']) > MAX_ATTACHMENT_SIZE) {
     request.resume();
-    return Promise.reject(new TournamentError('每张截图不能超过 6 MB', 413));
+    return Promise.reject(new RoomError('每张截图不能超过 6 MB', 413));
   }
   return new Promise((resolveBody, rejectBody) => {
     const chunks = [];
@@ -148,12 +145,12 @@ function imageBody(request) {
       if (length > MAX_ATTACHMENT_SIZE) {
         cleanup();
         request.resume();
-        rejectBody(new TournamentError('每张截图不能超过 6 MB', 413));
+        rejectBody(new RoomError('每张截图不能超过 6 MB', 413));
       } else chunks.push(chunk);
     };
     const onEnd = () => { cleanup(); resolveBody(Buffer.concat(chunks)); };
     const onError = (error) => { cleanup(); rejectBody(error); };
-    const onAborted = () => { cleanup(); rejectBody(new TournamentError('截图上传已中断')); };
+    const onAborted = () => { cleanup(); rejectBody(new RoomError('截图上传已中断')); };
     request.on('data', onData);
     request.once('end', onEnd);
     request.once('error', onError);
@@ -164,9 +161,9 @@ function imageBody(request) {
 function attachmentName(header) {
   let name;
   try { name = decodeURIComponent(header ?? '截图'); }
-  catch { throw new TournamentError('截图文件名编码无效'); }
+  catch { throw new RoomError('截图文件名编码无效'); }
   name = name.trim();
-  if (!name || [...name].length > 180 || /[\p{Cc}\p{Cf}\\/]/u.test(name)) throw new TournamentError('截图文件名不能包含路径或控制字符，最多 180 字符');
+  if (!name || [...name].length > 180 || /[\p{Cc}\p{Cf}\\/]/u.test(name)) throw new RoomError('截图文件名不能包含路径或控制字符，最多 180 字符');
   return name;
 }
 
@@ -348,13 +345,13 @@ export async function createServer(options = {}) {
   let attachments = await loadAttachments(attachmentRoot);
   const attachmentFile = (attachment) => resolve(attachmentRoot, attachment.roomId, `${attachment.id}.${IMAGE_EXTENSIONS[attachment.mimeType]}`);
   const attachmentResolver = (room, actor, skill, ids) => {
-    if (!Array.isArray(ids) || ids.length > 4 || new Set(ids).size !== ids.length) throw new TournamentError('每条回复最多添加 4 张不同截图');
+    if (!Array.isArray(ids) || ids.length > 4 || new Set(ids).size !== ids.length) throw new RoomError('每条回复最多添加 4 张不同截图');
     const isJudge = engine.isJudge(room, actor);
     const player = isJudge ? null : engine.ownedPlayer(room, actor);
     return ids.map((id) => {
       const attachment = typeof id === 'string' && UUID.test(id) && attachments[id];
-      if (!attachment || attachment.roomId !== room.id || attachment.requestId !== skill.id || !existsSync(attachmentFile(attachment))) throw new TournamentError('截图不存在或不属于本次技能申请');
-      if (!isJudge && (attachment.uploadedBy.role !== 'player' || attachment.uploadedBy.playerId !== player.id)) throw new TournamentError('只能使用自己上传的截图', 403);
+      if (!attachment || attachment.roomId !== room.id || attachment.requestId !== skill.id || !existsSync(attachmentFile(attachment))) throw new RoomError('截图不存在或不属于本次技能申请');
+      if (!isJudge && (attachment.uploadedBy.role !== 'player' || attachment.uploadedBy.playerId !== player.id)) throw new RoomError('只能使用自己上传的截图', 403);
       return publicAttachment(attachment);
     });
   };
@@ -651,10 +648,10 @@ export async function createServer(options = {}) {
     if (!authEnabled) return;
     if (mode === 'judge') {
       if (!request.account.hasJudgeCertification && accountPlayerRounds(accountHistory(), request.account.name) < 3) {
-        throw Object.assign(new TournamentError('请先完成 3 局已确认结算的选手比赛，再进入裁判教程', 403), { code: 'JUDGE_PLAYER_ROUNDS_REQUIRED' });
+        throw Object.assign(new RoomError('请先完成 3 局已确认结算的选手比赛，再进入裁判教程', 403), { code: 'JUDGE_PLAYER_ROUNDS_REQUIRED' });
       }
     } else if (mode !== 'player' && !notifications.canPublish(request.account.id)) {
-      throw Object.assign(new TournamentError('演示房间仅向管理开放', 403), { code: 'DEMO_MANAGEMENT_REQUIRED' });
+      throw Object.assign(new RoomError('演示房间仅向管理开放', 403), { code: 'DEMO_MANAGEMENT_REQUIRED' });
     }
   }
 
@@ -665,7 +662,7 @@ export async function createServer(options = {}) {
   function discussionActor(request, { required = true } = {}) {
     const token = bearer(request);
     if (!token) {
-      if (required) throw new TournamentError('请先选择身份登录', 401);
+      if (required) throw new RoomError('请先选择身份登录', 401);
       return null;
     }
     try {
@@ -676,7 +673,7 @@ export async function createServer(options = {}) {
     } catch (error) {
       // Discussion endpoints expose an authentication boundary of 401 while
       // the tournament engine historically reports missing sessions as 403.
-      if (error instanceof TournamentError && error.status === 403) {
+      if (error instanceof RoomError && error.status === 403) {
         if (!required) return null;
         error.status = 401;
       }
@@ -825,16 +822,16 @@ export async function createServer(options = {}) {
   function attachmentParticipant(room, actor, skill) {
     if (engine.isJudge(room, actor)) return { name: actor.name, role: 'judge', playerId: null };
     const player = engine.ownedPlayer(room, actor);
-    if (!canSubmitSkillEvidence(skill, viewerFor(room, actor))) throw new TournamentError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以提交截图', 403);
+    if (!canSubmitSkillEvidence(skill, viewerFor(room, actor))) throw new RoomError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以提交截图', 403);
     return { name: player.name, role: 'player', playerId: player.id };
   }
 
   function uploadContext(roomId, token, requestId) {
     const actor = engine.session(token);
     const room = engine.getPrivateRoom(roomId);
-    if (!UUID.test(room.id) || !UUID.test(requestId ?? '')) throw new TournamentError('房间或技能申请编号无效');
+    if (!UUID.test(room.id) || !UUID.test(requestId ?? '')) throw new RoomError('房间或技能申请编号无效');
     const skill = room.current.skills.find((item) => item.id === requestId);
-    if (!skill) throw new TournamentError('当前局的技能申请不存在', 404);
+    if (!skill) throw new RoomError('当前局的技能申请不存在', 404);
     const uploadedBy = attachmentParticipant(room, actor, skill);
     return { room, skill, uploadedBy };
   }
@@ -843,7 +840,7 @@ export async function createServer(options = {}) {
     return queueMutation(async () => {
       const { uploadedBy } = uploadContext(roomId, token, requestId);
       const count = Object.values(attachments).filter((attachment) => attachment.roomId === roomId && attachment.requestId === requestId).length;
-      if (count >= 16) throw new TournamentError('本次技能申请已达到 16 张截图上限', 409);
+      if (count >= 16) throw new RoomError('本次技能申请已达到 16 张截图上限', 409);
       const attachment = { id: randomUUID(), roomId, requestId, name, mimeType, size: buffer.length, uploadedBy, createdAt: new Date().toISOString() };
       const file = attachmentFile(attachment);
       const temporary = `${file}.${randomUUID()}.tmp`;
@@ -1412,11 +1409,11 @@ export async function createServer(options = {}) {
       if (await oracleHttp(request, response, url)) return;
       if (await accountHttp.handle(request, response, url)) return;
       if (path === '/companion/download') {
-        if (!['GET', 'HEAD'].includes(request.method)) throw new TournamentError('请使用 GET 或 HEAD 下载', 405);
-        if (!hasSameSiteRequestSource(request)) throw new TournamentError('请从本站下载完整安装包', 403);
-        if (!options.companionPackageFile) throw new TournamentError('完整安装包尚未配置', 404);
+        if (!['GET', 'HEAD'].includes(request.method)) throw new RoomError('请使用 GET 或 HEAD 下载', 405);
+        if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站下载完整安装包', 403);
+        if (!options.companionPackageFile) throw new RoomError('完整安装包尚未配置', 404);
         const packageStat = await stat(options.companionPackageFile);
-        if (!packageStat.isFile()) throw new TournamentError('完整安装包暂不可用', 404);
+        if (!packageStat.isFile()) throw new RoomError('完整安装包暂不可用', 404);
         response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': packageStat.size,
           'Content-Disposition': 'attachment; filename="Zoo-Companion.zip"', 'Cache-Control': 'private, no-store',
           'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' });
@@ -1430,7 +1427,7 @@ export async function createServer(options = {}) {
       if (animalReference) {
         const id = /^[1-9]\d*$/.test(animalReference[1]) ? Number(animalReference[1]) : NaN;
         const detail = animalCatalog.get(id);
-        if (!detail) throw new TournamentError('动物不存在', 404);
+        if (!detail) throw new RoomError('动物不存在', 404);
         if (request.method !== 'GET') {
           response.setHeader('Allow', 'GET');
           return json(response, 405, { error: '请求方法不支持' });
@@ -1441,13 +1438,13 @@ export async function createServer(options = {}) {
         response.setHeader('Cache-Control', 'private, no-store');
         if (!['GET', 'HEAD'].includes(request.method)) {
           response.setHeader('Allow', 'GET, HEAD');
-          throw new TournamentError('请求方法不支持', 405);
+          throw new RoomError('请求方法不支持', 405);
         }
         const profilePath = path !== '/n';
-        if (profilePath && (path === '/p' || path.slice(3).includes('/'))) throw new TournamentError('个人主页链接无效');
+        if (profilePath && (path === '/p' || path.slice(3).includes('/'))) throw new RoomError('个人主页链接无效');
         let name;
         try { name = decodeURIComponent(profilePath ? path.slice(3) : url.search.slice(1)); }
-        catch { throw new TournamentError('战网 ID 编码无效'); }
+        catch { throw new RoomError('战网 ID 编码无效'); }
         // A literal # is only available to the browser, after the account gate.
         if (!name.includes('#')) {
           cleanBattleTag(`${name}#0`);
@@ -1480,7 +1477,7 @@ export async function createServer(options = {}) {
 
       if (path.startsWith('/api/animals/')) {
         const match = /^\/api\/animals\/([1-9]\d*)\/stats$/.exec(path);
-        if (!match || !ROLE_NAMES[Number(match[1])]) throw new TournamentError('动物不存在', 404);
+        if (!match || !ROLE_NAMES[Number(match[1])]) throw new RoomError('动物不存在', 404);
         if (request.method !== 'GET') return json(response, 405, { error: '请求方法不支持' });
         return json(response, 200, animalStats({ rooms: accountHistory().rooms, results: room => engine.results(room) }, Number(match[1])));
       }
@@ -1493,7 +1490,7 @@ export async function createServer(options = {}) {
         const boostRoute = /^\/api\/discussions\/([^/]+)\/boosts\/([^/]+)$/.exec(path);
         if (boostRoute) {
           const [, topicId, boostId] = boostRoute;
-          if (!DISCUSSION_ID.test(topicId) || !DISCUSSION_ID.test(boostId)) throw new TournamentError('讨论编号无效', 404);
+          if (!DISCUSSION_ID.test(topicId) || !DISCUSSION_ID.test(boostId)) throw new RoomError('讨论编号无效', 404);
           if (request.method !== 'DELETE') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
@@ -1503,7 +1500,7 @@ export async function createServer(options = {}) {
         const commentAdoptRoute = /^\/api\/discussions\/([^/]+)\/comments\/([^/]+)\/(adopt|withdraw-adoption)$/.exec(path);
         if (commentAdoptRoute) {
           const [, topicId, commentId, action] = commentAdoptRoute;
-          if (!DISCUSSION_ID.test(topicId) || !DISCUSSION_ID.test(commentId)) throw new TournamentError('讨论编号无效', 404);
+          if (!DISCUSSION_ID.test(topicId) || !DISCUSSION_ID.test(commentId)) throw new RoomError('讨论编号无效', 404);
           if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
@@ -1515,7 +1512,7 @@ export async function createServer(options = {}) {
         const commentVoteRoute = /^\/api\/discussions\/([^/]+)\/comments\/([^/]+)\/vote$/.exec(path);
         if (commentVoteRoute) {
           const [, topicId, commentId] = commentVoteRoute;
-          if (!DISCUSSION_ID.test(topicId) || !DISCUSSION_ID.test(commentId)) throw new TournamentError('讨论编号无效', 404);
+          if (!DISCUSSION_ID.test(topicId) || !DISCUSSION_ID.test(commentId)) throw new RoomError('讨论编号无效', 404);
           if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
@@ -1525,7 +1522,7 @@ export async function createServer(options = {}) {
         const voteRoute = /^\/api\/discussions\/([^/]+)\/vote$/.exec(path);
         if (voteRoute) {
           const [, topicId] = voteRoute;
-          if (!DISCUSSION_ID.test(topicId)) throw new TournamentError('讨论编号无效', 404);
+          if (!DISCUSSION_ID.test(topicId)) throw new RoomError('讨论编号无效', 404);
           if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
           const hasBody = Number(request.headers['content-length'] ?? 0) > 0 || Boolean(request.headers['transfer-encoding']);
@@ -1540,7 +1537,7 @@ export async function createServer(options = {}) {
         const adoptRoute = /^\/api\/discussions\/([^/]+)\/(adopt|withdraw-adoption)$/.exec(path);
         if (adoptRoute) {
           const [, topicId, action] = adoptRoute;
-          if (!DISCUSSION_ID.test(topicId)) throw new TournamentError('讨论编号无效', 404);
+          if (!DISCUSSION_ID.test(topicId)) throw new RoomError('讨论编号无效', 404);
           if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
@@ -1552,7 +1549,7 @@ export async function createServer(options = {}) {
         const discussionRoute = /^\/api\/discussions(?:\/([^/]+)(?:\/comments(?:\/([^/]+))?)?)?$/.exec(path);
         if (!discussionRoute) return json(response, 404, { error: '讨论不存在' });
         const [, topicId, commentId] = discussionRoute;
-        if ((topicId && !DISCUSSION_ID.test(topicId)) || (commentId && !DISCUSSION_ID.test(commentId))) throw new TournamentError('讨论编号无效', 404);
+        if ((topicId && !DISCUSSION_ID.test(topicId)) || (commentId && !DISCUSSION_ID.test(commentId))) throw new RoomError('讨论编号无效', 404);
 
         if (!topicId) {
           if (request.method === 'GET') {
@@ -1561,7 +1558,7 @@ export async function createServer(options = {}) {
               const raw = url.searchParams.get(name);
               if (raw === null || raw === '') return undefined;
               const value = Number(raw);
-              if (!Number.isSafeInteger(value)) throw new TournamentError(`${name}须为整数`);
+              if (!Number.isSafeInteger(value)) throw new RoomError(`${name}须为整数`);
               return value;
             };
             const result = discussionStore.list({
@@ -1655,7 +1652,7 @@ export async function createServer(options = {}) {
       const demoAttachmentRoute = /^\/api\/demo\/rooms\/([^/]+)\/attachments(?:\/([^/]+))?$/.exec(path);
       if (demoAttachmentRoute) {
         const [, id, attachmentId] = demoAttachmentRoute;
-        if (!UUID.test(id) || attachmentId && !UUID.test(attachmentId)) throw new TournamentError('演示截图编号无效', 404);
+        if (!UUID.test(id) || attachmentId && !UUID.test(attachmentId)) throw new RoomError('演示截图编号无效', 404);
         const token = bearer(request) ?? url.searchParams.get('token');
         const entry = demoRooms.owned(id, token, request.account?.id ?? null);
         if (entry.mode) requireDemoMode(request, entry.mode);
@@ -1664,13 +1661,13 @@ export async function createServer(options = {}) {
           demoRooms.attachmentContext(id, token, requestId);
           const name = attachmentName(request.headers['x-file-name']);
           const mimeType = (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
-          if (!IMAGE_EXTENSIONS[mimeType]) throw new TournamentError('截图只支持 PNG、JPEG 或 WebP', 415);
+          if (!IMAGE_EXTENSIONS[mimeType]) throw new RoomError('截图只支持 PNG、JPEG 或 WebP', 415);
           const buffer = await imageBody(request);
-          if (imageType(buffer) !== mimeType) throw new TournamentError('截图内容与图片格式不符', 415);
+          if (imageType(buffer) !== mimeType) throw new RoomError('截图内容与图片格式不符', 415);
           return json(response, 201, { attachment: demoRooms.uploadAttachment(id, token, requestId, name, mimeType, buffer) });
         }
         if (attachmentId && ['GET', 'HEAD'].includes(request.method)) {
-          if (!hasSameSiteRequestSource(request)) throw new TournamentError('请从本站查看演示截图', 403);
+          if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站查看演示截图', 403);
           const { metadata, buffer } = demoRooms.readAttachment(id, token, attachmentId);
           response.writeHead(200, { 'Content-Type': metadata.mimeType, 'Content-Length': buffer.length, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' });
           return response.end(request.method === 'HEAD' ? undefined : buffer);
@@ -1680,7 +1677,7 @@ export async function createServer(options = {}) {
       const demoRoute = /^\/api\/demo\/rooms\/([^/]+)(?:\/(actions|companion))?$/.exec(path);
       if (demoRoute) {
         const [, id, action] = demoRoute;
-        if (!UUID.test(id)) throw new TournamentError('演示房间不存在', 404);
+        if (!UUID.test(id)) throw new RoomError('演示房间不存在', 404);
         const entry = demoRooms.owned(id, bearer(request), request.account?.id ?? null);
         if (entry.mode) requireDemoMode(request, entry.mode);
         if (!action && request.method === 'GET') return json(response, 200, demoRooms.read(id, bearer(request), request.account?.id ?? null));
@@ -1700,9 +1697,9 @@ export async function createServer(options = {}) {
           // Older seats can have a decomposed Unicode BattleTag. Keep their
           // existing spelling for name-based reconnects; new accounts use NFC.
           const name = authEnabled ? Object.values(engine.sessionStates()).find(actor => actor.name.normalize('NFC') === requestedName.normalize('NFC'))?.name ?? requestedName.normalize('NFC') : requestedName;
-          if (authEnabled && name.normalize('NFC') !== request.account.name.normalize('NFC')) throw new TournamentError('战网 ID 必须与当前账户一致', 403);
+          if (authEnabled && name.normalize('NFC') !== request.account.name.normalize('NFC')) throw new RoomError('战网 ID 必须与当前账户一致', 403);
           if (authEnabled && payload?.role === 'judge' && !request.account.canJudge) {
-            throw Object.assign(new TournamentError('请先完成裁判教程，取得裁判教程毕业认证', 403), { code: 'JUDGE_TUTORIAL_REQUIRED' });
+            throw Object.assign(new RoomError('请先完成裁判教程，取得裁判教程毕业认证', 403), { code: 'JUDGE_TUTORIAL_REQUIRED' });
           }
           const actor = await transaction(null, () => engine.createSession({ ...payload, name }), () => {}, { scope: 'sessions' });
           return json(response, 201, { ...actor, requiresBattleTag: false });
@@ -1718,7 +1715,7 @@ export async function createServer(options = {}) {
         if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
         const payload = await bodyJson(request);
         const name = cleanBattleTag(payload?.name);
-        if (authEnabled && name.normalize('NFC') !== request.account.name.normalize('NFC')) throw new TournamentError('账户战网 ID 不能在赛事身份中更改', 403);
+        if (authEnabled && name.normalize('NFC') !== request.account.name.normalize('NFC')) throw new RoomError('账户战网 ID 不能在赛事身份中更改', 403);
         const result = await transaction(null, () => engine.updateSessionIdentity(bearer(request), { name }), result => {
           for (const room of result.rooms) {
             for (const connection of presenceConnections.get(room.id)?.values() ?? []) if (connection.judgeName === result.previousName) connection.judgeName = result.session.name;
@@ -1746,7 +1743,7 @@ export async function createServer(options = {}) {
       const attachmentRoute = /^\/api\/rooms\/([^/]+)\/attachments(?:\/([^/]+))?$/.exec(path);
       if (attachmentRoute) {
         const [, roomId, attachmentId] = attachmentRoute;
-        if (!UUID.test(roomId) || (attachmentId && !UUID.test(attachmentId))) throw new TournamentError('截图编号无效', 404);
+        if (!UUID.test(roomId) || (attachmentId && !UUID.test(attachmentId))) throw new RoomError('截图编号无效', 404);
         if (!attachmentId && request.method === 'POST') {
           const token = bearer(request);
           requireBattleTag(engine.session(token));
@@ -1754,25 +1751,25 @@ export async function createServer(options = {}) {
           uploadContext(roomId, token, requestId);
           const name = attachmentName(request.headers['x-file-name']);
           const mimeType = (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
-          if (!IMAGE_EXTENSIONS[mimeType]) throw new TournamentError('截图只支持 PNG、JPEG 或 WebP', 415);
+          if (!IMAGE_EXTENSIONS[mimeType]) throw new RoomError('截图只支持 PNG、JPEG 或 WebP', 415);
           const buffer = await imageBody(request);
-          if (imageType(buffer) !== mimeType) throw new TournamentError('截图内容与图片格式不符', 415);
+          if (imageType(buffer) !== mimeType) throw new RoomError('截图内容与图片格式不符', 415);
           const attachment = await storeAttachment(roomId, token, requestId, name, mimeType, buffer);
           const viewer = viewerFor(engine.getPrivateRoom(roomId), engine.session(token));
           return json(response, 201, { attachment: projectAttachment(attachment, viewer) });
         }
         if (attachmentId && ['GET', 'HEAD'].includes(request.method)) {
-          if (!hasSameSiteRequestSource(request)) throw new TournamentError('请从本站查看截图', 403);
+          if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站查看截图', 403);
           const room = engine.getPrivateRoom(roomId);
           const attachment = attachments[attachmentId];
-          if (!attachment || attachment.roomId !== roomId) throw new TournamentError('截图不存在', 404);
+          if (!attachment || attachment.roomId !== roomId) throw new RoomError('截图不存在', 404);
           const viewer = viewerFor(room, actorForToken(bearer(request) ?? url.searchParams.get('token')));
-          if (!canViewAttachment(room, attachment, viewer)) throw new TournamentError('没有权限查看本次技能截图', 403);
+          if (!canViewAttachment(room, attachment, viewer)) throw new RoomError('没有权限查看本次技能截图', 403);
           const file = attachmentFile(attachment);
           let fileStat;
           try { fileStat = await stat(file); }
-          catch (error) { if (error.code === 'ENOENT') throw new TournamentError('截图文件不存在', 404); throw error; }
-          if (!fileStat.isFile()) throw new TournamentError('截图文件不存在', 404);
+          catch (error) { if (error.code === 'ENOENT') throw new RoomError('截图文件不存在', 404); throw error; }
+          if (!fileStat.isFile()) throw new RoomError('截图文件不存在', 404);
           response.writeHead(200, { 'Content-Type': attachment.mimeType, 'Content-Length': fileStat.size, 'Content-Disposition': `inline; filename="screenshot.${IMAGE_EXTENSIONS[attachment.mimeType]}"; filename*=UTF-8''${encodeURIComponent(attachment.name).replace(/[!'()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)}`, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' });
           if (request.method === 'HEAD') return response.end();
           const stream = createReadStream(file);
@@ -1788,10 +1785,10 @@ export async function createServer(options = {}) {
         const id = engine.resolveRoomId(reference);
         if (subroute === 'companion' && request.method === 'POST') {
           const payload = await bodyJson(request);
-          if (payload.type !== 'start_beta_test') throw new TournamentError('不支持的伴侣操作', 400);
+          if (payload.type !== 'start_beta_test') throw new RoomError('不支持的伴侣操作', 400);
           const actor = engine.session(bearer(request));
           const result = await transaction(id, () => {
-            if (payload.revision !== engine.getPrivateRoom(id).revision) throw new TournamentError('房间已更新，请核对后重试', 409);
+            if (payload.revision !== engine.getPrivateRoom(id).revision) throw new RoomError('房间已更新，请核对后重试', 409);
             startJudgeTestBots(engine, id, actor);
             return engine.getRoom(id);
           }, room => publish(room), { trackSessions: true });
@@ -1815,16 +1812,16 @@ export async function createServer(options = {}) {
               ? judge && privateRoom.players.find(player => player.seat === payload.seat)
               : judge ? privateRoom.players.find(player => player.id === payload.playerId) : engine.ownedPlayer(privateRoom, actor);
             if (target?.sessionToken && (judge || !payload.playerId || payload.playerId === target.id)) payload.name = cleanBattleTag(payload.name);
-            if (authEnabled && target && accounts.findByName(target.name) && payload.name && payload.name !== target.name) throw new TournamentError('已认证账户的战网 ID 不能由裁判更名', 403);
+            if (authEnabled && target && accounts.findByName(target.name) && payload.name && payload.name !== target.name) throw new RoomError('已认证账户的战网 ID 不能由裁判更名', 403);
           }
           if (payload.type === 'reply_skill') {
             const privateRoom = engine.getPrivateRoom(id);
             const actor = engine.session(bearer(request));
             const skill = privateRoom.current.skills.find(item => item.id === payload.requestId);
-            if (skill && !canSubmitSkillEvidence(skill, viewerFor(privateRoom, actor))) throw new TournamentError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
+            if (skill && !canSubmitSkillEvidence(skill, viewerFor(privateRoom, actor))) throw new RoomError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
           }
           const archive = payload.type === 'dissolve_room' ? structuredClone(engine.getPrivateRoom(id)) : null;
-          if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account || engine.getPrivateRoom(id).betaTest?.enabled)) throw new TournamentError('当前房间不使用账户刷新币', 403);
+          if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account || engine.getPrivateRoom(id).betaTest?.enabled)) throw new RoomError('当前房间不使用账户刷新币', 403);
           const applyAction = async () => {
             const result = await transaction(id, () => {
               reconcileLegacySeatName(id, engine.session(bearer(request)), request.account, payload);
@@ -1844,7 +1841,7 @@ export async function createServer(options = {}) {
             }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
               if (payload.type === 'refresh_animal') {
                 const receipt = engine.getPrivateRoom(id).current.animalRefreshes.find(item => item.operationId === payload.operationId);
-                if (!receipt) throw new TournamentError('刷新记录未保存', 409);
+                if (!receipt) throw new RoomError('刷新记录未保存', 409);
                 refreshCoins.consume(request.account.id, { amount: 1, idempotencyKey: `${id}:${receipt.operationId}`,
                   reason: '首局动物刷新', metadata: { roomId: id, roundNumber: 1, playerId: receipt.playerId, fromRoleId: receipt.fromRoleId, toRoleId: receipt.toRoleId } });
               }
@@ -1916,23 +1913,23 @@ export async function createServer(options = {}) {
       // Existing homepage, manual and tournament consumers retain their
       // synchronous globals while reading the same catalog as animal details.
       if (path === '/js/roles.js') {
-        if (!hasSameSiteRequestSource(request)) throw new TournamentError('请从本站加载资源', 403);
+        if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站加载资源', 403);
         const script = animalCatalog.browserScript();
         return sendContent(request, response, script, { type: TYPES['.js'], etag: !request.zooPreview,
           cache: request.zooPreview ? 'no-store' : 'private, no-cache', headers: { 'Cross-Origin-Resource-Policy': 'same-origin' } });
       }
       let pathname;
       try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html' : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html' : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path); }
-      catch { throw new TournamentError('路径无效'); }
+      catch { throw new RoomError('路径无效'); }
       if (isOracleBackingPath(pathname.replace(/^\/+/, ''))) return json(response, 404, { error: '文件不存在' });
       const asset = await staticHttp.locate(request, pathname);
       const realInside = relative(await realpath(asset.root), await realpath(asset.file));
       if (isOracleBackingPath(realInside)) return json(response, 404, { error: '文件不存在' });
       const document = extname(asset.file).toLowerCase() === '.html';
-      if (!document && !hasSameSiteRequestSource(request)) throw new TournamentError('请从本站加载资源', 403);
+      if (!document && !hasSameSiteRequestSource(request)) throw new RoomError('请从本站加载资源', 403);
       return await staticHttp.send(request, response, pathname, { headers: document ? {} : { 'Cross-Origin-Resource-Policy': 'same-origin' } });
     } catch (error) {
-      const status = error.status ?? error.statusCode ?? (error instanceof TournamentError ? 400 : 500);
+      const status = error.status ?? error.statusCode ?? (error instanceof RoomError ? 400 : 500);
       const oracleError = error.code?.startsWith('ORACLE_');
       if (!response.headersSent && oracleError && error.retryAfter) response.setHeader('Retry-After', String(error.retryAfter));
       if (!response.headersSent) json(response, status, { error: status >= 500 && !oracleError && !(error instanceof SponsorshipError) && !(error instanceof ManagementApplicationError) && !(error instanceof AnimalFeedbackError) ? '服务器保存或处理赛事失败，请重试' : error.message, ...(oracleError ? { code: error.code, ...(error.oracle ? { oracle: error.oracle } : {}), ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}) } : error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : ['JUDGE_TUTORIAL_REQUIRED', 'JUDGE_PLAYER_ROUNDS_REQUIRED', 'DEMO_MANAGEMENT_REQUIRED'].includes(error.code) || error instanceof SponsorshipError || error instanceof ManagementApplicationError || error instanceof AnimalFeedbackError ? { code: error.code } : {}) });

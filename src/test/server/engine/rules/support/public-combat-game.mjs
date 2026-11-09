@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { ANIMAL_KEYS, legacyIdFor } from '#server/engine/rules/index.mjs';
-import { eliminationRoundFor, requiredEliminationTimingIds } from '#server/engine/skills.mjs';
-import { pregamePreparation } from '#server/engine/pregame.mjs';
-import { postgamePreparation } from '#server/engine/postgame.mjs';
 import { confirmEntryNotices } from '#test/server/engine/rules/support/helpers/unit-flow-entry-notices.mjs';
 
 const fillers = ['cat', 'rabbit', 'fox', 'weasel', 'peacock', 'goshawk', 'viper', 'parrot'];
@@ -54,7 +51,7 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
   const start = () => {
     confirmEntryNotices(engine, roomId, judge, (type, payload) => action(judge, type, payload));
     action(judge, 'start_game', room().settings?.pregameConfirmationVersion === 1
-      ? { skipPregamePlayerIds: pregamePreparation(room()).waitingIds } : {});
+      ? { skipPregamePlayerIds: room().current.preparation?.waitingIds } : {});
     // A fixture without a declared God ability still needs its bound God before
     // mid-game derivations and the finish gates; declared-God fixtures bind at
     // their own documented round instead.
@@ -62,8 +59,8 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
   };
   const rankings = (order = ids) => {
     for (const [index, playerId] of order.entries()) action(judge, 'rank', { rank: index + 1, playerId });
-    const timings = new Set([order[1], ...requiredEliminationTimingIds(room())]);
-    for (const playerId of timings) if (eliminationRoundFor(room(), playerId) == null)
+    const timings = new Set([order[1], ...(room().current.timingRequiredPlayerIds ?? [])]);
+    for (const playerId of timings) if (room().current.eliminationRounds?.[playerId] == null)
       action(judge, 'set_elimination_round', { playerId, gameRound: 20 });
   };
   if (matchRound === 2) {
@@ -71,7 +68,7 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
     bind();
     rankings([...ids.filter(id => id !== ids[godHost]), ids[godHost]]);
     action(judge, 'finish_game');
-    if (room().phase === 'postgame') action(judge, 'prepare_settlement', { skipPostgamePlayerIds: postgamePreparation(room()).waitingIds });
+    if (room().phase === 'postgame') action(judge, 'prepare_settlement', { skipPostgamePlayerIds: room().current.postgamePreparation?.waitingIds });
     action(judge, 'confirm_settlement');
     assert.equal(room().rounds.length, 1);
     assert.equal(room().roundNumber, 2);

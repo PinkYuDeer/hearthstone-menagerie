@@ -1,7 +1,5 @@
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { animalKeys, roleId } from '#test/server/support/animals.mjs';
-import { pregamePreparation } from '#server/engine/pregame.mjs';
-import { postgamePreparation } from '#server/engine/postgame.mjs';
 
 const first = ['deer', 'weasel', 'mouse', 'fox', 'cat', 'rabbit', 'spider', 'mandarin-duck'];
 export function lobby(settings = {}) {
@@ -42,14 +40,14 @@ export function secondRound(picks, god = 'bear', settings = {}) {
   s.act('choose_god_role', { roleId: roleId('bear') });
   confirmEntryNotices(s);
   s.act('start_game', settings.pregameConfirmationVersion === 1
-    ? { skipPregamePlayerIds: pregamePreparation(s.room).waitingIds } : {});
+    ? { skipPregamePlayerIds: s.room.current.preparation.waitingIds } : {});
   const order = [7, 6, 5, 4, 3, 2, 1, 0];
   s.act('bind_god', { gameRound: 8, rankings: order.map(index => s.id(index)) });
   rank(s, order);
   confirmOpenNotices(s);
   s.act('finish_game');
   if (s.room.phase === 'postgame') s.act('prepare_settlement', settings.postgameConfirmationVersion === 1
-    ? { skipPostgamePlayerIds: postgamePreparation(s.room).waitingIds } : {});
+    ? { skipPostgamePlayerIds: s.room.current.postgamePreparation.waitingIds } : {});
   s.act('confirm_settlement');
   const unused = animalKeys.filter(key => !picks.includes(key) && key !== god);
   while (s.room.phase === 'ban') {

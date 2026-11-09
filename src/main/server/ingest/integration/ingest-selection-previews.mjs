@@ -1,4 +1,4 @@
-import { catalogCardType, FORMAL_SELECTION_CATEGORIES, projectFormalSelectionPreviews } from "#server/engine/formal/formal-hero-selection.mjs";
+import { catalogCardType, FORMAL_SELECTION_CATEGORIES, projectFormalSelectionPreviews } from "#server/ingest/integration/selection-previews-projection.mjs";
 
 // The current game's choice events reported by a seated player's companion on
 // its status heartbeat (display only, kept in companion presence memory). The

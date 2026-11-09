@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { RULE_SET, deriveScores, canAdvance, canDraft, evaluateLifecycleAction, projectPreparation,
   recordDeclarationWaivers, createRoomFacts } from '#server/engine/rules/index.mjs';
 import { migrateLegacyObligations } from '#scripts/dev/rules/legacy-obligations.mjs';
-import { pregamePreparation } from '#server/engine/pregame.mjs';
 import { sourceScenario, secondRound, declare, rank } from '#test/server/support/room.mjs';
 
 // Rule derivation and persisted records read the canonical room, not the
@@ -22,13 +21,11 @@ const compareProgress = (actual, expected) => {
 for (const enabled of [false, true]) test(`lifecycle G12/G13: confirmation ${enabled} → current list permits start; stale list follows confirmation policy`, () => {
   const s = sourceScenario('deer', 'native', enabled ? { pregameConfirmationVersion: 1 } : {}), first = derive(s);
   const preparation = projectPreparation(raw(s), first, 'pre');
-  compareProgress(preparation, pregamePreparation(raw(s)));
   const stale = preparation.waitingIds;
   const allowed = evaluateLifecycleAction(raw(s), first, 'start_game', { skipPregamePlayerIds: stale });
   assert.equal(allowed.ok, true); assert.equal(allowed.to, 'playing');
   declare(s, { targetId: s.id(2) });
   const changed = derive(s), current = projectPreparation(raw(s), changed, 'pre');
-  compareProgress(current, pregamePreparation(raw(s)));
   const invalid = evaluateLifecycleAction(raw(s), changed, 'start_game', { skipPregamePlayerIds: stale });
   assert.equal(invalid.ok, !enabled);
   if (enabled) assert.ok(invalid.blockers.some(row => row.category === 'declaration'));
@@ -48,7 +45,6 @@ test('lifecycle G12: legal goshawk declaration auto-accepted → no pending revi
   s.act('request_skill', { payload: {} }, s.players[0]);
   const q = raw(s).current.skills.find(row => row.playerId === s.id(0)); assert.equal(q.status, 'approved');
   const projection = derive(s), preparation = projectPreparation(raw(s), projection, 'pre');
-  compareProgress(preparation, pregamePreparation(raw(s)));
   const review = Object.values(projection.obligationState).filter(row => row.kind === 'review'
     && row.content?.purpose === 'declaration' && row.content.ownerId === s.id(0));
   assert.ok(review.every(row => row.state === 'completed'));

@@ -45,3 +45,17 @@ export function createIngestRoomEventConsumer({ read, transaction, apply, initia
   return { drain, get cursor() { return cursor; } };
 }
 
+
+/** Fetch sealed website room events from the ingest service's internal API. */
+export function createIngestRoomEventReader({ origin, token, fetchImpl = fetch } = {}) {
+  if (!origin || !token) throw new Error('ingest room event reader requires origin and internal token');
+  return async ({ cursor, limit }) => {
+    const url = new URL('/internal/v2/events', origin);
+    url.searchParams.set('cursor', String(cursor)); url.searchParams.set('limit', String(limit));
+    const response = await fetchImpl(url, { headers: { authorization: `Bearer ${token}`, accept: 'application/json' } });
+    if (!response.ok) throw new Error(`ingest_room_events_${response.status}`);
+    const events = await response.json();
+    if (!Array.isArray(events) || events.length > limit) throw new Error('invalid_ingest_room_events_response');
+    return events;
+  };
+}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mandarinDuck, runPipeline, deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
-import { projectRoom } from '#server/engine/visibility.mjs';
+import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactions.mjs';

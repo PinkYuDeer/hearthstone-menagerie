@@ -1,7 +1,7 @@
 import * as layout from '#server/paths.mjs';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { formalPlayerEvidenceStreams } from "./formal-shared-player-evidence.mjs";
+import { formalPlayerEvidenceStreams } from "./selection-evidence.mjs";
 
 // Share the pinned JSON identities with the browser without executing client
 // code or trusting names/descriptions supplied by a capture.

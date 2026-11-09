@@ -315,7 +315,7 @@ export function accountStats(engine, name, { includeAnimals = true, page, pageSi
 /** Confirmed real player games, used as the prerequisite for referee certification. */
 export function accountPlayerRounds(engine, name) {
   const accountName = normalizedName(name);
-  // Tutorials use isolated DemoTournamentEngines. The flag also exists when
+  // Tutorials use isolated demo engines. The flag also exists when
   // tutorial examples are disabled for their automatic/observer modes.
   if (!accountName || !engine || Object.hasOwn(engine, 'tutorialExamples')) return 0;
   let count = 0;

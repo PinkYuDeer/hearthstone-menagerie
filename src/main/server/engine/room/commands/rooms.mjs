@@ -1,4 +1,4 @@
-/** Room/session container definitions moved from TournamentEngine. No rule derivation. */
+/** Room/session container definitions moved from the retired old room engine. No rule derivation. */
 import { reject } from '#server/engine/room/authority.mjs';
 import { randomInt } from 'node:crypto';
 import { GOD_ROLE_ID, RULES_VERSION } from '#server/engine/rules/ruleset.mjs';

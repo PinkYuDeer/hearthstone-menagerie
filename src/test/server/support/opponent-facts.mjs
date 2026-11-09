@@ -1,5 +1,4 @@
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
-import { applyIngestRoomEvents } from '#server/ingest/integration/ingest-room-projection.mjs';
 import { extractRound } from '#server/ingest/service/extractors.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 
@@ -9,19 +8,13 @@ export const roomFacts = s => createRoomFacts(privateRoom(s));
 
 /** Single new-layer evidence entry. reconcileRules is the live sealed entry and
  * forwards the trusted card catalog; the old engine keeps its narrow admission. */
-export const applyEvidence = (s, snapshot, options) => typeof s.engine.reconcileRules === 'function'
-  ? s.engine.reconcileRules(s.room.id, snapshot, options)
-  : s.engine.applyIngestFactEvidence(s.room.id, snapshot, options);
+export const applyEvidence = (s, snapshot, options) => s.engine.reconcileRules(s.room.id, snapshot, options);
 
 export function bindFactGame(s) {
   if (s.room.phase === 'pregame') s.act('start_game');
-  // The new command layer admits the sealed game scope itself when the first
-  // evidence snapshot arrives; the old projection is not a room command here.
-  if (typeof s.engine.reconcileRules === 'function') return;
-  applyIngestRoomEvents(s.engine, [{ cursor: 1, roomRev: 1, roomId: s.room.id, contextRevision: s.room.revision,
-    eventId: 'facts-clock', sealId: 'facts-seal',
-    key: [s.room.id, s.room.roundNumber, 'facts-public-game', 'game', 'game.clock', 'all'].join('/'),
-    value: { available: true, gameRound: 4, phase: 'recruit', evidenceFactId: 'facts-clock' } }]);
+  // The command layer admits the sealed game scope itself when the first
+  // evidence snapshot arrives; no old website projection is involved.
+  return;
 }
 
 // A changed capture for the same source is a later upload with a higher

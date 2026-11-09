@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { owl, createRuleSet, FACT_DEFINITIONS, runPipeline, deriveScores, defineAnimal } from '#server/engine/rules/index.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
-import { projectRoom } from '#server/engine/visibility.mjs';
+import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal, ANIMAL_CONTRACTS } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';

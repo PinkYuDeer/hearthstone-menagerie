@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { runIngestCommand } from '#server/engine/room/command.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
@@ -83,7 +84,7 @@ test('reconcileRules after named admission: same seal supplies its missing clock
       phase: 'recruit', payload: { build: boardBuild } }, combatOpening({ gameRound: 4,
       localPlayerId: 1, opponentPlayerId: 2, players: [{ playerId: 1, health: 30, armor: 0 }, { playerId: 2, health: 30, armor: 0 }],
       friendlyBoard: [boardUnit('DUAL', 1, 1)], opponentBoard: [] })]);
-    f.engine.applyIngestFactEvidence('room', snapshot);
+    runIngestCommand(f.engine, 'room', { type: 'ingest_facts_evidence', snapshot }, 'ingest_facts');
     assert.equal(createRoomFacts(f.raw()).get('game.clock').state, 'unknown');
     if (restored) f.engine.restore(f.engine.serialize());
     const before = f.raw(), calls = f.calls(); let catalogCalls = 0;

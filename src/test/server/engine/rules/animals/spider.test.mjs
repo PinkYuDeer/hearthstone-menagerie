@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spider, FACT_DEFINITIONS, runPipeline, deriveScores } from '#server/engine/rules/index.mjs';
-import { projectRoom } from '#server/engine/visibility.mjs';
+import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
