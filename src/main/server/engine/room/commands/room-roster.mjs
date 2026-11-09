@@ -391,7 +391,8 @@ export const ROOM_ROSTER_COMMANDS = [
     if (Date.parse(availability.opensAt) > refreshNow(ctx)) fail('请等待动物揭晓动画结束再刷新动物', 409);
     if (!Number.isSafeInteger(payload.expectedRoleId) || payload.expectedRoleId !== availability.expectedRoleId) fail('当前动物已变化，请重新确认刷新', 409);
     if (typeof payload.operationId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(payload.operationId)) fail('请提供有效的刷新操作编号');
-    const candidates = animalRefreshCandidates(room), chosenIndex = ctx.randomInt(candidates.length);
+    const candidates = animalRefreshCandidates(room), chosenIndex = typeof ctx.options.chooseAnimalRefreshIndex === 'function'
+      ? ctx.options.chooseAnimalRefreshIndex(room, player, candidates) : ctx.randomInt(candidates.length);
     if (!Number.isSafeInteger(chosenIndex) || chosenIndex < 0 || chosenIndex >= candidates.length) fail('服务器随机动物发生器返回无效结果', 500);
     for (const request of room.current.skills ?? []) if (request.actorType !== 'god' && request.playerId === player.id
       && request.status !== 'rejected' && untouchedAutomaticAnimalSkill(room, request)) withdrawForRefresh(request, ctx, player.id);

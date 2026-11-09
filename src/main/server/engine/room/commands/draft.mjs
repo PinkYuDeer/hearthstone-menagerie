@@ -72,6 +72,9 @@ function assignFirstRoundDraw(room, payload, ctx) {
   const previous = Date.parse(room.current.drawStartedAt);
   room.current.drawStartedAt = new Date(Math.max(now(ctx), Number.isFinite(previous) ? previous + 1 : -Infinity)).toISOString();
   if (refreshEnabled(room, ctx)) { room.current.animalDrawConfirmed = {}; room.current.animalRefreshes = []; }
+  // Isolated demos may present a fixed first-round teaching example; the default
+  // room never provides this hook and keeps the drawn numbers and animals.
+  if (typeof ctx.options.assignFirstRoundDraw === 'function') ctx.options.assignFirstRoundDraw(room, ctx);
 }
 function automaticDrawConfirmations(room, ctx) {
   const result = structuredClone(room.current.animalDrawConfirmed ?? {});

@@ -1,47 +1,137 @@
-import { roleForSkill } from '#server/engine/skills.mjs';
-import { animalKeyFor } from '#server/engine/rules/ruleset.mjs';
+/** Only simulated physical observations are registered here. Kills, battle
+ * reports and standings are recorded through the ordinary public commands. */
+import { definitionFor, activeUse, isAnimal, kindOf } from '#server/tournament/demo-rules.mjs';
+
+const roleOfPick = pick => Number(typeof pick === 'object' ? pick?.roleId : pick);
+/** Coverage metric for every animal fact kind that needs an interval proof. */
+const FACT_COVERAGE = { kill: 'kills', damage: 'damage', 'battle.result': 'battles',
+  'survival.killable': 'survival', 'battle.courage': 'courage',
+  'board.minionCount': 'activities', 'tavern.upgrade': 'activities' };
+
+/** The animal a player actually scores: an approved parrot copy borrows its donor. */
+function playerAnimal(room, playerId) {
+  const own = definitionFor(roleOfPick((room.current.picks ?? {})[playerId]));
+  if (!own) return null;
+  if (own.key !== 'parrot') return own;
+  const copy = (room.current.skills ?? []).find(use => (use.kind ?? use.payload?.mode) === 'copy'
+    && use.status === 'approved' && use.actorType !== 'god' && use.playerId === playerId);
+  if (!copy) return own;
+  return definitionFor(Number(copy.payload?.copiedRoleId ?? roleOfPick(room.current.picks?.[copy.payload?.targetId]))) ?? own;
+}
+
+/** Only the metrics an in-play animal actually scores need a coverage closure.
+ * Kill facts are also read for someone else's targets (Flamingo manipulates a
+ * target's kills), so that metric is closed for the whole table. */
+export function demoCoverageMetrics(room, playerId) {
+  const definitions = [];
+  const own = playerAnimal(room, playerId);
+  if (own) definitions.push(own);
+  if (room.current.god?.boundPlayerId === playerId) {
+    const god = definitionFor(room.current.god?.borrowedRoleId);
+    if (god) definitions.push(god);
+  }
+  const metrics = definitions.flatMap(definition => (definition.uses ?? []).map(kind => FACT_COVERAGE[kind]).filter(Boolean));
+  if (killsReferenced(room)) metrics.push('kills');
+  return [...new Set(metrics)];
+}
+
+function killsReferenced(room) {
+  const definitions = (room.players ?? []).map(player => playerAnimal(room, player.id));
+  const god = room.current.god?.borrowedRoleId == null ? null : definitionFor(room.current.god.borrowedRoleId);
+  if (god) definitions.push(god);
+  return definitions.some(definition => definition?.uses?.includes('kill'));
+}
+
+/** Boards are only observed when an in-play animal reads them. */
+export function demoBoardNeeded(room) {
+  const definitions = (room.players ?? []).map(player => playerAnimal(room, player.id))
+    .concat(room.current.god?.borrowedRoleId == null ? [] : [definitionFor(room.current.god.borrowedRoleId)]);
+  return definitions.some(definition => definition?.uses?.includes('board.recruitStart'));
+}
 
 const factPlan = (room, token, kind, key, value, suffix) => ({ token, payload: {
   type: 'record_rule_fact', kind, key, value, operationId: `demo-physical-${room.roundNumber}-${suffix}` } });
+const revisePlan = (room, token, fact, value, suffix) => ({ token, payload: {
+  type: 'revise_rule_fact', factId: fact.id, version: fact.version, key: fact.key, value,
+  note: '演示模拟的实际观测已推进', operationId: `demo-physical-${room.roundNumber}-${suffix}` } });
 
 /** The isolated opening scenario has a fixed full-table initial armor frame. */
 export function demoOpeningFactPlan(room, judgeToken) {
   if (!['pregame', 'playing'].includes(room.phase)
-      || room.current.ruleFacts?.some(row => row.kind === 'armor.initial' && row.status === 'accepted')) return null;
+      || (room.current.ruleFacts ?? []).some(row => row.kind === 'armor.initial' && row.status !== 'withdrawn')) return null;
   return factPlan(room, judgeToken, 'armor.initial', {}, {
     initialArmorByPlayer: Object.fromEntries(room.players.map((player, index) => [player.id, index * 2])) }, 'initial-armor');
 }
 
+/** The tutorial's rabbit receipt window opens only against a recorded physical
+ * clock. The demo advances that clock to the latest declaration it simulated. */
+export function demoClockRound(room) {
+  const rounds = (room.current.skills ?? []).filter(request => activeUse(request) && request.status === 'approved'
+      && kindOf(request) !== 'copy' && isAnimal(room, request, 'rabbit'))
+    .map(request => Number(request.payload?.gameRound)).filter(Number.isSafeInteger);
+  return rounds.length ? Math.max(2, Math.max(...rounds)) : null;
+}
+
+export function demoClockPlan(room, judgeToken) {
+  if (!['playing', 'postgame'].includes(room.phase)) return null;
+  const desired = demoClockRound(room);
+  if (desired == null) return null;
+  const fact = (room.current.ruleFacts ?? []).find(row => row.kind === 'game.clock' && row.status !== 'withdrawn');
+  if (Number(fact?.value?.gameRound) >= desired) return null;
+  return fact
+    ? revisePlan(room, judgeToken, fact, { gameRound: desired, phase: 'recruit' }, `clock-${desired}-physical`)
+    : factPlan(room, judgeToken, 'game.clock', {}, { gameRound: desired, phase: 'recruit' }, `clock-${desired}-physical`);
+}
+
+/** Execution windows that run until the game ends need this boundary first. */
+export function demoTerminalPlan(room, judgeToken) {
+  if (!['playing', 'postgame', 'settlement'].includes(room.phase)) return null;
+  if ((room.current.physicalRankings ?? []).filter(Boolean).length < room.players.length - 1) return null;
+  if ((room.current.ruleFacts ?? []).some(row => row.kind === 'game.terminal' && row.status !== 'withdrawn')) return null;
+  const rounds = [...Object.values(room.current.eliminationRounds ?? {}).map(Number),
+    ...(room.current.combatEvents ?? []).filter(event => event.lethal !== false).map(event => Number(event.gameRound))]
+    .filter(value => Number.isSafeInteger(value) && value >= 1);
+  if (!rounds.length) return null;
+  const gameRound = Math.max(...rounds);
+  return factPlan(room, judgeToken, 'game.terminal', { kind: 'rules' }, { gameRound }, `terminal-${gameRound}-physical`);
+}
+
 /** Synthetic demonstrations own the entire observation stream. Referee closure
  * explicitly attests that generated stream; approval alone never proves it. */
-export function demoFactPlan(room, judgeToken) {
+export function demoFactPlan(room, judgeToken, { choose = () => null } = {}) {
   if (!['playing', 'postgame', 'settlement'].includes(room.phase)) return null;
   const facts = room.current.ruleFacts ?? [];
-  const has = (kind, key) => facts.some(row => row.status === 'accepted' && row.kind === kind
-    && Object.entries(key).every(([name, value]) => JSON.stringify(row.key[name]) === JSON.stringify(value)));
+  const has = (kind, key) => facts.some(row => row.status !== 'withdrawn' && row.kind === kind
+    && Object.entries(key).every(([name, value]) => JSON.stringify(row.key?.[name]) === JSON.stringify(value)));
   const plan = (kind, key, value, suffix) => factPlan(room, judgeToken, kind, key, value, suffix);
-  const skills = room.current.skills.filter(row => row.status === 'approved' && row.kind !== 'copy');
-  for (const request of skills.filter(row => animalKeyFor(roleForSkill(room, row)) === 'fox' && row.payload?.targetId)) {
-    const key = { playerId: request.playerId, gameRound: request.payload.effectiveRound };
-    if (!has('opponent.actual', key)) return plan('opponent.actual', key, {
-      opponentId: request.payload.targetId, ghost: false }, `actual-opponent-${request.id}`);
+  const skills = (room.current.skills ?? []).filter(row => row.status === 'approved' && kindOf(row) !== 'copy');
+  for (const request of skills.filter(row => isAnimal(room, row, 'fox'))) {
+    const key = { playerId: request.playerId, gameRound: Number(request.payload?.effectiveRound ?? request.payload?.gameRound + 1) };
+    if (!Number.isSafeInteger(key.gameRound) || has('opponent.actual', key)) continue;
+    const opponentId = choose(room.players.filter(player => player.id !== request.playerId).map(player => player.id));
+    if (!opponentId) continue;
+    return plan('opponent.actual', key, { opponentId, ghost: false }, `actual-opponent-${request.id}`);
   }
-  if (room.phase === 'playing' || room.current.rankings.filter(Boolean).length !== room.players.length) return null;
+  // Coverage facts are physical closures and may be registered while the last
+  // round still shows its play page: the finish gate reads them first.
+  if ((room.current.physicalRankings ?? []).filter(Boolean).length < room.players.length - 1) return null;
   if (['combatReports', 'battleReports', 'damageReports'].some(kind => room.current[kind]?.some(row => row.status === 'pending'))) return null;
-  // The complete simulated standings close the game. Record only through a
-  // physical death, never through a proposed future turn or a missing need.
-  const terminalPlayerId = room.current.rankings[1];
+  // Record only through a physical death, never through a proposed future turn.
+  const order = room.current.physicalRankings ?? [];
+  const terminalPlayerId = order[1];
   const explicit = room.current.eliminationRounds?.[terminalPlayerId];
-  const deaths = room.current.combatEvents.filter(row => row.lethal !== false && row.victimId === terminalPlayerId).map(row => row.gameRound);
+  const deaths = (room.current.combatEvents ?? []).filter(row => row.lethal !== false && row.victimId === terminalPlayerId).map(row => row.gameRound);
   const throughRound = explicit ?? (deaths.length ? Math.min(...deaths) : null);
   if (throughRound == null) return null;
-  for (const player of room.players) for (const metric of ['kills', 'courage', 'survival', 'damage']) {
+  for (const player of room.players) for (const metric of demoCoverageMetrics(room, player.id)) {
     const key = { playerId: player.id, metric, fromRound: 1, throughRound };
     if (has('kill.coverage', key)) continue;
     const reports = room.current.battleReports.filter(row => row.status === 'approved' && row.playerId === player.id);
     const triggered = metric === 'kills' ? room.current.combatEvents.some(row => row.killerId === player.id && row.lethal !== false)
       : metric === 'damage' ? room.current.combatEvents.some(row => row.victimId === player.id)
-        : reports.some(row => metric === 'courage' ? row.metric === 'courage' : row.killable === true && row.survived === true);
+        : metric === 'battles' ? reports.length > 0
+          : metric === 'activities' ? reports.length > 0
+              : reports.some(row => metric === 'courage' ? row.metric === 'courage' : row.killable === true && row.survived === true);
     return plan('kill.coverage', key, { closed: true, complete: true, noTrigger: !triggered }, `${player.id}-${metric}-${throughRound}`);
   }
   return null;

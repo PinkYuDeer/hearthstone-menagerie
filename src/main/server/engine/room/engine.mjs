@@ -34,6 +34,8 @@ export class RoomEngine {
     return options.demoAnimalRefreshEnabled ? (options.demoAnimalRefreshNow?.() ?? Date.now()) + (options.demoAnimalRefreshClockOffset ?? 0) : Date.now();
   }
   animalRefreshAvailability(room, playerId) { return animalRefreshAvailability(room, playerId, { allowDemo: queryOptions(this).demoAnimalRefreshEnabled }); }
+  /** Read-only construction options for isolated demos and test-bot drivers. */
+  get options() { return queryOptions(this); }
   confirmUnavailableDrawAnimals(room, options = {}) { return runContainer(this, ROOM_CONTAINER_COMMANDS.confirmUnavailableDrawAnimals, { id: room.id, ...options }); }
   chooseAnimalRefreshIndex(room, player, candidates) { return (queryOptions(this).randomInt ?? randomInt)(candidates.length); }
   isJudge(room, actor) { return actor?.role === 'judge' && (room.judges ?? []).some(judge => judge.name === actor.name); }

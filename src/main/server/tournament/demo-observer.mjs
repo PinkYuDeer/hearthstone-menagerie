@@ -1,5 +1,9 @@
-import { ANIMAL_REFRESH_REVEAL_MS, TournamentError } from "#server/engine/tournament.mjs";
-import { ANIMAL_ROLE_COUNT, ROLE_NAMES } from "#server/engine/skills.mjs";
+import { RoomError } from '#server/engine/room/engine.mjs';
+import { ANIMAL_REFRESH_REVEAL_MS } from '#server/engine/room/commands/room-roster.mjs';
+import { ANIMAL_ROLE_COUNT, ANIMAL_NAMES, animalKeyFor } from '#server/engine/rules/index.mjs';
+import { demoRefreshEnabled } from '#server/tournament/demo-rules.mjs';
+
+const roleName = roleId => { try { return ANIMAL_NAMES[animalKeyFor(roleId)] ?? ''; } catch { return ''; } };
 
 const phaseKey = room => `${room.roundNumber}:${room.phase}`;
 const ACTION_LABELS = {
@@ -36,7 +40,9 @@ export class DemoObserverController {
     this.initialize();
   }
 
-  room() { return this.entry.engine.getPrivateRoom(this.entry.roomId); }
+  /** Judge view of the last command's projection; the test navigation mirrors
+   * the ordinary pages while this controller owns only timers and history. */
+  room() { return this.entry.controller.room(this.entry.roomId, this.entry.session.token); }
 
   initialize() {
     const entry = this.entry;
@@ -66,7 +72,7 @@ export class DemoObserverController {
   }
 
   drawClock() {
-    return this.entry.engine.demoAnimalRefreshEnabled ? this.entry.engine.animalRefreshNow() : this.now();
+    return demoRefreshEnabled(this.entry.engine) ? this.entry.engine.animalRefreshNow() : this.now();
   }
 
   drawDeadline() {
@@ -78,23 +84,28 @@ export class DemoObserverController {
   }
 
   syncReveal(type = null) {
-    if (this.entry.engine.demoAnimalRefreshEnabled) this.revealUntil = this.now() + Math.max(0, this.drawDeadline() - this.drawClock());
+    if (demoRefreshEnabled(this.entry.engine)) this.revealUntil = this.now() + Math.max(0, this.drawDeadline() - this.drawClock());
     else if (type === 'draw') this.revealUntil = this.now() + 7200;
     else if (type === 'refresh_animal') this.revealUntil = this.now() + ANIMAL_REFRESH_REVEAL_MS;
   }
 
   skipReveal() {
-    if (!this.entry.engine.demoAnimalRefreshEnabled || this.room().phase !== 'draw') return;
+    if (!demoRefreshEnabled(this.entry.engine) || this.room().phase !== 'draw') return;
     // Explicit test navigation may skip an animation, while native player
     // actions still pass through the ordinary reveal-time validation.
     this.entry.engine.demoAnimalRefreshClockOffset += Math.max(0, this.drawDeadline() - this.drawClock());
     this.syncReveal();
   }
 
+  /** Test navigation keeps the empty postgame page visible; the ordinary
+   * settlement page can always return to it through the public command. */
   retainPostgame(type) {
-    if (this.entry.mode === 'test' && type === 'finish_game' && this.room().current.postgameSkipped) {
-      this.room().phase = 'postgame';
-      delete this.room().current.postgameSkipped;
+    if (this.entry.mode !== 'test' || type !== 'finish_game') return;
+    const room = this.room();
+    if (room.phase === 'settlement' && room.current.postgameSkipped) {
+      const token = this.entry.session.token;
+      this.entry.engine.action(this.entry.roomId, token, { type: 'back_to_results', revision: room.revision });
+      this.entry.controller.invalidated(this.entry.roomId);
     }
   }
 
@@ -102,9 +113,10 @@ export class DemoObserverController {
     this.assertTest();
     const { engine, roomId } = this.entry;
     const token = this.actorToken();
-    if (!token) throw new TournamentError('该观察身份暂时无法操作', 403);
-    if (this.viewer() !== 'judge' && payload.playerId && payload.playerId !== this.viewer()) throw new TournamentError('请操作当前观察的选手', 403);
+    if (!token) throw new RoomError('该观察身份暂时无法操作', 403);
+    if (this.viewer() !== 'judge' && payload.playerId && payload.playerId !== this.viewer()) throw new RoomError('请操作当前观察的选手', 403);
     const result = engine.action(roomId, token, payload);
+    this.entry.controller.invalidated(roomId);
     if (result.deleted) return result;
     this.retainPostgame(payload.type);
     this.entry.paused = true;
@@ -133,7 +145,7 @@ export class DemoObserverController {
     if (plan.payload.type === 'advance' && this.room().phase === 'draw') return '确认身份，进入赛前准备';
     const player = this.room().players.find(item => item.id === plan.playerId);
     const actor = player ? `${player.number ?? player.seat} 号选手 · ` : '';
-    const role = plan.roleId ? `${ROLE_NAMES[plan.roleId]} · ` : '';
+    const role = plan.roleId ? `${roleName(plan.roleId)} · ` : '';
     const label = plan.payload.type === 'record_skill_battle' && plan.payload.metric === 'armored_win'
       ? '登记夺冠护甲（有甲或无甲）' : ACTION_LABELS[plan.payload.type] ?? '继续模拟';
     return `${actor}${role}${label}`;
@@ -167,10 +179,12 @@ export class DemoObserverController {
   restore(index) {
     const checkpoint = this.history[index];
     const { state, bots, plan, drawHoldMs, drawClockMs } = JSON.parse(checkpoint.data);
-    this.entry.engine.rooms = state.rooms;
-    this.entry.engine.sessions = state.sessions;
+    // The engine owns its private state; the checkpoint is restored through the
+    // public state interface instead of replacing internal maps.
+    this.entry.engine.restore(state);
     this.entry.controller.rooms = new Map(bots.map(([id, value]) => [id, { ...value, bots: new Map(value.bots) }]));
-    if (this.entry.engine.demoAnimalRefreshEnabled && Number.isFinite(drawClockMs)) {
+    this.entry.controller.invalidated(this.entry.roomId);
+    if (demoRefreshEnabled(this.entry.engine) && Number.isFinite(drawClockMs)) {
       // History preserves the original receipts. Rebase the isolated clock so
       // their remaining animation time is restored even after delayed polls.
       this.entry.engine.demoAnimalRefreshClockOffset += drawClockMs - this.drawClock();
@@ -202,7 +216,7 @@ export class DemoObserverController {
     if (this.index + 1 < this.history.length) { this.restore(this.index + 1); return true; }
     const plan = this.prepare();
     if (!plan) {
-      if (this.room().phase !== 'finished') throw new TournamentError('当前模拟没有合法的后续操作', 409);
+      if (this.room().phase !== 'finished') throw new RoomError('当前模拟没有合法的后续操作', 409);
       return false;
     }
     const label = plan.fill && !fillAll ? `第 ${this.room().players.length + 1} 名选手入座` : this.label(plan);
@@ -240,11 +254,11 @@ export class DemoObserverController {
   }
 
   assertTest() {
-    if (this.entry.mode !== 'test') throw new TournamentError('自动演示只允许暂停和继续', 403);
+    if (this.entry.mode !== 'test') throw new RoomError('自动演示只允许暂停和继续', 403);
   }
 
   direction(value) {
-    if (![1, -1].includes(value)) throw new TournamentError('请选择前一步或后一步');
+    if (![1, -1].includes(value)) throw new RoomError('请选择前一步或后一步');
     return value;
   }
 
@@ -272,7 +286,7 @@ export class DemoObserverController {
 
   chooseView(playerId) {
     this.assertTest();
-    if (playerId !== 'judge' && !this.room().players.some(player => player.id === playerId)) throw new TournamentError('该选手尚未入座');
+    if (playerId !== 'judge' && !this.room().players.some(player => player.id === playerId)) throw new RoomError('该选手尚未入座');
     this.view = playerId;
     this.entry.snapshotKey = null;
   }
@@ -280,30 +294,38 @@ export class DemoObserverController {
   chooseAnimal(playerId, roleId) {
     this.assertTest();
     const room = this.room();
-    if (room.phase !== 'draw') throw new TournamentError('仅随机结果展示阶段可以重选动物', 409);
-    if (!room.players.some(player => player.id === playerId)) throw new TournamentError('该选手不存在');
-    if (!Number.isSafeInteger(roleId) || roleId < 1 || roleId > ANIMAL_ROLE_COUNT) throw new TournamentError('请选择有效动物');
+    if (room.phase !== 'draw') throw new RoomError('仅随机结果展示阶段可以重选动物', 409);
+    if (!room.players.some(player => player.id === playerId)) throw new RoomError('该选手不存在');
+    if (!Number.isSafeInteger(roleId) || roleId < 1 || roleId > ANIMAL_ROLE_COUNT) throw new RoomError('请选择有效动物');
     const before = this.entry.engine.serialize(), previousPlan = this.pendingPlan, wasPaused = this.entry.paused;
     try {
-      const previous = room.current.picks[playerId];
-      const otherId = Object.keys(room.current.picks).find(id => id !== playerId && room.current.picks[id] === roleId);
-      if (otherId) room.current.picks[otherId] = previous;
-      room.current.picks[playerId] = roleId;
-      if (previous !== roleId && room.current.animalDrawConfirmed) {
-        delete room.current.animalDrawConfirmed[playerId];
-        if (otherId) delete room.current.animalDrawConfirmed[otherId];
+      // Test-only navigation may choose any drawn animal. The isolated demo has
+      // no browser action for it, so the edited record is restored through the
+      // state interface; the executor re-derives the projection afterwards.
+      const saved = this.entry.engine.serialize(), raw = saved.rooms[this.entry.roomId];
+      const previous = raw.current.picks[playerId];
+      const otherId = Object.keys(raw.current.picks).find(id => id !== playerId && raw.current.picks[id] === roleId);
+      if (otherId) raw.current.picks[otherId] = previous;
+      raw.current.picks[playerId] = roleId;
+      if (previous !== roleId && raw.current.animalDrawConfirmed) {
+        delete raw.current.animalDrawConfirmed[playerId];
+        if (otherId) delete raw.current.animalDrawConfirmed[otherId];
       }
-      if (room.current.god?.borrowedRoleId === roleId) {
-        const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, i) => i + 1).filter(id => !Object.values(room.current.picks).includes(id));
-        this.entry.controller.act(room.id, this.entry.session.token, { type: 'choose_god_role', roleId: this.entry.controller.choose(available) });
-      } else room.revision++;
+      raw.revision = (raw.revision ?? 0) + 1;
+      this.entry.engine.restore(saved);
+      this.entry.controller.invalidated(this.entry.roomId);
+      const updated = this.room();
+      if (updated.current.god?.borrowedRoleId === roleId) {
+        const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, i) => i + 1).filter(id => !Object.values(updated.current.picks).includes(id));
+        this.entry.controller.act(updated.id, this.entry.session.token, { type: 'choose_god_role', roleId: this.entry.controller.choose(available) });
+      }
       this.pendingPlan = null;
       this.prepare();
-      this.save(`${room.players.find(player => player.id === playerId).number} 号选手改选${ROLE_NAMES[roleId]}`);
+      this.save(`${room.players.find(player => player.id === playerId).number} 号选手改选${roleName(roleId)}`);
       this.entry.paused = true;
     } catch (error) {
-      this.entry.engine.rooms = before.rooms;
-      this.entry.engine.sessions = before.sessions;
+      this.entry.engine.restore(before);
+      this.entry.controller.invalidated(this.entry.roomId);
       this.pendingPlan = previousPlan;
       this.entry.paused = wasPaused;
       this.entry.snapshotKey = null;

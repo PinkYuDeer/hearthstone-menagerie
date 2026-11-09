@@ -1,6 +1,6 @@
-import { PASSIVE_ROLE_IDS } from "#server/engine/skills.mjs";
+import { PASSIVE_ROLES } from '#server/tournament/demo-rules.mjs';
 
-const PASSIVE = new Set(PASSIVE_ROLE_IDS);
+const PASSIVE = PASSIVE_ROLES;
 const STAGE = new Set(['draw', 'advance', 'start_game', 'finish_game', 'prepare_settlement', 'confirm_settlement']);
 
 export function guideLesson(guide, room) {

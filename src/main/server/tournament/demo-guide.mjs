@@ -1,12 +1,19 @@
-import { ANIMAL_ROLE_COUNT, PASSIVE_ROLE_IDS, assertSkillPhase, roleForSkill, runtimeSkillEffect, validateSkillRequest } from "#server/engine/skills.mjs";
-import { ANIMAL_REFRESH_REVEAL_MS } from "#server/engine/tournament.mjs";
-import { collaborationAwaitingAcknowledgement } from "#server/engine/execution.mjs";
+import { ANIMAL_ROLE_COUNT, RULE_SET } from '#server/engine/rules/index.mjs';
+import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
+import { ANIMAL_REFRESH_REVEAL_MS } from '#server/engine/room/commands/room-roster.mjs';
+import { PASSIVE_ROLES, definitionFor, effectiveRole, stageFor } from '#server/tournament/demo-rules.mjs';
 
 const PHASES = new Set(['lobby', 'draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement']);
-const PASSIVES = new Set(PASSIVE_ROLE_IDS);
+const PASSIVES = PASSIVE_ROLES;
 const numbered = players => [...players].sort((a, b) => (a.number ?? a.seat ?? 9) - (b.number ?? b.seat ?? 9));
 const roleOf = pick => Number(typeof pick === 'object' ? pick?.roleId : pick);
 const copy = value => value == null ? null : structuredClone(value);
+/** A declaration is offered in a phase only when its animal allows that stage. */
+function declarationStageAllowed(room, request) {
+  const definition = definitionFor(effectiveRole(room, request));
+  const stage = stageFor(room);
+  return !!stage && Array.isArray(definition?.declare?.stages) && definition.declare.stages.includes(stage);
+}
 // A score-only skill is explained and acknowledged; an accepted notice instead
 // continues once its recipients have confirmed receipt.
 const automaticWithoutNotice = request => request?.status === 'approved' && !request.collaboration;
@@ -32,7 +39,7 @@ export class DemoGuideController {
 
   scope(room) {
     const seats = this.mode === 'player' ? room.players.length === 8 ? 'full'
-      : this.controller.botToken(room, this.controller.engine.demoOpeningPlayerId) ? 'seating' : 'empty'
+      : this.controller.botToken(room, this.controller.openingPlayerId) ? 'seating' : 'empty'
       : this.mode === 'judge' ? room.players.length === 8 ? 'full' : 'seating' : room.players.length;
     return `${this.mode ?? ''}:${room.roundNumber}:${room.phase}:${room.phase === 'draw' ? room.current.drawStartedAt ?? '' : room.phase === 'lobby' ? seats : ''}`;
   }
@@ -56,7 +63,7 @@ export class DemoGuideController {
 
   pendingFor(room, playerId) {
     return (room.current.skills ?? []).find(request => request.actorType !== 'god' && request.playerId === playerId && request.status === 'pending' && (() => {
-      try { assertSkillPhase(room, request); return true; } catch { return false; }
+      try { declarationStageAllowed(room, request); return true; } catch { return false; }
     })()) ?? null;
   }
 
@@ -72,7 +79,7 @@ export class DemoGuideController {
   // and its receipts.
   entryNoticeFor(room, playerId) {
     return (room.current.skills ?? []).find(request => request.actorType !== 'god' && request.playerId === playerId
-      && request.status === 'approved' && request.autoAccepted && collaborationAwaitingAcknowledgement(request)) ?? null;
+      && request.status === 'approved' && request.autoAccepted && !!request?.collaboration && !request.collaboration.completedAt) ?? null;
   }
 
   publicPayload(plan) {
@@ -150,10 +157,8 @@ export class DemoGuideController {
   planValid(room, plan) {
     if (!plan?.payload?.payload || !plan.playerId) return false;
     try {
-      const request = { playerId: plan.playerId, roleId: roleOf(room.current.picks[plan.playerId]), payload: plan.payload.payload };
-      const preview = roleForSkill(room, request) === 28 ? { ...request, payload: { ...request.payload, dice: [1, 1] } } : request;
-      const validated = validateSkillRequest(room, preview);
-      assertSkillPhase(room, { ...request, ...validated });
+      validateDeclaration(RULE_SET, room, { playerId: plan.playerId, roleId: roleOf(room.current.picks[plan.playerId]),
+        kind: plan.payload.kind, payload: plan.payload.payload });
       return !this.controller.frozen(room, plan.playerId);
     } catch { return false; }
   }
@@ -193,7 +198,7 @@ export class DemoGuideController {
         return;
       }
       if (this.mode === 'player' && room.players.length !== 8) {
-        const seated = this.controller.botToken(room, this.controller.engine.demoOpeningPlayerId);
+        const seated = this.controller.botToken(room, this.controller.openingPlayerId);
         this.set(state, room, { kind: 'orientation', step: started ? seated ? 'fill' : 'seats' : 'start',
           actionType: started ? seated ? 'demo_fill' : 'join' : null, detailed: true });
         state.active.waiting = started;
@@ -360,19 +365,19 @@ export class DemoGuideController {
         return this.guide(state);
       }
       if (this.mode === 'player' && room.roundNumber === 1 && room.phase === 'playing' && active.number === 2
-          && request?.status === 'approved' && roleForSkill(room, request) === 9 && request.collaboration
+          && request?.status === 'approved' && effectiveRole(room, request) === 9 && request.collaboration
           && !this.orientationTaught.has(`${room.id}:rabbit-receipts`)) {
         this.set(state, room, { kind: 'orientation', step: 'rabbit-receipts', playerId: active.playerId,
           requestId: request.id, payload: copy(request.payload), detailed: true });
         return this.guide(state);
       }
-      if (active.skillUseNumber === 2 && request?.status === 'approved' && roleForSkill(room, request) === 9) {
+      if (active.skillUseNumber === 2 && request?.status === 'approved' && effectiveRole(room, request) === 9) {
         this.scheduleRabbitReceipts(state, room, request);
       }
       if (this.mode === 'player' && room.roundNumber === 1 && room.phase === 'pregame' && !this.receiptTaught.has(room.id)
           && active.number === 8 && state.queue[state.cursor] === active.playerId && request?.playerId === active.playerId
-          && request.actorType !== 'god' && request.status === 'approved' && roleForSkill(room, request) === 15 && request.collaboration) {
-        const affected = new Set(runtimeSkillEffect(room, request).targetIds);
+          && request.actorType !== 'god' && request.status === 'approved' && effectiveRole(room, request) === 15 && request.collaboration) {
+        const affected = new Set(request.runtimeEffect?.targetIds ?? []);
         const recipients = numbered(room.players).filter(player => player.id !== request.playerId
           && request.collaboration.playerIds.includes(player.id)
           && affected.has(player.id)
@@ -657,7 +662,7 @@ export class DemoGuideController {
       const request = room.current.skills.find(item => item.id === result.requestId);
       this.set(state, room, { kind: 'review', playerId: active.playerId, requestId: result.requestId,
         payload: copy(request?.payload ?? active.payload), actionType: active.actionType,
-        step: this.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && request && roleForSkill(room, request) === 13 ? 'viper-live' : 'intro',
+        step: this.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && request && effectiveRole(room, request) === 13 ? 'viper-live' : 'intro',
         explainAutomatic: automaticWithoutNotice(request) });
       return { ...result, guide: this.sync(roomId, judgeToken) };
     }

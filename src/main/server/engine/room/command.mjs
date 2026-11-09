@@ -108,9 +108,19 @@ function ruleInput(work) {
     const { playerId, gameRound, alivePlayerIds, rankings } = god.manualBinding;
     Object.assign(god, { boundPlayerId: playerId, boundAtGameRound: gameRound,
       ...(alivePlayerIds ? { alivePlayerIds } : {}), ...(rankings ? { rankingsAtBinding: rankings } : {}) });
+  } else if (work.phase === 'finished') {
+    // A finished room reads the binding frozen with its confirmed archive; it is
+    // never recomputed from totals that already include the settled round.
+    const archived = (work.rounds ?? []).find(round => round.number === work.roundNumber)?.god;
+    if (archived?.boundPlayerId) Object.assign(god, { boundPlayerId: archived.boundPlayerId,
+      boundAtGameRound: archived.boundAtGameRound ?? 1, effectStartRound: archived.effectStartRound ?? 1,
+      bindingSource: archived.bindingSource ?? 'total-score' });
   } else if (work.roundNumber > 1 && ['pregame', 'playing', 'postgame', 'settlement'].includes(work.phase)
       && work.players.length === 8) {
-    const stats = standingStats({ ...work, totals: cumulativeTotals(work) });
+    // Only completed rounds feed the automatic binding: the round currently being
+    // settled was played under the totals from before it was archived.
+    const completed = (work.rounds ?? []).filter(round => (round.number ?? round.roundNumber) < work.roundNumber);
+    const stats = standingStats({ ...work, totals: cumulativeTotals({ ...work, rounds: completed }) });
     const host = [...work.players].sort((left, right) => compareStanding(stats[left.id], stats[right.id])
       || (right.number ?? right.seat ?? 0) - (left.number ?? left.seat ?? 0))[0];
     Object.assign(god, { boundPlayerId: host.id, boundAtGameRound: 1, effectStartRound: 1, bindingSource: 'total-score' });

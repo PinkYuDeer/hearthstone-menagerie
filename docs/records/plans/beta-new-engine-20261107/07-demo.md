@@ -4,12 +4,13 @@
 
 ## 前置
 
-- [ ] 阶段 06 已完成。
+- [x] 阶段 06 已完成（`acbc0845`，已 push）。
 
 ## 任务
 
 - [ ] **任务 1. 演示控制器**
   - 改动范围：`src/main/server/tournament/demo*.mjs`、`demo-facts.mjs`、`test-bot-room.mjs`；对应测试。
+  - 补充范围：`tournament/beta-test-bots.mjs`（test-bot-room 的依赖，按两代引擎公共接口适配）；首轮固定示例与小鹿刷新钩子加在 `room/commands/draft.mjs`、`room-roster.mjs`、`room/engine.mjs`，默认房间行为不变。
   - `DemoController` 改为调用新层命令。演示需要的门禁和事实读命令执行后的投影，不自己调用 `deriveScores`。
   - 演示登记它模拟的物理事实（`demo-facts.mjs`），不补造击杀、战报或榜单。
   - 提交：`refactor(demo): 演示改用新命令层`。

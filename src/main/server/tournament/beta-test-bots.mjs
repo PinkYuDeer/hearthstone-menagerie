@@ -1,12 +1,26 @@
 import { randomBytes } from 'node:crypto';
-import { DemoController } from "./demo.mjs";
-import { resetBetaTestIdentities } from "./beta-test-identities.mjs";
+import { battleTagValue } from '#server/accounts/battletag.mjs';
+import { DemoController } from './demo.mjs';
+import { resetBetaTestIdentities } from './beta-test-identities.mjs';
+import { betaTestRoomsEnabled } from './demo-rules.mjs';
 
 const controllers = new WeakMap();
 const active = player => !player.managed && (player.membership ?? 'active') === 'active'
   && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8;
-const enabled = (engine, room) => engine.betaTestRoomsEnabled === true && room.betaTest?.enabled === true && room.betaTest?.started === true;
+const enabled = (engine, room) => betaTestRoomsEnabled(engine) && room.betaTest?.enabled === true && room.betaTest?.started === true;
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
+
+/** Room records are written through the engine's public state interface so the
+ * same driver works before and after the command-layer cutover. */
+export function editRoom(engine, roomId, edit) {
+  const state = engine.serialize();
+  const room = state.rooms?.[roomId];
+  if (!room) return false;
+  if (edit(room) === false) return false;
+  room.revision = (room.revision ?? 0) + 1;
+  engine.restore(state);
+  return true;
+}
 
 // Reuse the tutorial's legal choices, but never its simulated facts. Hawk armor
 // and Fox's actual opponent are observations and must come from logs or a human.
@@ -37,8 +51,9 @@ function controllerFor(engine, room) {
 }
 
 export function fillBetaTestSeats(engine, room, actor) {
-  if (!engine.betaTestRoomsEnabled || !room.betaTest?.enabled) fail(403, '当前房间未开启缺人测试');
+  if (!betaTestRoomsEnabled(engine) || !room.betaTest?.enabled) fail(403, '当前房间未开启缺人测试');
   if (room.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
+  const roomId = room.id;
   const humans = room.players.filter(player => active(player) && !player.testBot);
   const sessionActor = engine.sessions[actor?.token];
   const judgeHost = room.betaTest.fullCompanionTest === true && sessionActor?.role === 'judge' && engine.isJudge(room, sessionActor);
@@ -47,24 +62,29 @@ export function fillBetaTestSeats(engine, room, actor) {
   if (!humans.length) fail(409, '至少需要一位真实选手');
   const playerIds = [];
   for (let seat = 1; seat <= 8; seat++) {
-    room = engine.getPrivateRoom(room.id);
+    room = engine.getPrivateRoom(roomId);
     if (room.players.some(player => active(player) && player.seat === seat)) continue;
-    const number = room.players.filter(player => active(player) && player.testBot).length + 1;
     // A hidden room-specific session identity avoids name-based seat recovery
     // accidentally merging two rooms' 人机1. Only the player label is public.
     const session = engine.createSession({ role: 'player', name: `测试${randomBytes(7).toString('hex')}#${seat}` });
-    try { engine.action(room.id, session.token, { type: 'join', seat, revision: room.revision }); }
-    catch (error) { delete engine.sessions[session.token]; throw error; }
-    room = engine.getPrivateRoom(room.id);
-    const player = room.players.find(item => item.sessionToken === session.token);
-    player.testBot = true;
-    player.betaPlaceholderName = `人机${number}`;
-    player.name = player.betaPlaceholderName;
-    playerIds.push(player.id);
+    try { engine.action(roomId, session.token, { type: 'join', seat, revision: engine.getPrivateRoom(roomId).revision }); }
+    catch (error) { throw error; }
+    let playerId = null;
+    editRoom(engine, roomId, record => {
+      const player = record.players.find(item => item.sessionToken === session.token);
+      if (!player) return false;
+      const number = record.players.filter(item => active(item) && item.testBot).length + 1;
+      player.testBot = true;
+      player.betaPlaceholderName = `人机${number}`;
+      player.name = player.betaPlaceholderName;
+      playerId = player.id;
+      return true;
+    });
+    if (playerId) playerIds.push(playerId);
   }
-  room = engine.getPrivateRoom(room.id);
-  const started = !room.betaTest.started;
-  if (started) { room.betaTest.started = true; room.revision++; }
+  const started = !engine.getPrivateRoom(roomId).betaTest.started;
+  if (started) editRoom(engine, roomId, record => { record.betaTest.started = true; return true; });
+  room = engine.getPrivateRoom(roomId);
   controllerFor(engine, room);
   return { changed: playerIds.length > 0 || started, playerIds };
 }
@@ -73,11 +93,12 @@ export function fillBetaTestSeats(engine, room, actor) {
  * completion or coverage plan is ever executed here. */
 export function tickBetaTestBots(engine, room, projections = []) {
   if (!enabled(engine, room)) return { changed: false, actions: [], waiting: [] };
+  const roomId = room.id;
   const initialRevision = room.revision, actions = [], waiting = [];
-  if (resetBetaTestIdentities(room)) room.revision++;
+  let roomChanged = editRoom(engine, roomId, record => resetBetaTestIdentities(record) ? true : false);
   const controller = controllerFor(engine, room), failed = new Set();
   for (let step = 0; step < 32; step++) {
-    room = engine.getPrivateRoom(room.id);
+    room = engine.getPrivateRoom(roomId);
     let plans = [];
     if (room.phase === 'draw') {
       plans = room.players.filter(player => active(player) && player.testBot && controller.botToken(room, player.id)
@@ -97,7 +118,7 @@ export function tickBetaTestBots(engine, room, projections = []) {
     const plan = plans.find(item => item.token && controller.botToken(room, item.playerId) === item.token && !failed.has(key(item)));
     if (!plan) break;
     try {
-      engine.action(room.id, plan.token, { ...plan.payload, revision: room.revision });
+      engine.action(roomId, plan.token, { ...plan.payload, revision: room.revision });
       actions.push({ playerId: plan.playerId, type: plan.payload.type });
     } catch (error) {
       if (!Number.isInteger(error.status) || error.status < 400 || error.status >= 500) throw error;
@@ -105,5 +126,47 @@ export function tickBetaTestBots(engine, room, projections = []) {
       waiting.push({ playerId: plan.playerId, type: plan.payload.type, reason: error.message });
     }
   }
-  return { changed: engine.getPrivateRoom(room.id).revision !== initialRevision, actions, waiting };
+  return { changed: roomChanged || engine.getPrivateRoom(roomId).revision !== initialRevision, actions, waiting };
+}
+
+export function vacantTestBots(room) {
+  return (room.players ?? []).filter(player => active(player) && player.testBot && player.betaIdentityRound !== room.roundNumber);
+}
+
+/**
+ * Names this round's vacant bots after the complete BattleTags a seated human's
+ * own companion observed in the same game. Every human must appear in that
+ * roster (so it is this room's game); otherwise nothing changes.
+ */
+export function bindTestBotsFromObservedTags(room, observedTags, engine = null) {
+  if (!room.betaTest?.enabled || !room.betaTest.started) return false;
+  if (engine) return editRoom(engine, room.id, record => bindTestBots(record, observedTags));
+  return bindTestBots(room, observedTags);
+}
+
+const tag = value => battleTagValue(value)?.normalize('NFC') ?? null;
+
+function bindTestBots(room, observedTags) {
+  const names = [...new Set((observedTags ?? []).map(tag).filter(Boolean))];
+  const changed = resetBetaTestIdentities(room);
+  const players = (room.players ?? []).filter(active), humans = players.filter(player => !player.testBot);
+  if (!humans.length || names.length > 8 || humans.some(player => !names.includes(tag(player.name)))) return changed;
+  const occupied = new Set(players.filter(player => !player.testBot || player.betaIdentityRound === room.roundNumber)
+    .map(player => tag(player.name)));
+  const remaining = names.filter(name => !occupied.has(name)).sort();
+  const vacant = players.filter(player => player.testBot && player.betaIdentityRound !== room.roundNumber).sort((a, b) => a.seat - b.seat);
+  let bound = changed;
+  for (const [index, name] of remaining.slice(0, vacant.length).entries()) {
+    vacant[index].name = name;
+    vacant[index].betaIdentityRound = room.roundNumber;
+    bound = true;
+  }
+  return bound;
+}
+
+/** Complete BattleTags observed by in-room primary sources of seated humans. */
+export function observedTagsFromIngestStatus(room, status) {
+  const humans = new Set((room.players ?? []).filter(player => active(player) && !player.testBot).map(player => player.id));
+  return (status?.sources ?? []).filter(source => source.classification === 'player_primary' && humans.has(source.perspectiveOwner))
+    .flatMap(source => Array.isArray(source.observedTags) ? source.observedTags : []);
 }
