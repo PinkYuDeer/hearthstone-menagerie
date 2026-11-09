@@ -43,7 +43,7 @@ test('G03 mandarin-duck group: koi +6 precedes K1 sharing; without reflection on
   const s = secondRound(['mandarin-duck', 'koi', ...neutral.filter(key => !['mandarin-duck'].includes(key)).slice(0, 6)], 'weasel');
   declare(s, { targetId: s.id(1) });
   s.act('start_game'); rank(s); s.act('finish_game');
-  declare(s, {}, 'native', 1);
+  declare(s, {}, 'native', 1, { operationId: 'smoke-G03-koi-double-six-01' });
   s.act('prepare_settlement');
   assert.equal(score(s, 0).finalScore, 10); // (rank4 5 + rank1 9 + double-six 6)/2
   assert.equal(score(s, 1).finalScore, 10);
@@ -55,7 +55,8 @@ test('G04 pufferfish explosion → bear survives and puffer remains eliminated',
   s.act('record_combat', { killerId: s.id(3), victimId: s.id(0), gameRound: 12, lethal: true });
   s.act('record_rule_fact', { operationId: 'G04-physical-board', kind: 'board.recruitStart', key: { gameRound: 13 }, value: {
     players: [3, 1, 2, 4, 5, 6, 7, 0].map((seat, index) => ({ playerId: s.id(seat), place: index + 1, health: seat === 0 ? 0 : 30 })) } });
-  s.act('record_pufferfish_order', { rankings: [3, 1, 2, 0, 4, 5, 6, 7].map(seat => s.id(seat)) });
+  // The new layer derives the blast order from the recorded death and next
+  // recruit board; the old explicit order command no longer exists.
   assert.equal(s.room.current.rankings[0], s.id(1));
   assert.equal(s.room.current.rankings[7], s.id(0));
   if (s.room.phase === 'playing') s.act('finish_game');
@@ -68,8 +69,8 @@ test('G06 parrot copying cat → two inherited uses, third rejected', () => {
   const copied = declare(s, { mode: 'copy', targetId: s.id(1) });
   assert.equal(copied.payload.copiedRoleId, roleId('cat'));
   s.act('start_game');
-  for (const effectiveRound of [4, 5]) complete(s, declare(s, { mode: 'use', effectiveRound }, 'copy').id);
-  assert.throws(() => declare(s, { mode: 'use', effectiveRound: 6 }, 'copy'), { status: 409 });
+  for (const effectiveRound of [4, 5]) complete(s, declare(s, { mode: 'use', gameRound: effectiveRound - 1, effectiveRound }, 'copy').id);
+  assert.throws(() => declare(s, { mode: 'use', gameRound: 5, effectiveRound: 6 }, 'copy'), { status: 409 });
   settle(s);
   assert.equal(score(s, 0).finalScore, 5);
 });
@@ -77,7 +78,7 @@ test('G06 parrot copying cat → two inherited uses, third rejected', () => {
 test('G07 bound God → full final score including judge adjustment', () => {
   const s = sourceScenario('koi', 'god');
   assert.equal(s.room.current.god.boundPlayerId, s.id(0));
-  s.act('start_game'); rank(s); s.act('finish_game'); declare(s, {}, 'god');
+  s.act('start_game'); rank(s); s.act('finish_game'); declare(s, {}, 'god', 0, { operationId: 'smoke-G07-god-koi-double-six' });
   s.act('prepare_settlement'); s.act('adjust', { playerId: s.id(0), value: 2 });
   assert.equal(score(s, 0).finalScore, 13);
   assert.equal(s.room.current.godResult.finalScore, 13);
@@ -99,16 +100,16 @@ test('G08 two-step lion: receipt does not certify execution; incomplete executio
 
 test('G10 rabbit receipt window: only previous/effect round requests receipt, later receipt rejected', () => {
   const s = sourceScenario('rabbit', 'native'); s.act('start_game');
-  const q = declare(s, { effectiveRound: 4 });
-  assert.equal(s.skill(q.id).collaboration.receiptWindow.receiptRequired, false);
+  const q = declare(s, { gameRound: 3, effectiveRound: 4 });
+  assert.equal(s.skill(q.id).receiptWindow.receiptRequired, false);
   assert.throws(() => s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[3]), { status: 409 });
   s.act('record_rule_fact', { kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' }, operationId: 'G10-rabbit-clock-open' });
-  assert.equal(s.skill(q.id).collaboration.receiptWindow.receiptRequired, true);
+  assert.equal(s.skill(q.id).receiptWindow.receiptRequired, true);
   receipts(s, q.id);
   const clockFact = s.room.current.ruleFacts.find(row => row.kind === 'game.clock');
   s.act('revise_rule_fact', { factId: clockFact.id, version: clockFact.version, key: {}, value: { gameRound: 5, phase: 'recruit' },
     note: '当前实际第五回合', operationId: 'G10-rabbit-clock-expired' });
-  assert.equal(s.skill(q.id).collaboration.receiptWindow.receiptRequired, false);
+  assert.equal(s.skill(q.id).receiptWindow.receiptRequired, false);
   complete(s, q.id); settle(s);
   assert.equal(score(s, 0).finalScore, 5);
 });
@@ -120,7 +121,8 @@ test('G11 lion: explicit target forbidden; full effect-round board selects livin
   const players = s.room.players.map((p, index) => ({ playerId: p.id, place: index + 1, health: index === 7 ? 0 : 30 }));
   s.act('record_lion_survivor_board', { requestId: q.id, gameRound: 11, players, confirmed: true, note: 'fixed effect-round public board' });
   assert.equal(s.skill(q.id).lionTargetId, s.id(6));
-  assert.deepEqual(s.skill(q.id).collaboration.playerIds, [s.id(6)]);
+  // The target instruction is the public judge notice, not a stored skill field.
+  assert.deepEqual(s.room.current.notices.find(notice => notice.requestId === q.id).targetIds, [s.id(6)]);
   complete(s, q.id);
 });
 
@@ -128,9 +130,16 @@ test('G12/G14 phase gates: absent selections, pending pregame request or incompl
   const l = lobby(); assert.throws(() => l.act('advance'), { status: 409 });
   const s = sourceScenario('mouse', 'native');
   s.act('request_skill', { payload: { targetId: s.id(3) } }, s.players[0]);
-  // Score-only skills auto-confirm; a pending pregame hawk instead needs receipt.
+  // New-layer declarations auto-accept; the pending pregame step is the hawk's
+  // complete-armor notification receipt, which still blocks the start.
   const h = sourceScenario('goshawk', 'native'); h.act('request_skill', { payload: {} }, h.players[0]);
+  const hawk = h.room.current.skills.find(skill => skill.roleId === roleId('goshawk'));
+  const armor = Object.fromEntries(h.room.players.map(player => [player.id, 0])); armor[h.id(3)] = 5;
+  h.act('record_rule_fact', { kind: 'armor.initial', key: {}, value: { initialArmorByPlayer: armor }, operationId: 'G12-hawk-armor-fact' });
   assert.throws(() => h.act('start_game'), { status: 409 });
+  h.act('notify_skill', { requestId: hawk.id });
+  h.act('acknowledge_skill_collaboration', { requestId: hawk.id }, h.players[3]);
+  h.act('start_game');
   s.act('start_game'); assert.throws(() => s.act('finish_game'), { status: 409 });
 });
 
@@ -154,21 +163,24 @@ test('G15 Spider no-trigger review is mandatory and player submission needs judg
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true }, s.players[0]);
   assert.throws(() => s.act('prepare_settlement'), { status: 409 });
   s.act('resolve_postgame_combat_check', { skillRequestId: q.id, approved: true });
-  closeCoverage(s, s.id(3), 'kills');
+  // Approving the check also confirms the finite kill coverage it attests.
   s.act('prepare_settlement'); assert.equal(score(s, 0).finalScore, 5);
 });
 
 test('G16 champion rooster: zero armor must be reviewed; approval yields base9 + Wen2', () => {
   const s = sourceScenario('rooster', 'native'); s.act('start_game');
-  const q = s.room.current.skills.find(skill => skill.playerId === s.id(0) && skill.roleId === roleId('rooster'));
+  // Passive rooster has no skills[] row; its public judge view exposes the
+  // synthetic execution root used by the postgame attestation commands.
+  const q = { id: s.room.current.postgamePreparation.combatChecks
+    .find(check => check.playerId === s.id(0) && check.roleId === roleId('rooster')).skillRequestId };
   rank(s, [0, 1, 2, 3, 4, 5, 6, 7]); s.act('finish_game');
+  closeCoverage(s, s.id(0), 'kills'); closeCoverage(s, s.id(0), 'courage');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true });
   assert.throws(() => s.act('prepare_settlement'), { status: 409 });
-  s.act('record_skill_battle', { skillRequestId: q.id, metric: 'armored_win', gameRound: 20, armor: 0 }, s.players[0]);
+  s.act('record_skill_battle', { playerId: s.id(0), metric: 'armored_win', gameRound: 20, armor: 0 }, s.players[0]);
   assert.throws(() => s.act('prepare_settlement'), { status: 409 });
   const report = s.room.current.battleReports[0];
   s.act('resolve_skill_battle', { reportId: report.id, approved: true });
-  closeCoverage(s, s.id(0), 'kills'); closeCoverage(s, s.id(0), 'courage');
   s.act('prepare_settlement'); assert.equal(score(s, 0).finalScore, 11);
 });
 

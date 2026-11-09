@@ -47,16 +47,19 @@ test('G22 HTTP helper judge cannot impersonate God owner to declare borrowed abi
 
 test('G19/G16 HTTP confirmed real rooster round grants five-virtues and golden-miner achievements', async t => {
   const s = sourceScenario('rooster', 'native'); s.act('start_game');
-  const q = s.room.current.skills.find(skill => skill.playerId === s.id(0) && skill.roleId === roleId('rooster'));
+  // Passive rooster has no skills[] row; the public judge view exposes the
+  // synthetic execution root used by the postgame attestation commands.
+  const q = { id: s.room.current.postgamePreparation.combatChecks
+    .find(check => check.playerId === s.id(0) && check.roleId === roleId('rooster')).skillRequestId };
   s.act('record_combat', { killerId: s.id(0), victimId: s.id(7), gameRound: 10, alivePlayerIds: s.room.players.filter(p => p.id !== s.id(7)).map(p => p.id) });
-  s.act('record_skill_battle', { skillRequestId: q.id, metric: 'courage', gameRound: 9, opponentId: s.id(1), selfHealth: 10, opponentHealth: 20, damage: 10 });
+  s.act('record_skill_battle', { playerId: s.id(0), metric: 'courage', gameRound: 9, opponentId: s.id(1), selfHealth: 10, opponentHealth: 20, damage: 10 });
   rank(s, [0, 1, 2, 3, 4, 5, 6, 7]); s.act('set_elimination_round', { playerId: s.id(7), gameRound: 10 });
   s.act('finish_game');
-  s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: false });
   // Facts guard 14: reviewing a skill does not prove the complete first-kill prefix.
   s.act('record_rule_fact', { operationId: 'G16-first-kill-prefix', kind: 'kill.coverage', key: { playerId: s.id(0), metric: 'kills', fromRound: 1, throughRound: 10 },
     value: { closed: true, complete: true, noTrigger: false } });
-  s.act('record_skill_battle', { skillRequestId: q.id, metric: 'armored_win', gameRound: 20, armor: 1 });
+  s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: false });
+  s.act('record_skill_battle', { playerId: s.id(0), metric: 'armored_win', gameRound: 20, armor: 1 });
   s.act('report_achievement', { playerId: s.id(0), coinCap: 18 });
   s.act('prepare_settlement');
   const h = await httpFixture(t, s, { authenticated: true });
@@ -66,6 +69,14 @@ test('G19/G16 HTTP confirmed real rooster round grants five-virtues and golden-m
   await h.register(s.players[0], invite.code);
   const profile = async () => (await h.request('/api/auth/me', { actor: s.players[0] })).data.account;
   assert.ok(!(await profile()).achievements.some(a => a.id === 'true_five_virtues_rooster'));
+  // 阶段08 TODO：server.mjs 目前仍用旧 TournamentEngine，它在局后动作时才物化被动
+  // 雄鸡的 skills[] 行。这里先触发一次旧引擎动作，再按旧技能行补交局后核对与夺冠
+  // 护甲；阶段08切新引擎后改回统一引擎并删除这三步，断言不变。
+  assert.equal((await h.act('adjust', { playerId: s.id(0), value: 0 })).status, 200);
+  const legacyRooster = (await h.view(s.judge)).current.skills.find(skill => skill.roleId === roleId('rooster') && skill.automatic);
+  assert.ok(legacyRooster);
+  assert.equal((await h.act('submit_postgame_combat_check', { skillRequestId: legacyRooster.id, noTrigger: false })).status, 200);
+  assert.equal((await h.act('record_skill_battle', { skillRequestId: legacyRooster.id, metric: 'armored_win', gameRound: 20, armor: 1 })).status, 200);
   assert.equal((await h.act('confirm_settlement')).status, 200);
   const achievements = (await profile()).achievements.map(a => a.id);
   assert.ok(achievements.includes('true_five_virtues_rooster'));
