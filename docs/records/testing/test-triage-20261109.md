@@ -69,4 +69,5 @@
 - 测试支持文件（`support/opponent-facts.mjs`、`support/room.mjs`、`engine/rules/support/public-combat-game.mjs` 等）不是旧测试，按批次迁移；旧引擎同文件失败逐条核对均属阶段 04 固定名单，无新增。
 - `engine/rules/kit/legacy-scenario.mjs` 是旧引擎对照 kit，阶段 08 随旧引擎删除。
 - G18 与教程两项在任务 2 已按用户口径改写（河豚字段读公开通知/物理淘汰投影、自动绑定回归），不重复列入本表。
+- `notification-guards` 有两处断言随公开投影改写：acknowledgement 全对象比较改为 playerId 集合、completedAt 精确值改为非空；原因是新层公开投影只暴露这些字段（记录形状不同），其余断言未放宽，阶段 08 真实对局后可恢复精确值断言。
 - HTTP 端到端在阶段 08 服务端切到 `RoomEngine` 后需去掉 `http-contracts` 的三步兼容并复跑；其余领域（账号、社区、成就、发布运维）的旧测试按 `legacy-test-triage-20261108.md` 留阶段 16。
