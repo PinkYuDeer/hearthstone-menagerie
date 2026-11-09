@@ -58,7 +58,7 @@ export function ruleFactsMarkup() {
   if (!definitions.length) return '';
   const active = records.filter(record => record.status === 'accepted');
   return `<section class="panel" data-rule-facts><div class="panel-heading"><h2>裁判事实登记</h2><span class="tag">${active.length} 条当前事实</span></div>
-    <p class="panel-description">新引擎试运行，不影响当前结算。按实际游戏时点填写，仅裁判可见；可以更正或撤回。</p>
+    <p class="panel-description">按实际游戏时点填写，仅裁判可见；可以更正或撤回。</p>
     <div class="skill-review-grid">${definitions.map(definition => `<details class="notice-card"><summary>${esc(definition.title)}</summary>
       ${formMarkup(definition)}${active.filter(record => record.kind === definition.kind).map(record =>
       `<details><summary>更正记录 · 版本 ${record.version}</summary>${formMarkup(definition, record)}
