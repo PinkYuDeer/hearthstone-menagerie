@@ -2,99 +2,139 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
-import { RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
-import { animalKeys, roleId, animalKey } from '#test/server/support/animals.mjs';
+import { roleId } from '#test/server/support/animals.mjs';
 
-test('G18 demo public driver → three archived rounds including postgame checks and score previews', () => {
-  let seed = 29;
-  const random = () => { seed = Math.imul(seed, 1664525) + 1013904223 >>> 0; return seed / 4294967296; };
+const seeded = seed => () => { seed = Math.imul(seed, 1664525) + 1013904223 >>> 0; return seed / 4294967296; };
+
+/** Both tests drive the isolated demo with ordinary public room commands. The
+ * judge room view carries rule facts, notices and archived rounds; the private
+ * room is only read for the executor's stored derivation result. */
+function driver({ plannedRounds = 3, seed = 29, title = 'public demo guard' }) {
+  const random = seeded(seed);
   const engine = createTestEngine({}, { randomInt: max => Math.floor(random() * max) });
   const judge = engine.createSession({ name: 'DemoGuard#1001', role: 'judge' });
-  const real = engine.createRoom(judge.token, { title: 'real room remains untouched' });
-  const id = engine.createRoom(judge.token, { title: 'public demo guard', plannedRounds: 3 }).id;
+  const room = engine.createRoom(judge.token, { title, plannedRounds });
   const controller = new DemoController(engine, { random });
-  const room = () => engine.getRoom(id);
-  const act = (type, payload = {}, actor = judge) => engine.action(id, actor.token, { ...payload, type, revision: room().revision });
-  for (let seat = 0; seat < 8; seat++) controller.fillSeat(id, judge.token);
-  let visitedPostgame = false, checkedPufferBoard = false;
-  for (let step = 0; step < 1500; step++) {
-    const result = controller.step(id, judge.token), current = room();
+  for (let seat = 0; seat < 8; seat++) controller.fillSeat(room.id, judge.token);
+  const view = () => engine.getRoom(room.id, judge.token);
+  const raw = () => controller.privateRoom(room.id);
+  const act = (type, payload = {}) => controller.act(room.id, judge.token, { type, ...payload });
+  return { engine, judge, room, controller, view, raw, act };
+}
+
+/** The three assertions the retired pufferfish caches used to support:
+ * the demo records the physical next-recruit board, every physical death is
+ * dead on that board, and blast-only casualties are alive on it. Death round
+ * and blast casualties now come from the public pufferfish notice (the former
+ * pufferfishEndedRound / pufferfishAutomaticEliminations), cross-checked
+ * against the physical elimination projection. */
+function assertPufferBoard(view, rawRoom) {
+  const notice = (view.current.notices ?? []).find(row => Number(row.roleId) === roleId('pufferfish')
+    && Number.isFinite(row.effectiveFromRound) && Array.isArray(row.targetIds));
+  if (!notice) return false;
+  const deathRound = notice.effectiveFromRound;
+  const physical = (rawRoom.current.ruleProjection?.physicalEliminations ?? [])
+    .find(row => row.playerId === notice.sourceId);
+  assert.equal(physical?.outcome?.value, deathRound, 'the death round is the recorded physical elimination round');
+  const board = (view.current.ruleFacts ?? []).find(fact => fact.kind === 'board.recruitStart'
+    && Number(fact.key?.gameRound) === deathRound + 1);
+  assert.ok(board, 'the demo records the physical next-recruit board, not blast casualties');
+  const deaths = (view.current.combatEvents ?? []).filter(event => event.lethal !== false && event.gameRound <= deathRound);
+  for (const event of deaths) {
+    assert.equal(board.value.players.find(row => row.playerId === event.victimId)?.health, 0);
+  }
+  const surviving = new Set(notice.survivingPlayerIds ?? []);
+  const projected = notice.targetIds.filter(playerId => !surviving.has(playerId))
+    .filter(playerId => !deaths.some(event => event.victimId === playerId));
+  assert.ok(projected.length > 0, 'the fixed seed retains a living blast casualty');
+  for (const playerId of projected) {
+    assert.ok(board.value.players.find(row => row.playerId === playerId).health > 0);
+  }
+  return true;
+}
+
+test('G18 demo public driver → three archived rounds including postgame checks and score previews', () => {
+  const f = driver({ plannedRounds: 3 });
+  const real = f.engine.createRoom(f.judge.token, { title: 'real room remains untouched' });
+  f.act('draw');
+  f.act('advance');
+  let visitedPostgame = false, checkedPufferBoard = false, steps = 0;
+  for (; steps < 600; steps++) {
+    const current = f.raw();
     if (current.phase === 'finished') break;
-    if (result.more) continue;
-    const pending = current.current.skills.find(q => q.status === 'pending');
-    if (pending) { act('resolve_skill', { requestId: pending.id, approved: true }); continue; }
-    let reviewed = false;
-    for (const [collection, type] of [['damageReports', 'resolve_skunk_damage'], ['combatReports', 'resolve_combat_report'], ['battleReports', 'resolve_skill_battle']]) {
-      const report = current.current[collection]?.find(r => r.status === 'pending');
-      if (report) { act(type, { reportId: report.id, approved: true }); reviewed = true; break; }
-    }
-    if (reviewed) continue;
-    const unexecuted = current.current.skills.find(q => q.status === 'approved' && q.collaboration?.mode === 'two_step' && !q.collaboration.completedAt
-      && q.collaboration.playerIds.every(playerId => q.collaboration.acknowledgedPlayerIds?.includes(playerId)));
-    if (unexecuted && current.phase === 'playing') { act('complete_skill_collaboration', { requestId: unexecuted.id }); continue; }
-    switch (current.phase) {
-      case 'lobby': act('draw'); break;
-      case 'draw': act('advance'); break;
-      case 'pick': {
-        const waiting = current.players.filter(p => !current.current.lockedPickIds.includes(p.id) && !current.current.pickReady?.[p.id]).map(p => p.id);
-        act('advance', { skipPickReadyPlayerIds: waiting }); break;
-      }
-      case 'pregame': {
-        if (!current.current.god.borrowedRoleId) {
-          const excluded = [...Object.values(current.current.picks), ...Object.values(current.current.bans).flat()];
-          const key = animalKeys.find(key => !excluded.includes(roleId(key)) && ['bear', 'weasel', 'deer', 'mouse'].includes(key));
-          act('choose_god_role', { roleId: roleId(key) });
-        } else {
-          assert.ok(current.current.ruleFacts.some(row => row.kind === 'armor.initial' && row.status === 'accepted'));
-          act('start_game');
-        }
-        break;
-      }
-      case 'playing': {
-        const missingViper = current.current.skills.find(q => q.status === 'approved' && q.kind !== 'copy'
-          && animalKey(q.payload.copiedRoleId ?? q.roleId) === 'viper' && !q.payload.targetId);
-        if (missingViper) act('confirm_viper_target', { requestId: missingViper.id, payload: { targetId: current.players[0].id } });
-        else if (!current.current.god.boundPlayerId) act('bind_god', { gameRound: 8, rankings: current.players.map(p => p.id) });
-        else act('finish_game');
-        break;
-      }
-      case 'postgame': {
-        visitedPostgame = true;
-        const check = current.current.postgamePreparation.combatChecks?.find(c => c.status === 'pending');
-        if (check) act('resolve_postgame_combat_check', { skillRequestId: check.skillRequestId, approved: true });
-        else {
-          const derived = deriveScores(RULE_SET, current);
-          assert.equal(derived.settlement.state, 'ready', JSON.stringify({ round: current.roundNumber, needs: derived.needs,
-            coverage: current.current.ruleFacts.filter(row => row.kind === 'kill.coverage') }));
-          act('prepare_settlement');
-        }
-        break;
-      }
-      case 'settlement': {
-        const derived = deriveScores(RULE_SET, current);
-        assert.equal(derived.settlement.state, 'ready', JSON.stringify({ round: current.roundNumber, needs: derived.needs,
-          coverage: current.current.ruleFacts.filter(row => row.kind === 'kill.coverage') }));
-        assert.equal(current.current.skillResults.length, 8);
-        const deathRound = current.current.pufferfishEndedRound;
-        if (deathRound != null) {
-          const board = current.current.ruleFacts.find(fact => fact.kind === 'board.recruitStart' && fact.key.gameRound === deathRound + 1);
-          assert.ok(board, 'the demo records the physical next-recruit board, not blast casualties');
-          const deaths = current.current.combatEvents.filter(event => event.lethal !== false && event.gameRound <= deathRound);
-          for (const event of deaths) assert.equal(board.value.players.find(row => row.playerId === event.victimId).health, 0);
-          const projected = Object.keys(current.current.pufferfishAutomaticEliminations).filter(id => !deaths.some(event => event.victimId === id));
-          assert.ok(projected.length > 0, 'the fixed seed retains a living blast casualty');
-          for (const id of projected) assert.ok(board.value.players.find(row => row.playerId === id).health > 0);
-          checkedPufferBoard = true;
-        }
-        act('confirm_settlement'); break;
-      }
-      default: assert.fail(`Unexpected public demo phase ${current.phase}`);
+    if (current.phase === 'postgame') visitedPostgame = true;
+    const plan = f.controller.plan(current, f.judge.token)
+      ?? f.controller.judgePlan(current, f.judge.token)
+      ?? f.controller.stagePlan(current, f.judge.token);
+    assert.ok(plan, `no demo plan at ${current.roundNumber}:${current.phase} (${f.controller.waiting(current)})`);
+    f.controller.applyPlan(f.room.id, f.judge.token, plan, current);
+    const settled = f.raw();
+    if (settled.phase === 'settlement') {
+      assert.equal(settled.current.skillResults.length, 8);
+      checkedPufferBoard ||= assertPufferBoard(f.view(), settled);
     }
   }
-  assert.equal(room().phase, 'finished');
-  assert.equal(room().rounds.length, 3);
+  const view = f.view();
+  const finished = f.raw();
+  assert.equal(view.phase, 'finished');
+  assert.equal(view.rounds.length, 3);
   assert.equal(visitedPostgame, true);
   assert.equal(checkedPufferBoard, true);
-  assert.ok(room().rounds.every(round => round.results.length === 8));
-  assert.deepEqual(engine.getRoom(real.id), real);
+  assert.ok(view.rounds.every(round => round.results.length === 8));
+  assert.ok(view.rounds.every(round => round.results.every(result => Number.isFinite(result.finalScore))));
+
+  // Automatic God binding regression: rounds two and three bind from the scores
+  // of completed rounds only, and the finished room reads the frozen archive.
+  const players = new Set([...view.players, ...(view.formerPlayers ?? [])].map(player => player.id));
+  for (const round of view.rounds) {
+    assert.ok(players.has(round.god.boundPlayerId), `round ${round.number} archived God belongs to a real player`);
+    assert.equal(round.god.boundPlayerId, round.godResult.boundPlayerId, 'archived binding matches its settlement result');
+  }
+  assert.ok(view.rounds[0].god.manualBinding, 'first-round binding is the demo referee fallback record');
+  assert.equal(view.rounds[1].god.manualBinding, null, 'later rounds bind automatically without a manual record');
+  assert.equal(view.rounds[2].god.manualBinding, null);
+  assert.equal(finished.current.god.boundPlayerId, view.rounds.at(-1).god.boundPlayerId,
+    'the finished derivation reads the archived binding');
+
+  assert.deepEqual(f.engine.getRoom(real.id), real);
+});
+
+test('G18 targeted God ability settles under automatic binding without a stale target', () => {
+  const f = driver({ plannedRounds: 2, seed: 29, title: 'flamingo binding guard' });
+  f.act('draw');
+  f.act('advance');
+  let chosen = false;
+  for (let steps = 0; steps < 400; steps++) {
+    const current = f.raw();
+    if (current.phase === 'finished') break;
+    if (current.roundNumber === 2 && current.phase === 'pregame' && !current.current.god.borrowedRoleId) {
+      const banned = Object.values(current.current.bans ?? {}).flat();
+      const picked = Object.values(current.current.picks ?? {}).map(value => Number(value));
+      assert.ok(!banned.includes(roleId('flamingo')) && !picked.includes(roleId('flamingo')),
+        'the fixed seed leaves the targeted God animal available in round two');
+      f.act('choose_god_role', { roleId: roleId('flamingo') });
+      chosen = true;
+      continue;
+    }
+    const plan = f.controller.plan(current, f.judge.token)
+      ?? f.controller.judgePlan(current, f.judge.token)
+      ?? f.controller.stagePlan(current, f.judge.token);
+    assert.ok(plan, `no demo plan at ${current.roundNumber}:${current.phase} (${f.controller.waiting(current)})`);
+    f.controller.applyPlan(f.room.id, f.judge.token, plan, current);
+  }
+  const view = f.view();
+  const finished = f.raw();
+  assert.equal(chosen, true);
+  assert.equal(view.phase, 'finished');
+  assert.equal(view.rounds.length, 2);
+  const round = view.rounds[1];
+  assert.equal(round.god.borrowedRoleId, roleId('flamingo'));
+  assert.equal(round.god.manualBinding, null, 'round two binds automatically');
+  assert.equal(round.god.boundPlayerId, round.godResult.boundPlayerId, 'archived binding matches the settlement result');
+  assert.equal(finished.current.god.boundPlayerId, round.god.boundPlayerId, 'finished projection keeps the archived binding');
+  const players = new Set(view.players.map(player => player.id));
+  assert.ok(players.has(round.god.boundPlayerId));
+  const godUse = (round.skills ?? []).find(use => use.actorType === 'god' && Number(use.roleId) === roleId('flamingo'));
+  assert.ok(godUse?.payload?.targetId, 'the targeted God ability was declared with a real target');
+  assert.ok(players.has(godUse.payload.targetId));
 });

@@ -20,7 +20,7 @@ import { standingStats, compareStanding } from '#server/engine/standings.mjs';
 const runtimes = new WeakMap();
 const copy = structuredClone;
 export function readonly(value, seen = new WeakSet()) {
-  if (value && typeof value === 'object' && !seen.has(value)) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value) && !seen.has(value)) {
     seen.add(value); Object.values(value).forEach(child => readonly(child, seen)); Object.freeze(value);
   }
   return value;
@@ -29,6 +29,14 @@ const own = (object, key) => Object.hasOwn(object ?? {}, key);
 const lookup = (object, key) => own(object, key) ? object[key] : undefined;
 const setOwn = (object, key, value) => Object.defineProperty(object, key, {
   value, writable: true, enumerable: true, configurable: true });
+const ARCHIVE_KEYS = new Set(['rounds', 'betaGameAttempts']);
+/** Frozen game archives are shared, never cloned: only live records are copied. */
+function copyRoom(room) {
+  const result = {};
+  for (const [key, value] of Object.entries(room ?? {})) result[key] = ARCHIVE_KEYS.has(key) ? value : copy(value);
+  for (const key of ARCHIVE_KEYS) if (own(result, key)) readonly(result[key]);
+  return result;
+}
 const select = (object, keys) => Object.fromEntries(keys.filter(key => own(object, key)).map(key => [key, copy(object[key])]));
 const encoded = value => JSON.stringify(canonical(value));
 const scopeOf = room => ({ roomId: room.id, roomRound: room.roundNumber,
@@ -132,7 +140,9 @@ function ruleInput(work) {
     ['number', 'roundNumber', 'rulesVersion', 'confirmedAt', 'picks']),
   god: select(round.god, ['id', 'ownerId', 'borrowedRoleId', 'boundPlayerId']),
   skills: (round.skills ?? []).map(use => select(use, skillFields)) }));
-  return readonly(input);
+  // The rules boundary clones its own immutable projection; this detached input
+  // is never retained or written back, so cloning it again would only cost time.
+  return input;
 }
 function derive(runtime, work) { return readonly(sync(runtime.derive(RULE_SET, ruleInput(work)))); }
 
@@ -305,7 +315,7 @@ export function initializeEngine(engine, options = {}) {
     token: options.token ?? (() => randomBytes(24).toString('base64url')), options: Object.freeze({ ...options }) });
 }
 function rebuildEngine(engine, state = {}) {
-  const rt = runtime(engine), next = { sessions: copy(state.sessions ?? {}), rooms: {}, operations: copy(state.operations ?? {}) };
+  const rt = runtime(engine), next = { sessions: copy(state.sessions ?? {}), rooms: {}, operations: { ...(state.operations ?? {}) } };
   for (const [key, input] of Object.entries(state.rooms ?? {})) {
     if (input.phase === 'finished') { setOwn(next.rooms, key, copy(input)); continue; }
     const work = records(input);
@@ -321,6 +331,7 @@ function rebuildEngine(engine, state = {}) {
 export function snapshotEngine(engine) { return copy(runtime(engine).state); }
 export function queryOptions(engine) { return Object.freeze({ ...runtime(engine).options }); }
 function patchSessions(previous, changes = {}) {
+  if (!Object.keys(changes ?? {}).length) return previous;
   const next = copy(previous);
   if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new TypeError('Session patches must be a token map');
   for (const [token, session] of Object.entries(changes)) {
@@ -361,7 +372,7 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   revision(before, payload);
   if (command.phases && !command.phases.includes(before.phase)) reject(`当前阶段不能执行此操作（${before.phase}）`, 409);
   if (before.phase === 'finished' && !command.allowFinished) reject('已归档的对局不能修改', 409);
-  const previous = readonly(copy(before)), work = copy(before), frozenPayload = readonly(copy(payload));
+  const previous = readonly(before), work = copyRoom(before), frozenPayload = readonly(copy(payload));
   const suppliedToken = typeof supplied === 'string' ? supplied : supplied?.token;
   const at = rt.now(), ctx = Object.freeze({ actor, at, id: rt.id, token: rt.token, randomInt: rt.randomInt,
     session: suppliedToken == null ? null : readonly(copy(lookup(rt.state.sessions, suppliedToken))),
@@ -404,10 +415,12 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   immutableArchives(before, work, command);
   work.revision = before.revision + 1;
   // Rendering and replay-result cloning must also succeed before either commit.
-  const rendered = copy(sync(rt.publicRoom(readonly(copy(work)), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null })));
+  const rendered = sync(rt.publicRoom(readonly(work), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null }));
   const result = output.result === undefined ? rendered : copy(output.result);
   const operation = operationId ? { identity, result: copy(result) } : null;
-  const committed = copy(work), operations = copy(lookup(rt.state.operations, roomId) ?? {});
+  // Operation results are immutable values: a shallow copy is enough because the
+  // prior results are never mutated, only read back through copy(prior.result).
+  const committed = copyRoom(work), operations = { ...(lookup(rt.state.operations, roomId) ?? {}) };
   if (operation) setOwn(operations, operationId, operation);
   setOwn(rt.state.rooms, roomId, committed);
   if (operation) setOwn(rt.state.operations, roomId, operations);

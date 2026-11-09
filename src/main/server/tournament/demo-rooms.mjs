@@ -55,18 +55,24 @@ function canViewAttachment(room, attachment, viewer) {
 // when the owning browser polls, so abandoned rooms consume no timers or writes.
 export class DemoRooms {
   constructor({ maxRooms = 24, idleMs = 30 * 60 * 1000, now = Date.now, random = randomInt,
-    maxObserverHistory = 768, maxObserverHistoryBytes = 16 * 1024 * 1024, onGraduate = null } = {}) {
+    maxObserverHistory = 768, maxObserverHistoryBytes = 16 * 1024 * 1024, onGraduate = null, id = null } = {}) {
     this.rooms = new Map();
     // The formal-record panel is not part of the new command layer; its demo-only
     // simulation depended on the retired engine/formal modules.
-    Object.assign(this, { maxRooms, idleMs, now, random, maxObserverHistory, maxObserverHistoryBytes, onGraduate });
+    Object.assign(this, { maxRooms, idleMs, now, random, maxObserverHistory, maxObserverHistoryBytes, onGraduate, id });
   }
 
   create({ accountId = null } = {}) {
     this.prune();
     if (this.rooms.size >= this.maxRooms) throw new RoomError('演示房间暂时已满，请稍后再试', 429);
     let entry = null;
-    const engine = new DemoEngine({}, { demoAnimalRefreshNow: this.now,
+    const engine = new DemoEngine({}, {
+      // The isolated room owns one clock: commands, refresh lesson and timestamps
+      // must all share it so a tutorial cannot be replayed with mixed clocks.
+      now: () => new Date(this.now()).toISOString(),
+      demoAnimalRefreshNow: this.now,
+      randomInt: this.random,
+      ...(this.id ? { id: this.id } : {}),
       attachmentResolver: (current, actor, skill, ids) => {
         const viewer = viewerOf(engine, current, actor);
         return ids.map(id => {
@@ -78,7 +84,7 @@ export class DemoRooms {
       } });
     const session = engine.createSession({ name: '演示裁判', role: 'judge' });
     const room = engine.createRoom(session.token, { title: '动物园大乱斗 · 演示房间', plannedRounds: 3 });
-    entry = { engine, session, controller: new DemoController(engine), roomId: room.id, touchedAt: this.now(), nextAt: 0, filling: false, paused: false, waiting: false, lastAction: '', message: '', seatDelay: null, error: '' };
+    entry = { engine, session, controller: new DemoController(engine, { random: () => this.random(1_000_000) / 1_000_000 }), roomId: room.id, touchedAt: this.now(), nextAt: 0, filling: false, paused: false, waiting: false, lastAction: '', message: '', seatDelay: null, error: '' };
     entry.accountId = accountId;
     entry.graduation = null;
     entry.attachments = new Map();

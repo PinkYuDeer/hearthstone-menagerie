@@ -9,6 +9,9 @@ import { PASSIVE_ROLES, TRIBES, activeUse, animalKeyOfUse, awaitingViperTargets,
 
 const NAMES = Object.freeze(['云朵', '松果', '晚星', '团子', '竹叶', '泡泡', '月牙', '山风', '小满', '薄荷', '奶糖', '海盐', '小雪', '青柠', '麦芽', '柚子']);
 const SKILL_PHASES = new Set(['pregame', 'playing', 'postgame']);
+// Notification/execution commands are only legal in these phases; a passive
+// notice obligation must never turn into a premature plan during draft.
+const EXECUTION_PHASES = new Set(['pregame', 'playing', 'postgame', 'settlement']);
 const phaseStage = phase => ({ pregame: 'pre', playing: 'during', postgame: 'post' })[phase];
 const roleOf = pick => Number(typeof pick === 'object' ? pick?.roleId : pick);
 const allRoles = () => Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1);
@@ -445,14 +448,15 @@ export class DemoController {
       if (request.status === 'pending') return plan({ type: 'resolve_skill', requestId: request.id, approved: true }, 'application', request);
       const lionBoard = demoLionBoardPlan(this.internal(room), judgeToken, request.id);
       if (lionBoard) return lionBoard;
-      const execution = this.deliveryPlan(room, judgeToken, request.id) ?? this.confirmationPlan(room, judgeToken, request.id);
+      const execution = EXECUTION_PHASES.has(room.phase)
+        ? this.deliveryPlan(room, judgeToken, request.id) ?? this.confirmationPlan(room, judgeToken, request.id) : null;
       if (execution) return { ...execution, playerId: request.playerId, roleId: effectiveRole(room, request) };
     }
     // An active skill guide must never accidentally confirm another request.
     if (requestId) return null;
-    const delivery = this.deliveryPlan(room, judgeToken);
+    const delivery = EXECUTION_PHASES.has(room.phase) ? this.deliveryPlan(room, judgeToken) : null;
     if (delivery) return delivery;
-    const confirmation = this.confirmationPlan(room, judgeToken);
+    const confirmation = EXECUTION_PHASES.has(room.phase) ? this.confirmationPlan(room, judgeToken) : null;
     if (confirmation) return confirmation;
     for (const [collection, type, lesson] of [
       ['damageReports', 'resolve_skunk_damage', 'damage-report'],
@@ -640,8 +644,17 @@ export class DemoController {
         || (room.current.combatReports ?? []).some(report => report.status === 'pending')) return null;
     for (const check of postgame(room).combatChecks ?? []) {
       if (check.status !== 'waiting') continue;
-      const token = check.kind === 'god' ? judgeToken : this.botToken(room, check.playerId);
-      if (!token) continue;
+      // A submitted check the rules projection still shows as waiting must be
+      // resolved, never submitted twice; the recorded receipt is authoritative.
+      const saved = (room.current.postgameCombatChecks ?? []).find(row => row.skillRequestId === check.skillRequestId);
+      if (saved && !saved.invalidatedAt && saved.status === 'pending')
+        return { token: judgeToken, payload: { type: 'resolve_postgame_combat_check', skillRequestId: check.skillRequestId, approved: true },
+          lesson: 'postgame-combat-check' };
+      if (saved && !saved.invalidatedAt && saved.status === 'approved') continue;
+      // Pending combat evidence must be resolved by the referee lesson first.
+      if (check.hasPendingCombat) continue;
+      const token = check.kind === 'god' || !check.playerId ? judgeToken
+        : this.botToken(room, check.playerId) ?? judgeToken;
       return { token, playerId: check.playerId, roleId: check.roleId,
         payload: { type: 'submit_postgame_combat_check', skillRequestId: check.skillRequestId, noTrigger: !check.hasTrigger } };
     }
@@ -654,8 +667,8 @@ export class DemoController {
     if (preparation.combatReady === false) return null;
     for (const check of preparation.armorChecks ?? []) {
       if (!check.required || check.status !== 'waiting') continue;
-      const token = check.kind === 'god' ? judgeToken : this.botToken(room, check.playerId);
-      if (!token) continue;
+      const token = check.kind === 'god' || !check.playerId ? judgeToken
+        : this.botToken(room, check.playerId) ?? judgeToken;
       // A changed winner or final round requires a new report, rather than
       // replaying an obsolete approval or bypassing the championship check.
       const previous = [...(room.current.battleReports ?? [])].reverse().find(report => report.skillRequestId === check.skillRequestId
@@ -733,13 +746,16 @@ export class DemoController {
   terminalRankingPlan(room, judgeToken) {
     if (!['playing', 'postgame'].includes(room.phase)) return null;
     if (!demoBoardNeeded(room)) return null;
-    const deaths = (room.current.combatEvents ?? []).filter(event => event.lethal !== false);
-    // This is the physical leaderboard after a simulated death, before animal
-    // effects. A blast's projected casualties are never physical death evidence.
-    const missing = deaths.find(event => !(room.current.ruleFacts ?? []).some(fact => fact.kind === 'board.recruitStart'
-      && fact.status !== 'withdrawn' && Number(fact.key?.gameRound) === Number(event.gameRound) + 1));
-    if (!missing) return null;
-    const gameRound = Number(missing.gameRound) + 1;
+    const hasBoard = round => (room.current.ruleFacts ?? []).some(fact => fact.kind === 'board.recruitStart'
+      && fact.status !== 'withdrawn' && Number(fact.key?.gameRound) === round);
+    // Boards are physical observations for every recorded death, including one
+    // registered as an elimination timing without a combat event (puffer).
+    const missing = [...room.players.map(player => deathRoundOf(room, player.id)).filter(round => round != null).map(round => round + 1),
+      ...(room.current.combatEvents ?? []).filter(event => event.lethal !== false).map(event => Number(event.gameRound) + 1)]
+      .filter((round, index, all) => Number.isSafeInteger(round) && all.indexOf(round) === index && !hasBoard(round))
+      .sort((left, right) => left - right)[0];
+    if (missing == null) return null;
+    const gameRound = missing;
     const rankings = this.state(room.id).simulationRankings ?? this.simulationRankings(room);
     const alive = playerId => {
       const round = deathRoundOf(room, playerId);

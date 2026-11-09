@@ -63,12 +63,14 @@ export function demoOpeningFactPlan(room, judgeToken) {
     initialArmorByPlayer: Object.fromEntries(room.players.map((player, index) => [player.id, index * 2])) }, 'initial-armor');
 }
 
-/** The tutorial's rabbit receipt window opens only against a recorded physical
- * clock. The demo advances that clock to the latest declaration it simulated. */
+/** The tutorial's rabbit receipt window and the lion's survivor board must be
+ * observed against a recorded physical clock. The demo advances that clock to
+ * the latest round it simulated. */
 export function demoClockRound(room) {
   const rounds = (room.current.skills ?? []).filter(request => activeUse(request) && request.status === 'approved'
-      && kindOf(request) !== 'copy' && isAnimal(room, request, 'rabbit'))
-    .map(request => Number(request.payload?.gameRound)).filter(Number.isSafeInteger);
+      && kindOf(request) !== 'copy' && (isAnimal(room, request, 'rabbit') || isAnimal(room, request, 'lion')))
+    .map(request => Number(isAnimal(room, request, 'rabbit') ? request.payload?.gameRound : request.payload?.effectiveRound))
+    .filter(Number.isSafeInteger);
   return rounds.length ? Math.max(2, Math.max(...rounds)) : null;
 }
 
