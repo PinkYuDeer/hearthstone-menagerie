@@ -341,13 +341,20 @@ test('public elephant pipeline: draft/start/rank actions → native effect keeps
   const animal = realElephant();
   // Other selected animals are explicit neutral kernel definitions here; this
   // verifies pipeline wiring rather than claiming their rules are migrated.
-  const selected = [...new Set(Object.values(g.room().current.picks).map(value => rules.animalKeyFor(value)))];
+  // The God's borrowed ability is a real second instance; give it a neutral
+  // definition too, otherwise the kernel correctly reports it as unmigrated.
+  const godRole = rules.animalKeyFor(g.room().current.god?.borrowedRoleId);
+  const selected = [...new Set([...Object.values(g.room().current.picks).map(value => rules.animalKeyFor(value)),
+    ...(godRole ? [godRole] : [])])];
   const animals = selected.map(key => key === animal.key ? animal : definition({ key, present: { catalogKey: key, formKey: null, texts: {} } }));
   const before = structuredClone(g.room()), result = pipeline(g.room(), animals), target = person(result, g.ids[0]);
-  const passive = g.room().current.skills.find(use => use.playerId === g.ids[0] && use.automatic);
+  // A passive grant has no fabricated skills[] row; its projected instance root is
+  // the real request identity (table B: skills[].automatic deleted, projection kept).
+  const passive = Object.values(g.room().current.ruleProjection?.executionStates ?? {})
+    .find(row => row.animalKey === 'elephant' && row.origin === 'native');
   assert.equal(result.settlement.state, 'ready');
   assert.equal(target.skillScore, result.settlement.preview.find(row => row.rank === target.rank - animal.params.promote).baseScore - target.baseScore);
-  assert.equal(target.trace[0].requestId, passive.id); assert.equal(result.effects[0].source.useId, null);
+  assert.equal(target.trace[0].requestId, `instance:${passive.instanceId}`); assert.equal(result.effects[0].source.useId, null);
   assert.deepEqual(g.room(), before);
 });
 

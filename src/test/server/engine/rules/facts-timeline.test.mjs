@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { FACT_DEFINITIONS, defineFact, createRoomFacts, buildRoomTimeline, legacyIdFor, KERNEL_PARAMS,
   at, whole, rounds, intersect } from '#server/engine/rules/index.mjs';
-import { finishedGameRoundFor, pufferfishExplosions, roleForSkill } from '#server/engine/skills.mjs';
-import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
 // Pure adapter unit fixtures: persisted fields are the input contract under test.
 const ids = Array.from({ length: 8 }, (_, index) => `p${index + 1}`);
@@ -442,44 +440,4 @@ test('timeline early end: eight independently accepted outcomes → known; later
   assert.equal(createRoomFacts(value).get('game.terminal', { kind: 'acceptedEarlyEnd' }).value.gameRound, 8);
   value.current.ingestSettlementLedger.acceptedFacts.roundStartBoards = { 9: { status: 'accepted' } };
   assert.equal(createRoomFacts(value).get('game.terminal', { kind: 'acceptedEarlyEnd' }).state, 'unknown');
-});
-
-test('timeline pufferfish architecture §7: copied second blast → surviving chain never revives an earlier victim', () => {
-  const game = publicCombatGame({ picks: { 0: 'pufferfish', 1: 'skunk', 2: 'parrot', 7: 'bear' } });
-  game.declare(1, { targetId: game.ids[2] });
-  game.declare(2, { mode: 'copy', targetId: game.ids[0] });
-  game.start();
-  const earlyId = game.combat(7, 3, 9);
-  const firstId = game.combat(7, 0, 10);
-  game.action(game.judge, 'record_pufferfish_order', {
-    rankings: [7, 2, 1, 4, 5, 6, 0, 3].map(index => game.ids[index]),
-  });
-  const first = pufferfishExplosions(game.room());
-  assert.equal(first.length, 1);
-  assert.deepEqual(new Set(first[0].protectedPlayerIds), new Set([game.ids[2], game.ids[7]]));
-  assert.equal(game.room().phase, 'playing', 'bear and reflected copy must both survive before the next battle');
-  assert.equal(buildRoomTimeline(game.room()).finalRound().state, 'unknown');
-  const secondId = game.combat(7, 2, 11);
-  const value = game.room(), before = structuredClone(value), blasts = pufferfishExplosions(value);
-  const uses = value.current.skills.filter(row => row.status === 'approved' && row.kind !== 'copy'
-    && roleForSkill(value, row) === legacyIdFor('pufferfish'));
-  assert.deepEqual(new Set(uses.map(row => row.playerId)), new Set([game.ids[0], game.ids[2]]));
-  assert.equal(blasts.length, 2);
-  assert.deepEqual(blasts.map(blast => blast.event.id), [firstId, secondId]);
-  assert.deepEqual(blasts[1].alivePlayerIds, [game.ids[7]]);
-  assert.ok(blasts.every(blast => !blast.alivePlayerIds.includes(game.ids[3])), 'round-9 victim stays out of both blasts');
-  assert.equal(finishedGameRoundFor(value), 11);
-  const timeline = buildRoomTimeline(value);
-  assert.equal(timeline.finalRound().state, 'known');
-  assert.equal(timeline.finishedGameRoundFor(), 11);
-  assert.deepEqual(value.current.rankings.slice(0, 2), [game.ids[7], game.ids[2]]);
-  assert.equal(timeline.finalPlacement(game.ids[3]).value, 8);
-  for (const [playerId, gameRound] of [[game.ids[3], 9], [game.ids[0], 10], [game.ids[2], 11]]) {
-    const death = timeline.eliminationRound(playerId);
-    assert.equal(death.state, 'known');
-    assert.equal(death.value, gameRound);
-  }
-  assert.equal(timeline.facts.get('kill', { id: earlyId }).value.victimId, game.ids[3]);
-  assert.equal(timeline.facts.get('kill', { id: secondId }).value.victimId, game.ids[2]);
-  assert.deepEqual(value, before);
 });

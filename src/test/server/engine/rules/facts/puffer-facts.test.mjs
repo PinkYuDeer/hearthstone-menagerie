@@ -25,13 +25,14 @@ test('R1.5 death and attribution: two contradictory killers still establish one 
 });
 
 test('R1.5 pending death: unapproved or conflicting observations never certify an actual death', () => {
-  const g = publicCombatGame({ picks: { 0: 'wolf' } });
-  const skillRequestId = g.declare(0, { targetIds: g.ids.slice(1, 4) }); g.start();
-  g.action(g.actors[0], 'record_combat', { skillRequestId, killerId: g.ids[1], victimId: g.ids[0], gameRound: 10 });
-  const pending = createRoomFacts(g.room()).get('eliminationRound', { playerId: g.ids[0] });
+  // Rooster reports are not self-registered: a player submission stays pending
+  // until the judge approves it, unlike the selfRegistered wolf contract.
+  const g = publicCombatGame({ picks: { 0: 'rooster' } }); g.start();
+  g.action(g.actors[0], 'record_combat', { killerId: g.ids[0], victimId: g.ids[1], gameRound: 10 });
+  const pending = createRoomFacts(g.room()).get('eliminationRound', { playerId: g.ids[1] });
   assert.equal(pending.state, 'unknown'); assert.ok(pending.refs.some(ref => ref.identity.reportId));
   const copy = structuredClone(g.room()); copy.current.combatReports[0].status = 'conflict';
-  assert.equal(createRoomFacts(copy).get('eliminationRound', { playerId: g.ids[0] }).state, 'conflict');
+  assert.equal(createRoomFacts(copy).get('eliminationRound', { playerId: g.ids[1] }).state, 'conflict');
 });
 
 test('R1.5 noncombat death: manual elimination answers death without synthesizing a battle or killer', () => {

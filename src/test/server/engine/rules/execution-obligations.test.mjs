@@ -7,6 +7,8 @@ import { sourceScenario } from '#test/server/support/room.mjs';
 // Pure pipeline scenarios isolate execution from HTTP. The public declaration
 // test below additionally drives persisted records through deriveScores.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+// Persisted records behind the redacted public DTO.
+const raw = s => s.engine.getPrivateRoom(s.room.id);
 function base(animal = 'cat', matchRound = 2) {
   const s = scenario({ matchRound }).players(ids);
   [animal, 'bear', 'skunk', 'turtle', 'parrot', 'monkey', 'weasel', 'deer']
@@ -124,17 +126,17 @@ test('non-score reflection share is derived → a second protection on its recip
   assert.equal(rewards(done)[0].reflected, undefined); assert.ok(rewards(done)[0].delta > 0);
 });
 
-test('public native pregame request → derived review opens; approval → completes, without writing derived state to room', () => {
+test('public native pregame request auto-accepted → derived declaration work completes without writing derived state to room', () => {
+  // 2026-11-08 约定（K3）：合法赛前声明经服务端校验后自动接受，不再有 pending 审核。
   const s = sourceScenario('goshawk', 'native');
-  s.act('request_skill', { payload: { awaitingArmor: true } }, s.players[0]);
-  const pending = s.room.current.skills.findLast(row => row.playerId === s.id(0)), before = structuredClone(s.room);
-  const first = deriveScores(RULE_SET, s.room), review = first.obligations.find(row => row.kind === 'review' && row.useId === pending.id);
-  assert.equal(first.obligationState[review.key].state, 'open'); assert.ok(review.blocks.includes('pregame->playing'));
-  assert.deepEqual(s.room, before);
-  assert.deepEqual(s.room.current.obligations, before.current.obligations);
-  s.act('resolve_skill', { requestId: pending.id, approved: true });
-  const next = deriveScores(RULE_SET, s.room);
-  assert.equal(next.obligationState[review.key].state, 'completed');
+  s.act('request_skill', { payload: {} }, s.players[0]);
+  const request = raw(s).current.skills.findLast(row => row.playerId === s.id(0)), before = structuredClone(raw(s));
+  assert.equal(request.status, 'approved');
+  const first = deriveScores(RULE_SET, raw(s)), review = first.obligations.find(row => row.kind === 'review' && row.useId === request.id);
+  assert.equal(first.obligationState[review.key].state, 'completed');
+  assert.ok(review.blocks.includes('pregame->playing'));
+  assert.deepEqual(raw(s), before);
+  assert.deepEqual(raw(s).current.obligations, before.current.obligations);
 });
 
 function informed(first, originalRecipient, actor = { role: 'player', id: 'A', playerId: 'A' }) {

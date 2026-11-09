@@ -26,9 +26,12 @@ const first = (builder, mode = 'get') => {
     : facts.get('kill.first', { playerId: 'A' });
 };
 const setup = () => { const g = publicCombatGame({ picks: { 0: 'rooster' } }); g.start(); g.rankings(); return g; };
-const passive = g => g.room().current.skills.find(row => row.playerId === g.ids[0] && row.automatic && row.status === 'approved');
+// A passive grant has no fabricated skills[] row; its projected instance root is
+// the real request identity (table B: skills[].automatic deleted, projection kept).
+const passive = g => Object.values(g.room().current.ruleProjection?.executionStates ?? {})
+  .find(row => row.animalKey === 'rooster' && row.origin === 'native');
 const bound = g => createRoomFacts(g.room()).restrict(rooster.uses,
-  { requestId: passive(g).id, subjectId: g.ids[0], grantWindow: whole() });
+  { requestId: passive(g).useId, subjectId: g.ids[0], grantWindow: whole() });
 const scores = (result, slot) => result.effects.filter(row => row.kind === 'score' && row.key.includes(`:${slot}:`));
 
 test('kill.first: conflicting first-round witnesses → retain both sources; known deaths reconcile the actual roster', () => {
@@ -94,7 +97,7 @@ test('kill.first public correction: Ren scores resume for actual survivors while
   assert.ok(corrected.every(row => row.delta === rooster.params.renReward && row.source.origin === 'native'
     && row.source.subjectId === a));
   assert.deepEqual(g.room(), before); assert.deepEqual(g.room().current.combatEvents.map(row => row.id).sort(), ids);
-  g.action(g.actors[0], 'record_combat', { skillRequestId: passive(g).id, killerId: a,
+  g.action(g.actors[0], 'record_combat', { killerId: a,
     victimId: g.ids[5], gameRound: 6, lethal: true });
   const report = g.room().current.combatReports.at(-1);
   const pending = bound(g).get('kill.first', { playerId: a }); assert.equal(pending.state, 'unknown');
@@ -107,7 +110,7 @@ test('kill.first public correction: Ren scores resume for actual survivors while
 
 test('bound courage public scoring: actual prior death prevents a reward; mutual same-round death still rewards once', () => {
   for (const [deathRound, eligible] of [[6, false], [7, true]]) {
-    const g = setup(); g.action(g.judge, 'record_skill_battle', { skillRequestId: passive(g).id,
+    const g = setup(); g.action(g.judge, 'record_skill_battle', { playerId: g.ids[0],
       metric: 'courage', gameRound: 7, opponentId: g.ids[1], selfHealth: 10, opponentHealth: 20, damage: 10 });
     g.action(g.judge, 'set_elimination_round', { playerId: g.ids[1], gameRound: deathRound });
     if (eligible) g.action(g.judge, 'set_elimination_round', { playerId: g.ids[0], gameRound: deathRound });
@@ -123,8 +126,8 @@ test('bound courage public scoring: actual prior death prevents a reward; mutual
 test('bound courage public scoring: native report stays isolated from its parrot copy; approval reselects once while later review still blocks', () => {
   const g = publicCombatGame({ picks: { 0: 'rooster', 3: 'parrot' } });
   const copyId = g.declare(3, { mode: 'copy', targetId: g.ids[0] }); g.start(); g.rankings();
-  const request = passive(g), record = (actor, gameRound) => {
-    g.action(actor, 'record_skill_battle', { skillRequestId: request.id, metric: 'courage', gameRound,
+  const record = (actor, gameRound) => {
+    g.action(actor, 'record_skill_battle', { playerId: g.ids[0], metric: 'courage', gameRound,
       opponentId: g.ids[1], selfHealth: 10, opponentHealth: 20, damage: 10 });
     return g.room().current.battleReports.at(-1).id;
   };
@@ -134,7 +137,7 @@ test('bound courage public scoring: native report stays isolated from its parrot
     const yong = scores(result, 'yong'); assert.equal(yong.length, rooster.params.courageLimit);
     assert.equal(yong[0].recipient, g.ids[0]); assert.equal(yong[0].delta, rooster.params.courageReward);
     assert.equal(yong[0].source.origin, 'native'); assert.equal(yong[0].source.subjectId, g.ids[0]);
-    assert.ok(yong[0].refs.some(ref => ref.identity.reportId === reportId && ref.identity.requestId === request.id));
+    assert.ok(yong[0].refs.some(ref => ref.identity.reportId === reportId));
     assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
   };
   const result = read(); checkReward(result, known);

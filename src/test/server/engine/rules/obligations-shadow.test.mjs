@@ -5,10 +5,14 @@ import { evaluateGolden, evaluateCollaborations } from '#scripts/dev/rules/oblig
 import { compareOutcome } from '#scripts/dev/rules/comparison.mjs';
 import { digest, gateCategory } from '#scripts/dev/rules/golden-recorder.mjs';
 
+// Golden replay inputs are record snapshots (skills/rankings/obligations are
+// table-B records), never the redacted public DTO.
+const raw = s => s.engine.getPrivateRoom(s.room.id);
+
 // R1/checklist4.5: public commands author the snapshot; envelope changes below
 // exercise authentication and revision transport, never internal domain state.
 function golden(s, type, payload = {}, actor = s.judge) {
-  const room = structuredClone(s.room), command = { type, revision: room.revision, ...payload };
+  const room = structuredClone(raw(s)), command = { type, revision: room.revision, ...payload };
   const input = { replayInputVersion: 3, authority: 'human', roomId: room.id, room, command,
     sessions: { 'golden-actor': { ...actor, token: 'golden-actor' } } };
   return { format: 'zoo-rules-golden-v1', kind: 'transition', input,
@@ -22,6 +26,11 @@ function reference(s, record, actor = s.judge) {
 test('shadow collaboration: public delivered cat declaration → all stored request recipients compare without mutation', () => {
   const s = sourceScenario('cat', 'native'); s.act('start_game');
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
+  // A saved collaboration is a delivered instruction; the judge must really
+  // deliver it through the public command before the projection exists.
+  s.act('notify_skill', { requestId: q.id });
+  // The saved snapshot is the judge view: skills[].collaboration is a public
+  // projection (table B 投影) of the recorded obligation ledgers.
   const input = structuredClone(s.room), before = structuredClone(input);
   const record = { kind: 'skillNotices', input, inputDigest: digest({ kind: 'skillNotices', input }) };
   const candidate = evaluateCollaborations(record);
@@ -29,7 +38,8 @@ test('shadow collaboration: public delivered cat declaration → all stored requ
   assert.equal(compareOutcome(record, candidate, 'collaboration').equal, true);
   assert.deepEqual(input, before);
   const actual = candidate.output.find(row => row.requestId === q.id).collaboration;
-  assert.deepEqual(actual.playerIds, [...q.collaboration.playerIds].sort());
+  const delivered = s.skill(q.id).collaboration;
+  assert.deepEqual(actual.playerIds, [...delivered.playerIds].sort());
   assert.equal(actual.requireEvidence, false);
   assert.deepEqual(actual.completedPlayerIds, []);
 });

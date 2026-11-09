@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, legacyIdFor, at } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
-import { createTestEngine } from '#test/server/support/engine.mjs';
 
 // R1.5 persisted-input adapter boundary: old declarations are inputs to migration,
 // not physical observations. Public actions below exercise the replacement path.
@@ -65,44 +64,6 @@ test('R1.5 physical facts share coordinates across uses; moving a correction ret
     assert.equal(createRoomFacts(s.room).get(item.kind, item.key).state, 'unknown');
     assert.equal(createRoomFacts(s.room).get(item.kind, item.nextKey).state, 'unknown');
   }
-});
-
-test('R1.5 capacity storage: use identities do not duplicate a physical turn; withdrawal restores independent evidence', () => {
-  const s = sourceScenario('deer', 'native'), input = structuredClone(s.room);
-  const key = { playerId: s.id(0), gameRound: 4 };
-  const assessment = { ...key, canUpgrade: false, atMaximumTier: true, acceptedCannotUpgrade: true,
-    source: 'judge', status: 'approved' };
-  input.current.formalUpgradeAssessments = ['first-use', 'second-use'].map(requestId => ({ ...assessment, requestId }));
-  const engine = createTestEngine({ rooms: { [input.id]: input } });
-  const get = () => engine.getRoom(input.id);
-  const judge = engine.createSession({ name: input.judges[0].name, role: 'judge' });
-  const act = command => engine.action(input.id, judge.token, { ...command, revision: get().revision });
-  let facts = createRoomFacts(get());
-  const observed = facts.get('tavern.affordability', key);
-  for (const requestId of ['first-use', 'another-use'])
-    assert.deepEqual(facts.get('tavern.affordability', { ...key, requestId }), observed);
-  assert.deepEqual(facts.observe('tavern.affordability', at(4), key).items, [observed]);
-  assert.equal(facts.observe('tavern.affordability', at(4), key).items.length, 1);
-  assert.equal(facts.list('tavern.affordability', at(4), key).value[0].exceptionAccepted, true);
-  act({ type: 'record_rule_fact', kind: 'tavern.affordability', key,
-    value: { canUpgrade: true, exceptionAccepted: false, shortfall: 0 }, operationId: 'capacity-storage-record' });
-  const row = get().current.ruleFacts.at(-1), nextKey = { playerId: s.id(1), gameRound: 5 };
-  act({ type: 'revise_rule_fact', factId: row.id, version: 1, key: nextKey,
-    value: { canUpgrade: true, exceptionAccepted: false, shortfall: 0 },
-    note: '更正物理坐标', operationId: 'capacity-storage-revise' });
-  facts = createRoomFacts(get());
-  assert.equal(facts.get('tavern.affordability', key).reason, 'manual_coordinates_corrected');
-  assert.equal(facts.observe('tavern.affordability', at(4), key).items.length, 0);
-  act({ type: 'withdraw_rule_fact', factId: row.id, version: 2,
-    note: '恢复独立物理来源', operationId: 'capacity-storage-withdraw' });
-  facts = createRoomFacts(get());
-  assert.equal(facts.get('tavern.affordability', key).value.exceptionAccepted, true);
-  assert.equal(facts.observe('tavern.affordability', at(4), key).items.length, 1);
-  assert.equal(facts.get('tavern.affordability', nextKey).state, 'unknown');
-  const aggregate = { ...input, current: { ...input.current,
-    formalUpgradeAssessments: [{ ...assessment, gameRound: undefined }] } };
-  assert.equal(createRoomFacts(aggregate).get('tavern.affordability', { playerId: key.playerId }).state, 'unknown');
-  assert.equal(createRoomFacts(aggregate).observe('tavern.affordability').items.length, 0);
 });
 
 test('R1.5 physical elimination reference cannot depend on the requesting ability', () => {

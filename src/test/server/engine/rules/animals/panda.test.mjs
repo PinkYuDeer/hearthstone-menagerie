@@ -123,17 +123,19 @@ test('panda 图鉴: explicit early death after a borrowed entry snapshot → pre
 
 test('panda 图鉴: public adjudicate and clear → adapter supplies current rulings without changing the native identity', () => {
   const game = publicCombatGame({ picks: { 0: 'panda' } }); game.start(); game.rankings();
-  const request = game.room().current.skills.find(row => row.playerId === game.ids[0] && row.kind !== 'copy');
-  const before = request.id;
-  game.action(game.judge, 'adjudicate_panda', { requestId: before,
+  // A passive grant has no skills[] row; the adjudication names the projected instance.
+  const grant = Object.values(game.room().current.ruleProjection?.executionStates ?? {}).find(row => row.animalKey === 'panda');
+  const before = grant.useId;
+  game.action(game.judge, 'adjudicate_panda', { instanceId: before,
     payload: { simultaneousPlayerIds: [game.ids[3]], overrides: [{ playerId: game.ids[2], delta: -panda.params.reward }] } });
   const adjusted = deriveScores(RULE_SET, game.room());
   const nativeEffects = adjusted.effects.filter(row => row.source.animalKey === 'panda' && row.source.origin === 'native');
   assert.equal(nativeEffects.find(row => row.recipient === game.ids[2]).delta, panda.params.penalty);
   assert.equal(nativeEffects.find(row => row.recipient === game.ids[3]).delta, 0);
-  game.action(game.judge, 'adjudicate_panda', { requestId: before, payload: { simultaneousPlayerIds: [], overrides: [] } });
+  game.action(game.judge, 'adjudicate_panda', { instanceId: before, payload: { simultaneousPlayerIds: [], overrides: [] } });
   const cleared = deriveScores(RULE_SET, game.room()).effects.filter(row => row.source.animalKey === 'panda');
   assert.equal(cleared.find(row => row.recipient === game.ids[2]).delta, panda.params.reward);
   assert.equal(cleared.find(row => row.recipient === game.ids[3]).delta, panda.params.reward);
-  assert.equal(cleared.every(row => row.source.useId === null && row.source.legacyRequestId === before), true);
+  assert.equal(cleared.every(row => row.source.useId === null && row.source.legacyRequestId === null
+    && row.source.instanceId === grant.instanceId), true);
 });

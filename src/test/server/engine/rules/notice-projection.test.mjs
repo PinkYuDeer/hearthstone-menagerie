@@ -104,16 +104,18 @@ test('goshawk notice: later symbiotic immunity → earlier valid restriction sta
 });
 
 test('God notice: first-game opening window is already closed → inactive notice belongs to God; host/public cannot read it', () => {
+  // Automatic animals are granted by the executor; the God cannot file a manual
+  // request. Their real root is the projected symbiosis instance.
   const g = publicCombatGame({ picks: { 0: 'bear' }, godAnimal: 'pangolin' });
-  g.declare(0, {}, { god: true });
   g.start(); g.bind();
   const room = g.room(), d = deriveScores(RULE_SET, room), notices = projectSkillNotices(room, d, { isJudge: true });
-  const use = room.current.skills.find(row => row.actorType === 'god' && row.status === 'approved');
+  const use = Object.values(room.current.ruleProjection?.executionStates ?? {})
+    .find(row => row.animalKey === 'pangolin' && row.origin === 'symbiosis');
   assert.ok(use);
-  const notice = notices.find(row => row.requestId === use.id);
+  const notice = notices.find(row => row.requestId === use.useId);
   assert.equal(notice.ineffective, true); assert.equal(notice.effectStatus, 'ineffective');
-  assert.ok(projectSkillNotices(room, d, { godId: room.god.id }).some(row => row.requestId === use.id));
-  assert.equal(projectSkillNotices(room, d, { playerId: g.subject }).some(row => row.requestId === use.id), false);
+  assert.ok(projectSkillNotices(room, d, { godId: room.god.id }).some(row => row.requestId === use.useId));
+  assert.equal(projectSkillNotices(room, d, { playerId: g.subject }).some(row => row.requestId === use.useId), false);
   assert.deepEqual(projectSkillNotices(room, d), []);
 });
 

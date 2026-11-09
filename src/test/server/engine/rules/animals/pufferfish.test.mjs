@@ -112,7 +112,7 @@ test('puffer terminal projection: later bird reports are excluded while original
   const g = publicCombatGame({ picks: { 0: 'pufferfish', 2: 'peacock' } });
   const use = g.declare(2, { gameRounds: [7, 9, 11], tribes: ['野兽'] }); g.start();
   for (const gameRound of [7, 9]) g.action(g.judge, 'record_skill_battle', {
-    skillRequestId: use, gameRound, opponentId: g.ids[1], selfCount: 2, opponentCount: 2,
+    skillRequestId: use, gameRound, opponentId: g.ids[1], tribes: ['野兽'], selfCount: 2, opponentCount: 2,
   });
   death(g, 0, 8); board(g, 9);
   const before = structuredClone(g.room().current.battleReports), result = evaluate(g);

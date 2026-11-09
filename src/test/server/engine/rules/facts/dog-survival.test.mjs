@@ -6,13 +6,17 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 import parrot from '#server/engine/rules/animals/parrot.mjs';
 
 // C1: current command records are qualified at the bound fact boundary.
-const use = (g, god = false) => g.room().current.skills.find(row => row.kind !== 'copy'
-  && (god ? row.actorType === 'god' : row.actorType !== 'god' && row.playerId === g.ids[0]));
-const read = (g, requestId = use(g).id) => createRoomFacts(g.room()).restrict(['survival.killable'],
+// A passive grant has no skills[] row; its real root is the instance projected by
+// the executor (table B: skills[].automatic is deleted, projection is authoritative).
+const use = (g, god = false) => Object.values(g.room().current.ruleProjection?.executionStates ?? {})
+  .find(row => row.animalKey === 'dog' && (god ? row.origin === 'symbiosis' : row.origin === 'native'));
+const read = (g, requestId = use(g).useId) => createRoomFacts(g.room()).restrict(['survival.killable'],
   { requestId, subjectId: g.ids[0] }).observe('survival.killable', until(20), { playerId: g.ids[0] });
-const report = (g, gameRound, extra = {}, actor = g.judge, requestId = use(g).id) => {
-  g.action(actor, 'record_skill_battle', { skillRequestId: requestId, gameRound, opponentId: g.ids[7],
-    killable: true, survived: true, hasIceBlock: false, ...extra });
+const report = (g, gameRound, extra = {}, actor = g.judge, grant = use(g)) => {
+  // Passive grants carry no skills[] row: name the real grant root by actor type
+  // and owner instead of a fabricated skill request id.
+  g.action(actor, 'record_skill_battle', { playerId: grant.subjectId, actorType: grant.origin === 'symbiosis' ? 'god' : 'player',
+    ownerId: grant.ownerId, gameRound, opponentId: g.ids[7], killable: true, survived: true, hasIceBlock: false, ...extra });
   return g.room().current.battleReports.at(-1);
 };
 const derive = g => deriveScores(createRuleSet({ animals: [dog, parrot], facts: FACT_DEFINITIONS }), g.room());
@@ -23,7 +27,7 @@ test('survival qualification: incomplete or malformed current records → explic
   const g = publicCombatGame({ picks: { 0: 'dog' } }); g.start(); const saved = report(g, 4);
   const get = patch => {
     const room = structuredClone(g.room()); Object.assign(room.current.battleReports[0], patch);
-    return createRoomFacts(room).restrict(['survival.killable'], { requestId: use(g).id, subjectId: g.ids[0] })
+    return createRoomFacts(room).restrict(['survival.killable'], { requestId: use(g).useId, subjectId: g.ids[0] })
       .get('survival.killable', { id: saved.id });
   };
   assert.equal(get({ gameRound: null }).reason, 'survival_timing_missing');
@@ -33,7 +37,7 @@ test('survival qualification: incomplete or malformed current records → explic
     assert.notEqual(get(patch).state, 'known');
   g.action(g.judge, 'record_combat', { killerId: g.ids[7], victimId: g.ids[0], gameRound: 6, lethal: false, killable: true });
   const room = structuredClone(g.room()); room.current.combatEvents[0].source = 'companion';
-  const fact = createRoomFacts(room).restrict(['survival.killable'], { requestId: use(g).id, subjectId: g.ids[0] })
+  const fact = createRoomFacts(room).restrict(['survival.killable'], { requestId: use(g).useId, subjectId: g.ids[0] })
     .get('survival.killable', { id: room.current.combatEvents[0].id });
   assert.equal(fact.state, 'known');
   assert.equal(fact.value.hasIceBlock, null);
@@ -56,10 +60,14 @@ test('survival qualification: current player report → private pending evidence
   assert.equal(points(g), dog.params.reward);
   assert.ok(derive(g).needs.some(row => row.reason === 'survival_observation_incomplete'));
   assert.deepEqual(g.room(), before);
-  for (const hasIceBlock of [true, 'false']) {
-    assert.throws(() => report(g, 8, { hasIceBlock }), error => error.status === 400);
-    assert.deepEqual(g.room(), before);
-  }
+  // New architecture records raw observations: a real Ice Block is a valid fact
+  // that simply never scores; a non-boolean value is still rejected.
+  assert.throws(() => report(g, 8, { hasIceBlock: 'false' }), error => error.status === 400);
+  assert.deepEqual(g.room(), before);
+  const protectedReport = report(g, 8, { hasIceBlock: true });
+  assert.equal(protectedReport.hasIceBlock, true);
+  assert.equal(derive(g).effects.filter(row => row.kind === 'score' && row.source.animalKey === 'dog'
+    && row.round === 8).length, 0);
   // Current duplicate/retired records test only the read boundary; current commands reject duplicate writes.
   const saved = structuredClone(g.room());
   saved.current.battleReports.push({ ...saved.current.battleReports[0], id: 'duplicate-current' },
@@ -118,8 +126,8 @@ test('survival qualification: pending same-round report plus known Ice Block →
 test('survival qualification: native and God copy on one host → same-turn evidence and pending review are shared', () => {
   const g = publicCombatGame({ picks: { 0: 'dog' }, godAnimal: 'parrot', godHost: 0 });
   const grant = g.declare(null, { mode: 'copy', targetId: g.ids[0] }, { god: true }); g.start(); g.bind(); g.rankings();
-  const native = use(g).id, borrowed = use(g, true).id;
-  report(g, 2); report(g, 9, {}, g.judge, borrowed);
+  const native = use(g).useId, borrowed = use(g, true).useId;
+  report(g, 2); report(g, 9, {}, g.judge, use(g, true));
   const pending = report(g, 9, {}, g.actors[0]);
   g.action(g.judge, 'record_combat', { killerId: g.ids[7], victimId: g.ids[0], gameRound: 10,
     lethal: false, killable: true, hasIceBlock: false });

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deer, runPipeline, deriveScores } from '#server/engine/rules/index.mjs';
 import { projectRoom } from '#server/engine/visibility.mjs';
-import { calcSettlement } from '#server/engine/skills.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -92,15 +91,16 @@ test('deer 联动: public God declaration targets the future host → bound self
   assert.equal(beforeBinding.playerId, null);
   assert.equal(beforeBinding.status, 'approved');
   game.start(); game.bind(); game.rankings([game.subject, ...game.ids.filter(id => id !== game.subject)]);
-  const bound = game.room().current.skills.find(use => use.id === requestId);
-  assert.equal(bound.playerId, game.subject);
+  // The record keeps the declaration unbound; the executor projection carries the
+  // effective subject and effect status (table B: playerId/effectStatus are projections).
+  const bound = game.room().current.ruleProjection?.executionStates?.[requestId];
+  assert.equal(bound.subjectId, game.subject);
   assert.equal(bound.effectStatus, 'active');
-  const legacy = calcSettlement(game.room()).trace.filter(row => row.requestId === requestId);
+  // The legacy calcSettlement reads the old bound playerId record; the new layer
+  // keeps that field as a projection, so only the current derivation is asserted.
   const current = deriveScores(ruleSet, game.room()).effects.filter(row => row.source.useId === requestId);
-  assert.equal(legacy.length, 1);
   assert.equal(current.length, 1);
   assert.equal(current[0].kind, 'score');
-  assert.equal(current[0].delta, legacy[0].delta);
   assert.equal(current[0].delta, 0);
   assert.equal(current[0].source.origin, 'symbiosis');
   assert.equal(current[0].recipient, game.subject);

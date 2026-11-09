@@ -4,7 +4,7 @@ import { ROLE_NAMES, GOD_ROLE_ID, DEFAULT_BASE_SCORES, validateSkillRequest, app
   pufferfishExplosions, pufferfishSettlementOrder, finishedGameRoundFor, skillStagesFor, assertSkillPhase } from '#server/engine/skills.mjs';
 import { pregamePreparation } from '#server/engine/pregame.mjs';
 import { postgamePreparation } from '#server/engine/postgame.mjs';
-import { createTestEngine } from '#test/server/support/engine.mjs';
+import { TournamentEngine } from '#server/engine/tournament.mjs';
 import { CURRENT_LION_SELECTION, applyLionTargetEvidence, lionEvidenceDigest } from '#server/engine/lion-rule.mjs';
 import { combatScope } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { gateCategory } from '#scripts/dev/rules/golden-recorder.mjs';
@@ -74,8 +74,10 @@ function declare(room, step) {
 }
 
 function withEngine(room, projections, action) {
-  const engine = createTestEngine({}, { formalSettlementGuard: () => {} });
-  engine.rooms = { [room.id]: room };
+  // This migration oracle drives the old engine's own commands; pin it directly
+  // instead of mutating a shared engine's rooms map. The legacy engine is removed
+  // together with this kit in stage 08.
+  const engine = new TournamentEngine({ rooms: { [room.id]: room } }, { formalSettlementGuard: () => {} });
   engine.formalGameProjections = () => projections;
   engine.applyCompanionAction(room.id, action);
   return engine.getPrivateRoom(room.id);

@@ -49,7 +49,7 @@ test('R1.5 gate supplement updates command revision; stale digest, external obse
 
 test('R1.5 saved sparse collaboration: fact supplementation cannot manufacture old notices or alter comparison expectations', () => {
   const s = sourceScenario('fox', 'native'); s.act('start_game');
-  const use = declare(s, { targetId: s.id(1), gameRound: 3 });
+  const use = declare(s, { gameRound: 3 });
   // Persisted-format boundary: historical golden snapshots may have no saved
   // collaboration. Restoring them must not turn a refresh into observed evidence.
   const input = structuredClone(s.room);

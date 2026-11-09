@@ -6,13 +6,29 @@ import { ANIMAL_KEYS, loadRuleSet, deriveScores, createRoomFacts, evaluateConstr
 
 // R1.5: real room declarations and generic judge facts, with the production
 // catalog. No scenarioFacts, custom fact readers or legacy animal evidence.
+const raw = s => s.engine.getPrivateRoom(s.room.id);
+/** New layer: an automatic opening instruction is a real delivery that each
+ * audience member acknowledges through the public commands. */
+function startGame(s) {
+  const open = () => Object.values(raw(s).current.obligations ?? {});
+  const roots = [...new Set(open().filter(row => row.kind === 'acknowledge' && row.state === 'open'
+    && row.blocks.includes('pregame->playing')).map(row => row.useId ?? row.instanceId))];
+  for (const requestId of roots) {
+    s.act('notify_skill', { requestId });
+    const audience = [...new Set(open().filter(row => (row.useId ?? row.instanceId) === requestId
+      && row.kind === 'acknowledge' && row.state === 'open').flatMap(row => row.audience))];
+    for (const playerId of audience) s.act('acknowledge_skill_collaboration', { requestId },
+      s.players[s.room.players.findIndex(player => player.id === playerId)]);
+  }
+  return s.act('start_game');
+}
 test('R1.5 lion: generic living leaderboard alone selects the last survivor', () => {
-  const s = sourceScenario('lion', 'native'); s.act('start_game');
+  const s = sourceScenario('lion', 'native'); startGame(s);
   const request = declare(s, { gameRound: 10 });
   s.act('record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 11 },
-    value: { players: s.room.players.map((player, index) => ({ playerId: player.id,
+    value: { players: raw(s).players.map((player, index) => ({ playerId: player.id,
       place: index + 1, health: 30 })) }, operationId: 'generic-lion-survivor-board' });
-  const derived = deriveScores(loadRuleSet(), s.room);
+  const derived = deriveScores(loadRuleSet(), raw(s));
   const own = row => row.source?.animalKey === 'lion' && row.source.subjectId === s.id(0);
   assert.deepEqual(derived.needs.filter(row => row.key.startsWith(encodeURIComponent(request.id) + ':')), []);
   const effects = derived.effects.filter(row => own(row) && row.kind === 'constraint');
@@ -20,17 +36,17 @@ test('R1.5 lion: generic living leaderboard alone selects the last survivor', ()
   assert.equal(effects[0].recipient, s.id(7));
   assert.equal(effects[0].round, 11);
   assert.ok(effects[0].refs.some(ref => ref.kind === 'board.recruitStart' && ref.source === 'human'));
-  assert.equal(s.room.current.skills.some(row => row.lionTargetId != null), false);
-  const row = s.room.current.ruleFacts.at(-1), players = row.value.players.map(player => ({ ...player,
+  assert.equal(raw(s).current.skills.some(row => row.lionTargetId != null), false);
+  const row = raw(s).current.ruleFacts.at(-1), players = row.value.players.map(player => ({ ...player,
     place: player.place === 8 ? 7 : player.place === 7 ? 8 : player.place }));
   s.act('revise_rule_fact', { factId: row.id, version: row.version, key: row.key, value: { players },
     note: '更正存活末位', operationId: 'generic-lion-revise-board' });
-  assert.equal(deriveScores(loadRuleSet(), s.room).effects.find(effect => own(effect)
+  assert.equal(deriveScores(loadRuleSet(), raw(s)).effects.find(effect => own(effect)
     && effect.kind === 'constraint').recipient, s.id(6));
-  const revised = s.room.current.ruleFacts.find(fact => fact.id === row.id);
+  const revised = raw(s).current.ruleFacts.find(fact => fact.id === row.id);
   s.act('withdraw_rule_fact', { factId: row.id, version: revised.version,
     note: '撤回榜单', operationId: 'generic-lion-withdraw-board' });
-  assert.equal(deriveScores(loadRuleSet(), s.room).effects.some(own), false);
+  assert.equal(deriveScores(loadRuleSet(), raw(s)).effects.some(own), false);
 });
 
 const pre = new Set(['mouse', 'deer', 'skunk', 'viper', 'monkey', 'goshawk', 'wolf', 'spider',
@@ -59,8 +75,7 @@ function payload(s, key) {
   if (key === 'wolf') return { targetIds: [3, 4, 5].map(seat => s.id(seat)) };
   if (key === 'peacock') return { gameRounds: [10, 12, 14], tribes: ['野兽'] };
   if (key === 'owl') return { gameRound: 10 };
-  if (['cat', 'rabbit', 'fox'].includes(key)) return { gameRound: 3, effectiveRound: 4,
-    ...(key === 'fox' ? { targetId: s.id(3) } : {}) };
+  if (['cat', 'rabbit', 'fox'].includes(key)) return { gameRound: 3, effectiveRound: 4 };
   return {};
 }
 
@@ -75,13 +90,13 @@ function physicalFacts(s, key) {
   record(s, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   record(s, 'game.clock', {}, { gameRound: 20, phase: 'complete' });
   if (key === 'goshawk') record(s, 'armor.initial', {}, { initialArmorByPlayer:
-    Object.fromEntries(s.room.players.map(player => [player.id, player.id === s.id(3) ? 20 : 10])) });
+    Object.fromEntries(raw(s).players.map(player => [player.id, player.id === s.id(3) ? 20 : 10])) });
   if (key === 'fox') for (const kind of ['opponent.next', 'opponent.actual'])
     record(s, kind, { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(3), ghost: false });
   if (['wolf', 'spider', 'flamingo'].includes(key)) {
     const killer = key === 'flamingo' ? 3 : 0, victim = key === 'flamingo' ? 4 : 3;
     record(s, 'kill', { victimId: s.id(victim), gameRound: 12 }, { killerId: s.id(killer), lethal: true,
-      alivePlayerIds: s.room.players.filter(player => player.id !== s.id(victim)).map(player => player.id) });
+      alivePlayerIds: raw(s).players.filter(player => player.id !== s.id(victim)).map(player => player.id) });
     closed(s, 'kills', s.id(killer));
     if (key === 'spider') closed(s, 'kills', s.id(3));
   }
@@ -106,9 +121,9 @@ function physicalFacts(s, key) {
     players: [...order.filter(seat => seat !== 0), 0].map((seat, index) => ({ playerId: s.id(seat),
       place: index + 1, health: seat === 0 ? 0 : 30 })) });
   // Every shared placement used by the oracle must come from the generic ledger.
-  for (const player of s.room.players) {
-    const placement = createRoomFacts(s.room).get('placement.final', { playerId: player.id });
-    const id = s.room.current.ruleFacts.find(row => row.kind === 'placement.final' && row.key.playerId === player.id).id;
+  for (const player of raw(s).players) {
+    const placement = createRoomFacts(raw(s)).get('placement.final', { playerId: player.id });
+    const id = raw(s).current.ruleFacts.find(row => row.kind === 'placement.final' && row.key.playerId === player.id).id;
     assert.equal(placement.source, 'human');
     assert.ok(placement.refs.some(ref => ref.identity.factId === id));
   }
@@ -116,11 +131,11 @@ function physicalFacts(s, key) {
 
 function correction(s, key) {
   if (!criticalFact[key]) return;
-  const semantics = () => deriveScores(loadRuleSet(), s.room).effects
+  const semantics = () => deriveScores(loadRuleSet(), raw(s)).effects
     .filter(row => row.source.animalKey === key && row.source.subjectId === s.id(0))
     .map(row => ({ kind: row.kind, recipient: row.recipient ?? null, delta: row.delta ?? null,
       rule: row.rule ?? null, round: row.round ?? null }));
-  const original = semantics(), row = s.room.current.ruleFacts.find(fact => fact.kind === criticalFact[key]);
+  const original = semantics(), row = raw(s).current.ruleFacts.find(fact => fact.kind === criticalFact[key]);
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回关键观察检查影响',
     operationId: `generic-${key}-withdraw-key-fact` });
   assert.notDeepEqual(semantics(), original, `${key} must react to withdrawn physical evidence`);
@@ -132,7 +147,7 @@ function compliance(s, key, effects) {
   if (!restriction[key]) return;
   const rule = restriction[key], rows = effects.filter(row => row.kind === 'constraint' && row.rule === rule);
   const expected = key === 'fox' || key === 'goshawk' ? [s.id(3)]
-    : s.room.players.filter(player => key !== 'pangolin' || player.id !== s.id(0)).map(player => player.id);
+    : raw(s).players.filter(player => key !== 'pangolin' || player.id !== s.id(0)).map(player => player.id);
   assert.deepEqual([...new Set(rows.map(row => row.recipient))].sort(), expected.sort());
   assert.equal(rows.length, key === 'pangolin' ? 14 : expected.length);
   assert.deepEqual([...new Set(rows.map(row => row.round))].sort(), key === 'pangolin' ? [1, 2]
@@ -140,7 +155,7 @@ function compliance(s, key, effects) {
   const effect = rows.find(row => row.recipient === s.id(3)), gameRound = key === 'pangolin' ? 1
     : key === 'goshawk' ? 3 : 4;
   const query = { playerId: effect.recipient, gameRound }, definition = CONSTRAINT_DEFINITIONS.find(row => row.rule === rule);
-  const verdict = () => evaluateConstraint(definition, createRoomFacts(s.room), query, effect).state;
+  const verdict = () => evaluateConstraint(definition, createRoomFacts(raw(s)), query, effect).state;
   if (key === 'cat' || key === 'rabbit') {
     record(s, 'tavern.upgrade', query, { upgraded: key === 'cat', fromTier: 1,
       toTier: key === 'cat' ? 2 : 1, explicitEvent: key === 'cat' });
@@ -148,7 +163,7 @@ function compliance(s, key, effects) {
       { canUpgrade: true, exceptionAccepted: false, shortfall: 0 });
     assert.equal(verdict(), 'violated');
     if (key === 'rabbit') {
-      const row = s.room.current.ruleFacts.at(-1);
+      const row = raw(s).current.ruleFacts.at(-1);
       s.act('revise_rule_fact', { factId: row.id, version: row.version, key: row.key,
         value: { canUpgrade: false, exceptionAccepted: true, shortfall: 1 }, note: '更正可用资源',
         operationId: 'generic-rabbit-capacity-correction' });
@@ -160,7 +175,7 @@ function compliance(s, key, effects) {
   } else {
     record(s, 'board.minionCount', query, { count: key === 'fox' ? 7 : 0, cannotPlay: false });
     assert.equal(verdict(), key === 'fox' ? 'violated' : 'satisfied');
-    const row = s.room.current.ruleFacts.at(-1);
+    const row = raw(s).current.ruleFacts.at(-1);
     s.act('revise_rule_fact', { factId: row.id, version: row.version, key: row.key,
       value: { count: key === 'fox' ? 6 : 1, cannotPlay: false }, note: '更正开战阵容数量',
       operationId: `generic-${key}-board-correction` });
@@ -182,17 +197,21 @@ for (const key of ANIMAL_KEYS.filter(animal => animal !== 'lion'))
     if (key === 'goshawk') physicalFacts(s, key);
     else {
       for (const skill of s.room.current.skills.filter(row => row.collaboration)) receipts(s, skill.id);
-      s.act('start_game');
+      startGame(s);
       if (['cat', 'rabbit', 'fox'].includes(key)) request = declare(s, payload(s, key));
       if (key === 'viper') s.act('confirm_viper_target', { requestId: request.id, payload: { targetId: s.id(3) } });
       if (['weasel', 'koi'].includes(key)) {
         // Old engine remains authoritative until 5a; rank is only a lifecycle prerequisite.
-        rank(s); s.act('finish_game'); request = declare(s, payload(s, key));
+        rank(s); s.act('finish_game');
+        request = key === 'koi'
+          ? (s.act('request_skill', { payload: payload(s, key), operationId: 'generic-koi-locked-dice' }, s.players[0]),
+            s.skill(raw(s).current.skills.at(-1).id))
+          : declare(s, payload(s, key));
       }
       physicalFacts(s, key);
     }
-    const before = structuredClone(s.room), derived = deriveScores(loadRuleSet(), s.room), subject = s.id(0);
-    assert.deepEqual(s.room, before);
+    const before = structuredClone(raw(s)), derived = deriveScores(loadRuleSet(), raw(s)), subject = s.id(0);
+    assert.deepEqual(raw(s), before);
     const own = derived.effects.filter(row => row.source?.animalKey === key && row.source.subjectId === subject);
     const sum = recipient => own.filter(row => row.kind === 'score' && row.recipient === recipient)
       .reduce((total, row) => total + row.delta, 0);
@@ -206,7 +225,7 @@ for (const key of ANIMAL_KEYS.filter(animal => animal !== 'lion'))
     if (key === 'koi') assert.deepEqual(s.skill(request.id).koiRoll.dice, [6, 6]);
     if (restriction[key]) assert.ok(own.some(row => row.kind === 'constraint' && row.rule === restriction[key]));
     if (key === 'goshawk') {
-      const factId = s.room.current.ruleFacts.find(row => row.kind === 'armor.initial').id;
+      const factId = raw(s).current.ruleFacts.find(row => row.kind === 'armor.initial').id;
       assert.ok(own.every(row => row.refs.some(ref => ref.kind === 'armor.initial' && ref.identity.factId === factId)));
     }
     if (key === 'panda') { assert.equal(sum(s.id(3)), -1); assert.equal(sum(s.id(7)), 1); }
@@ -233,9 +252,9 @@ for (const key of ANIMAL_KEYS.filter(animal => animal !== 'lion'))
     const roots = [request?.id, ...derived.instances.filter(row => row.subject === subject && row.animalKey === key)
       .map(row => row.instanceId)].filter(Boolean).map(encodeURIComponent);
     assert.deepEqual(derived.needs.filter(row => roots.some(root => row.key.startsWith(root + ':'))), []);
-    assert.equal(s.room.current.battleReports.length, 0);
-    assert.equal(s.room.current.combatEvents.length, 0);
-    assert.equal(s.room.current.damageReports.length, 0);
-    assert.equal(s.room.current.scenarioFacts, undefined);
+    assert.equal(raw(s).current.battleReports.length, 0);
+    assert.equal(raw(s).current.combatEvents.length, 0);
+    assert.equal(raw(s).current.damageReports.length, 0);
+    assert.equal(raw(s).current.scenarioFacts, undefined);
     correction(s, key);
   });

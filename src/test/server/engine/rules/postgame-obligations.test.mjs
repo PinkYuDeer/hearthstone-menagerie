@@ -5,8 +5,11 @@ import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
 import { readObligationReviews } from '#server/engine/rules/adapters/obligation-reviews.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
+// Public DTOs redact physical records; these rule reads need the canonical room.
+const raw = s => s.engine.getPrivateRoom(s.room.id);
+
 const work = (s, animalKey, slot) => {
-  const result = deriveScores(RULE_SET, s.room);
+  const result = deriveScores(RULE_SET, raw(s));
   const row = result.obligations.find(row => row.content.animalKey === animalKey && row.slot === slot);
   assert.ok(row, `${animalKey}/${slot}`);
   return result.obligationState[row.key];
@@ -29,20 +32,20 @@ test('passive postgame checks without declaration aliases → each instance reta
 
 test('spider G15: no kill → mandatory postgame check; player submission → open until judge approval', () => {
   const s = sourceScenario('spider', 'native'), q = declare(s, { targetId: s.id(3) });
-  const before = JSON.stringify(s.room), initial = work(s, 'spider', 'combat');
+  const before = JSON.stringify(raw(s)), initial = work(s, 'spider', 'combat');
   assert.equal(initial.state, 'open'); assert.ok(initial.blocks.includes('postgame->settlement'));
-  assert.equal(JSON.stringify(s.room), before);
+  assert.equal(JSON.stringify(raw(s)), before);
   s.act('start_game'); rank(s); s.act('finish_game');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true }, s.players[0]);
-  const pending = projectPreparation(s.room, deriveScores(RULE_SET, s.room), 'post', { isJudge: true }).combatChecks[0];
+  const pending = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).combatChecks[0];
   assert.equal(pending.playerId, s.id(0)); assert.equal(pending.kind, 'player');
   assert.equal(pending.noTrigger, true); assert.equal(pending.hasTrigger, false);
-  assert.equal(pending.submittedAt, s.room.current.postgameCombatChecks[0].createdAt);
+  assert.equal(pending.submittedAt, raw(s).current.postgameCombatChecks[0].createdAt);
   assert.equal(work(s, 'spider', 'combat').state, 'open');
   s.act('resolve_postgame_combat_check', { skillRequestId: q.id, approved: true });
   const approved = work(s, 'spider', 'combat');
   assert.equal(approved.state, 'completed'); assert.deepEqual(approved.receipts, []);
-  assert.equal(approved.resolution.checkId, s.room.current.postgameCombatChecks[0].id);
+  assert.equal(approved.resolution.checkId, raw(s).current.postgameCombatChecks[0].id);
 });
 
 test('spider G15: new combat after an approved no-trigger check → obsolete approval cannot complete current work', () => {
@@ -54,41 +57,46 @@ test('spider G15: new combat after an approved no-trigger check → obsolete app
   s.act('record_combat', { skillRequestId: q.id, killerId: s.id(0), victimId: s.id(3), gameRound: 20 });
   const changed = work(s, 'spider', 'combat');
   assert.equal(changed.state, 'open'); assert.equal(changed.resolution, null);
-  const check = projectPreparation(s.room, deriveScores(RULE_SET, s.room), 'post', { isJudge: true }).combatChecks[0];
+  const check = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).combatChecks[0];
   assert.equal(check.status, 'waiting'); assert.equal(check.stale, true); assert.equal(check.hasTrigger, true);
   assert.equal(check.noTrigger, false); assert.equal(check.trigger.killerId, s.id(0));
   assert.equal(check.trigger.victimId, s.id(3));
 });
 
+// Passive grants are no longer synthesized as skills[] rows; their real root
+// identity is the instance id projected into ruleProjection.executionStates.
+const instanceRoot = (s, animalKey) => Object.values(raw(s).current.ruleProjection?.executionStates ?? {})
+  .find(row => row.animalKey === animalKey)?.useId;
+
 test('rooster G16: champion zero armor → separate required work, pending report cannot conclude it', () => {
   const s = sourceScenario('rooster', 'native'); s.act('start_game');
-  const q = s.room.current.skills.find(row => row.playerId === s.id(0) && row.kind !== 'copy');
   rank(s, [0, 1, 2, 3, 4, 5, 6, 7]); s.act('finish_game');
+  const root = instanceRoot(s, 'rooster');
   const waiting = work(s, 'rooster', 'armor'); assert.equal(waiting.state, 'open');
-  s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true });
+  s.act('submit_postgame_combat_check', { skillRequestId: root, noTrigger: true });
   assert.equal(work(s, 'rooster', 'combat').state, 'completed');
   assert.equal(work(s, 'rooster', 'armor').state, 'open');
-  s.act('record_skill_battle', { skillRequestId: q.id, metric: 'armored_win', gameRound: 20, armor: 0 }, s.players[0]);
-  const pending = projectPreparation(s.room, deriveScores(RULE_SET, s.room), 'post', { isJudge: true }).armorChecks[0];
+  s.act('record_skill_battle', { playerId: s.id(0), metric: 'armored_win', gameRound: 20, armor: 0 }, s.players[0]);
+  const pending = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).armorChecks[0];
   assert.equal(pending.status, 'pending'); assert.equal(pending.armor, 0); assert.equal(pending.stale, false);
-  assert.equal(pending.reportId, s.room.current.battleReports[0].id);
+  assert.equal(pending.reportId, raw(s).current.battleReports[0].id);
   assert.equal(work(s, 'rooster', 'armor').state, 'open');
-  s.act('resolve_skill_battle', { reportId: s.room.current.battleReports[0].id, approved: true });
+  s.act('resolve_skill_battle', { reportId: raw(s).current.battleReports[0].id, approved: true });
   const approved = work(s, 'rooster', 'armor');
   assert.equal(approved.state, 'completed'); assert.equal(approved.resolution.value.armor, 0);
   s.act('set_elimination_round', { playerId: s.id(1), gameRound: 21 });
   const corrected = work(s, 'rooster', 'armor');
   assert.equal(corrected.state, 'open'); assert.notEqual(corrected.digest, approved.digest);
-  const stale = projectPreparation(s.room, deriveScores(RULE_SET, s.room), 'post', { isJudge: true }).armorChecks[0];
+  const stale = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).armorChecks[0];
   assert.equal(stale.status, 'waiting'); assert.equal(stale.stale, true); assert.equal(stale.gameRound, 21);
 });
 
 test('panda checklist4.3: optional ruling → no blockers; explicit empty judge decision → completed without fabricated receipts', () => {
   const s = sourceScenario('panda', 'native'); s.act('start_game'); rank(s);
-  const q = s.room.current.skills.find(row => row.playerId === s.id(0) && row.kind !== 'copy');
+  const root = instanceRoot(s, 'panda');
   const optional = work(s, 'panda', 'simultaneous');
   assert.equal(optional.kind, 'decide'); assert.equal(optional.state, 'open'); assert.deepEqual(optional.blocks, []);
-  s.act('adjudicate_panda', { requestId: q.id, payload: { simultaneousPlayerIds: [], overrides: [] } });
+  s.act('adjudicate_panda', { instanceId: root, payload: { simultaneousPlayerIds: [], overrides: [] } });
   const decided = work(s, 'panda', 'simultaneous');
   assert.equal(decided.state, 'completed'); assert.deepEqual(decided.receipts, []);
   assert.equal(decided.resolution.provenance.recordType, 'judgeUpdate');
@@ -98,7 +106,7 @@ test('postgame adapter qualification: current automatic check → no fabricated 
   const s = sourceScenario('spider', 'native'), q = declare(s, { targetId: s.id(3) });
   s.act('start_game'); rank(s); s.act('finish_game');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true });
-  const real = s.room, provenance = deriveScores(RULE_SET, real).scoreInputs.provenance;
+  const real = raw(s), provenance = deriveScores(RULE_SET, real).scoreInputs.provenance;
   assert.equal(readObligationReviews(real, provenance).length, 1);
   // Adapter-boundary inputs retain a reachable current fingerprint while
   // changing transport authority; no business outcome is constructed here.

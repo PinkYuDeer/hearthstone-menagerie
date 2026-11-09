@@ -377,9 +377,19 @@ test('architecture §5 public actions: God parrot copies mouse → copied animal
 test('D5 public corrections: God panda old binding observation → derived entry follows current human correction without rewriting snapshot', () => {
   const g = publicCombatGame({ godAnimal: 'panda' }); g.start(); g.combat(1, 6, 6); g.bind();
   const original = structuredClone(g.room().current.god);
+  // The executor merges the recorded manualBinding into the detached rule input
+  // (command.mjs ruleInput): tests must read that merged view of the CURRENT room,
+  // including corrections written after the binding snapshot.
+  const merged = snapshot => {
+    const value = structuredClone(snapshot), binding = value.current.god?.manualBinding;
+    if (binding) Object.assign(value.current.god, { boundPlayerId: binding.playerId, boundAtGameRound: binding.gameRound,
+      ...(binding.alivePlayerIds ? { alivePlayerIds: binding.alivePlayerIds } : {}),
+      ...(binding.rankings ? { rankingsAtBinding: binding.rankings } : {}) });
+    return value;
+  };
   g.action(g.judge, 'set_elimination_round', { playerId: g.ids[6], gameRound: 12 });
-  const result = readRoomScoreInputs(g.room());
-  assert.deepEqual(result.bindings.god.alivePlayerIds, original.alivePlayerIds);
+  const result = readRoomScoreInputs(merged(g.room()));
+  assert.deepEqual(result.bindings.god.alivePlayerIds, original.manualBinding.alivePlayerIds);
   assert.equal(result.bindings.god.alivePlayerIds.includes(g.ids[6]), false);
   assert.equal(result.bindings.god.confirmedAlivePlayerIds.includes(g.ids[6]), true);
   assert.deepEqual(g.room().current.god, original);

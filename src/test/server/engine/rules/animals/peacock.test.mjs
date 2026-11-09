@@ -159,7 +159,8 @@ test('peacock D6 public actions: terminal correction and report replacement → 
   const g = publicCombatGame({ picks }), useId = g.declare(0, { ...payload(7), tribes: peacock.params.tribes.slice(0, 1) });
   g.start(); g.rankings();
   g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound: 7,
-    opponentId: g.ids[2], selfCount: peacock.params.minCount, opponentCount: peacock.params.minCount });
+    opponentId: g.ids[2], tribes: peacock.params.tribes.slice(0, 1),
+    selfCount: peacock.params.minCount, opponentCount: peacock.params.minCount });
   const reportId = g.room().current.battleReports.at(-1).id;
   g.action(g.judge, 'resolve_skill_battle', { reportId, approved: true });
   const correct = gameRound => g.action(g.judge, 'set_elimination_round', { playerId: g.ids[1], gameRound });
@@ -182,7 +183,7 @@ test('peacock D6 public actions: terminal correction and report replacement → 
   assert.deepEqual(effects(projected(g.room())), []);
   const record = () => {
     g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound: 7,
-      opponentId: g.ids[2], selfCount: 0, opponentCount: 0 });
+      opponentId: g.ids[2], tribes: peacock.params.tribes.slice(0, 1), selfCount: 0, opponentCount: 0 });
     return g.room().current.battleReports.at(-1).id;
   };
   const rejectedId = record();

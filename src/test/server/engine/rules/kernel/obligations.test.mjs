@@ -113,14 +113,18 @@ test('§7 pending declaration → review blocker; actual approval → completed;
   assert.deepEqual(derive({ ...declaration, withdrawn: true }), []);
 });
 
-for (const source of ['native', 'god']) test(`§7 real ${source} pregame declaration → review blocks start`, () => {
+// 2026-11-08 约定（K3）：合法赛前声明经服务端校验后自动接受，声明审核由系统
+// 自动通过（deriveRecordObligations 收到 system/approved 决定），不再是待审阻塞。
+for (const source of ['native', 'god']) test(`§7 real ${source} pregame declaration is auto-approved → declaration review resolved, not pending`, () => {
   const s = sourceScenario('goshawk', source);
-  s.act(source === 'god' ? 'request_god_skill' : 'request_skill', { payload: { awaitingArmor: true } },
+  s.act(source === 'god' ? 'request_god_skill' : 'request_skill', { payload: {} },
     source === 'god' ? s.judge : s.players[0]);
-  const obligations = deriveRecordObligations({ records: roomRecords(s.room), needs: [], animals: RULE_SET.animals });
-  const request = s.room.current.skills.findLast(row => source === 'god' ? row.actorType === 'god' : row.playerId === s.id(0));
-  assert.equal(request.status, 'pending');
+  const room = s.engine.getPrivateRoom(s.room.id);
+  const obligations = deriveRecordObligations({ records: roomRecords(room), needs: [], animals: RULE_SET.animals });
+  const request = room.current.skills.findLast(row => source === 'god' ? row.actorType === 'god' : row.playerId === s.id(0));
+  assert.equal(request.status, 'approved');
   const review = obligations.find(row => row.kind === 'review' && row.useId === request.id);
+  assert.ok(review); assert.equal(review.resolved, true);
   assert.ok(review.blocks.includes('pregame->playing'));
   assert.equal(review.blocks.includes('playing->settlement'), false);
 });
