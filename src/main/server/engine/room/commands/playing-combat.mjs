@@ -228,8 +228,14 @@ function battle(room, payload, ctx, selected) {
     return { ...fields, metric: 'courage', selfHealth: integer(payload.selfHealth, 1, 1000000, '本人开场生命'),
       opponentHealth: integer(payload.opponentHealth, 1, 1000000, '对手开场生命'), damage: amount(payload.damage, '实际伤害') };
   }
-  if (animalKey === 'dog') return { ...fields, metric: 'survival', killable: bool(payload.killable, '可被击杀'),
-    survived: bool(payload.survived, '实际存活'), hasIceBlock: bool(payload.hasIceBlock, '寒冰屏障') };
+  if (animalKey === 'dog') {
+    const report = { ...fields, metric: 'survival', killable: bool(payload.killable, '可被击杀'),
+      survived: bool(payload.survived, '实际存活') };
+    // The web form always sends the value; an omitted ice-block observation is
+    // recorded as missing instead of being fabricated as false.
+    if (payload.hasIceBlock !== undefined) report.hasIceBlock = bool(payload.hasIceBlock, '寒冰屏障');
+    return report;
+  }
   if (animalKey === 'peacock') {
     const tribes = payload.tribes;
     if (!Array.isArray(tribes) || !tribes.length || tribes.length > 20 || new Set(tribes).size !== tribes.length
@@ -259,17 +265,24 @@ function damageEntries(room, selected, entries, noTrigger) {
   return entries.map(entry => {
     object(entry, '伤害明细');
     if (Object.keys(entry).some(key => !['gameRound', 'killerId', 'damage', 'outcome'].includes(key))) fail('伤害明细包含无效字段');
-    const gameRound = integer(entry.gameRound, 1, 100, '实际游戏回合');
+    // The referee form marks round and health loss as optional; missing values
+    // are recorded as unknown observations instead of being rejected or filled.
+    const gameRound = entry.gameRound == null ? undefined : integer(entry.gameRound, 1, 100, '实际游戏回合');
     const outcome = entry.outcome ?? 'loss';
     if (!['loss', 'win', 'tie'].includes(outcome)) fail('回合结果须为loss、win或tie');
-    if (seen.has(gameRound)) fail('同一回合伤害明细不能重复'); seen.add(gameRound);
+    if (gameRound !== undefined) { if (seen.has(gameRound)) fail('同一回合伤害明细不能重复'); seen.add(gameRound); }
+    const result = gameRound === undefined ? { outcome } : { gameRound, outcome };
     if (outcome !== 'loss') {
       if (entry.killerId != null || entry.damage != null) fail('胜利或平局不填写伤害来源或伤害');
-      return { gameRound, outcome };
+      return result;
     }
-    const killerId = player(room, entry.killerId).id;
-    if (killerId === selected.playerId) fail('伤害来源不能是本人');
-    return { gameRound, outcome, killerId, damage: amount(entry.damage, '单次实际损失') };
+    if (entry.killerId != null) {
+      const killerId = player(room, entry.killerId).id;
+      if (killerId === selected.playerId) fail('伤害来源不能是本人');
+      result.killerId = killerId;
+    }
+    if (entry.damage != null) result.damage = amount(entry.damage, '单次实际损失');
+    return result;
   });
 }
 function command(type, authority, validate, write) {

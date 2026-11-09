@@ -13,6 +13,9 @@ export const keyObject = key => key && typeof key === 'object' ? key : { playerI
 export const active = row => !!row && (!row.ingestCombat || row.ingestCombat.state === 'active');
 export const approved = row => active(row) && row.status === 'approved';
 export const human = row => row?.authority === 'human' || row?.source === 'judge' || !!row?.reviewedAt
+  // Real manual submissions carry the submitting actor; automatic ingest rows
+  // either omit it or mark themselves system/ingest_auto.
+  || row?.submittedBy != null && row.submittedBy.role !== 'system' && row.authority !== 'ingest_auto'
   || row?.ingestCombat?.authority === 'human' || !row?.ingestCombat && !row?.authority && !row?.source
     && (row?.killerId != null || row?.skillRequestId != null);
 export const roomScope = room => ({ roomId: room.id, roomRound: room.roundNumber ?? 0,
