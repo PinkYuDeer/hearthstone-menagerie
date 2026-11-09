@@ -124,7 +124,9 @@ export function confirmOpenNotices(s) {
     for (const requestId of roots) {
       const rows = obligations.filter(row => (row.useId ?? row.instanceId) === requestId);
       if (rows.some(row => row.kind === 'notify')) s.act('notify_skill', { requestId });
-      if (rows.some(row => row.kind === 'acknowledge' && row.state === 'open')) s.act('confirm_skill_notification', { requestId, allPlayersInformed: true });
+      const state = s.engine.getPrivateRoom(roomId).current.ruleProjection?.executionStates?.[requestId];
+      if (!(state?.receiptWindow && !state.receiptWindow.receiptRequired)
+          && rows.some(row => row.kind === 'acknowledge' && row.state === 'open')) s.act('confirm_skill_notification', { requestId, allPlayersInformed: true });
       if (rows.some(row => row.kind === 'confirmExecution' && row.state === 'open')) s.act('complete_skill_collaboration', { requestId });
     }
   }

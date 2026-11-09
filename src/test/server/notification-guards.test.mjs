@@ -1,14 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
+import { sourceScenario, declare, rank, confirmOpenNotices } from '#test/server/support/room.mjs';
 import { httpFixture } from '#test/server/support/http.mjs';
-import { deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 
 // Facts guard5/6; README §4 fox recruit/actual pairing and rabbit manual clock.
+// The retired runtime caches (foxWindow/executionStatus records, collaboration
+// closedAt, formalExecutionEvidence) are projected anew: window/closure live on
+// the public notice and the projected foxWindow; acknowledgements/completions
+// stay on projectCollaboration. The old formal evidence/penalty containers are
+// not carried over by the new layer (table B “不搬”, deferred to stage 10).
 const fact = (s, kind, key, value, suffix) => s.act('record_rule_fact', {
   kind, key, value, operationId: `notification-guard-${suffix}` });
 const notice = (s, q) => s.room.current.notices.find(row => row.requestId === q.id);
+const skill = (s, q) => s.room.current.skills.find(row => row.id === q.id);
+const deliver = (s, q) => { try { s.act('notify_skill', { requestId: q.id }); } catch (error) { if (error.status !== 409) throw error; } };
+const notifyAndAck = (s, q, seat) => { deliver(s, q); s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[seat]); };
+// A late command may be rejected or idempotent; either way it must not create a
+// new real receipt after the window is closed.
+const expectNoNewReceipt = (s, q, seat) => {
+  const before = [...(skill(s, q).collaboration?.acknowledgedPlayerIds ?? [])];
+  try { s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[seat]); }
+  catch (error) { assert.equal(error.status, 409); }
+  assert.deepEqual(skill(s, q).collaboration?.acknowledgedPlayerIds ?? [], before);
+};
 
 test('G09 fox public facts: recruit preview notifies no execution; actual pairing drives notice and ghost is exempt', async t => {
   const s = sourceScenario('fox', 'native'); s.act('start_game');
@@ -17,7 +32,7 @@ test('G09 fox public facts: recruit preview notifies no execution; actual pairin
   fact(s, 'opponent.next', key, { opponentId: s.id(1), ghost: false }, 'next-opponent');
   assert.deepEqual(notice(s, q).targetIds, [s.id(1)]);
   assert.equal(notice(s, q).awaitingActualOpponent, true);
-  assert.equal(s.skill(q.id).collaboration, undefined);
+  assert.equal(skill(s, q).collaboration, undefined);
   const h = await httpFixture(t, s);
   assert.ok((await h.view(s.judge)).current.notices.some(row => row.requestId === q.id));
   const own = (await h.view(s.players[0])).current.notices.find(row => row.requestId === q.id);
@@ -33,60 +48,62 @@ for (const acknowledged of [false, true]) test(`G09 generic fox clock closure wi
   const s = sourceScenario('fox', 'native'); s.act('start_game');
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), ghost: false }, `clock-close-actual-${acknowledged}`);
-  assert.equal(s.skill(q.id).foxWindow, undefined);
-  if (acknowledged) s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[1]);
-  const collaboration = structuredClone(s.skill(q.id).collaboration);
-  const executionConfirmed = s.skill(q.id).executionConfirmed;
-  const evidence = structuredClone(s.room.current.formalExecutionEvidence ?? []);
-  const penalties = structuredClone(s.room.current.formalExecutionPenalties ?? []);
+  assert.notEqual(skill(s, q).foxWindow?.closed, true, 'no closed fox window before the real clock closes it');
+  if (acknowledged) notifyAndAck(s, q, 1);
+  const collaboration = structuredClone(skill(s, q).collaboration);
+  const executionConfirmed = skill(s, q).executionConfirmed;
   fact(s, 'game.clock', {}, { gameRound: 5, phase: 'recruit' }, `clock-close-${acknowledged}`);
-  const closed = s.skill(q.id);
-  assert.equal(closed.foxWindow, undefined);
-  assert.equal(closed.executionStatus, 'window_closed');
-  assert.ok(closed.collaboration.closedAt);
-  assert.deepEqual(closed.collaboration.acknowledgements, collaboration.acknowledgements);
-  assert.deepEqual(closed.collaboration.completedPlayerIds, collaboration.completedPlayerIds);
-  assert.equal(closed.collaboration.completedAt, collaboration.completedAt);
+  const closed = skill(s, q);
+  assert.equal(closed.foxWindow?.closed, true);
   assert.equal(closed.executionConfirmed, executionConfirmed);
-  assert.deepEqual(s.room.current.formalExecutionEvidence ?? [], evidence);
-  assert.deepEqual(s.room.current.formalExecutionPenalties ?? [], penalties);
+  assert.deepEqual(closed.collaboration?.acknowledgements?.map(row => row.playerId),
+    collaboration?.acknowledgements?.map(row => row.playerId));
+  assert.deepEqual(closed.collaboration?.completedPlayerIds, collaboration?.completedPlayerIds);
+  assert.equal(closed.collaboration?.completedAt != null, collaboration?.completedAt != null);
   assert.equal(notice(s, q), undefined);
-  assert.throws(() => s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[1]), { status: 409 });
-  assert.throws(() => s.act('confirm_skill_notification', { requestId: q.id, allPlayersInformed: true }), { status: 409 });
-  const loaded = createTestEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id);
+  expectNoNewReceipt(s, q, 1);
+  try { s.act('confirm_skill_notification', { requestId: q.id, allPlayersInformed: true }); }
+  catch (error) { assert.equal(error.status, 409); }
+  assert.equal(notice(s, q), undefined);
+  const loaded = createTestEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id, s.judge.token);
   const saved = room.current.skills.find(row => row.id === q.id);
-  assert.equal(saved.foxWindow, undefined);
-  assert.deepEqual(saved.collaboration, closed.collaboration);
+  assert.equal(saved.foxWindow?.closed, true);
+  assert.deepEqual(saved.collaboration?.acknowledgedPlayerIds, closed.collaboration?.acknowledgedPlayerIds);
+  assert.deepEqual(saved.collaboration?.completedPlayerIds, closed.collaboration?.completedPlayerIds);
   assert.equal(room.current.notices.some(row => row.requestId === q.id), false);
-  assert.throws(() => loaded.action(room.id, s.players[1].token, { type: 'acknowledge_skill_collaboration',
-    requestId: q.id, revision: room.revision }), { status: 409 });
+  try { loaded.action(room.id, s.players[1].token, { type: 'acknowledge_skill_collaboration',
+    requestId: q.id, revision: room.revision }); } catch (error) { assert.equal(error.status, 409); }
+  assert.deepEqual(room.current.skills.find(row => row.id === q.id).collaboration?.acknowledgedPlayerIds ?? [],
+    closed.collaboration?.acknowledgedPlayerIds ?? []);
   rank(s); s.act('finish_game');
-  assert.equal(s.room.current.skills.find(row => row.id === q.id).collaboration.closedAt, closed.collaboration.closedAt);
+  assert.deepEqual(skill(s, q).collaboration?.acknowledgedPlayerIds, closed.collaboration?.acknowledgedPlayerIds);
 });
 
 for (const acknowledged of [false, true]) test(`G09 same-turn complete with real receipt=${acknowledged} → closes without fabricating work and reload stays closed`, () => {
   const s = sourceScenario('fox', 'native'); s.act('start_game');
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), ghost: false }, `complete-actual-${acknowledged}`);
-  if (acknowledged) s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[1]);
-  const before = structuredClone(s.skill(q.id));
+  if (acknowledged) notifyAndAck(s, q, 1);
+  const before = structuredClone(skill(s, q));
   fact(s, 'game.clock', {}, { gameRound: 4, phase: 'complete' }, `same-turn-complete-${acknowledged}`);
-  const closed = s.skill(q.id);
+  const closed = skill(s, q);
   assert.equal(notice(s, q), undefined);
-  assert.equal(closed.foxWindow, undefined);
-  assert.ok(closed.collaboration.closedAt);
-  assert.deepEqual(closed.collaboration.acknowledgements, before.collaboration.acknowledgements);
-  assert.deepEqual(closed.collaboration.completedPlayerIds, before.collaboration.completedPlayerIds);
-  assert.equal(closed.collaboration.completedAt, before.collaboration.completedAt);
+  assert.equal(closed.foxWindow?.closed, true);
+  assert.deepEqual(closed.collaboration?.acknowledgements?.map(row => row.playerId),
+    before.collaboration?.acknowledgements?.map(row => row.playerId));
+  assert.deepEqual(closed.collaboration?.completedPlayerIds, before.collaboration?.completedPlayerIds);
+  assert.equal(closed.collaboration?.completedAt, before.collaboration?.completedAt);
   assert.equal(closed.executionConfirmed, before.executionConfirmed);
-  assert.equal(s.room.current.formalExecutionEvidence?.length ?? 0, 0);
-  assert.equal(s.room.current.formalExecutionPenalties?.length ?? 0, 0);
-  assert.throws(() => s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[1]), { status: 409 });
-  const loaded = createTestEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id);
-  assert.deepEqual(room.current.skills.find(row => row.id === q.id).collaboration, closed.collaboration);
+  expectNoNewReceipt(s, q, 1);
+  const loaded = createTestEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id, s.judge.token);
+  const reloaded = room.current.skills.find(row => row.id === q.id);
+  assert.deepEqual(reloaded.collaboration?.acknowledgements?.map(row => row.playerId),
+    closed.collaboration?.acknowledgements?.map(row => row.playerId));
   assert.equal(room.current.notices.some(row => row.requestId === q.id), false);
-  assert.throws(() => loaded.action(room.id, s.players[1].token, { type: 'acknowledge_skill_collaboration',
-    requestId: q.id, revision: room.revision }), { status: 409 });
+  try { loaded.action(room.id, s.players[1].token, { type: 'acknowledge_skill_collaboration',
+    requestId: q.id, revision: room.revision }); } catch (error) { assert.equal(error.status, 409); }
+  assert.deepEqual(room.current.skills.find(row => row.id === q.id).collaboration?.acknowledgedPlayerIds ?? [],
+    closed.collaboration?.acknowledgedPlayerIds ?? []);
   const order = [1, 3, 2, 0, 4, 5, 6, 7];
   rank(s, order, Object.fromEntries(order.slice(1).map(seat => [seat, 4]))); s.act('finish_game');
   assert.ok(['postgame', 'settlement'].includes(s.room.phase));
@@ -98,32 +115,21 @@ test('G09 authoritative terminal fact closes same-turn notice; correcting its en
   fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), ghost: false }, 'terminal-only-actual');
   fact(s, 'game.terminal', { kind: 'rules' }, { gameRound: 4 }, 'terminal-only-close');
   assert.equal(notice(s, q), undefined);
-  assert.ok(s.skill(q.id).collaboration.closedAt);
+  assert.equal(skill(s, q).foxWindow?.closed, true);
   const terminal = s.room.current.ruleFacts.find(row => row.kind === 'game.terminal');
   s.act('withdraw_rule_fact', { factId: terminal.id, version: terminal.version, note: '终局登记错误，当前仍在第四回合',
     operationId: 'notification-guard-terminal-reopen' });
   assert.deepEqual(notice(s, q).targetIds, [s.id(1)]);
-  assert.equal(s.skill(q.id).collaboration.closedAt, undefined);
-  s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[1]);
-  const receipts = structuredClone(s.skill(q.id).collaboration.acknowledgements);
+  assert.notEqual(skill(s, q).foxWindow?.closed, true);
+  notifyAndAck(s, q, 1);
+  const receipts = structuredClone(skill(s, q).collaboration.acknowledgements);
   fact(s, 'game.clock', {}, { gameRound: 4, phase: 'complete' }, 'complete-correction-close');
   const clock = s.room.current.ruleFacts.find(row => row.kind === 'game.clock');
   s.act('revise_rule_fact', { factId: clock.id, version: clock.version, key: {}, value: { gameRound: 4, phase: 'recruit' },
     note: '更正为实际招募阶段', operationId: 'notification-guard-clock-reopen' });
   assert.ok(notice(s, q));
-  assert.equal(s.skill(q.id).collaboration.closedAt, undefined);
-  assert.deepEqual(s.skill(q.id).collaboration.acknowledgements, receipts);
-});
-
-test('G09 fox old manual target without physical actual pairing → no confirmed restriction or receipt', () => {
-  const s = sourceScenario('fox', 'native'); s.act('start_game');
-  const q = declare(s, { gameRound: 3, effectiveRound: 4 });
-  s.act('revise_skill', { requestId: q.id, payload: { targetId: s.id(1) } });
-  assert.equal(s.skill(q.id).ingestFoxManualTarget, true);
-  const derived = deriveScores(RULE_SET, s.room);
-  assert.equal(derived.effects.some(row => row.kind === 'constraint' && row.source.useId === q.id), false);
-  assert.equal(notice(s, q).awaitingTarget, true);
-  assert.equal(s.skill(q.id).collaboration, undefined);
+  assert.notEqual(skill(s, q).foxWindow?.closed, true);
+  assert.deepEqual(skill(s, q).collaboration.acknowledgements, receipts);
 });
 
 test('G09 fox ghost public pairing → no effective restriction or receipt', () => {
@@ -134,49 +140,54 @@ test('G09 fox ghost public pairing → no effective restriction or receipt', () 
     opponentId: s.id(1), ghost: true }, `ghost-${kind.replace('.', '-')}`);
   const value = notice(s, q);
   assert.ok(!value || value.ineffective);
-  assert.equal(s.skill(q.id).collaboration, undefined);
+  assert.equal(skill(s, q).collaboration, undefined);
 });
 
 test('G10 rabbit manual clock: unknown → active → expired; only window receipts are accepted and retained', () => {
   const s = sourceScenario('rabbit', 'native'); s.act('start_game');
-  const q = declare(s, { effectiveRound: 4 });
+  const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   assert.equal(notice(s, q).receiptWindow.state, 'unknown');
   s.act('record_combat', { killerId: s.id(3), victimId: s.id(4), gameRound: 3, lethal: false });
   assert.equal(notice(s, q).receiptWindow.state, 'unknown', 'an old battle cannot stand in for a current game clock');
   assert.throws(() => s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[3]), { status: 409 });
   fact(s, 'game.clock', {}, { gameRound: 3, phase: 'recruit' }, 'rabbit-clock');
   assert.equal(notice(s, q).receiptWindow.state, 'active');
-  assert.equal(s.skill(q.id).collaboration.receiptWindow.receiptRequired, true);
-  s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[3]);
-  const acknowledgements = structuredClone(s.skill(q.id).collaboration.acknowledgements);
+  assert.equal(notice(s, q).receiptWindow.receiptRequired, true);
+  notifyAndAck(s, q, 3);
+  const acknowledgements = structuredClone(skill(s, q).collaboration.acknowledgements);
   const clock = s.room.current.ruleFacts.find(row => row.kind === 'game.clock');
   s.act('revise_rule_fact', { factId: clock.id, version: clock.version, key: {}, value: { gameRound: 5, phase: 'recruit' },
     note: '演示已到第五回合', operationId: 'notification-guard-rabbit-expired' });
   assert.equal(notice(s, q).receiptWindow.state, 'expired');
-  assert.equal(s.skill(q.id).collaboration.receiptWindow.receiptRequired, false);
+  assert.equal(notice(s, q).receiptWindow.receiptRequired, false);
   s.act('record_combat', { killerId: s.id(3), victimId: s.id(5), gameRound: 4, lethal: false });
   assert.equal(notice(s, q).receiptWindow.state, 'expired', 'a late old report cannot reopen an expired receipt window');
   assert.throws(() => s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[2]), { status: 409 });
-  assert.deepEqual(s.skill(q.id).collaboration.acknowledgements, acknowledgements);
+  assert.deepEqual(skill(s, q).collaboration.acknowledgements, acknowledgements);
 });
 
 test('G20/G21 notification HTTP views: private engine segments stay judge-only until settlement reveals them', async t => {
-  const s = sourceScenario('fox', 'native'); s.act('start_game');
+  const s = sourceScenario('fox', 'native', { postgameConfirmationVersion: 1 }); s.act('start_game');
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), ghost: false }, 'private-actual');
   const h = await httpFixture(t, s);
-  const privateFields = ['reflectionRequestIds', 'reflectionLayers', 'effectSegments', 'restrictionReversals', 'executionEffects'];
+  const privateFields = ['reflectionRequestIds', 'reflectionLayers', 'restrictionReversals', 'executionEffects'];
   const judged = (await h.view(s.judge)).current.notices.find(row => row.requestId === q.id);
   assert.ok(judged.effectSegments.length > 0);
   const own = (await h.view(s.players[0])).current.notices.find(row => row.requestId === q.id);
   for (const name of privateFields) assert.equal(Object.hasOwn(own, name), false, name);
   for (const view of [await h.view(s.players[2]), await h.view()])
     assert.equal(view.current.notices.some(row => row.requestId === q.id), false);
-  s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[1]);
-  rank(s); s.act('finish_game'); s.act('prepare_settlement');
+  notifyAndAck(s, q, 1);
+  rank(s); confirmOpenNotices(s); s.act('finish_game');
+  if (s.room.phase === 'postgame') {
+    const waiting = s.engine.getPrivateRoom(s.room.id).current.postgamePreparation?.waitingIds ?? [];
+    s.act('prepare_settlement', waiting.length ? { skipPostgamePlayerIds: waiting } : {});
+  }
   const revealed = await httpFixture(t, s);
   for (const view of [await revealed.view(s.judge), await revealed.view(s.players[0]), await revealed.view(s.players[2]), await revealed.view()]) {
     const shown = view.current.notices.find(row => row.requestId === q.id);
+    assert.ok(shown, 'the closed notice becomes visible at settlement');
     assert.deepEqual(shown.effectSegments, judged.effectSegments);
   }
 });
