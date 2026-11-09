@@ -14,5 +14,7 @@ test('G23/G24 public draft → settlement → archive remains immutable in next 
   assert.equal(s.room.roundNumber, 3);
   assert.deepEqual(s.room.rounds[0], archive);
   const restored = createTestEngine(s.engine.serialize());
-  assert.deepEqual(restored.getRoom(s.room.id).rounds[0], archive);
+  // Read the same judge view the archive was captured from: the anonymous view
+  // intentionally removes the God's private manual binding.
+  assert.deepEqual(restored.getRoom(s.room.id, s.judge.token).rounds[0], archive);
 });

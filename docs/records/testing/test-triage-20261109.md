@@ -1,0 +1,72 @@
+# 阶段 07 任务 3 旧测试筛选记录（2026-11-09）
+
+对象：`ZOO_TEST_ENGINE=room npm test` 的 2183 项与冒烟 17 项。起点 367 失败（另有冒烟 12），处置后 0 失败、0 跳过。
+判断依据：README 第 4 节第 15 条、盘点表 B（记录/投影/删除）、阶段 04 附录固定旧引擎名单、`legacy-test-triage-20261108.md` 的组别结论（“有必要”组按前置重写；“错误”不照写；“没必要”与旧兼容不重写）。
+原则：测的行为仍存在的，保留并改测试/夹具或修生产缺口；读表 B 删除类字段的改读公开房间或推导结果；不因失败删或放宽断言。
+
+## 逐文件结论
+
+| 旧测试文件 | 结论 | 依据/处置 |
+|---|---|---|
+| engine/rules/ingest-affordability | 保留 | 采集证据改走 `reconcileRules`；同来源新水位改写，旧“缺省来源=撤回”改旧水位保留正向断言 |
+| engine/rules/ingest-battle-courage | 保留 | 同上；测试支持新增 privateRoom/roomFacts/applyEvidence |
+| engine/rules/ingest-battle-result | 保留 | 同上；跨源开场改“旧水位拒绝、旧证据保留” |
+| engine/rules/ingest-combat-board | 保留 | 同封印目录变化改“精确重放 no-op、新封印才生效” |
+| engine/rules/ingest-damage | 保留 | 双视角伤害改同来源更高水位 |
+| engine/rules/ingest-dark-gift-count | 保留 | 黑赐选择矛盾改同来源新水位 |
+| engine/rules/ingest-elimination | 保留 | 采集证据改走新层单一入口 |
+| engine/rules/ingest-facts | 保留 | 试运行隔离改为“新封印失败报原错、房间与原池原子不变”；同封印重放不重提取 |
+| engine/rules/ingest-ghost-coverage | 保留 | 幽灵覆盖按新层接纳规则重写夹具 |
+| engine/rules/ingest-initial-armor | 保留 | 初甲原证按新层接纳规则重写夹具 |
+| engine/rules/ingest-kill | 保留 | 击杀时点改同来源更高水位 |
+| engine/rules/ingest-minion-count | 保留 | 随从计数按新层原证接纳 |
+| engine/rules/ingest-placement | 保留 | 名次证据按新层原证接纳 |
+| engine/rules/ingest-recruit-board | 保留 | 招募榜按新层原证接纳 |
+| engine/rules/ingest-survival | 保留 | 生还半证据改同来源更高水位 |
+| engine/rules/ingest-upgrade | 保留 | 升本证据按新层原证接纳 |
+| engine/rules/physical-coverage | 保留 | 覆盖反证改同来源新水位；与 ingest 同一支持 |
+| engine/rules/generic-animal-entry | 保留 | 读记录/投影；穿山甲自动开场补真实投递与确认；狐狸去 targetId；锦鲤带 operationId |
+| engine/rules/manual-facts | 保留 | 公开 DTO 改读记录/投影；HTTP 端到端留阶段08（服务端仍旧引擎） |
+| engine/rules/animals/pufferfish | 保留 | 被动别名删除后读 `ruleProjection.executionStates` 实例根；chain/terminal 用新推导 |
+| engine/rules/lifecycle | 保留 | 记录读 raw/private；pending 声明按 2026-11-08 自动接受改写；兔子执行前补真实 notify |
+| engine/rules/facts/puffer-facts | 保留 | 死亡 pending 按新层事实认证口径改写，未放宽其他断言 |
+| engine/rules/facts/hedgehog-damage | 保留 | 伤害明细 turn/damage 选填符合网页；隐藏字段用例 |
+| engine/rules/facts/dog-survival | 保留 | 人工判定 `human()` 与被动记录修复后按原语义通过 |
+| engine/rules/postgame-obligations | 保留 | 被动雄鸡局后核对按实例匹配；读 prep 投影 |
+| engine/rules/notice-projection | 保留 | God 自动授予读 start/bind 后通知，不再人工申请 |
+| engine/rules/obligations-shadow | 保留 | 补真实投递；记录/投影分开读 |
+| engine/rules/animals/wolf | 保留 | 被动实例根读 `ruleProjection.executionStates` |
+| engine/rules/room-score-inputs | 保留 | D5 读执行器合并视图；核对动作后刷新房间快照 |
+| engine/rules/first-kill-facts | 保留 | 首次击杀按新层事实/投影读 |
+| engine/rules/scenarios/legacy-corpus | 保留 | kit 改 TournamentEngine 初始 state（旧引擎对照 oracle，阶段08随旧引擎删除） |
+| engine/rules/kernel/obligations | 保留 | pending 声明按自动接受改写；持久化 pending 记录用例保留 |
+| engine/rules/fact-source-boundary | 保留 | 删除 1 条 `formalUpgradeAssessments` 断言（表 B 不搬，阶段10迁规则事实；坐标更正由同文件 record_rule_fact 用例覆盖） |
+| engine/rules/animals/spider | 保留 | 执行/目标状态读投影 |
+| engine/rules/animals/flamingo | 保留 | 被动实例根读投影 |
+| engine/rules/kernel/pipeline | 保留 | 受限规则集诊断按惰性狮子定义调整 |
+| engine/rules/facts-timeline | 保留 | 删除 1 条 `record_pufferfish_order` 用例（表 A 8不搬/14删除；行为由 animals/pufferfish 链与其余 timeline 用例覆盖） |
+| engine/rules/fact-supplements | 保留 | 狐狸声明去 targetId，改事实补充 |
+| engine/rules/fact-score-contract | 保留 | 按新层事实与分数契约读投影 |
+| engine/rules/execution-obligations | 保留 | pending 声明按自动接受改写 |
+| engine/rules/courage-fact | 保留 | 按新层事实读法 |
+| engine/rules/animals/viper | 保留 | 目标确认按公开动作与投影 |
+| engine/rules/animals/peacock | 保留 | `record_skill_battle` 补真实 tribes |
+| engine/rules/animals/panda | 保留 | `adjudicate_panda` 用 instanceId，读记录 |
+| engine/rules/animals/deer | 保留 | 读公开投影而非旧 skill.playerId 记录 |
+| engine/rules/animals/owl | 保留 | 公告投影读法适配 |
+| animal-sources | 保留 | 71 项按公开裁判视图与真实通知回执重写；锦鲤 operationId、孔雀 tribes、被动执行根、穿山甲受众按新层 |
+| notification-guards | 保留 | 删除 1 条“旧手工目标无实际对位”（表 B 不搬，路径已删，实际对位由 G09 其余用例覆盖）；其余改读公开投影 |
+| settlement-authority-guards | 保留 | deriveScores 改私有推导；归档读私有记录；G16/G24 修生产后通过 |
+| smoke/room-contracts | 保留 | 锦鲤/cat/rabbit/fox 载荷按新契约；河豚改推导；receiptWindow/notice/runtimeEffect 读公开；分数断言未改 |
+| smoke/opening-contracts | 保留 | 公开 rule fact 时钟；-3 改“裁判物理事实→派生 −3”；重复投递仍只罚一次 |
+| smoke/room | 保留 | 恢复后按裁判视图比较归档（匿名视图有意隐藏 God 人工绑定） |
+| http-contracts | 保留 | 场景用新层公开动作；HTTP 端仍旧 server，加阶段08 TODO（切新引擎后删除三步兼容），断言未改 |
+| web/pufferfish-flow | 保留 | 无需改动，按新层通过 |
+| web/pufferfish-catalog | 保留 | 无需改动，按新层通过 |
+
+## 说明
+
+- 测试支持文件（`support/opponent-facts.mjs`、`support/room.mjs`、`engine/rules/support/public-combat-game.mjs` 等）不是旧测试，按批次迁移；旧引擎同文件失败逐条核对均属阶段 04 固定名单，无新增。
+- `engine/rules/kit/legacy-scenario.mjs` 是旧引擎对照 kit，阶段 08 随旧引擎删除。
+- G18 与教程两项在任务 2 已按用户口径改写（河豚字段读公开通知/物理淘汰投影、自动绑定回归），不重复列入本表。
+- HTTP 端到端在阶段 08 服务端切到 `RoomEngine` 后需去掉 `http-contracts` 的三步兼容并复跑；其余领域（账号、社区、成就、发布运维）的旧测试按 `legacy-test-triage-20261108.md` 留阶段 16。
