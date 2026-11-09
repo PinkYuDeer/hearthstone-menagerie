@@ -190,3 +190,34 @@ test('runCommand public entry has the same transaction contract as RoomEngine.ac
   const f = setup([command()]); runCommand(f.engine, 'room', 'judge', { type: 'record_note', revision: 0 });
   assert.equal(f.calls.length, 1); assert.equal(f.engine.getPrivateRoom('room').revision, 1);
 });
+
+test('restoring tampered stored obligation definitions is rejected atomically and never silently used', () => {
+  const edit = command('edit_obligation_round', { recordPaths: ['current.skills'],
+    write: (before, payload) => ({ patch: { 'current.skills': before.current.skills.map(use => ({ ...use,
+      payload: { ...use.payload, gameRound: payload.round - 1, effectiveRound: payload.round } })) } }) });
+  const f = setup([edit], {}, room({ cat: true }));
+  f.act('edit_obligation_round', { round: 3 });
+  const saved = f.engine.serialize();
+  const storedDefinition = state => Object.values(state.rooms.room.current.obligationRecords)[0]
+    .history.filter(row => row.kind === 'defined').at(-1).definition;
+  const authentic = storedDefinition(saved).digest;
+  const tampered = mutate => { const state = structuredClone(saved); mutate(storedDefinition(state)); return state; };
+  // Rebuilding from stored history must revalidate each stored definition: a
+  // tampered digest or content fails immediately instead of being trusted
+  // because the stored object is frozen and carries a digest.
+  for (const state of [tampered(definition => { definition.digest = 'f'.repeat(64); }),
+    tampered(definition => { definition.content = { ...definition.content, forged: true }; })]) {
+    const before = f.engine.serialize();
+    assert.throws(() => f.engine.restore(state), /digest/);
+    assert.deepEqual(f.engine.serialize(), before, 'a rejected restore must leave the room byte-identical');
+  }
+  // The failed restores never reached the live room: a normal command still
+  // derives from the authentic definition and history keeps its original digest.
+  const live = f.engine.getPrivateRoom('room');
+  assert.deepEqual(storedDefinition({ rooms: { room: live } }), storedDefinition(saved));
+  f.act('edit_obligation_round', { round: 4 });
+  assert.equal(f.calls.length, 2);
+  const history = Object.values(f.engine.getPrivateRoom('room').current.obligationRecords)[0].history;
+  assert.ok(history.some(row => row.kind === 'defined' && row.definition.digest === authentic));
+  assert.equal(JSON.stringify(f.engine.serialize()).includes('ffffffff'), false);
+});

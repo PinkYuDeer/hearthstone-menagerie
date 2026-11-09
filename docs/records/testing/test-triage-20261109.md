@@ -54,7 +54,7 @@
 | engine/rules/animals/panda | 保留 | `adjudicate_panda` 用 instanceId，读记录 |
 | engine/rules/animals/deer | 保留 | 读公开投影而非旧 skill.playerId 记录 |
 | engine/rules/animals/owl | 保留 | 公告投影读法适配 |
-| animal-sources | 保留 | 71 项按公开裁判视图与真实通知回执重写；锦鲤 operationId、孔雀 tribes、被动执行根、穿山甲受众按新层 |
+| animal-sources | 保留 | 71 项按公开裁判视图与真实通知回执重写；锦鲤 operationId、孔雀 tribes、被动执行根、穿山甲受众按新层；拆为 4 个文件，断言与测试数不变，为并发性能 |
 | notification-guards | 保留 | 删除 1 条“旧手工目标无实际对位”（表 B 不搬，路径已删，实际对位由 G09 其余用例覆盖）；其余改读公开投影 |
 | settlement-authority-guards | 保留 | deriveScores 改私有推导；归档读私有记录；G16/G24 修生产后通过 |
 | smoke/room-contracts | 保留 | 锦鲤/cat/rabbit/fox 载荷按新契约；河豚改推导；receiptWindow/notice/runtimeEffect 读公开；分数断言未改 |
