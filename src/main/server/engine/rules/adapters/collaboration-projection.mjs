@@ -61,7 +61,11 @@ export function projectCollaboration(recorded, useId, { at, prompt = '', receipt
       && !row.content.mechanical && !row.content.requireEvidence), requireEvidence: evidence.length > 0,
     notifiedAt: latest(deliveries.map(row => receiptTime(row))),
     acknowledgements: acknowledgedPlayerIds.map(playerId => ({ playerId, acknowledgedAt:
-      latest(acknowledgements.filter(row => row.audience.includes(playerId)).map(row => receiptTime(row, playerId))) })),
+      // The acknowledgement time is the player's own receipt. A later command may
+      // resolve the same instruction (judge confirmation, regenerated delivery);
+      // those timestamps must never rewrite when the player actually acknowledged.
+      latest(acknowledgements.filter(row => row.audience.includes(playerId))
+        .flatMap(row => row.receipts.filter(receipt => receipt.actorId === playerId).map(receipt => receipt.at))) })),
     completions: completedPlayerIds.map(playerId => ({ playerId, completedAt:
       latest([...completionRows.filter(row => row.audience.includes(playerId)).map(row => receiptTime(row, playerId)),
          ...executions.flatMap(row => partial(row).filter(event => event.playerIds.includes(playerId)).map(event => event.at))]) ?? at ?? null })) };

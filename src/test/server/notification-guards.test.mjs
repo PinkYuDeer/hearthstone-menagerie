@@ -56,10 +56,9 @@ for (const acknowledged of [false, true]) test(`G09 generic fox clock closure wi
   const closed = skill(s, q);
   assert.equal(closed.foxWindow?.closed, true);
   assert.equal(closed.executionConfirmed, executionConfirmed);
-  assert.deepEqual(closed.collaboration?.acknowledgements?.map(row => row.playerId),
-    collaboration?.acknowledgements?.map(row => row.playerId));
+  assert.deepEqual(closed.collaboration?.acknowledgements, collaboration?.acknowledgements);
   assert.deepEqual(closed.collaboration?.completedPlayerIds, collaboration?.completedPlayerIds);
-  assert.equal(closed.collaboration?.completedAt != null, collaboration?.completedAt != null);
+  assert.equal(closed.collaboration?.completedAt, collaboration?.completedAt);
   assert.equal(notice(s, q), undefined);
   expectNoNewReceipt(s, q, 1);
   try { s.act('confirm_skill_notification', { requestId: q.id, allPlayersInformed: true }); }
@@ -89,8 +88,7 @@ for (const acknowledged of [false, true]) test(`G09 same-turn complete with real
   const closed = skill(s, q);
   assert.equal(notice(s, q), undefined);
   assert.equal(closed.foxWindow?.closed, true);
-  assert.deepEqual(closed.collaboration?.acknowledgements?.map(row => row.playerId),
-    before.collaboration?.acknowledgements?.map(row => row.playerId));
+  assert.deepEqual(closed.collaboration?.acknowledgements, before.collaboration?.acknowledgements);
   assert.deepEqual(closed.collaboration?.completedPlayerIds, before.collaboration?.completedPlayerIds);
   assert.equal(closed.collaboration?.completedAt, before.collaboration?.completedAt);
   assert.equal(closed.executionConfirmed, before.executionConfirmed);

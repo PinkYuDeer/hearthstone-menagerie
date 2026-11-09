@@ -38,3 +38,28 @@ test('canonical DTO: exact active partial execution event shows one actor; wrong
     { actor: { role: 'judge', id: 'outsider' } }, { playerIds: ['H'] }])
     assert.deepEqual(project([{ ...event, ...changed }]).completedPlayerIds, []);
 });
+
+test('a player acknowledgement keeps its own receipt time when a later command resolves the instruction', () => {
+  const useId = 'projection-use-0001';
+  const key = kind => JSON.stringify([useId, kind, ['A'], 'execution:"A"']);
+  const row = (kind, extra = {}) => ({ kind, key: key(kind), digest: `${kind}-digest`, generation: 1, useId,
+    instanceId: 'native:A:fox', slot: 'execution:"A"', audience: ['A'], state: 'completed', receipts: [],
+    visibility: ['judge', 'A'], blocks: [], receiptRole: kind === 'acknowledge' ? 'audience' : 'judge',
+    content: { mode: 'acknowledgement' }, ...extra });
+  const receipt = at => ({ id: `receipt-${at}`, kind: 'acknowledge', at, actorId: 'A', actorRole: 'player',
+    key: key('acknowledge'), digest: 'acknowledge-digest', generation: 1, useId,
+    instanceId: 'native:A:fox', scope: { roomId: 'room', roomRound: 2, attemptId: null, gameUuid: null } });
+  const acknowledgedAt = '2026-11-09T00:00:02.000Z', laterResolution = '2026-11-09T00:00:10.000Z';
+  const recorded = {
+    [key('notify')]: row('notify', { receipts: [{ ...receipt('2026-11-09T00:00:01.000Z'), kind: 'notify' }] }),
+    [key('acknowledge')]: row('acknowledge', { receipts: [receipt(acknowledgedAt)],
+      resolution: { kind: 'notificationConfirmation', at: laterResolution, actor: { role: 'judge', id: 'J' },
+        key: key('acknowledge'), digest: 'acknowledge-digest' } }),
+    [key('confirmExecution')]: row('confirmExecution', {
+      resolution: { kind: 'acknowledgement', key: key('acknowledge'), digest: 'acknowledge-digest' } }),
+  };
+  const collaboration = projectCollaboration(recorded, useId, {
+    at: '2026-11-09T00:00:20.000Z', judgeIds: ['J'], roomScope: { roomId: 'room', roomRound: 2, attemptId: null, gameUuid: null } });
+  assert.deepEqual(collaboration.acknowledgedPlayerIds, ['A']);
+  assert.deepEqual(collaboration.acknowledgements.map(item => item.acknowledgedAt), [acknowledgedAt]);
+});

@@ -15,6 +15,7 @@
     2. 生产代码改为导入 `RoomEngine`。
     3. `server.mjs` 中三处重复的采集调用序列（每处依次调用 `applyIngestFactEvidence` 和 7–8 个 `applyIngest*`）改为调用 `reconcileRules`。仍在同一个 SQLite 事务内提交房间、事件应用记录、消费游标和私密证据，提交后再发布。
   - 网页里发送旧审核动作的地方改为发送阶段 06 对照表中的新动作：`web/js/tournament/events-submit.js`（执行证据复核、目标冲突复核）、`manual-evidence.js`（战斗人工范围确认）。演示里的同类调用在阶段 07 任务 1 一起改。
+  - 阶段 07 遗留：`http-contracts` G19/G16 的三步旧服务端兼容（adjust→旧技能行→局后核对）在切新引擎后删除，断言不变；`manual-facts` 的 HTTP 端到端测试改回新引擎上跑（当前按旧服务端路径留到本阶段）。
   - 完成标准：`npm test` 全量 0 失败、0 跳过；`git grep -n "applyIngest" -- src/main/server/server.mjs` 为空。
   - 提交：`feat(room): 服务与测试切换到新命令层`。
 
@@ -39,6 +40,7 @@
     - 影子观察：环境变量 `ZOO_RULES_SHADOW` 的全部读取；
     - `scripts/dev/rules/` 下只用于新旧对照的脚本：`shadow-compare.mjs`、`live-score-shadow.mjs`、`legacy-evaluator.mjs`、`comparison.mjs`、`difference-groups.mjs`、`compare-scores.mjs`、`golden-recorder.mjs`、`fact-supplements.mjs`、`obligations-evaluator.mjs`、`scores-evaluator.mjs`、`instrument-engine.mjs`。保留 `export-archived-games.mjs`、`archive-reconstruction.mjs`、`archive-comparison.mjs`；
     - 阶段 01 任务 1 的新旧公开房间对照测试；
+    - `src/test/server/engine/rules/kit/legacy-scenario.mjs` 与 `lifecycle.test.mjs` 里的旧引擎对照（随 `tournament.mjs` 一起删除）；
     - `logs/rules/stage4/`、`logs/rules/stage-r1-5/` 下的对照语料。
   - 确认下面这些在代码中已不存在（`git grep` 为空）：1006 定向记录、`LEGACY_DEFERRED`、`LEGACY_DIRECTED`、`isLegacyArmorReport`、白狼单目标、猴子旧竞猜、`workflowVersion !== 2`、`refreshRabbitReceiptWindows`、`calculateSkills`。
   - 只测旧行为的测试一并删除；提交说明列出测试名、理由和替代它的测试名。
