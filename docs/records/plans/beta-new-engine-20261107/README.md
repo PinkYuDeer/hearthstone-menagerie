@@ -59,7 +59,7 @@
 | 04 | [04-playing.md](04-playing.md) | 对局中的登记与执行 | 完成 2026-11-08 |
 | 05 | [05-ingest.md](05-ingest.md) | 伴侣与采集入口 | 完成 2026-11-08（两项赛后验证依约留阶段06） |
 | 06 | [06-postgame-settlement.md](06-postgame-settlement.md) | 赛后、结算与归档 | 完成 2026-11-08 |
-| 07 | [07-demo.md](07-demo.md) | 演示与教程 | 进行中（任务1–3完成；任务4性能未全达：JS全量约87秒、命令均值约51毫秒） |
+| 07 | [07-demo.md](07-demo.md) | 演示与教程 | 完成 2026-11-09 |
 | 08 | [08-cutover.md](08-cutover.md) | 一次切换，删除旧代码 | 未开始 |
 | 09 | [09-page-forms.md](09-page-forms.md) | 页面表单由声明生成 | 未开始 |
 | 10 | [10-data-conversion.md](10-data-conversion.md) | 删除剩余版本开关与数字编号；转换已保存的数据 | 未开始 |
