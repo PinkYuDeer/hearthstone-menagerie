@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, at } from '#server/engine/rules/index.mjs';
+import { at } from '#server/engine/rules/index.mjs';
 import { sourceScenario, declare } from '#test/server/support/room.mjs';
-import { bindFactGame } from '#test/server/support/opponent-facts.mjs';
+import { bindFactGame, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 import { signedFactCatalog, boardUnit, combatBoardCapture, combatBoardSnapshot } from '#test/server/support/combat-board-facts.mjs';
 
 const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
 const query = s => ({ playerId: s.id(0), gameRound: 4 });
-const read = s => createRoomFacts(s.room).get('board.combatStart', query(s));
-const apply = (s, captures, getVerifiedCardCatalog) => s.engine.applyIngestFactEvidence(s.room.id,
+const read = s => roomFacts(s).get('board.combatStart', query(s));
+const apply = (s, captures, getVerifiedCardCatalog) => applyEvidence(s,
   combatBoardSnapshot(s, captures), { getVerifiedCardCatalog });
 
 test('R1.5 原子开战阵容：完整双空板无需目录即可观察，幽灵保留实际阵容且不镜像其本人', () => {
@@ -19,7 +19,7 @@ test('R1.5 原子开战阵容：完整双空板无需目录即可观察，幽灵
   assert.equal(read(s).value.ghost, false);
   apply(s, [combatBoardCapture({ health: 0 })]);
   assert.equal(read(s).value.ghost, true);
-  assert.equal(createRoomFacts(s.room).get('board.combatStart', { playerId: s.id(3), gameRound: 4 }).state, 'unknown');
+  assert.equal(roomFacts(s).get('board.combatStart', { playerId: s.id(3), gameRound: 4 }).state, 'unknown');
 });
 
 test('R1.5 阵容目录：精确验签目录提供真实种族与星级，输出不绑定动物声明或客户端静态缓存', async () => {
@@ -34,21 +34,23 @@ test('R1.5 阵容目录：精确验签目录提供真实种族与星级，输出
   assert.ok(read(s).refs.some(ref => ref.catalogDependency?.payloadSha256 === catalog('255790').payloadSha256));
 });
 
-test('R1.5 同一封印目录变化：缺目录→补齐→撤销均重新派生；相同输入重放不增修订', async () => {
+test('R1.5 目录随封印提供：缺目录的同封印重放不重派生；新封印补齐目录才生效，正确重放不增修订', async () => {
   const s = setup(), getVerifiedCardCatalog = await signedFactCatalog();
-  const snapshot = combatBoardSnapshot(s, [combatBoardCapture({ friendly: [boardUnit('DUAL', 1)] })]);
-  s.engine.applyIngestFactEvidence(s.room.id, snapshot);
+  const first = combatBoardSnapshot(s, [combatBoardCapture({ friendly: [boardUnit('DUAL', 1)] })]);
+  assert.equal(applyEvidence(s, first).changed, true);
   assert.equal(read(s).state, 'unknown');
-  assert.equal(s.engine.applyIngestFactEvidence(s.room.id, snapshot, { getVerifiedCardCatalog }).changed, true);
-  assert.equal(read(s).state, 'known');
   const revision = s.room.revision;
-  assert.equal(s.engine.applyIngestFactEvidence(s.room.id, snapshot, { getVerifiedCardCatalog }).changed, false);
-  assert.equal(s.room.revision, revision);
-  const updatedCatalog = await signedFactCatalog({ revision: 2, races: ['DEMON'] });
-  assert.equal(s.engine.applyIngestFactEvidence(s.room.id, snapshot, { getVerifiedCardCatalog: updatedCatalog }).changed, true);
-  assert.deepEqual(read(s).value.friendlyBoard[0].tribes, ['DEMON']);
-  assert.equal(s.engine.applyIngestFactEvidence(s.room.id, snapshot).changed, true);
+  // Same seal + catalog is an exact replay: no extraction, no derivation.
+  assert.equal(applyEvidence(s, first, { getVerifiedCardCatalog }).changed, false);
   assert.equal(read(s).state, 'unknown');
+  assert.equal(s.room.revision, revision);
+  // A changed capture is a new upload; its own seal carries the catalog.
+  const second = combatBoardSnapshot(s, [combatBoardCapture({ friendly: [boardUnit('DUAL', 1)], health: 25 })]);
+  assert.equal(applyEvidence(s, second, { getVerifiedCardCatalog }).changed, true);
+  assert.equal(read(s).state, 'known');
+  const after = s.room.revision;
+  assert.equal(applyEvidence(s, second).changed, false);
+  assert.equal(s.room.revision, after);
 });
 
 test('R1.5 阵容证明边界：半板不拼接，异区间和原始实体/位置冲突不补齐，客户端星级不能冒充目录', async () => {
@@ -149,7 +151,7 @@ test('R1.5 种族计数：无孔雀声明的通用阵容可查询任意集合；
   apply(s, [combatBoardCapture({ friendly: [boardUnit('DUAL', 1), boardUnit('ALL_TRIBES', 2)],
     opponent: [boardUnit('NEUTRAL', 1, 4), boardUnit('ALL_TRIBES', 2, 4)] })], catalog);
   for (const [tribes, selfCount, opponentCount] of [[['野兽', '龙'], 2, 1], [['中立'], 0, 1], [['鱼人'], 1, 1]]) {
-    const facts = createRoomFacts(s.room), key = { ...query(s), tribes };
+    const facts = roomFacts(s), key = { ...query(s), tribes };
     const result = facts.get('tribe.count', key);
     assert.equal(result.state, 'known');
     assert.equal(result.value.selfCount, selfCount); assert.equal(result.value.opponentCount, opponentCount);
@@ -163,7 +165,7 @@ test('R1.5 种族计数：无孔雀声明的通用阵容可查询任意集合；
       assert.equal(facts.get('tribe.count', { ...key, ...selector }).state, 'unknown');
   }
   for (const name of ['未知种族', 'constructor', '__proto__', 'BEAST'])
-    assert.equal(createRoomFacts(s.room).get('tribe.count', { ...query(s), tribes: [name] }).state, 'unknown');
+    assert.equal(roomFacts(s).get('tribe.count', { ...query(s), tribes: [name] }).state, 'unknown');
 });
 
 test('R1.5 人工阵容共享：幽灵原始阵容保留计数；直接更正计数优先，撤回恢复基础阵容推导', () => {
@@ -171,17 +173,17 @@ test('R1.5 人工阵容共享：幽灵原始阵容保留计数；直接更正计
   s.act('record_rule_fact', { kind: 'board.combatStart', key: query(s), value: { opponentId: s.id(3), ghost: true,
     friendlyBoard: [{ tribes: ['BEAST'], tavernTier: 1 }], opponentBoard: [{ tribes: ['ALL'], tavernTier: 2 }] },
     operationId: 'manual-combat-board' });
-  assert.equal(createRoomFacts(s.room).get('tribe.count', key).value.selfCount, 1);
+  assert.equal(roomFacts(s).get('tribe.count', key).value.selfCount, 1);
   s.act('record_rule_fact', { kind: 'tribe.count', key, value: { opponentId: s.id(3), selfCount: 3, opponentCount: 0 },
     operationId: 'manual-tribe-correction' });
-  assert.equal(createRoomFacts(s.room).get('tribe.count', key).value.selfCount, 3);
-  assert.equal(createRoomFacts(s.room).get('tribe.count', { ...key, tribes: ['BEAST'] }).state, 'unknown');
+  assert.equal(roomFacts(s).get('tribe.count', key).value.selfCount, 3);
+  assert.equal(roomFacts(s).get('tribe.count', { ...key, tribes: ['BEAST'] }).state, 'unknown');
   assert.throws(() => s.act('record_rule_fact', { kind: 'tribe.count', key: { ...key, tribes: ['BEAST'] },
     value: { opponentId: s.id(3), selfCount: 9, opponentCount: 9 }, operationId: 'unsupported-tribe-spelling' }),
   error => error.status === 400);
-  const row = s.room.current.ruleFacts.find(row => row.kind === 'tribe.count');
+  const row = privateRoom(s).current.ruleFacts.find(row => row.kind === 'tribe.count');
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '恢复阵容推导', operationId: 'withdraw-tribe-correction' });
-  assert.equal(createRoomFacts(s.room).get('tribe.count', key).value.selfCount, 1);
+  assert.equal(roomFacts(s).get('tribe.count', key).value.selfCount, 1);
 });
 
 test('R1.5 旧战报与通用阵容并存：人工审批优先，物理列表只返回一次且保留战报引用', async () => {
@@ -191,11 +193,11 @@ test('R1.5 旧战报与通用阵容并存：人工审批优先，物理列表只
   const catalog = await signedFactCatalog(), key = { ...query(s), tribes: ['野兽'] };
   apply(s, [combatBoardCapture({ friendly: [boardUnit('DUAL', 1)] })], catalog);
   s.act('record_skill_battle', { skillRequestId: use.id, gameRound: 4, opponentId: s.id(3),
-    selfCount: 2, opponentCount: 2 }, s.players[0]);
-  const report = s.room.current.battleReports.at(-1);
-  assert.equal(createRoomFacts(s.room).get('tribe.count', key).state, 'unknown');
+    tribes: ['野兽'], selfCount: 2, opponentCount: 2 }, s.players[0]);
+  const report = privateRoom(s).current.battleReports.at(-1);
+  assert.equal(roomFacts(s).get('tribe.count', key).state, 'unknown');
   s.act('resolve_skill_battle', { reportId: report.id, approved: true });
-  const facts = createRoomFacts(s.room), observed = facts.observe('tribe.count', at(4), key);
+  const facts = roomFacts(s), observed = facts.observe('tribe.count', at(4), key);
   assert.equal(facts.get('tribe.count', key).value.selfCount, 2);
   assert.equal(observed.state, 'known'); assert.equal(observed.value.length, 1);
   assert.equal(observed.value[0].selfCount, 2);

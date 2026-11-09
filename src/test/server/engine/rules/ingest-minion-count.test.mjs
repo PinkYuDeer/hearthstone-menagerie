@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, at } from '#server/engine/rules/index.mjs';
+import { at } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
+import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 
 const query = s => ({ playerId: s.id(0), gameRound: 4 });
 const board = count => Array.from({ length: count }, (_, index) => ({ entityId: index + 5000,
@@ -11,13 +11,13 @@ const opening = (count, overrides = {}) => ({ seq: 2, section: 'combatOpenings',
   value: { round: 4, localPlayerId: 1, opponentPlayerId: 4, quality: 'complete', trigger: 'combat_setup_complete',
     friendlyBoardComplete: true, friendlyBoard: board(count), ...overrides } });
 const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
-const apply = (s, events, capture = {}) => s.engine.applyIngestFactEvidence(s.room.id,
+const apply = (s, events, capture = {}) => applyEvidence(s,
   opponentFactSnapshot(s, { captures: [{ next: false, actual: false, events, ...capture }] }));
-const fact = s => createRoomFacts(s.room).get('board.minionCount', query(s));
+const fact = s => roomFacts(s).get('board.minionCount', query(s));
 
 test('R1.5 自动阵容：仅凭完整本人开战阵容产生基础数量，是否上场由同一事实推导', () => {
   const s = setup(); apply(s, [opening(7)]);
-  const row = fact(s), facts = createRoomFacts(s.room);
+  const row = fact(s), facts = roomFacts(s);
   assert.equal(row.state, 'known');
   assert.equal(row.value.count, 7);
   assert.equal(row.value.closed, true);
@@ -27,7 +27,7 @@ test('R1.5 自动阵容：仅凭完整本人开战阵容产生基础数量，是
     assert.deepEqual(facts.restrict(['board.minionCount'], { requestId }).get('board.minionCount', { ...query(s), requestId }), row);
   apply(s, [opening(0)]);
   assert.equal(fact(s).value.count, 0);
-  assert.equal(createRoomFacts(s.room).get('minion.play', query(s)).value.present, false);
+  assert.equal(roomFacts(s).get('minion.play', query(s)).value.present, false);
 });
 
 test('R1.5 自动阵容：缺阵容、非开战时点、缺完整性、无效实体和不可信来源均保持未知', () => {
@@ -49,16 +49,16 @@ test('R1.5 自动阵容：缺阵容、非开战时点、缺完整性、无效实
 
 test('R1.5 自动阵容：独立来源数量矛盾保留，人工更正与撤回对基础/推导事实共同生效', () => {
   const s = setup();
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [0, 1].map(count => ({
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [0, 1].map(count => ({
     next: false, actual: false, events: [opening(count)],
   })) }));
   assert.equal(fact(s).state, 'conflict');
-  assert.equal(createRoomFacts(s.room).get('minion.play', query(s)).state, 'conflict');
+  assert.equal(roomFacts(s).get('minion.play', query(s)).state, 'conflict');
   s.act('record_rule_fact', { kind: 'board.minionCount', key: query(s), value: { count: 0, cannotPlay: true },
     operationId: 'minion-count-manual-correction' });
   assert.equal(fact(s).value.count, 0);
-  assert.equal(createRoomFacts(s.room).get('minion.play', query(s)).value.cannotPlay, true);
-  const row = s.room.current.ruleFacts[0];
+  assert.equal(roomFacts(s).get('minion.play', query(s)).value.cannotPlay, true);
+  const row = privateRoom(s).current.ruleFacts[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回阵容更正', operationId: 'minion-count-withdraw' });
   assert.equal(fact(s).state, 'conflict');
 });

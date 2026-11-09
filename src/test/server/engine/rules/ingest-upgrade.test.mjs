@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, at } from '#server/engine/rules/index.mjs';
+import { at } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
+import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 
 const query = s => ({ playerId: s.id(0), gameRound: 4 });
 const upgrade = (seq, fromTier, toTier, overrides = {}) => ({ seq, section: 'activities', phase: 'recruit',
@@ -12,9 +12,9 @@ const tier = (seq, round, tavernTier, overrides = {}) => ({ seq, round, section:
   visibility: 'owner_private', value: { round, localPlayerId: 1, opponentPlayerId: 4,
     quality: 'complete', trigger: 'combat_setup_complete', players: [{ playerId: 1, tavernTier }], ...overrides } });
 const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
-const apply = (s, events, capture = {}) => s.engine.applyIngestFactEvidence(s.room.id,
+const apply = (s, events, capture = {}) => applyEvidence(s,
   opponentFactSnapshot(s, { captures: [{ next: false, actual: false, events, ...capture }] }));
-const fact = s => createRoomFacts(s.room).get('tavern.upgrade', query(s));
+const fact = s => roomFacts(s).get('tavern.upgrade', query(s));
 
 test('R1.5 自动升本：两种真实 Core 事件及重复升级 → 同一个通用事实与三来源共享', () => {
   const s = setup();
@@ -27,7 +27,7 @@ test('R1.5 自动升本：两种真实 Core 事件及重复升级 → 同一个�
   assert.equal(row.value.explicitEvent, true);
   assert.equal(row.value.fromTier, null);
   assert.equal(row.refs.length, 3);
-  const facts = createRoomFacts(s.room);
+  const facts = roomFacts(s);
   assert.equal(facts.observe('tavern.upgrade', at(4)).value.length, 1);
   for (const requestId of ['native', 'copy', 'symbiosis'])
     assert.deepEqual(facts.restrict(['tavern.upgrade'], { requestId }).get('tavern.upgrade', { ...query(s), requestId }), row);
@@ -77,7 +77,7 @@ test('R1.5 升本证明：明确事件独立成立，异源等级冲突保留；
   apply(s, [tier(1, 3, 3), tier(4, 4, 3), upgrade(2, 2, 3)]);
   assert.equal(fact(s).value.upgraded, true);
   assert.equal(fact(s).value.explicitEvent, true);
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [
     { next: false, actual: false, events: [tier(1, 3, 2), tier(4, 4, 3)] },
     { next: false, actual: false, events: [tier(1, 3, 2), tier(4, 4, 2)] },
   ] }));
@@ -85,7 +85,7 @@ test('R1.5 升本证明：明确事件独立成立，异源等级冲突保留；
   s.act('record_rule_fact', { kind: 'tavern.upgrade', key: query(s),
     value: { upgraded: true, fromTier: null, toTier: null, explicitEvent: true }, operationId: 'upgrade-manual-correction' });
   assert.equal(fact(s).value.upgraded, true);
-  const row = s.room.current.ruleFacts[0];
+  const row = privateRoom(s).current.ruleFacts[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回测试更正', operationId: 'upgrade-withdraw' });
   assert.equal(fact(s).state, 'conflict');
 });

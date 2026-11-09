@@ -1,18 +1,48 @@
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { applyIngestRoomEvents } from '#server/ingest/integration/ingest-room-projection.mjs';
 import { extractRound } from '#server/ingest/service/extractors.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+
+/** Canonical room record. Public views intentionally hide raw evidence pools. */
+export const privateRoom = s => s.engine.getPrivateRoom(s.room.id);
+export const roomFacts = s => createRoomFacts(privateRoom(s));
+
+/** Single new-layer evidence entry. reconcileRules is the live sealed entry and
+ * forwards the trusted card catalog; the old engine keeps its narrow admission. */
+export const applyEvidence = (s, snapshot, options) => typeof s.engine.reconcileRules === 'function'
+  ? s.engine.reconcileRules(s.room.id, snapshot, options)
+  : s.engine.applyIngestFactEvidence(s.room.id, snapshot, options);
 
 export function bindFactGame(s) {
-  s.act('start_game');
+  if (s.room.phase === 'pregame') s.act('start_game');
+  // The new command layer admits the sealed game scope itself when the first
+  // evidence snapshot arrives; the old projection is not a room command here.
+  if (typeof s.engine.reconcileRules === 'function') return;
   applyIngestRoomEvents(s.engine, [{ cursor: 1, roomRev: 1, roomId: s.room.id, contextRevision: s.room.revision,
     eventId: 'facts-clock', sealId: 'facts-seal',
     key: [s.room.id, s.room.roundNumber, 'facts-public-game', 'game', 'game.clock', 'all'].join('/'),
     value: { available: true, gameRound: 4, phase: 'recruit', evidenceFactId: 'facts-clock' } }]);
 }
 
+// A changed capture for the same source is a later upload with a higher
+// watermark; identical content keeps its original seal so explicit replays
+// remain byte-for-byte no-ops. Explicit throughSeq callers keep full control.
+const uploadSeqs = new WeakMap();
+function nextThroughSeq(s, sourceIndex, content, floor = null) {
+  let state = uploadSeqs.get(s);
+  if (!state) { state = new Map(); uploadSeqs.set(s, state); }
+  let row = state.get(sourceIndex);
+  if (!row) { row = { next: 10, lastContent: null, lastSeq: null }; state.set(sourceIndex, row); }
+  const digest = JSON.stringify(content ?? {});
+  if (digest === row.lastContent) return row.lastSeq;
+  const assigned = Math.max(row.next, floor ?? 0);
+  row.next = assigned + 1; row.lastContent = digest; row.lastSeq = assigned;
+  return assigned;
+}
+
 // Authentic aggregator inputs go through the production mapper and fixed seal.
 // Tests never inject an accepted fact or an animal-specific room registration.
-export function opponentFactSnapshot(s, { revision = s.room.revision, throughSeq = 10, captures = [{}] } = {}) {
+export function opponentFactSnapshot(s, { revision = s.room.revision, throughSeq = null, captures = [{}] } = {}) {
   const room = s.room, accountId = 'facts-owner-account';
   const context = { roomId: room.id, roomRound: room.roundNumber, gameUuid: 'facts-public-game', revision,
     attemptId: room.current.companionAttemptId ?? null,
@@ -21,6 +51,7 @@ export function opponentFactSnapshot(s, { revision = s.room.revision, throughSeq
       Object.fromEntries(room.players.map((player, index) => [index + 1, player.id]))])) };
   const sources = captures.map((options, index) => {
     const sourceId = `facts-capture-${index}`, rawOpponent = (options.opponent ?? 3) + 1;
+    const sequence = nextThroughSeq(s, index, options, throughSeq);
     const sourceContext = { gameUuid: context.gameUuid, gameType: 'friendly', localRole: 'player', localPlayerId: 1,
       perspectiveOwner: 1, intervalId: `facts-interval-${index}`, ...options.sourceContext };
     const health = options.health === undefined ? 30 : options.health;
@@ -45,13 +76,13 @@ export function opponentFactSnapshot(s, { revision = s.room.revision, throughSeq
       players, friendlyBoardComplete: true, opponentBoardComplete: true, friendlyBoard: [], opponentBoard: [],
     }, 'owner_private')];
     const continuity = options.interrupted ? [record(4, 'combat', {
-      reason: 'capture_gap', appliesFromSeq: 1, appliesThroughSeq: throughSeq,
+      reason: 'capture_gap', appliesFromSeq: 1, appliesThroughSeq: sequence,
     })] : [];
     const rounds = { 4: { round: 4, closed: false, firstSeq: 1,
-      lastSeq: throughSeq, battles, combatOpenings, continuity, players: {} } };
+      lastSeq: sequence, battles, combatOpenings, continuity, players: {} } };
     for (const event of options.events ?? []) {
       const gameRound = event.round ?? 4;
-      const round = rounds[gameRound] ??= { round: gameRound, closed: false, firstSeq: 1, lastSeq: throughSeq, players: {} };
+      const round = rounds[gameRound] ??= { round: gameRound, closed: false, firstSeq: 1, lastSeq: sequence, players: {} };
       const observation = record(event.seq, event.phase ?? 'combat', event.value,
         event.visibility ?? 'public', gameRound, { ...sourceContext, ...event.sourceContext });
       if (event.eventId != null) observation.evidence.eventId = event.eventId;
@@ -62,7 +93,7 @@ export function opponentFactSnapshot(s, { revision = s.room.revision, throughSeq
     }
     for (const event of options.frames ?? []) {
       const gameRound = event.gameRound ?? 4;
-      const round = rounds[gameRound] ??= { round: gameRound, closed: false, firstSeq: 1, lastSeq: throughSeq, players: {} };
+      const round = rounds[gameRound] ??= { round: gameRound, closed: false, firstSeq: 1, lastSeq: sequence, players: {} };
       const extracted = extractRound([{ visibility: 'public', ...event,
         evidence: { eventId: `facts-${index}-${event.seq}`, ...event.evidence } }],
         { round: gameRound, captureId: sourceId, contextAt: () => sourceContext });
@@ -75,7 +106,7 @@ export function opponentFactSnapshot(s, { revision = s.room.revision, throughSeq
       const choices = Object.values(extracted.selections).flat();
       (round.selections ??= []).push(...choices);
     }
-    return { sourceId, accountId: options.accountId ?? accountId, summary: { captureId: sourceId, throughSeq,
+    return { sourceId, accountId: options.accountId ?? accountId, summary: { captureId: sourceId, throughSeq: sequence,
       context: sourceContext, identities: {}, rounds } };
   });
   return createRuleSnapshot({ context, sources });

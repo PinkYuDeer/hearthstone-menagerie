@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, at } from '#server/engine/rules/index.mjs';
+import { at } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
+import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 
 const query = s => ({ playerId: s.id(0), gameRound: 4 });
 const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
@@ -11,9 +11,9 @@ const result = (overrides = {}) => ({ seq: 5, section: 'battles', phase: 'combat
   pairingScope: 'actual_participant_result', outcome: 'win', healthLost: 3, armorLost: 0,
   damageApplied: 3, lethal: false, issues: [],
   source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' }, ...overrides } });
-const apply = (s, capture = {}) => s.engine.applyIngestFactEvidence(s.room.id,
+const apply = (s, capture = {}) => applyEvidence(s,
   opponentFactSnapshot(s, { captures: [{ next: false, ...capture }] }));
-const fact = s => createRoomFacts(s.room).get('battle.result', query(s));
+const fact = s => roomFacts(s).get('battle.result', query(s));
 
 test('R1.5 自动战果：真实攻击事件加同源开场幽灵证明 → 无动物声明也得到通用胜负', () => {
   const s = setup(); apply(s, { events: [result()] });
@@ -23,7 +23,7 @@ test('R1.5 自动战果：真实攻击事件加同源开场幽灵证明 → 无�
   assert.equal(row.value.ghost, false);
   assert.equal(row.value.opponentId, s.id(3));
   assert.equal(row.refs.length, 2);
-  const facts = createRoomFacts(s.room);
+  const facts = roomFacts(s);
   assert.equal(facts.observe('battle.result', at(4)).value.length, 1);
   for (const requestId of ['native', 'copy', 'symbiosis'])
     assert.deepEqual(facts.restrict(['battle.result'], { requestId }).get('battle.result', { ...query(s), requestId }), row);
@@ -68,11 +68,13 @@ test('R1.5 战果证明关联：不借预告、异源、异区间或中断前开
     const s = setup(); apply(s, capture); assert.equal(fact(s).state, 'unknown');
   }
   const s = setup();
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [
     { next: false }, { next: false, actual: false, events: [result()] },
   ] }));
   assert.equal(fact(s).state, 'unknown');
-  apply(s, { actual: false, events: [result({ ghost: false })] });
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [
+    { next: false }, { next: false, actual: false, events: [result({ ghost: false })] },
+  ] }));
   assert.equal(fact(s).state, 'known');
 });
 
@@ -89,7 +91,7 @@ test('R1.5 自动战果：绑定型 partial 可用；异对位与矛盾结果冲
   s.act('record_rule_fact', { kind: 'battle.result', key: query(s),
     value: { opponentId: s.id(3), outcome: 'win', ghost: false }, operationId: 'battle-manual-correction' });
   assert.equal(fact(s).value.outcome, 'win');
-  const row = s.room.current.ruleFacts[0];
+  const row = privateRoom(s).current.ruleFacts[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回战果更正', operationId: 'battle-withdraw-operation' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -98,7 +100,7 @@ test('R1.5 部分战果：幽灵缺证不能掩盖已证实胜负的多源冲突
   const s = setup();
   const full = { next: false, events: [result()] };
   const partial = outcome => ({ next: false, actual: false, events: [result({ outcome })] });
-  const applySources = captures => s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures }));
+  const applySources = captures => applyEvidence(s, opponentFactSnapshot(s, { captures }));
   applySources([full, partial('win')]);
   assert.equal(fact(s).state, 'known');
   applySources([full, partial('loss')]);
@@ -111,7 +113,7 @@ test('R1.5 部分战果：幽灵缺证不能掩盖已证实胜负的多源冲突
 
 test('R1.5 跨源开场：只用于发现矛盾，不能代替该来源缺失的战果', () => {
   const s = setup();
-  const applySources = second => s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [
+  const applySources = second => applyEvidence(s, opponentFactSnapshot(s, { captures: [
     { next: false, events: [result()] }, { next: false, ...second },
   ] }));
   applySources({ health: 0 });
@@ -120,8 +122,9 @@ test('R1.5 跨源开场：只用于发现矛盾，不能代替该来源缺失的
   assert.equal(fact(s).state, 'conflict');
   applySources({});
   assert.equal(fact(s).state, 'known');
-  apply(s);
-  assert.equal(fact(s).state, 'unknown');
+  const stale = apply(s);
+  assert.equal(stale.changed, false, '缺少既有来源的上传按旧水位拒绝，不再删除原来源事实');
+  assert.equal(fact(s).state, 'known');
 });
 
 test('R1.5 战果覆盖基础：明确幽灵仍保留战果，致死状态不从击杀记录缺席推断', () => {
@@ -130,13 +133,13 @@ test('R1.5 战果覆盖基础：明确幽灵仍保留战果，致死状态不从
   assert.equal(fact(s).state, 'known');
   assert.equal(fact(s).value.ghost, true);
   assert.equal(fact(s).value.lethal, false);
-  const ghostFacts = createRoomFacts(s.room);
+  const ghostFacts = roomFacts(s);
   assert.notEqual(ghostFacts.get('damage', { ...query(s), occurrence: 1 }).state, 'known');
   assert.notEqual(ghostFacts.get('battle.courage', query(s)).state, 'known');
   assert.equal(ghostFacts.observe('kill', at(4)).items.length, 0);
   apply(s, { events: [result({ lethal: true })] });
   assert.equal(fact(s).value.lethal, true);
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [
     { next: false, events: [result({ lethal: true })] }, { next: false, events: [result({ lethal: false })] },
   ] }));
   assert.equal(fact(s).state, 'conflict', '同一战果的致死反证不因胜负一致而丢失');

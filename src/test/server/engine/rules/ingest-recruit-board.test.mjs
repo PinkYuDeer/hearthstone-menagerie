@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, at } from '#server/engine/rules/index.mjs';
+import { at } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
+import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 
 const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
 const board = () => Array.from({ length: 8 }, (_, index) => ({ seq: 1, phase: 'recruit', section: 'players', value: {
@@ -11,13 +11,13 @@ const board = () => Array.from({ length: 8 }, (_, index) => ({ seq: 1, phase: 'r
   frameBoundary: 'round_start', frameQuality: 'observed_partial',
   leaderboardPlace: index + 1, health: index === 7 ? 0 : 30 } }));
 const capture = events => ({ next: false, actual: false, events });
-const apply = (s, events, options = {}) => s.engine.applyIngestFactEvidence(s.room.id,
+const apply = (s, events, options = {}) => applyEvidence(s,
   opponentFactSnapshot(s, { captures: [{ ...capture(events), ...options }] }));
-const fact = s => createRoomFacts(s.room).get('board.recruitStart', { gameRound: 4 });
+const fact = s => roomFacts(s).get('board.recruitStart', { gameRound: 4 });
 
 test('R1.5 自动招募榜：同一真实事件还原八人原子榜，不依赖狮子或其他动物声明', () => {
   const s = setup(); apply(s, board());
-  const row = fact(s), facts = createRoomFacts(s.room);
+  const row = fact(s), facts = roomFacts(s);
   assert.equal(row.state, 'known');
   assert.equal(row.value.players.length, 8);
   assert.equal(row.value.players.find(player => player.playerId === s.id(7)).health, 0);
@@ -26,7 +26,7 @@ test('R1.5 自动招募榜：同一真实事件还原八人原子榜，不依赖
   assert.equal(facts.observe('board.recruitStart', at(4)).value.length, 1);
   for (const requestId of ['native', 'copy', 'symbiosis'])
     assert.deepEqual(facts.restrict(['board.recruitStart'], { requestId }).get('board.recruitStart', { gameRound: 4, requestId }), row);
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [capture(board()), capture(board().reverse())] }));
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [capture(board()), capture(board().reverse())] }));
   assert.equal(fact(s).state, 'known');
   assert.equal(fact(s).refs.length, 2);
 });
@@ -41,7 +41,7 @@ test('R1.5 原子性：跨序号、事件、区间、回合或来源的半榜不
   ];
   for (const events of splits) { const s = setup(); apply(s, events); assert.equal(fact(s).state, 'unknown'); }
   const s = setup();
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [capture(base.slice(0, 4)), capture(base.slice(4))] }));
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [capture(base.slice(0, 4)), capture(base.slice(4))] }));
   assert.equal(fact(s).state, 'unknown');
 });
 
@@ -65,13 +65,13 @@ test('R1.5 招募榜冲突：真实榜位或独立完整榜矛盾保留；通用
   const disagreeingPlace = board(); disagreeingPlace[0].value.placement = 2;
   apply(s, disagreeingPlace); assert.equal(fact(s).state, 'conflict');
   const changed = board(); changed[0].value.health = 29;
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [capture(board()), capture(changed)] }));
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [capture(board()), capture(changed)] }));
   assert.equal(fact(s).state, 'conflict');
   const players = board().map(row => ({ playerId: s.id(row.value.playerId - 1),
     place: row.value.leaderboardPlace, health: row.value.health }));
   s.act('record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 4 }, value: { players }, operationId: 'board-manual-correction' });
   assert.equal(fact(s).state, 'known');
-  const row = s.room.current.ruleFacts[0];
+  const row = privateRoom(s).current.ruleFacts[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回招募榜更正', operationId: 'board-withdraw-correction' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -80,7 +80,7 @@ test('R1.5 原始帧证明：真实提取器在去重前拒绝九人重复坏帧
   const s = setup();
   const players = board().map(row => ({ playerId: row.value.playerId, placement: row.value.leaderboardPlace, health: row.value.health,
     framePlayerCount: 8, framePlayerIdsUnique: true }));
-  const applyFrame = (values, frame = {}) => s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [{
+  const applyFrame = (values, frame = {}) => applyEvidence(s, opponentFactSnapshot(s, { captures: [{
     next: false, actual: false, frames: [{ seq: 1, kind: 'player_snapshot', gameRound: 4, phase: 'recruit',
       payload: { boundary: 'round_start', quality: 'observed_partial', players: values, ...frame } }],
   }] }));

@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
+import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 
 const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
 const start = (seq = 1, gameRound = 4) => ({ seq, kind: 'player_snapshot', gameRound, phase: 'recruit',
@@ -18,10 +17,10 @@ const pick = (choiceId = 11, seq = 3, overrides = {}) => ({ seq, kind: 'selectio
     origin: { kind: 'active_dark_gift', sourceCardId: 'BG36_Button_DarkGift', sourceEntityId: 40 },
     opportunity: { playerId: 1, remaining: 0, used: 3 }, ...overrides } });
 const capture = (frames, extra = {}) => ({ next: false, actual: false, frames, ...extra });
-const apply = (s, frames, { throughSeq = 20, ...extra } = {}) => s.engine.applyIngestFactEvidence(s.room.id,
+const apply = (s, frames, { throughSeq = 20, ...extra } = {}) => applyEvidence(s,
   opponentFactSnapshot(s, { throughSeq, captures: [capture(frames, extra)] }));
 const key = s => ({ playerId: s.id(0), gameRound: 4 });
-const fact = (s, gameRound = 4) => createRoomFacts(s.room).get('darkGift.count', { ...key(s), gameRound });
+const fact = (s, gameRound = 4) => roomFacts(s).get('darkGift.count', { ...key(s), gameRound });
 
 test('R1.5 黑赐次数：无能力声明也按已完成的主动选择计数，重复元数据和累计按钮不重复计数', () => {
   const s = setup(), enriched = pick(11, 4);
@@ -31,7 +30,7 @@ test('R1.5 黑赐次数：无能力声明也按已完成的主动选择计数，
   assert.deepEqual(fact(s).value, { ...key(s), used: 2, fromRound: 4, throughRound: 4, closed: true });
   assert.ok(fact(s).refs.length >= 4);
   for (const requestId of ['native', 'copy', 'symbiosis'])
-    assert.deepEqual(createRoomFacts(s.room).restrict(['darkGift.count'], { requestId })
+    assert.deepEqual(roomFacts(s).restrict(['darkGift.count'], { requestId })
       .get('darkGift.count', { ...key(s), requestId }), fact(s));
 });
 
@@ -67,7 +66,7 @@ test('R1.5 黑赐覆盖：未选完、来源不明、区间切换、拒收选择
       sourceContext: { intervalId: 'other-interval' } }] }]) {
     apply(s, [start(), pick(), end()], extra); assert.equal(fact(s).state, 'unknown');
   }
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [capture([start(), pick()]), capture([end()])] }));
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [capture([start(), pick()]), capture([end()])] }));
   assert.equal(fact(s).state, 'unknown', '不同来源不能拼接完整窗口');
 });
 
@@ -84,14 +83,14 @@ test('R1.5 黑赐归属：跨回合重复选择不新增次数，主动与非主
 
 test('R1.5 黑赐跨源：分别闭合后比较次数，人工更正及撤回恢复自动冲突', () => {
   const s = setup();
-  const sources = captures => s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures }));
+  const sources = captures => applyEvidence(s, opponentFactSnapshot(s, { captures }));
   sources([capture([start(), pick(), end()]), capture([start(), pick(22), end()])]);
   assert.equal(fact(s).value?.used, 1);
   sources([capture([start(), pick(), end()]), capture([start(), end()])]);
   assert.equal(fact(s).state, 'conflict');
   s.act('record_rule_fact', { kind: 'darkGift.count', key: key(s), value: { used: 0 }, operationId: 'darkgift-count-correct' });
   assert.equal(fact(s).value.used, 0);
-  const row = s.room.current.ruleFacts[0];
+  const row = privateRoom(s).current.ruleFacts[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回次数更正', operationId: 'darkgift-count-withdraw' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -109,14 +108,14 @@ test('R1.5 黑赐完整窗口：重复开始帧不能绕过较早断流；坏选
 
 test('R1.5 黑赐部分观察：已证实的次数下界不能被另一来源完整零值掩盖', () => {
   const s = setup();
-  const sources = frames => s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, {
+  const sources = frames => applyEvidence(s, opponentFactSnapshot(s, {
     captures: [capture([start(), end()]), capture(frames)],
   }));
   sources([pick()]);
   assert.equal(fact(s).state, 'conflict');
   sources([pick(11, 3, { quality: 'chosen_packet_partial' })]);
   assert.equal(fact(s).value?.used, 0, '不完整 picked 不制造可靠下界');
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [
     capture([start(), pick(), pick(12, 5), end()]), capture([pick(22)]),
   ] }));
   assert.equal(fact(s).value?.used, 2, '部分来源一条记录不否定完整来源两次');
@@ -126,13 +125,15 @@ test('R1.5 黑赐选择自身矛盾：缺开始边界也不能隐藏主动归属
   const s = setup();
   for (const changed of [pick(11, 4, { origin: { kind: 'hero_power', sourceCardId: 'HERO_POWER' } }),
     pick(11, 4, { selected: [999] })]) {
-    s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [
+    applyEvidence(s, opponentFactSnapshot(s, { captures: [
       capture([start(), pick(), end()]), capture([pick(), changed]),
     ] }));
     assert.equal(fact(s).state, 'conflict');
   }
-  apply(s, [start(), pick(11, 3, { quality: 'chosen_packet_partial', selected: [111] }),
-    pick(11, 4, { selected: [111, 112] }), end()]);
+  const final = [start(), pick(11, 3, { quality: 'chosen_packet_partial', selected: [111] }),
+    pick(11, 4, { selected: [111, 112] }), end()];
+  // keep both already-admitted sources; an upload that drops one is stale by design.
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [capture(final), capture(structuredClone(final))] }));
   assert.equal(fact(s).value?.used, 1, '未完整选项后补齐只计一次，不把部分列表当另一个完整选择');
 });
 
@@ -140,7 +141,7 @@ test('R1.5 黑赐时间缺证：过滤旧坏包不能把同choice的后续补报
   const s = setup(), older = { ...pick(11, 3, { quality: 'coverage_gap' }), gameRound: 3 };
   apply(s, [older, start(5), pick(11, 6), end(8)]);
   assert.equal(fact(s).state, 'unknown');
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { throughSeq: 20, captures: [
+  applyEvidence(s, opponentFactSnapshot(s, { throughSeq: 20, captures: [
     capture([start(), end()]), capture([older, pick(11, 6)]),
   ] }));
   assert.equal(fact(s).value?.used, 0, '不确定旧选择的补报不能形成当前回合次数下界');

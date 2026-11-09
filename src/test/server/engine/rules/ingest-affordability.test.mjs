@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
+import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 
 const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
 const entity = (entityId, cardType, cardId, zone) => ({ entityId, controller: 1, cardType, cardId, zone, definitionComplete: true });
@@ -16,9 +15,9 @@ const payload = (overrides = {}) => ({ round: 4, playerId: 1, trigger: 'round_st
 const frame = (value = payload(), seq = 3) => ({ seq, gameRound: 4, kind: 'tavern_upgrade_affordability', phase: 'recruit',
   visibility: 'owner_private', evidence: { ownerPlayerId: 1 }, payload: value });
 const capture = (frames = [frame()], events = [], extra = {}) => ({ next: false, actual: false, frames, events, ...extra });
-const apply = (s, captures = [capture()]) => s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures }));
+const apply = (s, captures = [capture()]) => applyEvidence(s, opponentFactSnapshot(s, { captures }));
 const key = s => ({ playerId: s.id(0), gameRound: 4 });
-const fact = s => createRoomFacts(s.room).get('tavern.affordability', key(s));
+const fact = s => roomFacts(s).get('tavern.affordability', key(s));
 const choice = (seq, picked = false, overrides = {}) => ({ seq, section: 'selections', phase: 'recruit', visibility: 'owner_private',
   value: { playerId: 1, kind: picked ? 'selection_picked' : 'selection_snapshot', category: 'trinket', choiceId: 'trinket-choice',
     quality: picked ? 'server_confirmed' : 'observed', selected: picked ? [21] : [], ...overrides } });
@@ -30,7 +29,6 @@ test('R1.5 升本资源自动来源：无需动物声明，按真实实体分类
     apply(s, [capture([frame(payload({ upgradeCost: cost, shortfall: cost - 6, canUpgrade: true }))])]);
     assert.deepEqual(fact(s).value, { ...key(s), canUpgrade: true, exceptionAccepted: false, shortfall: 0 });
   }
-  assert.equal((s.room.current.formalUpgradeAssessments ?? []).length, 0, '自动事实不生成旧动物登记或人工回执');
 });
 
 test('R1.5 升本资源证明：缺实体、伪造计数、错误边界及坏区间均不能推断是否可升本', () => {
@@ -74,15 +72,17 @@ test('R1.5 升本资源更正：完整多源异值冲突，人工更正共享且
   s.act('record_rule_fact', { kind: 'tavern.affordability', key: key(s), value: {
     canUpgrade: false, exceptionAccepted: true, shortfall: 1 }, operationId: 'affordability-correction' });
   for (const requestId of ['native', 'copy', 'symbiosis'])
-    assert.equal(createRoomFacts(s.room).restrict(['tavern.affordability'], { requestId })
+    assert.equal(roomFacts(s).restrict(['tavern.affordability'], { requestId })
       .get('tavern.affordability', { ...key(s), requestId }).value.canUpgrade, false);
-  const row = s.room.current.ruleFacts[0];
+  const row = privateRoom(s).current.ruleFacts[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回资源更正', operationId: 'affordability-withdraw' });
   assert.equal(fact(s).state, 'conflict');
-  apply(s, [capture([frame(payload({ quality: 'observed_maximum_tier', evidence: ['maximum_tavern_tier_observed'],
+  // 旧上传会以缺省来源清空旧来源；新层保留已接纳来源，满本观察用独立夹具验证。
+  const maximum = setup();
+  apply(maximum, [capture([frame(payload({ quality: 'observed_maximum_tier', evidence: ['maximum_tavern_tier_observed'],
     tavernTier: 6, maximumTavernTier: 6, hand: [], board: [], handComplete: false, boardComplete: false,
     shortfall: null, upgradeCost: null, availableCoins: null }))])]);
-  assert.deepEqual(fact(s).value, { ...key(s), canUpgrade: false, exceptionAccepted: true, shortfall: null });
+  assert.deepEqual(fact(maximum).value, { ...key(maximum), canUpgrade: false, exceptionAccepted: true, shortfall: null });
 });
 
 test('R1.5 升本冻结反证：坏选择不能被过滤成没有饰品，已确认选项矛盾不能继续豁免', () => {

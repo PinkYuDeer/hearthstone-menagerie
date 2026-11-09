@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
+import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 
 const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
 const capture = frames => ({ next: false, actual: false, frames });
@@ -10,9 +9,9 @@ const outcome = (playerId = 8, rank = 8, seq = 2, extra = {}) => ({ seq, kind: '
   payload: { playerId, placement: rank, finalPlacement: rank, placementStatus: 'final', eliminated: true,
     evidence: ['stable_outcome_boundary:elimination_rank', 'persistent_hero_lethal_transition',
       `entity:${playerId + 100}:persistent_nonpositive_health`], ...extra } });
-const apply = (s, frames, options = {}) => s.engine.applyIngestFactEvidence(s.room.id,
+const apply = (s, frames, options = {}) => applyEvidence(s,
   opponentFactSnapshot(s, { throughSeq: 100, captures: [{ ...capture(frames), ...options }] }));
-const fact = (s, index = 7) => createRoomFacts(s.room).get('placement.final', { playerId: s.id(index) });
+const fact = (s, index = 7) => roomFacts(s).get('placement.final', { playerId: s.id(index) });
 const transition = (id, players, seq = 10) => players.map((player, index) => outcome(player.playerId, player.rank, seq + index,
   { eliminationRound: player.eliminationRound, settlement: { id, observationRound: 5, players },
     evidence: ['stable_outcome_boundary:recruit_settlement', 'complete_eight_player_settled_eliminations'] }));
@@ -23,9 +22,9 @@ test('R1.5 自动最终名次：独立已淘汰结果无需全房结束或淘汰
   const s = setup(); apply(s, [outcome()]);
   assert.equal(fact(s).state, 'known');
   assert.equal(fact(s).value, 8);
-  assert.equal(createRoomFacts(s.room).get('eliminationRound', { playerId: s.id(7) }).state, 'unknown');
+  assert.equal(roomFacts(s).get('eliminationRound', { playerId: s.id(7) }).state, 'unknown');
   for (const requestId of ['native', 'copy', 'symbiosis'])
-    assert.deepEqual(createRoomFacts(s.room).restrict(['placement.final'], { requestId })
+    assert.deepEqual(roomFacts(s).restrict(['placement.final'], { requestId })
       .get('placement.final', { playerId: s.id(7), requestId }), fact(s));
 });
 
@@ -75,13 +74,13 @@ test('R1.5 原子名次修订：同源完整组和真实旧名次锚点，允许
 
 test('R1.5 独立名次矛盾：别的来源较晚或多数票不覆盖，人工更正与撤回保留冲突', () => {
   const s = setup();
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { throughSeq: 100, captures: [
+  applyEvidence(s, opponentFactSnapshot(s, { throughSeq: 100, captures: [
     capture([outcome(8, 8)]), capture([{ ...outcome(8, 7, 50), gameRound: 6 }]), capture([outcome(8, 7, 70)]),
   ] }));
   assert.equal(fact(s).state, 'conflict');
   s.act('record_rule_fact', { kind: 'placement.final', key: { playerId: s.id(7) }, value: { rank: 8 }, operationId: 'placement-manual-correct' });
   assert.equal(fact(s).value, 8);
-  const row = s.room.current.ruleFacts[0];
+  const row = privateRoom(s).current.ruleFacts[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回名次更正', operationId: 'placement-manual-withdraw' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -106,7 +105,7 @@ test('R1.5 完整终局名次：八人原子榜、八项结果及独立结束边
   }
   const malformed = structuredClone(all); malformed.at(-2).payload.players.push(malformed.at(-2).payload.players[0]);
   apply(s, malformed); assert.equal(fact(s, 0).state, 'unknown');
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { throughSeq: 100, captures: [capture(all),
+  applyEvidence(s, opponentFactSnapshot(s, { throughSeq: 100, captures: [capture(all),
     capture(terminal(50, [2, 1, 3, 4, 5, 6, 7, 8]))] }));
   assert.equal(fact(s, 0).state, 'conflict');
 });

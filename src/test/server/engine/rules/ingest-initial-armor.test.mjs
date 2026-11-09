@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, whole } from '#server/engine/rules/index.mjs';
+import { whole } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
+import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 
 const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
 const frame = (players = Array.from({ length: 8 }, (_, index) => ({ playerId: index + 1, armor: index }))) => ({
@@ -10,9 +10,9 @@ const frame = (players = Array.from({ length: 8 }, (_, index) => ({ playerId: in
   payload: { boundary: 'round_start', quality: 'observed_partial', players },
 });
 const capture = frames => ({ next: false, actual: false, frames });
-const apply = (s, frames, options = {}) => s.engine.applyIngestFactEvidence(s.room.id,
+const apply = (s, frames, options = {}) => applyEvidence(s,
   opponentFactSnapshot(s, { captures: [{ ...capture(frames), ...options }] }));
-const fact = (s, query = {}) => createRoomFacts(s.room).get('armor.initial', query);
+const fact = (s, query = {}) => roomFacts(s).get('armor.initial', query);
 
 test('R1.5 全员初甲：只取真实第一招募原子帧，不依赖苍鹰或其他能力声明', () => {
   const s = setup(); apply(s, [frame()]);
@@ -20,9 +20,9 @@ test('R1.5 全员初甲：只取真实第一招募原子帧，不依赖苍鹰或
   assert.deepEqual(fact(s).value, Object.fromEntries(s.room.players.map((player, index) => [player.id, index])));
   assert.equal(fact(s, { playerId: s.id(0) }).value, 0);
   assert.equal(fact(s).refs.length, 1);
-  assert.equal(createRoomFacts(s.room).observe('armor.initial', whole()).value.length, 1);
+  assert.equal(roomFacts(s).observe('armor.initial', whole()).value.length, 1);
   for (const requestId of ['native', 'copy', 'symbiosis'])
-    assert.deepEqual(createRoomFacts(s.room).restrict(['armor.initial'], { requestId }).get('armor.initial', { requestId }), fact(s));
+    assert.deepEqual(roomFacts(s).restrict(['armor.initial'], { requestId }).get('armor.initial', { requestId }), fact(s));
 });
 
 test('R1.5 初甲时点：中途初见、错误时点/帧质量、缺选手或护甲均不制造初始值', () => {
@@ -57,13 +57,13 @@ test('R1.5 初甲原子性：半帧、重复坏帧和客户端自报人数不能
 
 test('R1.5 初甲跨源矛盾保留；通用人工更正及撤回在全图与单人查询一致生效', () => {
   const s = setup(), different = frame(); different.payload.players[0].armor = 10;
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [capture([frame()]), capture([different])] }));
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [capture([frame()]), capture([different])] }));
   assert.equal(fact(s).state, 'conflict');
   const initialArmorByPlayer = Object.fromEntries(s.room.players.map(player => [player.id, 0]));
   s.act('record_rule_fact', { kind: 'armor.initial', key: {}, value: { initialArmorByPlayer }, operationId: 'initial-armor-correct' });
   assert.deepEqual(fact(s).value, initialArmorByPlayer);
   assert.equal(fact(s, { playerId: s.id(0) }).value, 0);
-  const row = s.room.current.ruleFacts[0];
+  const row = privateRoom(s).current.ruleFacts[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回初甲更正', operationId: 'initial-armor-withdraw' });
   assert.equal(fact(s).state, 'conflict');
 });

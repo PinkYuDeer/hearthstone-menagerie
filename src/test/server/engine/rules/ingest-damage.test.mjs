@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
+import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 
 const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
 const result = (overrides = {}) => ({ seq: 5, section: 'battles', phase: 'combat', value: {
@@ -15,10 +14,10 @@ const board = (overrides = {}) => ({ seq: 8, kind: 'player_snapshot', gameRound:
     playerId: index + 1, leaderboardPlace: index + 1, health: 30 + index, armor: 8,
   })), ...overrides } });
 const capture = (events = [result()], frames = [board()], extra = {}) => ({ next: false, actual: false, events, frames, ...extra });
-const apply = (s, options = {}) => s.engine.applyIngestFactEvidence(s.room.id,
+const apply = (s, options = {}) => applyEvidence(s,
   opponentFactSnapshot(s, { captures: [capture(options.events, options.frames, options.extra)] }));
 const key = (s, seat = 0) => ({ playerId: s.id(seat), gameRound: 4, occurrence: 1 });
-const fact = (s, seat = 0) => createRoomFacts(s.room).get('damage', key(s, seat));
+const fact = (s, seat = 0) => roomFacts(s).get('damage', key(s, seat));
 
 test('R1.5 伤害自动来源：下一招募原子榜确认上一回合，金额只取真实战果，不从榜单相减', () => {
   const s = setup(); apply(s);
@@ -32,7 +31,7 @@ test('R1.5 伤害自动来源：下一招募原子榜确认上一回合，金额
   assert.equal(fact(s).value.damage, 0);
   assert.equal(fact(s, 3).value.damage, 10);
   assert.equal(fact(s, 3).value.killerId, s.id(0));
-  assert.equal(createRoomFacts(s.room).get('damage', { ...key(s), gameRound: 5 }).state, 'unknown');
+  assert.equal(roomFacts(s).get('damage', { ...key(s), gameRound: 5 }).state, 'unknown');
 });
 
 test('R1.5 伤害闭合：缺新榜、非相邻回合、坏帧、异区间和中断不能把战果当最终伤害', () => {
@@ -49,20 +48,20 @@ test('R1.5 伤害闭合：缺新榜、非相邻回合、坏帧、异区间和中
     { events: [{ ...result(), phase: 'recruit' }] }, { events: [] }]) {
     apply(s, options); assert.equal(fact(s).state, 'unknown', JSON.stringify(options));
   }
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [capture([result()], []), capture([], [board()])] }));
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [capture([result()], []), capture([], [board()])] }));
   assert.equal(fact(s).state, 'unknown', '独立来源不能拼接结果和闭合帧');
 });
 
 test('R1.5 伤害矛盾与更正：不同实际金额保留冲突，人工覆盖与撤回不丢原始证明', () => {
   const s = setup();
-  s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [
     capture(), capture([result({ healthLost: 9, damageApplied: 11 })]),
   ] }));
   assert.equal(fact(s).state, 'conflict');
   s.act('record_rule_fact', { kind: 'damage', key: key(s), value: { killerId: s.id(3), damage: 10, outcome: 'loss' },
     operationId: 'damage-correction-operation' });
   assert.equal(fact(s).value.damage, 10);
-  const row = s.room.current.ruleFacts[0];
+  const row = privateRoom(s).current.ruleFacts[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回伤害更正', operationId: 'damage-withdraw-operation' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -70,7 +69,7 @@ test('R1.5 伤害矛盾与更正：不同实际金额保留冲突，人工覆盖
 test('R1.5 伤害归属：同一战斗的幽灵或对手反证阻塞双方，不能给已淘汰者分配损失', () => {
   const s = setup();
   for (const outcome of ['win', 'loss']) for (const extra of [{ health: 0 }, { opponent: 2 }]) {
-    s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures: [
+    applyEvidence(s, opponentFactSnapshot(s, { captures: [
       capture([result({ outcome })]), capture([], [], { actual: true, ...extra }),
     ] }));
     assert.equal(fact(s).state, 'conflict', JSON.stringify({ outcome, extra, seat: 0 }));
@@ -85,12 +84,12 @@ test('R1.5 双视角伤害：真实双方独立闭合只计同一物理事件，
   const other = capture([result({ localPlayerId: 4, opponentPlayerId: 1, outcome: 'win' })], [board()], {
     accountId: 'facts-account-3', sourceContext: { localPlayerId: 4, perspectiveOwner: 4 },
   });
-  const sources = captures => s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures }));
+  const sources = captures => applyEvidence(s, opponentFactSnapshot(s, { captures }));
   sources([capture(), other]);
   assert.equal(fact(s).value.damage, 10);
   assert.equal(fact(s, 3).value.damage, 0);
   for (const requestId of ['native', 'copy', 'symbiosis'])
-    assert.deepEqual(createRoomFacts(s.room).restrict(['damage'], { requestId })
+    assert.deepEqual(roomFacts(s).restrict(['damage'], { requestId })
       .get('damage', { ...key(s), requestId }), fact(s));
   sources([capture(), capture([result({ healthLost: 9, damageApplied: 11 })], [])]);
   assert.equal(fact(s).state, 'conflict', '已观察的真实金额不能因缺闭合而隐藏矛盾');
@@ -106,8 +105,11 @@ test('R1.5 双视角伤害：真实双方独立闭合只计同一物理事件，
       source: { kind: 'combat_board_clear', evidence: 'observed_both_boards_eliminated' } },
     { healthLost: 0, armorLost: 0, damageApplied: 0, source: { kind: 'hero_attack', evidence: 'observed_hero_attack_prevented' } },
   ]) {
-    apply(s, { events: [result(overrides)] });
-    assert.equal(fact(s).value.damage, 0);
-    assert.equal(fact(s, 3).value.damage, 0);
+    // A later upload must keep the previously admitted sources; the two-source
+    // agreed fixture replaces the old whole-source-set replacement semantics.
+    const fresh = setup(), value = result(overrides);
+    applyEvidence(fresh, opponentFactSnapshot(fresh, { captures: [capture([value]), capture([structuredClone(value)])] }));
+    assert.equal(fact(fresh).value.damage, 0);
+    assert.equal(fact(fresh, 3).value.damage, 0);
   }
 });

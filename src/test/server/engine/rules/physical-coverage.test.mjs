@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, at, until, rounds, from, whole } from '#server/engine/rules/index.mjs';
+import { at, until, rounds, from, whole } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
+import { bindFactGame, opponentFactSnapshot, roomFacts, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 
 // 发布计划R1.5：基础事实按物理选手与回合共享；不拿空列表或单次事件证明整个范围。
 const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
@@ -17,9 +17,9 @@ const result = (overrides = {}) => ({ seq: 5, section: 'battles', phase: 'combat
   source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' }, ...overrides,
 } });
 const capture = (overrides = {}, options = {}) => ({ next: false, events: [result(overrides)], frames: [board()], ...options });
-const apply = (s, captures = [capture()]) => s.engine.applyIngestFactEvidence(s.room.id, opponentFactSnapshot(s, { captures }));
+const apply = (s, captures = [capture()]) => applyEvidence(s, opponentFactSnapshot(s, { captures }));
 const read = (s, metric, window = at(4), playerId = s.id(0)) =>
-  createRoomFacts(s.room).coverage('kill.coverage', window, { playerId, metric });
+  roomFacts(s).coverage('kill.coverage', window, { playerId, metric });
 let operation = 0;
 const record = (s, kind, key, value) => s.act('record_rule_fact', {
   kind, key, value, operationId: `physical-coverage-operation-${++operation}`,
@@ -34,7 +34,7 @@ test('R1.5 物理覆盖：完整真实战斗按各自时点闭合，原生复制
     assert.notEqual(read(s, metric, until(4)).state, 'known');
     assert.notEqual(read(s, metric, at(4), s.id(2)).state, 'known');
     for (const requestId of ['native', 'copy', 'symbiosis'])
-      assert.deepEqual(createRoomFacts(s.room).restrict(['kill.coverage'], { requestId })
+      assert.deepEqual(roomFacts(s).restrict(['kill.coverage'], { requestId })
         .coverage('kill.coverage', at(4), { playerId: s.id(0), metric, requestId }), row);
   }
   assert.equal(read(s, 'kills').value.noTrigger, true);
@@ -69,7 +69,7 @@ test('R1.5 范围覆盖：离散回合只查所选回合；人工明确不完整
   record(s, 'kill.coverage', { playerId, metric: 'kills', fromRound: 4, throughRound: 4 },
     { closed: false, complete: false, noTrigger: false });
   assert.equal(read(s, 'kills').state, 'unknown');
-  assert.equal(createRoomFacts(s.room).coverage('kill.coverage', at(4),
+  assert.equal(roomFacts(s).coverage('kill.coverage', at(4),
     { playerId, metric: 'kills', gameRound: 4 }).state, 'unknown');
   assert.equal(read(s, 'damage').state, 'known');
 });
@@ -80,11 +80,11 @@ test('R1.5 覆盖反证：冲突保留，半段不能跨来源拼接；幽灵与
   for (const metric of ['battles', 'courage', 'damage', 'kills']) assert.equal(read(s, metric).state, 'conflict', metric);
   apply(s, [capture({}, { frames: [] }), { next: false, actual: false, frames: [board()] }]);
   for (const metric of ['damage', 'kills']) assert.equal(read(s, metric).state, 'unknown', metric);
-  apply(s, [capture({ ghost: true }, { actual: false })]);
+  apply(s, [capture({ ghost: true }, { actual: false }), capture({ ghost: true }, { actual: false })]);
   assert.equal(read(s, 'battles').state, 'known');
   assert.equal(read(s, 'courage').value.notApplicable, true);
-  assert.notEqual(createRoomFacts(s.room).get('damage', { playerId: s.id(0), gameRound: 4, occurrence: 1 }).state, 'known');
-  apply(s, [{ next: false, actual: false, frames: [board([0])] }]);
+  assert.notEqual(roomFacts(s).get('damage', { playerId: s.id(0), gameRound: 4, occurrence: 1 }).state, 'known');
+  apply(s, [{ next: false, actual: false, frames: [board([0])] }, { next: false, actual: false, frames: [board([0])] }]);
   for (const metric of ['battles', 'courage', 'damage', 'kills']) assert.equal(read(s, metric).state, 'unknown', metric);
 });
 
@@ -92,10 +92,10 @@ test('R1.5 首次击杀：人工单次击杀及窗口外候选都要完整前缀
   const s = setup(), playerId = s.id(0);
   record(s, 'kill', { victimId: s.id(7), gameRound: 4 },
     { killerId: playerId, lethal: true, alivePlayerIds: s.room.players.slice(0, 7).map(row => row.id) });
-  const first = (binding = {}) => createRoomFacts(s.room).restrict(['kill.first'], binding).get('kill.first', { playerId });
+  const first = (binding = {}) => roomFacts(s).restrict(['kill.first'], binding).get('kill.first', { playerId });
   assert.equal(first().state, 'unknown');
   assert.equal(first({ grantWindow: from(5) }).state, 'unknown');
-  const observed = createRoomFacts(s.room).observe('kill.first', whole(), { playerId }).items[0];
+  const observed = roomFacts(s).observe('kill.first', whole(), { playerId }).items[0];
   assert.equal(observed.state, 'known');
   assert.equal(observed.candidate.window.until, 4);
   record(s, 'kill.coverage', { playerId, metric: 'kills', fromRound: 1, throughRound: 4 },
@@ -154,7 +154,7 @@ test('R1.5 幽灵覆盖：人工生命数值不代替幽灵身份；已知幽灵
 test('R1.5 覆盖未决：真实击杀可独立成立，已有受害者损失冲突仍需核对范围', () => {
   const s = setup(), options = { frames: [board([3])] };
   apply(s, [capture({ lethal: true }, options), capture({ lethal: true, healthLost: 5, damageApplied: 5 }, options)]);
-  assert.equal(createRoomFacts(s.room).get('kill', { victimId: s.id(3), gameRound: 4 }).state, 'known');
+  assert.equal(roomFacts(s).get('kill', { victimId: s.id(3), gameRound: 4 }).state, 'known');
   assert.equal(read(s, 'kills').state, 'conflict');
 });
 
