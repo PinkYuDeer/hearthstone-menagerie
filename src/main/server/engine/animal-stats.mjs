@@ -2,6 +2,9 @@ import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from "#server/engine/rules/ruleset.mjs
 import { attributedEffects } from "#server/engine/rules/adapters/skill-impact.mjs";
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
+/** Read-only consumers also receive serialized state objects (test kits), not
+ * only engine instances; prefer the engine view when it exists. */
+const roomStates = engine => typeof engine?.roomStates === 'function' ? engine.roomStates() : engine?.rooms ?? {};
 const roleNumber = value => {
   const id = Number(value && typeof value === 'object' ? value.roleId : value);
   return Number.isInteger(id) && id >= 1 && id <= ANIMAL_ROLE_COUNT ? id : null;
@@ -85,7 +88,7 @@ export function animalStats(engine, roleId) {
   if (!engine || Object.hasOwn(engine, 'tutorialExamples')) {
     return { roleId: requestedRole, versions: [], unversioned: finish(unversioned) };
   }
-  for (const room of Object.values(engine.rooms ?? {})) {
+  for (const room of Object.values(roomStates(engine))) {
     if (room.demo || room.betaTest?.enabled) continue;
     const playerIds = new Set([
       ...(room.formerPlayers ?? []),

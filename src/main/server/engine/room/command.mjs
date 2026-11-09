@@ -347,6 +347,7 @@ function patchSessions(previous, changes = {}) {
   const next = copy(previous);
   if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new TypeError('Session patches must be a token map');
   for (const [token, session] of Object.entries(changes)) {
+    if (session === null) { delete next[token]; continue; }
     if (!session || session.token !== token || !['player', 'judge'].includes(session.role)
         || typeof session.name !== 'string' || !session.name.trim()) throw new TypeError('Invalid session record');
     setOwn(next, token, copy(session));
@@ -361,6 +362,34 @@ function readRoom(engine, roomId, supplied = null, privateView = false) {
 }
 export function querySession(engine, token) {
   const session = lookup(runtime(engine).state.sessions, token); if (!session) reject('请先选择身份登录', 403); return copy(session);
+}
+/** Frozen, no-copy read views for the server's persistence/scan paths. */
+export function queryRoomIds(engine) {
+  return Object.freeze(Object.keys(runtime(engine).state.rooms));
+}
+export function queryRoomState(engine, roomId) {
+  const room = lookup(runtime(engine).state.rooms, roomId); return room ? readonly(room) : null;
+}
+export function queryRoomStates(engine) {
+  return readonly({ ...runtime(engine).state.rooms });
+}
+export function querySessionStates(engine) {
+  return readonly(runtime(engine).state.sessions);
+}
+export function queryOptionalSession(engine, token) {
+  const session = lookup(runtime(engine).state.sessions, token); return session ? readonly(session) : null;
+}
+/** Engine rollback boundary: restore one room (or delete it) and/or sessions
+ * after a failed commit, invalidating that room's idempotency cache. */
+export function rollbackRoomState(engine, roomId, roomState, sessions) {
+  const rt = runtime(engine), rooms = { ...rt.state.rooms };
+  if (roomState === null) delete rooms[roomId]; else rooms[roomId] = copy(roomState);
+  const operations = { ...(rt.state.operations ?? {}) }; delete operations[roomId];
+  rt.state = { sessions: sessions === undefined ? rt.state.sessions : copy(sessions), rooms, operations };
+}
+export function rollbackSessionStates(engine, sessions) {
+  const rt = runtime(engine);
+  rt.state = { ...rt.state, sessions: copy(sessions) };
 }
 function executeCommand(engine, roomId, supplied, payload = {}, capability = null) {
   const rt = runtime(engine), command = rt.commands.get(payload?.type);

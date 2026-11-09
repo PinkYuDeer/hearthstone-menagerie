@@ -36,7 +36,6 @@ import { GAMEPLAY_ACHIEVEMENTS, gameplayAchievementEvents } from "#server/achiev
 import { COMMEMORATIVE_ACHIEVEMENTS, commemorativeAchievementEvents } from "#server/achievements/commemorative-achievements.mjs";
 import { GOD_SERVICE_ACHIEVEMENTS, godServiceEvents } from "#server/achievements/god-bureau.mjs";
 import { applyGodBureauTopic } from "#server/migrations/god-bureau-topic.mjs";
-import { restoreKnownAssistantReferees } from "#server/migrations/assistant-referees.mjs";
 import { applyRefreshCoinTopic } from "#server/migrations/refresh-coin-topic.mjs";
 import { createMengSite } from "#server/engine/meng-site.mjs";
 import { DemoRooms } from "#server/tournament/demo-rooms.mjs";
@@ -478,34 +477,18 @@ export async function createServer(options = {}) {
         await rename(bootstrapTemp, bootstrapPath);
       } catch (error) { await unlink(bootstrapTemp).catch(() => {}); throw error; }
     }
-    await accounts.migrateLegacySessions(Object.values(engine.sessions));
+    await accounts.migrateLegacySessions(Object.values(engine.sessionStates()));
   }
   discussionStore.reconcileQuotaRewards();
   if (authEnabled) {
     discussionStore.reconcileAdoptionNotifications();
   }
   discussionDb.exec('CREATE TABLE IF NOT EXISTS account_match_history (room_id TEXT PRIMARY KEY, state TEXT NOT NULL)');
-  // Repair the two confirmed event rosters before importing service history.
-  // Historical participation never re-enrolls a referee or restores authority.
-  let repairedReferees = false;
-  discussionDb.exec('BEGIN IMMEDIATE');
-  try {
-    for (const room of Object.values(engine.rooms)) {
-      if (!restoreKnownAssistantReferees(room)) continue;
-      repairedReferees = true;
-      room.revision = (room.revision ?? 0) + 1;
-      if (store) discussionDb.prepare('UPDATE rooms SET state = ? WHERE id = ?').run(JSON.stringify(room), room.id);
-    }
-    for (const archived of discussionDb.prepare('SELECT room_id,state FROM account_match_history').all()) {
-      const room = JSON.parse(archived.state);
-      if (restoreKnownAssistantReferees(room)) discussionDb.prepare('UPDATE account_match_history SET state = ? WHERE room_id = ?').run(JSON.stringify(room), archived.room_id);
-    }
-    discussionDb.exec('COMMIT');
-  } catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
-  if (repairedReferees && !store) await saveState(dataFile, engine.serialize());
+  // 启动时的辅助裁判/历史归档修复属一次性数据迁移，留阶段10（阶段17部署前完成），
+  // 本阶段启动流程不再修改已保存房间。
   const accountHistory = () => {
     const archived = Object.fromEntries(discussionDb.prepare('SELECT room_id, state FROM account_match_history').all().map(row => [row.room_id, JSON.parse(row.state)]));
-    return { rooms: { ...archived, ...engine.rooms } };
+    return { rooms: { ...archived, ...engine.roomStates() } };
   };
   const reconcileGameplayAchievements = (name = null) => {
     const candidates = Object.values(accountHistory().rooms).flatMap(room => gameplayAchievementEvents(room))
@@ -588,7 +571,8 @@ export async function createServer(options = {}) {
       selectedCount += Object.values(draft?.picks ?? {}).filter(value => Number(value) === roleId).length;
       bannedCount += Object.values(draft?.bans ?? {}).filter(roles => Array.isArray(roles) && roles.some(value => Number(value) === roleId)).length;
     };
-    for (const room of Object.values(engine.rooms ?? {})) {
+    for (const roomId of engine.roomIds()) {
+      const room = engine.roomState(roomId);
       if (room.betaTest?.enabled) continue;
       for (const round of room.rounds ?? []) {
         const confirmed = Date.parse(round.confirmedAt || '');
@@ -603,7 +587,7 @@ export async function createServer(options = {}) {
   };
   const decorateDiscussion = topic => topic ? { ...topic, animalStats: discussionAnimalStats(topic) } : topic;
   const streams = new Map();
-  const ingestCompanionPresence = createIngestCompanionPresence({ rooms: () => engine.rooms,
+  const ingestCompanionPresence = createIngestCompanionPresence({ rooms: () => engine.roomStates(),
     now: options.ingestCompanionNow, ttlMs: options.ingestCompanionTtlMs });
   const projectLiveStage = createIngestLiveStageProjector({ now: options.ingestCompanionNow });
   // Ingest-driven revisions can arrive much faster than a browser needs.
@@ -618,6 +602,14 @@ export async function createServer(options = {}) {
   // viewer identity. Multiple tabs for the same player/judge can then reuse
   // the same payload instead of cloning and stringifying the room again.
   const sseProjectionCache = new Map();
+  // Companion presence and ingest display changes are pushed without touching
+  // the room record or its revision; their version participates in the cache key.
+  const auxiliaryVersions = new Map();
+  const auxiliaryVersion = roomId => auxiliaryVersions.get(roomId) ?? 0;
+  function bumpAuxiliaryVersion(roomId) {
+    auxiliaryVersions.set(roomId, auxiliaryVersion(roomId) + 1);
+    sseProjectionCache.delete(roomId);
+  }
   const SSE_TOKEN_MARKER = '__zoo_sse_token__';
   const maxSseBufferBytes = options.maxSseBufferBytes ?? 512 * 1024;
   const maxSsePendingEvents = options.maxSsePendingEvents ?? 8;
@@ -769,14 +761,14 @@ export async function createServer(options = {}) {
     const sessionOnly = !roomId && scope === 'sessions';
     return queueMutation(async () => {
       const before = roomId
-        ? { version: 1, rooms: Object.hasOwn(engine.rooms, roomId) ? { [roomId]: structuredClone(engine.rooms[roomId]) } : {}, ...(trackSessions ? { sessions: structuredClone(engine.sessions) } : {}) }
-        : sessionOnly ? { version: 1, rooms: {}, sessions: structuredClone(engine.sessions) } : engine.serialize();
+        ? { version: 1, rooms: engine.roomState(roomId) ? { [roomId]: engine.roomState(roomId) } : {}, ...(trackSessions ? { sessions: engine.sessionStates() } : {}) }
+        : sessionOnly ? { version: 1, rooms: {}, sessions: engine.sessionStates() } : engine.serialize();
       try {
         const result = operation();
         if (result === NO_MUTATION) return null;
         const after = roomId
-          ? { version: 1, rooms: Object.hasOwn(engine.rooms, roomId) ? { [roomId]: structuredClone(engine.rooms[roomId]) } : {}, ...(trackSessions ? { sessions: structuredClone(engine.sessions) } : {}) }
-          : sessionOnly ? { version: 1, rooms: {}, sessions: structuredClone(engine.sessions) } : engine.serialize();
+          ? { version: 1, rooms: engine.roomState(roomId) ? { [roomId]: engine.roomState(roomId) } : {}, ...(trackSessions ? { sessions: engine.sessionStates() } : {}) }
+          : sessionOnly ? { version: 1, rooms: {}, sessions: engine.sessionStates() } : engine.serialize();
         if (store) persistRoomTransition(store, roomId, before, after, () => persistExtra?.(result));
         else {
           await saveState(dataFile, engine.serialize());
@@ -789,11 +781,8 @@ export async function createServer(options = {}) {
         committed(result);
         return result;
       } catch (error) {
-        if (roomId) {
-          if (before.rooms[roomId]) engine.rooms[roomId] = before.rooms[roomId];
-          else delete engine.rooms[roomId];
-          if (trackSessions) engine.sessions = before.sessions;
-        } else if (sessionOnly) engine.sessions = before.sessions;
+        if (roomId) engine.rollbackRoom(roomId, before.rooms[roomId] ?? null, trackSessions ? before.sessions : undefined);
+        else if (sessionOnly) engine.rollbackSessions(before.sessions);
         else engine.restore(before);
         if (!store && persistExtra) await saveState(dataFile, engine.serialize());
         throw error;
@@ -872,9 +861,10 @@ export async function createServer(options = {}) {
   function streamPayload(room, token) {
     engine.refreshRabbitReceiptWindows(room);
     const { viewer, key } = streamViewerKey(room, token);
+    const streamVersion = `${room.revision}:${auxiliaryVersion(room.id)}`;
     let roomCache = sseProjectionCache.get(room.id);
-    if (!roomCache || roomCache.revision !== room.revision) {
-      roomCache = { revision: room.revision, views: new Map() };
+    if (!roomCache || roomCache.revision !== streamVersion) {
+      roomCache = { revision: streamVersion, views: new Map() };
       sseProjectionCache.set(room.id, roomCache);
     }
     let data = roomCache.views.get(key);
@@ -907,7 +897,7 @@ export async function createServer(options = {}) {
     if (!state || state.closed || state.response.destroyed || state.response.writableEnded) return;
     if (state.authorized && !state.authorized()) return dropStream(state.roomId, state.response);
     state.latestRoom = room;
-    if (!state.slow && state.lastRevision === room.revision) return;
+    if (!state.slow && state.lastRevision === room.revision && state.lastAuxiliary === auxiliaryVersion(room.id)) return;
     if (state.slow) {
       state.pendingEvents += 1;
       if (state.pendingEvents > maxSsePendingEvents) dropStream(state.roomId, state.response);
@@ -920,6 +910,7 @@ export async function createServer(options = {}) {
     const body = `id: ${room.revision}\ndata: ${streamPayload(room, state.token)}\n\n`;
     const accepted = (state.output ?? state.response).write(body);
     state.lastRevision = room.revision;
+    state.lastAuxiliary = auxiliaryVersion(room.id);
     if (!accepted) {
       state.slow = true;
       state.pendingEvents = 0;
@@ -970,12 +961,10 @@ export async function createServer(options = {}) {
     for (const roomId of roomIds) {
       const edgeVersion = ingestCompanionPresence.version(roomId);
       if (edgeVersion === undefined) continue;
-      await transaction(roomId, () => {
-        const room = engine.rooms[roomId];
-        if (!room || room.phase === 'finished') return NO_MUTATION;
-        room.revision = (room.revision ?? 0) + 1;
-        return room;
-      }, room => { if (room) publish(room); });
+      // Presence is transport state, not room state: push an update without
+      // rewriting the room or its revision.
+      const room = engine.getPrivateRoom(roomId);
+      if (room && room.phase !== 'finished') { bumpAuxiliaryVersion(roomId); publish(room); }
       ingestCompanionPresence.acknowledge(roomId, edgeVersion);
     }
   }
@@ -1037,7 +1026,7 @@ export async function createServer(options = {}) {
     departure.timer = setTimeout(() => {
       void transaction(roomId, () => {
         if (stopping || presenceTimers.get(roomId)?.get(playerId) !== departure || connectionCount(roomId, playerId)) return NO_MUTATION;
-        const current = engine.rooms[roomId];
+        const current = engine.roomState(roomId);
         const owned = current?.players.find(item => item.id === playerId && activeClaimed(item) && item.connected && item.sessionToken === departure.sessionToken);
         if (!owned) { cancelDeparture(roomId, playerId); return NO_MUTATION; }
         return engine.expirePlayer(roomId, playerId, departure.sessionToken) ?? NO_MUTATION;
@@ -1055,14 +1044,14 @@ export async function createServer(options = {}) {
 
   function scheduleJudgeDeparture(roomId, judge) {
     const judgeId = judge.id;
-    if (stopping || engine.rooms[roomId]?.phase === 'finished' || judge.name === engine.rooms[roomId]?.god.name || judgeConnectionCount(roomId, judgeId) || judgePresenceTimers.get(roomId)?.has(judgeId)) return;
+    if (stopping || engine.roomState(roomId)?.phase === 'finished' || judge.name === engine.roomState(roomId)?.god.name || judgeConnectionCount(roomId, judgeId) || judgePresenceTimers.get(roomId)?.has(judgeId)) return;
     if (!judgePresenceTimers.has(roomId)) judgePresenceTimers.set(roomId, new Map());
     const departure = { judgeId, timer: null };
     judgePresenceTimers.get(roomId).set(judgeId, departure);
     departure.timer = setTimeout(() => {
       void transaction(roomId, () => {
         if (stopping || judgePresenceTimers.get(roomId)?.get(judgeId) !== departure || judgeConnectionCount(roomId, judgeId)) return NO_MUTATION;
-        const current = engine.rooms[roomId];
+        const current = engine.roomState(roomId);
         const member = current?.judges.find((item) => item.id === judgeId);
         if (!member || current.phase === 'finished' || member.name === current.god.name) { cancelJudgeDeparture(roomId, judgeId); return NO_MUTATION; }
         return engine.expireAuxiliaryJudge(roomId, judgeId) ?? NO_MUTATION;
@@ -1080,9 +1069,9 @@ export async function createServer(options = {}) {
 
   function synchronizePresence(roomId) {
     if (stopping) return;
-    const current = engine.rooms[roomId];
+    const current = engine.roomState(roomId);
     if (!current) { clearRoomPresence(roomId); return; }
-    const claimed = new Map(current.players.filter(player => !player.testBot && activeClaimed(player) && engine.sessions[player.sessionToken]?.role === 'player').map(player => [player.id, player]));
+    const claimed = new Map(current.players.filter(player => !player.testBot && activeClaimed(player) && engine.findSession(player.sessionToken)?.role === 'player').map(player => [player.id, player]));
     const tokenOwners = new Map([...claimed.values()].map(player => [player.sessionToken, player]));
     const judges = new Map(current.judges.map(judge => [judge.id, judge]));
     const namedJudges = new Map(current.judges.map(judge => [judge.name, judge]));
@@ -1127,9 +1116,9 @@ export async function createServer(options = {}) {
     if (!['player', 'judge'].includes(actor.role)) return;
     if (!presenceConnections.has(roomId)) presenceConnections.set(roomId, new Map());
     presenceConnections.get(roomId).set(response, { token: actor.token, playerId: null, judgeId: null, judgeName: actor.role === 'judge' ? actor.name : null, revoked: false });
-    const owner = engine.rooms[roomId]?.players.find(player => player.sessionToken === actor.token && activeClaimed(player));
+    const owner = engine.roomState(roomId)?.players.find(player => player.sessionToken === actor.token && activeClaimed(player));
     if (owner) cancelDeparture(roomId, owner.id);
-    const judge = actor.role === 'judge' && engine.rooms[roomId]?.judges.find(member => member.name === actor.name);
+    const judge = actor.role === 'judge' && engine.roomState(roomId)?.judges.find(member => member.name === actor.name);
     if (judge) cancelJudgeDeparture(roomId, judge.id);
     // Reopening the same owned stream restores online state without changing
     // identity. Observers and revoked memberships never acquire a seat here.
@@ -1168,7 +1157,7 @@ export async function createServer(options = {}) {
   }
 
   // Restore the same reconnect buffer for claimed player seats and auxiliary judges.
-  for (const roomId of Object.keys(engine.rooms)) synchronizePresence(roomId);
+  for (const roomId of engine.roomIds()) synchronizePresence(roomId);
 
   let ingestRoomEventConsumer = null, ingestRoomEventTimer = null, ingestRoomEventError = null;
   let ingestRuleEvidenceStore = null;
@@ -1180,7 +1169,7 @@ export async function createServer(options = {}) {
   }
   async function refreshCatalogDependentEvidence() {
     if (!ingestRuleEvidenceStore) return;
-    const snapshots = Object.values(engine.rooms).map(room => ingestRuleEvidenceStore.load(room)).filter(Boolean);
+    const snapshots = engine.roomIds().map(roomId => ingestRuleEvidenceStore.load(engine.roomState(roomId))).filter(Boolean);
     const getVerifiedCardCatalog = await prepareCardCatalogs(snapshots);
     for (const snapshot of snapshots) {
       const fingerprint = JSON.stringify([snapshot.digest, ...ruleSnapshotCardBuilds(snapshot).map(build => {
@@ -1235,7 +1224,7 @@ export async function createServer(options = {}) {
         const events = await readRoomEvents(options);
         const prepared = await ingestRuleEvidenceStore.prepare(events);
         preparedRuleEvidence.set(events, prepared);
-        const cached = [...new Set(events.map(event => event.roomId))].map(id => ingestRuleEvidenceStore.load(engine.rooms[id])).filter(Boolean);
+        const cached = [...new Set(events.map(event => event.roomId))].map(id => ingestRuleEvidenceStore.load(engine.roomState(id))).filter(Boolean);
         preparedCardCatalogs.set(events, await prepareCardCatalogs([...prepared.values()].map(row => row.snapshot).concat(cached)));
         return events;
       },
@@ -1243,14 +1232,14 @@ export async function createServer(options = {}) {
       batchSize: options.ingestRoomEventBatchSize ?? 100,
       transaction: (operation, batch) => queueMutation(async () => {
         const roomIds = [...new Set(batch.events.map(event => event.roomId))];
-        const before = { version: 1, rooms: Object.fromEntries(roomIds.filter(id => engine.rooms[id])
-          .map(id => [id, structuredClone(engine.rooms[id])])) };
+        const before = { version: 1, rooms: Object.fromEntries(roomIds.filter(id => engine.roomState(id))
+          .map(id => [id, engine.roomState(id)])) };
         stagedCursor = null; stagedRooms = []; stagedEvents = []; stagedRuleEvidence = null;
         try {
           const result = operation();
           if (result && typeof result.then === 'function') throw new TypeError('ingest room projection must be synchronous');
-          const after = { version: 1, rooms: Object.fromEntries(roomIds.filter(id => engine.rooms[id])
-            .map(id => [id, structuredClone(engine.rooms[id])])) };
+          const after = { version: 1, rooms: Object.fromEntries(roomIds.filter(id => engine.roomState(id))
+            .map(id => [id, engine.roomState(id)])) };
           persistRoomTransition(store, null, before, after, () => {
             if (stagedCursor !== batch.nextCursor) throw new Error('ingest_room_event_cursor_not_staged');
             const appliedAt = new Date().toISOString();
@@ -1262,8 +1251,7 @@ export async function createServer(options = {}) {
           return result;
         } catch (error) {
           for (const id of roomIds) {
-            if (before.rooms[id]) engine.rooms[id] = before.rooms[id];
-            else delete engine.rooms[id];
+            engine.rollbackRoom(id, before.rooms[id] ?? null);
           }
           throw error;
         } finally { stagedCursor = null; stagedRooms = []; stagedEvents = []; stagedRuleEvidence = null; }
@@ -1279,10 +1267,10 @@ export async function createServer(options = {}) {
           if (!prior) stagedEvents.push(event);
         }
         stagedRooms = applyIngestRoomEvents(engine, stagedEvents);
-        stagedRuleEvidence = ingestRuleEvidenceStore.stage(stagedEvents, preparedRuleEvidence.get(events), engine.rooms);
+        stagedRuleEvidence = ingestRuleEvidenceStore.stage(stagedEvents, preparedRuleEvidence.get(events), engine.roomStates());
         const changed = new Map(stagedRooms.map(room => [room.id, room]));
         for (const roomId of new Set(stagedEvents.map(event => event.roomId))) {
-          const room = engine.rooms[roomId];
+          const room = engine.getPrivateRoom(roomId);
           const snapshot = stagedRuleEvidence.snapshots.get(roomId) ?? ingestRuleEvidenceStore.load(room);
           if (!snapshot) continue;
           if (!room.formalCompanion?.enabled || room.formalCompanion.version !== 2
@@ -1297,10 +1285,10 @@ export async function createServer(options = {}) {
           engine.applyIngestHawkEvidence(roomId, snapshot);
           engine.applyIngestLionEvidence(roomId, snapshot);
           engine.applyIngestCombatEvidence(roomId, snapshot, { getVerifiedCardCatalog: preparedCardCatalogs.get(events) });
-          if (JSON.stringify(engine.rooms[roomId]) !== before) changed.set(roomId, engine.rooms[roomId]);
+          if (JSON.stringify(engine.getPrivateRoom(roomId)) !== before) changed.set(roomId, engine.getPrivateRoom(roomId));
         }
         for (const roomId of new Set(stagedEvents.map(event => event.roomId))) {
-          const room = engine.rooms[roomId];
+          const room = engine.getPrivateRoom(roomId);
           if (!room) continue;
           const before = JSON.stringify(room.formalCompanion);
           refreshIngestRegistrationDisplay(room);
@@ -1361,17 +1349,17 @@ export async function createServer(options = {}) {
         const body = await readBodyJson(request, MAX_INGEST_RESOLVE_BYTES);
         let account;
         try { account = accounts.profile(body.deviceAccount); } catch { account = null; }
-        if (!account && options.feederToken && engine.betaTestRoomsEnabled) account = feederAccount(body.deviceAccount, engine.rooms);
+        if (!account && options.feederToken && (engine.options?.betaTestRoomsEnabled ?? options.betaTestRooms === true)) account = feederAccount(body.deviceAccount, engine.roomStates());
         if (!account) return json(response, 403, { error: 'account_not_found' });
         const capture = { ...body, deviceId: body.deviceId ?? null };
-        const resolve = () => resolveIngestCapture({ rooms: engine.rooms, account, capture });
+        const resolve = () => resolveIngestCapture({ rooms: engine.roomStates(), account, capture });
         await publishIngestPresenceEdges(ingestCompanionPresence.record({ deviceId: capture.deviceId, account, resolution: resolve(),
           ...(Object.hasOwn(body, 'party') ? { party: body.party } : {}),
           ...(Object.hasOwn(body, 'selections') ? { selections: body.selections } : {}),
           ...(Object.hasOwn(body, 'matchmaking') ? { matchmaking: body.matchmaking } : {}) }));
         const resolution = resolve();
         return json(response, 200, { ...resolution, companionContext: projectIngestCompanionContext({
-          rooms: engine.rooms, account, resolution, catalog: animalCatalog,
+          rooms: engine.roomStates(), account, resolution, catalog: animalCatalog,
           resultsForRoom: room => {
             const results = engine.results(room);
             return [...results, engine.godResult(room, results)];
@@ -1722,7 +1710,7 @@ export async function createServer(options = {}) {
           const requestedName = cleanBattleTag(authEnabled ? payload?.name ?? request.account.name : payload?.name);
           // Older seats can have a decomposed Unicode BattleTag. Keep their
           // existing spelling for name-based reconnects; new accounts use NFC.
-          const name = authEnabled ? Object.values(engine.sessions).find(actor => actor.name.normalize('NFC') === requestedName.normalize('NFC'))?.name ?? requestedName.normalize('NFC') : requestedName;
+          const name = authEnabled ? Object.values(engine.sessionStates()).find(actor => actor.name.normalize('NFC') === requestedName.normalize('NFC'))?.name ?? requestedName.normalize('NFC') : requestedName;
           if (authEnabled && name.normalize('NFC') !== request.account.name.normalize('NFC')) throw new TournamentError('战网 ID 必须与当前账户一致', 403);
           if (authEnabled && payload?.role === 'judge' && !request.account.canJudge) {
             throw Object.assign(new TournamentError('请先完成裁判教程，取得裁判教程毕业认证', 403), { code: 'JUDGE_TUTORIAL_REQUIRED' });
@@ -1749,7 +1737,7 @@ export async function createServer(options = {}) {
             publish(room);
           }
         }, {
-          lockKeys: ['global', 'discussions', ...Object.keys(engine.rooms)],
+          lockKeys: ['global', 'discussions', ...engine.roomIds()],
           persistExtra: result => migrateDiscussionIdentity(result.previousName, result.session.name),
         });
         return json(response, 200, result.session);

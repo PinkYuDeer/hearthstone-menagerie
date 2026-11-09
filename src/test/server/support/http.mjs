@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { createServer } from '#server/server.mjs';
 import { temporaryRoot } from '#server/paths.mjs';
 
-export async function httpFixture(t, scenario, { authenticated = false } = {}) {
+export async function httpFixture(t, scenario, { authenticated = false, options = {} } = {}) {
   const root = join(temporaryRoot, 'tmp', 'beta-guard-http');
   await mkdir(root, { recursive: true });
   const directory = await mkdtemp(join(root, 'case-'));
@@ -13,7 +13,7 @@ export async function httpFixture(t, scenario, { authenticated = false } = {}) {
   // This is persistence of a state reached entirely by public actions, not a
   // fabricated business structure or a production database copy.
   await writeFile(dataFile, JSON.stringify(scenario.engine.serialize()));
-  const server = await createServer({ dataFile, authEnabled: authenticated, mengConfig: null, presenceGraceMs: 0 });
+  const server = await createServer({ dataFile, authEnabled: authenticated, mengConfig: null, presenceGraceMs: 0, ...options });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(async () => { server.closeEventStreams(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
     if (!resolve(directory).startsWith(resolve(root) + sep)) throw new Error('Test cleanup escaped its own root');

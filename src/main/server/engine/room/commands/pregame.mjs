@@ -258,7 +258,7 @@ export function advanceFormalRoom(engine, id, options = {}, runServer) {
   for (let step = 0; step < 4; step++) {
     room = engine.getPrivateRoom(id);
     const actual = room.players.filter(person => !person.managed && (person.membership ?? 'active') === 'active'
-      && Number.isInteger(person.seat) && person.seat >= 1 && person.seat <= 8 && engine.sessions[person.sessionToken]?.role === 'player');
+      && Number.isInteger(person.seat) && person.seat >= 1 && person.seat <= 8 && engine.findSession(person.sessionToken)?.role === 'player');
     if (actual.length !== 8 || new Set(actual.map(person => person.seat)).size !== 8) return result({ code: 'players_required', reason: '等待八位真实选手入座' });
     let payload;
     if (room.phase === 'lobby') payload = { type: 'begin_ban' };

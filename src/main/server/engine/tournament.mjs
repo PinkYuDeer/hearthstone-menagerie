@@ -1966,6 +1966,30 @@ export class TournamentEngine {
     return actor;
   }
 
+  // Phase 08 task 1 compatibility shims: server modules read through the same
+  // interface as RoomEngine. Copies are returned because this old engine still
+  // mutates its live rooms in place. Removed with this file in task 4.
+  roomIds() { return Object.freeze(Object.keys(this.rooms)); }
+  roomState(id) { const room = this.rooms[id]; return room ? clone(room) : null; }
+  roomStates() { return clone(this.rooms); }
+  findSession(token) {
+    const session = typeof token === 'string' ? this.sessions[token] : null;
+    return session ? Object.freeze(clone(session)) : null;
+  }
+  sessionStates() { return Object.freeze(clone(this.sessions)); }
+  deleteSession(token) {
+    if (typeof token !== 'string' || !token) fail('请提供要删除的会话');
+    if (!Object.hasOwn(this.sessions, token)) return { deleted: false };
+    delete this.sessions[token];
+    return { deleted: true };
+  }
+  rollbackRoom(id, roomState, sessions) {
+    if (roomState === null) delete this.rooms[id];
+    else this.rooms[id] = clone(roomState);
+    if (sessions !== undefined) this.sessions = clone(sessions);
+  }
+  rollbackSessions(sessions) { this.sessions = clone(sessions); }
+
   createSession({ name, role } = {}) {
     if (!['judge', 'player'].includes(role)) fail('请选择裁判或选手身份');
     const token = randomBytes(24).toString('base64url');

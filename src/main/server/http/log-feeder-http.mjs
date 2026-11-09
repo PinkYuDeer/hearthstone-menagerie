@@ -20,7 +20,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
       json(response, 401, { error: 'feeder_unauthorized' }); return true;
     }
     if (path === '/internal/feeder/rooms' && request.method === 'GET') {
-      const rooms = Object.values(engine.rooms).filter(testRoom).map(room => ({
+      const rooms = Object.values(engine.roomStates()).filter(testRoom).map(room => ({
         id: room.id, title: room.title, phase: room.phase, roundNumber: room.roundNumber,
         players: (room.players ?? []).filter(player => (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8)
           .map(player => ({ seat: player.seat, name: player.name, testBot: player.testBot === true }))
@@ -30,7 +30,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
     }
     if (path === '/internal/feeder/pairings' && request.method === 'POST') {
       const body = await readBodyJson(request, 4096);
-      const room = engine.rooms[body?.roomId];
+      const room = engine.roomState(body?.roomId);
       const battleTag = typeof body?.battleTag === 'string' ? body.battleTag.normalize('NFC') : '';
       if (!testRoom(room)) { json(response, 404, { error: 'test_room_not_found' }); return true; }
       if (!BATTLE_TAG.test(battleTag) || typeof body.code !== 'string' || !/^[A-F0-9]{12}$/i.test(body.code)) {
@@ -45,7 +45,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
     }
     const restart = ROOM.exec(path);
     if (restart && request.method === 'POST') {
-      const id = restart[1], room = engine.rooms[id];
+      const id = restart[1], room = engine.roomState(id);
       if (!testRoom(room)) { json(response, 404, { error: 'test_room_not_found' }); return true; }
       const judgeName = (room.judges ?? []).find(judge => judge.name === room.god?.name)?.name ?? room.judges?.[0]?.name;
       if (!judgeName) { json(response, 409, { error: 'room_has_no_judge' }); return true; }
@@ -69,9 +69,9 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
             return engine.getRoom(id);
           }, result => publish(result));
         } catch (error) { blocked = String(error?.message ?? error); }
-      } finally { delete engine.sessions[token]; }
+      } finally { engine.deleteSession(token); }
       await publishPresenceEdges(presence.forget(id, account => account.id.startsWith('feeder:')));
-      json(response, 200, { restarted: true, phase: engine.rooms[id].phase, ...(blocked ? { blocked } : {}) }); return true;
+      json(response, 200, { restarted: true, phase: engine.roomState(id)?.phase, ...(blocked ? { blocked } : {}) }); return true;
     }
     json(response, 404, { error: 'not_found' }); return true;
   };

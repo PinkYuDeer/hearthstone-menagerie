@@ -171,8 +171,8 @@ export class DemoRooms {
       if (!entry.viewerPlayerId) entry.viewerPlayerId = [...room.players].sort((a, b) => (a.number ?? a.seat) - (b.number ?? b.seat))[0]?.id ?? null;
     }
     if (observer) entry.viewerPlayerId = observer.view === 'judge' ? null : observer.view;
-    const actor = observer ? entry.mode === 'auto' ? entry.observerSession : entry.engine.sessions[entry.observer.actorToken()]
-      : entry.mode === 'player' ? entry.engine.sessions[entry.controller.botToken(room, entry.viewerPlayerId)] : entry.session;
+    const actor = observer ? entry.mode === 'auto' ? entry.observerSession : entry.engine.findSession(entry.observer.actorToken())
+      : entry.mode === 'player' ? entry.engine.findSession(entry.controller.botToken(room, entry.viewerPlayerId)) : entry.session;
     const snapshotKey = `${room.revision}:${entry.mode}:${actor?.token || ''}`;
     if (entry.snapshotKey !== snapshotKey) {
       // The new layer owns viewer filtering; pass the resolved viewer's token
@@ -274,7 +274,7 @@ export class DemoRooms {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new RoomError('演示操作无效');
     if (payload.type === 'revise_skunk_damage') {
       const room = entry.engine.getPrivateRoom(id), actor = entry.observer
-        ? entry.engine.sessions[entry.observer.actorToken()] : entry.session;
+        ? entry.engine.findSession(entry.observer.actorToken()) : entry.session;
       if (!['judge', 'test'].includes(entry.mode) || !viewerOf(entry.engine, room, actor).isJudge)
         throw new RoomError('只有当前模拟裁判可以更正反甲登记', 403);
     }

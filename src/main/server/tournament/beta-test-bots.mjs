@@ -46,7 +46,7 @@ function controllerFor(engine, room) {
   // The session tokens are persisted with players. Reconstruct this transient
   // index on every tick, including the first tick after a server restart.
   controller.state(room.id).bots = new Map(room.players.filter(player => active(player) && player.testBot
-    && engine.sessions[player.sessionToken]?.role === 'player').map(player => [player.id, player.sessionToken]));
+    && engine.findSession(player.sessionToken)?.role === 'player').map(player => [player.id, player.sessionToken]));
   return controller;
 }
 
@@ -55,7 +55,7 @@ export function fillBetaTestSeats(engine, room, actor) {
   if (room.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
   const roomId = room.id;
   const humans = room.players.filter(player => active(player) && !player.testBot);
-  const sessionActor = engine.sessions[actor?.token];
+  const sessionActor = engine.findSession(actor?.token);
   const judgeHost = room.betaTest.fullCompanionTest === true && sessionActor?.role === 'judge' && engine.isJudge(room, sessionActor);
   if (!judgeHost && (sessionActor?.role !== 'player' || sessionActor.name !== room.hostPlayerName
       || !humans.some(player => player.sessionToken === sessionActor.token))) fail(403, '请由本房间裁判或已入座房主补齐人机');

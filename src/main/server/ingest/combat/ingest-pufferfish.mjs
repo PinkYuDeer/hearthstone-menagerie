@@ -84,12 +84,12 @@ function settleSurvivors(engine, id, blast) {
  * remains a real kill while a missing/corrected trigger proof suspends its blast. */
 export function settleIngestPufferfish(engine, room) {
   if (room.workflowVersion !== 2 || !['playing', 'postgame'].includes(room.phase) || !room.formalCompanion) return;
-  for (const candidate of effectiveCombatEvents(engine.rooms[room.id] ?? room)) {
-    const current = engine.rooms[room.id] ?? room;
+  for (const candidate of effectiveCombatEvents(engine.roomState(room.id) ?? room)) {
+    const current = engine.roomState(room.id) ?? room;
     if (!candidate.ingestPufferfishTrigger || !pufferfishDeathEvents(current).some(event => event.id === candidate.id)) continue;
     if (!current.current.pufferfishPreRankings) engine.applyCompanionAction(room.id, { type: 'record_pufferfish_order',
       rankings: candidate.ingestPufferfishTrigger.players.map(player => player.playerId), gameRound: candidate.gameRound });
   }
-  const current = engine.rooms[room.id] ?? room, blast = pufferfishExplosions(current).at(-1);
+  const current = engine.roomState(room.id) ?? room, blast = pufferfishExplosions(current).at(-1);
   if (current.current.pufferfishPreRankings && blast) settleSurvivors(engine, room.id, blast);
 }

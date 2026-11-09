@@ -58,12 +58,14 @@ export class DemoEngine {
   resolveRoomId(reference) { return this.engine.resolveRoomId(reference); }
   getRoom(id, token = null) { return this.engine.getRoom(id, token); }
   getPrivateRoom(id) { return this.engine.getPrivateRoom(id); }
+  roomState(id) { return this.engine.roomState(id); }
+  findSession(token) { return this.engine.findSession(token); }
   isJudge(room, actor) { return this.engine.isJudge(room, actor); }
   judge(room, actor) { return this.engine.judge(room, actor); }
   animalRefreshNow() { return this.engine.animalRefreshNow(); }
   animalRefreshAvailability(room, playerId) { return this.engine.animalRefreshAvailability(room, playerId); }
-  get rooms() { return this.engine.rooms; }
-  get sessions() { return this.engine.sessions; }
+  get rooms() { return this.engine.roomStates(); }
+  get sessions() { return this.engine.sessionStates(); }
   get options() { return this.engine.options; }
 
   demoRefreshBalance(room, playerId) {

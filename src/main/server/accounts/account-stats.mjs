@@ -15,6 +15,9 @@ const allRoomPlayers = room => {
   }
   return [...players.values()];
 };
+/** Read-only consumers also receive serialized state objects (test kits), not
+ * only engine instances; prefer the engine view when it exists. */
+const roomStates = engine => typeof engine?.roomStates === 'function' ? engine.roomStates() : engine?.rooms ?? {};
 const animalName = roleId => roleId === GOD_ROLE_ID ? '上帝' : ROLE_NAMES[roleId] ?? '未记录动物';
 const roleNumber = value => {
   const id = Number(typeof value === 'object' && value ? value.roleId : value);
@@ -89,7 +92,7 @@ function accountMatches(engine, name) {
   const matches = [];
   if (typeof name !== 'string' || !name.trim()) return matches;
   const accountName = normalizedName(name);
-  const rooms = Object.values(engine?.rooms ?? {}).sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')) || String(a.id).localeCompare(String(b.id)));
+  const rooms = Object.values(roomStates(engine)).sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')) || String(a.id).localeCompare(String(b.id)));
   for (const room of rooms) {
     if (room.betaTest?.enabled) continue;
     const players = allRoomPlayers(room).filter(player => normalizedName(player.name) === accountName);
@@ -316,7 +319,7 @@ export function accountPlayerRounds(engine, name) {
   // tutorial examples are disabled for their automatic/observer modes.
   if (!accountName || !engine || Object.hasOwn(engine, 'tutorialExamples')) return 0;
   let count = 0;
-  for (const room of Object.values(engine.rooms ?? {})) {
+  for (const room of Object.values(roomStates(engine))) {
     if (room.demo || room.betaTest?.enabled) continue;
     const playerIds = new Set(allRoomPlayers(room)
       .filter(player => normalizedName(player.name) === accountName)

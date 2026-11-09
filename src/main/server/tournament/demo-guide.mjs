@@ -150,7 +150,7 @@ export class DemoGuideController {
   /** Snapshot reads do not create steps, issue acknowledgements or change rooms. */
   peek(roomId) {
     const state = this.states.get(roomId);
-    const room = this.controller.engine.rooms[roomId];
+    const room = this.controller.engine.roomState(roomId);
     return room && state?.scope === this.scope(room) ? this.guide(state) : null;
   }
 

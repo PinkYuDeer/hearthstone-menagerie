@@ -37,6 +37,13 @@ const createSession = {
     return { sessions: { [token]: session }, result: final => clone(final.sessions[token]) };
   },
 };
+const deleteSession = {
+  write(state, { token }) {
+    if (typeof token !== 'string' || !token) reject('请提供要删除的会话');
+    if (!Object.hasOwn(state.sessions ?? {}, token)) return { result: () => ({ deleted: false }) };
+    return { sessions: { [token]: null }, result: () => ({ deleted: true }) };
+  },
+};
 const createRoom = {
   write(state, { token, payload = {} }, ctx) {
     const actor = ctx.session(token), options = ctx.options;
@@ -187,7 +194,7 @@ const confirmUnavailableDrawAnimals = {
       : { result: () => false };
   },
 };
-export const ROOM_CONTAINER_COMMANDS = Object.freeze({ createSession, createRoom, updateSessionIdentity,
+export const ROOM_CONTAINER_COMMANDS = Object.freeze({ createSession, deleteSession, createRoom, updateSessionIdentity,
   expireAuxiliaryJudge, expirePlayer, resumePlayer, confirmUnavailableDrawAnimals });
 export function resolveRoomId(state, reference) {
   if (typeof reference !== 'string') reject('房间不存在', 404);

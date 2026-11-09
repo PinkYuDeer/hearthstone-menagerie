@@ -36,6 +36,7 @@ beta 库里有从主站导入的真实账号和社区数据，不能丢（README
     - 成就和统计中的数字编号换成 `animalKey`；账号与社区的表不碰。
   - 一个事务内完成，任何一条失败就整体回滚；再次运行时 dry-run 报告 0 处改动。
   - 报告输出到 `logs/maintenance/convert-rooms-latest/`：每张表改了多少行，转换前后的分数汇总（必须相等）。
+  - 阶段 08 留入的一次性启动修复迁移：`migrations/assistant-referees.mjs` 的 `restoreKnownAssistantReferees`（活房 + `account_match_history` 归档行）在本阶段做一次性数据转换，阶段 17 部署前完成；阶段 08 启动流程不再调用。
   - 测试（合成数据库）：dry-run 不写入；apply 后形状正确；分数不变；账号与社区不变；第二次 0 改动；中途失败整体回滚。
   - 提交：`feat(maintenance): 房间数据一次性转换工具`。
 

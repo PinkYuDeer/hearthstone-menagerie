@@ -14,7 +14,7 @@ const fail = (status, message) => { throw Object.assign(new Error(message), { st
 export function startJudgeTestBots(engine, roomId, actor) {
   if (!betaTestRoomsEnabled(engine)) fail(403, '本站未开放人机补位');
   const room = engine.getPrivateRoom(roomId);
-  const session = engine.sessions[actor?.token];
+  const session = engine.findSession(actor?.token);
   if (session?.role !== 'judge' || !engine.isJudge(room, session)) fail(403, '请由本房间裁判补齐人机');
   if (room.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
   if (!room.betaTest) {
@@ -32,7 +32,7 @@ export function startJudgeTestBots(engine, roomId, actor) {
 
 export function testBotRoomsActive(engine) {
   return betaTestRoomsEnabled(engine)
-    ? Object.values(engine.rooms).filter(room => room.betaTest?.started === true
+    ? Object.values(engine.roomStates()).filter(room => room.betaTest?.started === true
       && room.phase !== 'finished' && room.players?.some(player => player.testBot && active(player))) : [];
 }
 
