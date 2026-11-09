@@ -4,6 +4,11 @@ import assert from 'node:assert/strict';
  * automatically declared pangolin: it takes effect without judge approval, and
  * the judge confirms that every player knows it. */
 export function confirmEntryNotices(engine, roomId, judge, action) {
+  const act = (type, payload) => {
+    if (action) return action(type, payload);
+    const room = engine.getPrivateRoom(roomId);
+    return engine.action(roomId, judge.token, { type, ...payload, revision: room.revision });
+  };
   const notices = engine.getPrivateRoom(roomId).current.skills.filter(request => request.automaticReason === 'entry_execution'
     && ['pending', 'approved'].includes(request.status));
   for (const request of notices) {
@@ -14,9 +19,23 @@ export function confirmEntryNotices(engine, roomId, judge, action) {
       : current.collaboration && !current.collaboration.completedAt && !current.collaboration.judgeNotificationConfirmation
         ? ['confirm_skill_notification', { requestId: request.id, allPlayersInformed: true }] : [];
     if (!type) continue;
-    if (action) action(type, payload);
-    else engine.action(roomId, judge.token, { type, ...payload, revision: room.revision });
+    act(type, payload);
     assert.equal(engine.getPrivateRoom(roomId).current.skills.find(item => item.id === request.id).status, 'approved');
+  }
+  // The new layer records an automatic opening instruction as kernel obligations
+  // only, with no skills[] row: deliver it, then let the judge confirm all players
+  // informed so the acknowledgement receipts close before pregame->playing.
+  const room = engine.getPrivateRoom(roomId);
+  if (room.current.ruleProjection === undefined) return engine.getRoom(roomId);
+  const roots = new Map();
+  for (const row of Object.values(room.current.obligations ?? {}))
+    if (row.kind === 'acknowledge' && row.state === 'open') {
+      const requestId = row.useId ?? row.instanceId;
+      if (requestId && !room.current.skills.some(use => use.id === requestId)) roots.set(requestId, row);
+    }
+  for (const requestId of roots.keys()) {
+    act('acknowledge_skill', { requestId });
+    act('confirm_skill_notification', { requestId, allPlayersInformed: true });
   }
   return engine.getRoom(roomId);
 }

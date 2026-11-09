@@ -10,11 +10,14 @@ export function lobby(settings = {}) {
   let room = engine.createRoom(judge.token, { title: 'guard public actions', plannedRounds: 3, settings });
   const players = [];
   const scenario = { engine, judge, players,
-    get room() { return engine.getRoom(room.id); },
-    act(type, payload = {}, actor = judge) { return engine.action(room.id, actor.token, { ...payload, type, revision: engine.getRoom(room.id).revision }); },
-    player(index) { return engine.getRoom(room.id).players.find(player => player.seat === index + 1); },
+    // Guard scenarios drive judge commands, so their reads use the judge view:
+    // collaboration, execution state and lion target are projected there while
+    // the anonymous observer view intentionally redacts them.
+    get room() { return engine.getRoom(room.id, judge.token); },
+    act(type, payload = {}, actor = judge) { return engine.action(room.id, actor.token, { ...payload, type, revision: engine.getPrivateRoom(room.id).revision }); },
+    player(index) { return scenario.room.players.find(player => player.seat === index + 1); },
     id(index) { return scenario.player(index).id; },
-    skill(id) { return engine.getRoom(room.id).current.skills.find(skill => skill.id === id); },
+    skill(id) { return scenario.room.current.skills.find(skill => skill.id === id); },
   };
   for (let index = 0; index < 8; index++) {
     const actor = engine.createSession({ name: `GuardPlayer${index}#1001`, role: 'player' });
@@ -37,11 +40,13 @@ export function secondRound(picks, god = 'bear', settings = {}) {
   s.act('draw');
   s.act('advance');
   s.act('choose_god_role', { roleId: roleId('bear') });
+  confirmEntryNotices(s);
   s.act('start_game', settings.pregameConfirmationVersion === 1
     ? { skipPregamePlayerIds: pregamePreparation(s.room).waitingIds } : {});
   const order = [7, 6, 5, 4, 3, 2, 1, 0];
   s.act('bind_god', { gameRound: 8, rankings: order.map(index => s.id(index)) });
   rank(s, order);
+  confirmOpenNotices(s);
   s.act('finish_game');
   if (s.room.phase === 'postgame') s.act('prepare_settlement', settings.postgameConfirmationVersion === 1
     ? { skipPostgamePlayerIds: postgamePreparation(s.room).waitingIds } : {});
@@ -72,9 +77,9 @@ export function sourceScenario(key, source, settings = {}) {
   return secondRound(picks, god, settings);
 }
 
-export function declare(s, payload, source = 'native', seat = 0) {
+export function declare(s, payload, source = 'native', seat = 0, fields = {}) {
   const before = new Set(s.room.current.skills.map(skill => skill.id));
-  s.act(source === 'god' ? 'request_god_skill' : 'request_skill', { payload }, source === 'god' ? s.judge : s.players[seat]);
+  s.act(source === 'god' ? 'request_god_skill' : 'request_skill', { payload, ...fields }, source === 'god' ? s.judge : s.players[seat]);
   let skill = s.room.current.skills.find(skill => !before.has(skill.id));
   if (!skill) throw new Error('Public declaration did not create a request');
   if (skill.status === 'pending') {
@@ -85,24 +90,60 @@ export function declare(s, payload, source = 'native', seat = 0) {
 }
 
 export function receipts(s, requestId) {
+  const state = s.engine.getPrivateRoom(s.room.id).current.ruleProjection?.executionStates?.[requestId];
+  if (!state?.receiptWindow?.receiptRequired) return;
   const c = s.skill(requestId).collaboration;
   if (!c || c.closedAt || c.completedAt) return;
-  if (c.receiptWindow && !c.receiptWindow.receiptRequired) return;
   for (let seat = 0; seat < 8; seat++) if (c.playerIds.includes(s.id(seat)) && !s.skill(requestId).collaboration.acknowledgedPlayerIds?.includes(s.id(seat)))
     s.act('acknowledge_skill_collaboration', { requestId }, s.players[seat]);
 }
 
+/** Public order notice audience for a declared skill, from the last projection. */
+export function audience(s, requestId) {
+  const room = s.engine.getPrivateRoom(s.room.id);
+  const rows = Object.values(room.current.obligations ?? {}).filter(row => row.kind === 'acknowledge'
+    && (row.useId ?? row.instanceId) === requestId);
+  return [...new Set(rows.flatMap(row => row.audience ?? []))];
+}
+
+/** Automatic entry abilities ask the field for knowledge receipts before the
+ * referee may start the game; the judge delivers and confirms every open
+ * notification obligation instead of waiting for simulated players. */
+export function confirmOpenNotices(s) {
+  const roomId = s.room.id;
+  for (const request of s.engine.getPrivateRoom(roomId).current.skills
+    .filter(row => row.automaticReason === 'entry_execution' && row.status === 'pending'))
+    s.act('resolve_skill', { requestId: request.id, approved: true });
+  for (let pass = 0; pass < 5; pass++) {
+    const obligations = Object.values(s.engine.getPrivateRoom(roomId).current.obligations ?? {})
+      .filter(row => ['open', 'completed'].includes(row.state));
+    const roots = [...new Set(obligations
+      .filter(row => row.state === 'open' && ['notify', 'acknowledge', 'confirmExecution'].includes(row.kind))
+      .map(row => row.useId ?? row.instanceId))];
+    if (!roots.length) return;
+    for (const requestId of roots) {
+      const rows = obligations.filter(row => (row.useId ?? row.instanceId) === requestId);
+      if (rows.some(row => row.kind === 'notify')) s.act('notify_skill', { requestId });
+      if (rows.some(row => row.kind === 'acknowledge' && row.state === 'open')) s.act('confirm_skill_notification', { requestId, allPlayersInformed: true });
+      if (rows.some(row => row.kind === 'confirmExecution' && row.state === 'open')) s.act('complete_skill_collaboration', { requestId });
+    }
+  }
+}
+
+export const confirmEntryNotices = confirmOpenNotices;
+
 export function complete(s, requestId) {
   receipts(s, requestId);
-  const c = s.skill(requestId).collaboration;
-  if (c && !c.completedAt && !c.closedAt) {
-    if (c.mode === 'two_step') s.act('complete_skill_collaboration', { requestId });
-    else for (const playerId of c.playerIds) if (!s.skill(requestId).collaboration.completedPlayerIds?.includes(playerId)) s.act('complete_skill_collaboration', { requestId, playerId });
-  }
+  const room = s.engine.getPrivateRoom(s.room.id);
+  const rows = Object.values(room.current.obligations ?? {}).filter(row => (row.useId ?? row.instanceId) === requestId);
+  if (rows.some(row => row.kind === 'notify')) s.act('notify_skill', { requestId });
+  const open = rows.filter(row => row.state === 'open' && row.kind === 'confirmExecution' && row.receiptRole === 'judge');
+  if (open.length) s.act('complete_skill_collaboration', { requestId });
 }
 
 export function settle(s, { order, eliminationRounds, afterFinish } = {}) {
   rank(s, order, eliminationRounds);
+  confirmOpenNotices(s);
   if (s.room.phase === 'playing') s.act('finish_game');
   afterFinish?.();
   if (s.room.phase === 'postgame') s.act('prepare_settlement');
