@@ -8,7 +8,7 @@
 
 ## 任务
 
-- [ ] **任务 1. 切换**
+- [x] **任务 1. 切换**
   - 改动范围：`src/test/server/support/engine.mjs`；`src/main/server/server.mjs` 及其他导入 `TournamentEngine` 的生产代码（`git grep -n "TournamentEngine" -- src/main scripts`）。
   - 做法：
     1. `createTestEngine` 只创建 `RoomEngine`，删除 `ZOO_TEST_ENGINE`。
@@ -23,6 +23,7 @@
   - 完成标准：`npm test` 全量 0 失败、0 跳过；`git grep -n "applyIngest" -- src/main/server/server.mjs` 为空。
   - 勘察结果（2026-11-09）：`src/main` 共 77 行/83 处 `engine.rooms|sessions`（server.mjs 41 行），分类：启动修复/迁移 3、持久化快照 8、事务回滚 6、只读整房 14、只读单房 33、只读 ID 2、会话只读 10、会话写入 1。写入点 19 = 回滚 6 + 就地改 13（Ingest 公共投影 4、展示 revision 3、启动修复 3、测试机器人绑定 1、临时会话删除 1、旧座位名修复 1）。新读接口 `roomIds/roomState/roomStates/findSession/sessionStates`（冻结不复制），新写接口 `deleteSession` 容器命令 + `rollbackRoom/rollbackSessions`；旧引擎在批次①临时加同名薄封装，任务 4 删除。
   - 提交：`feat(room): 服务与测试切换到新命令层`。
+  - 结果（2026-11-09）：批次 `fb1c0891`（删 getter/读接口/回滚/会话命令）、`de9a1878`（采集并入 reconcile_rules + 上帝自动绑定推导 + 表 B）、`ef854153`（网页旧冲突入口删除/战斗范围迁移）、`534d3a4e`（服务与测试切换）。默认全量 2208/2208、0 失败 0 跳过（56.3 秒）；冒烟 17/17（11.8 秒）；房间层 333/333；规则目录 855/855；五项静态通过；三局分数快照与基线逐字相同。
 
 - [ ] **任务 2. 本机走一局**
   - 用测试机器人在本机完整走一局三轮的房间。选手、裁判、观战、上帝四个视角各看一次：该看到的都能看到，私密信息没有泄露。
