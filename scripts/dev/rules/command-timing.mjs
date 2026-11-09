@@ -2,8 +2,8 @@
  * Run: node scripts/dev/rules/command-timing.mjs
  *      node scripts/dev/rules/command-timing.mjs --full-game[=N]  (stage 07 task 4)
  * Business: twenty real judge clock-fact revisions per animal in settlement.
- * RoomEngine currently registers no business commands: report those as skipped.
- * The separately labelled synthetic_record_note_probe is NOT a business command.
+ * Stage 08 removed the old-engine baseline; business rows run the real RoomEngine
+ * command. The separately labelled synthetic_record_note_probe is NOT a business command.
  * Timing runs first without an inspector or derive wrapper. Counting uses fresh
  * engines and a Debugger function-call breakpoint on the actual deriveScores
  * function object. This is invocation counting, not code/test coverage.
@@ -17,9 +17,9 @@ import { Session } from 'node:inspector';
 // Check before importing production modules: golden hooks execute at import time.
 for (const key of ['ZOO_RULES_GOLDEN_DIR', 'ZOO_RULES_GOLDEN_REPLAY', 'NODE_V8_COVERAGE'])
   if (process.env[key]) throw new Error(`${key} must be unset: baseline must not activate external recording/coverage`);
-const [{ TournamentEngine }, { RoomEngine }, { deriveScores }, { RULE_SET },
+const [{ RoomEngine }, { deriveScores }, { RULE_SET },
   { animalKeyFor, legacyIdFor, RULES_VERSION, WORKFLOW_VERSION }] = await Promise.all([
-  import('#server/engine/tournament.mjs'), import('#server/engine/room/engine.mjs'),
+  import('#server/engine/room/engine.mjs'),
   import('#server/engine/rules/kernel/derive.mjs'), import('#server/engine/rules/bootstrap.mjs'),
   import('#server/engine/rules/ruleset.mjs'),
 ]);
@@ -119,14 +119,6 @@ function describeSpecimen(animal) {
     limitation: 'partial synthetic fact set; performance probe does not claim settlement readiness' });
 }
 
-function legacyEngine(animal) {
-  // Direct synthetic input avoids constructor normalization and its untimed
-  // repairs. Only the real action() and its public snapshot are measured.
-  const engine = new TournamentEngine({ sessions: sessions() }, { autoConfirmScoreSkills: false });
-  const room = specimen(animal);
-  engine.rooms[room.id] = room;
-  return engine;
-}
 function roomEngine(animal, probe, wrappedDerive) {
   const room = specimen(animal);
   const commands = probe ? [{ type: PROBE, authority: ['judge'], phases: ['settlement'],
@@ -136,7 +128,7 @@ function roomEngine(animal, probe, wrappedDerive) {
     { ...options(), commands, ...(wrappedDerive ? { derive: wrappedDerive } : {}) });
 }
 function revision(engine, id) {
-  return engine instanceof TournamentEngine ? engine.rooms[id].revision : engine.getPrivateRoom(id).revision;
+  return engine.getPrivateRoom(id).revision;
 }
 function payload(index, probe = false) {
   return probe ? { type: PROBE, note: `Synthetic probe note ${index + 1}` }
@@ -158,7 +150,7 @@ function runSequence(engine, animal, kind, meter = null) {
       rows.push({ index: index + 1, status: 'ok', elapsedMs: performance.now() - start,
         deriveCalls: meter ? meter.value - before : null });
     } catch (error) {
-      if (!(engine instanceof RoomEngine) || kind !== 'business' || !missingBusiness(error)) throw error;
+      if (kind !== 'business' || !missingBusiness(error)) throw error;
       rows.push({ index: index + 1, status: 'skipped', elapsedMs: null,
         deriveCalls: meter ? meter.value - before : null, skipReason: 'business-command-not-registered: revise_rule_fact' });
     }
@@ -203,19 +195,19 @@ async function main() {
     count: 'second pass; fresh engines; Debugger.setBreakpointOnFunctionCall(actual deriveScores object); calibration=1',
     newProbeCount: 'options.derive wrapper delegates real deriveScores; cross-checked against inspector per action',
     coverageCollected: false, writes: 'stdout only; in-memory synthetic engines; no test helpers or databases',
-    limitation: 'new production command registry is empty; business rows skip; synthetic probe is not migrated business' });
+    limitation: 'stage 08 legacy baseline removed; business rows use the real RoomEngine command registry' });
   for (const animal of ANIMALS) describeSpecimen(animal);
   const timing = new Map();
-  for (const animal of ANIMALS) for (const [engineName, kind] of [['legacy', 'business'], ['room', 'business'], ['room', 'synthetic-probe']]) {
-    const engine = engineName === 'legacy' ? legacyEngine(animal) : roomEngine(animal, kind === 'synthetic-probe');
+  for (const animal of ANIMALS) for (const [engineName, kind] of [['room', 'business'], ['room', 'synthetic-probe']]) {
+    const engine = roomEngine(animal, kind === 'synthetic-probe');
     timing.set(`${animal}/${engineName}/${kind}`, runSequence(engine, animal, kind));
   }
   const counter = await inspectorCounter();
   const counts = new Map();
   try {
-    for (const animal of ANIMALS) for (const [engineName, kind] of [['legacy', 'business'], ['room', 'business'], ['room', 'synthetic-probe']]) {
+    for (const animal of ANIMALS) for (const [engineName, kind] of [['room', 'business'], ['room', 'synthetic-probe']]) {
       const wrapped = { value: 0 };
-      const engine = engineName === 'legacy' ? legacyEngine(animal) : roomEngine(animal, kind === 'synthetic-probe',
+      const engine = roomEngine(animal, kind === 'synthetic-probe',
         kind === 'synthetic-probe' ? (set, room) => { wrapped.value += 1; return deriveScores(set, room); } : null);
       const wrappedBefore = wrapped.value;
       const rows = runSequence(engine, animal, kind, counter.meter);

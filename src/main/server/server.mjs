@@ -12,10 +12,11 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { snapshotBeforeStartup } from "#server/http/database-snapshot.mjs";
-import { TournamentEngine, TournamentError, animalRefreshAvailability } from "#server/engine/tournament.mjs";
+import { RoomEngine, RoomError } from "#server/engine/room/engine.mjs";
 import { cleanBattleTag, isBattleTag, requireBattleTag } from "#server/accounts/battletag.mjs";
 import { ROLE_NAMES, ROLE_SKILL_STAGES } from "#server/engine/skills.mjs";
-import { roomViewer, projectRoom, projectIngestCompanion, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from "#server/engine/visibility.mjs";
+import { animalRefreshAvailability } from "#server/engine/room/commands/room-roster.mjs";
+import { canSubmitSkillEvidence, canViewAttachment, projectAttachment } from "#server/engine/visibility.mjs";
 import { DiscussionStore } from "#server/community/discussions.mjs";
 import { reconcileDiscussionBoosts } from "#server/community/discussion-boosts.mjs";
 import { AccountStore } from "#server/accounts/accounts.mjs";
@@ -63,6 +64,9 @@ import { streamCookieToken, setStreamCookie } from "#server/http/room-stream-coo
 import { RULE_SET, assertRegistry } from '#server/engine/rules/index.mjs';
 
 const ROOT = layout.repositoryRoot;
+// Stage 08 keeps the historical error name at the HTTP boundary; both engines
+// report failures through a class with `status`. Task 4 deletes this alias.
+const TournamentError = RoomError;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.pdf': 'application/pdf', '.woff2': 'font/woff2' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DISCUSSION_ID = UUID;
@@ -376,6 +380,7 @@ export async function createServer(options = {}) {
     savedState = legacyState;
   }
   const refreshCoinsEnabled = options.refreshCoinsEnabled === true;
+  const betaTestRoomsEnabled = options.betaTestRooms === true;
   if (refreshCoinsEnabled && (!sqlitePersistence || options.authEnabled === false)) throw new Error('刷新币须启用账户认证与 SQLite 持久化');
   const cardCatalogRegistry = options.verifiedCardCatalogRegistry ?? createVerifiedCardCatalogRegistry(options);
   const cardCatalogHttp = createCardCatalogHttp({ service: cardCatalogRegistry.service ?? createVerifiedCardCatalogRegistry(options).service });
@@ -385,8 +390,8 @@ export async function createServer(options = {}) {
     const pinned = new Map();
     return build => { if (!pinned.has(build)) pinned.set(build, cardCatalogRegistry.getVerifiedCardCatalog(build)); return pinned.get(build); };
   };
-  const engine = new TournamentEngine(savedState, { ...options.engineOptions, attachmentResolver, refreshAnimalEnabled: refreshCoinsEnabled,
-    fullCompanionTestOnly: false, betaTestRoomsEnabled: options.betaTestRooms === true });
+  const engine = new RoomEngine(savedState, { ...options.engineOptions, attachmentResolver, refreshAnimalEnabled: refreshCoinsEnabled,
+    fullCompanionTestOnly: false, betaTestRoomsEnabled });
   // Persist aliases and repaired legacy seats/draft rosters before sharing a room.
   if (Object.values(savedState.rooms ?? {}).some(room => {
     const restored = engine.getPrivateRoom(room.id);
@@ -450,11 +455,8 @@ export async function createServer(options = {}) {
     // startup and persist it; GET/SSE projections remain read-only.
     const before = engine.serialize();
     let changed = false;
-    for (const room of Object.values(engine.rooms)) {
-      if (!engine.confirmUnavailableDrawAnimals(room)) continue;
-      room.revision += 1;
-      changed = true;
-    }
+    // New-layer container command owns the revision bump; no manual mutation.
+    for (const id of engine.roomIds()) if (engine.confirmUnavailableDrawAnimals({ id }) === true) changed = true;
     if (changed) persistRoomTransition(store, null, before, engine.serialize());
   }
   const sponsorships = new SponsorshipStore(discussionDb, { notifications });
@@ -682,10 +684,22 @@ export async function createServer(options = {}) {
     }
   }
 
+  function viewerFor(room, actor) {
+    if (!actor) return { isJudge: false, playerId: null, token: null };
+    const isJudge = engine.isJudge(room, actor);
+    const player = actor.role === 'player'
+      ? (room.players ?? []).find(item => item.sessionToken === actor.token && (item.membership ?? 'active') === 'active'
+        && Number.isInteger(item.seat) && item.seat >= 1 && item.seat <= 8) : null;
+    return { isJudge, playerId: player?.id ?? null, token: actor.token ?? null };
+  }
+
   function viewRoom(room, token) {
-    engine.refreshRabbitReceiptWindows(room);
-    const viewer = roomViewer(engine, engine.getPrivateRoom(room.id), actorForToken(token));
-    return refreshRoomProjection(projectRoom(room, viewer), room, viewer);
+    const id = room.id, privateRoom = engine.getPrivateRoom(id), actor = actorForToken(token);
+    const viewer = viewerFor(privateRoom, actor);
+    // The command layer already projects visibility (including private
+    // attachment token URLs); only presence/live overlays are added here.
+    const projected = engine.getRoom(id, token ?? null);
+    return refreshRoomProjection(projected, projected, viewer);
   }
 
   function refreshRoomProjection(projected, room, viewer) {
@@ -693,9 +707,6 @@ export async function createServer(options = {}) {
     const selectionPreviews = selections.length && (viewer.isJudge || room.players.some(player => player.id === viewer.playerId
       && (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8))
       ? projectRoomSelections(room, selections, viewer) : undefined;
-    const visibility = { phase: room.phase, selectionPreviews };
-    if (room.formalCompanion) projected.formalCompanion = projectIngestCompanion(room.formalCompanion, viewer, visibility);
-    if (room.current?.formalCompanion) projected.current.formalCompanion = projectIngestCompanion(room.current.formalCompanion, viewer, visibility);
     const connections = ingestCompanionPresence.connections(room.id);
     if (connections.length) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, connections };
     const party = projectRoomParty(ingestCompanionPresence.party(room.id), room, viewer);
@@ -706,7 +717,7 @@ export async function createServer(options = {}) {
     if (matchmaking) projected.formalCompanion = { ...projected.formalCompanion, matchmaking };
     const liveStage = projectLiveStage(room, { selections, matchmaking: matchmakingReports });
     if (liveStage) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, liveStage };
-    if (engine.betaTestRoomsEnabled && viewer.isJudge && room.phase === 'lobby' && !room.betaTest) projected.testBotsAvailable = true;
+    if (betaTestRoomsEnabled && viewer.isJudge && room.phase === 'lobby' && !room.betaTest) projected.testBotsAvailable = true;
     if (refreshCoinsEnabled && viewer.playerId && !room.betaTest?.enabled) projected.animalRefresh = animalRefreshAvailability(engine.getPrivateRoom(room.id), viewer.playerId);
     // Receipts are an internal retry contract; only their owner needs the key.
     for (const receipt of projected.current?.animalRefreshes ?? []) {
@@ -814,7 +825,7 @@ export async function createServer(options = {}) {
   function attachmentParticipant(room, actor, skill) {
     if (engine.isJudge(room, actor)) return { name: actor.name, role: 'judge', playerId: null };
     const player = engine.ownedPlayer(room, actor);
-    if (!canSubmitSkillEvidence(skill, roomViewer(engine, room, actor))) throw new TournamentError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以提交截图', 403);
+    if (!canSubmitSkillEvidence(skill, viewerFor(room, actor))) throw new TournamentError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以提交截图', 403);
     return { name: player.name, role: 'player', playerId: player.id };
   }
 
@@ -854,12 +865,11 @@ export async function createServer(options = {}) {
 
   function streamViewerKey(room, token) {
     const actor = actorForToken(token);
-    const viewer = roomViewer(engine, engine.getPrivateRoom(room.id), actor);
+    const viewer = viewerFor(engine.getPrivateRoom(room.id), actor);
     return { viewer, key: viewer.isJudge ? 'judge' : viewer.playerId ? `player:${viewer.playerId}` : 'observer' };
   }
 
   function streamPayload(room, token) {
-    engine.refreshRabbitReceiptWindows(room);
     const { viewer, key } = streamViewerKey(room, token);
     const streamVersion = `${room.revision}:${auxiliaryVersion(room.id)}`;
     let roomCache = sseProjectionCache.get(room.id);
@@ -872,13 +882,14 @@ export async function createServer(options = {}) {
       // The token is only needed in private attachment URLs. A marker lets us
       // cache one projection for all tabs belonging to the same viewer while
       // retaining the existing tokenized attachment URLs on the wire.
-      const projected = refreshRoomProjection(projectRoom(room, { ...viewer, token: token ? SSE_TOKEN_MARKER : null }), room, viewer);
+      const projectedRoom = engine.getRoom(room.id, token ?? null);
+      const projected = refreshRoomProjection(projectedRoom, projectedRoom, viewer);
       data = JSON.stringify({ room: projected });
+      if (token) data = data.replaceAll(token, SSE_TOKEN_MARKER);
       roomCache.views.set(key, data);
     }
     if (!token) return data;
-    const marker = `?token=${encodeURIComponent(SSE_TOKEN_MARKER)}`;
-    return data.replaceAll(marker, `?token=${encodeURIComponent(token)}`);
+    return data.replaceAll(SSE_TOKEN_MARKER, token);
   }
 
   function dropStream(roomId, response) {
@@ -1747,7 +1758,7 @@ export async function createServer(options = {}) {
           const buffer = await imageBody(request);
           if (imageType(buffer) !== mimeType) throw new TournamentError('截图内容与图片格式不符', 415);
           const attachment = await storeAttachment(roomId, token, requestId, name, mimeType, buffer);
-          const viewer = roomViewer(engine, engine.getPrivateRoom(roomId), engine.session(token));
+          const viewer = viewerFor(engine.getPrivateRoom(roomId), engine.session(token));
           return json(response, 201, { attachment: projectAttachment(attachment, viewer) });
         }
         if (attachmentId && ['GET', 'HEAD'].includes(request.method)) {
@@ -1755,7 +1766,7 @@ export async function createServer(options = {}) {
           const room = engine.getPrivateRoom(roomId);
           const attachment = attachments[attachmentId];
           if (!attachment || attachment.roomId !== roomId) throw new TournamentError('截图不存在', 404);
-          const viewer = roomViewer(engine, room, actorForToken(bearer(request) ?? url.searchParams.get('token')));
+          const viewer = viewerFor(room, actorForToken(bearer(request) ?? url.searchParams.get('token')));
           if (!canViewAttachment(room, attachment, viewer)) throw new TournamentError('没有权限查看本次技能截图', 403);
           const file = attachmentFile(attachment);
           let fileStat;
@@ -1810,7 +1821,7 @@ export async function createServer(options = {}) {
             const privateRoom = engine.getPrivateRoom(id);
             const actor = engine.session(bearer(request));
             const skill = privateRoom.current.skills.find(item => item.id === payload.requestId);
-            if (skill && !canSubmitSkillEvidence(skill, roomViewer(engine, privateRoom, actor))) throw new TournamentError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
+            if (skill && !canSubmitSkillEvidence(skill, viewerFor(privateRoom, actor))) throw new TournamentError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
           }
           const archive = payload.type === 'dissolve_room' ? structuredClone(engine.getPrivateRoom(id)) : null;
           if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account || engine.getPrivateRoom(id).betaTest?.enabled)) throw new TournamentError('当前房间不使用账户刷新币', 403);
@@ -1952,7 +1963,7 @@ export async function createServer(options = {}) {
   // companion, so their seats bind to the real game's public facts.
   let testBotTickRunning = false;
   const testBotIdle = new Map(), testBotBindAt = new Map();
-  const testBotTimer = engine.betaTestRoomsEnabled ? setInterval(async () => {
+  const testBotTimer = betaTestRoomsEnabled ? setInterval(async () => {
     if (stopping || testBotTickRunning) return;
     testBotTickRunning = true;
     try {
@@ -1972,11 +1983,12 @@ export async function createServer(options = {}) {
         }
         if (!observed?.length && testBotIdle.get(id) === key) continue;
         await transaction(id, () => {
-          const fresh = engine.rooms[id];
+          const fresh = engine.getPrivateRoom(id);
           if (stopping || !fresh || fresh.phase === 'finished') return NO_MUTATION;
-          const bound = observed?.length ? bindTestBotsFromObservedTags(fresh, observed) : false;
-          if (bound) fresh.revision = (fresh.revision ?? 0) + 1;
-          const ticked = tickTestBotRoom(engine, fresh);
+          // Bind through the engine write boundary (serialize/restore inside
+          // editRoom), then let the bot commands execute against the new room.
+          const bound = observed?.length ? bindTestBotsFromObservedTags(fresh, observed, engine) : false;
+          const ticked = tickTestBotRoom(engine, engine.getPrivateRoom(id));
           if (!bound && !ticked) { testBotIdle.set(id, key); return NO_MUTATION; }
           testBotIdle.delete(id);
           return engine.getRoom(id);

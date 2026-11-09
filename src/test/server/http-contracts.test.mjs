@@ -69,14 +69,6 @@ test('G19/G16 HTTP confirmed real rooster round grants five-virtues and golden-m
   await h.register(s.players[0], invite.code);
   const profile = async () => (await h.request('/api/auth/me', { actor: s.players[0] })).data.account;
   assert.ok(!(await profile()).achievements.some(a => a.id === 'true_five_virtues_rooster'));
-  // 阶段08 TODO：server.mjs 目前仍用旧 TournamentEngine，它在局后动作时才物化被动
-  // 雄鸡的 skills[] 行。这里先触发一次旧引擎动作，再按旧技能行补交局后核对与夺冠
-  // 护甲；阶段08切新引擎后改回统一引擎并删除这三步，断言不变。
-  assert.equal((await h.act('adjust', { playerId: s.id(0), value: 0 })).status, 200);
-  const legacyRooster = (await h.view(s.judge)).current.skills.find(skill => skill.roleId === roleId('rooster') && skill.automatic);
-  assert.ok(legacyRooster);
-  assert.equal((await h.act('submit_postgame_combat_check', { skillRequestId: legacyRooster.id, noTrigger: false })).status, 200);
-  assert.equal((await h.act('record_skill_battle', { skillRequestId: legacyRooster.id, metric: 'armored_win', gameRound: 20, armor: 1 })).status, 200);
   assert.equal((await h.act('confirm_settlement')).status, 200);
   const achievements = (await profile()).achievements.map(a => a.id);
   assert.ok(achievements.includes('true_five_virtues_rooster'));
