@@ -139,11 +139,19 @@
       <button class="button outline" type="submit" data-submit>${wholeGame ? '保存并确认本项完整' : '保存补录'}</button><p class="formal-form-error" role="alert" hidden></p></form></details>`;
   }
 
+  // A finite combat-coverage candidate is keyed by the skill use that produced
+  // it, so the requirement article and the public judge projection join on the
+  // same request id.
+  const coverageRowsFor = (requirement, context) => array(context.combatCoverage)
+    .filter(row => row && row.requestId === (requirement.skillRequestId ?? requirement.requestId));
   function requirementMarkup(requirement, context, viewer) {
     const delegated = delegatedRequirement(requirement, context);
     if (!allowedPrivate(requirement, viewer) && !delegated) return '';
     const owner = context.players.find(player => player.id === requirement.playerId);
-    if (['ingest_evidence', 'ingest_manual_rule'].includes(requirement.kind)) return `<article class="formal-requirement" data-formal-requirement="${esc(requirement.key)}"><div class="formal-item-heading"><strong>${esc(requirement.animal || '本局技能')}${owner && viewer.isJudge ? ` · ${esc(owner.name)}` : ''}</strong><span class="formal-badge is-pending">${requirement.humanConfirmed || requirement.combatManualScope?.confirmed ? '裁判已核对' : requirement.kind === 'ingest_manual_rule' || requirement.combatManualScope || requirement.hawkManualEvidence?.length || requirement.registrationForms?.length ? '待补齐事实' : '等待采集证据'}</span></div><p>${esc(requirement.reason)}</p>${globalThis.ZooManualEvidence?.markup(requirement,context,viewer)||''}</article>`;
+    if (['ingest_evidence', 'ingest_manual_rule'].includes(requirement.kind)) {
+      const coverageRows = coverageRowsFor(requirement, context);
+      return `<article class="formal-requirement" data-formal-requirement="${esc(requirement.key)}"><div class="formal-item-heading"><strong>${esc(requirement.animal || '本局技能')}${owner && viewer.isJudge ? ` · ${esc(owner.name)}` : ''}</strong><span class="formal-badge is-pending">${requirement.humanConfirmed || coverageRows.some(row => row.confirmed === true) ? '裁判已核对' : requirement.kind === 'ingest_manual_rule' || coverageRows.length || requirement.hawkManualEvidence?.length || requirement.registrationForms?.length ? '待补齐事实' : '等待采集证据'}</span></div><p>${esc(requirement.reason)}</p>${globalThis.ZooManualEvidence?.markup(requirement,context,viewer)||''}</article>`;
+    }
     if (requirement.shared && requirement.kind === 'final_placements') {
       const missing = array(requirement.missingPlayerIds).filter(id => viewer.isJudge || id === viewer.playerId).map(id => context.players.find(player => player.id === id)?.name).filter(Boolean);
       const forms = array(requirement.registrationForms).map(form => ({ ...form,
@@ -511,41 +519,6 @@
     }).join('')}</section>`;
   }
 
-  function executionConflictsMarkup(data, context, viewer) {
-    const conflicts = array(data.executionConflicts).filter(item => item?.verdict === 'conflict'
-      && (viewer.isJudge || item.playerId === viewer.playerId));
-    if (!conflicts.length) return '';
-    return `<section class="formal-execution-conflicts" aria-label="开战执行证据冲突"><h3>开战执行证据冲突</h3><p class="formal-help">本项自动判定已暂停，相关扣分待复核。请按真实对局核对本回合执行，再由裁判选择并保存结论，说明选填。</p>${conflicts.map(item => {
-      const fox = item.requirement === 'maximum_six_minions', pangolin = ['play_minion', 'do_not_play_minion'].includes(item.requirement);
-      const identity = encodeURIComponent(JSON.stringify([item.requestId, item.playerId, item.gameRound, item.requirement, item.conflictDigest]));
-      return `<article class="formal-execution-conflict"><div class="formal-item-heading"><strong>${esc(context.players.find(person => person.id === item.playerId)?.name || '相关选手')} · 第 ${esc(item.gameRound)} 回合</strong><span class="formal-badge is-pending">等待裁判核对</span></div><p class="formal-help">${esc(executionPenaltyLabel({ roleId: fox ? 10 : pangolin ? 15 : item.roleId, requirement: item.requirement }))}</p>${pangolin ? '<p class="formal-help">按完整开战阵容中是否有随从核对；开战前已卖掉的随从不计入。无法上怪例外须由裁判核实。</p>' : ''}${viewer.isJudge && (fox || pangolin) ? `<form id="formal-execution-review-${esc(identity)}" class="formal-execution-evidence-review-form" data-request="${esc(item.requestId)}" data-player="${esc(item.playerId)}" data-round="${esc(item.gameRound)}" data-requirement="${esc(item.requirement)}" data-digest="${esc(item.conflictDigest)}"><label class="formal-field"><span>实际开战随从数</span><input type="number" name="observedCount" min="0" max="7" step="1" required></label>${pangolin ? `<label class="formal-field"><span>无法上怪例外</span><select name="actualUse" required><option value="">请选择已核实的事实</option><option value="false">不适用例外，按开战随从数判定</option>${item.requirement === 'play_minion' ? '<option value="cannot">确认无法上怪，适用例外</option>' : ''}</select></label>` : ''}<label class="formal-field formal-conflict-note"><span>裁判复核说明（选填）</span><textarea name="note" rows="2" maxlength="500"></textarea></label><button type="submit" class="button outline small" data-submit>保存执行复核</button></form>` : '<p class="formal-help">由裁判核对，不需要选手代填裁决结论。</p>'}</article>`;
-    }).join('')}</section>`;
-  }
-
-  function targetConflictsMarkup(data, context, viewer) {
-    if (!viewer.isJudge) return '';
-    const conflicts = array(data.targetConflicts).filter(item => item && !item.reviewedAt);
-    if (!conflicts.length) return '';
-    const fieldNames = { targetId: '作用对象', targetIds: '作用对象', opponentId: '实际对手', initialArmorByPlayer: '全员初始护甲', initialArmor: '初始护甲', initialHealthByPlayer: '全员开局生命', aliveRankings: '存活选手榜位', hits: '指定回合目标', rank: '当时榜位', targetRank: '声明榜位' };
-    return `<section class="formal-target-conflicts" aria-label="技能目标与初甲差异"><h3>技能目标与初甲差异</h3><p class="formal-help">请先打开原技能修改控件，按真实对局修正目标或初始护甲；确认当前登记正确后，再保存本项差异核对。本表单只确认当前登记。</p>${conflicts.map(item => {
-      const request = context.requests.find(saved => saved.id === item.requestId);
-      const role = globalThis.ZOO_ROLES?.find(saved => Number(saved.id) === Number(item.roleId));
-      const owner = context.players.find(person => person.id === request?.playerId);
-      const fields = [...new Set(array(item.fields).map(field => fieldNames[field]).filter(Boolean))];
-      const name = id => context.players.find(person => person.id === id)?.name;
-      const facts = [name(item.registeredTargetId) ? `当前登记对象：${name(item.registeredTargetId)}` : '',
-        array(item.candidateTargetIds).map(name).filter(Boolean).length ? `可靠证据对象：${array(item.candidateTargetIds).map(name).filter(Boolean).join('、')}` : '',
-        ...array(item.changedPlayerIds).filter(id => name(id)).map(id => {
-          const armor = item.registeredInitialArmorByPlayer?.[id], states = array(item.candidateInitialStates);
-          const observed = [...new Set(states.map(state => state.initialArmorByPlayer?.[id]).filter(Number.isFinite))];
-          const health = [...new Set(states.map(state => state.initialHealthByPlayer?.[id]).filter(Number.isFinite))];
-          return `${name(id)}：登记初甲 ${Number.isFinite(armor) ? armor : '未知'}${observed.length ? `，证据初甲 ${observed.join(' / ')}` : ''}${health.length ? `，证据开局生命 ${health.join(' / ')}` : ''}`;
-        })].filter(Boolean);
-      const identity = encodeURIComponent(JSON.stringify([item.requestId, item.scope, item.digest]));
-      return `<article class="formal-target-conflict"><div class="formal-item-heading"><strong>${esc(role?.name || '动物技能')}${owner ? ` · ${esc(owner.name)}` : ''}${Number.isInteger(item.gameRound) ? ` · 第 ${esc(item.gameRound)} 回合` : ''}</strong><span class="formal-badge is-pending">当前登记待核对</span></div><p class="formal-help">${esc(item.reason || '可靠采集与当前技能登记存在差异。')}${fields.length ? ` · 核对：${esc(fields.join('、'))}` : ''}</p>${facts.length ? `<ul class="formal-target-observations">${facts.map(fact => `<li>${esc(fact)}</li>`).join('')}</ul>` : ''}${request ? `<button type="button" class="formal-skill-link" data-action="review-skill" data-request="${esc(item.requestId)}">打开原技能修改控件 ↗</button>` : ''}<form id="formal-target-review-${esc(identity)}" class="formal-target-conflict-review-form" data-request="${esc(item.requestId)}" data-scope="${esc(item.scope)}" data-digest="${esc(item.digest)}"><p class="formal-help">保存即确认按当前技能登记处理本项差异。</p><label class="formal-field"><span>裁判核对说明（选填）</span><textarea name="note" rows="2" maxlength="500"></textarea></label><button type="submit" class="button outline small" data-submit>确认当前技能登记</button></form></article>`;
-    }).join('')}</section>`;
-  }
-
   function ingestReviewsMarkup(room, data, context, viewer) {
     if (!viewer.isJudge) return '';
     if (Array.isArray(room.current?.ingestReviews)) {
@@ -691,9 +664,11 @@
     const data = room?.formalCompanion;
     if (!['pregame', 'playing', 'postgame', 'settlement'].includes(room?.phase) || !data?.enabled || !viewer.isJudge && !viewer.playerId) return '';
     const players = playersFor(room), context = { players, requests: array(room.current?.skills), viewerPlayerId: viewer.playerId, viewerIsJudge: viewer.isJudge === true,
+      combatCoverage: array(room.current?.combatCoverageRequirements),
       phase: room.phase, betaTest: room.betaTest?.enabled === true && !room.demo, betaStarted: room.betaTest?.started === true };
     const visibleRequirements = array(data.requirements).filter(item => item.kind !== 'declaration' && (allowedPrivate(item, viewer) || delegatedRequirement(item, context)));
-    const confirmedRequirements = visibleRequirements.filter(item => item.humanConfirmed || item.combatManualScope?.confirmed);
+    const confirmedRequirements = visibleRequirements.filter(item => item.humanConfirmed
+      || coverageRowsFor(item, context).some(row => row.confirmed === true));
     const requirements = visibleRequirements.filter(item => !confirmedRequirements.includes(item));
     const visibleRecords = array(data.registrations).map(record => {
       if (record.type !== 'final_placements_complete' || viewer.isJudge) return record;
@@ -714,8 +689,7 @@
       ${pregameMarkup(room, data, viewer)}
       ${upgradeAssessmentsMarkup(data, context, viewer)}
       ${cardVisualsRetryMarkup()}
-      ${executionConflictsMarkup(data, context, viewer)}
-      ${targetConflictsMarkup(data, context, viewer)}
+      ${globalThis.ZooManualEvidence?.combatCoverageMarkup?.(viewer) || ''}
       ${ingestReviewsMarkup(room, data, context, viewer)}
       ${pangolinExceptionsMarkup(room, data, context, viewer)}
       ${executionPenaltiesMarkup(data, context, viewer)}

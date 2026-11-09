@@ -120,10 +120,6 @@ html[data-theme="dark"] :is(.formal-companion-panel,.formal-roster) { --formal-s
 .formal-execution-conflicts h3,.formal-target-conflicts h3 { margin:0; font-size:16px; }
 .formal-execution-conflict,.formal-target-conflict { min-width:0; padding:16px; border:1px solid var(--formal-line); border-radius:10px; background:var(--formal-card); }
 .formal-target-observations { display:grid; gap:5px; padding-left:20px; margin:10px 0; color:var(--formal-text); font-size:13px; overflow-wrap:anywhere; }
-.formal-execution-evidence-review-form,.formal-target-conflict-review-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:12px; }
-.formal-execution-evidence-review-form .formal-conflict-note,.formal-target-conflict-review-form>.formal-checkbox,.formal-target-conflict-review-form>.formal-field { grid-column:1/-1; }
-.formal-execution-evidence-review-form>.button,.formal-target-conflict-review-form>.button { justify-self:start; }
-@media(max-width:640px) { .formal-execution-evidence-review-form,.formal-target-conflict-review-form { grid-template-columns:minmax(0,1fr); } .formal-execution-conflict,.formal-target-conflict { padding:13px; } .formal-execution-evidence-review-form>.button,.formal-target-conflict-review-form>.button { justify-self:stretch; } }
 .formal-ingest-reviews { display:grid; gap:12px; margin-top:20px; }
 .formal-ingest-reviews h3 { margin:0; font-size:16px; }
 .formal-ingest-review { min-width:0; padding:16px; border:1px solid var(--formal-line); border-radius:10px; background:var(--formal-card); }

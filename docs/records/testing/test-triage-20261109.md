@@ -71,3 +71,9 @@
 - G18 与教程两项在任务 2 已按用户口径改写（河豚字段读公开通知/物理淘汰投影、自动绑定回归），不重复列入本表。
 - `notification-guards` 曾有两处断言被放宽：acknowledgement 全对象比较改为 playerId 集合、completedAt 精确值改为非空；这掩盖了 `collaboration-projection` 把后续命令的解析/投递时间算进 `acknowledgedAt` 的缺陷。已恢复精确断言，并修复为“回执时间只取玩家本人回执、后续命令不改写”。关闭/投递不生成玩家回执；玩家回执只由玩家的 acknowledge/complete/reply 命令产生，裁判确认只产生 confirmation 记录。
 - HTTP 端到端在阶段 08 服务端切到 `RoomEngine` 后需去掉 `http-contracts` 的三步兼容并复跑；其余领域（账号、社区、成就、发布运维）的旧测试按 `legacy-test-triage-20261108.md` 留阶段 16。
+
+## 阶段 08 批次③ 网页删除依据（2026-11-09）
+
+- 执行证据复核、目标冲突复核：按 [08-cutover 任务 1](../plans/beta-new-engine-20261107/08-cutover.md) 与 [06 对照表](../plans/beta-new-engine-20261107/06-postgame-settlement.md) 的处理，`review_formal_execution_evidence` 的裁判决定改由 `record_rule_fact`/`revise_rule_fact` 登记物理事实并自动判违规，罚分异议用 `review_formal_execution_penalty`；`review_formal_target_conflict` 改由 `record_lion_survivor_board`、`bind_formal_fox_opponent`、`confirm_viper_target`、`declare_hawk_armor`、`revise_skill` 及 `review_ingest_lion`/`review_ingest_rule` 的 keep/use_current/withdraw 表达。旧网页冲突表单与提交处理（`events-submit.js:26–27`、`formal-companion.js` 的 `executionConflictsMarkup`/`targetConflictsMarkup`、`formal-companion.css:123–126`）删除；新引擎下旧 `formalCompanion.executionConflicts`/`targetConflicts` 无数据源。
+- 战斗人工范围：`review_combat_manual_scope` 改发 `review_combat_coverage`，表单改读裁判公开房 `room.current.combatCoverageRequirements`（`public-room.mjs:621–626`），按 `postgame-checks.mjs:101–113` 发送 `{requestId, slot, digest, decision, confirmedComplete, noTrigger, note, operationId}`；旧 `metric`/`evidenceDigest`/`fromRound`/`throughRound` 不再发送。公开房间已把旧 `formalCompanion.requirements` 投影为空（`public-room.mjs:428–433`），表单改在正式面板独立渲染。替代证明见 `postgame-checks.test.mjs` 的纯手工 `kill.coverage` 及 `review_combat_coverage` 确认、撤回、失效用例（06 对照表第 3 行）。
+- `node --test src/test/web/*.test.mjs` 18/18 通过；现有 web 测试未引用被删函数或表单，无需按“旧行为删除”改测试。`record_manual_rule_evidence`、`record_hawk_manual_evidence` 保持原样（后者已注册；前者不在本批）。

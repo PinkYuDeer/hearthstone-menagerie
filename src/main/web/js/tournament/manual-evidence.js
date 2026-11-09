@@ -18,16 +18,23 @@ function ruleMarkup(item, context, viewer) {
   return `<details class="formal-completion-option"><summary>${item.humanConfirmed ? '更正裁判补录' : '裁判补齐实际事实'}</summary><form id="manual-rule-${esc(item.evidenceDigest)}" class="manual-rule-evidence-form" ${fields({ ...item, requestId: item.skillRequestId })} data-animal="${esc(item.animalKey)}"><p>第 ${item.gameRound} 回合 · ${esc(name(context, item.playerId))}。${count?'按完整开战阵容填写，系统按动物规则判断。':'核对本轮实际执行及无法升本例外，选择违规或未违规后保存。'}</p><div class="formal-field-grid">${factInputs}${note}</div>${submit}</form></details>`;
 }
 
-function combatMarkup(draft, viewer) {
+const coverageReason = reason => ({ coverage_requires_complete_current_finite_facts: '尚缺本局真实结束、该作用人淘汰或完整终局名次',
+  coverage_activation_unavailable: '该技能当前没有可核对的有效范围' })[reason] ?? '请先补齐实际登记与终止回合';
+const operationId = () => globalThis.crypto?.randomUUID?.() ?? `coverage-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const coverageRows = () => {
+  const rows = viewState.room?.current?.combatCoverageRequirements;
+  return Array.isArray(rows) ? rows.filter(row => row && typeof row === 'object'
+    && (row.confirmed === true || row.reason !== 'coverage_activation_unavailable')) : [];
+};
+function combatMarkup(rows, viewer) {
   if (!viewer.isJudge) return '<p class="formal-help">逐条事实登记后，由裁判核对完整范围。</p>';
-  if (!draft.canConfirm) {
-    const reason = { combat_manual_scope_requires_current_finite_window: '尚缺本局真实结束或该作用人淘汰的回合',
-      combat_manual_scope_pending_domain_reports: '已有事实登记等待裁判批准',
-      combat_manual_scope_missing_domain_details: '已有登记尚缺实际回合、仁的存活名单或河豚爆炸榜等必要明细' }[draft.reason]
-      ?? '请先补齐实际登记与终止回合';
-    return `<p class="formal-help">${esc(reason)}。</p>`;
-  }
-  return `<details class="formal-completion-option"><summary>${draft.confirmed ? '更正完整范围核对' : '裁判核对完整战斗范围'}</summary><form id="combat-scope-${esc(draft.evidenceDigest)}" class="combat-manual-scope-form" ${fields(draft)} data-metric="${esc(draft.metric)}" data-from="${draft.fromRound}" data-through="${draft.throughRound}"><p>完整范围：第 ${draft.fromRound}–${draft.throughRound} 回合。请先用本页原登记控件补齐每次实际触发，再核对完整范围。</p><label>范围内实际结果<select name="noTrigger" required><option value="">请选择</option><option value="false">已逐条登记全部实际触发</option><option value="true">已核实完整范围没有触发</option></select></label><label>核对动作<select name="decision" required><option value="confirm">确认此范围</option><option value="withdraw">撤回本次范围确认</option></select></label>${note}${confirm}${submit}</form></details>`;
+  return rows.map(row => row.canConfirm || row.confirmed ? `<details class="formal-completion-option"><summary>${row.confirmed ? '更正完整范围核对' : '裁判核对完整战斗范围'}</summary><form id="combat-scope-${esc(row.requestId)}-${esc(row.slot)}" class="combat-manual-scope-form" data-request="${esc(row.requestId)}" data-slot="${esc(row.slot)}" data-digest="${esc(row.digest)}" data-operation="${esc(operationId())}"><p>完整范围：第 ${esc(row.fromRound)}–${esc(row.throughRound)} 回合。请先用本页原登记控件补齐每次实际触发，再核对完整范围。</p><label>范围内实际结果<select name="noTrigger" required><option value="">请选择</option><option value="false"${row.noTrigger === false ? ' selected' : ''}>已逐条登记全部实际触发</option><option value="true"${row.noTrigger === true ? ' selected' : ''}>已核实完整范围没有触发</option></select></label><label>核对动作<select name="decision" required><option value="confirm">确认此范围</option><option value="withdraw">撤回本次范围确认</option></select></label>${note}${confirm}${submit}</form></details>`
+    : `<p class="formal-help">${esc(coverageReason(row.reason))}。</p>`).join('');
+}
+export function combatCoverageMarkup(viewer) {
+  if (!viewer.isJudge) return '';
+  const rows = coverageRows();
+  return rows.length ? combatMarkup(rows, viewer) : '';
 }
 
 function hawkMarkup(item, context, viewer) {
@@ -39,19 +46,18 @@ function hawkMarkup(item, context, viewer) {
 }
 
 export function manualEvidenceMarkup(item, context, viewer) {
-  const markup = item.kind === 'ingest_manual_rule' ? ruleMarkup(item, context, viewer)
-    : (item.combatManualScope ? combatMarkup(item.combatManualScope, viewer) : '') + hawkMarkup(item, context, viewer);
+  const markup = item.kind === 'ingest_manual_rule' ? ruleMarkup(item, context, viewer) : hawkMarkup(item, context, viewer);
   let index = 0;
   return markup.replace(/<details\b/g, () => {
     const key = [viewState.room?.id, viewState.room?.roundNumber, viewer.playerId ?? 'judge', item.key ?? item.skillRequestId,
-      item.evidenceDigest ?? item.combatManualScope?.evidenceDigest ?? '', index++].join(':');
+      item.evidenceDigest ?? '', index++].join(':');
     return `<details data-manual-disclosure="${esc(key)}"${viewState.manualEvidenceDisclosures?.has(key) ? ' open' : ''}`;
   });
 }
 
 let registered = false;
 export function registerManualEvidence() {
-  globalThis.ZooManualEvidence = { markup: manualEvidenceMarkup };
+  globalThis.ZooManualEvidence = { markup: manualEvidenceMarkup, combatCoverageMarkup };
   if (registered) return; registered = true;
   document.addEventListener('toggle', event => {
     const details = event.target;
@@ -84,9 +90,11 @@ export function registerManualEvidence() {
       payload = { requestId, playerId: form.dataset.player, gameRound: Number(form.dataset.round),
         evidenceDigest: form.dataset.digest, facts, confirmedComplete: true, note: String(data.get('note') || '') };
     } else if (form.matches('.combat-manual-scope-form')) {
-      type = 'review_combat_manual_scope'; payload = { requestId, metric: form.dataset.metric, evidenceDigest: form.dataset.digest,
-        fromRound: Number(form.dataset.from), throughRound: Number(form.dataset.through), noTrigger: data.get('noTrigger') === 'true',
-        decision: String(data.get('decision')), confirmedComplete: true, note: String(data.get('note') || '') };
+      const decision = String(data.get('decision'));
+      if (!['confirm', 'withdraw'].includes(decision) || !form.dataset.slot || !form.dataset.digest) return;
+      type = 'review_combat_coverage'; payload = { requestId, slot: form.dataset.slot, digest: form.dataset.digest,
+        decision, confirmedComplete: true, noTrigger: data.get('noTrigger') === 'true',
+        note: String(data.get('note') || ''), ...(form.dataset.operation ? { operationId: form.dataset.operation } : {}) };
     } else if (form.matches('.hawk-manual-evidence-form')) {
       type = 'record_hawk_manual_evidence'; payload = { requestId, playerId: form.dataset.player, digest: form.dataset.digest,
         fromRound: Number(form.dataset.from), throughRound: Number(data.get('throughRound')), used: Number(data.get('used')),
