@@ -2,9 +2,9 @@
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { intersect, until, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
-import { canonical } from '#server/engine/rules/shared/immutable.mjs';
+import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 const params = { reward: 1 };
-const refsOf = refs => [...new Map(refs.map(ref => [JSON.stringify(canonical(ref)), ref])).entries()]
+const refsOf = refs => [...new Map(refs.map(ref => [canonicalText(ref), ref])).entries()]
   .sort(([a], [b]) => a.localeCompare(b)).map(([, ref]) => ref);
 export default defineAnimal({
   key: 'dog', status: 'released', archetype: 'passiveTrigger',

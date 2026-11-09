@@ -1,9 +1,9 @@
 /** Physical dependency fingerprints; no prior score, effect or rule-state caches. */
 import { createHash } from 'node:crypto';
-import { canonical } from '#server/engine/rules/shared/immutable.mjs';
+import { canonical, canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 
-export const coverageHash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
+export const coverageHash = value => createHash('sha256').update(canonicalText(value)).digest('hex');
 export const coverageScope = roomScope;
 export function currentCoverageConfirmation(room, candidate) {
   const identity = JSON.stringify([candidate.requestId, candidate.slot]);

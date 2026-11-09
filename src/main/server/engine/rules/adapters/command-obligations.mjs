@@ -3,11 +3,11 @@
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 import { obligationEvidenceReceipt } from '#server/engine/rules/adapters/obligation-evidence.mjs';
 import { executionEventMatches, finiteExecution } from '#server/engine/rules/adapters/fact-readers/execution-confirmation.mjs';
-import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { canonicalText, immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 
 const list = value => Array.isArray(value) ? value : [];
-const encoded = value => JSON.stringify(canonical(value));
+const encoded = value => canonicalText(value);
 const same = (left, right) => encoded(left) === encoded(right);
 const text = value => typeof value === 'string' && value.length > 0;
 function identity(room, actor) {

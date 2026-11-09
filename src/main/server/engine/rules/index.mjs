@@ -51,7 +51,7 @@ export { default as fox } from '#server/engine/rules/animals/fox.mjs';
 export { default as pangolin } from '#server/engine/rules/animals/pangolin.mjs';
 export { default as goshawk } from '#server/engine/rules/animals/goshawk.mjs';
 export { obligationKey, defineObligation, reconcileObligations, recordObligationReceipt,
-  needObligations, openObligations, deriveRecordObligations } from '#server/engine/rules/kernel/obligations.mjs';
+  verifiedStoredObligation, needObligations, openObligations, deriveRecordObligations } from '#server/engine/rules/kernel/obligations.mjs';
 export { obligationEvidenceReceipt } from '#server/engine/rules/adapters/obligation-evidence.mjs';
 export { projectCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 export { bindExecutionPenalty, reviewExecutionPenalty, assessExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';

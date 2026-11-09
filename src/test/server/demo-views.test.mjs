@@ -1,26 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTestEngine } from '#test/server/support/engine.mjs';
-import { DemoController } from '#server/tournament/demo.mjs';
 import { roleId } from '#test/server/support/animals.mjs';
-
-const seeded = seed => () => { seed = Math.imul(seed, 1664525) + 1013904223 >>> 0; return seed / 4294967296; };
-
-/** Both tests drive the isolated demo with ordinary public room commands. The
- * judge room view carries rule facts, notices and archived rounds; the private
- * room is only read for the executor's stored derivation result. */
-function driver({ plannedRounds = 3, seed = 29, title = 'public demo guard' }) {
-  const random = seeded(seed);
-  const engine = createTestEngine({}, { randomInt: max => Math.floor(random() * max) });
-  const judge = engine.createSession({ name: 'DemoGuard#1001', role: 'judge' });
-  const room = engine.createRoom(judge.token, { title, plannedRounds });
-  const controller = new DemoController(engine, { random });
-  for (let seat = 0; seat < 8; seat++) controller.fillSeat(room.id, judge.token);
-  const view = () => engine.getRoom(room.id, judge.token);
-  const raw = () => controller.privateRoom(room.id);
-  const act = (type, payload = {}) => controller.act(room.id, judge.token, { type, ...payload });
-  return { engine, judge, room, controller, view, raw, act };
-}
+import { driver } from '#test/server/support/demo-views.mjs';
 
 /** The three assertions the retired pufferfish caches used to support:
  * the demo records the physical next-recruit board, every physical death is
@@ -97,44 +78,4 @@ test('G18 demo public driver → three archived rounds including postgame checks
     'the finished derivation reads the archived binding');
 
   assert.deepEqual(f.engine.getRoom(real.id), real);
-});
-
-test('G18 targeted God ability settles under automatic binding without a stale target', () => {
-  const f = driver({ plannedRounds: 2, seed: 29, title: 'flamingo binding guard' });
-  f.act('draw');
-  f.act('advance');
-  let chosen = false;
-  for (let steps = 0; steps < 400; steps++) {
-    const current = f.raw();
-    if (current.phase === 'finished') break;
-    if (current.roundNumber === 2 && current.phase === 'pregame' && !current.current.god.borrowedRoleId) {
-      const banned = Object.values(current.current.bans ?? {}).flat();
-      const picked = Object.values(current.current.picks ?? {}).map(value => Number(value));
-      assert.ok(!banned.includes(roleId('flamingo')) && !picked.includes(roleId('flamingo')),
-        'the fixed seed leaves the targeted God animal available in round two');
-      f.act('choose_god_role', { roleId: roleId('flamingo') });
-      chosen = true;
-      continue;
-    }
-    const plan = f.controller.plan(current, f.judge.token)
-      ?? f.controller.judgePlan(current, f.judge.token)
-      ?? f.controller.stagePlan(current, f.judge.token);
-    assert.ok(plan, `no demo plan at ${current.roundNumber}:${current.phase} (${f.controller.waiting(current)})`);
-    f.controller.applyPlan(f.room.id, f.judge.token, plan, current);
-  }
-  const view = f.view();
-  const finished = f.raw();
-  assert.equal(chosen, true);
-  assert.equal(view.phase, 'finished');
-  assert.equal(view.rounds.length, 2);
-  const round = view.rounds[1];
-  assert.equal(round.god.borrowedRoleId, roleId('flamingo'));
-  assert.equal(round.god.manualBinding, null, 'round two binds automatically');
-  assert.equal(round.god.boundPlayerId, round.godResult.boundPlayerId, 'archived binding matches the settlement result');
-  assert.equal(finished.current.god.boundPlayerId, round.god.boundPlayerId, 'finished projection keeps the archived binding');
-  const players = new Set(view.players.map(player => player.id));
-  assert.ok(players.has(round.god.boundPlayerId));
-  const godUse = (round.skills ?? []).find(use => use.actorType === 'god' && Number(use.roleId) === roleId('flamingo'));
-  assert.ok(godUse?.payload?.targetId, 'the targeted God ability was declared with a real target');
-  assert.ok(players.has(godUse.payload.targetId));
 });

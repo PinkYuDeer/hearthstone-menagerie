@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
 import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { known, unknown, integer, roomScope, sameScope, acceptedFact, active, effectiveEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
-const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
-  ? Object.fromEntries(Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => [key, canonical(value[key])])) : value;
-const hash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
+const hash = value => createHash('sha256').update(canonicalText(value)).digest('hex');
 const roster = room => (room.players ?? []).filter(player => !player.managed
   && !['left', 'retired'].includes(player.membership) && integer(player.seat, 1, 8)).map(row => row.id);
 export function acceptedEarlyEnd(room) {

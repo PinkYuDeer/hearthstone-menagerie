@@ -27,7 +27,9 @@ const declarationDefinition = (room, source) => {
 };
 
 function publicSnapshot(room) {
-  const result = clone(room);
+  // The single deep clone happens in projectVisibleRoom(); this pass only builds
+  // a shallow record-shaped view and never mutates nested values.
+  const result = { ...room, current: { ...room.current } };
   const archived = confirmedCurrentRound(room);
   if (archived) result.current = { ...result.current, rankings: clone(archived.rankings), results: clone(archived.results),
     skillResults: clone(archived.results), skillTrace: clone(archived.skillTrace), godResult: clone(archived.godResult) };
@@ -403,8 +405,10 @@ const ingestReviewFields = ['id', 'eventId', 'requestId', 'reportType', 'reportI
   'gameRound', 'killerId', 'victimId', 'reason', 'digest', 'status', 'approved', 'note', 'resolvedAt', 'resolvedBy',
   'requirement', 'canKeep', 'canUseCurrent', 'decision', 'reviewedAt', 'reviewedBy', 'version', 'kind', 'recordType', 'recordId', 'evidenceDigest', 'state'];
 
-function projectVisibleRoom(room, viewer = {}) {
-  const result = structuredClone(room);
+function projectVisibleRoom(room, viewer = {}, cloneSource = room) {
+  // `room` is the read view (private containers are read by reference below);
+  // `cloneSource` omits them so the output clone carries only public data.
+  const result = structuredClone(cloneSource);
   if (room.current.ruleProjection?.executionPenalties?.length || room.current.formalExecutionPenalties?.length)
     result.current.formalExecutionPenalties = clone(room.current.ruleProjection?.executionPenalties ?? room.current.formalExecutionPenalties);
   result.ruleFactForms = ruleFactForms(viewer);
@@ -669,8 +673,10 @@ const deletedCurrent = new Set(['autoWinnerId', 'pufferfishAdditionalElimination
 const deletedSkill = new Set(['effectiveRoleId', 'executionConfirmed', 'executionStatus', 'runtimeEffectSignature',
   'lionSelection', 'lionTargetState', 'lionTargetId', 'lionTargetReason', 'executionEliminationId',
   'ingestFoxSuspended', 'ingestLionSuspended', 'executionWorkflowVersion']);
+// The single deep clone happens in publicSnapshot(); this pass only builds the
+// record-shaped top-level view, so untouched field values can be shared.
 const without = (value, omitted) => Object.fromEntries(Object.keys(value ?? {}).filter(key => !omitted.has(key))
-  .map(key => [key, clone(value[key])]));
+  .map(key => [key, value[key]]));
 function recordSnapshot(room) {
   const result = without(room, new Set(['current', 'formalCompanion']));
   if (room.formalCompanion) result.formalCompanion = without(room.formalCompanion, new Set(['foxBindingsRejected', 'godBindingRejected']));
@@ -712,9 +718,18 @@ function assembleSkillViews(room) {
     }
   }
 }
+// Private containers the public projection only reads or deletes. They are passed
+// by reference: the deep clone must not pay for data that never reaches the output.
+const PUBLIC_CLONE_OMIT = Object.freeze(['ruleProjection', 'obligations', 'obligationRecords', 'physicalRankings',
+  'notificationConfirmations', 'declarationWaivers', 'ingestOpeningRegistrations', 'ingestLionLedger',
+  'lionSurvivorBoards', 'formalLionTargets', 'postgameCombatChecks', 'locks', 'executionConfirmations',
+  'ingestFactPool', 'ingestEvidence']);
 export function publicRoom(room, actor = { role: 'observer' }) {
   const input = recordSnapshot(room);
   assembleSkillViews(input);
   const viewer = { isJudge: actor.role === 'judge', playerId: actor.playerId ?? null, token: actor.token ?? null };
-  return projectVisibleRoom(publicSnapshot(input), viewer);
+  const snapshot = publicSnapshot(input);
+  const cloneSource = { ...snapshot, current: { ...snapshot.current } };
+  for (const key of PUBLIC_CLONE_OMIT) delete cloneSource.current[key];
+  return projectVisibleRoom(snapshot, viewer, cloneSource);
 }

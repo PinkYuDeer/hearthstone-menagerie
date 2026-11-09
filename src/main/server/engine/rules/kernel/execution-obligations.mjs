@@ -2,7 +2,7 @@
  * Source: architecture §§6–7 / checklist 4.1,4.3, confirmed 2026-11-05. */
 import { defineObligation, reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
 import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
-import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { canonical, frozenInPlace, immutable } from '#server/engine/rules/shared/immutable.mjs';
 
 const encoded = value => JSON.stringify(canonical(value));
 const root = source => source.useId ?? source.legacyRequestId ?? source.instanceId;
@@ -75,14 +75,16 @@ export function deriveExecutionObligations({ effects, activations, contextFor, c
     const ranges = group.effects.map(effect => effect.executionRange).filter(Boolean);
     const executionRange = ranges[0] ?? null;
     if (ranges.some(range => encoded(range) !== encoded(executionRange))) throw new TypeError('Continuous execution ranges disagree');
-    const content = { originalRecipient, instructions, evidenceRevision: input.evidenceRevision ?? 0,
+    // These contents are built here, owned by the derivation and never mutated:
+    // freezing them once lets every derived obligation share the frozen copy.
+    const content = frozenInPlace({ originalRecipient, instructions, evidenceRevision: input.evidenceRevision ?? 0,
       requireEvidence: input.requireEvidence === true, mode: facet.mode, mechanical: input.mechanical === true,
-      ...(executionRange ? { executionRange } : {}) };
+      ...(executionRange ? { executionRange } : {}) });
     const common = { useId: root(source), instanceId: source.instanceId, audience,
       slot: `execution:${encoded(originalRecipient)}`, visibility: ['judge', ...audience], content };
-    const notificationContent = executionRange ? { originalRecipient,
+    const notificationContent = frozenInPlace(executionRange ? { originalRecipient,
       instructions: notificationInstructions(group.effects, instructions), evidenceRevision: content.evidenceRevision,
-      requireEvidence: content.requireEvidence, mode: content.mode, mechanical: content.mechanical } : content;
+      requireEvidence: content.requireEvidence, mode: content.mode, mechanical: content.mechanical } : content);
     const notificationCommon = { ...common, content: notificationContent };
     const finite = !executionRange || executionRange.state === 'known' && Number.isSafeInteger(executionRange.throughRound);
     const closed = group.effects.every(effect => effect.windowClosed === true);
@@ -98,13 +100,13 @@ export function deriveExecutionObligations({ effects, activations, contextFor, c
     const pendingAck = defineObligation({ ...notificationCommon, kind: 'acknowledge', receiptRole: 'audience',
       blocks: [...(input.mechanical || optionalReceipt ? [] : blocks),
         ...(facet.pregameAcknowledgement ? ['pregame->playing'] : [])],
-      resolved: ownDeclaration, resolution: ownDeclaration ? { kind: 'ownDeclaration', useId: owner.use.useId } : null });
+      resolved: ownDeclaration, resolution: ownDeclaration ? frozenInPlace({ kind: 'ownDeclaration', useId: owner.use.useId }) : null });
     const confirmation = notificationConfirmation(input, pendingAck, recorded, owner, contextFor(owner).scope);
     const ack = confirmation && !ownDeclaration ? defineObligation({ ...pendingAck, resolved: true,
-      resolution: { kind: 'notificationConfirmation', ...confirmation } }) : pendingAck;
+      resolution: frozenInPlace({ kind: 'notificationConfirmation', ...confirmation }) }) : pendingAck;
     wanted.push(notice, ack);
     const evidence = input.requireEvidence ? audience.map(playerId => defineObligation({ ...common, audience: [playerId],
-      kind: 'evidence', receiptRole: finite ? 'evidence' : null, blocks, content: { ...content, playerId },
+      kind: 'evidence', receiptRole: finite ? 'evidence' : null, blocks, content: frozenInPlace({ ...content, playerId }),
       // Evidence uploads after cutover bind their proof to this semantic digest.
       // Legacy screenshots are admitted only by the one-time migration adapter.
       resolved: false })) : [];
@@ -127,6 +129,7 @@ export function deriveExecutionObligations({ effects, activations, contextFor, c
       && ackState.state === 'completed';
     const proof = actual ? { kind: 'compliance', observations } : confirmed ? { kind: 'judge', observations: manual }
       : notification ? { kind: 'acknowledgement', key: ack.key, digest: ack.digest } : null;
+    if (proof) frozenInPlace(proof);
     const execution = defineObligation({ ...common, kind: 'confirmExecution', receiptRole: executionRole, blocks,
       resolved: proof != null, resolution: proof });
     wanted.push(execution);

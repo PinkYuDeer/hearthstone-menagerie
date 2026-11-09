@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defineObligation, obligationKey, reconcileObligations, recordObligationReceipt,
-  needObligations, deriveRecordObligations, roomRecords, RULE_SET } from '#server/engine/rules/index.mjs';
+  verifiedStoredObligation, needObligations, deriveRecordObligations, roomRecords, RULE_SET } from '#server/engine/rules/index.mjs';
+import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
 
 // Architecture §7 pure-kernel contract: authored wanted work and authenticated
@@ -148,4 +149,20 @@ test('§7 malformed identities, conflicting wanted rows or forged digest → rej
   const row = wanted();
   assert.throws(() => reconcileObligations([row, wanted({ different: true })]), /Conflicting/);
   assert.throws(() => reconcileObligations([{ ...row, content: { forged: true } }]), /digest/);
+});
+
+test('§7 stored history definition tampering → frozen rows are revalidated, never trusted by digest alone', () => {
+  const row = wanted();
+  // A stored obligation history row is persisted as a deeply frozen object. A
+  // tampered digest or content must fail the one-time validation instead of
+  // being accepted just because the object looks immutable and carries a digest.
+  for (const tampered of [immutable({ ...row, digest: 'f'.repeat(64) }),
+    immutable({ ...row, content: { targetId: 'other', gameRound: 11 } }),
+    immutable({ ...row, key: 'tampered-key' })])
+    assert.throws(() => reconcileObligations([tampered]), /digest/);
+  const stored = immutable({ ...row });
+  const replay = verifiedStoredObligation(stored);
+  assert.equal(replay.digest, row.digest); assert.equal(replay.resolved, false); assert.equal(replay.resolution, null);
+  assert.deepEqual(verifiedStoredObligation(stored), replay);
+  assert.throws(() => verifiedStoredObligation(immutable({ ...row, digest: '0'.repeat(64) })), /digest/);
 });

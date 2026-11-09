@@ -1,4 +1,5 @@
 /** Read-only room facts. A missing observation is never a zero. */
+import { isImmutable } from '#server/engine/rules/shared/immutable.mjs';
 
 export const known = (value, source, extra = {}) => ({ state: 'known', value, source, ...extra });
 export const unknown = (reason, source = null) => ({ state: 'unknown', value: null, source, reason });
@@ -32,11 +33,53 @@ export const recordKeys = (field, predicate = () => true) => room => (room.curre
 }));
 export const selected = (row, key) => Object.entries(keyObject(key)).every(([name, value]) => value == null
   || stable(name === 'requestId' ? row.requestId ?? row.skillRequestId : name === 'id' ? row.id : row[name]) === stable(value));
-const stable = value => JSON.stringify(value, (_key, child) => child && typeof child === 'object' && !Array.isArray(child)
-  ? Object.fromEntries(Object.entries(child).sort(([a], [b]) => a.localeCompare(b))) : child);
+/** Canonical JSON text with sorted keys. Hand-written so fact keys/refs do not
+ * allocate a sorted copy at every nesting level; deeply frozen values are cached. */
+const stableTextCache = new WeakMap();
+function stable(value) {
+  if (value === null) return 'null';
+  const type = typeof value;
+  if (type === 'string' || type === 'boolean' || type === 'number') return JSON.stringify(value);
+  if (type === 'undefined' || type === 'function' || type === 'symbol') return undefined;
+  if (type === 'bigint') throw new TypeError('Do not know how to serialize a BigInt');
+  if (isImmutable(value)) {
+    const cached = stableTextCache.get(value);
+    if (cached !== undefined) return cached;
+  }
+  let text;
+  if (Array.isArray(value)) {
+    let output = '[';
+    for (let index = 0; index < value.length; index++) {
+      const child = stable(value[index]);
+      output += (index ? ',' : '') + (child === undefined ? 'null' : child);
+    }
+    text = output + ']';
+  } else if (typeof value.toJSON === 'function') {
+    return stable(value.toJSON());
+  } else {
+    let output = '{', first = true;
+    for (const key of Object.keys(value).sort()) {
+      const child = stable(value[key]);
+      if (child === undefined) continue;
+      output += (first ? '' : ',') + JSON.stringify(key) + ':' + child;
+      first = false;
+    }
+    text = output + '}';
+  }
+  if (isImmutable(value)) stableTextCache.set(value, text);
+  return text;
+}
 export const canonicalFactKey = value => JSON.parse(stable(value));
-export const uniqueRefs = refs => [...new Map(refs.map(ref => [stable(ref), canonicalFactKey(ref)])).values()]
-  .sort((left, right) => stable(left).localeCompare(stable(right)));
+/** One serialization per reference; dedupe keeps the first occurrence and the
+ * result order stays canonical text order (same contract as before). */
+export const uniqueRefs = refs => {
+  const byText = new Map();
+  for (const ref of refs) {
+    const text = stable(ref);
+    if (!byText.has(text)) byText.set(text, JSON.parse(text));
+  }
+  return [...byText.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([, value]) => value);
+};
 const disputed = row => ['conflict', 'suspended'].includes(row.status ?? row.verdict) || row.verdict === 'conflict';
 const unavailable = row => ['withdrawn', 'pending', 'rejected'].includes(row.status) || row.withdrawn;
 export function mergeRows(rows, value, source, { allowEmpty = false, refs = null } = {}) {

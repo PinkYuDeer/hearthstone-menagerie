@@ -1,11 +1,15 @@
 /** Stage 01 performance baseline. Synthetic memory only; stdout JSONL, no writes.
  * Run: node scripts/dev/rules/command-timing.mjs
+ *      node scripts/dev/rules/command-timing.mjs --full-game[=N]  (stage 07 task 4)
  * Business: twenty real judge clock-fact revisions per animal in settlement.
  * RoomEngine currently registers no business commands: report those as skipped.
  * The separately labelled synthetic_record_note_probe is NOT a business command.
  * Timing runs first without an inspector or derive wrapper. Counting uses fresh
  * engines and a Debugger function-call breakpoint on the actual deriveScores
  * function object. This is invocation counting, not code/test coverage.
+ * The independent --full-game mode drives one whole game through the real
+ * RoomEngine and DemoController public actions, times every engine.action call
+ * and prints per-command JSONL plus count/mean/median/p90/max/derive totals.
  */
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
@@ -237,4 +241,157 @@ async function main() {
       ...(skipped ? { skipReason: timed.find(row => row.status === 'skipped').skipReason } : {}) });
   }
 }
-await main();
+// ---- independent full-game scenario (stage 07 task 4) ---------------------
+const fullGameArg = process.argv.slice(2).find(value => value === '--full-game' || value.startsWith('--full-game='));
+function seeded(seed) {
+  return () => { seed = Math.imul(seed, 1664525) + 1013904223 >>> 0; return seed / 4294967296; };
+}
+function percentile(sorted, ratio) {
+  if (!sorted.length) return null;
+  const rank = Math.ceil(ratio * sorted.length);
+  return sorted[Math.max(0, Math.min(sorted.length - 1, rank - 1))];
+}
+function statistics(rows) {
+  const elapsed = rows.map(row => row.elapsedMs).sort((left, right) => left - right);
+  const total = elapsed.reduce((sum, value) => sum + value, 0);
+  return { totalCommands: rows.length, averageMs: rows.length ? total / rows.length : null,
+    medianMs: percentile(elapsed, 0.5), p90Ms: percentile(elapsed, 0.9),
+    maxMs: elapsed.at(-1) ?? null };
+}
+function commandBreakdown(rows, limit = 15) {
+  const groups = new Map();
+  for (const row of rows) {
+    const key = row.command ?? 'unknown', group = groups.get(key) ?? { command: key, count: 0, totalMs: 0, maxMs: 0,
+      deriveCalls: 0, deriveMs: row.deriveMs == null ? null : 0 };
+    group.count += 1; group.totalMs += row.elapsedMs; group.maxMs = Math.max(group.maxMs, row.elapsedMs);
+    group.deriveCalls += row.deriveCalls ?? 0;
+    if (row.deriveMs != null) group.deriveMs = (group.deriveMs ?? 0) + row.deriveMs;
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ command, count, totalMs, maxMs, deriveCalls, deriveMs }) =>
+    ({ command, count, totalMs, averageMs: totalMs / count, maxMs, deriveCalls,
+      deriveMs: deriveMs == null ? null : deriveMs,
+      deriveMsPerCommand: deriveMs == null ? null : deriveMs / count,
+      deriveMsShare: deriveMs == null ? null : deriveMs / totalMs }))
+    .sort((left, right) => right.totalMs - left.totalMs).slice(0, limit);
+}
+/** One whole game through real RoomEngine + DemoController public actions.
+ * Setup (createSession/createRoom/fillSeat) is excluded from per-command stats;
+ * from draw to finished every engine.action is timed and counted. An optional
+ * deriveMeter wraps the engine's derivation function to time each command's
+ * derive share; its overhead is reported separately and never used for the
+ * headline timing passes. */
+async function fullGamePass({ plannedRounds, seed, pass, meter = null, deriveMeter = null }) {
+  const { DemoController } = await import('#server/tournament/demo.mjs');
+  const random = seeded(seed);
+  const deriveOption = deriveMeter ? { derive: (set, input) => {
+    const start = performance.now(), result = deriveScores(set, input), ms = performance.now() - start;
+    deriveMeter.value += ms;
+    const command = deriveMeter.command, previous = deriveMeter.byCommand.get(command) ?? 0;
+    deriveMeter.byCommand.set(command, previous + ms);
+    deriveMeter.calls.set(command, (deriveMeter.calls.get(command) ?? 0) + 1);
+    return result;
+  } } : {};
+  const engine = new RoomEngine({}, { randomInt: maximum => Math.floor(random() * maximum), ...deriveOption });
+  const judge = engine.createSession({ name: 'PerfJudge#1001', role: 'judge' });
+  const room = engine.createRoom(judge.token, { title: 'performance full game', plannedRounds });
+  const controller = new DemoController(engine, { random });
+  for (let seat = 0; seat < 8; seat++) controller.fillSeat(room.id, judge.token);
+  if (deriveMeter) {
+    deriveMeter.value = 0; deriveMeter.byCommand.clear(); deriveMeter.calls.clear(); deriveMeter.command = null;
+  }
+  const action = engine.action.bind(engine), rows = [];
+  engine.action = (id, token, payload = {}) => {
+    const start = performance.now(), deriveBefore = meter?.value ?? 0, deriveMsBefore = deriveMeter?.value ?? 0;
+    const command = payload.type ?? null, deriveCallsBefore = deriveMeter?.calls.get(command) ?? 0;
+    if (deriveMeter) deriveMeter.command = command;
+    const result = action(id, token, payload);
+    rows.push({ type: 'full_game_command', pass, plannedRounds, seed, index: rows.length + 1,
+      command, elapsedMs: performance.now() - start,
+      deriveCalls: meter ? meter.value - deriveBefore : deriveMeter ? (deriveMeter.calls.get(command) ?? 0) - deriveCallsBefore : null,
+      deriveMs: deriveMeter ? deriveMeter.value - deriveMsBefore : null });
+    return result;
+  };
+  const started = performance.now();
+  controller.act(room.id, judge.token, { type: 'draw' });
+  controller.act(room.id, judge.token, { type: 'advance' });
+  let steps = 0;
+  for (; steps < 800; steps++) {
+    const current = controller.privateRoom(room.id);
+    if (current.phase === 'finished') break;
+    const plan = controller.plan(current, judge.token) ?? controller.judgePlan(current, judge.token)
+      ?? controller.stagePlan(current, judge.token);
+    if (!plan) throw new Error(`full game: no plan at ${current.roundNumber}:${current.phase} (${controller.waiting(current)})`);
+    controller.applyPlan(room.id, judge.token, plan, current);
+  }
+  const finished = controller.privateRoom(room.id), rounds = finished.rounds ?? [];
+  assert.equal(finished.phase, 'finished', 'full game must reach finished');
+  assert.equal(rounds.length, plannedRounds, 'full game must archive every planned round');
+  assert.ok(rounds.every(round => round.results?.length === 8
+    && round.results.every(row => Number.isFinite(row.finalScore))),
+  'every archived round must hold eight finite results');
+  return { rows, wallMs: performance.now() - started, steps, rounds: rounds.length,
+    roundsPlayed: rounds.map(round => round.number) };
+}
+async function fullGameMain() {
+  const plannedRounds = fullGameArg.includes('=') ? Number(fullGameArg.split('=')[1]) : 3;
+  if (!Number.isSafeInteger(plannedRounds) || plannedRounds < 1 || plannedRounds > 3)
+    throw new Error('--full-game rounds must be an integer from 1 to 3');
+  const seed = 29;
+  emit({ type: 'full_game_meta', engine: 'room', scenario: 'DemoController public actions',
+    plannedRounds, seed, timing: 'fresh engine; no inspector or derive wrapper; engine.action only',
+    count: 'fresh engine; Debugger.setBreakpointOnFunctionCall(actual deriveScores); calibration=1',
+    deriveTiming: 'fresh engine; wrapped deriveScores timer attributes derive ms to the command that triggered it (overhead reported separately)',
+    excludedSetup: ['createSession', 'createRoom', 'fillSeat'], repeatRuns: 2 });
+  const timed = [];
+  for (const run of [1, 2]) {
+    const result = await fullGamePass({ plannedRounds, seed, pass: `timing-${run}` });
+    for (const row of result.rows) emit(row);
+    const summary = { type: 'full_game_summary', pass: `timing-${run}`, engine: 'room', plannedRounds, seed,
+      ...statistics(result.rows), deriveCalls: null, deriveCommands: null, wallMs: result.wallMs,
+      loopSteps: result.steps, archivedRounds: result.rounds, roundsPlayed: result.roundsPlayed,
+      finished: true, excludedSetup: ['createSession', 'createRoom', 'fillSeat'],
+      byCommand: commandBreakdown(result.rows) };
+    timed.push(summary); emit(summary);
+  }
+  if (timed.length === 2) emit({ type: 'full_game_stability', plannedRounds, seed,
+    averageMsRuns: timed.map(row => row.averageMs),
+    averageMsDelta: Math.abs(timed[0].averageMs - timed[1].averageMs) });
+  const counter = await inspectorCounter();
+  try {
+    const result = await fullGamePass({ plannedRounds, seed, pass: 'count', meter: counter.meter });
+    counter.assertHealthy();
+    for (const row of result.rows) emit(row);
+    const deriveCalls = result.rows.reduce((sum, row) => sum + row.deriveCalls, 0);
+    emit({ type: 'full_game_summary', pass: 'count', engine: 'room', plannedRounds, seed,
+      ...statistics(result.rows), deriveCalls,
+      deriveCommands: result.rows.filter(row => row.deriveCalls > 0).length,
+      deriveAveragePerCommand: result.rows.length ? deriveCalls / result.rows.length : null,
+      wallMs: result.wallMs, loopSteps: result.steps, archivedRounds: result.rounds,
+      roundsPlayed: result.roundsPlayed, finished: true,
+      excludedSetup: ['createSession', 'createRoom', 'fillSeat'],
+      byCommand: commandBreakdown(result.rows) });
+  } finally { await counter.close(); }
+  const deriveMeter = { value: 0, byCommand: new Map(), calls: new Map(), command: null };
+  const deriveResult = await fullGamePass({ plannedRounds, seed, pass: 'derive-timing', deriveMeter });
+  for (const row of deriveResult.rows) emit(row);
+  const deriveMs = deriveResult.rows.reduce((sum, row) => sum + row.deriveMs, 0);
+  const deriveCalls = deriveResult.rows.reduce((sum, row) => sum + row.deriveCalls, 0);
+  emit({ type: 'full_game_summary', pass: 'derive-timing', engine: 'room', plannedRounds, seed,
+    ...statistics(deriveResult.rows), deriveCalls,
+    deriveCommands: deriveResult.rows.filter(row => row.deriveCalls > 0).length,
+    deriveAveragePerCommand: deriveResult.rows.length ? deriveCalls / deriveResult.rows.length : null,
+    deriveMs, deriveMsPerCommand: deriveResult.rows.length ? deriveMs / deriveResult.rows.length : null,
+    deriveMsPerCommandShare: deriveMs / deriveResult.rows.reduce((sum, row) => sum + row.elapsedMs, 0),
+    wallMs: deriveResult.wallMs, loopSteps: deriveResult.steps, archivedRounds: deriveResult.rounds,
+    roundsPlayed: deriveResult.roundsPlayed, finished: true,
+    excludedSetup: ['createSession', 'createRoom', 'fillSeat'],
+    byCommand: commandBreakdown(deriveResult.rows) });
+  const deriveByCommand = [...deriveMeter.byCommand].map(([command, ms]) => ({ command, deriveMs: ms }))
+    .sort((left, right) => right.deriveMs - left.deriveMs).slice(0, 15);
+  emit({ type: 'full_game_derive_by_command', pass: 'derive-timing', plannedRounds, seed,
+    deriveMs, deriveByCommand });
+}
+
+if (fullGameArg) await fullGameMain();
+else await main();

@@ -170,7 +170,7 @@ function viperResolution(room, use, id, hit, hitIndex, saved, validScope, diagno
 }
 
 /** One immutable adapter boundary for activation, provenance and scoring context. */
-export function readRoomScoreInputs(room, { instances, records } = {}) {
+export function readRoomScoreInputs(room, { instances, records, facts } = {}) {
   const diagnostics = [], scope = scopeFor(room), rawUses = list(room.current?.skills);
   instances ??= deriveGrants(room);
   if (!records) {
@@ -217,7 +217,7 @@ export function readRoomScoreInputs(room, { instances, records } = {}) {
     baseScores: room.baseScores ?? defaultBaseScores, provenance, executionInputs,
     activationInputs,
     bindings: { god: god ? { ...select(god, ['boundPlayerId', 'boundAtGameRound', 'effectStartRound', 'bindingSource', 'alivePlayerIds', 'rankingsAtBinding']),
-      confirmedAlivePlayerIds: symbiosisEntryAlivePlayerIds(room) } : null },
+      confirmedAlivePlayerIds: symbiosisEntryAlivePlayerIds(room, facts) } : null },
     resolutions: resolutions.map(row => ({ ...row, refs: [...resolutionReferences(row), ...(row.provenance?.refs ?? [])] })), diagnostics };
   return Object.freeze({ ...immutable(result), history: readRoomHistory(room) });
 }

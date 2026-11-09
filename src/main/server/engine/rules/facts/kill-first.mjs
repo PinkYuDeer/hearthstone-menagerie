@@ -7,11 +7,11 @@ import { keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs
 import { whole } from '#server/engine/rules/kernel/windows.mjs';
 import { until } from '#server/engine/rules/kernel/windows.mjs';
 import { contains } from '#server/engine/rules/kernel/windows.mjs';
-import { canonical } from '#server/engine/rules/shared/immutable.mjs';
+import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 import { uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { rosterKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 
-const encoded = value => JSON.stringify(canonical(value));
+const encoded = value => canonicalText(value);
 
 const ordered = values => [...new Set(values)].sort((a, b) => String(a).localeCompare(String(b)));
 

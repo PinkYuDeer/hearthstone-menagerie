@@ -13,11 +13,9 @@ import { createHash } from 'node:crypto';
 import { known } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
-const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
-  ? Object.fromEntries(Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => [key, canonical(value[key])])) : value;
-
-const hash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
+const hash = value => createHash('sha256').update(canonicalText(value)).digest('hex');
 
 function boardValue(room, gameRound, value) {
   if (!Array.isArray(value) || value.length !== 8) return unknown('complete_eight_player_board_required');

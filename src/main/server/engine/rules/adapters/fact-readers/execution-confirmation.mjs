@@ -2,9 +2,9 @@
  * old collaboration or unbound receipt never proves a physical execution. */
 import { known, unknown, roomScope, sameScope, uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { defineObligation } from '#server/engine/rules/kernel/obligations.mjs';
-import { canonical } from '#server/engine/rules/shared/immutable.mjs';
+import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
-const encoded = value => JSON.stringify(canonical(value));
+const encoded = value => canonicalText(value);
 const text = value => typeof value === 'string' && value.length > 0;
 const same = (left, right) => encoded(left) === encoded(right);
 const uniqueAudience = ids => Array.isArray(ids) && ids.length > 0 && new Set(ids).size === ids.length;

@@ -2,9 +2,19 @@
  * Source: architecture §7 / checklist 4.3, confirmed 2026-11-05. */
 import { createHash } from 'node:crypto';
 import { OBLIGATION_KINDS } from '#server/engine/rules/contracts.mjs';
-import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { canonicalText, immutable, isImmutable } from '#server/engine/rules/shared/immutable.mjs';
 
-const encoded = value => JSON.stringify(canonical(value));
+const encodedCache = new WeakMap();
+const encoded = value => {
+  if (value && typeof value === 'object' && isImmutable(value)) {
+    const cached = encodedCache.get(value);
+    if (cached !== undefined) return cached;
+    const text = canonicalText(value);
+    encodedCache.set(value, text);
+    return text;
+  }
+  return canonicalText(value);
+};
 const text = value => typeof value === 'string' && value.length > 0;
 const identity = value => text(value) || typeof value === 'number' && Number.isFinite(value);
 const ordered = values => [...new Map(values.map(value => [encoded(value), value])).entries()]
@@ -13,6 +23,17 @@ const hash = value => createHash('sha256').update(encoded(value)).digest('hex');
 const active = row => ['open', 'completed'].includes(row.state);
 const receiptsComplete = (row, receipts) => row.receiptRole === 'audience'
   ? row.audience.every(id => receipts.some(receipt => receipt.actorId === id)) : receipts.length > 0;
+const plainCache = new WeakMap();
+function plainTop(value) {
+  if (value && typeof value === 'object' && isImmutable(value)) {
+    const cached = plainCache.get(value);
+    if (cached !== undefined) return cached;
+    const result = plain(value);
+    plainCache.set(value, result);
+    return result;
+  }
+  return plain(value);
+}
 function plain(value, ancestors = new Set()) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean'
     || typeof value === 'number' && Number.isFinite(value)) return true;
@@ -33,7 +54,7 @@ export function obligationKey({ useId = null, instanceId = null, kind, audience,
 export function defineObligation({ useId = null, instanceId = null, kind, audience, slot = '',
   content, blocks = [], visibility = ['judge'], receiptRole = null, resolved = false, resolution = null }) {
   const key = obligationKey({ useId, instanceId, kind, audience, slot });
-  if (content == null || !plain(content) || !plain(resolution) || !Array.isArray(blocks) || !blocks.every(text) || !Array.isArray(visibility)
+  if (content == null || !plainTop(content) || !plainTop(resolution) || !Array.isArray(blocks) || !blocks.every(text) || !Array.isArray(visibility)
     || !visibility.every(identity) || ![null, 'judge', 'system', 'audience', 'evidence'].includes(receiptRole)
     || typeof resolved !== 'boolean' || resolved && resolution == null)
     throw new TypeError('Invalid obligation content or completion proof');
@@ -48,6 +69,35 @@ export function defineObligation({ useId = null, instanceId = null, kind, audien
 const retiredSnapshot = (row, state) => ({ ...Object.fromEntries(Object.entries(row)
   .filter(([key]) => key !== 'history')), state, previousState: row.state });
 
+/** One validation per stored definition identity. Stored history rows are
+ * append-only, so a validated object cannot legitimately change afterwards. */
+const verifiedDefinitions = new WeakMap();
+const storedDefinitions = new WeakMap();
+function verifiedDefinition(input) {
+  const cached = verifiedDefinitions.get(input);
+  if (cached !== undefined) return cached;
+  // Validate by recomputing the digest from the semantic content; trusting a
+  // frozen object's digest would let a tampered stored history row pass.
+  const row = defineObligation(input);
+  if (input.digest !== row.digest || input.key !== row.key)
+    throw new TypeError('Obligation content does not match its digest');
+  verifiedDefinitions.set(input, row);
+  return row;
+}
+/** Replay one stored obligation definition (append-only history entry): it is
+ * validated exactly once per object, then reused by later commands. */
+export function verifiedStoredObligation(definition) {
+  if (!definition || typeof definition !== 'object' || Array.isArray(definition))
+    throw new TypeError('Stored obligation definition must be an object');
+  const cached = storedDefinitions.get(definition);
+  if (cached !== undefined) return cached;
+  const verified = verifiedDefinition(definition);
+  const replay = immutable({ ...verified, resolved: false, resolution: null });
+  verifiedDefinitions.set(replay, replay);
+  storedDefinitions.set(definition, replay);
+  return replay;
+}
+
 /** Pure reconciliation. Retired generations never accept delayed receipts or
  * regain their old completion when their former content reappears. */
 export function reconcileObligations(wanted, recorded = {}) {
@@ -55,7 +105,9 @@ export function reconcileObligations(wanted, recorded = {}) {
     throw new TypeError('Obligations require wanted rows and a recorded map');
   const next = {}, byKey = new Map();
   for (const input of wanted) {
-    const row = defineObligation(input);
+    // A frozen definition is still validated once per object identity before it
+    // is trusted; mutable callers are revalidated on every reconciliation.
+    const row = isImmutable(input) ? verifiedDefinition(input) : defineObligation(input);
     if (input.digest !== row.digest || input.key !== row.key) throw new TypeError('Obligation content does not match its digest');
     const previous = byKey.get(row.key);
     if (previous && encoded(previous) !== encoded(row)) throw new TypeError('Conflicting wanted obligation identity');

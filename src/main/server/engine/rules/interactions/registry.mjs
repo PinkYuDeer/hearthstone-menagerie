@@ -2,12 +2,12 @@
  * Source: architecture §§6.2–6.5 / user D2, confirmed 2026-11-03. */
 import { at, whole, intersect, contains, isEmpty, until } from '#server/engine/rules/kernel/windows.mjs';
 import { need, sourceOf, validateEffect } from '#server/engine/rules/kernel/effects.mjs';
-import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { canonicalText, immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { GRANT_PRIORITY } from '#server/engine/rules/ruleset.mjs';
 import { reflectionLayerLedger } from '#server/engine/rules/interactions/reflection.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 
-const encoded = value => JSON.stringify(canonical(value));
+const encoded = value => canonicalText(value);
 const identity = activation => encoded([activation.instance.instanceId, activation.use?.useId ?? activation.source?.useId ?? null]);
 const refsOf = rows => [...new Map(rows.flat().map(row => [encoded(row), row])).entries()]
   .sort(([left], [right]) => left.localeCompare(right)).map(([, row]) => row);

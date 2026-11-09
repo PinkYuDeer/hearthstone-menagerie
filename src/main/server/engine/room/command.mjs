@@ -3,8 +3,8 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
-import { canonical } from '#server/engine/rules/shared/immutable.mjs';
-import { reconcileObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
+import { canonicalText, isImmutable } from '#server/engine/rules/shared/immutable.mjs';
+import { reconcileObligations, recordObligationReceipt, verifiedStoredObligation } from '#server/engine/rules/kernel/obligations.mjs';
 import { authenticate, authorize, reject, INGEST_CAPABILITY_COMMANDS, authorizeIngestEntry } from '#server/engine/room/authority.mjs';
 import { projectRoom, assertProjectionPatch, cumulativeTotals } from '#server/engine/room/projection.mjs';
 import { publicRoom } from '#server/engine/room/public-room.mjs';
@@ -38,7 +38,7 @@ function copyRoom(room) {
   return result;
 }
 const select = (object, keys) => Object.fromEntries(keys.filter(key => own(object, key)).map(key => [key, copy(object[key])]));
-const encoded = value => JSON.stringify(canonical(value));
+const encoded = value => canonicalText(value);
 const scopeOf = room => ({ roomId: room.id, roomRound: room.roundNumber,
   attemptId: room.current?.companionAttemptId ?? null,
   gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null });
@@ -94,19 +94,27 @@ function lastDefinition(record) {
   return last?.kind === 'defined' ? last : null;
 }
 function recordedObligations(recordMap = {}, scope = null) {
-  const output = {};
-  for (const [key, record] of Object.entries(recordMap)) {
+  const entries = Object.entries(recordMap), wanted = [], recorded = {}, withdrawn = new Set();
+  for (const [key, record] of entries) {
     const last = record.history?.at(-1), defined = [...(record.history ?? [])].reverse().find(row => row.kind === 'defined');
     if (!defined) throw new TypeError('Obligation generation has no definition history');
     const matchingScope = scope == null || isDeepStrictEqual(defined.scope, scope);
-    const receipts = matchingScope ? record.receipts.filter(row => row.generation === record.generation) : [];
     // A previous derived resolution is not a persistent receipt. Feed only the
     // immutable instruction and authentic events back into the rules boundary.
-    const definition = { ...defined.definition, resolved: false, resolution: null };
-    const seed = { ...definition, generation: record.generation, receipts, history: [], state: 'open' };
-    const row = reconcileObligations([definition], { [key]: seed })[key];
-    output[key] = last.kind === 'retired' || !matchingScope ? { ...row, state: 'withdrawn' } : row;
+    // The stored definition was validated when it was recorded, so registering it
+    // as frozen lets reconciliation skip canonicalizing and hashing it again.
+    const definition = verifiedStoredObligation(defined.definition);
+    wanted.push(definition);
+    recorded[key] = { ...definition, generation: record.generation,
+      receipts: matchingScope ? record.receipts.filter(row => row.generation === record.generation) : [],
+      history: [], state: 'open' };
+    if (last?.kind === 'retired' || !matchingScope) withdrawn.add(key);
   }
+  // One reconciliation pass for the whole ledger: replaying each record alone
+  // would re-run the kernel work (and digest validation) once per obligation.
+  const reconciled = wanted.length ? reconcileObligations(wanted, recorded) : {};
+  const output = {};
+  for (const [key] of entries) output[key] = withdrawn.has(key) ? { ...reconciled[key], state: 'withdrawn' } : reconciled[key];
   return output;
 }
 /** Detached coordinates for the existing rules readers; no output is read back. */
@@ -267,7 +275,9 @@ function appendDeliveries(work, previous, deliveries, command, ctx) {
 function project(runtime, work, derivation, at) {
   const obligations = allocateGenerations(work, derivation.obligations, at, runtime.id);
   const final = Object.freeze({ ...derivation, obligationState: obligations });
-  const projectionInput = { ...records(work), rounds: copy(work.rounds ?? []) };
+  // Frozen archives are read-only for the projector and can be shared; only the
+  // detached record view needs its own top-level containers.
+  const projectionInput = { ...records(work), rounds: work.rounds ?? [] };
   const patch = sync(runtime.project(readonly(projectionInput), final));
   assertProjectionPatch(patch);
   if (!isDeepStrictEqual(patch['current.obligations'], obligations))
@@ -275,7 +285,9 @@ function project(runtime, work, derivation, at) {
   for (const [path, value] of Object.entries(patch)) {
     const parts = path.split('.'); let target = work;
     for (const part of parts.slice(0, -1)) target = target[part] ??= {};
-    target[parts.at(-1)] = copy(value);
+    // Kernel projection values are deeply frozen already; copying them again on
+    // every command is pure allocation. Mutable values keep the detached copy.
+    target[parts.at(-1)] = isImmutable(value) ? value : copy(value);
   }
 }
 function revision(room, payload, replay = false) {
