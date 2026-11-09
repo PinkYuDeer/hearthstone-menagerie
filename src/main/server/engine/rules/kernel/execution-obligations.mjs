@@ -79,12 +79,14 @@ export function deriveExecutionObligations({ effects, activations, contextFor, c
     // freezing them once lets every derived obligation share the frozen copy.
     const content = frozenInPlace({ originalRecipient, instructions, evidenceRevision: input.evidenceRevision ?? 0,
       requireEvidence: input.requireEvidence === true, mode: facet.mode, mechanical: input.mechanical === true,
+      ...(input.godBinding && owner.instance.origin === 'symbiosis' ? { godBinding: input.godBinding } : {}),
       ...(executionRange ? { executionRange } : {}) });
     const common = { useId: root(source), instanceId: source.instanceId, audience,
       slot: `execution:${encoded(originalRecipient)}`, visibility: ['judge', ...audience], content };
     const notificationContent = frozenInPlace(executionRange ? { originalRecipient,
       instructions: notificationInstructions(group.effects, instructions), evidenceRevision: content.evidenceRevision,
-      requireEvidence: content.requireEvidence, mode: content.mode, mechanical: content.mechanical } : content);
+      requireEvidence: content.requireEvidence, mode: content.mode, mechanical: content.mechanical,
+      ...(content.godBinding ? { godBinding: content.godBinding } : {}) } : content);
     const notificationCommon = { ...common, content: notificationContent };
     const finite = !executionRange || executionRange.state === 'known' && Number.isSafeInteger(executionRange.throughRound);
     const closed = group.effects.every(effect => effect.windowClosed === true);

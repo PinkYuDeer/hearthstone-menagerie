@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { canonicalText, isImmutable } from '#server/engine/rules/shared/immutable.mjs';
+import { deriveGodBinding } from '#server/engine/rules/adapters/god-binding.mjs';
 import { reconcileObligations, recordObligationReceipt, verifiedStoredObligation } from '#server/engine/rules/kernel/obligations.mjs';
 import { authenticate, authorize, reject, INGEST_CAPABILITY_COMMANDS, authorizeIngestEntry } from '#server/engine/room/authority.mjs';
 import { projectRoom, assertProjectionPatch, cumulativeTotals } from '#server/engine/room/projection.mjs';
@@ -131,6 +132,15 @@ function ruleInput(work) {
     if (archived?.boundPlayerId) Object.assign(god, { boundPlayerId: archived.boundPlayerId,
       boundAtGameRound: archived.boundAtGameRound ?? 1, effectStartRound: archived.effectStartRound ?? 1,
       bindingSource: archived.bindingSource ?? 'total-score' });
+  } else if (work.roundNumber === 1 && ['playing', 'postgame', 'settlement'].includes(work.phase)
+      && god.borrowedRoleId) {
+    // First-game symbiosis host: the complete round-eight recruit board's last
+    // place. Recomputed from facts every command so a corrected board moves the
+    // automatic binding; a recorded manualBinding (above) always wins.
+    const binding = deriveGodBinding(input);
+    if (binding?.boundPlayerId) Object.assign(god, { boundPlayerId: binding.boundPlayerId,
+      boundAtGameRound: binding.boundAtGameRound, bindingSource: binding.bindingSource,
+      alivePlayerIds: binding.alivePlayerIds, rankingsAtBinding: binding.rankingsAtBinding });
   } else if (work.roundNumber > 1 && ['pregame', 'playing', 'postgame', 'settlement'].includes(work.phase)
       && work.players.length === 8) {
     // Only completed rounds feed the automatic binding: the round currently being

@@ -12,35 +12,74 @@ const recordPaths = ['current.ingestFactPool', 'current.ingestEvidence', 'curren
 const exact = (payload, allowed) => {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', ...allowed].includes(key))) reject('采集命令包含无效字段');
 };
+const roomEventFields = ['cursor', 'roomRev', 'contextRevision', 'eventId', 'sealId'];
+function validateRoomEvent(room, value) {
+  if (value === undefined) return;
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.keys(value).some(key => !roomEventFields.includes(key))
+    || !Number.isSafeInteger(value.cursor) || value.cursor < 1
+    || !Number.isSafeInteger(value.roomRev) || value.roomRev < 1
+    || !Number.isSafeInteger(value.contextRevision) || value.contextRevision < 0
+    || typeof value.eventId !== 'string' || !value.eventId
+    || typeof value.sealId !== 'string' || !value.sealId) reject('采集房间事件元数据无效');
+  // A future context cannot be admitted; the consumer plans/rolls back the batch.
+  if (value.contextRevision > (room.revision ?? 0)) reject('采集房间事件上下文超前', 409);
+}
+function roomEventNoop(room, payload) {
+  const previous = room.current?.ingestEvidence, event = payload.roomEvent;
+  return !!(event && previous?.roomEvent?.eventId === event.eventId && previous.digest === payload.snapshot?.digest);
+}
+
 function snapshotOptions(ctx, kind) {
   return { at: ctx.at, id: ctx.id, kind,
     getVerifiedCardCatalog: ctx.options.getVerifiedCardCatalog };
 }
 const snapshots = Object.entries(INGEST_CAPABILITY_COMMANDS).filter(([capability]) => capability !== 'companion')
-  .map(([capability, [type]]) => ({ type, authority: [`capability:${capability}`], phases, recordPaths,
-    result: true, noChange: true,
-    validate(room, payload, ctx) {
-      exact(payload, ['snapshot']);
-      const latest = ctx.options.latestIngestSnapshot?.(room.id);
-      if (latest && latest.digest !== payload.snapshot?.digest) reject('采集封印已更新，请使用当前服务器证据', 409);
-      validateIngestSnapshot(room, payload.snapshot);
-    },
-    write(room, payload, ctx) {
-      const accepted = acceptIngestSnapshot(room, payload.snapshot, snapshotOptions(ctx, capability));
-      if (!accepted.changed) {
-        const clock = capability === 'ingest_reconcile' ? snapshotClockPatch(room, payload.snapshot) : { patch: {} };
-        const changed = Object.keys(clock.patch).length > 0;
-        return { patch: clock.patch, changed, result: { changed } };
-      }
-      const input = structuredClone(room);
-      for (const [path, value] of Object.entries(accepted.patch)) {
-        if (path.startsWith('current.')) input.current[path.slice('current.'.length)] = value;
-        else input[path] = value;
-      }
-      const coin = coinCapEvidencePatch(input, payload.snapshot, { at: ctx.at, id: ctx.id });
-      const clock = capability === 'ingest_reconcile' ? snapshotClockPatch(input, payload.snapshot) : { patch: {} };
-      return { ...accepted, patch: { ...accepted.patch, ...coin.patch, ...clock.patch }, result: { changed: true } };
-    } }));
+  .map(([capability, [type]]) => {
+    // The single sealed entry also carries the website room-event cursor. The
+    // roster/battle/leaderboard display is projected by public-room from the
+    // admitted evidence; only the cursor metadata is a record here.
+    const reconcile = capability === 'ingest_reconcile', allowed = reconcile ? ['snapshot', 'roomEvent', 'refreshCatalog'] : ['snapshot'];
+    return { type, authority: [`capability:${capability}`], phases, recordPaths,
+      result: true, noChange: true,
+      validate(room, payload, ctx) {
+        exact(payload, allowed);
+        if (reconcile && payload.refreshCatalog !== undefined && typeof payload.refreshCatalog !== 'boolean') reject('refreshCatalog 须为布尔值');
+        if (reconcile) validateRoomEvent(room, payload.roomEvent);
+        const latest = ctx.options.latestIngestSnapshot?.(room.id);
+        if (latest && latest.digest !== payload.snapshot?.digest) reject('采集封印已更新，请使用当前服务器证据', 409);
+        validateIngestSnapshot(room, payload.snapshot);
+        if (reconcile && !payload.refreshCatalog && roomEventNoop(room, payload)) return;
+        if (reconcile && payload.roomEvent && room.current?.ingestEvidence?.roomEvent?.eventId === payload.roomEvent.eventId)
+          reject('同一采集事件编号不能携带不同证据', 409);
+      },
+      write(room, payload, ctx) {
+        // Exact replay of the same sealed event is a no-op: no extraction, no
+        // derivation, no revision or evidence-history growth.
+        if (reconcile && !payload.refreshCatalog && roomEventNoop(room, payload)) return { patch: {}, changed: false, result: { changed: false } };
+        const accepted = acceptIngestSnapshot(room, payload.snapshot, { ...snapshotOptions(ctx, capability), force: payload.refreshCatalog === true });
+        const roomEvent = reconcile && payload.roomEvent ? structuredClone(payload.roomEvent) : null;
+        const evidenceWithMetadata = (patch, previousEvidence) => roomEvent
+          ? { ...(patch?.['current.ingestEvidence'] ?? previousEvidence ?? {}), roomEvent } : patch;
+        if (!accepted.changed) {
+          const clock = reconcile ? snapshotClockPatch(room, payload.snapshot) : { patch: {} };
+          const evidence = roomEvent ? evidenceWithMetadata(null, room.current?.ingestEvidence) : null;
+          const patch = { ...clock.patch, ...(evidence ? { 'current.ingestEvidence': evidence } : {}) };
+          const changed = Object.keys(patch).length > 0;
+          return { patch, changed, result: { changed } };
+        }
+        const input = structuredClone(room);
+        for (const [path, value] of Object.entries(accepted.patch)) {
+          if (path.startsWith('current.')) input.current[path.slice('current.'.length)] = value;
+          else input[path] = value;
+        }
+        const coin = coinCapEvidencePatch(input, payload.snapshot, { at: ctx.at, id: ctx.id });
+        const clock = reconcile ? snapshotClockPatch(input, payload.snapshot) : { patch: {} };
+        const patch = { ...accepted.patch, ...coin.patch, ...clock.patch };
+        if (roomEvent) patch['current.ingestEvidence'] = evidenceWithMetadata(accepted.patch, room.current?.ingestEvidence);
+        return { ...accepted, patch, result: { changed: true } };
+      } };
+  });
 const companion = { type: 'apply_companion_observation', authority: ['capability:companion'], phases, recordPaths,
   result: true, noChange: true,
   validate(room, payload) { exact(payload, ['observation']); if (!payload.observation) reject('请提供实际伴侣观察'); },

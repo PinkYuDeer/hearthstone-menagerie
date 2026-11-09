@@ -147,7 +147,9 @@ export function projectRoom(room, derivation) {
       executionPenalties: derivation.penalties,
       needs: derivation.needs.map(row => ({ kind: row.query.kind, state: row.state, reason: row.reason })),
       diagnostics: derivation.diagnostics.map(row => ({ code: row.code })),
-      god: { boundPlayerId: binding?.boundPlayerId ?? null },
+      god: { boundPlayerId: binding?.boundPlayerId ?? null, boundAtGameRound: binding?.boundAtGameRound ?? null,
+        bindingSource: binding?.bindingSource ?? null, alivePlayerIds: binding?.alivePlayerIds ?? null,
+        rankingsAtBinding: binding?.rankingsAtBinding ?? null, pendingEvidence: roomStates.god.pendingEvidence },
       physicalEliminations: room.players.map(player => ({ playerId: player.id, outcome: plainOutcome(
         derivation.facts.withProjection({ eliminations: [], placements: [], terminal: null }).get('eliminationRound', { playerId: player.id })) })),
       refreshRestrictions: refreshRestrictions(room, derivation, notices),

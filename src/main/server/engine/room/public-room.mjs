@@ -10,6 +10,7 @@ import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { collaborationAwaitingAcknowledgement } from '#server/engine/rules/kernel/execution-requests.mjs';
 import { visibleRegistrationRequirement, visibleRegistrationRecord } from '#server/engine/formal/formal-registration-visibility.mjs';
 import { settlementReviewCurrentValue } from '#server/ingest/settlement/ingest-settlement-display.mjs';
+import { projectIngestCompanionDisplay } from '#server/ingest/integration/ingest-companion-projection.mjs';
 import { projectHeroSelectionVisibility } from '#server/engine/hero-selection-visibility.mjs';
 import { projectRoomDisplayNames, projectRoomGameNames } from '#server/tournament/room-game-names.mjs';
 import { standingStats, standingWinners } from '#server/engine/standings.mjs';
@@ -423,7 +424,13 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room) {
     if (section?.combatEvents) section.combatEvents = section.combatEvents.filter(isEffectiveCombatRecord);
   if (result.formalCompanion) result.formalCompanion = projectIngestCompanion({ ...result.formalCompanion,
     ...(room.current.ruleProjection?.coinCaps?.length ? { coinCaps: room.current.ruleProjection.coinCaps } : {}),
-    ...(room.current.ruleProjection?.executionPenalties?.length ? { executionPenalties: room.current.ruleProjection.executionPenalties } : {}) }, viewer, { phase: room.phase });
+    ...(room.current.ruleProjection?.executionPenalties?.length ? { executionPenalties: room.current.ruleProjection.executionPenalties } : {}),
+    // Roster/battles/game state are projected from admitted sealed evidence on
+    // every read instead of a copied display cache. The retired registration
+    // lists keep their DTO shape as empty projections until the page forms move
+    // to ruleFactForms/coverage requirements (stage 08 batch 3).
+    ...(projectIngestCompanionDisplay(room) ?? {}),
+    requirements: [], registrations: [], manualReceipts: [], upgradeAssessments: [] }, viewer, { phase: room.phase });
   for (const section of [result.current, ...result.rounds ?? []]) {
     if (!section) continue;
     for (const key of ['obligations', 'obligationRecords', 'ruleProjection', 'physicalRankings', 'locks',

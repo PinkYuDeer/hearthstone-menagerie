@@ -1,9 +1,7 @@
-import { roleForSkill, runtimeSkillEffect } from "#server/engine/skills.mjs";
-import { ingestLeaderboardSnapshot, pufferfishUploadRequired, settleIngestPufferfish } from "#server/ingest/combat/ingest-pufferfish.mjs";
+import { ingestLeaderboardSnapshot, pufferfishUploadRequired } from "#server/ingest/combat/ingest-pufferfish.mjs";
 import { ingestGameClock } from "./ingest-game-clock.mjs";
 import { ingestRuleSnapshotReference } from "./ingest-rule-evidence.mjs";
-import { usesIngestOpeningExecution } from "#server/ingest/rules/ingest-opening-ledger.mjs";
-import { recordAcceptedSettlementFact, acceptedRoundStartRanking } from "#server/ingest/settlement/ingest-settlement-ledger.mjs";
+import { acceptedRoundStartRanking } from "#server/ingest/settlement/ingest-settlement-ledger.mjs";
 import { validNativeTribe, nativeTimestamp } from "#server/ingest/service/native-warband.mjs";
 
 const PUBLIC_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player.hero',
@@ -220,7 +218,7 @@ export function applyIngestRoomEvents(engine, events) {
     // and excludes games that started before the room's current attempt.
     if (currentGame && currentGame !== fact.gameUuid) continue;
     if (fact.type === 'review' && !currentGame) continue;
-    if (!pufferfishUploadRequired(room)) { recordAcceptedSettlementFact(room, fact); continue; }
+    if (!pufferfishUploadRequired(room)) continue;
     const freshGame = existing?.roomRound !== fact.roomRound || existing?.gameUuid !== fact.gameUuid;
     const formal = freshGame || !existing ? { enabled: true, version: 2,
       roomRound: fact.roomRound ?? room.roundNumber ?? 0, gameUuid: fact.gameUuid ?? null,
@@ -245,16 +243,15 @@ export function applyIngestRoomEvents(engine, events) {
     formal.ingest = { cursor: raw.cursor, roomRev: raw.roomRev, contextRevision: raw.contextRevision,
       eventId: raw.eventId, sealId: raw.sealId };
     room.formalCompanion = formal;
-    recordAcceptedSettlementFact(room, fact);
     changed.set(room.id, room);
   }
   for (const room of changed.values()) {
-    engine.applyIngestSettlementEvidence?.(room.id);
-    bindRoundEightGod(engine, room);
-    settleIngestPufferfish(engine, engine.rooms[room.id] ?? room);
-    engine.applyIngestSettlementEvidence?.(room.id);
-    bindFoxOpponents(engine, room);
-    const latest = engine.rooms[room.id] ?? room;
+    // Retired display writes are intentionally gone: pufferfish explosions are
+    // derived by the rule pipeline, fox opponents come from opponent.actual
+    // facts, God binding from the stage-8 derivation source, and accepted
+    // settlement facts live in the sealed ingest fact pool. This legacy
+    // projection module now only serves the old-engine test scaffolding.
+    const latest = room;
     latest.revision = (latest.revision ?? 0) + 1;
     changed.set(room.id, latest);
   }
@@ -301,54 +298,6 @@ export function foxOpponent(formal, foxId, gameRound) {
   }
   opponents.delete(foxId);
   return opponents.size === 1 ? [...opponents][0] : null;
-}
-
-/** A fox notifies only its actual opponent: once the effect round's pairing
- * is observed, bind it; the engine then notifies that player. */
-function bindFoxOpponents(engine, room) {
-  const current = engine.rooms[room.id] ?? room;
-  if (current.workflowVersion !== 2 || current.phase !== 'playing' || current.settings?.automaticReferee || !current.formalCompanion) return;
-  for (const request of current.current.skills ?? []) {
-    if (usesIngestOpeningExecution(current, request)) continue;
-    if (request.status !== 'approved' || request.collaboration || request.payload?.targetId != null
-        || (request.kind ?? request.payload?.mode) === 'copy') continue;
-    let effect;
-    try { if (roleForSkill(current, request) !== 10) continue; effect = runtimeSkillEffect(current, request); } catch { continue; }
-    if (!effect.awaitingTarget || !Number.isSafeInteger(effect.effectRound)) continue;
-    const foxId = request.actorType === 'god' ? current.current.god?.boundPlayerId : request.playerId;
-    const targetId = foxId && foxOpponent(current.formalCompanion, foxId, effect.effectRound);
-    if (!targetId) continue;
-    const attempt = JSON.stringify([request.id, effect.effectRound, targetId]);
-    if (current.formalCompanion.foxBindingsRejected?.includes(attempt)) continue;
-    try {
-      engine.applyCompanionAction(room.id, { type: 'bind_formal_fox_opponent', requestId: request.id,
-        targetId, gameRound: effect.effectRound, source: 'companion' });
-    } catch (error) {
-      if (!(Number.isInteger(error?.status) && error.status >= 400 && error.status < 500)) throw error;
-      const latest = (engine.rooms[room.id] ?? room).formalCompanion;
-      latest.foxBindingsRejected = [...(latest.foxBindingsRejected ?? []), attempt];
-      addReview(latest, { kind: 'fox.opponent', playerId: targetId, value: { requestId: request.id, gameRound: effect.effectRound }, reason: error.message });
-    }
-  }
-}
-
-function bindRoundEightGod(engine, room) {
-  const current = engine.rooms[room.id] ?? room;
-  if (current.roundNumber !== 1 || current.phase !== 'playing' || !current.god?.id || current.god.automatic
-      || !current.current?.god || current.current.god.boundPlayerId) return;
-  const ranking = roundEightGodRanking(current);
-  if (!ranking) return;
-  const attempt = JSON.stringify(ranking);
-  if (current.formalCompanion.godBindingRejected === attempt) return;
-  try {
-    engine.applyCompanionAction(room.id, { type: 'bind_god', gameRound: 8, playerId: ranking.rankings.at(-1), ...ranking });
-  } catch (error) {
-    if (!(Number.isInteger(error?.status) && error.status >= 400 && error.status < 500)) throw error;
-    const latest = engine.rooms[room.id] ?? room;
-    latest.formalCompanion.godBindingRejected = attempt;
-    addReview(latest.formalCompanion, { kind: 'god.binding', playerId: ranking.rankings.at(-1),
-      value: ranking.rankings, reason: error.message });
-  }
 }
 
 export function createIngestRoomEventReader({ origin, token, fetchImpl = fetch } = {}) {

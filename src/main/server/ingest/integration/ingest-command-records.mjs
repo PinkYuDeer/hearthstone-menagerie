@@ -101,10 +101,10 @@ export function validateIngestSnapshot(room, snapshot) {
 
 /** Only observational inputs are returned. Callers apply the patch inside their
  * existing atomic command transaction and derive once after all writes succeed. */
-export function acceptIngestSnapshot(room, snapshot, { at, id, getVerifiedCardCatalog, kind = 'facts' } = {}) {
+export function acceptIngestSnapshot(room, snapshot, { at, id, getVerifiedCardCatalog, kind = 'facts', force = false } = {}) {
   if (!validateIngestSnapshot(room, snapshot)) return { changed: false, patch: {} };
   const previous = previousEvidence(room, snapshot);
-  if (previous?.digest === snapshot.digest) return { changed: false, patch: {} };
+  if (!force && previous?.digest === snapshot.digest) return { changed: false, patch: {} };
   if (!text(at) || typeof id !== 'function' || !text(kind)) throw new TypeError('Evidence admission requires injected time, id and audit kind');
   const formal = { ...rawFormal(room.formalCompanion), enabled: true, version: 2,
     roomRound: room.roundNumber, gameUuid: snapshot.gameUuid };

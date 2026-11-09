@@ -7,6 +7,7 @@ import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { signedFactCatalog, boardBuild, boardUnit } from '#test/server/support/combat-board-facts.mjs';
+import { planIngestRoomAdmission, ingestRoomEventRound } from '#server/ingest/integration/ingest-room-batch.mjs';
 import { combatOpening } from '#test/server/support/ingest-animal-evidence.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
@@ -30,18 +31,20 @@ function fixture({ rabbit = false, manualClock = null } = {}) {
 const recruit = gameRound => ({ kind: 'player_snapshot', gameRound, phase: 'recruit', payload: {
   boundary: 'round_start', quality: 'observed_partial', players: ids.map((_, index) => ({ playerId: index + 1,
     health: 30, armor: index ? index : 2, placement: index + 1 })) } });
-function seal(input, events) {
+function seal(input, events, contextRevision = null) {
   const sourceId = 'reconcile-source';
   const reducer = createSourceReducer({ captureId: sourceId, verify: true, sourceContext: {
     gameUuid: 'reconcile-game', gameType: 'friendly', localRole: 'player', localPlayerId: 1,
     perspectiveOwner: 1, intervalId: 'reconcile-interval' } });
   reducer.applyBatch(events.map((event, index) => ({ visibility: 'public', observedAt: at, ...event,
     seq: index + 1, evidence: { eventId: `reconcile-source-${index + 1}`, ...event.evidence } })));
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision: input.revision,
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision: contextRevision ?? input.revision,
     attemptId: input.current.companionAttemptId ?? null, gameUuid: 'reconcile-game', players: input.players,
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'account-A', summary: structuredClone(reducer.getSummary()) }] });
 }
+const roomEvent = (eventId, overrides = {}) => ({ cursor: 1, roomRev: 1, contextRevision: 10,
+  eventId, sealId: 'reconcile-seal', ...overrides });
 const window = f => f.raw().current.ruleProjection.executionStates['rabbit-use'].receiptWindow;
 
 test('reconcileRules multi-fact upload: original evidence, private coin cap and clock commit together → exactly one derivation, manual records preserved', () => {
@@ -147,4 +150,52 @@ test('reconcileRules private server entry: browser roles, forged options and wro
   const bad = structuredClone(snapshot); bad.digest = '0'.repeat(64);
   assert.throws(() => f.engine.reconcileRules('room', bad), { status: 409 });
   assert.equal(f.calls(), calls); assert.deepEqual(f.engine.serialize(), before);
+});
+
+test('reconcileRules rejects an ahead contextRevision seal with zero writes and byte-identical room state', () => {
+  const f = fixture(), before = f.engine.serialize(), calls = f.calls();
+  assert.throws(() => f.engine.reconcileRules('room', seal(f.input, [recruit(3)], 99)), { status: 409 });
+  assert.throws(() => f.engine.reconcileRules('room', seal(f.input, [recruit(3)]),
+    { roomEvent: roomEvent('evt-ahead', { contextRevision: 99 }) }), { status: 409 });
+  assert.equal(f.calls(), calls);
+  assert.deepEqual(f.engine.serialize(), before);
+});
+
+test('reconcileRules exact same eventId/seal replay is a no-op with zero derivations, revision or history growth', () => {
+  const f = fixture(), snapshot = seal(f.input, [recruit(3)]), event = roomEvent('evt-replay');
+  assert.equal(f.engine.reconcileRules('room', snapshot, { roomEvent: event }).changed, true);
+  const before = f.engine.serialize(), calls = f.calls(), history = f.raw().current.ingestEvidence.history.length;
+  assert.equal(f.engine.reconcileRules('room', snapshot, { roomEvent: event }).changed, false);
+  assert.equal(f.calls(), calls);
+  assert.equal(f.raw().current.ingestEvidence.history.length, history);
+  assert.deepEqual(f.engine.serialize(), before);
+  assert.throws(() => f.engine.reconcileRules('room', seal(f.input, [recruit(3), recruit(4)]), { roomEvent: event }), { status: 409 });
+});
+
+test('review decisions can never create a game; only a later reconcile seals the game UUID', () => {
+  const f = fixture(), before = f.engine.serialize();
+  const review = { ...roomEvent('evt-review'), roomId: 'room', contextRevision: 10,
+    key: ['room', String(f.raw().roundNumber), 'reconcile-game', 'game', 'player.health_observed', 'all'].map(encodeURIComponent).join('/') };
+  assert.equal(ingestRoomEventRound(review), f.raw().roundNumber);
+  const plan = planIngestRoomAdmission({ room: f.raw(), events: [review], snapshot: null, prepared: new Map() });
+  assert.equal(plan.admitted.length, 0);
+  assert.equal(plan.skipped[0].reason, 'no_sealed_snapshot');
+  assert.ok(!f.engine.serialize().rooms.room.formalCompanion);
+  assert.deepEqual(f.engine.serialize(), before);
+  f.engine.reconcileRules('room', seal(f.input, [recruit(3)]));
+  assert.equal(f.raw().formalCompanion.gameUuid, 'reconcile-game');
+  assert.equal(f.raw().formalCompanion.roomRound, f.raw().roundNumber);
+});
+
+
+test('reconcileRules refreshCatalog re-extracts an already admitted seal exactly once', () => {
+  const f = fixture(), snapshot = seal(f.input, [recruit(3), recruit(4)]);
+  assert.equal(f.engine.reconcileRules('room', snapshot).changed, true);
+  const history = f.raw().current.ingestEvidence.history.length, calls = f.calls();
+  assert.equal(f.engine.reconcileRules('room', snapshot).changed, false);
+  assert.equal(f.calls(), calls);
+  const result = f.engine.reconcileRules('room', snapshot, { refreshCatalog: true });
+  assert.equal(result.changed, true);
+  assert.equal(f.calls() - calls, 1);
+  assert.equal(f.raw().current.ingestEvidence.history.length, history + 1);
 });

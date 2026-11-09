@@ -18,6 +18,7 @@
   - 补充范围（用户 2026-11-09，≤3 行）：删除 `RoomEngine` 的 `rooms`/`sessions` 兼容 getter，server.mjs 等 6 个文件逐处改为 serialize/单房只读快照/`getPrivateRoom(id)`/`roomIds()`/命令；保存失败回滚改用引擎回滚接口并补 guard（内存与数据库一致、保留原始错误）。
   - 补充范围：`applyIngestRoomEvents` 的名单/时钟/对战/排行榜/游标写入并入 `reconcile_rules` 一条命令（一次上传仍只推导一次）；`refreshIngestRegistrationDisplay` 改为 `public-room.mjs` 投影不落房；补“伴侣事件→网页可见更新+revision+推送”端到端测试。
   - 补充范围：`formalCompanion` 的名单/时钟/对战/排行榜/游标字段按记录类补进表 B；保留“轮次不符跳过、已绑定本局不被其他 UUID 清除、复核不能建局”规则并各补测试。
+  - 补充范围（用户 2026-11-09）：第 8 回合上帝自动绑定改为推导来源——manualBinding 优先；否则完整无冲突的 `board.recruitStart` 取最后一名并标 `bindingSource:'companion-board'`；都没有时推导“待补证：首局共生对象”。bind_god 校验与手工绑定锁死不变；自动绑定随榜单更正变化。附旧 rosterStatus 口径等价证明与三局分数快照比较。
   - 阶段 07 遗留：`http-contracts` G19/G16 的三步旧服务端兼容（adjust→旧技能行→局后核对）在切新引擎后删除，断言不变；`manual-facts` 的 HTTP 端到端测试改回新引擎上跑（当前按旧服务端路径留到本阶段）。
   - 完成标准：`npm test` 全量 0 失败、0 跳过；`git grep -n "applyIngest" -- src/main/server/server.mjs` 为空。
   - 勘察结果（2026-11-09）：`src/main` 共 77 行/83 处 `engine.rooms|sessions`（server.mjs 41 行），分类：启动修复/迁移 3、持久化快照 8、事务回滚 6、只读整房 14、只读单房 33、只读 ID 2、会话只读 10、会话写入 1。写入点 19 = 回滚 6 + 就地改 13（Ingest 公共投影 4、展示 revision 3、启动修复 3、测试机器人绑定 1、临时会话删除 1、旧座位名修复 1）。新读接口 `roomIds/roomState/roomStates/findSession/sessionStates`（冻结不复制），新写接口 `deleteSession` 容器命令 + `rollbackRoom/rollbackSessions`；旧引擎在批次①临时加同名薄封装，任务 4 删除。

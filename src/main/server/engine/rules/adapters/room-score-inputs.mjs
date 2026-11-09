@@ -210,6 +210,7 @@ export function readRoomScoreInputs(room, { instances, records, facts } = {}) {
     const use = rawUses.find(use => use.id === id.useId);
     return { useId: id.useId, instanceId: id.instanceId, evidenceRevision: use?.evidenceRevision ?? 0,
       requireEvidence: use?.evidenceRequired === true, mechanical,
+      godBinding: god?.boundPlayerId ? { ...select(god, ['boundPlayerId', 'bindingSource', 'boundAtGameRound']) } : null,
       notificationConfirmations: list(room.current?.notificationConfirmations).filter(row => row.useId === id.useId
         && row.instanceId === id.instanceId), judgeIds: list(room.judges).map(({ id }) => id) };
   });

@@ -45,9 +45,9 @@ import { feederAccount, resolveIngestCapture } from "#server/ingest/integration/
 import { MAX_INGEST_RESOLVE_BYTES } from "#server/ingest/integration/ingest-body-limits.mjs";
 import { createLogFeederHttp } from "#server/http/log-feeder-http.mjs";
 import { createIngestRoomEventConsumer } from "#server/ingest/integration/ingest-room-events.mjs";
-import { applyIngestRoomEvents, createIngestRoomEventReader } from "#server/ingest/integration/ingest-room-projection.mjs";
+import { createIngestRoomEventReader } from "#server/ingest/integration/ingest-room-projection.mjs";
 import { createIngestRuleEvidenceStore } from "#server/ingest/integration/ingest-rule-evidence.mjs";
-import { refreshIngestRegistrationDisplay } from "#server/ingest/integration/ingest-registration-display.mjs";
+import { planIngestRoomAdmission, ingestRoomEventMetadata } from "#server/ingest/integration/ingest-room-batch.mjs";
 import { createVerifiedCardCatalogRegistry, createCardCatalogHttp, ruleSnapshotCardBuilds } from "#server/engine/verified-card-catalog.mjs";
 import { createIngestCompanionPresence, projectIngestCompanionContext } from "#server/ingest/integration/ingest-companion-state.mjs";
 import { projectRoomSelections } from "#server/ingest/integration/ingest-selection-previews.mjs";
@@ -1180,14 +1180,8 @@ export async function createServer(options = {}) {
         const room = engine.getPrivateRoom(snapshot.roomId);
         const currentSnapshot = ingestRuleEvidenceStore.load(room);
         if (currentSnapshot?.digest !== snapshot.digest) return NO_MUTATION;
-        const before = JSON.stringify(room);
-        engine.applyIngestFactEvidence(room.id, currentSnapshot, { getVerifiedCardCatalog });
-        engine.applyIngestOpeningEvidence(room.id, currentSnapshot, { getVerifiedCardCatalog });
-        engine.applyIngestHawkEvidence(room.id, currentSnapshot);
-        engine.applyIngestCombatEvidence(room.id, currentSnapshot, { getVerifiedCardCatalog });
-        const latest = engine.getPrivateRoom(room.id);
-        refreshIngestRegistrationDisplay(latest);
-        return before === JSON.stringify(latest) ? NO_MUTATION : engine.getRoom(room.id);
+        const result = engine.reconcileRules(room.id, currentSnapshot, { getVerifiedCardCatalog, refreshCatalog: true });
+        return result?.changed ? engine.getRoom(room.id) : NO_MUTATION;
       }, room => { if (room) publish(room); });
       evaluatedCardCatalogs.set(snapshot.roomId, fingerprint);
     }
@@ -1266,36 +1260,20 @@ export async function createServer(options = {}) {
             throw new Error('ingest_room_event_identity_conflict');
           if (!prior) stagedEvents.push(event);
         }
-        stagedRooms = applyIngestRoomEvents(engine, stagedEvents);
         stagedRuleEvidence = ingestRuleEvidenceStore.stage(stagedEvents, preparedRuleEvidence.get(events), engine.roomStates());
-        const changed = new Map(stagedRooms.map(room => [room.id, room]));
-        for (const roomId of new Set(stagedEvents.map(event => event.roomId))) {
-          const room = engine.getPrivateRoom(roomId);
-          const snapshot = stagedRuleEvidence.snapshots.get(roomId) ?? ingestRuleEvidenceStore.load(room);
-          if (!snapshot) continue;
-          if (!room.formalCompanion?.enabled || room.formalCompanion.version !== 2
-              || room.formalCompanion.roomRound !== snapshot.roomRound || room.formalCompanion.gameUuid !== snapshot.gameUuid) continue;
-          const before = JSON.stringify(room);
-          engine.applyIngestPangolinEvidence(roomId, snapshot);
-          engine.applyIngestTavernUpgradeEvidence(roomId, snapshot);
-          engine.applyIngestFactEvidence(roomId, snapshot, { getVerifiedCardCatalog: preparedCardCatalogs.get(events) });
-          engine.applyIngestOpeningEvidence(roomId, snapshot, { getVerifiedCardCatalog: preparedCardCatalogs.get(events) });
-          engine.applyIngestSettlementEvidence(roomId, snapshot);
-          engine.applyIngestCoinCapEvidence(roomId, snapshot);
-          engine.applyIngestHawkEvidence(roomId, snapshot);
-          engine.applyIngestLionEvidence(roomId, snapshot);
-          engine.applyIngestCombatEvidence(roomId, snapshot, { getVerifiedCardCatalog: preparedCardCatalogs.get(events) });
-          if (JSON.stringify(engine.getPrivateRoom(roomId)) !== before) changed.set(roomId, engine.getPrivateRoom(roomId));
-        }
-        for (const roomId of new Set(stagedEvents.map(event => event.roomId))) {
-          const room = engine.getPrivateRoom(roomId);
+        const prepared = preparedRuleEvidence.get(events), catalogs = preparedCardCatalogs.get(events);
+        const changed = new Map();
+        // One sealed command per room: evidence, clock, room-event cursor and
+        // public display projection are derived from the same admitted batch.
+        for (const [roomId, snapshot] of stagedRuleEvidence.snapshots) {
+          const room = engine.roomState(roomId);
           if (!room) continue;
-          const before = JSON.stringify(room.formalCompanion);
-          refreshIngestRegistrationDisplay(room);
-          if (before !== JSON.stringify(room.formalCompanion)) {
-            if (!changed.has(roomId)) room.revision = (room.revision ?? 0) + 1;
-            changed.set(roomId, room);
-          }
+          const plan = planIngestRoomAdmission({ room,
+            events: stagedEvents.filter(event => event.roomId === roomId), snapshot, prepared });
+          if (!plan.admitted.length) continue;
+          const result = engine.reconcileRules(roomId, snapshot, { getVerifiedCardCatalog: catalogs,
+            roomEvent: ingestRoomEventMetadata(plan.admitted.at(-1)) });
+          if (result?.changed) changed.set(roomId, engine.getRoom(roomId));
         }
         stagedRooms = [...changed.values()];
       },
@@ -1844,17 +1822,10 @@ export async function createServer(options = {}) {
               const formal = !result.deleted && engine.getPrivateRoom(id).formalCompanion;
               if (ruleSnapshot && formal?.version === 2 && formal.enabled && formal.roomRound === ruleSnapshot.roomRound
                   && formal.gameUuid === ruleSnapshot.gameUuid) {
-                engine.applyIngestPangolinEvidence(id, ruleSnapshot);
-                engine.applyIngestTavernUpgradeEvidence(id, ruleSnapshot);
-                engine.applyIngestFactEvidence(id, ruleSnapshot, { getVerifiedCardCatalog });
-                engine.applyIngestOpeningEvidence(id, ruleSnapshot, { getVerifiedCardCatalog });
-                engine.applyIngestSettlementEvidence(id, ruleSnapshot);
-                engine.applyIngestCoinCapEvidence(id, ruleSnapshot);
-                engine.applyIngestHawkEvidence(id, ruleSnapshot);
-                engine.applyIngestLionEvidence(id, ruleSnapshot);
-                engine.applyIngestCombatEvidence(id, ruleSnapshot, { getVerifiedCardCatalog });
+                // A room action re-runs the admitted sealed evidence once; the
+                // retired per-capability entry points are gone.
+                engine.reconcileRules(id, ruleSnapshot, { getVerifiedCardCatalog });
               }
-              if (!result.deleted) refreshIngestRegistrationDisplay(engine.getPrivateRoom(id));
               return result.deleted ? result : engine.getRoom(id);
             }, result => {
               if (result.deleted) publishDeletion(result.id);

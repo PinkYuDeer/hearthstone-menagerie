@@ -58,7 +58,11 @@ export class RoomEngine {
     return runIngestCommand(this, id, { type: 'apply_companion_observation', observation }, 'companion');
   }
   reconcileRules(id, snapshot, options = {}) {
-    return runIngestCommand(this, id, { type: 'reconcile_rules', snapshot }, 'ingest_reconcile', options);
+    // The sealed command also carries the website room-event cursor metadata;
+    // the display projection is derived from the admitted evidence on read.
+    const { roomEvent = null, refreshCatalog = false, ...admission } = options;
+    return runIngestCommand(this, id, { type: 'reconcile_rules', snapshot,
+      ...(roomEvent ? { roomEvent } : {}), ...(refreshCatalog ? { refreshCatalog: true } : {}) }, 'ingest_reconcile', admission);
   }
   applyIngestFactEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_facts_evidence', snapshot }, 'ingest_facts'); }
   applyIngestPangolinEvidence(id, snapshot) { return runIngestCommand(this, id, { type: 'ingest_pangolin_evidence', snapshot }, 'ingest_pangolin'); }
