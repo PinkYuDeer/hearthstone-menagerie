@@ -8,14 +8,16 @@
 
 ## 任务
 
-- [ ] **任务 1. 演示控制器**
+- [x] **任务 1. 演示控制器**
+  - 结果：`c49aacc5`；演示改用 `RoomEngine`，演示与教程文件不再导入旧引擎模块；`demo-command-layer` 7/7（2.06 秒）、房间层 313/313、五项静态检查通过。
   - 改动范围：`src/main/server/tournament/demo*.mjs`、`demo-facts.mjs`、`test-bot-room.mjs`；对应测试。
   - 补充范围：`tournament/beta-test-bots.mjs`（test-bot-room 的依赖，按两代引擎公共接口适配）；首轮固定示例与小鹿刷新钩子加在 `room/commands/draft.mjs`、`room-roster.mjs`、`room/engine.mjs`，默认房间行为不变。
   - `DemoController` 改为调用新层命令。演示需要的门禁和事实读命令执行后的投影，不自己调用 `deriveScores`。
   - 演示登记它模拟的物理事实（`demo-facts.mjs`），不补造击杀、战报或榜单。
   - 提交：`refactor(demo): 演示改用新命令层`。
 
-- [ ] **任务 2. G18 与教程**
+- [x] **任务 2. G18 与教程**
+  - 结果：`cff2b89e`；G18 主测约 22.6 秒、火烈鸟绑定回归 15.8 秒、单文件 38.8 秒；教程四模式全绿（选手 16.8、裁判 20.5、自动 31.6、测试 2.2 秒）；房间层 313/313、五项静态检查通过。
   - 改动范围：`src/test/server/demo-views.test.mjs`；教程相关测试。
   - G18 中读取河豚旧字段的断言（`pufferfishEndedRound`、`pufferfishAutomaticEliminations`）改为读公开房间或推导结果；每条断言的意思不变，对应关系写进提交说明。
   - 选手教程、裁判教程、自动演示和测试视角都能完整走完。
