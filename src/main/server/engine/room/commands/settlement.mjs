@@ -173,7 +173,9 @@ function missingDeclarations(derivation) {
     && !row.content.uses.some(use => use.status === 'pending') && row.blocks.includes('postgame->settlement'));
 }
 function checkSkip(room, derivation, payload) {
-  if (payload.skipPostgamePlayerIds === undefined) return;
+  // The confirmation workflow owns the exact waiver list; other rooms ignore the
+  // field exactly like the lifecycle gate's waiveDeclarations.
+  if (payload.skipPostgamePlayerIds === undefined || room.settings?.postgameConfirmationVersion !== 1) return;
   const expected = [...new Set(missingDeclarations(derivation).map(row => row.content.ownerId))];
   const values = payload.skipPostgamePlayerIds;
   if (!Array.isArray(values) || new Set(values).size !== values.length || values.length !== expected.length

@@ -17,7 +17,7 @@ export class RoomEngine {
     restoreEngine(this, state);
   }
   action(id, token, payload = {}, capability = null) { return runCommand(this, id, token, payload, capability); }
-  serialize() { return snapshotEngine(this); }
+  serialize() { return { version: 1, ...snapshotEngine(this) }; }
   restore(state) { restoreEngine(this, state); }
   session(token) { return querySession(this, token); }
   createSession(payload = {}) { return runContainer(this, ROOM_CONTAINER_COMMANDS.createSession, payload); }
