@@ -13,6 +13,7 @@ import { networkInterfaces } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { snapshotBeforeStartup } from "#server/http/database-snapshot.mjs";
 import { RoomEngine, RoomError } from "#server/engine/room/engine.mjs";
+import { validateAllowedAnimalRoleIds } from "#server/engine/room/commands/draft.mjs";
 import { cleanBattleTag, isBattleTag, requireBattleTag } from "#server/accounts/battletag.mjs";
 import { ROLE_NAMES, ROLE_SKILL_STAGES } from "#server/engine/record-readers.mjs";
 import { animalRefreshAvailability } from "#server/engine/room/commands/room-roster.mjs";
@@ -327,6 +328,8 @@ export async function createServer(options = {}) {
     catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
   const mengSite = createMengSite(mengConfig);
+  // Reject a short test pool before any store is opened; RoomEngine repeats the check.
+  if (options.engineOptions?.allowedAnimalRoleIds !== undefined) validateAllowedAnimalRoleIds(options.engineOptions.allowedAnimalRoleIds);
   const presenceGraceMs = options.presenceGraceMs ?? 10000;
   if (!Number.isSafeInteger(presenceGraceMs) || presenceGraceMs < 0) throw new Error('离席缓冲时间须为非负整数毫秒');
   const joinOrigin = normalizeJoinOrigin(options.joinOrigin ?? process.env.ZOO_JOIN_ORIGIN ?? 'https://web.pinkyudeer.asia');

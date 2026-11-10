@@ -37,6 +37,7 @@
     2. 恢复允许池至少 15 只的校验：放在 `RoomEngine` 构造或服务配置读取处，不足时启动报错，错误文字沿用旧的“可用动物池必须包含至少 15 个互不重复的合法动物身份”。补 guard 测试。提交 `fix(room): 恢复允许动物池数量校验`。
     3. 对照删除前的 `TournamentEngine` 构造函数（`7ed45785^:src/main/server/engine/tournament.mjs`），逐项核对它的启动选项校验在新层是否都还在；缺的列出来，属于同类回归的一并补，拿不准的停止报告。
     4. 重新走查：真实测试机器人房（允许池至少 15 只）完整走三局并归档，选手、裁判、观战、上帝四个视角各检查一次，截图和日志放 `logs/acceptance/cutover-<日期>/`。不能用 demo 房代替；再发现问题同样先写测试再修，需要偏离计划时停止报告。
+  - 接手进度：步骤 1 `1c80cd5d`。步骤 2 修复第 1 轮：恢复校验后 `engine/room/settlement.test.mjs` 17 项失败，原因是夹具用 13 只池定抽签顺序；在池尾补 2 只未用动物，抽签与断言不变。
 
 - [x] **任务 3. 归档局重算对照**
   - 把最新启动快照复制到 `data/tmp/cutover-<日期>/`。用 `scripts/dev/rules/export-archived-games.mjs --output data/tmp/cutover-<日期>/export` 导出（一定要写 `--output`），再用 `archive-reconstruction.mjs`、`archive-comparison.mjs` 以新引擎重算，与保存的结果比较。

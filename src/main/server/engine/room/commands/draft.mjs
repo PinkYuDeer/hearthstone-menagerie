@@ -35,6 +35,16 @@ export function allowedAnimals(room, firstGameDrawable = false) {
   const ordered = configured ?? RULE_SET.animals.map(animal => legacyIdFor(animal.key));
   return ordered.filter(roleId => eligible.has(roleId));
 }
+export const MIN_ALLOWED_ANIMAL_ROLE_COUNT = 15;
+/** A configured test pool must cover a three-game sequential draft: six bans, eight picks and one
+ * unused God ability need fifteen distinct legal animals. Checked once when the engine starts. */
+export function validateAllowedAnimalRoleIds(value) {
+  const legal = new Set(RULE_SET.animals.map(animal => legacyIdFor(animal.key)));
+  if (!Array.isArray(value) || value.length < MIN_ALLOWED_ANIMAL_ROLE_COUNT || value.length > legal.size
+    || new Set(value).size !== value.length || value.some(roleId => !Number.isSafeInteger(roleId) || !legal.has(roleId)))
+    fail(`可用动物池必须包含至少 ${MIN_ALLOWED_ANIMAL_ROLE_COUNT} 个互不重复的合法动物身份（1–${legal.size}）`, 400);
+  return [...value];
+}
 function selectedAnimal(room, value) {
   try { animalKeyFor(value); } catch { fail('请选择合法动物'); }
   if (!Number.isSafeInteger(value)) fail('请选择合法动物');

@@ -14,7 +14,8 @@ function game({ plannedRounds = 1, guard = false, beta = false } = {}) {
   const draws = ['mouse', 'deer', 'weasel', 'cat', 'rabbit', 'fox', 'peacock', 'viper', 'owl', 'goshawk', 'spider', 'flamingo', 'monkey'];
   let counter = 0, calls = 0, deriveImpl = (set, input) => deriveScores(set, input);
   const options = { now: () => at, id: () => `settlement-test-${++counter}`, randomInt: max => max - 1, joinCodeRandomInt: max => max - 1,
-    allowedAnimalRoleIds: draws.map(key => legacyIdFor(key)),
+    // The engine requires a fifteen-animal pool; the two unused tail animals never reach the identity draw.
+    allowedAnimalRoleIds: [...draws, 'elephant', 'turtle'].map(key => legacyIdFor(key)),
     ...(guard ? { formalSettlementGuard() {} } : {}), betaTestRoomsEnabled: beta,
     derive(set, input) { calls++; return deriveImpl(set, input); } };
   const engine = new RoomEngine({}, options), judge = engine.createSession({ name: 'SettlementJudge#1', role: 'judge' });

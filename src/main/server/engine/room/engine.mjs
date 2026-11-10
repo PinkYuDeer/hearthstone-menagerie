@@ -6,6 +6,7 @@ import { initializeEngine, restoreEngine, snapshotEngine, queryRoom, querySessio
 import { randomInt } from 'node:crypto';
 import { ROOM_CONTAINER_COMMANDS, resolveRoomId, listRooms, shuffle } from '#server/engine/room/commands/rooms.mjs';
 import { animalRefreshAvailability, activePlayer } from '#server/engine/room/commands/room-roster.mjs';
+import { validateAllowedAnimalRoleIds } from '#server/engine/room/commands/draft.mjs';
 import { reject } from '#server/engine/room/authority.mjs';
 import { acceptFormalDeclarations, advanceFormalRoom } from '#server/engine/room/commands/pregame.mjs';
 export { RoomError } from '#server/engine/room/authority.mjs';
@@ -14,6 +15,8 @@ const confirmedRound = room => (room?.rounds ?? []).find(round => round.number =
 
 export class RoomEngine {
   constructor(state = {}, options = {}) {
+    if (options.allowedAnimalRoleIds !== undefined)
+      options = { ...options, allowedAnimalRoleIds: validateAllowedAnimalRoleIds(options.allowedAnimalRoleIds) };
     initializeEngine(this, options);
     restoreEngine(this, state);
   }
