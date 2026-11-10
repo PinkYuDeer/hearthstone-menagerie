@@ -10,7 +10,7 @@ const testRoom = room => room && room.phase !== 'finished' && room.betaTest?.ena
 
 export function createLogFeederHttp({ engine, feederToken, ingestOrigin, internalToken, sameSecret,
   readBodyJson, json, transaction, publish, presence, publishPresenceEdges, fetchImpl = fetch }) {
-  const enabled = typeof feederToken === 'string' && feederToken.length >= 32 && engine.betaTestRoomsEnabled === true;
+  const enabled = typeof feederToken === 'string' && feederToken.length >= 32 && engine.options?.betaTestRoomsEnabled === true;
   return async function handle(request, response, path) {
     if (!path.startsWith('/internal/feeder/')) return false;
     if (!enabled) { json(response, 404, { error: 'not_found' }); return true; }

@@ -390,8 +390,15 @@ export async function createServer(options = {}) {
     const pinned = new Map();
     return build => { if (!pinned.has(build)) pinned.set(build, cardCatalogRegistry.getVerifiedCardCatalog(build)); return pinned.get(build); };
   };
-  const engine = new RoomEngine(savedState, { ...options.engineOptions, attachmentResolver, refreshAnimalEnabled: refreshCoinsEnabled,
-    fullCompanionTestOnly: false, betaTestRoomsEnabled });
+  // The wallet store opens with the shared database after the engine; these
+  // construction options defer to it and report no balance until it exists.
+  let refreshCoinBalances = null;
+  const refreshCoinOptions = refreshCoinsEnabled ? {
+    refreshCoinBalance: (player, room) => refreshCoinBalances?.balance(player, room),
+    refreshCoinBalanceAfterSpend: (player, room, cost) => refreshCoinBalances?.afterSpend(player, room, cost),
+  } : {};
+  const engine = new RoomEngine(savedState, { ...options.engineOptions, ...refreshCoinOptions, attachmentResolver,
+    refreshAnimalEnabled: refreshCoinsEnabled, fullCompanionTestOnly: false, betaTestRoomsEnabled });
   // Persist aliases and repaired legacy seats/draft rosters before sharing a room.
   if (Object.values(savedState.rooms ?? {}).some(room => {
     const restored = engine.getPrivateRoom(room.id);
@@ -443,13 +450,15 @@ export async function createServer(options = {}) {
     const playerBalance = discussionDb.prepare(`SELECT accounts.id,COALESCE(wallet.balance, 0) AS balance FROM accounts
       LEFT JOIN account_refresh_coin_wallets AS wallet ON wallet.account_id = accounts.id
       WHERE accounts.name = ? AND accounts.redeemed_invite_id IS NOT NULL`);
-    engine.refreshCoinBalance = player => {
-      const account = playerBalance.get(player.name);
-      return account ? refreshCoins.availableBalance(account.id) : 0;
-    };
-    engine.refreshCoinBalanceAfterSpend = (player, room, cost) => {
-      const account = playerBalance.get(player.name);
-      return account ? refreshCoins.balanceAfterConsumption(account.id, cost) : -cost;
+    refreshCoinBalances = {
+      balance: player => {
+        const account = playerBalance.get(player.name);
+        return account ? refreshCoins.availableBalance(account.id) : 0;
+      },
+      afterSpend: (player, room, cost) => {
+        const account = playerBalance.get(player.name);
+        return account ? refreshCoins.balanceAfterConsumption(account.id, cost) : -cost;
+      },
     };
     // Saved preview draws may predate automatic readiness. Reconcile once at
     // startup and persist it; GET/SSE projections remain read-only.
