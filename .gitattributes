@@ -3,3 +3,5 @@ config/deploy/oracle-gate/dependencies.json -text
 
 docs/records/archive/plans/optimization-plan-2026-10-23.md -text whitespace=cr-at-eol
 docs/records/archive/2026-10/optimization-progress-before-reconciliation-2026-10-24.md -text whitespace=cr-at-eol
+# Generated test fixtures are compared byte for byte with their generator output.
+src/test/server/support/fixtures/*.json -text

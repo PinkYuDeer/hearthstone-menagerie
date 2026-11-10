@@ -71,7 +71,7 @@
   - 提交：`test(ingest): 证据提取测试按层拆分`。
   - 结果（2026-11-10）：先单独提交 `0c7d8fa9 refactor(ingest): 拆出伴侣观测接纳`（按补充）。17 个文件（16 个 `ingest-*` 加 `physical-coverage`）共 125 条：提取层 87 条留在原文件，房间层 38 条原样移到 `engine/room/ingest-manual-priority.test.mjs`；没有删除或合并，测试体逐字未改，明细见 `docs/records/testing/test-triage-20261110.md`。各文件的事件构造辅助原样移到 `support/ingest-cases/`，两层共用。`ingest-checkpoint` 不建房，未动。
   - 提取路径（`support/extraction.mjs`）：上下文取夹具，上传经生产 `acceptIngestSnapshot`，再加命令附带的铸币上限和时钟补丁；连续上传按房间同样的方式串联，过期水位与精确重放由同一函数处理。事实用生产 `createRoomFacts` 读。上下文和接纳后的房间都冻结。
-  - 夹具：1 个（`deer-playing`，第 2 局刚开局、1 号位原生鹿），`src/test/server/support/fixtures/extraction-rooms.json` 135,742 字节。由 `extraction-rooms.mjs --write` 用真实命令从存档点生成，固定编号、令牌、加入码和时钟，两次生成逐字相同。`support/room.mjs` 为此加了 `unsaved()`：生成时不走共享存档，因为恢复的引擎会让编号计数器重新开始。
+  - 夹具：1 个（`deer-playing`，第 2 局刚开局、1 号位原生鹿），`src/test/server/support/fixtures/extraction-rooms.json` 135,742 字节。由 `extraction-rooms.mjs --write` 用真实命令从存档点生成，固定编号、令牌、加入码和时钟，两次生成逐字相同；`.gitattributes` 把 `src/test/server/support/fixtures/*.json` 设为 `-text`（同仓库已有做法），检出不转换换行，逐字比较才成立。`support/room.mjs` 为此加了 `unsaved()`：生成时不走共享存档，因为恢复的引擎会让编号计数器重新开始。
   - 契约测试 `engine/room/extraction-contract.test.mjs`：重新生成夹具并逐字比较，失败信息写明重新生成的命令；五种上传（对位预告与开场、名次结算与终局榜、伤害战果与下一招募榜、带签名目录的阵容、精确重放）在真实引擎和提取路径得到相同的接纳结果、事实池、伴侣记录和全部事实读数。改动夹具一个字节、去掉时钟补丁，两条测试分别报错。
   - 完成标准：18 个 `engine/rules/ingest-*`、`physical-coverage` 文件的静态导入图都不含房间引擎和动物文件（任务 6 的运行时记录再确认一次）。
   - 补充（编排者 2026-11-10，回应 agent 停报）：
