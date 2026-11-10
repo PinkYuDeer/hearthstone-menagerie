@@ -43,8 +43,9 @@ if (directory && testFile && selected.has(testFile) && process.env.NODE_TEST_CON
     RoomEngine.prototype[key] = function tracked(...args) { engines.add(this); return original.apply(this, args); };
   }
   process.on('exit', () => {
-    const snapshot = [];
+    const snapshot = [], builders = globalThis[Symbol.for('zoo.test.saveBuilders')];
     for (const engine of engines) {
+      if (builders?.has(engine)) continue; // only built a shared test save
       let rooms;
       try { rooms = Object.values(engine.serialize().rooms ?? {}); } catch { continue; }
       snapshot.push(rooms.map(roomScores));

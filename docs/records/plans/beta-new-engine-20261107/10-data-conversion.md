@@ -22,6 +22,7 @@ beta 库里有从主站导入的真实账号和社区数据，不能丢（README
   - 改动范围：任务 1 列出的位置。
   - 每个开关只保留最新的一支；删除所有数字动物编号表和映射；`check:source` 中的数字编号检查在服务端和页面全面启用。
   - 事实层里残留的动物名：`rules/facts/tribe-count.mjs` 的 `formKey: 'peacock-counts'` 改为按事实命名；`rules/facts/board-minion-count.mjs` 中狐狸旧契约的分支删除；`rules/facts/armor-initial.mjs` 的 `legacyInitialArmor` 删除；`rules/adapters/room-records.mjs`、`room-score-inputs.mjs` 中手写的 `passiveAnimals` 名单改为从动物定义推导。
+  - `room/commands/ingest.mjs` 中 `reconcile_rules` 在 `!accepted.changed` 分支补写时钟（`snapshotClockPatch`）：阶段 08 删除分领域入口后，只有“已接纳但缺时钟”的旧房间能走到（见 `test-triage-20261109.md` 末节）。任务 3 会关闭并归档未完赛的房间，之后这段就成了死代码；确认后删除，只保留 `roomEvent` 元数据的写入。
   - 抽选：保留 `status` 与 `draft.firstGameDrawable`，取代 `FIRST_ROUND_DRAW_EXCLUSIONS`。正式抽选和选禁池只取 `released`；测试和演示可以启用 `testing`。
   - 提交：`refactor: 删除剩余版本开关与数字动物编号`。
 

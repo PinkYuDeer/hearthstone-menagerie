@@ -68,7 +68,7 @@ export function animalCase(key, source) {
     fact('opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(3), ghost: false }, 'actual-opponent');
   }
   if (key === 'pangolin') {
-    const obligations = Object.values(s.engine.getPrivateRoom(s.room.id).current.obligations ?? {})
+    const obligations = Object.values(s.privateRoom().current.obligations ?? {})
       .filter(row => row.kind === 'acknowledge' && String(row.instanceId ?? '').endsWith(':pangolin'));
     const recipients = [...new Set(obligations.flatMap(row => row.audience ?? []))];
     // The copied ability targets the donor at seat 1; native/god notices exclude
@@ -122,7 +122,7 @@ export function animalCase(key, source) {
     coverage(seat, 'kills'); coverage(seat, 'courage', false);
   }
   if (key === 'rooster') {
-    const room = s.engine.getPrivateRoom(s.room.id);
+    const room = s.privateRoom();
     const battle = fields => s.act('record_skill_battle', { metric: 'courage', opponentId: s.id(3), gameRound: 12,
       selfHealth: 40, opponentHealth: 30, damage: 5, ...fields });
     for (let seat = 0; seat < 8; seat++) if (Number(room.current.picks[s.id(seat)]) === roleId('rooster')) battle({ playerId: s.id(seat) });
@@ -150,7 +150,7 @@ export function animalCase(key, source) {
     }
     // Passive rooster instances have no skills[] declaration row; their
     // postgame combat check is projected by instance id.
-    const privateRoom = s.engine.getPrivateRoom(s.room.id);
+    const privateRoom = s.privateRoom();
     const submitted = new Set((privateRoom.current.postgameCombatChecks ?? []).map(check => check.skillRequestId));
     for (const check of privateRoom.current.ruleProjection?.postgameChecks ?? []) {
       if (check.animalKey !== 'rooster') continue;

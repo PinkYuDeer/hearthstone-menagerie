@@ -3,7 +3,7 @@ import { extractRound } from '#server/ingest/service/extractors.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 
 /** Canonical room record. Public views intentionally hide raw evidence pools. */
-export const privateRoom = s => s.engine.getPrivateRoom(s.room.id);
+export const privateRoom = s => s.privateRoom?.() ?? s.engine.getPrivateRoom(s.room.id);
 export const roomFacts = s => createRoomFacts(privateRoom(s));
 
 /** Single new-layer evidence entry. reconcileRules is the live sealed entry and

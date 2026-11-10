@@ -38,6 +38,10 @@
   - 结果（2026-11-10）：`node scripts/dev/test-timing.mjs [--json 路径] [--scores 路径] [文件…]`，每个文件单独一个 `node --test` 进程，并发与 `npm test` 相同（32 核取 8）。层按文件的静态导入图分：`engine/rules/` 下能导入到 `room/engine.mjs` 的记为 rules-via-room。`--scores` 经预加载 `test-score-hook.mjs` 记录 guard 文件（按 key-behaviours 组件列）与 `demo-*` 文件结束时每个房间的分数，选手 id 换成座位号。工具测试 `test-timing-tool.test.mjs` 3 条。
   - 基线（HEAD `3184c7f9` 加本任务文件，两遍）：163 个文件 2152/2152 通过，0 跳过；墙钟 80.2/80.8 秒，单文件合计 583/585 秒。分层合计：rules-via-room 44 文件 661 条 250 秒；demo 9/16 106 秒；animal-sources 4/84 97 秒；guard 6/40 40 秒；room 32/319 35 秒；rules 52/966 33 秒；其他 46 秒。分数快照 14 个文件、70 个房间、79 个归档局，两遍逐字相同。数据在 `logs/acceptance/stage08b-baseline/`。
   - 与计划前言不同：按导入图，借房间的 rules 目录文件是 44 个（661 条），不是 21 个（191 条）。多出的是 `animals/` 9 个、`facts/` 4 个、`kernel/obligations`、`kernel/pipeline` 及 `execution-obligations`、`consumer-projections` 等，它们经测试辅助文件导入了房间引擎。任务 4、5 的范围以这份名单为准还是以前言为准，需要确认。
+  - 范围决定（2026-11-10，编排者）：按用时定，不按名单。按导入图分类只说明“能碰到房间”，不说明“为铺垫建房”：44 个文件里 43 个都建引擎，但多出的 21 个（`animals/` 9 个、`facts/` 等）在基线里合计约 28 秒、平均每个 1.3 秒，大部分是纯规则测试，只有个别测试建房。
+    - 必做：基线单文件用时 ≥2.5 秒的 23 个文件，即前言的 21 个，加上 `animals/pufferfish.test.mjs`、`first-kill-facts.test.mjs`。合计约 222 秒，占这一组 250 秒的近九成。任务 4 管其中的 `ingest-*`、`physical-coverage`；任务 5 管 `generic-animal-entry`、`manual-facts`、`lifecycle`、`postgame-obligations`、`pufferfish`、`first-kill-facts` 和 `animal-sources` 4 个文件。
+    - 其余 21 个文件不整体改写。文件里个别“建房只为算分或提取”的测试，下沉简单的就顺手下沉；测房间本身行为的（义务、公开投影、事实来源边界等）留在原处。筛选记录照常写。
+    - `kit/public-projection.mjs` 导入 `public-room.mjs` 只做纯投影，不算建房，不用改。
 
 - [x] **任务 2. 公开读取只复制一次**
   - 改动范围：`room/command.mjs` 的 `readRoom`、`room/public-room.mjs` 的 `projectVisibleRoom`；对应测试。
@@ -49,12 +53,15 @@
   - 新增 G27（`public-read-guards.test.mjs`）：三局演示每个阶段，裁判、8 名选手（含上帝）和匿名观战各读两次：存储逐字不变，输出里没有冻结对象，两次输出不共享对象，改写一次输出不影响其他读取。
   - 剖析 `animal-sources.test.mjs`（单进程，21 条）：改前 15.9 秒，`readRoom` 含子调用 5.8 秒（36%），深复制 7.7 秒（48%）；改后 11.1 秒，`readRoom` 2.5 秒（22%），深复制 4.5 秒（41%）。全量 2153/2153，64.1 秒；单文件合计 583 → 491 秒；分数快照 14 个基线文件逐字相同。数据在 `logs/acceptance/stage08b-task2/`。
 
-- [ ] **任务 3. 测试存档与读取缓存**
+- [x] **任务 3. 测试存档与读取缓存**
   - 改动范围：`src/test/server/support/` 下的辅助文件（`room.mjs`、`animal-cases.mjs` 等）。
   - 常用前置点（8 人入座；第 1 局结算后进入第 2 局；赛前就绪）在每个测试文件加载时用真实命令生成一次并 `serialize()`；每条测试从存档 `restore()` 新引擎开始。存档不落盘、不手写。测前置步骤本身的测试仍从零开始。
   - `s.room`、`s.id()`、`act()` 的读取按房间版本号缓存（同 `demo-views.mjs` 的做法）。
   - 断言一条不改，测试数不变，分数快照逐字相同。
   - 提交：`test: 测试存档与读取缓存`。
+  - 结果（2026-11-10）：`support/room.mjs` 三个存档点——`lobby`（8 人入座）、第 1 局结算后进入第 2 局选禁、`secondRound`（第 2 局赛前就绪，按选角和上帝区分）——每个测试文件第一次用到时用真实命令生成并 `serialize()`，之后每次 `restore()` 新引擎。读取缓存 `support/engine.mjs` 的 `roomReader`：以存储房间对象和会话表对象为键（写入只替换不原地改，所以对象不变即视图不变，`restore()` 后也成立），缓存视图冻结，测试改写视图会直接报错；`s.room`、`s.privateRoom()`、`act()` 取版本号都走它，`opponent-facts.mjs` 的 `privateRoom` 同样。生成存档的引擎登记在全局 `WeakSet`，分数记录跳过它们。断言一条未改，测试数 2153 不变；没有测试改写缓存视图。
+  - 用时：全量 2153/2153，0 失败 0 跳过，47.6 秒；冒烟 17/17，4.9 秒；单文件合计 491 → 320 秒（基线 583）。用到这些辅助的 37 个文件 280 → 138 秒。分数快照 14 个基线文件逐字相同。数据在 `logs/acceptance/stage08b-task3/`。
+  - 剩余大头：demo 9 个文件 89 秒，用时在生产代码 `DemoController` 每步做完整私有读取，不在本任务范围；`generic-animal-entry` 18 秒、`animal-sources` 4 个文件 41 秒归任务 5。
 
 - [ ] **任务 4. 证据提取测试直接测提取**
   - 改动范围：`src/test/server/engine/rules/ingest-*.test.mjs`、`physical-coverage.test.mjs`、`ingest-facts.test.mjs` 等借房间铺垫的采集测试；需要时新增 `src/test/server/support/` 下的快照夹具辅助；筛选记录。
