@@ -287,23 +287,33 @@ async function fullGamePass({ plannedRounds, seed, pass, meter = null, deriveMet
   const engine = new RoomEngine({}, { randomInt: maximum => Math.floor(random() * maximum), ...deriveOption });
   const judge = engine.createSession({ name: 'PerfJudge#1001', role: 'judge' });
   const room = engine.createRoom(judge.token, { title: 'performance full game', plannedRounds });
-  const controller = new DemoController(engine, { random });
-  for (let seat = 0; seat < 8; seat++) controller.fillSeat(room.id, judge.token);
-  if (deriveMeter) {
-    deriveMeter.value = 0; deriveMeter.byCommand.clear(); deriveMeter.calls.clear(); deriveMeter.command = null;
-  }
+  // RoomEngine instances are not extensible; time actions through a read-only
+  // proxy handed to the controller instead of replacing engine.action.
   const action = engine.action.bind(engine), rows = [];
-  engine.action = (id, token, payload = {}) => {
+  let timing = false;
+  const timedAction = (id, token, payload = {}, capability = null) => {
+    if (!timing) return action(id, token, payload, capability);
     const start = performance.now(), deriveBefore = meter?.value ?? 0, deriveMsBefore = deriveMeter?.value ?? 0;
     const command = payload.type ?? null, deriveCallsBefore = deriveMeter?.calls.get(command) ?? 0;
     if (deriveMeter) deriveMeter.command = command;
-    const result = action(id, token, payload);
+    const result = action(id, token, payload, capability);
     rows.push({ type: 'full_game_command', pass, plannedRounds, seed, index: rows.length + 1,
       command, elapsedMs: performance.now() - start,
       deriveCalls: meter ? meter.value - deriveBefore : deriveMeter ? (deriveMeter.calls.get(command) ?? 0) - deriveCallsBefore : null,
       deriveMs: deriveMeter ? deriveMeter.value - deriveMsBefore : null });
     return result;
   };
+  const timedEngine = new Proxy(engine, { get(target, key) {
+    if (key === 'action') return timedAction;
+    const value = Reflect.get(target, key, target);
+    return typeof value === 'function' ? value.bind(target) : value;
+  } });
+  const controller = new DemoController(timedEngine, { random });
+  for (let seat = 0; seat < 8; seat++) controller.fillSeat(room.id, judge.token);
+  if (deriveMeter) {
+    deriveMeter.value = 0; deriveMeter.byCommand.clear(); deriveMeter.calls.clear(); deriveMeter.command = null;
+  }
+  timing = true;
   const started = performance.now();
   controller.act(room.id, judge.token, { type: 'draw' });
   controller.act(room.id, judge.token, { type: 'advance' });

@@ -84,8 +84,8 @@ export function animalStats(engine, roleId) {
   if (requestedRole == null) throw new RangeError('动物编号无效');
   const versions = new Map();
   const unversioned = empty();
-  // Demo engines retain this property even when their example scripts are off.
-  if (!engine || Object.hasOwn(engine, 'tutorialExamples')) {
+  // Isolated demo engines are marked by their construction options.
+  if (!engine || engine.options?.isolatedDemo === true) {
     return { roleId: requestedRole, versions: [], unversioned: finish(unversioned) };
   }
   for (const room of Object.values(roomStates(engine))) {

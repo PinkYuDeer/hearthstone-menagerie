@@ -23,9 +23,9 @@ const timestamp = value => {
 /** Prefer immutable settlement rosters; legacy rooms may only retain the room
  * roster and God result. Keep complete, case-sensitive BattleTags for matching. */
 export function godServiceEvents(history) {
-  // Demo engines retain this marker even when their current mode disables
-  // tutorial examples. Neither tutorials nor test/observer runs are service.
-  if (history && Object.hasOwn(history, 'tutorialExamples')) return [];
+  // Isolated demo engines carry an explicit construction marker. Neither
+  // tutorials nor test/observer runs are service.
+  if (history?.options?.isolatedDemo === true) return [];
   const source = history?.rooms ?? history;
   const rooms = Array.isArray(source) ? source : source?.id ? [source] : Object.values(source ?? {});
   const events = new Map();
@@ -82,7 +82,7 @@ export function godBureauParticipation(history) {
     if (!existing || roleRank[event.role] > roleRank[existing.role]) events.set(key, { ...event, name });
   };
   for (const event of godServiceEvents(history)) remember(event);
-  if (!history || !Object.hasOwn(history, 'tutorialExamples')) {
+  if (history?.options?.isolatedDemo !== true) {
     const source = history?.rooms ?? history;
     const rooms = Array.isArray(source) ? source : source?.id ? [source] : Object.values(source ?? {});
     for (const room of rooms) {

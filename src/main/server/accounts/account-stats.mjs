@@ -90,7 +90,7 @@ function standingsFor(room, rounds) {
 
 function accountMatches(engine, name) {
   const matches = [];
-  if (typeof name !== 'string' || !name.trim()) return matches;
+  if (typeof name !== 'string' || !name.trim() || engine?.options?.isolatedDemo === true) return matches;
   const accountName = normalizedName(name);
   const rooms = Object.values(roomStates(engine)).sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')) || String(a.id).localeCompare(String(b.id)));
   for (const room of rooms) {
@@ -315,9 +315,8 @@ export function accountStats(engine, name, { includeAnimals = true, page, pageSi
 /** Confirmed real player games, used as the prerequisite for referee certification. */
 export function accountPlayerRounds(engine, name) {
   const accountName = normalizedName(name);
-  // Tutorials use isolated demo engines. The flag also exists when
-  // tutorial examples are disabled for their automatic/observer modes.
-  if (!accountName || !engine || Object.hasOwn(engine, 'tutorialExamples')) return 0;
+  // Tutorials use isolated demo engines, marked by their construction options.
+  if (!accountName || !engine || engine.options?.isolatedDemo === true) return 0;
   let count = 0;
   for (const room of Object.values(roomStates(engine))) {
     if (room.demo || room.betaTest?.enabled) continue;

@@ -43,6 +43,8 @@
     1. 刷新币余额：`server.mjs:446/450` 在构造之后赋值 `engine.refreshCoinBalance`/`refreshCoinBalanceAfterSpend`，旧引擎读这两个实例字段；新层只读构造时冻结的 options，赋值不生效。后果：开启刷新币时，余额为 0 的选手不会被自动准备，也不会被禁止取消准备（`draft.mjs:97/197`、`rooms.mjs:186`）。
     2. 日志喂入接口：`log-feeder-http.mjs:13` 读取 `engine.betaTestRoomsEnabled`，新层没有这个字段（值为 undefined），接口一直返回 404。
     3. 另有一项旧行为未搬：旧引擎在构造和 restore 时，把引擎配置的允许池写进没有允许池、未完赛的非演示房间（`applyAnimalReleasePolicy`）；新层只在建房时写入。生产启动不传允许池，只影响测试和走查配置。
+  - 处理（用户 2026-11-09 裁决）：第 1、2 项已修，`87438a80`。第 3 项不搬：按第 4 节第 13 条，生产启动不传允许池，没有真实使用方；走查和测试在建房时设置允许池。
+  - 步骤 3 补扫（引擎实例字段的读写）：`src/main` 里 `RoomEngine` 没有定义却被读写的字段，除上面已修的两处外没有别的：`tutorialExamples`、`demoOpeningPlayerId`、`demoAnimalRefreshClockOffset`、`demoRefreshBalance` 都在演示外壳 `DemoEngine` 上，由它的构造函数定义；`engine.rooms` 只是统计函数对普通 `{ rooms }` 对象的兜底读法。演示标记原来用 `Object.hasOwn(engine, 'tutorialExamples')` 判断（账号统计、动物统计、上帝服务 3 个文件 4 处），改为明确配置 `options.isolatedDemo`，`accountMatches` 补同一判断；`demo-rules.mjs` 的开关只读 `options`。`RoomEngine` 构造末尾加 `Object.preventExtensions`；`command-timing.mjs` 原来覆盖 `engine.action`，改用代理计时（完整一局两遍均值 35.7/33.3 毫秒）。`tutorialExamples` 是演示按模式切换的运行时开关，保留在 `DemoEngine` 上，不改成构造配置。
 
 - [x] **任务 3. 归档局重算对照**
   - 把最新启动快照复制到 `data/tmp/cutover-<日期>/`。用 `scripts/dev/rules/export-archived-games.mjs --output data/tmp/cutover-<日期>/export` 导出（一定要写 `--output`），再用 `archive-reconstruction.mjs`、`archive-comparison.mjs` 以新引擎重算，与保存的结果比较。

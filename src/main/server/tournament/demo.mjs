@@ -27,12 +27,12 @@ export class DemoEngine {
     this.demoOpeningPlayerId = null;
     this.demoMatchmakingStarts = new Map();
     this.demoAnimalRefreshClockOffset = 0;
-    this.demoAnimalRefreshEnabled = true;
-    this.refreshAnimalEnabled = options.refreshAnimalEnabled !== false;
     const refreshNow = typeof options.demoAnimalRefreshNow === 'function' ? options.demoAnimalRefreshNow : Date.now;
     this.engine = new RoomEngine(state, {
       ...options,
-      refreshAnimalEnabled: this.refreshAnimalEnabled,
+      // Explicit marker: account and animal statistics never read an isolated demo engine.
+      isolatedDemo: true,
+      refreshAnimalEnabled: options.refreshAnimalEnabled !== false,
       demoAnimalRefreshEnabled: true,
       demoAnimalRefreshNow: () => refreshNow() + this.demoAnimalRefreshClockOffset,
       refreshCoinBalance: (player, room) => this.demoRefreshBalance(room, player.id),

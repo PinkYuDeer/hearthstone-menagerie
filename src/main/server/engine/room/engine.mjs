@@ -19,6 +19,9 @@ export class RoomEngine {
       options = { ...options, allowedAnimalRoleIds: validateAllowedAnimalRoleIds(options.allowedAnimalRoleIds) };
     initializeEngine(this, options);
     restoreEngine(this, state);
+    // Behaviour comes only from construction options and commands; a field
+    // assigned on the instance later (the retired engine's style) now throws.
+    Object.preventExtensions(this);
   }
   action(id, token, payload = {}, capability = null) { return runCommand(this, id, token, payload, capability); }
   serialize() { return { version: 1, ...snapshotEngine(this) }; }
