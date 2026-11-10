@@ -26,7 +26,9 @@ function playerById(room, id) {
   if (!player) fail('该选手不在本房间');
   return player;
 }
-function allowedAnimals(room, firstGameDrawable = false) {
+/** The room's released test pool, shared by server validation and the demo/test-bot planner so a
+ * bot never plans a role the server rejects. `firstGameDrawable` narrows it to the first-game draw. */
+export function allowedAnimals(room, firstGameDrawable = false) {
   const configured = room.settings?.allowedAnimalRoleIds;
   const eligible = new Set(RULE_SET.animals.filter(animal => animal.status === 'released'
     && (!firstGameDrawable || animal.draft.firstGameDrawable)).map(animal => legacyIdFor(animal.key)));

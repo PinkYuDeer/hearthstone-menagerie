@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { RoomEngine, RoomError } from '#server/engine/room/engine.mjs';
-import { ANIMAL_ROLE_COUNT, RULE_SET, animalKeyFor, legacyIdFor } from '#server/engine/rules/index.mjs';
+import { allowedAnimals } from '#server/engine/room/commands/draft.mjs';
+import { RULE_SET, animalKeyFor, legacyIdFor } from '#server/engine/rules/index.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { demoLionBoardPlan } from '#server/tournament/demo-lion.mjs';
 import { demoBoardNeeded, demoClockPlan, demoFactPlan, demoOpeningFactPlan, demoTerminalPlan } from '#server/tournament/demo-facts.mjs';
@@ -14,7 +15,6 @@ const SKILL_PHASES = new Set(['pregame', 'playing', 'postgame']);
 const EXECUTION_PHASES = new Set(['pregame', 'playing', 'postgame', 'settlement']);
 const phaseStage = phase => ({ pregame: 'pre', playing: 'during', postgame: 'post' })[phase];
 const roleOf = pick => Number(typeof pick === 'object' ? pick?.roleId : pick);
-const allRoles = () => Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1);
 const numbered = players => [...players].sort((a, b) => (a.number ?? a.seat ?? 9) - (b.number ?? b.seat ?? 9));
 const animalOfPick = roleId => { try { return animalKeyFor(roleOf(roleId)); } catch { return null; } };
 const prep = room => room.current.preparation ?? {};
@@ -273,13 +273,13 @@ export class DemoController {
   }
 
   draftPlan(input, judgeToken, { firstChoice = false, preferredPlayerId = null } = {}) {
-    const room = this.internal(input);
+    const room = this.internal(input), pool = allowedAnimals(room);
     const banned = Object.values(room.current.bans ?? {}).flat();
     const picked = Object.values(room.current.picks ?? {}).map(roleOf);
     if (room.phase === 'ban' && room.current.draftTurnId) {
       const playerId = room.current.draftTurnId, token = this.botToken(room, playerId);
       if (!token) return null;
-      const available = allRoles().filter(role => !banned.includes(role) && !picked.includes(role));
+      const available = pool.filter(role => !banned.includes(role) && !picked.includes(role));
       const roleId = firstChoice ? this.randomRolePool(room, available)[0] : this.chooseRole(room, available);
       if (!roleId) return null;
       const count = room.current.banOrder.indexOf(playerId) + 1;
@@ -305,7 +305,7 @@ export class DemoController {
         return waiting ? { token: this.botToken(room, waiting), playerId: waiting, roleId: roleOf(room.current.picks[waiting]),
           payload: { type: 'confirm_pick_animal', draftRound: room.roundNumber, expectedRoleId: room.current.picks[waiting] } } : null;
       }
-      const roleId = this.chooseRole(room, allRoles().filter(role => !banned.includes(role) && !picked.includes(role)));
+      const roleId = this.chooseRole(room, pool.filter(role => !banned.includes(role) && !picked.includes(role)));
       return roleId ? { token: this.botToken(room, playerId), playerId, roleId, payload: { type: 'pick', roleId } } : null;
     }
     if (['draw', 'pregame'].includes(room.phase) && !room.current.god?.borrowedRoleId && room.players.length === 8 && room.players.every(player => room.current.picks[player.id])) {
@@ -313,7 +313,7 @@ export class DemoController {
       // settlement lesson. A borrowed pufferfish could end it prematurely;
       // later rounds and unrestricted observer modes retain the whole roster.
       const guidedOpening = room.roundNumber === 1 && ['player', 'judge'].includes(this.mode);
-      const roleId = this.chooseRole(room, allRoles().filter(role => !banned.includes(role) && !picked.includes(role)
+      const roleId = this.chooseRole(room, pool.filter(role => !banned.includes(role) && !picked.includes(role)
         && (!guidedOpening || role !== 26)));
       return roleId ? { token: judgeToken, roleId, payload: { type: 'choose_god_role', roleId } } : null;
     }

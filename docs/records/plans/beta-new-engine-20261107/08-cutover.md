@@ -29,6 +29,14 @@
   - 用测试机器人在本机完整走一局三轮的房间。选手、裁判、观战、上帝四个视角各看一次：该看到的都能看到，私密信息没有泄露。
   - 截图和日志放 `logs/acceptance/cutover-<日期>/`。发现问题：先写一条复现的测试，再修。
   - 结果（2026-11-09，未完成）：测试机器人房只走完第 1 局；第 2 局人机选禁未遵守房间允许动物池而卡住。demo 三轮房的四视角检查是 agent 自行替代，计划未授权，只作补充证据。回归定位与修复中；用户要求先写复现测试、修正机器人/演示控制器选禁逻辑、再重走机器人房三局四视角。
+  - 原因（2026-11-09 已查清，记录在 `cutover-walkthrough-20261109.md` 的“返工”一节）：
+    - 机器人选禁一直从全部 28 只动物里选，从没读过房间允许池；阶段 06、07 末的旧引擎上同样卡住，不是阶段 07 引入的。
+    - 但切换引入了另一个回归：旧引擎启动时校验允许池至少 15 只（`formal/formal-release-pool.mjs` 的 `validateAllowedAnimalRoleIds`，随 `formal/` 在任务 4 删除）。新层没有这条校验，不足 15 只的池能建房，但三局顺序选禁（8 选 + 6 禁 + 1 上帝）走不完。
+  - 接手（2026-11-09 交接，按顺序做）：
+    1. 核对工作区未提交的返工：`tournament/demo.mjs` 的 `allowedRoles()`、新测试 `allowed-pool-draft.test.mjs`。`allowedRoles()` 与 `room/commands/draft.mjs` 的 `allowedAnimals()` 是两份相同逻辑，改为共用一个导出函数（首局可抽规则 `firstGameDrawable` 也要一致），避免机器人和服务端校验再次不一致。提交 `fix(beta): 人机选禁遵守允许动物池`。
+    2. 恢复允许池至少 15 只的校验：放在 `RoomEngine` 构造或服务配置读取处，不足时启动报错，错误文字沿用旧的“可用动物池必须包含至少 15 个互不重复的合法动物身份”。补 guard 测试。提交 `fix(room): 恢复允许动物池数量校验`。
+    3. 对照删除前的 `TournamentEngine` 构造函数（`7ed45785^:src/main/server/engine/tournament.mjs`），逐项核对它的启动选项校验在新层是否都还在；缺的列出来，属于同类回归的一并补，拿不准的停止报告。
+    4. 重新走查：真实测试机器人房（允许池至少 15 只）完整走三局并归档，选手、裁判、观战、上帝四个视角各检查一次，截图和日志放 `logs/acceptance/cutover-<日期>/`。不能用 demo 房代替；再发现问题同样先写测试再修，需要偏离计划时停止报告。
 
 - [x] **任务 3. 归档局重算对照**
   - 把最新启动快照复制到 `data/tmp/cutover-<日期>/`。用 `scripts/dev/rules/export-archived-games.mjs --output data/tmp/cutover-<日期>/export` 导出（一定要写 `--output`），再用 `archive-reconstruction.mjs`、`archive-comparison.mjs` 以新引擎重算，与保存的结果比较。
@@ -71,6 +79,7 @@
 
 - [ ] 生产代码和测试只使用 `RoomEngine`；旧文件、影子开关、对照工具已删除；只有命令执行器调用 `deriveScores`（`rules/index.mjs` 仅导出，执行器 `room/command.mjs` 使用）。
 - [ ] 归档局对照的每处差异都已分类，“新引擎错”为 0；但本批 6/6 因缺事实不可比（记录 `docs/records/testing/cutover-20261109.md`），不能作为分数等价证据。
+- [ ] 任务 2 用真实测试机器人房完整走完三局，四个视角检查通过；允许池数量校验已恢复。
 - [ ] 性能满足要求；全部门槛通过；已 push（提交与数字见下）。
 
 ## 结果
@@ -78,4 +87,6 @@
 - 2026-11-09：任务1 `fb1c0891`/`de9a1878`/`ef854153`/`534d3a4e`；任务2 记录 `cutover-walkthrough-20261109.md`（机器人房 1 局 + demo 三轮四视角）；任务3 记录 `cutover-20261109.md`（0 可比、6/6 缺事实、差异 0）；任务4 `7ed45785`（删 142 文件/70 旧测试）；任务5 `1015848f`；任务6 数据如上。
 - 默认全量 2138/2138（0 失败 0 跳过，55.8 秒）、冒烟 17/17、五项静态通过；`TournamentEngine`/`ZOO_TEST_ENGINE`/`ZOO_RULES_SHADOW`/`applyIngest` grep 为空。
 - 与计划文字不一致：`workflowVersion !== 2` 仍余 10 处新层门禁分支（未删）；`calculateSkills`/`refreshRabbitReceiptWindows` 仅剩“新引擎不得提供”断言。两项需用户裁决是否按计划字面继续删。
+  - 处理（2026-11-09 交接，编排者建议，用户可推翻）：`workflowVersion` 门禁保留到阶段 10，因为保存的数据还没转换；阶段 10 任务 1、2 本来就要删版本开关，到时与数据转换一起删。`calculateSkills`、`refreshRabbitReceiptWindows` 只出现在“新引擎不得提供”的断言里，符合删除的本意，本阶段不再处理。
+- `a8db2f7f` 去掉了“河豚引爆后伴侣停止上传”的提示（新层没有这个投影），已列入阶段 11 任务 1 恢复。
 - 归档局对照 0 可比：全部缺物理终局/事实池/战斗报告，属归档数据代际，不是新引擎错；补事实超出本阶段。

@@ -7,9 +7,9 @@ export const seeded = seed => () => { seed = Math.imul(seed, 1664525) + 10139042
  * view carries rule facts, notices and archived rounds; the private room is only
  * read for the executor's stored derivation result. Both are cached per revision
  * so each test step copies the growing room at most once. */
-export function driver({ plannedRounds = 3, seed = 29, title = 'public demo guard' }) {
+export function driver({ plannedRounds = 3, seed = 29, title = 'public demo guard', options = {} }) {
   const random = seeded(seed);
-  const engine = createTestEngine({}, { randomInt: max => Math.floor(random() * max) });
+  const engine = createTestEngine({}, { randomInt: max => Math.floor(random() * max), ...options });
   const judge = engine.createSession({ name: 'DemoGuard#1001', role: 'judge' });
   const room = engine.createRoom(judge.token, { title, plannedRounds });
   const controller = new DemoController(engine, { random });

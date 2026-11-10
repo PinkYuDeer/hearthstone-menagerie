@@ -15,6 +15,7 @@
 - [ ] **任务 1. 自动化规划器**
   - 改动范围：`src/main/server/engine/formal/formal-animal-automation.mjs`、`formal-automation.mjs`（阶段 08 若已删除，本任务只做核对）及其调用方。
   - 先用 `git grep` 列出全部调用方（演示、补录等）。能改用新引擎的就改；没有调用方的删除，提交说明写明恢复用的提交号。
+  - 阶段 08 遗留（2026-11-09）：`formal/` 已在阶段 08 删除，本任务改为核对。另外恢复“河豚引爆后伴侣停止上传”的提示：`a8db2f7f` 去掉了 `ingest-authority.mjs` 里读旧缓存的 `uploadRequired:false`/`pufferfish_finished`，改由推导给出“本局已终局、不再需要上传”的投影，补测试（河豚引爆后伴侣收到停止上传；未引爆时照常上传）。补充范围：`src/main/server/ingest/integration/ingest-authority.mjs`、`ingest/service/gateway.mjs`。
   - 提交：`refactor(rules): 自动化规划器改用新引擎`。
 
 - [ ] **任务 2. 依赖表由定义推导**
