@@ -153,3 +153,24 @@
 | I28 | dog：真实开战可击杀、生还与保护观测用于存活奖励。 | ingest-animal-evidence | guard |
 | I29 | bear、turtle、pangolin、koi：自动授予或服务器锁骰不伪造采集证据，其真实规则结果仍须验证。 | ingest-animal-special-evidence | guard |
 | I30 | viper裁判优先：可信榜单第2名为A、裁判确认B时仍由B扣2分，榜单与裁判确认记录都保留；新层的裁判专见冲突标记在任务2验证。依据：用户约定2026-11-08。 | ingest-animal-evidence | guard |
+
+## 页面
+
+阶段 09 任务 1：房间页面会提交载荷的表单，每类一条。房间由服务器夹具经真实命令（含阶段 08b 存档与密封证据入口）生成，页面拿到的是该视角的公开投影；生产页面模块渲染、按真实按钮打开、填合法值提交，断言动作名与载荷完全相等，并把动作转给房间，服务器拒收即失败。DOM 替身在 `src/test/web/support/`。
+
+| 编号 | 行为 | 动作 | 组件 | 门槛 |
+|---|---|---|---|---|
+| W01 | 选手本人技能声明：19 只可声明动物各填合法值后发出服务器接受的载荷（猫兔狐无伴侣时钟时补声明回合；锦鲤带操作编号且重试沿用，A28）；9 只被动动物按钮禁用、不出表单。 | request_skill | room-declaration-forms | guard |
+| W02 | 裁判编辑已接受的声明：带打开时的 revision；他人先改过则 409，保留新值。 | revise_skill | room-judge-forms | guard |
+| W03 | 当前上帝（transfer_god 后的裁判）发动共生技能。 | request_god_skill | room-judge-forms | guard |
+| W04 | 苍鹰开局后登记八人初始护甲，只带 initialArmorByPlayer。 | declare_hawk_armor | room-declaration-forms | guard |
+| W05 | 狩猎/投毒选手登记对声明目标的击杀，待裁判核对。 | record_combat | room-record-forms | guard |
+| W06 | 裁判登记关键战斗；必填项为空不提交。 | record_combat | room-record-forms | guard |
+| W07 | 伴侣首局在共生绑定前结束：裁判确认提前终局候选；选手与观战无此表单。 | review_early_game_end | room-review-forms | guard |
+| W08 | 补充事实：选手提交、更正、撤回，裁判核对；同内容重试沿用操作编号；裁判无提交表单。 | submit/revise/withdraw/review_settlement_fact | room-record-forms | guard |
+| W09 | 裁判事实登记表单由服务端事实定义生成（选手、整数、布尔、枚举、列表、八行榜、按人记录、可空与可选字段），登记、更正、撤回。 | record/revise/withdraw_rule_fact | room-record-forms | guard |
+| W10 | 狮子生效回合八人榜由裁判补录，自动确定存活末位。 | record_lion_survivor_board | room-record-forms | guard |
+| W11 | 蜘蛛等击杀类技能整局无触发时，裁判核对完整战斗范围；非裁判无此入口。 | review_combat_coverage | room-review-forms | guard |
+| W12 | 视角：主裁判、当前上帝（第二名裁判）、被绑定选手、其他选手、观战；秘密目标、借用动物与上帝专属操作只在应有的视角出现。 | （渲染） | room-views | guard |
+
+走不到的表单（2026-11-10 核对，不列为 guard）：待审对话框 `review-skill-form` 及待审卡片上的“退回申请”“确认发动”（声明现在全部自动接受，任务 2 删除；已接受声明的裁判撤销 `resolve_skill approved:false` 在页面上没有入口，是缺口）；`manual-rule-evidence-form`（服务器无 `record_manual_rule_evidence` 命令，也没有产生其条目的投影）、`hawk-manual-evidence-form`、`hawk-manual-armor-form`（服务器不产生其条目），由阶段 09 任务 4 处理。
