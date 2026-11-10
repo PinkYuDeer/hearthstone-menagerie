@@ -1,8 +1,14 @@
 /** Authored adapter/kernel inputs, never a substitute for old room-engine or HTTP tests.
  * Source: architecture §§3,15.6 / test-writing-rules §N, 1013/v2, 2026-11-03. */
 import { RULES_VERSION, WORKFLOW_VERSION, FACT_DEFINITIONS, defineFact, createRoomFacts,
-  deriveGrants, roomRecords, readRoomScoreInputs, legacyIdFor, animalKeyFor }
+  deriveGrants, roomRecords, readRoomScoreInputs, legacyIdFor, animalKeyFor, animalForUse }
   from '#server/engine/rules/index.mjs';
+import { createHash } from 'node:crypto';
+import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
+import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
+import { loadRuleSet } from '#server/engine/rules/bootstrap.mjs';
+import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
+import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 
 const copy = structuredClone;
 const detach = value => Array.isArray(value) ? value.map(detach) : value && typeof value === 'object'
@@ -125,6 +131,45 @@ export class RuleScenario {
       if (!['get', 'list', 'coverage'].includes(data.op)) throw new TypeError('Fact query operation is invalid');
       current.scenarioFacts.push(data); return;
     }
+    if (type === 'record' || type === 'withdrawRecord' || type === 'reviseRecord') {
+      // Production write path: the judge fact ledger's own key/value validation and storage.
+      const fail = (message, status = 400) => { throw Object.assign(new TypeError(message), { status }); };
+      const operationId = `kit-${createHash('sha256').update(data.operationId).digest('hex').slice(0, 32)}`;
+      const record = type === 'record' ? null : current.ruleFacts?.find(row => row.id === data.id);
+      if (type !== 'record' && !record) throw new RangeError('Unknown recorded fact');
+      applyRuleFactAction(this.input, type === 'record'
+        ? { type: 'record_rule_fact', operationId, kind: data.kind, key: data.key, value: data.value }
+        : type === 'reviseRecord'
+          ? { type: 'revise_rule_fact', operationId, factId: record.id, version: record.version, key: data.key, value: data.value, note: 'scenario correction' }
+          : { type: 'withdraw_rule_fact', operationId, factId: record.id, version: record.version, note: 'scenario withdrawal' },
+      { isJudge: true, name: 'judge' }, fail, { now: () => this.at, id: () => data.id });
+      return;
+    }
+    if (type === 'dice') {
+      // What request_skill writes for a koi use: two server dice (1–6) locked under the use's operation id.
+      const row = use(data.useId);
+      if (animalForUse(this.input, row) !== 'koi') throw new TypeError('Only koi uses lock dice');
+      if (!/^[A-Za-z0-9_-]{16,100}$/.test(data.lockId) || Object.hasOwn(current.locks ?? {}, data.lockId)) throw new TypeError('Invalid lock identity');
+      if (!Array.isArray(data.values) || data.values.length !== 2 || data.values.some(value => !Number.isSafeInteger(value) || value < 1 || value > 6))
+        throw new TypeError('Koi locks exactly two dice from 1 to 6');
+      row.operationId = data.lockId; current.locks = { ...(current.locks ?? {}), [data.lockId]: [...data.values] };
+      return;
+    }
+    if (type === 'command') {
+      // A production command's own validate/write on this input; no executor, engine or derivation.
+      const definition = [...PREGAME_COMMANDS, ...INGEST_COMMANDS].find(row => row.type === data.type);
+      if (!definition) throw new RangeError('Unknown production command');
+      let ids = 0;
+      const ctx = { ...data.ctx, at: this.at, id: () => `${data.operationId}:${++ids}`, randomInt: max => max - 1 };
+      definition.validate(this.input, data.payload, ctx);
+      const { patch } = definition.write(this.input, data.payload, ctx);
+      for (const [path, value] of Object.entries(patch)) {
+        if (!definition.recordPaths.includes(path)) throw new RangeError(`Command wrote outside its record paths: ${path}`);
+        const [section, field] = path.split('.');
+        if (field == null) this.input[section] = copy(value); else this.input[section][field] = copy(value);
+      }
+      return;
+    }
     if (type === 'rankings') {
       if (data.ids.length !== this.input.players.length || new Set(data.ids).size !== data.ids.length) throw new TypeError('A full distinct ranking is required');
       data.ids.forEach(player); current.physicalRankings = [...data.ids]; current.rankings = [...data.ids];
@@ -137,6 +182,7 @@ export class RuleScenario {
     if (type === 'withdraw') {
       const fact = current.scenarioFacts.find(row => row.id === data.id);
       if (fact) { fact.withdrawn = true; return; }
+      if (current.ruleFacts?.some(row => row.id === data.id)) { this.execute('withdrawRecord', { id: data.id, operationId: `withdraw:${data.id}` }); return; }
       const row = use(data.id);
       const affected = [row, ...current.skills.filter(child => child.sourceUseId === row.id)];
       for (const child of affected) {
@@ -171,6 +217,31 @@ export class RuleScenario {
   }
   fact(kind, key, value, { id = `${kind}:${identity(key)}`, state = 'known', op = 'get', source = 'human', operationId = `fact:${id}` } = {}) {
     return this.apply({ operationId, type: 'fact', data: { id, kind, key, value, state, op, source } });
+  }
+  /** A judge fact through the production ledger: same kind/key/value validation as record_rule_fact. */
+  record(kind, key, value, { id = `fact:${kind}:${identity(key)}`, operationId = `record:${id}` } = {}) {
+    return this.apply({ operationId, type: 'record', data: { id, kind, key, value, operationId } });
+  }
+  /** Correct a recorded fact through the production ledger (revise_rule_fact). */
+  revise(id, key, value, { operationId = `revise:${id}:${this.commands.length}` } = {}) {
+    return this.apply({ operationId, type: 'reviseRecord', data: { id, key, value, operationId } });
+  }
+  /** A declaration checked by the production validator at `stage`, stored with the validated payload. */
+  request(actor, payload = {}, { id = `use:${actor}`, status = 'approved', stage, operationId = id } = {}) {
+    const current = this.input.current, god = actor === 'god';
+    const envelope = god ? { id, actorType: 'god', ownerId: this.input.god?.id, playerId: current.god?.boundPlayerId ?? null,
+      roleId: current.god?.borrowedRoleId, payload } : { id, actorType: 'player', playerId: actor, ownerId: actor, roleId: current.picks[actor], payload };
+    const validated = validateDeclaration(loadRuleSet(), this.input, envelope, stage ? { stage } : {});
+    if (validated.kind === 'copy') return this.copy(actor, validated.payload.targetId, { id, status, operationId });
+    const { mode: _mode, copiedRoleId: _copied, ...fields } = validated.payload;
+    return this.declare(actor, fields, { id, status, operationId });
+  }
+  dice(useId, values, { lockId = `koi-lock-${useId}`.replace(/[^A-Za-z0-9_-]/g, '-').padEnd(16, '0'), operationId = `dice:${useId}` } = {}) {
+    return this.apply({ operationId, type: 'dice', data: { useId, values, lockId } });
+  }
+  /** Run a pure production command (pregame/ingest command modules) as `actor` against this input. */
+  command(type, payload, { actor = { role: 'judge', id: 'judge' }, operationId = `command:${type}:${this.commands.length}` } = {}) {
+    return this.apply({ operationId, type: 'command', data: { type, payload, ctx: { actor }, operationId } });
   }
   rankings(ids, { operationId = 'rankings' } = {}) {
     return this.apply({ operationId, type: 'rankings', data: { ids } });

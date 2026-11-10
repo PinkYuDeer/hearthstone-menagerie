@@ -1,0 +1,40 @@
+/** Rules-layer copy of the room fixture sourceScenario() (support/room.mjs): game two,
+ * eight players A–H, God bound to seat 0 (A) from round 1. Inputs enter through the
+ * kit's validated channels only (request/record/revise/withdraw/command/dice). */
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+
+export const ids = Object.freeze(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
+/** Physical finishing order by seat used by the room cases: A finishes fourth. */
+export const order = Object.freeze([1, 3, 2, 0, 4, 5, 6, 7]);
+const fillers = ['deer', 'weasel', 'mouse', 'monkey', 'spider', 'mandarin-duck', 'flamingo', 'fox', 'cat', 'rabbit', 'viper', 'peacock', 'owl'];
+
+/** `picks`/`god` override the derived fixture (the intercept rooms use their own eight picks). */
+export function fixture(key, source = 'native', { picks: given, god: givenGod } = {}) {
+  const picks = given ? [...given] : Array(8).fill(null);
+  const god = givenGod ?? (source === 'god' ? key : key === 'peacock' ? 'owl' : 'peacock');
+  if (!given) {
+    picks[0] = source === 'copy' ? 'parrot' : source === 'god' ? (key === 'deer' ? 'mouse' : 'deer') : key;
+    if (source === 'copy') picks[1] = key;
+    if (key === 'parrot') picks[3] = 'mouse';
+    if (['turtle', 'bear', 'skunk'].includes(key)) picks[2] = 'weasel';
+    for (let index = 0; index < 8; index++) if (!picks[index]) picks[index] = fillers.find(candidate => candidate !== god && !picks.includes(candidate));
+  }
+  const s = scenario({ id: `source-${key}-${source}` }).players([...ids]);
+  picks.forEach((animal, index) => s.pick(ids[index], animal));
+  return s.god(god, { bind: ids[0], fromRound: 1 });
+}
+
+const combatFillers = ['cat', 'rabbit', 'fox', 'weasel', 'peacock', 'goshawk', 'viper', 'parrot'];
+/** Rules-layer copy of publicCombatGame() (support/public-combat-game.mjs): game one,
+ * `picks` by seat index plus its fillers, and an undeclared (inert) lion God bound to
+ * seat 3 at round 8, i.e. effective from round 9. */
+export function combatFixture({ picks = {}, id = 'combat' } = {}) {
+  const used = new Set(Object.values(picks));
+  const animals = ids.map((_id, index) => {
+    const animal = picks[index] ?? combatFillers.find(key => !used.has(key));
+    used.add(animal); return animal;
+  });
+  const s = scenario({ id, matchRound: 1 }).players([...ids]);
+  animals.forEach((animal, index) => s.pick(ids[index], animal));
+  return s.god('lion', { bind: ids[3] });
+}

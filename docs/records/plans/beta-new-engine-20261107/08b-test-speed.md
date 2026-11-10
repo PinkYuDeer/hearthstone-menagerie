@@ -83,12 +83,19 @@
       - 房间层契约测试：在内存里重新生成，与文件逐字比较，失败信息写明重新生成的命令；再挑几种上传，比较真实引擎上 `reconcile_rules` 得到的事实与提取路径得到的事实，要求相同。
       - 夹具是合成数据，可以进 Git；结果里写夹具个数和大小。任务 6 中夹具变化按“非代码文件变化”全跑，不另作处理。
 
-- [ ] **任务 5. 动物算分测试分层**
+- [x] **任务 5. 动物算分测试分层**
   - 改动范围：`src/test/server/animal-sources*.test.mjs`、`engine/rules/generic-animal-entry.test.mjs`、`manual-facts.test.mjs`、`lifecycle.test.mjs`、`src/test/server/engine/rules/animals/`；筛选记录。
   - 每只动物的算分正确性放到规则层，用预制事实测试，原生、复制、上帝三种来源都要有。
   - 房间层只按“声明类型（赛前、对局中、被动）× 来源（原生、复制、上帝）”各留一条代表路径，从存档开始。
   - 每只动物的表单与提交载荷归阶段 09 任务 1 的页面测试，本任务不写。
   - 提交：`test(rules): 动物算分测试按层拆分`。
+  - 结果（2026-11-10），明细见 `docs/records/testing/test-triage-20261110.md` 任务 5 一节：
+    - 预制输入：规则套件 `kit/scenario.mjs` 新增经生产校验的通道。声明经 `validateDeclaration`；事实、更正、撤回经裁判事实账本 `applyRuleFactAction`，按生产目录读取；毒液目标确认调用生产命令自身的校验与写入；锦鲤锁骰与 `request_skill` 写法相同。不合法输入直接报错。套件为此导入 `room/commands/pregame.mjs`、`ingest.mjs` 两个命令模块，它们不导入房间引擎；新文件按导入图仍归规则层。
+    - 规则层：新增 `animal-source-scores.test.mjs` 84 条（28 只 × 三种来源，与原房间用例同夹具、同预期最终分，另含通知对象、锁骰、他人分数）；`generic-animal-entry` 28 条与 `animals/pufferfish` 14 条整体下沉，断言不变（例外两处，见筛选记录）。原来缺规则测试的 10 只动物与河豚的复制、共生都在其中。
+    - 房间层：`animal-sources` 4 个文件 84 条合并为 9 条代表路径（赛前 mouse、对局中 fox、被动 hedgehog × 三种来源，从存档开始）；`support/animal-cases.mjs` 只留这三条路径。`manual-facts`、`lifecycle`、`postgame-obligations` 与 `first-kill-facts` 的 3 条公开流程测的是记录到事实的转换、阶段门槛、赛后核对与公开更正，按分层原则留在房间层。
+    - 与原断言不同的一处：穿山甲复制来源的通知对象，原断言把一条已撤回、发给复制者的通知也算进去；规则层断言推导中的有效对象（除两名持有者外）。
+    - 遗留（不是本阶段引入）：规则套件原有的 `fact()` 不经事实目录校验，36 个文件 1447 次调用中已知事实没有一条能通过人工表单校验。本任务的新测试只用经校验的通道；旧文件按范围决定不整体改写，建议由后续处理规则测试的阶段迁移。
+    - 用时：本任务 10 个文件单文件合计 175.1 → 16.0 秒（基线 → 现在）；全量 2167/2167，0 失败 0 跳过，27.4 秒；冒烟 17/17；五项静态检查通过；分数快照 14 个基线文件逐字相同。数据在 `logs/acceptance/stage08b-task5/`。
 
 - [x] **任务 6. 按改动选择测试**
   - 改动范围：新增 `scripts/dev/run-affected.mjs`；`package.json` 增加 `test:affected`；对应测试。

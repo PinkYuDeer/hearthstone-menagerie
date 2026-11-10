@@ -2,13 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveScores, loadRuleSet }
   from '#server/engine/rules/index.mjs';
-import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
+import { combatFixture, ids } from '#test/server/engine/rules/support/source-fixture.mjs';
 
+// Rules layer (stage 08b task 5): the public combat game's picks and inert God as a
+// rules fixture; declarations through the production validator, deaths and boards
+// through the production judge fact ledger. No room or engine.
 const rules = loadRuleSet();
 let operation = 0;
+/** The publicCombatGame() interface over a rules fixture. */
+function publicCombatGame({ picks }) {
+  const s = combatFixture({ picks, id: `puffer-${++operation}` });
+  let uses = 0;
+  return { s, ids, judge: 'judge', room: () => s.productRoom(), start() {},
+    declare(index, payload) { const id = `puffer-use-${++uses}`; s.request(ids[index], payload, { id, stage: 'pre' }); return id; },
+    rankings(order = ids) {
+      for (const [index, playerId] of order.entries()) s.record('placement.final', { playerId }, { rank: index + 1 }, { id: `rank-${playerId}` });
+      if (!s.input.current.ruleFacts.some(row => row.kind === 'eliminationRound' && row.key.playerId === order[1] && row.status === 'accepted'))
+        s.record('eliminationRound', { playerId: order[1] }, { gameRound: 20 }, { id: `runner-up-${order[1]}` });
+    } };
+}
 const record = (g, kind, key, value) => {
-  g.action(g.judge, 'record_rule_fact', { kind, key, value, operationId: `puffer-generic-fact-${++operation}` });
-  return g.room().current.ruleFacts.at(-1);
+  g.s.record(kind, key, value, { id: `puffer-generic-fact-${++operation}` });
+  return g.s.input.current.ruleFacts.at(-1);
 };
 const death = (g, index = 0, gameRound = 10) =>
   record(g, 'eliminationRound', { playerId: g.ids[index] }, { gameRound });
@@ -20,12 +35,8 @@ const evaluate = g => deriveScores(rules, g.room());
 const rank = (result, g, index) => result.placements.find(row => row.playerId === g.ids[index]).outcome;
 const points = (result, key) => result.effects.filter(row => row.source.animalKey === key && row.kind === 'score');
 const start = (picks = { 0: 'pufferfish' }) => { const g = publicCombatGame({ picks }); g.start(); return g; };
-const revise = (g, row, value, key = row.key) => g.action(g.judge, 'revise_rule_fact', {
-  factId: row.id, version: row.version, key, value, note: '更正真实观察', operationId: `puffer-revise-${++operation}`,
-});
-const withdraw = (g, row) => g.action(g.judge, 'withdraw_rule_fact', {
-  factId: row.id, version: row.version, note: '撤回错误观察', operationId: `puffer-withdraw-${++operation}`,
-});
+const revise = (g, row, value, key = row.key) => g.s.revise(row.id, key, value);
+const withdraw = (g, row) => g.s.withdraw(row.id);
 
 test('puffer generic death: noncombat death triggers from next recruit board and all downstream consumers share placements', () => {
   const g = start({ 0: 'pufferfish', 3: 'elephant' }); death(g); board(g);
@@ -111,14 +122,14 @@ test('puffer subject reflection: reverse only new blast casualties; original dea
 test('puffer terminal projection: later bird reports are excluded while original private reports remain untouched', () => {
   const g = publicCombatGame({ picks: { 0: 'pufferfish', 2: 'peacock' } });
   const use = g.declare(2, { gameRounds: [7, 9, 11], tribes: ['野兽'] }); g.start();
-  for (const gameRound of [7, 9]) g.action(g.judge, 'record_skill_battle', {
-    skillRequestId: use, gameRound, opponentId: g.ids[1], tribes: ['野兽'], selfCount: 2, opponentCount: 2,
-  });
+  for (const gameRound of [7, 9]) record(g, 'tribe.count', { playerId: g.ids[2], gameRound, tribes: ['野兽'] },
+    { opponentId: g.ids[1], selfCount: 2, opponentCount: 2 });
   death(g, 0, 8); board(g, 9);
-  const before = structuredClone(g.room().current.battleReports), result = evaluate(g);
+  const before = structuredClone(g.room().current.ruleFacts), result = evaluate(g);
+  assert.ok(use);
   assert.equal(result.terminal.value, 8);
   assert.deepEqual(points(result, 'peacock').map(row => row.round), [7, 7]);
-  assert.deepEqual(g.room().current.battleReports, before);
+  assert.deepEqual(g.room().current.ruleFacts, before);
 });
 
 test('puffer chain: copied survivor explodes on a later boundary; withdrawing the later death reopens the game', () => {
