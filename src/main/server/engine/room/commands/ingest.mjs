@@ -1,6 +1,7 @@
 /** Private companion capabilities admit observations, never rule conclusions. */
 import { reject } from '#server/engine/room/authority.mjs';
-import { acceptIngestSnapshot, validateIngestSnapshot, acceptCompanionObservation } from '#server/ingest/integration/ingest-command-records.mjs';
+import { acceptIngestSnapshot, validateIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
+import { acceptCompanionObservation } from '#server/ingest/integration/ingest-companion-observation.mjs';
 import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';

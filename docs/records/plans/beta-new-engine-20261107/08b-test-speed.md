@@ -69,6 +69,13 @@
   - 需要房间的断言（人工修正优先、撤回恢复自动值、经 `reconcile_rules` 一次推导）留在房间层，从存档开始。
   - 完成标准：这些测试文件不再导入房间引擎和动物文件（用任务 6 的依赖记录证明）；覆盖的行为不减少。
   - 提交：`test(ingest): 证据提取测试按层拆分`。
+  - 补充（编排者 2026-11-10，回应 agent 停报）：
+    - **生产模块拆分**（超出原改动范围，批准）：把 `ingest/integration/ingest-command-records.mjs` 中的 `acceptCompanionObservation` 及其辅助函数移到新文件 `ingest-companion-observation.mjs`，`commands/ingest.mjs` 改导入。原因：它用的 `kernel/grants.mjs` 会导入 `animals/parrot.mjs`。拆分后快照接纳路径不再加载动物文件和房间引擎（编排者按静态导入核对过，只剩 `ruleset.mjs` 参数表）。只搬代码，不改行为，单独提交 `refactor(ingest): 拆出伴侣观测接纳`，放在测试提交之前。提取测试直接调用 `acceptIngestSnapshot`，和 `reconcile_rules` 用同一个函数，不在测试辅助里复制它的输入准备。
+    - **房间上下文夹具**（批准，有条件）：
+      - 由生成脚本用真实命令从存档点生成，固定编号和时钟，写入 `src/test/server/support/fixtures/`。存的是 `reconcile_rules` 实际交给提取的存储房间原样，不删字段、不手改。生成两次必须逐字相同。
+      - 测试不得修改上下文（加载后冻结）。需要别的状态（后几轮、第 2 局、淘汰、幽灵等）就在同一脚本里从存档点多生成一个具名夹具。
+      - 房间层契约测试：在内存里重新生成，与文件逐字比较，失败信息写明重新生成的命令；再挑几种上传，比较真实引擎上 `reconcile_rules` 得到的事实与提取路径得到的事实，要求相同。
+      - 夹具是合成数据，可以进 Git；结果里写夹具个数和大小。任务 6 中夹具变化按“非代码文件变化”全跑，不另作处理。
 
 - [ ] **任务 5. 动物算分测试分层**
   - 改动范围：`src/test/server/animal-sources*.test.mjs`、`engine/rules/generic-animal-entry.test.mjs`、`manual-facts.test.mjs`、`lifecycle.test.mjs`、`src/test/server/engine/rules/animals/`；筛选记录。
