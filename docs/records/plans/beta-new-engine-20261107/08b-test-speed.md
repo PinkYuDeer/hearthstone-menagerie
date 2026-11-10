@@ -26,15 +26,18 @@
 
 ## 前置
 
-- [ ] 阶段 08 已完成。
+- [x] 阶段 08 已完成（2026-11-10，push 至 `3184c7f9`）。
 
 ## 任务
 
-- [ ] **任务 1. 基线与计时工具**
+- [x] **任务 1. 基线与计时工具**
   - 改动范围：新增 `scripts/dev/test-timing.mjs`（可从 `zoo-work/tmp/perf/per-file.mjs` 改写）；对应测试。
   - 逐文件计时（与 `npm test` 相同并发），输出每个文件的用时与测试数，按层汇总。
   - 改之前留基线：全量测试数与通过数、逐文件用时、全部 G 系列 guard 与演示每局的最终分数快照。
   - 提交：`chore(test): 逐文件测试计时`。
+  - 结果（2026-11-10）：`node scripts/dev/test-timing.mjs [--json 路径] [--scores 路径] [文件…]`，每个文件单独一个 `node --test` 进程，并发与 `npm test` 相同（32 核取 8）。层按文件的静态导入图分：`engine/rules/` 下能导入到 `room/engine.mjs` 的记为 rules-via-room。`--scores` 经预加载 `test-score-hook.mjs` 记录 guard 文件（按 key-behaviours 组件列）与 `demo-*` 文件结束时每个房间的分数，选手 id 换成座位号。工具测试 `test-timing-tool.test.mjs` 3 条。
+  - 基线（HEAD `3184c7f9` 加本任务文件，两遍）：163 个文件 2152/2152 通过，0 跳过；墙钟 80.2/80.8 秒，单文件合计 583/585 秒。分层合计：rules-via-room 44 文件 661 条 250 秒；demo 9/16 106 秒；animal-sources 4/84 97 秒；guard 6/40 40 秒；room 32/319 35 秒；rules 52/966 33 秒；其他 46 秒。分数快照 14 个文件、70 个房间、79 个归档局，两遍逐字相同。数据在 `logs/acceptance/stage08b-baseline/`。
+  - 与计划前言不同：按导入图，借房间的 rules 目录文件是 44 个（661 条），不是 21 个（191 条）。多出的是 `animals/` 9 个、`facts/` 4 个、`kernel/obligations`、`kernel/pipeline` 及 `execution-obligations`、`consumer-projections` 等，它们经测试辅助文件导入了房间引擎。任务 4、5 的范围以这份名单为准还是以前言为准，需要确认。
 
 - [ ] **任务 2. 公开读取只复制一次**
   - 改动范围：`room/command.mjs` 的 `readRoom`、`room/public-room.mjs` 的 `projectVisibleRoom`；对应测试。
