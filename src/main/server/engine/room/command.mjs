@@ -368,7 +368,10 @@ function readRoom(engine, roomId, supplied = null, privateView = false) {
   const rt = runtime(engine), room = lookup(rt.state.rooms, roomId); if (!room) reject('房间不存在', 404);
   if (privateView) return copy(room);
   const actor = authenticate(rt.state.sessions, room, supplied, null, rt.capabilities);
-  return copy(sync(rt.publicRoom(readonly(copy(room)), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null })));
+  // Stored rooms are only ever replaced, never edited in place (every write path
+  // copies first), so the record itself is frozen and projected without a copy.
+  // The projection's single clone is the caller's own mutable output.
+  return sync(rt.publicRoom(readonly(room), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null }));
 }
 export function querySession(engine, token) {
   const session = lookup(runtime(engine).state.sessions, token); if (!session) reject('请先选择身份登录', 403); return copy(session);
