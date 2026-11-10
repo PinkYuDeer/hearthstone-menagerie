@@ -6,9 +6,11 @@ import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs
 export const privateRoom = s => s.privateRoom?.() ?? s.engine.getPrivateRoom(s.room.id);
 export const roomFacts = s => createRoomFacts(privateRoom(s));
 
-/** Single new-layer evidence entry. reconcileRules is the live sealed entry and
- * forwards the trusted card catalog; the old engine keeps its narrow admission. */
-export const applyEvidence = (s, snapshot, options) => s.engine.reconcileRules(s.room.id, snapshot, options);
+/** Single new-layer evidence entry. On a room scenario `reconcileRules` is the live
+ * sealed entry; on an extraction scenario (support/extraction.mjs) the same
+ * admission runs without an engine. Both forward the trusted card catalog. */
+export const applyEvidence = (s, snapshot, options) => s.engine
+  ? s.engine.reconcileRules(s.room.id, snapshot, options) : s.admit(snapshot, options);
 
 export function bindFactGame(s) {
   if (s.room.phase === 'pregame') s.act('start_game');

@@ -1,19 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { at } from '#server/engine/rules/index.mjs';
-import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { at } from '#server/engine/rules/kernel/windows.mjs';
+import { opponentFactSnapshot, roomFacts, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { extractionScenario } from '#test/server/support/extraction.mjs';
+import { board, capture, apply, fact } from '#test/server/support/ingest-cases/ingest-recruit-board.mjs';
 
-const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
-const board = () => Array.from({ length: 8 }, (_, index) => ({ seq: 1, phase: 'recruit', section: 'players', value: {
-  playerId: index + 1, kind: 'player_snapshot', boundary: 'round_start', quality: 'observed_partial',
-  framePlayerCount: 8, framePlayerIdsUnique: true,
-  frameBoundary: 'round_start', frameQuality: 'observed_partial',
-  leaderboardPlace: index + 1, health: index === 7 ? 0 : 30 } }));
-const capture = events => ({ next: false, actual: false, events });
-const apply = (s, events, options = {}) => applyEvidence(s,
-  opponentFactSnapshot(s, { captures: [{ ...capture(events), ...options }] }));
-const fact = s => roomFacts(s).get('board.recruitStart', { gameRound: 4 });
+const setup = () => extractionScenario('deer-playing');
 
 test('R1.5 自动招募榜：同一真实事件还原八人原子榜，不依赖狮子或其他动物声明', () => {
   const s = setup(); apply(s, board());
@@ -56,24 +48,6 @@ test('R1.5 自动招募榜：缺人、生命、真实榜位或正确时点与可
   for (const options of [{ interrupted: true }, { accountId: 'wrong-board-account' }, { sourceContext: { localRole: 'spectator' } }]) {
     const s = setup(); apply(s, board(), options); assert.equal(fact(s).state, 'unknown');
   }
-});
-
-test('R1.5 招募榜冲突：真实榜位或独立完整榜矛盾保留；通用人工更正与撤回可恢复来源', () => {
-  const s = setup();
-  const duplicatePlace = board(); duplicatePlace[0].value.leaderboardPlace = 2;
-  apply(s, duplicatePlace); assert.equal(fact(s).state, 'conflict');
-  const disagreeingPlace = board(); disagreeingPlace[0].value.placement = 2;
-  apply(s, disagreeingPlace); assert.equal(fact(s).state, 'conflict');
-  const changed = board(); changed[0].value.health = 29;
-  applyEvidence(s, opponentFactSnapshot(s, { captures: [capture(board()), capture(changed)] }));
-  assert.equal(fact(s).state, 'conflict');
-  const players = board().map(row => ({ playerId: s.id(row.value.playerId - 1),
-    place: row.value.leaderboardPlace, health: row.value.health }));
-  s.act('record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 4 }, value: { players }, operationId: 'board-manual-correction' });
-  assert.equal(fact(s).state, 'known');
-  const row = privateRoom(s).current.ruleFacts[0];
-  s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回招募榜更正', operationId: 'board-withdraw-correction' });
-  assert.equal(fact(s).state, 'conflict');
 });
 
 test('R1.5 原始帧证明：真实提取器在去重前拒绝九人重复坏帧，客户端自报证明无效', () => {

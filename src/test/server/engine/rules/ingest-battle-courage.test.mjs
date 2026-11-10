@@ -1,23 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { opponentFactSnapshot, roomFacts, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { extractionScenario } from '#test/server/support/extraction.mjs';
+import { opening, result, key, capture, apply, fact } from '#test/server/support/ingest-cases/ingest-battle-courage.mjs';
 
-const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
-const opening = (overrides = {}) => ({ seq: 2, section: 'combatOpenings', phase: 'combat', visibility: 'owner_private',
-  value: { round: 4, localPlayerId: 1, opponentPlayerId: 4, quality: 'complete', trigger: 'combat_setup_complete',
-    players: [{ playerId: 1, health: 12, armor: 2 }, { playerId: 4, health: 30, armor: 0 }],
-    friendlyBoardComplete: true, opponentBoardComplete: true, friendlyBoard: [], opponentBoard: [], ...overrides } });
-const result = (overrides = {}) => ({ seq: 5, section: 'battles', phase: 'combat', value: {
-  kind: 'combat_result', quality: 'observed', localPlayerId: 1, opponentPlayerId: 4,
-  pairingScope: 'actual_participant_result', outcome: 'win', healthLost: 8, armorLost: 2,
-  damageApplied: 10, attackValue: 100, damageCap: 15, lethal: false, issues: [],
-  source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' }, ...overrides } });
-const key = s => ({ playerId: s.id(0), gameRound: 4 });
-const capture = (events, extra = {}) => ({ next: false, actual: false, events, ...extra });
-const apply = (s, events, extra) => applyEvidence(s,
-  opponentFactSnapshot(s, { captures: [capture(events, extra)] }));
-const fact = s => roomFacts(s).get('battle.courage', key(s));
+const setup = () => extractionScenario('deer-playing');
 
 test('R1.5 开战生命与伤害：无雄鸡声明也读取真实双方开场和本人造成的实际损失，不在事实层判勇', () => {
   const s = setup(); apply(s, [opening(), result()]);
@@ -76,22 +63,6 @@ test('R1.5 开战生命证明：断流、错账号、缺区间和中途区间切
   assert.equal(fact(s).state, 'unknown');
   apply(s, [opening(), { ...opening(), seq: 3 }, result()]);
   assert.equal(fact(s).state, 'known');
-});
-
-test('R1.5 开战生命矛盾：同源不同开场或跨源不同损失保留冲突，人工更正及撤回可追溯', () => {
-  const s = setup();
-  apply(s, [opening(), { ...opening({ players: [{ playerId: 1, health: 13 }, { playerId: 4, health: 30 }] }), seq: 3 }, result()]);
-  assert.equal(fact(s).state, 'conflict');
-  applyEvidence(s, opponentFactSnapshot(s, { captures: [
-    capture([opening(), result()]), capture([opening(), result({ damageApplied: 11, healthLost: 9 })]),
-  ] }));
-  assert.equal(fact(s).state, 'conflict');
-  s.act('record_rule_fact', { kind: 'battle.courage', key: key(s), value: {
-    opponentId: s.id(3), selfHealth: 12, opponentHealth: 30, damage: 10 }, operationId: 'courage-correction-operation' });
-  assert.equal(fact(s).value.damage, 10);
-  const row = privateRoom(s).current.ruleFacts[0];
-  s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回伤害更正', operationId: 'courage-withdraw-operation' });
-  assert.equal(fact(s).state, 'conflict');
 });
 
 test('R1.5 部分开场或伤害：独立来源只有部分证明时仍保留矛盾，相互一致的半份证明不拼成完整', () => {

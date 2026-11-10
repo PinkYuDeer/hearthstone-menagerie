@@ -29,7 +29,20 @@ function scenarioOver(engine, roomId, judge, players) {
 const saves = new Map();
 // Builder engines only produce a save; the score record (scripts/dev/test-score-hook.mjs) skips them.
 const SAVE_BUILDERS = Symbol.for('zoo.test.saveBuilders');
+let unsavedOptions = null;
+const newEngine = () => createTestEngine({}, { ...engineOptions(), ...unsavedOptions?.() });
+/**
+ * Runs `build` on one engine per scenario without shared saves, with extra engine
+ * options (fixed ids, tokens and clock). Committed fixture generators need this:
+ * a restored engine would restart such an id counter.
+ */
+export function unsaved(options, build) {
+  const previous = unsavedOptions;
+  unsavedOptions = options;
+  try { return build(); } finally { unsavedOptions = previous; }
+}
 function savePoint(key, build) {
+  if (unsavedOptions) return build();
   if (!saves.has(key)) {
     const s = build();
     (globalThis[SAVE_BUILDERS] ??= new WeakSet()).add(s.engine);
@@ -43,7 +56,7 @@ function savePoint(key, build) {
 /** Eight seated players in the lobby. */
 export function lobby(settings = {}) {
   return savePoint(`lobby:${JSON.stringify(settings)}`, () => {
-    const engine = createTestEngine({}, engineOptions());
+    const engine = newEngine();
     const judge = engine.createSession({ name: 'GuardJudge#1001', role: 'judge' });
     const room = engine.createRoom(judge.token, { title: 'guard public actions', plannedRounds: 3, settings });
     const scenario = scenarioOver(engine, room.id, judge, []);

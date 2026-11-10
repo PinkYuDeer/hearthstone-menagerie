@@ -1,39 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { at, until, deriveScores, createRuleSet, FACT_DEFINITIONS, dog }
-  from '#server/engine/rules/index.mjs';
-import parrot from '#server/engine/rules/animals/parrot.mjs';
-import { sourceScenario, declare } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
-import { signedFactCatalog, boardUnit, combatBoardCapture } from '#test/server/support/combat-board-facts.mjs';
+import { at, until } from '#server/engine/rules/kernel/windows.mjs';
+import { roomFacts } from '#test/server/support/opponent-facts.mjs';
+import { signedFactCatalog, boardUnit } from '#test/server/support/combat-board-facts.mjs';
+import { extractionScenario } from '#test/server/support/extraction.mjs';
+import { key, read, self, protection, result, capture, apply } from '#test/server/support/ingest-cases/ingest-survival.mjs';
 
-// R1.5：只经真实采集映射和通用房间动作；无动物声明或内部事实注入。
-const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
-const key = s => ({ playerId: s.id(0), gameRound: 4 });
-const read = s => roomFacts(s).get('survival.killable', key(s));
-const self = extra => ({ playerId: 1, health: 3, armor: 2, immune: false, iceBlock: false,
-  damageCapEnabled: false, damageCap: null, tavernTier: 3,
-  evidence: ['persistent_hero_life_observation', 'observed_protection_tags'], ...extra });
-const protection = (extra = {}) => ({ seq: 3, section: 'protections', phase: 'combat', value: {
-  round: 4, trigger: 'combat_setup_complete', quality: 'observed_setup_boundary',
-  players: [self(extra), { playerId: 4, health: 30, armor: 0, tavernTier: 6,
-    evidence: ['persistent_hero_life_observation'] }],
-} });
-const result = extra => ({ seq: 5, section: 'battles', phase: 'combat', value: {
-  kind: 'combat_result', quality: 'observed', localPlayerId: 1, opponentPlayerId: 4,
-  outcome: 'loss', healthLost: 1, armorLost: 2, damageApplied: 3, lethal: false, issues: [],
-  source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' }, ...extra,
-} });
-function capture({ own = {}, opening = {}, board = [boardUnit('NEUTRAL', 1, 4)], battle = {},
-  protections = [protection(own)], withResult = true, ...extra } = {}) {
-  const value = combatBoardCapture({ opponent: board, players: [
-    { playerId: 1, health: 3, armor: 2, tavernTier: 3 }, { playerId: 4, health: 30, armor: 0, tavernTier: 6 },
-  ], ...opening });
-  value.events.push(...protections, ...(withResult ? [result(battle)] : []));
-  return { ...value, ...extra };
-}
-const apply = (s, captures, getVerifiedCardCatalog) => applyEvidence(s,
-  opponentFactSnapshot(s, { captures }), { getVerifiedCardCatalog });
+const setup = () => extractionScenario('deer-playing');
 
 test('R1.5 生还自动事实：同源开场→保护→战果即可闭合，无下一招募或狗声明也共享物理事实', async () => {
   const s = setup(), catalog = await signedFactCatalog(); apply(s, [capture()], catalog);
@@ -103,22 +76,6 @@ test('R1.5 生还关联：断流、区间切换、错账号、错回合和事后
   assert.equal(roomFacts(s).coverage('survival.killable', at(4), key(s)).state, 'unknown');
 });
 
-test('R1.5 生还矛盾：独立完整或部分保护反证保留冲突，通用人工更正优先且撤回恢复', async () => {
-  const s = setup(), catalog = await signedFactCatalog();
-  for (const other of [capture({ own: { immune: true } }), capture({ own: { iceBlock: true }, withResult: false })]) {
-    apply(s, [capture(), other], catalog);
-    assert.equal(read(s).state, 'conflict');
-  }
-  s.act('record_rule_fact', { kind: 'survival.killable', key: key(s),
-    value: { opponentId: s.id(3), killable: true, survived: true, hasIceBlock: false },
-    operationId: 'manual-survival-correction' });
-  assert.equal(read(s).value.hasIceBlock, false);
-  const saved = privateRoom(s).current.ruleFacts.find(row => row.kind === 'survival.killable');
-  s.act('withdraw_rule_fact', { factId: saved.id, version: saved.version, note: '恢复原始保护争议',
-    operationId: 'withdraw-survival-correction' });
-  assert.equal(read(s).state, 'conflict');
-});
-
 test('R1.5 生还半证据：一致缺字段不反驳完整链，两个互补来源仍不闭合；原始幽灵保留', async () => {
   const s = setup(), catalog = await signedFactCatalog();
   apply(s, [capture(), capture({ own: { iceBlock: null } })], catalog);
@@ -151,31 +108,6 @@ test('R1.5 生还时点和矛盾：较早阶段保护、重复主体、相反生
     capture({ battle: { outcome: 'win' }, interrupted: true })]) {
     apply(s, [capture({ battle: { lethal: true, healthLost: 3, damageApplied: 5 } }), other], catalog);
     assert.equal(read(s).state, 'known', '资格不成立或断流降级的战果不能复活为存活反证');
-  }
-});
-
-test('R1.5 生还全链：通用自动事实进入原生、复制与共生计分，幽灵不计分且人工不完整范围优先', async () => {
-  const catalog = await signedFactCatalog(), rules = createRuleSet({ animals: [dog, parrot], facts: FACT_DEFINITIONS });
-  for (const source of ['native', 'copy', 'god']) {
-    const s = sourceScenario('dog', source);
-    if (source === 'copy') declare(s, { mode: 'copy', targetId: s.id(1) });
-    bindFactGame(s);
-    const record = (kind, key, value, id) => s.act('record_rule_fact', {
-      kind, key, value, operationId: `survival-pipeline-${source}-${id}`,
-    });
-    record('game.terminal', { kind: 'rules' }, { gameRound: 4 }, 'terminal');
-    record('kill.coverage', { playerId: s.id(0), metric: 'survival', fromRound: 1, throughRound: 3 },
-      { complete: true, closed: true, noTrigger: true }, 'early-coverage');
-    const score = () => deriveScores(rules, privateRoom(s)).effects.filter(row => row.kind === 'score'
-      && row.source.animalKey === 'dog' && row.recipient === s.id(0));
-    apply(s, [capture()], catalog);
-    assert.deepEqual(score().map(row => row.delta), [dog.params.reward], source);
-    record('kill.coverage', { playerId: s.id(0), metric: 'survival', fromRound: 4, throughRound: 4 },
-      { complete: false, closed: false, noTrigger: false }, 'incomplete-coverage');
-    assert.equal(roomFacts(s).coverage('survival.killable', at(4), key(s)).state, 'unknown');
-    apply(s, [capture({ opening: { players: [{ playerId: 1, health: 3, armor: 2 },
-      { playerId: 4, health: 0, armor: 0, tavernTier: 6 }] }, battle: { ghost: true } })], catalog);
-    assert.deepEqual(score(), [], source);
   }
 });
 

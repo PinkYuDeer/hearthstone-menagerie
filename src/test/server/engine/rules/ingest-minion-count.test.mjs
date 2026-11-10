@@ -1,19 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { at } from '#server/engine/rules/index.mjs';
-import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { at } from '#server/engine/rules/kernel/windows.mjs';
+import { roomFacts } from '#test/server/support/opponent-facts.mjs';
+import { extractionScenario } from '#test/server/support/extraction.mjs';
+import { query, board, opening, apply, fact } from '#test/server/support/ingest-cases/ingest-minion-count.mjs';
 
-const query = s => ({ playerId: s.id(0), gameRound: 4 });
-const board = count => Array.from({ length: count }, (_, index) => ({ entityId: index + 5000,
-  controller: 1, cardType: 'MINION', zone: 'PLAY', position: index + 1, definitionComplete: true }));
-const opening = (count, overrides = {}) => ({ seq: 2, section: 'combatOpenings', visibility: 'owner_private',
-  value: { round: 4, localPlayerId: 1, opponentPlayerId: 4, quality: 'complete', trigger: 'combat_setup_complete',
-    friendlyBoardComplete: true, friendlyBoard: board(count), ...overrides } });
-const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
-const apply = (s, events, capture = {}) => applyEvidence(s,
-  opponentFactSnapshot(s, { captures: [{ next: false, actual: false, events, ...capture }] }));
-const fact = s => roomFacts(s).get('board.minionCount', query(s));
+const setup = () => extractionScenario('deer-playing');
 
 test('R1.5 自动阵容：仅凭完整本人开战阵容产生基础数量，是否上场由同一事实推导', () => {
   const s = setup(); apply(s, [opening(7)]);
@@ -45,22 +37,6 @@ test('R1.5 自动阵容：缺阵容、非开战时点、缺完整性、无效实
   for (const capture of [{ interrupted: true }, { accountId: 'wrong-account' }, { sourceContext: { localRole: 'spectator' } }]) {
     const s = setup(); apply(s, [opening(1)], capture); assert.equal(fact(s).state, 'unknown');
   }
-});
-
-test('R1.5 自动阵容：独立来源数量矛盾保留，人工更正与撤回对基础/推导事实共同生效', () => {
-  const s = setup();
-  applyEvidence(s, opponentFactSnapshot(s, { captures: [0, 1].map(count => ({
-    next: false, actual: false, events: [opening(count)],
-  })) }));
-  assert.equal(fact(s).state, 'conflict');
-  assert.equal(roomFacts(s).get('minion.play', query(s)).state, 'conflict');
-  s.act('record_rule_fact', { kind: 'board.minionCount', key: query(s), value: { count: 0, cannotPlay: true },
-    operationId: 'minion-count-manual-correction' });
-  assert.equal(fact(s).value.count, 0);
-  assert.equal(roomFacts(s).get('minion.play', query(s)).value.cannotPlay, true);
-  const row = privateRoom(s).current.ruleFacts[0];
-  s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回阵容更正', operationId: 'minion-count-withdraw' });
-  assert.equal(fact(s).state, 'conflict');
 });
 
 test('R1.5 本人阵容别名：单一/一致别名可用，矛盾完整性、不同阵容或非法回合不能被略过', () => {

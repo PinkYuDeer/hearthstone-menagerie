@@ -1,0 +1,4910 @@
+{
+ "deer-playing": {
+  "id": "fixture-000001",
+  "title": "guard public actions",
+  "joinCode": "999999",
+  "judgeName": "GuardJudge#1001",
+  "judgeSessionToken": "fixture-session-0001",
+  "workflowVersion": 2,
+  "plannedRounds": 3,
+  "baseScores": [
+   9,
+   7,
+   6,
+   5,
+   4,
+   3,
+   2,
+   1
+  ],
+  "orderBasis": "total",
+  "revision": 47,
+  "roundNumber": 2,
+  "phase": "playing",
+  "createdAt": "2026-01-01T08:00:02.000Z",
+  "players": [
+   {
+    "id": "fixture-000002",
+    "name": "GuardPlayer0#1001",
+    "sessionToken": "fixture-session-0002",
+    "seat": 1,
+    "lastSeat": null,
+    "membership": "active",
+    "number": 1,
+    "connected": true,
+    "lineageIds": [
+     "fixture-000002"
+    ],
+    "joinedAt": "2026-01-01T08:00:04.000Z"
+   },
+   {
+    "id": "fixture-000003",
+    "name": "GuardPlayer1#1001",
+    "sessionToken": "fixture-session-0003",
+    "seat": 2,
+    "lastSeat": null,
+    "membership": "active",
+    "number": 2,
+    "connected": true,
+    "lineageIds": [
+     "fixture-000003"
+    ],
+    "joinedAt": "2026-01-01T08:00:06.000Z"
+   },
+   {
+    "id": "fixture-000004",
+    "name": "GuardPlayer2#1001",
+    "sessionToken": "fixture-session-0004",
+    "seat": 3,
+    "lastSeat": null,
+    "membership": "active",
+    "number": 3,
+    "connected": true,
+    "lineageIds": [
+     "fixture-000004"
+    ],
+    "joinedAt": "2026-01-01T08:00:08.000Z"
+   },
+   {
+    "id": "fixture-000005",
+    "name": "GuardPlayer3#1001",
+    "sessionToken": "fixture-session-0005",
+    "seat": 4,
+    "lastSeat": null,
+    "membership": "active",
+    "number": 4,
+    "connected": true,
+    "lineageIds": [
+     "fixture-000005"
+    ],
+    "joinedAt": "2026-01-01T08:00:10.000Z"
+   },
+   {
+    "id": "fixture-000006",
+    "name": "GuardPlayer4#1001",
+    "sessionToken": "fixture-session-0006",
+    "seat": 5,
+    "lastSeat": null,
+    "membership": "active",
+    "number": 5,
+    "connected": true,
+    "lineageIds": [
+     "fixture-000006"
+    ],
+    "joinedAt": "2026-01-01T08:00:12.000Z"
+   },
+   {
+    "id": "fixture-000007",
+    "name": "GuardPlayer5#1001",
+    "sessionToken": "fixture-session-0007",
+    "seat": 6,
+    "lastSeat": null,
+    "membership": "active",
+    "number": 6,
+    "connected": true,
+    "lineageIds": [
+     "fixture-000007"
+    ],
+    "joinedAt": "2026-01-01T08:00:14.000Z"
+   },
+   {
+    "id": "fixture-000008",
+    "name": "GuardPlayer6#1001",
+    "sessionToken": "fixture-session-0008",
+    "seat": 7,
+    "lastSeat": null,
+    "membership": "active",
+    "number": 7,
+    "connected": true,
+    "lineageIds": [
+     "fixture-000008"
+    ],
+    "joinedAt": "2026-01-01T08:00:16.000Z"
+   },
+   {
+    "id": "fixture-000009",
+    "name": "GuardPlayer7#1001",
+    "sessionToken": "fixture-session-0009",
+    "seat": 8,
+    "lastSeat": null,
+    "membership": "active",
+    "number": 8,
+    "connected": true,
+    "lineageIds": [
+     "fixture-000009"
+    ],
+    "joinedAt": "2026-01-01T08:00:18.000Z"
+   }
+  ],
+  "formerPlayers": [],
+  "judges": [
+   {
+    "id": "judge-fixture-000001",
+    "name": "GuardJudge#1001",
+    "joinedAt": "2026-01-01T08:00:02.000Z"
+   }
+  ],
+  "god": {
+   "id": "god-fixture-000001",
+   "name": "GuardJudge#1001",
+   "roleId": 29
+  },
+  "seatHistory": {},
+  "settings": {
+   "skunkDamageMode": "single",
+   "godWorkflowVersion": 2,
+   "draftWorkflowVersion": 3,
+   "animalRulesVersion": "1013",
+   "allowedAnimalRoleIds": [
+    4,
+    6,
+    3,
+    10,
+    8,
+    9,
+    18,
+    19,
+    1,
+    2,
+    5,
+    7,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28
+   ]
+  },
+  "current": {
+   "rulesVersion": "1013",
+   "draftWorkflowVersion": 3,
+   "bans": {
+    "fixture-000002": [
+     1
+    ],
+    "fixture-000003": [
+     2,
+     5
+    ],
+    "fixture-000004": [
+     7,
+     8,
+     9
+    ]
+   },
+   "banConfirmed": {
+    "fixture-000002": true,
+    "fixture-000003": true,
+    "fixture-000004": true
+   },
+   "picks": {
+    "fixture-000002": 4,
+    "fixture-000003": 6,
+    "fixture-000004": 3,
+    "fixture-000005": 14,
+    "fixture-000006": 18,
+    "fixture-000007": 19,
+    "fixture-000008": 25,
+    "fixture-000009": 10
+   },
+   "physicalRankings": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "eliminationRounds": {},
+   "adjustments": {},
+   "notes": {},
+   "skills": [],
+   "combatEvents": [],
+   "combatReports": [],
+   "battleReports": [],
+   "achievementReports": [],
+   "postgameCombatChecks": [],
+   "damageReports": [],
+   "god": {
+    "borrowedRoleId": 22,
+    "chosenAt": "2026-01-01T08:00:56.000Z",
+    "manualBinding": null,
+    "bindingNotRequired": false,
+    "boundPlayerId": "fixture-000002",
+    "effectStartRound": 1
+   },
+   "obligationRecords": {
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000002\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000059",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:42.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000002\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+        "useId": null,
+        "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000002\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+        "kind": "fact",
+        "slot": "",
+        "audience": [
+         "judge"
+        ],
+        "blocks": [
+         "settlement->committed"
+        ],
+        "visibility": [
+         "judge"
+        ],
+        "receiptRole": null,
+        "content": {
+         "query": {
+          "kind": "placement.final",
+          "op": "get",
+          "key": {
+           "playerId": "fixture-000002"
+          }
+         },
+         "state": "unknown",
+         "reason": "accepted_fact_missing_or_scope"
+        },
+        "digest": "ad342cba31299df9c4a733e6c1f7a4021b115683face1efe8a2ab4a0402ca406",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000003\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000060",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:42.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000003\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+        "useId": null,
+        "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000003\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+        "kind": "fact",
+        "slot": "",
+        "audience": [
+         "judge"
+        ],
+        "blocks": [
+         "settlement->committed"
+        ],
+        "visibility": [
+         "judge"
+        ],
+        "receiptRole": null,
+        "content": {
+         "query": {
+          "kind": "placement.final",
+          "op": "get",
+          "key": {
+           "playerId": "fixture-000003"
+          }
+         },
+         "state": "unknown",
+         "reason": "accepted_fact_missing_or_scope"
+        },
+        "digest": "8ef7c409154a9d13795b460998f0892bf055d84b8ecba5906859bf3864b5fb85",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000004\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000061",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:42.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000004\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+        "useId": null,
+        "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000004\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+        "kind": "fact",
+        "slot": "",
+        "audience": [
+         "judge"
+        ],
+        "blocks": [
+         "settlement->committed"
+        ],
+        "visibility": [
+         "judge"
+        ],
+        "receiptRole": null,
+        "content": {
+         "query": {
+          "kind": "placement.final",
+          "op": "get",
+          "key": {
+           "playerId": "fixture-000004"
+          }
+         },
+         "state": "unknown",
+         "reason": "accepted_fact_missing_or_scope"
+        },
+        "digest": "17bf598fcca6b943823f89c698bfa8d23ebab53428083a9afee0b75f49ac2307",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000005\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000062",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:42.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000005\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+        "useId": null,
+        "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000005\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+        "kind": "fact",
+        "slot": "",
+        "audience": [
+         "judge"
+        ],
+        "blocks": [
+         "settlement->committed"
+        ],
+        "visibility": [
+         "judge"
+        ],
+        "receiptRole": null,
+        "content": {
+         "query": {
+          "kind": "placement.final",
+          "op": "get",
+          "key": {
+           "playerId": "fixture-000005"
+          }
+         },
+         "state": "unknown",
+         "reason": "accepted_fact_missing_or_scope"
+        },
+        "digest": "9ac7382ea9fb95d4e42a305c0db5d9e4d90bab08b367fdec305e33895651f315",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000006\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000063",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:42.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000006\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+        "useId": null,
+        "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000006\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+        "kind": "fact",
+        "slot": "",
+        "audience": [
+         "judge"
+        ],
+        "blocks": [
+         "settlement->committed"
+        ],
+        "visibility": [
+         "judge"
+        ],
+        "receiptRole": null,
+        "content": {
+         "query": {
+          "kind": "placement.final",
+          "op": "get",
+          "key": {
+           "playerId": "fixture-000006"
+          }
+         },
+         "state": "unknown",
+         "reason": "accepted_fact_missing_or_scope"
+        },
+        "digest": "db588ede76603a35bae5c9ccde59e10e400f6178236dc2cf97ae4120286c7855",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000007\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000064",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:42.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000007\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+        "useId": null,
+        "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000007\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+        "kind": "fact",
+        "slot": "",
+        "audience": [
+         "judge"
+        ],
+        "blocks": [
+         "settlement->committed"
+        ],
+        "visibility": [
+         "judge"
+        ],
+        "receiptRole": null,
+        "content": {
+         "query": {
+          "kind": "placement.final",
+          "op": "get",
+          "key": {
+           "playerId": "fixture-000007"
+          }
+         },
+         "state": "unknown",
+         "reason": "accepted_fact_missing_or_scope"
+        },
+        "digest": "29a15cf8563209b5fe28f9e394f8576f03db2b06a08a31a3516bb2c0c6358819",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000008\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000065",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:42.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000008\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+        "useId": null,
+        "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000008\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+        "kind": "fact",
+        "slot": "",
+        "audience": [
+         "judge"
+        ],
+        "blocks": [
+         "settlement->committed"
+        ],
+        "visibility": [
+         "judge"
+        ],
+        "receiptRole": null,
+        "content": {
+         "query": {
+          "kind": "placement.final",
+          "op": "get",
+          "key": {
+           "playerId": "fixture-000008"
+          }
+         },
+         "state": "unknown",
+         "reason": "accepted_fact_missing_or_scope"
+        },
+        "digest": "699c390a44ea0c6c15ead4ee4bc697ab7947b7d982f42fd5e250382a5fdadc56",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000009\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000066",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:42.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000009\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+        "useId": null,
+        "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000009\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+        "kind": "fact",
+        "slot": "",
+        "audience": [
+         "judge"
+        ],
+        "blocks": [
+         "settlement->committed"
+        ],
+        "visibility": [
+         "judge"
+        ],
+        "receiptRole": null,
+        "content": {
+         "query": {
+          "kind": "placement.final",
+          "op": "get",
+          "key": {
+           "playerId": "fixture-000009"
+          }
+         },
+         "state": "unknown",
+         "reason": "accepted_fact_missing_or_scope"
+        },
+        "digest": "58323414b1b497be7537ca856714a67d248620f52a9d9e604612c7188cb1b0ef",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000067",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:42.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]",
+        "useId": null,
+        "instanceId": "native:fixture-000002:deer",
+        "kind": "review",
+        "slot": "declaration:pre",
+        "audience": [
+         "fixture-000002"
+        ],
+        "blocks": [
+         "pregame->playing"
+        ],
+        "visibility": [
+         "fixture-000002",
+         "judge"
+        ],
+        "receiptRole": "judge",
+        "content": {
+         "purpose": "declaration",
+         "instanceId": "native:fixture-000002:deer",
+         "ownerId": "fixture-000002",
+         "animalKey": "deer",
+         "origin": "native",
+         "stage": "pre",
+         "kind": "use",
+         "charges": 1,
+         "enforced": false,
+         "uses": []
+        },
+        "digest": "0397ba2ea0f5b1215d4c6e7e11d8dff098a262b1ab6d528159ea6e9e296918dc",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000068",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:43.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]",
+        "useId": null,
+        "instanceId": "native:fixture-000003:weasel",
+        "kind": "review",
+        "slot": "declaration:post",
+        "audience": [
+         "fixture-000003"
+        ],
+        "blocks": [
+         "postgame->settlement",
+         "settlement->committed"
+        ],
+        "visibility": [
+         "fixture-000003",
+         "judge"
+        ],
+        "receiptRole": "judge",
+        "content": {
+         "purpose": "declaration",
+         "instanceId": "native:fixture-000003:weasel",
+         "ownerId": "fixture-000003",
+         "animalKey": "weasel",
+         "origin": "native",
+         "stage": "post",
+         "kind": "use",
+         "charges": 1,
+         "enforced": false,
+         "uses": []
+        },
+        "digest": "4ff5f3d909e451285617e400f53220acad2a15f35c4bbba2e9095a641098cbb2",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000069",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:44.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]",
+        "useId": null,
+        "instanceId": "native:fixture-000004:mouse",
+        "kind": "review",
+        "slot": "declaration:pre",
+        "audience": [
+         "fixture-000004"
+        ],
+        "blocks": [
+         "pregame->playing"
+        ],
+        "visibility": [
+         "fixture-000004",
+         "judge"
+        ],
+        "receiptRole": "judge",
+        "content": {
+         "purpose": "declaration",
+         "instanceId": "native:fixture-000004:mouse",
+         "ownerId": "fixture-000004",
+         "animalKey": "mouse",
+         "origin": "native",
+         "stage": "pre",
+         "kind": "use",
+         "charges": 1,
+         "enforced": false,
+         "uses": []
+        },
+        "digest": "8ce7fdc11cf62aa69575353998ef59dad600193670a79179cc68c72f0411d71b",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"native:fixture-000005:monkey\",\"review\",[\"fixture-000005\"],\"declaration:pre\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000070",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:45.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"native:fixture-000005:monkey\",\"review\",[\"fixture-000005\"],\"declaration:pre\"]",
+        "useId": null,
+        "instanceId": "native:fixture-000005:monkey",
+        "kind": "review",
+        "slot": "declaration:pre",
+        "audience": [
+         "fixture-000005"
+        ],
+        "blocks": [
+         "pregame->playing"
+        ],
+        "visibility": [
+         "fixture-000005",
+         "judge"
+        ],
+        "receiptRole": "judge",
+        "content": {
+         "purpose": "declaration",
+         "instanceId": "native:fixture-000005:monkey",
+         "ownerId": "fixture-000005",
+         "animalKey": "monkey",
+         "origin": "native",
+         "stage": "pre",
+         "kind": "use",
+         "charges": 1,
+         "enforced": false,
+         "uses": []
+        },
+        "digest": "c0628cb1174dd684c53e75bca0189a204d70575d10d60bae4271a2a89ba61c6e",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"native:fixture-000006:spider\",\"review\",[\"fixture-000006\"],\"declaration:pre\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000071",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:46.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"native:fixture-000006:spider\",\"review\",[\"fixture-000006\"],\"declaration:pre\"]",
+        "useId": null,
+        "instanceId": "native:fixture-000006:spider",
+        "kind": "review",
+        "slot": "declaration:pre",
+        "audience": [
+         "fixture-000006"
+        ],
+        "blocks": [
+         "pregame->playing"
+        ],
+        "visibility": [
+         "fixture-000006",
+         "judge"
+        ],
+        "receiptRole": "judge",
+        "content": {
+         "purpose": "declaration",
+         "instanceId": "native:fixture-000006:spider",
+         "ownerId": "fixture-000006",
+         "animalKey": "spider",
+         "origin": "native",
+         "stage": "pre",
+         "kind": "use",
+         "charges": 1,
+         "enforced": false,
+         "uses": []
+        },
+        "digest": "c1068f581688ee2532fdafae73526e33129c8c39efd501f40398593b1bcd0202",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"native:fixture-000007:mandarin-duck\",\"review\",[\"fixture-000007\"],\"declaration:pre\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000072",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:47.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"native:fixture-000007:mandarin-duck\",\"review\",[\"fixture-000007\"],\"declaration:pre\"]",
+        "useId": null,
+        "instanceId": "native:fixture-000007:mandarin-duck",
+        "kind": "review",
+        "slot": "declaration:pre",
+        "audience": [
+         "fixture-000007"
+        ],
+        "blocks": [
+         "pregame->playing"
+        ],
+        "visibility": [
+         "fixture-000007",
+         "judge"
+        ],
+        "receiptRole": "judge",
+        "content": {
+         "purpose": "declaration",
+         "instanceId": "native:fixture-000007:mandarin-duck",
+         "ownerId": "fixture-000007",
+         "animalKey": "mandarin-duck",
+         "origin": "native",
+         "stage": "pre",
+         "kind": "use",
+         "charges": 1,
+         "enforced": false,
+         "uses": []
+        },
+        "digest": "ba55bce407d6e5a044f40a9e87c9f88573e2e9704703f60a7ab32d85bc5b7fcf",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"native:fixture-000008:flamingo\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000073",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:48.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"native:fixture-000008:flamingo\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]",
+        "useId": null,
+        "instanceId": "native:fixture-000008:flamingo",
+        "kind": "review",
+        "slot": "declaration:pre",
+        "audience": [
+         "fixture-000008"
+        ],
+        "blocks": [
+         "pregame->playing"
+        ],
+        "visibility": [
+         "fixture-000008",
+         "judge"
+        ],
+        "receiptRole": "judge",
+        "content": {
+         "purpose": "declaration",
+         "instanceId": "native:fixture-000008:flamingo",
+         "ownerId": "fixture-000008",
+         "animalKey": "flamingo",
+         "origin": "native",
+         "stage": "pre",
+         "kind": "use",
+         "charges": 1,
+         "enforced": false,
+         "uses": []
+        },
+        "digest": "251546ea101ec13382371c01cf2033185f3eedcff98e7b2448963dfececc56e8",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    },
+    "[\"symbiosis:god-fixture-000001:peacock\",\"review\",[\"god-fixture-000001\"],\"declaration:pre\"]": {
+     "generation": 1,
+     "receipts": [],
+     "history": [
+      {
+       "id": "fixture-000074",
+       "kind": "defined",
+       "at": "2026-01-01T08:00:56.000Z",
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 2,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "generation": 1,
+       "definition": {
+        "key": "[\"symbiosis:god-fixture-000001:peacock\",\"review\",[\"god-fixture-000001\"],\"declaration:pre\"]",
+        "useId": null,
+        "instanceId": "symbiosis:god-fixture-000001:peacock",
+        "kind": "review",
+        "slot": "declaration:pre",
+        "audience": [
+         "god-fixture-000001"
+        ],
+        "blocks": [
+         "pregame->playing"
+        ],
+        "visibility": [
+         "god-fixture-000001",
+         "judge"
+        ],
+        "receiptRole": "judge",
+        "content": {
+         "purpose": "declaration",
+         "instanceId": "symbiosis:god-fixture-000001:peacock",
+         "ownerId": "god-fixture-000001",
+         "animalKey": "peacock",
+         "origin": "symbiosis",
+         "stage": "pre",
+         "kind": "use",
+         "charges": 1,
+         "enforced": false,
+         "uses": []
+        },
+        "digest": "66ab76873f3dc5ba653f7441f79c23021716951a8d35a2c53142455b15841029",
+        "resolved": false,
+        "resolution": null
+       }
+      }
+     ]
+    }
+   },
+   "pickOrder": [
+    "fixture-000002",
+    "fixture-000003",
+    "fixture-000004",
+    "fixture-000005",
+    "fixture-000006",
+    "fixture-000007",
+    "fixture-000008",
+    "fixture-000009"
+   ],
+   "banOrder": [
+    "fixture-000002",
+    "fixture-000003",
+    "fixture-000004"
+   ],
+   "lockedPickIds": [
+    "fixture-000002",
+    "fixture-000003",
+    "fixture-000004"
+   ],
+   "draftTurnId": null,
+   "animalRefreshOpensAt": null,
+   "timingRequiredPlayerIds": [],
+   "timingMissingPlayerIds": [],
+   "duckBindings": [],
+   "duckBindingsState": "known",
+   "skillTargetImmunity": [],
+   "skillTargetImmunityState": "known",
+   "skillTargetImmunityOutcomes": [],
+   "combatCoverageRequirements": [],
+   "earlyGameEndConfirmation": null,
+   "obligations": {
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000002\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000002\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+     "useId": null,
+     "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000002\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+     "kind": "fact",
+     "slot": "",
+     "audience": [
+      "judge"
+     ],
+     "blocks": [
+      "settlement->committed"
+     ],
+     "visibility": [
+      "judge"
+     ],
+     "receiptRole": null,
+     "content": {
+      "query": {
+       "kind": "placement.final",
+       "op": "get",
+       "key": {
+        "playerId": "fixture-000002"
+       }
+      },
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     "digest": "ad342cba31299df9c4a733e6c1f7a4021b115683face1efe8a2ab4a0402ca406",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000003\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000003\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+     "useId": null,
+     "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000003\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+     "kind": "fact",
+     "slot": "",
+     "audience": [
+      "judge"
+     ],
+     "blocks": [
+      "settlement->committed"
+     ],
+     "visibility": [
+      "judge"
+     ],
+     "receiptRole": null,
+     "content": {
+      "query": {
+       "kind": "placement.final",
+       "op": "get",
+       "key": {
+        "playerId": "fixture-000003"
+       }
+      },
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     "digest": "8ef7c409154a9d13795b460998f0892bf055d84b8ecba5906859bf3864b5fb85",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000004\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000004\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+     "useId": null,
+     "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000004\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+     "kind": "fact",
+     "slot": "",
+     "audience": [
+      "judge"
+     ],
+     "blocks": [
+      "settlement->committed"
+     ],
+     "visibility": [
+      "judge"
+     ],
+     "receiptRole": null,
+     "content": {
+      "query": {
+       "kind": "placement.final",
+       "op": "get",
+       "key": {
+        "playerId": "fixture-000004"
+       }
+      },
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     "digest": "17bf598fcca6b943823f89c698bfa8d23ebab53428083a9afee0b75f49ac2307",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000005\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000005\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+     "useId": null,
+     "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000005\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+     "kind": "fact",
+     "slot": "",
+     "audience": [
+      "judge"
+     ],
+     "blocks": [
+      "settlement->committed"
+     ],
+     "visibility": [
+      "judge"
+     ],
+     "receiptRole": null,
+     "content": {
+      "query": {
+       "kind": "placement.final",
+       "op": "get",
+       "key": {
+        "playerId": "fixture-000005"
+       }
+      },
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     "digest": "9ac7382ea9fb95d4e42a305c0db5d9e4d90bab08b367fdec305e33895651f315",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000006\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000006\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+     "useId": null,
+     "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000006\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+     "kind": "fact",
+     "slot": "",
+     "audience": [
+      "judge"
+     ],
+     "blocks": [
+      "settlement->committed"
+     ],
+     "visibility": [
+      "judge"
+     ],
+     "receiptRole": null,
+     "content": {
+      "query": {
+       "kind": "placement.final",
+       "op": "get",
+       "key": {
+        "playerId": "fixture-000006"
+       }
+      },
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     "digest": "db588ede76603a35bae5c9ccde59e10e400f6178236dc2cf97ae4120286c7855",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000007\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000007\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+     "useId": null,
+     "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000007\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+     "kind": "fact",
+     "slot": "",
+     "audience": [
+      "judge"
+     ],
+     "blocks": [
+      "settlement->committed"
+     ],
+     "visibility": [
+      "judge"
+     ],
+     "receiptRole": null,
+     "content": {
+      "query": {
+       "kind": "placement.final",
+       "op": "get",
+       "key": {
+        "playerId": "fixture-000007"
+       }
+      },
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     "digest": "29a15cf8563209b5fe28f9e394f8576f03db2b06a08a31a3516bb2c0c6358819",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000008\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000008\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+     "useId": null,
+     "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000008\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+     "kind": "fact",
+     "slot": "",
+     "audience": [
+      "judge"
+     ],
+     "blocks": [
+      "settlement->committed"
+     ],
+     "visibility": [
+      "judge"
+     ],
+     "receiptRole": null,
+     "content": {
+      "query": {
+       "kind": "placement.final",
+       "op": "get",
+       "key": {
+        "playerId": "fixture-000008"
+       }
+      },
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     "digest": "699c390a44ea0c6c15ead4ee4bc697ab7947b7d982f42fd5e250382a5fdadc56",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000009\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+     "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000009\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+     "useId": null,
+     "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000009\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+     "kind": "fact",
+     "slot": "",
+     "audience": [
+      "judge"
+     ],
+     "blocks": [
+      "settlement->committed"
+     ],
+     "visibility": [
+      "judge"
+     ],
+     "receiptRole": null,
+     "content": {
+      "query": {
+       "kind": "placement.final",
+       "op": "get",
+       "key": {
+        "playerId": "fixture-000009"
+       }
+      },
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     "digest": "58323414b1b497be7537ca856714a67d248620f52a9d9e604612c7188cb1b0ef",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]": {
+     "key": "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]",
+     "useId": null,
+     "instanceId": "native:fixture-000002:deer",
+     "kind": "review",
+     "slot": "declaration:pre",
+     "audience": [
+      "fixture-000002"
+     ],
+     "blocks": [
+      "pregame->playing"
+     ],
+     "visibility": [
+      "fixture-000002",
+      "judge"
+     ],
+     "receiptRole": "judge",
+     "content": {
+      "purpose": "declaration",
+      "instanceId": "native:fixture-000002:deer",
+      "ownerId": "fixture-000002",
+      "animalKey": "deer",
+      "origin": "native",
+      "stage": "pre",
+      "kind": "use",
+      "charges": 1,
+      "enforced": false,
+      "uses": []
+     },
+     "digest": "0397ba2ea0f5b1215d4c6e7e11d8dff098a262b1ab6d528159ea6e9e296918dc",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]": {
+     "key": "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]",
+     "useId": null,
+     "instanceId": "native:fixture-000003:weasel",
+     "kind": "review",
+     "slot": "declaration:post",
+     "audience": [
+      "fixture-000003"
+     ],
+     "blocks": [
+      "postgame->settlement",
+      "settlement->committed"
+     ],
+     "visibility": [
+      "fixture-000003",
+      "judge"
+     ],
+     "receiptRole": "judge",
+     "content": {
+      "purpose": "declaration",
+      "instanceId": "native:fixture-000003:weasel",
+      "ownerId": "fixture-000003",
+      "animalKey": "weasel",
+      "origin": "native",
+      "stage": "post",
+      "kind": "use",
+      "charges": 1,
+      "enforced": false,
+      "uses": []
+     },
+     "digest": "4ff5f3d909e451285617e400f53220acad2a15f35c4bbba2e9095a641098cbb2",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]": {
+     "key": "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]",
+     "useId": null,
+     "instanceId": "native:fixture-000004:mouse",
+     "kind": "review",
+     "slot": "declaration:pre",
+     "audience": [
+      "fixture-000004"
+     ],
+     "blocks": [
+      "pregame->playing"
+     ],
+     "visibility": [
+      "fixture-000004",
+      "judge"
+     ],
+     "receiptRole": "judge",
+     "content": {
+      "purpose": "declaration",
+      "instanceId": "native:fixture-000004:mouse",
+      "ownerId": "fixture-000004",
+      "animalKey": "mouse",
+      "origin": "native",
+      "stage": "pre",
+      "kind": "use",
+      "charges": 1,
+      "enforced": false,
+      "uses": []
+     },
+     "digest": "8ce7fdc11cf62aa69575353998ef59dad600193670a79179cc68c72f0411d71b",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"native:fixture-000005:monkey\",\"review\",[\"fixture-000005\"],\"declaration:pre\"]": {
+     "key": "[\"native:fixture-000005:monkey\",\"review\",[\"fixture-000005\"],\"declaration:pre\"]",
+     "useId": null,
+     "instanceId": "native:fixture-000005:monkey",
+     "kind": "review",
+     "slot": "declaration:pre",
+     "audience": [
+      "fixture-000005"
+     ],
+     "blocks": [
+      "pregame->playing"
+     ],
+     "visibility": [
+      "fixture-000005",
+      "judge"
+     ],
+     "receiptRole": "judge",
+     "content": {
+      "purpose": "declaration",
+      "instanceId": "native:fixture-000005:monkey",
+      "ownerId": "fixture-000005",
+      "animalKey": "monkey",
+      "origin": "native",
+      "stage": "pre",
+      "kind": "use",
+      "charges": 1,
+      "enforced": false,
+      "uses": []
+     },
+     "digest": "c0628cb1174dd684c53e75bca0189a204d70575d10d60bae4271a2a89ba61c6e",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"native:fixture-000006:spider\",\"review\",[\"fixture-000006\"],\"declaration:pre\"]": {
+     "key": "[\"native:fixture-000006:spider\",\"review\",[\"fixture-000006\"],\"declaration:pre\"]",
+     "useId": null,
+     "instanceId": "native:fixture-000006:spider",
+     "kind": "review",
+     "slot": "declaration:pre",
+     "audience": [
+      "fixture-000006"
+     ],
+     "blocks": [
+      "pregame->playing"
+     ],
+     "visibility": [
+      "fixture-000006",
+      "judge"
+     ],
+     "receiptRole": "judge",
+     "content": {
+      "purpose": "declaration",
+      "instanceId": "native:fixture-000006:spider",
+      "ownerId": "fixture-000006",
+      "animalKey": "spider",
+      "origin": "native",
+      "stage": "pre",
+      "kind": "use",
+      "charges": 1,
+      "enforced": false,
+      "uses": []
+     },
+     "digest": "c1068f581688ee2532fdafae73526e33129c8c39efd501f40398593b1bcd0202",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"native:fixture-000007:mandarin-duck\",\"review\",[\"fixture-000007\"],\"declaration:pre\"]": {
+     "key": "[\"native:fixture-000007:mandarin-duck\",\"review\",[\"fixture-000007\"],\"declaration:pre\"]",
+     "useId": null,
+     "instanceId": "native:fixture-000007:mandarin-duck",
+     "kind": "review",
+     "slot": "declaration:pre",
+     "audience": [
+      "fixture-000007"
+     ],
+     "blocks": [
+      "pregame->playing"
+     ],
+     "visibility": [
+      "fixture-000007",
+      "judge"
+     ],
+     "receiptRole": "judge",
+     "content": {
+      "purpose": "declaration",
+      "instanceId": "native:fixture-000007:mandarin-duck",
+      "ownerId": "fixture-000007",
+      "animalKey": "mandarin-duck",
+      "origin": "native",
+      "stage": "pre",
+      "kind": "use",
+      "charges": 1,
+      "enforced": false,
+      "uses": []
+     },
+     "digest": "ba55bce407d6e5a044f40a9e87c9f88573e2e9704703f60a7ab32d85bc5b7fcf",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"native:fixture-000008:flamingo\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]": {
+     "key": "[\"native:fixture-000008:flamingo\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]",
+     "useId": null,
+     "instanceId": "native:fixture-000008:flamingo",
+     "kind": "review",
+     "slot": "declaration:pre",
+     "audience": [
+      "fixture-000008"
+     ],
+     "blocks": [
+      "pregame->playing"
+     ],
+     "visibility": [
+      "fixture-000008",
+      "judge"
+     ],
+     "receiptRole": "judge",
+     "content": {
+      "purpose": "declaration",
+      "instanceId": "native:fixture-000008:flamingo",
+      "ownerId": "fixture-000008",
+      "animalKey": "flamingo",
+      "origin": "native",
+      "stage": "pre",
+      "kind": "use",
+      "charges": 1,
+      "enforced": false,
+      "uses": []
+     },
+     "digest": "251546ea101ec13382371c01cf2033185f3eedcff98e7b2448963dfececc56e8",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    },
+    "[\"symbiosis:god-fixture-000001:peacock\",\"review\",[\"god-fixture-000001\"],\"declaration:pre\"]": {
+     "key": "[\"symbiosis:god-fixture-000001:peacock\",\"review\",[\"god-fixture-000001\"],\"declaration:pre\"]",
+     "useId": null,
+     "instanceId": "symbiosis:god-fixture-000001:peacock",
+     "kind": "review",
+     "slot": "declaration:pre",
+     "audience": [
+      "god-fixture-000001"
+     ],
+     "blocks": [
+      "pregame->playing"
+     ],
+     "visibility": [
+      "god-fixture-000001",
+      "judge"
+     ],
+     "receiptRole": "judge",
+     "content": {
+      "purpose": "declaration",
+      "instanceId": "symbiosis:god-fixture-000001:peacock",
+      "ownerId": "god-fixture-000001",
+      "animalKey": "peacock",
+      "origin": "symbiosis",
+      "stage": "pre",
+      "kind": "use",
+      "charges": 1,
+      "enforced": false,
+      "uses": []
+     },
+     "digest": "66ab76873f3dc5ba653f7441f79c23021716951a8d35a2c53142455b15841029",
+     "resolved": false,
+     "resolution": null,
+     "generation": 1,
+     "state": "open",
+     "receipts": [],
+     "history": []
+    }
+   },
+   "notices": [],
+   "postgameSkipped": false,
+   "preparation": {
+    "participants": [
+     {
+      "id": "fixture-000002",
+      "name": "GuardPlayer0#1001",
+      "kind": "player",
+      "status": "waiting",
+      "required": true
+     },
+     {
+      "id": "fixture-000003",
+      "name": "GuardPlayer1#1001",
+      "kind": "player",
+      "status": "unnecessary",
+      "required": false
+     },
+     {
+      "id": "fixture-000004",
+      "name": "GuardPlayer2#1001",
+      "kind": "player",
+      "status": "waiting",
+      "required": true
+     },
+     {
+      "id": "fixture-000005",
+      "name": "GuardPlayer3#1001",
+      "kind": "player",
+      "status": "waiting",
+      "required": true
+     },
+     {
+      "id": "fixture-000006",
+      "name": "GuardPlayer4#1001",
+      "kind": "player",
+      "status": "waiting",
+      "required": true
+     },
+     {
+      "id": "fixture-000007",
+      "name": "GuardPlayer5#1001",
+      "kind": "player",
+      "status": "waiting",
+      "required": true
+     },
+     {
+      "id": "fixture-000008",
+      "name": "GuardPlayer6#1001",
+      "kind": "player",
+      "status": "waiting",
+      "required": true
+     },
+     {
+      "id": "fixture-000009",
+      "name": "GuardPlayer7#1001",
+      "kind": "player",
+      "status": "unnecessary",
+      "required": false
+     },
+     {
+      "id": "god-fixture-000001",
+      "name": "GuardJudge#1001",
+      "kind": "god",
+      "status": "waiting",
+      "required": true
+     }
+    ],
+    "requiredCount": 7,
+    "submittedCount": 0,
+    "confirmedCount": 0,
+    "waitingIds": [
+     "fixture-000002",
+     "fixture-000004",
+     "fixture-000005",
+     "fixture-000006",
+     "fixture-000007",
+     "fixture-000008",
+     "god-fixture-000001"
+    ],
+    "pendingCount": 0,
+    "godMissing": false,
+    "reviewPendingCount": 0,
+    "awaitingAcknowledgementCount": 0,
+    "ready": false
+   },
+   "postgamePreparation": {
+    "participants": [
+     {
+      "id": "fixture-000002",
+      "name": "GuardPlayer0#1001",
+      "kind": "player",
+      "status": "unnecessary",
+      "required": false
+     },
+     {
+      "id": "fixture-000003",
+      "name": "GuardPlayer1#1001",
+      "kind": "player",
+      "status": "waiting",
+      "required": true
+     },
+     {
+      "id": "fixture-000004",
+      "name": "GuardPlayer2#1001",
+      "kind": "player",
+      "status": "unnecessary",
+      "required": false
+     },
+     {
+      "id": "fixture-000005",
+      "name": "GuardPlayer3#1001",
+      "kind": "player",
+      "status": "unnecessary",
+      "required": false
+     },
+     {
+      "id": "fixture-000006",
+      "name": "GuardPlayer4#1001",
+      "kind": "player",
+      "status": "unnecessary",
+      "required": false
+     },
+     {
+      "id": "fixture-000007",
+      "name": "GuardPlayer5#1001",
+      "kind": "player",
+      "status": "unnecessary",
+      "required": false
+     },
+     {
+      "id": "fixture-000008",
+      "name": "GuardPlayer6#1001",
+      "kind": "player",
+      "status": "unnecessary",
+      "required": false
+     },
+     {
+      "id": "fixture-000009",
+      "name": "GuardPlayer7#1001",
+      "kind": "player",
+      "status": "unnecessary",
+      "required": false
+     },
+     {
+      "id": "god-fixture-000001",
+      "name": "GuardJudge#1001",
+      "kind": "god",
+      "status": "unnecessary",
+      "required": false
+     }
+    ],
+    "requiredCount": 1,
+    "submittedCount": 0,
+    "confirmedCount": 0,
+    "waitingIds": [
+     "fixture-000003"
+    ],
+    "pendingCount": 0,
+    "combatChecks": [],
+    "combatWaitingIds": [],
+    "combatPendingCount": 0,
+    "combatReady": true,
+    "armorChecks": [],
+    "armorReady": true,
+    "pandaReviews": [],
+    "pandaReviewCount": 0,
+    "settlementPendingCount": 8,
+    "settlementReady": false,
+    "hasPostgame": true,
+    "ready": false
+   },
+   "rankings": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "skillResults": [],
+   "skillTrace": [],
+   "godResult": {
+    "rank": null,
+    "baseScore": 0,
+    "skillScore": 0,
+    "skillDelta": 0,
+    "adjustment": 0,
+    "penaltyScore": 0,
+    "finalScore": 0,
+    "note": "本局未确认共生，不计积分",
+    "trace": [],
+    "kind": "god",
+    "playerId": "god-fixture-000001",
+    "roleId": 29,
+    "judgeName": "GuardJudge#1001",
+    "borrowedRoleId": 22,
+    "boundPlayerId": "fixture-000002"
+   },
+   "ruleProjection": {
+    "terminal": {
+     "state": "unknown",
+     "value": null,
+     "reason": "physical_terminal_missing"
+    },
+    "gates": {
+     "draft->pregame": {
+      "ok": false,
+      "blockers": [
+       {
+        "category": "phase",
+        "code": "phase",
+        "message": "当前阶段不能执行此转换"
+       }
+      ]
+     },
+     "pregame->playing": {
+      "ok": false,
+      "blockers": [
+       {
+        "category": "phase",
+        "code": "phase",
+        "message": "当前阶段不能执行此转换"
+       }
+      ]
+     },
+     "playing->postgame": {
+      "ok": false,
+      "blockers": [
+       {
+        "category": "invariant",
+        "code": "rankings",
+        "message": "请先登记完整名次"
+       }
+      ]
+     },
+     "playing->settlement": {
+      "ok": false,
+      "blockers": [
+       {
+        "category": "invariant",
+        "code": "rankings",
+        "message": "请先登记完整名次"
+       },
+       {
+        "category": "settlement",
+        "code": "settlement",
+        "message": "请先完成当前规则推导"
+       }
+      ]
+     },
+     "postgame->settlement": {
+      "ok": false,
+      "blockers": [
+       {
+        "category": "phase",
+        "code": "phase",
+        "message": "当前阶段不能执行此转换"
+       }
+      ]
+     },
+     "settlement->committed": {
+      "ok": false,
+      "blockers": [
+       {
+        "category": "phase",
+        "code": "phase",
+        "message": "当前阶段不能执行此转换"
+       }
+      ]
+     }
+    },
+    "executionStates": {},
+    "viperTargetConflicts": [],
+    "ingestReviews": [],
+    "coinCaps": [],
+    "settlementState": "blocked",
+    "lifecycle": {
+     "placements": [
+      {
+       "playerId": "fixture-000002",
+       "outcome": {
+        "state": "unknown",
+        "value": null,
+        "source": null,
+        "reason": "accepted_fact_missing_or_scope",
+        "refs": [
+         {
+          "identity": {
+           "playerId": "fixture-000002"
+          },
+          "key": {
+           "playerId": "fixture-000002"
+          },
+          "kind": "placement.final",
+          "source": null,
+          "visibility": "public"
+         }
+        ]
+       }
+      },
+      {
+       "playerId": "fixture-000003",
+       "outcome": {
+        "state": "unknown",
+        "value": null,
+        "source": null,
+        "reason": "accepted_fact_missing_or_scope",
+        "refs": [
+         {
+          "identity": {
+           "playerId": "fixture-000003"
+          },
+          "key": {
+           "playerId": "fixture-000003"
+          },
+          "kind": "placement.final",
+          "source": null,
+          "visibility": "public"
+         }
+        ]
+       }
+      },
+      {
+       "playerId": "fixture-000004",
+       "outcome": {
+        "state": "unknown",
+        "value": null,
+        "source": null,
+        "reason": "accepted_fact_missing_or_scope",
+        "refs": [
+         {
+          "identity": {
+           "playerId": "fixture-000004"
+          },
+          "key": {
+           "playerId": "fixture-000004"
+          },
+          "kind": "placement.final",
+          "source": null,
+          "visibility": "public"
+         }
+        ]
+       }
+      },
+      {
+       "playerId": "fixture-000005",
+       "outcome": {
+        "state": "unknown",
+        "value": null,
+        "source": null,
+        "reason": "accepted_fact_missing_or_scope",
+        "refs": [
+         {
+          "identity": {
+           "playerId": "fixture-000005"
+          },
+          "key": {
+           "playerId": "fixture-000005"
+          },
+          "kind": "placement.final",
+          "source": null,
+          "visibility": "public"
+         }
+        ]
+       }
+      },
+      {
+       "playerId": "fixture-000006",
+       "outcome": {
+        "state": "unknown",
+        "value": null,
+        "source": null,
+        "reason": "accepted_fact_missing_or_scope",
+        "refs": [
+         {
+          "identity": {
+           "playerId": "fixture-000006"
+          },
+          "key": {
+           "playerId": "fixture-000006"
+          },
+          "kind": "placement.final",
+          "source": null,
+          "visibility": "public"
+         }
+        ]
+       }
+      },
+      {
+       "playerId": "fixture-000007",
+       "outcome": {
+        "state": "unknown",
+        "value": null,
+        "source": null,
+        "reason": "accepted_fact_missing_or_scope",
+        "refs": [
+         {
+          "identity": {
+           "playerId": "fixture-000007"
+          },
+          "key": {
+           "playerId": "fixture-000007"
+          },
+          "kind": "placement.final",
+          "source": null,
+          "visibility": "public"
+         }
+        ]
+       }
+      },
+      {
+       "playerId": "fixture-000008",
+       "outcome": {
+        "state": "unknown",
+        "value": null,
+        "source": null,
+        "reason": "accepted_fact_missing_or_scope",
+        "refs": [
+         {
+          "identity": {
+           "playerId": "fixture-000008"
+          },
+          "key": {
+           "playerId": "fixture-000008"
+          },
+          "kind": "placement.final",
+          "source": null,
+          "visibility": "public"
+         }
+        ]
+       }
+      },
+      {
+       "playerId": "fixture-000009",
+       "outcome": {
+        "state": "unknown",
+        "value": null,
+        "source": null,
+        "reason": "accepted_fact_missing_or_scope",
+        "refs": [
+         {
+          "identity": {
+           "playerId": "fixture-000009"
+          },
+          "key": {
+           "playerId": "fixture-000009"
+          },
+          "kind": "placement.final",
+          "source": null,
+          "visibility": "public"
+         }
+        ]
+       }
+      }
+     ],
+     "terminal": {
+      "state": "unknown",
+      "value": null,
+      "source": null,
+      "reason": "physical_terminal_missing",
+      "refs": [
+       {
+        "identity": {
+         "kind": "rules"
+        },
+        "key": {
+         "kind": "rules"
+        },
+        "kind": "game.terminal",
+        "source": null,
+        "visibility": "judge"
+       }
+      ]
+     },
+     "needs": [
+      {
+       "key": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000002\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000002"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope",
+       "source": null,
+       "refs": [
+        {
+         "identity": {
+          "playerId": "fixture-000002"
+         },
+         "key": {
+          "playerId": "fixture-000002"
+         },
+         "kind": "placement.final",
+         "source": null,
+         "visibility": "public"
+        }
+       ],
+       "audience": [
+        "judge"
+       ],
+       "blocks": [
+        "settlement->committed"
+       ]
+      },
+      {
+       "key": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000003\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000003"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope",
+       "source": null,
+       "refs": [
+        {
+         "identity": {
+          "playerId": "fixture-000003"
+         },
+         "key": {
+          "playerId": "fixture-000003"
+         },
+         "kind": "placement.final",
+         "source": null,
+         "visibility": "public"
+        }
+       ],
+       "audience": [
+        "judge"
+       ],
+       "blocks": [
+        "settlement->committed"
+       ]
+      },
+      {
+       "key": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000004\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000004"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope",
+       "source": null,
+       "refs": [
+        {
+         "identity": {
+          "playerId": "fixture-000004"
+         },
+         "key": {
+          "playerId": "fixture-000004"
+         },
+         "kind": "placement.final",
+         "source": null,
+         "visibility": "public"
+        }
+       ],
+       "audience": [
+        "judge"
+       ],
+       "blocks": [
+        "settlement->committed"
+       ]
+      },
+      {
+       "key": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000005\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000005"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope",
+       "source": null,
+       "refs": [
+        {
+         "identity": {
+          "playerId": "fixture-000005"
+         },
+         "key": {
+          "playerId": "fixture-000005"
+         },
+         "kind": "placement.final",
+         "source": null,
+         "visibility": "public"
+        }
+       ],
+       "audience": [
+        "judge"
+       ],
+       "blocks": [
+        "settlement->committed"
+       ]
+      },
+      {
+       "key": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000006\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000006"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope",
+       "source": null,
+       "refs": [
+        {
+         "identity": {
+          "playerId": "fixture-000006"
+         },
+         "key": {
+          "playerId": "fixture-000006"
+         },
+         "kind": "placement.final",
+         "source": null,
+         "visibility": "public"
+        }
+       ],
+       "audience": [
+        "judge"
+       ],
+       "blocks": [
+        "settlement->committed"
+       ]
+      },
+      {
+       "key": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000007\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000007"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope",
+       "source": null,
+       "refs": [
+        {
+         "identity": {
+          "playerId": "fixture-000007"
+         },
+         "key": {
+          "playerId": "fixture-000007"
+         },
+         "kind": "placement.final",
+         "source": null,
+         "visibility": "public"
+        }
+       ],
+       "audience": [
+        "judge"
+       ],
+       "blocks": [
+        "settlement->committed"
+       ]
+      },
+      {
+       "key": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000008\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000008"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope",
+       "source": null,
+       "refs": [
+        {
+         "identity": {
+          "playerId": "fixture-000008"
+         },
+         "key": {
+          "playerId": "fixture-000008"
+         },
+         "kind": "placement.final",
+         "source": null,
+         "visibility": "public"
+        }
+       ],
+       "audience": [
+        "judge"
+       ],
+       "blocks": [
+        "settlement->committed"
+       ]
+      },
+      {
+       "key": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000009\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000009"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope",
+       "source": null,
+       "refs": [
+        {
+         "identity": {
+          "playerId": "fixture-000009"
+         },
+         "key": {
+          "playerId": "fixture-000009"
+         },
+         "kind": "placement.final",
+         "source": null,
+         "visibility": "public"
+        }
+       ],
+       "audience": [
+        "judge"
+       ],
+       "blocks": [
+        "settlement->committed"
+       ]
+      }
+     ],
+     "diagnostics": [],
+     "preparationInputs": {
+      "bindingNotRequired": false,
+      "requiredTimings": []
+     },
+     "settlement": {
+      "state": "blocked",
+      "results": null
+     }
+    },
+    "settlementArchive": {
+     "results": [],
+     "godResult": {
+      "rank": null,
+      "baseScore": 0,
+      "skillScore": 0,
+      "skillDelta": 0,
+      "adjustment": 0,
+      "penaltyScore": 0,
+      "finalScore": 0,
+      "note": "本局未确认共生，不计积分",
+      "trace": [],
+      "kind": "god",
+      "playerId": "god-fixture-000001",
+      "roleId": 29,
+      "judgeName": "GuardJudge#1001",
+      "borrowedRoleId": 22,
+      "boundPlayerId": "fixture-000002"
+     },
+     "skillTrace": []
+    },
+    "postgameChecks": [],
+    "executionPenalties": [],
+    "needs": [
+     {
+      "kind": "placement.final",
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     {
+      "kind": "placement.final",
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     {
+      "kind": "placement.final",
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     {
+      "kind": "placement.final",
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     {
+      "kind": "placement.final",
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     {
+      "kind": "placement.final",
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     {
+      "kind": "placement.final",
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     },
+     {
+      "kind": "placement.final",
+      "state": "unknown",
+      "reason": "accepted_fact_missing_or_scope"
+     }
+    ],
+    "diagnostics": [],
+    "god": {
+     "boundPlayerId": "fixture-000002",
+     "boundAtGameRound": 1,
+     "bindingSource": "total-score",
+     "alivePlayerIds": null,
+     "rankingsAtBinding": null,
+     "pendingEvidence": []
+    },
+    "physicalEliminations": [
+     {
+      "playerId": "fixture-000002",
+      "outcome": {
+       "state": "unknown",
+       "value": null,
+       "reason": "elimination_round_missing"
+      }
+     },
+     {
+      "playerId": "fixture-000003",
+      "outcome": {
+       "state": "unknown",
+       "value": null,
+       "reason": "elimination_round_missing"
+      }
+     },
+     {
+      "playerId": "fixture-000004",
+      "outcome": {
+       "state": "unknown",
+       "value": null,
+       "reason": "elimination_round_missing"
+      }
+     },
+     {
+      "playerId": "fixture-000005",
+      "outcome": {
+       "state": "unknown",
+       "value": null,
+       "reason": "elimination_round_missing"
+      }
+     },
+     {
+      "playerId": "fixture-000006",
+      "outcome": {
+       "state": "unknown",
+       "value": null,
+       "reason": "elimination_round_missing"
+      }
+     },
+     {
+      "playerId": "fixture-000007",
+      "outcome": {
+       "state": "unknown",
+       "value": null,
+       "reason": "elimination_round_missing"
+      }
+     },
+     {
+      "playerId": "fixture-000008",
+      "outcome": {
+       "state": "unknown",
+       "value": null,
+       "reason": "elimination_round_missing"
+      }
+     },
+     {
+      "playerId": "fixture-000009",
+      "outcome": {
+       "state": "unknown",
+       "value": null,
+       "reason": "elimination_round_missing"
+      }
+     }
+    ],
+    "refreshRestrictions": [],
+    "obligations": {
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000002\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000002\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+      "useId": null,
+      "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000002\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+      "kind": "fact",
+      "slot": "",
+      "audience": [
+       "judge"
+      ],
+      "blocks": [
+       "settlement->committed"
+      ],
+      "visibility": [
+       "judge"
+      ],
+      "receiptRole": null,
+      "content": {
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000002"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope"
+      },
+      "digest": "ad342cba31299df9c4a733e6c1f7a4021b115683face1efe8a2ab4a0402ca406",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000003\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000003\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+      "useId": null,
+      "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000003\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+      "kind": "fact",
+      "slot": "",
+      "audience": [
+       "judge"
+      ],
+      "blocks": [
+       "settlement->committed"
+      ],
+      "visibility": [
+       "judge"
+      ],
+      "receiptRole": null,
+      "content": {
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000003"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope"
+      },
+      "digest": "8ef7c409154a9d13795b460998f0892bf055d84b8ecba5906859bf3864b5fb85",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000004\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000004\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+      "useId": null,
+      "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000004\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+      "kind": "fact",
+      "slot": "",
+      "audience": [
+       "judge"
+      ],
+      "blocks": [
+       "settlement->committed"
+      ],
+      "visibility": [
+       "judge"
+      ],
+      "receiptRole": null,
+      "content": {
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000004"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope"
+      },
+      "digest": "17bf598fcca6b943823f89c698bfa8d23ebab53428083a9afee0b75f49ac2307",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000005\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000005\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+      "useId": null,
+      "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000005\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+      "kind": "fact",
+      "slot": "",
+      "audience": [
+       "judge"
+      ],
+      "blocks": [
+       "settlement->committed"
+      ],
+      "visibility": [
+       "judge"
+      ],
+      "receiptRole": null,
+      "content": {
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000005"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope"
+      },
+      "digest": "9ac7382ea9fb95d4e42a305c0db5d9e4d90bab08b367fdec305e33895651f315",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000006\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000006\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+      "useId": null,
+      "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000006\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+      "kind": "fact",
+      "slot": "",
+      "audience": [
+       "judge"
+      ],
+      "blocks": [
+       "settlement->committed"
+      ],
+      "visibility": [
+       "judge"
+      ],
+      "receiptRole": null,
+      "content": {
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000006"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope"
+      },
+      "digest": "db588ede76603a35bae5c9ccde59e10e400f6178236dc2cf97ae4120286c7855",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000007\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000007\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+      "useId": null,
+      "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000007\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+      "kind": "fact",
+      "slot": "",
+      "audience": [
+       "judge"
+      ],
+      "blocks": [
+       "settlement->committed"
+      ],
+      "visibility": [
+       "judge"
+      ],
+      "receiptRole": null,
+      "content": {
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000007"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope"
+      },
+      "digest": "29a15cf8563209b5fe28f9e394f8576f03db2b06a08a31a3516bb2c0c6358819",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000008\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000008\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+      "useId": null,
+      "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000008\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+      "kind": "fact",
+      "slot": "",
+      "audience": [
+       "judge"
+      ],
+      "blocks": [
+       "settlement->committed"
+      ],
+      "visibility": [
+       "judge"
+      ],
+      "receiptRole": null,
+      "content": {
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000008"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope"
+      },
+      "digest": "699c390a44ea0c6c15ead4ee4bc697ab7947b7d982f42fd5e250382a5fdadc56",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000009\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000009\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+      "useId": null,
+      "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000009\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+      "kind": "fact",
+      "slot": "",
+      "audience": [
+       "judge"
+      ],
+      "blocks": [
+       "settlement->committed"
+      ],
+      "visibility": [
+       "judge"
+      ],
+      "receiptRole": null,
+      "content": {
+       "query": {
+        "kind": "placement.final",
+        "op": "get",
+        "key": {
+         "playerId": "fixture-000009"
+        }
+       },
+       "state": "unknown",
+       "reason": "accepted_fact_missing_or_scope"
+      },
+      "digest": "58323414b1b497be7537ca856714a67d248620f52a9d9e604612c7188cb1b0ef",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]": {
+      "key": "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]",
+      "useId": null,
+      "instanceId": "native:fixture-000002:deer",
+      "kind": "review",
+      "slot": "declaration:pre",
+      "audience": [
+       "fixture-000002"
+      ],
+      "blocks": [
+       "pregame->playing"
+      ],
+      "visibility": [
+       "fixture-000002",
+       "judge"
+      ],
+      "receiptRole": "judge",
+      "content": {
+       "purpose": "declaration",
+       "instanceId": "native:fixture-000002:deer",
+       "ownerId": "fixture-000002",
+       "animalKey": "deer",
+       "origin": "native",
+       "stage": "pre",
+       "kind": "use",
+       "charges": 1,
+       "enforced": false,
+       "uses": []
+      },
+      "digest": "0397ba2ea0f5b1215d4c6e7e11d8dff098a262b1ab6d528159ea6e9e296918dc",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]": {
+      "key": "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]",
+      "useId": null,
+      "instanceId": "native:fixture-000003:weasel",
+      "kind": "review",
+      "slot": "declaration:post",
+      "audience": [
+       "fixture-000003"
+      ],
+      "blocks": [
+       "postgame->settlement",
+       "settlement->committed"
+      ],
+      "visibility": [
+       "fixture-000003",
+       "judge"
+      ],
+      "receiptRole": "judge",
+      "content": {
+       "purpose": "declaration",
+       "instanceId": "native:fixture-000003:weasel",
+       "ownerId": "fixture-000003",
+       "animalKey": "weasel",
+       "origin": "native",
+       "stage": "post",
+       "kind": "use",
+       "charges": 1,
+       "enforced": false,
+       "uses": []
+      },
+      "digest": "4ff5f3d909e451285617e400f53220acad2a15f35c4bbba2e9095a641098cbb2",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]": {
+      "key": "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]",
+      "useId": null,
+      "instanceId": "native:fixture-000004:mouse",
+      "kind": "review",
+      "slot": "declaration:pre",
+      "audience": [
+       "fixture-000004"
+      ],
+      "blocks": [
+       "pregame->playing"
+      ],
+      "visibility": [
+       "fixture-000004",
+       "judge"
+      ],
+      "receiptRole": "judge",
+      "content": {
+       "purpose": "declaration",
+       "instanceId": "native:fixture-000004:mouse",
+       "ownerId": "fixture-000004",
+       "animalKey": "mouse",
+       "origin": "native",
+       "stage": "pre",
+       "kind": "use",
+       "charges": 1,
+       "enforced": false,
+       "uses": []
+      },
+      "digest": "8ce7fdc11cf62aa69575353998ef59dad600193670a79179cc68c72f0411d71b",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"native:fixture-000005:monkey\",\"review\",[\"fixture-000005\"],\"declaration:pre\"]": {
+      "key": "[\"native:fixture-000005:monkey\",\"review\",[\"fixture-000005\"],\"declaration:pre\"]",
+      "useId": null,
+      "instanceId": "native:fixture-000005:monkey",
+      "kind": "review",
+      "slot": "declaration:pre",
+      "audience": [
+       "fixture-000005"
+      ],
+      "blocks": [
+       "pregame->playing"
+      ],
+      "visibility": [
+       "fixture-000005",
+       "judge"
+      ],
+      "receiptRole": "judge",
+      "content": {
+       "purpose": "declaration",
+       "instanceId": "native:fixture-000005:monkey",
+       "ownerId": "fixture-000005",
+       "animalKey": "monkey",
+       "origin": "native",
+       "stage": "pre",
+       "kind": "use",
+       "charges": 1,
+       "enforced": false,
+       "uses": []
+      },
+      "digest": "c0628cb1174dd684c53e75bca0189a204d70575d10d60bae4271a2a89ba61c6e",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"native:fixture-000006:spider\",\"review\",[\"fixture-000006\"],\"declaration:pre\"]": {
+      "key": "[\"native:fixture-000006:spider\",\"review\",[\"fixture-000006\"],\"declaration:pre\"]",
+      "useId": null,
+      "instanceId": "native:fixture-000006:spider",
+      "kind": "review",
+      "slot": "declaration:pre",
+      "audience": [
+       "fixture-000006"
+      ],
+      "blocks": [
+       "pregame->playing"
+      ],
+      "visibility": [
+       "fixture-000006",
+       "judge"
+      ],
+      "receiptRole": "judge",
+      "content": {
+       "purpose": "declaration",
+       "instanceId": "native:fixture-000006:spider",
+       "ownerId": "fixture-000006",
+       "animalKey": "spider",
+       "origin": "native",
+       "stage": "pre",
+       "kind": "use",
+       "charges": 1,
+       "enforced": false,
+       "uses": []
+      },
+      "digest": "c1068f581688ee2532fdafae73526e33129c8c39efd501f40398593b1bcd0202",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"native:fixture-000007:mandarin-duck\",\"review\",[\"fixture-000007\"],\"declaration:pre\"]": {
+      "key": "[\"native:fixture-000007:mandarin-duck\",\"review\",[\"fixture-000007\"],\"declaration:pre\"]",
+      "useId": null,
+      "instanceId": "native:fixture-000007:mandarin-duck",
+      "kind": "review",
+      "slot": "declaration:pre",
+      "audience": [
+       "fixture-000007"
+      ],
+      "blocks": [
+       "pregame->playing"
+      ],
+      "visibility": [
+       "fixture-000007",
+       "judge"
+      ],
+      "receiptRole": "judge",
+      "content": {
+       "purpose": "declaration",
+       "instanceId": "native:fixture-000007:mandarin-duck",
+       "ownerId": "fixture-000007",
+       "animalKey": "mandarin-duck",
+       "origin": "native",
+       "stage": "pre",
+       "kind": "use",
+       "charges": 1,
+       "enforced": false,
+       "uses": []
+      },
+      "digest": "ba55bce407d6e5a044f40a9e87c9f88573e2e9704703f60a7ab32d85bc5b7fcf",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"native:fixture-000008:flamingo\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]": {
+      "key": "[\"native:fixture-000008:flamingo\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]",
+      "useId": null,
+      "instanceId": "native:fixture-000008:flamingo",
+      "kind": "review",
+      "slot": "declaration:pre",
+      "audience": [
+       "fixture-000008"
+      ],
+      "blocks": [
+       "pregame->playing"
+      ],
+      "visibility": [
+       "fixture-000008",
+       "judge"
+      ],
+      "receiptRole": "judge",
+      "content": {
+       "purpose": "declaration",
+       "instanceId": "native:fixture-000008:flamingo",
+       "ownerId": "fixture-000008",
+       "animalKey": "flamingo",
+       "origin": "native",
+       "stage": "pre",
+       "kind": "use",
+       "charges": 1,
+       "enforced": false,
+       "uses": []
+      },
+      "digest": "251546ea101ec13382371c01cf2033185f3eedcff98e7b2448963dfececc56e8",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     },
+     "[\"symbiosis:god-fixture-000001:peacock\",\"review\",[\"god-fixture-000001\"],\"declaration:pre\"]": {
+      "key": "[\"symbiosis:god-fixture-000001:peacock\",\"review\",[\"god-fixture-000001\"],\"declaration:pre\"]",
+      "useId": null,
+      "instanceId": "symbiosis:god-fixture-000001:peacock",
+      "kind": "review",
+      "slot": "declaration:pre",
+      "audience": [
+       "god-fixture-000001"
+      ],
+      "blocks": [
+       "pregame->playing"
+      ],
+      "visibility": [
+       "god-fixture-000001",
+       "judge"
+      ],
+      "receiptRole": "judge",
+      "content": {
+       "purpose": "declaration",
+       "instanceId": "symbiosis:god-fixture-000001:peacock",
+       "ownerId": "god-fixture-000001",
+       "animalKey": "peacock",
+       "origin": "symbiosis",
+       "stage": "pre",
+       "kind": "use",
+       "charges": 1,
+       "enforced": false,
+       "uses": []
+      },
+      "digest": "66ab76873f3dc5ba653f7441f79c23021716951a8d35a2c53142455b15841029",
+      "resolved": false,
+      "resolution": null,
+      "generation": 1,
+      "state": "open",
+      "receipts": [],
+      "history": []
+     }
+    }
+   },
+   "pickReady": {
+    "fixture-000005": {
+     "roundNumber": 2,
+     "roleId": 14,
+     "confirmedAt": "2026-01-01T08:00:50.000Z"
+    },
+    "fixture-000006": {
+     "roundNumber": 2,
+     "roleId": 18,
+     "confirmedAt": "2026-01-01T08:00:51.000Z"
+    },
+    "fixture-000007": {
+     "roundNumber": 2,
+     "roleId": 19,
+     "confirmedAt": "2026-01-01T08:00:52.000Z"
+    },
+    "fixture-000008": {
+     "roundNumber": 2,
+     "roleId": 25,
+     "confirmedAt": "2026-01-01T08:00:53.000Z"
+    },
+    "fixture-000009": {
+     "roundNumber": 2,
+     "roleId": 10,
+     "confirmedAt": "2026-01-01T08:00:54.000Z"
+    }
+   }
+  },
+  "rounds": [
+   {
+    "rulesVersion": "1013",
+    "draftWorkflowVersion": 3,
+    "bans": {},
+    "banConfirmed": {},
+    "picks": {
+     "fixture-000002": 4,
+     "fixture-000003": 6,
+     "fixture-000004": 3,
+     "fixture-000005": 10,
+     "fixture-000006": 8,
+     "fixture-000007": 9,
+     "fixture-000008": 18,
+     "fixture-000009": 19
+    },
+    "drawStartedAt": "2026-01-01T08:00:19.000Z",
+    "physicalRankings": [
+     "fixture-000009",
+     "fixture-000008",
+     "fixture-000007",
+     "fixture-000006",
+     "fixture-000005",
+     "fixture-000004",
+     "fixture-000003",
+     "fixture-000002"
+    ],
+    "eliminationRounds": {
+     "fixture-000008": 20,
+     "fixture-000007": 20,
+     "fixture-000006": 20,
+     "fixture-000005": 20,
+     "fixture-000004": 20,
+     "fixture-000003": 20,
+     "fixture-000002": 20
+    },
+    "adjustments": {},
+    "notes": {},
+    "skills": [],
+    "combatEvents": [],
+    "combatReports": [],
+    "battleReports": [],
+    "damageReports": [],
+    "achievementReports": [],
+    "postgameCombatChecks": [],
+    "ruleFacts": [],
+    "obligationRecords": {
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000002\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000010",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:18.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000002\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+         "useId": null,
+         "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000002\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+         "kind": "fact",
+         "slot": "",
+         "audience": [
+          "judge"
+         ],
+         "blocks": [
+          "settlement->committed"
+         ],
+         "visibility": [
+          "judge"
+         ],
+         "receiptRole": null,
+         "content": {
+          "query": {
+           "kind": "placement.final",
+           "op": "get",
+           "key": {
+            "playerId": "fixture-000002"
+           }
+          },
+          "state": "unknown",
+          "reason": "accepted_fact_missing_or_scope"
+         },
+         "digest": "ad342cba31299df9c4a733e6c1f7a4021b115683face1efe8a2ab4a0402ca406",
+         "resolved": false,
+         "resolution": null
+        }
+       },
+       {
+        "id": "fixture-000040",
+        "kind": "retired",
+        "at": "2026-01-01T08:00:31.000Z",
+        "generation": 1,
+        "digest": "ad342cba31299df9c4a733e6c1f7a4021b115683face1efe8a2ab4a0402ca406"
+       }
+      ]
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000003\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000011",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:18.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000003\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+         "useId": null,
+         "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000003\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+         "kind": "fact",
+         "slot": "",
+         "audience": [
+          "judge"
+         ],
+         "blocks": [
+          "settlement->committed"
+         ],
+         "visibility": [
+          "judge"
+         ],
+         "receiptRole": null,
+         "content": {
+          "query": {
+           "kind": "placement.final",
+           "op": "get",
+           "key": {
+            "playerId": "fixture-000003"
+           }
+          },
+          "state": "unknown",
+          "reason": "accepted_fact_missing_or_scope"
+         },
+         "digest": "8ef7c409154a9d13795b460998f0892bf055d84b8ecba5906859bf3864b5fb85",
+         "resolved": false,
+         "resolution": null
+        }
+       },
+       {
+        "id": "fixture-000038",
+        "kind": "retired",
+        "at": "2026-01-01T08:00:30.000Z",
+        "generation": 1,
+        "digest": "8ef7c409154a9d13795b460998f0892bf055d84b8ecba5906859bf3864b5fb85"
+       }
+      ]
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000004\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000012",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:18.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000004\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+         "useId": null,
+         "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000004\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+         "kind": "fact",
+         "slot": "",
+         "audience": [
+          "judge"
+         ],
+         "blocks": [
+          "settlement->committed"
+         ],
+         "visibility": [
+          "judge"
+         ],
+         "receiptRole": null,
+         "content": {
+          "query": {
+           "kind": "placement.final",
+           "op": "get",
+           "key": {
+            "playerId": "fixture-000004"
+           }
+          },
+          "state": "unknown",
+          "reason": "accepted_fact_missing_or_scope"
+         },
+         "digest": "17bf598fcca6b943823f89c698bfa8d23ebab53428083a9afee0b75f49ac2307",
+         "resolved": false,
+         "resolution": null
+        }
+       },
+       {
+        "id": "fixture-000036",
+        "kind": "retired",
+        "at": "2026-01-01T08:00:29.000Z",
+        "generation": 1,
+        "digest": "17bf598fcca6b943823f89c698bfa8d23ebab53428083a9afee0b75f49ac2307"
+       }
+      ]
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000005\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000013",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:18.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000005\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+         "useId": null,
+         "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000005\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+         "kind": "fact",
+         "slot": "",
+         "audience": [
+          "judge"
+         ],
+         "blocks": [
+          "settlement->committed"
+         ],
+         "visibility": [
+          "judge"
+         ],
+         "receiptRole": null,
+         "content": {
+          "query": {
+           "kind": "placement.final",
+           "op": "get",
+           "key": {
+            "playerId": "fixture-000005"
+           }
+          },
+          "state": "unknown",
+          "reason": "accepted_fact_missing_or_scope"
+         },
+         "digest": "9ac7382ea9fb95d4e42a305c0db5d9e4d90bab08b367fdec305e33895651f315",
+         "resolved": false,
+         "resolution": null
+        }
+       },
+       {
+        "id": "fixture-000034",
+        "kind": "retired",
+        "at": "2026-01-01T08:00:28.000Z",
+        "generation": 1,
+        "digest": "9ac7382ea9fb95d4e42a305c0db5d9e4d90bab08b367fdec305e33895651f315"
+       }
+      ]
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000006\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000014",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:18.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000006\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+         "useId": null,
+         "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000006\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+         "kind": "fact",
+         "slot": "",
+         "audience": [
+          "judge"
+         ],
+         "blocks": [
+          "settlement->committed"
+         ],
+         "visibility": [
+          "judge"
+         ],
+         "receiptRole": null,
+         "content": {
+          "query": {
+           "kind": "placement.final",
+           "op": "get",
+           "key": {
+            "playerId": "fixture-000006"
+           }
+          },
+          "state": "unknown",
+          "reason": "accepted_fact_missing_or_scope"
+         },
+         "digest": "db588ede76603a35bae5c9ccde59e10e400f6178236dc2cf97ae4120286c7855",
+         "resolved": false,
+         "resolution": null
+        }
+       },
+       {
+        "id": "fixture-000032",
+        "kind": "retired",
+        "at": "2026-01-01T08:00:27.000Z",
+        "generation": 1,
+        "digest": "db588ede76603a35bae5c9ccde59e10e400f6178236dc2cf97ae4120286c7855"
+       }
+      ]
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000007\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000015",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:18.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000007\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+         "useId": null,
+         "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000007\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+         "kind": "fact",
+         "slot": "",
+         "audience": [
+          "judge"
+         ],
+         "blocks": [
+          "settlement->committed"
+         ],
+         "visibility": [
+          "judge"
+         ],
+         "receiptRole": null,
+         "content": {
+          "query": {
+           "kind": "placement.final",
+           "op": "get",
+           "key": {
+            "playerId": "fixture-000007"
+           }
+          },
+          "state": "unknown",
+          "reason": "accepted_fact_missing_or_scope"
+         },
+         "digest": "29a15cf8563209b5fe28f9e394f8576f03db2b06a08a31a3516bb2c0c6358819",
+         "resolved": false,
+         "resolution": null
+        }
+       },
+       {
+        "id": "fixture-000030",
+        "kind": "retired",
+        "at": "2026-01-01T08:00:26.000Z",
+        "generation": 1,
+        "digest": "29a15cf8563209b5fe28f9e394f8576f03db2b06a08a31a3516bb2c0c6358819"
+       }
+      ]
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000008\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000016",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:18.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000008\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+         "useId": null,
+         "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000008\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+         "kind": "fact",
+         "slot": "",
+         "audience": [
+          "judge"
+         ],
+         "blocks": [
+          "settlement->committed"
+         ],
+         "visibility": [
+          "judge"
+         ],
+         "receiptRole": null,
+         "content": {
+          "query": {
+           "kind": "placement.final",
+           "op": "get",
+           "key": {
+            "playerId": "fixture-000008"
+           }
+          },
+          "state": "unknown",
+          "reason": "accepted_fact_missing_or_scope"
+         },
+         "digest": "699c390a44ea0c6c15ead4ee4bc697ab7947b7d982f42fd5e250382a5fdadc56",
+         "resolved": false,
+         "resolution": null
+        }
+       },
+       {
+        "id": "fixture-000028",
+        "kind": "retired",
+        "at": "2026-01-01T08:00:25.000Z",
+        "generation": 1,
+        "digest": "699c390a44ea0c6c15ead4ee4bc697ab7947b7d982f42fd5e250382a5fdadc56"
+       }
+      ]
+     },
+     "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000009\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000017",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:18.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000009\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+         "useId": null,
+         "instanceId": "kernel%3Aplacement:need.placement.final:{\"key\":{\"playerId\":\"fixture-000009\"},\"kind\":\"placement.final\",\"op\":\"get\"}",
+         "kind": "fact",
+         "slot": "",
+         "audience": [
+          "judge"
+         ],
+         "blocks": [
+          "settlement->committed"
+         ],
+         "visibility": [
+          "judge"
+         ],
+         "receiptRole": null,
+         "content": {
+          "query": {
+           "kind": "placement.final",
+           "op": "get",
+           "key": {
+            "playerId": "fixture-000009"
+           }
+          },
+          "state": "unknown",
+          "reason": "accepted_fact_missing_or_scope"
+         },
+         "digest": "58323414b1b497be7537ca856714a67d248620f52a9d9e604612c7188cb1b0ef",
+         "resolved": false,
+         "resolution": null
+        }
+       },
+       {
+        "id": "fixture-000026",
+        "kind": "retired",
+        "at": "2026-01-01T08:00:24.000Z",
+        "generation": 1,
+        "digest": "58323414b1b497be7537ca856714a67d248620f52a9d9e604612c7188cb1b0ef"
+       }
+      ]
+     },
+     "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000018",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:19.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]",
+         "useId": null,
+         "instanceId": "native:fixture-000002:deer",
+         "kind": "review",
+         "slot": "declaration:pre",
+         "audience": [
+          "fixture-000002"
+         ],
+         "blocks": [
+          "pregame->playing"
+         ],
+         "visibility": [
+          "fixture-000002",
+          "judge"
+         ],
+         "receiptRole": "judge",
+         "content": {
+          "purpose": "declaration",
+          "instanceId": "native:fixture-000002:deer",
+          "ownerId": "fixture-000002",
+          "animalKey": "deer",
+          "origin": "native",
+          "stage": "pre",
+          "kind": "use",
+          "charges": 1,
+          "enforced": false,
+          "uses": []
+         },
+         "digest": "0397ba2ea0f5b1215d4c6e7e11d8dff098a262b1ab6d528159ea6e9e296918dc",
+         "resolved": false,
+         "resolution": null
+        }
+       }
+      ]
+     },
+     "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000019",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:19.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]",
+         "useId": null,
+         "instanceId": "native:fixture-000003:weasel",
+         "kind": "review",
+         "slot": "declaration:post",
+         "audience": [
+          "fixture-000003"
+         ],
+         "blocks": [
+          "postgame->settlement",
+          "settlement->committed"
+         ],
+         "visibility": [
+          "fixture-000003",
+          "judge"
+         ],
+         "receiptRole": "judge",
+         "content": {
+          "purpose": "declaration",
+          "instanceId": "native:fixture-000003:weasel",
+          "ownerId": "fixture-000003",
+          "animalKey": "weasel",
+          "origin": "native",
+          "stage": "post",
+          "kind": "use",
+          "charges": 1,
+          "enforced": false,
+          "uses": []
+         },
+         "digest": "4ff5f3d909e451285617e400f53220acad2a15f35c4bbba2e9095a641098cbb2",
+         "resolved": false,
+         "resolution": null
+        }
+       }
+      ]
+     },
+     "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000020",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:19.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]",
+         "useId": null,
+         "instanceId": "native:fixture-000004:mouse",
+         "kind": "review",
+         "slot": "declaration:pre",
+         "audience": [
+          "fixture-000004"
+         ],
+         "blocks": [
+          "pregame->playing"
+         ],
+         "visibility": [
+          "fixture-000004",
+          "judge"
+         ],
+         "receiptRole": "judge",
+         "content": {
+          "purpose": "declaration",
+          "instanceId": "native:fixture-000004:mouse",
+          "ownerId": "fixture-000004",
+          "animalKey": "mouse",
+          "origin": "native",
+          "stage": "pre",
+          "kind": "use",
+          "charges": 1,
+          "enforced": false,
+          "uses": []
+         },
+         "digest": "8ce7fdc11cf62aa69575353998ef59dad600193670a79179cc68c72f0411d71b",
+         "resolved": false,
+         "resolution": null
+        }
+       }
+      ]
+     },
+     "[\"native:fixture-000008:spider\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000021",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:19.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"native:fixture-000008:spider\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]",
+         "useId": null,
+         "instanceId": "native:fixture-000008:spider",
+         "kind": "review",
+         "slot": "declaration:pre",
+         "audience": [
+          "fixture-000008"
+         ],
+         "blocks": [
+          "pregame->playing"
+         ],
+         "visibility": [
+          "fixture-000008",
+          "judge"
+         ],
+         "receiptRole": "judge",
+         "content": {
+          "purpose": "declaration",
+          "instanceId": "native:fixture-000008:spider",
+          "ownerId": "fixture-000008",
+          "animalKey": "spider",
+          "origin": "native",
+          "stage": "pre",
+          "kind": "use",
+          "charges": 1,
+          "enforced": false,
+          "uses": []
+         },
+         "digest": "d63ff2a20e70d4f5379a87ad469e045751654b01458e3fec4efd11e7d5435b3e",
+         "resolved": false,
+         "resolution": null
+        }
+       }
+      ]
+     },
+     "[\"native:fixture-000009:mandarin-duck\",\"review\",[\"fixture-000009\"],\"declaration:pre\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000022",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:19.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"native:fixture-000009:mandarin-duck\",\"review\",[\"fixture-000009\"],\"declaration:pre\"]",
+         "useId": null,
+         "instanceId": "native:fixture-000009:mandarin-duck",
+         "kind": "review",
+         "slot": "declaration:pre",
+         "audience": [
+          "fixture-000009"
+         ],
+         "blocks": [
+          "pregame->playing"
+         ],
+         "visibility": [
+          "fixture-000009",
+          "judge"
+         ],
+         "receiptRole": "judge",
+         "content": {
+          "purpose": "declaration",
+          "instanceId": "native:fixture-000009:mandarin-duck",
+          "ownerId": "fixture-000009",
+          "animalKey": "mandarin-duck",
+          "origin": "native",
+          "stage": "pre",
+          "kind": "use",
+          "charges": 1,
+          "enforced": false,
+          "uses": []
+         },
+         "digest": "427fd545385d38a7179bdf693000a3ae5de11572298014aa5ff749879d70976c",
+         "resolved": false,
+         "resolution": null
+        }
+       }
+      ]
+     },
+     "[\"symbiosis%3Agod-fixture-000001%3Abear:need.god.binding:{\\\"key\\\":{\\\"instanceId\\\":\\\"symbiosis:god-fixture-000001:bear\\\"},\\\"kind\\\":\\\"god.binding\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
+      "generation": 1,
+      "receipts": [],
+      "history": [
+       {
+        "id": "fixture-000023",
+        "kind": "defined",
+        "at": "2026-01-01T08:00:21.000Z",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "generation": 1,
+        "definition": {
+         "key": "[\"symbiosis%3Agod-fixture-000001%3Abear:need.god.binding:{\\\"key\\\":{\\\"instanceId\\\":\\\"symbiosis:god-fixture-000001:bear\\\"},\\\"kind\\\":\\\"god.binding\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]",
+         "useId": null,
+         "instanceId": "symbiosis%3Agod-fixture-000001%3Abear:need.god.binding:{\"key\":{\"instanceId\":\"symbiosis:god-fixture-000001:bear\"},\"kind\":\"god.binding\",\"op\":\"get\"}",
+         "kind": "fact",
+         "slot": "",
+         "audience": [
+          "judge"
+         ],
+         "blocks": [
+          "settlement->committed"
+         ],
+         "visibility": [
+          "judge"
+         ],
+         "receiptRole": null,
+         "content": {
+          "query": {
+           "kind": "god.binding",
+           "op": "get",
+           "key": {
+            "instanceId": "symbiosis:god-fixture-000001:bear"
+           }
+          },
+          "state": "unknown",
+          "reason": "awaiting_binding"
+         },
+         "digest": "197b98a57ed392ea6dfd3b4926481528a8c62b0274dfd21b855c6a6f487820f6",
+         "resolved": false,
+         "resolution": null
+        }
+       },
+       {
+        "id": "fixture-000024",
+        "kind": "retired",
+        "at": "2026-01-01T08:00:23.000Z",
+        "generation": 1,
+        "digest": "197b98a57ed392ea6dfd3b4926481528a8c62b0274dfd21b855c6a6f487820f6"
+       }
+      ]
+     }
+    },
+    "manualRuleHistory": [
+     {
+      "id": "fixture-000025",
+      "type": "rank",
+      "at": "2026-01-01T08:00:24.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "physicalRankings": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+       ]
+      },
+      "next": {
+       "physicalRankings": [
+        "fixture-000009",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+       ]
+      }
+     },
+     {
+      "id": "fixture-000027",
+      "type": "rank",
+      "at": "2026-01-01T08:00:25.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "physicalRankings": [
+        "fixture-000009",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+       ]
+      },
+      "next": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+       ]
+      }
+     },
+     {
+      "id": "fixture-000029",
+      "type": "rank",
+      "at": "2026-01-01T08:00:26.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+       ]
+      },
+      "next": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        "fixture-000007",
+        null,
+        null,
+        null,
+        null,
+        null
+       ]
+      }
+     },
+     {
+      "id": "fixture-000031",
+      "type": "rank",
+      "at": "2026-01-01T08:00:27.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        "fixture-000007",
+        null,
+        null,
+        null,
+        null,
+        null
+       ]
+      },
+      "next": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        "fixture-000007",
+        "fixture-000006",
+        null,
+        null,
+        null,
+        null
+       ]
+      }
+     },
+     {
+      "id": "fixture-000033",
+      "type": "rank",
+      "at": "2026-01-01T08:00:28.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        "fixture-000007",
+        "fixture-000006",
+        null,
+        null,
+        null,
+        null
+       ]
+      },
+      "next": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        "fixture-000007",
+        "fixture-000006",
+        "fixture-000005",
+        null,
+        null,
+        null
+       ]
+      }
+     },
+     {
+      "id": "fixture-000035",
+      "type": "rank",
+      "at": "2026-01-01T08:00:29.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        "fixture-000007",
+        "fixture-000006",
+        "fixture-000005",
+        null,
+        null,
+        null
+       ]
+      },
+      "next": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        "fixture-000007",
+        "fixture-000006",
+        "fixture-000005",
+        "fixture-000004",
+        null,
+        null
+       ]
+      }
+     },
+     {
+      "id": "fixture-000037",
+      "type": "rank",
+      "at": "2026-01-01T08:00:30.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        "fixture-000007",
+        "fixture-000006",
+        "fixture-000005",
+        "fixture-000004",
+        null,
+        null
+       ]
+      },
+      "next": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        "fixture-000007",
+        "fixture-000006",
+        "fixture-000005",
+        "fixture-000004",
+        "fixture-000003",
+        null
+       ]
+      }
+     },
+     {
+      "id": "fixture-000039",
+      "type": "rank",
+      "at": "2026-01-01T08:00:31.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        "fixture-000007",
+        "fixture-000006",
+        "fixture-000005",
+        "fixture-000004",
+        "fixture-000003",
+        null
+       ]
+      },
+      "next": {
+       "physicalRankings": [
+        "fixture-000009",
+        "fixture-000008",
+        "fixture-000007",
+        "fixture-000006",
+        "fixture-000005",
+        "fixture-000004",
+        "fixture-000003",
+        "fixture-000002"
+       ]
+      }
+     },
+     {
+      "id": "fixture-000041",
+      "type": "set_elimination_round",
+      "at": "2026-01-01T08:00:32.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "eliminationRounds": {}
+      },
+      "next": {
+       "eliminationRounds": {
+        "fixture-000008": 20
+       }
+      }
+     },
+     {
+      "id": "fixture-000042",
+      "type": "set_elimination_round",
+      "at": "2026-01-01T08:00:33.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "eliminationRounds": {
+        "fixture-000008": 20
+       }
+      },
+      "next": {
+       "eliminationRounds": {
+        "fixture-000008": 20,
+        "fixture-000007": 20
+       }
+      }
+     },
+     {
+      "id": "fixture-000043",
+      "type": "set_elimination_round",
+      "at": "2026-01-01T08:00:34.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "eliminationRounds": {
+        "fixture-000008": 20,
+        "fixture-000007": 20
+       }
+      },
+      "next": {
+       "eliminationRounds": {
+        "fixture-000008": 20,
+        "fixture-000007": 20,
+        "fixture-000006": 20
+       }
+      }
+     },
+     {
+      "id": "fixture-000044",
+      "type": "set_elimination_round",
+      "at": "2026-01-01T08:00:35.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "eliminationRounds": {
+        "fixture-000008": 20,
+        "fixture-000007": 20,
+        "fixture-000006": 20
+       }
+      },
+      "next": {
+       "eliminationRounds": {
+        "fixture-000008": 20,
+        "fixture-000007": 20,
+        "fixture-000006": 20,
+        "fixture-000005": 20
+       }
+      }
+     },
+     {
+      "id": "fixture-000045",
+      "type": "set_elimination_round",
+      "at": "2026-01-01T08:00:36.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "eliminationRounds": {
+        "fixture-000008": 20,
+        "fixture-000007": 20,
+        "fixture-000006": 20,
+        "fixture-000005": 20
+       }
+      },
+      "next": {
+       "eliminationRounds": {
+        "fixture-000008": 20,
+        "fixture-000007": 20,
+        "fixture-000006": 20,
+        "fixture-000005": 20,
+        "fixture-000004": 20
+       }
+      }
+     },
+     {
+      "id": "fixture-000046",
+      "type": "set_elimination_round",
+      "at": "2026-01-01T08:00:37.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "eliminationRounds": {
+        "fixture-000008": 20,
+        "fixture-000007": 20,
+        "fixture-000006": 20,
+        "fixture-000005": 20,
+        "fixture-000004": 20
+       }
+      },
+      "next": {
+       "eliminationRounds": {
+        "fixture-000008": 20,
+        "fixture-000007": 20,
+        "fixture-000006": 20,
+        "fixture-000005": 20,
+        "fixture-000004": 20,
+        "fixture-000003": 20
+       }
+      }
+     },
+     {
+      "id": "fixture-000047",
+      "type": "set_elimination_round",
+      "at": "2026-01-01T08:00:38.000Z",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001",
+       "name": "GuardJudge#1001"
+      },
+      "previous": {
+       "eliminationRounds": {
+        "fixture-000008": 20,
+        "fixture-000007": 20,
+        "fixture-000006": 20,
+        "fixture-000005": 20,
+        "fixture-000004": 20,
+        "fixture-000003": 20
+       }
+      },
+      "next": {
+       "eliminationRounds": {
+        "fixture-000008": 20,
+        "fixture-000007": 20,
+        "fixture-000006": 20,
+        "fixture-000005": 20,
+        "fixture-000004": 20,
+        "fixture-000003": 20,
+        "fixture-000002": 20
+       }
+      }
+     }
+    ],
+    "ingestSettlementLedger": {
+     "scope": {
+      "roomId": "fixture-000001",
+      "roomRound": 1,
+      "attemptId": null,
+      "gameUuid": null
+     },
+     "ownership": {
+      "slots": {
+       "1": {
+        "authority": "human",
+        "value": "fixture-000009",
+        "at": "2026-01-01T08:00:24.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "2": {
+        "authority": "human",
+        "value": "fixture-000008",
+        "at": "2026-01-01T08:00:25.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "3": {
+        "authority": "human",
+        "value": "fixture-000007",
+        "at": "2026-01-01T08:00:26.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "4": {
+        "authority": "human",
+        "value": "fixture-000006",
+        "at": "2026-01-01T08:00:27.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "5": {
+        "authority": "human",
+        "value": "fixture-000005",
+        "at": "2026-01-01T08:00:28.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "6": {
+        "authority": "human",
+        "value": "fixture-000004",
+        "at": "2026-01-01T08:00:29.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "7": {
+        "authority": "human",
+        "value": "fixture-000003",
+        "at": "2026-01-01T08:00:30.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "8": {
+        "authority": "human",
+        "value": "fixture-000002",
+        "at": "2026-01-01T08:00:31.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       }
+      },
+      "placements": {
+       "fixture-000009": {
+        "authority": "human",
+        "value": 1,
+        "at": "2026-01-01T08:00:24.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000008": {
+        "authority": "human",
+        "value": 2,
+        "at": "2026-01-01T08:00:25.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000007": {
+        "authority": "human",
+        "value": 3,
+        "at": "2026-01-01T08:00:26.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000006": {
+        "authority": "human",
+        "value": 4,
+        "at": "2026-01-01T08:00:27.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000005": {
+        "authority": "human",
+        "value": 5,
+        "at": "2026-01-01T08:00:28.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000004": {
+        "authority": "human",
+        "value": 6,
+        "at": "2026-01-01T08:00:29.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000003": {
+        "authority": "human",
+        "value": 7,
+        "at": "2026-01-01T08:00:30.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000002": {
+        "authority": "human",
+        "value": 8,
+        "at": "2026-01-01T08:00:31.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       }
+      },
+      "eliminations": {
+       "fixture-000008": {
+        "authority": "human",
+        "value": 20,
+        "at": "2026-01-01T08:00:32.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000007": {
+        "authority": "human",
+        "value": 20,
+        "at": "2026-01-01T08:00:33.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000006": {
+        "authority": "human",
+        "value": 20,
+        "at": "2026-01-01T08:00:34.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000005": {
+        "authority": "human",
+        "value": 20,
+        "at": "2026-01-01T08:00:35.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000004": {
+        "authority": "human",
+        "value": 20,
+        "at": "2026-01-01T08:00:36.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000003": {
+        "authority": "human",
+        "value": 20,
+        "at": "2026-01-01T08:00:37.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       },
+       "fixture-000002": {
+        "authority": "human",
+        "value": 20,
+        "at": "2026-01-01T08:00:38.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        }
+       }
+      }
+     }
+    },
+    "postgameTransitions": [
+     {
+      "id": "fixture-000048",
+      "at": "2026-01-01T08:00:39.000Z",
+      "from": "playing",
+      "to": "postgame",
+      "action": "finish_game",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001"
+      },
+      "scope": {
+       "roomId": "fixture-000001",
+       "roomRound": 1,
+       "attemptId": null,
+       "gameUuid": null
+      }
+     },
+     {
+      "id": "fixture-000049",
+      "at": "2026-01-01T08:00:40.000Z",
+      "from": "postgame",
+      "to": "settlement",
+      "action": "prepare_settlement",
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001"
+      },
+      "scope": {
+       "roomId": "fixture-000001",
+       "roomRound": 1,
+       "attemptId": null,
+       "gameUuid": null
+      }
+     }
+    ],
+    "number": 1,
+    "referees": [
+     {
+      "id": "judge-fixture-000001",
+      "name": "GuardJudge#1001",
+      "joinedAt": "2026-01-01T08:00:02.000Z",
+      "role": "god"
+     }
+    ],
+    "rankings": [
+     "fixture-000009",
+     "fixture-000008",
+     "fixture-000007",
+     "fixture-000006",
+     "fixture-000005",
+     "fixture-000004",
+     "fixture-000003",
+     "fixture-000002"
+    ],
+    "results": [
+     {
+      "playerId": "fixture-000002",
+      "rank": 8,
+      "baseScore": 1,
+      "skillScore": 0,
+      "skillDelta": 0,
+      "adjustment": 0,
+      "penaltyScore": 0,
+      "finalScore": 1,
+      "note": "上帝共生 · 熊·巨型：本局没有需要免疫的技能效果",
+      "trace": [
+       {
+        "playerId": "fixture-000002",
+        "sourceId": "fixture-000002",
+        "requestId": "instance:symbiosis:god-fixture-000001:bear",
+        "animalKey": "bear",
+        "roleId": 11,
+        "delta": 0,
+        "effectRound": 20,
+        "label": "上帝共生 · 熊·巨型：本局没有需要免疫的技能效果",
+        "actorType": "god",
+        "ownerId": "god-fixture-000001"
+       }
+      ]
+     },
+     {
+      "playerId": "fixture-000003",
+      "rank": 7,
+      "baseScore": 2,
+      "skillScore": 0,
+      "skillDelta": 0,
+      "adjustment": 0,
+      "penaltyScore": 0,
+      "finalScore": 2,
+      "note": "",
+      "trace": []
+     },
+     {
+      "playerId": "fixture-000004",
+      "rank": 6,
+      "baseScore": 3,
+      "skillScore": 0,
+      "skillDelta": 0,
+      "adjustment": 0,
+      "penaltyScore": 0,
+      "finalScore": 3,
+      "note": "",
+      "trace": []
+     },
+     {
+      "playerId": "fixture-000005",
+      "rank": 5,
+      "baseScore": 4,
+      "skillScore": 0,
+      "skillDelta": 0,
+      "adjustment": 0,
+      "penaltyScore": 0,
+      "finalScore": 4,
+      "note": "",
+      "trace": []
+     },
+     {
+      "playerId": "fixture-000006",
+      "rank": 4,
+      "baseScore": 5,
+      "skillScore": 0,
+      "skillDelta": 0,
+      "adjustment": 0,
+      "penaltyScore": 0,
+      "finalScore": 5,
+      "note": "",
+      "trace": []
+     },
+     {
+      "playerId": "fixture-000007",
+      "rank": 3,
+      "baseScore": 6,
+      "skillScore": 0,
+      "skillDelta": 0,
+      "adjustment": 0,
+      "penaltyScore": 0,
+      "finalScore": 6,
+      "note": "",
+      "trace": []
+     },
+     {
+      "playerId": "fixture-000008",
+      "rank": 2,
+      "baseScore": 7,
+      "skillScore": 0,
+      "skillDelta": 0,
+      "adjustment": 0,
+      "penaltyScore": 0,
+      "finalScore": 7,
+      "note": "",
+      "trace": []
+     },
+     {
+      "playerId": "fixture-000009",
+      "rank": 1,
+      "baseScore": 9,
+      "skillScore": 0,
+      "skillDelta": 0,
+      "adjustment": 0,
+      "penaltyScore": 0,
+      "finalScore": 9,
+      "note": "",
+      "trace": []
+     }
+    ],
+    "godResult": {
+     "playerId": "god-fixture-000001",
+     "rank": 8,
+     "baseScore": 1,
+     "skillScore": 0,
+     "skillDelta": 0,
+     "adjustment": 0,
+     "penaltyScore": 0,
+     "finalScore": 1,
+     "note": "上帝共生 · 熊·巨型：本局没有需要免疫的技能效果",
+     "trace": [
+      {
+       "playerId": "fixture-000002",
+       "sourceId": "fixture-000002",
+       "requestId": "instance:symbiosis:god-fixture-000001:bear",
+       "animalKey": "bear",
+       "roleId": 11,
+       "delta": 0,
+       "effectRound": 20,
+       "label": "上帝共生 · 熊·巨型：本局没有需要免疫的技能效果",
+       "actorType": "god",
+       "ownerId": "god-fixture-000001"
+      }
+     ],
+     "kind": "god",
+     "roleId": 29,
+     "judgeName": "GuardJudge#1001",
+     "borrowedRoleId": 11,
+     "boundPlayerId": "fixture-000002"
+    },
+    "skillTrace": [
+     {
+      "playerId": "fixture-000002",
+      "sourceId": "fixture-000002",
+      "requestId": "instance:symbiosis:god-fixture-000001:bear",
+      "animalKey": "bear",
+      "roleId": 11,
+      "delta": 0,
+      "effectRound": 20,
+      "label": "上帝共生 · 熊·巨型：本局没有需要免疫的技能效果",
+      "actorType": "god",
+      "ownerId": "god-fixture-000001"
+     }
+    ],
+    "god": {
+     "borrowedRoleId": 11,
+     "chosenAt": "2026-01-01T08:00:21.000Z",
+     "manualBinding": {
+      "playerId": "fixture-000002",
+      "gameRound": 8,
+      "alivePlayerIds": [
+       "fixture-000002",
+       "fixture-000003",
+       "fixture-000004",
+       "fixture-000005",
+       "fixture-000006",
+       "fixture-000007",
+       "fixture-000008",
+       "fixture-000009"
+      ],
+      "rankings": [
+       "fixture-000009",
+       "fixture-000008",
+       "fixture-000007",
+       "fixture-000006",
+       "fixture-000005",
+       "fixture-000004",
+       "fixture-000003",
+       "fixture-000002"
+      ],
+      "actor": {
+       "role": "judge",
+       "id": "judge-fixture-000001"
+      },
+      "at": "2026-01-01T08:00:23.000Z"
+     },
+     "boundPlayerId": "fixture-000002",
+     "judgeName": "GuardJudge#1001"
+    },
+    "confirmedAt": "2026-01-01T08:00:41.000Z",
+    "confirmation": {
+     "id": "fixture-000050",
+     "actor": {
+      "role": "judge",
+      "id": "judge-fixture-000001"
+     },
+     "scope": {
+      "roomId": "fixture-000001",
+      "roomRound": 1,
+      "attemptId": null,
+      "gameUuid": null
+     }
+    }
+   }
+  ],
+  "betaGameAttempts": [],
+  "totals": {
+   "fixture-000002": 1,
+   "fixture-000003": 2,
+   "fixture-000004": 3,
+   "fixture-000005": 4,
+   "fixture-000006": 5,
+   "fixture-000007": 6,
+   "fixture-000008": 7,
+   "fixture-000009": 9,
+   "god-fixture-000001": 1
+  },
+  "winnerIds": []
+ }
+}

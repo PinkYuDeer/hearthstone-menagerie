@@ -63,12 +63,17 @@
   - 用时：全量 2153/2153，0 失败 0 跳过，47.6 秒；冒烟 17/17，4.9 秒；单文件合计 491 → 320 秒（基线 583）。用到这些辅助的 37 个文件 280 → 138 秒。分数快照 14 个基线文件逐字相同。数据在 `logs/acceptance/stage08b-task3/`。
   - 剩余大头：demo 9 个文件 89 秒，归任务 7（生产只读路径不再整份复制）；`generic-animal-entry` 18 秒、`animal-sources` 4 个文件 41 秒归任务 5。
 
-- [ ] **任务 4. 证据提取测试直接测提取**
+- [x] **任务 4. 证据提取测试直接测提取**
   - 改动范围：`src/test/server/engine/rules/ingest-*.test.mjs`、`physical-coverage.test.mjs`、`ingest-facts.test.mjs` 等借房间铺垫的采集测试；需要时新增 `src/test/server/support/` 下的快照夹具辅助；筛选记录。
   - “这几条伴侣事件 → 某事实已知/未知、取值、引用几条证据”的断言，改为预制快照直接交给提取函数。
   - 需要房间的断言（人工修正优先、撤回恢复自动值、经 `reconcile_rules` 一次推导）留在房间层，从存档开始。
   - 完成标准：这些测试文件不再导入房间引擎和动物文件（用任务 6 的依赖记录证明）；覆盖的行为不减少。
   - 提交：`test(ingest): 证据提取测试按层拆分`。
+  - 结果（2026-11-10）：先单独提交 `0c7d8fa9 refactor(ingest): 拆出伴侣观测接纳`（按补充）。17 个文件（16 个 `ingest-*` 加 `physical-coverage`）共 125 条：提取层 87 条留在原文件，房间层 38 条原样移到 `engine/room/ingest-manual-priority.test.mjs`；没有删除或合并，测试体逐字未改，明细见 `docs/records/testing/test-triage-20261110.md`。各文件的事件构造辅助原样移到 `support/ingest-cases/`，两层共用。`ingest-checkpoint` 不建房，未动。
+  - 提取路径（`support/extraction.mjs`）：上下文取夹具，上传经生产 `acceptIngestSnapshot`，再加命令附带的铸币上限和时钟补丁；连续上传按房间同样的方式串联，过期水位与精确重放由同一函数处理。事实用生产 `createRoomFacts` 读。上下文和接纳后的房间都冻结。
+  - 夹具：1 个（`deer-playing`，第 2 局刚开局、1 号位原生鹿），`src/test/server/support/fixtures/extraction-rooms.json` 135,742 字节。由 `extraction-rooms.mjs --write` 用真实命令从存档点生成，固定编号、令牌、加入码和时钟，两次生成逐字相同。`support/room.mjs` 为此加了 `unsaved()`：生成时不走共享存档，因为恢复的引擎会让编号计数器重新开始。
+  - 契约测试 `engine/room/extraction-contract.test.mjs`：重新生成夹具并逐字比较，失败信息写明重新生成的命令；五种上传（对位预告与开场、名次结算与终局榜、伤害战果与下一招募榜、带签名目录的阵容、精确重放）在真实引擎和提取路径得到相同的接纳结果、事实池、伴侣记录和全部事实读数。改动夹具一个字节、去掉时钟补丁，两条测试分别报错。
+  - 完成标准：18 个 `engine/rules/ingest-*`、`physical-coverage` 文件的静态导入图都不含房间引擎和动物文件（任务 6 的运行时记录再确认一次）。
   - 补充（编排者 2026-11-10，回应 agent 停报）：
     - **生产模块拆分**（超出原改动范围，批准）：把 `ingest/integration/ingest-command-records.mjs` 中的 `acceptCompanionObservation` 及其辅助函数移到新文件 `ingest-companion-observation.mjs`，`commands/ingest.mjs` 改导入。原因：它用的 `kernel/grants.mjs` 会导入 `animals/parrot.mjs`。拆分后快照接纳路径不再加载动物文件和房间引擎（编排者按静态导入核对过，只剩 `ruleset.mjs` 参数表）。只搬代码，不改行为，单独提交 `refactor(ingest): 拆出伴侣观测接纳`，放在测试提交之前。提取测试直接调用 `acceptIngestSnapshot`，和 `reconcile_rules` 用同一个函数，不在测试辅助里复制它的输入准备。
     - **房间上下文夹具**（批准，有条件）：

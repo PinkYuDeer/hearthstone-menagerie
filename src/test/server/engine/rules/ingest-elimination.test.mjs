@@ -1,24 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { whole } from '#server/engine/rules/index.mjs';
-import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { whole } from '#server/engine/rules/kernel/windows.mjs';
+import { opponentFactSnapshot, roomFacts, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { extractionScenario } from '#test/server/support/extraction.mjs';
+import { capture, board, proof, outcome, apply, fact } from '#test/server/support/ingest-cases/ingest-elimination.mjs';
 
-const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
-const capture = frames => ({ next: false, actual: false, frames });
-const board = (round, health = 30, player = 8) => ({ seq: round, kind: 'player_snapshot', gameRound: round, phase: 'recruit',
-  payload: { boundary: 'round_start', quality: 'observed_partial', players: Array.from({ length: 8 }, (_, index) => ({
-    playerId: index + 1, health: index + 1 === player ? health : 30, placement: index + 1,
-  })) } });
-const proof = (round = 4) => ({ heroEntityId: 100, transitionRound: round, transitionLine: 30,
-  healthBefore: 10, healthAfter: -2, transitionTag: 'DAMAGE', confirmationRound: round + 1,
-  confirmationLine: 50, confirmationBoundary: 'next_recruitment_boundary' });
-const outcome = (value = {}) => ({ seq: 6, kind: 'player_outcome', gameRound: 5, phase: 'recruit',
-  payload: { playerId: 8, playState: 'LOST', eliminated: true, placementStatus: 'unknown',
-    eliminationRound: 4, eliminationEvidence: proof(), ...value } });
-const apply = (s, frames, options = {}) => applyEvidence(s,
-  opponentFactSnapshot(s, { captures: [{ ...capture(frames), ...options }] }));
-const fact = (s, player = 7) => roomFacts(s).get('eliminationRound', { playerId: s.id(player) });
+const setup = () => extractionScenario('deer-playing');
 
 test('R1.5 淘汰回合：完整相邻招募榜确认上一回合死亡，旧尸体不重复死亡', () => {
   const s = setup(); apply(s, [board(4), board(5, -2), board(6, -2)]);
@@ -86,19 +73,6 @@ test('R1.5 无战斗投降：本人网络日志确认实际回合，不补战果
     { ...conceded.payload, eliminationRound: 4 }, { ...conceded.payload, eliminated: false }]) {
     apply(s, [{ ...conceded, payload }]); assert.equal(fact(s, payload.playerId - 1).state, 'unknown');
   }
-});
-
-test('R1.5 淘汰回合冲突及人工优先：独立死亡时间矛盾保留，更正撤回恢复自动来源', () => {
-  const s = setup();
-  applyEvidence(s, opponentFactSnapshot(s, { captures: [capture([outcome()]), capture([
-    { ...outcome({ eliminationRound: 3, eliminationEvidence: proof(3) }), gameRound: 4 },
-  ])] }));
-  assert.equal(fact(s).state, 'conflict');
-  s.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: s.id(7) }, value: { gameRound: 4 }, operationId: 'elimination-death-correct' });
-  assert.equal(fact(s).value, 4);
-  const row = privateRoom(s).current.ruleFacts[0];
-  s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回淘汰更正', operationId: 'elimination-death-withdraw' });
-  assert.equal(fact(s).state, 'conflict');
 });
 
 test('R1.5 明确死亡证明：中间已知断流或缺区间不能确认，后续旧证明不新增死亡', () => {

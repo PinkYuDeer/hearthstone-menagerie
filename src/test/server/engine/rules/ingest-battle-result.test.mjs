@@ -1,19 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { at } from '#server/engine/rules/index.mjs';
-import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { at } from '#server/engine/rules/kernel/windows.mjs';
+import { opponentFactSnapshot, roomFacts, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { extractionScenario } from '#test/server/support/extraction.mjs';
+import { query, result, apply, fact } from '#test/server/support/ingest-cases/ingest-battle-result.mjs';
 
-const query = s => ({ playerId: s.id(0), gameRound: 4 });
-const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
-const result = (overrides = {}) => ({ seq: 5, section: 'battles', phase: 'combat', value: {
-  kind: 'combat_result', quality: 'observed', localPlayerId: 1, opponentPlayerId: 4,
-  pairingScope: 'actual_participant_result', outcome: 'win', healthLost: 3, armorLost: 0,
-  damageApplied: 3, lethal: false, issues: [],
-  source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' }, ...overrides } });
-const apply = (s, capture = {}) => applyEvidence(s,
-  opponentFactSnapshot(s, { captures: [{ next: false, ...capture }] }));
-const fact = s => roomFacts(s).get('battle.result', query(s));
+const setup = () => extractionScenario('deer-playing');
 
 test('R1.5 自动战果：真实攻击事件加同源开场幽灵证明 → 无动物声明也得到通用胜负', () => {
   const s = setup(); apply(s, { events: [result()] });
@@ -78,24 +70,6 @@ test('R1.5 战果证明关联：不借预告、异源、异区间或中断前开
   assert.equal(fact(s).state, 'known');
 });
 
-test('R1.5 自动战果：绑定型 partial 可用；异对位与矛盾结果冲突，人工撤回恢复冲突', () => {
-  const s = setup();
-  apply(s, { events: [result({ quality: 'partial', issues: ['manual_identity_binding'] })] });
-  assert.equal(fact(s).state, 'known');
-  apply(s, { events: [result({ opponentPlayerId: 3 })] });
-  assert.equal(fact(s).state, 'conflict');
-  apply(s, { health: 0, events: [result({ ghost: false })] });
-  assert.equal(fact(s).state, 'conflict');
-  apply(s, { events: [result(), { ...result({ outcome: 'loss' }), seq: 6 }] });
-  assert.equal(fact(s).state, 'conflict');
-  s.act('record_rule_fact', { kind: 'battle.result', key: query(s),
-    value: { opponentId: s.id(3), outcome: 'win', ghost: false }, operationId: 'battle-manual-correction' });
-  assert.equal(fact(s).value.outcome, 'win');
-  const row = privateRoom(s).current.ruleFacts[0];
-  s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回战果更正', operationId: 'battle-withdraw-operation' });
-  assert.equal(fact(s).state, 'conflict');
-});
-
 test('R1.5 部分战果：幽灵缺证不能掩盖已证实胜负的多源冲突', () => {
   const s = setup();
   const full = { next: false, events: [result()] };
@@ -125,27 +99,4 @@ test('R1.5 跨源开场：只用于发现矛盾，不能代替该来源缺失的
   const stale = apply(s);
   assert.equal(stale.changed, false, '缺少既有来源的上传按旧水位拒绝，不再删除原来源事实');
   assert.equal(fact(s).state, 'known');
-});
-
-test('R1.5 战果覆盖基础：明确幽灵仍保留战果，致死状态不从击杀记录缺席推断', () => {
-  const s = setup();
-  apply(s, { actual: false, events: [result({ ghost: true })] });
-  assert.equal(fact(s).state, 'known');
-  assert.equal(fact(s).value.ghost, true);
-  assert.equal(fact(s).value.lethal, false);
-  const ghostFacts = roomFacts(s);
-  assert.notEqual(ghostFacts.get('damage', { ...query(s), occurrence: 1 }).state, 'known');
-  assert.notEqual(ghostFacts.get('battle.courage', query(s)).state, 'known');
-  assert.equal(ghostFacts.observe('kill', at(4)).items.length, 0);
-  apply(s, { events: [result({ lethal: true })] });
-  assert.equal(fact(s).value.lethal, true);
-  applyEvidence(s, opponentFactSnapshot(s, { captures: [
-    { next: false, events: [result({ lethal: true })] }, { next: false, events: [result({ lethal: false })] },
-  ] }));
-  assert.equal(fact(s).state, 'conflict', '同一战果的致死反证不因胜负一致而丢失');
-  s.act('record_rule_fact', { kind: 'battle.result', key: query(s),
-    value: { opponentId: s.id(3), outcome: 'win', ghost: false }, operationId: 'battle-without-lethal' });
-  assert.equal(fact(s).value.lethal, undefined, '人工只登记胜负不能自动补为非致死');
-  assert.throws(() => s.act('record_rule_fact', { kind: 'battle.result', key: query(s),
-    value: { opponentId: s.id(3), outcome: 'tie', ghost: false, lethal: true }, operationId: 'battle-invalid-tie' }));
 });

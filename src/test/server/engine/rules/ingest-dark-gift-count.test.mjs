@@ -1,26 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { opponentFactSnapshot, roomFacts, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { extractionScenario } from '#test/server/support/extraction.mjs';
+import { start, end, pick, capture, apply, key, fact } from '#test/server/support/ingest-cases/ingest-dark-gift-count.mjs';
 
-const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
-const start = (seq = 1, gameRound = 4) => ({ seq, kind: 'player_snapshot', gameRound, phase: 'recruit',
-  payload: { boundary: 'round_start', quality: 'observed_partial', players: [{ playerId: 1, health: 30, armor: 2 }] } });
-const end = (seq = 8, gameRound = 4, overrides = {}) => ({ seq, kind: 'combat_result', gameRound, phase: 'combat',
-  payload: { localPlayerId: 1, opponentPlayerId: 4, quality: 'observed', outcome: 'win',
-    healthLost: 3, armorLost: 0, damageApplied: 3, lethal: false, issues: [],
-    source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' }, ...overrides } });
-const pick = (choiceId = 11, seq = 3, overrides = {}) => ({ seq, kind: 'selection_picked', gameRound: 4, phase: 'recruit',
-  visibility: 'owner_private', evidence: { ownerPlayerId: 1 },
-  payload: { playerId: 1, choiceId, category: 'dark_gift_discover', quality: 'server_confirmed',
-    selected: [{ entityId: 100 + Number(choiceId), cardId: 'TEST_DARK_GIFT' }],
-    origin: { kind: 'active_dark_gift', sourceCardId: 'BG36_Button_DarkGift', sourceEntityId: 40 },
-    opportunity: { playerId: 1, remaining: 0, used: 3 }, ...overrides } });
-const capture = (frames, extra = {}) => ({ next: false, actual: false, frames, ...extra });
-const apply = (s, frames, { throughSeq = 20, ...extra } = {}) => applyEvidence(s,
-  opponentFactSnapshot(s, { throughSeq, captures: [capture(frames, extra)] }));
-const key = s => ({ playerId: s.id(0), gameRound: 4 });
-const fact = (s, gameRound = 4) => roomFacts(s).get('darkGift.count', { ...key(s), gameRound });
+const setup = () => extractionScenario('deer-playing');
 
 test('R1.5 黑赐次数：无能力声明也按已完成的主动选择计数，重复元数据和累计按钮不重复计数', () => {
   const s = setup(), enriched = pick(11, 4);
@@ -78,20 +62,6 @@ test('R1.5 黑赐归属：跨回合重复选择不新增次数，主动与非主
   apply(s, [start(), pick(), pick(11, 4, { origin: { kind: 'hero_power', sourceCardId: 'OTHER' } }), end()]);
   assert.equal(fact(s).state, 'conflict');
   apply(s, [start(), pick(), pick(11, 4, { selected: [999] }), end()]);
-  assert.equal(fact(s).state, 'conflict');
-});
-
-test('R1.5 黑赐跨源：分别闭合后比较次数，人工更正及撤回恢复自动冲突', () => {
-  const s = setup();
-  const sources = captures => applyEvidence(s, opponentFactSnapshot(s, { captures }));
-  sources([capture([start(), pick(), end()]), capture([start(), pick(22), end()])]);
-  assert.equal(fact(s).value?.used, 1);
-  sources([capture([start(), pick(), end()]), capture([start(), end()])]);
-  assert.equal(fact(s).state, 'conflict');
-  s.act('record_rule_fact', { kind: 'darkGift.count', key: key(s), value: { used: 0 }, operationId: 'darkgift-count-correct' });
-  assert.equal(fact(s).value.used, 0);
-  const row = privateRoom(s).current.ruleFacts[0];
-  s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回次数更正', operationId: 'darkgift-count-withdraw' });
   assert.equal(fact(s).state, 'conflict');
 });
 

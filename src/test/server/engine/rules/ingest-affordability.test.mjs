@@ -1,26 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sourceScenario } from '#test/server/support/room.mjs';
-import { bindFactGame, opponentFactSnapshot, roomFacts, privateRoom, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { extractionScenario } from '#test/server/support/extraction.mjs';
+import { entity, payload, frame, capture, apply, key, fact, choice } from '#test/server/support/ingest-cases/ingest-affordability.mjs';
 
-const setup = () => { const s = sourceScenario('deer', 'native'); bindFactGame(s); return s; };
-const entity = (entityId, cardType, cardId, zone) => ({ entityId, controller: 1, cardType, cardId, zone, definitionComplete: true });
-const payload = (overrides = {}) => ({ round: 4, playerId: 1, trigger: 'round_start', quality: 'observed_complete',
-  canUpgrade: false, upgradeCost: 7, availableCoins: 1, boardMinionCount: 1, handMinionCount: 1,
-  coinSpellCount: 1, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 1, shortfall: 1,
-  boardComplete: true, handComplete: true, tavernTier: 3, maximumTavernTier: 6,
-  board: [entity(11, 'MINION', 'test_minion', 'PLAY')], hand: [entity(12, 'MINION', 'test_minion', 'HAND'),
-    entity(13, 'SPELL', 'BG28_810', 'HAND'), entity(14, 'SPELL', 'BG36_303', 'HAND')],
-  evidence: ['complete_resource_boundary'], ...overrides });
-const frame = (value = payload(), seq = 3) => ({ seq, gameRound: 4, kind: 'tavern_upgrade_affordability', phase: 'recruit',
-  visibility: 'owner_private', evidence: { ownerPlayerId: 1 }, payload: value });
-const capture = (frames = [frame()], events = [], extra = {}) => ({ next: false, actual: false, frames, events, ...extra });
-const apply = (s, captures = [capture()]) => applyEvidence(s, opponentFactSnapshot(s, { captures }));
-const key = s => ({ playerId: s.id(0), gameRound: 4 });
-const fact = s => roomFacts(s).get('tavern.affordability', key(s));
-const choice = (seq, picked = false, overrides = {}) => ({ seq, section: 'selections', phase: 'recruit', visibility: 'owner_private',
-  value: { playerId: 1, kind: picked ? 'selection_picked' : 'selection_snapshot', category: 'trinket', choiceId: 'trinket-choice',
-    quality: picked ? 'server_confirmed' : 'observed', selected: picked ? [21] : [], ...overrides } });
+const setup = () => extractionScenario('deer-playing');
 
 test('R1.5 升本资源自动来源：无需动物声明，按真实实体分类冻结，资源盈余不产生负缺口', () => {
   const s = setup(); apply(s);
@@ -63,26 +46,6 @@ test('R1.5 饰品冻结：选择完成后读取同源连续资源，未完成、
   }
   apply(s, [capture([post]), capture([], [choice(1), choice(2, true)])]);
   assert.equal(fact(s).state, 'unknown', '独立来源不能拼出饰品闭合');
-});
-
-test('R1.5 升本资源更正：完整多源异值冲突，人工更正共享且撤回恢复，满本需明确观察', () => {
-  const s = setup();
-  apply(s, [capture(), capture([frame(payload({ upgradeCost: 4, canUpgrade: true, shortfall: -2 }))])]);
-  assert.equal(fact(s).state, 'conflict');
-  s.act('record_rule_fact', { kind: 'tavern.affordability', key: key(s), value: {
-    canUpgrade: false, exceptionAccepted: true, shortfall: 1 }, operationId: 'affordability-correction' });
-  for (const requestId of ['native', 'copy', 'symbiosis'])
-    assert.equal(roomFacts(s).restrict(['tavern.affordability'], { requestId })
-      .get('tavern.affordability', { ...key(s), requestId }).value.canUpgrade, false);
-  const row = privateRoom(s).current.ruleFacts[0];
-  s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回资源更正', operationId: 'affordability-withdraw' });
-  assert.equal(fact(s).state, 'conflict');
-  // 旧上传会以缺省来源清空旧来源；新层保留已接纳来源，满本观察用独立夹具验证。
-  const maximum = setup();
-  apply(maximum, [capture([frame(payload({ quality: 'observed_maximum_tier', evidence: ['maximum_tavern_tier_observed'],
-    tavernTier: 6, maximumTavernTier: 6, hand: [], board: [], handComplete: false, boardComplete: false,
-    shortfall: null, upgradeCost: null, availableCoins: null }))])]);
-  assert.deepEqual(fact(maximum).value, { ...key(maximum), canUpgrade: false, exceptionAccepted: true, shortfall: null });
 });
 
 test('R1.5 升本冻结反证：坏选择不能被过滤成没有饰品，已确认选项矛盾不能继续豁免', () => {
