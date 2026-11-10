@@ -174,5 +174,6 @@
 | W12 | 视角：主裁判、当前上帝（第二名裁判）、被绑定选手、其他选手、观战；秘密目标、借用动物与上帝专属操作只在应有的视角出现。 | （渲染） | room-views | guard |
 | W13 | 裁判在声明卡片上撤销已接受的声明，说明必填；复制的连带撤回由服务器处理；上帝声明只有当前上帝能撤销；选手无此入口。 | resolve_skill（approved:false） | room-judge-forms | guard |
 | W14 | 裁判确认毒液对应玩家，只补实际目标，声明的回合与名次不变。 | confirm_viper_target | room-judge-forms | guard |
+| W15 | 无伴侣整局：推导缺的事实只对裁判列为“待补证”，每项带对应的登记入口（事实表单、狐狸实际对手、首局共生者）；逐项登记后列表清空并能完赛。狐狸生效回合的实际对手只走狐狸入口。 | record_rule_fact、bind_formal_fox_opponent、bind_god | room-evidence-needs | guard |
 
-走不到的表单（2026-11-10 核对，不列为 guard）：待审对话框 `review-skill-form` 及待审卡片上的“退回申请”“确认发动”（声明现在全部自动接受，阶段 09 任务 2 已删除；裁判撤销改由 W13）；`manual-rule-evidence-form`（服务器无 `record_manual_rule_evidence` 命令，也没有产生其条目的投影）、`hawk-manual-evidence-form`、`hawk-manual-armor-form`（服务器不产生其条目），由阶段 09 任务 4 处理。
+走不到的表单（2026-11-10 核对，不列为 guard）：待审对话框 `review-skill-form` 及待审卡片上的“退回申请”“确认发动”（声明现在全部自动接受，阶段 09 任务 2 已删除；裁判撤销改由 W13）；`manual-rule-evidence-form`、`hawk-manual-evidence-form`、`hawk-manual-armor-form`（服务器不产生其条目），阶段 09 任务 4 已删除，所登记的信息由待补证列表上的事实表单与苍鹰护甲入口承担（W15）。

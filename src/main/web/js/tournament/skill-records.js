@@ -94,13 +94,11 @@ export function requestLabel(request){
 export function compactSkillRequestMarkup(request){
   const effective=viewActions.roleById(viewActions.requestEffectiveRoleId(request));
   const complete=viewActions.skillRequestComplete(request),awaiting=request.executionStatus==='awaiting_target'&&request.effectStatus!=='ineffective'&&request.lionSelection!=='last_survivor_at_recruit_start';
-  // A fox waiting for its actual opponent: the judge registers it here.
-  const awaitingOpponent=request.lionSelection!=='last_survivor_at_recruit_start'&&(viewState.room.current?.notices||[]).some(notice=>notice.requestId===request.id&&notice.awaitingTarget&&!notice.ineffective)&&!awaiting&&viewActions.canEditSkillDeclaration(request);
   const label=viewActions.requestLabel(request);
   const execution=viewActions.executionSkillRequest(request),twoStep=request.collaboration?.mode==='two_step';
   const notification=!execution&&viewActions.canNotifySkill(request)?`<button class="button outline small" data-action="notify-skill" data-request="${request.id}">通知选手</button>`:'';
   const completion=twoStep&&!request.collaboration.autoCompleteOnAcknowledgement&&request.status==='approved'&&['playing','postgame'].includes(viewState.room.phase)&&viewActions.collaborationMissing(request).length&&!viewActions.collaborationAcknowledgementMissing(request).length?`<button class="button gold small" data-action="complete-skill-collaboration" data-request="${request.id}" ${viewActions.evidenceMissing(request).length?'disabled':''}>确认完成</button>`:'';
-  const actions=!complete?`${notification}${completion}${awaitingOpponent?`<button class="button gold small" data-action="edit-skill-declaration" data-request="${request.id}">登记目标</button>`:''}${awaiting&&['playing','postgame'].includes(viewState.room.phase)?`<button class="button gold small" data-action="confirm-viper-target" data-request="${request.id}">确认毒液目标</button>`:''}`:'';
+  const actions=!complete?`${notification}${completion}${viewActions.requestEvidenceActions?.(request)||''}${awaiting&&['playing','postgame'].includes(viewState.room.phase)?`<button class="button gold small" data-action="confirm-viper-target" data-request="${request.id}">确认毒液目标</button>`:''}`:'';
   const panda=complete&&Number(effective?.id)===viewActions.legacyRoleIdForAnimal('panda')&&['playing','settlement'].includes(viewState.room.phase)?`<button class="button outline small" data-action="adjudicate-panda" data-request="${request.id}">补充团宠裁定</button>`:'';
   const screenshotReplies=(request.replies||[]).some(reply=>(reply.evidenceRevision??0)===(request.evidenceRevision??0)&&reply.attachments?.length);
   const reviewRabbitProof=viewActions.declarationForm(effective?.id)?.execution?.receipt==='rabbit_upgrade'&&request.collaboration?.autoCompleteOnAcknowledgement&&['pregame','playing','postgame'].includes(viewState.room.phase);

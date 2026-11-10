@@ -2,6 +2,7 @@
 import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { projectSettlementFacts } from '#server/engine/settlement-facts.mjs';
 import { projectRuleFacts, ruleFactForms } from '#server/engine/rule-fact-actions.mjs';
+import { evidenceNeeds } from '#server/engine/rules/adapters/evidence-needs.mjs';
 import { roleForSkill, isArmorSkill, GOD_FIRST_EFFECT_ROUND, REFLECTABLE_EXECUTION_ROLE_IDS } from '#server/engine/record-readers.mjs';
 import { GOD_ROLE_ID, animalKeyFor, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
@@ -413,6 +414,9 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room) {
   if (room.current.ruleProjection?.executionPenalties?.length || room.current.formalExecutionPenalties?.length)
     result.current.formalExecutionPenalties = clone(room.current.ruleProjection?.executionPenalties ?? room.current.formalExecutionPenalties);
   result.ruleFactForms = ruleFactForms(viewer);
+  // 待补证: the derivation's unmet needs, judges only (stage 09 task 4).
+  if (viewer.isJudge) result.current.evidenceNeeds = evidenceNeeds(room);
+  else delete result.current.evidenceNeeds;
   if (viewer.isJudge && (room.current.ingestEvidence || room.current.ingestFactPool)) {
     result.current.viperTargetConflicts = clone(room.current.ruleProjection?.viperTargetConflicts ?? []);
     result.current.ingestReviews = clone(room.current.ruleProjection?.ingestReviews ?? []);
