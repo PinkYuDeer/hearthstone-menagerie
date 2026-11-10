@@ -151,6 +151,13 @@ export function skillOperationFields(form){
   return {operationId:koiOperations.get(key)};
 }
 
+// revise_skill carries the revision of the declaration the editor was opened on (form data-version);
+// the server refuses a stale or missing one instead of overwriting a newer change.
+export function skillRevisionFields(form,requestId=form?.dataset.request){
+  const opened=form?.dataset.version;
+  return {version:opened!==undefined&&opened!==''?Number(opened):(viewState.room.current.skills||[]).find(request=>request.id===requestId)?.revision??0};
+}
+
 // @tournament-source {"order":337,"kind":"declaration","name":"readSkillRevisionPayload"}
 
 export function readSkillRevisionPayload(form){

@@ -38,12 +38,12 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
     const result=await viewActions.act('restart_beta_game',{},'旧记录已保留，正在准备下一场测试');
     if(result)document.getElementById('skill-dialog').close();return;
   }
-  if(form.id==='skunk-target-edit-form'){const result=await viewActions.act('revise_skill',{requestId:form.dataset.request,payload:{targetId:data.get('targetId')},note:'裁判更改臭鼬反弹目标'},'臭鼬反弹目标已更新');if(result)document.getElementById('skill-dialog').close();return;}
+  if(form.id==='skunk-target-edit-form'){const result=await viewActions.act('revise_skill',{requestId:form.dataset.request,payload:{targetId:data.get('targetId')},...viewActions.skillRevisionFields(form)},'臭鼬反弹目标已更新');if(result)document.getElementById('skill-dialog').close();return;}
   if(form.id==='skill-notification-confirmation-form'){await viewActions.submitSkillNotificationConfirmation(form,data);return;}
   if(form.id==='skill-notification-form'){
     const requestId=form.dataset.request,request=viewState.room.current.skills.find(item=>item.id===requestId);
     const targetId=data.get('notificationTarget');
-    if(targetId&&!await viewActions.act('revise_skill',{requestId,payload:{...request.payload,targetId}}))return;
+    if(targetId&&!await viewActions.act('revise_skill',{requestId,payload:{...request.payload,targetId},...viewActions.skillRevisionFields(form)}))return;
     if(await viewActions.act(form.dataset.receipt==='true'?'acknowledge_skill':'notify_skill',{requestId,requireEvidence:data.get('requireEvidence')==='on'},'已确认收到并通知相关选手'))document.getElementById('skill-dialog').close();
     return;
   }
@@ -118,7 +118,7 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
   }
   if(form.classList.contains('quick-skill-review')){await viewActions.submitQuickReview(form,data);return;}
   if(form.classList.contains('skill-battle-form')){await viewActions.submitSkillBattle(form,data);return;}
-  if(form.id==='judge-skill-edit-form'){if(Number(form.dataset.effectiveRole)===viewActions.legacyRoleIdForAnimal('monkey'))viewActions.syncPredictions(form);if(!form.reportValidity())return;const payload=viewActions.readSkillRevisionPayload(form);const result=await viewActions.act('revise_skill',{requestId:form.dataset.request,payload,note:'裁判修改本局技能申报'},'技能申报已修改并同步');if(result)document.getElementById('skill-dialog').close();return;}
+  if(form.id==='judge-skill-edit-form'){if(Number(form.dataset.effectiveRole)===viewActions.legacyRoleIdForAnimal('monkey'))viewActions.syncPredictions(form);if(!form.reportValidity())return;const payload=viewActions.readSkillRevisionPayload(form);const result=await viewActions.act('revise_skill',{requestId:form.dataset.request,payload,...viewActions.skillRevisionFields(form)},'技能申报已修改并同步');if(result)document.getElementById('skill-dialog').close();return;}
   if(form.id==='skill-form'||form.id==='review-skill-form'){if(Number(form.dataset.effectiveRole)===viewActions.legacyRoleIdForAnimal('monkey'))viewActions.syncPredictions(form);if(!form.reportValidity())return;const review=form.id==='review-skill-form';const god=form.dataset.actorType==='god';const result=review?await viewActions.confirmSkillRequest(form.dataset.request,viewActions.readSkillPayload(form),data.get('judgeNote')||''):await viewActions.act(god?'request_god_skill':'request_skill',{payload:viewActions.readSkillPayload(form),...viewActions.skillOperationFields(form)});if(result&&!review){document.getElementById('skill-dialog').close();const latest=(viewState.room.current.skills||[]).filter(request=>god?viewActions.isGodSkill(request):!viewActions.isGodSkill(request)&&request.playerId===viewActions.myPlayer()?.id).at(-1);viewActions.toast(latest?.automaticReason==='score_only'?'技能已自动确认，将在结算时计算':'已通知裁判，技能详情仅你和裁判可见');}return;}
 });
 }
