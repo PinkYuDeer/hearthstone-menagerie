@@ -25,10 +25,10 @@
   - 提交：`feat(room): 服务与测试切换到新命令层`。
   - 结果（2026-11-09）：批次 `fb1c0891`（删 getter/读接口/回滚/会话命令）、`de9a1878`（采集并入 reconcile_rules + 上帝自动绑定推导 + 表 B）、`ef854153`（网页旧冲突入口删除/战斗范围迁移）、`534d3a4e`（服务与测试切换）。默认全量 2208/2208、0 失败 0 跳过（56.3 秒）；冒烟 17/17（11.8 秒）；房间层 333/333；规则目录 855/855；五项静态通过；三局分数快照与基线逐字相同。
 
-- [x] **任务 2. 本机走一局**
+- [ ] **任务 2. 本机走一局**
   - 用测试机器人在本机完整走一局三轮的房间。选手、裁判、观战、上帝四个视角各看一次：该看到的都能看到，私密信息没有泄露。
   - 截图和日志放 `logs/acceptance/cutover-<日期>/`。发现问题：先写一条复现的测试，再修。
-  - 结果（2026-11-09）：测试机器人房走完第 1 局三轮并归档（14/14 HTTP 检查）；第 2 局因人机选禁未遵守房间允许动物池卡住（线上未设该限制，非阻断）。按任务允许改用 demo 固定种子构造三轮房间，四视角经真实 HTTP/页面检查：夹具 postgame 17/17、finished 11/11，选手/裁判/观战/上帝均符合可见性与隐私要求，证据在 `logs/acceptance/cutover-20261109/`，记录 `docs/records/testing/cutover-walkthrough-20261109.md`。
+  - 结果（2026-11-09，未完成）：测试机器人房只走完第 1 局；第 2 局人机选禁未遵守房间允许动物池而卡住。demo 三轮房的四视角检查是 agent 自行替代，计划未授权，只作补充证据。回归定位与修复中；用户要求先写复现测试、修正机器人/演示控制器选禁逻辑、再重走机器人房三局四视角。
 
 - [x] **任务 3. 归档局重算对照**
   - 把最新启动快照复制到 `data/tmp/cutover-<日期>/`。用 `scripts/dev/rules/export-archived-games.mjs --output data/tmp/cutover-<日期>/export` 导出（一定要写 `--output`），再用 `archive-reconstruction.mjs`、`archive-comparison.mjs` 以新引擎重算，与保存的结果比较。
@@ -54,7 +54,7 @@
   - 只测旧行为的测试一并删除；提交说明列出测试名、理由和替代它的测试名。
   - 更新代码注释里指向旧计划的说明（`git grep -n "02-engine-switch"`）。
   - 提交：`refactor: 删除旧房间代码与新旧对照工具`。
-  - 结果（2026-11-09）：删除 142 个跟踪文件（旧引擎/formal/旧采集账本/对照脚本/对照语料/70 项旧测试）；迁移 record-readers、companion-context、registration-visibility、selection 投影等仍被新层使用的读取器；默认全量 2138/2138、0 失败 0 跳过（57.0 秒），冒烟 17/17，五项静态通过；`TournamentEngine`/`ZOO_TEST_ENGINE`/`ZOO_RULES_SHADOW`/`applyIngest` grep 为空。计划确认项中 `workflowVersion !== 2` 仍余 10 处新层分支（门禁语义，未删），与计划文字不符，待用户裁决；`calculateSkills`/`refreshRabbitReceiptWindows` 仅保留“新引擎不得提供”断言。
+  - 结果（2026-11-09）：删除 142 个跟踪文件（旧引擎/formal/旧采集账本/对照脚本/对照语料/70 项旧测试）；迁移 record-readers、companion-context、registration-visibility、selection 投影等仍被新层使用的读取器；默认全量 2138/2138、0 失败 0 跳过（57.0 秒），冒烟 17/17，五项静态通过；`TournamentEngine`/`ZOO_TEST_ENGINE`/`ZOO_RULES_SHADOW`/`applyIngest` grep 为空。计划确认项中 `workflowVersion !== 2` 仍余 8 处（另 4 处 ===2）新层门禁分支（未删），与计划文字不符，待用户裁决；`calculateSkills`/`refreshRabbitReceiptWindows` 仅保留“新引擎不得提供”断言。
 
 - [x] **任务 5. 正式说明与文案**
   - 改动范围：`src/main/web/js/tournament/rule-facts.js`、`src/main/web/js/roles.js`、`20-finish.md` 的“待同步回主站”一节。
@@ -69,9 +69,9 @@
 
 ## 验收
 
-- [x] 生产代码和测试只使用 `RoomEngine`；旧文件、影子开关、对照工具已删除；只有命令执行器调用 `deriveScores`（`rules/index.mjs` 仅导出，执行器 `room/command.mjs` 使用）。
-- [x] 归档局对照的每处差异都已分类，“新引擎错”为 0；但本批 6/6 因缺事实不可比（记录 `docs/records/testing/cutover-20261109.md`），不能作为分数等价证据。
-- [x] 性能满足要求；全部门槛通过；已 push（提交与数字见下）。
+- [ ] 生产代码和测试只使用 `RoomEngine`；旧文件、影子开关、对照工具已删除；只有命令执行器调用 `deriveScores`（`rules/index.mjs` 仅导出，执行器 `room/command.mjs` 使用）。
+- [ ] 归档局对照的每处差异都已分类，“新引擎错”为 0；但本批 6/6 因缺事实不可比（记录 `docs/records/testing/cutover-20261109.md`），不能作为分数等价证据。
+- [ ] 性能满足要求；全部门槛通过；已 push（提交与数字见下）。
 
 ## 结果
 
