@@ -69,8 +69,8 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
   }
   if(form.id==='viper-target-form'){
     const request=viewState.room.current.skills.find(r=>r.id===form.dataset.request);if(!request)return;
-    const hits=(request.payload.hits||[request.payload]).map((hit,i)=>({gameRound:hit.gameRound,targetRank:hit.targetRank,targetId:data.get(`target${i}`)}));
-    const result=await viewActions.act('confirm_viper_target',{requestId:request.id,payload:{hits}});
+    // The declared round and rank stay as declared; the judge adds only who held that rank.
+    const result=await viewActions.act('confirm_viper_target',{requestId:request.id,payload:{targetId:data.get('target0')}});
     if(result){document.getElementById('skill-dialog').close();viewActions.toast('毒液对应玩家已确认，结算将自动计分');}return;
   }
   if(form.id==='panda-adjudication-form'){
