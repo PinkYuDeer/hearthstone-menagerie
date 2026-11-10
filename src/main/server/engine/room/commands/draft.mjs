@@ -3,7 +3,9 @@
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { animalKeyFor, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
-import { activePlayer, validSeat, rosterLocked, roomRecordPatch, animalRefreshAvailability } from '#server/engine/room/commands/room-roster.mjs';
+import { activePlayer, validSeat, rosterLocked, roomRecordPatch, animalRefreshAvailability, allowedAnimals } from '#server/engine/room/commands/room-roster.mjs';
+
+export { allowedAnimals };
 
 const recordPaths = ['players', 'current.picks', 'current.bans', 'current.banConfirmed', 'current.pickReady',
   'current.pickReadinessOverride', 'current.drawStartedAt', 'current.animalDrawConfirmed', 'current.animalRefreshes',
@@ -25,15 +27,6 @@ function playerById(room, id) {
   const player = room.players.find(player => player.id === id);
   if (!player) fail('该选手不在本房间');
   return player;
-}
-/** The room's released test pool, shared by server validation and the demo/test-bot planner so a
- * bot never plans a role the server rejects. `firstGameDrawable` narrows it to the first-game draw. */
-export function allowedAnimals(room, firstGameDrawable = false) {
-  const configured = room.settings?.allowedAnimalRoleIds;
-  const eligible = new Set(RULE_SET.animals.filter(animal => animal.status === 'released'
-    && (!firstGameDrawable || animal.draft.firstGameDrawable)).map(animal => legacyIdFor(animal.key)));
-  const ordered = configured ?? RULE_SET.animals.map(animal => legacyIdFor(animal.key));
-  return ordered.filter(roleId => eligible.has(roleId));
 }
 export const MIN_ALLOWED_ANIMAL_ROLE_COUNT = 15;
 /** A configured test pool must cover a three-game sequential draft: six bans, eight picks and one

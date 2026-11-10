@@ -99,3 +99,13 @@
   - 处理（2026-11-09 交接，编排者建议，用户可推翻）：`workflowVersion` 门禁保留到阶段 10，因为保存的数据还没转换；阶段 10 任务 1、2 本来就要删版本开关，到时与数据转换一起删。`calculateSkills`、`refreshRabbitReceiptWindows` 只出现在“新引擎不得提供”的断言里，符合删除的本意，本阶段不再处理。
 - `a8db2f7f` 去掉了“河豚引爆后伴侣停止上传”的提示（新层没有这个投影），已列入阶段 11 任务 1 恢复。
 - 归档局对照 0 可比：全部缺物理终局/事实池/战斗报告，属归档数据代际，不是新引擎错；补事实超出本阶段。
+- 独立审核（2026-11-10，只读 agent，`a6764b41..df02c9e9` 共 15 个提交）：只用 RoomEngine、只有执行器调用 `deriveScores`、删除清单、guard、提交说明都通过；最新 5 个提交没有发现正确性问题。本阶段引入的问题及处理：
+  1. `de9a1878` 改了 `rules/kernel/execution-obligations.mjs`，但没有 README 第 1 节第 3 条要求的证据。已补：在改动前后的检出上，用新引擎运行 `engine/rules/` 下原有的 100 个测试文件，都是 1682/1682 通过；该提交没有改原有规则测试的断言，只新增了 `god-binding.test.mjs`。日志在 `logs/acceptance/stage08-kernel-evidence/`。
+  2. 9 个分领域采集命令（`ingest_facts_evidence` 等）仍然注册着，生产代码已经不调用，只有测试经内部 `runIngestCommand` 调用。**待用户裁决**：删除这些命令并把测试改到 `reconcile_rules`，还是保留。
+  3. `allowed-pool-draft.test.mjs` 第 1 条原来手工改写序列化状态进入第 2 局，已改为全程用公开命令走到第 2 局选禁；去掉修复时仍失败。
+  4. `animalRefreshCandidates` 原来是第三份动物池逻辑，已改为调用共用的 `allowedAnimals(room, true)`（函数移到 `room-roster.mjs`，`draft.mjs` 转出）。
+  5. `support/engine.mjs` 的过时注释已更新。
+  6. 性能：全量用时超过 60 秒（下一行）。
+  7. `1c80cd5d` 里夹带了编排者的计划修改，这是用户要求的，记录在此。
+- 遗留：`demo-rooms.mjs` 的 `DEMO_PANEL_ACTIONS` 仍有已退役的动作名（如 `review_formal_target_conflict`），不是本阶段引入，归阶段 09 或 19 处理。
+- 性能（2026-11-10，未达标，验收未勾）：全量 2149/2149，0 失败 0 跳过，用时 73.7 秒（超过 60 秒）；冒烟 17/17，10.2 秒。同一份代码昨天测得 47 秒，今天测得 67.9 秒；同时间段 command-timing 完整一局均值是 35.7/33.3 毫秒，比任务 6 的 45/52 毫秒还快。所有测试用时合计 478 秒，并发 8，其中本次新增的测试约占 28 秒。原因未查清，按 README 第 7 节应先用 `--cpu-prof` 定位，待用户决定。

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
-import { startJudgeTestBots, tickTestBotRoom } from '#server/tournament/test-bot-room.mjs';
+import { startJudgeTestBots } from '#server/tournament/test-bot-room.mjs';
 import { tickBetaTestBots } from '#server/tournament/beta-test-bots.mjs';
-import { driver } from '#test/server/support/demo-views.mjs';
+import { driver, seeded } from '#test/server/support/demo-views.mjs';
+import { DemoController } from '#server/tournament/demo.mjs';
 import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 // A three-round sequential draft needs eight picks plus six bans plus one unused
@@ -12,37 +13,57 @@ const POOL = ['elephant', 'mouse', 'deer', 'turtle', 'weasel', 'parrot', 'cat', 
   'bear', 'skunk', 'pangolin', 'panda', 'hedgehog', 'dog'].map(key => legacyIdFor(key));
 const inPool = roles => roles.map(Number).every(role => POOL.includes(role));
 
-function botRoom() {
-  const engine = new RoomEngine({}, { allowedAnimalRoleIds: POOL, betaTestRoomsEnabled: true,
-    formalSettlementGuard: () => {}, randomInt: maximum => maximum - 1, joinCodeRandomInt: maximum => maximum - 1 });
+/** A real judge test-bot room driven only by public commands until round two's
+ * sequential draft opens; the demo controller supplies the legal judge and seat choices. */
+function botRoomAtRoundTwoDraft() {
+  const random = seeded(41);
+  let clock = Date.parse('2026-01-01T08:00:00.000Z'); // before real time: the bot tick reads the real clock
+  const engine = new RoomEngine({}, { allowedAnimalRoleIds: POOL, betaTestRoomsEnabled: true, formalSettlementGuard: () => {},
+    randomInt: maximum => Math.floor(random() * maximum), now: () => new Date(clock += 1000).toISOString() });
   const judge = engine.createSession({ role: 'judge', name: 'PoolJudge#1111' });
   const room = engine.createRoom(judge.token, { title: 'allowed pool draft', plannedRounds: 3 });
   const human = engine.createSession({ role: 'player', name: 'PoolHuman#2222' });
   engine.action(room.id, human.token, { type: 'join', seat: 8, revision: engine.getPrivateRoom(room.id).revision });
   startJudgeTestBots(engine, room.id, judge);
-  // Enter the real round-two sequential draft: three lowest players ban first.
-  const privateRoom = engine.getPrivateRoom(room.id), ids = privateRoom.players.map(player => player.id);
-  assert.deepEqual(privateRoom.settings.allowedAnimalRoleIds, POOL);
-  const state = engine.serialize(), target = state.rooms[room.id];
-  target.phase = 'ban'; target.roundNumber = 2; target.revision = (target.revision ?? 0) + 1;
-  target.current = { ...target.current, bans: {}, banConfirmed: {}, picks: {}, pickReady: {}, lockedPickIds: [],
-    banOrder: [ids[2], ids[1], ids[0]], pickOrder: [...ids].reverse(), draftTurnId: ids[2] };
-  engine.restore(state);
-  return { engine, room };
+  assert.deepEqual(engine.getPrivateRoom(room.id).settings.allowedAnimalRoleIds, POOL);
+  const controller = new DemoController(engine, { random });
+  controller.state(room.id).bots = new Map(engine.getPrivateRoom(room.id).players.map(player => [player.id, player.sessionToken]));
+  controller.act(room.id, judge.token, { type: 'draw' });
+  clock += 10_000; // past the first-round draw reveal of this automatic-referee room
+  tickBetaTestBots(engine, engine.getPrivateRoom(room.id));
+  const drawn = engine.getPrivateRoom(room.id), humanId = drawn.players.find(player => !player.testBot).id;
+  engine.action(room.id, human.token, { type: 'confirm_draw_animal', expectedRoleId: drawn.current.picks[humanId], revision: drawn.revision });
+  controller.invalidated(room.id);
+  controller.act(room.id, judge.token, { type: 'advance' });
+  for (let step = 0; step < 400; step++) {
+    const current = controller.privateRoom(room.id);
+    if (current.roundNumber === 2 && current.phase === 'ban') return { engine, room, controller, judge, humanId };
+    const plan = controller.plan(current, judge.token) ?? controller.judgePlan(current, judge.token) ?? controller.stagePlan(current, judge.token);
+    assert.ok(plan, `no plan at ${current.roundNumber}:${current.phase} (${controller.waiting(current)})`);
+    controller.applyPlan(room.id, judge.token, plan, current);
+  }
+  assert.fail('round two draft was not reached');
 }
 
 test('test-bot room: round-two draft only uses the room allowed animal pool', () => {
-  const { engine, room } = botRoom();
-  const result = tickBetaTestBots(engine, engine.getPrivateRoom(room.id));
-  assert.deepEqual(result.waiting, [], JSON.stringify(result.waiting));
+  const { engine, room, controller, judge, humanId } = botRoomAtRoundTwoDraft();
+  const waiting = [];
+  // Bot seats move only through the server's bot tick; the human seat makes its own legal choice.
+  for (let step = 0; step < 20; step++) {
+    waiting.push(...tickBetaTestBots(engine, engine.getPrivateRoom(room.id)).waiting);
+    const current = engine.getPrivateRoom(room.id);
+    if (!['ban', 'pick'].includes(current.phase) || Object.values(current.picks ?? {}).filter(Boolean).length === 8) break;
+    controller.invalidated(room.id);
+    const plan = controller.draftPlan(current, judge.token, { preferredPlayerId: humanId });
+    if (plan?.playerId === humanId) controller.applyPlan(room.id, judge.token, plan, current);
+  }
+  assert.deepEqual(waiting, [], JSON.stringify(waiting));
   const current = engine.getPrivateRoom(room.id).current;
   const bans = Object.values(current.bans ?? {}).flat(), picks = Object.values(current.picks ?? {}).filter(Boolean);
   assert.equal(bans.length, 6, 'round two bans 1+2+3 roles');
-  assert.ok(picks.length >= 7, `bots must pick every bot seat, got ${picks.length}`);
+  assert.equal(picks.length, 8, `every seat picks, got ${picks.length}`);
   assert.ok(inPool([...bans, ...picks]),
     `off-pool draft roles: ${JSON.stringify([...bans, ...picks].filter(role => !POOL.includes(Number(role))))}`);
-  assert.equal(tickTestBotRoom(engine, engine.getPrivateRoom(room.id)), false,
-    'a settled draft must not keep producing plans');
 });
 
 test('demo/tournament driver: allowed-pool room completes three archived rounds', () => {

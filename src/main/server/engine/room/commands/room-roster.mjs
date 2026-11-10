@@ -224,13 +224,18 @@ function command(type, authority, mutate) {
     } };
 }
 export const ANIMAL_REFRESH_REVEAL_MS = 2800;
+/** The room's released test pool, shared by server validation and the demo/test-bot planner so a
+ * bot never plans a role the server rejects. `firstGameDrawable` narrows it to the first-game draw. */
+export function allowedAnimals(room, firstGameDrawable = false) {
+  const configured = room.settings?.allowedAnimalRoleIds;
+  const eligible = new Set(RULE_SET.animals.filter(animal => animal.status === 'released'
+    && (!firstGameDrawable || animal.draft.firstGameDrawable)).map(animal => legacyIdFor(animal.key)));
+  const ordered = configured ?? RULE_SET.animals.map(animal => legacyIdFor(animal.key));
+  return ordered.filter(roleId => eligible.has(roleId));
+}
 export function animalRefreshCandidates(room) {
   const excluded = new Set([...Object.values(room.current?.picks ?? {}), ...Object.values(room.current?.bans ?? {}).flat()]);
-  const configured = room.settings?.allowedAnimalRoleIds;
-  const eligible = new Set(RULE_SET.animals.filter(animal => animal.status === 'released' && animal.draft.firstGameDrawable)
-    .map(animal => legacyIdFor(animal.key)));
-  const ordered = configured ?? RULE_SET.animals.map(animal => legacyIdFor(animal.key));
-  return ordered.filter(roleId => eligible.has(roleId) && !excluded.has(roleId));
+  return allowedAnimals(room, true).filter(roleId => !excluded.has(roleId));
 }
 function hasCurrentActivity(room, request) {
   const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: room.current.companionAttemptId ?? null,
