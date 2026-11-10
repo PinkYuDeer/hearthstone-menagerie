@@ -1,0 +1,102 @@
+/**
+ * Test dependency record and selection (stage 08b task 6).
+ *
+ * `data/tmp/test-deps.json` (not in Git) holds, for every test file, the content
+ * hash of each repository file it loaded or read (see test-deps-hook.mjs) in the
+ * last green run, plus the Node version, the package manifests and a hash of every
+ * non-code file. A test is selected when it is new or one of its files changed.
+ * Every test is selected when the record is missing or corrupt, Node or the
+ * packages changed, or any non-code file (JSON fixtures, catalog data, pages, docs)
+ * changed: reads the hook cannot see (directory listings, processes it does not
+ * reach) are covered that way for everything that is not code.
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const repositoryRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+export const RECORD_FILE = join(repositoryRoot, 'data/tmp/test-deps.json');
+export const HOOK = pathToFileURL(join(repositoryRoot, 'scripts/dev/test-deps-hook.mjs')).href;
+export const RECORD_VERSION = 1;
+const CODE = /\.(?:mjs|cjs|js|ts|mts|cts)$/;
+const NON_CODE_ROOTS = ['src', 'scripts', 'config', 'docs/testing'];
+const posix = path => path.split(sep).join('/');
+
+export const hashFile = path => {
+  try { return createHash('sha256').update(readFileSync(path)).digest('hex'); } catch { return null; }
+};
+
+/** Hash of every non-code file under the roots tests may read from disk. */
+export function nonCodeSnapshot(root = repositoryRoot) {
+  const result = {};
+  const visit = directory => {
+    let entries;
+    try { entries = readdirSync(directory, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) { if (entry.name !== 'node_modules') visit(path); }
+      else if (entry.isFile() && !CODE.test(entry.name)) result[posix(relative(root, path))] = hashFile(path);
+    }
+  };
+  for (const name of NON_CODE_ROOTS) visit(join(root, name));
+  return Object.fromEntries(Object.entries(result).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+export const packagesHash = (root = repositoryRoot) => createHash('sha256')
+  .update(['package.json', 'package-lock.json'].map(name => hashFile(join(root, name)) ?? 'missing').join(':')).digest('hex');
+
+/** Merge per-process outputs of test-deps-hook.mjs (a test and its child processes) into `{ test: { file: hash } }`. */
+export function readHookOutput(directory, root = repositoryRoot) {
+  const files = new Map();
+  for (const name of existsSync(directory) ? readdirSync(directory) : []) {
+    const output = JSON.parse(readFileSync(join(directory, name), 'utf8'));
+    if (!files.has(output.test)) files.set(output.test, new Set());
+    output.files.forEach(file => files.get(output.test).add(file));
+  }
+  return Object.fromEntries([...files].map(([test, paths]) => [test,
+    Object.fromEntries([...paths].sort().map(file => [file, hashFile(join(root, file))]))]));
+}
+
+export function readRecord(file = RECORD_FILE) {
+  try {
+    const record = JSON.parse(readFileSync(file, 'utf8'));
+    if (record?.version !== RECORD_VERSION || !record.tests || typeof record.tests !== 'object' || !record.nonCode) return null;
+    return record;
+  } catch { return null; }
+}
+
+/**
+ * Pure selection. `current` = { node, packages, nonCode, tests: [paths], hash(path) }.
+ * Returns { all: true, reason } or { all: false, files, reasons }.
+ */
+export function selectAffected(record, current) {
+  if (!record) return { all: true, reason: 'dependency record missing or corrupt' };
+  if (record.node !== current.node) return { all: true, reason: `Node changed (${record.node} → ${current.node})` };
+  if (record.packages !== current.packages) return { all: true, reason: 'package.json or package-lock.json changed' };
+  const nonCode = new Set([...Object.keys(record.nonCode), ...Object.keys(current.nonCode)]);
+  const changed = [...nonCode].filter(path => record.nonCode[path] !== current.nonCode[path]);
+  if (changed.length) return { all: true, reason: `non-code files changed: ${changed.slice(0, 5).join(', ')}${changed.length > 5 ? ' …' : ''}` };
+  const files = [], reasons = {}, hashes = new Map();
+  const hash = path => { if (!hashes.has(path)) hashes.set(path, current.hash(path)); return hashes.get(path); };
+  for (const test of current.tests) {
+    const deps = record.tests[test];
+    if (!deps) { files.push(test); reasons[test] = 'new test file'; continue; }
+    const stale = Object.entries(deps).find(([path, digest]) => hash(path) !== digest);
+    if (stale) { files.push(test); reasons[test] = `changed ${stale[0]}`; }
+  }
+  return { all: false, files, reasons };
+}
+
+/** Write a record; `tests` replaces the entries of the files that ran (all of them for a full run). */
+export function writeRecord(tests, { full, file = RECORD_FILE, root = repositoryRoot } = {}) {
+  const previous = full ? null : readRecord(file);
+  const record = { version: RECORD_VERSION, node: process.version, packages: packagesHash(root), recordedAt: new Date().toISOString(),
+    nonCode: full ? nonCodeSnapshot(root) : previous?.nonCode ?? nonCodeSnapshot(root),
+    tests: { ...(previous?.tests ?? {}), ...tests } };
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(record)}\n`);
+  return record;
+}
+
+export const isFile = path => { try { return statSync(path).isFile(); } catch { return false; } };

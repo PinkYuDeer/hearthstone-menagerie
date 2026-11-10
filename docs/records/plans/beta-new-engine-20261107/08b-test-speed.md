@@ -74,6 +74,7 @@
   - 夹具：1 个（`deer-playing`，第 2 局刚开局、1 号位原生鹿），`src/test/server/support/fixtures/extraction-rooms.json` 135,742 字节。由 `extraction-rooms.mjs --write` 用真实命令从存档点生成，固定编号、令牌、加入码和时钟，两次生成逐字相同；`.gitattributes` 把 `src/test/server/support/fixtures/*.json` 设为 `-text`（同仓库已有做法），检出不转换换行，逐字比较才成立。`support/room.mjs` 为此加了 `unsaved()`：生成时不走共享存档，因为恢复的引擎会让编号计数器重新开始。
   - 契约测试 `engine/room/extraction-contract.test.mjs`：重新生成夹具并逐字比较，失败信息写明重新生成的命令；五种上传（对位预告与开场、名次结算与终局榜、伤害战果与下一招募榜、带签名目录的阵容、精确重放）在真实引擎和提取路径得到相同的接纳结果、事实池、伴侣记录和全部事实读数。改动夹具一个字节、去掉时钟补丁，两条测试分别报错。
   - 完成标准：18 个 `engine/rules/ingest-*`、`physical-coverage` 文件的静态导入图都不含房间引擎和动物文件（任务 6 的运行时记录再确认一次）。
+  - 任务 6 运行时记录确认（2026-11-10）：18 个文件实际加载和读取的文件里都没有 `engine/room/` 和 `rules/animals/`，只到 `rules/` 的 adapters、facts、kernel、shared、`ruleset.mjs` 和采集模块。任务 6 验证发现契约测试没有覆盖提取路径的铸币上限补丁，补了第六种上传（上传者本人的终局铸币上限），比较项加铸币台账和成就上报（上报的编号和时间来自各自路径的编号器和时钟，比较时去掉）；并断言两条路径都生成了 25 的自动上报。去掉提取路径的铸币补丁，契约测试报错。
   - 补充（编排者 2026-11-10，回应 agent 停报）：
     - **生产模块拆分**（超出原改动范围，批准）：把 `ingest/integration/ingest-command-records.mjs` 中的 `acceptCompanionObservation` 及其辅助函数移到新文件 `ingest-companion-observation.mjs`，`commands/ingest.mjs` 改导入。原因：它用的 `kernel/grants.mjs` 会导入 `animals/parrot.mjs`。拆分后快照接纳路径不再加载动物文件和房间引擎（编排者按静态导入核对过，只剩 `ruleset.mjs` 参数表）。只搬代码，不改行为，单独提交 `refactor(ingest): 拆出伴侣观测接纳`，放在测试提交之前。提取测试直接调用 `acceptIngestSnapshot`，和 `reconcile_rules` 用同一个函数，不在测试辅助里复制它的输入准备。
     - **房间上下文夹具**（批准，有条件）：
@@ -89,12 +90,20 @@
   - 每只动物的表单与提交载荷归阶段 09 任务 1 的页面测试，本任务不写。
   - 提交：`test(rules): 动物算分测试按层拆分`。
 
-- [ ] **任务 6. 按改动选择测试**
+- [x] **任务 6. 按改动选择测试**
   - 改动范围：新增 `scripts/dev/run-affected.mjs`；`package.json` 增加 `test:affected`；对应测试。
   - 全量运行时用 Node 模块加载钩子记录每个测试文件实际加载的源文件及其哈希，存到 `data/tmp/test-deps.json`（不进 Git）。
   - `npm run test:affected` 只运行依赖文件哈希变了或测试文件本身变了的测试。以下情况全跑：非代码文件（JSON 夹具、目录数据等）有变化；Node 版本或依赖包变化；依赖记录缺失或损坏。
   - 完成标准：只改一个动物文件时，证据提取测试一个也不跑；改事实定义（`rules/facts/`）时它们会跑；抽查 5 次不同改动，选择运行与全量的结果一致。
   - 提交：`chore(test): 按改动选择测试`。
+  - 结果（2026-11-10）：
+    - 文件：`run-affected.mjs`（`--dry-run` 只打印选择）、`test-deps.mjs`（记录与选择，选择是纯函数）、`test-deps-hook.mjs`（预加载钩子）、`test-runner.mjs`（`npm test`、冒烟、`test:affected` 共用的列文件和运行，原 `run-tests.mjs` 的内容移入）、`src/test/server/test-deps-tool.test.mjs`（3 条）。`run-tests.mjs` 不在原改动范围内，记录要在全量时写入，只能改它。
+    - 记录：`npm test` 全量全绿后写入；`test:affected` 全绿后只替换跑过的文件。非代码文件按 `src`、`scripts`、`config`、`docs/testing` 下的非 `.mjs/.cjs/.js/.ts` 文件整体取哈希；夹具 JSON 在其中。
+    - 偏离（扩大了记录范围）：只记模块加载不够。`server.mjs` 经 `readAnimalCatalogSeed` 以文本读取并在 VM 中执行 `web/js/roles.js`，静态服务以 `readFile` 读页面脚本，这些代码文件不是模块加载。所以钩子同时记录 `src`、`scripts`、`config`、`docs` 下经 `fs` 打开读取的文件，并经 `NODE_OPTIONS` 传给测试启动的子进程，子进程按所属测试文件记录。在当前 Node 上，模块源码也经公开 `fs` 读取，两种记录互为冗余，两者都保留；只拿掉读取记录、只拿掉子进程传递、两者都拿掉，钩子测试都报错。
+    - 验证（`logs/acceptance/stage08b-task6/`）：6 处故意改坏，每处都先全量逐文件跑，再只跑选中的文件，比较逐文件结果。动物 `bear.mjs`：选 134/167，提取测试 0，全量失败 65 个文件全部选中；事实 `facts/damage.mjs`：选 155，提取测试 17（`ingest-checkpoint` 不读事实），失败 1；内核 `windows.mjs`：选 157，失败 2；房间 `authority.mjs`：选 87，提取测试 0，失败 2；测试辅助 `support/extraction.mjs`（去掉铸币补丁）：选 18，失败 1；页面脚本 `web/js/roles.js`（只被文本读取）：选 2，失败 2。6 处都无漏选，选择运行与全量逐文件结果一致。
+    - 第 5 处第一次验证时全量 0 失败：契约测试的上传里没有铸币上限，提取路径的铸币补丁没有被覆盖。已在任务 4 的契约测试补一种上传，单独提交，见任务 4 结果末行。
+    - 用时：全量带记录 31.4 秒（2158/2158，比不记录多约 1.5 秒）；改一个测试文件 1 个文件 0.95 秒；改 `authority.mjs` 87 个文件 26.4 秒；改 `bear.mjs` 134 个文件 29.0 秒。改生产代码时省得不多：大多数测试经规则表加载全部动物，墙钟由最慢的几个文件决定。
+    - README 第 5 节“每个任务提交前”已改为 `npm run test:affected`。
 
 - [x] **任务 7. 生产只读路径不再整份复制**（编排者 2026-11-10 追加；可在任务 4–6 之前或之后做）
   - 依据：`getPrivateRoom` 每次整份深复制私有房间，生产代码有 64 处调用，大多只读版本号、阶段或玩家名单：

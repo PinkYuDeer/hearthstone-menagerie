@@ -15,6 +15,7 @@
     "setup:lib": "node scripts/dev/setup-lib.mjs",
     "collect:vendor": "node scripts/companion/collect-vendor.mjs",
     "test": "node scripts/dev/run-tests.mjs",
+    "test:affected": "node scripts/dev/run-affected.mjs",
     "test:smoke": "node scripts/dev/run-tests.mjs --smoke"
   },
   "dependencies": {
