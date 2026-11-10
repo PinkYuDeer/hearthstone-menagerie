@@ -6,7 +6,7 @@
  * without re-deriving them. These helpers were extracted from the retired
  * engine/skills.mjs and engine/lion-rule.mjs; they never execute old commands,
  * never write a room, and the only production writer remains the command
- * executor. Source: beta-completion 02-engine-switch step 14. */
+ * executor. Source: beta-new-engine-20261107 stage 08 cutover. */
 import { ANIMAL_KEYS, ANIMAL_NAMES, ANIMAL_ROLE_COUNT, animalKeyFor, KERNEL_PARAMS, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { effectiveCombatEvents, combatScope, combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
@@ -75,6 +75,13 @@ function sameSkillOwner(skill, request) {
     : skill.actorType !== 'god' && skill.playerId === request?.playerId;
 }
 
+/** The readers below evaluate frozen confirmed rounds only (achievement awards).
+ * Live rooms must use the new rule pipeline; reading a live room here is a
+ * programming error, not a supported fallback. */
+function assertArchivedRound(room, reader) {
+  if (!room?.current?.confirmedAt) throw new TypeError(`${reader} reads confirmed archive rounds only`);
+}
+
 function godStartRound(room, request) {
   return request.actorType === 'god'
     ? integer(room.current?.god?.effectStartRound ?? (room.roundNumber === 1 ? GOD_FIRST_EFFECT_ROUND : 1), 1, GAME_ROUND_LIMIT, '共生技能生效回合')
@@ -97,7 +104,7 @@ export function eliminationRoundFor(room, playerId) {
   return elephant ? integer(elephant.payload.gameRound, 1, GAME_ROUND_LIMIT, '庇护确认淘汰回合') : undefined;
 }
 
-export function pufferfishDeathEvents(room, { includeUnproven = false } = {}) {
+function pufferfishDeathEvents(room, { includeUnproven = false } = {}) {
   const requiresTrigger = room.workflowVersion === 2 && room.formalCompanion?.roomRound === room.roundNumber;
   const deaths = effectiveCombatEvents(room).filter(event => event.lethal !== false && event.killerId !== event.victimId
     && (includeUnproven || event.ingestPufferfishManualTrigger || (event.ingestPufferfish
@@ -115,16 +122,18 @@ export function pufferfishDeathEvents(room, { includeUnproven = false } = {}) {
   });
 }
 
-export function pufferfishEndEvent(room) {
+function pufferfishEndEvent(room) {
   return pufferfishDeathEvents(room)[0];
 }
 
-export function pufferfishSurvivorIds(room) {
+function pufferfishSurvivorIds(room) {
   const event = pufferfishEndEvent(room);
   if (!event) return [];
   if (event.ingestPufferfishTrigger) return [...event.ingestPufferfishTrigger.alivePlayerIds];
   const before = room.current.pufferfishPreviousRankings ?? room.current.rankings ?? [];
   const deaths = effectiveCombatEvents(room);
+  // Frozen archive field (table B delete class). Only reached through the
+  // archive-guarded pufferfish projection; the command layer never writes it.
   const confirmedRound = id => {
     const round = room.current.eliminationRounds?.[id];
     return round != null && room.current.pufferfishAutomaticEliminations?.[id] !== round ? round : null;
@@ -141,7 +150,7 @@ export function pufferfishSurvivorIds(room) {
 
 /** Source reflection reverses the blast order; recipient reflection prevents
  * that recipient's blast elimination. Each target has its own ordered ledger. */
-export function pufferfishExplosionState(room) {
+function pufferfishExplosionState(room) {
   const event = pufferfishEndEvent(room);
   if (!event) return null;
   return pufferfishEffectForEvent(room, event, pufferfishSurvivorIds(room));
@@ -163,8 +172,9 @@ function pufferfishEffectForEvent(room, event, alivePlayerIds) {
 }
 
 /** A copied pufferfish can survive an earlier blast, then trigger its own.
- * Reuse the first blast's survivors so later triggers never revive anyone. */
-export function pufferfishExplosions(room) {
+ * Reuse the first blast's survivors so later triggers never revive anyone.
+ * Archive-only: reachable through finishedGameRoundFor's confirmed-round guard. */
+function pufferfishExplosions(room) {
   const first = pufferfishExplosionState(room);
   if (!first) return [];
   const result = [first];
@@ -182,6 +192,7 @@ export function pufferfishExplosions(room) {
 }
 
 export function finishedGameRoundFor(room) {
+  assertArchivedRound(room, 'finishedGameRoundFor');
   const effect = pufferfishExplosions(room).at(-1);
   if (effect && effect.protectedPlayerIds.length <= 1) return effect.event.gameRound;
   const lastDeath = eliminationRoundFor(room, room.current?.rankings?.[1]);
@@ -189,7 +200,7 @@ export function finishedGameRoundFor(room) {
 }
 
 /** Ren includes its living owner even if a manually entered roster omitted it. */
-export function roosterRenSurvivorIds(room, event) {
+function roosterRenSurvivorIds(room, event) {
   // A v2 automatic kill proves the kill only. Ren additionally needs the
   // complete preceding kill scope and that round's actual surviving players.
   // Explicit judge records retain the historical, authoritative workflow.
@@ -395,6 +406,7 @@ function lionDeferredTarget(room, effectRound) {
 
 /** Read the actual execution of a saved declaration without rewriting it. */
 export function runtimeSkillEffect(room, request) {
+  assertArchivedRound(room, 'runtimeSkillEffect');
   const roleId = roleForSkill(room, request), data = request.payload ?? {};
   const sourceId = request.actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : request.playerId;
   let originalTargetId = data.targetId ?? null;
@@ -538,6 +550,8 @@ export function runtimeSkillEffect(room, request) {
   if (state.awaitingBinding || state.effectStatus === 'ineffective') summary = state.ineffectiveReason || `上帝技能等待第 8 回合绑定共生者，首局第 ${state.effectStartRound} 回合起生效。`;
   const targetIds = actualId == null ? [] : [actualId];
   const foxClosed = roleId === animalRole.fox && !!request.foxWindow?.closedAt;
+  // Frozen pre-cutover skill audit field (table B delete class). runtimeSkillEffect
+  // only runs on confirmed archive rounds, as asserted above.
   const foxSuspended = request.ingestFoxSuspended === true;
   if (foxClosed) summary = `第 ${effectRound} 回合狐狸限制已于第 ${request.foxWindow.closeRound} 回合招募开始时结束；开战判定与违规处理记录保留。`;
   return { ...base, ...state, targetIds,
@@ -546,14 +560,4 @@ export function runtimeSkillEffect(room, request) {
     effectRound, effectiveFromRound: effectRound, reflectionRequestIds: layers.map(layer => layer.requestId),
     reflectionLayers: layers, reflectionCount: layers.length, reflected: layers.length > 0,
     reversalChanged: originalTargetId !== sourceId, immune, ineffective, summary };
-}
-
-/** Display cache only; the companion stops uploading once the pufferfish blast
- * has an accepted protected-survivor state in a saved room. */
-export function pufferfishUploadRequired(room) {
-  if (!room.current?.pufferfishPreRankings || !['playing', 'postgame', 'settlement'].includes(room.phase)) return true;
-  const blast = pufferfishExplosions(room).at(-1);
-  return !blast || room.current.rankings.length !== 8 || new Set(room.current.rankings.filter(Boolean)).size !== 8
-    || ['ingestCombatReviews', 'ingestRuleReviews', 'ingestSettlementReviews', 'ingestLionReviews'].some(key =>
-      (room.current[key] ?? []).some(item => item.status === 'pending'));
 }

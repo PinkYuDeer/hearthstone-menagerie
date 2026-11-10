@@ -23,7 +23,10 @@ const combatRound = value => {
 export function combatEliminationTiming(room, playerId) {
   const value = room?.current?.eliminationRounds?.[playerId], round = combatRound(value);
   if (round == null) return null;
-  if (room.current.pufferfishAutomaticEliminations?.[playerId] === value) return { round, authority: 'derived' };
+  // Frozen pre-cutover archive field (table B delete class). Only a confirmed
+  // archive round may use blast-derived authority; live rooms read records only.
+  if (room.current?.confirmedAt && room.current.pufferfishAutomaticEliminations?.[playerId] === value)
+    return { round, authority: 'derived' };
   const ledger = room.current.ingestSettlementLedger;
   const owner = sameCombatScope(ledger?.scope, combatScope(room)) ? ledger.ownership?.eliminations?.[playerId] : null;
   return { round, authority: owner?.authority === 'ingest_auto' ? 'ingest_auto' : 'human' };

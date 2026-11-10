@@ -1,5 +1,3 @@
-import { pufferfishUploadRequired } from "#server/engine/record-readers.mjs";
-
 // Website-owned capture resolution.  Ingest may ask for a decision, but it
 // never supplies room membership or player identity itself.
 const clone = value => structuredClone(value);
@@ -65,10 +63,10 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
   // The lobby already needs a boundary: a status heartbeat can bind a retained
   // capture before the draw exists, without uploading any new game events.
   const roundStartedAt = room.current?.companionAttemptStartedAt ?? room.current?.drawStartedAt ?? room.createdAt ?? null;
-  const stopped = !pufferfishUploadRequired(room);
-  return { webState: { state: 'in_room', roomId, playerId: player.id, accountId: account.id, ...(roundStartedAt ? { roundStartedAt } : {}),
-    ...(stopped ? { uploadRequired: false, uploadReason: 'pufferfish_finished', roomRound: room.roundNumber ?? 0,
-      attemptId: room.current?.companionAttemptId ?? null } : {}) },
+  // The retired engine stopped uploads from a pufferfish display cache. The new
+  // command layer derives pufferfish results from admitted facts and no longer
+  // ends capture work early, so webState never carries a stop flag here.
+  return { webState: { state: 'in_room', roomId, playerId: player.id, accountId: account.id, ...(roundStartedAt ? { roundStartedAt } : {}) },
     classification: player.role ?? 'player', context };
 }
 

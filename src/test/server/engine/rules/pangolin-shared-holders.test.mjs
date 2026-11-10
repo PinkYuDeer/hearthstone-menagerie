@@ -20,6 +20,9 @@ const rows = s => runPipeline(s.build(RULE_SET)).effects.filter(effect => effect
   && effect.source.animalKey === 'pangolin');
 function runtime(s, subject = 'A') {
   const room = structuredClone(s.persisted());
+  // The shared-holder read is an archive-only record reader; mark the synthetic
+  // scenario as a confirmed frozen round so the archive guard is exercised.
+  room.current.confirmedAt = '2026-11-08T00:00:00.000Z';
   const actor = subject === 'E' ? { actorType: 'god', ownerId: 'god', roleId: legacyIdFor('parrot') }
     : { roleId: legacyIdFor(subject === 'B' ? 'parrot' : 'pangolin') };
   const request = { ...actor, id: 'entry:' + subject, playerId: subject, kind: 'use', status: 'approved', payload: {} };
