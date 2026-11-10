@@ -25,7 +25,7 @@
   - 提交：`feat(room): 服务与测试切换到新命令层`。
   - 结果（2026-11-09）：批次 `fb1c0891`（删 getter/读接口/回滚/会话命令）、`de9a1878`（采集并入 reconcile_rules + 上帝自动绑定推导 + 表 B）、`ef854153`（网页旧冲突入口删除/战斗范围迁移）、`534d3a4e`（服务与测试切换）。默认全量 2208/2208、0 失败 0 跳过（56.3 秒）；冒烟 17/17（11.8 秒）；房间层 333/333；规则目录 855/855；五项静态通过；三局分数快照与基线逐字相同。
 
-- [ ] **任务 2. 本机走一局**
+- [x] **任务 2. 本机走一局**
   - 用测试机器人在本机完整走一局三轮的房间。选手、裁判、观战、上帝四个视角各看一次：该看到的都能看到，私密信息没有泄露。
   - 截图和日志放 `logs/acceptance/cutover-<日期>/`。发现问题：先写一条复现的测试，再修。
   - 结果（2026-11-09，未完成）：测试机器人房只走完第 1 局；第 2 局人机选禁未遵守房间允许动物池而卡住。demo 三轮房的四视角检查是 agent 自行替代，计划未授权，只作补充证据。回归定位与修复中；用户要求先写复现测试、修正机器人/演示控制器选禁逻辑、再重走机器人房三局四视角。
@@ -45,6 +45,7 @@
     3. 另有一项旧行为未搬：旧引擎在构造和 restore 时，把引擎配置的允许池写进没有允许池、未完赛的非演示房间（`applyAnimalReleasePolicy`）；新层只在建房时写入。生产启动不传允许池，只影响测试和走查配置。
   - 处理（用户 2026-11-09 裁决）：第 1、2 项已修，`87438a80`。第 3 项不搬：按第 4 节第 13 条，生产启动不传允许池，没有真实使用方；走查和测试在建房时设置允许池。
   - 步骤 3 补扫（引擎实例字段的读写）：`src/main` 里 `RoomEngine` 没有定义却被读写的字段，除上面已修的两处外没有别的：`tutorialExamples`、`demoOpeningPlayerId`、`demoAnimalRefreshClockOffset`、`demoRefreshBalance` 都在演示外壳 `DemoEngine` 上，由它的构造函数定义；`engine.rooms` 只是统计函数对普通 `{ rooms }` 对象的兜底读法。演示标记原来用 `Object.hasOwn(engine, 'tutorialExamples')` 判断（账号统计、动物统计、上帝服务 3 个文件 4 处），改为明确配置 `options.isolatedDemo`，`accountMatches` 补同一判断；`demo-rules.mjs` 的开关只读 `options`。`RoomEngine` 构造末尾加 `Object.preventExtensions`；`command-timing.mjs` 原来覆盖 `engine.action`，改用代理计时（完整一局两遍均值 35.7/33.3 毫秒）。`tutorialExamples` 是演示按模式切换的运行时开关，保留在 `DemoEngine` 上，不改成构造配置。
+  - 结果（2026-11-10）：步骤 4 完成。真实测试机器人房（允许池 15 只、刷新币开、日志喂入开）三局完整归档，HTTP 四视角检查 68/68，页面四视角截图通过；日志喂入 200/401。人机事实申报由裁判代为登记，共 21 条（合成事实）。记录见 `cutover-walkthrough-20261109.md`“重走查”一节，证据在 `logs/acceptance/cutover-20261109/rerun/`。
 
 - [x] **任务 3. 归档局重算对照**
   - 把最新启动快照复制到 `data/tmp/cutover-<日期>/`。用 `scripts/dev/rules/export-archived-games.mjs --output data/tmp/cutover-<日期>/export` 导出（一定要写 `--output`），再用 `archive-reconstruction.mjs`、`archive-comparison.mjs` 以新引擎重算，与保存的结果比较。
@@ -87,7 +88,7 @@
 
 - [ ] 生产代码和测试只使用 `RoomEngine`；旧文件、影子开关、对照工具已删除；只有命令执行器调用 `deriveScores`（`rules/index.mjs` 仅导出，执行器 `room/command.mjs` 使用）。
 - [ ] 归档局对照的每处差异都已分类，“新引擎错”为 0；但本批 6/6 因缺事实不可比（记录 `docs/records/testing/cutover-20261109.md`），不能作为分数等价证据。
-- [ ] 任务 2 用真实测试机器人房完整走完三局，四个视角检查通过；允许池数量校验已恢复。
+- [x] 任务 2 用真实测试机器人房完整走完三局，四个视角检查通过；允许池数量校验已恢复。
 - [ ] 性能满足要求；全部门槛通过；已 push（提交与数字见下）。
 
 ## 结果
