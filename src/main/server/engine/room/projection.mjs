@@ -73,8 +73,11 @@ function postgameChecks(room, derivation) {
     const instance = derivation.instances.find(row => row.instanceId === work.instanceId);
     const useId = work.useId ?? work.instanceId;
     const detail = derivation.preparationInputs.checks.find(row => row.instanceId === work.instanceId && row.slot === 'combat') ?? {};
-    const terminal = derivation.facts.get('game.terminal', { kind: 'rules' });
-    const target = instance.animalKey === 'spider' ? derivation.facts.get('eliminationRound', { playerId: work.content.targetId }) : null;
+    // The attested window is physical, as the review that settles it reads it (obligation-reviews):
+    // a pufferfish blast's projected terminal must not shorten the range of real kills.
+    const physical = derivation.facts.withProjection({ eliminations: [], placements: [], terminal: null });
+    const terminal = physical.get('game.terminal', { kind: 'rules' });
+    const target = instance.animalKey === 'spider' ? physical.get('eliminationRound', { playerId: work.content.targetId }) : null;
     const ends = [terminal, target].filter(row => row?.state === 'known').map(row => row.value);
     const observed = work.content.review?.triggerEvents ?? [];
     return { useId, instanceId: instance.instanceId, ownerId: instance.owner, subjectId: instance.subject,

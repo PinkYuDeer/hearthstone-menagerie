@@ -17,3 +17,13 @@ test('judge tutorial entry and three-round graduation', () => {
   assert.equal(snapshot.demo.graduation?.id, 'judge_tutorial');
   assert.equal(f.graduates.length, 1);
 });
+
+// Seed 2 ends physically at round 19 while a pufferfish blast projects round 18. The rooster's
+// postgame check window must be the physical one the review reads, or the check can never close.
+test('judge tutorial graduates when a pufferfish blast projects an earlier end than the physical game', () => {
+  const f = fixture({ accountId: 'acc-judge-puffer', seed: 2 });
+  f.action({ type: 'demo_mode', mode: 'judge' });
+  entryLessons(f, 'judge');
+  assert.equal(fastForward(f).finished, true);
+  assert.equal(f.raw().phase, 'finished');
+});
