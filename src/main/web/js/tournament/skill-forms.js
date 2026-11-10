@@ -140,6 +140,17 @@ export function legacyOpenSkillDialog(requestId,god=false){const dialog=document
 export function readSkillPayload(form){const data=new FormData(form);const payload={};for(const [key,value] of data){if(['judgeNote','executionConfirmed','canUpgrade','targetIds'].includes(key)||key.startsWith('huntTarget')||key.startsWith('peacockRound')||key.startsWith('peacockTribe')||key.startsWith('initialArmor:')||key.startsWith('predictionPlayer')||key.startsWith('predictionRank')||value==='')continue;payload[key]=['gameRound','effectiveRound','targetRank','rank'].includes(key)?Number(value):value;}if(Number(form.dataset.effectiveRole)===viewActions.legacyRoleIdForAnimal('monkey')){payload.predictions=Array.from({length:viewState.room.players.length},(_,i)=>({playerId:data.get('predictionPlayer'+i),rank:Number(data.get('predictionRank'+i))}));}if(Number(form.dataset.effectiveRole)===viewActions.legacyRoleIdForAnimal('goshawk')&&!form.querySelector('[data-eagle-armor]')&&!payload.targetId){payload.armorBased=true;payload.awaitingArmor=true;}if(Number(form.dataset.effectiveRole)===viewActions.legacyRoleIdForAnimal('goshawk')&&form.querySelector('[data-eagle-armor]')){payload.armorBased=true;payload.initialArmorByPlayer=Object.fromEntries([...data].filter(([key])=>key.startsWith('initialArmor:')).map(([key,value])=>[key.slice(13),value===''?null:Number(value)]));}if(Number(form.dataset.effectiveRole)===viewActions.legacyRoleIdForAnimal('white-wolf'))payload.targetIds=[0,1,2].map(i=>data.get('huntTarget'+i)).filter(Boolean);if(Number(form.dataset.effectiveRole)===viewActions.legacyRoleIdForAnimal('peacock')){payload.gameRounds=[0,1,2].map(i=>Number(data.get('peacockRound'+i)));payload.tribes=[0,1].map(i=>data.get('peacockTribe'+i)).filter(Boolean);}if(Number(form.dataset.effectiveRole)===viewActions.legacyRoleIdForAnimal('rabbit')&&form.elements.canUpgrade)payload.canUpgrade=form.elements.canUpgrade.checked;if(Number(form.dataset.originalRole)===viewActions.legacyRoleIdForAnimal('parrot')){payload.mode=Number(form.dataset.effectiveRole)===viewActions.legacyRoleIdForAnimal('parrot')?'copy':'use';if(form.dataset.copiedRole)payload.copiedRoleId=Number(form.dataset.copiedRole);}return payload;}
 // @tournament-end
 
+// A koi declaration locks the server's dice under its operation id. The id is made once per
+// owner and game and reused when the request is retried, so a resent declaration replays the
+// locked dice instead of being refused or rolled again (guard A28).
+const koiOperations=new Map();
+export function skillOperationFields(form){
+  if(Number(form.dataset.effectiveRole)!==viewActions.legacyRoleIdForAnimal('koi'))return {};
+  const god=form.dataset.actorType==='god',key=JSON.stringify([viewState.room.id,viewState.room.roundNumber,god?'god':viewActions.myPlayer()?.id]);
+  if(!koiOperations.has(key))koiOperations.set(key,globalThis.crypto.randomUUID());
+  return {operationId:koiOperations.get(key)};
+}
+
 // @tournament-source {"order":337,"kind":"declaration","name":"readSkillRevisionPayload"}
 
 export function readSkillRevisionPayload(form){
