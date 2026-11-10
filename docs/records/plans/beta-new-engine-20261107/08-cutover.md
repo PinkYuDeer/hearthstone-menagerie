@@ -86,12 +86,12 @@
 
 ## 验收
 
-- [ ] 生产代码和测试只使用 `RoomEngine`；旧文件、影子开关、对照工具已删除；只有命令执行器调用 `deriveScores`（`rules/index.mjs` 仅导出，执行器 `room/command.mjs` 使用）。
-- [ ] 归档局对照的每处差异都已分类，“新引擎错”为 0；但本批 6/6 因缺事实不可比（记录 `docs/records/testing/cutover-20261109.md`），不能作为分数等价证据。
+- [x] 生产代码和测试只使用 `RoomEngine`；旧文件、影子开关、对照工具已删除；只有命令执行器调用 `deriveScores`（`rules/index.mjs` 仅导出，执行器 `room/command.mjs` 使用）。
+- [x] 归档局对照的每处差异都已分类，“新引擎错”为 0；但本批 6/6 因缺事实不可比（记录 `docs/records/testing/cutover-20261109.md`），不能作为分数等价证据。
 - [x] 任务 2 用真实测试机器人房完整走完三局，四个视角检查通过；允许池数量校验已恢复。
 - [x] 9 个分领域采集命令已删除（用户 2026-11-10 裁决，见“结果”审核第 2 项）。
 - [x] 完整一局命令平均不超过 50 毫秒；全量和冒烟 0 失败 0 跳过，用时写进结果，**不作本阶段门槛**（用户 2026-11-10：测试结构紧接着在阶段 08b 调整，60 秒门槛在 08b 验收）。
-- [ ] 删除后复审一次（范围：`16ea73ce` 与删除提交）；全部门槛通过；已 push。
+- [x] 删除后复审一次（范围：`16ea73ce` 与删除提交）；全部门槛通过；已 push。
 
 ## 结果
 
@@ -105,8 +105,8 @@
   1. `de9a1878` 改了 `rules/kernel/execution-obligations.mjs`，但没有 README 第 1 节第 3 条要求的证据。已补：在改动前后的检出上，用新引擎运行 `engine/rules/` 下原有的 100 个测试文件，都是 1682/1682 通过；该提交没有改原有规则测试的断言，只新增了 `god-binding.test.mjs`。日志在 `logs/acceptance/stage08-kernel-evidence/`。
   2. 9 个分领域采集命令（`ingest_facts_evidence` 等）仍然注册着，生产代码已经不调用，只有测试经内部 `runIngestCommand` 调用。**待用户裁决**：删除这些命令并把测试改到 `reconcile_rules`，还是保留。
      - 用户裁决（2026-11-10）：删除。按第 4 节第 13 条没有真实发送方就不保留；它们还让持有分领域能力的调用方绕过“一次上传一条命令、只推导一次”。做法：删除 9 个命令和 `room/authority.mjs` 权限表里对应的 9 种能力，只留 `companion` 与 `ingest_reconcile`；`room/ingest.test.mjs`、`ingest-reviews.test.mjs`、`reconcile-rules.test.mjs` 改走 `reconcile_rules`，断言不改，只测分领域入口本身的用例删除并在筛选记录写依据；补 guard：旧能力名被拒（403）。删之前确认 `room-records.mjs`、`ingest-settlement-display.mjs`、`demo-rooms.mjs`、`events-submit.js` 里相近的字符串不是这 9 个命令。补充范围同上述文件，提交 `refactor(room): 删除分领域采集入口`。
-     - 已删除（2026-11-10）：`authority.mjs` 只留 `companion`、`ingest_reconcile`；`commands/ingest.mjs` 只注册 `reconcile_rules`。四处相近字符串核对过，都不是这 9 个命令（记录类型、结算显示来源标签、复核命令、穿山甲例外表单）。三个测试文件改走 `engine.reconcileRules`，断言不改；删 1 条只测分领域接纳后补时钟的用例，2 条改为作用于 `reconcile_rules`，依据写在 `test-triage-20261109.md` 末节；新增 G26（旧能力名和命令名 403、不写不推导），对旧代码 0/1、新代码 1/1。测试数不变（2149）。
-  3. `allowed-pool-draft.test.mjs` 第 1 条原来手工改写序列化状态进入第 2 局，已改为全程用公开命令走到第 2 局选禁；去掉修复时仍失败。
+     - 已删除（2026-11-10）：`authority.mjs` 只留 `companion`、`ingest_reconcile`；`commands/ingest.mjs` 只注册 `reconcile_rules`。四处相近字符串核对过，都不是这 9 个命令（记录类型、结算显示来源标签、复核命令、穿山甲例外表单）。三个测试文件改走 `engine.reconcileRules`，断言不改；删 1 条只测分领域接纳后补时钟的用例，2 条改为作用于 `reconcile_rules`，依据写在 `test-triage-20261109.md` 末节；新增 G26（旧能力名和命令名 403、不写不推导，在 `src/test/server/ingest-capability-guards.test.mjs`），对旧代码 0/1、新代码 1/1。测试数不变（2149）。
+  3. `allowed-pool-draft.test.mjs` 第 1 条原来手工改写序列化状态进入第 2 局，已改为全程用公开命令走到第 2 局选禁；去掉修复时仍失败。改写时漏掉了原有的“选禁完成后机器人不再动作”断言，复审指出后已补回（改用同义的 `tickBetaTestBots(...).changed === false`）；选数断言由至少 7 收紧为恰好 8。
   4. `animalRefreshCandidates` 原来是第三份动物池逻辑，已改为调用共用的 `allowedAnimals(room, true)`（函数移到 `room-roster.mjs`，`draft.mjs` 转出）。
   5. `support/engine.mjs` 的过时注释已更新。
   6. 性能：全量用时超过 60 秒（下一行）。
@@ -116,3 +116,5 @@
   - 编排者核查（2026-11-10）：阶段 07 末的提交 `6cc04631` 在 11-09 跑 46 秒，11-10 同一台机器跑 69.7 秒，当前 HEAD 72.0 秒，变慢是机器负载，不是代码。剖析 `animal-sources.test.mjs`：深复制 `structuredClone` 占 50%，规则推导只占 15%；公开读取每次复制房间三遍，测试辅助函数 `s.room`/`s.id()` 每次调用都做一次完整读取。借房间铺垫的测试约 275 条，占全部测试用时一半以上。
   - 用户决定（2026-11-10）：本阶段不再处理全量用时，测试结构和读取复制在阶段 08b 处理，60 秒门槛在 08b 验收。剖析数据在 `zoo-work/tmp/perf/`。
 - 删除后用时（2026-11-10，32 核，并发 8，不作本阶段门槛）：全量 2149/2149，0 失败 0 跳过，62.0 秒；冒烟 17/17，8.6 秒；五项静态检查通过；command-timing 完整一局两遍均值 31.7/32.7 毫秒（中位 24.0/23.1，p90 59/62）。
+- 复审（2026-11-10，只读 agent，`16ea73ce` 与 `0c1cbe00`）：无阻断；`reconcile_rules` 行为与删除前逐支一致，9 个命令在 src、scripts、docs/testing 中只剩 G26 与历史记录。处理：G26 从 `engine/` 下移到 guard 文件 `src/test/server/ingest-capability-guards.test.mjs`（README 第 4 节第 10 条），对旧代码 0/1；`allowed-pool-draft` 补回漏掉的“选禁完成后机器人不再动作”断言；筛选记录改为如实写“补时钟路径无替代测试”；删除提交的说明缺验证数字，写在下面的修正提交里。
+- 验收复核（2026-11-10）：`TournamentEngine`、`ZOO_TEST_ENGINE`、`ZOO_RULES_SHADOW`、`applyIngest` 和对照工具名在 src、scripts 中 grep 为空；`deriveScores` 只在 `rules/index.mjs` 导出、由 `room/command.mjs` 执行器使用。修正后全量 2149/2149，0 失败 0 跳过，69.9 秒（不作本阶段门槛，60 秒在 08b 验收）；冒烟 17/17，10.9 秒；五项静态检查通过。

@@ -103,6 +103,6 @@
 
 | 文件 | 测试/断言 | 处置 | 覆盖去向 |
 |---|---|---|---|
-| room/ingest.test.mjs | all named evidence entries（8 个入口逐个接纳） | 循环删除，保留同一组断言作用于 `reconcile_rules`，改名 reconcile entry | 同文件 reconcile entry；G26 |
+| room/ingest.test.mjs | all named evidence entries（8 个入口逐个接纳） | 循环删除，保留同一组断言作用于 `reconcile_rules`，改名 reconcile entry | 同文件 reconcile entry；G26（`ingest-capability-guards`） |
 | room/ingest.test.mjs | capability table：`ingest_facts` 私有、`ingest_hawk` 不能发 `ingest_lion_evidence` | 改为 `ingest_reconcile` 私有、`companion` 不能发 `reconcile_rules` | 同文件 capability table；G26 |
-| room/reconcile-rules.test.mjs | reconcileRules after named admission（先分领域接纳不带时钟，再 reconcile 补时钟） | 删除：前置状态只能由已删除入口产生 | 时钟写入：reconcileRules multi-fact upload、trusted clock；同封印不重提取：exact replay、eventId replay |
+| room/reconcile-rules.test.mjs | reconcileRules after named admission（先分领域接纳不带时钟，再 reconcile 补时钟） | 删除：前置状态只能由已删除入口产生 | 部分覆盖：时钟写入见 multi-fact upload、trusted clock，同封印不重提取见 exact replay、eventId replay；“同封印重放补上缺失时钟”这条路径已无入口能走到，没有替代测试 |

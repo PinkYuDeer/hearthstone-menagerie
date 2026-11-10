@@ -64,6 +64,8 @@ test('test-bot room: round-two draft only uses the room allowed animal pool', ()
   assert.equal(picks.length, 8, `every seat picks, got ${picks.length}`);
   assert.ok(inPool([...bans, ...picks]),
     `off-pool draft roles: ${JSON.stringify([...bans, ...picks].filter(role => !POOL.includes(Number(role))))}`);
+  assert.equal(tickBetaTestBots(engine, engine.getPrivateRoom(room.id)).changed, false,
+    'a settled draft must not keep producing plans');
 });
 
 test('demo/tournament driver: allowed-pool room completes three archived rounds', () => {

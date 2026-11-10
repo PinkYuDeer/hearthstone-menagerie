@@ -114,7 +114,7 @@
 | G23 | 归档局在后续局登记、结算和重载后保持原结果；合法名次更正后的提前/自动完赛也只读冻结名次、分数与上帝结果。 | 用户约定 / 归档不可重算 | 房间 API | room-contracts、settlement-authority-guards | guard |
 | G24 | 赛后准备→结算预览→确认仅提交一次；缺证/冲突拒绝准备、快捷结算、确认与加赛归档，补证恢复。 | 用户约定 / 房间流程与事实池权威 | 房间 API | room-contracts、settlement-authority-guards | guard |
 | G25 | 配置的可用动物池须为至少 15 个互不重复的合法动物身份，否则引擎与服务启动报错；三局顺序选禁需 6 禁 + 8 选 + 1 个未用上帝能力。 | 旧引擎启动校验（阶段 08 任务 2 恢复） | 房间 API、服务启动 | room-options-guards | guard |
-| G26 | 采集只有 `companion` 与 `ingest_reconcile` 两种能力；已删除的 9 个分领域采集命令和能力名一律 403，不写入、不推导。 | 用户裁决 2026-11-10 / 一次上传一条命令只推导一次 | 房间 API | room/ingest | guard |
+| G26 | 采集只有 `companion` 与 `ingest_reconcile` 两种能力；已删除的 9 个分领域采集命令和能力名一律 403，不写入、不推导。 | 用户裁决 2026-11-10 / 一次上传一条命令只推导一次 | 房间 API | ingest-capability-guards | guard |
 
 ## 采集
 
