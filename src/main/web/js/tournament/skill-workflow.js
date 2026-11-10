@@ -85,7 +85,7 @@ export function skillRequestComplete(request){
 
 export function canWithdrawSkill(request){
   if(viewState.room?.phase!=='pregame'||!['pending','approved'].includes(request.status)||request.automatic&&request.automaticReason!=='score_only'&&request.kind!=='copy')return false;
-  if(viewActions.isGodSkill(request))return viewActions.isJudge()&&!!viewState.room.god&&viewState.session.name===viewState.room.god.name;
+  if(viewActions.isGodSkill(request))return viewActions.isCurrentGod();
   const mine=viewActions.myPlayer();return !!mine&&request.playerId===mine.id;
 }
 // @tournament-end
@@ -97,5 +97,8 @@ export function skillWithdrawalMarkup(request){const monkey=Number(request.paylo
 
 // @tournament-source {"order":414,"kind":"declaration","name":"canEditSkillDeclaration"}
 
-export function canEditSkillDeclaration(request){const automaticScoreOnly=request?.automatic&&request.automaticReason==='score_only';return viewActions.isJudge()&&['pregame','playing','postgame','settlement'].includes(viewState.room.phase)&&request&&request.status!=='rejected'&&(!request.automatic||automaticScoreOnly);}
+// The God seat belongs to one judge (room.god.name, moved by transfer_god); the server accepts God
+// declarations and their revisions only from that judge.
+export function isCurrentGod(){return viewActions.isJudge()&&!!viewState.room?.god&&viewState.session?.name===viewState.room.god.name;}
+export function canEditSkillDeclaration(request){const automaticScoreOnly=request?.automatic&&request.automaticReason==='score_only';return viewActions.isJudge()&&(!request||!viewActions.isGodSkill(request)||viewActions.isCurrentGod())&&['pregame','playing','postgame','settlement'].includes(viewState.room.phase)&&request&&request.status!=='rejected'&&(!request.automatic||automaticScoreOnly);}
 // @tournament-end
