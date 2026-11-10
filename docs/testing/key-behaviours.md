@@ -160,7 +160,7 @@
 
 | 编号 | 行为 | 动作 | 组件 | 门槛 |
 |---|---|---|---|---|
-| W01 | 选手本人技能声明：19 只可声明动物各填合法值后发出服务器接受的载荷（猫兔狐无伴侣时钟时补声明回合；锦鲤带操作编号且重试沿用，A28）；9 只被动动物按钮禁用、不出表单。 | request_skill | room-declaration-forms | guard |
+| W01 | 选手本人技能声明：表单由动物声明生成，19 只可声明动物各填合法值后发出服务器接受的载荷（锦鲤带操作编号且重试沿用，A28）；9 只被动动物按钮禁用、不出表单。 | request_skill | room-declaration-forms | guard |
 | W02 | 裁判编辑已接受的声明：带打开时的 revision；他人先改过则 409，保留新值。 | revise_skill | room-judge-forms | guard |
 | W03 | 当前上帝（transfer_god 后的裁判）发动共生技能。 | request_god_skill | room-judge-forms | guard |
 | W04 | 苍鹰开局后登记八人初始护甲，只带 initialArmorByPlayer。 | declare_hawk_armor | room-declaration-forms | guard |
@@ -172,5 +172,7 @@
 | W10 | 狮子生效回合八人榜由裁判补录，自动确定存活末位。 | record_lion_survivor_board | room-record-forms | guard |
 | W11 | 蜘蛛等击杀类技能整局无触发时，裁判核对完整战斗范围；非裁判无此入口。 | review_combat_coverage | room-review-forms | guard |
 | W12 | 视角：主裁判、当前上帝（第二名裁判）、被绑定选手、其他选手、观战；秘密目标、借用动物与上帝专属操作只在应有的视角出现。 | （渲染） | room-views | guard |
+| W13 | 裁判在声明卡片上撤销已接受的声明，说明必填；复制的连带撤回由服务器处理；上帝声明只有当前上帝能撤销；选手无此入口。 | resolve_skill（approved:false） | room-judge-forms | guard |
+| W14 | 裁判确认毒液对应玩家，只补实际目标，声明的回合与名次不变。 | confirm_viper_target | room-judge-forms | guard |
 
-走不到的表单（2026-11-10 核对，不列为 guard）：待审对话框 `review-skill-form` 及待审卡片上的“退回申请”“确认发动”（声明现在全部自动接受，任务 2 删除；已接受声明的裁判撤销 `resolve_skill approved:false` 在页面上没有入口，是缺口）；`manual-rule-evidence-form`（服务器无 `record_manual_rule_evidence` 命令，也没有产生其条目的投影）、`hawk-manual-evidence-form`、`hawk-manual-armor-form`（服务器不产生其条目），由阶段 09 任务 4 处理。
+走不到的表单（2026-11-10 核对，不列为 guard）：待审对话框 `review-skill-form` 及待审卡片上的“退回申请”“确认发动”（声明现在全部自动接受，阶段 09 任务 2 已删除；裁判撤销改由 W13）；`manual-rule-evidence-form`（服务器无 `record_manual_rule_evidence` 命令，也没有产生其条目的投影）、`hawk-manual-evidence-form`、`hawk-manual-armor-form`（服务器不产生其条目），由阶段 09 任务 4 处理。

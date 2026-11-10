@@ -833,7 +833,7 @@ html[data-theme="dark"] .seat-card .seat-vacancy-note { color: #c0ad86; }
 .turn-banner .player-select-control { min-width: 200px; width: auto; }
 .turn-banner .player-select-control > select { min-width: 0; width: 0; }
 .player-random-batch { margin: 0 0 8px auto; }
-.wolf-targets, .player-predictions { min-width: 0; }
+.target-group, .player-predictions { min-width: 0; }
 .damage-rounds > .player-random-batch { justify-self: end; }
 .player-random-choices { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: 0 0 8px; }
 .player-random-choices > select { width: 78px; min-height: 36px; padding: 5px 8px; font-size: 12px; }

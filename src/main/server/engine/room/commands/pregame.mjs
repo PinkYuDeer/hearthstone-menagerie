@@ -46,18 +46,6 @@ function source(room, payload, ctx, god) {
     kind: payload.kind ?? payload.payload?.mode, payload: clone(payload.payload ?? {}) };
 }
 function checked(room, envelope, options = {}) {
-  const payload = envelope.payload;
-  if (payload && Object.hasOwn(payload, 'activate')) {
-    let animal;
-    try { animal = RULE_SET.animals.find(value => value.key === animalForUse(room, envelope)); }
-    catch { /* The canonical validator reports an invalid grant below. */ }
-    const schema = animal?.declare?.schema;
-    // 阶段 09 删除：现行正式表单和测试机器人仍发送无字段声明的 activate:true。
-    if (payload.activate !== true || !schema || Object.keys(schema.properties ?? {}).length || schema.required?.length)
-      fail('activate仅允许当前无字段声明的明确发动');
-    const { activate: _activate, ...fields } = payload;
-    envelope = { ...envelope, payload: fields };
-  }
   return validateDeclaration(RULE_SET, room, envelope, options);
 }
 const koiUse = value => value.animalKey === 'koi' && value.kind !== 'copy';

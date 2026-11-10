@@ -45,7 +45,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(['demo_fill','demo_pause','demo_resume'].includes(action)){await viewActions.act(action);return;}
   if(action==='stage-ban-role'){await viewActions.updateStageDraft(button,true);return;}
   if(action==='confirm-stage-draft'){const playerId=button.dataset.player;if(!viewState.busy&&playerId===viewActions.stageDraftTurnId()&&(viewActions.isJudge()||viewActions.myPlayer()?.id===playerId))await viewActions.act('stage_draft',{playerId,roleId:viewState.room.current.picks[playerId]||null,roles:viewState.room.current.bans[playerId]||[],confirmed:true},'选择与禁用已锁定');return;}
-  if(['random-player','random-wolf-targets','random-skunk-targets','random-predictions','random-prediction','random-player-checkboxes'].includes(action)){viewActions.randomizePlayerControl(button);return;}
+  if(['random-player','random-target-group','random-skunk-targets','random-predictions','random-prediction','random-player-checkboxes'].includes(action)){viewActions.randomizePlayerControl(button);return;}
   if(action==='enable-collaboration-sound'){viewState.collaborationSound.unlock();return;}
   if(action==='acknowledge-judge-work'){viewActions.acknowledgeJudgeWork();return;}
   if(action==='acknowledge-collaboration'){const requests=button.dataset.request?viewActions.activeCollaborationRequests().filter(request=>request.id===button.dataset.request):viewActions.collaborationAcknowledgementRequests();await viewActions.acknowledgeCollaborations(requests);return;}
@@ -60,7 +60,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(action==='confirm-dissolve-room'){viewActions.openDissolveDialog();return;}
   if(action==='confirm-finish-match'){viewActions.openFinishMatchDialog();return;}
   if(action==='transfer-god'){const judgeName=button.dataset.judgeName;if(viewActions.isJudge()&&viewState.room.god&&judgeName!==viewState.room.god.name&&viewState.room.judges?.some(judge=>judge.name===judgeName))await viewActions.act('transfer_god',{judgeName},'上帝身份已移交，积分继续保留');return;}
-  if(action==='open-god-skill'){viewActions.openSkillDialog(undefined,true);return;}
+  if(action==='open-god-skill'){viewActions.openSkillDialog(true);return;}
   if(['god-alive-add','god-alive-remove','god-alive-up','god-alive-down'].includes(action)){const ids=[...viewActions.godAliveIds()];if(action==='god-alive-add'&&ids.length<8)ids.push('');else if(action==='god-alive-remove'&&ids.length>1)ids.pop();else if(action==='god-alive-up'||action==='god-alive-down'){const index=Number(button.dataset.index);const target=index+(action==='god-alive-up'?-1:1);if(target>=0&&target<ids.length)[ids[index],ids[target]]=[ids[target],ids[index]];}viewState.godAliveDrafts.set(viewActions.godAliveKey(),ids);viewState.formDrafts.delete('god-bind-form');viewActions.render();return;}
   if(action==='edit-name'){viewState.nameEditor={id:button.dataset.player,context:button.dataset.context};viewActions.render();const field=document.getElementById(`rename-${viewState.nameEditor.context}-${viewState.nameEditor.id}`)?.elements.name;if(field){field.focus({preventScroll:true});field.select();}return;}
   if(action==='cancel-name'){const nameForm=document.getElementById(`rename-${viewState.nameEditor?.context}-${viewState.nameEditor?.id}`);if(nameForm)viewState.formDrafts.delete(viewActions.formDraftKey(nameForm));viewState.nameEditor=null;viewActions.render();return;}
@@ -87,13 +87,11 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(action==='finish_game'){const result=await viewActions.act('finish_game');if(result)viewActions.toast(result.phase==='settlement'?'本局无需处理局后技能，已进入积分结算':'本局已完赛，进入局后技能');return;}
   if(action==='view-postgame-review'){document.getElementById('skill-dialog').close();const panel=document.getElementById('postgame-review');panel?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});panel?.focus({preventScroll:true});return;}
   if(action==='view-pregame-review'){document.getElementById('skill-dialog').close();const panel=document.getElementById('pregame-review');panel?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});panel?.focus({preventScroll:true});return;}
-  if(action==='review-skill'){viewActions.openSkillDialog(button.dataset.request);return;}
+  if(action==='revoke-skill'){viewActions.openRevokeSkillDialog(button.dataset.request);return;}
   if(action==='edit-skill-declaration'){viewActions.openJudgeSkillEditDialog(button.dataset.request);return;}
   if(action==='edit-skunk-target'){viewActions.openSkunkTargetDialog(button.dataset.request);return;}
   if(action==='reply-skill'){viewActions.openReplyDialog(button.dataset.request);return;}
-  if(action==='acknowledge-skill'){await viewActions.receiveSkillRequest(button.dataset.request);return;}
   if(action==='notify-skill'){viewActions.openSkillNotificationDialog(button.dataset.request);return;}
-  if(action==='confirm-skill'){await viewActions.confirmSkillRequest(button.dataset.request);return;}
   if(action==='confirm-skill-notification'){viewActions.openSkillNotificationConfirmationDialog(button.dataset.request);return;}
   if(action==='complete-skill-collaboration'){const cannotUpgrade=button.dataset.cannotUpgrade==='1';await viewActions.act('complete_skill_collaboration',{requestId:button.dataset.request,playerId:button.dataset.player,...(cannotUpgrade?{cannotUpgrade:true}:{})},cannotUpgrade?'已确认该选手确实无法升级酒馆':'执行要求已确认完成');return;}
   if(action==='require-evidence'){await viewActions.act('require_skill_evidence',{requestId:button.dataset.request,required:button.dataset.required==='1'},button.dataset.required==='1'?'已通知相关选手回复截图':'截图协作要求已取消');return;}
@@ -104,7 +102,6 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(action==='remove-skill-battle'){await viewActions.act('remove_skill_battle',{reportId:button.dataset.report},'技能战斗记录已撤回');return;}
   if(action==='refill-skill-battle'){viewActions.refillSkillBattleReport(button.dataset.report);return;}
   if(action==='approve-skunk-report'||action==='reject-skunk-report'){await viewActions.act('resolve_skunk_damage',{reportId:button.dataset.report,approved:action==='approve-skunk-report',note:action==='reject-skunk-report'?'请核对单回合达标来源后重新提交':'已核对单回合达标来源'},action==='approve-skunk-report'?'反甲作用人已确认':'登记已退回，可重新填写');return;}
-  if(action==='reject-skill'){const form=button.closest('.quick-skill-review')||document.getElementById('review-skill-form');const result=await viewActions.act('resolve_skill',{requestId:button.dataset.request,approved:false,note:form?.elements.judgeNote?.value||'请核对条件后重新申请'});if(result){document.getElementById('skill-dialog').close();viewActions.toast('技能申请已退回');}return;}
   if(action==='edit-rooster-survivors'){viewActions.openRoosterSurvivors(button.dataset.event);return;}
   if(action==='remove-combat'){await viewActions.act('remove_combat',{eventId:button.dataset.event},'战斗记录已撤回');return;}
   if(action==='approve-combat-report'||action==='reject-combat-report'){await viewActions.act('resolve_combat_report',{reportId:button.dataset.report,approved:action==='approve-combat-report',note:action==='reject-combat-report'?'请核对真实击杀与发生回合后重新登记':'已核对实际击杀'},action==='approve-combat-report'?'击杀已确认，将参与结算':'击杀登记已退回');return;}

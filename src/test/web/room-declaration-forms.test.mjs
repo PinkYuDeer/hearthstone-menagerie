@@ -22,12 +22,12 @@ function declaration(key, s, form) {
     case 'mouse': case 'deer': case 'weasel': case 'skunk': case 'spider': case 'mandarin-duck': case 'flamingo':
       return { fill: target, payload: target };
     case 'parrot': return { fill: target, payload: { ...target, mode: 'copy' } };
-    // Without a companion clock the form asks for the effect round only; the declaration round is the one before.
-    case 'cat': case 'rabbit': case 'fox': return { fill: { effectiveRound: 4 }, payload: { effectiveRound: 4, gameRound: 3 } };
+    // The declaration's own fields: the declaration round (required) and the effect round.
+    case 'cat': case 'rabbit': case 'fox': return { fill: { gameRound: 3, effectiveRound: 4 }, payload: { effectiveRound: 4, gameRound: 3 } };
     case 'lion': return { fill: { gameRound: 10 }, payload: { gameRound: 10 } };
     case 'viper': return { fill: { gameRound: 10, targetRank: 2 }, payload: { gameRound: 10, targetRank: 2 } };
     case 'owl': return { fill: { gameRound: 10 }, payload: { gameRound: 10 } };
-    case 'wolf': return { fill: { huntTarget0: s.id(3), huntTarget1: s.id(4), huntTarget2: s.id(5) },
+    case 'wolf': return { fill: { targetIds0: s.id(3), targetIds1: s.id(4), targetIds2: s.id(5) },
       payload: { targetIds: [s.id(3), s.id(4), s.id(5)] } };
     case 'peacock': return { fill: { peacockRound0: 10, peacockRound1: 12, peacockRound2: 14, peacockTribe0: '野兽' },
       payload: { gameRounds: [10, 12, 14], tribes: ['野兽'] } };

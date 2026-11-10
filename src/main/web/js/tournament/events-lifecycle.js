@@ -4,7 +4,7 @@ import { ui as viewState, actions as viewActions } from './runtime.js';
 // @tournament-source {"order":468,"kind":"event","name":"register30"}
 export function register30(){
 
-document.addEventListener('input',event=>{if(event.target.id==='display-name')event.target.setCustomValidity('');if(['gameRound','effectiveRound'].includes(event.target.name))viewActions.syncSkillTargetChoices(event.target.closest('form'));});
+document.addEventListener('input',event=>{if(event.target.id==='display-name')event.target.setCustomValidity('');});
 }
 // @tournament-end
 

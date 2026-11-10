@@ -10,12 +10,13 @@ export function isArmorRequest(request){return Number(request.payload?.copiedRol
 
 // @tournament-source {"order":371,"kind":"declaration","name":"isPassiveRole"}
 
-export function isPassiveRole(roleId){return [viewActions.legacyRoleIdForAnimal('elephant'),viewActions.legacyRoleIdForAnimal('turtle'),viewActions.legacyRoleIdForAnimal('bear'),viewActions.legacyRoleIdForAnimal('panda'),viewActions.legacyRoleIdForAnimal('hedgehog'),viewActions.legacyRoleIdForAnimal('rooster'),viewActions.legacyRoleIdForAnimal('pufferfish'),viewActions.legacyRoleIdForAnimal('dog')].includes(Number(roleId));}
+// Read from the animal's declaration (skill-forms declarationForm): a passive never declares.
+export function isPassiveRole(roleId){return !!viewActions.declarationForm(roleId)?.passive;}
 // @tournament-end
 
 // @tournament-source {"order":372,"kind":"declaration","name":"skillStages"}
 
-export function skillStages(roleId){return [viewActions.legacyRoleIdForAnimal('pangolin')].includes(Number(roleId))?[]:viewActions.isPassiveRole(roleId)?[]:viewState.serverInfo.skillStages?.[roleId]||({1:['during'],2:['during','post'],8:['during'],9:['during'],10:['during']})[roleId]||['pre'];}
+export function skillStages(roleId){return viewActions.declarationForm(roleId)?.stages||[];}
 // @tournament-end
 
 // @tournament-source {"order":373,"kind":"declaration","name":"skillPhase"}
@@ -67,14 +68,17 @@ export function collaborationAcknowledgementMissing(request){return request.stat
 
 // @tournament-source {"order":410,"kind":"declaration","name":"executionSkillRequest"}
 
-export function executionSkillRequest(request){const entryNotice=request.automaticReason==='entry_execution'&&Number(request.payload?.copiedRoleId||request.roleId)===viewActions.legacyRoleIdForAnimal('pangolin');return (entryNotice||!request.automatic)&&(request.kind||request.payload?.mode)!=='copy'&&[viewActions.legacyRoleIdForAnimal('lion'),viewActions.legacyRoleIdForAnimal('turtle'),viewActions.legacyRoleIdForAnimal('cat'),viewActions.legacyRoleIdForAnimal('rabbit'),viewActions.legacyRoleIdForAnimal('pangolin'),viewActions.legacyRoleIdForAnimal('goshawk')].includes(Number(request.payload?.copiedRoleId||request.roleId));}
+// A declaration whose execution the judge notifies and then confirms (the declaration's execution
+// mode); an entry constraint's automatic notice counts as one.
+export function executionSkillRequest(request){const mode=viewActions.declarationForm(viewActions.requestEffectiveRoleId(request))?.execution?.mode;return (request.automaticReason==='entry_execution'||!request.automatic)&&(request.kind||request.payload?.mode)!=='copy'&&['two_step','notification'].includes(mode);}
 // @tournament-end
 
 // @tournament-source {"order":411,"kind":"declaration","name":"skillRequestComplete"}
 
 export function skillRequestComplete(request){
-  const effective=Number(request.payload?.copiedRoleId||request.roleId);
-  const mechanical=viewState.room.formalCompanion?.version===2&&(request.kind||request.payload?.mode)!=='copy'&&[viewActions.legacyRoleIdForAnimal('cat'),viewActions.legacyRoleIdForAnimal('rabbit')].includes(effective);
+  // Tavern rules are checked mechanically from companion snapshots once a formal companion runs.
+  const rules=viewActions.declarationForm(viewActions.requestEffectiveRoleId(request))?.execution?.rules||[];
+  const mechanical=viewState.room.formalCompanion?.version===2&&(request.kind||request.payload?.mode)!=='copy'&&rules.some(rule=>rule.startsWith('tavern.'));
   if(mechanical&&request.effectStatus!=='ineffective'&&!['confirmed','violation','not_applicable'].includes(request.executionStatus))return false;
   if(['pending_evidence','conflict'].includes(request.executionStatus))return false;
   return (request.lionSelection!=='last_survivor_at_recruit_start'||['bound','not_applicable'].includes(request.lionTargetState))&&!(viewState.room.phase==='playing'&&request.awaitingArmor)&&request.status==='approved'&&(mechanical||!viewActions.collaborationMissing(request).length)&&!viewActions.evidenceMissing(request).length&&!(request.executionStatus==='awaiting_target'&&request.effectStatus!=='ineffective')&&!(viewState.room.current?.notices||[]).some(notice=>notice.requestId===request.id&&notice.awaitingTarget&&!notice.ineffective)&&request.effectStatus!=='awaiting_binding';
@@ -92,7 +96,7 @@ export function canWithdrawSkill(request){
 
 // @tournament-source {"order":413,"kind":"declaration","name":"skillWithdrawalMarkup"}
 
-export function skillWithdrawalMarkup(request){const monkey=Number(request.payload?.copiedRoleId||request.roleId)===viewActions.legacyRoleIdForAnimal('monkey')&&(request.kind||request.payload?.mode)!=='copy';return viewActions.canWithdrawSkill(request)?`<button class="button outline small" data-action="withdraw-skill" data-request="${request.id}" data-submit>${monkey?'修改名次竞猜':'撤回并重新选择'}</button>`:'';}
+export function skillWithdrawalMarkup(request){return viewActions.canWithdrawSkill(request)?`<button class="button outline small" data-action="withdraw-skill" data-request="${request.id}" data-submit>撤回并重新选择</button>`:'';}
 // @tournament-end
 
 // @tournament-source {"order":414,"kind":"declaration","name":"canEditSkillDeclaration"}
@@ -100,5 +104,5 @@ export function skillWithdrawalMarkup(request){const monkey=Number(request.paylo
 // The God seat belongs to one judge (room.god.name, moved by transfer_god); the server accepts God
 // declarations and their revisions only from that judge.
 export function isCurrentGod(){return viewActions.isJudge()&&!!viewState.room?.god&&viewState.session?.name===viewState.room.god.name;}
-export function canEditSkillDeclaration(request){const automaticScoreOnly=request?.automatic&&request.automaticReason==='score_only';return viewActions.isJudge()&&(!request||!viewActions.isGodSkill(request)||viewActions.isCurrentGod())&&['pregame','playing','postgame','settlement'].includes(viewState.room.phase)&&request&&request.status!=='rejected'&&(!request.automatic||automaticScoreOnly);}
+export function canEditSkillDeclaration(request){const automaticScoreOnly=request?.automatic&&request.automaticReason==='score_only';return viewActions.isJudge()&&!!request&&viewActions.declarationHasFields(viewActions.requestEffectiveRoleId(request))&&(!request||!viewActions.isGodSkill(request)||viewActions.isCurrentGod())&&['pregame','playing','postgame','settlement'].includes(viewState.room.phase)&&request&&request.status!=='rejected'&&(!request.automatic||automaticScoreOnly);}
 // @tournament-end

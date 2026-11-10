@@ -11,7 +11,7 @@
  */
 import { readAnimalCatalogSeed } from '#server/engine/animal-catalog.mjs';
 import { webPath } from '#server/paths.mjs';
-import { ROLE_SKILL_STAGES } from '#server/engine/record-readers.mjs';
+import { declarationForms } from '#server/engine/rules/adapters/declaration-forms.mjs';
 import { ui, actions } from '#web/js/tournament/runtime.js';
 import { composeTournament } from '#web/js/tournament/composition.js';
 import { register2 } from '#web/js/tournament/events-submit.js';
@@ -54,7 +54,7 @@ export function openPage(s, who) {
   const owned = seat.kind === 'player' ? project().players.find(player => player.name === seat.session.name)?.id : null;
   Object.assign(ui, { app: document.getElementById('app'), roles, session: seat.session, ownedPlayerId: owned,
     // What /api/info serves (server.mjs).
-    serverInfo: { skillStages: ROLE_SKILL_STAGES, urls: [] },
+    serverInfo: { declarationForms: declarationForms(), urls: [] },
     room: project(), busy: false, formDrafts: new Map(), demoClient: { active: false }, demoModes: {},
     lionBoardExpanded: new Set(), settlementFactDisclosures: new Set(), manualEvidenceDisclosures: new Set(),
     skunkRoundCounts: new Map(), demoSkillActorId: null, replySubmission: null, playerRandomIcon: '' });

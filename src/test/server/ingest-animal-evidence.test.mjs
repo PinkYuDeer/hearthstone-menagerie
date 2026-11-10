@@ -85,7 +85,7 @@ test('采集 mandarin-duck：伴侣七八名真实触发苦命奖励及两人平
 });
 
 test('采集 goshawk：伴侣原子开场初甲决定真实受限对象', () => {
-  const g = evidenceGame('goshawk'); g.declare({ activate: true }); g.start();
+  const g = evidenceGame('goshawk'); g.declare({}); g.start();
   const armor = g.ids.map((_, index) => index === g.subjectIndex ? 0 : 3);
   g.apply([rawBoard(g, 1, { armor })]);
   assert.equal(companionFact(g, 'armor.initial', { playerId: g.subject }), 0);

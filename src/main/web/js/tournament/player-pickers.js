@@ -6,7 +6,7 @@ import { ui as viewState, actions as viewActions } from './runtime.js';
 export function playerPickerValues(select,includeGroupSelections=false){
   if(select.matches(':disabled'))return [];
   const ids=new Set((viewState.room?.players||[]).filter(player=>player.name).map(player=>player.id));
-  const group=includeGroupSelections?select.closest('.wolf-targets,[data-skunk-slots]'):null;
+  const group=includeGroupSelections?select.closest('.target-group,[data-skunk-slots]'):null;
   const occupied=new Set([...(group?.querySelectorAll('select')||[])].filter(field=>field!==select).map(field=>field.value));
   return [...select.options].filter(option=>ids.has(option.value)&&(!option.disabled||occupied.has(option.value))&&!option.closest('optgroup')?.disabled).map(option=>option.value);
 }
@@ -44,11 +44,11 @@ export function enhancePlayerPickers(root){
     }
     control.querySelector('.player-random-button').disabled=!viewActions.playerPickerValues(select).length;
   }
-  for(const group of root.querySelectorAll('.wolf-targets')){
-    if(!group.querySelector('[data-action="random-wolf-targets"]')){
-      const button=viewActions.makePlayerRandomButton('一键随机三名狩猎目标','random-wolf-targets');button.querySelector('span').textContent='随机三人';button.classList.add('player-random-batch');group.prepend(button);
+  for(const group of root.querySelectorAll('.target-group')){
+    if(!group.querySelector('[data-action="random-target-group"]')){
+      const button=viewActions.makePlayerRandomButton('一键随机全部目标','random-target-group');button.querySelector('span').textContent='随机全部';button.classList.add('player-random-batch');group.prepend(button);
     }
-    group.querySelector('[data-action="random-wolf-targets"]').disabled=[...group.querySelectorAll('[data-wolf-target]')].some(select=>!viewActions.playerPickerValues(select,true).length);
+    group.querySelector('[data-action="random-target-group"]').disabled=[...group.querySelectorAll('[data-target-group]')].some(select=>!viewActions.playerPickerValues(select,true).length);
   }
   for(const group of root.querySelectorAll('[data-skunk-slots]')){
     const fields=[...group.querySelectorAll('select')];if(fields.length<2)continue;
@@ -99,8 +99,8 @@ export function randomizePlayerControl(button){
     if(!value)return;
     fields.forEach(field=>field.checked=field.value===value);viewActions.syncPredictions(row.closest('.player-predictions'));viewActions.randomPlayerFeedback(fields.find(field=>field.checked));return;
   }
-  if(['random-wolf-targets','random-skunk-targets','random-predictions'].includes(button.dataset.action)){
-    const group=button.closest('.wolf-targets,[data-skunk-slots],.player-predictions');
+  if(['random-target-group','random-skunk-targets','random-predictions'].includes(button.dataset.action)){
+    const group=button.closest('.target-group,[data-skunk-slots],.player-predictions');
     if(button.dataset.action==='random-predictions'){
       const fields=[...group.querySelectorAll('[data-prediction-rank]')],radio=fields.some(field=>field.type==='radio'),names=[...new Set(fields.map(field=>field.name))],values=window.ZooPlayerRandom.distinct(Array.from({length:radio?names.length:fields.length},()=>['1','2','3','4','5','6','7','8']));
       if(!values)return;
@@ -109,7 +109,7 @@ export function randomizePlayerControl(button){
     const fields=[...group.querySelectorAll('select')],values=window.ZooPlayerRandom.distinct(fields.map(select=>viewActions.playerPickerValues(select,true)));
     if(!values){viewActions.toast('当前可选玩家不足，无法填满',true);return;}
     fields.forEach((field,i)=>field.value=values[i]);
-    if(button.dataset.action==='random-wolf-targets')viewActions.syncWolfTargets(fields[0].form);
+    if(button.dataset.action==='random-target-group')viewActions.syncTargetGroups(fields[0].form);
     if(button.dataset.action==='random-skunk-targets')viewActions.syncSkunkForm(fields[0].form);
     // Notify once, after every field is filled, so a judge's revision stays atomic.
     viewActions.randomPlayerFeedback(fields.at(-1));viewActions.enhancePlayerPickers(button.closest('form'));return;

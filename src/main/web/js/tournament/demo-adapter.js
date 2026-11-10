@@ -188,7 +188,7 @@ export function openDemoPlayerSkill(guide){
   const actor=viewActions.playerById(guide.playerId);
   viewState.demoSkillActorId=actor?.id||null;
   try{
-    if(['request_skill','request_god_skill'].includes(action))viewActions.openSkillDialog(null,action==='request_god_skill');
+    if(['request_skill','request_god_skill'].includes(action))viewActions.openSkillDialog(action==='request_god_skill');
     else if(actor){
       if(action==='report_skunk_damage'&&payload.skillRequestId)viewState.skunkRoundCounts.set(viewActions.skunkRoundKey(payload.skillRequestId),Math.max(1,payload.entries?.length||1));
       dialog.innerHTML=`<div class="dialog-heading"><div><p class="eyebrow muted">PLAYER / 选手操作</p><h2 id="skill-dialog-title">${viewActions.escapeHTML(actor.name)} · 技能登记</h2></div></div><div class="dialog-body">${viewActions.skillCenterMarkup()}${action==='record_combat'?viewActions.combatMarkup():''}</div>`;
@@ -198,7 +198,7 @@ export function openDemoPlayerSkill(guide){
   if(!dialog.open)return null;
   dialog.dataset.demoPreview=guide.key;
   const values={...payload};
-  (payload.targetIds||[]).forEach((id,index)=>values['huntTarget'+index]=id);
+  (payload.targetIds||[]).forEach((id,index)=>values['targetIds'+index]=id);
   (payload.gameRounds||[]).forEach((value,index)=>values['peacockRound'+index]=value);
   (payload.tribes||[payload.tribe].filter(Boolean)).forEach((value,index)=>values['peacockTribe'+index]=value);
   (payload.entries||[]).forEach((entry,index)=>{const n=index+1;values['source'+n]=entry.killerId;values['round'+n]=entry.gameRound??'';values['damage'+n]=entry.damage??'';});

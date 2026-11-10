@@ -15,7 +15,8 @@ import { snapshotBeforeStartup } from "#server/http/database-snapshot.mjs";
 import { RoomEngine, RoomError } from "#server/engine/room/engine.mjs";
 import { validateAllowedAnimalRoleIds } from "#server/engine/room/commands/draft.mjs";
 import { cleanBattleTag, isBattleTag, requireBattleTag } from "#server/accounts/battletag.mjs";
-import { ROLE_NAMES, ROLE_SKILL_STAGES } from "#server/engine/record-readers.mjs";
+import { ROLE_NAMES } from "#server/engine/record-readers.mjs";
+import { declarationForms } from "#server/engine/rules/adapters/declaration-forms.mjs";
 import { animalRefreshAvailability } from "#server/engine/room/commands/room-roster.mjs";
 import { canSubmitSkillEvidence, canViewAttachment, projectAttachment } from "#server/engine/room/public-room.mjs";
 import { DiscussionStore } from "#server/community/discussions.mjs";
@@ -1484,9 +1485,9 @@ export async function createServer(options = {}) {
           // Some older kernels/runtime combinations cannot enumerate interfaces.
           // The public join origin still works, so leave the optional LAN list empty.
         }
-        if (options.publicOrigin) return json(response, 200, { port, joinOrigin, skillStages: ROLE_SKILL_STAGES, refreshCoinsEnabled, urls: [options.publicOrigin], publicOrigin: options.publicOrigin });
+        if (options.publicOrigin) return json(response, 200, { port, joinOrigin, declarationForms: declarationForms(), refreshCoinsEnabled, urls: [options.publicOrigin], publicOrigin: options.publicOrigin });
         const urls = lanUrls(port, interfaces);
-        return json(response, 200, { port, joinOrigin, skillStages: ROLE_SKILL_STAGES, refreshCoinsEnabled, urls, localhost: `http://localhost:${port}` });
+        return json(response, 200, { port, joinOrigin, declarationForms: declarationForms(), refreshCoinsEnabled, urls, localhost: `http://localhost:${port}` });
       }
 
       if (path.startsWith('/api/animals/')) {

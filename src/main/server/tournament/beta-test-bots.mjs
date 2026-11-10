@@ -34,7 +34,7 @@ class BetaTestController extends DemoController {
       token: this.botToken(room, player.id) }));
   }
   payloads(room, source, roleId, kind, own) {
-    if (roleId === 16 && kind !== 'copy') return [{ ...(source.roleId === 7 ? { mode: 'use', copiedRoleId: roleId } : {}), activate: true }];
+    if (roleId === 16 && kind !== 'copy') return [{ ...(source.roleId === 7 ? { mode: 'use', copiedRoleId: roleId } : {}) }];
     const payloads = super.payloads(room, source, roleId, kind, own);
     return roleId === 10 && kind !== 'copy' ? payloads.map(({ targetId, ...payload }) => payload) : payloads;
   }

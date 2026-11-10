@@ -40,6 +40,7 @@
   - 声明字段表改为从声明 schema 推导；上面列出的动物名单全部改为从规则集读取；页面分支改为读图鉴构建产物。
   - 上帝条目（`ZOO_GOD`）和不属于任何动物的通用文案放在 `rules/catalog/` 下，同样由构建生成。
   - 提交：`refactor(rules): 动物名单与页面分支由规则集推导`。
+  - 补充（阶段 09 任务 2 移交，2026-11-10）：技能声明表单已在阶段 09 改为由声明生成（`/api/info` 的 `declarationForms`）。剩下按动物写的页面分支在本任务处理：`combat-skills.js` 公鸡/狗技能战斗表单，`combat-registration.js` 公鸡战斗登记，`skill-records.js` 熊猫裁定入口与结算后公开记录（鹦鹉、猫头鹰、大象、狼、蜘蛛、公鸡、火烈鸟），`skill-workflow.js` 的 `isArmorRequest`（刺猬），以及 `lineup.js`、`standings.js`、`god-panel.js`、`postgame.js`、`pregame.js` 等其余引用。
 
 - [ ] **任务 4. 图鉴构建**
   - 改动范围：新增 `scripts/dev/rules/build-web-catalog.mjs`；`scripts/release/deploy-server.mjs`；`npm start` 入口；测试夹具；`.gitignore`；`assets/animal-photos/`；`docs/testing/key-behaviours.md`。
