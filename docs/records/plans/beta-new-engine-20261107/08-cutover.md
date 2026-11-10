@@ -38,6 +38,11 @@
     3. 对照删除前的 `TournamentEngine` 构造函数（`7ed45785^:src/main/server/engine/tournament.mjs`），逐项核对它的启动选项校验在新层是否都还在；缺的列出来，属于同类回归的一并补，拿不准的停止报告。
     4. 重新走查：真实测试机器人房（允许池至少 15 只）完整走三局并归档，选手、裁判、观战、上帝四个视角各检查一次，截图和日志放 `logs/acceptance/cutover-<日期>/`。不能用 demo 房代替；再发现问题同样先写测试再修，需要偏离计划时停止报告。
   - 接手进度：步骤 1 `1c80cd5d`。步骤 2 修复第 1 轮：恢复校验后 `engine/room/settlement.test.mjs` 17 项失败，原因是夹具用 13 只池定抽签顺序；在池尾补 2 只未用动物，抽签与断言不变。
+  - 步骤 2 `8ca2754a`。步骤 3 核对（旧构造函数 17 个选项）：会抛错的校验只有允许池一项，已在步骤 2 恢复；`joinCodeRandomInt`、`randomInt`、`attachmentResolver`、演示刷新、`formalSettlementGuard`、`fullCompanionTestOnly`，以及命令里读取的 `betaTestRoomsEnabled`，新层都在用；三个流程版本选项和 `autoConfirmScoreSkills`、`formalGameProjections` 新层不读（只剩测试传入；版本开关按第 4 节第 11 条和阶段 10 处理）。
+  - 疑问（2026-11-09，已停止，等用户裁决）：核对中发现两处切换回归，都不是启动校验，不能确定算不算步骤 3 说的“同类”：
+    1. 刷新币余额：`server.mjs:446/450` 在构造之后赋值 `engine.refreshCoinBalance`/`refreshCoinBalanceAfterSpend`，旧引擎读这两个实例字段；新层只读构造时冻结的 options，赋值不生效。后果：开启刷新币时，余额为 0 的选手不会被自动准备，也不会被禁止取消准备（`draft.mjs:97/197`、`rooms.mjs:186`）。
+    2. 日志喂入接口：`log-feeder-http.mjs:13` 读取 `engine.betaTestRoomsEnabled`，新层没有这个字段（值为 undefined），接口一直返回 404。
+    3. 另有一项旧行为未搬：旧引擎在构造和 restore 时，把引擎配置的允许池写进没有允许池、未完赛的非演示房间（`applyAnimalReleasePolicy`）；新层只在建房时写入。生产启动不传允许池，只影响测试和走查配置。
 
 - [x] **任务 3. 归档局重算对照**
   - 把最新启动快照复制到 `data/tmp/cutover-<日期>/`。用 `scripts/dev/rules/export-archived-games.mjs --output data/tmp/cutover-<日期>/export` 导出（一定要写 `--output`），再用 `archive-reconstruction.mjs`、`archive-comparison.mjs` 以新引擎重算，与保存的结果比较。
