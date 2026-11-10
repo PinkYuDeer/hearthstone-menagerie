@@ -18,4 +18,5 @@
 - 测试重写按[完成计划阶段 16](../records/plans/beta-new-engine-20261107/16-tests.md)，先列关键行为清单，再实现精简整合测试；目录整理阶段不运行旧测试或把编译当作行为通过。
 
 - 规则一致性优先使用 describeAnimal 和组合场景；内核纯函数构造例外须注明理由。文字本身是需求时标注 test-rules-allow: text 及理由。
+- 新写的规则测试只用经校验的预制通道：声明用套件 `request()`（经 `validateDeclaration`），事实用 `record()`/`revise()`/`withdraw()`（经裁判事实账本），另有 `command()`、`dice()`；不用旧 `fact()` 直接写事实（阶段 08b 起；旧调用由阶段 16 任务 10 迁移）。
 - 规则内核、动物与交互测试放 src/test/server/engine/rules/，事实/场景放其 fixtures/、共享构造放 kit/；旧非规则测试已由关键行为 guard 取代，不整份恢复。

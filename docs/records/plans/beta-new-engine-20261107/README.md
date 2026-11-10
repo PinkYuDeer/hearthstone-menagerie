@@ -126,7 +126,7 @@
 
 | 时机 | 必做 |
 |---|---|
-| 每个任务提交前 | 五项静态检查：`npm run check:lint`、`npm run check:source`、`npm run check:imports`、`npm run check:syntax`、`node scripts/checks/check-rules-boundaries.mjs`；`npm run test:affected`（阶段 08b 任务 6 起，取代原来的“本任务模块的测试、已完成模块的测试”；依赖记录由 `npm test` 全量写入，没有记录时它全跑）。阶段 07 任务 3 之前不跑全量和冒烟（第 4 节第 15 条） |
+| 每个任务提交前 | 五项静态检查：`npm run check:lint`、`npm run check:source`、`npm run check:imports`、`npm run check:syntax`、`node scripts/checks/check-rules-boundaries.mjs`；`npm run test:affected`（阶段 08b 任务 6 起，取代原来的“本任务模块的测试、已完成模块的测试”；依赖记录由 `npm test` 全量写入，没有记录时它全跑；它看不到 stat、readdir、工作线程和被杀进程读到的文件，代码文件的这类依赖可能漏选，所以阶段结束和 push 前仍跑全量）。阶段 07 任务 3 之前不跑全量和冒烟（第 4 节第 15 条） |
 | 阶段结束 | 已完成模块的测试全部通过；一次独立审核；push。阶段 07 任务 3 起改为 `npm test` 全量和冒烟通过（0 失败、0 跳过） |
 
 - **独立审核**：另开一个只读的 agent，审核本阶段全部提交的 diff，只检查是否满足第 4 节和本阶段文件的要求。
