@@ -70,7 +70,7 @@ export function postgameBlockers(){
   if(battles)blockers.push(`${battles} 条技能战斗登记等待裁判确认`);
   if(collaboration)blockers.push(`${collaboration} 项协作尚未完成`);
   if(targets)blockers.push(`${targets} 项毒液目标尚未确认`);
-  if((viewState.room.current.skills||[]).some(request=>request.status==='approved'&&request.payload?.awaitingArmor&&request.effectStatus!=='ineffective'))blockers.push('苍鹰的全员初始护甲尚未登记');
+  if((viewState.room.current.skills||[]).some(request=>request.status==='approved'&&request.awaitingArmor&&request.effectStatus!=='ineffective'))blockers.push('苍鹰的全员初始护甲尚未登记');
   if(timings)blockers.push(`${timings} 位选手的必要淘汰回合尚未登记`);
   if(viewState.room.current.rankings.filter(Boolean).length!==8)blockers.push('请先登记完整的八人名次');
   if(viewState.room.roundNumber===1&&viewState.room.current.god?.borrowedRoleId&&!viewState.room.current.god.boundPlayerId&&!viewState.room.current.god.bindingNotRequired)blockers.push(viewState.room.formalCompanion?.enabled&&!viewState.room.formalCompanion.simulated&&viewState.room.formalCompanion.acceptedSources>0?'等待服务器按首局第 8 回合的完整八人排名自动绑定共生者；证据不足时可由裁判补录':'请补录首局第 8 回合的共生者（完整八人末位，含已淘汰选手）');

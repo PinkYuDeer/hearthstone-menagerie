@@ -116,7 +116,7 @@ export function judgePendingWork(){
   const binding=unbound&&(knownRound>=8||completeResults)&&!(viewState.room.formalCompanion?.enabled&&!viewState.room.formalCompanion.simulated&&viewState.room.formalCompanion.acceptedSources>0);
   const missingTimings=viewActions.missingEliminationPlayers();
   const eliminations=completeResults?missingTimings:[];
-  const hawkArmorPending=(viewState.room.current.skills||[]).some(request=>request.status==='approved'&&request.payload?.awaitingArmor&&request.effectStatus!=='ineffective');
+  const hawkArmorPending=(viewState.room.current.skills||[]).some(request=>request.status==='approved'&&request.awaitingArmor&&request.effectStatus!=='ineffective');
   const readyFinish=viewState.room.workflowVersion===2&&completeResults&&!lions.length&&!pending.length&&!unresolvedTargets.length&&!missingTimings.length&&!unbound&&!hawkArmorPending&&!ingestReviews.length;
   const total=skills.length+collaboration.length+combatReports.length+postgameChecks.length+battleReports.length+ingestReviews.length+reports.length+targets.length+lions.length+foxes.length+Number(!!binding)+eliminations.length+Number(readyFinish&&!combatReports.length&&!battleReports.length&&!collaboration.length);
   return total?{skills,collaboration,combatReports,postgameChecks,battleReports,ingestReviews,reports,waitingEvidence,readyEvidence,readySkills,targets,lions,foxes,binding,eliminations,readyFinish:readyFinish&&!collaboration.length&&!combatReports.length&&!battleReports.length,total,knownRound}:null;
