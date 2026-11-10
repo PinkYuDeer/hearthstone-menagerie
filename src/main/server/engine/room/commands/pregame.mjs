@@ -237,11 +237,11 @@ export const PREGAME_COMMANDS = [request(false), request(true),
 
 function clientError(error) { return Number.isInteger(error.status) && error.status >= 400 && error.status < 500; }
 export function acceptFormalDeclarations(engine, id, options = {}, runServer) {
-  const actions = [], waiting = [], initial = engine.getPrivateRoom(id);
+  const actions = [], waiting = [], initial = engine.storedRoom(id);
   if (!initial.settings?.automaticReferee || !phases.includes(initial.phase)) return { actions, waiting };
   const pendingIds = initial.current.skills.filter(use => use.status === 'pending').map(use => use.id);
   for (const requestId of pendingIds) {
-    const room = engine.getPrivateRoom(id), use = room.current.skills.find(use => use.id === requestId);
+    const room = engine.storedRoom(id), use = room.current.skills.find(use => use.id === requestId);
     if (!use || use.status !== 'pending') continue;
     try { runServer(id, { type: 'resolve_skill', requestId, approved: true, revision: room.revision }, 'declaration'); actions.push({ type: 'resolve_skill', requestId }); }
     catch (error) { if (!clientError(error)) throw error; waiting.push({ requestId, code: 'declaration_validation', reason: error.message }); }
@@ -250,13 +250,13 @@ export function acceptFormalDeclarations(engine, id, options = {}, runServer) {
 }
 export function advanceFormalRoom(engine, id, options = {}, runServer) {
   const actions = [], result = waiting => ({ room: engine.getRoom(id), advanced: actions.length > 0, actions, waiting });
-  let room = engine.getPrivateRoom(id);
+  let room = engine.storedRoom(id);
   if (!room.settings?.automaticReferee) return result({ code: 'automatic_referee_disabled', reason: '当前房间未启用自动流程' });
   const accepted = acceptFormalDeclarations(engine, id, options, runServer);
   actions.push(...accepted.actions.map(action => action.type));
   if (accepted.waiting.length) return result(accepted.waiting[0]);
   for (let step = 0; step < 4; step++) {
-    room = engine.getPrivateRoom(id);
+    room = engine.storedRoom(id);
     const actual = room.players.filter(person => !person.managed && (person.membership ?? 'active') === 'active'
       && Number.isInteger(person.seat) && person.seat >= 1 && person.seat <= 8 && engine.findSession(person.sessionToken)?.role === 'player');
     if (actual.length !== 8 || new Set(actual.map(person => person.seat)).size !== 8) return result({ code: 'players_required', reason: '等待八位真实选手入座' });

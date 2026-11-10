@@ -62,12 +62,12 @@ export function fillBetaTestSeats(engine, room, actor) {
   if (!humans.length) fail(409, '至少需要一位真实选手');
   const playerIds = [];
   for (let seat = 1; seat <= 8; seat++) {
-    room = engine.getPrivateRoom(roomId);
+    room = engine.storedRoom(roomId);
     if (room.players.some(player => active(player) && player.seat === seat)) continue;
     // A hidden room-specific session identity avoids name-based seat recovery
     // accidentally merging two rooms' 人机1. Only the player label is public.
     const session = engine.createSession({ role: 'player', name: `测试${randomBytes(7).toString('hex')}#${seat}` });
-    try { engine.action(roomId, session.token, { type: 'join', seat, revision: engine.getPrivateRoom(roomId).revision }); }
+    try { engine.action(roomId, session.token, { type: 'join', seat, revision: engine.storedRoom(roomId).revision }); }
     catch (error) { throw error; }
     let playerId = null;
     editRoom(engine, roomId, record => {
@@ -82,9 +82,9 @@ export function fillBetaTestSeats(engine, room, actor) {
     });
     if (playerId) playerIds.push(playerId);
   }
-  const started = !engine.getPrivateRoom(roomId).betaTest.started;
+  const started = !engine.storedRoom(roomId).betaTest.started;
   if (started) editRoom(engine, roomId, record => { record.betaTest.started = true; return true; });
-  room = engine.getPrivateRoom(roomId);
+  room = engine.storedRoom(roomId);
   controllerFor(engine, room);
   return { changed: playerIds.length > 0 || started, playerIds };
 }
@@ -98,7 +98,7 @@ export function tickBetaTestBots(engine, room, projections = []) {
   let roomChanged = editRoom(engine, roomId, record => resetBetaTestIdentities(record) ? true : false);
   const controller = controllerFor(engine, room), failed = new Set();
   for (let step = 0; step < 32; step++) {
-    room = engine.getPrivateRoom(roomId);
+    room = engine.storedRoom(roomId);
     let plans = [];
     if (room.phase === 'draw') {
       plans = room.players.filter(player => active(player) && player.testBot && controller.botToken(room, player.id)
@@ -126,7 +126,7 @@ export function tickBetaTestBots(engine, room, projections = []) {
       waiting.push({ playerId: plan.playerId, type: plan.payload.type, reason: error.message });
     }
   }
-  return { changed: roomChanged || engine.getPrivateRoom(roomId).revision !== initialRevision, actions, waiting };
+  return { changed: roomChanged || engine.storedRoom(roomId).revision !== initialRevision, actions, waiting };
 }
 
 export function vacantTestBots(room) {

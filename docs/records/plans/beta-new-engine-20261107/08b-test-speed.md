@@ -61,7 +61,7 @@
   - 提交：`test: 测试存档与读取缓存`。
   - 结果（2026-11-10）：`support/room.mjs` 三个存档点——`lobby`（8 人入座）、第 1 局结算后进入第 2 局选禁、`secondRound`（第 2 局赛前就绪，按选角和上帝区分）——每个测试文件第一次用到时用真实命令生成并 `serialize()`，之后每次 `restore()` 新引擎。读取缓存 `support/engine.mjs` 的 `roomReader`：以存储房间对象和会话表对象为键（写入只替换不原地改，所以对象不变即视图不变，`restore()` 后也成立），缓存视图冻结，测试改写视图会直接报错；`s.room`、`s.privateRoom()`、`act()` 取版本号都走它，`opponent-facts.mjs` 的 `privateRoom` 同样。生成存档的引擎登记在全局 `WeakSet`，分数记录跳过它们。断言一条未改，测试数 2153 不变；没有测试改写缓存视图。
   - 用时：全量 2153/2153，0 失败 0 跳过，47.6 秒；冒烟 17/17，4.9 秒；单文件合计 491 → 320 秒（基线 583）。用到这些辅助的 37 个文件 280 → 138 秒。分数快照 14 个基线文件逐字相同。数据在 `logs/acceptance/stage08b-task3/`。
-  - 剩余大头：demo 9 个文件 89 秒，用时在生产代码 `DemoController` 每步做完整私有读取，不在本任务范围；`generic-animal-entry` 18 秒、`animal-sources` 4 个文件 41 秒归任务 5。
+  - 剩余大头：demo 9 个文件 89 秒，归任务 7（生产只读路径不再整份复制）；`generic-animal-entry` 18 秒、`animal-sources` 4 个文件 41 秒归任务 5。
 
 - [ ] **任务 4. 证据提取测试直接测提取**
   - 改动范围：`src/test/server/engine/rules/ingest-*.test.mjs`、`physical-coverage.test.mjs`、`ingest-facts.test.mjs` 等借房间铺垫的采集测试；需要时新增 `src/test/server/support/` 下的快照夹具辅助；筛选记录。
@@ -83,6 +83,22 @@
   - `npm run test:affected` 只运行依赖文件哈希变了或测试文件本身变了的测试。以下情况全跑：非代码文件（JSON 夹具、目录数据等）有变化；Node 版本或依赖包变化；依赖记录缺失或损坏。
   - 完成标准：只改一个动物文件时，证据提取测试一个也不跑；改事实定义（`rules/facts/`）时它们会跑；抽查 5 次不同改动，选择运行与全量的结果一致。
   - 提交：`chore(test): 按改动选择测试`。
+
+- [x] **任务 7. 生产只读路径不再整份复制**（编排者 2026-11-10 追加；可在任务 4–6 之前或之后做）
+  - 依据：`getPrivateRoom` 每次整份深复制私有房间，生产代码有 64 处调用，大多只读版本号、阶段或玩家名单：
+    - 服务器推送：`server.mjs` 的 `viewRoom` 为每个观看者复制一次，只为判断身份；开了刷新币时 `refreshRoomProjection` 再复制一次。任务 2 在线上省下的开销被这里抵掉了大半。
+    - 演示：9 个演示测试文件合计 89 秒，时间也耗在 `DemoController` 每一步的整份私有读取上。
+  - 改动范围：`server.mjs`、`tournament/demo.mjs`、`demo-rooms.mjs`、`beta-test-bots.mjs`、`test-bot-room.mjs`、`http/log-feeder-http.mjs`、`room/commands/pregame.mjs` 中的 `getPrivateRoom` 调用；对应测试。
+  - 做法：逐处判断取到的房间是只读还是会被改写。只读的改用 `engine.roomState(id)`（冻结、不复制）；会改写的，或者要交给可能改写它的函数的，保留 `getPrivateRoom`。逐处结论写进结果，一行一处或按文件合并。
+  - 冻结视图被误改会直接抛错。所以除了全量和冒烟，还要用测试机器人房间、自动演示各走一遍三局，确认没有误改。
+  - 计量：改前改后各跑一次 9 个演示测试文件的单文件用时，再用 G18 或测试机器人房间各测一次推送一轮（全部观看者）的用时，写进结果。
+  - 提交：`perf(server): 只读路径不再整份复制私有房间`。
+  - 结果（2026-11-10）：新增 `RoomEngine.storedRoom(id)`（`DemoEngine` 转发）：返回冻结的存储房间、不复制；房间不存在时与 `getPrivateRoom` 同样 404。用它而不直接用 `roomState(id)`，是为了保留各调用处原有的 404（`roomState` 对不存在的房间返回 null）。63 处调用（`engine.mjs` 的定义除外）逐处结论：
+    - `server.mjs` 22 处改用：启动核对、`viewRoom`、`refreshRoomProjection`、`uploadContext`、`streamViewerKey`、在线状态推送、卡牌目录重算、截图上传与查看、伴侣开测与动作的版本号、改名/换座/回复的身份核对、刷新币回执、成就与上帝服务、测试机器人 tick。`dissolve_room` 归档原为 `structuredClone(getPrivateRoom())` 复制两次，现复制一次再改写。保留 1 处：`reconcileLegacySeatName` 会改写 `player.name`。但它改的是复制件，这个写入从未进入引擎，是既有问题，本任务不改行为，单独报告。
+    - `demo-rooms.mjs` 21 处、`beta-test-bots.mjs` 6 处、`test-bot-room.mjs` 2 处、`log-feeder-http.mjs` 3 处、`room/commands/pregame.mjs` 4 处：全部只读，改用。改写都经 `editRoom` 或命令。
+    - `demo.mjs` 4 处：`DemoController` 的版本号、身份缓存、私有缓存 3 处改用。`DemoEngine.getPrivateRoom` 是对外方法，保留复制语义。
+  - 验证：全量 2153/2153，0 失败 0 跳过，46.3 秒；冒烟 17/17，5.4 秒；五项静态检查通过。测试机器人房间三局走查（认证、刷新币、日志喂入、15 只允许池，`logs/acceptance/stage08b-task7/walk/`）三局归档、视图检查 68/68，日志中没有冻结对象改写错误；10 次 409 都是等待揭晓与准备的正常拒绝。自动演示三局由 `demo-tutorial-auto.test.mjs`（经 `DemoRooms` 自动模式，三局归档）覆盖并通过。
+  - 计量：9 个演示文件单文件合计 99.9 → 89.0 秒（约 −11%）。剖析 `demo-views.test.mjs`：`getPrivateRoom` 只占 11.7%，执行命令占 79%（推导 36%）。演示用时的大头是命令执行，不是整份读取，与本任务依据的判断不同。推送一轮（本机服务，第 2 局结算阶段，裁判 `adjust` 一次，到全部 SSE 流收到为止），用 4ceca693 的检出与当前代码交替测量，取 40 轮中位数：10 个观看者 188/211 → 124/117 毫秒；同条件 1 个观看者 102/118 → 101/94 毫秒；每多一个观看者 9.6/10.3 → 2.6/2.5 毫秒。另有 2 次测量在脚本自身的铺垫中失败（改前改后都出现过，是脚本用真实时钟驱动 `DemoController` 所致）。脚本和数据在 `logs/acceptance/stage08b-task7/`。
 
 ## 门槛的变化
 

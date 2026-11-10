@@ -113,7 +113,7 @@ export class DemoRooms {
   attachmentContext(id, token, requestId) {
     const entry = this.owned(id, token);
     if (entry.mode !== 'test') throw new RoomError('截图上传仅供测试视角使用', 403);
-    const room = entry.engine.getPrivateRoom(id);
+    const room = entry.engine.storedRoom(id);
     const viewer = viewerOf(entry.engine, room, entry.engine.session(entry.observer.actorToken()));
     const skill = room.current.skills.find(item => item.id === requestId);
     if (!skill) throw new RoomError('当前局的技能申请不存在', 404);
@@ -139,14 +139,14 @@ export class DemoRooms {
   readAttachment(id, token, attachmentId) {
     const entry = this.owned(id, token), item = entry.attachments.get(attachmentId);
     if (!item) throw new RoomError('截图不存在', 404);
-    const room = entry.engine.getPrivateRoom(id);
+    const room = entry.engine.storedRoom(id);
     const viewer = viewerOf(entry.engine, room, entry.engine.session(entry.observer.actorToken()));
     if (!canViewAttachment(room, item.metadata, viewer)) throw new RoomError('当前观察身份不能查看本次技能截图', 403);
     return item;
   }
 
   snapshot(entry) {
-    const room = entry.engine.getPrivateRoom(entry.roomId);
+    const room = entry.engine.storedRoom(entry.roomId);
     if (!entry.graduation?.earnedAt && entry.accountId && this.onGraduate && ['player', 'judge'].includes(entry.mode)
         && entry.certificationMode === entry.mode && room.phase === 'finished' && room.rounds.length >= 3) {
       entry.graduation = this.onGraduate(entry.accountId, entry.mode);
@@ -217,14 +217,14 @@ export class DemoRooms {
   tick(entry) {
     if (entry.observer) { entry.observer.tick(); return; }
     if (!entry.mode) return;
-    const room = entry.engine.getPrivateRoom(entry.roomId);
+    const room = entry.engine.storedRoom(entry.roomId);
     try {
       if (!entry.paused && room.phase === 'draw' && room.roundNumber === 1
           && room.players.every(player => Date.parse(entry.engine.animalRefreshAvailability(room, player.id).opensAt) <= entry.engine.animalRefreshNow())) {
         // Bots use the ordinary readiness action. The visitor's seat remains
         // manual, including after polling, reconnecting or canceling readiness.
         for (let count = 0; count < 8; count++) {
-          const current = entry.engine.getPrivateRoom(entry.roomId);
+          const current = entry.engine.storedRoom(entry.roomId);
           const plan = entry.controller.drawReadyPlan(current, { excludePlayerId: entry.mode === 'player' ? entry.openingPlayerId : null });
           if (!plan) break;
           entry.controller.applyPlan(entry.roomId, entry.session.token, plan);
@@ -237,10 +237,10 @@ export class DemoRooms {
       if (entry.paused || entry.waiting || this.now() < entry.nextAt) return;
       if (entry.filling && room.phase === 'lobby') {
         entry.controller.fillSeat(entry.roomId, entry.session.token);
-        entry.filling = entry.engine.getPrivateRoom(entry.roomId).players.length < 8;
+        entry.filling = entry.engine.storedRoom(entry.roomId).players.length < 8;
         entry.lastAction = '随机选手入座';
         entry.message = entry.filling ? '选手陆续入座中' : '等待手动开始抽签';
-        entry.nextAt = this.now() + this.seatDelay(entry, entry.engine.getPrivateRoom(entry.roomId).players.length);
+        entry.nextAt = this.now() + this.seatDelay(entry, entry.engine.storedRoom(entry.roomId).players.length);
         if (!entry.filling) entry.guide.sync(entry.roomId, entry.session.token);
       } else if (room.phase !== 'lobby') {
         entry.filling = false;
@@ -273,7 +273,7 @@ export class DemoRooms {
     if (payload?.type === 'demo_close') { this.rooms.delete(id); return { deleted: true, roomId: id }; }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new RoomError('演示操作无效');
     if (payload.type === 'revise_skunk_damage') {
-      const room = entry.engine.getPrivateRoom(id), actor = entry.observer
+      const room = entry.engine.storedRoom(id), actor = entry.observer
         ? entry.engine.findSession(entry.observer.actorToken()) : entry.session;
       if (!['judge', 'test'].includes(entry.mode) || !viewerOf(entry.engine, room, actor).isJudge)
         throw new RoomError('只有当前模拟裁判可以更正反甲登记', 403);
@@ -283,7 +283,7 @@ export class DemoRooms {
     if (DEMO_PANEL_ACTIONS.has(payload.type)) return this.companion(id, token, payload, accountId);
     if (payload.type === 'demo_mode') {
       if (!['judge', 'player', 'test', 'auto'].includes(payload.mode)) throw new RoomError('请选择一种演示视角');
-      if (entry.mode && entry.engine.getPrivateRoom(id).phase !== 'lobby') throw new RoomError('重新演示后可以选择其他视角', 409);
+      if (entry.mode && entry.engine.storedRoom(id).phase !== 'lobby') throw new RoomError('重新演示后可以选择其他视角', 409);
       if (entry.accountId && entry.mode && entry.mode !== payload.mode) throw new RoomError('教程视角已固定，请重新创建演示房间切换视角', 409);
       entry.mode = payload.mode;
       entry.certificationMode ??= payload.mode;
@@ -299,7 +299,7 @@ export class DemoRooms {
         entry.paused = false;
         entry.error = '';
         delete entry.engine.demoOpeningPlayerId;
-      } else if (entry.openingPlayerId && entry.controller.botToken(entry.engine.getPrivateRoom(id), entry.openingPlayerId)) {
+      } else if (entry.openingPlayerId && entry.controller.botToken(entry.engine.storedRoom(id), entry.openingPlayerId)) {
         entry.engine.demoOpeningPlayerId = entry.openingPlayerId;
       }
       entry.engine.tutorialExamples = true;
@@ -328,7 +328,7 @@ export class DemoRooms {
       }
     } else if (payload.type === 'demo_auto') {
       entry.guide.sync(id, token);
-      const automation = demoAutomation(entry, entry.engine.getPrivateRoom(id));
+      const automation = demoAutomation(entry, entry.engine.storedRoom(id));
       if (!automation || automation.manual || payload.automationKey !== automation.key) throw new RoomError('模拟步骤已变化，请查看当前提示', 409);
       let result;
       try { result = runDemoAutomation(entry, automation); }
@@ -339,29 +339,29 @@ export class DemoRooms {
       entry.waiting = false;
       entry.nextAt = this.now() + 180;
     } else if (payload.type === 'demo_fill') {
-      if (entry.engine.getPrivateRoom(id).phase !== 'lobby') throw new RoomError('仅入座阶段可以一键上人', 409);
+      if (entry.engine.storedRoom(id).phase !== 'lobby') throw new RoomError('仅入座阶段可以一键上人', 409);
       if (['player', 'judge'].includes(entry.mode)) {
         const guide = entry.guide.sync(id, token);
         if (entry.mode === 'judge' && (guide?.kind !== 'orientation' || guide.step !== 'fill')) {
           throw new RoomError('请先点击“开始教程”，再为八名选手一键上人', 409);
         }
-        if (entry.mode === 'player' && (guide?.kind !== 'orientation' || guide.step !== 'fill' || !entry.controller.botToken(entry.engine.getPrivateRoom(id), entry.openingPlayerId))) {
+        if (entry.mode === 'player' && (guide?.kind !== 'orientation' || guide.step !== 'fill' || !entry.controller.botToken(entry.engine.storedRoom(id), entry.openingPlayerId))) {
           throw new RoomError('请先点击“在此入座”，再为其他选手一键上人', 409);
         }
         if (entry.filling) throw new RoomError('选手正在入座，请等待八人到齐', 409);
-        entry.taught.add(guideLesson(guide, entry.engine.getPrivateRoom(id)));
+        entry.taught.add(guideLesson(guide, entry.engine.storedRoom(id)));
       }
       entry.filling = true;
       entry.waiting = false;
       entry.paused = false;
       entry.error = '';
       entry.seatDelay = null;
-      entry.nextAt = this.now() + this.seatDelay(entry, entry.engine.getPrivateRoom(id).players.length);
+      entry.nextAt = this.now() + this.seatDelay(entry, entry.engine.storedRoom(id).players.length);
     } else if (payload.type === 'demo_next') {
       if (entry.paused) throw new RoomError('请先继续演示', 409);
       const guide = entry.guide.sync(id, token);
       if (!guide) {
-        const automation = demoAutomation(entry, entry.engine.getPrivateRoom(id));
+        const automation = demoAutomation(entry, entry.engine.storedRoom(id));
         if (automation?.manual && automation.kind === 'bot' && automation.key === payload.guideKey) {
           const result = runDemoAutomation(entry, automation);
           if (automation.lesson) entry.taught.add(automation.lesson);
@@ -385,10 +385,10 @@ export class DemoRooms {
         ? '请点击“确认借用技能”' : guide.manualDraft
         ? '请手动选择动物与禁用，再点击“确认选择与禁用”' : guide.manualPick
         ? guide.step === 'ready' ? '请点击“等待确认”进度条右侧的“准备就绪”' : '请在角色卡上手动选择动物，再确认准备就绪' : '请先在裁判确认区处理该申请', 409);
-      const lesson = guideLesson(guide, entry.engine.getPrivateRoom(id));
+      const lesson = guideLesson(guide, entry.engine.storedRoom(id));
       if (lesson) entry.taught.add(lesson);
       entry.guide.next(id, token);
-      const current = entry.engine.getPrivateRoom(id);
+      const current = entry.engine.storedRoom(id);
       if (entry.mode === 'player' && current.roundNumber === 1 && current.phase === 'pregame') entry.guide.sync(id, token);
       entry.waiting = false;
       entry.nextAt = this.now() + Math.min(650, entry.guide.nextReceiptDelay(id) ?? 650);
@@ -402,7 +402,7 @@ export class DemoRooms {
       if (entry.accountId && ['player', 'judge'].includes(entry.mode) && ['settle_match', 'add_overtime'].includes(payload.type)) {
         throw new RoomError('请完成三局教程流程后获得毕业认证', 409);
       }
-      const current = entry.engine.getPrivateRoom(id);
+      const current = entry.engine.storedRoom(id);
       if (!Number.isSafeInteger(payload.revision) || payload.revision < 0 || payload.revision > current.revision) throw new RoomError('演示操作版本无效', 409);
       const guide = entry.guide.sync(id, token);
       if (guide?.kind === 'refresh' && !['refresh_animal', 'confirm_draw_animal'].includes(payload.type)) {
@@ -471,11 +471,11 @@ export class DemoRooms {
       if (guide?.kind === 'god' && payload.type === 'choose_god_role') {
         entry.taught.add(guideLesson(guide, current));
         entry.guide.sync(id, token);
-        entry.guide.progress(entry.guide.states.get(id), entry.engine.getPrivateRoom(id));
+        entry.guide.progress(entry.guide.states.get(id), entry.engine.storedRoom(id));
       }
       if (playerAction && guide?.kind === 'player' && guide.step === 'operate' && payload.type === 'request_skill') {
         entry.taught.add(guideLesson(guide, current));
-        const request = entry.engine.getPrivateRoom(id).current.skills.findLast(item => item.actorType !== 'god' && item.playerId === playerId && item.status !== 'rejected');
+        const request = entry.engine.storedRoom(id).current.skills.findLast(item => item.actorType !== 'god' && item.playerId === playerId && item.status !== 'rejected');
         entry.guide.playerSubmitted(id, token, request.id);
       }
       if (guide?.kind === 'settlement' && guide.step === 'adjustment' && payload.type === 'adjust'

@@ -1,7 +1,7 @@
 /** Minimal new command container; business commands are registered in steps 5–12.
  * It neither subclasses nor delegates to the retired old room engine. */
 import { initializeEngine, restoreEngine, snapshotEngine, queryRoom, querySession, queryRoomIds, queryRoomState,
-  queryRoomStates, querySessionStates, queryOptionalSession, rollbackRoomState, rollbackSessionStates,
+  queryRoomStates, queryStoredRoom, querySessionStates, queryOptionalSession, rollbackRoomState, rollbackSessionStates,
   runCommand, runContainer, queryOptions, runServerCommand, runIngestCommand } from '#server/engine/room/command.mjs';
 import { randomInt } from 'node:crypto';
 import { ROOM_CONTAINER_COMMANDS, resolveRoomId, listRooms, shuffle } from '#server/engine/room/commands/rooms.mjs';
@@ -86,6 +86,8 @@ export class RoomEngine {
    * changing a discarded copy; persistence may serialize them directly. */
   roomIds() { return queryRoomIds(this); }
   roomState(id) { return queryRoomState(this, id); }
+  /** Frozen stored record without a copy; never edit it (write through commands). */
+  storedRoom(id) { return queryStoredRoom(this, id); }
   roomStates() { return queryRoomStates(this); }
   findSession(token) { return queryOptionalSession(this, token); }
   sessionStates() { return querySessionStates(this); }

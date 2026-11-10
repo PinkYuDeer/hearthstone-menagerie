@@ -399,9 +399,11 @@ export async function createServer(options = {}) {
   } : {};
   const engine = new RoomEngine(savedState, { ...options.engineOptions, ...refreshCoinOptions, attachmentResolver,
     refreshAnimalEnabled: refreshCoinsEnabled, fullCompanionTestOnly: false, betaTestRoomsEnabled });
+  // Read-only paths use the frozen stored record instead of a full private copy.
+  const storedRoom = id => engine.storedRoom(id);
   // Persist aliases and repaired legacy seats/draft rosters before sharing a room.
   if (Object.values(savedState.rooms ?? {}).some(room => {
-    const restored = engine.getPrivateRoom(room.id);
+    const restored = storedRoom(room.id);
     const rosterChanged = ['pickOrder', 'banOrder'].some(key => {
       const before = room.current?.[key] ?? [], after = restored.current?.[key] ?? [];
       return before.length !== after.length || before.some((id, index) => id !== after[index]);
@@ -703,7 +705,7 @@ export async function createServer(options = {}) {
   }
 
   function viewRoom(room, token) {
-    const id = room.id, privateRoom = engine.getPrivateRoom(id), actor = actorForToken(token);
+    const id = room.id, privateRoom = storedRoom(id), actor = actorForToken(token);
     const viewer = viewerFor(privateRoom, actor);
     // The command layer already projects visibility (including private
     // attachment token URLs); only presence/live overlays are added here.
@@ -727,7 +729,7 @@ export async function createServer(options = {}) {
     const liveStage = projectLiveStage(room, { selections, matchmaking: matchmakingReports });
     if (liveStage) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, liveStage };
     if (betaTestRoomsEnabled && viewer.isJudge && room.phase === 'lobby' && !room.betaTest) projected.testBotsAvailable = true;
-    if (refreshCoinsEnabled && viewer.playerId && !room.betaTest?.enabled) projected.animalRefresh = animalRefreshAvailability(engine.getPrivateRoom(room.id), viewer.playerId);
+    if (refreshCoinsEnabled && viewer.playerId && !room.betaTest?.enabled) projected.animalRefresh = animalRefreshAvailability(storedRoom(room.id), viewer.playerId);
     // Receipts are an internal retry contract; only their owner needs the key.
     for (const receipt of projected.current?.animalRefreshes ?? []) {
       if (receipt.playerId !== viewer.playerId) delete receipt.operationId;
@@ -840,7 +842,7 @@ export async function createServer(options = {}) {
 
   function uploadContext(roomId, token, requestId) {
     const actor = engine.session(token);
-    const room = engine.getPrivateRoom(roomId);
+    const room = storedRoom(roomId);
     if (!UUID.test(room.id) || !UUID.test(requestId ?? '')) throw new RoomError('房间或技能申请编号无效');
     const skill = room.current.skills.find((item) => item.id === requestId);
     if (!skill) throw new RoomError('当前局的技能申请不存在', 404);
@@ -874,7 +876,7 @@ export async function createServer(options = {}) {
 
   function streamViewerKey(room, token) {
     const actor = actorForToken(token);
-    const viewer = viewerFor(engine.getPrivateRoom(room.id), actor);
+    const viewer = viewerFor(storedRoom(room.id), actor);
     return { viewer, key: viewer.isJudge ? 'judge' : viewer.playerId ? `player:${viewer.playerId}` : 'observer' };
   }
 
@@ -983,7 +985,7 @@ export async function createServer(options = {}) {
       if (edgeVersion === undefined) continue;
       // Presence is transport state, not room state: push an update without
       // rewriting the room or its revision.
-      const room = engine.getPrivateRoom(roomId);
+      const room = storedRoom(roomId);
       if (room && room.phase !== 'finished') { bumpAuxiliaryVersion(roomId); publish(room); }
       ingestCompanionPresence.acknowledge(roomId, edgeVersion);
     }
@@ -1197,7 +1199,7 @@ export async function createServer(options = {}) {
       })]);
       if (evaluatedCardCatalogs.get(snapshot.roomId) === fingerprint) continue;
       await transaction(snapshot.roomId, () => {
-        const room = engine.getPrivateRoom(snapshot.roomId);
+        const room = storedRoom(snapshot.roomId);
         const currentSnapshot = ingestRuleEvidenceStore.load(room);
         if (currentSnapshot?.digest !== snapshot.digest) return NO_MUTATION;
         const result = engine.reconcileRules(room.id, currentSnapshot, { getVerifiedCardCatalog, refreshCatalog: true });
@@ -1767,12 +1769,12 @@ export async function createServer(options = {}) {
           const buffer = await imageBody(request);
           if (imageType(buffer) !== mimeType) throw new RoomError('截图内容与图片格式不符', 415);
           const attachment = await storeAttachment(roomId, token, requestId, name, mimeType, buffer);
-          const viewer = viewerFor(engine.getPrivateRoom(roomId), engine.session(token));
+          const viewer = viewerFor(storedRoom(roomId), engine.session(token));
           return json(response, 201, { attachment: projectAttachment(attachment, viewer) });
         }
         if (attachmentId && ['GET', 'HEAD'].includes(request.method)) {
           if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站查看截图', 403);
-          const room = engine.getPrivateRoom(roomId);
+          const room = storedRoom(roomId);
           const attachment = attachments[attachmentId];
           if (!attachment || attachment.roomId !== roomId) throw new RoomError('截图不存在', 404);
           const viewer = viewerFor(room, actorForToken(bearer(request) ?? url.searchParams.get('token')));
@@ -1800,7 +1802,7 @@ export async function createServer(options = {}) {
           if (payload.type !== 'start_beta_test') throw new RoomError('不支持的伴侣操作', 400);
           const actor = engine.session(bearer(request));
           const result = await transaction(id, () => {
-            if (payload.revision !== engine.getPrivateRoom(id).revision) throw new RoomError('房间已更新，请核对后重试', 409);
+            if (payload.revision !== storedRoom(id).revision) throw new RoomError('房间已更新，请核对后重试', 409);
             startJudgeTestBots(engine, id, actor);
             return engine.getRoom(id);
           }, room => publish(room), { trackSessions: true });
@@ -1815,9 +1817,9 @@ export async function createServer(options = {}) {
         if (subroute === 'actions' && request.method === 'POST') {
           requireBattleTag(engine.session(bearer(request)));
           const payload = await bodyJson(request);
-          const getVerifiedCardCatalog = await prepareCardCatalogs([ingestRuleEvidenceStore?.load(engine.getPrivateRoom(id))].filter(Boolean));
+          const getVerifiedCardCatalog = await prepareCardCatalogs([ingestRuleEvidenceStore?.load(storedRoom(id))].filter(Boolean));
           if (payload.type === 'rename' || payload.type === 'set_seat') {
-            const privateRoom = engine.getPrivateRoom(id);
+            const privateRoom = storedRoom(id);
             const actor = engine.session(bearer(request));
             const judge = engine.isJudge(privateRoom, actor);
             const target = payload.type === 'set_seat'
@@ -1827,19 +1829,19 @@ export async function createServer(options = {}) {
             if (authEnabled && target && accounts.findByName(target.name) && payload.name && payload.name !== target.name) throw new RoomError('已认证账户的战网 ID 不能由裁判更名', 403);
           }
           if (payload.type === 'reply_skill') {
-            const privateRoom = engine.getPrivateRoom(id);
+            const privateRoom = storedRoom(id);
             const actor = engine.session(bearer(request));
             const skill = privateRoom.current.skills.find(item => item.id === payload.requestId);
             if (skill && !canSubmitSkillEvidence(skill, viewerFor(privateRoom, actor))) throw new RoomError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
           }
-          const archive = payload.type === 'dissolve_room' ? structuredClone(engine.getPrivateRoom(id)) : null;
-          if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account || engine.getPrivateRoom(id).betaTest?.enabled)) throw new RoomError('当前房间不使用账户刷新币', 403);
+          const archive = payload.type === 'dissolve_room' ? structuredClone(storedRoom(id)) : null;
+          if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account || storedRoom(id).betaTest?.enabled)) throw new RoomError('当前房间不使用账户刷新币', 403);
           const applyAction = async () => {
             const result = await transaction(id, () => {
               reconcileLegacySeatName(id, engine.session(bearer(request)), request.account, payload);
               const result = engine.action(id, bearer(request), payload);
-              const ruleSnapshot = !result.deleted && ingestRuleEvidenceStore?.load(engine.getPrivateRoom(id));
-              const formal = !result.deleted && engine.getPrivateRoom(id).formalCompanion;
+              const ruleSnapshot = !result.deleted && ingestRuleEvidenceStore?.load(storedRoom(id));
+              const formal = !result.deleted && storedRoom(id).formalCompanion;
               if (ruleSnapshot && formal?.version === 2 && formal.enabled && formal.roomRound === ruleSnapshot.roomRound
                   && formal.gameUuid === ruleSnapshot.gameUuid) {
                 // A room action re-runs the admitted sealed evidence once; the
@@ -1852,14 +1854,14 @@ export async function createServer(options = {}) {
               else { synchronizePresence(result.id); publish(result); }
             }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
               if (payload.type === 'refresh_animal') {
-                const receipt = engine.getPrivateRoom(id).current.animalRefreshes.find(item => item.operationId === payload.operationId);
+                const receipt = storedRoom(id).current.animalRefreshes.find(item => item.operationId === payload.operationId);
                 if (!receipt) throw new RoomError('刷新记录未保存', 409);
                 refreshCoins.consume(request.account.id, { amount: 1, idempotencyKey: `${id}:${receipt.operationId}`,
                   reason: '首局动物刷新', metadata: { roomId: id, roundNumber: 1, playerId: receipt.playerId, fromRoleId: receipt.fromRoleId, toRoleId: receipt.toRoleId } });
               }
               if (authEnabled && !result.deleted && ['confirm_settlement', 'settle_match', 'finish_match', 'add_overtime'].includes(payload.type)) {
-                accounts.grantGameplayAchievements(gameplayAchievementEvents(engine.getPrivateRoom(id)));
-                accounts.grantGodService(godServiceEvents(engine.getPrivateRoom(id)));
+                accounts.grantGameplayAchievements(gameplayAchievementEvents(storedRoom(id)));
+                accounts.grantGodService(godServiceEvents(storedRoom(id)));
                 reconcileJudgeCertifications();
               }
               if (archive && result.deleted) {
@@ -1992,12 +1994,12 @@ export async function createServer(options = {}) {
         }
         if (!observed?.length && testBotIdle.get(id) === key) continue;
         await transaction(id, () => {
-          const fresh = engine.getPrivateRoom(id);
+          const fresh = storedRoom(id);
           if (stopping || !fresh || fresh.phase === 'finished') return NO_MUTATION;
           // Bind through the engine write boundary (serialize/restore inside
           // editRoom), then let the bot commands execute against the new room.
           const bound = observed?.length ? bindTestBotsFromObservedTags(fresh, observed, engine) : false;
-          const ticked = tickTestBotRoom(engine, engine.getPrivateRoom(id));
+          const ticked = tickTestBotRoom(engine, storedRoom(id));
           if (!bound && !ticked) { testBotIdle.set(id, key); return NO_MUTATION; }
           testBotIdle.delete(id);
           return engine.getRoom(id);

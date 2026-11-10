@@ -13,7 +13,7 @@ const fail = (status, message) => { throw Object.assign(new Error(message), { st
 /** A judge of a lobby room fills every empty seat with bots in one step. */
 export function startJudgeTestBots(engine, roomId, actor) {
   if (!betaTestRoomsEnabled(engine)) fail(403, '本站未开放人机补位');
-  const room = engine.getPrivateRoom(roomId);
+  const room = engine.storedRoom(roomId);
   const session = engine.findSession(actor?.token);
   if (session?.role !== 'judge' || !engine.isJudge(room, session)) fail(403, '请由本房间裁判补齐人机');
   if (room.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
@@ -25,7 +25,7 @@ export function startJudgeTestBots(engine, roomId, actor) {
       return true;
     });
   }
-  const current = engine.getPrivateRoom(roomId);
+  const current = engine.storedRoom(roomId);
   if (current.betaTest?.enabled !== true || current.betaTest?.fullCompanionTest !== true) fail(409, '该房间不是裁判伴侣测试房');
   return fillBetaTestSeats(engine, current, actor);
 }

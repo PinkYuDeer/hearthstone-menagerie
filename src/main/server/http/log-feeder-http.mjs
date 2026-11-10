@@ -53,15 +53,15 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
       let blocked = null;
       try {
         await transaction(id, () => {
-          engine.action(id, token, { type: 'restart_beta_game', revision: engine.getPrivateRoom(id).revision });
+          engine.action(id, token, { type: 'restart_beta_game', revision: engine.storedRoom(id).revision });
           return engine.getRoom(id);
         }, result => publish(result));
         // Then the judge's "确认赛前准备，进入游戏" with the current not-yet-used
         // list, so the room waits for matchmaking again. Any other open
         // pregame item stays for the judge; the feeder waits for playing.
-        if (engine.getPrivateRoom(id).phase === 'pregame') try {
+        if (engine.storedRoom(id).phase === 'pregame') try {
           await transaction(id, () => {
-            const room = engine.getPrivateRoom(id);
+            const room = engine.storedRoom(id);
             const skipped = room.settings?.pregameConfirmationVersion === 1 ? room.current?.preparation?.waitingIds : undefined;
             engine.action(id, token, { type: 'start_game', revision: room.revision, ...(skipped ? { skipPregamePlayerIds: skipped } : {}) });
             return engine.getRoom(id);

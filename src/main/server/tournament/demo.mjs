@@ -59,6 +59,7 @@ export class DemoEngine {
   getRoom(id, token = null) { return this.engine.getRoom(id, token); }
   getPrivateRoom(id) { return this.engine.getPrivateRoom(id); }
   roomState(id) { return this.engine.roomState(id); }
+  storedRoom(id) { return this.engine.storedRoom(id); }
   findSession(token) { return this.engine.findSession(token); }
   isJudge(room, actor) { return this.engine.isJudge(room, actor); }
   judge(room, actor) { return this.engine.judge(room, actor); }
@@ -161,7 +162,7 @@ export class DemoController {
   act(roomId, token, payload) {
     let revision = this.revisions.get(roomId);
     if (revision == null) {
-      revision = this.engine.getPrivateRoom(roomId).revision;
+      revision = this.engine.storedRoom(roomId).revision;
       this.revisions.set(roomId, revision);
     }
     const result = this.engine.action(roomId, token, { ...payload, revision });
@@ -176,7 +177,7 @@ export class DemoController {
   identity(roomId, revision) {
     const cached = this.identities.get(roomId);
     if (cached?.revision === revision) return cached.room;
-    const room = this.engine.getPrivateRoom(roomId);
+    const room = this.engine.storedRoom(roomId);
     this.identities.set(roomId, { revision, room });
     return room;
   }
@@ -195,7 +196,7 @@ export class DemoController {
     const known = revision ?? this.revisions.get(roomId);
     const cached = this.internals.get(roomId);
     if (cached && (known == null || cached.revision === known)) return cached.room;
-    const value = this.engine.getPrivateRoom(roomId);
+    const value = this.engine.storedRoom(roomId);
     this.internals.set(roomId, { revision: value.revision, room: value });
     this.revisions.set(roomId, value.revision);
     return value;
