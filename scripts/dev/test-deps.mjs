@@ -46,16 +46,21 @@ export function nonCodeSnapshot(root = repositoryRoot) {
 export const packagesHash = (root = repositoryRoot) => createHash('sha256')
   .update(['package.json', 'package-lock.json'].map(name => hashFile(join(root, name)) ?? 'missing').join(':')).digest('hex');
 
-/** Merge per-process outputs of test-deps-hook.mjs (a test and its child processes) into `{ test: { file: hash } }`. */
-export function readHookOutput(directory, root = repositoryRoot) {
-  const files = new Map();
+/** Content seen by two processes of one test differed: never matches, so the test is selected again. */
+export const CHANGED_DURING_RUN = 'changed-during-run';
+/** Merge per-process outputs of test-deps-hook.mjs (a test and its child processes) into
+ * `{ test: { file: hash } }`, keeping the hash each file had when it was read. */
+export function readHookOutput(directory) {
+  const tests = new Map();
   for (const name of existsSync(directory) ? readdirSync(directory) : []) {
     const output = JSON.parse(readFileSync(join(directory, name), 'utf8'));
-    if (!files.has(output.test)) files.set(output.test, new Set());
-    output.files.forEach(file => files.get(output.test).add(file));
+    if (!tests.has(output.test)) tests.set(output.test, new Map());
+    const files = tests.get(output.test);
+    for (const [file, digest] of Object.entries(output.files))
+      files.set(file, files.has(file) && files.get(file) !== digest ? CHANGED_DURING_RUN : digest);
   }
-  return Object.fromEntries([...files].map(([test, paths]) => [test,
-    Object.fromEntries([...paths].sort().map(file => [file, hashFile(join(root, file))]))]));
+  return Object.fromEntries([...tests].map(([test, files]) => [test,
+    Object.fromEntries([...files].sort(([a], [b]) => a.localeCompare(b)))]));
 }
 
 export function readRecord(file = RECORD_FILE) {
@@ -88,11 +93,12 @@ export function selectAffected(record, current) {
   return { all: false, files, reasons };
 }
 
-/** Write a record; `tests` replaces the entries of the files that ran (all of them for a full run). */
-export function writeRecord(tests, { full, file = RECORD_FILE, root = repositoryRoot } = {}) {
+/** Write a record; `tests` replaces the entries of the files that ran (all of them for a full run).
+ * `nonCode` is the snapshot taken when the run started, so edits made during the run select all next time. */
+export function writeRecord(tests, { full, nonCode, file = RECORD_FILE, root = repositoryRoot } = {}) {
   const previous = full ? null : readRecord(file);
   const record = { version: RECORD_VERSION, node: process.version, packages: packagesHash(root), recordedAt: new Date().toISOString(),
-    nonCode: full ? nonCodeSnapshot(root) : previous?.nonCode ?? nonCodeSnapshot(root),
+    nonCode: full ? nonCode ?? nonCodeSnapshot(root) : previous?.nonCode ?? nonCode ?? nonCodeSnapshot(root),
     tests: { ...(previous?.tests ?? {}), ...tests } };
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(record)}\n`);

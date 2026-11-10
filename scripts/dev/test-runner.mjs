@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { spawn } from 'node:child_process';
-import { HOOK, readHookOutput, repositoryRoot, writeRecord } from './test-deps.mjs';
+import { HOOK, nonCodeSnapshot, readHookOutput, repositoryRoot, writeRecord } from './test-deps.mjs';
 
 const testRoot = join(repositoryRoot, 'src/test');
 
@@ -31,6 +31,7 @@ export function listTests({ smoke = false } = {}) {
  */
 export function runTests(files, { suite, budget, record = false, full = false }) {
   const directory = record ? mkdtempSync(join(tmpdir(), 'zoo-test-deps-')) : null;
+  const nonCode = record ? nonCodeSnapshot() : null;
   const start = performance.now();
   return new Promise(resolveRun => {
     const child = spawn(process.execPath, [...(record ? ['--import', HOOK] : []), '--test', '--test-concurrency',
@@ -43,7 +44,7 @@ export function runTests(files, { suite, budget, record = false, full = false })
       const exit = timedOut ? 124 : code ?? 1;
       let recorded = null;
       if (record) {
-        if (exit === 0) recorded = Object.keys(writeRecord(readHookOutput(directory), { full }).tests).length;
+        if (exit === 0) recorded = Object.keys(writeRecord(readHookOutput(directory), { full, nonCode }).tests).length;
         rmSync(directory, { recursive: true, force: true });
       }
       console.log(JSON.stringify({ suite, files: files.length, elapsedMs: Math.round(performance.now() - start), budgetMs: budget, timedOut,

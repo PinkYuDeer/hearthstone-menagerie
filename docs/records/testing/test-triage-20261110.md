@@ -38,8 +38,9 @@
 | 原测试 | 处理 | 覆盖去向 |
 |---|---|---|
 | `animal-sources.test.mjs`、`-2/-3/-4` 共 84 条 | 合并为 9 条房间代表路径 | 房间层：赛前 mouse、对局中 fox、被动 hedgehog × 三种来源（`animal-sources.test.mjs`，`support/animal-cases.mjs` 只留这三条路径）；每只动物每种来源的计分：`animal-source-scores` 84 条 |
-| 同上：鹦鹉复制鹦鹉 400、终局 5 | 下沉 | `animal-source-scores` parrot/copy（声明校验拒绝） |
-| 同上：狮子存活榜命令（缺人 400）、苍鹰护甲命令、毒液确认命令、锦鲤 `request_skill` 锁骰 | 房间层另有 | `engine/room/playing-facts`（狮子榜、苍鹰护甲）、`engine/room/ingest`/`postgame-decisions`（毒液确认）、`engine/room/koi-locks`；规则层分数见 `animal-source-scores` |
+| 同上：鹦鹉复制鹦鹉 400、终局 5 | 下沉 | `animal-source-scores` parrot/copy：一局只发一只鹦鹉，原用例是自我复制，规则层同样用原生夹具自我复制 400；夹具拒绝重复发牌 |
+| 同上：狮子存活榜命令（缺人 400）、苍鹰护甲命令、毒液确认命令、锦鲤 `request_skill` 锁骰 | 房间层另有 | `engine/room/playing-facts`（狮子榜、苍鹰护甲）、`engine/room/ingest`/`postgame-decisions`（毒液确认）、`engine/room/koi-locks`（服务器掷骰与重试不重掷）；规则层分数见 `animal-source-scores`，其中锁骰为 [6,6] 的断言只回读测试自己写入的锁，不算覆盖 |
+| 同上：河豚爆炸后 A 居末 | 下沉 | 规则层该断言跟随测试自己登记的名次，不算覆盖；爆炸改名次由 `animals/pufferfish` 首条与冒烟 G04 覆盖 |
 | 同上：`record_combat`、`record_skill_battle`、赛后战斗核对（蜘蛛、雄鸡） | 房间层另有 | `engine/room/playing-combat`、`ingest-records`、`postgame-checks`；规则层改用对应基础事实（`kill`、`damage`、`tribe.count`、`battle.result`、`survival.killable`、`battle.courage`、`armor.terminal`、`kill.coverage`） |
 | 同上：通知对象 | 下沉 | `animal-source-scores`。穿山甲复制：原断言把一条已撤回通知（发给复制者 A）也算进对象；推导中的有效对象是除两名持有者外的 C–H，规则层断言有效对象 |
 | 同上：熊局 2 号位黄鼠狼对局中声明 409 | 下沉 | `animal-source-scores` bear（阶段校验 409） |

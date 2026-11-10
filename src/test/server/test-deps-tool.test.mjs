@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { temporaryRoot } from '#server/paths.mjs';
-import { HOOK, readHookOutput, readRecord, repositoryRoot, selectAffected, writeRecord } from '#scripts/dev/test-deps.mjs';
+import { CHANGED_DURING_RUN, HOOK, readHookOutput, readRecord, repositoryRoot, selectAffected, writeRecord } from '#scripts/dev/test-deps.mjs';
 
 async function scratch(t) {
   const root = join(temporaryRoot, 'tmp', 'test-deps-tool');
@@ -50,6 +50,19 @@ test('test:affected record: a full run replaces the record, a partial run replac
   writeRecord({ 't/c.test.mjs': { z: '1' } }, { full: true, file, root: directory });
   assert.deepEqual(readRecord(file).tests, { 't/c.test.mjs': { z: '1' } });
   assert.equal(readRecord(file).node, process.version);
+  // The non-code snapshot is the one taken when the run started, not the state after it.
+  writeRecord({}, { full: true, nonCode: { 'src/a.json': 'at-start' }, file, root: directory });
+  assert.deepEqual(readRecord(file).nonCode, { 'src/a.json': 'at-start' });
+});
+
+test('test:affected hook output: keeps the hash read during the run; processes that saw different content force reselection', async t => {
+  const directory = await scratch(t);
+  await writeFile(join(directory, 'one.json'), JSON.stringify({ test: 't/a.test.mjs', files: { 'm/x.mjs': 'x-read', 'm/y.mjs': 'y1' } }));
+  await writeFile(join(directory, 'two.json'), JSON.stringify({ test: 't/a.test.mjs', files: { 'm/x.mjs': 'x-read', 'm/y.mjs': 'y2' } }));
+  assert.deepEqual(readHookOutput(directory), { 't/a.test.mjs': { 'm/x.mjs': 'x-read', 'm/y.mjs': CHANGED_DURING_RUN } });
+  const record = { version: 1, node: 'v', packages: 'p', nonCode: {}, tests: readHookOutput(directory) };
+  assert.deepEqual(selectAffected(record, { node: 'v', packages: 'p', nonCode: {}, tests: ['t/a.test.mjs'],
+    hash: path => ({ 'm/x.mjs': 'x-read', 'm/y.mjs': 'y2' })[path] }).files, ['t/a.test.mjs']);
 });
 
 test('test:affected hook: a test records modules it loads, code it reads as text and modules its child processes load', async t => {

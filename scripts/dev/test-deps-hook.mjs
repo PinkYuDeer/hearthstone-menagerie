@@ -7,8 +7,11 @@
  *     `fs` (pages served to HTTP tests, the browser catalog evaluated in a VM);
  *   - the same from child processes the test spawns: the hook passes itself on
  *     through NODE_OPTIONS and they record under the test file's name.
- * Files that are only written are recorded too when opened through `fs.open`;
- * the extra entry only makes selection wider.
+ * Each file is hashed when it is first loaded or read, so a file edited while the
+ * suite runs keeps the content the test actually saw. Files that are only written
+ * are recorded too when opened through `fs.open`; the extra entry only makes
+ * selection wider. Not recorded: stat/exists/readdir/copyFile, worker threads, and
+ * processes killed before exit; non-code files are covered by the run's snapshot.
  */
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import fs, { writeFileSync } from 'node:fs';
@@ -32,8 +35,16 @@ if (directory && !test && process.env.NODE_TEST_CONTEXT && process.argv[1]) {
 }
 
 if (directory && test) {
-  const loaded = new Set(process.argv[1] && test === key(resolve(process.argv[1])) ? [resolve(process.argv[1])] : []);
-  const note = path => { if (!path.includes(`${sep}node_modules${sep}`)) loaded.add(path); };
+  // A plain reference taken before the fs watch below: syncBuiltinESMExports() rebinds ESM
+  // imports to the watched function, and hashing must not record (and re-hash) itself.
+  const read = fs.readFileSync;
+  const hash = path => { try { return createHash('sha256').update(read(path)).digest('hex'); } catch { return null; } };
+  const loaded = new Map();
+  const note = path => {
+    if (path.includes(`${sep}node_modules${sep}`) || loaded.has(path)) return;
+    loaded.set(path, null); loaded.set(path, hash(path));
+  };
+  if (process.argv[1] && test === key(resolve(process.argv[1]))) note(resolve(process.argv[1]));
   registerHooks({
     load(url, context, nextLoad) {
       if (url.startsWith('file:')) { const path = fileURLToPath(url); if (path.startsWith(root + sep)) note(path); }
@@ -60,7 +71,7 @@ if (directory && test) {
   for (const name of ['readFile', 'open']) watch(fs.promises, name);
   syncBuiltinESMExports();
   process.on('exit', () => {
-    const files = [...loaded].map(key).sort();
+    const files = Object.fromEntries([...loaded].map(([path, digest]) => [key(path), digest]).sort(([a], [b]) => a.localeCompare(b)));
     const name = `${createHash('sha256').update(test).digest('hex').slice(0, 16)}-${process.pid}.json`;
     writeFileSync(join(directory, name), JSON.stringify({ test, files }));
   });

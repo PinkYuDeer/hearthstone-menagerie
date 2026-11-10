@@ -6,6 +6,11 @@ import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 export const ids = Object.freeze(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
 /** Physical finishing order by seat used by the room cases: A finishes fourth. */
 export const order = Object.freeze([1, 3, 2, 0, 4, 5, 6, 7]);
+// The draft deals each animal once and God's animal to nobody else.
+function dealt(animals, god) {
+  if (new Set(animals).size !== animals.length || animals.includes(god)) throw new TypeError('Each animal is dealt once per game');
+  return animals;
+}
 const fillers = ['deer', 'weasel', 'mouse', 'monkey', 'spider', 'mandarin-duck', 'flamingo', 'fox', 'cat', 'rabbit', 'viper', 'peacock', 'owl'];
 
 /** `picks`/`god` override the derived fixture (the intercept rooms use their own eight picks). */
@@ -19,6 +24,7 @@ export function fixture(key, source = 'native', { picks: given, god: givenGod } 
     if (['turtle', 'bear', 'skunk'].includes(key)) picks[2] = 'weasel';
     for (let index = 0; index < 8; index++) if (!picks[index]) picks[index] = fillers.find(candidate => candidate !== god && !picks.includes(candidate));
   }
+  dealt(picks, god);
   const s = scenario({ id: `source-${key}-${source}` }).players([...ids]);
   picks.forEach((animal, index) => s.pick(ids[index], animal));
   return s.god(god, { bind: ids[0], fromRound: 1 });
@@ -34,6 +40,7 @@ export function combatFixture({ picks = {}, id = 'combat' } = {}) {
     const animal = picks[index] ?? combatFillers.find(key => !used.has(key));
     used.add(animal); return animal;
   });
+  dealt(animals, 'lion');
   const s = scenario({ id, matchRound: 1 }).players([...ids]);
   animals.forEach((animal, index) => s.pick(ids[index], animal));
   return s.god('lion', { bind: ids[3] });

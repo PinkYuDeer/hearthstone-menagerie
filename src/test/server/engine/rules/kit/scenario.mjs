@@ -119,7 +119,8 @@ export class RuleScenario {
       }
       current.skills.push({ id: data.id, ...who, kind: type === 'copy' ? 'copy' : 'use', payload,
         status: data.status, sourceUseId, operationId: data.operationId, revision: 0,
-        createdAt: this.at, ...(data.status === 'approved' ? { approvedAt: this.at } : {}), judgeUpdates: [], replies: [] }); return;
+        createdAt: this.at, ...(data.status === 'approved' ? { approvedAt: this.at } : {}), judgeUpdates: [], replies: [],
+        ...copy(data.record ?? {}) }); return;
     }
     if (type === 'approve') {
       const row = use(data.id); if (row.withdrawn) throw new TypeError('Withdrawn declarations cannot be approved again');
@@ -159,6 +160,7 @@ export class RuleScenario {
       // A production command's own validate/write on this input; no executor, engine or derivation.
       const definition = [...PREGAME_COMMANDS, ...INGEST_COMMANDS].find(row => row.type === data.type);
       if (!definition) throw new RangeError('Unknown production command');
+      if (!definition.phases.includes(this.input.phase)) throw new RangeError(`Command not allowed in phase ${this.input.phase}`);
       let ids = 0;
       const ctx = { ...data.ctx, at: this.at, id: () => `${data.operationId}:${++ids}`, randomInt: max => max - 1 };
       definition.validate(this.input, data.payload, ctx);
@@ -206,11 +208,11 @@ export class RuleScenario {
   god(animalKey, { bind = null, owner = 'god', fromRound = this.input.roundNumber === 1 ? 9 : 1, operationId = 'god' } = {}) {
     return this.apply({ operationId, type: 'god', data: { animalKey, bind, owner, fromRound } });
   }
-  declare(actor, payload = {}, { id = `use:${actor}`, status = 'pending', operationId = id } = {}) {
-    return this.apply({ operationId, type: 'declare', data: { actor, payload, id, status, operationId } });
+  declare(actor, payload = {}, { id = `use:${actor}`, status = 'pending', operationId = id, record } = {}) {
+    return this.apply({ operationId, type: 'declare', data: { actor, payload, id, status, operationId, record } });
   }
-  copy(actor, target, { id = `copy:${actor}`, status = 'pending', operationId = id } = {}) {
-    return this.apply({ operationId, type: 'copy', data: { actor, target, payload: {}, id, status, operationId } });
+  copy(actor, target, { id = `copy:${actor}`, status = 'pending', operationId = id, record } = {}) {
+    return this.apply({ operationId, type: 'copy', data: { actor, target, payload: {}, id, status, operationId, record } });
   }
   approve(id, { operationId = `approve:${id}` } = {}) {
     return this.apply({ operationId, type: 'approve', data: { id } });
@@ -227,14 +229,19 @@ export class RuleScenario {
     return this.apply({ operationId, type: 'reviseRecord', data: { id, key, value, operationId } });
   }
   /** A declaration checked by the production validator at `stage`, stored with the validated payload. */
-  request(actor, payload = {}, { id = `use:${actor}`, status = 'approved', stage, operationId = id } = {}) {
+  request(actor, payload = {}, { id = `use:${actor}`, stage, operationId = id } = {}) {
     const current = this.input.current, god = actor === 'god';
     const envelope = god ? { id, actorType: 'god', ownerId: this.input.god?.id, playerId: current.god?.boundPlayerId ?? null,
       roleId: current.god?.borrowedRoleId, payload } : { id, actorType: 'player', playerId: actor, ownerId: actor, roleId: current.picks[actor], payload };
     const validated = validateDeclaration(loadRuleSet(), this.input, envelope, stage ? { stage } : {});
-    if (validated.kind === 'copy') return this.copy(actor, validated.payload.targetId, { id, status, operationId });
+    // The fields request_skill's acceptedRecord stores beside the validated payload: always auto-accepted.
+    const record = { autoAccepted: true, resolvedAt: this.at, declarationPhase: validated.declarationPhase,
+      declaredBeforeBinding: validated.declaredBeforeBinding, evidenceRevision: 0,
+      judgeUpdates: [{ id: `${id}:accepted`, kind: 'automatic_acceptance', createdAt: this.at, source: 'server',
+        recordedBy: { role: 'system', id: 'declaration-validator' } }] };
+    if (validated.kind === 'copy') return this.copy(actor, validated.payload.targetId, { id, status: 'approved', operationId, record });
     const { mode: _mode, copiedRoleId: _copied, ...fields } = validated.payload;
-    return this.declare(actor, fields, { id, status, operationId });
+    return this.declare(actor, fields, { id, status: 'approved', operationId, record });
   }
   dice(useId, values, { lockId = `koi-lock-${useId}`.replace(/[^A-Za-z0-9_-]/g, '-').padEnd(16, '0'), operationId = `dice:${useId}` } = {}) {
     return this.apply({ operationId, type: 'dice', data: { useId, values, lockId } });
