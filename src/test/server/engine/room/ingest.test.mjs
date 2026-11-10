@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { runIngestCommand } from '#server/engine/room/command.mjs';
+import { INGEST_CAPABILITY_COMMANDS } from '#server/engine/room/authority.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
@@ -41,12 +42,8 @@ function boardSnapshot(f, order = ids, seq = 1) {
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'source-account', summary: structuredClone(reducer.getSummary()) }] });
 }
-const ingestFacts = (f, snapshot = boardSnapshot(f)) =>
-  runIngestCommand(f.engine, 'room', { type: 'ingest_facts_evidence', snapshot }, 'ingest_facts');
-const INGEST_ENTRIES = [['ingest_pangolin_evidence', 'ingest_pangolin'],
-  ['ingest_tavern_upgrade_evidence', 'ingest_tavern_upgrade'], ['ingest_opening_evidence', 'ingest_opening'],
-  ['ingest_settlement_evidence', 'ingest_settlement'], ['ingest_coin_cap_evidence', 'ingest_coin_cap'],
-  ['ingest_hawk_evidence', 'ingest_hawk'], ['ingest_lion_evidence', 'ingest_lion'], ['ingest_combat_evidence', 'ingest_combat']];
+const ingestFacts = (f, snapshot = boardSnapshot(f)) => f.engine.reconcileRules('room', snapshot);
+const RETIRED_INGEST_KINDS = ['facts', 'pangolin', 'tavern_upgrade', 'opening', 'settlement', 'coin_cap', 'hawk', 'lion', 'combat'];
 function unchanged(f, action, status = 403) {
   const state = f.engine.serialize(), calls = f.calls(); assert.throws(action, { status });
   assert.deepEqual(f.engine.serialize(), state); assert.equal(f.calls(), calls);
@@ -67,26 +64,36 @@ test('private ingest entry: sealed observations → one derivation, exact replay
   assert.deepEqual(f.engine.serialize(), after); assert.equal(f.calls(), count);
 });
 
-test('capability table: browser identities and forged symbols cannot enter ingest or use one capability for another domain', () => {
+test('capability table: browser identities and forged symbols cannot enter ingest or use one capability for another entry', () => {
   const f = fixture(), snapshot = boardSnapshot(f);
   for (const token of ['judge', 'player-A', 'observer', null])
-    unchanged(f, () => f.act('ingest_facts_evidence', { snapshot }, token));
-  unchanged(f, () => f.act('ingest_facts_evidence', { snapshot }, null, Symbol('ingest_facts')));
-  unchanged(f, () => runIngestCommand(f.engine, 'room', { type: 'ingest_lion_evidence', snapshot }, 'ingest_hawk'));
-  assert.throws(() => new RoomEngine({}, { capabilities: { ingest_facts: Symbol('forged') } }), /private/);
+    unchanged(f, () => f.act('reconcile_rules', { snapshot }, token));
+  unchanged(f, () => f.act('reconcile_rules', { snapshot }, null, Symbol('ingest_reconcile')));
+  unchanged(f, () => runIngestCommand(f.engine, 'room', { type: 'reconcile_rules', snapshot }, 'companion'));
+  assert.throws(() => new RoomEngine({}, { capabilities: { ingest_reconcile: Symbol('forged') } }), /private/);
   assert.throws(() => new RoomEngine({}, { capabilities: { companion: Symbol('forged') } }), /private/);
 });
 
-test('all named evidence entries: domain capabilities only admit the fixed raw snapshot, never skill verdicts or fake receipts', () => {
-  for (const [type, capability] of INGEST_ENTRIES) {
+test('G26 retired per-domain ingest entries: old capability and command names are refused with 403, without writing or deriving', () => {
+  assert.deepEqual(Object.keys(INGEST_CAPABILITY_COMMANDS), ['companion', 'ingest_reconcile']);
+  const f = fixture(), snapshot = boardSnapshot(f);
+  for (const kind of RETIRED_INGEST_KINDS) {
+    unchanged(f, () => runIngestCommand(f.engine, 'room', { type: `ingest_${kind}_evidence`, snapshot }, `ingest_${kind}`));
+    unchanged(f, () => runIngestCommand(f.engine, 'room', { type: 'reconcile_rules', snapshot }, `ingest_${kind}`));
+    unchanged(f, () => runIngestCommand(f.engine, 'room', { type: `ingest_${kind}_evidence`, snapshot }, 'ingest_reconcile'));
+  }
+});
+
+test('reconcile entry: the ingest capability only admits the fixed raw snapshot, never skill verdicts or fake receipts', () => {
+  {
     const f = fixture(), snapshot = boardSnapshot(f), before = f.calls();
-    assert.deepEqual(runIngestCommand(f.engine, 'room', { type, snapshot }, capability), { changed: true });
+    assert.deepEqual(ingestFacts(f, snapshot), { changed: true });
     assert.equal(f.calls() - before, 1);
     assert.deepEqual(f.raw().current.skills, []); assert.deepEqual(f.raw().current.executionConfirmations ?? [], []);
     assert.equal(f.raw().current.ingestEvidence.snapshot.digest, snapshot.digest);
   }
   const f = fixture(), snapshot = boardSnapshot(f);
-  unchanged(f, () => runIngestCommand(f.engine, 'room', { type: 'ingest_facts_evidence', snapshot, verdict: 'satisfied' }, 'ingest_facts'), 400);
+  unchanged(f, () => runIngestCommand(f.engine, 'room', { type: 'reconcile_rules', snapshot, verdict: 'satisfied' }, 'ingest_reconcile'), 400);
   for (const type of ['finish_game', 'complete_skill_collaboration', 'resolve_skill', 'bind_god', 'record_pufferfish_order'])
     unchanged(f, () => f.engine.applyCompanionAction('room', { type }));
 });

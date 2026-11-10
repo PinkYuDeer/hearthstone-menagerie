@@ -1,5 +1,5 @@
 /** Private companion capabilities admit observations, never rule conclusions. */
-import { INGEST_CAPABILITY_COMMANDS, reject } from '#server/engine/room/authority.mjs';
+import { reject } from '#server/engine/room/authority.mjs';
 import { acceptIngestSnapshot, validateIngestSnapshot, acceptCompanionObservation } from '#server/ingest/integration/ingest-command-records.mjs';
 import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap.mjs';
@@ -34,52 +34,48 @@ function snapshotOptions(ctx, kind) {
   return { at: ctx.at, id: ctx.id, kind,
     getVerifiedCardCatalog: ctx.options.getVerifiedCardCatalog };
 }
-const snapshots = Object.entries(INGEST_CAPABILITY_COMMANDS).filter(([capability]) => capability !== 'companion')
-  .map(([capability, [type]]) => {
-    // The single sealed entry also carries the website room-event cursor. The
-    // roster/battle/leaderboard display is projected by public-room from the
-    // admitted evidence; only the cursor metadata is a record here.
-    const reconcile = capability === 'ingest_reconcile', allowed = reconcile ? ['snapshot', 'roomEvent', 'refreshCatalog'] : ['snapshot'];
-    return { type, authority: [`capability:${capability}`], phases, recordPaths,
-      result: true, noChange: true,
-      validate(room, payload, ctx) {
-        exact(payload, allowed);
-        if (reconcile && payload.refreshCatalog !== undefined && typeof payload.refreshCatalog !== 'boolean') reject('refreshCatalog 须为布尔值');
-        if (reconcile) validateRoomEvent(room, payload.roomEvent);
-        const latest = ctx.options.latestIngestSnapshot?.(room.id);
-        if (latest && latest.digest !== payload.snapshot?.digest) reject('采集封印已更新，请使用当前服务器证据', 409);
-        validateIngestSnapshot(room, payload.snapshot);
-        if (reconcile && !payload.refreshCatalog && roomEventNoop(room, payload)) return;
-        if (reconcile && payload.roomEvent && room.current?.ingestEvidence?.roomEvent?.eventId === payload.roomEvent.eventId)
-          reject('同一采集事件编号不能携带不同证据', 409);
-      },
-      write(room, payload, ctx) {
-        // Exact replay of the same sealed event is a no-op: no extraction, no
-        // derivation, no revision or evidence-history growth.
-        if (reconcile && !payload.refreshCatalog && roomEventNoop(room, payload)) return { patch: {}, changed: false, result: { changed: false } };
-        const accepted = acceptIngestSnapshot(room, payload.snapshot, { ...snapshotOptions(ctx, capability), force: payload.refreshCatalog === true });
-        const roomEvent = reconcile && payload.roomEvent ? structuredClone(payload.roomEvent) : null;
-        const evidenceWithMetadata = (patch, previousEvidence) => roomEvent
-          ? { ...(patch?.['current.ingestEvidence'] ?? previousEvidence ?? {}), roomEvent } : patch;
-        if (!accepted.changed) {
-          const clock = reconcile ? snapshotClockPatch(room, payload.snapshot) : { patch: {} };
-          const evidence = roomEvent ? evidenceWithMetadata(null, room.current?.ingestEvidence) : null;
-          const patch = { ...clock.patch, ...(evidence ? { 'current.ingestEvidence': evidence } : {}) };
-          const changed = Object.keys(patch).length > 0;
-          return { patch, changed, result: { changed } };
-        }
-        const input = structuredClone(room);
-        for (const [path, value] of Object.entries(accepted.patch)) {
-          if (path.startsWith('current.')) input.current[path.slice('current.'.length)] = value;
-          else input[path] = value;
-        }
-        const coin = coinCapEvidencePatch(input, payload.snapshot, { at: ctx.at, id: ctx.id });
-        const clock = reconcile ? snapshotClockPatch(input, payload.snapshot) : { patch: {} };
-        const patch = { ...accepted.patch, ...coin.patch, ...clock.patch };
-        if (roomEvent) patch['current.ingestEvidence'] = evidenceWithMetadata(accepted.patch, room.current?.ingestEvidence);
-        return { ...accepted, patch, result: { changed: true } };
-      } };
-  });
+// The single sealed entry also carries the website room-event cursor. The
+// roster/battle/leaderboard display is projected by public-room from the
+// admitted evidence; only the cursor metadata is a record here.
+const reconcile = { type: 'reconcile_rules', authority: ['capability:ingest_reconcile'], phases, recordPaths,
+  result: true, noChange: true,
+  validate(room, payload, ctx) {
+    exact(payload, ['snapshot', 'roomEvent', 'refreshCatalog']);
+    if (payload.refreshCatalog !== undefined && typeof payload.refreshCatalog !== 'boolean') reject('refreshCatalog 须为布尔值');
+    validateRoomEvent(room, payload.roomEvent);
+    const latest = ctx.options.latestIngestSnapshot?.(room.id);
+    if (latest && latest.digest !== payload.snapshot?.digest) reject('采集封印已更新，请使用当前服务器证据', 409);
+    validateIngestSnapshot(room, payload.snapshot);
+    if (!payload.refreshCatalog && roomEventNoop(room, payload)) return;
+    if (payload.roomEvent && room.current?.ingestEvidence?.roomEvent?.eventId === payload.roomEvent.eventId)
+      reject('同一采集事件编号不能携带不同证据', 409);
+  },
+  write(room, payload, ctx) {
+    // Exact replay of the same sealed event is a no-op: no extraction, no
+    // derivation, no revision or evidence-history growth.
+    if (!payload.refreshCatalog && roomEventNoop(room, payload)) return { patch: {}, changed: false, result: { changed: false } };
+    const accepted = acceptIngestSnapshot(room, payload.snapshot, { ...snapshotOptions(ctx, 'ingest_reconcile'), force: payload.refreshCatalog === true });
+    const roomEvent = payload.roomEvent ? structuredClone(payload.roomEvent) : null;
+    const evidenceWithMetadata = (patch, previousEvidence) => roomEvent
+      ? { ...(patch?.['current.ingestEvidence'] ?? previousEvidence ?? {}), roomEvent } : patch;
+    if (!accepted.changed) {
+      const clock = snapshotClockPatch(room, payload.snapshot);
+      const evidence = roomEvent ? evidenceWithMetadata(null, room.current?.ingestEvidence) : null;
+      const patch = { ...clock.patch, ...(evidence ? { 'current.ingestEvidence': evidence } : {}) };
+      const changed = Object.keys(patch).length > 0;
+      return { patch, changed, result: { changed } };
+    }
+    const input = structuredClone(room);
+    for (const [path, value] of Object.entries(accepted.patch)) {
+      if (path.startsWith('current.')) input.current[path.slice('current.'.length)] = value;
+      else input[path] = value;
+    }
+    const coin = coinCapEvidencePatch(input, payload.snapshot, { at: ctx.at, id: ctx.id });
+    const clock = snapshotClockPatch(input, payload.snapshot);
+    const patch = { ...accepted.patch, ...coin.patch, ...clock.patch };
+    if (roomEvent) patch['current.ingestEvidence'] = evidenceWithMetadata(accepted.patch, room.current?.ingestEvidence);
+    return { ...accepted, patch, result: { changed: true } };
+  } };
 const companion = { type: 'apply_companion_observation', authority: ['capability:companion'], phases, recordPaths,
   result: true, noChange: true,
   validate(room, payload) { exact(payload, ['observation']); if (!payload.observation) reject('请提供实际伴侣观察'); },
@@ -115,4 +111,4 @@ const viper = { type: 'confirm_viper_target', authority: ['judge'], phases,
       payload: { targetId }, actor: { role: 'judge', id: ctx.actor.id }, previousTargetId: use.payload?.targetId ?? null });
     return { patch: { 'current.skills': skills } };
   } };
-export const INGEST_COMMANDS = [...snapshots, companion, viper, ...INGEST_REVIEW_COMMANDS];
+export const INGEST_COMMANDS = [reconcile, companion, viper, ...INGEST_REVIEW_COMMANDS];

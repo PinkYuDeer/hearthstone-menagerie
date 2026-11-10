@@ -5,12 +5,11 @@ export class RoomError extends Error {
 export const reject = (message, status = 400) => { throw new RoomError(message, status); };
 
 /** Server entry points each hold a distinct capability. No uploader-supplied
- * verdict or capability name can grant a room lifecycle/receipt permission. */
+ * verdict or capability name can grant a room lifecycle/receipt permission.
+ * One sealed upload is one `reconcile_rules` command and one derivation. */
 export const INGEST_CAPABILITY_COMMANDS = Object.freeze(Object.fromEntries([
   ['companion', ['apply_companion_observation']],
   ['ingest_reconcile', ['reconcile_rules']],
-  ...['facts', 'pangolin', 'tavern_upgrade', 'opening', 'settlement', 'coin_cap', 'hawk', 'lion', 'combat']
-    .map(kind => [`ingest_${kind}`, [`ingest_${kind}_evidence`]]),
 ].map(([key, values]) => [key, Object.freeze(values)])));
 export function authorizeIngestEntry(capability, type) {
   if (!INGEST_CAPABILITY_COMMANDS[capability]?.includes(type)) reject('采集能力不支持此操作', 403);

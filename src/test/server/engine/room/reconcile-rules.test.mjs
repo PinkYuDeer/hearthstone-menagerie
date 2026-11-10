@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
-import { runIngestCommand } from '#server/engine/room/command.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
@@ -75,29 +74,6 @@ test('reconcileRules exact replay and older source watermark: zero derivations a
   assert.equal(f.engine.reconcileRules('room', seal(f.input, [recruit(3)])).changed, false);
   for (let index = 0; index < 3; index++) { f.engine.getRoom('room', 'judge'); f.engine.getRoom('room', 'player-A'); f.raw(); f.engine.serialize(); }
   assert.equal(f.calls(), calls); assert.deepEqual(f.engine.serialize(), before);
-});
-
-test('reconcileRules after named admission: same seal supplies its missing clock once without re-extraction, including after restore', async () => {
-  for (const restored of [false, true]) {
-    const f = fixture(), provider = await signedFactCatalog();
-    const snapshot = seal(f.input, [recruit(4), { kind: 'game_build_observed', gameRound: 4,
-      phase: 'recruit', payload: { build: boardBuild } }, combatOpening({ gameRound: 4,
-      localPlayerId: 1, opponentPlayerId: 2, players: [{ playerId: 1, health: 30, armor: 0 }, { playerId: 2, health: 30, armor: 0 }],
-      friendlyBoard: [boardUnit('DUAL', 1, 1)], opponentBoard: [] })]);
-    runIngestCommand(f.engine, 'room', { type: 'ingest_facts_evidence', snapshot }, 'ingest_facts');
-    assert.equal(createRoomFacts(f.raw()).get('game.clock').state, 'unknown');
-    if (restored) f.engine.restore(f.engine.serialize());
-    const before = f.raw(), calls = f.calls(); let catalogCalls = 0;
-    const result = f.engine.reconcileRules('room', snapshot, { getVerifiedCardCatalog() { catalogCalls++; return provider(boardBuild); } });
-    assert.equal(result.changed, true); assert.equal(f.calls() - calls, 1); assert.equal(catalogCalls, 0);
-    const after = f.raw(); assert.equal(createRoomFacts(after).get('game.clock').value.gameRound, 4);
-    assert.deepEqual(after.current.ingestEvidence, before.current.ingestEvidence);
-    assert.deepEqual(after.current.ingestFactPool, before.current.ingestFactPool);
-    assert.deepEqual(after.current.ruleFacts, before.current.ruleFacts);
-    const committed = f.engine.serialize(), count = f.calls();
-    assert.equal(f.engine.reconcileRules('room', snapshot).changed, false);
-    assert.deepEqual(f.engine.serialize(), committed); assert.equal(f.calls(), count);
-  }
 });
 
 test('reconcileRules trusted clock: rabbit declaration3/effect4 → active then expired window only after write, never during queries', () => {

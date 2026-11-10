@@ -8,7 +8,6 @@ import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
-import { runIngestCommand } from '#server/engine/room/command.mjs';
 import { setup, room, at, ids, physicalFact, sessions } from '#test/server/engine/room/support/fixture.mjs';
 
 // Real source reducer → sealed snapshot → raw fact pool → real derivation's
@@ -146,17 +145,17 @@ test('withdrawn coordinate survives an unrelated sealed turn update; a genuine n
       bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
     sources: [{ sourceId, accountId: 'account', summary: structuredClone(reducer.getSummary()) }] });
   }
-  runIngestCommand(engine, 'room', { type: 'ingest_facts_evidence', snapshot: seal() }, 'ingest_facts');
+  engine.reconcileRules('room', seal());
   const candidate = raw().current.ruleProjection.ingestReviews.find(row => row.kind === 'board.recruitStart' && row.key.gameRound === 4);
   engine.action('room', 'judge', { type: 'review_ingest_lion', revision: raw().revision, ...body(candidate, 'withdraw') });
   assert.equal(createRoomFacts(raw()).get('board.recruitStart', { gameRound: 4 }).reason, 'automatic_observation_withdrawn');
   const decisions = structuredClone(raw().current.ingestReviewDecisions);
-  runIngestCommand(engine, 'room', { type: 'ingest_facts_evidence', snapshot: seal({ unrelated: true }) }, 'ingest_facts');
+  engine.reconcileRules('room', seal({ unrelated: true }));
   const held = createRoomFacts(raw()).get('board.recruitStart', { gameRound: 4 });
   assert.equal(held.state, 'unknown'); assert.equal(held.reason, 'automatic_observation_withdrawn');
   assert.deepEqual(raw().current.ingestReviewDecisions, decisions);
   assert.equal(raw().current.ruleProjection.ingestReviews.some(row => row.kind === 'board.recruitStart' && row.key.gameRound === 4), false);
-  runIngestCommand(engine, 'room', { type: 'ingest_facts_evidence', snapshot: seal({ unrelated: true, replaced: true }) }, 'ingest_facts');
+  engine.reconcileRules('room', seal({ unrelated: true, replaced: true }));
   const updated = createRoomFacts(raw()).get('board.recruitStart', { gameRound: 4 });
   assert.notEqual(updated.reason, 'automatic_observation_withdrawn');
   assert.ok(raw().current.ruleProjection.ingestReviews.some(row => row.kind === 'board.recruitStart' && row.key.gameRound === 4));

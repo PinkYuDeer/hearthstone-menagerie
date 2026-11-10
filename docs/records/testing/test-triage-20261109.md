@@ -96,3 +96,13 @@
 另：`rules/lifecycle.test.mjs` 删除 3 行 `pregamePreparation` 对比（未减用例，理由 R5），替代为同文件 `projectPreparation` 与公开 `current.postgamePreparation` 的断言；`scripts/dev/manual-opening.fixture.mjs` 是旧 opening 投影手工夹具，替代为 `rules/ingest-opening*` 采集用例。
 
 对照工具本身（`shadow-compare`、`live-score-shadow`、`legacy-evaluator`、`comparison`、`difference-groups`、`compare-scores`、`golden-recorder`、`fact-supplements`、`obligations-evaluator`、`scores-evaluator`、`instrument-engine`，以及只为它们服务且无其他调用方的 `grants-projection`、`grants-corpus`、`combination-corpus`、`earliest-acceptance`）随任务删除；保留 `export-archived-games`、`archive-reconstruction`、`archive-comparison`。`executor.test.mjs` 中“`calculateSkills`、`refreshRabbitReceiptWindows` 不存在”的断言属于新层缺失接口 guard，保留。
+
+## 阶段 08 删除分领域采集入口（2026-11-10）
+
+依据：用户裁决删除 9 个 `ingest_<领域>_evidence` 命令及能力（08-cutover.md 结果审核第 2 项）。原调用改走 `reconcile_rules`（`engine.reconcileRules`），断言不改；只测分领域入口本身的用例如下处理。
+
+| 文件 | 测试/断言 | 处置 | 覆盖去向 |
+|---|---|---|---|
+| room/ingest.test.mjs | all named evidence entries（8 个入口逐个接纳） | 循环删除，保留同一组断言作用于 `reconcile_rules`，改名 reconcile entry | 同文件 reconcile entry；G26 |
+| room/ingest.test.mjs | capability table：`ingest_facts` 私有、`ingest_hawk` 不能发 `ingest_lion_evidence` | 改为 `ingest_reconcile` 私有、`companion` 不能发 `reconcile_rules` | 同文件 capability table；G26 |
+| room/reconcile-rules.test.mjs | reconcileRules after named admission（先分领域接纳不带时钟，再 reconcile 补时钟） | 删除：前置状态只能由已删除入口产生 | 时钟写入：reconcileRules multi-fact upload、trusted clock；同封印不重提取：exact replay、eventId replay |
