@@ -15,6 +15,13 @@ test('抽取夹具契约：提交的房间上下文与真实命令重新生成�
     `src/test/server/support/fixtures/extraction-rooms.json is stale; regenerate it with: ${REGENERATE}`);
 });
 
+// A final coin-cap observation of seat 1 by its own companion, in the same capture as the other uploads.
+const coinCapSnapshot = s => opponentFactSnapshot(s, { captures: [{ events: [{ section: 'coinCaps', seq: 6, round: 8, phase: 'complete',
+  visibility: 'owner_private', value: { kind: 'coin_cap_snapshot', playerId: 1, coinCap: 25, coinCapEvidence: 'battlegrounds_gold_cap:3148',
+    trigger: 'player_terminal:LOST', stateQuality: 'observed_tag_state', final: true } }] }] });
+// Report ids and times come from each path's own id source and clock.
+const reports = room => (room.current.achievementReports ?? []).map(({ id: _id, createdAt: _c, updatedAt: _u, resolvedAt: _r, ...report }) => report);
+
 test('抽取路径契约：同一组上传经真实引擎 reconcile_rules 与经提取路径，接纳结果、事实池和读出的事实相同', async () => {
   const { scenarios } = generateExtractionRooms();
   const room = scenarios['deer-playing'], extraction = extractionScenario('deer-playing');
@@ -26,11 +33,14 @@ test('抽取路径契约：同一组上传经真实引擎 reconcile_rules 与经
     ['damage result with next recruit board', s => opponentFactSnapshot(s, { captures: [damageCapture()] })],
     ['combat board with a signed card catalog', s => combatBoardSnapshot(s, [combatBoardCapture({ friendly: [boardUnit('DUAL', 1)] })]),
       { getVerifiedCardCatalog }],
+    ['final coin cap of the uploading player', coinCapSnapshot],
   ];
   const compare = label => {
     const engineRoom = room.privateRoom(), extracted = extraction.privateRoom();
     assert.deepEqual(extracted.current.ingestFactPool, engineRoom.current.ingestFactPool, `${label}: fact pool`);
     assert.deepEqual(extracted.formalCompanion, engineRoom.formalCompanion, `${label}: companion record`);
+    assert.deepEqual(extracted.current.ingestCoinCapLedger, engineRoom.current.ingestCoinCapLedger, `${label}: coin-cap ledger`);
+    assert.deepEqual(reports(extracted), reports(engineRoom), `${label}: achievement reports`);
     const engineFacts = createRoomFacts(engineRoom), extractedFacts = createRoomFacts(extracted);
     for (const row of engineRoom.current.ingestFactPool.facts)
       assert.deepEqual(extractedFacts.get(row.kind, row.key), engineFacts.get(row.kind, row.key), `${label}: ${row.kind} ${JSON.stringify(row.key)}`);
@@ -43,6 +53,8 @@ test('抽取路径契约：同一组上传经真实引擎 reconcile_rules 与经
     compare(label);
     last = [snapshot, options];
   }
+  assert.deepEqual(reports(room.privateRoom()).map(({ coinCap, status, authority }) => ({ coinCap, status, authority })),
+    [{ coinCap: 25, status: 'approved', authority: 'ingest_auto' }], 'the coin-cap upload produced a report on both paths');
   // An exact replay of the last seal changes neither path.
   assert.deepEqual(applyEvidence(extraction, ...last), { changed: false });
   assert.deepEqual(applyEvidence(room, ...last), { changed: false });
