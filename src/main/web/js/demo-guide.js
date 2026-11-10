@@ -405,7 +405,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     } else {
       title = `${number}${animal} · ${secondRabbit ? '第二次发动' : guide.step === 'operate' && guide.actionType === 'request_skill' ? '发动技能' : this.phaseFor(guide.roleId)}`;
       const passive = this.phaseFor(guide.roleId) === '被动技能';
-      copy = guide.step === 'operate' ? this.room.demo.mode === 'player' ? '点击高亮的“发起技能”，在正式技能表单中选择目标或回合，再提交。裁判会自动确认，申请状态在原位置同步。' : '打开该选手的技能页面，填写目标或回合。提交后回到裁判确认位置。' : secondRabbit ? '在战斗阶段提前申报：真实房间按伴侣回合校验，默认下一回合，也可选择更后回合；教程使用独立模拟回合。接下来填写第二次生效回合。' : this.escape(guide.detailed ? role?.rules || role?.brief : role?.brief || role?.rules);
+      copy = guide.step === 'operate' ? this.room.demo.mode === 'player' ? '点击高亮的“发起技能”，在正式技能表单中选择目标或回合，再提交。裁判会自动确认，申请状态在原位置同步。' : '打开该选手的技能页面，填写目标或回合。提交后回到裁判确认位置。' : secondRabbit ? '在战斗阶段提前申报：真实房间按伴侣回合校验，默认下一回合，也可选择更后回合；教程使用独立模拟回合。接下来填写第二次的声明回合。' : this.escape(guide.detailed ? role?.rules || role?.brief : role?.brief || role?.rules);
       if (guide.step !== 'operate') {
         const stage = { pregame: 'pre', playing: 'during', postgame: 'post' }[this.room.phase];
         const available = this.env.skillStages(guide.roleId).includes(stage) && !passive;
@@ -422,7 +422,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     const crowdReady = this.room.demo.mode === 'player' && guide.kind === 'draft' && guide.manualPick && guide.step === 'ready' ? '<button type="button" class="button gold small" data-demo-pick-ready>前往准备就绪</button>' : '';
     const note = guide.kind === 'settlement' ? '核对本局积分后，裁判确认结算并继续比赛。' : secondRabbit ? '裁判会自动确认，其他选手会在 2 秒内陆续随机确认收到。' : this.room.demo.mode === 'player' ? '裁判确认会自动进行，同类操作只引导一次。' : '学过的流程会快速自动进行。';
     const timing = this.firstPregameLesson() && guide.kind === 'player' && guide.step === 'intro' ? `<p class="demo-guide-copy">${this.pregameTimingCopy(guide.roleId)}</p>` : '';
-    const perspective = secondRabbit ? `<p class="demo-guide-copy">兔子每局有两次发动机会。第一次选择了第 ${Number(guide.previousEffectiveRound)} 回合，本次请选择更晚的回合。</p>` : this.activeSkillLesson() && Number(guide.roleId) === 9 ? '<p class="demo-guide-copy">现在切换到 2 号选手（兔子）的视角，学习局中技能。</p>' : '';
+    const perspective = secondRabbit ? `<p class="demo-guide-copy">兔子每局有两次发动机会。第一次在第 ${Number(guide.previousEffectiveRound)} 回合生效，本次的声明回合至少填第 ${Number(guide.previousEffectiveRound)} 回合，技能在它的下一回合生效。</p>` : this.activeSkillLesson() && Number(guide.roleId) === 9 ? '<p class="demo-guide-copy">现在切换到 2 号选手（兔子）的视角，学习局中技能。表单里的“声明回合”填你申报时所在的游戏回合，教程中填 1–8 之间任一回合即可，技能在下一回合生效。</p>' : '';
     const nativeGod = guide.kind === 'god' && this.room.demo.mode === 'judge' && guide.step === 'operate';
     const nativeDraft = this.room.demo.mode === 'player' && guide.kind === 'draft' && (guide.actionType === 'stage_draft' || guide.manualPick)
       && ['operate', 'ready'].includes(guide.step) && (!this.room.demo.viewerPlayerId || guide.playerId === this.room.demo.viewerPlayerId);
@@ -488,6 +488,12 @@ window.ZooDemoGuide = class ZooDemoGuide {
   }
 
   playerSkillOpened(form) {
+    // The rabbit lesson practises a second use in a later round: its declaration round starts at the first use's effect round.
+    const previous = Number(this.guide?.previousEffectiveRound);
+    if (this.room?.demo?.mode === 'player' && this.guide?.skillUseNumber === 2 && previous && form?.id === 'skill-form' && form.elements.gameRound) {
+      form.elements.gameRound.min = String(previous);
+      if (Number(form.elements.gameRound.value) < previous) form.elements.gameRound.value = '';
+    }
     if (!this.targetSkillLesson() || this.room.demo.paused || form?.id !== 'skill-form' || Number(form.dataset.effectiveRole) !== Number(this.guide.roleId) || form.dataset.actorType !== 'player') return;
     if (this.targetLesson?.form === form) return;
     const select = form.querySelector('select[name="targetId"]');
@@ -858,7 +864,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     if (this.pending || this.room?.demo?.paused || this.automation?.key !== key || this.automation.manual) return;
     this.pending = true;
     const operation = this.automation, action = operation.payload?.type;
-    const names = { acknowledge_skill: 'acknowledge-skill', resolve_skill: 'confirm-skill', complete_skill_collaboration: 'complete-skill-collaboration', confirm_viper_target: 'confirm-viper-target', resolve_skill_battle: 'approve-skill-battle', resolve_skunk_damage: 'approve-skunk-report', resolve_combat_report: 'approve-combat-report' };
+    const names = { complete_skill_collaboration: 'complete-skill-collaboration', confirm_viper_target: 'confirm-viper-target', resolve_skill_battle: 'approve-skill-battle', resolve_skunk_damage: 'approve-skunk-report', resolve_combat_report: 'approve-combat-report' };
     const selector = this.room.demo.mode === 'player' && this.guide?.kind === 'player' && this.guide.step === 'operate' ? '[data-action="open-skill"]' : action ? `[data-action="${names[action] || action}"]` : '[data-demo-next]';
     const button = this.automation.silent ? null : this.preview?.dialog.open ? this.preview.dialog.querySelector('button[type="submit"]') : this.dialog.open ? this.dialog.querySelector('[data-demo-next]') : this.highlight?.matches?.(selector) ? this.highlight : this.highlight?.querySelector(selector) || document.querySelector(selector)
       || (['bind_god', 'set_elimination_round'].includes(action) ? this.highlight?.querySelector('button[type="submit"]') : null);
