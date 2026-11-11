@@ -79,14 +79,7 @@ export function projectExecutionStates(room, derivation, { notices } = {}) {
       evidenceRequired: work.some(row => row.kind === 'evidence'),
       requiredEvidenceFromIds: unique(work.filter(row => row.kind === 'evidence').flatMap(row => row.audience)),
       ...(notice?.receiptWindow ? { receiptWindow: notice.receiptWindow } : {}) };
-    if (instance.animalKey === 'lion') Object.assign(state, { lionSelection: 'last_survivor_at_recruit_start',
-      lionTargetState: ineffective ? 'not_applicable' : needs.some(row => row.query.kind === 'lion.board' && row.state === 'conflict')
-        ? 'conflict' : constraints.length ? 'bound' : 'awaiting_board',
-      ...(constraints.length ? { lionTargetId: constraints[0].originalRecipient ?? constraints[0].recipient } : {}) });
-    if (instance.animalKey === 'fox') state.foxWindow = { closed: state.windowClosed,
-      state: state.windowClosed ? 'closed' : awaitingTarget ? 'awaiting_target' : 'active',
-      effectRound: notice?.effectRound ?? use.payload.effectiveRound ?? use.payload.gameRound + 1,
-      targetIds: state.windowClosed ? [] : targetIds };
+    Object.assign(state, instance.definition.records?.executionState?.(state, { use, needs, constraints, notice }));
     if (identity.relationState) {
       state.executionStatus = identity.relationState === 'conflict' ? 'conflict' : 'pending_evidence';
       state.executionConfirmed = false;

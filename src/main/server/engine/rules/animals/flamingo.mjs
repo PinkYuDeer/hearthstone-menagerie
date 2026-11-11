@@ -79,7 +79,10 @@ const registrations = [
   { id: 'god-declaration', kind: 'declaration', actors: ['judge'], phases: ['pregame'],
     command: 'request_god_skill' },
   { id: 'kills', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'record_combat', factKind: 'kill' },
+    command: 'record_combat', factKind: 'kill' , validate(fields, { selected, fail }) {
+      if (fields.killerId !== selected.use.payload.targetId) fail('操纵只能登记被操纵者的真实击杀');
+      return fields;
+    }},
   { id: 'kill-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'resolve_combat_report', factKind: 'kill' },
   { id: 'kill-coverage', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],

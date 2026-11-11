@@ -261,6 +261,22 @@ test('registration declaration: malformed kinds, identity, audience, phase, sche
   assert.deepEqual(defineAnimal(definition({ registrations: [] })).registrations, []);
 });
 
+test('definition-owned input readers and registration validators are callable metadata, never executed while defining', () => {
+  let calls = 0;
+  const hook = () => { calls++; throw new Error('not during registration'); };
+  const source = definition({ records: { payloadInput: hook, decisions: hook, resolutions: hook, requiredTimings: hook },
+    registrations: [{ id: 'battle', kind: 'battle-record', actors: ['owner'], phases: ['playing'],
+      command: 'record_combat', validate: hook }] });
+  const result = defineAnimal(source);
+  assert.equal(result.records.payloadInput, hook);
+  assert.equal(result.registrations[0].validate, hook);
+  assert.equal(calls, 0);
+  assert.equal(Object.isFrozen(result.records), true);
+  reject(definition({ records: { payloadInput: true } }));
+  reject(definition({ records: { unexpected: hook } }));
+  reject(definition({ registrations: [{ ...source.registrations[0], validate: null }] }));
+});
+
 test('elephant definition architecture §15: recursively frozen authored input → defaults and validation need no mutation', () => {
   const freeze = value => {
     if (value && typeof value === 'object') {

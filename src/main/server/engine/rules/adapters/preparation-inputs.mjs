@@ -5,6 +5,7 @@ import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { readPreparationChecks } from '#server/engine/rules/adapters/preparation-checks.mjs';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
+import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 
 function requiredTimings(room, derivation) {
   const host = room.current?.god?.boundPlayerId;
@@ -14,31 +15,22 @@ function requiredTimings(room, derivation) {
   const active = inputs.activationInputs.map(input => ({ ...input, instance: instances.get(input.instanceId) }))
     .filter(input => input.instance?.state === 'active');
   const gods = active.filter(input => input.origin === 'symbiosis');
-  const hasGod = key => gods.some(input => input.animalKey === key);
-  const godUse = gods.some(input => {
-    const { animalKey, use, instance } = input, start = instance.grantWindow.from;
-    // Entry-only restrictions never extend into the delayed first-game grant.
-    if (animalKey === 'pangolin') return false;
-    if (animalKey === 'viper') return (use?.payload?.hits ?? []).some(hit => hit.gameRound >= start);
-    if (animalKey === 'peacock') return (use?.payload?.gameRounds ?? []).some(round => round >= start);
-    return true;
-  });
+  const godUse = gods.some(input => input.instance.definition?.records?.preparation?.(room, input.use,
+    { input, start: input.instance.grantWindow.from }) ?? true);
   const placements = derivation.placements ?? (room.players ?? []).map(player => ({ playerId: player.id,
     outcome: derivation.facts.get('placement.final', { playerId: player.id }) }));
   const ranks = placements.filter(row => row.outcome.state === 'known')
     .toSorted((left, right) => left.outcome.value - right.outcome.value).map(row => row.playerId);
-  const godBear = hasGod('bear'), ordinaryPanda = active.some(input => input.origin !== 'symbiosis'
-    && input.subjectId !== host && input.animalKey === 'panda');
-  const elephantHost = ranks.indexOf(host) + 1 >= 4 && active.some(input => input.subjectId === host
-    && input.animalKey === 'elephant' && (input.origin === 'symbiosis' || godBear));
+  const hasGodImmunity = gods.some(input => input.instance.definition?.intercept?.slot === 'immunity');
   const entry = symbiosisEntryAlivePlayerIds(room, derivation.facts), alive = entry && new Set(entry);
+  const requested = new Set(godUse ? [ranks[1]] : []);
+  for (const input of active) for (const playerId of input.instance.definition?.records?.requiredTimings?.(room, input.use,
+    { input, host, ranks, alive, hasGodImmunity }) ?? []) requested.add(playerId);
   // Resolved blast casualties have a rule-projected death already. Excluding
   // them from a timing question does not promote that death into a physical fact.
   const casualties = new Set((derivation.blasts ?? []).flatMap(blast => blast.alivePlayerIds
     .filter(id => !blast.protectedPlayerIds.includes(id))));
-  return ranks.filter((id, index) => id && index > 0 && !casualties.has(id)
-    && (hasGod('panda') && (!alive || alive.has(id)) || godUse && index === 1
-      || (godBear && ordinaryPanda || elephantHost || hasGod('rooster')) && id === host))
+  return ranks.filter((id, index) => id && index > 0 && !casualties.has(id) && requested.has(id))
     .map(playerId => ({ playerId, outcome: derivation.facts.get('eliminationRound', { playerId }) }));
 }
 
@@ -47,7 +39,7 @@ export function readPreparationInputs(room, derivation) {
   for (const instance of derivation.instances.filter(row => row.state !== 'revoked')) {
     const declaration = instance.definition?.declare;
     if (!declaration) continue;
-    const kind = instance.animalKey === 'parrot' ? 'copy' : 'use';
+    const kind = isGrantProvider(instance.animalKey, { animals: [instance.definition] }) ? 'copy' : 'use';
     for (const stage of declaration.stages.filter(stage => ['pre', 'post'].includes(stage))) {
       if (stage === 'post' && instance.state === 'pendingBinding') continue;
       const uses = derivation.records.declarations.filter(use => use.instanceId === instance.instanceId

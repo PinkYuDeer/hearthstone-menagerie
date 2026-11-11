@@ -272,6 +272,22 @@ test('rooster guard10 symbiosis first-game window: terminal before entry → no 
   assert.equal(scores(result, 'wu')[0].round, 9);
 });
 
+test('rooster records: archived Ren keeps only proven survivors and timing requirements follow the grant origin', () => {
+  const room = { players: ['A', 'B', 'C', 'D'].map(id => ({ id })),
+    current: { rankings: ['A', 'B', 'C', 'D'] } };
+  const event = { killerId: 'A', victimId: 'D', gameRound: 10, alivePlayerIds: ['B', 'C'] };
+  const before = structuredClone({ room, event });
+  const context = { eliminationRoundFor: (_room, id) => id === 'B' ? 10 : null,
+    effectiveCombatEvents: () => [{ victimId: 'C', gameRound: 9, lethal: true }] };
+  assert.deepEqual(rooster.records.renSurvivorIds(room, event, context), ['A']);
+  assert.deepEqual(rooster.records.renSurvivorIds(room, { ...event, ingestEvidenceVersion: 2 }, context), []);
+  assert.deepEqual(rooster.records.renSurvivorIds(room, { ...event, ingestEvidenceVersion: 2,
+    ingestKillCoverageThroughRound: 10 }, context), ['A']);
+  assert.deepEqual(rooster.records.requiredTimings(room, null, { input: { origin: 'native' }, host: 'A' }), []);
+  assert.deepEqual(rooster.records.requiredTimings(room, null, { input: { origin: 'symbiosis' }, host: 'A' }), ['A']);
+  assert.deepEqual({ room, event }, before);
+});
+
 // 原公共来源表的三种来源，覆盖记录仍由真实裁判事实通道写入。
 for (const source of ['native', 'copy', 'god']) {
   test(`animal source score rooster/${source}: validated declarations and facts → settlement`, () => {

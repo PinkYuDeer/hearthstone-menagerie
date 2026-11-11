@@ -76,8 +76,11 @@ const registrations = [
     command: 'request_skill' },
   { id: 'god-declaration', kind: 'declaration', actors: ['judge'], phases: ['pregame'],
     command: 'request_god_skill' },
-  { id: 'battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'record_skill_battle', factKind: 'battle.result' },
+  { id: 'battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame'],
+    command: 'record_skill_battle', factKind: 'battle.result' , schema: { type: 'object', required: ['opponentId', 'outcome'], properties: {
+      opponentId: { type: 'string' }, outcome: { type: 'string', enum: ['win', 'loss', 'tie'], title: '战斗结果须为win、loss或tie' },
+      ghost: { type: 'boolean', title: '幽灵标记' } } },
+    validate(fields) { return fields; }},
   { id: 'battle-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'resolve_skill_battle', factKind: 'battle.result' },
   { id: 'battle-fact', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],

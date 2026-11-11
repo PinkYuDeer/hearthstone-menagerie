@@ -47,6 +47,54 @@ test('animal reads evidence provenance through a member, destructuring or comput
   check('export const read=fact=>fact.qualification;', [], 'src/main/server/engine/rules/adapters/fact-readers/example.mjs');
 });
 
+test('animal records function map reads stored provenance → C2 allows only functions attached to the animal records facet', () => {
+  const file = 'src/main/server/engine/rules/animals/example.mjs';
+  for (const source of [
+    "import {defineAnimal} from '#server/engine/rules/define-animal.mjs'; "
+      + 'export default defineAnimal({records:{payloadInput(room){return room.ingestReports.map(row=>row.reportId);}}});',
+    "import {defineAnimal as animal} from '#server/engine/rules/define-animal.mjs'; "
+      + 'const records={resolutions:room=>{const {authority}=room;return authority;}}; export default animal({records});',
+  ]) check(source, [], file);
+});
+
+test('animal records facet calls exclusive local helpers → C2 follows lexical helper reachability', () => {
+  const file = 'src/main/server/engine/rules/animals/example.mjs';
+  check("import {defineAnimal} from '#server/engine/rules/define-animal.mjs'; "
+    + 'function read(row){return row.authority;} const collect=room=>room.ingestReports.map(read); '
+    + 'const records={payloadInput:collect}; export default defineAnimal({records,emit(){return [];}});', [], file);
+});
+
+test('animal records shares a provenance helper with scoring → C2 rejects the shared helper', () => {
+  const file = 'src/main/server/engine/rules/animals/example.mjs';
+  for (const facet of ['emit', 'resolve', 'window']) {
+    check("import {defineAnimal} from '#server/engine/rules/define-animal.mjs'; "
+      + `const read=row=>row.authority; export default defineAnimal({records:{resolutions:read},${facet}(row){return read(row);}});`,
+    ['C2-evidence'], file);
+  }
+});
+
+test('animal scoring or unrelated metadata reads provenance → records exemption cannot escape its facet', () => {
+  const file = 'src/main/server/engine/rules/animals/example.mjs';
+  for (const source of [
+    'export const data={records:{payloadInput:row=>row.authority}};',
+    "import {defineAnimal} from '#server/engine/rules/define-animal.mjs'; "
+      + 'export function read(row){return row.authority;} export default defineAnimal({records:{payloadInput:read}});',
+    "import {defineAnimal} from '#server/engine/rules/define-animal.mjs'; "
+      + 'const read=row=>row.reportId; const records={resolutions:read}; '
+      + 'export default defineAnimal({records,execution:{notice:{preview:read}}});',
+    "import {defineAnimal} from '#server/engine/rules/define-animal.mjs'; "
+      + 'export default defineAnimal({records:{payloadInput(){return [];}},emit(row){return row.ingestReports;}});',
+    "import {defineAnimal} from '#server/engine/rules/define-animal.mjs'; "
+      + 'const read=row=>row.reportId; export default defineAnimal({records:{payloadInput(){return [];}},resolve:read});',
+  ]) check(source, ['C2-evidence'], file);
+});
+
+test('animal records facet remains subject to B6 clock/random/I-O/input mutation boundaries', () => {
+  check("import {defineAnimal} from '#server/engine/rules/define-animal.mjs'; "
+    + 'export default defineAnimal({records:{payloadInput(room){room.authority=true;Date.now();Math.random();fetch(room.url);return room;}}});',
+  ['B6-time', 'B6-random', 'B6-io', 'B6-mutation'], 'src/main/server/engine/rules/animals/example.mjs');
+});
+
 test('R4a readability agreement: animal modules grow with readable steps → no obsolete C3 line cap', () => {
   // Source: beta-new-engine-20261107/README.md 第 4 节第 7 条, user change at 13:00.
   for (const file of ['src/main/server/engine/rules/animals/dog.mjs', 'src/main/server/engine/rules/animals/rooster.mjs']) {

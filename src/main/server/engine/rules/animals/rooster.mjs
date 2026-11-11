@@ -97,9 +97,19 @@ const interactions = { targeting: 'notDirected', immunity: 'perRecipient', refle
 // 登记与核对：沿用现有真实命令；声明不执行审批，也不生成不存在的回执。
 const registrations = [
   { id: 'courage', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'record_skill_battle', factKind: 'battle.courage', metric: 'courage' },
+    command: 'record_skill_battle', factKind: 'battle.courage', metric: 'courage' , schema: { type: 'object', required: ['opponentId', 'selfHealth', 'opponentHealth', 'damage'], properties: {
+      opponentId: { type: 'string' }, selfHealth: { type: 'integer', minimum: 1, maximum: 1000000, title: '本人开场生命' },
+      opponentHealth: { type: 'integer', minimum: 1, maximum: 1000000, title: '对手开场生命' },
+      damage: { type: 'number', minimum: 0, title: '实际伤害' }, ghost: { type: 'boolean', title: '幽灵标记' } } },
+    validate(fields, { fail }) {
+      if (fields.metric !== 'courage') fail('五德战斗登记须选择勇或武');
+      return { ...fields, metric: 'courage' };
+    }},
   { id: 'kills', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'record_combat', factKind: 'kill' },
+    command: 'record_combat', factKind: 'kill' , validate(fields, { selected, fail }) {
+      if (fields.killerId !== selected.playerId) fail('五德·仁只能登记主体真正击杀');
+      return fields;
+    }},
   { id: 'courage-coverage', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'kill.coverage', metric: 'courage' },
   { id: 'kills-coverage', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
@@ -111,7 +121,15 @@ const registrations = [
   { id: 'terminal-armor', kind: 'fact-record', actors: ['judge'], phases: ['postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'armor.terminal', when: { subjectRank: 1 } },
   { id: 'armor-battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['postgame', 'settlement'],
-    command: 'record_skill_battle', factKind: 'armor.terminal', metric: 'armored_win', when: { subjectRank: 1 } },
+    command: 'record_skill_battle', factKind: 'armor.terminal', metric: 'armored_win', when: { subjectRank: 1 } , schema: { type: 'object', required: ['armor'], properties: {
+      armor: { type: 'integer', minimum: 0, maximum: 1000000, title: '终局护甲' } } },
+    validate(fields, { selected, phase, rankings, terminal, fail }) {
+      if (!['postgame', 'settlement'].includes(phase)) fail('夺冠护甲须在局后登记', 409);
+      if (rankings?.[0] !== selected.playerId) fail('武只能登记已确认第一名的主体', 409);
+      if (terminal?.state === 'known' && fields.gameRound !== terminal.value) fail('夺冠护甲须登记终局回合', 409);
+      return { ...fields, metric: 'armored_win', armorContext: JSON.stringify([rankings?.[0] ?? null, rankings?.[1] ?? null,
+        terminal?.state === 'known' ? terminal.value : null]) };
+    }},
   { id: 'armor-review', kind: 'review', actors: ['judge'], phases: ['postgame', 'settlement'],
     command: 'resolve_skill_battle', factKind: 'armor.terminal', metric: 'armored_win', when: { subjectRank: 1 } },
 ];
@@ -205,6 +223,28 @@ function renEffects(activation, ctx, terminal) {
 export default defineAnimal({
   key: 'rooster', status: 'released', archetype: 'passiveTrigger', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  records: {
+    reviewInputs(room, use, { source }) { return { killKey: { killerId: source.subjectId } }; },
+    requiredTimings(room, use, { input, host }) { return input.origin === 'symbiosis' ? [host] : []; },
+    renSurvivorIds(room, event, { effectiveCombatEvents, eliminationRoundFor }) {
+      if (event.ingestEvidenceVersion === 2 && (!Array.isArray(event.alivePlayerIds)
+          || !Number.isSafeInteger(event.ingestKillCoverageThroughRound)
+          || event.ingestKillCoverageThroughRound < Number(event.gameRound))) return [];
+      const rankings = room.current?.rankings ?? [];
+      const victimRank = rankings.indexOf(event.victimId);
+      const sourceRank = rankings.indexOf(event.killerId);
+      const sourceSurvivesByRank = sourceRank < 0 || victimRank < 0 || sourceRank < victimRank;
+      const candidates = event.alivePlayerIds ?? (room.players ?? [])
+        .filter(player => rankings.indexOf(player.id) >= 0 && rankings.indexOf(player.id) < victimRank)
+        .map(player => player.id);
+      const ids = new Set([...candidates, ...(sourceSurvivesByRank ? [event.killerId] : [])]);
+      return [...ids].filter(id => id !== event.victimId &&
+        (id !== event.killerId || sourceSurvivesByRank) &&
+        (eliminationRoundFor(room, id) == null || eliminationRoundFor(room, id) > Number(event.gameRound)) &&
+        !effectiveCombatEvents(room).some(death => death.lethal !== false && death.victimId === id
+          && Number(death.gameRound) <= Number(event.gameRound)));
+    },
+  },
   coverageRequests(activation, ctx) {
     const subject = activation.instance.subject;
     const [first] = ctx.facts.observe('kill.first', whole(), { playerId: subject }).items;

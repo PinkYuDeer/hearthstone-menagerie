@@ -77,7 +77,10 @@ const registrations = [
   { id: 'god-declare', kind: 'declaration', actors: ['judge'], phases: ['pregame'],
     command: 'request_god_skill', schema: declare.schema },
   { id: 'combat', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'record_combat', factKind: 'kill' },
+    command: 'record_combat', factKind: 'kill' , validate(fields, { selected, fail }) {
+      if (fields.victimId !== selected.use.payload.targetId) fail('投毒只能登记投毒目标被击杀');
+      return fields;
+    }},
   { id: 'combat-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'resolve_combat_report', factKind: 'kill' },
   { id: 'terminal', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
@@ -118,6 +121,11 @@ function coverageRequest(activation, state) {
 export default defineAnimal({
   key: 'spider', status: 'released', archetype: 'declaredScore', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  records: {
+    reviewInputs(room, use, { content } = {}) {
+      return { killKey: { victimId: use?.payload.targetId }, targetId: content?.targetId };
+    },
+  },
   coverageRequests(activation, ctx) { const state = collect(activation, ctx); return isEmpty(state.window) ? [] : [coverageRequest(activation, state)]; },
   execution: { obligations(activation, ctx) {
     const state = collect(activation, ctx);

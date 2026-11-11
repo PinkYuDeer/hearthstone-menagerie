@@ -167,6 +167,13 @@ test('spider public God parrot: target later becomes its own host → self-targe
   assert.equal(effect.source.ownerId, g.room().god.id); assert.equal(effect.source.grantUseId, grant);
 });
 
+test('spider review inputs: current declared victim and projected obligation target remain separate read-only coordinates', () => {
+  const use = { payload: { targetId: 'B' } }, content = { targetId: 'C' };
+  const before = structuredClone({ use, content });
+  assert.deepEqual(spider.records.reviewInputs({}, use, { content }), { killKey: { victimId: 'B' }, targetId: 'C' });
+  assert.deepEqual({ use, content }, before);
+});
+
 // 原公共来源表的三种来源：保留原标题、真实声明与该动物实际积分断言。
 for (const source of ['native', 'copy', 'god']) {
   test(`animal source score spider/${source}: validated declarations and facts → settlement`, () => {

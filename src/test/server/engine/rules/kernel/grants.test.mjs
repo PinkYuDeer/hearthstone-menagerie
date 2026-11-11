@@ -3,12 +3,42 @@ import assert from 'node:assert/strict';
 import { deriveGrants, animalForUse, instanceIdFor,
   KERNEL_PARAMS, GRANT_PRIORITY, RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 
 // Pure grant-adapter input tests use persisted choices and decisions directly (§N.1.3).
 const choice = (key, fields = {}) => ({ animalKey: key, ...fields });
 const room = () => ({ players: [{ id: 'A' }, { id: 'B' }], god: { id: 'G' }, roundNumber: 1,
   current: { picks: { A: 'parrot', B: 'bear' },
     god: { borrowedAnimalKey: 'parrot', boundPlayerId: null }, skills: [] } });
+
+test('grant provider comes from the supplied grants capability and preserves the original selected identity', () => {
+  const provider = { ...RULE_SET.animals.find(row => row.key === 'parrot'), key: 'cat' };
+  const donor = RULE_SET.animals.find(row => row.key === 'deer');
+  const animals = [provider, donor];
+  const input = room(); input.current.picks = { A: 'cat', B: 'deer' }; input.current.god = {};
+  input.current.skills = [choice('cat', { id: 'generic-copy', playerId: 'A', kind: 'copy', status: 'approved',
+    payload: { copiedAnimalKey: 'deer' } })];
+  assert.equal(isGrantProvider('cat', { animals }), true);
+  assert.equal(isGrantProvider('cat', { animals: [donor] }), false);
+  assert.equal(animalDefinitionFor('cat', { animals: [donor] }), undefined);
+  assert.equal(animalForUse(input, choice('cat', { playerId: 'A', kind: 'use' }), { animals }), 'deer');
+  const grant = deriveGrants(input, { animals }).find(row => row.origin === 'copy');
+  assert.equal(grant.animalKey, 'deer');
+  assert.equal(grant.selectedAnimalKey, 'cat');
+  assert.equal(grant.sourceUseId, 'generic-copy');
+  assert.equal(deriveGrants(input, { animals: [donor] }).some(row => row.origin === 'copy'), false);
+});
+
+test('copy prohibition comes from donor interactions rather than a copied animal name', () => {
+  const provider = RULE_SET.animals.find(row => row.key === 'parrot');
+  const donor = { ...RULE_SET.animals.find(row => row.key === 'deer'), interactions: {
+    ...RULE_SET.animals.find(row => row.key === 'deer').interactions, copy: 'forbidden' } };
+  const input = room(); input.current.picks.B = 'deer'; input.current.god = {};
+  input.current.skills = [choice('parrot', { id: 'forbidden-copy', playerId: 'A', kind: 'copy', status: 'approved',
+    payload: { copiedAnimalKey: 'deer' } })];
+  assert.throws(() => animalForUse(input, choice('parrot', { playerId: 'A', kind: 'use' }), { animals: [provider, donor] }), RangeError);
+  assert.throws(() => deriveGrants(input, { animals: [provider, donor] }), RangeError);
+});
 
 test('parrot grant-only choice with complete placements → no unmigrated score blocker', () => {
   const s = scenario().players().pick('A', 'parrot').rankings(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);

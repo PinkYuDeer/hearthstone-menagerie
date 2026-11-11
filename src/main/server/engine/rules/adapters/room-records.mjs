@@ -5,15 +5,8 @@ import { animalForUse, instanceIdFor } from '#server/engine/rules/kernel/grants.
 import { diceReferences } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
+import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 
-const declarationFields = {
-  lion: ['gameRound'], mouse: ['targetId'], deer: ['targetId'], weasel: ['targetId'],
-  cat: ['gameRound', 'effectiveRound'], rabbit: ['gameRound', 'effectiveRound'],
-  fox: ['gameRound', 'effectiveRound'], skunk: ['targetId'],
-  monkey: ['predictions'], goshawk: ['initialArmorByPlayer'], wolf: ['targetIds'],
-  spider: ['targetId'], 'mandarin-duck': ['targetId'],
-  peacock: ['gameRounds', 'tribes'], owl: ['gameRound'], flamingo: ['targetId'],
-};
 const manualUpdateKinds = new Set(['request_revision', 'panda_adjudication', 'elimination_timing',
   'upgrade_affordability_review', 'rabbit_unable_to_upgrade', 'hawk_armor_declaration',
   'formal_target_conflict_review', 'formal_execution_conflict_review',
@@ -37,7 +30,7 @@ function authority(value, fallback = 'human') {
 function identity(room, use) {
   const selected = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId]);
   const animalKey = animalForUse(room, use), ownerId = use.actorType === 'god' ? use.ownerId : use.playerId;
-  const origin = use.actorType === 'god' ? 'symbiosis' : selected === 'parrot' && kindOf(use) !== 'copy' ? 'copy' : 'native';
+  const origin = use.actorType === 'god' ? 'symbiosis' : isGrantProvider(selected) && kindOf(use) !== 'copy' ? 'copy' : 'native';
   return { useId: use.id, instanceId: instanceIdFor(origin, ownerId, animalKey), animalKey, origin,
     ownerId, subjectId: use.actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : use.playerId };
 }
@@ -58,13 +51,15 @@ function payloadInput(use, animalKey, room, payload = use.payload ?? {}) {
     if (copied != null) result.copiedAnimalKey = animalKeyOf(copied);
     return result;
   }
-  if (animalKey === 'viper') {
-    const hits = Array.isArray(payload.hits) ? payload.hits : own(payload, 'gameRound') || own(payload, 'targetRank') ? [payload] : [];
-    return { hits: hits.map(hit => pick(hit, ['gameRound', 'targetRank', 'targetId'])) };
-  }
-  const result = pick(payload, declarationFields[animalKey] ?? []);
-  if (result.predictions) result.predictions = result.predictions.map(item => pick(item, ['playerId', 'rank']));
-  return result;
+  const definition = loadAnimal(animalKey);
+  if (definition.records?.payloadInput) return definition.records.payloadInput(room, use, { payload, pick });
+  const schemaInput = (value, schema) => {
+    if (Array.isArray(value) && schema?.items) return value.map(item => schemaInput(item, schema.items));
+    if (value && typeof value === 'object' && schema?.properties) return Object.fromEntries(Object.entries(schema.properties)
+      .filter(([key]) => own(value, key)).map(([key, child]) => [key, schemaInput(value[key], child)]));
+    return clone(value);
+  };
+  return schemaInput(payload, definition.declare?.schema ?? { properties: {} });
 }
 function isDeclaration(use, animalKey) {
   if (kindOf(use) === 'copy') return true;
@@ -80,7 +75,7 @@ function approvalIsAutomatic(use) {
 
 function declaration(room, use, id) {
   const revisions = list(use.judgeUpdates).filter(update => update.kind === 'request_revision');
-  return { ...id, sourceUseId: id.origin === 'copy' || id.origin === 'symbiosis' && animalKeyOf(use.animalKey) === 'parrot' && kindOf(use) !== 'copy'
+  return { ...id, sourceUseId: id.origin === 'copy' || id.origin === 'symbiosis' && isGrantProvider(animalKeyOf(use.animalKey)) && kindOf(use) !== 'copy'
     ? copySource(room, use, id.animalKey) : null,
   kind: kindOf(use), payload: payloadInput(use, id.animalKey, room),
   revision: use.revision ?? revisions.length, status: use.status ?? 'pending',
@@ -121,29 +116,13 @@ function requestDecisions(room, use, id, output) {
         'availableCoins', 'upgradeCost', 'cannotUpgrade', 'evidenceRevision', 'evidenceReplyIds',
         'evidenceDigest', 'digest', 'scope', 'verdict', 'selection']) };
     for (const key of ['payload', 'previousPayload']) if (own(update, key)) {
-      value[key] = update.kind === 'panda_adjudication' ? pick(update[key], ['simultaneousPlayerIds', 'overrides'])
-        : payloadInput(use, id.animalKey, room, update[key]);
+      value[key] = loadAnimal(id.animalKey).records?.decisionPayload?.(room, use, { update, payload: update[key], pick })
+        ?? payloadInput(use, id.animalKey, room, update[key]);
     }
     output.push(value);
   }
   const registrations = room.current?.ingestSettlementLedger?.registrations ?? {};
-  if (id.animalKey === 'panda') {
-    const saved = registrations[`panda:${use.id}`];
-    const value = saved?.initialized ? { ...pick(saved, ['manualOverrides', 'manualSimultaneous']) }
-      : pick(use.payload, ['overrides', 'simultaneousPlayerIds']);
-    if (Object.keys(value).length) output.push({ useId: use.id, kind: 'pandaRuling', authority: 'human',
-      withdrawn: saved?.withdrawn === true, ...value });
-  }
-  if (id.animalKey === 'viper') {
-    const hits = Array.isArray(use.payload?.hits) ? use.payload.hits : [use.payload ?? {}];
-    for (const [hitIndex, hit] of hits.entries()) {
-      const saved = registrations[`viper:${use.id}:${hitIndex}`];
-      if (saved?.manual || saved?.withdrawn || hit.targetId != null && !saved?.automatic) output.push({
-        useId: use.id, kind: 'viperTarget', authority: 'human', hitIndex,
-        withdrawn: saved?.withdrawn === true, ...pick(hit, ['gameRound', 'targetRank', 'targetId']),
-        ...pick(saved, ['reviewedDigest', 'appliedValue']) });
-    }
-  }
+  output.push(...(loadAnimal(id.animalKey).records?.decisions?.(room, use, { id, registrations, pick }) ?? []));
 }
 
 function penaltyRecord(penalty) {
@@ -166,15 +145,8 @@ export function roomRecords(room) {
     const id = identity(room, use);
     if (isDeclaration(use, id.animalKey)) result.declarations.push(declaration(room, use, id));
     requestDecisions(room, use, id, result.decisions);
-    if (id.animalKey === 'koi' && kindOf(use) !== 'copy' && use.operationId != null) {
-      if (own(current.locks, use.operationId)) result.locks.push({ useId: use.id, instanceId: id.instanceId,
-        kind: 'dice', id: use.operationId, dice: clone(current.locks[use.operationId]), rolledAt: use.createdAt,
-        source: 'server', authority: 'server' });
-    } else if (use.koiRoll) result.locks.push({ useId: use.id, instanceId: id.instanceId, kind: 'dice',
-      ...pick(use.koiRoll, ['id', 'dice', 'rolledAt', 'source']), authority: 'server' });
-    else if (id.animalKey === 'koi' && Array.isArray(use.payload?.dice)) result.locks.push({
-      useId: use.id, instanceId: id.instanceId, kind: 'dice', dice: clone(use.payload.dice),
-      source: 'persisted', authority: 'recorded' });
+    const definition = loadAnimal(id.animalKey);
+    if (definition.random?.dice) result.locks.push(...(definition.records?.locks?.(room, use, { id, pick }) ?? []));
     recordAcks(result.acks, use, use.collaboration);
     if (use.acknowledgedAt && use.status === 'pending' && !use.collaboration) result.acks.push({
       useId: use.id, kind: 'received', authority: 'human', acknowledgedAt: use.acknowledgedAt });

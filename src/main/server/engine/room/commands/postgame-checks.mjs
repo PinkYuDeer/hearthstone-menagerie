@@ -4,6 +4,7 @@ import { reject as fail } from '#server/engine/room/authority.mjs';
 import { coverageFingerprint, coverageScope, coverageHash, coverageActive }
   from '#server/engine/rules/adapters/coverage-records.mjs';
 import { postgameReviewDependencies } from '#server/engine/rules/adapters/obligation-reviews.mjs';
+import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 
 const clone = structuredClone;
 const phases = ['postgame', 'settlement'];
@@ -23,7 +24,9 @@ function candidate(room, root) {
   const found = (room.current.ruleProjection?.postgameChecks ?? []).filter(row => row.useId === root);
   if (found.length !== 1) fail('当前赛后核对对象已变化', 409);
   const row = found[0];
-  if (!['spider', 'rooster'].includes(row.animalKey) || !finite(row)
+  const supported = loadAnimal(row.animalKey).registrations?.some(registration => registration.kind === 'review'
+    && registration.command === 'submit_postgame_combat_check');
+  if (!supported || !finite(row)
       || coverageHash(row.scope) !== coverageHash(coverageScope(room))
       || row.fingerprint !== coverageFingerprint(room, postgameReviewDependencies(root))) fail('局后事实或有限核对范围已更新', 409);
   if (row.terminalState === 'conflict' || row.targetState === 'conflict' || row.observedState === 'conflict' || row.hasPendingCombat !== false

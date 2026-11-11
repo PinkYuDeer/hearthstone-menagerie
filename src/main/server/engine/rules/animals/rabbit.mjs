@@ -1,6 +1,7 @@
 /** 兔子：提前声明生效回合，全场包括自己在该回合必须升级酒馆，可靠资金不足例外另核对。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { archivedGlobalConstraint } from '#server/engine/rules/shared/archived-constraint.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
   effectiveRound, emitTargets } from '#server/engine/rules/shared/constraint-animal.mjs';
 
@@ -107,6 +108,24 @@ export default defineAnimal({
   status: 'released',
   archetype: 'timedCommand', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  // 原始记录读取：保留当时登记的升本能力与反弹执行说明，不重新裁定旧局。
+  records: {
+    effectRound(_room, _request, { data }) { return Number(data.effectiveRound ?? 2); },
+    prepareEffect(room, _request, context) {
+      return archivedGlobalConstraint(room, context, {
+        label: ({ effectRound, protection }) => `第 ${effectRound} 回合，全场（包含自己）必须升级酒馆${protection.length
+          ? '；熊受到巨型保护，不受本项限制' : ''}。`,
+        flipped: '不能升级酒馆',
+      });
+    },
+    finishEffect(_room, request, { effect, candidates, effectRound, actualId, reversed, name }) {
+      const ineffective = effect.ineffective || request.payload?.canUpgrade === false;
+      if (!candidates.length || ineffective) return { ...effect, ineffective };
+      return { ...effect, ineffective,
+        summary: `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：`
+          + `第 ${effectRound} 回合，${name(actualId)} 必须升级酒馆，金币条件由裁判按实际作用人确认。` };
+    },
+  },
   execution: { rules: ['tavern.mustUpgrade', 'tavern.noUpgrade'], mode: 'notification', audience: 'affected',
     applicantAcknowledges: true, acknowledgementBlocksProgress: false,
     notice: { targets: 'global', receipt: { kind: 'rabbit_upgrade', leadRounds: 1 } } },

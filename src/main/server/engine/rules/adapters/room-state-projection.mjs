@@ -11,7 +11,7 @@ const activeInputs = derivation => new Set(derivation.scoreInputs.activationInpu
 function duckProjection(derivation) {
   const metadata = derivation.duckBindingProjection;
   const active = activeInputs(derivation);
-  const ducks = derivation.instances.filter(row => row.animalKey === 'mandarin-duck'
+  const ducks = derivation.instances.filter(row => row.definition.finalize?.slot === 'share'
     && row.state !== 'revoked' && (active.has(row.instanceId) || row.state === 'pendingBinding'));
   const effects = derivation.effects.flatMap(row => row.duckBindings ?? []);
   const edges = metadata?.edges ?? effects;
@@ -34,7 +34,7 @@ function immunityProjection(derivation) {
   const physical = derivation.facts.withProjection({ eliminations: [], placements: [], terminal: null });
   const terminal = physical.get('game.terminal', { kind: 'rules' });
   const active = activeInputs(derivation), outcomes = [];
-  for (const instance of derivation.instances.filter(row => row.animalKey === 'bear' && row.state !== 'revoked')) {
+  for (const instance of derivation.instances.filter(row => row.definition.intercept?.slot === 'immunity' && row.state !== 'revoked')) {
     const base = { playerId: instance.subject, fromRound: instance.grantWindow.from, instanceId: instance.instanceId,
       actorType: instance.origin === 'symbiosis' ? 'god' : 'player', ownerId: instance.owner, origin: instance.origin };
     if (terminal.state === 'known' && terminal.value < instance.grantWindow.from) continue;

@@ -75,8 +75,75 @@ const registrations = [
   { id: 'terminal', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'game.terminal' },
   { id: 'simultaneous-ruling', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'adjudicate_panda' },
+    command: 'adjudicate_panda', validate(data, { selected, players, params, previous, fail, note }) {
+      if (Object.keys(data).some(key => !['overrides', 'simultaneousPlayerIds'].includes(key)))
+        fail('团宠仅接受同时淘汰名单及人工修正');
+      const use = selected.use;
+      const overrides = structuredClone(data.overrides ?? previous?.overrides ?? use?.payload?.overrides ?? []);
+      const simultaneousPlayerIds = structuredClone(data.simultaneousPlayerIds
+        ?? previous?.simultaneousPlayerIds ?? use?.payload?.simultaneousPlayerIds ?? []);
+      const player = id => players.some(player => player.id === id);
+      if (data.overrides === null || data.simultaneousPlayerIds === null || !Array.isArray(overrides) || overrides.length > 8
+        || !Array.isArray(simultaneousPlayerIds) || simultaneousPlayerIds.length > 8
+        || new Set(simultaneousPlayerIds).size !== simultaneousPlayerIds.length || simultaneousPlayerIds.some(id => !player(id))
+        || new Set(overrides.map(row => row?.playerId)).size !== overrides.length) fail('团宠裁定选手无效或重复');
+      for (const row of overrides) {
+        if (!row || Object.keys(row).some(key => !['playerId', 'delta', 'reason'].includes(key)) || !player(row.playerId)
+          || row.playerId === selected.playerId || ![params.penalty, 0, params.reward].includes(row.delta))
+          fail('团宠不能覆盖自身，修正仅允许−1、0、+1');
+        row.reason = note(row.reason ?? '裁判确认淘汰时点', false, 300);
+      }
+      return { overrides, simultaneousPlayerIds };
+    } },
 ];
+
+// 记录读取：保持人工裁定、撤回与来源优先级，只搬移原适配器的解析。
+const list = value => Array.isArray(value) ? value : [];
+const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, value[key]]));
+const records = {
+  resolutions(_room, use, { id, ledger, validScope }) {
+    function pandaResolution(use, id, saved, validScope) {
+      const common = { ...id, kind: 'pandaRuling', withdrawn: saved?.withdrawn === true };
+      if (saved && !validScope) return { ...common, state: 'unknown', reason: 'stale_scope', overrides: [], simultaneousPlayerIds: [] };
+      if (saved?.withdrawn) return { ...common, state: 'unknown', reason: 'withdrawn', overrides: [], simultaneousPlayerIds: [] };
+      // 已认证命令的原始裁定早于 ledger 投影刷新，显式空裁定同样优先。
+      const adjudication = list(use.judgeUpdates).findLast(row => ['panda_adjudication', 'request_revision'].includes(row.kind) && row.id != null);
+      if (adjudication) return { ...common, state: 'known', authority: 'human',
+        overrides: use.payload?.overrides ?? [], simultaneousPlayerIds: use.payload?.simultaneousPlayerIds ?? [],
+        provenance: { recordType: 'judgeUpdate', recordId: adjudication.id } };
+      if (saved?.automatic && !saved.initialized) return { ...common, state: 'unknown', reason: 'unproven_human_ruling', overrides: [], simultaneousPlayerIds: [] };
+      return { ...common, state: 'known', authority: 'human',
+        overrides: saved?.initialized ? saved.manualOverrides ?? [] : use.payload?.overrides ?? [],
+        simultaneousPlayerIds: saved?.initialized ? saved.manualSimultaneous ?? [] : use.payload?.simultaneousPlayerIds ?? [],
+        provenance: { recordType: saved ? 'settlementRegistration' : 'skill', recordId: saved?.key ?? `panda:${use.id}`,
+          ...select(saved, ['status', 'automatic', 'initialized', 'reviewedDigest']) } };
+    }
+    return [pandaResolution(use, id, ledger?.registrations?.[`panda:${use.id}`], validScope)];
+  },
+  decisionPayload(_room, _use, { update, payload, pick }) {
+    return update.kind === 'panda_adjudication' ? pick(payload, ['simultaneousPlayerIds', 'overrides']) : null;
+  },
+  decisions(_room, use, { registrations, pick }) {
+    const saved = registrations[`panda:${use.id}`];
+    const value = saved?.initialized ? { ...pick(saved, ['manualOverrides', 'manualSimultaneous']) }
+      : pick(use.payload, ['overrides', 'simultaneousPlayerIds']);
+    return Object.keys(value).length ? [{ useId: use.id, kind: 'pandaRuling', authority: 'human',
+      withdrawn: saved?.withdrawn === true, ...value }] : [];
+  },
+  instanceResolutions(room, instance, { scope, provenance, sameScope }) {
+    const ruling = list(room.current?.manualRuleHistory).findLast(row => row.kind === 'panda_adjudication'
+      && row.instanceId === instance.instanceId && row.actor?.role === 'judge' && sameScope(row.scope, scope));
+    if (!ruling) return [];
+    return [{ kind: 'pandaRuling', state: 'known', authority: 'human', instanceId: instance.instanceId,
+      useId: provenance.find(row => row.instanceId === instance.instanceId && row.animalKey === 'panda')?.useId ?? null,
+      overrides: ruling.overrides, simultaneousPlayerIds: ruling.simultaneousPlayerIds, withdrawn: false,
+      provenance: { recordType: 'judgeUpdate', recordId: ruling.id } }];
+  },
+  requiredTimings(_room, _use, { input, host, ranks, alive, hasGodImmunity }) {
+    if (input.origin === 'symbiosis') return ranks.slice(1).filter(id => !alive || alive.has(id));
+    return input.subjectId !== host && hasGodImmunity ? [host] : [];
+  },
+};
 
 // 计分：先读取当前有效裁定，再按每位真实接收者的名次与生效窗口分别发出分数。
 function rulingFor(activation, ctx) {
@@ -99,7 +166,7 @@ function rulingFor(activation, ctx) {
 }
 export default defineAnimal({
   catalog, key: 'panda', status: 'released', archetype: 'passiveTrigger',
-  uses, interactions, params, paramsSchema, declare, registrations,
+  uses, interactions, params, paramsSchema, declare, registrations, records,
   execution: { obligations(activation, ctx) {
     const ruling = ctx.resolutions.find(row => row.kind === 'pandaRuling' && row.state === 'known'
       && !row.withdrawn && row.provenance?.recordType === 'judgeUpdate');

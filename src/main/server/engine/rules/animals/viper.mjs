@@ -2,6 +2,7 @@
  * 已确认目标与声明坐标共同决定计分；早于共生生效的命中不追溯。
  * 依据：图鉴「毒液」、D3/清单 2.6，1013/v2；最后确认：2026-11-11（仅整理，不改分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { createHash } from 'node:crypto';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 
 // 图鉴：执行后条目（含徽标状态）与照片署名完整保留。
@@ -77,13 +78,116 @@ const registrations = [
   { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['pregame'], command: 'request_skill' },
   { id: 'god-declaration', kind: 'declaration', actors: ['judge'], phases: ['pregame'], command: 'request_god_skill' },
   { id: 'target', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
-    command: 'confirm_viper_target' },
+    command: 'confirm_viper_target', validate(payload, { selected, players, fail }) {
+      if (!payload.payload || Object.keys(payload.payload).some(key => !['targetId', 'hits'].includes(key)))
+        fail('毒液只补充实际目标');
+      const declared = selected.use.payload?.hits ?? [selected.use.payload];
+      if (declared.length !== 1) fail('毒液须对应一组已声明回合和名次', 409);
+      const values = payload.payload.hits;
+      if (values != null && (!Array.isArray(values) || values.length !== 1 || Object.keys(values[0]).some(key => key !== 'targetId')))
+        fail('毒液补充不能更改声明坐标');
+      const targetId = values?.[0]?.targetId ?? payload.payload.targetId;
+      if (!players.some(player => player.id === targetId)) fail('毒液目标不在本房间');
+      return { targetId };
+    } },
 ];
+
+// 记录读取：原声明与目标来源解析在本定义内，不在评分时重验或补造来源。
+const list = value => Array.isArray(value) ? value : [];
+const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, value[key]]));
+const withdrawn = use => use.withdrawn === true || use.withdrawnAt != null || use.withdrawnWithRequestId != null
+  || list(use.judgeUpdates).some(update => update.kind === 'withdrawal');
+const digestHit = hit => createHash('sha256').update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
+const records = {
+  resolutions(room, use, { id, ledger, validScope, diagnostic, readGameClock, readTargetBoard }) {
+    function viperHits(payload = {}) {
+      if (!Array.isArray(payload.hits)) return [select(payload, ['gameRound', 'targetRank', 'targetId'])];
+      return payload.hits.length === 1 ? [{ ...payload.hits[0], ...select(payload, ['gameRound', 'targetRank', 'targetId']) }] : payload.hits;
+    }
+    function viperResolution(room, use, id, hit, hitIndex, saved, validScope, diagnostics, { readGameClock, readTargetBoard }) {
+      const row = { ...id, kind: 'viperTarget', hitIndex, ...select(hit, ['gameRound', 'targetRank']),
+        targetId: null, state: 'unknown', authority: saved?.manual || !saved ? 'human' : 'ingest_auto',
+        withdrawn: withdrawn(use) || saved?.withdrawn === true,
+        provenance: { recordType: saved ? 'settlementRegistration' : 'skill', recordId: saved?.key ?? `viper:${use.id}:${hitIndex}`,
+          ...select(saved, ['status', 'manual', 'automatic', 'withdrawn', 'appliedValue', 'declarationDigest', 'appliedDigest', 'reviewedDigest']) } };
+      const observedClock = readGameClock(room);
+      const clock = observedClock.state === 'known' ? observedClock.value : null;
+      row.pastGameEnd = clock?.phase === 'complete' && clock.gameRound < Number(hit.gameRound);
+      if (saved && !validScope) return { ...row, reason: 'stale_scope' };
+      if (row.withdrawn) return { ...row, reason: 'withdrawn' };
+      const revision = list(use.judgeUpdates).findLast(update => update.kind === 'request_revision' && update.id != null);
+      const revisedHit = revision && viperHits(revision.payload)[hitIndex];
+      if (saved?.manual && revisedHit && hit.targetId != null && hit.targetId !== ''
+        && ['gameRound', 'targetRank', 'targetId'].every(field => revisedHit[field] === hit[field]))
+        return { ...row, targetId: hit.targetId, state: 'known', authority: 'human',
+          provenance: { recordType: 'judgeUpdate', recordId: revision.id } };
+      if (saved?.declarationDigest && saved.declarationDigest !== digestHit(hit)) return { ...row, reason: 'declaration_changed' };
+      const applied = saved?.appliedValue;
+      if (applied && (applied.requestId != null && applied.requestId !== use.id || applied.hitIndex != null && applied.hitIndex !== hitIndex
+        || applied.gameRound != null && applied.gameRound !== hit.gameRound || applied.targetRank != null && applied.targetRank !== hit.targetRank))
+        return { ...row, reason: 'declaration_changed' };
+      if (saved?.automatic && !saved.manual && !applied) return { ...row, reason: 'missing_applied_value' };
+      if (saved?.automatic && !saved.manual && !saved.declarationDigest
+        && (applied?.gameRound !== hit.gameRound || applied?.targetRank !== hit.targetRank)) return { ...row, reason: 'declaration_unproven' };
+      if (saved?.automatic && !saved.manual && applied?.targetId !== hit.targetId) {
+        diagnostics({ code: 'viper_resolution_target_mismatch', useId: use?.id ?? null, hitIndex });
+        return { ...row, state: 'conflict', reason: 'target_mismatch' };
+      }
+      const targetId = saved?.automatic && !saved.manual ? applied?.targetId : hit.targetId;
+      if (targetId != null && targetId !== '') return { ...row, targetId, state: 'known', authority: saved?.manual || !saved?.automatic ? 'human' : 'ingest_auto' };
+      const explicit = Object.hasOwn(hit, 'targetId') || saved?.manual
+        || list(use.judgeUpdates).some(update => update.kind === 'viper_target_confirmation' || update.kind === 'request_revision'
+          && (Object.hasOwn(update.payload ?? {}, 'targetId') || update.payload?.hits?.some(value => Object.hasOwn(value, 'targetId'))));
+      if (!explicit) {
+        const observed = readTargetBoard(room, hit.gameRound);
+        const board = observed?.value?.players, ids = room.players.map(player => player.id);
+        const complete = observed?.state === 'known' && Array.isArray(board) && board.length === 8
+          && new Set(board.map(player => player.playerId)).size === 8 && new Set(board.map(player => player.place)).size === 8
+          && board.every(player => ids.includes(player.playerId) && Number.isSafeInteger(player.place) && player.place >= 1 && player.place <= 8
+            && Number.isFinite(player.health));
+        const target = complete ? board.find(player => player.place === hit.targetRank && player.health > 0) : null;
+        if (target) return { ...row, targetId: target.playerId, state: 'known', authority: observed.source,
+          provenance: { recordType: 'physicalBoard', recordId: `board:${hit.gameRound}`, refs: observed.refs ?? [] } };
+      }
+      return { ...row, reason: 'awaiting_target' };
+    }
+    return viperHits(use.payload).map((hit, hitIndex) => viperResolution(room, use, id, hit, hitIndex,
+      ledger?.registrations?.[`viper:${use.id}:${hitIndex}`], validScope, diagnostic, { readGameClock, readTargetBoard }));
+  },
+  payloadInput(_room, _use, { payload, pick }) {
+    const hits = Array.isArray(payload.hits) ? payload.hits : Object.hasOwn(payload, 'gameRound') || Object.hasOwn(payload, 'targetRank') ? [payload] : [];
+    return { hits: hits.map(hit => pick(hit, ['gameRound', 'targetRank', 'targetId'])) };
+  },
+  decisions(_room, use, { registrations, pick }) {
+    const output = [], hits = Array.isArray(use.payload?.hits) ? use.payload.hits : [use.payload ?? {}];
+    for (const [hitIndex, hit] of hits.entries()) {
+      const saved = registrations[`viper:${use.id}:${hitIndex}`];
+      if (saved?.manual || saved?.withdrawn || hit.targetId != null && !saved?.automatic) output.push({
+        useId: use.id, kind: 'viperTarget', authority: 'human', hitIndex,
+        withdrawn: saved?.withdrawn === true, ...pick(hit, ['gameRound', 'targetRank', 'targetId']),
+        ...pick(saved, ['reviewedDigest', 'appliedValue']) });
+    }
+    return output;
+  },
+  preparation(_room, use, { start }) {
+    return (use?.payload?.hits ?? []).some(hit => hit.gameRound >= start);
+  },
+  godEffectState(room, request, { effectStartRound }) {
+    const payload = request.payload ?? {};
+    const hits = payload.hits?.length === 1 ? [{ ...payload.hits[0],
+      ...(payload.gameRound == null ? {} : { gameRound: payload.gameRound }),
+      ...(payload.targetRank == null ? {} : { targetRank: payload.targetRank }),
+      ...(payload.targetId == null ? {} : { targetId: payload.targetId }) }]
+      : payload.hits ?? [{ gameRound: payload.gameRound, targetRank: payload.targetRank, targetId: payload.targetId }];
+    return room.roundNumber === 1 && hits.every(hit => Number(hit.gameRound) < effectStartRound)
+      ? { ineffectiveReason: `毒液声明回合早于第 ${effectStartRound} 回合，本局不产生效果，无需补充目标。` } : {};
+  },
+};
 
 // 计分：先核对声明和目标裁定，再按是否命中自己生成固定原始技能分。
 export default defineAnimal({
   key: 'viper', status: 'released', archetype: 'declaredDeferredTarget', catalog,
-  params, paramsSchema, declare, uses, interactions, registrations,
+  params, paramsSchema, declare, uses, interactions, registrations, records,
   resolve(activation, ctx) {
     const hit = declaredHit(activation.use?.payload, ctx), rows = ctx.resolutions.filter(row => row.kind === 'viperTarget' && row.hitIndex === 0);
     const refs = rows.flatMap(row => row.refs ?? []);

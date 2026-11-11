@@ -13,10 +13,10 @@
 9. 文案与演示：显示文本、教程及演示专属提示；不适用的节省略，各节开头一行中文说明。
 ## 2. 六种 kind 与最小字段约定
 固定词汇（[define-animal 的 REGISTRATION_KINDS](../../../src/main/server/engine/rules/define-animal.mjs#L7)）：`declaration` 声明；`execution` 通知/回执/执行/截图；`battle-record` 战斗登记；`fact-record` 基础观察/名次/待补证；`review` 核对/裁定；`settlement` 结算。
-统一契约：`registrations: [{ id, kind, actors, phases, command, factKind?, metric?, schema?, when? }]`；`id` 必填且同动物内唯一，`kind` 仅上述六值；不按动物另造 kind。
+统一契约：`registrations: [{ id, kind, actors, phases, command, factKind?, metric?, schema?, when?, validate? }]`；`id` 必填且同动物内唯一，`kind` 仅上述六值；不按动物另造 kind。
 `actors` 为非空 `owner/judge/audience` 数组，`phases` 为非空 `pregame/playing/postgame/settlement` 数组，`command` 为单个真实命令字符串；多动作分项声明，矩阵合列不代表command可为数组。
 可选 `factKind` 关联 `uses` 基础事实，`metric` 指度量，`schema` 沿现JSON schema，`when` 只允许activationFromAfter（整数1–100）/subjectRank（整数1–8）条件，如 `{ activationFromAfter: 1 }` / `{ subjectRank: 1 }`，不是执行完成态；不另用key/actor/commands/fields/facts拼写。
-声明不保存待办状态/分数/观看者私密数据；“服务器据记录生成观看者登记清单，页面只按kind渲染”是阶段03–04目标，当前页面仍读下表字段并存在动物分支，尚未实现该清单。
+`validate` 是纯同步关系校验，`records` 是原始记录读取函数 map；两者只解释输入，不能写记录或回算归档分数。服务器生成观看者登记清单与页面按kind渲染仍是阶段03–04目标，当前未实现。
 能力分类约定：`review` 不替代执行回执，缺证表单归 `fact-record`，复制/共生不另开kind，结算公开记录拟沿原kind只读视图；这些分类不声称旧页面已按新能力渲染。
 ## 3. 登记交互矩阵
 下表 `c` 为公开房间 `current`；`W` 为 `src/main/web/js/tournament/`（下列链接使用完整仓库相对路径）。I编号也用于分支索引；流程F是通用房间流程，不声明动物能力。

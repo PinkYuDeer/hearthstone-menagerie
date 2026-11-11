@@ -1,6 +1,8 @@
 import { formalNativeContext, formalNativeRoundEnded } from "#server/engine/room/companion-context.mjs";
 import { ownsIngestSeat } from "./ingest-authority.mjs";
-import { PASSIVE_ANIMAL_KEYS, ROLE_SKILL_STAGES, roleForSkill } from "#server/engine/record-readers.mjs";
+import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
+import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
+import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { catalogAnimalId } from "#server/engine/animal-catalog.mjs";
 import { isAnimalKey } from "#server/engine/rules/ruleset.mjs";
 import { chooseRoomParty, partyRevision, partySignature, sanitizePartyRoster } from "./ingest-party-roster.mjs";
@@ -13,7 +15,6 @@ const REPORTS = {
   matchmaking: { sanitize: sanitizeMatchmaking, revision: matchmakingRevision },
 };
 
-const passiveKeys = new Set(PASSIVE_ANIMAL_KEYS);
 const activeSeat = player => player && (player.membership ?? 'active') === 'active'
   && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8;
 const owns = (player, account) => activeSeat(player) && ownsIngestSeat(player, account);
@@ -38,13 +39,14 @@ export function projectIngestCompanionContext({ rooms, account, resolution, cata
   const copy = (room.current?.skills ?? []).find(request => request.playerId === player.id
     && request.status === 'approved' && (request.kind ?? request.payload?.mode) === 'copy');
   let effective = assigned;
-  if (assigned?.key === 'parrot' && copy) {
+  if (assigned && isGrantProvider(assigned.key) && copy) {
     // Resolve a use of the approved ability, not the copy declaration itself.
-    // A declaration's id/kind would exclude it from roleForSkill's lookup.
-    try { effective = animal(room, roleForSkill(room, { playerId: player.id, animalKey: assigned.key, kind: 'use' }), catalog); }
+    // A declaration's id/kind would exclude it from the approved grant lookup.
+    try { effective = animal(room, animalForUse(room, { playerId: player.id, animalKey: assigned.key, kind: 'use' }), catalog); }
     catch { effective = null; }
   }
-  const passive = !!effective && passiveKeys.has(effective.key);
+  const definition = effective ? animalDefinitionFor(effective.key) : null;
+  const passive = !!definition && isPassiveAnimal(definition);
   // Use the same engine results as the website, including God's shared score.
   // Archived totals alone omit the current round until its final confirmation.
   const currentResults = room.phase === 'settlement' ? resultsForRoom(room) : [];
@@ -54,7 +56,7 @@ export function projectIngestCompanionContext({ rooms, account, resolution, cata
     animalKey: assigned?.key ?? null, animalName: assigned?.name ?? null,
     effectiveAnimalKey: effective?.key ?? null, effectiveAnimalName: effective?.name ?? null,
     skillName: effective?.skill ?? null, skillDescription: effective?.rules ?? null,
-    skillStages: effective ? ROLE_SKILL_STAGES[effective.key] ?? [] : [],
+    skillStages: [...(definition?.declare?.stages ?? [])],
     skillTimingText: effective?.when ?? null, skillMode: effective ? passive ? 'passive' : 'active' : null,
     skillPassive: passive, skillState: effective ? passive ? 'passive' : 'website' : 'unassigned',
     skillStateText: ended ? '本局已结束' : effective ? passive ? '被动技能 · 无需发动' : '请在网页查看与操作' : '等待分配技能',

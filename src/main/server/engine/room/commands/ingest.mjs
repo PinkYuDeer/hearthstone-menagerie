@@ -6,6 +6,7 @@ import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-c
 import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
+import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
 
 const phases = ['playing', 'postgame', 'settlement'];
 const recordPaths = ['current.ingestFactPool', 'current.ingestEvidence', 'current.ingestSettlementLedger', 'formalCompanion',
@@ -84,25 +85,20 @@ const companion = { type: 'apply_companion_observation', authority: ['capability
     const accepted = acceptCompanionObservation(room, payload.observation, { at: ctx.at, id: ctx.id });
     return { ...accepted, result: { changed: accepted.changed } };
   } };
-function viperUse(room, payload) {
+function confirmedTargetUse(room, payload, commandType = 'confirm_viper_target') {
   exact(payload, ['requestId', 'payload']);
-  if (!payload.payload || Object.keys(payload.payload).some(key => !['targetId', 'hits'].includes(key))) reject('毒液只补充实际目标');
   const use = room.current.skills.find(row => row.id === payload.requestId && row.status === 'approved' && !row.withdrawn);
-  if (!use || animalForUse(room, use) !== 'viper' || use.kind === 'copy') reject('请选择当前已接受的毒液声明', 409);
-  const declared = use.payload?.hits ?? [use.payload];
-  if (declared.length !== 1) reject('毒液须对应一组已声明回合和名次', 409);
-  const values = payload.payload.hits;
-  if (values != null && (!Array.isArray(values) || values.length !== 1 || Object.keys(values[0]).some(key => key !== 'targetId')))
-    reject('毒液补充不能更改声明坐标');
-  const targetId = values?.[0]?.targetId ?? payload.payload.targetId;
-  if (!room.players.some(player => player.id === targetId)) reject('毒液目标不在本房间');
-  return { use, targetId };
+  if (!use || use.kind === 'copy') reject('请选择当前已接受的目标声明', 409);
+  const definition = animalDefinitionFor(animalForUse(room, use));
+  const registration = definition.registrations?.find(row => row.command === commandType);
+  if (!registration?.validate) reject('当前技能不支持本项目标确认', 409);
+  return { use, ...registration.validate(payload, { selected: { use }, players: room.players, fail: reject }) };
 }
 const viper = { type: 'confirm_viper_target', authority: ['judge'], phases,
   recordPaths: ['current.skills'],
-  validate(room, payload) { viperUse(room, payload); },
+  validate(room, payload) { confirmedTargetUse(room, payload); },
   write(room, payload, ctx) {
-    const { use, targetId } = viperUse(room, payload), skills = structuredClone(room.current.skills);
+    const { use, targetId } = confirmedTargetUse(room, payload), skills = structuredClone(room.current.skills);
     const next = skills.find(row => row.id === use.id);
     next.payload = { ...next.payload, targetId,
       ...(next.payload.hits ? { hits: next.payload.hits.map(hit => ({ ...hit, targetId })) } : {}) };

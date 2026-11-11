@@ -62,6 +62,108 @@ const registrations = [
     command: 'record_rule_fact', factKind: 'game.terminal' },
 ];
 
+// 归档读取：以下函数只解释确认过的原记录及trace，不重算或写入保存分数。
+function archivedFinishedGameRound(room, ctx) {
+  const { effectiveCombatEvents, combatScope, roleForSkill, godStartRound, bearImmunityWindows,
+    isArmorSkill, reflectionLayerLedger, eliminationRoundFor, assertArchivedRound, loadAnimal } = ctx;
+  function pufferfishDeathEvents(room, { includeUnproven = false } = {}) {
+    const requiresTrigger = room.formalCompanion?.roomRound === room.roundNumber;
+    const deaths = effectiveCombatEvents(room).filter(event => event.lethal !== false && event.killerId !== event.victimId
+      && (includeUnproven || event.ingestPufferfishManualTrigger || (event.ingestPufferfish
+        ? event.ingestPufferfish.state === 'active' && (event.ingestPufferfish.authority === 'human'
+          || event.ingestPufferfish.scopeKey === JSON.stringify(combatScope(room)))
+        : event.ingestPufferfishTrigger || !requiresTrigger && (!event.ingestCombat || event.ingestCombat.authority === 'human')))
+      && (room.current?.skills ?? []).some(skill => skill.status === 'approved' && (skill.kind ?? skill.payload?.mode) !== 'copy'
+        && skill.playerId === event.victimId && roleForSkill(room, skill) === 'pufferfish' && Number(event.gameRound) >= godStartRound(room, skill)));
+    const seen = new Set();
+    return deaths.sort((a, b) => Number(a.gameRound) - Number(b.gameRound)
+      || (a.ingestPufferfishTrigger?.alivePlayerIds.includes(b.victimId) ? -1
+        : b.ingestPufferfishTrigger?.alivePlayerIds.includes(a.victimId) ? 1 : 0)).filter(event => {
+      if (seen.has(event.victimId)) return false;
+      seen.add(event.victimId); return true;
+    });
+  }
+
+  function pufferfishEndEvent(room) {
+    return pufferfishDeathEvents(room)[0];
+  }
+
+  function pufferfishSurvivorIds(room) {
+    const event = pufferfishEndEvent(room);
+    if (!event) return [];
+    if (event.ingestPufferfishTrigger) return [...event.ingestPufferfishTrigger.alivePlayerIds];
+    const before = room.current.pufferfishPreviousRankings ?? room.current.rankings ?? [];
+    const deaths = effectiveCombatEvents(room);
+    // Frozen archive field (table B delete class). Only reached through the
+    // archive-guarded pufferfish projection; the command layer never writes it.
+    const confirmedRound = id => {
+      const round = room.current.eliminationRounds?.[id];
+      return round != null && room.current.pufferfishAutomaticEliminations?.[id] !== round ? round : null;
+    };
+    const rankedOut = new Set(before.every(Boolean) ? [] : before.filter((id, index) =>
+      id && index > 0 && (confirmedRound(id) == null || Number(confirmedRound(id)) <= Number(event.gameRound))));
+    // The saved living list is derived and may include a now-suspended death.
+    // Rebuild from the real snapshot or original ranks and current effective facts.
+    const candidates = event.alivePlayerIds ?? (room.players ?? []).map(player => player.id);
+    return candidates.filter(id => id !== event.victimId && (event.alivePlayerIds || !rankedOut.has(id))
+      && !deaths.some(death => death.lethal !== false && death.victimId === id && Number(death.gameRound) <= Number(event.gameRound))
+      && (confirmedRound(id) == null || Number(confirmedRound(id)) > Number(event.gameRound)));
+  }
+
+  /** Source reflection reverses the blast order; recipient reflection prevents
+   * that recipient's blast elimination. Each target has its own ordered ledger. */
+  function pufferfishExplosionState(room) {
+    const event = pufferfishEndEvent(room);
+    if (!event) return null;
+    return pufferfishEffectForEvent(room, event, pufferfishSurvivorIds(room));
+  }
+
+  function pufferfishEffectForEvent(room, event, alivePlayerIds) {
+    const endRound = Number(event.gameRound);
+    const bears = new Set(bearImmunityWindows(room).filter(window => endRound >= window.fromRound).map(window => window.playerId));
+    const reflectors = (room.current.skills ?? []).filter(skill => skill.status === 'approved' && (skill.kind ?? skill.payload?.mode) !== 'copy'
+      && loadAnimal(roleForSkill(room, skill)).intercept?.slot === 'reflection' && !isArmorSkill(room, skill)
+      && (skill.actorType !== 'god' || room.current.god?.boundPlayerId && skill.playerId === room.current.god.boundPlayerId)
+      && endRound >= godStartRound(room, skill));
+    const layersFor = id => bears.has(id) ? [] : reflectionLayerLedger(reflectors.filter(skill => skill.payload.targetId === id), id);
+    const sourceLayers = layersFor(event.victimId);
+    const protectionLayers = alivePlayerIds.flatMap(id => layersFor(id).map(layer => ({ ...layer, targetId: id })));
+    const protectedPlayerIds = alivePlayerIds.filter(id => bears.has(id)
+      || protectionLayers.filter(layer => layer.targetId === id).length % 2 === 1);
+    return { event, alivePlayerIds, protectedPlayerIds, reversed: sourceLayers.length % 2 === 1, sourceLayers, protectionLayers };
+  }
+
+  /** A copied pufferfish can survive an earlier blast, then trigger its own.
+   * Reuse the first blast's survivors so later triggers never revive anyone.
+   * Archive-only: reachable through finishedGameRoundFor's confirmed-round guard. */
+  function pufferfishExplosions(room) {
+    const first = pufferfishExplosionState(room);
+    if (!first) return [];
+    const result = [first];
+    let survivors = first.protectedPlayerIds;
+    for (const event of pufferfishDeathEvents(room).slice(1)) {
+      if (!survivors.includes(event.victimId)) continue;
+      const alive = event.ingestPufferfishTrigger ? survivors.filter(id => event.ingestPufferfishTrigger.alivePlayerIds.includes(id))
+        : survivors.filter(id => id !== event.victimId && !effectiveCombatEvents(room).some(death => death.lethal !== false && death.victimId === id
+          && Number(death.gameRound) <= Number(event.gameRound))
+          && (eliminationRoundFor(room, id) == null || eliminationRoundFor(room, id) >= Number(event.gameRound)));
+      const effect = pufferfishEffectForEvent(room, event, alive);
+      result.push(effect); survivors = effect.protectedPlayerIds;
+    }
+    return result;
+  }
+
+  function finishedGameRoundFor(room) {
+    assertArchivedRound(room, 'finishedGameRoundFor');
+    const effect = pufferfishExplosions(room).at(-1);
+    if (effect && effect.protectedPlayerIds.length <= 1) return effect.event.gameRound;
+    const lastDeath = eliminationRoundFor(room, room.current?.rankings?.[1]);
+    return effect && Number(lastDeath) <= Number(effect.event.gameRound) ? undefined : lastDeath;
+  }
+
+  return finishedGameRoundFor(room);
+}
+
 // 计分：以下名次投影函数保持原算法；只按事实与交互逐次推导爆炸，不登记新事实。
 const result = (value, refs = [], extra = {}) => known(value, 'puffer_projection', { refs: uniqueRefs(refs), ...extra });
 const unresolved = reason => unknown(reason, 'puffer_projection');
@@ -289,6 +391,7 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
 export default defineAnimal({
   key: 'pufferfish', archetype: 'passivePlacement', status: 'released', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  records: { finishedGameRound: archivedFinishedGameRound },
   placement: { slot: 'placement', apply: applyPufferPlacement },
   // 文案与演示：保留原触发、缺证与爆炸提示，不新增专属脚本。
   present: { catalogKey: 'pufferfish', formKey: null, texts: {

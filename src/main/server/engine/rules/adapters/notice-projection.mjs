@@ -45,7 +45,7 @@ function reflectionLayer(layer, effect) {
   return { requestId: layer.source.useId ?? layer.source.legacyRequestId,
     instanceId: layer.source.instanceId, actorType: layer.source.origin === 'symbiosis' ? 'god' : 'player',
     ...(layer.source.origin === 'symbiosis' ? { ownerId: layer.source.ownerId } : {}), sourceId: layer.source.subjectId,
-    animalKey: (layer.source.origin === 'copy' || layer.source.grantUseId ? 'parrot' : layer.source.animalKey),
+    animalKey: layer.source.selectedAnimalKey,
     playerId: layer.source.subjectId,
     originalTargetId: original(effect), targetId: effect.recipient,
     rewardSign: layer.rewardSign,

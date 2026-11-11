@@ -102,6 +102,30 @@ const registrations = [
     phases: ['playing', 'postgame', 'settlement'], command: 'bind_formal_fox_opponent', factKind: 'opponent.actual' },
 ];
 
+// 归档读取：旧配对、关闭和反弹记录仅用于解释保存结果，不登记或重算。
+function archivedEffectRound(room, request, { fromRound, data, candidates = [], godStartRound }) {
+  const effectRound = Math.max(Number(data.effectiveRound ?? fromRound), fromRound);
+  return !request.foxWindow && candidates.some(skill => skill.actorType === 'god')
+    ? Math.max(effectRound, ...candidates.filter(skill => skill.actorType === 'god').map(skill => godStartRound(room, skill))) : effectRound;
+}
+function archivedPrepareEffect(_room, _request, { base, state, originalTargetId, effectRound }) {
+  return originalTargetId == null ? { ...base, ...state, targetIds: [], effectRound,
+    effectiveFromRound: effectRound, awaitingTarget: true, immune: false, ineffective: false,
+    summary: '狐狸已申报，等待裁判确认下回合实际对手；确认后该对手最多上 6 个随从。' } : null;
+}
+function archivedFinishEffect(_room, request, { effect, candidates, name, actualId, reversed, effectRound, fromRound, sourceId, originalTargetId }) {
+  let summary = effect.summary;
+  if (candidates.length && !effect.ineffective) {
+    const instruction = `${name(actualId)} 与 ${name(reversed ? originalTargetId : sourceId)} 对位时，场上最多上 6 个随从。`;
+    summary = `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：${instruction}${effectRound > fromRound ? `第 ${effectRound} 回合前仍按原声明执行。` : ''}`;
+  }
+  const foxClosed = !!request.foxWindow?.closedAt;
+  const foxSuspended = request.ingestFoxSuspended === true;
+  if (foxClosed) summary = `第 ${effectRound} 回合狐狸限制已于第 ${request.foxWindow.closeRound} 回合招募开始时结束；开战判定与违规处理记录保留。`;
+  return { ...effect, activeTargetIds: foxClosed || foxSuspended ? [] : [...effect.targetIds],
+    windowClosed: foxClosed, bindingSuspended: foxSuspended, summary };
+}
+
 // 计分：先确定真实窗口和作用对象，再交共同约束管线处理实际执行。
 function preview({ use, instance, facts, nameFor }) {
   const gameRound = use.payload.effectiveRound ?? use.payload.gameRound + 1;
@@ -118,6 +142,13 @@ export default defineAnimal({
   status: 'released',
   archetype: 'timedCommand', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  records: { effectRound: archivedEffectRound, prepareEffect: archivedPrepareEffect, finishEffect: archivedFinishEffect,
+    executionState(state, { use, notice }) {
+      return { foxWindow: { closed: state.windowClosed,
+        state: state.windowClosed ? 'closed' : state.awaitingTarget ? 'awaiting_target' : 'active',
+        effectRound: notice?.effectRound ?? use.payload.effectiveRound ?? use.payload.gameRound + 1,
+        targetIds: state.windowClosed ? [] : state.targetIds } };
+    } },
   execution: { rules: ['board.maxMinions'], mode: 'acknowledgement', audience: 'affected',
     notice: { targets: 'directed', resolutionKind: 'foxTarget', omitWhenClosed: true, preview } },
   // 按原规则建立能力窗口，不追溯窗口外事件。

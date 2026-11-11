@@ -5,6 +5,8 @@ import { isAnimalKey, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { buildRoomTimeline } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { contains, whole } from '#server/engine/rules/kernel/windows.mjs';
+import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
+import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const animalKeyIn = value => {
@@ -52,54 +54,6 @@ function archivedRuleContext(room, round) {
 
 /** Current grant semantics identify protection; a payload alone is not proof of
  * a copied animal. A conflicting or retired saved grant stays unknown. */
-function turtleOwnerFor(context, playerId, nativeRole, effectRound) {
-  if (!context) return null;
-  const uses = list(context.current.skills);
-  let grants;
-  try { grants = deriveGrants(context).filter(grant => grant.state === 'active' && grant.animalKey === 'turtle' && grant.subject === playerId); }
-  catch { return null; }
-  // Native protection owns the difference when both native and borrowed armor
-  // exist. Even this path must have the archived native choice's actual grant.
-  const native = nativeRole === 'turtle' && grants.find(grant => grant.origin === 'native' && grant.owner === playerId);
-  if (!native && grants.length !== 1) return null;
-  const grant = native || grants[0], god = grant.origin === 'symbiosis';
-  const fullWindow = JSON.stringify(grant.grantWindow) === JSON.stringify(whole());
-  if (effectRound != null ? !contains(grant.grantWindow, effectRound) : !fullWindow) return null;
-  if (god) {
-    const binding = context.current.god;
-    if (context.god?.id !== grant.owner || binding?.boundPlayerId !== playerId
-      || !Number.isSafeInteger(binding.boundAtGameRound) || binding.boundAtGameRound < 0
-      || (effectRound == null ? binding.boundAtGameRound > 1 : binding.boundAtGameRound > effectRound)
-      || context.roundNumber === 1 && (grant.grantWindow.from < KERNEL_PARAMS.symbiosisFirstRound
-        || !Number.isSafeInteger(effectRound) || effectRound < KERNEL_PARAMS.symbiosisFirstRound)) return null;
-  }
-  if (native) return { sourceId: playerId, god: false };
-  if (grant.sourceUseId != null) {
-    const copies = uses.filter(use => sameOwner(use, god ? { actorType: 'god', ownerId: grant.owner } : { playerId: grant.owner })
-      && kindOf(use) === 'copy' && active(use));
-    if (copies.length !== 1 || copies[0].id !== grant.sourceUseId || uses.filter(use => use.id === copies[0].id).length !== 1
-      || copies[0].playerId !== playerId) return null;
-    const copy = copies[0], targetId = copy.payload?.targetId, choices = context.current.picks ?? {};
-    // Stored copiedAnimalKey is a claim. Its saved target's real choice must agree;
-    // neither a missing target nor a self/parrot target can certify protection.
-    if (targetId === playerId || !context.players.some(player => player.id === targetId)
-      || animalKeyIn(choices[targetId]) !== 'turtle'
-      || animalKeyIn(copy.payload?.copiedAnimalKey) !== 'turtle') return null;
-    // Current copies are pregame declarations. If an archive explicitly records
-    // another stage, no round-qualified approval is available to date that grant.
-    if (copy.declarationPhase != null && !['pre', 'pregame'].includes(copy.declarationPhase)) return null;
-  }
-  const aliases = uses.filter(use => kindOf(use) !== 'copy' && (use.playerId === playerId || god && use.ownerId === grant.owner)
-    && ['turtle', 'parrot'].includes(animalKeyIn(use.animalKey)));
-  if (aliases.length > 1 || aliases.some(use => !active(use) || uses.filter(other => other.id === use.id).length !== 1
-    || use.playerId !== playerId || (use.actorType === 'god') !== god || god && use.ownerId !== grant.owner
-    || animalKeyIn(use.animalKey) !== (grant.sourceUseId != null ? 'parrot' : 'turtle')
-    || grant.sourceUseId != null && use.sourceUseId != null && use.sourceUseId !== grant.sourceUseId)) return null;
-  try { if (aliases.some(use => animalForUse(context, use) !== 'turtle')) return null; }
-  catch { return null; }
-  // Passive current grants have no use record; a sole saved alias remains valid.
-  return { sourceId: playerId, god, ...(god ? { ownerId: grant.owner } : {}) };
-}
 
 function traceFor(room, round, nativeResults, strict) {
   let trace;
@@ -210,8 +164,17 @@ export function attributedEffects(room, round, nativeResults, { includeGod = fal
     if (delta !== entry.delta) {
       if (!entry.turtleAdjusted) return null;
       const nativeRole = animalKeyIn(round.picks?.[entry.playerId] ?? nativeResults.get(entry.playerId)?.animalKey);
-      const turtleOwner = turtleOwnerFor(archivedRuleContext(room, round), entry.playerId, nativeRole, entry.effectRound);
-      if (!add(turtleOwner, entry.playerId, entry.delta - delta)) return null;
+      const context = archivedRuleContext(room, round);
+      let protectionGrants;
+      try { protectionGrants = context && deriveGrants(context).filter(grant => grant.state === 'active'
+        && grant.subject === entry.playerId && loadAnimal(grant.animalKey).intercept?.slot === 'armor'); }
+      catch { return null; }
+      const keys = [...new Set((protectionGrants ?? []).map(grant => grant.animalKey))];
+      if (keys.length !== 1) return null;
+      const armorOwner = loadAnimal(keys[0]).records?.armorOwner;
+      const protectionOwner = armorOwner?.(context, entry.playerId, nativeRole, entry.effectRound,
+        { deriveGrants, animalForUse, loadAnimal, isGrantProvider, animalKeyIn, kindOf, active, sameOwner, list, contains, whole, KERNEL_PARAMS });
+      if (!add(protectionOwner, entry.playerId, entry.delta - delta)) return null;
     }
   }
   return effects;

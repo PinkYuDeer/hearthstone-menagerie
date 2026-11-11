@@ -4,6 +4,7 @@
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { factEventTime } from '#server/engine/rules/shared/terminal-effect.mjs';
+import { KERNEL_PARAMS } from '#server/engine/rules/shared/rule-constants.mjs';
 
 // 图鉴：保留原公开条目的全部字段与照片署名，不改写规则文字。
 const catalog = {
@@ -72,6 +73,36 @@ const registrations = [
 export default defineAnimal({
   key: 'elephant', archetype: 'passiveTrigger', status: 'released', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  // 原始记录读取：首局共生时点仅按实际授予与淘汰核对，不重算归档分数。
+  records: {
+    eliminationRound(_room, request, { playerId, integer }) {
+      return request.status === 'approved' && !request.automatic && request.playerId === playerId
+        && (request.kind ?? request.payload?.mode) !== 'copy' && request.payload?.gameRound != null
+        ? integer(request.payload.gameRound, 1, 100, '庇护确认淘汰回合') : undefined;
+    },
+    skillState(room, _request, { god, subjectId }) {
+      const rank = subjectId ? (room.current.rankings ?? []).indexOf(subjectId) + 1 : 0;
+      const observedTiming = room.current.ruleProjection?.physicalEliminations?.find(row => row.playerId === subjectId)?.outcome;
+      const timing = observedTiming?.state === 'known' ? observedTiming.value : null;
+      const firstGod = god && room.roundNumber === 1;
+      const label = !subjectId && god ? room.phase === 'pregame' ? '无需发动' : '等待共生'
+        : !rank ? '淘汰时自动生效' : rank < params.minRank ? '前 3 名不生效'
+          : firstGod && timing == null ? '等待登记实际淘汰回合'
+            : firstGod && timing < KERNEL_PARAMS.symbiosisFirstRound ? '本局未生效' : '已生效';
+      return { status: rank >= params.minRank ? 'approved' : 'unnecessary', label };
+    },
+    requiredTimings(_room, _use, { input, host, ranks, hasGodImmunity }) {
+      return ranks.indexOf(host) + 1 >= params.minRank && input.subjectId === host
+        && (input.origin === 'symbiosis' || hasGodImmunity) ? [host] : [];
+    },
+    godEffectState(room, request, { effectStartRound, eliminationRoundFor }) {
+      if (room.roundNumber !== 1) return {};
+      const elimination = request.automatic ? eliminationRoundFor(room, request.playerId)
+        : request.payload?.gameRound ?? eliminationRoundFor(room, request.playerId);
+      return Number(elimination) < effectStartRound
+        ? { ineffectiveReason: `庇护淘汰时机早于第 ${effectStartRound} 回合，本局不产生效果。` } : {};
+    },
+  },
   emit(activation, ctx) {
     const subject = activation.instance.subject;
     const placement = ctx.placement.rankOf(subject);

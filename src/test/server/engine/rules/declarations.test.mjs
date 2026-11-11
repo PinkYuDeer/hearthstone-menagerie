@@ -176,6 +176,26 @@ test('publication boundary: native/copy/God passive grants outside the room pool
   }
 });
 
+test('definition capabilities support another grant provider and immunity holder without animal-name dispatch', () => {
+  const find = key => RULE_SET.animals.find(row => row.key === key);
+  const provider = { ...find('parrot'), key: 'cat' };
+  const immune = { ...find('bear'), key: 'turtle' };
+  const rules = { ...RULE_SET, animals: [provider, immune, find('deer')] };
+  const input = room('cat'); input.current.picks.B = 'deer';
+  const copy = validateDeclaration(rules, input, declaration('cat', { targetId: 'B' }, { kind: 'copy' }));
+  assert.equal(copy.payload.copiedAnimalKey, 'deer');
+  input.current.skills.push({ ...declaration('cat', copy.payload, { kind: 'copy' }), id: 'generic-copy', status: 'approved' });
+  const use = validateDeclaration(rules, input, declaration('cat', { mode: 'use', targetId: 'C' }));
+  assert.equal(use.animalKey, 'deer');
+  assert.equal(use.selectedAnimalKey, 'cat');
+  input.current.picks.C = 'turtle';
+  assert.throws(() => validateDeclaration(rules, input, declaration('cat', { mode: 'use', targetId: 'C' })), { status: 409 });
+  const forbidden = { ...find('deer'), interactions: { ...find('deer').interactions, copy: 'forbidden' } };
+  const next = room('cat'); next.current.picks.B = 'deer';
+  assert.throws(() => validateDeclaration({ ...rules, animals: [provider, forbidden] }, next,
+    declaration('cat', { targetId: 'B' }, { kind: 'copy' })), { status: 400 });
+});
+
 test('strict declaration boundary rejects forged selected animal, absent owner and unknown payload fields without changing records', () => {
   const input = room('deer'), before = structuredClone(input);
   assert.throws(() => validateDeclaration(RULE_SET, input, declaration('mouse', { targetId: 'B' })), { status: 403 });

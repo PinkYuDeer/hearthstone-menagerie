@@ -1,6 +1,7 @@
 /** 小猫：提前声明生效回合，全场包括自己在该回合不得升级酒馆，每局两次。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { archivedGlobalConstraint } from '#server/engine/rules/shared/archived-constraint.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
   effectiveRound, emitTargets } from '#server/engine/rules/shared/constraint-animal.mjs';
 
@@ -107,6 +108,22 @@ export default defineAnimal({
   status: 'released',
   archetype: 'timedCommand', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  // 原始记录读取：历史执行仍按原场内免疫、逐目标反弹与当时窗口解释。
+  records: {
+    effectRound(_room, _request, { data }) { return Number(data.effectiveRound ?? 2); },
+    prepareEffect(room, _request, context) {
+      return archivedGlobalConstraint(room, context, {
+        label: ({ effectRound, protection }) => `第 ${effectRound} 回合，全场（包含自己）禁止升级酒馆${protection.length
+          ? '；熊受到巨型保护，不受本项限制' : ''}。`,
+        flipped: '必须升级酒馆',
+      });
+    },
+    finishEffect(_room, _request, { effect, candidates, effectRound, actualId, reversed, name }) {
+      if (!candidates.length || effect.ineffective) return effect;
+      return { ...effect, summary: `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：`
+        + `第 ${effectRound} 回合，${name(actualId)} 仅在首个面板花费金币，禁用黑暗之赐和刷新。` };
+    },
+  },
   execution: { rules: ['tavern.noUpgrade', 'tavern.mustUpgrade'], mode: 'notification', audience: 'affected', notice: { targets: 'global' } },
   // 按原规则建立能力窗口，不追溯窗口外事件。
   window: timedWindow,

@@ -96,6 +96,84 @@ const registrations = [
     phases: ['playing', 'postgame', 'settlement'], command: 'record_lion_survivor_board', factKind: 'board.recruitStart' },
 ];
 
+// 归档读取：只解释已确认记录的目标与执行展示，不运行规则重算已存分数。
+export const CURRENT_LION_SELECTION = 'last_survivor_at_recruit_start';
+
+/** Current declarations are recorded without a derived selection field; older
+ * frozen archives stored one. Anything else predates the current selection. */
+export const lionSelectionFor = request => request?.lionSelection ?? CURRENT_LION_SELECTION;
+
+/** A fixed eight-player round-start board, never a final-placement or latest-state fallback. */
+function evaluateLionSurvivorBoard({ room, gameRound, players } = {}, { lionEvidenceDigest, lionScope }) {
+  if (!room || !Number.isSafeInteger(gameRound) || gameRound < 1 || gameRound > 100)
+    return { state: 'conflict', reason: 'invalid_lion_effect_round' };
+  const roster = (room.players ?? []).map(player => player.id);
+  if (roster.length !== 8 || new Set(roster).size !== 8)
+    return { state: 'pending_evidence', reason: 'lion_eight_player_roster_required' };
+  if (!Array.isArray(players) || players.length !== 8)
+    return { state: 'pending_evidence', reason: 'lion_complete_eight_player_board_required' };
+  if (players.some(row => !row || typeof row !== 'object' || Array.isArray(row)
+    || Object.keys(row).some(key => !['playerId', 'place', 'health', 'dead'].includes(key))
+    || !roster.includes(row.playerId) || !Number.isSafeInteger(row.place) || row.place < 1 || row.place > 8
+    || !Number.isSafeInteger(row.health) || row.health < -1_000_000 || row.health > 1_000_000
+    || row.dead !== undefined && row.dead !== (row.health <= 0))
+    || new Set(players.map(row => row.playerId)).size !== 8 || new Set(players.map(row => row.place)).size !== 8)
+    return { state: 'conflict', reason: 'lion_invalid_or_nonunique_round_start_board' };
+  const normalized = players.map(({ playerId, place, health }) => ({ playerId, place, health })).sort((a, b) => a.playerId.localeCompare(b.playerId));
+  const living = normalized.filter(row => row.health > 0).sort((a, b) => a.place - b.place);
+  if (!living.length) return { state: 'conflict', reason: 'lion_round_start_board_has_no_living_player' };
+  const board = { gameRound, phase: 'recruit', boundary: 'round_start', players: normalized };
+  return { state: 'satisfied', board, boardDigest: lionEvidenceDigest({ scope: lionScope(room), board }),
+    targetId: living.at(-1).playerId, livingPlayerIds: living.map(row => row.playerId) };
+}
+
+function currentLionBinding(room, request, { sameLionScope }) {
+  if (lionSelectionFor(request) !== CURRENT_LION_SELECTION) return null;
+  const gameRound = Number(request.payload?.effectiveRound ?? Number(request.payload?.gameRound) + 1);
+  const record = room.current?.formalLionTargets?.[gameRound]?.byRequestId?.[request.id];
+  return record?.selection === CURRENT_LION_SELECTION && record.status === 'active' && record.requestId === request.id
+    && record.gameRound === gameRound && sameLionScope(room, record.scope)
+    && room.players.some(player => player.id === record.targetId) ? record : null;
+}
+
+/** Legacy frozen archives may name the last actual elimination directly. */
+function lionDeferredTarget(room, effectRound, { effectiveCombatEvents }) {
+  const events = effectiveCombatEvents(room)
+    .filter(event => Number(event.gameRound) === Number(effectRound) && event.lethal !== false && event.victimId != null)
+    .map((event, index) => ({ id: event.victimId, index, createdAt: String(event.createdAt ?? ''), eventId: String(event.id ?? '') }));
+  if (events.length) {
+    return events.sort((a, b) => a.index - b.index || a.createdAt.localeCompare(b.createdAt) || a.eventId.localeCompare(b.eventId)).at(-1).id;
+  }
+  const registered = Object.entries(room.current?.eliminationRounds ?? {})
+    .filter(([, round]) => Number(round) === Number(effectRound)).map(([id], index) => ({ id, index }));
+  return registered.at(-1)?.id;
+}
+
+
+function archivedEffectRound(_room, _request, { data }) {
+  return Number(data.gameRound ?? 10);
+}
+function archivedPrepareEffect(room, request, ctx) {
+  const { base, state, originalTargetId, runtimeSkillEffect } = ctx;
+  if (originalTargetId != null) return null;
+  const data = request.payload ?? {};
+  const effectRound = Number(data.effectiveRound ?? ctx.effectRound + 1);
+  const selection = lionSelectionFor(request);
+  const targetId = selection === CURRENT_LION_SELECTION
+    ? currentLionBinding(room, request, ctx)?.targetId ?? null : lionDeferredTarget(room, effectRound, ctx) ?? null;
+  if (targetId == null) return { ...base, ...state, originalTargetId: null, targetIds: [], effectRound,
+    effectiveFromRound: effectRound, awaitingTarget: true, immune: false, ineffective: false,
+    summary: selection === CURRENT_LION_SELECTION
+      ? `狮子已发动，等待第 ${effectRound} 回合招募开始的完整真实榜，确定存活末位。`
+      : `狮子已发动，等待第 ${effectRound} 回合最后一个真实出局者作为裁决对象。` };
+  return runtimeSkillEffect(room, { ...request, payload: { ...data, targetId, gameRound: effectRound } });
+}
+function archivedFinishEffect(_room, _request, { effect, candidates, effectRound, name, actualId, reversed }) {
+  if (!candidates.length || effect.ineffective) return effect;
+  const instruction = `第 ${effectRound} 回合裁决实际淘汰 ${name(actualId)}${reversed ? '（狮子自身）' : ''}；目标停止游戏操作。`;
+  return { ...effect, summary: `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：${instruction}` };
+}
+
 // 计分：先确定真实窗口和作用对象，再交共同约束管线处理实际执行。
 export default defineAnimal({
   key: 'lion',
@@ -103,6 +181,15 @@ export default defineAnimal({
   archetype: 'timedCommand',
   draft: { firstGameDrawable: false }, catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  records: { effectRound: archivedEffectRound, prepareEffect: archivedPrepareEffect, finishEffect: archivedFinishEffect,
+    evaluateBoard: evaluateLionSurvivorBoard, binding: currentLionBinding,
+    executionState(state, { needs, constraints }) {
+      return { lionSelection: 'last_survivor_at_recruit_start',
+        lionTargetState: state.ineffective ? 'not_applicable'
+          : needs.some(row => row.query.kind === 'lion.board' && row.state === 'conflict')
+            ? 'conflict' : constraints.length ? 'bound' : 'awaiting_board',
+        ...(constraints.length ? { lionTargetId: constraints[0].originalRecipient ?? constraints[0].recipient } : {}) };
+    } },
   execution: { rules: ['elimination.adjudicate'], mode: 'two_step', audience: 'affected',
     notice: { targets: 'directed', resolutionKind: 'lionTarget' } },
   // 按原规则建立能力窗口，不追溯窗口外事件。

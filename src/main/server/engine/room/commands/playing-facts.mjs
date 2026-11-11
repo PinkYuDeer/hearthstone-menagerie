@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { applyRuleFactAction, RULE_FACT_ACTIONS } from '#server/engine/rule-fact-actions.mjs';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
+import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
 import { roomScope, integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
@@ -19,11 +20,13 @@ function note(payload) {
   return (payload.note ?? '').trim();
 }
 function actor(ctx) { return { isJudge: ctx.actor.role === 'judge', name: ctx.session?.name ?? ctx.actor.name }; }
-function request(room, id, animal) {
+function request(room, id, commandType) {
   const use = (room.current.skills ?? []).find(row => row.id === id);
   if (!use || use.status !== 'approved' || use.withdrawn || (use.kind ?? use.payload?.mode) === 'copy') fail('请选择本局有效动物声明', 409);
-  let actual; try { actual = animalForUse(room, use); } catch { fail('动物声明授予关系无效', 409); }
-  if (animal && actual !== animal) fail('动物声明类型不符', 409);
+  let definition;
+  try { definition = animalDefinitionFor(animalForUse(room, use)); }
+  catch { fail('动物声明授予关系无效', 409); }
+  if (!definition?.registrations?.some(registration => registration.command === commandType)) fail('动物声明类型不符', 409);
   return use;
 }
 function subject(room, use) {
@@ -95,7 +98,7 @@ export const PLAYING_FACT_COMMANDS = [...generic,
   command('record_lion_survivor_board', (room, payload, ctx) => {
     fields(payload, ['requestId', 'gameRound', 'players', 'confirmed', 'note']);
     if (payload.confirmed !== true || typeof payload.note !== 'string') fail('请明确确认真实招募开始的完整榜并填写说明');
-    const use = request(room, payload.requestId, 'lion'); subject(room, use);
+    const use = request(room, payload.requestId, 'record_lion_survivor_board'); subject(room, use);
     const gameRound = effectRound(use);
     if (payload.gameRound !== gameRound) fail('存活榜必须对应声明的下一回合', 409);
     checkObservedRound(room, gameRound);
@@ -106,7 +109,7 @@ export const PLAYING_FACT_COMMANDS = [...generic,
   command('bind_formal_fox_opponent', (room, payload, ctx) => {
     fields(payload, ['requestId', 'targetId', 'gameRound', 'source', 'evidenceFactIds', 'ghost', 'note']);
     if (payload.source !== undefined && payload.source !== 'manual') fail('人工补录不能冒充伴侣采集来源', 403);
-    const use = request(room, payload.requestId, 'fox'), playerId = subject(room, use), gameRound = effectRound(use);
+    const use = request(room, payload.requestId, 'bind_formal_fox_opponent'), playerId = subject(room, use), gameRound = effectRound(use);
     if (payload.gameRound !== gameRound) fail('实际对手必须对应原声明生效回合', 409);
     checkObservedRound(room, gameRound); const opponentId = player(room, payload.targetId);
     if (opponentId === playerId) fail('请选择另一位真实对手');
@@ -120,7 +123,7 @@ export const PLAYING_FACT_COMMANDS = [...generic,
   }, ['judge'], ['playing', 'postgame', 'settlement']),
   command('declare_hawk_armor', (room, payload, ctx) => {
     fields(payload, ['requestId', 'payload', 'note']);
-    const use = request(room, payload.requestId, 'goshawk'), playerId = subject(room, use);
+    const use = request(room, payload.requestId, 'declare_hawk_armor'), playerId = subject(room, use);
     if (ctx.actor.role !== 'judge' && (ctx.actor.playerId !== playerId || use.actorType === 'god')) fail('只能登记自己的鹰眼初始护甲', 403);
     if (!payload.payload || Object.keys(payload.payload).some(key => key !== 'initialArmorByPlayer')) fail('请填写规范全员初始护甲');
     const value = { initialArmorByPlayer: payload.payload.initialArmorByPlayer };
@@ -130,7 +133,7 @@ export const PLAYING_FACT_COMMANDS = [...generic,
   }, ['judge', 'player'], ['playing', 'postgame', 'settlement']),
   command('record_hawk_manual_evidence', (room, payload, ctx) => {
     fields(payload, ['requestId', 'playerId', 'digest', 'fromRound', 'throughRound', 'used', 'windowClosed', 'terminalKind', 'thirdChoiceRound', 'note']);
-    request(room, payload.requestId, 'goshawk'); player(room, payload.playerId);
+    request(room, payload.requestId, 'record_hawk_manual_evidence'); player(room, payload.playerId);
     if (!/^[a-f0-9]{64}$/.test(payload.digest ?? '') || !integer(payload.fromRound) || !integer(payload.throughRound)
       || payload.fromRound > payload.throughRound || !integer(payload.used, 0, 10000) || typeof payload.windowClosed !== 'boolean'
       || !['none', 'player_eliminated', 'game_ended'].includes(payload.terminalKind)) fail('请填写实际完整窗口及主动使用次数');
@@ -146,8 +149,8 @@ export const PLAYING_FACT_COMMANDS = [...generic,
   }, ['judge'], ['playing', 'postgame', 'settlement']),
   command('record_formal_upgrade_affordability', (room, payload, ctx) => {
     fields(payload, ['requestId', 'playerId', 'gameRound', 'assessment', 'acceptedCannotUpgrade', 'note']);
-    const use = request(room, payload.requestId), actual = animalForUse(room, use);
-    if (!['cat', 'rabbit'].includes(actual)) fail('无效升本技能'); player(room, payload.playerId);
+    const use = request(room, payload.requestId, 'record_formal_upgrade_affordability');
+    player(room, payload.playerId);
     if (payload.gameRound !== effectRound(use)) fail('资源观察须对应声明生效回合', 409);
     checkObservedRound(room, payload.gameRound);
     const value = payload.assessment;

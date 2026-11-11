@@ -48,6 +48,17 @@ test('effects architecture §6: invalid scores, labels or identity → rejected 
   assert.throws(() => constraint(activation(), 'x', 'B', ''));
 });
 
+test('effect source retains supplied selected identity across copied and symbiosis abilities without guessing a provider', () => {
+  for (const origin of ['copy', 'symbiosis']) {
+    const input = activation();
+    Object.assign(input.instance, { origin, animalKey: 'deer', selectedAnimalKey: 'cat' });
+    const result = score(input, 'copied-score', 'B', 1);
+    assert.equal(result.source.animalKey, 'deer');
+    assert.equal(result.source.selectedAnimalKey, 'cat');
+  }
+  assert.equal(Object.hasOwn(score(activation(), 'standalone', 'B', 1).source, 'selectedAnimalKey'), false);
+});
+
 test('effects architecture §6.5: missing and conflicting evidence → distinct needs, never score zero', () => {
   const query = { kind: 'kill.coverage', key: { playerId: 'A' }, op: 'coverage' };
   const missing = need(activation(), { state: 'unknown', source: 'manual', reason: 'not_closed' }, query);

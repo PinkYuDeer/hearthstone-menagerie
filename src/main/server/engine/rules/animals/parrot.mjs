@@ -76,7 +76,6 @@ export default defineAnimal({
   grants({ choice, state, copies }) {
     // 复制保留发动者、共生者与窗口；撤回和重复批准只留下退役实例。
     return copies.map(copy => {
-      if (copy.animalKey === 'parrot') throw new RangeError('Parrot cannot copy parrot');
       return {
         animalKey: copy.animalKey, owner: choice.owner, subject: choice.subject,
         origin: choice.origin === 'symbiosis' ? 'symbiosis' : 'copy',

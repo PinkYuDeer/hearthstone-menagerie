@@ -1,6 +1,7 @@
 /** 穿山甲：进入对局自动生效，第 1、2 回合除能力持有者外不得上场随从，实际执行另行核对。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { archivedGlobalConstraint } from '#server/engine/rules/shared/archived-constraint.mjs';
 import { animalHolderIds } from '#server/engine/rules/shared/animal-holders.mjs';
 import { rounds, contains } from '#server/engine/rules/kernel/windows.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, emitTargets } from '#server/engine/rules/shared/constraint-animal.mjs';
@@ -80,6 +81,30 @@ export default defineAnimal({
   archetype: 'entryConstraint',
   activation: { kind: 'passive' }, catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  // 原始记录读取：禁上怪只在前两回合执行，历史持有者按各自授予窗口豁免。
+  records: {
+    preparation() { return false; },
+    godEffectState(room, _request, { roleNameFor }) {
+      return room.roundNumber === 1
+        ? { ineffectiveReason: `${roleNameFor('pangolin')}的开局时机位于首局前 8 回合，本局不产生效果。` } : {};
+    },
+    effectRound() { return 1; },
+    prepareEffect(room, _request, context) {
+      const { deriveGrants, animalHolderIds, effectRound } = context;
+      return archivedGlobalConstraint(room, context, {
+        exemptPlayerIds: [...animalHolderIds(deriveGrants(room), 'pangolin', effectRound)],
+        label: ({ exemptPlayerIds, name, protection }) => `第 1、2 回合除 ${exemptPlayerIds.map(name).join('、')} 外，`
+          + `全场其他选手不能将随从放到场上${protection.length ? '；熊受到巨型保护，不受本项限制' : ''}。`,
+        flipped: '必须将随从上场（无法上怪除外）',
+        exemptFlipped: names => `${names.join('、')} 受臭鼬反弹，第 1、2 回合也不得将随从上场`,
+      });
+    },
+    finishEffect(_room, _request, { effect, candidates, actualId, reversed, name }) {
+      if (!candidates.length || effect.ineffective) return effect;
+      return { ...effect, summary: `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：`
+        + `第 1、2 回合，${name(actualId)} 可以购买，但不能上场随从。` };
+    },
+  },
   execution: { rules: ['minion.noPlay', 'minion.mustPlay'], mode: 'notification', audience: 'affected', pregameAcknowledgement: true,
     notice: { targets: 'global', firstRound: params.firstRound } },
   // 按原规则建立能力窗口，不追溯窗口外事件。

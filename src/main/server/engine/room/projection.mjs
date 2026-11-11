@@ -13,6 +13,7 @@ import { postgameReviewDependencies } from '#server/engine/rules/adapters/obliga
 import { reviewScope } from '#server/engine/rules/shared/postgame-obligations.mjs';
 import { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
 import { standingStats, compareStanding, standingWinners } from '#server/engine/standings.mjs';
+import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 
 const allowed = new Set(['current.obligations', 'current.notices', 'current.preparation', 'current.postgamePreparation',
   'current.rankings', 'current.skillResults', 'current.skillTrace', 'current.godResult', 'current.ruleProjection',
@@ -76,7 +77,9 @@ function postgameChecks(room, derivation) {
     // The range and trigger are the obligation's own projected scope, the one its review must match
     // (a pufferfish blast's projected terminal and deaths end it; user decision 2026-11-10).
     const terminal = derivation.facts.get('game.terminal', { kind: 'rules' });
-    const target = instance.animalKey === 'spider' ? derivation.facts.get('eliminationRound', { playerId: work.content.targetId }) : null;
+    const { targetId } = loadAnimal(instance.animalKey).records?.reviewInputs?.(room, null,
+      { source: { subjectId: instance.subject }, content: work.content }) ?? {};
+    const target = targetId == null ? null : derivation.facts.get('eliminationRound', { playerId: targetId });
     const scope = reviewScope(work.content), observed = work.content.review?.triggerEvents ?? [];
     return { useId, instanceId: instance.instanceId, ownerId: instance.owner, subjectId: instance.subject,
       animalKey: instance.animalKey, actorType: instance.origin === 'symbiosis' ? 'god' : 'player', scope: coverageScope(room),

@@ -228,6 +228,52 @@ test('passive native/copy/God choices: ambiguous eligible grants require explici
   assert.equal(snapshot(g).current.skills.length, 1);
 });
 
+test('registration combat hooks: declared subject/target relations and original settlement phase gates stay authoritative', () => {
+  for (const [animalKey, payload, legal, illegal] of [
+    ['spider', { targetId: 'B' }, { ...combat, killerId: 'C' }, { ...combat, victimId: 'H' }],
+    ['flamingo', { targetId: 'C' }, { ...combat, killerId: 'C' }, combat],
+  ]) {
+    const input = state(), requestId = use(input, 'A', animalKey, payload), f = start(input);
+    unchanged(f, () => f.act('record_combat', { ...illegal, skillRequestId: requestId }, 'player-A'), { status: 400 });
+    oneDerive(f, 'record_combat', { ...legal, skillRequestId: requestId }, 'player-A');
+    const report = snapshot(f).current.combatReports[0];
+    assert.equal(report.status, 'pending');
+    assert.equal(report.killerId, legal.killerId);
+    assert.equal(report.victimId, legal.victimId);
+  }
+  const input = state({ A: 'rooster' }), f = start(input);
+  unchanged(f, () => f.act('record_combat', { ...combat, killerId: 'C' }, 'player-A'), { status: 400 });
+  const later = state({ A: 'dog' }, { phase: 'settlement' }), g = start(later);
+  unchanged(g, () => g.act('record_skill_battle', { opponentId: 'B', gameRound: 4, killable: true, survived: true },
+    'player-A'), { status: 409 });
+});
+
+test('registration schema and hooks: optional omissions remain absent, ignored fields stay ignored, armor identity stays exact', () => {
+  const dog = start(state({ A: 'dog' }));
+  oneDerive(dog, 'record_skill_battle', { opponentId: 'B', gameRound: 4, killable: true, survived: false,
+    tribes: ['unrelated'], outcome: 'ignored' }, 'player-A');
+  const report = snapshot(dog).current.battleReports[0];
+  assert.equal(Object.hasOwn(report, 'hasIceBlock'), false);
+  assert.equal(Object.hasOwn(report, 'tribes'), false);
+  assert.equal(Object.hasOwn(report, 'outcome'), false);
+  assert.equal(report.metric, 'survival');
+  unchanged(dog, () => dog.act('record_skill_battle', { opponentId: 'C', gameRound: 5,
+    killable: 'true', survived: true }, 'player-A'), { status: 400 });
+  const input = state({ A: 'rooster' }, { phase: 'postgame' });
+  input.current.physicalRankings = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 12 });
+  const rooster = start(input);
+  unchanged(rooster, () => rooster.act('record_skill_battle', { playerId: 'A', metric: 'armored_win', gameRound: 11,
+    armor: 2 }), { status: 409 });
+  oneDerive(rooster, 'record_skill_battle', { playerId: 'A', metric: 'armored_win', gameRound: 12, armor: 2 });
+  assert.equal(snapshot(rooster).current.battleReports[0].armorContext, JSON.stringify(['A', 'B', 12]));
+  const damage = start(state({ A: 'hedgehog' }));
+  unchanged(damage, () => damage.act('report_skunk_damage', { entries: [{ killerId: 'A', damage: 11 }] }, 'player-A'),
+    { status: 400 });
+  oneDerive(damage, 'report_skunk_damage', { entries: [{ killerId: 'B', outcome: null }] }, 'player-A');
+  assert.deepEqual(snapshot(damage).current.damageReports[0].entries, [{ outcome: 'loss', killerId: 'B' }]);
+});
+
 test('combat payload boundary: unknown, malformed, impersonated or source-marked inputs → atomic rollback', () => {
   const f = start(state({ A: 'dog' }));
   for (const payload of [{ ...combat, killerId: 'B' }, { ...combat, gameRound: 0 }, { ...combat, lethal: 'true' },

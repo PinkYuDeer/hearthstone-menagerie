@@ -55,10 +55,65 @@ const interactions = { targeting: 'notDirected', immunity: 'none', reflection: '
 // 登记与核对：纯被动护甲没有专属登记，不伪造技能申请。
 const registrations = [];
 
+// 归档读取：只归因已保存trace的护甲差额，真实授予与历史声明必须互相印证；不重算保存分数。
+function archivedGodEffectState(room, request, { roleNameFor }) {
+  return room.roundNumber === 1 && request.payload?.targetId != null
+    ? { ineffectiveReason: `${roleNameFor('turtle')}的开局时机位于首局前 8 回合，本局不产生效果。` } : {};
+}
+function armorOwner(context, playerId, nativeRole, effectRound, { deriveGrants, animalForUse, loadAnimal, isGrantProvider, animalKeyIn, kindOf, active, sameOwner, list, contains, whole, KERNEL_PARAMS }) {
+  if (!context) return null;
+  const uses = list(context.current.skills);
+  let grants;
+  try { grants = deriveGrants(context).filter(grant => grant.state === 'active' && loadAnimal(grant.animalKey).intercept?.slot === 'armor' && grant.subject === playerId); }
+  catch { return null; }
+  // Native protection owns the difference when both native and borrowed armor
+  // exist. Even this path must have the archived native choice's actual grant.
+  const native = nativeRole != null && loadAnimal(nativeRole).intercept?.slot === 'armor' && grants.find(grant => grant.origin === 'native' && grant.owner === playerId);
+  if (!native && grants.length !== 1) return null;
+  const grant = native || grants[0], god = grant.origin === 'symbiosis';
+  const fullWindow = JSON.stringify(grant.grantWindow) === JSON.stringify(whole());
+  if (effectRound != null ? !contains(grant.grantWindow, effectRound) : !fullWindow) return null;
+  if (god) {
+    const binding = context.current.god;
+    if (context.god?.id !== grant.owner || binding?.boundPlayerId !== playerId
+      || !Number.isSafeInteger(binding.boundAtGameRound) || binding.boundAtGameRound < 0
+      || (effectRound == null ? binding.boundAtGameRound > 1 : binding.boundAtGameRound > effectRound)
+      || context.roundNumber === 1 && (grant.grantWindow.from < KERNEL_PARAMS.symbiosisFirstRound
+        || !Number.isSafeInteger(effectRound) || effectRound < KERNEL_PARAMS.symbiosisFirstRound)) return null;
+  }
+  if (native) return { sourceId: playerId, god: false };
+  if (grant.sourceUseId != null) {
+    const copies = uses.filter(use => sameOwner(use, god ? { actorType: 'god', ownerId: grant.owner } : { playerId: grant.owner })
+      && kindOf(use) === 'copy' && active(use));
+    if (copies.length !== 1 || copies[0].id !== grant.sourceUseId || uses.filter(use => use.id === copies[0].id).length !== 1
+      || copies[0].playerId !== playerId) return null;
+    const copy = copies[0], targetId = copy.payload?.targetId, choices = context.current.picks ?? {};
+    // Stored copiedAnimalKey is a claim. Its saved target's real choice must agree;
+    // neither a missing target nor a self/parrot target can certify protection.
+    if (targetId === playerId || !context.players.some(player => player.id === targetId)
+      || animalKeyIn(choices[targetId]) !== grant.animalKey
+      || animalKeyIn(copy.payload?.copiedAnimalKey) !== grant.animalKey) return null;
+    // Current copies are pregame declarations. If an archive explicitly records
+    // another stage, no round-qualified approval is available to date that grant.
+    if (copy.declarationPhase != null && !['pre', 'pregame'].includes(copy.declarationPhase)) return null;
+  }
+  const aliases = uses.filter(use => kindOf(use) !== 'copy' && (use.playerId === playerId || god && use.ownerId === grant.owner)
+    && (animalKeyIn(use.animalKey) === grant.animalKey || animalKeyIn(use.animalKey) != null && isGrantProvider(animalKeyIn(use.animalKey))));
+  if (aliases.length > 1 || aliases.some(use => !active(use) || uses.filter(other => other.id === use.id).length !== 1
+    || use.playerId !== playerId || (use.actorType === 'god') !== god || god && use.ownerId !== grant.owner
+    || (grant.sourceUseId != null ? animalKeyIn(use.animalKey) == null || !isGrantProvider(animalKeyIn(use.animalKey)) : animalKeyIn(use.animalKey) !== grant.animalKey)
+    || grant.sourceUseId != null && use.sourceUseId != null && use.sourceUseId !== grant.sourceUseId)) return null;
+  try { if (aliases.some(use => animalForUse(context, use) !== grant.animalKey)) return null; }
+  catch { return null; }
+  // Passive current grants have no use record; a sole saved alias remains valid.
+  return { sourceId: playerId, god, ...(god ? { ownerId: grant.owner } : {}) };
+}
+
 // 计分：公共护甲算法将正技能分除以原除数，负技能分归零。
 export default defineAnimal({
   catalog, key: 'turtle', archetype: 'auraInterceptor', status: 'released', uses,
   params, paramsSchema, declare, interactions, registrations,
+  records: { armorOwner, godEffectState: archivedGodEffectState },
   intercept: { slot: 'armor', target: activation => activation.instance.subject, apply: applyArmor },
   // 文案与演示：保留原提示，无专属演示数据。
   present: { catalogKey: 'turtle', formKey: null, texts: {

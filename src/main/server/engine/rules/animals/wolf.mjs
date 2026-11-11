@@ -76,8 +76,13 @@ const registrations = [
     command: 'request_god_skill', schema: declare.schema },
   { id: 'terminal', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'game.terminal' },
-  { id: 'combat', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'record_combat', factKind: 'kill' },
+  { id: 'combat', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame'],
+    command: 'record_combat', factKind: 'kill' , validate(fields, { selected, fail }) {
+      const { use, playerId } = selected, targets = use?.payload?.targetIds ?? [];
+      if (!(fields.killerId === playerId && targets.includes(fields.victimId)
+          || fields.victimId === playerId && targets.includes(fields.killerId))) fail('狩猎只能登记本人和狩猎目标之间的真实击杀');
+      return fields;
+    }},
   { id: 'combat-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'resolve_combat_report', factKind: 'kill' },
   { id: 'kill-coverage', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],

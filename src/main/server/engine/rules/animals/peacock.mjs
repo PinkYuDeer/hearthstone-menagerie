@@ -93,8 +93,14 @@ const registrations = [
     command: 'request_skill' },
   { id: 'god-declaration', kind: 'declaration', actors: ['judge'], phases: ['pregame'],
     command: 'request_god_skill' },
-  { id: 'battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'record_skill_battle', factKind: 'tribe.count' },
+  { id: 'battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame'],
+    command: 'record_skill_battle', factKind: 'tribe.count' , schema: { type: 'object', required: ['opponentId', 'tribes', 'selfCount', 'opponentCount'], properties: {
+      opponentId: { type: 'string' }, tribes: { type: 'array', minItems: 1, maxItems: 20, uniqueItems: true,
+        title: '请为本次实际测量填写明确种族集合', items: { type: 'string', enum: params.tribes } },
+      selfCount: { type: 'integer', minimum: 0, maximum: params.maxCount, title: '本人种族数量' },
+      opponentCount: { type: 'integer', minimum: 0, maximum: params.maxCount, title: '对手种族数量' },
+      ghost: { type: 'boolean', title: '幽灵标记' } } },
+    validate(fields) { return { ...fields, tribes: [...fields.tribes].sort() }; }},
   { id: 'battle-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'resolve_skill_battle', factKind: 'tribe.count' },
   { id: 'battle-fact', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
@@ -116,6 +122,13 @@ function declaration(payload, ctx) {
 export default defineAnimal({
   key: 'peacock', status: 'released', archetype: 'declaredScore', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  records: {
+    preparation(room, use, { start }) { return (use?.payload?.gameRounds ?? []).some(round => round >= start); },
+    godEffectState(room, request, { effectStartRound }) {
+      return room.roundNumber === 1 && (request.payload?.gameRounds ?? []).every(value => Number(value) < effectStartRound)
+        ? { ineffectiveReason: `开屏声明的 3 个回合均早于第 ${effectStartRound} 回合，本局不产生效果。` } : {};
+    },
+  },
   emit(activation, ctx) {
     // 先取有效授予窗口内的声明回合，再排除终局之后的回合。
     const rounds = declaration(activation.use?.payload, ctx).filter(round => round >= activation.window.from && round <= activation.window.until);

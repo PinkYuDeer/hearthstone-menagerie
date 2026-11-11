@@ -240,6 +240,7 @@ export const DRAFT_COMMANDS = [
     if ((room.current.skills ?? []).some(request => request.actorType === 'god' && request.status !== 'rejected')) fail('已申报的上帝技能不能更换动物能力', 409);
     const animalKey = selectedAnimal(room, payload.animalKey);
     if (Object.values(room.current.bans).flat().includes(animalKey)) fail('上帝不能选择被禁用的动物能力', 409);
-    if (animalKeyOf(animalKey) !== 'skunk' && Object.values(room.current.picks).includes(animalKey)) fail('上帝只能选择未被选用的动物能力；臭鼬反弹可以重复借用', 409);
+    if (RULE_SET.animals.find(animal => animal.key === animalKey)?.draft.godCanSharePick !== true
+      && Object.values(room.current.picks).includes(animalKey)) fail('上帝只能选择未被选用的动物能力；允许同选的能力除外', 409);
   }, (room, payload, ctx) => { room.current.god.borrowedAnimalKey = payload.animalKey; room.current.god.chosenAt = ctx.at; }),
 ];

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { finishedGameRoundFor, runtimeSkillEffect } from '#server/engine/record-readers.mjs';
+import { finishedGameRoundFor, runtimeSkillEffect, isPassiveKey, stagesFor, isReflectableKey,
+  evaluateLionSurvivorBoard } from '#server/engine/record-readers.mjs';
 import { combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
 
 // Archived achievement readers are frozen-record only. A live room must use the
@@ -29,6 +30,68 @@ test('archive readers: confirmed round keeps the saved final round and declarati
   assert.equal(effect.animalKey, 'elephant');
   assert.deepEqual(effect.targetIds, []);
   assert.equal(effect.ineffective, false);
+});
+
+test('record policies: declaration/execution strategies supply stages without passive pretend requests', () => {
+  assert.equal(isPassiveKey('turtle'), true);
+  assert.deepEqual(stagesFor('turtle'), []);
+  assert.equal(isReflectableKey('turtle'), false);
+  assert.equal(isPassiveKey('lion'), false);
+  assert.deepEqual(stagesFor('lion'), ['during']);
+  assert.equal(isReflectableKey('lion'), true);
+});
+
+test('archive lion: real round-start target and copied request stay detached while the effect returns through reflection', () => {
+  const room = archivedRoom();
+  const use = { id: 'lion-archive', playerId: 'A', animalKey: 'lion', kind: 'use', status: 'approved',
+    payload: { gameRound: 10, effectiveRound: 11 } };
+  const players = ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 }));
+  const proof = evaluateLionSurvivorBoard({ room, gameRound: 11, players });
+  assert.equal(proof.targetId, 'H');
+  room.current.formalLionTargets = { 11: { byRequestId: { [use.id]: { selection: 'last_survivor_at_recruit_start',
+    status: 'active', requestId: use.id, gameRound: 11, scope: { roomId: room.id, roomRound: room.roundNumber,
+      attemptId: null, gameUuid: null }, targetId: proof.targetId } } } };
+  room.current.skills = [use, { id: 'reverse', playerId: 'C', animalKey: 'skunk', kind: 'use',
+    status: 'approved', payload: { targetId: 'H' } }];
+  const before = structuredClone({ room, use });
+  const effect = runtimeSkillEffect(room, use);
+  assert.equal(effect.originalTargetId, 'H');
+  assert.deepEqual(effect.targetIds, ['A']);
+  assert.equal(effect.effectRound, 11);
+  assert.equal(effect.reflected, true);
+  assert.deepEqual({ room, use }, before);
+});
+
+test('archive fox and hawk: deferred target, window closure and original armor aggregation remain local read-only projections', () => {
+  const room = archivedRoom();
+  const fox = { id: 'fox-archive', playerId: 'A', animalKey: 'fox', kind: 'use', status: 'approved',
+    payload: { gameRound: 3, effectiveRound: 4 } };
+  assert.equal(runtimeSkillEffect(room, fox).awaitingTarget, true);
+  fox.payload.targetId = 'D';
+  fox.foxWindow = { closedAt: '2026-11-08T01:00:00.000Z', closeRound: 5 };
+  const closed = runtimeSkillEffect(room, fox);
+  assert.deepEqual(closed.targetIds, ['D']);
+  assert.deepEqual(closed.activeTargetIds, []);
+  assert.equal(closed.windowClosed, true);
+  const hawk = { id: 'hawk-archive', playerId: 'A', animalKey: 'goshawk', kind: 'use', status: 'approved',
+    payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, id === 'A' ? 0 : id === 'D' ? 5 : 0])) } };
+  const before = structuredClone({ room, fox, hawk });
+  const effect = runtimeSkillEffect(room, hawk);
+  assert.deepEqual(effect.originalTargetIds, ['D']);
+  assert.deepEqual(effect.targetIds, ['D']);
+  assert.equal(effect.executionEffects.length, 1);
+  assert.deepEqual({ room, fox, hawk }, before);
+});
+
+test('archive pufferfish: saved proof closes only its real blast round and leaves records untouched', () => {
+  const room = archivedRoom();
+  room.current.skills = [{ id: 'puffer-archive', playerId: 'A', animalKey: 'pufferfish', kind: 'use',
+    status: 'approved', payload: {} }];
+  room.current.combatEvents = [{ id: 'puffer-death', killerId: 'C', victimId: 'A', gameRound: 8, lethal: true,
+    ingestPufferfishTrigger: { alivePlayerIds: ['B'] } }];
+  const before = structuredClone(room);
+  assert.equal(finishedGameRoundFor(room), 8);
+  assert.deepEqual(room, before);
 });
 
 test('archive timing: blast-derived authority is ignored on live rooms', () => {

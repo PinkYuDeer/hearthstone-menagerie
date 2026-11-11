@@ -5,7 +5,8 @@ import { ANIMAL_KEYS, ANIMAL_NAMES, registryErrors, assertRegistry, RULE_SET, lo
 import { createRuleSet, animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { defineAnimal, animalDefinitionErrors, INTERACTION_POLICIES } from '#server/engine/rules/define-animal.mjs';
 import { catalogAnimalId, catalogAnimalName, CATALOG_ANIMAL_COUNT } from '#server/engine/animal-catalog.mjs';
-import { ANIMAL_KEYS as INGEST_ANIMAL_KEYS } from '#server/ingest/service/evidence-rules.mjs';
+import { deriveEvidenceDependencies } from '#server/engine/rules/shared/evidence-dependencies.mjs';
+const INGEST_ANIMAL_KEYS = Object.keys(deriveEvidenceDependencies(RULE_SET.animals, RULE_SET.facts));
 
 const fact = () => ({ kind: 'test.fact', scope: 'player', shape: { value: 'number' }, boundary: 'recruit',
   coverage: null, visibility: 'judge', sources: { manual: { formKey: 'placement-final', sites: ['beta'] } },

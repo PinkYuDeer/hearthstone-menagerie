@@ -29,40 +29,32 @@ function early(room, payload, ctx) {
   if (payload.decision === 'confirm' && payload.confirmedComplete !== true) fail('请明确确认完整八人终局及淘汰时点');
   return { candidate, note: note(payload.note) };
 }
-function panda(room, payload, ctx) {
+function animalDecision(room, payload, ctx, commandType = 'adjudicate_panda') {
   exact(payload, ['requestId', 'playerId', 'instanceId', 'payload', 'note']);
-  let use = null, animalKey;
+  const supports = definition => definition?.registrations?.find(row => row.command === commandType);
+  let use = null;
   if (payload.requestId != null) {
     use = room.current.skills?.find(use => use.id === payload.requestId);
     if (!use || use.status !== 'approved' || use.withdrawn || use.withdrawnAt || use.withdrawnWithRequestId
-      || (use.kind ?? use.payload?.mode) === 'copy') fail('请选择当前有效熊猫来源', 409);
-    try { animalKey = animalForUse(room, use); } catch { fail('熊猫授予来源不明确', 409); }
-    if (animalKey !== 'panda') fail('当前技能不是熊猫团宠', 409);
+      || (use.kind ?? use.payload?.mode) === 'copy') fail('请选择当前有效技能来源', 409);
+    let animalKey;
+    try { animalKey = animalForUse(room, use); } catch { fail('技能授予来源不明确', 409); }
+    if (!supports(RULE_SET.animals.find(row => row.key === animalKey))) fail('当前技能不支持本项裁定', 409);
   }
-  const grants = deriveGrants(room).filter(grant => grant.animalKey === 'panda' && grant.state === 'active'
-    && (payload.instanceId == null || grant.instanceId === payload.instanceId)
+  const grants = deriveGrants(room).filter(grant => supports(RULE_SET.animals.find(row => row.key === grant.animalKey))
+    && grant.state === 'active' && (payload.instanceId == null || grant.instanceId === payload.instanceId)
     && (payload.playerId == null || grant.subject === payload.playerId)
     && (!use || grant.owner === (use.actorType === 'god' ? use.ownerId : use.playerId)
       && (grant.origin === 'symbiosis') === (use.actorType === 'god')));
-  if (grants.length !== 1) fail('请明确选择唯一实际熊猫能力来源', 409);
+  if (grants.length !== 1) fail('请明确选择唯一实际技能来源', 409);
   const grant = grants[0], data = payload.payload;
-  if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length
-    || Object.keys(data).some(key => !['overrides', 'simultaneousPlayerIds'].includes(key))) fail('团宠仅接受同时淘汰名单及人工修正');
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length) fail('请填写有效裁定');
+  const definition = RULE_SET.animals.find(row => row.key === grant.animalKey), registration = supports(definition);
   const previous = (room.current.manualRuleHistory ?? []).findLast(row => row.kind === 'panda_adjudication'
     && row.instanceId === grant.instanceId && sameScope(row.scope, ctx.scope));
-  const overrides = clone(data.overrides ?? previous?.overrides ?? use?.payload?.overrides ?? []);
-  const simultaneousPlayerIds = clone(data.simultaneousPlayerIds ?? previous?.simultaneousPlayerIds ?? use?.payload?.simultaneousPlayerIds ?? []);
-  const player = id => room.players.some(player => player.id === id), params = RULE_SET.animals.find(row => row.key === 'panda').params;
-  if (data.overrides === null || data.simultaneousPlayerIds === null || !Array.isArray(overrides) || overrides.length > 8
-    || !Array.isArray(simultaneousPlayerIds) || simultaneousPlayerIds.length > 8
-    || new Set(simultaneousPlayerIds).size !== simultaneousPlayerIds.length || simultaneousPlayerIds.some(id => !player(id))
-    || new Set(overrides.map(row => row?.playerId)).size !== overrides.length) fail('团宠裁定选手无效或重复');
-  for (const row of overrides) {
-    if (!row || Object.keys(row).some(key => !['playerId', 'delta', 'reason'].includes(key)) || !player(row.playerId)
-      || row.playerId === grant.subject || ![params.penalty, 0, params.reward].includes(row.delta)) fail('团宠不能覆盖自身，修正仅允许−1、0、+1');
-    row.reason = note(row.reason ?? '裁判确认淘汰时点', false, 300);
-  }
-  return { use, grant, overrides, simultaneousPlayerIds, note: note(payload.note) };
+  const result = registration.validate(data, { selected: { use, playerId: grant.subject }, players: room.players,
+    params: definition.params, previous, fail, note });
+  return { use, grant, ...result, note: note(payload.note) };
 }
 function penalty(room, payload, ctx) {
   exact(payload, ['penaltyId', 'active', 'note', 'version']);
@@ -109,7 +101,8 @@ function affordability(room, payload) {
   if (!use || use.status !== 'approved' || use.withdrawn || use.withdrawnAt || use.withdrawnWithRequestId
     || (use.kind ?? use.payload?.mode) === 'copy') fail('请选择当前有效的小猫或兔子声明', 409);
   let animalKey; try { animalKey = animalForUse(room, use); } catch { fail('升本技能授予来源不明确', 409); }
-  if (!['cat', 'rabbit'].includes(animalKey)) fail('当前技能不是小猫或兔子', 409);
+  const definition = RULE_SET.animals.find(row => row.key === animalKey);
+  if (!definition?.registrations?.some(row => row.command === payload.type)) fail('当前技能不支持升本能力复核', 409);
   const gameRound = use.payload?.effectiveRound ?? Number(use.payload?.gameRound) + 1;
   if (!Number.isSafeInteger(gameRound) || payload.gameRound !== gameRound) fail('资源观察须对应声明生效回合', 409);
   if (!(room.players ?? []).some(player => player.id === payload.playerId)) fail('请选择本局受影响的选手');
@@ -152,7 +145,7 @@ const commands = [
       return { 'current.manualEarlyGameEnd': saved, 'current.manualEarlyGameEndHistory': [...(room.current.manualEarlyGameEndHistory ?? []), clone(saved)],
         'current.manualEarlyGameEndGeneration': (room.current.manualEarlyGameEndGeneration ?? 0) + (payload.decision === 'withdraw' ? 1 : 0) };
     }),
-  definition('adjudicate_panda', ['judge'], ['current.skills', 'current.manualRuleHistory'], panda,
+  definition('adjudicate_panda', ['judge'], ['current.skills', 'current.manualRuleHistory'], animalDecision,
     (room, payload, ctx, value) => {
       const saved = { id: ctx.id(), kind: 'panda_adjudication', type: payload.type, instanceId: value.grant.instanceId,
         scope: clone(ctx.scope), overrides: value.overrides, simultaneousPlayerIds: value.simultaneousPlayerIds,

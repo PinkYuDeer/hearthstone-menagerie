@@ -65,7 +65,37 @@ const interactions = { targeting: 'notDirected', immunity: 'perRecipient', refle
 // 登记与核对：仅声明现有真实命令，不执行审批或保存完成状态。
 const registrations = [
   { id: 'damage', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame'],
-    command: 'report_skunk_damage', factKind: 'damage' },
+    command: 'report_skunk_damage', factKind: 'damage' , schema: { type: 'object', required: ['entries', 'noTrigger'], properties: {
+      noTrigger: { type: 'boolean' }, entries: { type: 'array', maxItems: 100, title: '伤害明细', items: {
+        type: 'object', additionalProperties: false, properties: {
+          gameRound: { type: ['integer', 'null'], minimum: 1, maximum: 100, title: '实际游戏回合' },
+          killerId: { type: ['string', 'null'] }, damage: { type: ['number', 'null'], minimum: 0, title: '单次实际损失' },
+          outcome: { type: ['string', 'null'], enum: ['loss', 'win', 'tie', null], title: '回合结果须为loss、win或tie' } } } } } },
+    validate({ entries, noTrigger }, { selected, players, fail }) {
+      if (!noTrigger && !entries.length) fail('请登记实际明细或确认无触发，每次最多100条');
+      if (noTrigger && entries.length) fail('无触发登记不能同时填写明细');
+      const seen = new Set();
+      return { entries: entries.map(entry => {
+        const gameRound = entry.gameRound == null ? undefined : entry.gameRound, outcome = entry.outcome ?? 'loss';
+        if (gameRound !== undefined) {
+          if (seen.has(gameRound)) fail('同一回合伤害明细不能重复');
+          seen.add(gameRound);
+        }
+        const result = gameRound === undefined ? { outcome } : { gameRound, outcome };
+        if (outcome !== 'loss') {
+          if (entry.killerId != null || entry.damage != null) fail('胜利或平局不填写伤害来源或伤害');
+          return result;
+        }
+        if (entry.killerId != null) {
+          const killer = players.find(row => row.id === entry.killerId);
+          if (!killer) fail('选手不在本房间');
+          if (killer.id === selected.playerId) fail('伤害来源不能是本人');
+          result.killerId = killer.id;
+        }
+        if (entry.damage != null) result.damage = entry.damage;
+        return result;
+      }) };
+    }},
   { id: 'damage-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame'],
     command: 'resolve_skunk_damage', factKind: 'damage' },
   { id: 'damage-revision', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],

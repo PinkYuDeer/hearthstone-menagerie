@@ -14,6 +14,10 @@ export const INTERACTION_POLICIES = immutable({
 });
 const FACETS = ['declare', 'window', 'resolve', 'emit', 'placement', 'intercept', 'finalize', 'grants', 'execution', 'random', 'coverageRequests'];
 const FUNCTION_FACETS = ['window', 'resolve', 'emit', 'grants', 'coverageRequests'];
+const RECORD_READERS = ['payloadInput', 'decisionPayload', 'decisions', 'resolutions', 'instanceResolutions', 'locks',
+  'preparation', 'requiredTimings', 'godEffectState', 'effectRound', 'prepareEffect', 'finishEffect',
+  'finishedGameRound', 'evaluateBoard', 'binding', 'armorOwner', 'renSurvivorIds', 'skillState', 'eliminationRound', 'isArmorSkill',
+  'reviewInputs', 'executionState'];
 const TYPES = ['null', 'boolean', 'object', 'array', 'number', 'integer', 'string'];
 const SCHEMA_KEYS = ['type', 'required', 'properties', 'additionalProperties', 'enum', 'minimum', 'maximum', 'items',
   'title', 'description', 'placeholder', 'minItems', 'maxItems', 'uniqueItems', 'minLength', 'maxLength'];
@@ -158,8 +162,12 @@ function facetErrors(definition, archetype, errors) {
       errors.push(`${facet}.${key} is not supported`);
   }
   if (archetype.declaration || own(definition, 'declare')) declarationErrors(own(definition, 'declare') ? definition.declare : {}, archetype, errors);
-  if (record(definition.random) && (!Number.isSafeInteger(definition.random.dice) || definition.random.dice < 1))
-    errors.push('random.dice must be a positive integer');
+  if (record(definition.random)) {
+    if (!Number.isSafeInteger(definition.random.dice) || definition.random.dice < 1) errors.push('random.dice must be a positive integer');
+    for (const field of ['minimum', 'maximum']) if (own(definition.random, field)
+      && !Number.isSafeInteger(definition.random[field])) errors.push(`random.${field} must be an integer`);
+    if (definition.random.minimum > definition.random.maximum) errors.push('random.minimum cannot exceed maximum');
+  }
   if (record(definition.execution) && own(definition.execution, 'obligations')
     && typeof definition.execution.obligations !== 'function') errors.push('execution.obligations must be a function');
 }
@@ -171,7 +179,7 @@ function registrationErrors(registrations, errors) {
     return;
   }
   const ids = new Set();
-  const fields = ['id', 'kind', 'actors', 'phases', 'command', 'factKind', 'metric', 'schema', 'when'];
+  const fields = ['id', 'kind', 'actors', 'phases', 'command', 'factKind', 'metric', 'schema', 'when', 'validate'];
   for (const [index, registration] of registrations.entries()) {
     const path = `registrations[${index}]`;
     if (!record(registration)) {
@@ -194,6 +202,9 @@ function registrationErrors(registrations, errors) {
     if (own(registration, 'factKind') && !factKind(registration.factKind)) errors.push(`${path}.factKind is invalid`);
     if (own(registration, 'metric') && !text(registration.metric)) errors.push(`${path}.metric must be text`);
     if (own(registration, 'schema')) schemaErrors(registration.schema, `${path}.schema`, errors);
+    if (own(registration, 'validate') && typeof registration.validate !== 'function') {
+      errors.push(`${path}.validate must be a function`);
+    }
     if (own(registration, 'when')) {
       const when = registration.when;
       if (!record(when) || !Object.keys(when).length
@@ -219,9 +230,13 @@ export function animalDefinitionErrors(definition) {
     if (!own(definition, field)) errors.push(`${field} is required`);
   if (typeof definition.key !== 'string' || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(definition.key)) errors.push('key must be a stable animal key');
   if (!ANIMAL_STATUSES.includes(definition.status)) errors.push('status is invalid');
-  if (own(definition, 'draft') && (!record(definition.draft)
-      || Object.keys(definition.draft).some(key => key !== 'firstGameDrawable')
-      || typeof definition.draft.firstGameDrawable !== 'boolean')) errors.push('draft.firstGameDrawable must be boolean');
+  if (own(definition, 'draft')) {
+    if (!record(definition.draft) || Object.keys(definition.draft).some(key => !['firstGameDrawable', 'godCanSharePick'].includes(key))) {
+      errors.push('draft must contain supported boolean policies');
+    } else for (const [key, value] of Object.entries(definition.draft)) {
+      if (typeof value !== 'boolean') errors.push(`draft.${key} must be boolean`);
+    }
+  }
   if (!Array.isArray(definition.uses) || !Array.from(definition.uses).every(factKind)
     || new Set(definition.uses).size !== definition.uses.length) errors.push('uses must be a unique fact-kind array');
   if (!record(definition.interactions)) errors.push('interactions must explicitly declare all six policies');
@@ -244,6 +259,12 @@ export function animalDefinitionErrors(definition) {
     facetErrors(definition, archetype, errors);
   }
   if (own(definition, 'registrations')) registrationErrors(definition.registrations, errors);
+  if (own(definition, 'records')) {
+    if (!record(definition.records)) errors.push('records must be a function map');
+    else for (const [name, reader] of Object.entries(definition.records)) {
+      if (!RECORD_READERS.includes(name) || typeof reader !== 'function') errors.push(`records.${name} must name a supported reader function`);
+    }
+  }
   const present = definition.present;
   if (!record(present)) errors.push('present must be an object');
   else {

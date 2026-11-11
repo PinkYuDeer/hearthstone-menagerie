@@ -1,6 +1,6 @@
 /** Minimal archived declarations for cross-game rules; never recompute results.
  * Source: architecture §3/§5, D3 / facts-contract F9, 1013/v2, 2026-11-03. */
-import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
+import { animalKeyOf, animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 
@@ -24,17 +24,17 @@ function previousArchive(room, diagnostics) {
   return round;
 }
 
-function historyDeclaration(round, use, diagnostics) {
+function historyDeclaration(round, use, diagnostics, definitions) {
   const selectedAnimalKey = animalKeyOf(use.animalKey ?? round.picks?.[use.playerId]);
   const actorType = use.actorType === 'god' ? 'god' : 'player';
   const ownerId = actorType === 'god' ? use.ownerId : use.playerId;
   const subjectId = actorType === 'god' ? round.god?.boundPlayerId ?? use.playerId ?? null : use.playerId;
   let animalKey = selectedAnimalKey, grantUseId = null;
-  const kind = kindOf(use), copied = selectedAnimalKey === 'parrot' && kind !== 'copy';
+  const kind = kindOf(use), copied = isGrantProvider(selectedAnimalKey, definitions) && kind !== 'copy';
   if (copied) {
     const explicit = use.sourceUseId ?? use.withdrawnWithRequestId;
     const candidates = list(round.skills).filter(other => sameOwner(other, use) && kindOf(other) === 'copy'
-      && animalKeyOf(other.animalKey ?? round.picks?.[other.playerId]) === 'parrot'
+      && isGrantProvider(animalKeyOf(other.animalKey ?? round.picks?.[other.playerId]), definitions)
       && (explicit != null ? other.id === explicit : other.status === 'approved' && !withdrawn(other))
       && (!use.createdAt || !other.createdAt || other.createdAt <= use.createdAt));
     if (candidates.length !== 1) {
@@ -43,7 +43,7 @@ function historyDeclaration(round, use, diagnostics) {
     }
     const grant = candidates[0];
     animalKey = animalKeyOf(grant.payload?.copiedAnimalKey ?? round.picks?.[grant.payload?.targetId]);
-    if (animalKey === 'parrot' || use.payload?.copiedAnimalKey != null
+    if (animalDefinitionFor(animalKey, definitions)?.interactions.copy === 'forbidden' || use.payload?.copiedAnimalKey != null
       && animalKeyOf(use.payload.copiedAnimalKey) !== animalKey) {
       diagnostics.push({ code: 'history_copy_identity_mismatch', useId: use.id }); return null;
     }
@@ -58,7 +58,7 @@ function historyDeclaration(round, use, diagnostics) {
 }
 
 /** Capture detached data now: the accessor cannot observe later room mutation. */
-export function readRoomHistory(room) {
+export function readRoomHistory(room, definitions = {}) {
   const diagnostics = [], round = previousArchive(room, diagnostics);
   let previous = null;
   if (round) {
@@ -70,7 +70,7 @@ export function readRoomHistory(room) {
         subjectId: round.god.boundPlayerId ?? null, origin: 'symbiosis',
         animalKey: animalKeyOf(round.god.borrowedAnimalKey) });
       const declarations = list(round.skills).filter(use => !use.automatic || use.automaticReason === 'score_only')
-        .map(use => historyDeclaration(round, use, diagnostics)).filter(Boolean);
+        .map(use => historyDeclaration(round, use, diagnostics, definitions)).filter(Boolean);
       previous = immutable({ number: round.number ?? round.roundNumber ?? null, rulesVersion: round.rulesVersion,
         confirmedAt: round.confirmedAt, choices, declarations });
     } catch (_error) { diagnostics.push({ code: 'invalid_history_identity', matchRound: round.number ?? round.roundNumber ?? null }); }

@@ -10,13 +10,6 @@ export function formalOwnEliminated(room, playerId) {
   try { return eliminationRoundFor(room, playerId) != null; } catch { return false; }
 }
 
-// Only these whole-match observations stop when their owner is eliminated.
-// Target-wide kills and survivors after a pufferfish explosion can still change.
-export function canConfirmAfterElimination(room, requirement) {
-  return room.phase === 'playing' && requirement.kind === 'manual_completion'
-    && ['owl', 'dog'].includes(requirement.animalKey) && formalOwnEliminated(room, requirement.playerId);
-}
-
 // Only the player's remaining information belongs in this count. A missing
 // shared final table and optional declarations must not keep an eliminated
 // player in the information flow after their own reports are complete.

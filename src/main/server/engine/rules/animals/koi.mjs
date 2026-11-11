@@ -64,11 +64,29 @@ const registrations = [
   { id: 'god-activation', kind: 'declaration', actors: ['judge'], phases: ['postgame'], command: 'request_god_skill' },
 ];
 
+// 记录读取：按原有三种已保存编码读取锁，不掷骰、不改写点数或补造来源。
+const records = {
+  locks(room, use, { id, pick }) {
+    const current = room.current ?? {}, output = [];
+    const kind = use.kind ?? use.payload?.mode ?? 'use';
+    if (kind !== 'copy' && use.operationId != null) {
+      if (Object.hasOwn(current.locks ?? {}, use.operationId)) output.push({ useId: use.id, instanceId: id.instanceId,
+        kind: 'dice', id: use.operationId, dice: structuredClone(current.locks[use.operationId]), rolledAt: use.createdAt,
+        source: 'server', authority: 'server' });
+    } else if (use.koiRoll) output.push({ useId: use.id, instanceId: id.instanceId, kind: 'dice',
+      ...pick(use.koiRoll, ['id', 'dice', 'rolledAt', 'source']), authority: 'server' });
+    else if (Array.isArray(use.payload?.dice)) output.push({
+      useId: use.id, instanceId: id.instanceId, kind: 'dice', dice: structuredClone(use.payload.dice),
+      source: 'persisted', authority: 'recorded' });
+    return output;
+  },
+};
+
 // 计分：核对锁的一致性，再按原正负与双六规则计算，最后核对终局窗口。
 export default defineAnimal({
   key: 'koi', status: 'released', archetype: 'postgameAction', catalog,
-  params, paramsSchema, declare, uses, interactions, registrations,
-  random: { dice: params.diceCount },
+  params, paramsSchema, declare, uses, interactions, registrations, records,
+  random: { dice: params.diceCount, minimum: params.minimumDie, maximum: params.maximumDie },
   emit(activation, ctx) {
     const locks = ctx.locks.filter(lock => lock.kind === 'dice');
     const refs = locks.flatMap(lock => lock.refs ?? [])

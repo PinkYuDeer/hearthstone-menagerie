@@ -35,6 +35,8 @@ export function sourceOf(activation) {
     || !GRANT_ORIGINS.includes(instance.origin))
     throw new TypeError('An effect requires its originating ability instance');
   return { instanceId: instance.instanceId, animalKey: instance.animalKey,
+    ...(instance.selectedAnimalKey != null || activation.source?.selectedAnimalKey != null
+      ? { selectedAnimalKey: instance.selectedAnimalKey ?? activation.source.selectedAnimalKey } : {}),
     origin: instance.origin, ownerId: instance.owner, subjectId: instance.subject,
     useId: activation.use?.useId ?? activation.source?.useId ?? null,
     grantUseId: instance.sourceUseId ?? null,

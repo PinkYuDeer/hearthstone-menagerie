@@ -196,7 +196,101 @@ function contextFor(ast) {
     if (node.type === 'BinaryExpression') return animal(node.left, next) || animal(node.right, next);
     return false;
   };
-  return { values, variable, numeric, animal };
+  return { values, variable, numeric, animal, definitions, functions };
+}
+
+function recordsEvidenceFunctions(ast, { values, variable, definitions, functions }) {
+  const allFunctions = new Set(), parents = new WeakMap();
+  walk(ast, (node, ancestors) => {
+    parents.set(node, ancestors.at(-1));
+    if (fnType(node)) allFunctions.add(node);
+  });
+  const resolveValues = (node, seen = new Set()) => {
+    if (!node || seen.has(node)) return [];
+    const next = new Set(seen).add(node);
+    if (node.type === 'Identifier') {
+      const binding = variable(node), fn = functions.get(binding);
+      return [...(fn ? [fn] : []), ...(definitions.get(binding) ?? []).flatMap(value => resolveValues(value, next))];
+    }
+    if (node.type === 'MemberExpression') return resolveValues(node.object, next).flatMap(object =>
+      object.type === 'ObjectExpression' ? object.properties.filter(item => item.type === 'Property'
+        && propertyKey(item) === key(node)).flatMap(item => resolveValues(item.value, next)) : []);
+    if (['ChainExpression', 'AwaitExpression'].includes(node.type)) return resolveValues(node.expression ?? node.argument, next);
+    return [node];
+  };
+  const recordRoots = new Set(), recordProperties = new Set();
+  walk(ast, node => {
+    if (node.type !== 'CallExpression'
+      || !values(node.callee).has('module:#server/engine/rules/define-animal.mjs.defineAnimal')) return;
+    for (const definition of resolveValues(node.arguments[0])) {
+      if (definition.type !== 'ObjectExpression') continue;
+      for (const property of definition.properties.filter(item => item.type === 'Property' && propertyKey(item) === 'records')) {
+        for (const map of resolveValues(property.value)) {
+          if (map.type !== 'ObjectExpression') continue;
+          recordProperties.add(property);
+          for (const method of map.properties.filter(item => item.type === 'Property')) {
+            recordProperties.add(method);
+            for (const fn of resolveValues(method.value).filter(fnType)) recordRoots.add(fn);
+          }
+        }
+      }
+    }
+  });
+  const nearestFunction = node => {
+    for (let parent = parents.get(node); parent; parent = parents.get(parent)) if (fnType(parent)) return parent;
+    return null;
+  };
+  const edges = new Map([...allFunctions].map(fn => [fn, new Set()]));
+  const outside = new Set();
+  walk(ast, node => {
+    const owner = nearestFunction(node);
+    if (fnType(node)) {
+      if (owner) edges.get(owner).add(node);
+      return;
+    }
+    if (!['Identifier', 'MemberExpression'].includes(node.type)) return;
+    const parent = parents.get(node);
+    if (parent?.type === 'VariableDeclarator' && parent.id === node
+      || fnType(parent) && (parent.id === node || parent.params.includes(node))
+      || parent?.type === 'MemberExpression' && parent.property === node && !parent.computed
+      || parent?.type === 'Property' && parent.key === node && !parent.computed && !parent.shorthand) return;
+    const targets = resolveValues(node).filter(fnType);
+    if (owner) for (const target of targets) edges.get(owner).add(target);
+    else {
+      let inRecords = false;
+      for (let ancestor = node; ancestor; ancestor = parents.get(ancestor)) {
+        if (recordProperties.has(ancestor)) { inRecords = true; break; }
+      }
+      if (!inRecords && !recordRoots.has(node)) for (const target of targets) {
+        // A helper's declaration is not a second caller; its actual references
+        // determine whether it is exclusive to the records map.
+        if (parent?.type === 'VariableDeclarator' && parent.init === node) continue;
+        outside.add(target);
+      }
+    }
+  });
+  for (const fn of allFunctions) if (nearestFunction(fn) === null) {
+    const parent = parents.get(fn);
+    if (parent?.type === 'ExportNamedDeclaration') outside.add(fn);
+    if (parent?.type === 'Property') {
+      let inRecords = false;
+      for (let ancestor = parent; ancestor; ancestor = parents.get(ancestor)) {
+        if (recordProperties.has(ancestor)) { inRecords = true; break; }
+      }
+      if (!inRecords) outside.add(fn);
+    }
+  }
+  const reachable = roots => {
+    const found = new Set(), visit = fn => {
+      if (found.has(fn)) return;
+      found.add(fn);
+      for (const called of edges.get(fn) ?? []) visit(called);
+    };
+    for (const root of roots) visit(root);
+    return found;
+  };
+  const records = reachable(recordRoots), other = reachable(outside);
+  return new Set([...records].filter(fn => !other.has(fn)));
 }
 
 export function analyzeRulesSource(source, { file = 'src/main/server/engine/rules/kernel/example.mjs' } = {}) {
@@ -213,9 +307,10 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
   let ast;
   try { ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', loc: true, range: true }); }
   catch (error) { return { file, ok: false, findings: [{ file, line: error.lineNumber, column: error.column, rule: 'parse-error', message: error.message }] }; }
-  const { values, numeric, animal } = contextFor(ast);
+  const context = contextFor(ast), { values, numeric, animal } = context;
   const pure = /^src\/main\/server\/engine\/rules\/(?:kernel|animals)\//.test(file), mapping = file === 'src/main/server/engine/rules/ruleset.mjs';
   const animalModule = /^src\/main\/server\/engine\/rules\/animals\//.test(file);
+  const recordReaders = animalModule ? recordsEvidenceFunctions(ast, context) : new Set();
   // The 2026-11-05 plan change retires C3's line cap immediately.
   // R4a introduces the complete animal-section check with the module migration.
   const borrowed = node => [...values(node)].some(inputOrigin);
@@ -235,7 +330,8 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
     if (pure && ioModule(canonicalModule(specifier))) add(node, 'B6-io', specifier);
   };
   walk(ast, (node, ancestors) => {
-    if (animalModule && (node.type === 'Identifier' && evidenceField(node.name)
+    const functionScope = [...ancestors].reverse().find(fnType);
+    if (animalModule && !recordReaders.has(functionScope) && (node.type === 'Identifier' && evidenceField(node.name)
       || node.type === 'MemberExpression' && evidenceField(key(node))
       || ['Property', 'MethodDefinition', 'PropertyDefinition'].includes(node.type) && evidenceField(propertyKey(node))))
       add(node, 'C2-evidence');

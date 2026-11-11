@@ -71,6 +71,12 @@ const registrations = [
 export default defineAnimal({
   catalog, key: 'skunk', archetype: 'declaredInterceptor', status: 'released', uses,
   params, paramsSchema, declare, interactions, registrations,
+  // 选角：反弹允许上帝与选手同选，不影响首局抽取资格。
+  draft: { godCanSharePick: true },
+  // 只读归档中已经批准的旧无目标护甲记录；不为新声明提供另一种发动方式。
+  records: {
+    isArmorSkill(_room, request) { return request.status === 'approved' && !request.payload?.targetId; },
+  },
   intercept: { slot: 'reflection', target: activation => activation.use?.payload.targetId, apply: applyReflection },
   // 文案与演示：保留原提示函数与文字，不虚构专属演示数据。
   present: { catalogKey: 'skunk', formKey: 'skunk', texts: {

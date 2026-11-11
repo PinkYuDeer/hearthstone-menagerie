@@ -51,8 +51,12 @@ const interactions = { targeting: 'notDirected', immunity: 'perRecipient', refle
 
 // 登记与核对：真实战报与通用裁判事实共同供资格核对，不新增审批行为。
 const registrations = [
-  { id: 'survival-battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'record_skill_battle', factKind: 'survival.killable', metric: 'survival' },
+  { id: 'survival-battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame'],
+    command: 'record_skill_battle', factKind: 'survival.killable', metric: 'survival' , schema: { type: 'object', required: ['opponentId', 'killable', 'survived'], properties: {
+      opponentId: { type: 'string' }, killable: { type: 'boolean', title: '可被击杀' },
+      survived: { type: 'boolean', title: '实际存活' }, hasIceBlock: { type: 'boolean', title: '寒冰屏障' },
+      ghost: { type: 'boolean', title: '幽灵标记' } } },
+    validate(fields) { return { ...fields, metric: 'survival' }; }},
   { id: 'survival-fact', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'survival.killable' },
   { id: 'survival-coverage', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],

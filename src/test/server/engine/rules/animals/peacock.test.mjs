@@ -213,6 +213,20 @@ test('peacock D6 public actions: terminal correction and report replacement → 
   assert.deepEqual(effects(projected(replacementReload.getPrivateRoom(g.room().id))), effects(replacement));
 });
 
+test('peacock records: preparation and God inactivity read only the declared rounds and original activation boundary', () => {
+  const room = { roundNumber: 1 }, use = { payload: { gameRounds: [6, 8, 10] } };
+  const before = structuredClone({ room, use });
+  assert.equal(peacock.records.preparation(room, use, { start: 9 }), true);
+  assert.equal(peacock.records.preparation(room, use, { start: 11 }), false);
+  assert.deepEqual(peacock.records.godEffectState(room, use, { effectStartRound: 9 }), {});
+  const inactive = peacock.records.godEffectState(room, { payload: { gameRounds: [3, 6, 8] } }, { effectStartRound: 9 });
+  assert.deepEqual(Object.keys(inactive), ['ineffectiveReason']);
+  assert.equal(typeof inactive.ineffectiveReason, 'string');
+  assert.deepEqual(peacock.records.godEffectState({ roundNumber: 2 }, { payload: { gameRounds: [3, 6, 8] } },
+    { effectStartRound: 9 }), {});
+  assert.deepEqual({ room, use }, before);
+});
+
 // 原公共来源表三种来源归位，保留标题、物理事实与实际分数断言。
 for (const source of ['native', 'copy', 'god']) {
   test(`animal source score peacock/${source}: validated declarations and facts → settlement`, () => {

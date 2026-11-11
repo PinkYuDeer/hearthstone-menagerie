@@ -4,17 +4,27 @@ import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { coverageFingerprint, coverageScope, coverageHash } from '#server/engine/rules/adapters/coverage-records.mjs';
 import { whole } from '#server/engine/rules/kernel/windows.mjs';
+import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
+import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 
 export const postgameReviewDependencies = useId => ({ requestId: useId, factKinds: ['kill'],
   definitionVersion: '1013', source: 'postgameCombatCheck' });
 const judge = (room, actor) => actor?.role === 'judge' && (room.judges ?? []).some(row => actor.id != null
   ? row.id === actor.id : row.name === actor.name);
+const reviewDefinition = key => {
+  const definition = loadAnimal(key);
+  return definition.registrations?.some(row => row.kind === 'review' && row.command === 'submit_postgame_combat_check')
+    ? definition : null;
+};
 function sourcesFor(provenance, instances) {
-  const sources = provenance.filter(row => !row.relationState && ['spider', 'rooster'].includes(row.animalKey));
-  for (const instance of instances) if (instance.animalKey === 'rooster' && instance.state === 'active'
-    && !sources.some(source => source.instanceId === instance.instanceId)) sources.push({ useId: null,
-    instanceId: instance.instanceId, subjectId: instance.subject, ownerId: instance.owner, animalKey: 'rooster',
-    actorType: instance.origin === 'symbiosis' ? 'god' : 'player' });
+  const sources = provenance.filter(row => !row.relationState && reviewDefinition(row.animalKey));
+  for (const instance of instances) {
+    const definition = reviewDefinition(instance.animalKey);
+    if (definition && isPassiveAnimal(definition) && instance.state === 'active'
+        && !sources.some(source => source.instanceId === instance.instanceId)) sources.push({ useId: null,
+      instanceId: instance.instanceId, subjectId: instance.subject, ownerId: instance.owner, animalKey: instance.animalKey,
+      actorType: instance.origin === 'symbiosis' ? 'god' : 'player' });
+  }
   return sources;
 }
 export function readObligationReviews(room, provenance, { facts = createRoomFacts(room), instances = deriveGrants(room) } = {}) {
@@ -28,7 +38,8 @@ export function readObligationReviews(room, provenance, { facts = createRoomFact
     const use = source.useId == null ? null : (room.current?.skills ?? []).find(row => row.id === source.useId
       && row.status === 'approved' && !row.withdrawn && !row.withdrawnAt && !row.withdrawnWithRequestId
       && (row.kind ?? row.payload?.mode) !== 'copy');
-    if (!instance || source.animalKey === 'spider' && !use || source.useId != null && !use
+    const definition = reviewDefinition(source.animalKey);
+    if (!instance || !isPassiveAnimal(definition) && !use || source.useId != null && !use
         || check.instanceId != null && check.instanceId !== source.instanceId
         || check.playerId !== source.subjectId || check.ownerId != null && check.ownerId !== source.ownerId
         || check.actorType != null && (check.actorType === 'god') !== (source.actorType === 'god')) continue;
@@ -50,15 +61,14 @@ export function readObligationReviews(room, provenance, { facts = createRoomFact
     const inRange = row => { const round = Number(row?.gameRound);
       return !Number.isSafeInteger(round) || !Number.isSafeInteger(check.fromRound) || !Number.isSafeInteger(check.throughRound)
         || round >= check.fromRound && round <= check.throughRound; };
-    const observed = facts.observe('kill', whole(), source.animalKey === 'spider'
-      ? { victimId: use.payload.targetId } : { killerId: source.subjectId });
+    const { killKey } = definition.records.reviewInputs(room, use, { source });
+    const observed = facts.observe('kill', whole(), killKey);
     // An unresolved kill may have no value yet; its round is then on the observation refs.
     const itemInRange = row => row.value ? inRange(row.value)
       : !(row.refs ?? []).some(ref => ref.key?.gameRound != null) || (row.refs ?? []).some(ref => inRange(ref.key ?? {}));
     if (observed.items.some(row => row.state !== 'known' && itemInRange(row))) continue;
     if ((room.current?.combatReports ?? []).some(row => row.status === 'pending' && inRange(row)
-        && (row.skillRequestId === root || source.animalKey === 'spider' && row.victimId === use.payload.targetId
-          || source.animalKey === 'rooster' && row.killerId === source.subjectId))) continue;
+        && (row.skillRequestId === root || Object.entries(killKey).every(([key, value]) => row[key] === value)))) continue;
     decisions.push({ useId: source.useId, instanceId: source.instanceId, kind: 'postgameReview', current: true,
       status: check.status, authority: 'human', checkId: check.id, noTrigger: check.noTrigger,
       fromRound: check.fromRound, throughRound: check.throughRound, fingerprint });

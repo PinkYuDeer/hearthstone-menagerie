@@ -81,12 +81,69 @@ const registrations = [
     phases: ['playing', 'postgame', 'settlement'], command: 'record_hawk_manual_evidence', factKind: 'darkGift.count' },
 ];
 
+// 归档读取：保留原初甲目标展开与反弹展示，只有确认归档调用，不改历史记录。
+function archivedPayloadInput(_room, _use, { payload, pick }) {
+  return pick(payload, ['initialArmorByPlayer']);
+}
+function archivedEffectRound(room, _request, { fromRound, candidates = [], godStartRound }) {
+  return candidates.some(skill => skill.actorType === 'god')
+    ? Math.max(fromRound, ...candidates.filter(skill => skill.actorType === 'god').map(skill => godStartRound(room, skill))) : fromRound;
+}
+function archivedPrepareEffect(room, request, ctx) {
+  const { base, state, fromRound, sourceId, players, name, runtimeSkillEffect, gameRoundLimit: GAME_ROUND_LIMIT } = ctx;
+  const data = request.payload ?? {};
+  if (data.armorBased === true && data.initialArmorByPlayer === undefined) {
+    return { ...base, ...state, originalTargetId: null, targetIds: [], awaitingArmor: true, effectRound: fromRound,
+      effectiveFromRound: fromRound, ineffective: !!state.awaitingBinding || state.effectStatus === 'ineffective',
+      summary: state.ineffectiveReason || '苍鹰已确认发动，进入游戏后第一时间配合裁判填写全部 8 名选手的英雄初始护甲；填写前没有作用目标或限制。' };
+  }
+  if (data.initialArmorByPlayer != null) {
+    const armor = data.initialArmorByPlayer;
+    const ownArmor = sourceId == null ? null : armor[sourceId];
+    const originalTargetIds = ownArmor == null ? [] : [...players.keys()].filter(id => Number(armor[id]) > Number(ownArmor));
+    const stateIneffective = !!state.awaitingBinding || state.effectStatus === 'ineffective';
+    const executionEffects = originalTargetIds.map(targetId => {
+      const payload = { ...data, targetId };
+      delete payload.armorBased;
+      delete payload.initialArmorByPlayer;
+      return runtimeSkillEffect(room, { ...request, payload, summary: `${name(targetId)} 本局最多使用两次黑暗之赐。` });
+    });
+    const activeEffects = executionEffects.filter(effect => !effect.ineffective);
+    const immune = !stateIneffective && executionEffects.length > 0 && executionEffects.every(effect => effect.immune);
+    const ineffective = stateIneffective || executionEffects.length > 0 && activeEffects.length === 0;
+    const aggregateRound = Math.min(...(activeEffects.length ? activeEffects : executionEffects).map(effect => effect.effectRound), GAME_ROUND_LIMIT);
+    const effectiveFromRound = executionEffects.length ? aggregateRound : fromRound;
+    const targetIds = ineffective ? [] : [...new Set(activeEffects.flatMap(effect => effect.targetIds))];
+    const restrictionReversals = activeEffects.filter(effect => effect.reflectionLayers.length).map(effect => ({
+      originalTargetId: effect.originalTargetId, targetId: effect.targetIds[0], effectRound: effect.effectRound,
+      reversed: effect.reflectionCount % 2 === 1, reflectionRequestIds: effect.reflectionRequestIds,
+      reflectionLayers: effect.reflectionLayers.map(layer => ({ ...layer, originalTargetId: effect.originalTargetId, targetId: effect.targetIds[0] })) }));
+    const reflectionLayers = restrictionReversals.flatMap(effect => effect.reflectionLayers);
+    const summary = ineffective ? state.ineffectiveReason || base.summary
+      : !originalTargetIds.length ? '没有英雄初始护甲高于技能主体的玩家，本局无人受到苍鹰限制。'
+      : `技能主体英雄初始护甲 ${ownArmor}，严格高于该值的玩家本局最多使用两次黑暗之赐：${executionEffects.map(effect => effect.summary).join('；')}`;
+    return { ...base, ...state, originalTargetIds, targetIds, executionEffects, effectRound: effectiveFromRound, effectiveFromRound,
+      restrictionReversals, reflectionRequestIds: reflectionLayers.map(layer => layer.requestId), reflectionLayers,
+      reflectionCount: reflectionLayers.length, reflected: reflectionLayers.length > 0, reversalChanged: restrictionReversals.length > 0,
+      immune, ineffective, summary };
+  }
+
+  return null;
+}
+function archivedFinishEffect(_room, _request, { effect, candidates, name, actualId, reversed, effectRound, fromRound }) {
+  if (!candidates.length || effect.ineffective) return effect;
+  const instruction = `${name(actualId)} 本局最多使用两次黑暗之赐。`;
+  return { ...effect, summary: `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：${instruction}${effectRound > fromRound ? `第 ${effectRound} 回合前仍按原声明执行。` : ''}` };
+}
+
 // 计分：先确定真实窗口和作用对象，再交共同约束管线处理实际执行。
 export default defineAnimal({
   key: 'goshawk',
   status: 'released',
   archetype: 'declaredDeferredTarget', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  records: { payloadInput: archivedPayloadInput, effectRound: archivedEffectRound,
+    prepareEffect: archivedPrepareEffect, finishEffect: archivedFinishEffect },
   execution: { rules: ['darkGift.maxUses'], mode: 'two_step', audience: 'affected', pregameAcknowledgement: true,
     notice: { targets: 'aggregate', omitWithoutTargets: true } },
   // 按真实事实绑定作用对象，缺证与冲突保留待补。
