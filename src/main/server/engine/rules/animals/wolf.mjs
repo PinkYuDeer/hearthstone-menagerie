@@ -1,10 +1,90 @@
-/** 白狼：图鉴“狩猎”、清单2.6、D3/D4/D5；1013/v2，仅消费有效真击杀。 */
+/** 白狼：赛前选三名目标，真正击杀目标加二分，被目标真正击杀减二分；普通胜利或伤害不计。
+ * 依据：图鉴「狩猎」、清单 2.6、用户 D3/D4/D5；最后确认：2026-11-11（结构整理，沿用现行规则与原分数）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { GAME_ROUND_MIN, GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
 import { intersect, until } from '#server/engine/rules/kernel/windows.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 
-const params = { targetCount: 3, killReward: 2, deathPenalty: -2 };
+// 图鉴：完整保留原公开字段及照片署名、许可与取景位置。
+const catalog = {
+  "id": 17,
+  "name": "白狼",
+  "title": "丛林独行侠",
+  "status": "",
+  "skill": "狩猎",
+  "effect": "猎杀目标得分，被猎杀扣分",
+  "brief": "赛前指定 3 名目标，击杀目标 +2 分、被其击杀 −2 分。",
+  "when": "赛前申报",
+  "rules": "赛前指定三名不同的其他玩家。每次真正击杀其中任一目标，自己 +2 分；被其中任一目标真正击杀，自己 −2 分。按真实击杀逐次结算，普通战斗胜利或伤害不计分。",
+  "note": "击杀事件与发生回合由裁判登记确认。",
+  "position": "瞄准启动，猎杀时刻。",
+  "interactions": [
+    "鹦鹉「复制」取得狩猎后，也须声明三个目标。首局上帝「共生」赛前选定的目标后来成为共生者本人时，只忽略这一自身目标，其余目标仍生效。",
+    "狩猎产生的每条实际技能分，分别处理臭鼬「反弹」；击杀事实及已声明目标不变。"
+  ],
+  "changedVersion": "1007",
+  "photo": {
+    "id": 17,
+    "src": "assets/animal-photos/17.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Canis_lupus_arctos_qtl1.jpg",
+    "author": "Quartl",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "position": "22% 42%"
+  }
+};
+
+// 参数：每项注明用途及原单位，不改变原值。
+const params = {
+  // 赛前选择的不同目标数量，单位：人。
+  targetCount: 3,
+  // 每次真正击杀目标的奖励，单位：分/次。
+  killReward: 2,
+  // 每次被目标真正击杀的惩罚，单位：分/次。
+  deathPenalty: -2,
+};
+const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
+    properties: { targetCount: { type: 'integer', minimum: 1 }, killReward: { type: 'number', minimum: 0 },
+      deathPenalty: { type: 'number', maximum: 0 } } };
+
+// 声明：赛前登记三名不同的其他玩家，每局一次；预先指定的共生者自身目标仅忽略该项。
+const declare = { stages: ['pre'], charges: 1, acceptance: 'selfRegistered', crossGame: { noRepeatTarget: false },
+    targets: { count: params.targetCount, allowSelf: false, directed: true, field: 'targetIds', onBoundSelf: 'omitSelf' },
+    schema: { type: 'object', required: ['targetIds'], additionalProperties: false,
+      properties: { targetIds: { type: 'array', minItems: params.targetCount, maxItems: params.targetCount, uniqueItems: true,
+        title: '狩猎目标', description: '登记三名互不相同的本房间其他选手。', placeholder: '请选择三名狩猎目标',
+        items: { type: 'string', minLength: 1, title: '目标选手',
+          description: '一名本房间其他选手的标识。', placeholder: '请选择目标选手' } } } } };
+
+// 事实：只消费以下已声明来源，缺证与冲突继续等待原事实核对。
+const uses = [
+  // 真实击杀事件及其回合和身份，分别判断击杀目标与被目标击杀。
+  'kill',
+  // 真实终局回合，截去终局之后的事件并限定无触发核对范围。
+  'game.terminal',
+];
+
+// 交互：保留原免疫、反弹、护甲、复制与共生策略，不更改实际名次或物理事实。
+const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
+    armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
+
+// 登记与核对：仅声明已有命令入口，不自动批准或制造真实回执。
+const registrations = [
+  { id: 'declare', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
+    command: 'request_skill', schema: declare.schema },
+  { id: 'god-declare', kind: 'declaration', actors: ['judge'], phases: ['pregame'],
+    command: 'request_god_skill', schema: declare.schema },
+  { id: 'terminal', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'game.terminal' },
+  { id: 'combat', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'record_combat', factKind: 'kill' },
+  { id: 'combat-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'resolve_combat_report', factKind: 'kill' },
+  { id: 'kill-coverage', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'kill.coverage', metric: 'kills' },
+];
+
+// 计分：按图鉴原句逐步产生效果，函数内容只补中文说明而不改变表达式。
 function targetsFor(activation, ctx) {
   const targets = activation.use?.payload?.targetIds, subject = activation.instance.subject;
   if (!Array.isArray(targets) || targets.length !== ctx.params.targetCount || new Set(targets).size !== targets.length
@@ -20,27 +100,8 @@ const validEvent = (event, ctx) => event && Number.isSafeInteger(event.gameRound
 const eventIdentity = event => typeof event.id === 'string' && event.id || typeof event.id === 'number' && Number.isFinite(event.id);
 
 export default defineAnimal({
-  catalog: { id: 17, name: '白狼' },
-  key: 'wolf', status: 'released', archetype: 'declaredScore', uses: ['kill', 'game.terminal'],
-  interactions: { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
-    armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
-  params, paramsSchema: { type: 'object', required: Object.keys(params), additionalProperties: false,
-    properties: { targetCount: { type: 'integer', minimum: 1 }, killReward: { type: 'number', minimum: 0 },
-      deathPenalty: { type: 'number', maximum: 0 } } },
-  declare: { stages: ['pre'], charges: 1, acceptance: 'selfRegistered', crossGame: { noRepeatTarget: false },
-    targets: { count: params.targetCount, allowSelf: false, directed: true, field: 'targetIds', onBoundSelf: 'omitSelf' },
-    schema: { type: 'object', required: ['targetIds'], additionalProperties: false,
-      properties: { targetIds: { type: 'array', minItems: params.targetCount, maxItems: params.targetCount, uniqueItems: true,
-        title: '狩猎目标', description: '登记三名互不相同的本房间其他选手。', placeholder: '请选择三名狩猎目标',
-        items: { type: 'string', minLength: 1, title: '目标选手',
-          description: '一名本房间其他选手的标识。', placeholder: '请选择目标选手' } } } } },
-  present: { catalogKey: 'wolf', formKey: 'wolf_declaration', texts: {
-    kill: ({ gameRound, targetId }) => `狩猎：第${gameRound}回合真正击杀${targetId}`,
-    death: ({ gameRound, targetId }) => `狩猎：第${gameRound}回合被${targetId}真正击杀`,
-    boundSelf: '狩猎：预先指定的目标后来成为共生者，仅忽略该目标',
-    noKills: '狩猎：完整证据中没有已选目标相关的真正击杀',
-    outsideWindow: '狩猎：真击杀不在本次能力有效窗口内',
-  } },
+  key: 'wolf', status: 'released', archetype: 'declaredScore', catalog,
+  params, paramsSchema, declare, uses, interactions, registrations,
   emit(activation, ctx) {
     const { targets, boundSelf } = targetsFor(activation, ctx), subject = activation.instance.subject;
     const terminal = ctx.timeline.finalRound();
@@ -49,6 +110,7 @@ export default defineAnimal({
     const window = terminal.state === 'known' ? intersect(activation.window, until(terminal.value)) : activation.window;
     // Kills are shared physical facts. A different registrar/request still
     // describes the same event and must not disappear from this declaration.
+    // 「按真实击杀逐次结算」：共享物理事实不因登记者或申请不同而消失。
     const observed = ctx.facts.list('kill', window);
     if (observed.state === 'conflict' || observed.state === 'unknown' && observed.items.length)
       return { effects: [], needs: [need(activation, observed, { kind: 'kill', op: 'list', window })] };
@@ -57,6 +119,7 @@ export default defineAnimal({
       const event = item.value;
       if (!validEvent(event, ctx)) throw new TypeError('Invalid wolf kill fact');
       if (event.lethal !== true) continue;
+      // 「击杀目标 +2，被目标击杀 −2」：每个真实致死事件分别决定正负分。
       const killed = event.killerId === subject && targets.has(event.victimId);
       const died = event.victimId === subject && targets.has(event.killerId);
       if (!killed && !died) continue;
@@ -70,6 +133,7 @@ export default defineAnimal({
             targetId: killed ? event.victimId : event.killerId } } }));
     }
     if (effects.some(effect => effect.kind === 'score')) return { effects, needs: [] };
+    // 「没有有效击杀」仍须完整有限窗口证据，不把缺失事件当作零分。
     const key = { playerId: subject, metric: 'kills' };
     const coverage = ctx.facts.coverage('kill', window, key);
     if (coverage.state !== 'known' || coverage.value?.closed !== true || coverage.value?.complete !== true) {
@@ -82,4 +146,12 @@ export default defineAnimal({
       label: { key: 'noKills' } }));
     return { effects, needs: [] };
   },
+  // 文案与演示：保留既有提示模板，不新增专属演示或虚构说明。
+  present: { catalogKey: 'wolf', formKey: 'wolf_declaration', texts: {
+    kill: ({ gameRound, targetId }) => `狩猎：第${gameRound}回合真正击杀${targetId}`,
+    death: ({ gameRound, targetId }) => `狩猎：第${gameRound}回合被${targetId}真正击杀`,
+    boundSelf: '狩猎：预先指定的目标后来成为共生者，仅忽略该目标',
+    noKills: '狩猎：完整证据中没有已选目标相关的真正击杀',
+    outsideWindow: '狩猎：真击杀不在本次能力有效窗口内',
+  } },
 });

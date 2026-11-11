@@ -1,3 +1,4 @@
+import spider from '#server/engine/rules/animals/spider.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -5,11 +6,11 @@ import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import wolf from '#server/engine/rules/animals/wolf.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { sourceScoreFixture, ids } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
@@ -19,6 +20,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(wolf);
 const rulesFor = (opponents = []) => scoringRuleSet(wolf, { opponents, facts: ruleSet.facts });
+const RULE_SET = rulesFor([parrot, spider]);
 const base = (matchRound = 2) => scenario({ id: 'wolf-score', matchRound }).players(roster).rankings(roster);
 const hunt = () => base().pick('A', 'wolf').declare('A', { targetIds: ['B', 'C', 'D'] }, { id: 'hunt', status: 'approved' });
 function kill(builder, { id = 'kill:B', killerId = 'A', victimId = 'B', gameRound = 10,
@@ -210,3 +212,23 @@ test('wolf 狩猎: God parrot predeclares its future host as one target → igno
     && row.source.ownerId === g.room().god.id && row.source.subjectId === g.ids[0]), true);
   assert.deepEqual(g.room(), before);
 });
+
+// 原公共来源表的三种来源：保留原标题、真实声明与该动物实际积分断言。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score wolf/${source}: validated declarations and facts → settlement`, () => {
+    const rules = rulesFor(source === 'copy' ? [parrot] : []);
+    const s = sourceScoreFixture('wolf', source, { ruleSet: rules });
+    const actor = source === 'god' ? 'god' : 'A';
+    s.request(actor, { ...{ targetIds: ['D', 'E', 'F'] }, ...(source === 'copy' ? { mode: 'use' } : {}) },
+      { id: 'use:wolf', stage: 'pre' });
+    // 公共原例中 D 在第 12 回合真实死亡；更正夹具基础时点后写同一物理击杀。
+    s.revise('fact:eliminationRound:{"playerId":"D"}', { playerId: 'D' }, { gameRound: 12 });
+    s.record('kill', { victimId: 'D', gameRound: 12 },
+      { killerId: 'A', lethal: true, alivePlayerIds: ids.filter(id => id !== 'D') });
+    s.record('kill.coverage', { playerId: 'A', metric: 'kills', fromRound: 1, throughRound: 20 },
+      { closed: true, complete: true, noTrigger: false }, { id: 'coverage:A:kills' });
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 7, `wolf/${source} final score`);
+  });
+}

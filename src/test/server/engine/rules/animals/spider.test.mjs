@@ -12,6 +12,7 @@ import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { sourceScoreFixture, ids } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
@@ -165,3 +166,25 @@ test('spider public God parrot: target later becomes its own host → self-targe
   assert.equal(effect.source.origin, 'symbiosis'); assert.equal(effect.source.subjectId, g.ids[3]);
   assert.equal(effect.source.ownerId, g.room().god.id); assert.equal(effect.source.grantUseId, grant);
 });
+
+// 原公共来源表的三种来源：保留原标题、真实声明与该动物实际积分断言。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score spider/${source}: validated declarations and facts → settlement`, () => {
+    const rules = scoringRuleSet(spider, { opponents: source === 'copy' ? [parrot] : [] });
+    const s = sourceScoreFixture('spider', source, { ruleSet: rules });
+    const actor = source === 'god' ? 'god' : 'A';
+    s.request(actor, { ...{ targetId: 'D' }, ...(source === 'copy' ? { mode: 'use' } : {}) },
+      { id: 'use:spider', stage: 'pre' });
+    // 公共原例中 D 在第 12 回合真实死亡；更正夹具基础时点后写同一物理击杀。
+    s.revise('fact:eliminationRound:{"playerId":"D"}', { playerId: 'D' }, { gameRound: 12 });
+    s.record('kill', { victimId: 'D', gameRound: 12 },
+      { killerId: 'A', lethal: true, alivePlayerIds: ids.filter(id => id !== 'D') });
+    s.record('kill.coverage', { playerId: 'A', metric: 'kills', fromRound: 1, throughRound: 20 },
+      { closed: true, complete: true, noTrigger: false }, { id: 'coverage:A:kills' });
+    s.record('kill.coverage', { playerId: 'D', metric: 'kills', fromRound: 1, throughRound: 20 },
+      { closed: true, complete: true, noTrigger: true }, { id: 'coverage:D:kills' });
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 6, `spider/${source} final score`);
+  });
+}

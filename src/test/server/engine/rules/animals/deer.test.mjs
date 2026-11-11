@@ -10,6 +10,7 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
@@ -120,3 +121,17 @@ test('deer 联动: authored self target lacks a prebinding God provenance → in
   assert.throws(() => runPipeline(invalidNative.build(ruleSet)), /Invalid deer target/);
   assert.throws(() => runPipeline(invalidGod.build(ruleSet)), /Invalid deer target/);
 });
+
+// 原公共来源表的三种来源：保留原标题、真实声明与该动物实际积分断言。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score deer/${source}: validated declarations and facts → settlement`, () => {
+    const rules = rulesFor(source === 'copy' ? [parrot] : []);
+    const s = sourceScoreFixture('deer', source, { ruleSet: rules });
+    const actor = source === 'god' ? 'god' : 'A';
+    s.request(actor, { ...{ targetId: 'D' }, ...(source === 'copy' ? { mode: 'use' } : {}) },
+      { id: 'use:deer', stage: 'pre' });
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 7, `deer/${source} final score`);
+  });
+}

@@ -1,27 +1,50 @@
-/** 猴子：图鉴“火眼金睛”、D3/清单2.6，1013/v2；仅八人名次竞猜。 */
+/** 猴子：赛前为八名选手各填一个不重复的最终名次，每猜中一人的名次自己加一分。
+ * 依据：图鉴「火眼金睛」、用户 D3、清单 2.6；最后确认：2026-11-11（结构整理，沿用现行规则与原分数）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, need } from '#server/engine/rules/kernel/effects.mjs';
 import { scoreAtTerminal } from '#server/engine/rules/shared/terminal-effect.mjs';
 
-const params = { predictionCount: 8, hitReward: 1 };
-function predictionsFor(payload, ctx) {
-  const predictions = payload?.predictions, ids = ctx.players.map(player => player.id);
-  if (!Array.isArray(predictions) || predictions.length !== ctx.params.predictionCount
-    || ids.length !== ctx.params.predictionCount || new Set(predictions.map(row => row.playerId)).size !== predictions.length
-    || new Set(predictions.map(row => row.rank)).size !== predictions.length || predictions.some(row => !ids.includes(row.playerId)
-      || !Number.isSafeInteger(row.rank) || row.rank < 1 || row.rank > ctx.params.predictionCount))
-    throw new TypeError('Monkey requires a complete distinct placement prediction');
-  return predictions;
-}
-export default defineAnimal({
-  catalog: { id: 14, name: '猴子' },
-  key: 'monkey', status: 'released', archetype: 'declaredScore', draft: { firstGameDrawable: false },
-  uses: ['placement.final', 'game.terminal'],
-  interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
-    armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
-  params, paramsSchema: { type: 'object', required: ['predictionCount', 'hitReward'], additionalProperties: false,
-    properties: { predictionCount: { type: 'integer', minimum: 1 }, hitReward: { type: 'number', minimum: 0 } } },
-  declare: { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
+// 图鉴：完整保留原公开字段及照片署名、许可与取景位置。
+const catalog = {
+  "id": 14,
+  "name": "猴子",
+  "title": "顽皮押注",
+  "status": "已调整",
+  "skill": "火眼金睛",
+  "effect": "猜中名次，每人 +1 分",
+  "brief": "开局为 8 名选手各猜一个不重复的最终名次。",
+  "when": "赛前申报竞猜",
+  "rules": "开局为 8 名选手分别选择一个最终名次，1–8 名各只能下注一次；结算时每猜中一人的名次，自己 +1 分。",
+  "position": "把整场比赛押成一张答案卷。",
+  "note": "技能界面展示 8 名玩家与唯一名次选择；由裁判按最终名次核对。",
+  "interactions": [
+    "竞猜本身不对被竞猜者施加技能，受熊「巨型」保护的选手也可如实竞猜名次。",
+    "猜中的每条 +1 分，分别处理熊「巨型」、乌龟「玄甲回响」与臭鼬「反弹」；未猜中不产生积分。"
+  ],
+  "changedVersion": "1013",
+  "photo": {
+    "id": 14,
+    "src": "assets/animal-photos/14.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Macaca_sylvanus.Chef.jpg",
+    "author": "Vitold Muratov",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "position": "50% 28%"
+  }
+};
+
+// 参数：每项注明用途及原单位，不改变原值。
+const params = {
+  // 完整竞猜的选手数量，单位：人；名单与名次必须各自唯一。
+  predictionCount: 8,
+  // 每猜中一人的奖励，单位：分/人。
+  hitReward: 1,
+};
+const paramsSchema = { type: 'object', required: ['predictionCount', 'hitReward'], additionalProperties: false,
+    properties: { predictionCount: { type: 'integer', minimum: 1 }, hitReward: { type: 'number', minimum: 0 } } };
+
+// 声明：赛前一次提交八人完整不重复名次表，不以胜者或末位旧字段代替完整竞猜。
+const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
     targets: { count: 0, allowSelf: true, directed: false },
     schema: { type: 'object', required: ['predictions'], additionalProperties: false,
       properties: { predictions: { type: 'array', minItems: params.predictionCount, maxItems: params.predictionCount, uniqueItems: true,
@@ -32,18 +55,55 @@ export default defineAnimal({
             rank: { type: 'integer', minimum: 1, maximum: params.predictionCount,
               title: '预测名次', description: '该选手的预测最终名次，每个名次只能填写一次。', placeholder: '请输入名次（1–8）' },
           } } } } },
-    validate(payload, ctx) { predictionsFor(payload, ctx); } },
-  present: { catalogKey: 'monkey', formKey: 'monkey_declaration', texts: {
-    prediction: ({ playerId, rank, hit }) => `火眼金睛：竞猜 ${playerId} 为第 ${rank} 名，${hit ? '猜中' : '未猜中'}`,
-    outsideWindow: '火眼金睛：终局不在本次能力有效窗口内',
-  } },
+    validate(payload, ctx) { predictionsFor(payload, ctx); } };
+
+// 事实：只消费以下已声明来源，缺证与冲突继续等待原事实核对。
+const uses = [
+  // 八名选手的真实最终名次，逐人核对竞猜是否命中。
+  'placement.final',
+  // 终局回合，用于晚授予能力的窗口与全部竞猜分时点。
+  'game.terminal',
+];
+
+// 交互：保留原免疫、反弹、护甲、复制与共生策略，不更改实际名次或物理事实。
+const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
+    armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
+
+// 登记与核对：仅声明已有命令入口，不自动批准或制造真实回执。
+const registrations = [
+  { id: 'declare', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
+    command: 'request_skill', schema: declare.schema },
+  { id: 'god-declare', kind: 'declaration', actors: ['judge'], phases: ['pregame'],
+    command: 'request_god_skill', schema: declare.schema },
+  { id: 'placement', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'placement.final' },
+  { id: 'terminal', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'game.terminal' },
+];
+
+// 计分：按图鉴原句逐步产生效果，函数内容只补中文说明而不改变表达式。
+function predictionsFor(payload, ctx) {
+  const predictions = payload?.predictions, ids = ctx.players.map(player => player.id);
+  if (!Array.isArray(predictions) || predictions.length !== ctx.params.predictionCount
+    || ids.length !== ctx.params.predictionCount || new Set(predictions.map(row => row.playerId)).size !== predictions.length
+    || new Set(predictions.map(row => row.rank)).size !== predictions.length || predictions.some(row => !ids.includes(row.playerId)
+      || !Number.isSafeInteger(row.rank) || row.rank < 1 || row.rank > ctx.params.predictionCount))
+    throw new TypeError('Monkey requires a complete distinct placement prediction');
+  return predictions;
+}
+
+export default defineAnimal({
+  key: 'monkey', status: 'released', archetype: 'declaredScore', draft: { firstGameDrawable: false }, catalog,
+  params, paramsSchema, declare, uses, interactions, registrations,
   emit(activation, ctx) {
     const predictions = predictionsFor(activation.use?.payload, ctx);
+    // 「为八名选手分别猜最终名次」：逐人读取真实名次，缺一项仍保留缺证。
     const observations = predictions.map(prediction => ({ prediction, outcome: ctx.placement.rankOf(prediction.playerId) }));
     const needs = observations.filter(row => row.outcome.state !== 'known').map(({ prediction, outcome }) => need(activation, outcome,
       { kind: 'placement.final', key: { playerId: prediction.playerId } }));
     const timing = scoreAtTerminal(activation, ctx.timeline.finalRound());
     if (needs.length || timing.needs.length) return { effects: [], needs: [...needs, ...timing.needs] };
+    // 「每猜中一人自己 +1」：每条竞猜独立保留事件身份，未中为已知零分。
     return { effects: observations.map(({ prediction, outcome }) => {
       const hit = outcome.value === prediction.rank;
       return score(activation, 'prediction', activation.instance.subject, hit ? ctx.params.hitReward : 0,
@@ -51,4 +111,9 @@ export default defineAnimal({
           label: { key: 'prediction', args: { ...prediction, hit } } });
     }), needs: [] };
   },
+  // 文案与演示：保留既有提示模板，不新增专属演示或虚构说明。
+  present: { catalogKey: 'monkey', formKey: 'monkey_declaration', texts: {
+    prediction: ({ playerId, rank, hit }) => `火眼金睛：竞猜 ${playerId} 为第 ${rank} 名，${hit ? '猜中' : '未猜中'}`,
+    outsideWindow: '火眼金睛：终局不在本次能力有效窗口内',
+  } },
 });

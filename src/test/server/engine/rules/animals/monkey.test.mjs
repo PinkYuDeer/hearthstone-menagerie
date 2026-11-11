@@ -12,6 +12,7 @@ import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { sourceScoreFixture, ids, order } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
@@ -82,3 +83,17 @@ test('monkey 火眼金睛: predictions arrive in different order → effect keys
   assert.deepEqual(right.effects, left.effects);
   assert.equal(left.effects[0].round, null);
 });
+
+// 原公共来源表的三种来源：保留原标题、真实声明与该动物实际积分断言。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score monkey/${source}: validated declarations and facts → settlement`, () => {
+    const rules = scoringRuleSet(monkey, { opponents: source === 'copy' ? [parrot] : [] });
+    const s = sourceScoreFixture('monkey', source, { ruleSet: rules });
+    const actor = source === 'god' ? 'god' : 'A';
+    s.request(actor, { ...{ predictions: order.map((seat, index) => ({ playerId: ids[seat], rank: index + 1 })) }, ...(source === 'copy' ? { mode: 'use' } : {}) },
+      { id: 'use:monkey', stage: 'pre' });
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 13, `monkey/${source} final score`);
+  });
+}

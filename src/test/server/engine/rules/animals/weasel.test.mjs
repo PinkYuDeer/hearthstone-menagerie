@@ -12,6 +12,7 @@ import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
@@ -91,3 +92,17 @@ test('weasel 窃取: current persisted use and target withdrawal → deriveScore
   assert.equal(corrected.effects.length, 0);
   assert.equal(before.current.skills[0].status, 'approved');
 });
+
+// 原公共来源表的三种来源：保留原标题、真实声明与该动物实际积分断言。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score weasel/${source}: validated declarations and facts → settlement`, () => {
+    const rules = scoringRuleSet(weasel, { opponents: source === 'copy' ? [parrot] : [] });
+    const s = sourceScoreFixture('weasel', source, { ruleSet: rules });
+    const actor = source === 'god' ? 'god' : 'A';
+    s.request(actor, { ...{ targetId: 'D' }, ...(source === 'copy' ? { mode: 'use' } : {}) },
+      { id: 'use:weasel', stage: 'post' });
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 6, `weasel/${source} final score`);
+  });
+}

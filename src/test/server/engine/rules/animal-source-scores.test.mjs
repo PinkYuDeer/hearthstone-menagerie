@@ -101,6 +101,7 @@ assert.deepEqual([...ANIMAL_KEYS].sort(), [...new Set([...pre, ...during, ...pos
 
 for (const key of ANIMAL_KEYS.filter(key => ![
   'elephant', 'rooster', 'lion', 'cat', 'rabbit', 'fox', 'pangolin', 'goshawk',
+  'mouse', 'deer', 'weasel', 'monkey', 'wolf', 'spider',
 ].includes(key))) for (const source of sources) {
   if (key === 'parrot' && source === 'copy') continue;
   test(`animal source score ${key}/${source}: validated declarations and facts → settlement`, () => {

@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import mouse from '#server/engine/rules/animals/mouse.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
@@ -17,6 +17,7 @@ import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#te
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const order = ['B', 'C', 'D', 'A', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(mouse);
+const RULE_SET = ruleSet;
 const rulesFor = (opponents = []) => scoringRuleSet(mouse, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2, rankings = order) => scenario({ id: 'mouse-score', matchRound })
   .players(roster).pick('A', 'mouse').rankings(rankings);
@@ -110,3 +111,18 @@ test('mouse 图鉴: production record adapter → authored native and copy arith
   assert.equal(registered.settlement.state, 'ready');
   assert.equal(delta(registered, 'A'), -1); assert.equal(delta(registered, 'E'), 1);
 });
+
+// 原公共来源表的三种来源：保留原标题、真实声明与该动物实际积分断言。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score mouse/${source}: validated declarations and facts → settlement`, () => {
+    const rules = rulesFor(source === 'copy' ? [parrot] : []);
+    const s = sourceScoreFixture('mouse', source, { ruleSet: rules });
+    const actor = source === 'god' ? 'god' : 'A';
+    s.request(actor, { ...{ targetId: 'D' }, ...(source === 'copy' ? { mode: 'use' } : {}) },
+      { id: 'use:mouse', stage: 'pre' });
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 7, `mouse/${source} final score`);
+    assert.equal(result.settlement.results.find(row => row.playerId === 'D').finalScore, 5);
+  });
+}
