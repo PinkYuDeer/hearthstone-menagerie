@@ -2,6 +2,7 @@ import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
+import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import owl from '#server/engine/rules/animals/owl.mjs';
@@ -220,3 +221,18 @@ test('owl D6 public actions: approved night victory → terminal correction remo
   const replacementReload = createTestEngine(g.engine.serialize());
   assert.deepEqual(effects(projected(replacementReload.getPrivateRoom(g.room().id))), effects(replacement));
 });
+
+// 原公共来源表三种来源归位，保留标题、物理事实与实际分数断言。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score owl/${source}: validated declarations and facts → settlement`, () => {
+    const rules = rulesFor(source === 'copy' ? [parrot] : []);
+    const s = sourceScoreFixture('owl', source, { ruleSet: rules });
+    s.request(source === 'god' ? 'god' : 'A', { gameRound: 10, ...(source === 'copy' ? { mode: 'use' } : {}) },
+      { id: 'use:owl', stage: 'pre' });
+    s.record('battle.result', { playerId: 'A', gameRound: 12 },
+      { opponentId: 'D', outcome: 'win', ghost: false, lethal: false });
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 5.5, `owl/${source} final score`);
+  });
+}

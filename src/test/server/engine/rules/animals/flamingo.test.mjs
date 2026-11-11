@@ -2,6 +2,7 @@ import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
+import { sourceScoreFixture, ids as sourceIds } from '#test/server/engine/rules/support/source-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import flamingo from '#server/engine/rules/animals/flamingo.mjs';
@@ -121,3 +122,23 @@ test('flamingo public evidence: target kills source then another player → both
   assert.deepEqual(new Set(own.map(row => row.recipient)), new Set([game.ids[0], game.ids[2]]));
   assert.deepEqual(game.room(), before);
 });
+
+// 原公共来源表三种来源归位，保留标题、物理事实与实际分数断言。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score flamingo/${source}: validated declarations and facts → settlement`, () => {
+    const rules = rulesFor(source === 'copy' ? [parrot] : []);
+    const s = sourceScoreFixture('flamingo', source, { ruleSet: rules });
+    s.request(source === 'god' ? 'god' : 'A', { targetId: 'D', ...(source === 'copy' ? { mode: 'use' } : {}) },
+      { id: 'use:flamingo', stage: 'pre' });
+    // 原公共案例中E在第12回合出局；更正基础夹具的第20回合，避免制造矛盾死亡证据。
+    const death = s.input.current.ruleFacts.find(row => row.kind === 'eliminationRound' && row.key.playerId === 'E');
+    s.revise(death.id, death.key, { gameRound: 12 });
+    s.record('kill', { victimId: 'E', gameRound: 12 },
+      { killerId: 'D', lethal: true, alivePlayerIds: sourceIds.filter(id => id !== 'E') });
+    s.record('kill.coverage', { playerId: 'D', metric: 'kills', fromRound: 1, throughRound: 20 },
+      { closed: true, complete: true, noTrigger: false }, { id: 'coverage:D:kills' });
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 6.5, `flamingo/${source} final score`);
+  });
+}

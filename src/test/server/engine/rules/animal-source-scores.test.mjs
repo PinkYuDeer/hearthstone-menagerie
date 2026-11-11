@@ -103,6 +103,7 @@ for (const key of ANIMAL_KEYS.filter(key => ![
   'elephant', 'rooster', 'lion', 'cat', 'rabbit', 'fox', 'pangolin', 'goshawk',
   'mouse', 'deer', 'weasel', 'monkey', 'wolf', 'spider',
   'bear', 'turtle', 'skunk', 'parrot', 'mandarin-duck', 'panda',
+  'hedgehog', 'peacock', 'owl', 'flamingo',
 ].includes(key))) for (const source of sources) {
   if (key === 'parrot' && source === 'copy') continue;
   test(`animal source score ${key}/${source}: validated declarations and facts → settlement`, () => {

@@ -2,6 +2,7 @@ import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
+import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import hedgehog from '#server/engine/rules/animals/hedgehog.mjs';
@@ -102,3 +103,18 @@ test('hedgehog 图鉴: known terminal correction excludes later damage while ret
   const restored = structuredClone(room); restored.current.eliminationRounds.B = 7;
   assert.equal(delta(deriveScores(ruleSet, restored), 'B'), hedgehog.params.penalty);
 });
+
+// 原公共来源表三种来源归位，保留标题、物理事实与实际分数断言。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score hedgehog/${source}: validated declarations and facts → settlement`, () => {
+    const rules = rulesFor(source === 'copy' ? [parrot] : []);
+    const s = sourceScoreFixture('hedgehog', source, { ruleSet: rules });
+    s.record('damage', { playerId: 'A', gameRound: 12, occurrence: 1 }, { killerId: 'D', damage: 10, outcome: 'loss' });
+    if (source === 'copy') s.record('kill.coverage', { playerId: 'B', metric: 'damage', fromRound: 1, throughRound: 20 },
+      { closed: true, complete: true, noTrigger: true }, { id: 'coverage:B:damage' });
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 5, `hedgehog/${source} final score`);
+    assert.equal(result.settlement.results.find(row => row.playerId === 'D').finalScore, 6);
+  });
+}
