@@ -30,6 +30,22 @@ export function fixture(key, source = 'native', { picks: given, god: givenGod, r
   return s.god(god, { bind: ids[0], fromRound: 1 });
 }
 
+/** Isolated native/copy/God source with the same physical roster and finishing
+ * inputs as fixture(), without unrelated animal choices or global registration. */
+export function sourceScoreFixture(key, source, { ruleSet } = {}) {
+  const s = scenario({ id: `source-${key}-${source}`, ruleSet }).players([...ids]);
+  if (source === 'native') s.pick('A', key);
+  else if (source === 'copy') {
+    s.pick('A', 'parrot').pick('B', key);
+    s.request('A', { mode: 'copy', targetId: 'B' }, { id: 'grant', stage: 'pre' });
+  } else s.god(key, { bind: 'A', fromRound: 1 });
+  for (const [index, seat] of order.entries()) {
+    s.record('placement.final', { playerId: ids[seat] }, { rank: index + 1 });
+    if (index) s.record('eliminationRound', { playerId: ids[seat] }, { gameRound: 20 });
+  }
+  return s;
+}
+
 const combatFillers = ['cat', 'rabbit', 'fox', 'weasel', 'peacock', 'goshawk', 'viper', 'parrot'];
 /** Rules-layer copy of publicCombatGame() (support/public-combat-game.mjs): game one,
  * `picks` by seat index plus its fillers, and an undeclared (inert) lion God bound to

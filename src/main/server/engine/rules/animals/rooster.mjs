@@ -1,12 +1,122 @@
-/** 雄鸡五德：图鉴与 D8；事实读取器确认资格，动物只计算五德。 */
+/** 雄鸡：夺冠加文分，带甲夺冠再加武分；勇战达标每局奖励一次，首次击杀后的存活者获仁分。
+ * 未夺冠时按最终名次扣信分；首次击杀、实际生命伤害、终局护甲均按真实事实核对，不补造完成。
+ * 依据：图鉴「五德」、用户 D8；最后确认：2026-11-11（沿用原图鉴与已提交规则，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { whole, until, intersect, contains } from '#server/engine/rules/kernel/windows.mjs';
 import { scoreAtTerminal, factEventTime } from '#server/engine/rules/shared/terminal-effect.mjs';
 import { animalObligation, combatReviewObligation } from '#server/engine/rules/shared/postgame-obligations.mjs';
 
-const params = { winnerRank: 1, wenReward: 2, wuReward: 1, minArmor: 0,
-  minCourageDamage: 10, courageReward: 1, courageLimit: 1, renReward: 1, xinRankMultiplier: -1 };
+// 图鉴：完整保留执行后公开条目与照片原信息，不改变版本徽标或文字。
+const catalog = {
+  id: 24,
+  name: '雄鸡',
+  emoji: '🐓',
+  title: '五德雄鸡',
+  status: '新角色',
+  skill: '五德',
+  effect: '夺冠带甲，勇战首杀；失冠按名次扣分',
+  brief: '夺冠、护甲、勇战、首杀可加分；未夺冠按名次扣分。',
+  when: '进入对局自动生效',
+  rules: '首戴冠者，文也；夺冠 +2 分。\n足搏距者，武也；夺冠时仍有护甲，再 +1 分。\n临敌不惧，勇也；战斗开始时，对手生命值高于你（不含护甲），本次对其造成至少 10 点伤害，+1 分；每局限一次。\n得食相呼，仁也；首次淘汰对手的回合结束后，仍存活的所有玩家各 +1 分（含自己）；同回合出局者不计。\n报晓不失，信也；第 1 名不扣分；第 2–8 名扣除与名次数值相同的积分。',
+  note: '进入对局自动生效，无需申请。「文」「信」按最终名次结算。局中可登记多次「勇」，每局只加一次；夺冠后局后登记「武」的有甲或无甲。「仁」须在局后技能阶段登记首次击杀与回合结束后的存活名单，未触发也需登记；由裁判确认后结算。',
+  position: '一心吃鸡，成则五德加身，败则失信受罚。',
+  interactions: [
+    '鹦鹉「复制」取得五德时，以复制者为技能主体；「仁」同样需要在局后单独登记确认。',
+    '所有五德分数均属动物技能分，按每位接收者分别处理熊「巨型」免疫、乌龟「玄甲回响」和臭鼬「反弹」；夺冠、护甲、战斗与存活条件不变。',
+    '首局上帝「共生」借用五德，只对生效窗口内的触发计分；首次击杀若发生在第 9 回合前，不改用后一次击杀触发「仁」。',
+  ],
+  changedVersion: '1011',
+  photo: {
+    id: 24,
+    src: 'assets/animal-photos/24.webp',
+    source: 'https://commons.wikimedia.org/wiki/File:Rooster_portrait,_France.jpg',
+    author: 'Clément Bardot',
+    license: 'CC BY-SA 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+    position: '50% 42%',
+  },
+};
+
+// 参数：名次、护甲与伤害保留原单位，所有奖励与惩罚均为动物技能分。
+const params = {
+  // 夺冠名次，单位：名次；用于文、武与信的分支判断。
+  winnerRank: 1,
+  // 文：夺冠奖励，单位：分。
+  wenReward: 2,
+  // 武：带甲夺冠的额外奖励，单位：分。
+  wuReward: 1,
+  // 武：终局护甲必须严格超过的下界，单位：护甲点。
+  minArmor: 0,
+  // 勇：单次实际伤害最低值，单位：生命点；不累计多场伤害。
+  minCourageDamage: 10,
+  // 勇：一次达标奖励，单位：分。
+  courageReward: 1,
+  // 勇：每局最多奖励次数，单位：次。
+  courageLimit: 1,
+  // 仁：首次击杀后每名存活接收者的奖励，单位：分/人。
+  renReward: 1,
+  // 信：未夺冠名次的积分系数，单位：分/名次。
+  xinRankMultiplier: -1,
+};
+const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
+  properties: { winnerRank: { type: 'integer', minimum: 1 }, wenReward: { type: 'number', minimum: 0 },
+    wuReward: { type: 'number', minimum: 0 }, minArmor: { type: 'number', minimum: 0 },
+    minCourageDamage: { type: 'number', minimum: 0 }, courageReward: { type: 'number', minimum: 0 },
+    courageLimit: { type: 'integer', minimum: 1, maximum: 1 }, renReward: { type: 'number', minimum: 0 },
+    xinRankMultiplier: { type: 'number', maximum: 0 } } };
+
+// 声明：进入对局自动生效，不提交发动申请；事实登记与局后核对另行声明。
+const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
+  crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } };
+
+// 事实：分别为五德计算、能力窗口与缺证核对提供依据，不把未知当成未触发。
+const uses = [
+  // 文、武、信所需的真实最终名次。
+  'placement.final',
+  // 失冠计分时点及双方是否已经出局，单位：游戏回合。
+  'eliminationRound',
+  // 真实或河豚推导终局，限定勇战与局后核对的有效范围。
+  'game.terminal',
+  // 武：夺冠终局时的剩余护甲，单位：护甲点。
+  'armor.terminal',
+  // 勇：双方开场生命与该次伤害，单位：生命点。
+  'battle.courage',
+  // 仁：真实击杀事件与其回合，作为首次击杀核对的原始来源。
+  'kill',
+  // 仁：有限击杀观察范围完整性，用于缺证与无触发核对。
+  'kill.coverage',
+  // 仁：首个有效击杀及该回合结束后的存活名单。
+  'kill.first',
+];
+
+// 交互：每笔五德分按实际接收者处理，复制与共生只改变主体和有效窗口。
+const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
+  armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
+
+// 登记与核对：沿用现有真实命令；声明不执行审批，也不生成不存在的回执。
+const registrations = [
+  { id: 'courage', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'record_skill_battle', factKind: 'battle.courage', metric: 'courage' },
+  { id: 'kills', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'record_combat', factKind: 'kill' },
+  { id: 'courage-coverage', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'kill.coverage', metric: 'courage' },
+  { id: 'kills-coverage', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'review_combat_coverage', factKind: 'kill', metric: 'kills' },
+  { id: 'postgame-submit', kind: 'review', actors: ['owner', 'judge'], phases: ['postgame', 'settlement'],
+    command: 'submit_postgame_combat_check', factKind: 'kill', metric: 'kills' },
+  { id: 'postgame-resolve', kind: 'review', actors: ['judge'], phases: ['postgame', 'settlement'],
+    command: 'resolve_postgame_combat_check', factKind: 'kill', metric: 'kills' },
+  { id: 'terminal-armor', kind: 'fact-record', actors: ['judge'], phases: ['postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'armor.terminal', when: { subjectRank: 1 } },
+  { id: 'armor-battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['postgame', 'settlement'],
+    command: 'record_skill_battle', factKind: 'armor.terminal', metric: 'armored_win', when: { subjectRank: 1 } },
+  { id: 'armor-review', kind: 'review', actors: ['judge'], phases: ['postgame', 'settlement'],
+    command: 'resolve_skill_battle', factKind: 'armor.terminal', metric: 'armored_win', when: { subjectRank: 1 } },
+];
+
+// 计分：逐项实现图鉴五句话；辅助函数只整理事实、窗口和证据，不登记新事实。
 const withTerminal = (refs, terminal) => [...refs, ...(terminal.state === 'known' ? terminal.refs : [])];
 function coverageNeed(activation, ctx, kind, window, key) {
   const coverage = ctx.facts.coverage(kind, window, key);
@@ -21,6 +131,7 @@ function placementEffects(activation, ctx, terminal) {
   const subject = activation.instance.subject, own = ctx.placement.rankOf(subject), effects = [], needs = [];
   if (own.state !== 'known') return { effects, needs: [need(activation, own,
     { kind: 'placement.final', key: { playerId: subject } })] };
+  // 「第 2–8 名扣除与名次数值相同的积分」：保留原淘汰或终局时点，第一名不进入信扣分。
   if (own.value !== ctx.params.winnerRank) {
     const death = ctx.timeline.eliminationRound(subject);
     if (death.state === 'conflict') return { effects, needs: [need(activation, death,
@@ -33,10 +144,12 @@ function placementEffects(activation, ctx, terminal) {
         { round: timing.round, eventTime: timing.eventTime, refs: [...own.refs, ...timing.refs], label: { key: 'xin', args: { rank: own.value } } }));
     return { effects, needs: timing.needs };
   }
+  // 「夺冠 +2 分」：文在能力窗口内的终局记分，不因缺少终局事实提前完成。
   const timing = scoreAtTerminal(activation, terminal);
   needs.push(...timing.needs);
   if (!timing.needs.length) effects.push(score(activation, 'wen', subject, ctx.params.wenReward,
     { round: timing.round, eventTime: timing.eventTime, refs: [...own.refs, ...timing.refs], label: { key: 'wen' } }));
+  // 「夺冠时仍有护甲，再 +1 分」：已知护甲严格大于零且时点在窗口内才产生武分。
   const key = { playerId: subject, ...(terminal.state === 'known' ? { gameRound: terminal.value } : {}) };
   const armor = ctx.facts.get('armor.terminal', key);
   if (armor.state !== 'known') needs.push(need(activation, armor, { kind: 'armor.terminal', key }));
@@ -53,6 +166,7 @@ function courageEffects(activation, ctx, window, terminal) {
   const observed = ctx.facts.list('battle.courage', window, key), needs = [];
   for (const item of observed.items) if (item.state !== 'known')
     needs.push(need(activation, item, { kind: 'battle.courage', op: 'list', window, key }));
+  // 「对手生命值高于你（不含护甲），本次造成至少 10 点伤害」：双方已出局后的战斗不参与。
   const qualifying = observed.items.filter(item => item.state === 'known'
     && item.value.opponentHealth > item.value.selfHealth && item.value.damage >= ctx.params.minCourageDamage)
     .filter(item => {
@@ -64,7 +178,7 @@ function courageEffects(activation, ctx, window, terminal) {
         || row.outcome.state === 'known' && row.outcome.value < item.value.gameRound);
     })
     .sort((a, b) => a.value.gameRound - b.value.gameRound || JSON.stringify(a.refs).localeCompare(JSON.stringify(b.refs)));
-  // One proven trigger previews the fixed reward; an unresolved source still blocks settlement.
+  // 「每局限一次」：一条达标事实可预览奖励，未决来源仍保留缺证，不假定核对完成。
   if (qualifying.length) return { effects: qualifying.slice(0, ctx.params.courageLimit).map(item =>
     score(activation, 'yong', subject, ctx.params.courageReward,
       { round: item.value.gameRound, refs: withTerminal(item.refs, terminal),
@@ -79,34 +193,18 @@ function renEffects(activation, ctx, terminal) {
   const subject = activation.instance.subject, key = { playerId: subject }, first = ctx.facts.get('kill.first', key);
   if (first.state !== 'known') return { effects: [], needs: [need(activation, first, { kind: 'kill.first', key })] };
   if (first.value.gameRound == null) return { effects: [], needs: [] };
+  // 「首次淘汰对手」：生效前首次击杀不改用后一次击杀，不追溯已发生事件。
   if (!contains(activation.window, first.value.gameRound)) return { effects: [note(activation, 'ren-before-entry',
     { refs: first.refs, label: { key: 'renBeforeEntry' } })], needs: [] };
+  // 「回合结束后仍存活的所有玩家各 +1 分」：直接采用事实层核实的名单，不另推测存活者。
   return { effects: first.value.alivePlayerIds.map(recipient => score(activation, 'ren', recipient, ctx.params.renReward,
     { round: first.value.gameRound, refs: withTerminal(first.refs, terminal),
       label: { key: 'ren', args: { gameRound: first.value.gameRound, subject } } })), needs: [] };
 }
 
 export default defineAnimal({
-  catalog: { id: 24, name: '雄鸡' },
-  key: 'rooster', status: 'released', archetype: 'passiveTrigger',
-  uses: ['placement.final', 'eliminationRound', 'game.terminal', 'armor.terminal', 'battle.courage', 'kill', 'kill.coverage', 'kill.first'],
-  interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
-    armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
-  params, paramsSchema: { type: 'object', required: Object.keys(params), additionalProperties: false,
-    properties: { winnerRank: { type: 'integer', minimum: 1 }, wenReward: { type: 'number', minimum: 0 },
-      wuReward: { type: 'number', minimum: 0 }, minArmor: { type: 'number', minimum: 0 },
-      minCourageDamage: { type: 'number', minimum: 0 }, courageReward: { type: 'number', minimum: 0 },
-      courageLimit: { type: 'integer', minimum: 1, maximum: 1 }, renReward: { type: 'number', minimum: 0 },
-      xinRankMultiplier: { type: 'number', maximum: 0 } } },
-  declare: { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
-    crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } },
-  present: { catalogKey: 'rooster', formKey: null, texts: {
-    wen: '五德·文：夺冠', wu: ({ armor }) => `五德·武：夺冠时仍有${armor}点护甲`,
-    yong: ({ gameRound, opponentId }) => `五德·勇：第${gameRound}回合对更高生命的${opponentId}造成达标伤害`,
-    ren: ({ gameRound, subject }) => `五德·仁：${subject}首次击杀的第${gameRound}回合结束后仍存活`,
-    xin: ({ rank }) => `五德·信：最终第${rank}名`, noCourage: '五德·勇：完整证据确认本窗口没有达标战斗',
-    renBeforeEntry: '五德·仁：首次击杀发生在能力生效前', outsideWindow: '五德：本次不在能力有效窗口内',
-  } },
+  key: 'rooster', status: 'released', archetype: 'passiveTrigger', catalog,
+  params, paramsSchema, declare, uses, interactions, registrations,
   coverageRequests(activation, ctx) {
     const subject = activation.instance.subject;
     const [first] = ctx.facts.observe('kill.first', whole(), { playerId: subject }).items;
@@ -116,8 +214,7 @@ export default defineAnimal({
       needs: first.state === 'known' ? [] : [need(activation, first, { kind: 'kill.first', key: { playerId: subject } })] }];
   },
   execution: { obligations(activation, ctx) {
-    // Discover review work from observations; asking for coverage here would
-    // require the very postgame attestation that this obligation requests.
+    // 「仁须局后核对，未触发也需登记」：由真实观察发现待办，不用核对结果证明核对自身。
     const subject = activation.instance.subject;
     const first = ctx.facts.observe('kill.first', whole(), { playerId: subject }).items[0]
       ?? { state: 'unknown', value: null };
@@ -150,6 +247,7 @@ export default defineAnimal({
       terminal: terminal.value,
       subjectDeath: (death => death.state === 'known' ? death.value : null)(ctx.timeline.eliminationRound(subject)),
     })];
+    // 「夺冠后局后登记武的有甲或无甲」：只为窗口内冠军生成护甲核对义务。
     if (rank.state === 'known' && rank.value === ctx.params.winnerRank
       && (terminal.state !== 'known' || contains(activation.window, terminal.value))) {
       const key = { playerId: subject, ...(terminal.state === 'known' ? { gameRound: terminal.value } : {}) };
@@ -164,8 +262,17 @@ export default defineAnimal({
     if (terminal.state === 'conflict') return { effects: [], needs: [need(activation, terminal,
       { kind: 'game.terminal', key: { kind: 'rules' } })] };
     const window = terminal.state === 'known' ? intersect(activation.window, until(terminal.value)) : activation.window;
+    // 五德按原顺序合并：文/武/信、勇、仁；每笔分数保留其证据与时点，由共同交互管线处理。
     const outcomes = [placementEffects(activation, ctx, terminal), courageEffects(activation, ctx, window, terminal),
       renEffects(activation, ctx, terminal)];
     return { effects: outcomes.flatMap(row => row.effects), needs: outcomes.flatMap(row => row.needs) };
   },
+  // 文案与演示：保留原有提示函数与文字，不虚构专属教程或演示步骤。
+  present: { catalogKey: 'rooster', formKey: null, texts: {
+    wen: '五德·文：夺冠', wu: ({ armor }) => `五德·武：夺冠时仍有${armor}点护甲`,
+    yong: ({ gameRound, opponentId }) => `五德·勇：第${gameRound}回合对更高生命的${opponentId}造成达标伤害`,
+    ren: ({ gameRound, subject }) => `五德·仁：${subject}首次击杀的第${gameRound}回合结束后仍存活`,
+    xin: ({ rank }) => `五德·信：最终第${rank}名`, noCourage: '五德·勇：完整证据确认本窗口没有达标战斗',
+    renBeforeEntry: '五德·仁：首次击杀发生在能力生效前', outsideWindow: '五德：本次不在能力有效窗口内',
+  } },
 });

@@ -14,6 +14,7 @@ import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
+import { sourceScoreFixture, ids, order } from '#test/server/engine/rules/support/source-fixture.mjs';
 
 // Five-virtue arithmetic and architecture matrix. Evidence qualification and
 // public D8 corrections live in first-kill-facts.test.mjs.
@@ -270,3 +271,23 @@ test('rooster guard10 symbiosis first-game window: terminal before entry → no 
   assert.equal(armorWork(result, 'symbiosis').state, 'completed');
   assert.equal(scores(result, 'wu')[0].round, 9);
 });
+
+// 原公共来源表的三种来源，覆盖记录仍由真实裁判事实通道写入。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score rooster/${source}: validated declarations and facts → settlement`, () => {
+    const rules = rulesFor(source === 'copy' ? [parrot] : []);
+    const s = sourceScoreFixture('rooster', source, { ruleSet: rules });
+    for (const holder of source === 'copy' ? ['A', 'B'] : ['A']) {
+      for (const [metric, noTrigger] of [['kills', true], ['courage', false]]) {
+        s.record('kill.coverage', { playerId: holder, metric, fromRound: 1, throughRound: 20 },
+          { closed: true, complete: true, noTrigger }, { id: `coverage:${holder}:${metric}` });
+      }
+      s.record('battle.courage', { playerId: holder, gameRound: 12 },
+        { opponentId: 'D', selfHealth: 40, opponentHealth: 30, damage: 5 });
+      if (holder === ids[order[0]]) s.record('armor.terminal', { playerId: holder, gameRound: 20 }, { armor: 0 });
+    }
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 1, `rooster/${source} final score`);
+  });
+}

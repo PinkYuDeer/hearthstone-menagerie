@@ -233,6 +233,34 @@ test('elephant definition architecture §15: throwing callbacks are authored →
   assert.equal(Object.isFrozen(callback), false);
 });
 
+test('registration declaration: six generic kinds preserve explicit actors, phases and fact schema as immutable input', () => {
+  const registrations = [{ id: 'placement', kind: 'fact-record', actors: ['judge'], phases: ['postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'placement.final', when: { activationFromAfter: 1 },
+    schema: { type: 'object', properties: { rank: { type: 'integer', minimum: 1, maximum: 8 } }, additionalProperties: false } }];
+  const source = definition({ registrations });
+  const result = defineAnimal(source);
+  assert.deepEqual(result.registrations, registrations);
+  assert.notEqual(result.registrations, registrations);
+  assert.equal(Object.isFrozen(result.registrations[0].actors), true);
+  for (const kind of ['declaration', 'execution', 'battle-record', 'fact-record', 'review', 'settlement']) {
+    assert.equal(defineAnimal(definition({ registrations: [{ ...registrations[0], kind }] })).registrations[0].kind, kind);
+  }
+});
+
+test('registration declaration: malformed kinds, identity, audience, phase, schema or unknown fields are rejected', () => {
+  const row = { id: 'placement', kind: 'fact-record', actors: ['judge'], phases: ['postgame'], command: 'record_rule_fact' };
+  for (const registrations of [null, {}, [null], [{ ...row, kind: 'elephant-form' }], [{ ...row, id: '' }], [row, row],
+    [{ ...row, actors: [] }], [{ ...row, actors: ['spectator'] }], [{ ...row, actors: ['judge', 'judge'] }],
+    [{ ...row, phases: [] }], [{ ...row, phases: ['finished'] }], [{ ...row, command: '' }],
+    [{ ...row, factKind: 'bad kind' }], [{ ...row, schema: { type: 'unsupported' } }],
+    [{ ...row, when: { animalKey: 'elephant' } }], [{ ...row, when: { subjectRank: 0 } }],
+    [{ ...row, when: { activationFromAfter: 0 } }], [{ ...row, unsupported: true }],
+    [{ ...row, metric: '' }], [{ ...row, command: 'record rule fact' }]]) {
+    reject(definition({ registrations }));
+  }
+  assert.deepEqual(defineAnimal(definition({ registrations: [] })).registrations, []);
+});
+
 test('elephant definition architecture §15: recursively frozen authored input → defaults and validation need no mutation', () => {
   const freeze = value => {
     if (value && typeof value === 'object') {

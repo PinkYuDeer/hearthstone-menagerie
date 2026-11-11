@@ -4,6 +4,9 @@ import { ANIMAL_ARCHETYPES } from '#server/engine/rules/archetypes.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 
 export const ANIMAL_STATUSES = Object.freeze(['draft', 'testing', 'released', 'retired']);
+export const REGISTRATION_KINDS = Object.freeze([
+  'declaration', 'execution', 'battle-record', 'fact-record', 'review', 'settlement',
+]);
 export const INTERACTION_POLICIES = immutable({
   targeting: ['bearBlocks', 'notDirected'], immunity: ['perRecipient', 'none'],
   reflection: ['flipScore', 'constraint', 'none'], armor: ['perRecipient', 'none'],
@@ -161,6 +164,51 @@ function facetErrors(definition, archetype, errors) {
     && typeof definition.execution.obligations !== 'function') errors.push('execution.obligations must be a function');
 }
 
+// 登记能力只声明谁在何时登记什么；页面待办与事实存在性由各自装配层生成。
+function registrationErrors(registrations, errors) {
+  if (!Array.isArray(registrations)) {
+    errors.push('registrations must be an array');
+    return;
+  }
+  const ids = new Set();
+  const fields = ['id', 'kind', 'actors', 'phases', 'command', 'factKind', 'metric', 'schema', 'when'];
+  for (const [index, registration] of registrations.entries()) {
+    const path = `registrations[${index}]`;
+    if (!record(registration)) {
+      errors.push(`${path} must be an object`);
+      continue;
+    }
+    if (Object.keys(registration).some(key => !fields.includes(key))) errors.push(`${path} has an unsupported field`);
+    if (!text(registration.id) || ids.has(registration.id)) errors.push(`${path}.id must be nonempty and unique`);
+    ids.add(registration.id);
+    if (!REGISTRATION_KINDS.includes(registration.kind)) errors.push(`${path}.kind is unknown`);
+    if (!strings(registration.actors) || !registration.actors.length
+      || registration.actors.some(actor => !['owner', 'judge', 'audience'].includes(actor))) errors.push(`${path}.actors are invalid`);
+    if (!strings(registration.phases) || !registration.phases.length
+      || registration.phases.some(phase => !['pregame', 'playing', 'postgame', 'settlement'].includes(phase))) {
+      errors.push(`${path}.phases are invalid`);
+    }
+    if (typeof registration.command !== 'string' || !/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(registration.command)) {
+      errors.push(`${path}.command must name one command`);
+    }
+    if (own(registration, 'factKind') && !factKind(registration.factKind)) errors.push(`${path}.factKind is invalid`);
+    if (own(registration, 'metric') && !text(registration.metric)) errors.push(`${path}.metric must be text`);
+    if (own(registration, 'schema')) schemaErrors(registration.schema, `${path}.schema`, errors);
+    if (own(registration, 'when')) {
+      const when = registration.when;
+      if (!record(when) || !Object.keys(when).length
+        || Object.keys(when).some(key => !['activationFromAfter', 'subjectRank'].includes(key))) {
+        errors.push(`${path}.when is invalid`);
+      } else {
+        if (own(when, 'activationFromAfter') && (!Number.isSafeInteger(when.activationFromAfter)
+          || when.activationFromAfter < 1 || when.activationFromAfter > 100)) errors.push(`${path}.when.activationFromAfter is invalid`);
+        if (own(when, 'subjectRank') && (!Number.isSafeInteger(when.subjectRank)
+          || when.subjectRank < 1 || when.subjectRank > 8)) errors.push(`${path}.when.subjectRank is invalid`);
+      }
+    }
+  }
+}
+
 /** Syntax and local semantics only. Fact existence/source registration belongs to registry. */
 export function animalDefinitionErrors(definition) {
   const errors = [];
@@ -195,6 +243,7 @@ export function animalDefinitionErrors(definition) {
     if (!archetype.implemented) errors.push(`archetype ${definition.archetype} is not implemented`);
     facetErrors(definition, archetype, errors);
   }
+  if (own(definition, 'registrations')) registrationErrors(definition.registrations, errors);
   const present = definition.present;
   if (!record(present)) errors.push('present must be an object');
   else {
