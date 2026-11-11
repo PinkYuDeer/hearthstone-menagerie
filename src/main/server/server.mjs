@@ -1,11 +1,11 @@
 import * as layout from '#server/paths.mjs';
 import "#server/http/server-timezone.mjs";
 import { createIngestPairingHttp } from "#server/ingest/integration/ingest-pairing-http.mjs";
-import { bindTestBotsFromObservedTags, observedTagsFromIngestStatus, startJudgeTestBots, testBotRoomsActive,
+import { bindTestBotsFromObservedTags, observedTagsFromIngestStatus, testBotRoomsActive,
   tickTestBotRoom, vacantTestBots } from "#server/tournament/test-bot-room.mjs";
 import { createServer as httpCreateServer } from 'node:http';
-import { readFile, writeFile, mkdir, rename, unlink, stat, realpath } from 'node:fs/promises';
-import { createReadStream, existsSync } from 'node:fs';
+import { readFile, writeFile, mkdir, rename, unlink, realpath } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { dirname, extname, resolve, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
@@ -14,13 +14,14 @@ import { loadState, openRoomStore, persistRoomTransition, persistFullState, crea
   from '#server/http/room-store.mjs';
 import { RoomEngine, RoomError } from "#server/engine/room/engine.mjs";
 import { validateAllowedAnimalKeys } from "#server/engine/room/commands/draft.mjs";
-import { cleanBattleTag, requireBattleTag } from "#server/accounts/battletag.mjs";
+import { cleanBattleTag } from "#server/accounts/battletag.mjs";
 import { createSessionHttp } from '#server/http/routes/sessions.mjs';
 import { declarationForms } from "#server/engine/rules/adapters/declaration-forms.mjs";
 import { createRoomView } from '#server/http/room-view.mjs';
 import { createRoomStreams } from '#server/http/room-streams.mjs';
 import { createRoomPresence } from '#server/http/room-presence.mjs';
-import { canSubmitSkillEvidence, canViewAttachment, projectAttachment } from "#server/engine/room/public-room.mjs";
+import { createRoomAttachments } from '#server/http/room-attachments.mjs';
+import { createRoomHttp } from '#server/http/routes/rooms.mjs';
 import { DiscussionStore } from "#server/community/discussions.mjs";
 import { reconcileDiscussionBoosts } from "#server/community/discussion-boosts.mjs";
 import { AccountStore } from "#server/accounts/accounts.mjs";
@@ -48,7 +49,6 @@ import { createIngestHttp } from '#server/http/routes/ingest.mjs';
 import { createLogFeederHttp } from "#server/http/log-feeder-http.mjs";
 import { createDemoHttp } from "#server/http/routes/demo.mjs";
 import { createCommunityHttp } from "#server/http/routes/community.mjs";
-import { MAX_ATTACHMENT_SIZE, IMAGE_EXTENSIONS, imageBody, attachmentName, imageType } from "#server/http/request-images.mjs";
 import { createIngestRuntime } from '#server/http/ingest-runtime.mjs';
 import { createVerifiedCardCatalogRegistry } from "#server/engine/verified-card-catalog.mjs";
 import { createIngestCompanionPresence, projectIngestCompanionContext } from "#server/ingest/integration/ingest-companion-state.mjs";
@@ -56,7 +56,7 @@ import { createIngestLiveStageProjector } from "#server/ingest/integration/inges
 
 import { sendContent } from "#server/http/http-content.mjs";
 import { createStaticHttp } from "#server/http/static-http.mjs";
-import { streamCookieToken, setStreamCookie } from "#server/http/room-stream-cookie.mjs";
+import { streamCookieToken } from "#server/http/room-stream-cookie.mjs";
 
 import { RULE_SET, assertRegistry } from '#server/engine/rules/index.mjs';
 
@@ -120,40 +120,9 @@ async function readBodyJson(request, maximum = 65536) {
   }
 }
 
-async function loadAttachments(root) {
-  try {
-    const state = JSON.parse(await readFile(resolve(root, 'metadata.json'), 'utf8'));
-    if (state.version !== 1 || !state.attachments || typeof state.attachments !== 'object' || Array.isArray(state.attachments)) throw new Error('不支持的附件记录格式');
-    for (const [id, attachment] of Object.entries(state.attachments)) {
-      if (!attachment || id !== attachment.id || !UUID.test(id) || !UUID.test(attachment.roomId) || !UUID.test(attachment.requestId) || !IMAGE_EXTENSIONS[attachment.mimeType] || !Number.isSafeInteger(attachment.size) || attachment.size < 1 || attachment.size > MAX_ATTACHMENT_SIZE || typeof attachment.name !== 'string' || !attachment.uploadedBy || typeof attachment.uploadedBy.name !== 'string' || !['player', 'judge'].includes(attachment.uploadedBy.role) || (attachment.uploadedBy.role === 'player' && !UUID.test(attachment.uploadedBy.playerId))) throw new Error('附件记录无效');
-    }
-    return state.attachments;
-  } catch (error) {
-    if (error.code === 'ENOENT') return {};
-    throw new Error(`读取截图附件失败：${error.message}`);
-  }
-}
-
-function publicAttachment(attachment) {
-  const { id, name, mimeType, size, requestId, uploadedBy, roomId } = attachment;
-  return { id, name, url: `/api/rooms/${roomId}/attachments/${id}`, mimeType, size, requestId, uploadedBy: structuredClone(uploadedBy) };
-}
-
 function bearer(request) {
   const match = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '');
   return match?.[1];
-}
-
-async function saveState(dataFile, state) {
-  await mkdir(dirname(dataFile), { recursive: true });
-  const temporary = `${dataFile}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, JSON.stringify(state, null, 2), { mode: 0o600 });
-    await rename(temporary, dataFile);
-  } catch (error) {
-    await unlink(temporary).catch(() => {});
-    throw error;
-  }
 }
 
 export async function createServer(options = {}) {
@@ -178,20 +147,11 @@ export async function createServer(options = {}) {
   const staticHttp = createStaticHttp({ staticDirectory, releaseRoot: options.pagesFromDist ? null
     : resolve(options.releaseRoot ?? layout.pagesRoot) });
   const animalCatalogSeed = await readAnimalCatalogSeed((await staticHttp.locate({}, '/js/roles.js')).file);
-  const attachmentRoot = resolve(dirname(dataFile), 'attachments');
-  let attachments = await loadAttachments(attachmentRoot);
-  const attachmentFile = (attachment) => resolve(attachmentRoot, attachment.roomId, `${attachment.id}.${IMAGE_EXTENSIONS[attachment.mimeType]}`);
-  const attachmentResolver = (room, actor, skill, ids) => {
-    if (!Array.isArray(ids) || ids.length > 4 || new Set(ids).size !== ids.length) throw new RoomError('每条回复最多添加 4 张不同截图');
-    const isJudge = engine.isJudge(room, actor);
-    const player = isJudge ? null : engine.ownedPlayer(room, actor);
-    return ids.map((id) => {
-      const attachment = typeof id === 'string' && UUID.test(id) && attachments[id];
-      if (!attachment || attachment.roomId !== room.id || attachment.requestId !== skill.id || !existsSync(attachmentFile(attachment))) throw new RoomError('截图不存在或不属于本次技能申请');
-      if (!isJudge && (attachment.uploadedBy.role !== 'player' || attachment.uploadedBy.playerId !== player.id)) throw new RoomError('只能使用自己上传的截图', 403);
-      return publicAttachment(attachment);
-    });
-  };
+  const { attachmentResolver, uploadContext, storeAttachment, getAttachment, attachmentFile } = await createRoomAttachments({
+    root: resolve(dirname(dataFile), 'attachments'), uuid: UUID,
+    queueMutation: operation => queueMutation(operation), session: token => engine.session(token), storedRoom: id => storedRoom(id),
+    isJudge: (room, actor) => engine.isJudge(room, actor), ownedPlayer: (room, actor) => engine.ownedPlayer(room, actor),
+    viewerFor: (room, actor) => viewerFor(room, actor) });
   await mkdir(dirname(sqliteFile), { recursive: true });
   // Once SQLite has rows, avoid parsing the JSON state file on every
   // restart. It remains an import source only for a new or empty database.
@@ -389,47 +349,6 @@ export async function createServer(options = {}) {
     reconcileDiscussionBoosts(discussionDb, value => value.trim().normalize('NFC') === previousIdentity ? nextIdentity : value);
   }
 
-  function attachmentParticipant(room, actor, skill) {
-    if (engine.isJudge(room, actor)) return { name: actor.name, role: 'judge', playerId: null };
-    const player = engine.ownedPlayer(room, actor);
-    if (!canSubmitSkillEvidence(skill, viewerFor(room, actor))) throw new RoomError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以提交截图', 403);
-    return { name: player.name, role: 'player', playerId: player.id };
-  }
-
-  function uploadContext(roomId, token, requestId) {
-    const actor = engine.session(token);
-    const room = storedRoom(roomId);
-    if (!UUID.test(room.id) || !UUID.test(requestId ?? '')) throw new RoomError('房间或技能申请编号无效');
-    const skill = room.current.skills.find((item) => item.id === requestId);
-    if (!skill) throw new RoomError('当前局的技能申请不存在', 404);
-    const uploadedBy = attachmentParticipant(room, actor, skill);
-    return { room, skill, uploadedBy };
-  }
-
-  async function storeAttachment(roomId, token, requestId, name, mimeType, buffer) {
-    return queueMutation(async () => {
-      const { uploadedBy } = uploadContext(roomId, token, requestId);
-      const count = Object.values(attachments).filter((attachment) => attachment.roomId === roomId && attachment.requestId === requestId).length;
-      if (count >= 16) throw new RoomError('本次技能申请已达到 16 张截图上限', 409);
-      const attachment = { id: randomUUID(), roomId, requestId, name, mimeType, size: buffer.length, uploadedBy, createdAt: new Date().toISOString() };
-      const file = attachmentFile(attachment);
-      const temporary = `${file}.${randomUUID()}.tmp`;
-      try {
-        await mkdir(dirname(file), { recursive: true });
-        await writeFile(temporary, buffer, { mode: 0o600 });
-        await rename(temporary, file);
-        const next = { ...attachments, [attachment.id]: attachment };
-        await saveState(resolve(attachmentRoot, 'metadata.json'), { version: 1, attachments: next });
-        attachments = next;
-        return publicAttachment(attachment);
-      } catch (error) {
-        await unlink(temporary).catch(() => {});
-        await unlink(file).catch(() => {});
-        throw error;
-      }
-    });
-  }
-
   async function publishIngestPresenceEdges(roomIds) {
     for (const roomId of roomIds) {
       const edgeVersion = ingestCompanionPresence.version(roomId);
@@ -503,6 +422,13 @@ export async function createServer(options = {}) {
         selectionsRevision: ingestCompanionPresence.selectionsRevision(capture.deviceId),
         matchmakingRevision: ingestCompanionPresence.matchmakingRevision(capture.deviceId) };
     } });
+  const roomHttp = createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uuid: UUID, transaction,
+    hasAccountName: name => accounts.findByName(name), refreshCoins, prepareCardCatalogs, loadRuleEvidence,
+    viewRoom, viewerFor, actorForToken, synchronizePresence, publish, publishDeletion, openEvents: roomStreams.open,
+    grantRoomAchievements, archiveRoom: (id, archive) => {
+      discussionDb.prepare(`INSERT INTO account_match_history(room_id, state) VALUES(?, ?)
+        ON CONFLICT(room_id) DO UPDATE SET state=excluded.state`).run(id, JSON.stringify(archive));
+    }, uploadContext, storeAttachment, getAttachment, attachmentFile });
   const server = httpCreateServer(async (request, response) => {
     oracleResponses.set(request, response);
     try {
@@ -588,140 +514,7 @@ export async function createServer(options = {}) {
 
       if (await sessionHttp(request, response, url)) return;
 
-      if (path === '/api/rooms') {
-        if (request.method === 'GET') return json(response, 200, { rooms: engine.listRooms() });
-        if (request.method === 'POST') {
-          requireBattleTag(engine.session(bearer(request)));
-          const payload = await bodyJson(request);
-          const room = await transaction(() => engine.createRoom(bearer(request), payload), room => synchronizePresence(room.id));
-          return json(response, 201, { room: viewRoom(room, bearer(request)) });
-        }
-        return json(response, 405, { error: '请求方法不支持' });
-      }
-
-      const attachmentRoute = /^\/api\/rooms\/([^/]+)\/attachments(?:\/([^/]+))?$/.exec(path);
-      if (attachmentRoute) {
-        const [, roomId, attachmentId] = attachmentRoute;
-        if (!UUID.test(roomId) || (attachmentId && !UUID.test(attachmentId))) throw new RoomError('截图编号无效', 404);
-        if (!attachmentId && request.method === 'POST') {
-          const token = bearer(request);
-          requireBattleTag(engine.session(token));
-          const requestId = request.headers['x-skill-request'];
-          uploadContext(roomId, token, requestId);
-          const name = attachmentName(request.headers['x-file-name']);
-          const mimeType = (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
-          if (!IMAGE_EXTENSIONS[mimeType]) throw new RoomError('截图只支持 PNG、JPEG 或 WebP', 415);
-          const buffer = await imageBody(request);
-          if (imageType(buffer) !== mimeType) throw new RoomError('截图内容与图片格式不符', 415);
-          const attachment = await storeAttachment(roomId, token, requestId, name, mimeType, buffer);
-          const viewer = viewerFor(storedRoom(roomId), engine.session(token));
-          return json(response, 201, { attachment: projectAttachment(attachment, viewer) });
-        }
-        if (attachmentId && ['GET', 'HEAD'].includes(request.method)) {
-          if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站查看截图', 403);
-          const room = storedRoom(roomId);
-          const attachment = attachments[attachmentId];
-          if (!attachment || attachment.roomId !== roomId) throw new RoomError('截图不存在', 404);
-          const viewer = viewerFor(room, actorForToken(bearer(request) ?? url.searchParams.get('token')));
-          if (!canViewAttachment(room, attachment, viewer)) throw new RoomError('没有权限查看本次技能截图', 403);
-          const file = attachmentFile(attachment);
-          let fileStat;
-          try { fileStat = await stat(file); }
-          catch (error) { if (error.code === 'ENOENT') throw new RoomError('截图文件不存在', 404); throw error; }
-          if (!fileStat.isFile()) throw new RoomError('截图文件不存在', 404);
-          response.writeHead(200, { 'Content-Type': attachment.mimeType, 'Content-Length': fileStat.size, 'Content-Disposition': `inline; filename="screenshot.${IMAGE_EXTENSIONS[attachment.mimeType]}"; filename*=UTF-8''${encodeURIComponent(attachment.name).replace(/[!'()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)}`, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' });
-          if (request.method === 'HEAD') return response.end();
-          const stream = createReadStream(file);
-          stream.on('error', () => response.destroy());
-          return stream.pipe(response);
-        }
-        return json(response, 405, { error: '请求方法不支持' });
-      }
-
-      const route = /^\/api\/rooms\/([^/]+)(?:\/(actions|events|companion))?$/.exec(path);
-      if (route) {
-        const [, reference, subroute] = route;
-        const id = engine.resolveRoomId(reference);
-        if (subroute === 'companion' && request.method === 'POST') {
-          const payload = await bodyJson(request);
-          if (payload.type !== 'start_beta_test') throw new RoomError('不支持的伴侣操作', 400);
-          const actor = engine.session(bearer(request));
-          const result = await transaction(id, () => {
-            if (payload.revision !== storedRoom(id).revision) throw new RoomError('房间已更新，请核对后重试', 409);
-            startJudgeTestBots(engine, id, actor);
-            return engine.getRoom(id);
-          }, room => publish(room), { trackSessions: true });
-          return json(response, 200, { room: viewRoom(result, bearer(request)) });
-        }
-        if (!subroute && request.method === 'GET') {
-          const token = bearer(request) ?? url.searchParams.get('token');
-          const room = viewRoom(engine.getRoom(id), token);
-          const streamId = setStreamCookie(request, response, id, token);
-          return json(response, 200, { room, ...(streamId ? { streamId } : {}) });
-        }
-        if (subroute === 'actions' && request.method === 'POST') {
-          requireBattleTag(engine.session(bearer(request)));
-          const payload = await bodyJson(request);
-          const getVerifiedCardCatalog = await prepareCardCatalogs([loadRuleEvidence(id)].filter(Boolean));
-          if (payload.type === 'rename' || payload.type === 'set_seat') {
-            const privateRoom = storedRoom(id);
-            const actor = engine.session(bearer(request));
-            const judge = engine.isJudge(privateRoom, actor);
-            const target = payload.type === 'set_seat'
-              ? judge && privateRoom.players.find(player => player.seat === payload.seat)
-              : judge ? privateRoom.players.find(player => player.id === payload.playerId) : engine.ownedPlayer(privateRoom, actor);
-            if (target?.sessionToken && (judge || !payload.playerId || payload.playerId === target.id)) payload.name = cleanBattleTag(payload.name);
-            if (authEnabled && target && accounts.findByName(target.name) && payload.name && payload.name !== target.name) throw new RoomError('已认证账户的战网 ID 不能由裁判更名', 403);
-          }
-          if (payload.type === 'reply_skill') {
-            const privateRoom = storedRoom(id);
-            const actor = engine.session(bearer(request));
-            const skill = privateRoom.current.skills.find(item => item.id === payload.requestId);
-            if (skill && !canSubmitSkillEvidence(skill, viewerFor(privateRoom, actor))) throw new RoomError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
-          }
-          const archive = payload.type === 'dissolve_room' ? structuredClone(storedRoom(id)) : null;
-          if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account || storedRoom(id).betaTest?.enabled)) throw new RoomError('当前房间不使用账户刷新币', 403);
-          const applyAction = async () => {
-            const result = await transaction(id, () => {
-              const result = engine.action(id, bearer(request), payload);
-              const ruleSnapshot = !result.deleted && loadRuleEvidence(id);
-              const formal = !result.deleted && storedRoom(id).formalCompanion;
-              if (ruleSnapshot && formal?.version === 2 && formal.enabled && formal.roomRound === ruleSnapshot.roomRound
-                  && formal.gameUuid === ruleSnapshot.gameUuid) {
-                // A room action re-runs the admitted sealed evidence once; the
-                // retired per-capability entry points are gone.
-                engine.reconcileRules(id, ruleSnapshot, { getVerifiedCardCatalog });
-              }
-              return result.deleted ? result : engine.getRoom(id);
-            }, result => {
-              if (result.deleted) publishDeletion(result.id);
-              else { synchronizePresence(result.id); publish(result); }
-            }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
-              if (payload.type === 'refresh_animal') {
-                const receipt = storedRoom(id).current.animalRefreshes.find(item => item.operationId === payload.operationId);
-                if (!receipt) throw new RoomError('刷新记录未保存', 409);
-                refreshCoins.consume(request.account.id, { amount: 1, idempotencyKey: `${id}:${receipt.operationId}`,
-                  reason: '首局动物刷新', metadata: { roomId: id, roundNumber: 1, playerId: receipt.playerId, fromAnimalKey: receipt.fromAnimalKey, toAnimalKey: receipt.toAnimalKey } });
-              }
-              if (authEnabled && !result.deleted && ['confirm_settlement', 'settle_match', 'finish_match', 'add_overtime'].includes(payload.type)) {
-                grantRoomAchievements(storedRoom(id));
-              }
-              if (archive && result.deleted) {
-                archive.phase = 'disbanded';
-                discussionDb.prepare('INSERT INTO account_match_history(room_id, state) VALUES(?, ?) ON CONFLICT(room_id) DO UPDATE SET state=excluded.state').run(id, JSON.stringify(archive));
-              }
-            } });
-            return json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: viewRoom(result, bearer(request)),
-              ...(payload.type === 'refresh_animal' ? { refreshCoinWallet: refreshCoins.wallet(request.account.id) } : {}) });
-          };
-          return await (payload.type === 'refresh_animal' ? refreshCoins.withOperationTime(applyAction) : applyAction());
-        }
-        if (subroute === 'events' && request.method === 'GET') {
-          roomStreams.open(request, response, id, url);
-          return;
-        }
-        return json(response, 405, { error: '请求方法不支持' });
-      }
+      if (await roomHttp(request, response, url)) return;
 
       if (path.startsWith('/api/')) return json(response, 404, { error: '接口不存在' });
       if (!['GET', 'HEAD'].includes(request.method)) return json(response, 405, { error: '请求方法不支持' });
