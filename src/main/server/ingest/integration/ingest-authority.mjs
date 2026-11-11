@@ -63,10 +63,18 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
   // The lobby already needs a boundary: a status heartbeat can bind a retained
   // capture before the draw exists, without uploading any new game events.
   const roundStartedAt = room.current?.companionAttemptStartedAt ?? room.current?.drawStartedAt ?? room.createdAt ?? null;
-  // The retired engine stopped uploads from a pufferfish display cache. The new
-  // command layer derives pufferfish results from admitted facts and no longer
-  // ends capture work early, so webState never carries a stop flag here.
-  return { webState: { state: 'in_room', roomId, playerId: player.id, accountId: account.id, ...(roundStartedAt ? { roundStartedAt } : {}) },
+  // Read the command layer's result, never retired animal display caches.
+  // Unknown/conflicting terminals or incomplete placements still need evidence;
+  // a later judge correction automatically permits uploads again.
+  const terminal = room.current?.ruleProjection?.terminal, rankings = room.current?.rankings;
+  const seatedIds = (room.players ?? []).filter(activeSeat).map(item => item.id);
+  const finished = terminal?.state === 'known' && Number.isInteger(terminal.value) && terminal.value > 0
+    && seatedIds.length === 8 && new Set(seatedIds).size === 8 && rankings?.length === seatedIds.length
+    && new Set(rankings).size === seatedIds.length && rankings.every(id => seatedIds.includes(id));
+  return { webState: { state: 'in_room', roomId, playerId: player.id, accountId: account.id,
+    ...(roundStartedAt ? { roundStartedAt } : {}),
+    ...(finished ? { uploadRequired: false, uploadReason: 'game_finished',
+      roomRound: room.roundNumber ?? 0, attemptId: room.current?.companionAttemptId ?? null } : {}) },
     classification: player.role ?? 'player', context };
 }
 

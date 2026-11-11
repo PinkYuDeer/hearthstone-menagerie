@@ -253,14 +253,17 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
             validateFrame(frame, captureId, config.maxEvents);
             if (resolution.webState.state !== 'in_room' && frame.events.some(event => !controlKinds.has(event.kind))) throw new IngestHttpError(409, 'not_in_active_room');
             // The website's stop flag ends new capture work for this room.
-            if (resolution.webState.uploadRequired === false) throw new IngestHttpError(409, 'upload_not_required');
+            if (resolution.webState.uploadRequired === false) {
+              decoder.reset(captureId);
+              return { error: 'upload_not_required', resetRequired: true, ack: capture.ack, ...resolution };
+            }
             const committed = await append(captureId, frame);
             if (committed.gap) decoder.reset(captureId);
             if (!committed.gap) await onFrameAccepted?.(captureId);
             return { ...committed, ...(committed.gap ? { resetRequired: true } : {}), ...resolution };
           } catch (error) { decoder.reset(captureId); throw error; }
         });
-        return respond(response, 200, result);
+        return respond(response, result.error === 'upload_not_required' ? 409 : 200, result);
       }
       throw new IngestHttpError(404, 'not_found');
     } catch (error) {
