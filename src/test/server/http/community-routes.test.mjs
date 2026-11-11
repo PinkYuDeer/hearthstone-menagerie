@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { httpFixture } from '#test/server/support/http.mjs';
 import { catalogAnimalId } from '#server/engine/animal-catalog.mjs';
+import { startDiscussionExpiry } from '#server/http/routes/community.mjs';
 
 const topicInput = { kind: 'change', title: 'HTTP边界议题', animalId: catalogAnimalId('fox'), body: '只验证社区请求边界' };
 const supportReason = '这里提供一条完整的支持理由用于边界验证';
@@ -177,4 +178,48 @@ test('社区HTTP：有body与无body投票均在store写入前执行原Oracle保
     assert.equal(result.data.code, 'ORACLE_REQUIRED');
     assert.equal(result.data.oracle.action, 'discussion.write');
   }
+});
+
+test('社区过期编排：受控timer沿用讨论队列、双停止检查与错误日志，close清同timer', async t => {
+  const timers = [], cleared = [], queued = [], logs = [];
+  let stopping = false, expired = 0;
+  t.mock.method(globalThis, 'setInterval', (callback, milliseconds) => {
+    const timer = { callback, milliseconds, unref() { this.unrefed = true; } };
+    timers.push(timer);
+    return timer;
+  });
+  t.mock.method(globalThis, 'clearInterval', timer => { cleared.push(timer); });
+  t.mock.method(console, 'error', (...args) => logs.push(args));
+  const runtime = startDiscussionExpiry({ discussionStore: { expireTopics: () => { expired++; } },
+    isStopping: () => stopping, queueMutation: (operation, key) => {
+      const done = Promise.withResolvers();
+      queued.push({ operation, key, done });
+      return done.promise;
+    } });
+  assert.equal(timers.length, 1);
+  const timer = timers[0];
+  assert.equal(timer.unrefed, true);
+  timer.callback();
+  assert.equal(queued[0].key, 'discussions');
+  queued[0].operation();
+  queued[0].done.resolve();
+  assert.equal(expired, 1);
+  stopping = true;
+  timer.callback();
+  assert.equal(queued.length, 1);
+  stopping = false;
+  timer.callback();
+  stopping = true;
+  queued[1].operation();
+  queued[1].done.resolve();
+  assert.equal(expired, 1, 'a callback queued before shutdown checks the stop flag again before touching the store');
+  stopping = false;
+  timer.callback();
+  const failure = new Error('synthetic expiry queue failure');
+  queued[2].done.reject(failure);
+  await Promise.resolve();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0][1], failure);
+  runtime.close();
+  assert.deepEqual(cleared, [timer]);
 });

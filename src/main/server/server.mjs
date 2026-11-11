@@ -1,18 +1,15 @@
 import * as layout from '#server/paths.mjs';
 import "#server/http/server-timezone.mjs";
 import { createIngestPairingHttp } from "#server/ingest/integration/ingest-pairing-http.mjs";
-import { bindTestBotsFromObservedTags, observedTagsFromIngestStatus, testBotRoomsActive,
-  tickTestBotRoom, vacantTestBots } from "#server/tournament/test-bot-room.mjs";
 import { createServer as httpCreateServer } from 'node:http';
-import { readFile, writeFile, mkdir, rename, unlink } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { loadState, openRoomStore, persistRoomTransition, persistFullState, createRoomTransactions }
   from '#server/http/room-store.mjs';
-import { RoomEngine, RoomError } from "#server/engine/room/engine.mjs";
+import { RoomEngine } from "#server/engine/room/engine.mjs";
 import { validateAllowedAnimalKeys } from "#server/engine/room/commands/draft.mjs";
 import { createSessionHttp } from '#server/http/routes/sessions.mjs';
 import { createRoomView } from '#server/http/room-view.mjs';
@@ -21,18 +18,17 @@ import { createRoomPresence } from '#server/http/room-presence.mjs';
 import { createRoomAttachments } from '#server/http/room-attachments.mjs';
 import { createRoomHttp } from '#server/http/routes/rooms.mjs';
 import { DiscussionStore } from "#server/community/discussions.mjs";
-import { reconcileDiscussionBoosts } from "#server/community/discussion-boosts.mjs";
 import { AccountStore } from "#server/accounts/accounts.mjs";
 import { RefreshCoinStore } from "#server/accounts/refresh-coins.mjs";
 import { readManagementPasswordHash } from "#server/accounts/management-login.mjs";
 import { NotificationStore } from "#server/community/notifications.mjs";
-import { SponsorshipStore, SponsorshipError } from "#server/community/sponsorships.mjs";
-import { ManagementApplicationStore, ManagementApplicationError } from "#server/accounts/management-applications.mjs";
-import { AnimalFeedbackStore, AnimalFeedbackError } from "#server/community/animal-feedback.mjs";
+import { SponsorshipStore } from "#server/community/sponsorships.mjs";
+import { ManagementApplicationStore } from "#server/accounts/management-applications.mjs";
+import { AnimalFeedbackStore } from "#server/community/animal-feedback.mjs";
 import { AnimalCatalogStore, readAnimalCatalogSeed } from "#server/engine/animal-catalog.mjs";
 import { createAccountHttp } from "#server/accounts/account-http.mjs";
 import { createOracleGate } from "#server/http/oracle-gate.mjs";
-import { createOracleHttp, oracleAction, oracleConfig } from "#server/http/oracle-http.mjs";
+import { createOracleHttp, oracleConfig } from "#server/http/oracle-http.mjs";
 import { accountAnimals, accountPlayerRounds, accountStats } from "#server/accounts/account-stats.mjs";
 import { achievementNotification, createAchievements } from '#server/http/achievements.mjs';
 import { applyGodBureauTopic } from "#server/migrations/god-bureau-topic.mjs";
@@ -44,13 +40,16 @@ import { feederAccount, resolveIngestCapture } from "#server/ingest/integration/
 import { createIngestHttp } from '#server/http/routes/ingest.mjs';
 import { createLogFeederHttp } from "#server/http/log-feeder-http.mjs";
 import { createDemoHttp } from "#server/http/routes/demo.mjs";
-import { createCommunityHttp } from "#server/http/routes/community.mjs";
+import { createCommunityHttp, startDiscussionExpiry } from "#server/http/routes/community.mjs";
+import { json, sameSecret, readBodyJson, bearer, respondError, createProtectedBodyJson } from '#server/http/request-http.mjs';
+import { prepareAccountStartup } from '#server/http/account-bootstrap.mjs';
+import { createAccountHistory } from '#server/http/account-history.mjs';
+import { createTestBotRuntime } from '#server/http/test-bot-runtime.mjs';
 import { createIngestRuntime } from '#server/http/ingest-runtime.mjs';
 import { createVerifiedCardCatalogRegistry } from "#server/engine/verified-card-catalog.mjs";
 import { createIngestCompanionPresence, projectIngestCompanionContext } from "#server/ingest/integration/ingest-companion-state.mjs";
 import { createIngestLiveStageProjector } from "#server/ingest/integration/ingest-live-stage.mjs";
 
-import { sendContent } from "#server/http/http-content.mjs";
 import { createStaticHttp } from "#server/http/static-http.mjs";
 import { createStaticRoutesHttp } from '#server/http/routes/static.mjs';
 export { lanUrls } from '#server/http/routes/static.mjs';
@@ -68,38 +67,6 @@ function normalizeJoinOrigin(value) {
     throw new Error('加入链接地址只接受 HTTP 或 HTTPS 的源地址，不包含账号、路径或查询参数');
   }
   return url.origin;
-}
-
-function json(response, status, value) {
-  sendContent(response.req, response, JSON.stringify(value), { status, type: 'application/json; charset=utf-8',
-    cache: response.getHeader('Cache-Control') ?? 'no-store' });
-}
-
-function sameSecret(actual, expected) {
-  const left = Buffer.from(String(actual ?? '')), right = Buffer.from(String(expected ?? ''));
-  return left.length === right.length && timingSafeEqual(left, right);
-}
-
-async function readBodyJson(request, maximum = 65536) {
-  let length = 0;
-  const chunks = [];
-  for await (const chunk of request) {
-    length += chunk.length;
-    if (length > maximum) throw new RoomError(maximum === 65536 ? '请求内容超过 64 KB' : '内部事实批次超过 8 MB', 413);
-    chunks.push(chunk);
-  }
-  try {
-    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('object required');
-    return value;
-  } catch {
-    throw new RoomError('请求须为有效 JSON 对象');
-  }
-}
-
-function bearer(request) {
-  const match = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '');
-  return match?.[1];
 }
 
 export async function createServer(options = {}) {
@@ -216,30 +183,14 @@ export async function createServer(options = {}) {
   });
   applyGodBureauTopic(discussionDb);
   if (refreshCoinsEnabled) applyRefreshCoinTopic(discussionDb);
-  if (authEnabled) {
-    const bootstrap = accounts.bootstrapInvite() ?? accounts.pendingBootstrapInvite();
-    if (bootstrap) {
-      const bootstrapPath = resolve(options.developerInviteFile ?? resolve(dirname(dataFile), 'developer-invite.json'));
-      await mkdir(dirname(bootstrapPath), { recursive: true });
-      const bootstrapTemp = `${bootstrapPath}.${randomUUID()}.tmp`;
-      try {
-        await writeFile(bootstrapTemp, JSON.stringify({ ...bootstrap, notice: '仅供网站所有者首次兑换开发者身份，请勿公开或提交版本管理。' }, null, 2), { mode: 0o600 });
-        await rename(bootstrapTemp, bootstrapPath);
-      } catch (error) { await unlink(bootstrapTemp).catch(() => {}); throw error; }
-    }
-    await accounts.migrateLegacySessions(Object.values(engine.sessionStates()));
-  }
+  await prepareAccountStartup({ accounts, engine, enabled: authEnabled,
+    getDeveloperInviteFile: () => resolve(options.developerInviteFile ?? resolve(dirname(dataFile), 'developer-invite.json')) });
   discussionStore.reconcileQuotaRewards();
   if (authEnabled) {
     discussionStore.reconcileAdoptionNotifications();
   }
-  discussionDb.exec('CREATE TABLE IF NOT EXISTS account_match_history (room_id TEXT PRIMARY KEY, state TEXT NOT NULL)');
-  // 启动时的辅助裁判/历史归档修复属一次性数据迁移，留阶段10（阶段17部署前完成），
-  // 本阶段启动流程不再修改已保存房间。
-  const accountHistory = () => {
-    const archived = Object.fromEntries(discussionDb.prepare('SELECT room_id, state FROM account_match_history').all().map(row => [row.room_id, JSON.parse(row.state)]));
-    return { rooms: { ...archived, ...engine.roomStates() } };
-  };
+  const { accountHistory, archiveRoom, migrateDiscussionIdentity } = createAccountHistory({
+    db: discussionDb, roomStates: () => engine.roomStates() });
   const { reconcileGameplayAchievements, reconcileCommemorativeAchievements, reconcileGodService,
     reconcileJudgeCertifications, graduateTutorial, grantRoomAchievements } = createAchievements({
     accounts, db: discussionDb, accountHistory, refreshCoins });
@@ -247,12 +198,8 @@ export async function createServer(options = {}) {
   if (authEnabled) { reconcileJudgeCertifications(); accounts.reconcileAchievementNotifications(); }
   const oracleGate = createOracleGate({ ...oracleOptions, db: discussionDb });
   const oracleResponses = new WeakMap();
-  async function bodyJson(request) {
-    const payload = await readBodyJson(request);
-    const action = oracleOptions.enabled && oracleAction(request, payload);
-    if (action) await oracleGate.protect(request, oracleResponses.get(request), { action, payload });
-    return payload;
-  }
+  const bodyJson = createProtectedBodyJson({ oracleOptions, oracleGate,
+    responseForRequest: request => oracleResponses.get(request) });
   const oracleHttp = createOracleHttp({ gate: oracleGate, config: oracleOptions, staticDirectory, sendStatic: staticHttp.send,
     json, bodyJson: readBodyJson, fetchImpl: oracleOptions.fetchImpl });
   const accountHttp = createAccountHttp({
@@ -304,27 +251,6 @@ export async function createServer(options = {}) {
   const demoRooms = new DemoRooms({ ...options.demoOptions, onGraduate: authEnabled ? graduateTutorial : null });
   const demoHttp = createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds: name => accountPlayerRounds(accountHistory(), name),
     canPublish: accountId => notifications.canPublish(accountId), json, bodyJson, bearer, uuid: UUID });
-
-  function migrateDiscussionIdentity(previousName, nextName) {
-    if (previousName === nextName) return;
-    // Author tokens stay unchanged; update labels and name-based recovery for
-    // older tabs. Votes already use remembered names rather than tokens.
-    discussionDb.prepare('UPDATE discussion_topics SET author_name = ? WHERE author_name = ?').run(nextName, previousName);
-    discussionDb.prepare('UPDATE discussion_comments SET author_name = ? WHERE author_name = ?').run(nextName, previousName);
-    const previousIdentity = previousName.trim().normalize('NFC');
-    const nextIdentity = nextName.trim().normalize('NFC');
-    if (previousIdentity !== nextIdentity) {
-      discussionDb.prepare(`INSERT INTO discussion_votes(topic_id, voter_identity, voter_name, direction, created_at)
-        SELECT topic_id, ?, ?, direction, created_at FROM discussion_votes WHERE voter_identity = ?
-        ON CONFLICT(topic_id, voter_identity) DO NOTHING`).run(nextIdentity, nextIdentity, previousIdentity);
-      discussionDb.prepare('DELETE FROM discussion_votes WHERE voter_identity = ?').run(previousIdentity);
-      discussionDb.prepare(`INSERT INTO discussion_comment_votes(comment_id, voter_identity, voter_name, direction, created_at)
-        SELECT comment_id, ?, ?, direction, created_at FROM discussion_comment_votes WHERE voter_identity = ?
-        ON CONFLICT(comment_id, voter_identity) DO NOTHING`).run(nextIdentity, nextIdentity, previousIdentity);
-      discussionDb.prepare('DELETE FROM discussion_comment_votes WHERE voter_identity = ?').run(previousIdentity);
-    }
-    reconcileDiscussionBoosts(discussionDb, value => value.trim().normalize('NFC') === previousIdentity ? nextIdentity : value);
-  }
 
   async function publishIngestPresenceEdges(roomIds) {
     for (const roomId of roomIds) {
@@ -402,10 +328,7 @@ export async function createServer(options = {}) {
   const roomHttp = createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uuid: UUID, transaction,
     hasAccountName: name => accounts.findByName(name), refreshCoins, prepareCardCatalogs, loadRuleEvidence,
     viewRoom, viewerFor, actorForToken, synchronizePresence, publish, publishDeletion, openEvents: roomStreams.open,
-    grantRoomAchievements, archiveRoom: (id, archive) => {
-      discussionDb.prepare(`INSERT INTO account_match_history(room_id, state) VALUES(?, ?)
-        ON CONFLICT(room_id) DO UPDATE SET state=excluded.state`).run(id, JSON.stringify(archive));
-    }, uploadContext, storeAttachment, getAttachment, attachmentFile });
+    grantRoomAchievements, archiveRoom, uploadContext, storeAttachment, getAttachment, attachmentFile });
   const staticRoutes = createStaticRoutesHttp({ staticHttp, animalCatalog, accountHistory, engine, json, joinOrigin,
     refreshCoinsEnabled, getPort: () => server.address()?.port ?? options.port ?? 4173,
     publicOrigin: options.publicOrigin, networkInterfaces: () => (options.networkInterfaces ?? networkInterfaces)() });
@@ -443,12 +366,7 @@ export async function createServer(options = {}) {
 
       return await staticRoutes.fallback(request, response, url);
     } catch (error) {
-      const status = error.status ?? error.statusCode ?? (error instanceof RoomError ? 400 : 500);
-      const oracleError = error.code?.startsWith('ORACLE_');
-      if (!response.headersSent && oracleError && error.retryAfter) response.setHeader('Retry-After', String(error.retryAfter));
-      if (!response.headersSent) json(response, status, { error: status >= 500 && !oracleError && !(error instanceof SponsorshipError) && !(error instanceof ManagementApplicationError) && !(error instanceof AnimalFeedbackError) ? '服务器保存或处理赛事失败，请重试' : error.message, ...(oracleError ? { code: error.code, ...(error.oracle ? { oracle: error.oracle } : {}), ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}) } : error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : ['JUDGE_TUTORIAL_REQUIRED', 'JUDGE_PLAYER_ROUNDS_REQUIRED', 'DEMO_MANAGEMENT_REQUIRED'].includes(error.code) || error instanceof SponsorshipError || error instanceof ManagementApplicationError || error instanceof AnimalFeedbackError ? { code: error.code } : {}) });
-      else response.end();
-      if (status >= 500 && !oracleError) console.error(error);
+      respondError(response, error);
     }
   });
 
@@ -461,57 +379,14 @@ export async function createServer(options = {}) {
   server.sponsorshipStore = sponsorships;
   server.managementApplicationStore = managementApplications;
   server.drainIngestRoomEvents = () => drainIngestRoomEvents();
-  const discussionExpiryTimer = setInterval(() => {
-    if (stopping) return;
-    void queueMutation(() => {
-      if (!stopping) discussionStore.expireTopics();
-    }, 'discussions').catch(error => console.error('议题过期处理失败', error));
-  }, 60_000);
-  discussionExpiryTimer.unref();
-  // Timed reveals and bot choices advance without browser clicks. A tick that
-  // makes no progress neither writes the room nor sends another SSE update.
-  // Bots also take this round's lobby BattleTags from a seated human's own
-  // companion, so their seats bind to the real game's public facts.
-  let testBotTickRunning = false;
-  const testBotIdle = new Map(), testBotBindAt = new Map();
-  const testBotTimer = betaTestRoomsEnabled ? setInterval(async () => {
-    if (stopping || testBotTickRunning) return;
-    testBotTickRunning = true;
-    try {
-      for (const room of testBotRoomsActive(engine)) {
-        const id = room.id, key = JSON.stringify([room.revision, room.roundNumber, room.phase,
-          room.phase === 'draw' && Date.parse(room.current?.animalRefreshOpensAt) <= engine.animalRefreshNow()]);
-        let observed = null;
-        if (options.ingestOrigin && vacantTestBots(room).length && ['pregame', 'playing', 'postgame'].includes(room.phase)
-            && Date.now() - (testBotBindAt.get(id) ?? 0) >= 3000) {
-          testBotBindAt.set(id, Date.now());
-          try {
-            const upstream = await fetch(new URL(`/internal/v2/rooms/${encodeURIComponent(id)}/status`, options.ingestOrigin), {
-              headers: { authorization: `Bearer ${options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN}` },
-              signal: AbortSignal.timeout(3000), redirect: 'error' });
-            if (upstream.ok) observed = observedTagsFromIngestStatus(room, await upstream.json());
-          } catch {}
-        }
-        if (!observed?.length && testBotIdle.get(id) === key) continue;
-        await transaction(id, () => {
-          const fresh = storedRoom(id);
-          if (stopping || !fresh || fresh.phase === 'finished') return NO_MUTATION;
-          // Bind through the engine write boundary (serialize/restore inside
-          // editRoom), then let the bot commands execute against the new room.
-          const bound = observed?.length ? bindTestBotsFromObservedTags(fresh, observed, engine) : false;
-          const ticked = tickTestBotRoom(engine, storedRoom(id));
-          if (!bound && !ticked) { testBotIdle.set(id, key); return NO_MUTATION; }
-          testBotIdle.delete(id);
-          return engine.getRoom(id);
-        }, updated => { if (updated) publish(updated); }, { trackSessions: true }).catch(error => console.error('test bot tick failed', error.message));
-      }
-    } finally { testBotTickRunning = false; }
-  }, 1000) : null;
-  testBotTimer?.unref();
+  const discussionExpiry = startDiscussionExpiry({ discussionStore, queueMutation, isStopping: () => stopping });
+  const testBotRuntime = createTestBotRuntime({ enabled: betaTestRoomsEnabled, engine, transaction, NO_MUTATION, publish,
+    isStopping: () => stopping, ingestOrigin: options.ingestOrigin,
+    internalToken: () => options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN });
   server.closeEventStreams = () => {
     stopping = true;
-    if (testBotTimer) clearInterval(testBotTimer);
-    clearInterval(discussionExpiryTimer);
+    testBotRuntime.close();
+    discussionExpiry.close();
     ingestRuntime.close();
     if (ingestPresenceTimer) clearInterval(ingestPresenceTimer);
     demoRooms.close();

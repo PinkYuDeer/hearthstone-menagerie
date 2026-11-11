@@ -268,3 +268,14 @@ export function createCommunityHttp({ discussionStore, discussionDb, engine, can
     return true;
   };
 }
+
+export function startDiscussionExpiry({ discussionStore, queueMutation, isStopping }) {
+  const timer = setInterval(() => {
+    if (isStopping()) return;
+    void queueMutation(() => {
+      if (!isStopping()) discussionStore.expireTopics();
+    }, 'discussions').catch(error => console.error('议题过期处理失败', error));
+  }, 60_000);
+  timer.unref();
+  return { close() { clearInterval(timer); } };
+}
