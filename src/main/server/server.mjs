@@ -34,9 +34,7 @@ import { createOracleHttp, oracleAction, oracleConfig, isOracleBackingPath } fro
 import { hasSameSiteRequestSource } from "#server/http/request-source.mjs";
 import { accountAnimals, accountPlayerRounds, accountStats } from "#server/accounts/account-stats.mjs";
 import { animalStats } from "#server/engine/animal-stats.mjs";
-import { GAMEPLAY_ACHIEVEMENTS, gameplayAchievementEvents } from "#server/achievements/gameplay-achievements.mjs";
-import { COMMEMORATIVE_ACHIEVEMENTS, commemorativeAchievementEvents } from "#server/achievements/commemorative-achievements.mjs";
-import { GOD_SERVICE_ACHIEVEMENTS, godServiceEvents } from "#server/achievements/god-bureau.mjs";
+import { achievementNotification, createAchievements } from '#server/http/achievements.mjs';
 import { applyGodBureauTopic } from "#server/migrations/god-bureau-topic.mjs";
 import { applyRefreshCoinTopic } from "#server/migrations/refresh-coin-topic.mjs";
 import { createMengSite } from "#server/engine/meng-site.mjs";
@@ -256,17 +254,7 @@ export async function createServer(options = {}) {
     tutorialVersions: options.tutorialVersions,
     onRegistration: accountId => refreshCoins?.initializeRegistration(accountId),
     managementPasswordHash: () => readManagementPasswordHash(options.managementLoginFile === null ? null : resolve(options.managementLoginFile ?? resolve(dirname(dataFile), 'private-management-login.json'))),
-    onAchievement: ({ name, achievement, eventKey, dedupePrefix }) => notifications.create({
-      recipientName: name, kind: 'system', title: `获得成就 · ${achievement.title}`,
-      body: achievement.id === 'judge_tutorial' ? '你已完成裁判教程，裁判身份已解锁。'
-        : achievement.id === 'player_tutorial' ? '你已完成选手教程，毕业认证已保存。'
-        : GAMEPLAY_ACHIEVEMENTS[achievement.id] ? GAMEPLAY_ACHIEVEMENTS[achievement.id].description
-        : COMMEMORATIVE_ACHIEVEMENTS[achievement.id] ? COMMEMORATIVE_ACHIEVEMENTS[achievement.id].description
-        : GOD_SERVICE_ACHIEVEMENTS[achievement.id] ? GOD_SERVICE_ACHIEVEMENTS[achievement.id].description
-        : achievement.id === 'co_creator' ? '你发起的议题首次被采纳，已获得「共同创作者」成就。'
-        : `你已获得「${achievement.title}」身份，成就与邀请分发权限已更新。`,
-      url: '/profile#achievements', eventKey, dedupePrefix,
-    }),
+    onAchievement: event => notifications.create(achievementNotification(event)),
   });
   const notifications = new NotificationStore(discussionDb);
   if (refreshCoinsEnabled) {
@@ -326,36 +314,10 @@ export async function createServer(options = {}) {
     const archived = Object.fromEntries(discussionDb.prepare('SELECT room_id, state FROM account_match_history').all().map(row => [row.room_id, JSON.parse(row.state)]));
     return { rooms: { ...archived, ...engine.roomStates() } };
   };
-  const reconcileGameplayAchievements = (name = null) => {
-    const candidates = Object.values(accountHistory().rooms).flatMap(room => gameplayAchievementEvents(room))
-      .filter(candidate => name === null || candidate.name.normalize('NFC') === name.normalize('NFC'))
-      .sort((a, b) => Date.parse(a.earnedAt) - Date.parse(b.earnedAt));
-    discussionDb.exec('BEGIN IMMEDIATE');
-    try { accounts.grantGameplayAchievements(candidates); discussionDb.exec('COMMIT'); }
-    catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
-  };
-  const reconcileCommemorativeAchievements = (name = null) => {
-    const candidates = commemorativeAchievementEvents(name);
-    if (!candidates.length) return;
-    discussionDb.exec('BEGIN IMMEDIATE');
-    try { accounts.grantCommemorativeAchievements(candidates); discussionDb.exec('COMMIT'); }
-    catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
-  };
-  const reconcileGodService = () => {
-    discussionDb.exec('BEGIN IMMEDIATE');
-    try { accounts.grantGodService(godServiceEvents(accountHistory())); discussionDb.exec('COMMIT'); }
-    catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
-  };
+  const { reconcileGameplayAchievements, reconcileCommemorativeAchievements, reconcileGodService,
+    reconcileJudgeCertifications, graduateTutorial, grantRoomAchievements } = createAchievements({
+    accounts, db: discussionDb, accountHistory, refreshCoins });
   if (authEnabled) { reconcileGameplayAchievements(); reconcileCommemorativeAchievements(); reconcileGodService(); }
-  function reconcileJudgeCertifications() {
-    let history;
-    for (const account of discussionDb.prepare(`SELECT a.id,a.name FROM accounts a
-      JOIN account_tutorial_completions t ON t.account_id = a.id AND t.mode = 'judge'
-      WHERE NOT EXISTS (SELECT 1 FROM account_achievements g WHERE g.account_id = a.id AND g.tier = 'judge_tutorial')`).all()) {
-      history ??= accountHistory();
-      accounts.reconcileJudgeCertification(account.id, accountPlayerRounds(history, account.name));
-    }
-  }
   if (authEnabled) { reconcileJudgeCertifications(); accounts.reconcileAchievementNotifications(); }
   const oracleGate = createOracleGate({ ...oracleOptions, db: discussionDb });
   const oracleResponses = new WeakMap();
@@ -417,29 +379,7 @@ export async function createServer(options = {}) {
   const presenceTimers = new Map();
   const judgePresenceTimers = new Map();
   let stopping = false;
-  const demoRooms = new DemoRooms({ ...options.demoOptions,
-    onGraduate: authEnabled ? (accountId, mode) => {
-      const account = accounts.profile(accountId);
-      if (mode === 'judge' && !account.hasJudgeCertification) {
-        const completedPlayerRounds = accountPlayerRounds(accountHistory(), account.name);
-        if (completedPlayerRounds < 3) {
-          const completion = accounts.recordTutorialPass(accountId, mode);
-          return { id: 'judge_tutorial', title: '裁判教程毕业认证', pending: true,
-            version: completion.version, completedAt: completion.completedAt,
-            requiredPlayerRounds: 3, completedPlayerRounds,
-            message: `领取裁判认证前须完成至少 3 局真实选手比赛，当前 ${completedPlayerRounds}/3 局。` };
-        }
-      }
-      discussionDb.exec('BEGIN IMMEDIATE');
-      try {
-        const completion = accounts.recordTutorialPass(accountId, mode);
-        const graduation = { ...accounts.grantTutorialAchievement(accountId, mode),
-          version: completion.version, completedAt: completion.completedAt };
-        if (refreshCoins && mode === 'player') graduation.refreshCoinReward = refreshCoins.rewardPlayerTutorial(accountId);
-        discussionDb.exec('COMMIT');
-        return graduation;
-      } catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
-    } : null });
+  const demoRooms = new DemoRooms({ ...options.demoOptions, onGraduate: authEnabled ? graduateTutorial : null });
   const demoHttp = createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds: name => accountPlayerRounds(accountHistory(), name),
     canPublish: accountId => notifications.canPublish(accountId), json, bodyJson, bearer, uuid: UUID });
 
@@ -1333,9 +1273,7 @@ export async function createServer(options = {}) {
                   reason: '首局动物刷新', metadata: { roomId: id, roundNumber: 1, playerId: receipt.playerId, fromAnimalKey: receipt.fromAnimalKey, toAnimalKey: receipt.toAnimalKey } });
               }
               if (authEnabled && !result.deleted && ['confirm_settlement', 'settle_match', 'finish_match', 'add_overtime'].includes(payload.type)) {
-                accounts.grantGameplayAchievements(gameplayAchievementEvents(storedRoom(id)));
-                accounts.grantGodService(godServiceEvents(storedRoom(id)));
-                reconcileJudgeCertifications();
+                grantRoomAchievements(storedRoom(id));
               }
               if (archive && result.deleted) {
                 archive.phase = 'disbanded';
