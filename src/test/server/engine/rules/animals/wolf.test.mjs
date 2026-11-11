@@ -1,6 +1,13 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wolf, RULE_SET, runPipeline, deriveScores } from '#server/engine/rules/index.mjs';
+import wolf from '#server/engine/rules/animals/wolf.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -11,6 +18,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // public evidence acceptance; the last tests obtain all state through actions.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(wolf);
+const rulesFor = (opponents = []) => scoringRuleSet(wolf, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2) => scenario({ id: 'wolf-score', matchRound }).players(roster).rankings(roster);
 const hunt = () => base().pick('A', 'wolf').declare('A', { targetIds: ['B', 'C', 'D'] }, { id: 'hunt', status: 'approved' });
 function kill(builder, { id = 'kill:B', killerId = 'A', victimId = 'B', gameRound = 10,
@@ -32,14 +40,14 @@ const borrowed = (gameRound, matchRound = 1) => {
 const copied = () => kill(native().pick('D', 'parrot').copy('D', 'A', { id: 'wolf-copy', status: 'approved' })
   .declare('D', { targetIds: ['B', 'C', 'E'] }, { id: 'copied-hunt', status: 'approved' }),
 { id: 'kill:E', killerId: 'D', victimId: 'E', gameRound: 11 });
-const evaluate = builder => runPipeline(builder.build(ruleSet));
+const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const sourceEventId = effect => {
   const identity = effect.refs.find(ref => ref.kind === 'kill')?.identity;
   return identity?.eventId ?? identity?.recordId;
 };
 const delta = (result, playerId, origin) => result.effects.filter(row => row.source.animalKey === 'wolf'
   && row.recipient === playerId && (!origin || row.source.origin === origin)).reduce((sum, row) => sum + row.delta, 0);
-const interactions = scoringInteractionMatrix({ animalKey: 'wolf', baseline: native,
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'wolf', baseline: native,
   recipient: 'A', deltas: [wolf.params.killReward] });
 
 describeAnimal(wolf, { ruleSet, baseline: native,
@@ -47,7 +55,7 @@ describeAnimal(wolf, { ruleSet, baseline: native,
   dependencies: [{ kind: 'kill' }, { kind: 'game.terminal', baseline: noKills,
     baselineExpected: { state: 'ready', results: { A: { skillScore: 0 } } } }],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: copied,
+    copy: { opponents: [parrot], status: 'enabled', baseline: copied,
       expected: { state: 'ready', results: { A: { skillScore: wolf.params.killReward }, D: { skillScore: wolf.params.killReward } } } },
     god8: { status: 'enabled', baseline: () => borrowed(8), expected: result => {
       assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'C'), 0);
@@ -58,7 +66,7 @@ describeAnimal(wolf, { ruleSet, baseline: native,
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => base().pick('A', 'wolf').declare('A', { targetIds: ['B', 'D', 'E'] }, { id: 'private-hunt' }),
     forbiddenPaths: ['current.skills.*.payload.targetIds'] }],
-  withdrawal: [{ baseline: copied, recordId: 'wolf-copy',
+  withdrawal: [{ opponents: [parrot], baseline: copied, recordId: 'wolf-copy',
     expected: { state: 'ready', results: { A: { skillScore: wolf.params.killReward }, D: { skillScore: 0 } } } },
   { recordId: 'hunt', expected: { state: 'ready', results: { A: { skillScore: 0 } } } },
   { recordId: 'kill:B', expected: result => {
@@ -191,7 +199,7 @@ test('wolf 狩猎: God parrot predeclares its future host as one target → igno
   const useId = g.declare(null, { mode: 'use', targetIds: [g.ids[0], g.ids[4], g.ids[5]] }, { god: true });
   g.start(); g.bind(); g.combat(0, 1, 8); g.combat(0, 4, 9); g.combat(5, 0, 10);
   g.rankings([2, 3, 6, 7, 5, 0, 4, 1].map(index => g.ids[index]));
-  const before = structuredClone(g.room()), result = deriveScores(ruleSet, g.room());
+  const before = structuredClone(g.room()), result = deriveScores(rulesFor([parrot]), g.room());
   const nativeEffects = result.effects.filter(row => row.source.useId === nativeId);
   const god = result.effects.filter(row => row.source.useId === useId);
   assert.equal(nativeEffects.length, 2);

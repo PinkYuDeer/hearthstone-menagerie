@@ -7,6 +7,7 @@ const params = { minDamage: 10, penalty: -1 };
 const refsOf = refs => [...new Map(refs.map(ref => [canonicalText(ref), ref])).entries()]
   .sort(([a], [b]) => a.localeCompare(b)).map(([, ref]) => ref);
 export default defineAnimal({
+  catalog: { id: 21, name: '刺猬' },
   key: 'hedgehog', status: 'released', archetype: 'passiveTrigger', uses: ['damage', 'game.terminal'],
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },

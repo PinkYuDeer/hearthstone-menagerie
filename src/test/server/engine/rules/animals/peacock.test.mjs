@@ -1,6 +1,15 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { peacock, createRuleSet, FACT_DEFINITIONS, runPipeline, deriveScores, defineAnimal } from '#server/engine/rules/index.mjs';
+import peacock from '#server/engine/rules/animals/peacock.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -12,6 +21,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // Rule source: peacock 开屏, architecture §15.6, user D6 (1013/v2).
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(peacock);
+const rulesFor = (opponents = []) => scoringRuleSet(peacock, { opponents, facts: ruleSet.facts });
 const payload = gameRound => ({ gameRounds: [gameRound, gameRound + 1, gameRound + 2], tribes: peacock.params.tribes.slice(0, 2) });
 const base = (matchRound = 2) => scenario({ id: 'peacock-score', matchRound }).players(roster).rankings(roster);
 function battle(builder, { requestId = 'screen', playerId = 'A', opponentId = 'D', gameRound = 7,
@@ -31,16 +41,16 @@ const god = (gameRound, matchRound = 1) => battle(base(matchRound).god('peacock'
 const copied = () => battle(native().pick('B', 'parrot').copy('B', 'A', { id: 'copy-screen', status: 'approved' })
   .declare('B', payload(7), { id: 'copied-screen', status: 'approved' }),
 { requestId: 'copied-screen', playerId: 'B', opponentId: 'C', id: 'copy-report:7' });
-const evaluate = builder => runPipeline(builder.build(ruleSet));
+const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const effects = result => result.effects.filter(effect => effect.source.animalKey === 'peacock');
-const interactions = scoringInteractionMatrix({ animalKey: 'peacock', baseline: native,
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'peacock', baseline: native,
   recipient: 'A', deltas: [peacock.params.reward], others: { D: [peacock.params.reward] } });
 const reward = peacock.params.reward, penalty = peacock.params.penalty;
 const suite = describeAnimal(peacock, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: reward }, D: { skillScore: reward } } },
   dependencies: [{ kind: 'tribe.count' }, { kind: 'game.terminal' }],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: copied, expected: { state: 'ready', results: {
+    copy: { opponents: [parrot], status: 'enabled', baseline: copied, expected: { state: 'ready', results: {
       A: { skillScore: reward }, B: { skillScore: reward }, C: { skillScore: reward }, D: { skillScore: reward } } } },
     god8: { status: 'enabled', baseline: () => god(8), expected: { state: 'ready', results: { A: { skillScore: 0 }, D: { skillScore: 0 } } } },
     god9: { status: 'enabled', baseline: () => god(9), expected: { state: 'ready', results: { A: { skillScore: reward }, D: { skillScore: reward } } } },
@@ -74,7 +84,7 @@ for (const [selfCount, opponentCount, own, other] of [[peacock.params.minCount, 
 
 test('peacock 开屏: custom threshold/rewards → emitted changes use the immutable definition params', () => {
   const custom = defineAnimal({ ...peacock, params: { ...peacock.params, minCount: peacock.params.minCount + 1, reward: 0.125, penalty: -0.25 } });
-  const rules = createRuleSet({ animals: [custom], facts: FACT_DEFINITIONS });
+  const rules = createRuleSet([custom], { facts: FACT_DEFINITIONS });
   const result = runPipeline(native().build(rules));
   assert.equal(result.settlement.results.find(row => row.playerId === 'A').skillScore, custom.params.penalty);
   const met = runPipeline(native({ selfCount: custom.params.minCount, opponentCount: custom.params.minCount }).build(rules));
@@ -93,14 +103,14 @@ test('peacock 开屏: three declared rounds → independent report effects accum
 });
 
 test('peacock 开屏: copy and delayed God declarations → active-use, grant and owner identities stay independent', () => {
-  const copiedBuilder = copied(), copyResult = evaluate(copiedBuilder);
+  const copiedBuilder = copied(), copyResult = evaluate(copiedBuilder, [parrot]);
   const granted = effects(copyResult).filter(row => row.source.origin === 'copy');
   assert.equal(granted.length, 2);
   assert.ok(granted.every(row => row.source.useId === 'copied-screen' && row.source.grantUseId === 'copy-screen'
     && row.source.ownerId === 'B' && row.source.subjectId === 'B'));
   copiedBuilder.withdraw('copy-screen');
-  assert.equal(effects(evaluate(copiedBuilder)).some(row => row.source.origin === 'copy'), false);
-  assert.equal(evaluate(copiedBuilder).settlement.results.find(row => row.playerId === 'A').skillScore, reward);
+  assert.equal(effects(evaluate(copiedBuilder, [parrot])).some(row => row.source.origin === 'copy'), false);
+  assert.equal(evaluate(copiedBuilder, [parrot]).settlement.results.find(row => row.playerId === 'A').skillScore, reward);
   const borrowed = evaluate(god(9));
   assert.ok(effects(borrowed).every(row => row.source.origin === 'symbiosis' && row.source.ownerId === 'god'
     && row.source.subjectId === 'A' && row.source.useId === 'god-screen'));

@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, runPipeline, createRuleSet, FACT_DEFINITIONS, dog, hedgehog } from '#server/engine/rules/index.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import dog from '#server/engine/rules/animals/dog.mjs';
+import hedgehog from '#server/engine/rules/animals/hedgehog.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { coverageFingerprint } from '#server/engine/rules/adapters/coverage-records.mjs';
 import { readObligationReviews, postgameReviewDependencies } from '#server/engine/rules/adapters/obligation-reviews.mjs';
@@ -31,7 +36,7 @@ for (const [animal, kind, value] of [
   [dog, 'survival.killable', { playerId: 'A', gameRound: 10, triggered: true }],
   [hedgehog, 'damage', { playerId: 'A', killerId: 'B', gameRound: 10, thresholdMet: true }],
 ]) test(`${animal.key} requires real measurements instead of a legacy trigger flag`, () => {
-  const rules = createRuleSet({ animals: [animal], facts: FACT_DEFINITIONS });
+  const rules = createRuleSet([animal], { facts: FACT_DEFINITIONS });
   const input = scenario().players(roster).pick('A', animal.key).rankings(roster)
     .fact('game.terminal', { kind: 'rules' }, 12).fact(kind, { playerId: 'A', gameRound: 10 }, value, { op: 'list' }).build(rules);
   const result = runPipeline(input);

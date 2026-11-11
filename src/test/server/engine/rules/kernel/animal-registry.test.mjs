@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createAnimalRegistry, loadAnimal, loadAnimals } from '#server/engine/rules/animal-registry.mjs';
+import { createRuleSet, animalKeyOf, isAnimalKey } from '#server/engine/rules/ruleset.mjs';
+import { validateAnimalDefinition } from '#server/engine/rules/define-animal.mjs';
+
+const moduleEntry = key => ({ key, url: `file:///synthetic/${key}.mjs` });
+function definition(key, id) {
+  return { ...loadAnimal('elephant'), key, catalog: { id, name: key } };
+}
+
+test('registry import and key discovery evaluate no animal; requested modules load once and duplicate or unknown keys reject', () => {
+  const calls = [], definitions = new Map([['one', definition('one', 1)], ['two', definition('two', 2)]]);
+  const registry = createAnimalRegistry(['one', 'two'].map(moduleEntry), { loadModule(url) {
+    const key = new URL(url).pathname.split('/').at(-1).slice(0, -4);
+    calls.push(key);
+    return definitions.get(key);
+  } });
+  assert.deepEqual(calls, []);
+  assert.equal(registry.loadAnimal('one'), definitions.get('one'));
+  assert.equal(registry.loadAnimal('one'), definitions.get('one'));
+  assert.deepEqual(calls, ['one']);
+  assert.throws(() => registry.loadAnimals(['one', 'one']), /unique/);
+  assert.throws(() => registry.loadAnimal('missing'), RangeError);
+  assert.deepEqual(registry.loadAnimals(['two', 'one']).map(row => row.key), ['two', 'one']);
+  assert.deepEqual(calls, ['one', 'two']);
+});
+
+test('registry rejects filename/key and catalog identity collisions rather than silently selecting a definition', () => {
+  assert.throws(() => createAnimalRegistry([{ key: 'one', url: 'file:///synthetic/two.mjs' }]), /filenames/);
+  const mismatch = createAnimalRegistry([moduleEntry('one')], { loadModule: () => definition('two', 1) });
+  assert.throws(() => mismatch.loadAnimal('one'), /filename\/key mismatch/);
+  const registry = createAnimalRegistry(['one', 'two'].map(moduleEntry), { loadModule(url) {
+    return definition(new URL(url).pathname.split('/').at(-1).slice(0, -4), 1);
+  } });
+  registry.loadAnimal('one');
+  assert.throws(() => registry.loadAnimal('two'), /Duplicate animal catalog id/);
+});
+
+test('pure constructor only accepts explicitly supplied arrays, preserves overrides and validates identity through discovered membership', () => {
+  const animal = definition('elephant', 2), facts = [{ kind: 'custom' }];
+  const rules = createRuleSet([animal], { facts });
+  assert.deepEqual(rules.animals, [animal]);
+  assert.deepEqual(rules.facts, facts);
+  assert.deepEqual(createRuleSet().animals, []);
+  assert.throws(() => createRuleSet({ animals: [animal] }), /array/);
+  assert.equal(animalKeyOf('elephant'), 'elephant');
+  assert.equal(isAnimalKey('not-a-shipped-animal'), false);
+  assert.throws(() => animalKeyOf('not-a-shipped-animal'), RangeError);
+});
+
+test('real Node loader evaluates only elephant across pure constructor, scenario kit and deriveGrants', () => {
+  const script = `
+    import { registerHooks } from 'node:module';
+    const loaded = new Set();
+    registerHooks({ load(url, context, next) {
+      if (url.includes('/rules/animals/')) loaded.add(url.split('/').at(-1));
+      return next(url, context);
+    } });
+    const { createRuleSet } = await import('#server/engine/rules/ruleset.mjs');
+    const { default: elephant } = await import('#server/engine/rules/animals/elephant.mjs');
+    const { scenario } = await import('#test/server/engine/rules/kit/scenario.mjs');
+    const { runPipeline } = await import('#server/engine/rules/kernel/pipeline.mjs');
+    const { deriveGrants } = await import('#server/engine/rules/kernel/grants.mjs');
+    const { FACT_DEFINITIONS } = await import('#server/engine/rules/facts/catalog.mjs');
+    const { projectPublicRoom } = await import('#test/server/engine/rules/kit/public-projection.mjs');
+    const rules = createRuleSet([elephant], {facts: FACT_DEFINITIONS});
+    const game = scenario({ruleSet: rules}).players(['A','B','C','D','E','F','G','H']).pick('A','elephant')
+      .rankings(['B','C','D','E','F','G','H','A']).fact('eliminationRound', {playerId:'A'}, 12);
+    const result = runPipeline(game.build(rules));
+    deriveGrants(game.persisted(), {animals: rules.animals});
+    projectPublicRoom(game.productRoom(), {playerId:'A'});
+    const row = result.settlement.results?.find(row => row.playerId === 'A');
+    console.log(JSON.stringify({loaded:[...loaded].sort(),state:result.settlement.state,
+      score:row && {rank:row.rank,baseScore:row.baseScore,skillScore:row.skillScore,finalScore:row.finalScore}}));
+  `;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', cwd: process.cwd() });
+  assert.equal(child.status, 0, child.stderr);
+  assert.deepEqual(JSON.parse(child.stdout.trim()), { loaded: ['elephant.mjs'], state: 'ready',
+    score: { rank: 8, baseScore: 1, skillScore: 2, finalScore: 3 } });
+});
+
+test('complete bootstrap preserves every original catalog identity and validates all discovered modules', async () => {
+  const { RULE_SET, ANIMAL_KEYS, ANIMAL_NAMES } = await import('#server/engine/rules/bootstrap.mjs');
+  const expected = ['lion', 'elephant', 'mouse', 'deer', 'turtle', 'weasel', 'parrot', 'cat', 'rabbit', 'fox',
+    'bear', 'skunk', 'viper', 'monkey', 'pangolin', 'goshawk', 'wolf', 'spider', 'mandarin-duck', 'panda',
+    'hedgehog', 'peacock', 'owl', 'rooster', 'flamingo', 'pufferfish', 'dog', 'koi'];
+  assert.deepEqual(ANIMAL_KEYS, expected);
+  assert.deepEqual(RULE_SET.animals.map(row => row.catalog.id), Array.from({ length: 28 }, (_, index) => index + 1));
+  for (const animal of RULE_SET.animals) {
+    assert.equal(validateAnimalDefinition(animal), animal);
+    assert.equal(ANIMAL_NAMES[animal.key], animal.catalog.name);
+  }
+  assert.deepEqual(loadAnimals(['elephant']).map(row => row.key), ['elephant']);
+});

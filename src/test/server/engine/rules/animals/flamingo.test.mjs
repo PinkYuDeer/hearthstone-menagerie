@@ -1,6 +1,12 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { flamingo, runPipeline, deriveScores } from '#server/engine/rules/index.mjs';
+import flamingo from '#server/engine/rules/animals/flamingo.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
@@ -10,6 +16,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // Pure authored adapter boundary; actual records and approval use public commands below.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(flamingo);
+const rulesFor = (opponents = []) => scoringRuleSet(flamingo, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2) => scenario({ matchRound }).players(ids).rankings(ids);
 const declaration = () => base().pick('A', 'flamingo').declare('A', { targetId: 'B' }, { id: 'flame', status: 'approved' });
 const terminal = builder => builder.fact('game.terminal', { kind: 'rules' }, 20, { id: 'terminal' });
@@ -20,14 +27,14 @@ const coverage = builder => builder.fact('kill', { playerId: 'B', metric: 'kills
   { closed: true, complete: true, fromRound: 1, throughRound: 20 }, { id: 'closed', op: 'coverage' });
 const native = () => kill(terminal(declaration()));
 const zero = () => coverage(terminal(declaration()));
-const evaluate = builder => runPipeline(builder.build(ruleSet));
+const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const effects = result => result.effects.filter(row => row.source.animalKey === 'flamingo');
 const delta = (result, id) => effects(result).filter(row => row.recipient === id).reduce((sum, row) => sum + row.delta, 0);
 const borrowed = (gameRound, matchRound = 1) => kill(terminal(base(matchRound).god('flamingo', { bind: 'D' })
   .declare('god', { targetId: 'B' }, { id: 'god-flame', status: 'approved' })), 'C', gameRound)
   .fact('kill', { playerId: 'B', metric: 'kills' }, { closed: true, complete: true,
     fromRound: matchRound === 1 ? 9 : 1, throughRound: 20 }, { id: 'god-closed', op: 'coverage' });
-const interactions = scoringInteractionMatrix({ animalKey: 'flamingo', baseline: native,
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'flamingo', baseline: native,
   recipient: 'A', deltas: [flamingo.params.killReward] });
 
 describeAnimal(flamingo, { ruleSet, baseline: native,
@@ -39,7 +46,7 @@ describeAnimal(flamingo, { ruleSet, baseline: native,
       assert.ok(result.needs.some(row => row.query.kind === 'game.terminal'));
     } }],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { id: 'copy', status: 'approved' })
+    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { id: 'copy', status: 'approved' })
       .declare('D', { targetId: 'B' }, { id: 'copied-flame', status: 'approved' }), expected: result => {
       assert.equal(delta(result, 'A'), flamingo.params.killReward); assert.equal(delta(result, 'D'), flamingo.params.killReward);
     } },
@@ -87,7 +94,7 @@ test('flamingo 图鉴: target kills the manipulator → all eligible kill reward
 });
 
 test('flamingo 图鉴: known bear target protection → kills are excluded before reward and sharing', () => {
-  const result = evaluate(coverage(native().pick('B', 'bear')));
+  const result = evaluate(coverage(native().pick('B', 'bear')), [bear]);
   assert.equal(delta(result, 'A'), flamingo.params.zeroKillPenalty);
   assert.equal(effects(result).some(row => row.combatEventId), false);
 });

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defineAnimal, validateAnimalDefinition, animalDefinitionErrors, INTERACTION_POLICIES,
-  ANIMAL_ARCHETYPES, ARCHETYPE_KEYS, IMPLEMENTED_ARCHETYPES, getArchetype }
-  from '#server/engine/rules/index.mjs';
+import { defineAnimal, validateAnimalDefinition, animalDefinitionErrors, INTERACTION_POLICIES }
+  from '#server/engine/rules/define-animal.mjs';
+import { ANIMAL_ARCHETYPES, ARCHETYPE_KEYS, IMPLEMENTED_ARCHETYPES, getArchetype } from '#server/engine/rules/archetypes.mjs';
 
 // Pure definition boundary (§N.1.3): these are authored definitions, not room/current fixtures.
 // Rule source: architecture §§5.3,15.4–15.8 / checklist 2.4–2.5a (1013/v2).

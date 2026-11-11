@@ -15,6 +15,7 @@ function declaration(payload, ctx) {
   return rounds.toSorted((left, right) => left - right);
 }
 export default defineAnimal({
+  catalog: { id: 22, name: '孔雀' },
   key: 'peacock', status: 'released', archetype: 'declaredScore',
   uses: ['tribe.count', 'game.terminal'],
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',

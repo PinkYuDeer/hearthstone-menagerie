@@ -3,6 +3,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { applyArmor } from '#server/engine/rules/interactions/armor.mjs';
 
 export default defineAnimal({
+  catalog: { id: 5, name: '乌龟' },
   key: 'turtle', archetype: 'auraInterceptor', status: 'released', uses: [],
   interactions: { targeting: 'notDirected', immunity: 'none', reflection: 'none', armor: 'none', copy: 'allowed', symbiosis: 'window' },
   params: { bonusDivisor: 2 }, paramsSchema: { type: 'object', required: ['bonusDivisor'], additionalProperties: false,

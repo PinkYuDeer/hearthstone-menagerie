@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defineAnimal, score, need, runPipeline, whole } from '#server/engine/rules/index.mjs';
+import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { score, need } from '#server/engine/rules/kernel/effects.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { whole } from '#server/engine/rules/kernel/windows.mjs';
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario, scenarioFactCatalog } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal, ANIMAL_CONTRACTS, INTERACTION_CASES } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -19,14 +26,15 @@ const animal = (emit = emitter, patch = {}) => defineAnimal({ key: 'dog', status
   archetype: 'passiveTrigger', uses: ['kill'], interactions: policies,
   params: { reward: 1 }, paramsSchema: { type: 'object', properties: { reward: { type: 'number' } },
     required: ['reward'], additionalProperties: false }, present: { catalogKey: 'dog', formKey: null, texts: {} }, emit, ...patch });
-const ruleSet = definition => scoringRuleSet(definition, { facts: [] });
+const ruleSet = (definition, opponents = []) => scoringRuleSet(definition, { facts: [], opponents });
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const base = (matchRound = 2) => scenario({ id: 'animal-kit', matchRound }).players(roster).pick('A', 'dog').rankings(roster)
   .fact('kill', { killerId: 'A', victimId: 'B', gameRound: 10 }, { id: 'hit-b', killerId: 'A', victimId: 'B', gameRound: 10, reward: 1 }, { id: 'hit-b' })
   .fact('kill', { killerId: 'A', victimId: 'C', gameRound: 11 }, { id: 'hit-c', killerId: 'A', victimId: 'C', gameRound: 11, reward: 2 }, { id: 'hit-c' });
 const expected = { state: 'ready', results: { A: { skillScore: 3 } } };
-const matrix = () => ({ ...scoringInteractionMatrix({ animalKey: 'dog', baseline: base, recipient: 'A', deltas: [1, 2] }),
-  copy: { status: 'enabled', baseline: () => base().pick('B', 'parrot').copy('B', 'A').approve('copy:B')
+const matrix = () => ({ ...scoringInteractionMatrix({ animalKey: 'dog', baseline: base, recipient: 'A', deltas: [1, 2],
+  opponents: { bear, turtle, skunk, parrot } }),
+  copy: { status: 'enabled', opponents: [parrot], baseline: () => base().pick('B', 'parrot').copy('B', 'A').approve('copy:B')
     .fact('kill', { killerId: 'B', gameRound: 12 }, { id: 'copy-hit', killerId: 'B', gameRound: 12, reward: 4 }, { id: 'copy-hit' }),
   expected: { state: 'ready', results: { A: { skillScore: 3 }, B: { skillScore: 4 } } } },
   god8: { status: 'enabled', baseline: () => base(1).god('dog', { bind: 'A' })
@@ -54,8 +62,21 @@ const options = definition => ({ ruleSet: ruleSet(definition), baseline: base, e
 });
 
 test('animal-kit architecture §15.6: authored scenario inputs → real pipeline executes every enabled contract', () => {
-  const definition = animal(), config = options(definition);
+  const definition = animal(), config = options(definition), loaded = [];
+  config.derive = input => {
+    loaded.push(input.ruleSet.animals.map(row => row.key).sort().join(','));
+    return runPipeline(input);
+  };
+  assert.deepEqual(config.ruleSet.animals.map(row => row.key), ['dog']);
+  assert.deepEqual(Object.fromEntries(Object.entries(config.matrix).map(([key, row]) =>
+    [key, (row.opponents ?? []).map(opponent => opponent.key)])), {
+    bear: ['bear'], turtle: ['turtle'], skunk1: ['skunk'], skunk2: ['skunk', 'parrot'],
+    skunk3: ['skunk', 'parrot'], copy: ['parrot'], god8: [], god9: [], godLater: [],
+  });
   const suite = describeAnimal(definition, config), report = suite.run();
+  assert.deepEqual([...new Set(loaded)].sort(), ['bear,dog', 'dog', 'dog,parrot', 'dog,parrot,skunk', 'dog,skunk', 'dog,turtle']);
+  const { ruleSet: _ruleSet, ...defaults } = config;
+  describeAnimal(definition, defaults).checks.find(row => row.id === 'determinism').run();
   assert.deepEqual(new Set(suite.checks.map(row => row.category)), new Set(ANIMAL_CONTRACTS));
   assert.equal(report.passed, suite.checks.length);
   assert.equal(report.skipped, 0);
@@ -70,26 +91,37 @@ test('animal-kit architecture §15.6: same operation replay → declarations loc
   const before = fixture.persisted(), commands = fixture.commands.length;
   fixture.replay();
   assert.deepEqual(fixture.persisted(), before); assert.equal(fixture.commands.length, commands);
-  const built = fixture.build(ruleSet(animal()));
+  const built = fixture.build(ruleSet(animal(), [parrot]));
   assert.equal(built.records.declarations.length, 1);
   assert.equal(built.records.locks.length, 1);
   assert.equal(built.instances.filter(row => row.animalKey === 'dog').length, 2);
   assert.equal(built.scoreInputs.activationInputs.filter(row => row.animalKey === 'dog').every(row => row.use === null), true);
   assert.equal(before.current.skills.length, 1);
   assert.throws(() => fixture.copy('B', 'A', { id: 'copy-grant', status: 'approved' }), TypeError);
+  assert.throws(() => scenario().players(roster).pick('A', 'dog').request('A'), TypeError);
+  const boundRules = ruleSet(animal(emitter, { status: 'released' }), [parrot]), commandDefinitions = [];
+  const bound = scenario({ ruleSet: boundRules, commandDefinitions }).players(roster).pick('A', 'dog').pick('B', 'parrot');
+  const cloned = bound.clone();
+  assert.equal(cloned.ruleSet, boundRules);
+  assert.equal(cloned.commandDefinitions, commandDefinitions);
+  cloned.request('B', { mode: 'copy', targetId: 'A' }, { id: 'bound-copy', stage: 'pre' });
+  assert.equal(cloned.persisted().current.skills[0].status, 'approved');
+  assert.deepEqual(bound.persisted().current.skills, []);
+  assert.throws(() => cloned.command('not-injected', {}), RangeError);
 });
 
 test('animal-kit architecture §15.6: native copy God and God-copy grants → real adapters keep owner source and grant identities distinct', () => {
   const fixture = base().pick('B', 'parrot').copy('B', 'A', { id: 'copy-grant', status: 'approved' })
     .god('parrot', { bind: 'A' }).copy('god', 'A', { id: 'god-copy', status: 'approved' });
-  const built = fixture.build(ruleSet(animal())), grants = built.instances.filter(row => row.animalKey === 'dog');
+  const built = fixture.build(ruleSet(animal(), [parrot])), grants = built.instances.filter(row => row.animalKey === 'dog');
   assert.deepEqual(grants.map(row => [row.origin, row.owner, row.subject, row.sourceUseId]),
     [['native', 'A', 'A', null], ['copy', 'B', 'B', 'copy-grant'], ['symbiosis', 'god', 'A', 'god-copy']]);
   assert.equal(built.records.declarations.length, 2);
   assert.equal(built.records.declarations.every(row => row.kind === 'copy'), true);
   fixture.withdraw('god-copy');
-  assert.equal(fixture.build(ruleSet(animal())).instances.find(row => row.sourceUseId === 'god-copy').state, 'revoked');
-  assert.equal(fixture.build(ruleSet(animal())).instances.find(row => row.origin === 'native' && row.animalKey === 'dog').state, 'active');
+  assert.equal(fixture.build(ruleSet(animal(), [parrot])).instances.find(row => row.sourceUseId === 'god-copy').state, 'revoked');
+  assert.equal(fixture.build(ruleSet(animal(), [parrot])).instances.find(row => row.origin === 'native'
+    && row.animalKey === 'dog').state, 'active');
 });
 
 test('animal-kit architecture §15.6: real declaration approval withdrawal and lock → records retain auditable source without passive use', () => {
@@ -114,7 +146,7 @@ test('animal-kit architecture §15.6: copy grant is withdrawn and regranted → 
     .withdraw('old-grant').copy('B', 'A', { id: 'new-grant' }).approve('new-grant');
   const definition = animal(() => ({ effects: [], needs: [] }), { key: 'mouse', archetype: 'declaredScore',
     present: { catalogKey: 'mouse', formKey: 'mouse', texts: {} } });
-  const built = fixture.build(ruleSet(definition));
+  const built = fixture.build(ruleSet(definition, [parrot]));
   const old = built.records.declarations.find(row => row.useId === 'old-use');
   assert.equal(old.withdrawn, true); assert.equal(old.sourceUseId, 'old-grant');
   assert.equal(built.instances.find(row => row.origin === 'copy').sourceUseId, 'new-grant');

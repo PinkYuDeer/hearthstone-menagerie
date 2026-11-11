@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveScores, createRuleSet, FACT_DEFINITIONS, settlementWriteback, deer,
-  } from '#server/engine/rules/index.mjs';
+import { deriveScores, createRuleSet, FACT_DEFINITIONS, settlementWriteback } from '#server/engine/rules/index.mjs';
+import deer from '#server/engine/rules/animals/deer.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 // Public settlement projection → room write-back shape. Source: beta-new-engine-20261107 stage 08 cutover
 // step 1 missing interface (old write in tournament.calculateSkillResults).
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const ruleSet = createRuleSet({ animals: [deer], facts: FACT_DEFINITIONS });
+const ruleSet = createRuleSet([deer], { facts: FACT_DEFINITIONS });
 const base = () => scenario({ id: 'settlement-writeback', matchRound: 2 }).players(ids).rankings(ids);
 const evaluate = builder => { const room = builder.build(ruleSet).room; return { room, derivation: deriveScores(ruleSet, room) }; };
 

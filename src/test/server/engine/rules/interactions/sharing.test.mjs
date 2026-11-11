@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mandarinDuck, whole } from '#server/engine/rules/index.mjs';
+import mandarinDuck from '#server/engine/rules/animals/mandarin-duck.mjs';
+import { whole } from '#server/engine/rules/kernel/windows.mjs';
 import { createInteractions } from '#server/engine/rules/interactions/registry.mjs';
 
 const applySharing = mandarinDuck.finalize.apply;

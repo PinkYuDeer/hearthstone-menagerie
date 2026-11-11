@@ -220,7 +220,16 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
   // R4a introduces the complete animal-section check with the module migration.
   const borrowed = node => [...values(node)].some(inputOrigin);
   const moduleCheck = (node, specifier) => {
-    if (typeof specifier !== 'string') { add(node, 'B6-dynamic-module'); return; }
+    if (typeof specifier !== 'string') {
+      // The sole assembly registry loads only its discovered animal-file URLs;
+      // executable rules and every other module keep the literal-path boundary.
+      const discoveredLoader = file === 'src/main/server/engine/rules/animal-registry.mjs'
+        && node.type === 'CallExpression' && values(node.callee).has('@require')
+        && node.arguments[0]?.type === 'CallExpression'
+        && values(node.arguments[0].callee).has('module:node:url.fileURLToPath');
+      if (!discoveredLoader) add(node, 'B6-dynamic-module');
+      return;
+    }
     const target = specifier.startsWith('#server/') ? `src/main/server/${specifier.slice(8)}` : specifier.startsWith('.') ? posix.normalize(posix.join(posix.dirname(file), slash(specifier))) : slash(specifier);
     if (/(?:^|\/)tournament\.[cm]?js(?:$|[?#])/.test(target)) add(node, 'B6-tournament');
     if (pure && ioModule(canonicalModule(specifier))) add(node, 'B6-io', specifier);

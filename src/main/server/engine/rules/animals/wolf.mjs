@@ -20,6 +20,7 @@ const validEvent = (event, ctx) => event && Number.isSafeInteger(event.gameRound
 const eventIdentity = event => typeof event.id === 'string' && event.id || typeof event.id === 'number' && Number.isFinite(event.id);
 
 export default defineAnimal({
+  catalog: { id: 17, name: '白狼' },
   key: 'wolf', status: 'released', archetype: 'declaredScore', uses: ['kill', 'game.terminal'],
   interactions: { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },

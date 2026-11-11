@@ -4,6 +4,7 @@ import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { factEventTime } from '#server/engine/rules/shared/terminal-effect.mjs';
 
 export default defineAnimal({
+  catalog: { id: 2, name: '大象' },
   key: 'elephant', archetype: 'passiveTrigger', status: 'released',
   uses: ['placement.final', 'eliminationRound'],
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',

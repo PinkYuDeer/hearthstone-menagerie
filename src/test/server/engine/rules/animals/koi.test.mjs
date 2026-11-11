@@ -1,6 +1,12 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { koi, runPipeline, deriveScores } from '#server/engine/rules/index.mjs';
+import koi from '#server/engine/rules/animals/koi.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -17,14 +23,14 @@ const god = (terminal, matchRound = 1) => base(matchRound).god('koi', { bind: 'C
   .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
 const byOrigin = (result, origin) => result.effects.filter(row => row.source.animalKey === 'koi' && row.source.origin === origin);
 const reward = 5 / koi.params.divisor;
-const interactions = scoringInteractionMatrix({ animalKey: 'koi', baseline: () => terminalForMatrix(native()),
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'koi', baseline: () => terminalForMatrix(native()),
   recipient: 'A', deltas: [reward] });
 
 describeAnimal(koi, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: reward } } },
   dependencies: [{ kind: 'game.terminal', baseline: () => god(9) }],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
+    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
       .declare('D', {}, { id: 'copy-roll', status: 'approved' }).lock('copy-roll', { kind: 'dice', dice: [1, 3] }),
     expected: { state: 'ready', results: { A: { skillScore: reward }, D: { skillScore: -3 / koi.params.divisor } } } },
     god8: { status: 'enabled', baseline: () => god(8), expected: result => assert.equal(byOrigin(result, 'symbiosis')[0].delta, 0) },

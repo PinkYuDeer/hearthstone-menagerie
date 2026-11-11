@@ -1,6 +1,5 @@
 /** Judge notice DTOs project accepted effects and unresolved work. They never
  * call legacy targeting, immunity or reflection. Source: checklist 4.6 / D1. */
-import { ANIMAL_NAMES } from '#server/engine/rules/ruleset.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 /** Root identities agree with kernel/execution-obligations, including passive grants. */
@@ -135,7 +134,7 @@ function constraintNotice(input, derivation, room, { includeClosed = false, cloc
       reflectionRequestIds: (effect.reflectionLayers ?? []).map(layer => layer.source.useId ?? layer.source.legacyRequestId),
       reflectionLayers: (effect.reflectionLayers ?? []).map(layer => reflectionLayer(layer, effect)) })) } : {}),
     ...(policy.omitWhenClosed && !awaitingTarget ? { activeTargetIds: windowClosed ? [] : [...targetIds], windowClosed, bindingSuspended: false } : {}),
-    summary: awaitingTarget ? `${ANIMAL_NAMES[instance.animalKey]}：等待当前生效目标的可靠事实`
+    summary: awaitingTarget ? `${instance.definition.catalog?.name ?? instance.animalKey}：等待当前生效目标的可靠事实`
       : ineffective ? god.ineffectiveReason || '本次声明不产生场内限制'
       : immune ? '本次限制被巨型保护免疫' : instructions,
     ...(preview && awaitingTarget ? preview : {}) };

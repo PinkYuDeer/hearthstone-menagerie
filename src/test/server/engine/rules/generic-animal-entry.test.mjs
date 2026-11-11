@@ -1,13 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANIMAL_KEYS, loadRuleSet, deriveScores, createRoomFacts, evaluateConstraint,
-  CONSTRAINT_DEFINITIONS } from '#server/engine/rules/index.mjs';
-import { fixture, ids, order } from '#test/server/engine/rules/support/source-fixture.mjs';
+import { ANIMAL_KEYS, loadRuleSet } from '#server/engine/rules/bootstrap.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
+import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
+import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
+import { fixture as sourceFixture, ids, order } from '#test/server/engine/rules/support/source-fixture.mjs';
+
+const rules = loadRuleSet();
+const commandDefinitions = INGEST_COMMANDS.filter(command => command.type === 'confirm_viper_target');
+const fixture = (key, source, options = {}) => sourceFixture(key, source, { ...options, ruleSet: rules, commandDefinitions });
 
 // R1.5 on the rules layer (stage 08b task 5): declarations through the production
 // validator and generic judge facts through the production fact ledger, scored by
 // the production catalog. No scenarioFacts, custom fact readers or legacy evidence.
-const derive = s => deriveScores(loadRuleSet(), s.productRoom());
+const derive = s => deriveScores(rules, s.productRoom());
 const ledger = s => s.input.current.ruleFacts;
 let operation = 0;
 const record = (s, kind, key, value) => s.record(kind, key, value, { id: `generic-fact-${++operation}` });

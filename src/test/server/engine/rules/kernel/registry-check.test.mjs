@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANIMAL_KEYS, ANIMAL_NAMES, animalKeyOf, createRuleSet,
-  registryErrors, assertRegistry, RULE_SET, loadRuleSet,
-  defineAnimal, animalDefinitionErrors, INTERACTION_POLICIES } from '#server/engine/rules/index.mjs';
+import { ANIMAL_KEYS, ANIMAL_NAMES, registryErrors, assertRegistry, RULE_SET, loadRuleSet }
+  from '#server/engine/rules/bootstrap.mjs';
+import { createRuleSet, animalKeyOf } from '#server/engine/rules/ruleset.mjs';
+import { defineAnimal, animalDefinitionErrors, INTERACTION_POLICIES } from '#server/engine/rules/define-animal.mjs';
 import { catalogAnimalId, catalogAnimalName, CATALOG_ANIMAL_COUNT } from '#server/engine/animal-catalog.mjs';
 import { ANIMAL_KEYS as INGEST_ANIMAL_KEYS } from '#server/ingest/service/evidence-rules.mjs';
 
@@ -22,14 +23,14 @@ test('ruleset §1.3: current catalog → complete bijection with the encyclopedi
 });
 
 test('registry §1.9: duplicate animal key → registration rejected', () => {
-  const definition = createRuleSet({ facts: [RULE_SET.facts[0]] });
+  const definition = createRuleSet(ANIMAL_KEYS.map(key => ({ key, name: ANIMAL_NAMES[key], status: 'released' })), { facts: [RULE_SET.facts[0]] });
   assert.equal(assertRegistry(definition), definition);
   assert.throws(() => assertRegistry({ ...definition, animals: [...definition.animals, definition.animals[0]] }),
     error => error.code === 'rules_registry');
 });
 
 test('registry §1.9: missing fact metadata or unavailable source → registration rejected', () => {
-  const definition = createRuleSet({ facts: [fact()] });
+  const definition = createRuleSet(ANIMAL_KEYS.map(key => ({ key, name: ANIMAL_NAMES[key], status: 'released' })), { facts: [fact()] });
   assert.ok(registryErrors({ ...definition, facts: [] }).length > 0);
   const incomplete = fact(); delete incomplete.coverage;
   assert.ok(registryErrors({ ...definition, facts: [incomplete] }).length > 0);

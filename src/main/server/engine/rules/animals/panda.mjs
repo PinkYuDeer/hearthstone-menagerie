@@ -24,6 +24,7 @@ function rulingFor(activation, ctx) {
   return { needs: [], overrides: new Map(overrides.map(item => [item.playerId, item])), simultaneous: new Set(simultaneous), refs };
 }
 export default defineAnimal({
+  catalog: { id: 20, name: '熊猫' },
   key: 'panda', status: 'released', archetype: 'passiveTrigger',
   uses: ['placement.final', 'eliminationRound', 'game.terminal'],
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',

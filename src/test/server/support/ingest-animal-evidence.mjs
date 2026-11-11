@@ -2,7 +2,7 @@
  * No room mutation, restored business state or fabricated accepted fact pool. */
 import assert from 'node:assert/strict';
 import { createTestEngine } from '#test/server/support/engine.mjs';
-import { ANIMAL_KEYS } from '#server/engine/rules/ruleset.mjs';
+import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';

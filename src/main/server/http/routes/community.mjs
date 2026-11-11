@@ -1,7 +1,10 @@
 import { RoomError } from '#server/engine/room/engine.mjs';
 import { requireBattleTag } from '#server/accounts/battletag.mjs';
 import { catalogAnimalKey } from '#server/engine/animal-catalog.mjs';
-import { ANIMAL_KEYS, ANIMAL_NAMES } from '#server/engine/rules/ruleset.mjs';
+import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
+const catalogAnimals = loadAllAnimals();
+const ANIMAL_KEYS = Object.freeze(catalogAnimals.map(animal => animal.key));
+const ANIMAL_NAMES = Object.freeze(Object.fromEntries(catalogAnimals.map(animal => [animal.key, animal.catalog.name])));
 
 export function createCommunityHttp({ discussionStore, discussionDb, engine, canPublish, queueMutation, json, bodyJson, bearer,
   uuid: DISCUSSION_ID, oracleOptions, oracleGate }) {

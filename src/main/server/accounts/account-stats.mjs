@@ -1,4 +1,6 @@
-import { ANIMAL_NAMES, isAnimalKey } from "#server/engine/rules/ruleset.mjs";
+import { isAnimalKey } from "#server/engine/rules/ruleset.mjs";
+import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
+const ANIMAL_NAMES = Object.freeze(Object.fromEntries(loadAllAnimals().map(animal => [animal.key, animal.catalog.name])));
 import { compareStanding } from "#server/engine/standings.mjs";
 import { accountRoundSkillImpact, emptySkillImpact } from "#server/engine/rules/adapters/skill-impact.mjs";
 

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { derive, readRoomScoreInputs, RULE_SET, lion, fox, lionScope } from '#server/engine/rules/index.mjs';
+import { derive, readRoomScoreInputs, lionScope } from '#server/engine/rules/index.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import lion from '#server/engine/rules/animals/lion.mjs';
+import fox from '#server/engine/rules/animals/fox.mjs';
 import { createAnimalContext } from '#server/engine/rules/kernel/context.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 

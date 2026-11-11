@@ -7,7 +7,8 @@
  * engine/skills.mjs and engine/lion-rule.mjs; they never execute old commands,
  * never write a room, and the only production writer remains the command
  * executor. Source: beta-new-engine-20261107 stage 08 cutover. */
-import { ANIMAL_NAMES, animalKeyOf, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
+import { animalKeyOf, isAnimalKey, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
+import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { effectiveCombatEvents, combatScope, combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { animalHolderIds } from '#server/engine/rules/shared/animal-holders.mjs';
@@ -246,7 +247,7 @@ function godEffectState(room, request, effectiveAnimalKey) {
 }
 
 function roleNameFor(roleId) {
-  return ANIMAL_NAMES[roleId] ?? String(roleId);
+  return isAnimalKey(roleId) ? loadAnimal(roleId).catalog.name : String(roleId);
 }
 
 /** Read current timing without rewriting old approvals or settled history. */

@@ -11,6 +11,7 @@ function declaration(payload, ctx) {
   return payload.gameRound;
 }
 export default defineAnimal({
+  catalog: { id: 23, name: '猫头鹰' },
   key: 'owl', status: 'released', archetype: 'declaredScore', uses: ['battle.result', 'game.terminal'],
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },

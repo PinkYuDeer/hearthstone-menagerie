@@ -1,6 +1,13 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spider, FACT_DEFINITIONS, runPipeline, deriveScores } from '#server/engine/rules/index.mjs';
+import spider from '#server/engine/rules/animals/spider.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
@@ -13,6 +20,7 @@ const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(spider, {
   facts: FACT_DEFINITIONS.map(row => row.kind === 'kill.cause' ? { ...row, derived: false } : row) });
 const publicRules = scoringRuleSet(spider);
+const rulesFor = (opponents = []) => scoringRuleSet(spider, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2) => scenario({ id: 'spider-score', matchRound }).players(roster).rankings(roster);
 const poison = (targetId = 'B') => base().pick('A', 'spider')
   .declare('A', { targetId }, { id: 'poison', status: 'approved' });
@@ -30,11 +38,11 @@ const borrowed = (gameRound, matchRound = 1) => closure(death(terminal(base(matc
 { requestId: 'god-poison', fromRound: matchRound === 1 ? 9 : 1 });
 const copied = () => native().pick('D', 'parrot').copy('D', 'A', { id: 'copy', status: 'approved' })
   .declare('D', { targetId: 'B' }, { id: 'copy-poison', status: 'approved' });
-const evaluate = builder => runPipeline(builder.build(ruleSet));
+const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const own = result => result.effects.filter(row => row.source.animalKey === 'spider');
 const delta = (result, recipient, origin) => own(result).filter(row => row.recipient === recipient
   && (!origin || row.source.origin === origin)).reduce((sum, row) => sum + row.delta, 0);
-const interactions = scoringInteractionMatrix({ animalKey: 'spider', baseline: native,
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'spider', baseline: native,
   recipient: 'C', deltas: [spider.params.otherKillerPenalty] });
 
 describeAnimal(spider, { ruleSet, baseline: native,
@@ -49,7 +57,7 @@ describeAnimal(spider, { ruleSet, baseline: native,
       assert.ok(result.needs.some(row => row.query.kind === 'kill' && row.query.op === 'coverage'));
     } }],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: copied, expected: result => {
+    copy: { opponents: [parrot], status: 'enabled', baseline: copied, expected: result => {
       assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'C'), 2 * spider.params.otherKillerPenalty);
       assert.deepEqual(new Set(own(result).map(row => row.source.useId)), new Set(['poison', 'copy-poison']));
     } },
@@ -62,7 +70,7 @@ describeAnimal(spider, { ruleSet, baseline: native,
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => base().pick('A', 'spider').declare('A', { targetId: 'B' }, { id: 'private-poison' }),
     forbiddenPaths: ['current.skills.*.payload.targetId'] }],
-  withdrawal: [{ baseline: copied, recordId: 'copy',
+  withdrawal: [{ opponents: [parrot], baseline: copied, recordId: 'copy',
     expected: result => assert.equal(delta(result, 'C'), spider.params.otherKillerPenalty) },
   { recordId: 'poison', expected: result => { assert.equal(result.settlement.state, 'ready'); assert.deepEqual(own(result), []); } },
   { recordId: 'death:B', expected: result => { assert.equal(result.settlement.state, 'blocked');
@@ -119,13 +127,13 @@ test('spider 投毒: true target kill after the corrected terminal → no score 
 });
 
 test('spider 投毒: real target protection at the kill round → no poison score, while earlier kills and other recipients remain independent', () => {
-  const protectedTarget = evaluate(native().pick('B', 'bear'));
+  const protectedTarget = evaluate(native().pick('B', 'bear'), [bear]);
   assert.equal(protectedTarget.settlement.state, 'ready'); assert.equal(delta(protectedTarget, 'C'), 0);
   assert.equal(own(protectedTarget)[0].kind, 'note');
   const firstGame = () => base(1).pick('A', 'spider').declare('A', { targetId: 'B' }, { id: 'poison', status: 'approved' })
     .god('bear', { bind: 'B' });
-  const early = evaluate(death(terminal(firstGame()), { gameRound: 8 }));
-  const late = evaluate(death(terminal(firstGame()), { gameRound: 9 }));
+  const early = evaluate(death(terminal(firstGame()), { gameRound: 8 }), [bear]);
+  const late = evaluate(death(terminal(firstGame()), { gameRound: 9 }), [bear]);
   assert.equal(delta(early, 'C'), spider.params.otherKillerPenalty); assert.equal(delta(late, 'C'), 0);
 });
 
@@ -152,7 +160,7 @@ test('spider public God parrot: target later becomes its own host → self-targe
   const grant = g.declare(null, { mode: 'copy', targetId: g.ids[0] }, { god: true });
   const use = g.declare(null, { mode: 'use', targetId: g.ids[3] }, { god: true });
   g.start(); g.bind(); g.combat(4, 3, 9); g.rankings();
-  const effect = own(deriveScores(publicRules, g.room())).find(row => row.source.useId === use);
+  const effect = own(deriveScores(scoringRuleSet(spider, { opponents: [parrot] }), g.room())).find(row => row.source.useId === use);
   assert.equal(effect.recipient, g.ids[4]); assert.equal(effect.delta, spider.params.otherKillerPenalty);
   assert.equal(effect.source.origin, 'symbiosis'); assert.equal(effect.source.subjectId, g.ids[3]);
   assert.equal(effect.source.ownerId, g.room().god.id); assert.equal(effect.source.grantUseId, grant);

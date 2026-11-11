@@ -6,6 +6,7 @@ import { CONSTRAINT_INTERACTIONS, integerParamsSchema, emitTargets } from '#serv
 
 const params = { firstRound: 1, lastRound: 2 };
 export default defineAnimal({
+  catalog: { id: 15, name: '穿山甲' },
   key: 'pangolin', status: 'released', archetype: 'entryConstraint',
   uses: ['minion.play', 'execution.confirmed'], activation: { kind: 'passive' },
   interactions: CONSTRAINT_INTERACTIONS, params, paramsSchema: integerParamsSchema(params),

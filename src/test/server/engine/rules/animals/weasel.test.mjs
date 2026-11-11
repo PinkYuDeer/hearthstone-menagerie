@@ -1,10 +1,19 @@
+import parrot from '#server/engine/rules/animals/parrot.mjs';
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weasel, defineAnimal, createRuleSet, FACT_DEFINITIONS, runPipeline, deriveScores } from '#server/engine/rules/index.mjs';
+import weasel from '#server/engine/rules/animals/weasel.mjs';
+import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
-import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix, parrotGrantCarrier as parrot } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
+import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
 // Pure scoring/adapter boundary: cross-game legality belongs to declaration
 // validation. These fixtures prove arithmetic and grant identity, not approval.
@@ -17,14 +26,14 @@ const god = (terminal, matchRound = 1) => base(matchRound).god('weasel', { bind:
   .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
 const amount = weasel.params.amount;
 const byOrigin = (result, origin) => result.effects.filter(row => row.source.animalKey === 'weasel' && row.source.origin === origin);
-const interactions = scoringInteractionMatrix({ animalKey: 'weasel', baseline: () => terminalForMatrix(native()),
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'weasel', baseline: () => terminalForMatrix(native()),
   recipient: 'A', deltas: [weasel.params.amount], others: { B: [-weasel.params.amount] } });
 
 describeAnimal(weasel, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: amount }, B: { skillScore: -amount } } },
   dependencies: [{ kind: 'game.terminal', baseline: () => god(9) }],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
+    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
       .declare('D', { targetId: 'C' }, { id: 'copied-steal', status: 'approved' }),
     expected: { state: 'ready', results: { A: { skillScore: amount }, B: { skillScore: -amount },
       C: { skillScore: -amount }, D: { skillScore: amount } } } },
@@ -40,7 +49,7 @@ describeAnimal(weasel, { ruleSet, baseline: native,
 
 test('weasel 窃取: native and copied declarations → paired full precision transfer conserves total', () => {
   const precise = defineAnimal({ ...weasel, params: { amount: 0.125 } });
-  const definitions = createRuleSet({ animals: [precise, parrot], facts: FACT_DEFINITIONS });
+  const definitions = createRuleSet([precise, parrot], { facts: FACT_DEFINITIONS });
   const result = runPipeline(native().build(definitions));
   assert.equal(result.effects.find(row => row.recipient === 'A').delta, precise.params.amount);
   assert.equal(result.effects.find(row => row.recipient === 'B').delta, -precise.params.amount);

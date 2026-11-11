@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANIMAL_KEYS, loadRuleSet, deriveScores } from '#server/engine/rules/index.mjs';
-import { fixture, ids, order } from '#test/server/engine/rules/support/source-fixture.mjs';
+import { ANIMAL_KEYS, loadRuleSet } from '#server/engine/rules/bootstrap.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
+import { fixture as sourceFixture, ids, order } from '#test/server/engine/rules/support/source-fixture.mjs';
+
+const rules = loadRuleSet();
+const commandDefinitions = INGEST_COMMANDS.filter(command => command.type === 'confirm_viper_target');
+const fixture = (key, source) => sourceFixture(key, source, { ruleSet: rules, commandDefinitions });
 
 // Rules layer (stage 08b task 5): each animal from each source — native, copied by
 // a parrot, borrowed by God — scored from the same fixture as the room cases in
@@ -83,7 +89,7 @@ export function scoreCase(key, source) {
   }
   // Postgame declarations by the seat-2 weasel against turtle (seat 0) and skunk's target (seat 3).
   if (['turtle', 'skunk'].includes(key)) s.request('C', { targetId: key === 'turtle' ? 'A' : 'D' }, { id: 'use:weasel-C', stage: 'post' });
-  return { s, result: deriveScores(loadRuleSet(), s.productRoom()) };
+  return { s, result: deriveScores(rules, s.productRoom()) };
 }
 
 const expectedFinal = key => ({ elephant: 7, mouse: 7, deer: 7, weasel: 6, skunk: 5.5, monkey: 13, wolf: 7, spider: 6, 'mandarin-duck': 6,
@@ -135,7 +141,7 @@ test('animal source score parrot/copy: a parrot cannot copy a parrot → validat
     s.record('placement.final', { playerId: ids[seat] }, { rank: index + 1 });
     if (index) s.record('eliminationRound', { playerId: ids[seat] }, { gameRound: 20 });
   }
-  const result = deriveScores(loadRuleSet(), s.productRoom());
+  const result = deriveScores(rules, s.productRoom());
   assert.equal(result.settlement.state, 'ready');
   assert.equal(final(result, 'A'), 5);
 });

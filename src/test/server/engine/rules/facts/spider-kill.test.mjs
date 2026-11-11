@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, until, spider, createRuleSet, FACT_DEFINITIONS, deriveScores } from '#server/engine/rules/index.mjs';
+import spider from '#server/engine/rules/animals/spider.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { until } from '#server/engine/rules/kernel/windows.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
 
@@ -11,7 +16,7 @@ const game = () => {
 };
 const read = g => createRoomFacts(g.room()).restrict(['kill', 'kill.cause'], { requestId: g.requestId, subjectId: g.ids[0] })
   .observe('kill.cause', until(20), { victimId: g.ids[2] });
-const derive = g => deriveScores(createRuleSet({ animals: [spider, parrot], facts: FACT_DEFINITIONS }), g.room());
+const derive = g => deriveScores(createRuleSet([spider, parrot], { facts: FACT_DEFINITIONS }), g.room());
 const effects = g => derive(g).effects.filter(row => row.source.animalKey === 'spider');
 const scores = g => effects(g).filter(row => row.kind === 'score');
 

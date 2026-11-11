@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bear, turtle, skunk, monkey, viper, defineAnimal, score, whole, from, until, at, createInteractions } from '#server/engine/rules/index.mjs';
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import monkey from '#server/engine/rules/animals/monkey.mjs';
+import viper from '#server/engine/rules/animals/viper.mjs';
+import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { score } from '#server/engine/rules/kernel/effects.mjs';
+import { whole, from, until, at } from '#server/engine/rules/kernel/windows.mjs';
+import { createInteractions } from '#server/engine/rules/interactions/registry.mjs';
 
 // Pure kernel contracts: explicit runtime activations prove algebra and identity,
 // while animal matrices and public-command tests prove reachable combinations.

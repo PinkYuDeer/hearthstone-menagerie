@@ -1,7 +1,7 @@
 /** Fixed source order; score shares and non-score backlash are separate ledgers.
  * Source: catalog 反弹 / user D2 / architecture §6, confirmed 2026-11-03. */
 import { score } from '#server/engine/rules/kernel/effects.mjs';
-import { GRANT_PRIORITY } from '#server/engine/rules/ruleset.mjs';
+import { GRANT_PRIORITY } from '#server/engine/rules/shared/rule-constants.mjs';
 import { negate, divide } from '#server/engine/rules/shared/rational.mjs';
 
 export function reflectionLayerLedger(layers, targetId) {

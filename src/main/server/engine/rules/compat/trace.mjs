@@ -1,5 +1,4 @@
 /** One-way legacy trace projection. Source: checklist 2.5, 1013/v2, 2026-11-03. */
-import { ANIMAL_NAMES } from '#server/engine/rules/ruleset.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 
 const externalFields = ['immune', 'attemptedDelta', 'turtleAdjusted', 'reflected', 'originalDelta',
@@ -11,7 +10,7 @@ function labelFor(effect, definition) {
   const message = typeof effect.label === 'string' ? { key: effect.label } : effect.label;
   const template = definition?.present?.texts?.[message?.key];
   const text = typeof template === 'function' ? template(message?.args ?? {}) : template ?? message?.key ?? '';
-  return `${effect.source.origin === 'symbiosis' ? '上帝共生 · ' : ''}${ANIMAL_NAMES[effect.source.animalKey] ?? effect.source.animalKey}·${text}`;
+  return `${effect.source.origin === 'symbiosis' ? '上帝共生 · ' : ''}${definition?.catalog?.name ?? effect.source.animalKey}·${text}`;
 }
 
 export function legacyTrace(effects, { definitions, untimedRound, defaultRound = untimedRound }) {

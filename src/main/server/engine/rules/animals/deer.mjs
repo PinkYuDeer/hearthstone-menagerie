@@ -5,6 +5,7 @@ import { scoreAtTerminal } from '#server/engine/rules/shared/terminal-effect.mjs
 
 const params = { disabledRank: 8 };
 export default defineAnimal({
+  catalog: { id: 4, name: '小鹿' },
   key: 'deer', status: 'released', archetype: 'declaredScore',
   uses: ['placement.final', 'game.terminal'],
   interactions: { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',

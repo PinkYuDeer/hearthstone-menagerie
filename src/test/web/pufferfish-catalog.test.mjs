@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readAnimalCatalogSeed } from '#server/engine/animal-catalog.mjs';
 import { webPath } from '#server/paths.mjs';
-import { ANIMAL_KEYS, ANIMAL_NAMES, RULES_VERSION, RULE_SET, animalKeyOf,
-  deriveScores, projectSkillNotices } from '#server/engine/rules/index.mjs';
+import { ANIMAL_KEYS, ANIMAL_NAMES, RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { RULES_VERSION, animalKeyOf } from '#server/engine/rules/ruleset.mjs';
+import { deriveScores, projectSkillNotices } from '#server/engine/rules/index.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
 // The production seed API executes the complete shipped catalog, including

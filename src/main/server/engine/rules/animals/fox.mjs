@@ -16,6 +16,7 @@ function preview({ use, instance, facts, nameFor }) {
 }
 
 export default defineAnimal({
+  catalog: { id: 10, name: '狐狸' },
   key: 'fox', status: 'released', archetype: 'timedCommand',
   uses: ['opponent.next', 'opponent.actual', 'game.clock', 'game.terminal', 'board.minionCount', 'execution.confirmed'],
   interactions: CONSTRAINT_INTERACTIONS, params, paramsSchema: integerParamsSchema(params),

@@ -5,6 +5,7 @@ import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
 
 const params = { minimumRound: 10, maximumRound: 99, maximumEffectiveRound: 100, charges: 1 };
 export default defineAnimal({
+  catalog: { id: 1, name: '狮子' },
   key: 'lion', status: 'released', archetype: 'timedCommand', draft: { firstGameDrawable: false },
   uses: ['board.recruitStart', 'game.terminal', 'execution.confirmed'],
   interactions: CONSTRAINT_INTERACTIONS, params, paramsSchema: integerParamsSchema(params),

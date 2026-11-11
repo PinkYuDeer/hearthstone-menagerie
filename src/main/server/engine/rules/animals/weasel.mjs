@@ -4,6 +4,7 @@ import { score } from '#server/engine/rules/kernel/effects.mjs';
 import { scoreAtTerminal } from '#server/engine/rules/shared/terminal-effect.mjs';
 
 export default defineAnimal({
+  catalog: { id: 6, name: '黄鼠狼' },
   key: 'weasel', status: 'released', archetype: 'postgameAction',
   uses: ['game.terminal'],
   interactions: { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',

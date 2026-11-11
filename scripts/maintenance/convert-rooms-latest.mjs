@@ -20,7 +20,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ANIMAL_KEYS, isAnimalKey } from '#server/engine/rules/ruleset.mjs';
+import { isAnimalKey } from '#server/engine/rules/ruleset.mjs';
+import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
+const ANIMAL_KEYS = Object.freeze(loadAllAnimals().map(animal => animal.key));
 import { backupsRoot, logsRoot } from '#server/paths.mjs';
 import { restoreKnownAssistantReferees } from '#server/migrations/assistant-referees.mjs';
 

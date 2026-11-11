@@ -1,7 +1,14 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { viper, runPipeline, deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
+import viper from '#server/engine/rules/animals/viper.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -12,6 +19,7 @@ import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/ru
 // Public target confirmation below additionally proves the command lifecycle.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(viper);
+const rulesFor = (opponents = []) => scoringRuleSet(viper, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2) => scenario({ id: 'viper-score', matchRound }).players(roster).pick('A', 'viper').rankings(roster);
 const native = (targetId = 'E') => base().declare('A', { gameRound: 10, targetRank: 3, targetId },
   { id: 'poison', status: 'approved' });
@@ -19,9 +27,9 @@ const copy = () => native().pick('D', 'parrot').copy('D', 'A', { id: 'viper-gran
   .declare('D', { gameRound: 11, targetRank: 2, targetId: 'F' }, { id: 'copy-poison', status: 'approved' });
 const borrowed = (hitRound = 9, matchRound = 1) => base(matchRound).god('viper', { bind: 'C' })
   .declare('god', { gameRound: hitRound, targetRank: 3, targetId: 'E' }, { id: 'god-poison', status: 'approved' });
-const evaluate = builder => runPipeline(builder.build(ruleSet));
+const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const delta = (result, id) => result.effects.filter(row => row.recipient === id).reduce((sum, row) => sum + row.delta, 0);
-const interactions = scoringInteractionMatrix({ animalKey: 'viper', baseline: native,
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'viper', baseline: native,
   recipient: 'E', deltas: [viper.params.otherPenalty] });
 const resolvedInput = (builder, fields) => {
   const input = builder.build(ruleSet), current = input.scoreInputs.resolutions;
@@ -38,7 +46,7 @@ const productWithRegistration = (builder, registration) => {
 describeAnimal(viper, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: 0 }, E: { skillScore: viper.params.otherPenalty } } }, dependencies: [],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: copy,
+    copy: { opponents: [parrot], status: 'enabled', baseline: copy,
       expected: { state: 'ready', results: { E: { skillScore: viper.params.otherPenalty }, F: { skillScore: viper.params.otherPenalty } } } },
     god8: { status: 'enabled', baseline: () => borrowed(8), expected: result => assert.equal(delta(result, 'E'), 0) },
     god9: { status: 'enabled', baseline: () => borrowed(9), expected: result => assert.equal(delta(result, 'E'), viper.params.otherPenalty) },
@@ -47,7 +55,7 @@ describeAnimal(viper, { ruleSet, baseline: native,
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => base().declare('A', { gameRound: 10, targetRank: 3, targetId: 'E' }, { id: 'pending-target' }),
     forbiddenPaths: ['current.skills.*.payload.targetId'] }],
-  withdrawal: [{ baseline: copy, recordId: 'viper-grant',
+  withdrawal: [{ opponents: [parrot], baseline: copy, recordId: 'viper-grant',
     expected: { state: 'ready', results: { E: { skillScore: viper.params.otherPenalty }, F: { skillScore: 0 } } } },
   { recordId: 'poison', expected: { state: 'ready', results: { E: { skillScore: 0 } } } }],
 });
@@ -127,7 +135,7 @@ test('viper 毒液: current automatic registration → only its matching declare
 test('viper 毒液: copied use and God-parrot use → recipient and source follow each confirmed copied declaration', () => {
   const builder = native().god('parrot', { bind: 'D' }).copy('god', 'A', { id: 'god-grant', status: 'approved' })
     .declare('god', { gameRound: 10, targetRank: 3, targetId: 'D' }, { id: 'god-copy-poison', status: 'approved' });
-  const result = evaluate(builder), copied = result.effects.find(row => row.source.useId === 'god-copy-poison');
+  const result = evaluate(builder, [parrot]), copied = result.effects.find(row => row.source.useId === 'god-copy-poison');
   assert.equal(copied.delta, viper.params.selfReward); assert.equal(copied.recipient, 'D');
   assert.equal(copied.source.origin, 'symbiosis'); assert.equal(copied.source.grantUseId, 'god-grant');
 });

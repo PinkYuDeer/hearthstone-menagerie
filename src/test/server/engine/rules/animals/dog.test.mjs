@@ -1,7 +1,14 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dog, defineAnimal, createRuleSet, FACT_DEFINITIONS, runPipeline }
-  from '#server/engine/rules/index.mjs';
+import dog from '#server/engine/rules/animals/dog.mjs';
+import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -10,6 +17,7 @@ import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/ru
 // Qualified facts isolate scoring and closure; real evidence is tested in facts/.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(dog);
+const rulesFor = (opponents = []) => scoringRuleSet(dog, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2, { terminal = 20, death = 12 } = {}) => {
   const builder = scenario({ id: 'dog-score', matchRound }).players(roster).rankings(['B', 'D', 'C', 'A', 'E', 'F', 'G', 'H'])
     .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
@@ -27,11 +35,11 @@ const copied = () => close(survival(native().pick('D', 'parrot').copy('D', 'A', 
   { subject: 'D', id: 'copy-survived', gameRound: 6 }), { subject: 'D' });
 const borrowed = (gameRound = 9, matchRound = 1) => close(survival(base(matchRound).god('dog', { bind: 'C' }),
   { subject: 'C', gameRound }), { subject: 'C', first: matchRound === 1 ? 9 : 1 });
-const evaluate = builder => runPipeline(builder.build(ruleSet));
+const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const own = result => result.effects.filter(row => row.source.animalKey === 'dog');
 const scored = result => own(result).filter(row => row.kind === 'score');
 const total = (result, subject = 'A') => scored(result).filter(row => row.recipient === subject).reduce((sum, row) => sum + row.delta, 0);
-const interactions = scoringInteractionMatrix({ animalKey: 'dog', baseline: native,
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'dog', baseline: native,
   recipient: 'A', deltas: [dog.params.reward] });
 
 describeAnimal(dog, { ruleSet, baseline: native,
@@ -43,7 +51,7 @@ describeAnimal(dog, { ruleSet, baseline: native,
       assert.ok(result.needs.some(row => row.query.kind === 'survival.killable' && row.query.window.until === 20));
     } }],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: copied, expected: { state: 'ready', results: {
+    copy: { opponents: [parrot], status: 'enabled', baseline: copied, expected: { state: 'ready', results: {
       A: { skillScore: dog.params.reward }, D: { skillScore: dog.params.reward } } } },
     god8: { status: 'enabled', baseline: () => borrowed(8), expected: { state: 'ready', results: { C: { skillScore: 0 } } } },
     god9: { status: 'enabled', baseline: () => borrowed(9), expected: { state: 'ready', results: { C: { skillScore: dog.params.reward } } } },
@@ -53,13 +61,13 @@ describeAnimal(dog, { ruleSet, baseline: native,
     baseline: () => native().pick('B', 'mouse').declare('B', { targetId: 'E' }, { id: 'private-choice' }),
     forbiddenPaths: ['current.skills.*.payload.targetId'] }],
   withdrawal: [{ recordId: 'survived', expected: { state: 'ready', results: { A: { skillScore: 0 } } } },
-    { baseline: copied, recordId: 'grant', expected: { state: 'ready', results: { A: { skillScore: dog.params.reward }, D: { skillScore: 0 } } } }],
+    { opponents: [parrot], baseline: copied, recordId: 'grant', expected: { state: 'ready', results: { A: { skillScore: dog.params.reward }, D: { skillScore: 0 } } } }],
 });
 
 test('dog 图鉴苟活加分: duplicate observations and distinct real rounds → one configured reward per round', () => {
   const builder = survival(survival(native(), { id: 'same-round' }), { id: 'next-round', gameRound: 5 });
   const precise = defineAnimal({ ...dog, params: { reward: 0.125 } });
-  const definitions = createRuleSet({ animals: [precise], facts: FACT_DEFINITIONS });
+  const definitions = createRuleSet([precise], { facts: FACT_DEFINITIONS });
   const result = runPipeline(builder.build(definitions));
   assert.equal(total(result), precise.params.reward * 2);
   assert.deepEqual(scored(result).map(row => row.round).sort((a, b) => a - b), [4, 5]);

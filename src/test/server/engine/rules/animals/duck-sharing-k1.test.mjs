@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runPipeline, RULE_SET } from '#server/engine/rules/index.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 const ids = ['S', 'X', 'Y', 'B', 'P', 'Q', 'R', 'T'];

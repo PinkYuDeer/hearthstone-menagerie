@@ -3,11 +3,9 @@
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { animalForUse, instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { diceReferences } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
-import { ANIMAL_IMPLEMENTATIONS } from '#server/engine/rules/animals/implementations.mjs';
+import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 
-// Passive animals never carry a human declaration; the set comes from the definitions.
-const passiveAnimals = new Set(ANIMAL_IMPLEMENTATIONS.filter(isPassiveAnimal).map(animal => animal.key));
 const declarationFields = {
   lion: ['gameRound'], mouse: ['targetId'], deer: ['targetId'], weasel: ['targetId'],
   cat: ['gameRound', 'effectiveRound'], rabbit: ['gameRound', 'effectiveRound'],
@@ -70,7 +68,7 @@ function payloadInput(use, animalKey, room, payload = use.payload ?? {}) {
 }
 function isDeclaration(use, animalKey) {
   if (kindOf(use) === 'copy') return true;
-  if (passiveAnimals.has(animalKey)) return false;
+  if (isPassiveAnimal(loadAnimal(animalKey))) return false;
   // automatic=true also marks real submitted score-only declarations (including
   // koi). Keep them; only synthesized passive/entry requests have no human input.
   return !use.automatic || use.automaticReason === 'score_only';

@@ -3,6 +3,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { CONSTRAINT_INTERACTIONS, continuousConstraints, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';
 
 export default defineAnimal({
+  catalog: { id: 16, name: '苍鹰' },
   key: 'goshawk', status: 'released', archetype: 'declaredDeferredTarget',
   uses: ['armor.initial', 'game.terminal', 'darkGift.count', 'darkGift.total', 'execution.confirmed'],
   interactions: CONSTRAINT_INTERACTIONS, params: {}, paramsSchema: { type: 'object', additionalProperties: false },

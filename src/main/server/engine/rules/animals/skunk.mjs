@@ -3,6 +3,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { applyReflection } from '#server/engine/rules/interactions/reflection.mjs';
 
 export default defineAnimal({
+  catalog: { id: 12, name: '臭鼬' },
   key: 'skunk', archetype: 'declaredInterceptor', status: 'released', uses: [],
   declare: { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
     targets: { count: 1, allowSelf: true, directed: true, field: 'targetId' },

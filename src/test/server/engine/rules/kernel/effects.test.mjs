@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { score, note, constraint, need, effectKey, uniqueEffects } from '#server/engine/rules/index.mjs';
+import { score, note, constraint, need, effectKey, uniqueEffects } from '#server/engine/rules/kernel/effects.mjs';
 
 // Pure effect contract inputs; no room state or cached approved skill is made.
 const activation = () => ({ instance: { instanceId: 'native:A:test', animalKey: 'test',

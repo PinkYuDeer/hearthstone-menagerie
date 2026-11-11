@@ -5,7 +5,7 @@ import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { contains } from '#server/engine/rules/kernel/windows.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { known, unknown, conflict, uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { GRANT_PRIORITY } from '#server/engine/rules/ruleset.mjs';
+import { GRANT_PRIORITY } from '#server/engine/rules/shared/rule-constants.mjs';
 
 const result = (value, refs = [], extra = {}) => known(value, 'puffer_projection', { refs: uniqueRefs(refs), ...extra });
 const unresolved = reason => unknown(reason, 'puffer_projection');
@@ -231,6 +231,7 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
 }
 
 export default defineAnimal({
+  catalog: { id: 26, name: '河豚' },
   key: 'pufferfish', archetype: 'passivePlacement', status: 'released',
   uses: ['eliminationRound', 'board.recruitStart', 'placement.final', 'game.terminal'],
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'constraint',

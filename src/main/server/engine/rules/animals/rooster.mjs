@@ -87,6 +87,7 @@ function renEffects(activation, ctx, terminal) {
 }
 
 export default defineAnimal({
+  catalog: { id: 24, name: '雄鸡' },
   key: 'rooster', status: 'released', archetype: 'passiveTrigger',
   uses: ['placement.final', 'eliminationRound', 'game.terminal', 'armor.terminal', 'battle.courage', 'kill', 'kill.coverage', 'kill.first'],
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',

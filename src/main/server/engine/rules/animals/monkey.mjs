@@ -14,6 +14,7 @@ function predictionsFor(payload, ctx) {
   return predictions;
 }
 export default defineAnimal({
+  catalog: { id: 14, name: '猴子' },
   key: 'monkey', status: 'released', archetype: 'declaredScore', draft: { firstGameDrawable: false },
   uses: ['placement.final', 'game.terminal'],
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',

@@ -25,6 +25,7 @@ function coverageRequest(activation, state) {
     refs: [...state.observed.refs, ...[state.terminal, state.death].filter(row => row.state === 'known').flatMap(row => row.refs)], needs };
 }
 export default defineAnimal({
+  catalog: { id: 18, name: '蜘蛛' },
   key: 'spider', status: 'released', archetype: 'declaredScore',
   uses: ['kill', 'kill.cause', 'game.terminal', 'eliminationRound'],
   interactions: { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',

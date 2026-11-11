@@ -2,7 +2,9 @@
  * Source: architecture §15.6 / test-writing-rules §N, 1013/v2, 2026-11-03. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runPipeline, FACT_DEFINITIONS } from '#server/engine/rules/index.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 
 export const ANIMAL_CONTRACTS = Object.freeze(['determinism', 'factOrder', 'replay', 'missingEvidence',
   'capabilities', 'interactions', 'privacy', 'withdrawal']);
@@ -56,7 +58,8 @@ const replaceDefinition = (input, definition) => ({ ...input,
  * baseline() returns RuleScenario; derive(input) must call the real public rule pipeline.
  * privacy project callbacks must call a production projection adapter, not a test redactor.
  * Pure kernel scenarios do not prove public command permissions or product reachability. */
-export function describeAnimal(definition, { ruleSet, baseline, expected, dependencies = [], matrix,
+export function describeAnimal(definition, { ruleSet = createRuleSet([definition], { facts: FACT_DEFINITIONS }),
+  baseline, expected, dependencies = [], matrix,
   privacy = [], withdrawal = [], derive = runPipeline, register = true, name = definition.key } = {}) {
   if (!ruleSet || !Array.isArray(ruleSet.animals) || typeof baseline !== 'function' || typeof derive !== 'function')
     throw new TypeError('Animal suite requires ruleSet, baseline and a derivation function');
@@ -66,8 +69,15 @@ export function describeAnimal(definition, { ruleSet, baseline, expected, depend
   const checks = [];
   const add = (id, category, run) => checks.push(Object.freeze({ id, category, run }));
   const builderFor = row => (row?.baseline ?? baseline)();
-  const build = builder => builder.build(ruleSet);
-  const evaluate = builder => derive(build(builder));
+  const build = (builder, row) => {
+    const definitions = new Map(ruleSet.animals.map(animal => [animal.key, animal]));
+    for (const opponent of row?.opponents ?? []) {
+      if (!opponent || typeof opponent.key !== 'string') throw new TypeError('Explicit opponent definition required');
+      if (!definitions.has(opponent.key)) definitions.set(opponent.key, opponent);
+    }
+    return builder.build(createRuleSet([...definitions.values()], ruleSet));
+  };
+  const evaluate = (builder, row) => derive(build(builder, row));
 
   add('determinism', 'determinism', () => {
     const builder = baseline(), before = builder.persisted(), first = build(builder), snapshot = builder.persisted();
@@ -89,11 +99,11 @@ export function describeAnimal(definition, { ruleSet, baseline, expected, depend
   });
   for (const dependency of dependencies) add(`missing:${dependency.kind}`, 'missingEvidence', () => {
     assert.ok(definition.uses.includes(dependency.kind), 'Dependency contracts must belong to uses');
-    const builder = builderFor(dependency), known = evaluate(builder);
+    const builder = builderFor(dependency), known = evaluate(builder, dependency);
     assert.ok(builder.persisted().current.scenarioFacts.some(row => row.kind === dependency.kind && row.state === 'known' && !row.withdrawn),
       'Each dependency needs a baseline with actual observations or closure, not an already-missing branch');
     if (dependency.baselineExpected) expectResult(known, dependency.baselineExpected, dependency.kind);
-    const missing = evaluate(builder.withoutFacts(dependency.kind));
+    const missing = evaluate(builder.withoutFacts(dependency.kind), dependency);
     assert.equal(builder.withoutFacts(dependency.kind).persisted().current.scenarioFacts
       .some(row => row.kind === dependency.kind), false);
     if (dependency.expected) expectResult(missing, dependency.expected, dependency.kind);
@@ -123,27 +133,27 @@ export function describeAnimal(definition, { ruleSet, baseline, expected, depend
   for (const id of INTERACTION_CASES) {
     const entry = matrix?.[id];
     if (!entry || entry.status !== 'enabled') throw new TypeError(`Interaction case must be enabled: ${id}`);
-    add(`interaction:${id}`, 'interactions', () => expectResult(evaluate(builderFor(entry)), entry.expected, id));
+    add(`interaction:${id}`, 'interactions', () => expectResult(evaluate(builderFor(entry), entry), entry.expected, id));
   }
   for (const [index, entry] of privacy.entries()) add(`privacy:${entry.id ?? index}`, 'privacy', () => {
     assert.equal(typeof entry.project, 'function', 'Privacy contract requires a production projection callback');
     assert.ok(entry.forbiddenPaths?.length || typeof entry.assert === 'function', 'Privacy contract must assert a boundary');
     const builder = builderFor(entry), before = builder.persisted();
-    const projection = entry.project(builder.productRoom(), entry.viewer, evaluate(builder));
+    const projection = entry.project(builder.productRoom(), entry.viewer, evaluate(builder, entry));
     for (const path of entry.forbiddenPaths ?? []) assert.deepEqual(pathValues(projection, path.split('.')), []);
     entry.assert?.(projection); assert.deepEqual(builder.persisted(), before);
   });
   for (const [index, entry] of withdrawal.entries()) add(`withdrawal:${entry.id ?? index}`, 'withdrawal', () => {
-    const builder = builderFor(entry), before = builder.persisted(); evaluate(builder);
+    const builder = builderFor(entry), before = builder.persisted(); evaluate(builder, entry);
     if (typeof entry.apply === 'function') entry.apply(builder);
     else { assert.equal(typeof entry.recordId, 'string'); builder.withdraw(entry.recordId); }
-    const after = builder.persisted(), result = evaluate(builder);
+    const after = builder.persisted(), result = evaluate(builder, entry);
     expectResult(result, entry.expected, 'withdrawal');
     assert.deepEqual(after.rounds, before.rounds);
     for (const previous of before.current.skills) assert.ok(after.current.skills.some(row => row.id === previous.id), 'Withdrawal must retain declaration history');
     for (const previous of before.current.scenarioFacts) assert.ok(after.current.scenarioFacts.some(row => row.id === previous.id), 'Withdrawal must retain fact history');
     assert.deepEqual(after.current.scenarioLocks, before.current.scenarioLocks);
-    assert.deepEqual(animalSemantics(evaluate(builder.replay())), animalSemantics(result));
+    assert.deepEqual(animalSemantics(evaluate(builder.replay(), entry)), animalSemantics(result));
     entry.history?.(after, before);
   });
   const suite = Object.freeze({ name, checks: Object.freeze(checks), pending: Object.freeze([]),

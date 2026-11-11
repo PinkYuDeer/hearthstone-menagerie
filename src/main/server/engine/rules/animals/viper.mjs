@@ -16,6 +16,7 @@ function declaredHit(payload, ctx) {
   return { gameRound: hit.gameRound, targetRank: hit.targetRank };
 }
 export default defineAnimal({
+  catalog: { id: 13, name: '蝮蛇' },
   key: 'viper', status: 'released', archetype: 'declaredDeferredTarget', uses: [],
   interactions: { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },

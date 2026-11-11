@@ -25,6 +25,7 @@ function nativePriority(activation, ctx, targetId) {
   return { reserved: false, needs, refs: [] };
 }
 export default defineAnimal({
+  catalog: { id: 3, name: '鼠鼠' },
   key: 'mouse', status: 'released', archetype: 'declaredScore',
   uses: ['placement.final', 'game.terminal'],
   interactions: { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',

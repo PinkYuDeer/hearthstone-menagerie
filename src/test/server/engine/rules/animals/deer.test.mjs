@@ -1,6 +1,12 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deer, runPipeline, deriveScores } from '#server/engine/rules/index.mjs';
+import deer from '#server/engine/rules/animals/deer.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -11,6 +17,7 @@ import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#te
 // not public approval reachability or command permission enforcement.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(deer);
+const rulesFor = (opponents = []) => scoringRuleSet(deer, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2, order = ['B', 'C', 'D', 'A', 'E', 'F', 'G', 'H']) =>
   scenario({ id: 'deer-score', matchRound }).players(roster).pick('A', 'deer').rankings(order);
 const native = () => base().declare('A', { targetId: 'B' }, { id: 'link', status: 'approved' });
@@ -19,14 +26,14 @@ const god = (terminal, matchRound = 1) => base(matchRound).god('deer', { bind: '
   .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
 const scoreFor = (result, playerId, origin) => result.effects.filter(row => row.source.animalKey === 'deer'
   && row.recipient === playerId && (!origin || row.source.origin === origin)).reduce((sum, row) => sum + row.delta, 0);
-const interactions = scoringInteractionMatrix({ animalKey: 'deer', baseline: () => terminalForMatrix(native()),
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'deer', baseline: () => terminalForMatrix(native()),
   recipient: 'A', deltas: [4] });
 
 describeAnimal(deer, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: 4 }, B: { skillScore: 0 } } },
   dependencies: [{ kind: 'placement.final' }, { kind: 'game.terminal', baseline: () => god(9) }],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
+    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
       .declare('D', { targetId: 'B' }, { id: 'copied-link', status: 'approved' }),
     expected: { state: 'ready', results: { A: { skillScore: 4 }, D: { skillScore: 3 } } } },
     god8: { status: 'enabled', baseline: () => god(8), expected: result => assert.equal(scoreFor(result, 'C', 'symbiosis'), 0) },
@@ -70,7 +77,7 @@ test('deer 联动: whole-game terminal unknown → no unrelated gate; delayed Go
 test('deer 联动: copied subject keeps its own placement → copied target cannot disable the parrot subject', () => {
   const builder = base(2, ['B', 'D', 'C', 'E', 'F', 'G', 'H', 'A']).pick('D', 'parrot')
     .copy('D', 'A', { status: 'approved' }).declare('D', { targetId: 'B' }, { id: 'copy-link', status: 'approved' });
-  const result = runPipeline(builder.build(ruleSet));
+  const result = runPipeline(builder.build(rulesFor([parrot])));
   assert.equal(scoreFor(result, 'D', 'copy'), 2);
   assert.equal(result.effects[0].source.grantUseId, 'copy:D');
 });

@@ -17,7 +17,7 @@ import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { normalizeGameType } from '#server/ingest/service/classification.mjs';
-import { ANIMAL_KEYS } from '#server/engine/rules/ruleset.mjs';
+import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
 import { rounds as roundWindow } from '#server/engine/rules/kernel/windows.mjs';
 
 const outputRoot = layout.logPath('rules/replay');

@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, until, hedgehog, createRuleSet, FACT_DEFINITIONS, deriveScores } from '#server/engine/rules/index.mjs';
+import hedgehog from '#server/engine/rules/animals/hedgehog.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { until } from '#server/engine/rules/kernel/windows.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
@@ -19,7 +24,7 @@ const report = (g, entries, actor = g.judge, grant = use(g)) => {
 };
 const read = (g, requestId = use(g).useId) => createRoomFacts(g.room()).restrict(['damage'],
   { requestId, subjectId: use(g).subjectId }).observe('damage', until(20), { playerId: use(g).subjectId });
-const effects = g => deriveScores(createRuleSet({ animals: [hedgehog, parrot], facts: FACT_DEFINITIONS }), g.room()).effects
+const effects = g => deriveScores(createRuleSet([hedgehog, parrot], { facts: FACT_DEFINITIONS }), g.room()).effects
   .filter(row => row.kind === 'score' && row.source.animalKey === 'hedgehog');
 
 test('damage physical identity: matching native/copy reports merge; different amounts conflict before scoring', () => {
@@ -41,7 +46,7 @@ test('damage qualification: explicit no-trigger report → retain raw approval w
   g.action(g.judge, 'report_skunk_damage', { playerId: use(g).subjectId, noTrigger: true });
   const before = structuredClone(g.room());
   assert.deepEqual(read(g).items, []); assert.deepEqual(effects(g), []);
-  const result = deriveScores(createRuleSet({ animals: [hedgehog, parrot], facts: FACT_DEFINITIONS }), g.room());
+  const result = deriveScores(createRuleSet([hedgehog, parrot], { facts: FACT_DEFINITIONS }), g.room());
   assert.ok(result.needs.some(row => row.query.kind === 'damage' && row.query.op === 'coverage'));
   assert.deepEqual(g.room(), before);
   const saved = report(g, [{ gameRound: 1, outcome: 'win' }, { gameRound: 2, outcome: 'tie' }]);

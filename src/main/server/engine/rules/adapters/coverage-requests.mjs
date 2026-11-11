@@ -1,5 +1,5 @@
 /** Converts pure animal coverage facets to authenticated command candidates. */
-import { ANIMAL_IMPLEMENTATIONS } from '#server/engine/rules/animals/implementations.mjs';
+import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
 import { whole, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
@@ -56,9 +56,9 @@ export function projectCombatCoverageCandidates(room, derivation) {
 
 export function combatCoverageCandidates(room, { definitions = [] } = {}) {
   if (!coverageActive(room)) return [];
-  const registered = new Map([...ANIMAL_IMPLEMENTATIONS, ...definitions].map(definition => [definition.key, definition]));
+  const registered = new Map(definitions.map(definition => [definition.key, definition]));
   const instances = deriveGrants(room).map(instance => ({ ...instance,
-    definition: registered.get(instance.animalKey) }));
+    definition: registered.get(instance.animalKey) ?? loadAnimal(instance.animalKey) }));
   const records = roomRecords(room), scoreInputs = readRoomScoreInputs(room, { instances, records });
   if (!scoreInputs.activationInputs.some(input => instances.some(instance => instance.instanceId === input.instanceId
     && instance.state === 'active' && typeof instance.definition?.coverageRequests === 'function'))) return [];

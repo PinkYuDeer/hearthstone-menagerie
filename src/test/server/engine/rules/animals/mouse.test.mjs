@@ -1,6 +1,13 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mouse, runPipeline, deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
+import mouse from '#server/engine/rules/animals/mouse.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -10,6 +17,7 @@ import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#te
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const order = ['B', 'C', 'D', 'A', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(mouse);
+const rulesFor = (opponents = []) => scoringRuleSet(mouse, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2, rankings = order) => scenario({ id: 'mouse-score', matchRound })
   .players(roster).pick('A', 'mouse').rankings(rankings);
 const native = () => base().declare('A', { targetId: 'E' }, { id: 'swap', status: 'approved' });
@@ -18,17 +26,17 @@ const copy = () => native().pick('D', 'parrot').copy('D', 'A', { id: 'grant', st
 const borrowed = (terminal = 9, matchRound = 1) => base(matchRound).god('mouse', { bind: 'C' })
   .declare('god', { targetId: 'E' }, { id: 'god-swap', status: 'approved' })
   .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
-const evaluate = builder => runPipeline(builder.build(ruleSet));
+const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const sourceEffects = (result, useId) => result.effects.filter(row => row.source.useId === useId);
 const delta = (result, id) => result.effects.filter(row => row.recipient === id).reduce((sum, row) => sum + row.delta, 0);
-const interactions = scoringInteractionMatrix({ animalKey: 'mouse', baseline: () => terminalForMatrix(native()),
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'mouse', baseline: () => terminalForMatrix(native()),
   recipient: 'A', deltas: [-1], others: { E: [1] } });
 
 describeAnimal(mouse, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: -1 }, E: { skillScore: 1 } } },
   dependencies: [{ kind: 'placement.final' }, { kind: 'game.terminal', baseline: () => borrowed() }],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: copy,
+    copy: { opponents: [parrot], status: 'enabled', baseline: copy,
       expected: { state: 'ready', results: { A: { skillScore: -1 }, D: { skillScore: -2 }, E: { skillScore: 1 } } } },
     god8: { status: 'enabled', baseline: () => borrowed(8), expected: result => assert.equal(delta(result, 'C'), 0) },
     god9: { status: 'enabled', baseline: () => borrowed(9), expected: result => assert.equal(delta(result, 'C'), -3) },
@@ -37,9 +45,9 @@ describeAnimal(mouse, { ruleSet, baseline: native,
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => base().declare('A', { targetId: 'E' }, { id: 'private-swap' }),
     forbiddenPaths: ['current.skills.*.payload.targetId'] }],
-  withdrawal: [{ baseline: copy, recordId: 'grant',
+  withdrawal: [{ opponents: [parrot], baseline: copy, recordId: 'grant',
     expected: { state: 'ready', results: { A: { skillScore: -1 }, D: { skillScore: 0 }, E: { skillScore: 1 } } } },
-  { baseline: copy, recordId: 'swap', expected: { state: 'ready',
+  { opponents: [parrot], baseline: copy, recordId: 'swap', expected: { state: 'ready',
     results: { A: { skillScore: 0 }, D: { skillScore: -2 }, E: { skillScore: 2 } } } }],
 });
 
@@ -56,7 +64,7 @@ for (const status of ['pending', 'rejected']) test(`mouse 图鉴: native ${statu
   const builder = base().declare('A', { targetId: 'E' }, { id: 'unused-native', status })
     .pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
     .declare('D', { targetId: 'E' }, { id: 'copied', status: 'approved' });
-  const result = evaluate(builder);
+  const result = evaluate(builder, [parrot]);
   assert.equal(delta(result, 'D'), -2); assert.equal(delta(result, 'E'), 2);
 });
 
@@ -70,7 +78,7 @@ test('mouse 图鉴: copied disabled source → valid native target priority surv
   const builder = base(2, rankings).declare('A', { targetId: 'E' }, { id: 'native', status: 'approved' })
     .pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
     .declare('D', { targetId: 'E' }, { id: 'copied', status: 'approved' });
-  const result = evaluate(builder);
+  const result = evaluate(builder, [parrot]);
   assert.equal(sourceEffects(result, 'copied').every(row => row.delta === 0), true);
   assert.equal(sourceEffects(result, 'native').find(row => row.recipient === 'E').delta, 1);
 });
@@ -78,7 +86,7 @@ test('mouse 图鉴: copied disabled source → valid native target priority surv
 test('mouse 图鉴: God parrot copies the same native target → only the native target-side swap applies', () => {
   const builder = native().god('parrot', { bind: 'D' }).copy('god', 'A', { id: 'god-grant', status: 'approved' })
     .declare('god', { targetId: 'E' }, { id: 'god-copied', status: 'approved' });
-  const result = evaluate(builder), effects = sourceEffects(result, 'god-copied');
+  const result = evaluate(builder, [parrot]), effects = sourceEffects(result, 'god-copied');
   assert.equal(effects.find(row => row.recipient === 'D').delta, -2);
   assert.equal(effects.find(row => row.recipient === 'E').delta, 0);
   assert.equal(effects.every(row => row.source.origin === 'symbiosis' && row.source.grantUseId === 'god-grant'), true);
@@ -95,7 +103,7 @@ test('mouse 图鉴: fractional custom placement scores → exchange retains full
 });
 
 test('mouse 图鉴: production record adapter → authored native and copy arithmetic is preserved', () => {
-  const builder = copy(), result = deriveScores(ruleSet, builder.productRoom());
+  const builder = copy(), result = deriveScores(rulesFor([parrot]), builder.productRoom());
   assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'A'), -1);
   assert.equal(delta(result, 'D'), -2); assert.equal(delta(result, 'E'), 1);
   const registered = deriveScores(RULE_SET, native().productRoom());

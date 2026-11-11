@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, at, rounds, whole, deriveScores, createRuleSet, FACT_DEFINITIONS, dog, rooster, peacock,
-  evaluateConstraint, CONSTRAINT_DEFINITIONS, buildRoomTimeline, flamingo } from '#server/engine/rules/index.mjs';
+import { createRoomFacts, at, rounds, whole, deriveScores, createRuleSet, FACT_DEFINITIONS,
+  evaluateConstraint, CONSTRAINT_DEFINITIONS, buildRoomTimeline } from '#server/engine/rules/index.mjs';
+import dog from '#server/engine/rules/animals/dog.mjs';
+import rooster from '#server/engine/rules/animals/rooster.mjs';
+import peacock from '#server/engine/rules/animals/peacock.mjs';
+import flamingo from '#server/engine/rules/animals/flamingo.mjs';
 import { sourceScenario, declare } from '#test/server/support/room.mjs';
 import { httpFixture } from '#test/server/support/http.mjs';
 
@@ -192,7 +196,7 @@ test('R1.5 消费覆盖：无关选手的零击杀不能完成火烈鸟目标范
   record(s, { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 8 } });
   record(s, { kind: 'kill.coverage', key: { playerId: s.id(2), metric: 'kills', fromRound: 1, throughRound: 8 },
     value: { closed: true, complete: true, noTrigger: true } });
-  const rules = createRuleSet({ animals: [flamingo], facts: FACT_DEFINITIONS });
+  const rules = createRuleSet([flamingo], { facts: FACT_DEFINITIONS });
   const result = deriveScores(rules, s.room);
   assert.equal(result.effects.some(effect => effect.key.includes(':zero-kills:')), false);
   assert.ok(result.needs.some(row => row.query.kind === 'kill'));
@@ -225,7 +229,7 @@ test('R1.5 实际观察：通用存活事实供狗读取 → 正常获得本回�
     value: { opponentId: s.id(7), killable: true, survived: true, hasIceBlock: false } });
   record(s, { kind: 'kill.coverage', key: { playerId: s.id(0), metric: 'survival', fromRound: 1, throughRound: 20 },
     value: { closed: true, complete: true, noTrigger: false } });
-  const derived = deriveScores(createRuleSet({ animals: [dog], facts: FACT_DEFINITIONS }), s.room);
+  const derived = deriveScores(createRuleSet([dog], { facts: FACT_DEFINITIONS }), s.room);
   const scores = derived.effects.filter(effect => effect.kind === 'score' && effect.source.animalKey === 'dog');
   assert.equal(scores.length, 1);
   assert.equal(scores[0].delta, dog.params.reward);
@@ -236,7 +240,7 @@ test('R1.5 实际观察：通用生命与损失供雄鸡读取 → 不依赖动�
   record(s, { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 20 } });
   record(s, { kind: 'battle.courage', key: { playerId: s.id(0), gameRound: 4 },
     value: { opponentId: s.id(7), selfHealth: 10, opponentHealth: 30, damage: rooster.params.minCourageDamage } });
-  const derived = deriveScores(createRuleSet({ animals: [rooster], facts: FACT_DEFINITIONS }), s.room);
+  const derived = deriveScores(createRuleSet([rooster], { facts: FACT_DEFINITIONS }), s.room);
   const scores = derived.effects.filter(effect => effect.kind === 'score' && effect.key.includes(':yong:'));
   assert.equal(scores.length, 1);
   assert.equal(scores[0].delta, rooster.params.courageReward);
@@ -271,7 +275,7 @@ test('R1.5 种族集合：孔雀选野兽但只有龙数量 → 请求野兽事�
   record(s, { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 14 } });
   for (const gameRound of [10, 12, 14]) record(s, { kind: 'tribe.count',
     key: { playerId: s.id(0), gameRound, tribes: ['龙'] }, value: { opponentId: s.id(7), selfCount: 2, opponentCount: 2 } });
-  const derived = deriveScores(createRuleSet({ animals: [peacock], facts: FACT_DEFINITIONS }), s.room);
+  const derived = deriveScores(createRuleSet([peacock], { facts: FACT_DEFINITIONS }), s.room);
   assert.equal(derived.effects.some(effect => effect.kind === 'score' && effect.source.animalKey === 'peacock'), false);
   assert.equal(derived.needs.filter(need => need.query.kind === 'tribe.count').length, 3);
 });
@@ -281,13 +285,13 @@ test('R1.5 战斗结束护甲：终局8仅登记回合2护甲 → 不获得雄�
   record(s, { kind: 'placement.final', key: { playerId: s.id(0) }, value: { rank: 1 } });
   record(s, { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 8 } });
   record(s, { kind: 'armor.terminal', key: { playerId: s.id(0), gameRound: 2 }, value: { armor: 5 } });
-  const derived = deriveScores(createRuleSet({ animals: [rooster], facts: FACT_DEFINITIONS }), s.room);
+  const derived = deriveScores(createRuleSet([rooster], { facts: FACT_DEFINITIONS }), s.room);
   assert.equal(derived.effects.some(effect => effect.key.includes(':wu:')), false);
   assert.ok(derived.needs.some(need => need.query.kind === 'armor.terminal'));
 });
 
 test('R1.5 战斗结束护甲人工入口：登记终局回合护甲 → 武；撤回 → 缺证', () => {
-  const s = sourceScenario('rooster', 'native'), rules = createRuleSet({ animals: [rooster], facts: FACT_DEFINITIONS });
+  const s = sourceScenario('rooster', 'native'), rules = createRuleSet([rooster], { facts: FACT_DEFINITIONS });
   record(s, { kind: 'placement.final', key: { playerId: s.id(0) }, value: { rank: 1 } });
   record(s, { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 8 } });
   const missing = deriveScores(rules, s.room);

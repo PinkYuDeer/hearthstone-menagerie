@@ -7,6 +7,7 @@ const params = { reward: 1 };
 const refsOf = refs => [...new Map(refs.map(ref => [canonicalText(ref), ref])).entries()]
   .sort(([a], [b]) => a.localeCompare(b)).map(([, ref]) => ref);
 export default defineAnimal({
+  catalog: { id: 27, name: '狗' },
   key: 'dog', status: 'released', archetype: 'passiveTrigger',
   uses: ['survival.killable', 'game.terminal', 'eliminationRound'],
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',

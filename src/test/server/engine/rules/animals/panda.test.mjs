@@ -1,6 +1,14 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { panda, runPipeline, deriveScores, instanceIdFor, SETTLEMENT_PARAMS, RULE_SET } from '#server/engine/rules/index.mjs';
+import panda from '#server/engine/rules/animals/panda.mjs';
+import { runPipeline, SETTLEMENT_PARAMS } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -12,6 +20,7 @@ import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#te
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const order = ['B', 'C', 'D', 'A', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(panda);
+const rulesFor = (opponents = []) => scoringRuleSet(panda, { opponents, facts: ruleSet.facts });
 const native = () => scenario({ id: 'panda-score' }).players(roster).pick('A', 'panda').rankings(order);
 const borrowed = (terminal = 9, matchRound = 1, deaths = {}) => {
   const builder = scenario({ id: 'panda-god', matchRound }).players(roster).god('panda', { bind: 'A' }).rankings(order)
@@ -21,10 +30,10 @@ const borrowed = (terminal = 9, matchRound = 1, deaths = {}) => {
   return builder;
 };
 const copy = () => native().pick('D', 'parrot').copy('D', 'A', { id: 'panda-grant', status: 'approved' });
-const evaluate = builder => runPipeline(builder.build(ruleSet));
+const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const delta = (result, id, origin = null) => result.effects.filter(row => row.recipient === id
   && (!origin || row.source.origin === origin)).reduce((sum, row) => sum + row.delta, 0);
-const interactions = scoringInteractionMatrix({ animalKey: 'panda', baseline: () => terminalForMatrix(native()).fact('eliminationRound', { playerId: 'E' }, 12, { id: 'matrix:death:E' }),
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'panda', baseline: () => terminalForMatrix(native()).fact('eliminationRound', { playerId: 'E' }, 12, { id: 'matrix:death:E' }),
   recipient: 'E', deltas: [panda.params.reward], others: { A: [0], B: [-1], C: [-1], D: [-1], F: [1], G: [1], H: [1] } });
 const rulingInput = (builder, ruling) => {
   const input = builder.build(ruleSet), instanceId = instanceIdFor('native', 'A', 'panda');
@@ -39,7 +48,7 @@ describeAnimal(panda, { ruleSet, baseline: native,
   dependencies: [{ kind: 'placement.final' }, { kind: 'eliminationRound', baseline: () => borrowed() },
     { kind: 'game.terminal', baseline: () => borrowed() }],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: copy,
+    copy: { opponents: [parrot], status: 'enabled', baseline: copy,
       expected: { state: 'ready', results: { A: { skillScore: 1 }, B: { skillScore: -2 }, D: { skillScore: -1 }, E: { skillScore: 2 } } } },
     god8: { status: 'enabled', baseline: () => borrowed(8), expected: result => assert.equal(delta(result, 'E'), 0) },
     god9: { status: 'enabled', baseline: () => borrowed(9), expected: result => {
@@ -52,7 +61,7 @@ describeAnimal(panda, { ruleSet, baseline: native,
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => native().pick('B', 'mouse').declare('B', { targetId: 'E' }, { id: 'private-other' }),
     forbiddenPaths: ['current.skills.*.payload.targetId'] }],
-  withdrawal: [{ baseline: copy, recordId: 'panda-grant',
+  withdrawal: [{ opponents: [parrot], baseline: copy, recordId: 'panda-grant',
     expected: { state: 'ready', results: { A: { skillScore: 0 }, B: { skillScore: -1 }, E: { skillScore: 1 } } } },
   { baseline: () => borrowed(), recordId: 'death:E', expected: result => {
     assert.equal(result.settlement.state, 'blocked');

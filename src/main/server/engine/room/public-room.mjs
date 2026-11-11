@@ -5,7 +5,7 @@ import { projectRuleFacts, ruleFactForms } from '#server/engine/rule-fact-action
 import { evidenceNeeds } from '#server/engine/rules/adapters/evidence-needs.mjs';
 import { roleForSkill, isArmorSkill, GOD_FIRST_EFFECT_ROUND, REFLECTABLE_EXECUTION_ANIMAL_KEYS } from '#server/engine/record-readers.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { collaborationAwaitingAcknowledgement } from '#server/engine/rules/kernel/execution-requests.mjs';
@@ -22,10 +22,10 @@ const validAnimal = value => { try { animalKeyOf(value); return true; } catch { 
 const requestKind = request => request.kind ?? request.payload?.mode ?? (request.animalKey === 'parrot' ? 'copy' : 'use');
 const confirmedCurrentRound = room => room.phase === 'finished' ? (room.rounds ?? []).find(round => round.number === room.roundNumber && round.confirmedAt) : null;
 const definitionForRole = role => {
-  try { const key = animalKeyOf(role); return RULE_SET.animals.find(animal => animal.key === key); } catch { return null; }
+  try { return loadAnimal(animalKeyOf(role)); } catch { return null; }
 };
 const declarationDefinition = (room, source) => {
-  try { const key = animalForUse(room, source); return RULE_SET.animals.find(animal => animal.key === key); } catch { return null; }
+  try { return loadAnimal(animalForUse(room, source)); } catch { return null; }
 };
 
 function publicSnapshot(room) {

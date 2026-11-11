@@ -1,6 +1,13 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mandarinDuck, runPipeline, deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
+import mandarinDuck from '#server/engine/rules/animals/mandarin-duck.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -8,7 +15,9 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
 
 // Pure adapter/kernel mathematics; command permissions remain in public lifecycle tests until stage 5.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const ruleSet = scoringRuleSet(mandarinDuck), evaluate = builder => runPipeline(builder.build(ruleSet));
+const ruleSet = scoringRuleSet(mandarinDuck);
+const rulesFor = (opponents = []) => scoringRuleSet(mandarinDuck, { opponents, facts: ruleSet.facts });
+const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const base = (options = {}) => scenario(options).players(ids).pick('A', 'mandarin-duck').rankings(ids)
   .fact('game.terminal', { kind: 'rules' }, 12, { id: 'terminal' });
 const native = () => base().declare('A', { targetId: 'B' }, { id: 'pair', status: 'approved' });
@@ -29,18 +38,19 @@ const finals = (result, expected) => {
   for (const [playerId, total] of Object.entries(expected))
     assert.equal(result.settlement.results.find(row => row.playerId === playerId).finalScore, total);
 };
-const entry = (baseline, expected) => ({ status: 'enabled', baseline, expected: result => finals(result, expected) });
+const entry = (baseline, expected, opponents = []) => ({ status: 'enabled', baseline, opponents,
+  expected: result => finals(result, expected) });
 
 describeAnimal(mandarinDuck, { ruleSet, baseline: native,
   expected: result => finals(result, { A: 8, B: 8 }),
   dependencies: [{ kind: 'placement.final' }, { kind: 'game.terminal', baseline: () => borrowed(9) }],
   matrix: {
-    bear: entry(() => native().god('bear', { bind: 'A' }), { A: 9, B: 7 }),
-    turtle: entry(() => native().god('turtle', { bind: 'A' }), { A: 9, B: 8 }),
-    skunk1: entry(() => reflected(1), { A: 9, B: 9, D: 5.5 }),
-    skunk2: entry(() => reflected(2), { A: 8, B: 8, D: 5.5, F: 2.5 }),
-    skunk3: entry(() => reflected(3), { A: 9, B: 9, D: 5.5, F: 2.5, G: 2.5 }),
-    copy: entry(copied, { A: 22 / 3, B: 22 / 3, C: 22 / 3 }),
+    bear: entry(() => native().god('bear', { bind: 'A' }), { A: 9, B: 7 }, [bear]),
+    turtle: entry(() => native().god('turtle', { bind: 'A' }), { A: 9, B: 8 }, [turtle]),
+    skunk1: entry(() => reflected(1), { A: 9, B: 9, D: 5.5 }, [skunk]),
+    skunk2: entry(() => reflected(2), { A: 8, B: 8, D: 5.5, F: 2.5 }, [skunk, parrot]),
+    skunk3: entry(() => reflected(3), { A: 9, B: 9, D: 5.5, F: 2.5, G: 2.5 }, [skunk, parrot]),
+    copy: entry(copied, { A: 22 / 3, B: 22 / 3, C: 22 / 3 }, [parrot]),
     god8: entry(() => borrowed(8), { B: 7, C: 6 }),
     god9: entry(() => borrowed(9), { B: 6.5, C: 6.5 }),
     godLater: entry(() => scenario().players(ids).rankings(ids).god('mandarin-duck', { bind: 'C' })
@@ -49,14 +59,14 @@ describeAnimal(mandarinDuck, { ruleSet, baseline: native,
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => base().declare('A', { targetId: 'B' }, { id: 'private-pair' }),
     forbiddenPaths: ['current.skills.*.payload.targetId'] }],
-  withdrawal: [{ baseline: copied, recordId: 'grant', expected: result => finals(result, { A: 8, B: 8, C: 6 }) },
-    { baseline: copied, recordId: 'pair', expected: result => finals(result, { A: 9, B: 6.5, C: 6.5 }) }],
+  withdrawal: [{ opponents: [parrot], baseline: copied, recordId: 'grant', expected: result => finals(result, { A: 8, B: 8, C: 6 }) },
+    { opponents: [parrot], baseline: copied, recordId: 'pair', expected: result => finals(result, { A: 9, B: 6.5, C: 6.5 }) }],
 });
 
 test('鸳鸯图鉴: copied connected group → one exact mean including skill and judge adjustment, penalty stays last', () => {
   const builder = copied().decide('adjustment', 0.1, { playerId: 'A', id: 'adjust-A' })
     .decide('adjustment', -0.3, { playerId: 'C', id: 'adjust-C' });
-  const input = builder.build(ruleSet), average = (9.1 + 7 + 5.7) / 3;
+  const input = builder.build(rulesFor([parrot])), average = (9.1 + 7 + 5.7) / 3;
   const result = runPipeline({ ...input, records: { ...input.records, penalties: [{ playerId: 'A', active: true,
     requirement: 'upgrade_tavern', delta: -3, sourceRequestIds: ['execution'] }] } });
   finals(result, { A: average - 3, B: average, C: average });
@@ -70,7 +80,7 @@ test('鸳鸯图鉴: positive and negative decimal adjustments → all group memb
     for (const [playerId, value] of Object.entries(adjustments)) builder.decide('adjustment', value, { playerId, id: `adjust:${playerId}` });
     const average = (2200 + Math.round((adjustments.A ?? 0) * 100)
       + Math.round((adjustments.B ?? 0) * 100) + Math.round((adjustments.C ?? 0) * 100)) / 300;
-    finals(evaluate(builder), { A: average, B: average, C: average });
+    finals(evaluate(builder, [parrot]), { A: average, B: average, C: average });
   }
 });
 
@@ -94,25 +104,25 @@ test('鸳鸯图鉴: mouse, theft, panda and judge corrections → completed ordi
 test('鸳鸯图鉴: native and copied bindings form separate groups → each component keeps its own average', () => {
   const separate = native().pick('C', 'parrot').copy('C', 'A', { status: 'approved' })
     .declare('C', { targetId: 'D' }, { status: 'approved' });
-  finals(evaluate(separate), { A: 8, B: 8, C: 5.5, D: 5.5 });
+  finals(evaluate(separate, [parrot]), { A: 8, B: 8, C: 5.5, D: 5.5 });
 });
 
 test('鸳鸯图鉴: only a real bottom pair earns unlucky reward, reciprocal sources preserve both owners', () => {
   const builder = base().declare('A', { targetId: 'G' }, { status: 'approved' })
     .pick('H', 'parrot').copy('H', 'A', { status: 'approved' })
     .declare('H', { targetId: 'G' }, { id: 'bottom', status: 'approved' });
-  const result = evaluate(builder);
+  const result = evaluate(builder, [parrot]);
   finals(result, { A: 14 / 3, G: 14 / 3, H: 14 / 3 });
   const bonus = result.effects.filter(row => row.key.includes('unlucky'));
   assert.deepEqual(bonus.map(row => row.recipient).sort(), ['G', 'H']);
   const reciprocal = scenario().players(ids).rankings(ids).fact('game.terminal', { kind: 'rules' }, 12)
     .pick('G', 'mandarin-duck').declare('G', { targetId: 'H' }, { status: 'approved' })
     .pick('H', 'parrot').copy('H', 'G', { status: 'approved' }).declare('H', { targetId: 'G' }, { status: 'approved' });
-  const pair = evaluate(reciprocal);
+  const pair = evaluate(reciprocal, [parrot]);
   finals(pair, { G: 2.5, H: 2.5 });
   assert.equal(pair.effects.filter(row => row.key.includes('unlucky')).every(row => row.duckBindings[0].sources.length === 2), true);
   const indirect = evaluate(base().declare('A', { targetId: 'G' }, { status: 'approved' })
-    .pick('H', 'parrot').copy('H', 'A', { status: 'approved' }).declare('H', { targetId: 'A' }, { status: 'approved' }));
+    .pick('H', 'parrot').copy('H', 'A', { status: 'approved' }).declare('H', { targetId: 'A' }, { status: 'approved' }), [parrot]);
   finals(indirect, { A: 4, G: 4, H: 4 });
   assert.equal(indirect.effects.some(row => row.key.includes('unlucky')), false);
 });
@@ -122,17 +132,17 @@ test('鸳鸯 K1: unlucky reward reflects before average and first-pass rewards e
     .declare('A', { targetId: 'B' }, { status: 'approved' })
     .pick('D', 'skunk').declare('D', { targetId: 'A' }, { status: 'approved' });
   // A:2-1=1, B:1+1=2; first pass A=.5,B=1.5, second mean=1. D gains -.5 then -.25.
-  finals(evaluate(builder), { A: 1, B: 1, D: 6.25 });
+  finals(evaluate(builder, [skunk]), { A: 1, B: 1, D: 6.25 });
   const member = native().god('skunk', { bind: 'B' }).declare('god', { targetId: 'A' }, { status: 'approved' });
-  finals(evaluate(member), { A: 9.25, B: 9.25 });
+  finals(evaluate(member, [skunk]), { A: 9.25, B: 9.25 });
 });
 
 test('鸳鸯 K1: reflection precedes turtle in each sharing pass; self reflection gains zero', () => {
   const builder = native().pick('D', 'skunk').declare('D', { targetId: 'B' }, { status: 'approved' })
     .god('turtle', { bind: 'B' });
-  finals(evaluate(builder), { A: 7.5, B: 7.25, D: 4.5 });
+  finals(evaluate(builder, [skunk, turtle]), { A: 7.5, B: 7.25, D: 4.5 });
   const self = native().god('skunk', { bind: 'B' }).declare('god', { targetId: 'B' }, { status: 'approved' });
-  finals(evaluate(self), { A: 7, B: 7 });
+  finals(evaluate(self, [skunk]), { A: 7, B: 7 });
 });
 
 test('鸳鸯图鉴: prebinding target becomes host → entire edge inactive; registered production adapter uses same exact mean', () => {

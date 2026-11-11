@@ -1,16 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, createRuleSet, FACT_DEFINITIONS, rooster, deriveScores, ANIMAL_KEYS, whole, until }
-  from '#server/engine/rules/index.mjs';
+import { createRoomFacts, FACT_DEFINITIONS, deriveScores, whole, until } from '#server/engine/rules/index.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
+import rooster from '#server/engine/rules/animals/rooster.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
 
 const players = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const rules = createRuleSet({ animals: [rooster], facts: FACT_DEFINITIONS });
+const rules = createRuleSet([rooster], { facts: FACT_DEFINITIONS });
 const inert = key => ({ key, emit: () => ({ effects: [], needs: [] }), present: { texts: {} } });
-const productRules = createRuleSet({ animals: [rooster, parrot,
-  ...ANIMAL_KEYS.filter(key => !['rooster', 'parrot'].includes(key)).map(inert)], facts: FACT_DEFINITIONS });
+const productRules = createRuleSet([rooster, parrot,
+  ...ANIMAL_KEYS.filter(key => !['rooster', 'parrot'].includes(key)).map(inert)], { facts: FACT_DEFINITIONS });
 const authored = () => scenario().players(players).pick('A', 'rooster').rankings(['B', 'A', ...players.slice(2)])
   .fact('game.terminal', { kind: 'rules' }, 20, { id: 'terminal' });
 // R1.5：人工和自动都需要1..首次候选回合的通用范围；单次击杀及旧annotation不是覆盖。

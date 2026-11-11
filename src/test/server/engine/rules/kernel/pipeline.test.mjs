@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as rules from '#server/engine/rules/index.mjs';
+import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { createRuleSet, KERNEL_PARAMS, animalKeyOf } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
+import { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { readRoomRecords } from '#server/engine/rules/adapters/room-records.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
+import { runPipeline, SETTLEMENT_PARAMS, SCORE_PIPELINE_STAGES } from '#server/engine/rules/kernel/pipeline.mjs';
+import { score, note, constraint, need } from '#server/engine/rules/kernel/effects.mjs';
+import { intersect, from, until, whole } from '#server/engine/rules/kernel/windows.mjs';
+import elephant from '#server/engine/rules/animals/elephant.mjs';
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+
+const rules = { defineAnimal, derive, deriveScores, readRoomRecords, createRoomFacts, readRoomScoreInputs,
+  runPipeline, SETTLEMENT_PARAMS, SCORE_PIPELINE_STAGES, KERNEL_PARAMS, score, note, constraint, need,
+  intersect, from, until, whole, animalKeyOf, elephant, bear, turtle, skunk };
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
 // Pure kernel/adapter contract inputs: explicit persisted data exercises the
@@ -21,7 +39,7 @@ const definition = (patch = {}) => rules.defineAnimal({ key: 'elephant', archety
   interactions: { targeting: 'notDirected', immunity: 'none', reflection: 'none', armor: 'none', copy: 'allowed', symbiosis: 'window' },
   present: { catalogKey: 'elephant', formKey: null, texts: {} },
   emit: () => ({ effects: [], needs: [] }), ...patch });
-const ruleSet = animals => rules.loadRuleSet({ animals });
+const ruleSet = animals => createRuleSet(animals, { facts: FACT_DEFINITIONS, constraints: CONSTRAINT_DEFINITIONS });
 function pipeline(input, animals, transform = null) {
   const set = ruleSet(animals), derived = rules.derive(set, input);
   const records = rules.readRoomRecords(input), facts = rules.createRoomFacts(input, { catalog: set.facts });

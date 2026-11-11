@@ -1,15 +1,11 @@
 /** Shared authored scoring fixtures; real grants/interceptors, not a public room lifecycle.
  * Source: catalog 巨型/玄甲回响/反弹, D2, architecture §15.6; confirmed 2026-11-04. */
 import assert from 'node:assert/strict';
-import { bear, turtle, skunk, createRuleSet, FACT_DEFINITIONS } from '#server/engine/rules/index.mjs';
-import parrot from '#server/engine/rules/animals/parrot.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 
-// Shared matrices use the actual grant definition from their explicit ruleset.
-export const parrotGrantCarrier = parrot;
-
-export const scoringRuleSet = (definition, { facts = FACT_DEFINITIONS } = {}) => createRuleSet({
-  animals: [definition, bear, turtle, skunk, parrotGrantCarrier], facts,
-});
+export const scoringRuleSet = (definition, { opponents = [], facts = FACT_DEFINITIONS } = {}) =>
+  createRuleSet([definition, ...opponents], { facts });
 export const scoreRowsFor = (result, animalKey, recipient) => result.effects.filter(row => row.kind === 'score'
   && row.source.animalKey === animalKey && (recipient == null || row.recipient === recipient));
 const amounts = rows => rows.map(row => row.delta).sort((a, b) => a - b);
@@ -33,7 +29,7 @@ function freeReflectors(builder, recipient) {
 }
 
 /** Five cases share legal setup and explicit arithmetic; expected deltas are supplied by each animal. */
-export function scoringInteractionMatrix({ animalKey, baseline, recipient, deltas, others = {} }) {
+export function scoringInteractionMatrix({ animalKey, baseline, recipient, deltas, opponents, others = {} }) {
   assert.ok(typeof baseline === 'function' && Array.isArray(deltas) && deltas.length > 0);
   assert.ok(deltas.every(delta => Number.isFinite(delta) && delta !== 0));
   const actors = freeReflectors(baseline(), recipient), origins = ['native', 'copy', 'symbiosis'];
@@ -42,7 +38,13 @@ export function scoringInteractionMatrix({ animalKey, baseline, recipient, delta
   const matrix = {};
   for (const mode of ['bear', 'turtle', 'skunk1', 'skunk2', 'skunk3']) {
     const layers = mode.startsWith('skunk') ? Number(mode.at(-1)) : 0;
-    matrix[mode] = { status: 'enabled', baseline() {
+    const keys = layers ? ['skunk', ...(layers > 1 ? ['parrot'] : [])] : [mode];
+    const definitions = keys.map(key => {
+      const definition = opponents?.[key];
+      if (definition?.key !== key) throw new TypeError(`Explicit interaction opponent required: ${key}`);
+      return definition;
+    });
+    matrix[mode] = { status: 'enabled', opponents: definitions, baseline() {
       const builder = baseline();
       assert.deepEqual(freeReflectors(builder, recipient), actors);
       if (!layers) return builder.god(mode, { bind: recipient, fromRound: 1 });

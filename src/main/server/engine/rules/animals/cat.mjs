@@ -5,6 +5,7 @@ import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
 
 const params = { minimumRound: 1, maximumRound: 9, maximumEffectiveRound: 10, charges: 2 };
 export default defineAnimal({
+  catalog: { id: 8, name: '小猫' },
   key: 'cat', status: 'released', archetype: 'timedCommand',
   uses: ['tavern.upgrade', 'tavern.affordability', 'execution.confirmed'],
   interactions: CONSTRAINT_INTERACTIONS, params, paramsSchema: integerParamsSchema(params),

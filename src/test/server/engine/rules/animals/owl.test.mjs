@@ -1,6 +1,15 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { owl, createRuleSet, FACT_DEFINITIONS, runPipeline, deriveScores, defineAnimal } from '#server/engine/rules/index.mjs';
+import owl from '#server/engine/rules/animals/owl.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -12,6 +21,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // Source: owl 梦呓, architecture §15.6, user D6; the final test uses real actions.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], boundary = owl.params.minBoundaryRound;
 const ruleSet = scoringRuleSet(owl);
+const rulesFor = (opponents = []) => scoringRuleSet(owl, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2) => scenario({ id: 'owl-score', matchRound }).players(roster).rankings(roster);
 function observation(builder, { requestId = 'dream', playerId = 'A', opponentId = 'C', gameRound = boundary + 1,
   outcome = 'win', id = `battle:${gameRound}`, state = 'known', ghost } = {}) {
@@ -33,9 +43,9 @@ const god = (gameRound, matchRound = 1) => {
 const copy = () => observation(native().pick('B', 'parrot').copy('B', 'A', { id: 'copy-dream', status: 'approved' })
   .declare('B', { gameRound: boundary }, { id: 'copied-dream', status: 'approved' }),
 { requestId: 'copied-dream', playerId: 'B', opponentId: 'D', id: 'copy-battle' });
-const evaluate = builder => runPipeline(builder.build(ruleSet));
+const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const effects = result => result.effects.filter(row => row.source.animalKey === 'owl');
-const interactions = scoringInteractionMatrix({ animalKey: 'owl', baseline: native,
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'owl', baseline: native,
   recipient: 'A', deltas: [owl.params.nightReward], others: { C: [owl.params.nightReward] } });
 const reward = owl.params.nightReward, penalty = owl.params.dayPenalty;
 test('owl 梦呓: observed ghost battles remain facts but never score for either player', () => {
@@ -53,7 +63,7 @@ const suite = describeAnimal(owl, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: reward }, C: { skillScore: reward } } },
   dependencies: [{ kind: 'battle.result' }, { kind: 'game.terminal' }],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: copy, expected: { state: 'ready', results: { A: { skillScore: reward },
+    copy: { opponents: [parrot], status: 'enabled', baseline: copy, expected: { state: 'ready', results: { A: { skillScore: reward },
       B: { skillScore: reward }, C: { skillScore: reward }, D: { skillScore: reward } } } },
     god8: { status: 'enabled', baseline: () => god(8), expected: { state: 'ready', results: { A: { skillScore: 0 }, C: { skillScore: 0 } } } },
     god9: { status: 'enabled', baseline: () => god(9), expected: { state: 'ready', results: { A: { skillScore: reward }, C: { skillScore: reward } } } },
@@ -109,12 +119,12 @@ test('owl 梦呓: day loss and night victory cancel numerically → nonzero batt
 });
 
 test('owl 梦呓: copied use and God share no action identity → withdrawing a grant preserves the native score', () => {
-  const builder = copy(), result = evaluate(builder), copied = effects(result).filter(row => row.source.origin === 'copy');
+  const builder = copy(), result = evaluate(builder, [parrot]), copied = effects(result).filter(row => row.source.origin === 'copy');
   assert.equal(copied.length, 2);
   assert.ok(copied.every(row => row.source.useId === 'copied-dream' && row.source.grantUseId === 'copy-dream'
     && row.source.ownerId === 'B' && row.source.subjectId === 'B'));
   builder.withdraw('copy-dream');
-  const withdrawn = evaluate(builder);
+  const withdrawn = evaluate(builder, [parrot]);
   assert.equal(withdrawn.settlement.results.find(row => row.playerId === 'A').skillScore, reward);
   assert.equal(effects(withdrawn).some(row => row.source.origin === 'copy'), false);
   const borrowed = evaluate(god(9));
@@ -151,7 +161,7 @@ test('owl D6: unknown or conflicting terminal blocks a nonzero outcome → known
 
 test('owl 梦呓: custom fractional amounts → full precision and declaration boundaries stay structural', () => {
   const custom = defineAnimal({ ...owl, params: { ...owl.params, dayPenalty: -0.125, nightReward: 0.375 } });
-  const result = runPipeline(native().build(createRuleSet({ animals: [custom], facts: FACT_DEFINITIONS })));
+  const result = runPipeline(native().build(createRuleSet([custom], { facts: FACT_DEFINITIONS })));
   assert.equal(result.settlement.results.find(row => row.playerId === 'A').skillScore, custom.params.nightReward);
   assert.deepEqual(owl.declare.schema.required, ['gameRound']); assert.equal(owl.declare.schema.additionalProperties, false);
   assert.ok(owl.declare.stages.includes('pre')); assert.equal(owl.declare.charges, 1);

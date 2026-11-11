@@ -60,6 +60,17 @@ test('a computed import path hides dependencies → the guard refuses an uncheck
   check('require(modulePath);', ['B6-dynamic-module']);
 });
 
+test('animal registry assembly: only the fixed discovered-file loader may use a computed require', () => {
+  const registry = 'src/main/server/engine/rules/animal-registry.mjs';
+  const source = "import {createRequire} from 'node:module'; import {fileURLToPath} from 'node:url'; "
+    + 'const require=createRequire(import.meta.url); const load=url=>require(fileURLToPath(url)).default;';
+  check(source, [], registry);
+  check(source, ['B6-dynamic-module'], kernel);
+  check('require(modulePath);', ['B6-dynamic-module'], registry);
+  check('export async function load(path){return import(path);}', ['B6-dynamic-module'], registry);
+  check(source, ['B6-dynamic-module'], 'src/main/server/engine/rules/adapters/registry.mjs');
+});
+
 test('Date, process or performance reads the current clock → B6 rejects direct and aliased clocks (§1.8)', () => {
   for (const source of [
     'Date.now();', 'new Date();', 'Date(0);', 'globalThis.Date.now();',

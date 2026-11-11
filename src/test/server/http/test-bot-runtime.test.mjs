@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
-import { ANIMAL_KEYS } from '#server/engine/rules/ruleset.mjs';
+import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
 import { createRoomTransactions, persistFullState } from '#server/http/room-store.mjs';
 import { createTestBotRuntime } from '#server/http/test-bot-runtime.mjs';
 

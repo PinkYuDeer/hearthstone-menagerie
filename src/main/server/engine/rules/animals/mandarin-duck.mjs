@@ -142,6 +142,7 @@ function applySharing({ activations, totals, contextFor, interactions }) {
 
 const params = { unluckyRanks: [7, 8], unluckyReward: 1 };
 export default defineAnimal({
+  catalog: { id: 19, name: '鸳鸯' },
   key: 'mandarin-duck', status: 'released', archetype: 'finalizer',
   uses: ['placement.final', 'game.terminal'],
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',

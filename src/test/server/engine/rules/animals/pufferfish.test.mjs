@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveScores, loadRuleSet }
-  from '#server/engine/rules/index.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { loadRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { combatFixture, ids } from '#test/server/engine/rules/support/source-fixture.mjs';
 
 // Rules layer (stage 08b task 5): the public combat game's picks and inert God as a
@@ -11,7 +11,7 @@ const rules = loadRuleSet();
 let operation = 0;
 /** The publicCombatGame() interface over a rules fixture. */
 function publicCombatGame({ picks }) {
-  const s = combatFixture({ picks, id: `puffer-${++operation}` });
+  const s = combatFixture({ picks, id: `puffer-${++operation}`, ruleSet: rules });
   let uses = 0;
   return { s, ids, judge: 'judge', room: () => s.productRoom(), start() {},
     declare(index, payload) { const id = `puffer-use-${++uses}`; s.request(ids[index], payload, { id, stage: 'pre' }); return id; },

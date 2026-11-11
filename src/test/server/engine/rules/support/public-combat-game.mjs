@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createTestEngine } from '#test/server/support/engine.mjs';
-import { ANIMAL_KEYS } from '#server/engine/rules/index.mjs';
+import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
 import { confirmEntryNotices } from '#test/server/engine/rules/support/helpers/unit-flow-entry-notices.mjs';
 
 const fillers = ['cat', 'rabbit', 'fox', 'weasel', 'peacock', 'goshawk', 'viper', 'parrot'];

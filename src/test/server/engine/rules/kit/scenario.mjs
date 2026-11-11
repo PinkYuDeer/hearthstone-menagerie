@@ -1,14 +1,14 @@
 /** Authored adapter/kernel inputs, never a substitute for old room-engine or HTTP tests.
  * Source: architecture §§3,15.6 / test-writing-rules §N, 1013/v2, 2026-11-03. */
-import { RULES_VERSION, FACT_DEFINITIONS, defineFact, createRoomFacts,
-  deriveGrants, roomRecords, readRoomScoreInputs, animalKeyOf, animalForUse }
-  from '#server/engine/rules/index.mjs';
+import { RULES_VERSION, animalKeyOf } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS, defineFact } from '#server/engine/rules/facts/catalog.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { deriveGrants, animalForUse } from '#server/engine/rules/kernel/grants.mjs';
+import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
+import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { createHash } from 'node:crypto';
 import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
-import { loadRuleSet } from '#server/engine/rules/bootstrap.mjs';
-import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
-import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 
 const copy = structuredClone;
 const detach = value => Array.isArray(value) ? value.map(detach) : value && typeof value === 'object'
@@ -51,8 +51,11 @@ export function scenarioFactCatalog(snapshot, definitions = FACT_DEFINITIONS) {
 }
 
 export class RuleScenario {
-  constructor({ id = 'scenario', matchRound = 2, baseScores = [9, 7, 6, 5, 4, 3, 2, 1], at = fixedAt } = {}) {
+  constructor({ id = 'scenario', matchRound = 2, baseScores = [9, 7, 6, 5, 4, 3, 2, 1], at = fixedAt,
+    ruleSet = null, commandDefinitions = [] } = {}) {
     this.at = at;
+    this.ruleSet = ruleSet;
+    this.commandDefinitions = commandDefinitions;
     this.input = { id, phase: 'playing', roundNumber: matchRound,
       revision: 0, players: [], rounds: [], baseScores: copy(baseScores), judge: { id: 'judge' },
       current: { rulesVersion: RULES_VERSION, picks: {}, physicalRankings: [], rankings: [], skills: [], god: {},
@@ -158,7 +161,7 @@ export class RuleScenario {
     }
     if (type === 'command') {
       // A production command's own validate/write on this input; no executor, engine or derivation.
-      const definition = [...PREGAME_COMMANDS, ...INGEST_COMMANDS].find(row => row.type === data.type);
+      const definition = this.commandDefinitions.find(row => row.type === data.type);
       if (!definition) throw new RangeError('Unknown production command');
       if (!definition.phases.includes(this.input.phase)) throw new RangeError(`Command not allowed in phase ${this.input.phase}`);
       let ids = 0;
@@ -233,7 +236,8 @@ export class RuleScenario {
     const current = this.input.current, god = actor === 'god';
     const envelope = god ? { id, actorType: 'god', ownerId: this.input.god?.id, playerId: current.god?.boundPlayerId ?? null,
       animalKey: current.god?.borrowedAnimalKey, payload } : { id, actorType: 'player', playerId: actor, ownerId: actor, animalKey: current.picks[actor], payload };
-    const validated = validateDeclaration(loadRuleSet(), this.input, envelope, stage ? { stage } : {});
+    if (!this.ruleSet) throw new TypeError('Scenario request requires an explicitly bound ruleSet');
+    const validated = validateDeclaration(this.ruleSet, this.input, envelope, stage ? { stage } : {});
     // The fields request_skill's acceptedRecord stores beside the validated payload: always auto-accepted.
     const record = { autoAccepted: true, resolvedAt: this.at, declarationPhase: validated.declarationPhase,
       declaredBeforeBinding: validated.declaredBeforeBinding, evidenceRevision: 0,
@@ -264,7 +268,8 @@ export class RuleScenario {
     return this.apply({ operationId, type: 'withdraw', data: { id } });
   }
   clone() {
-    const next = new RuleScenario({ at: this.at }); next.input = copy(this.input); next.commands = copy(this.commands);
+    const next = new RuleScenario({ at: this.at, ruleSet: this.ruleSet, commandDefinitions: this.commandDefinitions });
+    next.input = copy(this.input); next.commands = copy(this.commands);
     next.operations = new Map(copy([...this.operations])); return next;
   }
   replay() { for (const command of [...this.commands]) this.apply(command); return this; }

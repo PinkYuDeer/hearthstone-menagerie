@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, until, dog, createRuleSet, FACT_DEFINITIONS, deriveScores } from '#server/engine/rules/index.mjs';
+import dog from '#server/engine/rules/animals/dog.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { until } from '#server/engine/rules/kernel/windows.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
@@ -19,7 +24,7 @@ const report = (g, gameRound, extra = {}, actor = g.judge, grant = use(g)) => {
     ownerId: grant.ownerId, gameRound, opponentId: g.ids[7], killable: true, survived: true, hasIceBlock: false, ...extra });
   return g.room().current.battleReports.at(-1);
 };
-const derive = g => deriveScores(createRuleSet({ animals: [dog, parrot], facts: FACT_DEFINITIONS }), g.room());
+const derive = g => deriveScores(createRuleSet([dog, parrot], { facts: FACT_DEFINITIONS }), g.room());
 const effects = g => derive(g).effects.filter(row => row.kind === 'score' && row.source.animalKey === 'dog');
 const points = g => effects(g).reduce((sum, row) => sum + row.delta, 0);
 

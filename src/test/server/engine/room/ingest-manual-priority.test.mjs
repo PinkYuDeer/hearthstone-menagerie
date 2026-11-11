@@ -4,7 +4,8 @@ import { sourceScenario, declare } from '#test/server/support/room.mjs';
 import { bindFactGame, roomFacts, privateRoom, opponentFactSnapshot, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 import { at, whole, until, rounds, from } from '#server/engine/rules/kernel/windows.mjs';
 import { signedFactCatalog, boardUnit, combatBoardCapture, combatBoardSnapshot, boardBuild } from '#test/server/support/combat-board-facts.mjs';
-import { deriveScores, createRuleSet, FACT_DEFINITIONS, dog } from '#server/engine/rules/index.mjs';
+import { deriveScores, createRuleSet, FACT_DEFINITIONS } from '#server/engine/rules/index.mjs';
+import dog from '#server/engine/rules/animals/dog.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
 import * as ingestAffordabilityCases from '#test/server/support/ingest-cases/ingest-affordability.mjs';
 import * as ingestBattleCourageCases from '#test/server/support/ingest-cases/ingest-battle-courage.mjs';
@@ -536,7 +537,7 @@ test('R1.5 生还矛盾：独立完整或部分保护反证保留冲突，通用
   assert.equal(read(s).state, 'conflict');
 });
 test('R1.5 生还全链：通用自动事实进入原生、复制与共生计分，幽灵不计分且人工不完整范围优先', async () => {
-  const catalog = await signedFactCatalog(), rules = createRuleSet({ animals: [dog, parrot], facts: FACT_DEFINITIONS });
+  const catalog = await signedFactCatalog(), rules = createRuleSet([dog, parrot], { facts: FACT_DEFINITIONS });
   for (const source of ['native', 'copy', 'god']) {
     const s = sourceScenario('dog', source);
     if (source === 'copy') declare(s, { mode: 'copy', targetId: s.id(1) });

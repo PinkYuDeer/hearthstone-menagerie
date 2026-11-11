@@ -14,7 +14,7 @@ function dealt(animals, god) {
 const fillers = ['deer', 'weasel', 'mouse', 'monkey', 'spider', 'mandarin-duck', 'flamingo', 'fox', 'cat', 'rabbit', 'viper', 'peacock', 'owl'];
 
 /** `picks`/`god` override the derived fixture (the intercept rooms use their own eight picks). */
-export function fixture(key, source = 'native', { picks: given, god: givenGod } = {}) {
+export function fixture(key, source = 'native', { picks: given, god: givenGod, ruleSet, commandDefinitions = [] } = {}) {
   const picks = given ? [...given] : Array(8).fill(null);
   const god = givenGod ?? (source === 'god' ? key : key === 'peacock' ? 'owl' : 'peacock');
   if (!given) {
@@ -25,7 +25,7 @@ export function fixture(key, source = 'native', { picks: given, god: givenGod } 
     for (let index = 0; index < 8; index++) if (!picks[index]) picks[index] = fillers.find(candidate => candidate !== god && !picks.includes(candidate));
   }
   dealt(picks, god);
-  const s = scenario({ id: `source-${key}-${source}` }).players([...ids]);
+  const s = scenario({ id: `source-${key}-${source}`, ruleSet, commandDefinitions }).players([...ids]);
   picks.forEach((animal, index) => s.pick(ids[index], animal));
   return s.god(god, { bind: ids[0], fromRound: 1 });
 }
@@ -34,14 +34,14 @@ const combatFillers = ['cat', 'rabbit', 'fox', 'weasel', 'peacock', 'goshawk', '
 /** Rules-layer copy of publicCombatGame() (support/public-combat-game.mjs): game one,
  * `picks` by seat index plus its fillers, and an undeclared (inert) lion God bound to
  * seat 3 at round 8, i.e. effective from round 9. */
-export function combatFixture({ picks = {}, id = 'combat' } = {}) {
+export function combatFixture({ picks = {}, id = 'combat', ruleSet, commandDefinitions = [] } = {}) {
   const used = new Set(Object.values(picks));
   const animals = ids.map((_id, index) => {
     const animal = picks[index] ?? combatFillers.find(key => !used.has(key));
     used.add(animal); return animal;
   });
   dealt(animals, 'lion');
-  const s = scenario({ id, matchRound: 1 }).players([...ids]);
+  const s = scenario({ id, matchRound: 1, ruleSet, commandDefinitions }).players([...ids]);
   animals.forEach((animal, index) => s.pick(ids[index], animal));
   return s.god('lion', { bind: ids[3] });
 }

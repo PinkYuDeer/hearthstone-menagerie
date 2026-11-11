@@ -45,6 +45,7 @@ function coverageRequest(activation, state) {
     refs: [...state.refs, ...state.kills.flatMap(item => item.refs)], needs: state.needs };
 }
 export default defineAnimal({
+  catalog: { id: 25, name: '火烈鸟' },
   key: 'flamingo', status: 'released', archetype: 'declaredScore',
   uses: ['kill', 'game.terminal', 'eliminationRound'],
   interactions: { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',

@@ -1,7 +1,12 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hedgehog, runPipeline, deriveScores }
-  from '#server/engine/rules/index.mjs';
+import hedgehog from '#server/engine/rules/animals/hedgehog.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -10,6 +15,7 @@ import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/ru
 // Qualified facts isolate scoring and closure; real evidence is tested in facts/.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(hedgehog);
+const rulesFor = (opponents = []) => scoringRuleSet(hedgehog, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2) => scenario({ id: 'hedgehog-score', matchRound }).players(roster).rankings(roster)
   .fact('game.terminal', { kind: 'rules' }, 20, { id: 'terminal' });
 const damage = (builder, { subject = 'A', attacker = 'B', gameRound = 4, amount = hedgehog.params.minDamage,
@@ -22,10 +28,10 @@ const copied = () => damage(native().pick('D', 'parrot').copy('D', 'A', { id: 'g
   { subject: 'D', gameRound: 6, id: 'copy-hit' });
 const borrowed = (gameRound = 9, matchRound = 1) => damage(base(matchRound).god('hedgehog', { bind: 'C' }),
   { subject: 'C', gameRound, id: 'god-hit' });
-const evaluate = builder => runPipeline(builder.build(ruleSet));
+const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const delta = (result, id) => result.effects.filter(row => row.recipient === id).reduce((sum, row) => sum + row.delta, 0);
 const ownEffects = result => result.effects.filter(row => row.source.animalKey === 'hedgehog');
-const interactions = scoringInteractionMatrix({ animalKey: 'hedgehog', baseline: native,
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'hedgehog', baseline: native,
   recipient: 'B', deltas: [hedgehog.params.penalty] });
 
 describeAnimal(hedgehog, { ruleSet, baseline: native,
@@ -33,7 +39,7 @@ describeAnimal(hedgehog, { ruleSet, baseline: native,
   dependencies: [{ kind: 'damage' }, { kind: 'game.terminal', expected: { state: 'ready',
     results: { B: { skillScore: hedgehog.params.penalty } } } }],
   matrix: { ...interactions,
-    copy: { status: 'enabled', baseline: copied, expected: { state: 'ready', results: { B: { skillScore: -2 } } } },
+    copy: { opponents: [parrot], status: 'enabled', baseline: copied, expected: { state: 'ready', results: { B: { skillScore: -2 } } } },
     god8: { status: 'enabled', baseline: () => coverage(borrowed(8), 'C', 9),
       expected: { state: 'ready', results: { B: { skillScore: 0 } } } },
     god9: { status: 'enabled', baseline: () => borrowed(9),
@@ -47,7 +53,7 @@ describeAnimal(hedgehog, { ruleSet, baseline: native,
   withdrawal: [{ baseline: native, recordId: 'hit', expected: result => {
     assert.equal(result.settlement.state, 'blocked'); assert.ok(result.needs.some(row => row.query.kind === 'damage'));
     assert.equal(delta(result, 'B'), 0);
-  } }, { baseline: copied, recordId: 'grant', expected: { state: 'ready', results: { B: { skillScore: hedgehog.params.penalty } } } }],
+  } }, { opponents: [parrot], baseline: copied, recordId: 'grant', expected: { state: 'ready', results: { B: { skillScore: hedgehog.params.penalty } } } }],
 });
 
 test('hedgehog 图鉴: repeated qualifying hits by one attacker → one penalty at its earliest actual round', () => {
@@ -80,7 +86,7 @@ for (const state of ['unknown', 'conflict']) test(`hedgehog evidence: ${state} d
 });
 
 test('hedgehog 图鉴: multiple attackers and independent copied ability → each ability charges each attacker once', () => {
-  const result = evaluate(damage(copied(), { attacker: 'E', id: 'second-attacker' }));
+  const result = evaluate(damage(copied(), { attacker: 'E', id: 'second-attacker' }), [parrot]);
   assert.equal(delta(result, 'B'), -2); assert.equal(delta(result, 'E'), hedgehog.params.penalty);
   assert.equal(ownEffects(result).every(row => row.source.useId === null), true);
   assert.equal(new Set(ownEffects(result).map(row => row.key)).size, 3);

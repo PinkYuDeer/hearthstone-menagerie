@@ -21,7 +21,8 @@
 
 ## 任务
 
-- [ ] **任务 1. 规则集自动加载、按需装载**
+- [x] **任务 1. 规则集自动加载、按需装载**
+  - 补充范围：轻量目录发现、按需注册器及共享身份/常量；28 动物图鉴 ID/名称、目录读取方及公开投影按需查询、调用方导入与测试构造；边界检查仅允许注册装配模块动态加载，保留原编号、断言和条数。
   - 范围：`rules/bootstrap.mjs`、`ruleset.mjs`、`index.mjs`、`animals/implementations.mjs`；`src/test/server/engine/rules/kit/`；它们的测试。
   - 引擎启动时扫描 `animals/` 自动加载，文件名必须等于 `key`。删除 `implementations.mjs` 的列表、`index.mjs` 逐只的导出、`ruleset.mjs` 的键名表。
   - 规则集可以只装载指定的几只动物：`createRuleSet([...])`。规则测试套件默认用它建一个小规则集，只装被测的动物和用例点名的对手。

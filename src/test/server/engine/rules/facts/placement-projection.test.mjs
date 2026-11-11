@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, until, whole } from '#server/engine/rules/index.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { until, whole } from '#server/engine/rules/kernel/windows.mjs';
 
 // Read-only adapter contract inputs isolate projection propagation from room commands.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];

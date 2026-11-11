@@ -3,6 +3,7 @@
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 
 export default defineAnimal({
+  catalog: { id: 7, name: '鹦鹉' },
   key: 'parrot', archetype: 'meta', status: 'released', uses: [],
   params: {},
   paramsSchema: { type: 'object', additionalProperties: false },

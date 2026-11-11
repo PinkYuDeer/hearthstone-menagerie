@@ -1,6 +1,11 @@
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { elephant, runPipeline } from '#server/engine/rules/index.mjs';
+import elephant from '#server/engine/rules/animals/elephant.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal, ANIMAL_CONTRACTS, INTERACTION_CASES } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -14,7 +19,8 @@ const orderFor = (rank, subject = 'A') => {
   const order = roster.filter(id => id !== subject); order.splice(rank - 1, 0, subject); return order;
 };
 const rules = scoringRuleSet(elephant);
-const evaluate = builder => runPipeline(builder.build(rules));
+const rulesFor = (opponents = []) => scoringRuleSet(elephant, { opponents, facts: rules.facts });
+const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const playerResult = (result, playerId = 'A') => {
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(result.diagnostics, []);
   const row = result.settlement.results.find(item => item.playerId === playerId); assert.ok(row); return row;
@@ -47,7 +53,7 @@ const projectPrivate = (room, viewer, result) => {
   return projectRoom(room, viewer);
 };
 
-const interactions = scoringInteractionMatrix({ animalKey: 'elephant', baseline: native,
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'elephant', baseline: native,
   recipient: 'A', deltas: [2] });
 
 const suite = describeAnimal(elephant, {
@@ -60,7 +66,7 @@ const suite = describeAnimal(elephant, {
   ],
   matrix: {
     ...interactions,
-    copy: { status: 'enabled', baseline: copied,
+    copy: { opponents: [parrot], status: 'enabled', baseline: copied,
       expected: { state: 'ready', results: { A: { rank: 1, skillScore: 0 }, B: { rank: 8, skillScore: 2, finalScore: 3 } } } },
     god8: { status: 'enabled', baseline: () => borrowed({ timing: 8 }),
       expected: { state: 'ready', results: { A: { skillScore: 0, finalScore: 1 } } } },
@@ -90,10 +96,10 @@ const suite = describeAnimal(elephant, {
       } },
   ],
   withdrawal: [
-    { id: 'copy-grant', baseline: copied, recordId: 'elephant-grant',
+    { opponents: [parrot], id: 'copy-grant', baseline: copied, recordId: 'elephant-grant',
       expected: { state: 'ready', results: { A: { skillScore: 0 }, B: { skillScore: 0, finalScore: 1 } } },
       history: room => assert.equal(room.current.skills.find(row => row.id === 'elephant-grant').withdrawn, true) },
-    { id: 'god-copy-retains-native', baseline: () => doubled(9), recordId: 'god-elephant-grant',
+    { opponents: [parrot], id: 'god-copy-retains-native', baseline: () => doubled(9), recordId: 'god-elephant-grant',
       expected: { state: 'ready', results: { A: { skillScore: 2, finalScore: 3 } } } },
     { id: 'required-timing', baseline: borrowed, recordId: 'death:A',
       expected: result => {
@@ -146,7 +152,7 @@ test('elephant 庇护: first-game God death timing absent or conflicting → exp
 
 for (const [timing, total] of [[8, 2], [9, 4]])
   test(`elephant 庇护: native and God parrot-copy share a host at ${timing} → independent sources total ${total}`, () => {
-    const builder = doubled(timing), built = builder.build(rules), result = runPipeline(built), actual = playerResult(result);
+    const builder = doubled(timing), built = builder.build(rulesFor([parrot])), result = runPipeline(built), actual = playerResult(result);
     assert.equal(actual.skillScore, total); assert.equal(actual.finalScore, actual.baseScore + total);
     assert.equal(built.instances.filter(row => row.animalKey === 'elephant').length, 2);
     assert.equal(built.records.declarations.length, 1); assert.equal(built.records.declarations[0].kind, 'copy');
@@ -160,8 +166,8 @@ for (const [timing, total] of [[8, 2], [9, 4]])
   });
 
 test('elephant 庇护: native and copied instances → no passive request exists before or after calculation', () => {
-  for (const builder of [native(), copied(), borrowed(), doubled(9)]) {
-    const before = builder.persisted(), built = builder.build(rules); runPipeline(built);
+  for (const [builder, opponents] of [[native(), []], [copied(), [parrot]], [borrowed(), []], [doubled(9), [parrot]]]) {
+    const before = builder.persisted(), built = builder.build(rulesFor(opponents)); runPipeline(built);
     assert.equal(before.current.skills.every(row => row.kind === 'copy'), true);
     assert.equal(built.records.declarations.every(row => row.kind === 'copy'), true);
     assert.deepEqual(builder.persisted(), before);
@@ -171,9 +177,9 @@ test('elephant 庇护: native and copied instances → no passive request exists
 
 test('elephant 庇护: withdrawn copy is granted again → one current passive returns and no old use is resurrected', () => {
   const builder = copied().withdraw('elephant-grant');
-  assert.equal(playerResult(evaluate(builder), 'B').skillScore, 0);
+  assert.equal(playerResult(evaluate(builder, [parrot]), 'B').skillScore, 0);
   builder.copy('B', 'A', { id: 'replacement-grant' }).approve('replacement-grant');
-  const built = builder.build(rules), result = runPipeline(built);
+  const built = builder.build(rulesFor([parrot])), result = runPipeline(built);
   assert.equal(playerResult(result, 'B').skillScore, 2);
   assert.equal(built.instances.filter(row => row.animalKey === 'elephant' && row.owner === 'B' && row.state === 'active').length, 1);
   assert.equal(built.records.declarations.find(row => row.useId === 'elephant-grant').withdrawn, true);

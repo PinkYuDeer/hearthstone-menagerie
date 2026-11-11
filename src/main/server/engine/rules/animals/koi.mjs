@@ -5,6 +5,7 @@ import { scoreAtTerminal } from '#server/engine/rules/shared/terminal-effect.mjs
 
 const params = { diceCount: 2, minimumDie: 1, maximumDie: 6, negativeThrough: 2, divisor: 2, doubleMaximumReward: 6 };
 export default defineAnimal({
+  catalog: { id: 28, name: '锦鲤' },
   key: 'koi', status: 'released', archetype: 'postgameAction', uses: ['game.terminal'],
   interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },

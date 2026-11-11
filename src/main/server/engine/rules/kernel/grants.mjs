@@ -2,7 +2,7 @@
  * Source: architecture §5.1 / D2, 1013/v2, confirmed 2026-11-03. */
 import { animalKeyOf, GRANT_PRIORITY, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { from, whole } from '#server/engine/rules/kernel/windows.mjs';
-import parrot from '#server/engine/rules/animals/parrot.mjs';
+import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 
 export const instanceIdFor = (origin, ownerId, animalKey) => `${origin}:${ownerId}:${animalKey}`;
 const kindOf = use => use.kind ?? use.payload?.mode ?? 'use';
@@ -42,7 +42,7 @@ export function symbiosisWindow(room, params = KERNEL_PARAMS) {
   return from(start);
 }
 
-export function deriveGrants(room, { params = KERNEL_PARAMS, animals = [parrot] } = {}) {
+export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
   const instances = new Map();
   function add(animalKey, owner, subject, origin, state, grantWindow, sourceUseId = null) {
     const instanceId = instanceIdFor(origin, owner, animalKey), existing = instances.get(instanceId);
@@ -60,7 +60,8 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals = [parrot] 
   for (const choice of choices) {
     const state = choice.subject == null ? 'pendingBinding' : 'active';
     add(choice.animalKey, choice.owner, choice.subject, choice.origin, state, choice.window);
-    const definition = animals.find(animal => animal.key === choice.animalKey);
+    const definition = animals === undefined ? loadAnimal(choice.animalKey)
+      : animals.find(animal => animal.key === choice.animalKey);
     if (!definition?.grants) continue;
     const owner = choice.origin === 'symbiosis'
       ? { actorType: 'god', ownerId: choice.owner, playerId: choice.subject } : { playerId: choice.owner };
