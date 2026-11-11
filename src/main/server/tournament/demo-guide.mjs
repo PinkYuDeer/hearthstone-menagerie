@@ -174,6 +174,10 @@ export class DemoGuideController {
     // the referee confirms their actual execution later. Field-wide notices
     // are already completed by the engine when their last receipt arrives.
     if (room.phase === 'pregame' && collaboration.mode === 'two_step') return true;
+    // A mechanical restriction whose range only closes later (e.g. goshawk dark gifts until the game
+    // end) cannot be confirmed yet: nothing waits on the referee now, so the lesson moves on and the
+    // execution is confirmed once its range closes.
+    if (request.executionStatus === 'pending_evidence') return true;
     return !!collaboration.completedAt;
   }
 

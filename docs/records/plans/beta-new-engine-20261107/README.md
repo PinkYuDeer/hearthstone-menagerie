@@ -53,7 +53,7 @@
 | 07 | [07-demo.md](07-demo.md) | 演示与教程 | 完成 2026-11-09 |
 | 08 | [08-cutover.md](08-cutover.md) | 一次切换，删除旧代码 | 完成 2026-11-10（全量用时留阶段 08b） |
 | 08b | [08b-test-speed.md](08b-test-speed.md) | 测试分层与提速；按改动选择测试（用户 2026-11-10 插入） | 完成 2026-11-10 |
-| 09 | [09-page-forms.md](09-page-forms.md) | 页面表单由声明生成 | 进行中（任务 1、2、4、5 完成，任务 3 待走查） |
+| 09 | [09-page-forms.md](09-page-forms.md) | 页面表单由声明生成 | 进行中（任务 1–5 完成，待阶段验收） |
 | 10 | [10-data-conversion.md](10-data-conversion.md) | 删除剩余版本开关与数字编号；转换已保存的数据 | 未开始 |
 | 11 | [11-missing-facts.md](11-missing-facts.md) | 采集规划、依赖表推导、铸币上限、终局护甲、回放检查 | 未开始 |
 | 12 | [12-animal-files.md](12-animal-files.md) | 单文件动物与图鉴构建 | 未开始 |

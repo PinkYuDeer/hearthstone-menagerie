@@ -86,7 +86,11 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
     const noTrigger=form.elements.noTrigger.checked;
     const entries=noTrigger?[]:[...form.querySelectorAll('[data-skunk-slot]')].map(row=>{const n=row.dataset.skunkSlot;return {outcome:'loss',killerId:data.get('source'+n),gameRound:data.get('round'+n)===''?null:Number(data.get('round'+n)),damage:data.get('damage'+n)===''?null:Number(data.get('damage'+n))};});
     if(!noTrigger&&entries.some(entry=>!entry.killerId)){viewActions.toast('请选择作用人，或勾选本局未触发',true);return;}
-    if(await viewActions.act('report_skunk_damage',{skillRequestId:form.dataset.skill,...(viewActions.isJudge()?{playerId:form.dataset.player}:{}),entries,noTrigger},viewActions.isJudge()?'反甲登记已确认':'已提交裁判核对，仅你和裁判可见')){viewActions.clearFormDraft(form);viewState.skunkRoundCounts.delete(viewActions.skunkRoundKey(form.dataset.skill));viewActions.render();}return;
+    // A passive hedgehog ledger (no declaration) names the holder, and for the God its owner.
+    const passive=form.dataset.skill.startsWith('passive:'),godLedger=passive&&form.dataset.skill.endsWith(':god');
+    const subject=passive?{playerId:form.dataset.player,...(godLedger?{actorType:'god',ownerId:viewState.room.god?.id}:{})}
+      :{skillRequestId:form.dataset.skill,...(viewActions.isJudge()?{playerId:form.dataset.player}:{})};
+    if(await viewActions.act('report_skunk_damage',{...subject,entries,noTrigger},viewActions.isJudge()?'反甲登记已确认':'已提交裁判核对，仅你和裁判可见')){viewActions.clearFormDraft(form);viewState.skunkRoundCounts.delete(viewActions.skunkRoundKey(form.dataset.skill));viewActions.render();}return;
   }
   if(form.id==='elimination-edit-form'){await viewActions.reviseElimination(form);return;}
   if(form.id==='pregame-start-form'){await viewActions.submitPregameStart(form);return;}
