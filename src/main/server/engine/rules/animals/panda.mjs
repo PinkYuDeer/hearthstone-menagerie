@@ -70,7 +70,9 @@ export default defineAnimal({
       if (override) { delta = override.delta; label = 'ruling'; }
       else if (id === subject) { delta = own.value === ctx.params.winnerRank ? ctx.params.reward : 0; label = delta ? 'winner' : 'own'; }
       else { delta = rank.value > own.value ? ctx.params.reward : ctx.params.penalty; label = rank.value > own.value ? 'below' : 'above'; }
-      if (id === subject || delayed && rank.value === ctx.params.winnerRank) {
+      // The winner is never eliminated: its placement happens at the game end, whatever the window
+      // (an elimination-round time would stay unknown and leave a partial interceptor undecidable).
+      if (id === subject || rank.value === ctx.params.winnerRank) {
         const timing = scoreAtTerminal(activation, ctx.timeline.finalRound());
         if (timing.needs.length) { needs.push(...timing.needs); continue; }
         round = timing.round; eventTime = timing.eventTime; refs = [...refs, ...timing.refs];

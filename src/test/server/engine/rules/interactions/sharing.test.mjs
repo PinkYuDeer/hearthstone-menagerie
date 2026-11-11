@@ -26,3 +26,17 @@ test('sharing graph contract: cycle with a separate component → each vertex pa
   assert.equal(result.effects.find(row => row.recipient === 'A').duckBindings.length, 3);
   assert.deepEqual(applySharing({ activations: activations.toReversed(), totals, contextFor, interactions }), result);
 });
+
+// Mid-game a reflected share can reward a player whose total is not known yet. That player is in
+// no share group (every member needs a known total), so the reward is kept and the share unchanged.
+test('sharing with a derived reward for a player without a known total → reward kept, no crash, share unchanged', () => {
+  const activations = [activation('A', 'B')];
+  const totals = [{ playerId: 'A', total: 9 }, { playerId: 'B', total: 5 }];
+  const reward = effect => ({ ...effect, recipient: 'E', delta: -0.5, exactDelta: undefined, tags: ['derived'] });
+  const interactions = { protectionFor: () => ({ protected: false, needs: [] }),
+    applyFinal: effect => ({ effect, needs: [], triggered: [], derived: effect.recipient === 'A' ? [reward(effect)] : [] }),
+    apply: effect => ({ effect, needs: [], triggered: [], derived: [] }) };
+  const result = applySharing({ activations, totals, contextFor, interactions });
+  assert.deepEqual(result.finalShares.map(({ playerId, total }) => [playerId, total]), [['A', 7], ['B', 7]]);
+  assert.equal(result.effects.filter(row => row.recipient === 'E').length, 1);
+});

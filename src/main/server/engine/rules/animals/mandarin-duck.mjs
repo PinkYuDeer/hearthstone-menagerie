@@ -108,7 +108,10 @@ function applySharing({ activations, totals, contextFor, interactions }) {
     triggered.push(...result.triggered);
     effects.push(result.effect);
     const effect = result.effect;
-    values.set(effect.recipient, add(values.get(effect.recipient), effect.exactDelta ?? rational(effect.delta)));
+    // A derived reward can reach a player whose total is not known yet (mid-game). That player is in
+    // no share group, so only known totals carry into the snapshot; the reward effect still applies.
+    if (values.has(effect.recipient))
+      values.set(effect.recipient, add(values.get(effect.recipient), effect.exactDelta ?? rational(effect.delta)));
     changed.add(effect.recipient);
   }
   function share(group, snapshot, second = false) {

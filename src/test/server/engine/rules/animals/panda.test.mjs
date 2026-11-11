@@ -139,3 +139,16 @@ test('panda 图鉴: public adjudicate and clear → adapter supplies current rul
   assert.equal(cleared.every(row => row.source.useId === null && row.source.legacyRequestId === null
     && row.source.instanceId === grant.instanceId), true);
 });
+
+// The winner is never eliminated, so its placement is timed at the game end. A reflection that
+// only covers the winner from round 9 (first-game God skunk) must not leave that time undecidable.
+test('panda 图鉴: winner under a God reflection from round 9 → placement timed at the game end, no interceptor-time need', () => {
+  const builder = scenario({ id: 'panda-winner-reflection', matchRound: 1 }).players(roster).pick('A', 'panda').rankings(order)
+    .god('skunk', { bind: 'C' }).declare('god', { targetId: order[0] }, { id: 'skunk-god', status: 'approved' })
+    .fact('game.terminal', { kind: 'rules' }, 12, { id: 'terminal' });
+  for (const playerId of order.slice(1)) builder.fact('eliminationRound', { playerId }, 12, { id: `death:${playerId}` });
+  const result = runPipeline(builder.build(RULE_SET));
+  assert.deepEqual(result.needs.filter(row => row.reason === 'interceptor_time_unknown'), []);
+  const winner = result.effects.find(row => row.recipient === order[0] && row.source.animalKey === 'panda' && row.key.includes(':placement:'));
+  assert.equal(winner?.round, 12);
+});
