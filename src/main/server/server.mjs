@@ -17,7 +17,9 @@ import { validateAllowedAnimalKeys } from "#server/engine/room/commands/draft.mj
 import { cleanBattleTag, requireBattleTag } from "#server/accounts/battletag.mjs";
 import { createSessionHttp } from '#server/http/routes/sessions.mjs';
 import { declarationForms } from "#server/engine/rules/adapters/declaration-forms.mjs";
-import { animalRefreshAvailability } from "#server/engine/room/commands/room-roster.mjs";
+import { createRoomView } from '#server/http/room-view.mjs';
+import { createRoomStreams } from '#server/http/room-streams.mjs';
+import { createRoomPresence } from '#server/http/room-presence.mjs';
 import { canSubmitSkillEvidence, canViewAttachment, projectAttachment } from "#server/engine/room/public-room.mjs";
 import { DiscussionStore } from "#server/community/discussions.mjs";
 import { reconcileDiscussionBoosts } from "#server/community/discussion-boosts.mjs";
@@ -53,13 +55,9 @@ import { createIngestRuleEvidenceStore } from "#server/ingest/integration/ingest
 import { planIngestRoomAdmission, ingestRoomEventMetadata } from "#server/ingest/integration/ingest-room-batch.mjs";
 import { createVerifiedCardCatalogRegistry, createCardCatalogHttp, ruleSnapshotCardBuilds } from "#server/engine/verified-card-catalog.mjs";
 import { createIngestCompanionPresence, projectIngestCompanionContext } from "#server/ingest/integration/ingest-companion-state.mjs";
-import { projectRoomSelections } from "#server/ingest/integration/ingest-selection-previews.mjs";
-import { projectRoomMatchmaking } from "#server/ingest/integration/ingest-matchmaking.mjs";
 import { createIngestLiveStageProjector } from "#server/ingest/integration/ingest-live-stage.mjs";
-import { projectRoomParty } from "#server/ingest/integration/ingest-party-roster.mjs";
 
 import { sendContent } from "#server/http/http-content.mjs";
-import { createSseTransport } from "#server/http/sse-transport.mjs";
 import { createStaticHttp } from "#server/http/static-http.mjs";
 import { streamCookieToken, setStreamCookie } from "#server/http/room-stream-cookie.mjs";
 
@@ -346,90 +344,38 @@ export async function createServer(options = {}) {
   const communityHttp = createCommunityHttp({ discussionStore, discussionDb, engine,
     canPublish: accountId => notifications.canPublish(accountId), queueMutation, json, bodyJson, bearer, uuid: UUID,
     oracleOptions, oracleGate });
-  const streams = new Map();
   const ingestCompanionPresence = createIngestCompanionPresence({ rooms: () => engine.roomStates(),
     now: options.ingestCompanionNow, ttlMs: options.ingestCompanionTtlMs });
   const projectLiveStage = createIngestLiveStageProjector({ now: options.ingestCompanionNow });
-  // Ingest-driven revisions can arrive much faster than a browser needs.
-  // Every change is pushed as soon as it happens; only bursts closer than
-  // this minimum gap are merged into one projection of the latest room.
+  const { actorForToken, viewerFor, viewRoom, refreshRoomProjection } = createRoomView({ storedRoom,
+    session: token => engine.session(token), isJudge: (room, actor) => engine.isJudge(room, actor),
+    getRoom: (id, token) => engine.getRoom(id, token),
+    companionSelections: id => ingestCompanionPresence.selections(id),
+    companionConnections: id => ingestCompanionPresence.connections(id),
+    companionParty: id => ingestCompanionPresence.party(id),
+    companionMatchmaking: id => ingestCompanionPresence.matchmaking(id),
+    projectLiveStage, betaTestRoomsEnabled, refreshCoinsEnabled });
+  // Every change is pushed immediately; only bursts inside this gap are merged.
   const ssePublishIntervalMs = options.ssePublishIntervalMs ?? (options.ingestOrigin ? 250 : 0);
-  const ssePublishTimers = new Map();
-  const ssePublishPending = new Map();
-  const ssePublishedAt = new Map();
-  // SSE projections are expensive because visibility is calculated over the
-  // complete audit room. Keep one serialized projection per room revision and
-  // viewer identity. Multiple tabs for the same player/judge can then reuse
-  // the same payload instead of cloning and stringifying the room again.
-  const sseProjectionCache = new Map();
-  // Companion presence and ingest display changes are pushed without touching
-  // the room record or its revision; their version participates in the cache key.
-  const auxiliaryVersions = new Map();
-  const auxiliaryVersion = roomId => auxiliaryVersions.get(roomId) ?? 0;
-  function bumpAuxiliaryVersion(roomId) {
-    auxiliaryVersions.set(roomId, auxiliaryVersion(roomId) + 1);
-    sseProjectionCache.delete(roomId);
-  }
-  const SSE_TOKEN_MARKER = '__zoo_sse_token__';
   const maxSseBufferBytes = options.maxSseBufferBytes ?? 512 * 1024;
   const maxSsePendingEvents = options.maxSsePendingEvents ?? 8;
-  if (!Number.isSafeInteger(maxSseBufferBytes) || maxSseBufferBytes < 1) throw new Error('SSE 缓冲上限须为正整数');
-  if (!Number.isSafeInteger(maxSsePendingEvents) || maxSsePendingEvents < 1) throw new Error('SSE 待发送事件上限须为正整数');
-  const presenceConnections = new Map();
-  const presenceTimers = new Map();
-  const judgePresenceTimers = new Map();
+  const roomStreams = createRoomStreams({ storedRoom, actorForToken, viewerFor, refreshRoomProjection,
+    getRoom: (id, token) => engine.getRoom(id, token), accountLive: request => accountHttp.live(request), bearer,
+    onConnected: (id, actor, response) => roomPresence.connected(id, actor, response),
+    onDisconnected: (id, actor, response) => roomPresence.disconnected(id, actor, response),
+    clearRoomPresence: id => roomPresence.clearRoomPresence(id),
+    ssePublishIntervalMs, maxSseBufferBytes, maxSsePendingEvents });
+  const { publish, publishDeletion, bumpAuxiliaryVersion } = roomStreams;
   let stopping = false;
+  const roomPresence = createRoomPresence({ roomState: id => engine.roomState(id),
+    findSession: token => engine.findSession(token), expirePlayer: (id, playerId, token) => engine.expirePlayer(id, playerId, token),
+    expireAuxiliaryJudge: (id, judgeId) => engine.expireAuxiliaryJudge(id, judgeId),
+    resumePlayer: (id, playerId, token) => engine.resumePlayer(id, playerId, token),
+    transaction, queueMutation, NO_MUTATION, publish, isStopping: () => stopping, presenceGraceMs });
+  const { synchronizePresence } = roomPresence;
   const demoRooms = new DemoRooms({ ...options.demoOptions, onGraduate: authEnabled ? graduateTutorial : null });
   const demoHttp = createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds: name => accountPlayerRounds(accountHistory(), name),
     canPublish: accountId => notifications.canPublish(accountId), json, bodyJson, bearer, uuid: UUID });
-
-  function actorForToken(token) {
-    return token ? engine.session(token) : null;
-  }
-
-  function viewerFor(room, actor) {
-    if (!actor) return { isJudge: false, playerId: null, token: null };
-    const isJudge = engine.isJudge(room, actor);
-    const player = actor.role === 'player'
-      ? (room.players ?? []).find(item => item.sessionToken === actor.token && (item.membership ?? 'active') === 'active'
-        && Number.isInteger(item.seat) && item.seat >= 1 && item.seat <= 8) : null;
-    return { isJudge, playerId: player?.id ?? null, token: actor.token ?? null };
-  }
-
-  function viewRoom(room, token) {
-    const id = room.id, privateRoom = storedRoom(id), actor = actorForToken(token);
-    const viewer = viewerFor(privateRoom, actor);
-    // The command layer already projects visibility (including private
-    // attachment token URLs); only presence/live overlays are added here.
-    const projected = engine.getRoom(id, token ?? null);
-    return refreshRoomProjection(projected, projected, viewer);
-  }
-
-  function refreshRoomProjection(projected, room, viewer) {
-    const selections = ingestCompanionPresence.selections(room.id);
-    const selectionPreviews = selections.length && (viewer.isJudge || room.players.some(player => player.id === viewer.playerId
-      && (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8))
-      ? projectRoomSelections(room, selections, viewer) : undefined;
-    const connections = ingestCompanionPresence.connections(room.id);
-    if (connections.length) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, connections };
-    const party = projectRoomParty(ingestCompanionPresence.party(room.id), room, viewer);
-    if (party) projected.formalCompanion = { ...projected.formalCompanion, party };
-    if (selectionPreviews) projected.formalCompanion = { ...projected.formalCompanion, selectionPreviews };
-    const matchmakingReports = ingestCompanionPresence.matchmaking(room.id);
-    const matchmaking = projectRoomMatchmaking(room, matchmakingReports, { hasSelections: selections.length > 0 });
-    if (matchmaking) projected.formalCompanion = { ...projected.formalCompanion, matchmaking };
-    const liveStage = projectLiveStage(room, { selections, matchmaking: matchmakingReports });
-    if (liveStage) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, liveStage };
-    if (betaTestRoomsEnabled && viewer.isJudge && room.phase === 'lobby' && !room.betaTest) projected.testBotsAvailable = true;
-    if (refreshCoinsEnabled && viewer.playerId && !room.betaTest?.enabled) projected.animalRefresh = animalRefreshAvailability(storedRoom(room.id), viewer.playerId);
-    // Receipts are an internal retry contract; only their owner needs the key.
-    for (const receipt of projected.current?.animalRefreshes ?? []) {
-      if (receipt.playerId !== viewer.playerId) delete receipt.operationId;
-      // A collision would disclose God's private preselection to the player.
-      if (!viewer.isJudge) delete receipt.godSelectionReset;
-    }
-    return projected;
-  }
 
   function migrateDiscussionIdentity(previousName, nextName) {
     if (previousName === nextName) return;
@@ -493,111 +439,6 @@ export async function createServer(options = {}) {
     });
   }
 
-  function streamViewerKey(room, token) {
-    const actor = actorForToken(token);
-    const viewer = viewerFor(storedRoom(room.id), actor);
-    return { viewer, key: viewer.isJudge ? 'judge' : viewer.playerId ? `player:${viewer.playerId}` : 'observer' };
-  }
-
-  function streamPayload(room, token) {
-    const { viewer, key } = streamViewerKey(room, token);
-    const streamVersion = `${room.revision}:${auxiliaryVersion(room.id)}`;
-    let roomCache = sseProjectionCache.get(room.id);
-    if (!roomCache || roomCache.revision !== streamVersion) {
-      roomCache = { revision: streamVersion, views: new Map() };
-      sseProjectionCache.set(room.id, roomCache);
-    }
-    let data = roomCache.views.get(key);
-    if (!data) {
-      // The token is only needed in private attachment URLs. A marker lets us
-      // cache one projection for all tabs belonging to the same viewer while
-      // retaining the existing tokenized attachment URLs on the wire.
-      const projectedRoom = engine.getRoom(room.id, token ?? null);
-      const projected = refreshRoomProjection(projectedRoom, projectedRoom, viewer);
-      data = JSON.stringify({ room: projected });
-      if (token) data = data.replaceAll(token, SSE_TOKEN_MARKER);
-      roomCache.views.set(key, data);
-    }
-    if (!token) return data;
-    return data.replaceAll(SSE_TOKEN_MARKER, token);
-  }
-
-  function dropStream(roomId, response) {
-    const clients = streams.get(roomId);
-    const state = clients?.get(response);
-    if (state) state.closed = true;
-    clients?.delete(response);
-    if (!clients?.size) {
-      streams.delete(roomId);
-      sseProjectionCache.delete(roomId);
-    }
-    response.destroy();
-  }
-
-  function writeStreamUpdate(state, room) {
-    if (!state || state.closed || state.response.destroyed || state.response.writableEnded) return;
-    if (state.authorized && !state.authorized()) return dropStream(state.roomId, state.response);
-    state.latestRoom = room;
-    if (!state.slow && state.lastRevision === room.revision && state.lastAuxiliary === auxiliaryVersion(room.id)) return;
-    if (state.slow) {
-      state.pendingEvents += 1;
-      if (state.pendingEvents > maxSsePendingEvents) dropStream(state.roomId, state.response);
-      return;
-    }
-    if ((state.bufferedBytes?.() ?? state.response.writableLength) > maxSseBufferBytes) {
-      dropStream(state.roomId, state.response);
-      return;
-    }
-    const body = `id: ${room.revision}\ndata: ${streamPayload(room, state.token)}\n\n`;
-    const accepted = (state.output ?? state.response).write(body);
-    state.lastRevision = room.revision;
-    state.lastAuxiliary = auxiliaryVersion(room.id);
-    if (!accepted) {
-      state.slow = true;
-      state.pendingEvents = 0;
-      armStreamDrain(state, room);
-    }
-  }
-
-  function armStreamDrain(state, fallbackRoom) {
-    if (state.drainAttached) return;
-    state.drainAttached = true;
-    (state.output ?? state.response).once('drain', () => {
-      state.drainAttached = false;
-      if (state.closed || state.response.destroyed || state.response.writableEnded) return;
-      state.slow = false;
-      state.pendingEvents = 0;
-      writeStreamUpdate(state, state.latestRoom ?? fallbackRoom);
-    });
-  }
-
-  function publish(room) {
-    if (!ssePublishIntervalMs) {
-      for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, room);
-      return;
-    }
-    // A change after a quiet period is sent at once; only a burst within the
-    // minimum gap is merged into one trailing update with the latest room.
-    const now = Date.now(), last = ssePublishedAt.get(room.id) ?? -Infinity;
-    if (!ssePublishTimers.has(room.id) && now - last >= ssePublishIntervalMs) {
-      ssePublishedAt.set(room.id, now);
-      for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, room);
-      return;
-    }
-    ssePublishPending.set(room.id, room);
-    if (ssePublishTimers.has(room.id)) return;
-    const timer = setTimeout(() => {
-      ssePublishTimers.delete(room.id);
-      const latest = ssePublishPending.get(room.id);
-      ssePublishPending.delete(room.id);
-      if (!latest) return;
-      ssePublishedAt.set(room.id, Date.now());
-      for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, latest);
-    }, Math.max(0, last + ssePublishIntervalMs - now));
-    timer.unref();
-    ssePublishTimers.set(room.id, timer);
-  }
-
   async function publishIngestPresenceEdges(roomIds) {
     for (const roomId of roomIds) {
       const edgeVersion = ingestCompanionPresence.version(roomId);
@@ -613,189 +454,6 @@ export async function createServer(options = {}) {
   const ingestPresenceTimer = options.ingestOrigin && options.ingestCompanionPollMs !== 0
     ? setInterval(() => { void expireIngestPresence().catch(error => console.error('companion presence expiry failed', error.message)); }, 1000) : null;
   ingestPresenceTimer?.unref();
-
-  function activeClaimed(player) {
-    return (player.membership ?? 'active') === 'active' && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8 && typeof player.sessionToken === 'string';
-  }
-
-  function connectionCount(roomId, playerId) {
-    let count = 0;
-    for (const [response, connection] of presenceConnections.get(roomId) ?? []) {
-      if (connection.playerId === playerId && !response.destroyed && !response.writableEnded) count++;
-    }
-    return count;
-  }
-
-  function judgeConnectionCount(roomId, judgeId) {
-    let count = 0;
-    for (const [response, connection] of presenceConnections.get(roomId) ?? []) {
-      if (connection.judgeId === judgeId && !connection.revoked && !response.destroyed && !response.writableEnded) count++;
-    }
-    return count;
-  }
-
-  function cancelDeparture(roomId, playerId) {
-    const timers = presenceTimers.get(roomId);
-    const departure = timers?.get(playerId);
-    if (departure) clearTimeout(departure.timer);
-    timers?.delete(playerId);
-    if (!timers?.size) presenceTimers.delete(roomId);
-  }
-
-  function cancelJudgeDeparture(roomId, judgeId) {
-    const timers = judgePresenceTimers.get(roomId);
-    const departure = timers?.get(judgeId);
-    if (departure) clearTimeout(departure.timer);
-    timers?.delete(judgeId);
-    if (!timers?.size) judgePresenceTimers.delete(roomId);
-  }
-
-  function clearRoomPresence(roomId) {
-    for (const departure of presenceTimers.get(roomId)?.values() ?? []) clearTimeout(departure.timer);
-    presenceTimers.delete(roomId);
-    for (const departure of judgePresenceTimers.get(roomId)?.values() ?? []) clearTimeout(departure.timer);
-    judgePresenceTimers.delete(roomId);
-    presenceConnections.delete(roomId);
-  }
-
-  function scheduleDeparture(roomId, player) {
-    const playerId = player.id;
-    if (stopping || !player.connected || connectionCount(roomId, playerId) || presenceTimers.get(roomId)?.has(playerId)) return;
-    if (!presenceTimers.has(roomId)) presenceTimers.set(roomId, new Map());
-    const departure = { playerId, sessionToken: player.sessionToken, timer: null };
-    presenceTimers.get(roomId).set(playerId, departure);
-    departure.timer = setTimeout(() => {
-      void transaction(roomId, () => {
-        if (stopping || presenceTimers.get(roomId)?.get(playerId) !== departure || connectionCount(roomId, playerId)) return NO_MUTATION;
-        const current = engine.roomState(roomId);
-        const owned = current?.players.find(item => item.id === playerId && activeClaimed(item) && item.connected && item.sessionToken === departure.sessionToken);
-        if (!owned) { cancelDeparture(roomId, playerId); return NO_MUTATION; }
-        return engine.expirePlayer(roomId, playerId, departure.sessionToken) ?? NO_MUTATION;
-      }, room => {
-        synchronizePresence(room.id);
-        publish(room);
-      }).catch(error => {
-        if (presenceTimers.get(roomId)?.get(playerId) === departure) cancelDeparture(roomId, playerId);
-        if (!stopping) synchronizePresence(roomId);
-        console.error('自动离席保存失败：', error);
-      });
-    }, presenceGraceMs);
-    departure.timer.unref();
-  }
-
-  function scheduleJudgeDeparture(roomId, judge) {
-    const judgeId = judge.id;
-    if (stopping || engine.roomState(roomId)?.phase === 'finished' || judge.name === engine.roomState(roomId)?.god.name || judgeConnectionCount(roomId, judgeId) || judgePresenceTimers.get(roomId)?.has(judgeId)) return;
-    if (!judgePresenceTimers.has(roomId)) judgePresenceTimers.set(roomId, new Map());
-    const departure = { judgeId, timer: null };
-    judgePresenceTimers.get(roomId).set(judgeId, departure);
-    departure.timer = setTimeout(() => {
-      void transaction(roomId, () => {
-        if (stopping || judgePresenceTimers.get(roomId)?.get(judgeId) !== departure || judgeConnectionCount(roomId, judgeId)) return NO_MUTATION;
-        const current = engine.roomState(roomId);
-        const member = current?.judges.find((item) => item.id === judgeId);
-        if (!member || current.phase === 'finished' || member.name === current.god.name) { cancelJudgeDeparture(roomId, judgeId); return NO_MUTATION; }
-        return engine.expireAuxiliaryJudge(roomId, judgeId) ?? NO_MUTATION;
-      }, room => {
-        synchronizePresence(room.id);
-        publish(room);
-      }).catch(error => {
-        if (judgePresenceTimers.get(roomId)?.get(judgeId) === departure) cancelJudgeDeparture(roomId, judgeId);
-        if (!stopping) synchronizePresence(roomId);
-        console.error('辅助裁判自动离场保存失败：', error);
-      });
-    }, presenceGraceMs);
-    departure.timer.unref();
-  }
-
-  function synchronizePresence(roomId) {
-    if (stopping) return;
-    const current = engine.roomState(roomId);
-    if (!current) { clearRoomPresence(roomId); return; }
-    const claimed = new Map(current.players.filter(player => !player.testBot && activeClaimed(player) && engine.findSession(player.sessionToken)?.role === 'player').map(player => [player.id, player]));
-    const tokenOwners = new Map([...claimed.values()].map(player => [player.sessionToken, player]));
-    const judges = new Map(current.judges.map(judge => [judge.id, judge]));
-    const namedJudges = new Map(current.judges.map(judge => [judge.name, judge]));
-    for (const connection of presenceConnections.get(roomId)?.values() ?? []) {
-      if (connection.playerId && !claimed.has(connection.playerId)) {
-        // A departed or kicked seat cannot be kept alive by an old observing tab after restoration.
-        connection.playerId = null;
-        connection.revoked = true;
-      }
-      if (!connection.playerId && !connection.revoked) {
-        const owner = tokenOwners.get(connection.token);
-        if (owner) connection.playerId = owner.id;
-      }
-      if (connection.judgeId && !judges.has(connection.judgeId)) {
-        // A previously departed judge's observing tab cannot keep a fresh
-        // same-name registration alive. Only a new room connection can do so.
-        connection.judgeId = null;
-        connection.revoked = true;
-      }
-      if (connection.judgeName && !connection.judgeId && !connection.revoked) {
-        const judge = namedJudges.get(connection.judgeName);
-        if (judge) connection.judgeId = judge.id;
-      }
-    }
-    for (const [playerId, departure] of presenceTimers.get(roomId) ?? []) {
-      if (!claimed.has(playerId) || !claimed.get(playerId).connected || claimed.get(playerId).sessionToken !== departure.sessionToken || connectionCount(roomId, playerId)) cancelDeparture(roomId, playerId);
-    }
-    for (const [playerId, player] of claimed) {
-      if (connectionCount(roomId, playerId)) cancelDeparture(roomId, playerId);
-      else scheduleDeparture(roomId, player);
-    }
-    for (const [judgeId] of judgePresenceTimers.get(roomId) ?? []) {
-      if (!judges.has(judgeId) || judges.get(judgeId).name === current.god.name || judgeConnectionCount(roomId, judgeId)) cancelJudgeDeparture(roomId, judgeId);
-    }
-    for (const [judgeId, judge] of judges) {
-      if (judge.name === current.god.name || judgeConnectionCount(roomId, judgeId)) cancelJudgeDeparture(roomId, judgeId);
-      else scheduleJudgeDeparture(roomId, judge);
-    }
-  }
-
-  function connected(roomId, actor, response) {
-    if (!['player', 'judge'].includes(actor.role)) return;
-    if (!presenceConnections.has(roomId)) presenceConnections.set(roomId, new Map());
-    presenceConnections.get(roomId).set(response, { token: actor.token, playerId: null, judgeId: null, judgeName: actor.role === 'judge' ? actor.name : null, revoked: false });
-    const owner = engine.roomState(roomId)?.players.find(player => player.sessionToken === actor.token && activeClaimed(player));
-    if (owner) cancelDeparture(roomId, owner.id);
-    const judge = actor.role === 'judge' && engine.roomState(roomId)?.judges.find(member => member.name === actor.name);
-    if (judge) cancelJudgeDeparture(roomId, judge.id);
-    // Reopening the same owned stream restores online state without changing
-    // identity. Observers and revoked memberships never acquire a seat here.
-    void transaction(roomId, () => {
-      synchronizePresence(roomId);
-      const connection = presenceConnections.get(roomId)?.get(response);
-      if (stopping || !connection?.playerId || connection.revoked || response.destroyed || response.writableEnded) return NO_MUTATION;
-      return engine.resumePlayer(roomId, connection.playerId, actor.token) ?? NO_MUTATION;
-    }, room => {
-      synchronizePresence(room.id);
-      publish(room);
-    }).catch(error => {
-      if (!stopping) console.error('选手重连保存失败：', error);
-    });
-  }
-
-  function disconnected(roomId, actor, response) {
-    if (!['player', 'judge'].includes(actor.role)) return;
-    const roomConnections = presenceConnections.get(roomId);
-    roomConnections?.delete(response);
-    if (!roomConnections?.size) presenceConnections.delete(roomId);
-    if (!stopping) void queueMutation(() => synchronizePresence(roomId));
-  }
-
-  function publishDeletion(roomId) {
-    const clients = streams.get(roomId);
-    clearRoomPresence(roomId);
-    streams.delete(roomId);
-    sseProjectionCache.delete(roomId);
-    const message = `event: room_deleted\ndata: ${JSON.stringify({ roomId })}\n\n`;
-    for (const state of clients?.values() ?? []) {
-      const response = state.response;
-      state.closed = true;
-      if (!response.destroyed && !response.writableEnded) (state.output ?? response).end(message);
-    }
-  }
 
   // Restore the same reconnect buffer for claimed player seats and auxiliary judges.
   for (const roomId of engine.roomIds()) synchronizePresence(roomId);
@@ -955,9 +613,7 @@ export async function createServer(options = {}) {
   const sessionHttp = createSessionHttp({ engine, authEnabled, json, bodyJson, bearer, transaction, migrateDiscussionIdentity,
     onIdentityCommitted: result => {
       for (const room of result.rooms) {
-        for (const connection of presenceConnections.get(room.id)?.values() ?? []) {
-          if (connection.judgeName === result.previousName) connection.judgeName = result.session.name;
-        }
+        roomPresence.renameJudgeConnections(room.id, result.previousName, result.session.name);
         synchronizePresence(room.id);
         publish(room);
       }
@@ -1202,48 +858,7 @@ export async function createServer(options = {}) {
           return await (payload.type === 'refresh_animal' ? refreshCoins.withOperationTime(applyAction) : applyAction());
         }
         if (subroute === 'events' && request.method === 'GET') {
-          const token = bearer(request) ?? request.roomToken ?? url.searchParams.get('token');
-          const actor = actorForToken(token);
-          const transport = createSseTransport(request, response);
-          response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff', ...transport.headers });
-          response.flushHeaders();
-          if (!streams.has(id)) streams.set(id, new Map());
-          const streamState = { roomId: id, response, ...transport, token, authorized: () => accountHttp.live(request),
-            slow: false, pendingEvents: 0, latestRoom: engine.getRoom(id), lastRevision: null, drainAttached: false, closed: false };
-          streams.get(id).set(response, streamState);
-          if (actor) connected(id, actor, response);
-          // Reuse the same visibility projection as subsequent broadcasts.
-          // The initial HTTP view above is kept for authorization/error
-          // behavior, while streamPayload handles the cached serialization.
-          const lastEventId = Number(request.headers['last-event-id']);
-          if (Number.isSafeInteger(lastEventId) && lastEventId === streamState.latestRoom.revision) {
-            // EventSource reconnects with the last received revision. Since
-            // there is no gap in the in-memory event log, an identical
-            // snapshot need not be sent again.
-            streamState.lastRevision = lastEventId;
-          } else writeStreamUpdate(streamState, streamState.latestRoom);
-          const heartbeat = setInterval(() => {
-            if (streamState.closed || response.destroyed || response.writableEnded) return;
-            if (!accountHttp.live(request)) return dropStream(id, response);
-            if (streamState.slow || streamState.bufferedBytes() > maxSseBufferBytes) return dropStream(id, response);
-            if (!streamState.output.write(': keep-alive\n\n')) {
-              streamState.slow = true;
-              streamState.pendingEvents = 0;
-              armStreamDrain(streamState, streamState.latestRoom);
-            }
-          }, 25000);
-          heartbeat.unref();
-          response.on('close', () => {
-            streamState.closed = true;
-            clearInterval(heartbeat);
-            const clients = streams.get(id);
-            clients?.delete(response);
-            if (!clients?.size) {
-              streams.delete(id);
-              sseProjectionCache.delete(id);
-            }
-            if (actor) disconnected(id, actor, response);
-          });
+          roomStreams.open(request, response, id, url);
           return;
         }
         return json(response, 405, { error: '请求方法不支持' });
@@ -1343,18 +958,8 @@ export async function createServer(options = {}) {
     if (ingestPresenceTimer) clearInterval(ingestPresenceTimer);
     demoRooms.close();
     mengSite.close();
-    for (const roomId of new Set([...presenceTimers.keys(), ...judgePresenceTimers.keys(), ...presenceConnections.keys()])) clearRoomPresence(roomId);
-    presenceConnections.clear();
-    for (const clients of streams.values()) for (const state of clients.values()) {
-      state.closed = true;
-      (state.output ?? state.response).end();
-    }
-    streams.clear();
-    sseProjectionCache.clear();
-    for (const timer of ssePublishTimers.values()) clearTimeout(timer);
-    ssePublishTimers.clear();
-    ssePublishPending.clear();
-    ssePublishedAt.clear();
+    roomPresence.close();
+    roomStreams.close();
   };
   const closeServer = server.close;
   server.close = function (callback) {
