@@ -12,7 +12,7 @@
 - 伴侣源码目录与项目文件用短名，子组件按所属关系嵌套，例如 `Agent/Contracts/`、`Collector/Core/`，不加 `Zoo.` 点分前缀。
 - Desktop与Collector/Core内部源码按职责归入功能文件夹，不在组件根平铺；同一窗口的XAML、code-behind与partial文件放在一起。
 - 数据只保原始记录与记录结果；内测线上数据库在 `data/live/`，本机配置和令牌在 `config/local/`，启动快照在 `data/backups/startup/`。内测每日备份按服务器本机日期保留最近七天在 `data/backups/daily/`；统一双站备份在 `D:/zoo-backups/`，主站持久迁移另行处理。
-- 可用静态门禁为 lint、源码与目录检查、导入解析、语法检查和 C# 编译；测试重写、完整实局与伴侣验收按[完成计划](../records/plans/beta-new-engine-20261107/README.md)单独记录，未执行不得称为通过。
+- 可用静态门禁为 lint、源码与目录检查、导入解析、语法检查和 C# 编译；测试重写、完整实局与伴侣验收按[beta 可维护性计划](../records/plans/beta-maintainability-20261111/README.md)单独记录，未执行不得称为通过。
 - 生产库禁止直接试改；主站与内测服务原地重启无需另获确认，但须尽快恢复并做公网探测。
 - 内测服务和页面从 `run/server/current.json` 指向的部署副本运行；修改 `src/` 后部署才生效。持久内容仍在内测根目录，主站正式发布安排在内测完成之后。
 - 最新伴侣位于 `run/companion/`，更新源和卡牌资料分别为其 `updates/` 与 `card-data/`；页面版本位于 `run/pages/`，编译产物放 `build/`。同目标仅保最新完整成功包，输入未变复用。

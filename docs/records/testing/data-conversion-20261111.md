@@ -1,6 +1,6 @@
 # 阶段 10 数据转换记录（2026-11-11）
 
-计划：[10-data-conversion.md](../plans/beta-new-engine-20261107/10-data-conversion.md)。
+计划：[10-data-conversion.md](../archive/2026-11/beta-new-engine-20261107/10-data-conversion.md)。
 
 ## 任务 1 残留清单
 

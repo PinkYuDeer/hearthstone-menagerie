@@ -74,12 +74,12 @@
 
 ## 阶段 08 批次③ 网页删除依据（2026-11-09）
 
-- 执行证据复核、目标冲突复核：按 [08-cutover 任务 1](../plans/beta-new-engine-20261107/08-cutover.md) 与 [06 对照表](../plans/beta-new-engine-20261107/06-postgame-settlement.md) 的处理，`review_formal_execution_evidence` 的裁判决定改由 `record_rule_fact`/`revise_rule_fact` 登记物理事实并自动判违规，罚分异议用 `review_formal_execution_penalty`；`review_formal_target_conflict` 改由 `record_lion_survivor_board`、`bind_formal_fox_opponent`、`confirm_viper_target`、`declare_hawk_armor`、`revise_skill` 及 `review_ingest_lion`/`review_ingest_rule` 的 keep/use_current/withdraw 表达。旧网页冲突表单与提交处理（`events-submit.js:26–27`、`formal-companion.js` 的 `executionConflictsMarkup`/`targetConflictsMarkup`、`formal-companion.css:123–126`）删除；新引擎下旧 `formalCompanion.executionConflicts`/`targetConflicts` 无数据源。
+- 执行证据复核、目标冲突复核：按 [08-cutover 任务 1](../archive/2026-11/beta-new-engine-20261107/08-cutover.md) 与 [06 对照表](../archive/2026-11/beta-new-engine-20261107/06-postgame-settlement.md) 的处理，`review_formal_execution_evidence` 的裁判决定改由 `record_rule_fact`/`revise_rule_fact` 登记物理事实并自动判违规，罚分异议用 `review_formal_execution_penalty`；`review_formal_target_conflict` 改由 `record_lion_survivor_board`、`bind_formal_fox_opponent`、`confirm_viper_target`、`declare_hawk_armor`、`revise_skill` 及 `review_ingest_lion`/`review_ingest_rule` 的 keep/use_current/withdraw 表达。旧网页冲突表单与提交处理（`events-submit.js:26–27`、`formal-companion.js` 的 `executionConflictsMarkup`/`targetConflictsMarkup`、`formal-companion.css:123–126`）删除；新引擎下旧 `formalCompanion.executionConflicts`/`targetConflicts` 无数据源。
 - 战斗人工范围：`review_combat_manual_scope` 改发 `review_combat_coverage`，表单改读裁判公开房 `room.current.combatCoverageRequirements`（`public-room.mjs:621–626`），按 `postgame-checks.mjs:101–113` 发送 `{requestId, slot, digest, decision, confirmedComplete, noTrigger, note, operationId}`；旧 `metric`/`evidenceDigest`/`fromRound`/`throughRound` 不再发送。公开房间已把旧 `formalCompanion.requirements` 投影为空（`public-room.mjs:428–433`），表单改在正式面板独立渲染。替代证明见 `postgame-checks.test.mjs` 的纯手工 `kill.coverage` 及 `review_combat_coverage` 确认、撤回、失效用例（06 对照表第 3 行）。
 - `node --test src/test/web/*.test.mjs` 18/18 通过；现有 web 测试未引用被删函数或表单，无需按“旧行为删除”改测试。`record_manual_rule_evidence`、`record_hawk_manual_evidence` 保持原样（后者已注册；前者不在本批）。
 ## 阶段 08 任务 4 删除旧行为测试（2026-11-09）
 
-判断依据：本页前面的逐文件结论、[04 附录](../plans/beta-new-engine-20261107/04-playing.md) 的固定旧引擎失败名单、[08-cutover 任务 4](../plans/beta-new-engine-20261107/08-cutover.md)。删除旧引擎后默认全量 2142/2142（0 失败、0 跳过）、冒烟 17/17、五项静态通过。
+判断依据：本页前面的逐文件结论、[04 附录](../archive/2026-11/beta-new-engine-20261107/04-playing.md) 的固定旧引擎失败名单、[08-cutover 任务 4](../archive/2026-11/beta-new-engine-20261107/08-cutover.md)。删除旧引擎后默认全量 2142/2142（0 失败、0 跳过）、冒烟 17/17、五项静态通过。
 
 理由缩写：**R1**＝新旧公开房间/旧 `visibility.projectRoom` 逐字段对照，对照对象随旧引擎删除；**R2**＝旧 `TournamentEngine` 重放对照语料作 oracle；**R3**＝只服务新旧对照工具（夹具/报表）；**R4**＝golden 新旧对照（旧 evaluator/golden-recorder）；**R5**＝旧 `pregame.mjs` 准备进度对照。下列每组内各测试名共用该行理由与替代。
 

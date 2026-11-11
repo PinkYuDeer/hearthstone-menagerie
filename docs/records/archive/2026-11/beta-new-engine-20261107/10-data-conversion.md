@@ -17,7 +17,7 @@ beta 库里有从主站导入的真实账号和社区数据，不能丢（README
 - [x] **任务 1. 列出残留**
   - 在 `src/`、`scripts/` 中查找并列表（写进记录）：`workflowVersion`、`draftWorkflowVersion`、`godWorkflowVersion`、`executionWorkflowVersion`、`pregameConfirmationVersion`、`postgameConfirmationVersion`、`COMBAT_COVERAGE_VERSION`、`lionSelection`、`RULES_VERSION`（`rules-version.mjs` 与 `rules/ruleset.mjs`）、按版本解码数字编号的表、`LEGACY_ANIMAL_IDS` 等数字动物编号映射。每行：`名称 | 位置 | 读取方 | 保留哪一支`。
   - 在数据库副本上统计旧字段的实际出现次数：`adjustment`、`ruleVersion`、`rulesVersionAssignment`，以及表 B“删除”类字段。副本放 `data/tmp/convert-<日期>/`。
-  - 结果：清单与副本统计见 [data-conversion-20261111.md](../../testing/data-conversion-20261111.md)；副本 5 个房间全部已完赛、14 行归档全部已解散，`ruleVersion`/`rulesVersionAssignment` 0 处，`roleId` 1086 处。
+  - 结果：清单与副本统计见 [data-conversion-20261111.md](../../../testing/data-conversion-20261111.md)；副本 5 个房间全部已完赛、14 行归档全部已解散，`ruleVersion`/`rulesVersionAssignment` 0 处，`roleId` 1086 处。
   - 调整（2026-11-11）：图鉴与社区表以数字编号为条目身份（社区表按计划不碰），保留一处图鉴编号对照，只供图鉴和社区入口使用；任务 2 拆成两个提交：先删版本开关与指定残留，再把房间链路的数字编号换成 `animalKey`。
 
 - [x] **任务 2. 删除残留**
@@ -69,7 +69,7 @@ beta 库里有从主站导入的真实账号和社区数据，不能丢（README
   2. 用转换后的副本在本机启动测试服务（换一个不冲突的端口，数据目录指向副本），打开历史对局、成就、统计、账号页面，显示正常、分数与转换前一致。
   3. 用自动快照恢复副本，确认能回到转换前的状态。
   - 结果写进记录。
-  - 结果：副本改动 19 行后再次 dry-run 为 0，分数汇总 241.125 / 46 不变；本机服务读取页面与接口 65/65 通过，21 个账号统计前后 0 处不同；快照恢复后 dry-run 报告与首次相同。详见[记录](../../testing/data-conversion-20261111.md)。
+  - 结果：副本改动 19 行后再次 dry-run 为 0，分数汇总 241.125 / 46 不变；本机服务读取页面与接口 65/65 通过，21 个账号统计前后 0 处不同；快照恢复后 dry-run 报告与首次相同。详见[记录](../../../testing/data-conversion-20261111.md)。
 
 - [ ] **任务 5. 转换 beta 库**
   - beta 服务是停止状态。对 `data/live/` 中的网站库先 dry-run，核对报告与副本结果一致。

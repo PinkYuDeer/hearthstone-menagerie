@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Stage 10 one-time conversion of saved rooms to the latest shape
- * (docs/records/plans/beta-new-engine-20261107/10-data-conversion.md, task 3).
+ * (docs/records/archive/2026-11/beta-new-engine-20261107/10-data-conversion.md, task 3).
  *
  * - Numeric animal ids become animalKey everywhere in a saved room (current, rounds[],
  *   betaGameAttempts[]); the God's own catalog number is dropped (the God row has no animal).
