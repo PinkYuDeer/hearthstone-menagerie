@@ -1,0 +1,194 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { temporaryRoot } from '#server/paths.mjs';
+import { loadState, openRoomStore, persistFullState, createRoomTransactions } from '#server/http/room-store.mjs';
+
+async function fixture(t) {
+  const root = join(temporaryRoot, 'tmp', 'beta-room-store');
+  await mkdir(root, { recursive: true });
+  const directory = await mkdtemp(join(root, 'case-'));
+  let ids = 0, codes = 0;
+  const engine = new RoomEngine({}, {
+    id: () => `store-event-${++ids}`, joinCodeRandomInt: max => codes++ % max,
+    now: () => '2026-11-11T12:00:00.000Z',
+  });
+  const judge = engine.createSession({ role: 'judge', name: 'StoreJudge#1001' });
+  const first = engine.createRoom(judge.token, { title: 'First stored room' });
+  const second = engine.createRoom(judge.token, { title: 'Second stored room' });
+  const player = engine.createSession({ role: 'player', name: 'StorePlayer#1002' });
+  engine.action(first.id, player.token, { type: 'join', seat: 1, revision: first.revision });
+  const dataFile = join(directory, 'rooms.json');
+  await writeFile(dataFile, JSON.stringify(engine.serialize()));
+  const sqliteFile = join(directory, 'rooms.sqlite');
+  const store = openRoomStore(sqliteFile, await loadState(dataFile));
+  const reader = new DatabaseSync(sqliteFile, { readOnly: true });
+  t.after(async () => {
+    reader.close();
+    store.db.close();
+    if (!resolve(directory).startsWith(resolve(root) + sep)) throw new Error('Test cleanup escaped its own root');
+    await rm(directory, { recursive: true, force: true });
+  });
+  const unit = createRoomTransactions({ engine, store });
+  const act = (id, type, fields = {}, actor = judge) => engine.action(id, actor.token,
+    { type, ...fields, revision: engine.storedRoom(id).revision });
+  const row = id => reader.prepare('SELECT state FROM rooms WHERE id = ?').get(id)?.state;
+  const session = token => reader.prepare('SELECT state FROM sessions WHERE token = ?').get(token)?.state;
+  return { engine, judge, player, first, second, store, reader, act, row, session, ...unit };
+}
+
+// These checks cover SQLite/queue orchestration, not the engine's own command rollback.
+test('session-only commits create/delete sessions without rewriting rooms; failed extra restores sessions and the queue continues', async t => {
+  const f = await fixture(t);
+  const before = [f.row(f.first.id), f.row(f.second.id)];
+  f.store.db.exec(`CREATE TRIGGER reject_room_update BEFORE UPDATE ON rooms
+    BEGIN SELECT RAISE(ABORT, 'session-only touched a room'); END;
+    CREATE TRIGGER reject_room_delete BEFORE DELETE ON rooms
+    BEGIN SELECT RAISE(ABORT, 'session-only deleted a room'); END`);
+  const created = await f.transaction(null,
+    () => f.engine.createSession({ role: 'player', name: 'SessionOnly#2001' }), () => {}, { scope: 'sessions' });
+  assert.equal(JSON.parse(f.session(created.token)).name, 'SessionOnly#2001');
+  await f.transaction(null, () => f.engine.deleteSession(created.token), () => {}, { scope: 'sessions' });
+  assert.equal(f.session(created.token), undefined);
+  const error = new Error('session-only extra failed');
+  let failedToken;
+  await assert.rejects(f.transaction(null, () => {
+    const result = f.engine.createSession({ role: 'player', name: 'SessionFailure#2002' });
+    failedToken = result.token;
+    return result;
+  }, () => assert.fail('Failed transaction cannot publish'), {
+    scope: 'sessions', persistExtra() { throw error; },
+  }), thrown => thrown === error);
+  assert.equal(f.engine.findSession(failedToken), null);
+  assert.equal(f.session(failedToken), undefined);
+  const next = await f.transaction(null,
+    () => f.engine.createSession({ role: 'player', name: 'SessionNext#2003' }), () => {}, { scope: 'sessions' });
+  assert.equal(JSON.parse(f.session(next.token)).name, 'SessionNext#2003');
+  assert.deepEqual([f.row(f.first.id), f.row(f.second.id)], before);
+});
+
+test('trackSessions persists the renamed player session with its one room and leaves another room row unchanged', async t => {
+  const f = await fixture(t);
+  const otherBefore = f.row(f.second.id);
+  await f.transaction(f.first.id,
+    () => f.act(f.first.id, 'rename', { playerId: f.engine.storedRoom(f.first.id).players[0].id, name: 'RenamedPlayer#2004' }),
+    () => {}, { trackSessions: true });
+  assert.equal(JSON.parse(f.row(f.first.id)).players[0].name, 'RenamedPlayer#2004');
+  assert.equal(JSON.parse(f.session(f.player.token)).name, 'RenamedPlayer#2004');
+  assert.equal(f.row(f.second.id), otherBefore);
+  assert.equal(f.engine.findSession(f.player.token).name, 'RenamedPlayer#2004');
+
+  const beforeFailure = f.engine.serialize();
+  const storedBeforeFailure = [f.row(f.first.id), f.session(f.player.token)];
+  f.store.db.exec(`CREATE TRIGGER reject_tracked_session BEFORE UPDATE ON sessions
+    BEGIN SELECT RAISE(ABORT, 'tracked session save failed'); END`);
+  const rename = () => f.act(f.first.id, 'rename', {
+    playerId: f.engine.storedRoom(f.first.id).players[0].id, name: 'RetriedPlayer#2005',
+  });
+  await assert.rejects(f.transaction(f.first.id, rename,
+    () => assert.fail('Failed room/session commit cannot publish'), { trackSessions: true }),
+  { message: /tracked session save failed/ });
+  assert.deepEqual(f.engine.serialize(), beforeFailure, 'both the room and its session roll back in memory');
+  assert.deepEqual([f.row(f.first.id), f.session(f.player.token)], storedBeforeFailure,
+    'the session write failure also rolls back the preceding room write');
+  assert.equal(f.row(f.second.id), otherBefore);
+  f.store.db.exec('DROP TRIGGER reject_tracked_session');
+  await f.transaction(f.first.id, rename, () => {}, { trackSessions: true });
+  assert.equal(JSON.parse(f.row(f.first.id)).players[0].name, 'RetriedPlayer#2005');
+  assert.equal(JSON.parse(f.session(f.player.token)).name, 'RetriedPlayer#2005');
+  assert.equal(f.engine.findSession(f.player.token).name, 'RetriedPlayer#2005');
+  assert.equal(f.row(f.second.id), otherBefore);
+});
+
+test('persistExtra shares the room/session SQLite transaction; its failure restores global memory and its callback runs only after commit', async t => {
+  const f = await fixture(t);
+  f.store.db.exec('CREATE TABLE acceptance_extras (value TEXT NOT NULL)');
+  const before = f.engine.serialize();
+  const rowsBefore = [f.row(f.first.id), f.row(f.second.id), f.session(f.judge.token)];
+  const error = new Error('persistExtra original error');
+  let published = 0;
+  const rename = () => f.engine.updateSessionIdentity(f.judge.token, { name: 'RenamedJudge#3001' });
+  const extra = fail => result => {
+    assert.equal(result.session.name, 'RenamedJudge#3001');
+    const written = JSON.parse(f.store.db.prepare('SELECT state FROM sessions WHERE token = ?').get(f.judge.token).state);
+    assert.equal(written.name, 'RenamedJudge#3001');
+    assert.equal(JSON.parse(f.session(f.judge.token)).name, 'StoreJudge#1001', 'the other connection sees no uncommitted session');
+    f.store.db.prepare('INSERT INTO acceptance_extras(value) VALUES(?)').run('same transaction');
+    if (fail) throw error;
+  };
+  await assert.rejects(f.transaction(null, rename, () => { published++; }, { persistExtra: extra(true) }), thrown => thrown === error);
+  assert.deepEqual(f.engine.serialize(), before);
+  assert.deepEqual([f.row(f.first.id), f.row(f.second.id), f.session(f.judge.token)], rowsBefore);
+  assert.equal(f.reader.prepare('SELECT COUNT(*) AS count FROM acceptance_extras').get().count, 0);
+  assert.equal(published, 0);
+  const result = await f.transaction(null, rename, value => {
+    published++;
+    assert.equal(value.session.name, JSON.parse(f.session(f.judge.token)).name);
+    assert.equal(f.reader.prepare('SELECT COUNT(*) AS count FROM acceptance_extras').get().count, 1);
+  }, { persistExtra: extra(false) });
+  assert.equal(result.session.name, 'RenamedJudge#3001');
+  for (const id of [f.first.id, f.second.id]) assert.equal(JSON.parse(f.row(id)).judgeName, 'RenamedJudge#3001');
+  assert.equal(published, 1);
+});
+
+test('overlapping lock sets wait for every predecessor while an independent key runs; rejection releases the original queue tail', async t => {
+  const f = await fixture(t);
+  const firstGate = Promise.withResolvers(), secondGate = Promise.withResolvers();
+  const firstStarted = Promise.withResolvers(), secondStarted = Promise.withResolvers();
+  const order = [], error = new Error('first lock failed');
+  const first = f.queueMutation(async () => {
+    order.push('a-start'); firstStarted.resolve();
+    await firstGate.promise;
+    order.push('a-fail'); throw error;
+  }, ['a', 'a']);
+  const rejected = assert.rejects(first, thrown => thrown === error);
+  const second = f.queueMutation(async () => {
+    order.push('b-start'); secondStarted.resolve();
+    await secondGate.promise;
+    order.push('b-end');
+  }, 'b');
+  const joined = f.queueMutation(() => {
+    order.push('ab');
+    return f.act(f.first.id, 'rename_room', { title: 'Joined lock operation' });
+  }, ['a', 'b']);
+  const following = f.queueMutation(() => { order.push('a-next'); }, 'a');
+  await Promise.all([firstStarted.promise, secondStarted.promise]);
+  const sharedTail = f.mutationQueues.get('b');
+  assert.ok(sharedTail, 'the caller can await the same live pending map at shutdown');
+  await f.queueMutation(() => { order.push('c'); }, 'c');
+  assert.deepEqual(order, ['a-start', 'b-start', 'c']);
+  firstGate.resolve();
+  await rejected;
+  assert.equal(f.mutationQueues.get('b'), sharedTail, 'older cleanup cannot remove a newer overlapping tail');
+  assert.equal(order.includes('ab'), false);
+  secondGate.resolve();
+  await Promise.all([second, joined, following]);
+  assert.deepEqual(order, ['a-start', 'b-start', 'c', 'a-fail', 'b-end', 'ab', 'a-next']);
+  assert.equal(f.engine.storedRoom(f.first.id).title, 'Joined lock operation');
+  assert.equal(f.mutationQueues.size, 0);
+});
+
+test('the instance NO_MUTATION skips persistence and callbacks, and the function overload still persists a new room', async t => {
+  const f = await fixture(t);
+  const before = f.engine.serialize();
+  let callbacks = 0;
+  const result = await f.transaction(f.first.id, () => f.NO_MUTATION, () => { callbacks++; }, {
+    persistExtra() { callbacks++; },
+  });
+  assert.equal(result, null);
+  assert.equal(callbacks, 0);
+  assert.deepEqual(f.engine.serialize(), before);
+  let committed = null;
+  const created = await f.transaction(
+    () => f.engine.createRoom(f.judge.token, { title: 'Function overload room' }), value => { committed = value.id; });
+  assert.equal(committed, created.id);
+  assert.equal(JSON.parse(f.row(created.id)).title, 'Function overload room');
+  // Full-state persistence is the existing startup path; it writes public-command-created state only.
+  await f.transaction(null, () => f.engine.deleteSession(f.player.token), () => {}, { scope: 'sessions' });
+  persistFullState(f.store, f.engine.serialize());
+  assert.equal(f.session(f.player.token), undefined);
+  assert.equal(JSON.parse(f.row(created.id)).id, created.id);
+});
