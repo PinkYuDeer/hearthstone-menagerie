@@ -45,6 +45,8 @@ export default defineAnimal({
   coverageRequests(activation, ctx) { const state = collect(activation, ctx); return isEmpty(state.window) ? [] : [coverageRequest(activation, state)]; },
   execution: { obligations(activation, ctx) {
     const state = collect(activation, ctx);
+    // An already eliminated target has no kills inside this ability's lifetime.
+    if (state.death.state === 'known' && state.death.value < activation.window.from) return [];
     return [combatReviewObligation(activation, ctx, { targetId: state.targetId, window: state.window,
       terminal: state.terminal.value, death: state.death.value,
       review: { triggerEvents: state.observed.items.filter(row => row.state === 'known').map(row => row.value),

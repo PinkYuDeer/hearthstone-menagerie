@@ -48,6 +48,28 @@ test('postgame spider personal no-trigger: submit stays pending → genuine judg
   assert.equal(work(f).state, 'completed'); assert.deepEqual(raw(f).current.executionConfirmations ?? [], []);
 });
 
+test('spider delayed symbiosis: target eliminated before activation → no impossible empty-range review; corrected timing reopens it', () => {
+  const input = room({ phase: 'postgame' });
+  input.current.physicalRankings = [...ids];
+  input.god = { id: 'GOD', name: 'Judge' };
+  input.current.god = { borrowedAnimalKey: 'spider', manualBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: [...ids] } };
+  input.current.skills.push({ id: 'god-spider-use', actorType: 'god', ownerId: 'GOD', playerId: 'A',
+    animalKey: 'spider', kind: 'use', status: 'approved', payload: { targetId: 'B' }, createdAt: at, judgeUpdates: [], replies: [] });
+  physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 10 }, 'terminal');
+  const f = setup([...POSTGAME_CHECK_COMMANDS, ...PLAYING_FACT_COMMANDS], {}, input);
+  f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'B' }, value: { gameRound: 8 },
+    operationId: 'spider-before-activation-0001' });
+  assert.notEqual(work(f)?.state, 'open');
+  assert.equal(raw(f).current.postgamePreparation.settlementReady, true);
+  assert.deepEqual(raw(f).current.postgameCombatChecks ?? [], []);
+  const fact = raw(f).current.ruleFacts.find(row => row.kind === 'eliminationRound');
+  f.act('revise_rule_fact', { factId: fact.id, version: fact.version, key: fact.key, value: { gameRound: 9 },
+    note: '更正为能力生效当回合出局', operationId: 'spider-at-activation-00001' });
+  assert.equal(work(f).state, 'open');
+  submit(f, 'judge');
+  assert.equal(work(f).state, 'completed');
+});
+
 test('postgame judge direct attestation: explicit no-trigger confirmation → approved original check and source-bound finite coverage history', () => {
   const f = fixture(); submit(f, 'judge');
   const saved = check(f), ledger = raw(f).current.combatCoverageLedger;
