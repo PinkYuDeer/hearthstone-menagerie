@@ -40,7 +40,8 @@ beta 库里有从主站导入的真实账号和社区数据，不能丢（README
     - **409 的原因要核对**：guard 里原来的 `assert.throws(() => act("start_game" 或 "prepare_settlement"), { status: 409 })` 改成走 `start()`/`prepare()` 之后，辅助函数先替测试确认了名单。逐条核对这些 409 的报错文字改前改后相同，确保拦截原因没有变成别的；不同的停下报告。
     - **C# 伴侣**：`src/main/companion` 里还有 `animalId`：`HomePresentation.cs` 的回退判断，以及 `MainWindow.Preview.cs`、`OverlayWindow.cs`、`RoomLifecyclePreview.cs` 的预览数据。一并改为只用 `animalKey`，写进任务 1 清单；构建一次伴侣，不发布（发布在阶段 17）。
   - 409 核对（2026-11-11）：13 条中 2 条不同（G15、G16 第一处 `s.prepare()` 改报“未发动名单已变化”）。原因是公开的局后等待名单把未提交局后核对的蜘蛛/公鸡持有者也算进去，而结算前校验只认缺局后声明的人，页面按名单确认会被拒。用户选择修服务端：`public-room.mjs` 的 `waitingIds` 改为只列缺声明者，局后核对仍计入“未就绪”；改后 13 条与改前逐字相同。
-  - 结果：`ced8289b` 删版本开关；第二个提交把房间、归档、统计、成就、页面、伴侣的数字编号换成 `animalKey`，图鉴编号对照只留服务端一处，`check:source` 全量检查 0 发现；伴侣编译 0 错误；全量 2319/2319（56 秒），冒烟 17/17。
+  - 结果：`ced8289b` 删版本开关；`b05f728e` 把房间、归档、统计、成就、页面、伴侣的数字编号换成 `animalKey`，图鉴编号对照只留服务端一处，`check:source` 全量检查 0 发现；伴侣编译 0 错误；全量 2319/2319（56 秒），冒烟 17/17。
+  - 补漏（2026-11-11）：任务 1 清单列为“全删”的 `migrations/historical-rules-versions.mjs` 与 `scripts/maintenance/migrate-historical-rules-versions.mjs` 在第二个提交时漏删，单独提交删除；无其他引用。
 
 - [ ] **任务 3. 转换工具** `scripts/maintenance/convert-rooms-latest.mjs`
   - 输入数据库路径。默认 dry-run，显式加 `--apply` 才写入。
