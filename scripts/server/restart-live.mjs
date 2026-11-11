@@ -20,7 +20,8 @@ import { startFormalBetaIngestV2 } from './run-v2.mjs';
 
 const RUNNER = layout.scriptPath("server/run-v2.mjs");
 const LOG = layout.logPath('run-v2.log');
-const powershell = script => execFileSync('powershell.exe', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim();
+const powershell = script => execFileSync('powershell.exe', ['-NoProfile', '-Command',
+  '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); ' + script], { encoding: 'utf8' }).trim();
 
 /** The live runner: pid and its run-v2 arguments, or null when 4175 is free. */
 export function liveRunner(port = 4175) {

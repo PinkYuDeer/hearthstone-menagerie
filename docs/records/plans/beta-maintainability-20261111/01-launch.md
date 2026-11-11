@@ -34,9 +34,11 @@
   - 删除 `docs/operations/runbook.md` 开头“beta 服务暂停”那一行。
   - 用测试机器人房间在线上完整走两局（第二局有选禁）。动物至少包括：狮子、狐狸、熊、乌龟、臭鼬、鹦鹉复制、上帝共生、鸳鸯、河豚。走不通的先修。
   - 给用户发一份不超过 15 行的测试说明：第一、二轮测什么、怎么反馈。
+  - 补充范围：`scripts/server/restart-live.mjs`、`src/test/server/dev/restart-live.test.mjs`，修复复用运行参数时 Windows PowerShell 中文输出解码损坏导致重启失败。
   - 提交：`docs(ops): beta 恢复服务`。
 
 - [ ] **任务 5. 真实数据回放基线**
+  - 补充范围：`src/test/server/dev/replay-check.test.mjs`，只验证发现、切局、摘要与安全边界；真实日志回放不进全量测试。
   - 范围：新增 `scripts/dev/rules/replay-check.mjs`；输出到 `logs/rules/replay/`。
   - 从 `data/raw/raw-logs/` 的**原始炉石日志**开始（不是从已经上传过的中间格式开始），用现成的无界面 Agent 回放（`scripts/dev/log-feeder/` 已经这样做）把每一局送进采集和事实层，输出每局的事实池摘要：每种事实、每名选手、每个回合读到的值和状态（已知、缺证、冲突）。同样的输入跑两次，输出要逐字相同。
   - 从原始日志开始，是因为阶段 05 会重定协议：中间格式会变，原始日志和最后读出的事实不会变，基线才能一直用。
