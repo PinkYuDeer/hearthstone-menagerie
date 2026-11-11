@@ -4,7 +4,8 @@
 
 ## 任务
 
-- [ ] **任务 1. 转换 beta 库**（旧阶段 10 任务 5）
+- [x] **任务 1. 转换 beta 库**（旧阶段 10 任务 5）
+  - 结果：`04693411`。写入 19 行（房间 5、对局历史 14），分数汇总 241.125 与 46 前后相同，其余 43 张表逐行不变，再次 dry-run 为 0。
   - 范围：`data/live/` 的网站库；记录 `docs/records/testing/data-conversion-20261111.md`。
   - 工具 `scripts/maintenance/convert-rooms-latest.mjs` 已写好并在副本上验证过（提交 `f8e6a8ba`、`0111d4a1`）。beta 服务现在是停的。
   - 先确认 `data/live/website.sqlite` 的房间、账号、社区各表行数与验证用的副本一致；不一致就从 `data/live/` 重做副本，再验证一次。

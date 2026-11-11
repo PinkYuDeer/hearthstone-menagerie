@@ -224,8 +224,8 @@ async function saveState(dataFile, state) {
 }
 
 // Room state is stored independently in SQLite so a mutation only rewrites
-// the affected room row. The legacy JSON file remains readable for migration
-// and for callers that explicitly opt into legacy persistence.
+// the affected room row. A JSON state file is only an import source for an
+// empty database.
 function openRoomStore(sqliteFile, legacyState) {
   const db = new DatabaseSync(sqliteFile);
   try { snapshotBeforeStartup(db, sqliteFile); }
@@ -335,10 +335,7 @@ export async function createServer(options = {}) {
   if (!Number.isSafeInteger(presenceGraceMs) || presenceGraceMs < 0) throw new Error('离席缓冲时间须为非负整数毫秒');
   const joinOrigin = normalizeJoinOrigin(options.joinOrigin ?? process.env.ZOO_JOIN_ORIGIN ?? 'https://web.pinkyudeer.asia');
   const dataFile = resolve(options.dataFile ?? layout.dataPath("rooms.json"));
-  // SQLite WAL is the default regardless of the configured data-file path.
-  // Set persistenceMode="legacy" only for one-off imports or older tooling
-  // that still needs rooms.json rewritten on every mutation.
-  const sqlitePersistence = options.persistenceMode !== 'legacy';
+  // Rooms persist in SQLite (WAL) next to the configured data-file path.
   const sqliteFile = resolve(options.sqliteFile ?? `${dataFile}.sqlite`);
   const staticDirectory = resolve(options.staticDirectory ?? layout.webPath());
   // Beta serves the web tree inside its deployment; main uses published releases.
@@ -359,30 +356,22 @@ export async function createServer(options = {}) {
       return publicAttachment(attachment);
     });
   };
-  let store = null;
-  let legacyState = {};
-  let savedState;
-  if (sqlitePersistence) {
-    await mkdir(dirname(sqliteFile), { recursive: true });
-    // Once SQLite has rows, avoid parsing the legacy JSON file on every
-    // restart. It remains an import source only for a new or empty database.
-    if (!existsSync(sqliteFile)) legacyState = await loadState(dataFile);
-    store = openRoomStore(sqliteFile, legacyState);
-    if (!Object.keys(store.state.rooms).length && !Object.keys(store.state.sessions).length && existsSync(dataFile) && !Object.keys(legacyState).length) {
-      legacyState = await loadState(dataFile);
-      if (Object.keys(legacyState.rooms ?? {}).length || Object.keys(legacyState.sessions ?? {}).length) {
-        store.db.close();
-        store = openRoomStore(sqliteFile, legacyState);
-      }
-    }
-    savedState = store.state;
-  } else {
+  await mkdir(dirname(sqliteFile), { recursive: true });
+  // Once SQLite has rows, avoid parsing the JSON state file on every
+  // restart. It remains an import source only for a new or empty database.
+  let legacyState = existsSync(sqliteFile) ? {} : await loadState(dataFile);
+  let store = openRoomStore(sqliteFile, legacyState);
+  if (!Object.keys(store.state.rooms).length && !Object.keys(store.state.sessions).length && existsSync(dataFile) && !Object.keys(legacyState).length) {
     legacyState = await loadState(dataFile);
-    savedState = legacyState;
+    if (Object.keys(legacyState.rooms ?? {}).length || Object.keys(legacyState.sessions ?? {}).length) {
+      store.db.close();
+      store = openRoomStore(sqliteFile, legacyState);
+    }
   }
+  const savedState = store.state;
   const refreshCoinsEnabled = options.refreshCoinsEnabled === true;
   const betaTestRoomsEnabled = options.betaTestRooms === true;
-  if (refreshCoinsEnabled && (!sqlitePersistence || options.authEnabled === false)) throw new Error('刷新币须启用账户认证与 SQLite 持久化');
+  if (refreshCoinsEnabled && options.authEnabled === false) throw new Error('刷新币须启用账户认证');
   const cardCatalogRegistry = options.verifiedCardCatalogRegistry ?? createVerifiedCardCatalogRegistry(options);
   const cardCatalogHttp = createCardCatalogHttp({ service: cardCatalogRegistry.service ?? createVerifiedCardCatalogRegistry(options).service });
   const captureCardCatalogs = () => {
@@ -413,20 +402,9 @@ export async function createServer(options = {}) {
       || JSON.stringify(room.current?.lockedPickIds ?? []) !== JSON.stringify(restored.current?.lockedPickIds ?? []);
     return room.joinCode !== restored.joinCode || rosterChanged || draftTurnChanged || room.players?.some(player =>
       player.pendingSeatRelease || player.membership === 'left' && restored.players.some(item => item.id === player.id && item.membership === 'active'));
-  })) {
-    if (store) persistFullState(store, engine.serialize());
-    else await saveState(dataFile, engine.serialize());
-  }
-  // Discussions live in SQLite alongside rooms and sessions. Legacy room
-  // persistence still gets a sidecar SQLite database so discussion writes do
-  // not fall back to the global JSON state file.
-  let discussionDb = store?.db ?? null;
-  if (!discussionDb) {
-    await mkdir(dirname(sqliteFile), { recursive: true });
-    discussionDb = new DatabaseSync(sqliteFile);
-    try { snapshotBeforeStartup(discussionDb, sqliteFile); }
-    catch (error) { discussionDb.close(); throw error; }
-  }
+  })) persistFullState(store, engine.serialize());
+  // Discussions, accounts and the other stores share the room database.
+  const discussionDb = store.db;
   const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed);
   const authEnabled = options.authEnabled !== false;
   let refreshCoins = null;
@@ -559,7 +537,6 @@ export async function createServer(options = {}) {
     godBureau: options => accounts.godBureau(options, accountHistory()),
     judgeCertification: name => ({ requiredPlayerRounds: 3, completedPlayerRounds: accountPlayerRounds(accountHistory(), name) }),
   });
-  const ownsDiscussionDb = discussionDb !== store?.db;
   const topicAnimalId = topic => {
     if (topic?.kind === 'change') return Number.isInteger(Number(topic.animalId)) ? Number(topic.animalId) : null;
     if (topic?.kind === 'new') {
@@ -758,9 +735,7 @@ export async function createServer(options = {}) {
       operation = roomId;
       roomId = null;
     }
-    // The legacy fallback still writes one shared JSON file, so room and
-    // session transitions must share its queue. SQLite keeps room queues.
-    const key = lockKeys ?? (store ? roomId ?? 'global' : 'global');
+    const key = lockKeys ?? roomId ?? 'global';
     const sessionOnly = !roomId && scope === 'sessions';
     return queueMutation(async () => {
       const before = roomId
@@ -772,22 +747,13 @@ export async function createServer(options = {}) {
         const after = roomId
           ? { version: 1, rooms: engine.roomState(roomId) ? { [roomId]: engine.roomState(roomId) } : {}, ...(trackSessions ? { sessions: engine.sessionStates() } : {}) }
           : sessionOnly ? { version: 1, rooms: {}, sessions: engine.sessionStates() } : engine.serialize();
-        if (store) persistRoomTransition(store, roomId, before, after, () => persistExtra?.(result));
-        else {
-          await saveState(dataFile, engine.serialize());
-          if (persistExtra) {
-            discussionDb.exec('BEGIN IMMEDIATE');
-            try { persistExtra(result); discussionDb.exec('COMMIT'); }
-            catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
-          }
-        }
+        persistRoomTransition(store, roomId, before, after, () => persistExtra?.(result));
         committed(result);
         return result;
       } catch (error) {
         if (roomId) engine.rollbackRoom(roomId, before.rooms[roomId] ?? null, trackSessions ? before.sessions : undefined);
         else if (sessionOnly) engine.rollbackSessions(before.sessions);
         else engine.restore(before);
-        if (!store && persistExtra) await saveState(dataFile, engine.serialize());
         throw error;
       }
     }, key);
@@ -1191,7 +1157,6 @@ export async function createServer(options = {}) {
   }
   const ingestInternalToken = options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN;
   if (options.ingestOrigin && ingestInternalToken) {
-    if (!store) throw new Error('ingest room event consumption requires SQLite persistence');
     discussionDb.exec(`CREATE TABLE IF NOT EXISTS ingest_room_event_consumers (
       name TEXT PRIMARY KEY,
       cursor INTEGER NOT NULL CHECK(cursor >= 0),
@@ -2018,8 +1983,7 @@ export async function createServer(options = {}) {
       const pending = [...mutationQueues.values()];
       void Promise.allSettled([...pending, previewClosed]).then(() => {
         oracleGate.close();
-        if (ownsDiscussionDb) discussionDb.close();
-        store?.db.close();
+        store.db.close();
         callback?.(error);
       });
     });
@@ -2042,7 +2006,7 @@ export function argumentsFromCLI(values) {
   const options = { port: 4173, host: '0.0.0.0' };
   for (let index = 0; index < values.length; index++) {
     const argument = values[index];
-    const match = /^--(port|host|data-file|join-origin|persistence|refresh-coins|preview-port|release-root)(?:=(.+)|(.+))?$/.exec(argument);
+    const match = /^--(port|host|data-file|join-origin|refresh-coins|preview-port|release-root)(?:=(.+)|(.+))?$/.exec(argument);
     if (!match) throw new Error(`未知参数：${argument}`);
     const value = match[2] ?? match[3] ?? values[++index];
     if (!value) throw new Error(`参数缺少值：${argument}`);
@@ -2059,13 +2023,9 @@ export function argumentsFromCLI(values) {
       if (!['on', 'off'].includes(value)) throw new Error('刷新币开关须为 on 或 off');
       options.refreshCoinsEnabled = value === 'on';
     }
-    else if (match[1] === 'persistence') {
-      if (!['sqlite', 'legacy'].includes(value)) throw new Error('持久化模式须为 sqlite 或 legacy');
-      options.persistenceMode = value;
-    }
     else options.dataFile = value;
   }
-  options.refreshCoinsEnabled ??= options.persistenceMode !== 'legacy';
+  options.refreshCoinsEnabled ??= true;
   return options;
 }
 
