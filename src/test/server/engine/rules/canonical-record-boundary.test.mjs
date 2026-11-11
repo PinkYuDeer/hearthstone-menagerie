@@ -54,6 +54,21 @@ test('coverage fingerprint follows physical inputs and ignores derived score/old
   }
 });
 
+test('coverage fingerprint: resealing unchanged observations with an unrelated fact preserves review, but a relevant value change retires it', () => {
+  const room = physical(), dependencies = { requestId: 'use', factKinds: ['kill'] };
+  const fact = { kind: 'kill', key: { victimId: 'B', gameRound: 12 }, state: 'known',
+    value: { killerId: 'C', lethal: true }, refs: [{ kind: 'kill', identity: { eventId: 'physical-kill', seq: 1 },
+      evidenceRefs: [{ eventId: 'physical-kill', seq: 1, snapshotDigest: 'first-seal' }] }] };
+  room.current.ingestFactPool = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null }, facts: [fact] };
+  const baseline = coverageFingerprint(room, dependencies);
+  fact.refs[0].evidenceRefs[0].snapshotDigest = 'next-seal';
+  room.current.ingestFactPool.facts.push({ kind: 'tavern.upgrade', key: { playerId: 'A', gameRound: 12 },
+    state: 'known', value: { upgraded: true } });
+  assert.equal(coverageFingerprint(room, dependencies), baseline);
+  fact.value.killerId = 'D';
+  assert.notEqual(coverageFingerprint(room, dependencies), baseline);
+});
+
 function spider(room, noTrigger) {
   room.judges = [{ id: 'J', name: 'Judge' }];
   room.current.picks.A = 'spider';

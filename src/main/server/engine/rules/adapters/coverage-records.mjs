@@ -44,8 +44,9 @@ export const coverageActive = room => ['playing', 'postgame', 'settlement'].incl
   && !room.rounds?.some(row => (row.number ?? row.roundNumber) === room.roundNumber && row.confirmedAt);
 const select = (value, keys) => Object.fromEntries(keys.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]));
 const rows = values => (values ?? []).map(value => canonical(value)).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+// A full-upload seal can change while its individual physical observations do not.
 const audit = new Set(['name', 'note', 'judgeNote', 'summary', 'label', 'recordedBy', 'submittedBy', 'resolvedBy',
-  'reviewedBy', 'createdAt', 'resolvedAt', 'updatedAt']);
+  'reviewedBy', 'createdAt', 'resolvedAt', 'updatedAt', 'snapshotDigest', 'snapshotId']);
 const domain = value => Array.isArray(value) ? value.map(domain) : value && typeof value === 'object'
   ? Object.fromEntries(Object.entries(value).filter(([key]) => !audit.has(key))
     .map(([key, child]) => [key, key === 'reviewedAt' ? Boolean(child) : domain(child)])) : value;
