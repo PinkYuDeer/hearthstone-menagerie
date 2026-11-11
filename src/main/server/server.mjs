@@ -47,6 +47,8 @@ import { verifyCompanionUpdateAccess } from "#server/engine/companion-update-acc
 import { feederAccount, resolveIngestCapture } from "#server/ingest/integration/ingest-authority.mjs";
 import { MAX_INGEST_RESOLVE_BYTES } from "#server/ingest/integration/ingest-body-limits.mjs";
 import { createLogFeederHttp } from "#server/http/log-feeder-http.mjs";
+import { createDemoHttp } from "#server/http/routes/demo.mjs";
+import { MAX_ATTACHMENT_SIZE, IMAGE_EXTENSIONS, imageBody, attachmentName, imageType } from "#server/http/request-images.mjs";
 import { createIngestRoomEventConsumer } from "#server/ingest/integration/ingest-room-events.mjs";
 import { createIngestRoomEventReader } from "#server/ingest/integration/ingest-room-events.mjs";
 import { createIngestRuleEvidenceStore } from "#server/ingest/integration/ingest-rule-evidence.mjs";
@@ -69,8 +71,6 @@ const ROOT = layout.repositoryRoot;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.pdf': 'application/pdf', '.woff2': 'font/woff2' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DISCUSSION_ID = UUID;
-const MAX_ATTACHMENT_SIZE = 6 * 1024 * 1024;
-const IMAGE_EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
 function normalizeJoinOrigin(value) {
   let url;
@@ -126,54 +126,6 @@ async function readBodyJson(request, maximum = 65536) {
   } catch {
     throw new RoomError('请求须为有效 JSON 对象');
   }
-}
-
-function imageBody(request) {
-  if (Number(request.headers['content-length']) > MAX_ATTACHMENT_SIZE) {
-    request.resume();
-    return Promise.reject(new RoomError('每张截图不能超过 6 MB', 413));
-  }
-  return new Promise((resolveBody, rejectBody) => {
-    const chunks = [];
-    let length = 0;
-    const cleanup = () => {
-      request.off('data', onData);
-      request.off('end', onEnd);
-      request.off('error', onError);
-      request.off('aborted', onAborted);
-    };
-    const onData = (chunk) => {
-      length += chunk.length;
-      if (length > MAX_ATTACHMENT_SIZE) {
-        cleanup();
-        request.resume();
-        rejectBody(new RoomError('每张截图不能超过 6 MB', 413));
-      } else chunks.push(chunk);
-    };
-    const onEnd = () => { cleanup(); resolveBody(Buffer.concat(chunks)); };
-    const onError = (error) => { cleanup(); rejectBody(error); };
-    const onAborted = () => { cleanup(); rejectBody(new RoomError('截图上传已中断')); };
-    request.on('data', onData);
-    request.once('end', onEnd);
-    request.once('error', onError);
-    request.once('aborted', onAborted);
-  });
-}
-
-function attachmentName(header) {
-  let name;
-  try { name = decodeURIComponent(header ?? '截图'); }
-  catch { throw new RoomError('截图文件名编码无效'); }
-  name = name.trim();
-  if (!name || [...name].length > 180 || /[\p{Cc}\p{Cf}\\/]/u.test(name)) throw new RoomError('截图文件名不能包含路径或控制字符，最多 180 字符');
-  return name;
-}
-
-function imageType(buffer) {
-  if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return 'image/png';
-  if (buffer.length >= 4 && buffer[0] === 255 && buffer[1] === 216 && buffer[2] === 255) return 'image/jpeg';
-  if (buffer.length >= 16 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
-  return null;
 }
 
 async function loadAttachments(root) {
@@ -634,18 +586,9 @@ export async function createServer(options = {}) {
         return graduation;
       } catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
     } : null });
+  const demoHttp = createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds: name => accountPlayerRounds(accountHistory(), name),
+    canPublish: accountId => notifications.canPublish(accountId), json, bodyJson, bearer, uuid: UUID });
   const mutationQueues = new Map();
-
-  function requireDemoMode(request, mode) {
-    if (!authEnabled) return;
-    if (mode === 'judge') {
-      if (!request.account.hasJudgeCertification && accountPlayerRounds(accountHistory(), request.account.name) < 3) {
-        throw Object.assign(new RoomError('请先完成 3 局已确认结算的选手比赛，再进入裁判教程', 403), { code: 'JUDGE_PLAYER_ROUNDS_REQUIRED' });
-      }
-    } else if (mode !== 'player' && !notifications.canPublish(request.account.id)) {
-      throw Object.assign(new RoomError('演示房间仅向管理开放', 403), { code: 'DEMO_MANAGEMENT_REQUIRED' });
-    }
-  }
 
   function actorForToken(token) {
     return token ? engine.session(token) : null;
@@ -1602,53 +1545,7 @@ export async function createServer(options = {}) {
         return json(response, 405, { error: '请求方法不支持' });
       }
 
-      if (path === '/api/demo/rooms') {
-        if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
-        const hasBody = Number(request.headers['content-length'] ?? 0) > 0 || Boolean(request.headers['transfer-encoding']);
-        const payload = hasBody ? await bodyJson(request) : {};
-        if (payload.mode) requireDemoMode(request, payload.mode);
-        return json(response, 201, demoRooms.create({ accountId: request.account?.id ?? null }));
-      }
-      const demoAttachmentRoute = /^\/api\/demo\/rooms\/([^/]+)\/attachments(?:\/([^/]+))?$/.exec(path);
-      if (demoAttachmentRoute) {
-        const [, id, attachmentId] = demoAttachmentRoute;
-        if (!UUID.test(id) || attachmentId && !UUID.test(attachmentId)) throw new RoomError('演示截图编号无效', 404);
-        const token = bearer(request) ?? url.searchParams.get('token');
-        const entry = demoRooms.owned(id, token, request.account?.id ?? null);
-        if (entry.mode) requireDemoMode(request, entry.mode);
-        if (!attachmentId && request.method === 'POST') {
-          const requestId = request.headers['x-skill-request'];
-          demoRooms.attachmentContext(id, token, requestId);
-          const name = attachmentName(request.headers['x-file-name']);
-          const mimeType = (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
-          if (!IMAGE_EXTENSIONS[mimeType]) throw new RoomError('截图只支持 PNG、JPEG 或 WebP', 415);
-          const buffer = await imageBody(request);
-          if (imageType(buffer) !== mimeType) throw new RoomError('截图内容与图片格式不符', 415);
-          return json(response, 201, { attachment: demoRooms.uploadAttachment(id, token, requestId, name, mimeType, buffer) });
-        }
-        if (attachmentId && ['GET', 'HEAD'].includes(request.method)) {
-          if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站查看演示截图', 403);
-          const { metadata, buffer } = demoRooms.readAttachment(id, token, attachmentId);
-          response.writeHead(200, { 'Content-Type': metadata.mimeType, 'Content-Length': buffer.length, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' });
-          return response.end(request.method === 'HEAD' ? undefined : buffer);
-        }
-        return json(response, 405, { error: '请求方法不支持' });
-      }
-      const demoRoute = /^\/api\/demo\/rooms\/([^/]+)(?:\/(actions|companion))?$/.exec(path);
-      if (demoRoute) {
-        const [, id, action] = demoRoute;
-        if (!UUID.test(id)) throw new RoomError('演示房间不存在', 404);
-        const entry = demoRooms.owned(id, bearer(request), request.account?.id ?? null);
-        if (entry.mode) requireDemoMode(request, entry.mode);
-        if (!action && request.method === 'GET') return json(response, 200, demoRooms.read(id, bearer(request), request.account?.id ?? null));
-        if (action && request.method === 'POST') {
-          const payload = await bodyJson(request);
-          if (action === 'companion') return json(response, 200, demoRooms.companion(id, bearer(request), payload, request.account?.id ?? null));
-          if (payload.type === 'demo_mode') requireDemoMode(request, payload.mode);
-          return json(response, 200, demoRooms.action(id, bearer(request), payload, request.account?.id ?? null));
-        }
-        return json(response, 405, { error: '请求方法不支持' });
-      }
+      if (await demoHttp(request, response, url)) return;
 
       if (path === '/api/session') {
         if (request.method === 'POST') {

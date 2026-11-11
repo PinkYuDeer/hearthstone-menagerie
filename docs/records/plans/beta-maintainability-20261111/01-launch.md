@@ -28,6 +28,7 @@
   - **河豚引爆后伴侣仍在上传**：由推导给出“本局已终局，不再需要上传”，伴侣收到后停止。范围：`ingest/integration/ingest-authority.mjs`、`ingest/service/gateway.mjs`。
 
 - [x] **任务 4. 上线**
+  - 结果：`527d8c70`，探测 22 项通过；机器人 2 局各 8 条结果、次局 6 禁 8 选，指定动物齐全并触发河豚，用户测试说明已发。
   - `node scripts/release/deploy-server.mjs --restart`，确认 `BETA_RESTART_OK` 和探测全部通过。
   - 启用 beta 的计划任务 `Zoo-Beta-E-Recovery`：只启用，不改触发器、时限和执行身份。主站的计划任务不碰。
   - 删除 `docs/operations/runbook.md` 开头“beta 服务暂停”那一行。
