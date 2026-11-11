@@ -42,7 +42,7 @@ import { createMengSite } from "#server/engine/meng-site.mjs";
 import { DemoRooms } from "#server/tournament/demo-rooms.mjs";
 import { createCompanionHttp } from '#server/http/routes/companion.mjs';
 import { feederAccount, resolveIngestCapture } from "#server/ingest/integration/ingest-authority.mjs";
-import { MAX_INGEST_RESOLVE_BYTES } from "#server/ingest/integration/ingest-body-limits.mjs";
+import { createIngestHttp } from '#server/http/routes/ingest.mjs';
 import { createLogFeederHttp } from "#server/http/log-feeder-http.mjs";
 import { createDemoHttp } from "#server/http/routes/demo.mjs";
 import { createCommunityHttp } from "#server/http/routes/community.mjs";
@@ -962,89 +962,46 @@ export async function createServer(options = {}) {
         publish(room);
       }
     } });
+  const ingestHttp = createIngestHttp({ ingestOrigin: options.ingestOrigin,
+    internalToken: () => options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN,
+    readBodyJson, json, sameSecret, resolveCapture: async body => {
+      let account;
+      try { account = accounts.profile(body.deviceAccount); } catch { account = null; }
+      if (!account && options.feederToken && (engine.options?.betaTestRoomsEnabled ?? options.betaTestRooms === true)) {
+        account = feederAccount(body.deviceAccount, engine.roomStates());
+      }
+      if (!account) return null;
+      const capture = { ...body, deviceId: body.deviceId ?? null };
+      const resolve = () => resolveIngestCapture({ rooms: engine.roomStates(), account, capture });
+      await publishIngestPresenceEdges(ingestCompanionPresence.record({ deviceId: capture.deviceId, account, resolution: resolve(),
+        ...(Object.hasOwn(body, 'party') ? { party: body.party } : {}),
+        ...(Object.hasOwn(body, 'selections') ? { selections: body.selections } : {}),
+        ...(Object.hasOwn(body, 'matchmaking') ? { matchmaking: body.matchmaking } : {}) }));
+      const resolution = resolve();
+      return { ...resolution, companionContext: projectIngestCompanionContext({
+        rooms: engine.roomStates(), account, resolution, catalog: animalCatalog,
+        resultsForRoom: room => {
+          const results = engine.results(room);
+          return [...results, engine.godResult(room, results)];
+        } }),
+        partyRevision: ingestCompanionPresence.partyRevision(capture.deviceId),
+        selectionsRevision: ingestCompanionPresence.selectionsRevision(capture.deviceId),
+        matchmakingRevision: ingestCompanionPresence.matchmakingRevision(capture.deviceId) };
+    } });
   const server = httpCreateServer(async (request, response) => {
     oracleResponses.set(request, response);
     try {
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
       if (await cardCatalogHttp(request, response, url)) return;
-      if (path === '/internal/ingest/v2/resolve-capture') {
-        if (request.method !== 'POST') return json(response, 405, { error: 'method_not_allowed' });
-        const secret = options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN;
-        if (!secret || !sameSecret(request.headers.authorization, `Bearer ${secret}`))
-          return json(response, 401, { error: 'internal_unauthorized' });
-        const body = await readBodyJson(request, MAX_INGEST_RESOLVE_BYTES);
-        let account;
-        try { account = accounts.profile(body.deviceAccount); } catch { account = null; }
-        if (!account && options.feederToken && (engine.options?.betaTestRoomsEnabled ?? options.betaTestRooms === true)) account = feederAccount(body.deviceAccount, engine.roomStates());
-        if (!account) return json(response, 403, { error: 'account_not_found' });
-        const capture = { ...body, deviceId: body.deviceId ?? null };
-        const resolve = () => resolveIngestCapture({ rooms: engine.roomStates(), account, capture });
-        await publishIngestPresenceEdges(ingestCompanionPresence.record({ deviceId: capture.deviceId, account, resolution: resolve(),
-          ...(Object.hasOwn(body, 'party') ? { party: body.party } : {}),
-          ...(Object.hasOwn(body, 'selections') ? { selections: body.selections } : {}),
-          ...(Object.hasOwn(body, 'matchmaking') ? { matchmaking: body.matchmaking } : {}) }));
-        const resolution = resolve();
-        return json(response, 200, { ...resolution, companionContext: projectIngestCompanionContext({
-          rooms: engine.roomStates(), account, resolution, catalog: animalCatalog,
-          resultsForRoom: room => {
-            const results = engine.results(room);
-            return [...results, engine.godResult(room, results)];
-          } }),
-          partyRevision: ingestCompanionPresence.partyRevision(capture.deviceId),
-          selectionsRevision: ingestCompanionPresence.selectionsRevision(capture.deviceId),
-          matchmakingRevision: ingestCompanionPresence.matchmakingRevision(capture.deviceId) });
-      }
+      if (await ingestHttp.internal(request, response, url)) return;
       if (await logFeeder(request, response, path)) return;
       const streamPath = /^\/api\/rooms\/([^/]+)\/events$/.exec(path);
       if (streamPath) request.roomToken = streamCookieToken(request, engine.resolveRoomId(streamPath[1]), url.searchParams.get('viewer'));
-      if (path.startsWith('/ingest/v2/') && options.ingestOrigin) {
-        if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(request.method)) return json(response, 405, { error: 'method_not_allowed' });
-        const headers = {};
-        for (const name of ['authorization', 'content-type', 'content-encoding', 'content-length', 'x-ingest-codec', 'x-ingest-epoch', 'x-ingest-chunk', 'x-ingest-reset']) {
-          if (request.headers[name]) headers[name] = request.headers[name];
-        }
-        const upstream = await fetch(new URL(path + url.search, options.ingestOrigin), {
-          method: request.method, headers, redirect: 'manual', duplex: 'half',
-          ...(!['GET', 'HEAD'].includes(request.method) ? { body: request } : {}), signal: AbortSignal.timeout(30_000),
-        });
-        const responseHeaders = {};
-        for (const name of ['content-type', 'content-length', 'cache-control', 'retry-after', 'x-ingest-epoch', 'x-ingest-chunk']) {
-          const value = upstream.headers.get(name); if (value) responseHeaders[name] = value;
-        }
-        response.writeHead(upstream.status, responseHeaders);
-        if (request.method === 'HEAD') { response.end(); return; }
-        for await (const chunk of upstream.body ?? []) response.write(chunk);
-        response.end(); return;
-      }
+      if (await ingestHttp.proxy(request, response, url)) return;
       await accountHttp.authenticate(request, response);
       if (await ingestPairing(request, response, url, readBodyJson)) return;
-      if (path === '/api/ingest/v2/status' && request.method === 'GET') {
-        if (!options.ingestOrigin) return json(response, 503, { error: 'ingest_unavailable' });
-        const roomId = url.searchParams.get('roomId');
-        if (!roomId || !/^[A-Za-z0-9_-]{1,128}$/.test(roomId)) return json(response, 400, { error: 'room_required' });
-        const upstream = await fetch(new URL(`/internal/v2/rooms/${encodeURIComponent(roomId)}/status`, options.ingestOrigin), {
-          headers: { authorization: `Bearer ${options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN}` },
-          signal: AbortSignal.timeout(5000), redirect: 'error' });
-        let body = await upstream.text();
-        // Observed lobby BattleTags are an internal bot-naming input, not public status.
-        try { const value = JSON.parse(body); for (const source of value.sources ?? []) delete source.observedTags; body = JSON.stringify(value); } catch {}
-        response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' });
-        response.end(body); return;
-      }
-      if (path === '/api/ingest/v2/archive' && request.method === 'POST') {
-        if (!options.ingestOrigin) return json(response, 503, { error: 'ingest_unavailable' });
-        const body = await readBodyJson(request, 16 * 1024);
-        const roomId = body.roomId;
-        if (!roomId || !/^[A-Za-z0-9_-]{1,128}$/.test(roomId) || typeof body.enabled !== 'boolean')
-          return json(response, 400, { error: 'invalid_archive_toggle' });
-        const upstream = await fetch(new URL(`/internal/v2/rooms/${encodeURIComponent(roomId)}/archive`, options.ingestOrigin), {
-          method: 'POST', headers: { authorization: `Bearer ${options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ enabled: body.enabled }), signal: AbortSignal.timeout(5000), redirect: 'error' });
-        const text = await upstream.text();
-        response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' });
-        response.end(text); return;
-      }
+      if (await ingestHttp.website(request, response, url)) return;
       if (await companionHttp.updates(request, response, url)) return;
       if (extension && await extension(request, response, url)) return;
       if (await oracleHttp(request, response, url)) return;
