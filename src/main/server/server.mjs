@@ -4,9 +4,9 @@ import { createIngestPairingHttp } from "#server/ingest/integration/ingest-pairi
 import { bindTestBotsFromObservedTags, observedTagsFromIngestStatus, testBotRoomsActive,
   tickTestBotRoom, vacantTestBots } from "#server/tournament/test-bot-room.mjs";
 import { createServer as httpCreateServer } from 'node:http';
-import { readFile, writeFile, mkdir, rename, unlink, realpath } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, unlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { dirname, extname, resolve, relative, isAbsolute, sep } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
@@ -14,9 +14,7 @@ import { loadState, openRoomStore, persistRoomTransition, persistFullState, crea
   from '#server/http/room-store.mjs';
 import { RoomEngine, RoomError } from "#server/engine/room/engine.mjs";
 import { validateAllowedAnimalKeys } from "#server/engine/room/commands/draft.mjs";
-import { cleanBattleTag } from "#server/accounts/battletag.mjs";
 import { createSessionHttp } from '#server/http/routes/sessions.mjs';
-import { declarationForms } from "#server/engine/rules/adapters/declaration-forms.mjs";
 import { createRoomView } from '#server/http/room-view.mjs';
 import { createRoomStreams } from '#server/http/room-streams.mjs';
 import { createRoomPresence } from '#server/http/room-presence.mjs';
@@ -31,13 +29,11 @@ import { NotificationStore } from "#server/community/notifications.mjs";
 import { SponsorshipStore, SponsorshipError } from "#server/community/sponsorships.mjs";
 import { ManagementApplicationStore, ManagementApplicationError } from "#server/accounts/management-applications.mjs";
 import { AnimalFeedbackStore, AnimalFeedbackError } from "#server/community/animal-feedback.mjs";
-import { AnimalCatalogStore, readAnimalCatalogSeed, catalogAnimalKey, catalogAnimalName } from "#server/engine/animal-catalog.mjs";
+import { AnimalCatalogStore, readAnimalCatalogSeed } from "#server/engine/animal-catalog.mjs";
 import { createAccountHttp } from "#server/accounts/account-http.mjs";
 import { createOracleGate } from "#server/http/oracle-gate.mjs";
-import { createOracleHttp, oracleAction, oracleConfig, isOracleBackingPath } from "#server/http/oracle-http.mjs";
-import { hasSameSiteRequestSource } from "#server/http/request-source.mjs";
+import { createOracleHttp, oracleAction, oracleConfig } from "#server/http/oracle-http.mjs";
 import { accountAnimals, accountPlayerRounds, accountStats } from "#server/accounts/account-stats.mjs";
-import { animalStats } from "#server/engine/animal-stats.mjs";
 import { achievementNotification, createAchievements } from '#server/http/achievements.mjs';
 import { applyGodBureauTopic } from "#server/migrations/god-bureau-topic.mjs";
 import { applyRefreshCoinTopic } from "#server/migrations/refresh-coin-topic.mjs";
@@ -56,12 +52,12 @@ import { createIngestLiveStageProjector } from "#server/ingest/integration/inges
 
 import { sendContent } from "#server/http/http-content.mjs";
 import { createStaticHttp } from "#server/http/static-http.mjs";
+import { createStaticRoutesHttp } from '#server/http/routes/static.mjs';
+export { lanUrls } from '#server/http/routes/static.mjs';
 import { streamCookieToken } from "#server/http/room-stream-cookie.mjs";
 
 import { RULE_SET, assertRegistry } from '#server/engine/rules/index.mjs';
 
-const ROOT = layout.repositoryRoot;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.pdf': 'application/pdf', '.woff2': 'font/woff2' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function normalizeJoinOrigin(value) {
@@ -72,25 +68,6 @@ function normalizeJoinOrigin(value) {
     throw new Error('加入链接地址只接受 HTTP 或 HTTPS 的源地址，不包含账号、路径或查询参数');
   }
   return url.origin;
-}
-
-export function lanUrls(port, interfaces = networkInterfaces()) {
-  const virtualAdapter = /mihomo|clash|hyper[ -]?v|vethernet|wsl|vpn|\btun(?:nel)?\d*\b|\btap\d*\b|tailscale|zerotier|wireguard|docker|vmware|virtualbox|virtual|虚拟|hamachi|nordlynx/i;
-  const candidates = [];
-  for (const [name, addresses] of Object.entries(interfaces)) {
-    if (virtualAdapter.test(name)) continue;
-    const adapterPriority = /以太网|ethernet|^eth\d|^en(?:p|o|s|\d)/i.test(name) ? 0 : /wlan|wi[ -]?fi|无线|^wl(?:p|\d)/i.test(name) ? 1 : 2;
-    for (const address of addresses ?? []) {
-      if (!address || address.internal || !['IPv4', 4].includes(address.family)) continue;
-      if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address.address)) continue;
-      const [a, b, c, d] = address.address.split('.').map(Number);
-      if ([a, b, c, d].some((part) => part > 255) || a === 0 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 198 && (b === 18 || b === 19))) continue;
-      const privateAddress = a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-      candidates.push({ url: `http://${address.address}:${port}`, priority: (privateAddress ? 0 : 3) + adapterPriority });
-    }
-  }
-  candidates.sort((a, b) => a.priority - b.priority);
-  return [...new Set(candidates.map((candidate) => candidate.url))];
 }
 
 function json(response, status, value) {
@@ -429,6 +406,9 @@ export async function createServer(options = {}) {
       discussionDb.prepare(`INSERT INTO account_match_history(room_id, state) VALUES(?, ?)
         ON CONFLICT(room_id) DO UPDATE SET state=excluded.state`).run(id, JSON.stringify(archive));
     }, uploadContext, storeAttachment, getAttachment, attachmentFile });
+  const staticRoutes = createStaticRoutesHttp({ staticHttp, animalCatalog, accountHistory, engine, json, joinOrigin,
+    refreshCoinsEnabled, getPort: () => server.address()?.port ?? options.port ?? 4173,
+    publicOrigin: options.publicOrigin, networkInterfaces: () => (options.networkInterfaces ?? networkInterfaces)() });
   const server = httpCreateServer(async (request, response) => {
     oracleResponses.set(request, response);
     try {
@@ -448,65 +428,10 @@ export async function createServer(options = {}) {
       if (await oracleHttp(request, response, url)) return;
       if (await accountHttp.handle(request, response, url)) return;
       if (await companionHttp.download(request, response, url)) return;
-      // Rule JSON follows the same login requirement as its animal page.
-      const animalReference = /^\/api\/animals\/([^/]+)$/.exec(path);
-      if (animalReference) {
-        const id = /^[1-9]\d*$/.test(animalReference[1]) ? Number(animalReference[1]) : NaN;
-        const detail = animalCatalog.get(id);
-        if (!detail) throw new RoomError('动物不存在', 404);
-        if (request.method !== 'GET') {
-          response.setHeader('Allow', 'GET');
-          return json(response, 405, { error: '请求方法不支持' });
-        }
-        return json(response, 200, detail);
-      }
-      if (path === '/n' || path === '/p' || path.startsWith('/p/')) {
-        response.setHeader('Cache-Control', 'private, no-store');
-        if (!['GET', 'HEAD'].includes(request.method)) {
-          response.setHeader('Allow', 'GET, HEAD');
-          throw new RoomError('请求方法不支持', 405);
-        }
-        const profilePath = path !== '/n';
-        if (profilePath && (path === '/p' || path.slice(3).includes('/'))) throw new RoomError('个人主页链接无效');
-        let name;
-        try { name = decodeURIComponent(profilePath ? path.slice(3) : url.search.slice(1)); }
-        catch { throw new RoomError('战网 ID 编码无效'); }
-        // A literal # is only available to the browser, after the account gate.
-        if (!name.includes('#')) {
-          cleanBattleTag(`${name}#0`);
-          return await staticHttp.send(request, response, '/profile-link.html', { cache: 'private, no-store', headers: {
-            'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'" } });
-        }
-        name = cleanBattleTag(name);
-        if (profilePath) {
-          return await staticHttp.send(request, response, '/profile.html', { headers: { 'Referrer-Policy': 'no-referrer' } });
-        }
-        const target = `/profile?name=${encodeURIComponent(name)}`;
-        response.writeHead(303, { Location: target, 'Cache-Control': 'private, no-store' });
-        response.end(); return;
-      }
+      if (await staticRoutes.pre(request, response, url)) return;
       if (await mengSite(request, response)) return;
 
-      if (path === '/api/info' && request.method === 'GET') {
-        const port = server.address()?.port ?? options.port ?? 4173;
-        let interfaces = {};
-        try {
-          interfaces = (options.networkInterfaces ?? networkInterfaces)();
-        } catch {
-          // Some older kernels/runtime combinations cannot enumerate interfaces.
-          // The public join origin still works, so leave the optional LAN list empty.
-        }
-        if (options.publicOrigin) return json(response, 200, { port, joinOrigin, declarationForms: declarationForms(), refreshCoinsEnabled, urls: [options.publicOrigin], publicOrigin: options.publicOrigin });
-        const urls = lanUrls(port, interfaces);
-        return json(response, 200, { port, joinOrigin, declarationForms: declarationForms(), refreshCoinsEnabled, urls, localhost: `http://localhost:${port}` });
-      }
-
-      if (path.startsWith('/api/animals/')) {
-        const match = /^\/api\/animals\/([1-9]\d*)\/stats$/.exec(path);
-        if (!match || !catalogAnimalName(Number(match[1]))) throw new RoomError('动物不存在', 404);
-        if (request.method !== 'GET') return json(response, 405, { error: '请求方法不支持' });
-        return json(response, 200, animalStats({ rooms: accountHistory().rooms, results: room => engine.results(room) }, catalogAnimalKey(Number(match[1]))));
-      }
+      if (staticRoutes.info(request, response, url)) return;
 
       if (await communityHttp(request, response, url)) return;
 
@@ -516,26 +441,7 @@ export async function createServer(options = {}) {
 
       if (await roomHttp(request, response, url)) return;
 
-      if (path.startsWith('/api/')) return json(response, 404, { error: '接口不存在' });
-      if (!['GET', 'HEAD'].includes(request.method)) return json(response, 405, { error: '请求方法不支持' });
-      // Existing homepage, manual and tournament consumers retain their
-      // synchronous globals while reading the same catalog as animal details.
-      if (path === '/js/roles.js') {
-        if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站加载资源', 403);
-        const script = animalCatalog.browserScript();
-        return sendContent(request, response, script, { type: TYPES['.js'], etag: !request.zooPreview,
-          cache: request.zooPreview ? 'no-store' : 'private, no-cache', headers: { 'Cross-Origin-Resource-Policy': 'same-origin' } });
-      }
-      let pathname;
-      try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html' : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html' : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path); }
-      catch { throw new RoomError('路径无效'); }
-      if (isOracleBackingPath(pathname.replace(/^\/+/, ''))) return json(response, 404, { error: '文件不存在' });
-      const asset = await staticHttp.locate(request, pathname);
-      const realInside = relative(await realpath(asset.root), await realpath(asset.file));
-      if (isOracleBackingPath(realInside)) return json(response, 404, { error: '文件不存在' });
-      const document = extname(asset.file).toLowerCase() === '.html';
-      if (!document && !hasSameSiteRequestSource(request)) throw new RoomError('请从本站加载资源', 403);
-      return await staticHttp.send(request, response, pathname, { headers: document ? {} : { 'Cross-Origin-Resource-Policy': 'same-origin' } });
+      return await staticRoutes.fallback(request, response, url);
     } catch (error) {
       const status = error.status ?? error.statusCode ?? (error instanceof RoomError ? 400 : 500);
       const oracleError = error.code?.startsWith('ORACLE_');
