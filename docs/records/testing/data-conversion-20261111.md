@@ -50,3 +50,12 @@
 | 表 B 删除：`r.formalCompanion.ingest` | 5 | 0 |
 
 `ingest_rule_evidence` 等采集表、账号与社区表不在转换范围。库中没有未完赛房间，任务 3 的“关闭未完成房间”在本副本上为 0 行。
+
+## 任务 4 副本验证（2026-11-11）
+
+副本同上（`data/tmp/convert-20261111/website.sqlite`）。工具：`scripts/maintenance/convert-rooms-latest.mjs`。
+
+1. dry-run → `--apply` → dry-run：改动 19 行（`rooms` 5、`account_match_history` 14）→ 写入 19 行 → 0 行。分数汇总三次相同：`rooms` 241.125（54 条结果，累计 241.125），`account_match_history` 46（9 条）。改动数与任务 1 统计一致（`roleId` 744 + 上帝自身编号 16 = 760；`effectiveRoleId` 201；`borrowedRoleId` 46）。快照 `data/backups/convert-rooms-latest/2026-11-11T08-28-00-577Z/website.sqlite`，`quick_check` 通过。
+2. 转换后副本另复制一份，在本机 4199 端口起服务（数据目录指向该份，页面取源码），用一个已启用账号的测试会话读取：图鉴脚本带 `key`、首页、19 个房间页、5 个房间数据接口（选角全为 `animalKey`，各局 `finalScore` 与库中保存值逐条相同）、账号统计/动物/成就/对局成就、6 个公开个人主页统计、28 个动物统计、上帝事务局，65/65 通过。21 个有对局的账号，转换前后账号统计的总分与局数 0 处不同，转换后“未记录动物”0 个；动物统计计入 8 次选用（只有 1 个正式房计入统计）。
+3. 用自动快照覆盖副本：`quick_check` 通过，账号 98 行；再次 dry-run 的报告（每表改动、分数）与第一次逐字相同。
+- 遗留说明：局后核对记录里旧的 `fingerprint` 是当时序列化的审计字符串，内含 `"roleId":24` 等原文；已完赛房间不再比对它，按归档原样保留，不改写。

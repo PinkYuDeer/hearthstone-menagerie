@@ -200,6 +200,12 @@ function achievementAnimalRows(db) {
   return count;
 }
 
+// Backup and report names follow the server's local clock (README section 4, rule 9).
+function localStamp(date) {
+  const pad = (value, width = 2) => String(value).padStart(width, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}-${pad(date.getMilliseconds(), 3)}`;
+}
+
 function snapshotDatabase(db, backupRoot, stamp) {
   const directory = join(backupRoot, stamp);
   mkdirSync(directory, { recursive: true });
@@ -224,7 +230,7 @@ function snapshotDatabase(db, backupRoot, stamp) {
 export function convertRoomsDatabase(dbPath, { apply = false, now = new Date(),
   backupRoot = join(backupsRoot, 'convert-rooms-latest'), reportRoot = join(logsRoot, 'maintenance', 'convert-rooms-latest'),
   failAfterUpdates = null } = {}) {
-  const database = resolve(dbPath), stamp = now.toISOString().replace(/[:.]/g, '-');
+  const database = resolve(dbPath), stamp = localStamp(now);
   const db = new DatabaseSync(database, apply ? {} : { readOnly: true });
   let report;
   try {
