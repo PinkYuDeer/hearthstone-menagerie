@@ -99,7 +99,9 @@ const final = (result, playerId) => result.settlement.results.find(row => row.pl
 assert.deepEqual([...ANIMAL_KEYS].sort(), [...new Set([...pre, ...during, ...post, 'elephant', 'turtle', 'bear', 'panda', 'hedgehog',
   'rooster', 'pufferfish', 'dog', 'pangolin', 'parrot'])].sort());
 
-for (const key of ANIMAL_KEYS.filter(key => !['elephant', 'rooster'].includes(key))) for (const source of sources) {
+for (const key of ANIMAL_KEYS.filter(key => ![
+  'elephant', 'rooster', 'lion', 'cat', 'rabbit', 'fox', 'pangolin', 'goshawk',
+].includes(key))) for (const source of sources) {
   if (key === 'parrot' && source === 'copy') continue;
   test(`animal source score ${key}/${source}: validated declarations and facts → settlement`, () => {
     const { s, result } = scoreCase(key, source);

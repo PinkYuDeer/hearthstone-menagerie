@@ -1,15 +1,53 @@
-/** 小猫：图鉴“禁升”，确认 2026-11-05。 */
+/** 小猫：提前声明生效回合，全场包括自己在该回合不得升级酒馆，每局两次。
+ * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
   effectiveRound, emitTargets } from '#server/engine/rules/shared/constraint-animal.mjs';
 
-const params = { minimumRound: 1, maximumRound: 9, maximumEffectiveRound: 10, charges: 2 };
-export default defineAnimal({
-  catalog: { id: 8, name: '小猫' },
-  key: 'cat', status: 'released', archetype: 'timedCommand',
-  uses: ['tavern.upgrade', 'tavern.affordability', 'execution.confirmed'],
-  interactions: CONSTRAINT_INTERACTIONS, params, paramsSchema: integerParamsSchema(params),
-  declare: { stages: ['during'], charges: params.charges, acceptance: 'auto',
+// 图鉴：完整保留原公开条目与照片署名，文字、版本与身份不变。
+const catalog = {
+  "id": 8,
+  "name": "小猫",
+  "title": "猫中女王",
+  "status": "",
+  "skill": "禁升",
+  "effect": "猫爪一挥，全场禁升本",
+  "brief": "下一回合全场不能升级酒馆，包括自己。",
+  "when": "战斗中提前1回合发动",
+  "rules": "在前一回合的战斗阶段申报，下一回合招募阶段开始时，全场玩家均不得升级酒馆，包含自己。每局限 2 次，每次单独记录生效回合。",
+  "note": "申报回合与生效回合相差 1，不指定单独目标；由裁判核对实际操作。",
+  "position": "一声猫令，全场停在原地。",
+  "interactions": [
+    "受熊「巨型」保护的选手不受禁升限制。",
+    "臭鼬「反弹」按每名作用人独立处理：奇数层使受保护者改为必须升级酒馆，其他玩家仍不得升级；偶数层恢复原限制。"
+  ],
+  "changedVersion": "1007",
+  "photo": {
+    "id": 8,
+    "src": "assets/animal-photos/08.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Gray_cat_with_yellow_eyes.jpg",
+    "author": "Nancy Wong",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "position": "50% 50%"
+  }
+};
+
+// 参数：保留原数值和边界，每项标明用途与单位。
+const params = {
+  // 允许声明的最早游戏回合，单位：回合。
+  minimumRound: 1,
+  // 允许声明的最晚游戏回合，单位：回合。
+  maximumRound: 9,
+  // 能力生效回合的上界，单位：回合。
+  maximumEffectiveRound: 10,
+  // 每局可合法发动的次数，单位：次。
+  charges: 2,
+};
+const paramsSchema = integerParamsSchema(params);
+
+// 声明：沿用原发动阶段、次数、目标与校验函数。
+const declare = { stages: ['during'], charges: params.charges, acceptance: 'auto',
     targets: { count: 0, allowSelf: false, directed: false }, crossGame: { noRepeatTarget: false },
     schema: { type: 'object', required: ['gameRound'], additionalProperties: false, properties: {
       gameRound: { type: 'integer', minimum: params.minimumRound, maximum: params.maximumRound,
@@ -24,10 +62,58 @@ export default defineAnimal({
         || ctx.room?.settings?.scheduledSkillRounds !== true && effectiveRound !== gameRound + 1)
         throw new TypeError('Cat requires a later effect by round 10, normally in the next round');
       return { gameRound, effectiveRound };
-    } },
+    } };
+
+// 事实：每项只声明本能力读取的真实观察与执行依据。
+const uses = [
+  // 生效回合是否真实升级酒馆，供约束违规判定。
+  "tavern.upgrade",
+  // 招募资源与升本能力，用于可靠的资金不足例外。
+  "tavern.affordability",
+  // 裁判与受众的实际执行确认，不用计分结果伪造回执。
+  "execution.confirmed",
+];
+
+// 交互：原免疫、反弹、护甲、复制与共生策略不变。
+const interactions = CONSTRAINT_INTERACTIONS;
+
+// 登记与核对：仅声明真实命令与统一 kind，不保存完成态或页面分支。
+const registrations = [
+  { id: 'declare', kind: 'declaration', actors: ['owner'],
+    phases: ['playing'], command: 'request_skill' },
+  { id: 'declare-god', kind: 'declaration', actors: ['judge'],
+    phases: ['playing'], command: 'request_god_skill' },
+  { id: 'revise', kind: 'declaration', actors: ['owner', 'judge'],
+    phases: ['pregame', 'playing', 'postgame'], command: 'revise_skill' },
+  { id: 'notify', kind: 'execution', actors: ['judge'],
+    phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'notify_skill' },
+  { id: 'acknowledge', kind: 'execution', actors: ['audience'],
+    phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'acknowledge_skill_collaboration' },
+  { id: 'notification-confirm', kind: 'execution', actors: ['owner', 'judge'],
+    phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'confirm_skill_notification' },
+  { id: 'execution-confirm', kind: 'execution', actors: ['audience', 'judge'],
+    phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'complete_skill_collaboration' },
+  { id: 'upgrade', kind: 'fact-record', actors: ['judge'],
+    phases: ['playing', 'postgame', 'settlement'], command: 'record_rule_fact', factKind: 'tavern.upgrade' },
+  { id: 'affordability', kind: 'fact-record', actors: ['judge'],
+    phases: ['playing', 'postgame', 'settlement'], command: 'record_formal_upgrade_affordability', factKind: 'tavern.affordability' },
+  { id: 'affordability-review', kind: 'review', actors: ['judge'],
+    phases: ['playing', 'postgame', 'settlement'], command: 'review_formal_upgrade_affordability', factKind: 'tavern.affordability' },
+];
+
+// 计分：先确定真实窗口和作用对象，再交共同约束管线处理实际执行。
+export default defineAnimal({
+  key: 'cat',
+  status: 'released',
+  archetype: 'timedCommand', catalog,
+  params, paramsSchema, declare, uses, interactions, registrations,
   execution: { rules: ['tavern.noUpgrade', 'tavern.mustUpgrade'], mode: 'notification', audience: 'affected', notice: { targets: 'global' } },
-  present: { catalogKey: 'cat', formKey: 'timed_constraint', texts: {} },
+  // 按原规则建立能力窗口，不追溯窗口外事件。
   window: timedWindow,
+  // 按真实事实绑定作用对象，缺证与冲突保留待补。
   resolve: () => ({ state: 'bound', value: null }),
+  // 只输出原有场内约束，实际违规与扣分由共同管线处理。
   emit: (activation, ctx) => emitTargets(activation, 'tavern.noUpgrade', ctx.players.map(player => player.id), effectiveRound(activation)),
+  // 文案与演示：保留原有展示模板，不虚构额外演示与判定。
+  present: { catalogKey: 'cat', formKey: 'timed_constraint', texts: {} },
 });

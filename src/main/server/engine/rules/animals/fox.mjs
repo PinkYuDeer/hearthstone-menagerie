@@ -1,26 +1,53 @@
-/** 狐狸：图鉴“魅惑”，实际对手、下一回合窗口，确认 2026-11-05。 */
+/** 狐狸：提前声明魅惑，在生效回合限制真实对手最多上六个随从，窗口闭合不补造事实。
+ * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
   effectiveRound, emitTargets, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';
 
-const params = { minimumRound: 1, maximumRound: 99, maximumEffectiveRound: 100, charges: 3 };
+// 图鉴：完整保留原公开条目与照片署名，文字、版本与身份不变。
+const catalog = {
+  "id": 10,
+  "name": "狐狸",
+  "title": "至高魅魔",
+  "status": "",
+  "skill": "魅惑",
+  "effect": "魅惑对手，最多上六只",
+  "brief": "下一回合实际对手最多上 6 个随从。",
+  "when": "战斗中提前1回合发动",
+  "rules": "在前一回合战斗阶段申报「魅惑」，默认下一回合，也可提前选择更后的生效回合。生效回合招募开始时系统绑定真实对手并通知实际作用人；开战按完整阵容核对最多 6 个随从，违规则登记扣分。再下一回合招募开始结束本次效果。每局限 3 次。",
+  "note": "无需提前选择玩家；自动对位与通知、开战核查、违规扣分和窗口结束分别登记，裁判可复核。",
+  "position": "压降对手战力，掌握先手机会。",
+  "interactions": [
+    "实际对手受到奇数层臭鼬「反弹」保护时，改为限制发动魅惑者本人最多上 6 个随从；偶数层恢复原目标。",
+    "受熊「巨型」保护的选手不受魅惑限制。"
+  ],
+  "changedVersion": "1007",
+  "photo": {
+    "id": 10,
+    "src": "assets/animal-photos/10.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Portrait_of_a_red_fox_in_Rautas_fj%C3%A4llurskog.jpg",
+    "author": "ClaudiaTen",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "position": "65% 45%"
+  }
+};
 
-function preview({ use, instance, facts, nameFor }) {
-  const gameRound = use.payload.effectiveRound ?? use.payload.gameRound + 1;
-  const next = facts.get('opponent.next', { playerId: instance.subject, gameRound });
-  if (next.state !== 'known') return null;
-  return { originalTargetId: next.value.opponentId, targetIds: [next.value.opponentId],
-    awaitingActualOpponent: true, ghost: next.value.ghost === true,
-    summary: next.value.ghost ? `第${gameRound}回合预告对手为幽灵，不纳入魅惑违规判断`
-      : `第${gameRound}回合，${nameFor(next.value.opponentId)}最多上场6个随从；等待战斗实际对位确认` };
-}
+// 参数：保留原数值和边界，每项标明用途与单位。
+const params = {
+  // 允许声明的最早游戏回合，单位：回合。
+  minimumRound: 1,
+  // 允许声明的最晚游戏回合，单位：回合。
+  maximumRound: 99,
+  // 能力生效回合的上界，单位：回合。
+  maximumEffectiveRound: 100,
+  // 每局可合法发动的次数，单位：次。
+  charges: 3,
+};
+const paramsSchema = integerParamsSchema(params);
 
-export default defineAnimal({
-  catalog: { id: 10, name: '狐狸' },
-  key: 'fox', status: 'released', archetype: 'timedCommand',
-  uses: ['opponent.next', 'opponent.actual', 'game.clock', 'game.terminal', 'board.minionCount', 'execution.confirmed'],
-  interactions: CONSTRAINT_INTERACTIONS, params, paramsSchema: integerParamsSchema(params),
-  declare: { stages: ['during'], charges: params.charges, acceptance: 'auto',
+// 声明：沿用原发动阶段、次数、目标与校验函数。
+const declare = { stages: ['during'], charges: params.charges, acceptance: 'auto',
     targets: { count: 0, allowSelf: false, directed: false }, crossGame: { noRepeatTarget: false },
     schema: { type: 'object', required: ['gameRound'], additionalProperties: false, properties: {
       gameRound: { type: 'integer', minimum: params.minimumRound, maximum: params.maximumRound,
@@ -34,11 +61,68 @@ export default defineAnimal({
         || !Number.isSafeInteger(effectiveRound) || effectiveRound > ctx.params.maximumEffectiveRound || effectiveRound <= gameRound)
         throw new TypeError('Fox requires a later effect no later than round 100');
       return { gameRound, effectiveRound };
-    } },
+    } };
+
+// 事实：每项只声明本能力读取的真实观察与执行依据。
+const uses = [
+  // 招募阶段预告对手，只用于提示与交叉核对。
+  "opponent.next",
+  // 生效回合真实战斗对手与幽灵状态，用于绑定实际作用人。
+  "opponent.actual",
+  // 实际游戏回合与阶段，确认魅惑窗口是否结束。
+  "game.clock",
+  // 真实或推导终局，限制能力有效窗口。
+  "game.terminal",
+  // 开战时完整阵容随从数量，供上限约束核对。
+  "board.minionCount",
+  // 裁判与受众的实际执行确认，不用计分结果伪造回执。
+  "execution.confirmed",
+];
+
+// 交互：原免疫、反弹、护甲、复制与共生策略不变。
+const interactions = CONSTRAINT_INTERACTIONS;
+
+// 登记与核对：仅声明真实命令与统一 kind，不保存完成态或页面分支。
+const registrations = [
+  { id: 'declare', kind: 'declaration', actors: ['owner'],
+    phases: ['playing'], command: 'request_skill' },
+  { id: 'declare-god', kind: 'declaration', actors: ['judge'],
+    phases: ['playing'], command: 'request_god_skill' },
+  { id: 'revise', kind: 'declaration', actors: ['owner', 'judge'],
+    phases: ['pregame', 'playing', 'postgame'], command: 'revise_skill' },
+  { id: 'notify', kind: 'execution', actors: ['judge'],
+    phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'notify_skill' },
+  { id: 'acknowledge', kind: 'execution', actors: ['audience'],
+    phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'acknowledge_skill_collaboration' },
+  { id: 'notification-confirm', kind: 'execution', actors: ['owner', 'judge'],
+    phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'confirm_skill_notification' },
+  { id: 'execution-confirm', kind: 'execution', actors: ['audience', 'judge'],
+    phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'complete_skill_collaboration' },
+  { id: 'actual-opponent', kind: 'fact-record', actors: ['judge'],
+    phases: ['playing', 'postgame', 'settlement'], command: 'bind_formal_fox_opponent', factKind: 'opponent.actual' },
+];
+
+// 计分：先确定真实窗口和作用对象，再交共同约束管线处理实际执行。
+function preview({ use, instance, facts, nameFor }) {
+  const gameRound = use.payload.effectiveRound ?? use.payload.gameRound + 1;
+  const next = facts.get('opponent.next', { playerId: instance.subject, gameRound });
+  if (next.state !== 'known') return null;
+  return { originalTargetId: next.value.opponentId, targetIds: [next.value.opponentId],
+    awaitingActualOpponent: true, ghost: next.value.ghost === true,
+    summary: next.value.ghost ? `第${gameRound}回合预告对手为幽灵，不纳入魅惑违规判断`
+      : `第${gameRound}回合，${nameFor(next.value.opponentId)}最多上场6个随从；等待战斗实际对位确认` };
+}
+
+export default defineAnimal({
+  key: 'fox',
+  status: 'released',
+  archetype: 'timedCommand', catalog,
+  params, paramsSchema, declare, uses, interactions, registrations,
   execution: { rules: ['board.maxMinions'], mode: 'acknowledgement', audience: 'affected',
     notice: { targets: 'directed', resolutionKind: 'foxTarget', omitWhenClosed: true, preview } },
-  present: { catalogKey: 'fox', formKey: 'timed_constraint', texts: {} },
+  // 按原规则建立能力窗口，不追溯窗口外事件。
   window: timedWindow,
+  // 按真实事实绑定作用对象，缺证与冲突保留待补。
   resolve(activation, ctx) {
     const gameRound = effectiveRound(activation), key = { requestId: activation.use.useId, playerId: activation.instance.subject, gameRound };
     const terminal = ctx.timeline.finalRound();
@@ -63,8 +147,11 @@ export default defineAnimal({
       && (clock.value.gameRound > gameRound || clock.value.phase === 'complete' && clock.value.gameRound >= gameRound);
     return { state: 'bound', value: { targetId, refs: [...(next.refs ?? []), ...(observed.refs ?? [])], closed } };
   },
+  // 只输出原有场内约束，实际违规与扣分由共同管线处理。
   emit(activation, _ctx, resolved) {
     const result = emitTargets(activation, 'board.maxMinions', [resolved.targetId], effectiveRound(activation), resolved.refs);
     return { ...result, effects: result.effects.map(effect => ({ ...effect, windowClosed: resolved.closed })) };
   },
+  // 文案与演示：保留原有展示模板，不虚构额外演示与判定。
+  present: { catalogKey: 'fox', formKey: 'timed_constraint', texts: {} },
 });
