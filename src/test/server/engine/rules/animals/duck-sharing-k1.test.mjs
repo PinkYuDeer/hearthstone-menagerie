@@ -1,10 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import duck from '#server/engine/rules/animals/mandarin-duck.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
+import bear from '#server/engine/rules/animals/bear.mjs';
+import turtle from '#server/engine/rules/animals/turtle.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 const ids = ['S', 'X', 'Y', 'B', 'P', 'Q', 'R', 'T'];
+const rules = createRuleSet([duck, skunk, parrot, bear, turtle], { facts: FACT_DEFINITIONS });
 function setup(scores, target = 'X') {
   return scenario({ baseScores: ids.map(id => scores[id] ?? 0) }).players(ids).rankings(ids)
     .pick('X', 'mandarin-duck').declare('X', { targetId: 'S' }, { id: 'pair', status: 'approved' })
@@ -12,7 +19,7 @@ function setup(scores, target = 'X') {
     .fact('game.terminal', { kind: 'rules' }, 12);
 }
 function expect(builder, expected) {
-  const result = runPipeline(builder.build(RULE_SET));
+  const result = runPipeline(builder.build(rules));
   assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs));
   for (const [id, value] of Object.entries(expected))
     assert.equal(result.settlement.results.find(row => row.playerId === id).finalScore, value, id);

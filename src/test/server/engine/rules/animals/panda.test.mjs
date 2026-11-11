@@ -8,7 +8,7 @@ import panda from '#server/engine/rules/animals/panda.mjs';
 import { runPipeline, SETTLEMENT_PARAMS } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -137,12 +137,12 @@ test('panda 图鉴: public adjudicate and clear → adapter supplies current rul
   const before = grant.useId;
   game.action(game.judge, 'adjudicate_panda', { instanceId: before,
     payload: { simultaneousPlayerIds: [game.ids[3]], overrides: [{ playerId: game.ids[2], delta: -panda.params.reward }] } });
-  const adjusted = deriveScores(RULE_SET, game.room());
+  const adjusted = deriveScores(ruleSet, game.room());
   const nativeEffects = adjusted.effects.filter(row => row.source.animalKey === 'panda' && row.source.origin === 'native');
   assert.equal(nativeEffects.find(row => row.recipient === game.ids[2]).delta, panda.params.penalty);
   assert.equal(nativeEffects.find(row => row.recipient === game.ids[3]).delta, 0);
   game.action(game.judge, 'adjudicate_panda', { instanceId: before, payload: { simultaneousPlayerIds: [], overrides: [] } });
-  const cleared = deriveScores(RULE_SET, game.room()).effects.filter(row => row.source.animalKey === 'panda');
+  const cleared = deriveScores(ruleSet, game.room()).effects.filter(row => row.source.animalKey === 'panda');
   assert.equal(cleared.find(row => row.recipient === game.ids[2]).delta, panda.params.reward);
   assert.equal(cleared.find(row => row.recipient === game.ids[3]).delta, panda.params.reward);
   assert.equal(cleared.every(row => row.source.useId === null && row.source.legacyRequestId === null
@@ -156,8 +156,22 @@ test('panda 图鉴: winner under a God reflection from round 9 → placement tim
     .god('skunk', { bind: 'C' }).declare('god', { targetId: order[0] }, { id: 'skunk-god', status: 'approved' })
     .fact('game.terminal', { kind: 'rules' }, 12, { id: 'terminal' });
   for (const playerId of order.slice(1)) builder.fact('eliminationRound', { playerId }, 12, { id: `death:${playerId}` });
-  const result = runPipeline(builder.build(RULE_SET));
+  const result = runPipeline(builder.build(rulesFor([skunk])));
   assert.deepEqual(result.needs.filter(row => row.reason === 'interceptor_time_unknown'), []);
   const winner = result.effects.find(row => row.recipient === order[0] && row.source.animalKey === 'panda' && row.key.includes(':placement:'));
   assert.equal(winner?.round, 12);
 });
+
+// 原公共来源表的三种来源，保留复制叠加分支和每个实际接收者的分数断言。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score panda/${source}: validated declarations and facts → settlement`, () => {
+    const ruleSet = rulesFor(source === 'copy' ? [parrot] : []);
+    const s = sourceScoreFixture('panda', source, { ruleSet });
+    const result = deriveScores(ruleSet, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore,
+      source === 'copy' ? 6 : 5, `panda/${source} final score`);
+    assert.equal(result.settlement.results.find(row => row.playerId === 'D').finalScore, source === 'copy' ? 7 : 6);
+    assert.equal(result.settlement.results.find(row => row.playerId === 'H').finalScore, source === 'copy' ? 3 : 2);
+  });
+}

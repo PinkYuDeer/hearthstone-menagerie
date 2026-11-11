@@ -1,12 +1,83 @@
-/** 鸳鸯：真实绑定去重，苦命奖励后按 K1 平分、反弹、再平分一次。用户确认 2026-11-05。 */
+/** 鸳鸯：真实绑定去重，苦命奖励后按 K1 平分、反弹、再平分一次。
+ * 相连成员统一取平均值，免疫、反弹与护甲沿原公共交互处理。
+ * 依据：图鉴「连锁」、用户 K1；最后确认：2026-11-05。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
-
-
 import { score, note, need, sourceOf } from '#server/engine/rules/kernel/effects.mjs';
 import { contains, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
 import { scoreAtTerminal } from '#server/engine/rules/shared/terminal-effect.mjs';
 import { rational, add, subtract, divide, sum, number } from '#server/engine/rules/shared/rational.mjs';
 
+// 图鉴：完整保留执行后公开条目与照片署名，不改原文字。
+const catalog = {
+  id: 19,
+  name: '鸳鸯',
+  title: '双双对对',
+  status: '已调整',
+  skill: '连锁',
+  effect: '绑定一人，双方平分最终分',
+  brief: '赛前绑定一名玩家，结算时双方平分最终得分。',
+  when: '赛前申报',
+  rules: '赛前绑定一名其他玩家。结算时先计入双方的其他技能分与裁判修正。若双方分别为第 7、8 名，先各额外 +1 分（苦命鸳鸯）。最后将相连绑定成员的最终得分相加，除以成员人数，所有成员采用同一平均值；通常为两人，复制后接入同一绑定时为三人统一平分。若组内有人被臭鼬「反弹」，顺序为先平分、再按臭鼬反弹、然后再平分一次；第二次平分不反弹、不再产生收益，全组同分（组内有乌龟时按乌龟规则处理自己的差值）。熊不参与平分。',
+  note: '平均值保留小数；同一双方不重复平均，也不重复领取苦命鸳鸯奖励。',
+  position: '绑定一人，把最终得分拉到同一条线上。',
+  interactions: [
+    '鹦鹉「复制」取得连锁时，以复制者为绑定主体；上帝「共生」借用连锁时，以共生者为主体。相连的绑定作为一组，按所有成员其他技能与裁判修正后的最终得分一次平分，不按绑定顺序逐对结算。',
+    '其他动物技能、臭鼬「反弹」及其收益先结算；苦命鸳鸯奖励也按普通技能先计入。连锁最后统一平分相连绑定成员的最终得分，平均产生的差值不再反转受该效果保护者的得分；臭鼬「反弹」的施加者仍获得该次实际变化取反后的一半，对自身施加时不获额外收益。这笔派生收益不再次触发臭鼬「反弹」，也不重新平均。',
+  ],
+  changedVersion: '1013',
+  photo: {
+    id: 19,
+    src: 'assets/animal-photos/19.webp',
+    source: 'https://commons.wikimedia.org/wiki/File:Mandarin.duck.arp.jpg',
+    author: 'Adrian Pingstone',
+    license: 'Public domain',
+    licenseUrl: 'https://commons.wikimedia.org/wiki/File:Mandarin.duck.arp.jpg#Licensing',
+    position: '63% 50%',
+  },
+};
+
+// 参数：苦命奖励的名次组合与逐人奖励，保留原值。
+const params = {
+  // 真实绑定双方触发苦命奖励的最终名次，单位：名次。
+  unluckyRanks: [7, 8],
+  // 满足名次组合时给每位真实绑定成员的奖励，单位：分/人。
+  unluckyReward: 1,
+};
+const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
+  properties: { unluckyRanks: { type: 'array', items: { type: 'integer', minimum: 1 } }, unluckyReward: { type: 'number' } } };
+
+// 声明：赛前一次绑定另一名选手，共生前置目标后来成为自身时原项无效。
+const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
+  targets: { count: 1, allowSelf: false, directed: false, field: 'targetId', onBoundSelf: 'ineffective' },
+  schema: { type: 'object', required: ['targetId'], additionalProperties: false,
+    properties: { targetId: { type: 'string', minLength: 1, title: '连锁目标',
+      description: '选择另一名本房间选手建立积分平分绑定。', placeholder: '请选择连锁的选手' } } } };
+
+// 事实：名次判断苦命奖励，终局时点限定共生窗口与平分事件。
+const uses = [
+  // 真实绑定成员的最终名次，用于苦命奖励的名次组合。
+  'placement.final',
+  // 本局真实或推导终局，用于平分计分时点及授予窗口。
+  'game.terminal',
+];
+
+// 交互：每位接收者分别处理免疫、反弹和护甲，复制与共生保留独立来源。
+const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
+  armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
+
+// 登记与核对：沿用真实声明与基础事实命令，不添加新的平分审批。
+const registrations = [
+  { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
+    command: 'request_skill', schema: declare.schema },
+  { id: 'god-declaration', kind: 'declaration', actors: ['judge'], phases: ['pregame'],
+    command: 'request_god_skill', schema: declare.schema },
+  { id: 'placement', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'placement.final' },
+  { id: 'terminal', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'game.terminal' },
+];
+
+// 计分：先确认真实绑定与苦命奖励，再按连通组执行原精确有理数平分与 K1 第二次平分。
 const identity = id => JSON.stringify(id);
 const pairKey = (left, right) => JSON.stringify([left, right].sort((a, b) => identity(a).localeCompare(identity(b))));
 const root = activation => `${activation.instance.instanceId}:${activation.use.useId}`;
@@ -140,26 +211,16 @@ function applySharing({ activations, totals, contextFor, interactions }) {
       total: number(values.get(row.playerId)), effectKey: effects.find(effect => effect.recipient === row.playerId).key })) };
 }
 
-const params = { unluckyRanks: [7, 8], unluckyReward: 1 };
 export default defineAnimal({
-  catalog: { id: 19, name: '鸳鸯' },
-  key: 'mandarin-duck', status: 'released', archetype: 'finalizer',
-  uses: ['placement.final', 'game.terminal'],
-  interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
-    armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
-  params, paramsSchema: { type: 'object', required: Object.keys(params), additionalProperties: false,
-    properties: { unluckyRanks: { type: 'array', items: { type: 'integer', minimum: 1 } }, unluckyReward: { type: 'number' } } },
-  declare: { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
-    targets: { count: 1, allowSelf: false, directed: false, field: 'targetId', onBoundSelf: 'ineffective' },
-    schema: { type: 'object', required: ['targetId'], additionalProperties: false,
-      properties: { targetId: { type: 'string', minLength: 1, title: '连锁目标',
-        description: '选择另一名本房间选手建立积分平分绑定。', placeholder: '请选择连锁的选手' } } } },
+  catalog, key: 'mandarin-duck', status: 'released', archetype: 'finalizer',
+  uses, interactions, params, paramsSchema, declare, registrations,
+  emit: emitSharing,
+  finalize: { slot: 'share', apply: applySharing },
+  // 文案与演示：保留原模板与失效提示，无专属演示数据。
   present: { catalogKey: 'mandarin-duck', formKey: 'duck_declaration', inactiveNoticeKeys: ['boundSelf'], texts: {
     unlucky: '连锁：真实绑定双方分别第7、8名，先各获得苦命鸳鸯奖励',
     shared: ({ average }) => `连锁：相连成员统一平均为${average}分`,
     boundSelf: '连锁：预先指定目标后来成为共生者，本次不生效',
     outsideWindow: '连锁：终局不在本次能力有效窗口内',
   } },
-  emit: emitSharing,
-  finalize: { slot: 'share', apply: applySharing },
 });

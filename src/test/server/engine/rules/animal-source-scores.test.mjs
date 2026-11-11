@@ -102,6 +102,7 @@ assert.deepEqual([...ANIMAL_KEYS].sort(), [...new Set([...pre, ...during, ...pos
 for (const key of ANIMAL_KEYS.filter(key => ![
   'elephant', 'rooster', 'lion', 'cat', 'rabbit', 'fox', 'pangolin', 'goshawk',
   'mouse', 'deer', 'weasel', 'monkey', 'wolf', 'spider',
+  'bear', 'turtle', 'skunk', 'parrot', 'mandarin-duck', 'panda',
 ].includes(key))) for (const source of sources) {
   if (key === 'parrot' && source === 'copy') continue;
   test(`animal source score ${key}/${source}: validated declarations and facts → settlement`, () => {
@@ -134,17 +135,3 @@ for (const key of ANIMAL_KEYS.filter(key => ![
     if (key === 'pufferfish') assert.equal(result.placements.toSorted((a, b) => a.outcome.value - b.outcome.value).at(-1).playerId, 'A');
   });
 }
-
-// A game deals one parrot, so a parrot can only meet a parrot by copying itself (the old room case).
-test('animal source score parrot/copy: a parrot cannot copy a parrot → validator rejects, native placement only', () => {
-  const s = fixture('parrot', 'native');
-  assert.throws(() => s.request('A', { mode: 'copy', targetId: 'A' }, { id: 'self-copy', stage: 'pre' }), { status: 400 });
-  assert.throws(() => fixture('parrot', 'copy'), /dealt once/);
-  for (const [index, seat] of order.entries()) {
-    s.record('placement.final', { playerId: ids[seat] }, { rank: index + 1 });
-    if (index) s.record('eliminationRound', { playerId: ids[seat] }, { gameRound: 20 });
-  }
-  const result = deriveScores(rules, s.productRoom());
-  assert.equal(result.settlement.state, 'ready');
-  assert.equal(final(result, 'A'), 5);
-});

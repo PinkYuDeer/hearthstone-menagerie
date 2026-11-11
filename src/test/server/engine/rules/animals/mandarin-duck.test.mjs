@@ -7,7 +7,10 @@ import assert from 'node:assert/strict';
 import mandarinDuck from '#server/engine/rules/animals/mandarin-duck.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import mouse from '#server/engine/rules/animals/mouse.mjs';
+import weasel from '#server/engine/rules/animals/weasel.mjs';
+import panda from '#server/engine/rules/animals/panda.mjs';
+import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -90,11 +93,11 @@ test('鸳鸯图鉴: mouse, theft, panda and judge corrections → completed ordi
     .pick('D', 'weasel').declare('D', { targetId: 'C' }, { status: 'approved' }).pick('H', 'panda')
     .decide('adjustment', 2, { playerId: 'A', id: 'adjust:A' })
     .decide('adjustment', -0.5, { playerId: 'C', id: 'adjust:C' });
-  const result = runPipeline(builder.build(RULE_SET));
+  const result = runPipeline(builder.build(rulesFor([mouse, weasel, panda])));
   finals(result, { A: 7.25, C: 7.25 });
   assert.equal(result.settlement.results.find(row => row.playerId === 'A').baseScore, 9);
   assert.equal(result.settlement.results.find(row => row.playerId === 'C').baseScore, 6);
-  const reordered = builder.build(RULE_SET);
+  const reordered = builder.build(rulesFor([mouse, weasel, panda]));
   assert.deepEqual(runPipeline({ ...reordered, records: { ...reordered.records,
     declarations: reordered.records.declarations.toReversed() },
     scoreInputs: { ...reordered.scoreInputs, activationInputs: reordered.scoreInputs.activationInputs.toReversed() } }).settlement,
@@ -152,6 +155,21 @@ test('鸳鸯图鉴: prebinding target becomes host → entire edge inactive; reg
   room.current.god.boundPlayerId = 'C'; room.current.god.effectStartRound = 9;
   room.current.god.boundAtGameRound = 8; room.current.eliminationRounds = { B: 12 };
   room.current.skills[0].declaredBeforeBinding = true;
-  finals(deriveScores(RULE_SET, room), { B: 7, C: 6 });
-  finals(deriveScores(RULE_SET, native().productRoom()), { A: 8, B: 8 });
+  finals(deriveScores(ruleSet, room), { B: 7, C: 6 });
+  finals(deriveScores(ruleSet, native().productRoom()), { A: 8, B: 8 });
 });
+
+// 原公共来源表的三种来源，保留标题、声明和双方实际分数断言。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score mandarin-duck/${source}: validated declarations and facts → settlement`, () => {
+    const ruleSet = rulesFor(source === 'copy' ? [parrot] : []);
+    const s = sourceScoreFixture('mandarin-duck', source, { ruleSet });
+    const actor = source === 'god' ? 'god' : 'A';
+    s.request(actor, { targetId: 'D', ...(source === 'copy' ? { mode: 'use' } : {}) },
+      { id: 'use:mandarin-duck', stage: 'pre' });
+    const result = deriveScores(ruleSet, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 6, `mandarin-duck/${source} final score`);
+    assert.equal(result.settlement.results.find(row => row.playerId === 'D').finalScore, 6);
+  });
+}
