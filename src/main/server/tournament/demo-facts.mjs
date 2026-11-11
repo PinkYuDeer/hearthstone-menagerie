@@ -1,6 +1,9 @@
 /** Only simulated physical observations are registered here. Kills, battle
  * reports and standings are recorded through the ordinary public commands. */
+import { createHash } from 'node:crypto';
 import { definitionFor, activeUse, isAnimal, kindOf } from '#server/tournament/demo-rules.mjs';
+import { evidenceNeeds } from '#server/engine/rules/adapters/evidence-needs.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 
 const roleOfPick = pick => Number(typeof pick === 'object' ? pick?.roleId : pick);
 /** Coverage metric for every animal fact kind that needs an interval proof. */
@@ -98,6 +101,66 @@ export function demoTerminalPlan(room, judgeToken) {
   return factPlan(room, judgeToken, 'game.terminal', { kind: 'rules' }, { gameRound }, `terminal-${gameRound}-physical`);
 }
 
+/** Whether the simulated stream holds a triggering observation for a coverage key's metric and range. */
+function simulatedTrigger(room, { playerId, metric, fromRound = 1, throughRound = 100 }) {
+  const inRange = row => { const round = Number(row.gameRound); return !Number.isSafeInteger(round) || round >= fromRound && round <= throughRound; };
+  const reports = (room.current.battleReports ?? []).filter(row => row.status === 'approved' && row.playerId === playerId && inRange(row));
+  const events = (room.current.combatEvents ?? []).filter(inRange);
+  return metric === 'kills' ? events.some(row => row.killerId === playerId && row.lethal !== false)
+    : metric === 'damage' ? events.some(row => row.victimId === playerId)
+      : ['battles', 'activities'].includes(metric) ? reports.length > 0
+        : reports.some(row => metric === 'courage' ? row.metric === 'courage' : row.killable === true && row.survived === true);
+}
+
+const MANUAL_FIELDS = new Map(FACT_DEFINITIONS.filter(fact => fact.manual).map(fact => [fact.kind, fact.manual.fields]));
+
+/** A simulated observation for one manual field spec (the same schema the judge's form uses). */
+function simulatedValue(spec, room, key, choose) {
+  if (spec.type === 'object') return Object.fromEntries(Object.entries(spec.fields).map(([name, child]) => [name, simulatedValue(child, room, key, choose)]));
+  if (spec.type === 'playerRecord') return Object.fromEntries(room.players.map(player => [player.id, simulatedValue(spec.items, room, key, choose)]));
+  if (spec.type === 'array') return Array.from({ length: Math.max(1, spec.minItems ?? 1) }, (_, index) =>
+    spec.items.type === 'enum' ? spec.items.options[index % spec.items.options.length] : simulatedValue(spec.items, room, key, choose));
+  if (spec.type === 'player') return choose(room.players.map(player => player.id).filter(id => id !== key.playerId));
+  if (spec.type === 'boolean') return false;
+  if (spec.type === 'enum') return choose([...spec.options]);
+  if (spec.type === 'integer' || spec.type === 'number') {
+    const min = spec.min ?? 0, max = spec.max ?? min + 3;
+    return choose([min, min + 1, min + 2].filter(value => value <= max));
+  }
+  return null;
+}
+
+/** The demo referee works the 待补证 list like a human judge (stage 09 task 5): every unmet need
+ * that names a manual fact is registered with a simulated observation for its prefilled key.
+ * Coverage, fox opponents, boards and the result flow have their own plans above; this is the
+ * generic remainder, never a per-animal rule. */
+export function demoEvidencePlan(room, judgeToken, { choose = items => items[0] } = {}) {
+  if (!['playing', 'postgame', 'settlement'].includes(room.phase)) return null;
+  // Open checks and reports come first: any new fact makes a pending attestation stale (its
+  // fingerprint covers every rule fact), so the referee settles those before registering more.
+  const prep = room.current.postgamePreparation ?? {};
+  if ([...(prep.combatChecks ?? []), ...(prep.armorChecks ?? [])].some(check => check.required !== false
+      && ['waiting', 'pending'].includes(check.status))) return null;
+  if (['combatReports', 'battleReports', 'damageReports'].some(kind => (room.current[kind] ?? []).some(row => row.status === 'pending'))) return null;
+  for (const need of evidenceNeeds(room)) {
+    if (need.factKind === 'kill.coverage') {
+      // A range closure attests the simulated stream: closed, complete, and whether it triggered.
+      const key = need.key ?? {};
+      if (!key.playerId || !key.metric || !Number.isSafeInteger(key.fromRound) || !Number.isSafeInteger(key.throughRound)) continue;
+      return factPlan(room, judgeToken, 'kill.coverage', key, { closed: true, complete: true, noTrigger: !simulatedTrigger(room, key) },
+        `evidence-${key.playerId}-${key.metric}-${key.fromRound}-${key.throughRound}`);
+    }
+    const fields = need.factKind && !need.entry ? MANUAL_FIELDS.get(need.factKind) : null;
+    if (!fields) continue;
+    const key = Object.fromEntries(Object.keys(fields.key ?? {}).map(name => [name, need.key?.[name] ?? null]));
+    if (Object.values(key).some(value => value == null)) continue;
+    const value = simulatedValue({ type: 'object', fields: fields.value ?? {} }, room, key, choose);
+    const digest = createHash('sha256').update(JSON.stringify([need.factKind, key])).digest('hex').slice(0, 16);
+    return factPlan(room, judgeToken, need.factKind, key, value, `evidence-${digest}`);
+  }
+  return null;
+}
+
 /** Synthetic demonstrations own the entire observation stream. Referee closure
  * explicitly attests that generated stream; approval alone never proves it. */
 export function demoFactPlan(room, judgeToken, { choose = () => null } = {}) {
@@ -128,13 +191,7 @@ export function demoFactPlan(room, judgeToken, { choose = () => null } = {}) {
   for (const player of room.players) for (const metric of demoCoverageMetrics(room, player.id)) {
     const key = { playerId: player.id, metric, fromRound: 1, throughRound };
     if (has('kill.coverage', key)) continue;
-    const reports = room.current.battleReports.filter(row => row.status === 'approved' && row.playerId === player.id);
-    const triggered = metric === 'kills' ? room.current.combatEvents.some(row => row.killerId === player.id && row.lethal !== false)
-      : metric === 'damage' ? room.current.combatEvents.some(row => row.victimId === player.id)
-        : metric === 'battles' ? reports.length > 0
-          : metric === 'activities' ? reports.length > 0
-              : reports.some(row => metric === 'courage' ? row.metric === 'courage' : row.killable === true && row.survived === true);
-    return plan('kill.coverage', key, { closed: true, complete: true, noTrigger: !triggered }, `${player.id}-${metric}-${throughRound}`);
+    return plan('kill.coverage', key, { closed: true, complete: true, noTrigger: !simulatedTrigger(room, key) }, `${player.id}-${metric}-${throughRound}`);
   }
   return null;
 }

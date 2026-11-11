@@ -1,4 +1,4 @@
-import { deathRoundOf } from '#server/tournament/demo-rules.mjs';
+import { deathRoundOf, demoBoardPlayers } from '#server/tournament/demo-rules.mjs';
 import { legacyIdFor } from '#server/engine/rules/index.mjs';
 
 /** Independent teaching board at the declared effect boundary. This creates a
@@ -18,11 +18,9 @@ export function demoLionBoardPlan(room, judgeToken, requestId = null) {
     const gameRound = Number(request.payload?.effectiveRound ?? request.payload?.gameRound + 1);
     if (!Number.isSafeInteger(gameRound) || finalRound != null && finalRound < gameRound) continue;
     // Seats provide an independent simulated game order, never a final-rank
-    // fallback. A same-round death happens after this round's recruit start.
-    const players = [...room.players].sort((a, b) => a.seat - b.seat).map((player, index) => {
-      const death = deathRoundOf(room, player.id);
-      return { playerId: player.id, place: index + 1, health: death != null && death < gameRound ? 0 : 30 - index };
-    });
+    // fallback. A same-round death happens after this round's recruit start;
+    // the dead sit below the living, as every recruit board does.
+    const players = demoBoardPlayers(room, gameRound, [...room.players].sort((a, b) => a.seat - b.seat).map(player => player.id));
     if (!players.some(player => player.health > 0)) continue;
     return { token: judgeToken, playerId: request.playerId, roleId: legacyIdFor('lion'), lesson: 'lion-survivor-board',
       payload: { type: 'record_lion_survivor_board', requestId: request.id, gameRound, players, confirmed: true,

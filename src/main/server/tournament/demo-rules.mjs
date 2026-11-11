@@ -52,6 +52,31 @@ export function deathRounds(room) {
     .map(event => Number(event.gameRound));
 }
 
+/** Latest round with a recorded recruit-start board. A simulated death is never placed before
+ * it: that board already shows the victim alive (pufferfish reads boards as physical truth). */
+export function latestBoardRound(room) {
+  const rounds = (room?.current?.ruleFacts ?? []).filter(fact => fact.kind === 'board.recruitStart' && fact.status === 'accepted')
+    .map(fact => Number(fact.key?.gameRound)).filter(Number.isSafeInteger);
+  return rounds.length ? Math.max(...rounds) : 0;
+}
+
+/** A complete recruit-start board in the shape the pufferfish derivation reads: living players
+ * first in the given simulated order, everyone already dead below them. A death in round r shows
+ * from the board of round r + 1 on. */
+export function demoBoardPlayers(room, gameRound, order) {
+  const alive = playerId => { const death = deathRoundOf(room, playerId); return death == null || death >= gameRound; };
+  const ids = [...order.filter(alive), ...order.filter(playerId => !alive(playerId))];
+  return ids.map((playerId, index) => ({ playerId, place: index + 1, health: alive(playerId) ? 30 - index : 0 }));
+}
+
+/** Players a pufferfish blast eliminated, and the ones it left standing (the latest blast). */
+export function pufferBlast(room) {
+  const states = Object.values(room?.current?.ruleProjection?.executionStates ?? {})
+    .filter(state => Array.isArray(state?.survivingPlayerIds) && Array.isArray(state?.targetIds));
+  const casualties = new Set(states.flatMap(state => state.targetIds.filter(id => !state.survivingPlayerIds.includes(id))));
+  return { casualties, survivors: states.length ? new Set(states.at(-1).survivingPlayerIds) : null };
+}
+
 /** Approved venom declarations whose real target was not confirmed yet. */
 export function awaitingViperTargets(room) {
   return (room?.current?.skills ?? []).filter(request => activeUse(request) && request.status === 'approved'

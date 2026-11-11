@@ -4,9 +4,10 @@ import { allowedAnimals } from '#server/engine/room/commands/draft.mjs';
 import { RULE_SET, animalKeyFor, legacyIdFor } from '#server/engine/rules/index.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { demoLionBoardPlan } from '#server/tournament/demo-lion.mjs';
-import { demoBoardNeeded, demoClockPlan, demoFactPlan, demoOpeningFactPlan, demoTerminalPlan } from '#server/tournament/demo-facts.mjs';
+import { demoBoardNeeded, demoClockPlan, demoEvidencePlan, demoFactPlan, demoOpeningFactPlan, demoTerminalPlan } from '#server/tournament/demo-facts.mjs';
 import { PASSIVE_ROLES, TRIBES, activeUse, animalKeyOfUse, awaitingViperTargets, deathRoundOf, deathRounds,
-  definitionFor, demoRefreshEnabled, effectiveRole, isAnimal, kindOf, refreshAnimalEnabled } from '#server/tournament/demo-rules.mjs';
+  definitionFor, demoBoardPlayers, demoRefreshEnabled, effectiveRole, isAnimal, kindOf, latestBoardRound, pufferBlast,
+  refreshAnimalEnabled } from '#server/tournament/demo-rules.mjs';
 
 const NAMES = Object.freeze(['云朵', '松果', '晚星', '团子', '竹叶', '泡泡', '月牙', '山风', '小满', '薄荷', '奶糖', '海盐', '小雪', '青柠', '麦芽', '柚子']);
 const SKILL_PHASES = new Set(['pregame', 'playing', 'postgame']);
@@ -603,13 +604,14 @@ export class DemoController {
         // Each simulated death has one actual killer. A pending report already
         // reserves that death before the referee approves it; Spider may attest
         // the same event, while Wolf hunts another still-living declared target.
-        const lethal = (room.current.combatEvents ?? []).filter(event => event.lethal !== false);
+        const lethal = [...(room.current.combatEvents ?? []).filter(event => event.lethal !== false),
+          ...(room.current.combatReports ?? []).filter(report => report.status === 'pending' && report.lethal !== false)];
         const victimId = animal === 'wolf' ? this.choose((request.payload.targetIds ?? []).filter(id => id !== request.playerId
           && !lethal.some(event => event.victimId === id))) : request.payload.targetId;
         if (!victimId) continue;
         const existing = lethal.find(event => event.victimId === victimId);
         const killerId = existing?.killerId ?? (victimId === request.playerId ? this.choose(others) : request.playerId);
-        const gameRound = existing?.gameRound ?? Math.max(10, start);
+        const gameRound = existing?.gameRound ?? Math.max(10, start, latestBoardRound(room));
         if (gameRound < start || deathRoundOf(room, killerId) != null && deathRoundOf(room, killerId) < gameRound) continue;
         const alivePlayerIds = existing?.alivePlayerIds ?? room.players.filter(player => player.id !== victimId
           && !lethal.some(event => event.victimId === player.id && event.gameRound <= gameRound)
@@ -675,7 +677,12 @@ export class DemoController {
         : this.botToken(room, check.playerId) ?? judgeToken;
       // A changed winner or final round requires a new report, rather than
       // replaying an obsolete approval or bypassing the championship check.
+      // A passive grant (e.g. a God-borrowed rooster) has no declaration: its report names the
+      // subject, and for the God also the owner, instead of a request.
+      const subject = check.skillRequestId != null ? { skillRequestId: check.skillRequestId }
+        : { playerId: check.playerId, ...(check.kind === 'god' ? { actorType: 'god', ownerId: check.participantId } : {}) };
       const previous = [...(room.current.battleReports ?? [])].reverse().find(report => report.skillRequestId === check.skillRequestId
+        && (check.skillRequestId != null || report.playerId === check.playerId)
         && report.metric === 'armored_win' && ['pending', 'approved'].includes(report.status));
       if (previous) return { token: judgeToken, playerId: check.playerId, roleId: 24,
         payload: { type: 'remove_skill_battle', reportId: previous.id } };
@@ -683,7 +690,7 @@ export class DemoController {
         ...Object.values(room.current.eliminationRounds ?? {}).map(Number),
         ...(room.current.combatEvents ?? []).map(event => Number(event.gameRound) || 1)));
       return { token, playerId: check.playerId, roleId: 24,
-        payload: { type: 'record_skill_battle', skillRequestId: check.skillRequestId, metric: 'armored_win',
+        payload: { type: 'record_skill_battle', ...subject, metric: 'armored_win',
           gameRound, armor: this.choose([0, 1, 3, 5]) } };
     }
     return null;
@@ -717,6 +724,9 @@ export class DemoController {
     // generating the eliminations. An execution window that only closes at the
     // real game end is confirmed after the terminal, never before it.
     if (room.phase !== 'playing') return null;
+    // The first-game symbiosis host is fixed at round 8, before any simulated death (round 10+);
+    // a God-borrowed pufferfish's blast is only derivable once it is bound.
+    if (room.current.god?.borrowedRoleId && !room.current.god.boundPlayerId) return null;
     if ((room.current.skills ?? []).some(request => request.status === 'pending')) return null;
     if (['damageReports', 'combatReports', 'battleReports'].some(key => (room.current[key] ?? []).some(report => report.status === 'pending'))) return null;
     const blocking = this.executionRows(room).filter(row => row.kind !== 'confirmExecution'
@@ -727,12 +737,17 @@ export class DemoController {
     if (unranked.length <= 1) return null;
     const deaths = room.players.map(player => ({ player, round: deathRoundOf(room, player.id) }))
       .filter(row => row.round != null).sort((a, b) => a.round - b.round);
-    const victim = deaths.find(row => unranked.some(player => player.id === row.player.id))?.player ?? this.choose(unranked);
+    // After a pufferfish blast the real game goes on: its casualties drop out first and the
+    // survivors play on for the top places, as the blast's survivor ranking requires.
+    const { casualties } = pufferBlast(room);
+    const blasted = unranked.filter(player => casualties.has(player.id));
+    const victim = deaths.find(row => unranked.some(player => player.id === row.player.id))?.player
+      ?? this.choose(blasted.length ? blasted : unranked);
     const token = this.botToken(room, victim.id);
     if (!token) return null;
     if (deathRoundOf(room, victim.id) == null) {
       const lastRound = Math.max(12, ...(room.current.skills ?? []).map(request => Math.max(Number(request.payload?.gameRound) || 0, ...(request.payload?.gameRounds ?? []))),
-        ...deathRounds(room), ...deaths.map(row => row.round));
+        ...deathRounds(room), ...deaths.map(row => row.round), latestBoardRound(room));
       const gameRound = Math.min(100, lastRound + 1);
       const killer = this.choose(unranked.filter(player => player.id !== victim.id
         && (deathRoundOf(room, player.id) == null || deathRoundOf(room, player.id) > gameRound)));
@@ -750,6 +765,8 @@ export class DemoController {
   terminalRankingPlan(room, judgeToken) {
     if (!['playing', 'postgame'].includes(room.phase)) return null;
     if (!demoBoardNeeded(room)) return null;
+    // A pending lethal report is a death not yet in the facts; the board waits for it.
+    if ((room.current.combatReports ?? []).some(report => report.status === 'pending' && report.lethal !== false)) return null;
     const hasBoard = round => (room.current.ruleFacts ?? []).some(fact => fact.kind === 'board.recruitStart'
       && fact.status !== 'withdrawn' && Number(fact.key?.gameRound) === round);
     // Boards are physical observations for every recorded death, including one
@@ -761,13 +778,8 @@ export class DemoController {
     if (missing == null) return null;
     const gameRound = missing;
     const rankings = this.state(room.id).simulationRankings ?? this.simulationRankings(room);
-    const alive = playerId => {
-      const round = deathRoundOf(room, playerId);
-      return round == null || round >= gameRound;
-    };
-    const ids = [...rankings.filter(id => id && alive(id)), ...rankings.filter(id => id && !alive(id))];
     return { token: judgeToken, payload: { type: 'record_rule_fact', kind: 'board.recruitStart', key: { gameRound },
-      value: { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: alive(playerId) ? 30 : 0 })) },
+      value: { players: demoBoardPlayers(room, gameRound, rankings.filter(Boolean)) },
       operationId: `demo-recruit-board-${room.roundNumber}-${gameRound}-physical` } };
   }
 
@@ -795,7 +807,7 @@ export class DemoController {
     const choose = items => this.choose(items);
     const internal = this.internal(room);
     if (room.phase === 'settlement') return demoFactPlan(internal, judgeToken, { choose })
-      ?? this.combatCheckPlan(room, judgeToken) ?? this.armorCheckPlan(room, judgeToken);
+      ?? this.combatCheckPlan(room, judgeToken) ?? this.armorCheckPlan(room, judgeToken) ?? demoEvidencePlan(internal, judgeToken, { choose });
     if (!SKILL_PHASES.has(room.phase)) return null;
     const openingFact = demoOpeningFactPlan(internal, judgeToken);
     if (openingFact) return openingFact;
@@ -824,7 +836,8 @@ export class DemoController {
     if (terminalFact) return terminalFact;
     const fact = demoFactPlan(internal, judgeToken, { choose });
     if (fact) return fact;
-    if (room.phase === 'postgame') return this.combatCheckPlan(room, judgeToken) ?? this.armorCheckPlan(room, judgeToken);
+    if (room.phase === 'postgame') return this.combatCheckPlan(room, judgeToken) ?? this.armorCheckPlan(room, judgeToken)
+      ?? demoEvidencePlan(internal, judgeToken, { choose });
     return room.phase === 'playing' ? this.eliminationPlan(room, judgeToken) : null;
   }
 

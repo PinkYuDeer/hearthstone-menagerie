@@ -83,3 +83,21 @@ export function entryLessons(f, mode) {
   }
   return next;
 }
+
+/** Drives one demo room to the end on `seed` (tutorial: server drivers; auto: observer ticks).
+ * Stage 09 task 5 keeps one representative seed per stall class in the full suite, each in its
+ * own file so they run in parallel; the full sweep is scripts/dev/demo-seed-sweep.mjs. */
+export function finishesOnSeed(mode, seed) {
+  const f = fixture({ accountId: `seed-${mode}-${seed}`, seed });
+  f.action({ type: 'demo_mode', mode });
+  if (mode === 'auto') {
+    for (let guard = 0; guard < 4000 && f.raw().phase !== 'finished' && !f.entry.error; guard++) {
+      f.clock.now += 1_000; f.entry.nextAt = 0; f.entry.observer.tick();
+    }
+    assert.equal(f.entry.error, '');
+  } else {
+    entryLessons(f, mode);
+    assert.equal(fastForward(f).finished, true);
+  }
+  assert.equal(f.raw().phase, 'finished');
+}
