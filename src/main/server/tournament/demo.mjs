@@ -653,7 +653,8 @@ export class DemoController {
       if (saved && !saved.invalidatedAt && saved.status === 'pending')
         return { token: judgeToken, payload: { type: 'resolve_postgame_combat_check', skillRequestId: check.skillRequestId, approved: true },
           lesson: 'postgame-combat-check' };
-      if (saved && !saved.invalidatedAt && saved.status === 'approved') continue;
+      // An approved check the projection still shows as waiting attests an outdated range or
+      // trigger (e.g. the game end moved); the obligation ignores it, so attest the current scope.
       // Pending combat evidence must be resolved by the referee lesson first.
       if (check.hasPendingCombat) continue;
       const token = check.kind === 'god' || !check.playerId ? judgeToken

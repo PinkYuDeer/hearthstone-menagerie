@@ -10,6 +10,7 @@ import { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs'
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { coverageFingerprint, coverageScope } from '#server/engine/rules/adapters/coverage-records.mjs';
 import { postgameReviewDependencies } from '#server/engine/rules/adapters/obligation-reviews.mjs';
+import { reviewScope } from '#server/engine/rules/shared/postgame-obligations.mjs';
 import { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
 import { standingStats, compareStanding, standingWinners } from '#server/engine/standings.mjs';
 import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
@@ -73,17 +74,15 @@ function postgameChecks(room, derivation) {
     const instance = derivation.instances.find(row => row.instanceId === work.instanceId);
     const useId = work.useId ?? work.instanceId;
     const detail = derivation.preparationInputs.checks.find(row => row.instanceId === work.instanceId && row.slot === 'combat') ?? {};
-    // The attested window is physical, as the review that settles it reads it (obligation-reviews):
-    // a pufferfish blast's projected terminal must not shorten the range of real kills.
-    const physical = derivation.facts.withProjection({ eliminations: [], placements: [], terminal: null });
-    const terminal = physical.get('game.terminal', { kind: 'rules' });
-    const target = instance.animalKey === 'spider' ? physical.get('eliminationRound', { playerId: work.content.targetId }) : null;
-    const ends = [terminal, target].filter(row => row?.state === 'known').map(row => row.value);
-    const observed = work.content.review?.triggerEvents ?? [];
+    // The range and trigger are the obligation's own projected scope, the one its review must match
+    // (a pufferfish blast's projected terminal and deaths end it; user decision 2026-11-10).
+    const terminal = derivation.facts.get('game.terminal', { kind: 'rules' });
+    const target = instance.animalKey === 'spider' ? derivation.facts.get('eliminationRound', { playerId: work.content.targetId }) : null;
+    const scope = reviewScope(work.content), observed = work.content.review?.triggerEvents ?? [];
     return { useId, instanceId: instance.instanceId, ownerId: instance.owner, subjectId: instance.subject,
       animalKey: instance.animalKey, actorType: instance.origin === 'symbiosis' ? 'god' : 'player', scope: coverageScope(room),
-      fromRound: instance.grantWindow.from, throughRound: ends.length ? Math.min(...ends) : null,
-      fingerprint: coverageFingerprint(room, postgameReviewDependencies(useId)), hasTrigger: observed.length > 0,
+      fromRound: scope.fromRound, throughRound: scope.throughRound,
+      fingerprint: coverageFingerprint(room, postgameReviewDependencies(useId)), hasTrigger: !scope.noTrigger,
       hasPendingCombat: detail.hasPendingCombat === true,
       observedState: work.content.observations?.some(row => row.state === 'conflict') ? 'conflict'
         : work.content.observations?.some(row => row.state !== 'known') ? 'unknown' : 'known',

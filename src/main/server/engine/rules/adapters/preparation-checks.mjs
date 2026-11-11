@@ -3,6 +3,7 @@
 import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { active, withinProjection } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
+import { matchesReviewScope } from '#server/engine/rules/shared/postgame-obligations.mjs';
 
 const sameUse = (row, useId) => (row.skillRequestId ?? row.requestId) === useId;
 const eventDTO = event => Object.fromEntries(['id', 'gameRound', 'killerId', 'victimId', 'alivePlayerIds']
@@ -16,7 +17,7 @@ export function readPreparationChecks(room, derivation) {
     if (work.slot === 'combat') {
       const saved = (room.current?.postgameCombatChecks ?? []).find(row => active(row) && sameUse(row, work.useId));
       const current = derivation.records.decisions.find(row => row.kind === 'postgameReview' && row.current
-        && row.useId === work.useId && row.instanceId === work.instanceId);
+        && row.useId === work.useId && row.instanceId === work.instanceId && matchesReviewScope(row, work.content));
       const review = work.content.review, triggerEvents = (review?.triggerEvents ?? []).map(eventDTO);
       const trigger = triggerEvents[0] ?? null, selector = review?.pending ?? {};
       const hasPendingCombat = (room.current?.combatReports ?? []).some(row => row.status === 'pending' && active(row)

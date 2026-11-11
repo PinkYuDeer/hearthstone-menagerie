@@ -42,26 +42,18 @@ export function readObligationReviews(room, provenance, { facts = createRoomFact
     if (!binding || binding.checkId !== check.id || binding.requestId !== root
         || coverageHash(binding.scope) !== coverageHash(coverageScope(room)) || binding.fingerprint !== fingerprint
         || check.fingerprint !== fingerprint) continue;
-    const endpoint = facts.get('game.terminal', { kind: 'rules' });
-    const target = source.animalKey === 'spider' ? facts.get('eliminationRound', { playerId: use.payload.targetId }) : null;
-    if (endpoint.state === 'conflict' || target?.state === 'conflict') continue;
-    const ends = [endpoint, target].filter(row => row?.state === 'known').map(row => row.value);
-    if (!ends.length) continue;
-    const until = Math.min(...ends), from = instance.grantWindow.from;
-    if (!Number.isSafeInteger(from) || !Number.isSafeInteger(until) || from < 1 || until < from || until > 100
-      || check.fromRound != null && check.fromRound !== from || check.throughRound != null && check.throughRound !== until) continue;
+    // The attested range and trigger are checked against the obligation's projected content
+    // (postgame-obligations matchesReviewScope): a pufferfish blast's projected terminal and
+    // deaths end the range, and later real events do not count (user decision 2026-11-10).
     const observed = facts.observe('kill', whole(), source.animalKey === 'spider'
       ? { victimId: use.payload.targetId } : { killerId: source.subjectId });
     if (observed.items.some(row => row.state !== 'known')) continue;
-    const events = observed.items.filter(row => row.value.lethal === true).map(row => row.value)
-      .toSorted((left, right) => left.gameRound - right.gameRound);
-    const triggers = (source.animalKey === 'rooster' ? events.slice(0, 1) : events)
-      .filter(row => row.gameRound >= from && row.gameRound <= until);
-    if (check.noTrigger !== (triggers.length === 0) || (room.current?.combatReports ?? []).some(row => row.status === 'pending'
+    if ((room.current?.combatReports ?? []).some(row => row.status === 'pending'
         && (row.skillRequestId === root || source.animalKey === 'spider' && row.victimId === use.payload.targetId
           || source.animalKey === 'rooster' && row.killerId === source.subjectId))) continue;
     decisions.push({ useId: source.useId, instanceId: source.instanceId, kind: 'postgameReview', current: true,
-      status: check.status, authority: 'human', checkId: check.id, noTrigger: check.noTrigger, fingerprint });
+      status: check.status, authority: 'human', checkId: check.id, noTrigger: check.noTrigger,
+      fromRound: check.fromRound, throughRound: check.throughRound, fingerprint });
   }
   return immutable(decisions);
 }

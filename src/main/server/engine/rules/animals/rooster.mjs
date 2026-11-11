@@ -147,6 +147,7 @@ export default defineAnimal({
       review,
       window: activation.window,
       terminal: terminal.value,
+      subjectDeath: (death => death.state === 'known' ? death.value : null)(ctx.timeline.eliminationRound(subject)),
     })];
     if (rank.state === 'known' && rank.value === ctx.params.winnerRank
       && (terminal.state !== 'known' || contains(activation.window, terminal.value))) {

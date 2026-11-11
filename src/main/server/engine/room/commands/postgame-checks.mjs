@@ -37,7 +37,9 @@ function owns(room, row, ctx) {
   if (!owner || row.ownerId !== owner.id || row.actorType === 'god' || row.instanceId.startsWith('symbiosis:')) fail('只能核对本人非上帝技能', 403);
 }
 function currentCheck(check, row) {
+  // The range is part of what the obligation accepts: a moved endpoint makes the earlier check stale.
   return check && !check.invalidatedAt && check.fingerprint === row.fingerprint
+    && check.fromRound === row.fromRound && check.throughRound === row.throughRound
     && check.instanceId === row.instanceId && check.playerId === row.subjectId && check.ownerId === row.ownerId
     && check.noTrigger === !row.hasTrigger && check.coverageBaseline?.checkId === check.id
     && coverageHash(check.coverageBaseline?.scope) === coverageHash(row.scope)
