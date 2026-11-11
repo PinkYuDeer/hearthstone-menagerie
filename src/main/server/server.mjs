@@ -49,11 +49,8 @@ import { createLogFeederHttp } from "#server/http/log-feeder-http.mjs";
 import { createDemoHttp } from "#server/http/routes/demo.mjs";
 import { createCommunityHttp } from "#server/http/routes/community.mjs";
 import { MAX_ATTACHMENT_SIZE, IMAGE_EXTENSIONS, imageBody, attachmentName, imageType } from "#server/http/request-images.mjs";
-import { createIngestRoomEventConsumer } from "#server/ingest/integration/ingest-room-events.mjs";
-import { createIngestRoomEventReader } from "#server/ingest/integration/ingest-room-events.mjs";
-import { createIngestRuleEvidenceStore } from "#server/ingest/integration/ingest-rule-evidence.mjs";
-import { planIngestRoomAdmission, ingestRoomEventMetadata } from "#server/ingest/integration/ingest-room-batch.mjs";
-import { createVerifiedCardCatalogRegistry, createCardCatalogHttp, ruleSnapshotCardBuilds } from "#server/engine/verified-card-catalog.mjs";
+import { createIngestRuntime } from '#server/http/ingest-runtime.mjs';
+import { createVerifiedCardCatalogRegistry } from "#server/engine/verified-card-catalog.mjs";
 import { createIngestCompanionPresence, projectIngestCompanionContext } from "#server/ingest/integration/ingest-companion-state.mjs";
 import { createIngestLiveStageProjector } from "#server/ingest/integration/ingest-live-stage.mjs";
 
@@ -212,13 +209,7 @@ export async function createServer(options = {}) {
   const betaTestRoomsEnabled = options.betaTestRooms === true;
   if (refreshCoinsEnabled && options.authEnabled === false) throw new Error('刷新币须启用账户认证');
   const cardCatalogRegistry = options.verifiedCardCatalogRegistry ?? createVerifiedCardCatalogRegistry(options);
-  const cardCatalogHttp = createCardCatalogHttp({ service: cardCatalogRegistry.service ?? createVerifiedCardCatalogRegistry(options).service });
-  const captureCardCatalogs = () => {
-    if (options.getVerifiedCardCatalog) return options.getVerifiedCardCatalog;
-    if (cardCatalogRegistry.capture) return cardCatalogRegistry.capture();
-    const pinned = new Map();
-    return build => { if (!pinned.has(build)) pinned.set(build, cardCatalogRegistry.getVerifiedCardCatalog(build)); return pinned.get(build); };
-  };
+  const cardCatalogService = cardCatalogRegistry.service ?? createVerifiedCardCatalogRegistry(options).service;
   // The wallet store opens with the shared database after the engine; these
   // construction options defer to it and report no balance until it exists.
   let refreshCoinBalances = null;
@@ -458,144 +449,12 @@ export async function createServer(options = {}) {
   // Restore the same reconnect buffer for claimed player seats and auxiliary judges.
   for (const roomId of engine.roomIds()) synchronizePresence(roomId);
 
-  let ingestRoomEventConsumer = null, ingestRoomEventTimer = null, ingestRoomEventError = null;
-  let ingestRuleEvidenceStore = null;
-  let drainIngestRoomEvents = async () => ({ cursor: 0, processed: 0 });
-  const evaluatedCardCatalogs = new Map();
-  async function prepareCardCatalogs(snapshots) {
-    await cardCatalogRegistry.prepare?.([...new Set(snapshots.flatMap(ruleSnapshotCardBuilds))]);
-    return captureCardCatalogs();
-  }
-  async function refreshCatalogDependentEvidence() {
-    if (!ingestRuleEvidenceStore) return;
-    const snapshots = engine.roomIds().map(roomId => ingestRuleEvidenceStore.load(engine.roomState(roomId))).filter(Boolean);
-    const getVerifiedCardCatalog = await prepareCardCatalogs(snapshots);
-    for (const snapshot of snapshots) {
-      const fingerprint = JSON.stringify([snapshot.digest, ...ruleSnapshotCardBuilds(snapshot).map(build => {
-        const catalog = getVerifiedCardCatalog(build); return [build, catalog?.revision, catalog?.payloadSha256];
-      })]);
-      if (evaluatedCardCatalogs.get(snapshot.roomId) === fingerprint) continue;
-      await transaction(snapshot.roomId, () => {
-        const room = storedRoom(snapshot.roomId);
-        const currentSnapshot = ingestRuleEvidenceStore.load(room);
-        if (currentSnapshot?.digest !== snapshot.digest) return NO_MUTATION;
-        const result = engine.reconcileRules(room.id, currentSnapshot, { getVerifiedCardCatalog, refreshCatalog: true });
-        return result?.changed ? engine.getRoom(room.id) : NO_MUTATION;
-      }, room => { if (room) publish(room); });
-      evaluatedCardCatalogs.set(snapshot.roomId, fingerprint);
-    }
-  }
-  const ingestInternalToken = options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN;
-  if (options.ingestOrigin && ingestInternalToken) {
-    discussionDb.exec(`CREATE TABLE IF NOT EXISTS ingest_room_event_consumers (
-      name TEXT PRIMARY KEY,
-      cursor INTEGER NOT NULL CHECK(cursor >= 0),
-      updated_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS ingest_room_event_applications (
-      event_id TEXT PRIMARY KEY,
-      room_id TEXT NOT NULL,
-      room_rev INTEGER NOT NULL,
-      applied_at TEXT NOT NULL
-    )`);
-    const consumerName = 'website-room-projection-v1';
-    const cursorRow = discussionDb.prepare('SELECT cursor FROM ingest_room_event_consumers WHERE name = ?').get(consumerName);
-    const saveCursor = discussionDb.prepare(`INSERT INTO ingest_room_event_consumers(name,cursor,updated_at) VALUES(?,?,?)
-      ON CONFLICT(name) DO UPDATE SET cursor=excluded.cursor,updated_at=excluded.updated_at`);
-    const appliedEvent = discussionDb.prepare('SELECT room_id,room_rev FROM ingest_room_event_applications WHERE event_id=?');
-    const saveEvent = discussionDb.prepare('INSERT INTO ingest_room_event_applications(event_id,room_id,room_rev,applied_at) VALUES(?,?,?,?)');
-    ingestRuleEvidenceStore = createIngestRuleEvidenceStore({ db: discussionDb, origin: options.ingestOrigin,
-      token: ingestInternalToken, fetchImpl: options.ingestFetch ?? fetch });
-    const readRoomEvents = createIngestRoomEventReader({ origin: options.ingestOrigin, token: ingestInternalToken,
-      fetchImpl: options.ingestFetch ?? fetch });
-    const preparedRuleEvidence = new WeakMap();
-    const preparedCardCatalogs = new WeakMap();
-    let stagedCursor = null, stagedRooms = [], stagedEvents = [], stagedRuleEvidence = null;
-    ingestRoomEventConsumer = createIngestRoomEventConsumer({
-      read: async options => {
-        const events = await readRoomEvents(options);
-        const prepared = await ingestRuleEvidenceStore.prepare(events);
-        preparedRuleEvidence.set(events, prepared);
-        const cached = [...new Set(events.map(event => event.roomId))].map(id => ingestRuleEvidenceStore.load(engine.roomState(id))).filter(Boolean);
-        preparedCardCatalogs.set(events, await prepareCardCatalogs([...prepared.values()].map(row => row.snapshot).concat(cached)));
-        return events;
-      },
-      initialCursor: cursorRow?.cursor ?? 0,
-      batchSize: options.ingestRoomEventBatchSize ?? 100,
-      transaction: (operation, batch) => queueMutation(async () => {
-        const roomIds = [...new Set(batch.events.map(event => event.roomId))];
-        const before = { version: 1, rooms: Object.fromEntries(roomIds.filter(id => engine.roomState(id))
-          .map(id => [id, engine.roomState(id)])) };
-        stagedCursor = null; stagedRooms = []; stagedEvents = []; stagedRuleEvidence = null;
-        try {
-          const result = operation();
-          if (result && typeof result.then === 'function') throw new TypeError('ingest room projection must be synchronous');
-          const after = { version: 1, rooms: Object.fromEntries(roomIds.filter(id => engine.roomState(id))
-            .map(id => [id, engine.roomState(id)])) };
-          persistRoomTransition(store, null, before, after, () => {
-            if (stagedCursor !== batch.nextCursor) throw new Error('ingest_room_event_cursor_not_staged');
-            const appliedAt = new Date().toISOString();
-            for (const event of stagedEvents) saveEvent.run(event.eventId, event.roomId, event.roomRev, appliedAt);
-            saveCursor.run(consumerName, stagedCursor, appliedAt);
-            stagedRuleEvidence?.persist();
-          });
-          for (const room of stagedRooms) publish(room);
-          return result;
-        } catch (error) {
-          for (const id of roomIds) {
-            engine.rollbackRoom(id, before.rooms[id] ?? null);
-          }
-          throw error;
-        } finally { stagedCursor = null; stagedRooms = []; stagedEvents = []; stagedRuleEvidence = null; }
-      }, 'ingest-room-events'),
-      apply: events => {
-        const seen = new Set(); stagedEvents = [];
-        for (const event of events) {
-          if (seen.has(event.eventId)) throw new Error('duplicate_ingest_room_event_id');
-          seen.add(event.eventId);
-          const prior = appliedEvent.get(event.eventId);
-          if (prior && (prior.room_id !== event.roomId || prior.room_rev !== event.roomRev))
-            throw new Error('ingest_room_event_identity_conflict');
-          if (!prior) stagedEvents.push(event);
-        }
-        stagedRuleEvidence = ingestRuleEvidenceStore.stage(stagedEvents, preparedRuleEvidence.get(events), engine.roomStates());
-        const prepared = preparedRuleEvidence.get(events), catalogs = preparedCardCatalogs.get(events);
-        const changed = new Map();
-        // One sealed command per room: evidence, clock, room-event cursor and
-        // public display projection are derived from the same admitted batch.
-        for (const [roomId, snapshot] of stagedRuleEvidence.snapshots) {
-          const room = engine.roomState(roomId);
-          if (!room) continue;
-          const plan = planIngestRoomAdmission({ room,
-            events: stagedEvents.filter(event => event.roomId === roomId), snapshot, prepared });
-          if (!plan.admitted.length) continue;
-          const result = engine.reconcileRules(roomId, snapshot, { getVerifiedCardCatalog: catalogs,
-            roomEvent: ingestRoomEventMetadata(plan.admitted.at(-1)) });
-          if (result?.changed) changed.set(roomId, engine.getRoom(roomId));
-        }
-        stagedRooms = [...changed.values()];
-      },
-      persistCursor: nextCursor => { stagedCursor = nextCursor; },
-    });
-    const drain = () => ingestRoomEventConsumer.drain().then(async result => {
-      await refreshCatalogDependentEvidence();
-      ingestRoomEventError = null;
-      return result;
-    }).catch(error => {
-      if (!stopping && ingestRoomEventError !== error.message) {
-        ingestRoomEventError = error.message;
-        console.error('ingest room event consumption paused', error.message);
-      }
-      throw error;
-    });
-    drainIngestRoomEvents = drain;
-    const interval = options.ingestRoomEventPollMs ?? 250;
-    if (interval !== 0) {
-      if (!Number.isSafeInteger(interval) || interval < 10) throw new Error('ingest room event poll interval must be zero or at least 10ms');
-      ingestRoomEventTimer = setInterval(() => { void drain().catch(() => {}); }, interval);
-      ingestRoomEventTimer.unref();
-    }
-  }
+  const ingestRuntime = createIngestRuntime({ engine, store, queueMutation, transaction, NO_MUTATION, publish,
+    isStopping: () => stopping, ingestOrigin: options.ingestOrigin,
+    internalToken: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN,
+    fetchImpl: options.ingestFetch, batchSize: options.ingestRoomEventBatchSize, pollMs: options.ingestRoomEventPollMs,
+    cardCatalogRegistry, cardCatalogService, getVerifiedCardCatalog: options.getVerifiedCardCatalog });
+  const { prepareCardCatalogs, loadRuleEvidence, drain: drainIngestRoomEvents, cardCatalogHttp } = ingestRuntime;
 
   // The legacy formal companion was retired in favor of ingest-v2 room
   // projections. Keep a loud guard for stale callers instead of dynamically
@@ -803,7 +662,7 @@ export async function createServer(options = {}) {
         if (subroute === 'actions' && request.method === 'POST') {
           requireBattleTag(engine.session(bearer(request)));
           const payload = await bodyJson(request);
-          const getVerifiedCardCatalog = await prepareCardCatalogs([ingestRuleEvidenceStore?.load(storedRoom(id))].filter(Boolean));
+          const getVerifiedCardCatalog = await prepareCardCatalogs([loadRuleEvidence(id)].filter(Boolean));
           if (payload.type === 'rename' || payload.type === 'set_seat') {
             const privateRoom = storedRoom(id);
             const actor = engine.session(bearer(request));
@@ -825,7 +684,7 @@ export async function createServer(options = {}) {
           const applyAction = async () => {
             const result = await transaction(id, () => {
               const result = engine.action(id, bearer(request), payload);
-              const ruleSnapshot = !result.deleted && ingestRuleEvidenceStore?.load(storedRoom(id));
+              const ruleSnapshot = !result.deleted && loadRuleEvidence(id);
               const formal = !result.deleted && storedRoom(id).formalCompanion;
               if (ruleSnapshot && formal?.version === 2 && formal.enabled && formal.roomRound === ruleSnapshot.roomRound
                   && formal.gameUuid === ruleSnapshot.gameUuid) {
@@ -954,7 +813,7 @@ export async function createServer(options = {}) {
     stopping = true;
     if (testBotTimer) clearInterval(testBotTimer);
     clearInterval(discussionExpiryTimer);
-    if (ingestRoomEventTimer) clearInterval(ingestRoomEventTimer);
+    ingestRuntime.close();
     if (ingestPresenceTimer) clearInterval(ingestPresenceTimer);
     demoRooms.close();
     mengSite.close();
