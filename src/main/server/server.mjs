@@ -40,8 +40,7 @@ import { applyGodBureauTopic } from "#server/migrations/god-bureau-topic.mjs";
 import { applyRefreshCoinTopic } from "#server/migrations/refresh-coin-topic.mjs";
 import { createMengSite } from "#server/engine/meng-site.mjs";
 import { DemoRooms } from "#server/tournament/demo-rooms.mjs";
-import { createCompanionUpdateHttp } from "#server/engine/companion-updates.mjs";
-import { verifyCompanionUpdateAccess } from "#server/engine/companion-update-access.mjs";
+import { createCompanionHttp } from '#server/http/routes/companion.mjs';
 import { feederAccount, resolveIngestCapture } from "#server/ingest/integration/ingest-authority.mjs";
 import { MAX_INGEST_RESOLVE_BYTES } from "#server/ingest/integration/ingest-body-limits.mjs";
 import { createLogFeederHttp } from "#server/http/log-feeder-http.mjs";
@@ -945,10 +944,9 @@ export async function createServer(options = {}) {
   // loading the removed runtime and silently starting the old stack.
   const extension = options.extension?.({ engine, accounts, db: discussionDb, transaction, json, bodyJson,
     broadcast: room => publish(room) });
-  const companionUpdates = createCompanionUpdateHttp({ repositoryDirectory: options.companionUpdatesDirectory,
-    clientIp: request => oracleGate.clientIp(request),
-    authorize: authEnabled ? request => Boolean(request.account || verifyCompanionUpdateAccess(
-      /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '')?.[1], { secret: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN })) : undefined });
+  const companionHttp = createCompanionHttp({ updatesDirectory: options.companionUpdatesDirectory,
+    packageFile: options.companionPackageFile, authEnabled, clientIp: request => oracleGate.clientIp(request),
+    internalToken: () => options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN });
   const ingestPairing = createIngestPairingHttp({ ingestOrigin: options.ingestOrigin,
     internalToken: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN });
   const logFeeder = createLogFeederHttp({ engine, feederToken: options.feederToken, ingestOrigin: options.ingestOrigin,
@@ -1047,24 +1045,11 @@ export async function createServer(options = {}) {
         response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' });
         response.end(text); return;
       }
-      if (await companionUpdates(request, response, url)) return;
+      if (await companionHttp.updates(request, response, url)) return;
       if (extension && await extension(request, response, url)) return;
       if (await oracleHttp(request, response, url)) return;
       if (await accountHttp.handle(request, response, url)) return;
-      if (path === '/companion/download') {
-        if (!['GET', 'HEAD'].includes(request.method)) throw new RoomError('请使用 GET 或 HEAD 下载', 405);
-        if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站下载完整安装包', 403);
-        if (!options.companionPackageFile) throw new RoomError('完整安装包尚未配置', 404);
-        const packageStat = await stat(options.companionPackageFile);
-        if (!packageStat.isFile()) throw new RoomError('完整安装包暂不可用', 404);
-        response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': packageStat.size,
-          'Content-Disposition': 'attachment; filename="Zoo-Companion.zip"', 'Cache-Control': 'private, no-store',
-          'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' });
-        if (request.method === 'HEAD') { response.end(); return; }
-        const stream = createReadStream(options.companionPackageFile);
-        stream.on('error', () => response.destroy()); response.on('close', () => stream.destroy()); stream.pipe(response);
-        return;
-      }
+      if (await companionHttp.download(request, response, url)) return;
       // Rule JSON follows the same login requirement as its animal page.
       const animalReference = /^\/api\/animals\/([^/]+)$/.exec(path);
       if (animalReference) {
