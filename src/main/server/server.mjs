@@ -14,7 +14,8 @@ import { loadState, openRoomStore, persistRoomTransition, persistFullState, crea
   from '#server/http/room-store.mjs';
 import { RoomEngine, RoomError } from "#server/engine/room/engine.mjs";
 import { validateAllowedAnimalKeys } from "#server/engine/room/commands/draft.mjs";
-import { cleanBattleTag, isBattleTag, requireBattleTag } from "#server/accounts/battletag.mjs";
+import { cleanBattleTag, requireBattleTag } from "#server/accounts/battletag.mjs";
+import { createSessionHttp } from '#server/http/routes/sessions.mjs';
 import { declarationForms } from "#server/engine/rules/adapters/declaration-forms.mjs";
 import { animalRefreshAvailability } from "#server/engine/room/commands/room-roster.mjs";
 import { canSubmitSkillEvidence, canViewAttachment, projectAttachment } from "#server/engine/room/public-room.mjs";
@@ -953,6 +954,16 @@ export async function createServer(options = {}) {
   const logFeeder = createLogFeederHttp({ engine, feederToken: options.feederToken, ingestOrigin: options.ingestOrigin,
     internalToken: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN, sameSecret, readBodyJson, json,
     transaction, publish, presence: ingestCompanionPresence, publishPresenceEdges: publishIngestPresenceEdges });
+  const sessionHttp = createSessionHttp({ engine, authEnabled, json, bodyJson, bearer, transaction, migrateDiscussionIdentity,
+    onIdentityCommitted: result => {
+      for (const room of result.rooms) {
+        for (const connection of presenceConnections.get(room.id)?.values() ?? []) {
+          if (connection.judgeName === result.previousName) connection.judgeName = result.session.name;
+        }
+        synchronizePresence(room.id);
+        publish(room);
+      }
+    } });
   const server = httpCreateServer(async (request, response) => {
     oracleResponses.set(request, response);
     try {
@@ -1118,44 +1129,7 @@ export async function createServer(options = {}) {
 
       if (await demoHttp(request, response, url)) return;
 
-      if (path === '/api/session') {
-        if (request.method === 'POST') {
-          const payload = await bodyJson(request);
-          const requestedName = cleanBattleTag(authEnabled ? payload?.name ?? request.account.name : payload?.name);
-          // Older seats can have a decomposed Unicode BattleTag. Keep their
-          // existing spelling for name-based reconnects; new accounts use NFC.
-          const name = authEnabled ? Object.values(engine.sessionStates()).find(actor => actor.name.normalize('NFC') === requestedName.normalize('NFC'))?.name ?? requestedName.normalize('NFC') : requestedName;
-          if (authEnabled && name.normalize('NFC') !== request.account.name.normalize('NFC')) throw new RoomError('战网 ID 必须与当前账户一致', 403);
-          if (authEnabled && payload?.role === 'judge' && !request.account.canJudge) {
-            throw Object.assign(new RoomError('请先完成裁判教程，取得裁判教程毕业认证', 403), { code: 'JUDGE_TUTORIAL_REQUIRED' });
-          }
-          const actor = await transaction(null, () => engine.createSession({ ...payload, name }), () => {}, { scope: 'sessions' });
-          return json(response, 201, { ...actor, requiresBattleTag: false });
-        }
-        if (request.method === 'GET') {
-          const { name, role } = engine.session(bearer(request));
-          return json(response, 200, { name, role, requiresBattleTag: !isBattleTag(name) });
-        }
-        return json(response, 405, { error: '请求方法不支持' });
-      }
-
-      if (path === '/api/session/identity') {
-        if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
-        const payload = await bodyJson(request);
-        const name = cleanBattleTag(payload?.name);
-        if (authEnabled && name.normalize('NFC') !== request.account.name.normalize('NFC')) throw new RoomError('账户战网 ID 不能在赛事身份中更改', 403);
-        const result = await transaction(null, () => engine.updateSessionIdentity(bearer(request), { name }), result => {
-          for (const room of result.rooms) {
-            for (const connection of presenceConnections.get(room.id)?.values() ?? []) if (connection.judgeName === result.previousName) connection.judgeName = result.session.name;
-            synchronizePresence(room.id);
-            publish(room);
-          }
-        }, {
-          lockKeys: ['global', 'discussions', ...engine.roomIds()],
-          persistExtra: result => migrateDiscussionIdentity(result.previousName, result.session.name),
-        });
-        return json(response, 200, result.session);
-      }
+      if (await sessionHttp(request, response, url)) return;
 
       if (path === '/api/rooms') {
         if (request.method === 'GET') return json(response, 200, { rooms: engine.listRooms() });
