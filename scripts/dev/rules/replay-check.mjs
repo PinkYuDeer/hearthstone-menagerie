@@ -1,0 +1,399 @@
+#!/usr/bin/env node
+/** Read-only raw-log replay inspection. Runtime outputs remain private and ignored. */
+import { resolve, relative, isAbsolute, join } from 'node:path';
+import { readFile, writeFile, readdir, mkdir, realpath, open, mkdtemp } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { indexLog, renderLines, lobbyFromPower } from '#scripts/dev/log-feeder/log-source.mjs';
+import { startAgent, authorizeAgent, agentRequest } from '#scripts/dev/log-feeder/agent.mjs';
+import * as layout from '#server/paths.mjs';
+import { canonicalJson } from '#server/ingest/service/store.mjs';
+import { startIngest } from '#server/ingest/service/main.mjs';
+import { loadIngestConfig } from '#server/ingest/service/config.mjs';
+import { createServer } from '#server/server.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
+import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
+import { normalizeGameType } from '#server/ingest/service/classification.mjs';
+import { ANIMAL_KEYS } from '#server/engine/rules/ruleset.mjs';
+import { rounds as roundWindow } from '#server/engine/rules/kernel/windows.mjs';
+
+const outputRoot = layout.logPath('rules/replay');
+const inside = (root, path) => {
+  const child = relative(resolve(root), resolve(path));
+  return child === '' || !isAbsolute(child) && child !== '..' && !child.startsWith('../') && !child.startsWith('..\\');
+};
+export function parseReplayArguments(argv) {
+  const options = { limit: null, discover: false, out: resolve(outputRoot, 'current'),
+    input: layout.dataPath('raw/raw-logs'), repeat: 2, game: null,
+    agent: resolve(outputRoot, 'build/bin/Agent/release/Zoo.Agent.exe'),
+    bridge: layout.buildPath('bin/ReplayIdentityBridge/Release/net10.0/ReplayIdentityBridge.exe') };
+  const names = { '--limit': 'limit', '--out': 'out', '--input': 'input', '--repeat': 'repeat',
+    '--game': 'game', '--agent': 'agent', '--bridge': 'bridge' };
+  for (let index = 0; index < argv.length; index++) {
+    if (argv[index] === '--discover') { options.discover = true; continue; }
+    const name = names[argv[index]];
+    if (!name || argv[index + 1] === undefined) throw new Error(`未知或缺值参数：${argv[index]}`);
+    const raw = argv[++index];
+    options[name] = ['limit', 'repeat'].includes(name) ? Number(raw) : name === 'game' ? raw : resolve(raw);
+  }
+  if (options.limit !== null && (!Number.isSafeInteger(options.limit) || options.limit < 1)) throw new Error('--limit 必须为正整数');
+  if (![1, 2].includes(options.repeat)) throw new Error('--repeat 必须为 1 或 2');
+  if (!inside(outputRoot, options.out)) throw new Error('--out 必须位于 logs/rules/replay 内');
+  if (!inside(layout.dataPath('raw/raw-logs'), options.input)) throw new Error('--input 必须位于 data/raw/raw-logs 内');
+  if (![options.agent, options.bridge].every(path => inside(layout.repositoryRoot, path)))
+    throw new Error('回放可执行文件必须位于 beta 内');
+  return options;
+}
+
+export function scanPowerGames(buffer) {
+  const games = [];
+  let start = 0, pending = [], current = null;
+  while (start < buffer.length) {
+    const newline = buffer.indexOf(10, start), end = newline < 0 ? buffer.length : newline + 1;
+    const text = buffer.toString('utf8', start, end);
+    if (!current && text.includes('GameState.DebugPrintGame()')) pending.push(buffer.subarray(start, end));
+    if (/GameState\.DebugPrintPower\(\).*\bCREATE_GAME\b/.test(text)) {
+      if (current) { current.end = start; games.push(current); }
+      current = { start, end: buffer.length, header: Buffer.concat(pending) };
+      pending = [];
+    }
+    start = end;
+  }
+  if (current) games.push(current);
+  return games;
+}
+
+const stableSort = rows => rows.toSorted((a, b) => {
+  const left = canonicalJson(a), right = canonicalJson(b);
+  return left < right ? -1 : left > right ? 1 : 0;
+});
+function summaryRow(kind, key, outcome) {
+  let value = outcome.state === 'known' ? outcome.value : null;
+  // The production clock includes the witnessing transport event id. Retain
+  // round/phase as its semantic value; provenance remains in private snapshots.
+  if ((kind === 'game.clock' || kind === 'game.terminal' && key.kind === 'clock') && value)
+    value = { gameRound: value.gameRound, phase: value.phase };
+  return { kind, key, state: outcome.state, value, ...(outcome.reason ? { reason: outcome.reason } : {}) };
+}
+function coordinateValues(spec, name, players, rounds) {
+  if (spec.type === 'player') return players;
+  if (name === 'gameRound') return rounds;
+  if (spec.type === 'enum') return spec.options;
+  if (spec.type === 'array' && spec.items?.type === 'enum') return spec.items.options.map(value => [value]);
+  return null;
+}
+export function summarizeFacts(facts, { players, rounds }) {
+  players = [...players].sort();
+  rounds = [...new Set(rounds)].sort((a, b) => a - b);
+  const rows = [];
+  for (const fact of facts.definitions) {
+    const fields = fact.manual?.fields.key;
+    const coordinates = fields ? Object.entries(fields).map(([name, spec]) =>
+      [name, coordinateValues(spec, name, players, rounds)]) : null;
+    if (coordinates?.every(([, values]) => values !== null)) {
+      let keys = [{}];
+      for (const [name, values] of coordinates) keys = keys.flatMap(key => values.map(value => ({ ...key, [name]: value })));
+      for (const key of keys) rows.push(summaryRow(fact.kind, key, facts.get(fact.kind, key)));
+      continue;
+    }
+    if (!fields && fact.scope === 'player') {
+      for (const playerId of players) rows.push(summaryRow(fact.kind, { playerId }, facts.get(fact.kind, { playerId })));
+      continue;
+    }
+    if (!fields && fact.scope === 'turnPlayer') {
+      for (const playerId of players) for (const gameRound of rounds) {
+        const key = { playerId, gameRound };
+        rows.push(summaryRow(fact.kind, key, facts.get(fact.kind, key)));
+      }
+      continue;
+    }
+    for (const gameRound of rounds) {
+      const outcome = facts.observe(fact.kind, roundWindow([gameRound]), {});
+      if (!outcome.items?.length) {
+        for (const playerId of players) rows.push(summaryRow(fact.kind, { playerId, gameRound }, outcome));
+      } else for (const item of outcome.items) {
+        rows.push(summaryRow(fact.kind, item.refs?.[0]?.key ?? { gameRound }, item));
+      }
+    }
+  }
+  return stableSort([...new Map(rows.map(row => [canonicalJson(row), row])).values()]);
+}
+
+export function canonicalSummary(value) {
+  const normalize = (child, field) => {
+    if (Array.isArray(child)) {
+      const rows = child.map(entry => {
+        if (field === 'games') {
+          const { ack: _ack, ...semantic } = entry;
+          return normalize(semantic, null);
+        }
+        return normalize(entry, null);
+      });
+      return ['facts', 'games'].includes(field) ? stableSort(rows) : rows;
+    }
+    if (!child || typeof child !== 'object') return child;
+    return Object.fromEntries(Object.entries(child).map(([key, entry]) => [key, normalize(entry, key)]));
+  };
+  return canonicalJson(normalize(value, null)) + '\n';
+}
+
+export function summarizeRoundCoverage(rounds, completeMarker) {
+  const observedRounds = [...new Set(rounds)].filter(round => Number.isSafeInteger(round) && round >= 1).sort((a, b) => a - b);
+  const fromRound = observedRounds[0] ?? null, throughRound = observedRounds.at(-1) ?? null;
+  const missingRounds = throughRound === null ? [] : Array.from({ length: throughRound }, (_, index) => index + 1)
+    .filter(round => !observedRounds.includes(round));
+  return { observedRounds, fromRound, throughRound, missingRounds,
+    missing: [...(!observedRounds.length || missingRounds.length ? ['fragment_round_coverage'] : []),
+      ...(!completeMarker ? ['complete_marker_missing'] : [])] };
+}
+
+export function replayGameTypeReasons(raw) {
+  const kind = normalizeGameType(raw);
+  return kind === 'unknown' ? ['game_type_missing'] : ['normal', 'friendly'].includes(kind) ? [] : [kind];
+}
+
+export function replayInputComplete(status, { path, bytes }) {
+  return !status.lastError && status.pendingFrames === 0 && status.ingestV2Ack > 0
+    && status.sources?.some(row => row.sourceKind === 'semantic-power-log'
+      && resolve(row.path).toLowerCase() === resolve(path).toLowerCase() && Number(row.spooledOffset) === bytes);
+}
+export function replaySealComplete(snapshot, captures, ack) {
+  if (!snapshot?.sources?.length || !captures.length || !captures.some(capture => capture.ack === ack)) return false;
+  return captures.every(capture => snapshot.sourceWatermarks[capture.captureId] === capture.ack
+    && snapshot.sources.some(source => source.sourceId === capture.captureId && source.throughSeq === capture.ack));
+}
+
+export function projectReplaySnapshot(input, snapshot) {
+  const room = structuredClone(input);
+  const apply = patch => {
+    for (const [path, value] of Object.entries(patch)) {
+      const parts = path.split('.'), leaf = parts.pop();
+      const target = parts.reduce((parent, key) => parent[key] ??= {}, room);
+      target[leaf] = value;
+    }
+  };
+  apply(acceptIngestSnapshot(room, snapshot, { at: '2026-11-11T00:00:00.000Z',
+    id: () => 'replay-admission' }).patch);
+  apply(snapshotClockPatch(room, snapshot).patch);
+  return room;
+}
+
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+async function privateDirectory(path) {
+  if (!inside(outputRoot, path)) throw new Error('output_outside_replay');
+  await mkdir(path, { recursive: true });
+  if (!inside(await realpath(outputRoot), await realpath(path))) throw new Error('output_link_outside_replay');
+  return path;
+}
+async function discoverGames(options) {
+  const games = [], sources = [];
+  const root = await realpath(options.input);
+  if (!inside(await realpath(layout.dataPath('raw/raw-logs')), root)) throw new Error('input_link_outside_raw_logs');
+  for (const entry of (await readdir(root, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isFile() || !/-power(?:_old|\.dedup)?\.log$/i.test(entry.name)) continue;
+    const file = join(root, entry.name), bytes = await readFile(file), sourceHash = digest(bytes);
+    const discovered = scanPowerGames(bytes);
+    sources.push({ hash: sourceHash, bytes: bytes.length, games: discovered.length,
+      ...(!discovered.length ? { reason: 'authoritative_create_game_missing' } : {}) });
+    for (const game of discovered) {
+      const body = bytes.subarray(game.start, game.end), text = body.toString('utf8');
+      const tag = /PlayerName=(.{1,40}#[0-9]{4,10})\r?$/mu.exec(text)?.[1] ?? null;
+      const headerText = game.header.toString('utf8');
+      const log = indexLog(Buffer.concat([game.header, body]));
+      const lobby = lobbyFromPower(log, tag);
+      // Metadata before the first CREATE_GAME belongs only to that first game;
+      // never let a previous game's header classify a later physical game.
+      const type = /GameState\.DebugPrintGame\(\) - GameType=([^\r\n]+)/.exec(text)?.[1]
+        ?? /GameState\.DebugPrintGame\(\) - GameType=([^\r\n]+)/.exec(headerText)?.[1] ?? null;
+      const reasons = [!tag && 'local_battletag_missing', !lobby && 'local_account_anchor_missing',
+        ...replayGameTypeReasons(type)].filter(Boolean);
+      games.push({ key: `${sourceHash}:${game.start}`, sourceHash, file, start: game.start, end: game.end,
+        header: game.header, bytes: body.length, gameType: type, tag, lobby, reasons,
+        completeMarker: /tag=STATE value=COMPLETE/.test(text) });
+    }
+  }
+  let selected = games;
+  if (options.game) selected = games.filter(game => game.key === options.game);
+  if (options.game && !selected.length) throw new Error('requested_game_missing');
+  if (options.limit) selected = selected.slice(0, options.limit);
+  return { sources, games: selected };
+}
+const publicGame = game => ({ key: game.key, sourceHash: game.sourceHash, offset: game.start, end: game.end,
+  bytes: game.bytes, gameType: game.gameType, completeMarker: game.completeMarker, missing: game.reasons });
+
+function prepareReplayRoom(engine, game) {
+  const judge = engine.createSession({ name: 'ReplayJudge#1001', role: 'judge' });
+  const room = engine.createRoom(judge.token, { title: 'private raw-log replay', plannedRounds: 1 });
+  const identity = game.lobby.observation;
+  const own = identity.players.find(player => player.account?.hi === identity.account.hi
+    && player.account?.lo === identity.account.lo);
+  if (!own || own.name !== identity.battleTag) throw new Error('local_account_anchor_disagrees');
+  const ownId = own.playerId;
+  const names = identity.players.toSorted((a, b) => a.playerId - b.playerId).map(player => player.name);
+  for (let seat = 1; seat <= 8; seat++) {
+    const actor = engine.createSession({ name: names[seat - 1] ?? `ReplayUnknown${seat}#1001`, role: 'player' });
+    engine.action(room.id, actor.token, { type: 'join', seat, revision: engine.storedRoom(room.id).revision });
+  }
+  const act = (type, fields = {}) => engine.action(room.id, judge.token,
+    { type, ...fields, revision: engine.storedRoom(room.id).revision });
+  act('start_beta_test');
+  act('draw');
+  act('advance');
+  act('choose_god_role', { animalKey: 'bear' });
+  act('start_game', { skipPregamePlayerIds: engine.getRoom(room.id, judge.token).current.preparation.waitingIds });
+  return { id: room.id, ownId, knownPlayers: identity.players.length, judge };
+}
+
+async function closeHttp(server) {
+  if (!server) return;
+  server.closeEventStreams?.();
+  server.closeAllConnections();
+  await new Promise((accept, reject) => server.close(error => error ? reject(error) : accept()));
+}
+async function waitFor(load, valid, label, milliseconds = 90_000) {
+  const end = Date.now() + milliseconds;
+  for (;;) {
+    const value = await load();
+    if (valid(value)) return value;
+    if (Date.now() >= end) throw Object.assign(new Error(label), { replayCode: label });
+    await delay(100);
+  }
+}
+const orderedAnimals = ['deer', 'weasel', 'mouse', 'cat', 'rabbit', 'fox', 'spider', 'mandarin-duck',
+  ...ANIMAL_KEYS.filter(key => !['deer', 'weasel', 'mouse', 'cat', 'rabbit', 'fox', 'spider', 'mandarin-duck'].includes(key))];
+
+async function replayGame(game, options, root) {
+  if (game.reasons.length) return { ...publicGame(game), status: 'unreplayable', facts: [] };
+  const work = await mkdtemp(join(await privateDirectory(join(root, 'work')), 'game-'));
+  const logs = await privateDirectory(join(work, 'Logs'));
+  const session = await privateDirectory(join(logs, 'Hearthstone_replay'));
+  const identity = await privateDirectory(join(work, 'identity'));
+  const dataDirectory = join(work, 'agent');
+  const handle = await open(join(session, 'Power.log'), 'wx');
+  let website, ingest, child, engine, context;
+  const token = randomBytes(32).toString('hex');
+  try {
+    const source = await readFile(game.file);
+    if (digest(source) !== game.sourceHash) throw new Error('raw_input_changed');
+    const bytes = Buffer.concat([game.header, source.subarray(game.start, game.end)]);
+    game = { ...game, text: bytes.toString('utf8') };
+    const config = loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token });
+    Object.assign(config, { host: '127.0.0.1', port: 0, databasePath: join(work, 'ingest.sqlite') });
+    ingest = await startIngest({ config, livenessSweepMs: 0 });
+    const ingestOrigin = `http://127.0.0.1:${ingest.server.address().port}`;
+    let counter = 0;
+    website = await createServer({ dataFile: join(work, 'rooms.json'), mengConfig: null, authEnabled: false,
+      betaTestRooms: true, presenceGraceMs: 0, ingestOrigin, platformInternalToken: token, feederToken: token,
+      pagesFromDist: true, ingestRoomEventPollMs: 0, ingestCompanionPollMs: 0,
+      engineOptions: { randomInt: n => n - 1, allowedAnimalKeys: orderedAnimals,
+        id: () => `00000000-0000-4000-8000-${String(++counter).padStart(12, '0')}` },
+      extension(api) { engine = api.engine; context = prepareReplayRoom(engine, game); return () => false; } });
+    website.listen(0, '127.0.0.1');
+    await once(website, 'listening');
+    const site = `http://127.0.0.1:${website.address().port}`;
+    config.websiteUrl = site;
+    await writeFile(join(identity, 'replay-identity.json'), JSON.stringify(game.lobby.observation));
+    const started = await startAgent({ executable: options.agent, dataDirectory, logDirectory: logs,
+      site, identityBridge: options.bridge, identityDirectory: identity });
+    child = started.child;
+    await authorizeAgent({ dataDirectory, approve: async code => {
+      const reply = await fetch(site + '/internal/feeder/pairings', { method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ roomId: context.id, battleTag: game.tag, code }), redirect: 'error' });
+      if (!reply.ok) throw new Error(`pairing_${reply.status}`);
+    } });
+    await waitFor(() => agentRequest(dataDirectory, 'getStatus'), status => status.captureEnabled && status.webState === 'in_room',
+      'agent_room_not_authorized');
+    const log = indexLog(bytes), anchor = Date.now(), first = log.times[0] ?? 0;
+    // Preserve the physical order and original clock deltas; move only the calendar clock.
+    const rendered = renderLines(log, 0, log.times.length, time => anchor + time - first);
+    await handle.write(rendered);
+    await handle.sync();
+    const sourcePath = join(session, 'Power.log');
+    const status = await waitFor(() => agentRequest(dataDirectory, 'getStatus'), value => {
+      if (child.exitCode !== null) throw new Error('agent_exited');
+      return replayInputComplete(value, { path: sourcePath, bytes: rendered.length });
+    }, 'agent_input_or_upload_incomplete', 180_000);
+    const reference = ingest.store.getLatestRuleSnapshotRef(context.id);
+    if (!reference) throw Object.assign(new Error('rule_snapshot_missing'), { replayCode: 'rule_snapshot_missing' });
+    const snapshot = ingest.store.getRuleSnapshot(reference.snapshotId);
+    const captures = ingest.store.listRoomCaptures(context.id);
+    if (!replaySealComplete(snapshot, captures, status.ingestV2Ack))
+      throw Object.assign(new Error('snapshot_watermark_incomplete'), { replayCode: 'snapshot_watermark_incomplete' });
+    const room = projectReplaySnapshot(engine.storedRoom(context.id), snapshot);
+    const facts = createRoomFacts(room);
+    const rounds = [...new Set(snapshot.sources.flatMap(source => source.rounds.map(row => row.round)))].filter(round => round >= 1);
+    const aliases = Object.fromEntries(room.players.map(player => [player.id, `p${player.seat}`]));
+    const sanitize = value => {
+      if (typeof value === 'string') return aliases[value] ?? value;
+      if (Array.isArray(value)) return value.map(sanitize);
+      if (!value || typeof value !== 'object') return value;
+      return Object.fromEntries(Object.entries(value).map(([key, child]) => [aliases[key] ?? key, sanitize(child)]));
+    };
+    const rows = sanitize(summarizeFacts(facts, { players: room.players.map(player => player.id), rounds }));
+    const coverage = summarizeRoundCoverage(rounds, game.completeMarker);
+    await writeFile(join(work, 'transport-diagnostic.json'), JSON.stringify({ ack: status.ingestV2Ack,
+      pendingFrames: status.pendingFrames, pendingBytes: status.pendingBytes, sourceBytes: bytes.length,
+      renderedBytes: rendered.length, consumedBytes: Number(status.sources.find(row => row.sourceKind === 'semantic-power-log'
+        && resolve(row.path).toLowerCase() === resolve(sourcePath).toLowerCase()).spooledOffset),
+      pathMatched: true, error: status.lastError ?? null, captureAcks: captures.map(capture => capture.ack),
+      sourceWatermarks: Object.values(snapshot.sourceWatermarks), snapshotThroughSeq: snapshot.sources.map(source => source.throughSeq),
+      endedObservations: snapshot.sources.flatMap(source => source.rounds.flatMap(round => round.sections.boundaries ?? []))
+        .filter(record => record.value.kind === 'game_ended').length,
+      rounds: snapshot.sources.flatMap(source => source.rounds.map(round => round.round)) }, null, 2));
+    return { ...publicGame(game), status: 'replayed', rounds: coverage.observedRounds, roundCoverage: coverage,
+      players: room.players.map(player => ({ id: aliases[player.id], identityState: player.seat <= context.knownPlayers ? 'observed' : 'unknown' })),
+      facts: rows, missing: [...game.reasons, ...coverage.missing] };
+  } catch (error) {
+    await writeFile(join(work, 'failure.json'), JSON.stringify({ code: error.replayCode ?? error.code ?? error.name,
+      message: error.message }, null, 2));
+    return { ...publicGame(game), status: 'failed', reason: error.replayCode ?? error.code ?? error.name, facts: [] };
+  } finally {
+    if (child?.exitCode === null) {
+      const exit = once(child, 'exit');
+      child.kill();
+      await Promise.race([exit, delay(5000)]);
+    }
+    await handle.close();
+    await closeHttp(website);
+    await ingest?.close();
+  }
+}
+
+export async function runReplayCheck(options) {
+  await privateDirectory(options.out);
+  const discovery = await discoverGames(options);
+  await writeFile(join(options.out, 'discovery.json'), canonicalSummary({ sources: discovery.sources,
+    games: discovery.games.map(publicGame) }));
+  if (options.discover) return { discovered: discovery.games.length, sources: discovery.sources.length };
+  for (const file of [options.agent, options.bridge]) {
+    if (!inside(await realpath(layout.repositoryRoot), await realpath(file))) throw new Error('executable_link_outside_beta');
+  }
+  let previous = null, final;
+  for (let pass = 1; pass <= options.repeat; pass++) {
+    const passRoot = await privateDirectory(join(options.out, `pass-${pass}`)), games = [];
+    for (const [index, game] of discovery.games.entries()) {
+      const result = await replayGame(game, options, passRoot);
+      games.push(result);
+      console.log(`REPLAY_GAME ${pass} ${index + 1}/${discovery.games.length} ${result.status}`);
+      await writeFile(join(passRoot, 'summary.json'), canonicalSummary({ sources: discovery.sources, games }));
+    }
+    const text = canonicalSummary({ sources: discovery.sources, games });
+    if (previous !== null && previous !== text) throw new Error('replay_nondeterministic');
+    previous = text;
+    final = { games: games.length, replayed: games.filter(row => row.status === 'replayed').length,
+      unreplayable: games.filter(row => row.status === 'unreplayable').length,
+      failed: games.filter(row => row.status === 'failed').length, digest: digest(text), passes: pass };
+  }
+  await writeFile(join(options.out, 'summary.json'), previous);
+  await writeFile(join(options.out, 'result.json'), canonicalSummary(final));
+  return final;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  runReplayCheck(parseReplayArguments(process.argv.slice(2))).then(result => console.log('REPLAY_CHECK ' + JSON.stringify(result)))
+    .catch(error => { console.error('REPLAY_CHECK_FAILED ' + (error.code ?? error.message)); process.exitCode = 1; });
+}
