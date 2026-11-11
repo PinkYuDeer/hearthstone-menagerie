@@ -27,7 +27,7 @@ const catalog = {
   changedVersion: "1007",
   photo: {
     id: 22,
-    src: "assets/animal-photos/22.webp",
+    src: "assets/animal-photos/peacock.webp",
     source: "https://commons.wikimedia.org/wiki/File:Peacock.displaying.better.800pix.jpg",
     author: "Adrian Pingstone",
     license: "Public domain",

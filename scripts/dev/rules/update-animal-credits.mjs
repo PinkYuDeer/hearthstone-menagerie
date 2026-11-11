@@ -3,7 +3,7 @@ import * as layout from '#server/paths.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runInNewContext } from 'node:vm';
+import { publicCatalog } from '#server/engine/rules/catalog/public-catalog.mjs';
 import { readAnimalHistory, writeAnimalHistoryAssets } from "./animal-history-assets.mjs";
 
 const confirmedCredits = JSON.parse(readFileSync(layout.referencePath("rules-history/animal-credits-1013.json"), 'utf8'));
@@ -45,11 +45,10 @@ export function pendingCreditsCsv(records, roles, version) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const window = {};
-  runInNewContext(readFileSync(layout.webPath('js/roles.js'), 'utf8'), { window });
+  const catalog = publicCatalog();
   const records = applyConfirmedAnimalCredits(readAnimalHistory());
   writeAnimalHistoryAssets(records);
-  const csv = pendingCreditsCsv(records, window.ZOO_ROLES, window.ZOO_VERSION);
+  const csv = pendingCreditsCsv(records, catalog.roles, catalog.globals.ZOO_VERSION);
   writeFileSync(layout.referencePath('rules-history/animal-history-pending.csv'), csv);
   console.log(`Updated ${confirmedCredits.animals.length} user-confirmed animal credits for ${confirmedCredits.version}.`);
 }

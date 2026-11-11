@@ -28,7 +28,7 @@ const catalog = {
   changedVersion: "1012",
   photo: {
     id: 25,
-    src: "assets/animal-photos/25.webp",
+    src: "assets/animal-photos/flamingo.webp",
     source: "https://commons.wikimedia.org/wiki/File:Greater_flamingo,_Camargue.jpg",
     author: "Photograph by Chris Down",
     license: "CC BY 4.0",

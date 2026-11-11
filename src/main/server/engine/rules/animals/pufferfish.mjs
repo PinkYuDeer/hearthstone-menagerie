@@ -21,7 +21,7 @@ const catalog = {
     '通过鹦鹉「复制」或上帝「共生」取得本技能时，仍由实际技能主体在能力有效窗口内的真实死亡触发；首局上帝「共生」按第 9 回合起的生效时点处理，不追溯此前的死亡。',
   ],
   changedVersion: '1013',
-  photo: { id: 26, src: 'assets/animal-photos/26.webp',
+  photo: { id: 26, src: 'assets/animal-photos/pufferfish.webp',
     source: 'https://commons.wikimedia.org/wiki/File:Pufferfish.jpg', author: 'Brocken Inaglory',
     license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0', position: '50% 50%' },
 };

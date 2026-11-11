@@ -24,7 +24,7 @@ const catalog = {
   "changedVersion": "1007",
   "photo": {
     "id": 6,
-    "src": "assets/animal-photos/06.webp",
+    "src": "assets/animal-photos/weasel.webp",
     "source": "https://commons.wikimedia.org/wiki/File:Mustela_sibirica_203783677.jpg",
     "author": "Wang.QG",
     "license": "CC BY 4.0",

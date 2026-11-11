@@ -24,7 +24,7 @@ const catalog = {
   "changedVersion": "1012",
   "photo": {
     "id": 16,
-    "src": "assets/animal-photos/16.webp",
+    "src": "assets/animal-photos/goshawk.webp",
     "source": "https://commons.wikimedia.org/wiki/File:Goshawkmale66.jpg",
     "author": "Detrich, Phil",
     "license": "Public domain",

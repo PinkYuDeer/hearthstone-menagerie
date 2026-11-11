@@ -26,7 +26,7 @@ const catalog = {
   changedVersion: '1007',
   photo: {
     id: 2,
-    src: 'assets/animal-photos/02.webp',
+    src: 'assets/animal-photos/elephant.webp',
     source: 'https://commons.wikimedia.org/wiki/File:Sri_Lankan_elephant_(Elephas_maximus_maximus)_male_head.jpg',
     author: 'Charles J. Sharp',
     license: 'CC BY-SA 4.0',

@@ -26,7 +26,7 @@ const catalog = {
   "changedVersion": "1007",
   "photo": {
     "id": 18,
-    "src": "assets/animal-photos/18.webp",
+    "src": "assets/animal-photos/spider.webp",
     "source": "https://commons.wikimedia.org/wiki/File:Phidippus_regius_-_51304253710.jpg",
     "author": "spidereyes2020",
     "license": "CC0",

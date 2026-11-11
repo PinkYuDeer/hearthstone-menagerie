@@ -27,7 +27,7 @@ const catalog = {
   changedVersion: "1007",
   photo: {
     id: 21,
-    src: "assets/animal-photos/21.webp",
+    src: "assets/animal-photos/hedgehog.webp",
     source: "https://commons.wikimedia.org/wiki/File:European_or_common_hedgehog_(Erinaceus_europaeus).jpg",
     author: "Dunpharlain",
     license: "CC BY-SA 4.0",

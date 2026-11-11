@@ -16,7 +16,7 @@ const catalog = {
     '命中自己时，原始技能分已经是 +2 分；如再受到臭鼬「反弹」保护，就按这笔 +2 分继续逐层反转。',
   ],
   changedVersion: '1007',
-  photo: { id: 13, src: 'assets/animal-photos/13.webp',
+  photo: { id: 13, src: 'assets/animal-photos/viper.webp',
     source: 'https://commons.wikimedia.org/wiki/File:Gloydius_brevicaudus.jpg', author: 'Kim, Hyun-tae',
     license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0', position: '62% 50%' },
 };

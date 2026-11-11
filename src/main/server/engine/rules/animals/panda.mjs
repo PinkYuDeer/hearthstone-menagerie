@@ -26,7 +26,7 @@ const catalog = {
   changedVersion: '1007',
   photo: {
     id: 20,
-    src: 'assets/animal-photos/20.webp',
+    src: 'assets/animal-photos/panda.webp',
     source: 'https://commons.wikimedia.org/wiki/File:Ailuropoda_melanoleuca.jpg',
     author: '20041027 tatsu',
     license: 'CC BY-SA 4.0',

@@ -25,7 +25,7 @@ const catalog = {
   "changedVersion": "1007",
   "photo": {
     "id": 17,
-    "src": "assets/animal-photos/17.webp",
+    "src": "assets/animal-photos/wolf.webp",
     "source": "https://commons.wikimedia.org/wiki/File:Canis_lupus_arctos_qtl1.jpg",
     "author": "Quartl",
     "license": "CC BY-SA 3.0",

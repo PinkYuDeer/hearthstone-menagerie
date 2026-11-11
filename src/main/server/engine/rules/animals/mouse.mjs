@@ -26,7 +26,7 @@ const catalog = {
   "changedVersion": "1013",
   "photo": {
     "id": 3,
-    "src": "assets/animal-photos/03.webp",
+    "src": "assets/animal-photos/mouse.webp",
     "source": "https://commons.wikimedia.org/wiki/File:Mus_musculus.jpg",
     "author": "Milica5500",
     "license": "CC BY-SA 4.0",

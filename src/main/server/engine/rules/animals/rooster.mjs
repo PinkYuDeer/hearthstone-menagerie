@@ -29,7 +29,7 @@ const catalog = {
   changedVersion: '1011',
   photo: {
     id: 24,
-    src: 'assets/animal-photos/24.webp',
+    src: 'assets/animal-photos/rooster.webp',
     source: 'https://commons.wikimedia.org/wiki/File:Rooster_portrait,_France.jpg',
     author: 'Clément Bardot',
     license: 'CC BY-SA 4.0',

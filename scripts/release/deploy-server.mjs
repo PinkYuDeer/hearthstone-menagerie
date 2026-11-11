@@ -7,9 +7,12 @@ import { plainPath, readDeployment } from '#scripts/server/deployment.mjs';
 
 const owner = 'zoo-beta-server-v1', root = runPath('server');
 const git = args => execFileSync('git', args, { cwd: repositoryRoot, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-const selected = name => /^(src\/main\/(server|web)\/|config\/(?!local\/))/.test(name)
+const generatedCatalog = new Set(['src/main/web/assets/animal-catalog.json', 'src/main/web/js/roles.js',
+  'src/main/web/js/animal-photos.js']);
+const selected = name => !generatedCatalog.has(name) && (/^(src\/main\/(server|web)\/|config\/(?!local\/))/.test(name)
   || /^scripts\/dev\/rules\//.test(name) || name === 'scripts/maintenance/work-root.mjs'
-  || /^src\/main\/companion\/Collector\/Core\/Data\/CardMetadata\.\d+\.json$/.test(name) || ['package.json', 'package-lock.json'].includes(name);
+  || /^src\/main\/companion\/Collector\/Core\/Data\/CardMetadata\.\d+\.json$/.test(name)
+  || ['package.json', 'package-lock.json'].includes(name));
 const sha = data => createHash('sha256').update(data).digest('hex');
 
 async function inventory(directory, prefix = '', result = []) {
@@ -80,6 +83,11 @@ export async function deployServer({ rollback = false, restart = false } = {}) {
         }
         const npm = join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
         execFileSync(process.execPath, [npm, 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: stage, stdio: 'inherit', windowsHide: true });
+        // The candidate's generator imports only the staged commit's definitions.
+        // Never render an immutable deployment from the host worktree's modules.
+        execFileSync(process.execPath, [join(stage, 'scripts/dev/rules/build-web-catalog.mjs'), '--web-root',
+          join(stage, 'src/main/web')], { cwd: stage, env: { ...process.env, ZOO_RUNTIME_ROOT: stage },
+          stdio: 'inherit', windowsHide: true });
         const manifest = { owner, id, commit, runtimeRoot: repositoryRoot, createdAt: new Date().toISOString(), files: await inventory(stage) };
         await writeFile(join(stage, 'deployment.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' });
         await rename(stage, destination);

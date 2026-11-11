@@ -28,7 +28,7 @@ const catalog = {
   changedVersion: "1007",
   photo: {
     id: 23,
-    src: "assets/animal-photos/23.webp",
+    src: "assets/animal-photos/owl.webp",
     source: "https://commons.wikimedia.org/wiki/File:Eurasian_eagle-owl_(44088).jpg",
     author: "Rhododendrites",
     license: "CC BY-SA 4.0",

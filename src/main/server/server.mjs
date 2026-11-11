@@ -25,7 +25,7 @@ import { NotificationStore } from "#server/community/notifications.mjs";
 import { SponsorshipStore } from "#server/community/sponsorships.mjs";
 import { ManagementApplicationStore } from "#server/accounts/management-applications.mjs";
 import { AnimalFeedbackStore } from "#server/community/animal-feedback.mjs";
-import { AnimalCatalogStore, readAnimalCatalogSeed } from "#server/engine/animal-catalog.mjs";
+import { AnimalCatalogStore, createAnimalCatalogSeed } from "#server/engine/animal-catalog.mjs";
 import { createAccountHttp } from "#server/accounts/account-http.mjs";
 import { createOracleGate } from "#server/http/oracle-gate.mjs";
 import { createOracleHttp, oracleConfig } from "#server/http/oracle-http.mjs";
@@ -90,7 +90,7 @@ export async function createServer(options = {}) {
   // Beta serves the web tree inside its deployment; main uses published releases.
   const staticHttp = createStaticHttp({ staticDirectory, releaseRoot: options.pagesFromDist ? null
     : resolve(options.releaseRoot ?? layout.pagesRoot) });
-  const animalCatalogSeed = await readAnimalCatalogSeed((await staticHttp.locate({}, '/js/roles.js')).file);
+  const animalCatalogSeed = createAnimalCatalogSeed();
   const { attachmentResolver, uploadContext, storeAttachment, getAttachment, attachmentFile } = await createRoomAttachments({
     root: resolve(dirname(dataFile), 'attachments'), uuid: UUID,
     queueMutation: operation => queueMutation(operation), session: token => engine.session(token), storedRoom: id => storedRoom(id),

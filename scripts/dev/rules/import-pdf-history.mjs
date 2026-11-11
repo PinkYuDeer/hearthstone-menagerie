@@ -1,12 +1,11 @@
 // Merge verified early PDF rules into history; never overwrite current gameplay rules.
 import * as layout from '#server/paths.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { publicCatalog } from '#server/engine/rules/catalog/public-catalog.mjs';
 import { applyConfirmedAnimalCredits, pendingCreditsCsv } from "./update-animal-credits.mjs";
 import { readAnimalHistory, writeAnimalHistoryAssets } from "./animal-history-assets.mjs";
 
-const window = {};
-runInNewContext(readFileSync(layout.webPath('js/roles.js'), 'utf8'), { window });
+const catalog = publicCatalog();
 const records = readAnimalHistory();
 const { versions } = JSON.parse(readFileSync(layout.referencePath('rules-history/early-pdf-rules.json'), 'utf8'));
 const labels = { skill: '技能名称', tagline: '动物称号', rules: '完整规则', positioning: '手册定位' };
@@ -81,6 +80,6 @@ for (const item of Object.values(records)) {
 }
 applyConfirmedAnimalCredits(records);
 writeAnimalHistoryAssets(records);
-const csv = pendingCreditsCsv(records, window.ZOO_ROLES, window.ZOO_VERSION);
+const csv = pendingCreditsCsv(records, catalog.roles, catalog.globals.ZOO_VERSION);
 writeFileSync(layout.referencePath('rules-history/animal-history-pending.csv'), csv);
 console.log(`Imported ${versions.reduce((count, version) => count + version.animals.length, 0)} PDF snapshots across ${previous.size} animals.`);

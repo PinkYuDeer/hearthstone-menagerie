@@ -24,7 +24,7 @@ const catalog = {
   "changedVersion": "1007",
   "photo": {
     "id": 1,
-    "src": "assets/animal-photos/01.webp",
+    "src": "assets/animal-photos/lion.webp",
     "source": "https://commons.wikimedia.org/wiki/File:Lion_(Panthera_leo)_male_6y.jpg",
     "author": "Charles J. Sharp",
     "license": "CC BY-SA 4.0",

@@ -18,7 +18,7 @@ const catalog = {
     '通过鹦鹉「复制」或上帝「共生」取得好运来时，实际技能主体仍是共生者；首局共生在第 9 回合起的局后结算窗口生效。',
   ],
   changedVersion: '1013',
-  photo: { id: 28, src: 'assets/animal-photos/28.webp',
+  photo: { id: 28, src: 'assets/animal-photos/koi.webp',
     source: 'https://www.pexels.com/photo/koi-fish-in-pond-19833845/', author: 'Jose Lopez',
     license: 'Pexels License', licenseUrl: 'https://www.pexels.com/license/', position: '50% 50%' },
 };

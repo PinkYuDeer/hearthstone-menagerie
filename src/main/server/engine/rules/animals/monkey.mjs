@@ -24,7 +24,7 @@ const catalog = {
   "changedVersion": "1013",
   "photo": {
     "id": 14,
-    "src": "assets/animal-photos/14.webp",
+    "src": "assets/animal-photos/monkey.webp",
     "source": "https://commons.wikimedia.org/wiki/File:Macaca_sylvanus.Chef.jpg",
     "author": "Vitold Muratov",
     "license": "CC BY-SA 3.0",

@@ -30,7 +30,7 @@ const catalog = {
   changedVersion: '1007',
   photo: {
     id: 7,
-    src: 'assets/animal-photos/07.webp',
+    src: 'assets/animal-photos/parrot.webp',
     source: 'https://commons.wikimedia.org/wiki/File:Ara_ararauna_portrait_Rhodes.jpg',
     author: 'Jebulon',
     license: 'CC0',

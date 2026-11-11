@@ -18,7 +18,7 @@ const catalog = {
     '可被击杀状态、战斗回合与存活事实须由裁判登记，不以最终名次推定。',
   ],
   changedVersion: '1013',
-  photo: { id: 27, src: 'assets/animal-photos/27.webp',
+  photo: { id: 27, src: 'assets/animal-photos/dog.webp',
     source: 'https://commons.wikimedia.org/wiki/File:Dog_portrait.jpg', author: 'Owlf',
     license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0', position: '50% 45%' },
 };

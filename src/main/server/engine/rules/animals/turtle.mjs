@@ -24,7 +24,7 @@ const catalog = {
   changedVersion: '1007',
   photo: {
     id: 5,
-    src: 'assets/animal-photos/05.webp',
+    src: 'assets/animal-photos/turtle.webp',
     source: 'https://commons.wikimedia.org/wiki/File:Mauremys_reevesi_(2).jpg',
     author: 'Dinkun Chen',
     license: 'CC BY-SA 4.0',

@@ -26,7 +26,7 @@ const catalog = {
   changedVersion: '1007',
   photo: {
     id: 12,
-    src: 'assets/animal-photos/12.webp',
+    src: 'assets/animal-photos/skunk.webp',
     source: 'https://commons.wikimedia.org/wiki/File:Striped_Skunk_(Mephitis_mephitis)_02.jpg',
     author: 'Ryan Hodnett',
     license: 'CC BY-SA 4.0',

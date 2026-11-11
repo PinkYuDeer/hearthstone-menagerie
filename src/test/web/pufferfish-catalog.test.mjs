@@ -1,15 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readAnimalCatalogSeed } from '#server/engine/animal-catalog.mjs';
-import { webPath } from '#server/paths.mjs';
+import { createAnimalCatalogSeed } from '#server/engine/animal-catalog.mjs';
 import { ANIMAL_KEYS, ANIMAL_NAMES, RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { RULES_VERSION, animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { deriveScores, projectSkillNotices } from '#server/engine/rules/index.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
-// The production seed API executes the complete shipped catalog, including
-// release badges and ordering. Assertions below inspect its public data only.
-const seed = await readAnimalCatalogSeed(webPath('js', 'roles.js'));
+// The production seed API reads the same generated public catalog as the web
+// build, including release badges and ordering. Assertions inspect public data only.
+const seed = createAnimalCatalogSeed();
 const puffer = seed.roles.find(role => role.key === 'pufferfish');
 
 // test-rules-allow: text — user-approved catalog alignment to README 4.2/4.5

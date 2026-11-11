@@ -27,7 +27,7 @@ const catalog = {
   changedVersion: '1013',
   photo: {
     id: 19,
-    src: 'assets/animal-photos/19.webp',
+    src: 'assets/animal-photos/mandarin-duck.webp',
     source: 'https://commons.wikimedia.org/wiki/File:Mandarin.duck.arp.jpg',
     author: 'Adrian Pingstone',
     license: 'Public domain',

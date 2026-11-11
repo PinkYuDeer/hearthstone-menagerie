@@ -24,7 +24,7 @@ const catalog = {
   "changedVersion": "1007",
   "photo": {
     "id": 4,
-    "src": "assets/animal-photos/04.webp",
+    "src": "assets/animal-photos/deer.webp",
     "source": "https://commons.wikimedia.org/wiki/File:White-tailed_deer_(Odocoileus_virginianus_nelsoni)_fawn_Orange_Walk.jpg",
     "author": "Charles J. Sharp",
     "license": "CC BY-SA 4.0",

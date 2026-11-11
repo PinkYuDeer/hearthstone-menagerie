@@ -25,7 +25,7 @@ const catalog = {
   "changedVersion": "1007",
   "photo": {
     "id": 9,
-    "src": "assets/animal-photos/09.webp",
+    "src": "assets/animal-photos/rabbit.webp",
     "source": "https://commons.wikimedia.org/wiki/File:White_rabbit_(genus_of_Oryctolagus)_at_Kambalakonda.JPG",
     "author": "Adityamadhav83",
     "license": "CC BY-SA 3.0",

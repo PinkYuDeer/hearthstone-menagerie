@@ -27,7 +27,7 @@ const catalog = {
   "changedVersion": "1007",
   "photo": {
     "id": 15,
-    "src": "assets/animal-photos/15.webp",
+    "src": "assets/animal-photos/pangolin.webp",
     "source": "https://commons.wikimedia.org/wiki/File:Pangolin_monitoring_at_working_with_wildlife.jpg",
     "author": "WildlifeConservationist",
     "license": "CC BY-SA 4.0",

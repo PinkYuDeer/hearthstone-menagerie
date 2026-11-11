@@ -24,7 +24,7 @@ const catalog = {
   "changedVersion": "1007",
   "photo": {
     "id": 10,
-    "src": "assets/animal-photos/10.webp",
+    "src": "assets/animal-photos/fox.webp",
     "source": "https://commons.wikimedia.org/wiki/File:Portrait_of_a_red_fox_in_Rautas_fj%C3%A4llurskog.jpg",
     "author": "ClaudiaTen",
     "license": "CC BY-SA 4.0",

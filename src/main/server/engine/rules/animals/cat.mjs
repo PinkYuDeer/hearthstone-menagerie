@@ -25,7 +25,7 @@ const catalog = {
   "changedVersion": "1007",
   "photo": {
     "id": 8,
-    "src": "assets/animal-photos/08.webp",
+    "src": "assets/animal-photos/cat.webp",
     "source": "https://commons.wikimedia.org/wiki/File:Gray_cat_with_yellow_eyes.jpg",
     "author": "Nancy Wong",
     "license": "CC BY-SA 4.0",

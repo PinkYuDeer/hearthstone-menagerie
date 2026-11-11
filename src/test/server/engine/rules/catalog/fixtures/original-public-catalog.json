@@ -1,0 +1,900 @@
+{
+  "roles": [
+    {
+      "id": 26,
+      "name": "河豚",
+      "emoji": "🐡",
+      "title": "爆裂终局",
+      "status": "新角色",
+      "skill": "毒液飞溅",
+      "effect": "跟你们爆了！",
+      "brief": "真实死亡后按下一回合招募榜引爆；反弹保护者与熊可幸存。",
+      "when": "进入对局自动生效",
+      "rules": "进入对局自动生效。真实死亡时，按死亡回合及死亡后下一回合招募开始的真实排行榜推导爆炸出局顺序，不依赖击杀归属；包括没有战斗的投降、自伤死亡。免疫者与受反弹保护者幸存，多名幸存者继续比赛，直至分出名次。",
+      "note": "自动采集或由裁判通过通用事实登记真实死亡回合，以及死亡后下一回合招募开始的完整八人排行榜与生命；不补造战斗或击杀，不用最终名次代替该时点的榜单。缺证或榜单与死亡、真实终局矛盾时待补证或更正，再重新推导；多名幸存者继续登记后续真实事实与名次。",
+      "position": "跟你们爆了！",
+      "interactions": [
+        "爆炸不直接产生动物技能分。按死亡后下一回合招募榜中的存活顺序推导本次爆炸出局者；已出局者保留既有顺序，不随反弹翻转，也不会复活，幸存者按后续比赛结果排名。同一回合多只河豚自然死亡时，按死后排行榜名次更靠后的先爆炸；原本存活却被前一次爆炸淘汰的河豚不会再触发爆炸。",
+        "先检查熊「巨型」免疫：免疫者不再处理反弹，并免疫爆炸。臭鼬「反弹」作用于本技能主体时，仅将本次其余爆炸出局者倒序登记；作用于其他存活选手时，使该选手在爆炸中幸存。两种效果可同时生效，多名幸存者继续游戏；多层臭鼬「反弹」按既有顺序处理，奇数层反转、偶数层恢复。",
+        "通过鹦鹉「复制」或上帝「共生」取得本技能时，仍由实际技能主体在能力有效窗口内的真实死亡触发；首局上帝「共生」按第 9 回合起的生效时点处理，不追溯此前的死亡。"
+      ],
+      "changedVersion": "1013"
+    },
+    {
+      "id": 27,
+      "name": "狗",
+      "emoji": "🐕",
+      "title": "绝境求生",
+      "status": "新角色",
+      "skill": "苟活加分",
+      "effect": "濒死存活，额外 +1",
+      "brief": "处于可被击杀状态却存活过一场战斗，+1 分。",
+      "when": "进入对局自动生效",
+      "rules": "进入对局自动生效。在一场战斗开始时已处于可被击杀状态，却在战斗结束后存活，结算时 +1 分；每回合最多计一次。",
+      "note": "局中登记可被击杀状态与战斗结果，由裁判核对；仅真实存活的战斗计入。",
+      "position": "能活一回合，就是一分。",
+      "interactions": [
+        "苟活加分属于动物技能分，按接收者分别处理熊「巨型」免疫、乌龟「玄甲回响」与臭鼬「反弹」。",
+        "通过鹦鹉「复制」或上帝「共生」取得苟活加分时，实际技能主体仍是存活者本人；每场战斗只计一次。",
+        "可被击杀状态、战斗回合与存活事实须由裁判登记，不以最终名次推定。"
+      ],
+      "changedVersion": "1013"
+    },
+    {
+      "id": 28,
+      "name": "锦鲤",
+      "emoji": "🐟",
+      "title": "好运来",
+      "status": "新角色",
+      "skill": "好运来",
+      "effect": "生死有命，全靠“运”赢",
+      "brief": "赛后由服务器掷两颗骰子，第一颗定正负，第二颗决定半点数；双六直接 +6 分。",
+      "when": "局后申报",
+      "rules": "进入赛后阶段后由服务器安全掷两颗 1–6 点骰子，所有玩家同步看到两颗骰子的动画和最终点数。第一颗为 1–2 时减分、3–6 时加分；第二颗点数取一半作为具体分值。两颗骰子均为 6 时触发隐藏彩蛋，直接 +6 分，覆盖普通计算。",
+      "note": "锦鲤玩家只需在赛后点击发动；骰子由服务器生成并锁定，不能由玩家或裁判提交、代掷或修改。",
+      "position": "好运来，分数随骰子起落。",
+      "interactions": [
+        "好运来属于动物技能分，自己得到的正负变化分别处理熊「巨型」、乌龟「玄甲回响」与臭鼬「反弹」。",
+        "臭鼬「反弹」也可以反转锦鲤「好运来」的双六彩蛋：+6 变为 −6，臭鼬「反弹」获得反转后 −6 的一半；骰子点数与双六触发条件不变。",
+        "通过鹦鹉「复制」或上帝「共生」取得好运来时，实际技能主体仍是共生者；首局共生在第 9 回合起的局后结算窗口生效。"
+      ],
+      "changedVersion": "1013"
+    },
+    {
+      "id": 25,
+      "name": "火烈鸟",
+      "emoji": "🦩",
+      "title": "幕后操盘",
+      "status": "新角色",
+      "skill": "操纵",
+      "effect": "押中猎手赚分，押错反扣",
+      "brief": "秘密指定一人；其每次击杀你 +1.5 分，零击杀你 −1.5 分。",
+      "when": "赛前申报",
+      "rules": "赛前秘密指定一名其他玩家为操纵目标，结算时公开。目标每次真正淘汰一名玩家，你 +1.5 分；整局零有效击杀，你 −1.5 分，普通战斗胜利不计。若目标本局击杀你，双方平分本项「操纵」整局的全部击杀加分，击杀你的这一条也计入。",
+      "note": "结算前仅发动者与裁判可见目标。按真实击杀结算，平分后每条双方各 +0.75 分；只平分本项操纵加分。",
+      "position": "藏身幕后，借猎杀获利，也承担押错人的风险。",
+      "interactions": [
+        "操纵技能分按每位接收者分别处理熊「巨型」免疫、乌龟「玄甲回响」和臭鼬「反弹」；目标保密、真实击杀及整局平分条件不变。",
+        "操纵目标后来受到熊「巨型」保护时，其保护窗口内的击杀不计入操纵。",
+        "首局上帝「共生」借用操纵，只统计第 9 回合起的有效击杀；该生效窗口内没有有效击杀，仍扣 1.5 分。"
+      ],
+      "changedVersion": "1012"
+    },
+    {
+      "id": 24,
+      "name": "雄鸡",
+      "emoji": "🐓",
+      "title": "五德雄鸡",
+      "status": "新角色",
+      "skill": "五德",
+      "effect": "夺冠带甲，勇战首杀；失冠按名次扣分",
+      "brief": "夺冠、护甲、勇战、首杀可加分；未夺冠按名次扣分。",
+      "when": "进入对局自动生效",
+      "rules": "首戴冠者，文也；夺冠 +2 分。\n足搏距者，武也；夺冠时仍有护甲，再 +1 分。\n临敌不惧，勇也；战斗开始时，对手生命值高于你（不含护甲），本次对其造成至少 10 点伤害，+1 分；每局限一次。\n得食相呼，仁也；首次淘汰对手的回合结束后，仍存活的所有玩家各 +1 分（含自己）；同回合出局者不计。\n报晓不失，信也；第 1 名不扣分；第 2–8 名扣除与名次数值相同的积分。",
+      "note": "进入对局自动生效，无需申请。「文」「信」按最终名次结算。局中可登记多次「勇」，每局只加一次；夺冠后局后登记「武」的有甲或无甲。「仁」须在局后技能阶段登记首次击杀与回合结束后的存活名单，未触发也需登记；由裁判确认后结算。",
+      "position": "一心吃鸡，成则五德加身，败则失信受罚。",
+      "interactions": [
+        "鹦鹉「复制」取得五德时，以复制者为技能主体；「仁」同样需要在局后单独登记确认。",
+        "所有五德分数均属动物技能分，按每位接收者分别处理熊「巨型」免疫、乌龟「玄甲回响」和臭鼬「反弹」；夺冠、护甲、战斗与存活条件不变。",
+        "首局上帝「共生」借用五德，只对生效窗口内的触发计分；首次击杀若发生在第 9 回合前，不改用后一次击杀触发「仁」。"
+      ],
+      "changedVersion": "1011"
+    },
+    {
+      "id": 3,
+      "name": "鼠鼠",
+      "title": "投机取巧",
+      "status": "已调整",
+      "skill": "偷梁换柱",
+      "effect": "偷换名次，积分互换",
+      "brief": "指定一人，结算时交换双方名次积分。",
+      "when": "赛前申报",
+      "rules": "每局赛前指定一名其他玩家，结算时交换双方初始名次积分。目标最终第 1 名时免疫绑定，双方保留原分；你为第 8 名时整项互换也无效，目标为第 8 名不影响互换。每局限 1 次，连续两局不能指定同一人。",
+      "note": "只交换初始名次积分，双方其他技能分与裁判修正各自计算。",
+      "position": "以小博大，单车变摩托！",
+      "interactions": [
+        "通过鹦鹉「复制」或上帝「共生」取得本技能时，均按实际技能主体的最终名次判断第 8 名条件。",
+        "有效原生鼠鼠与通过鹦鹉「复制」取得本技能的玩家选择同一目标时，目标仅按原生鼠鼠互换结算；复制者仍采用目标的初始名次积分。原生鼠鼠第 8 名或未获批准时不占此优先级。",
+        "互换产生的技能差值逐人处理臭鼬「反弹」，仅反转受保护的一侧，另一侧不变。",
+        "连续两局的目标限制按同一技能所有者与实际技能检查：在原生鼠鼠与通过鹦鹉「复制」取得本技能之间转换，仍不能连续指定同一人。"
+      ],
+      "changedVersion": "1013"
+    },
+    {
+      "id": 14,
+      "name": "猴子",
+      "title": "顽皮押注",
+      "status": "已调整",
+      "skill": "火眼金睛",
+      "effect": "猜中名次，每人 +1 分",
+      "brief": "开局为 8 名选手各猜一个不重复的最终名次。",
+      "when": "赛前申报竞猜",
+      "rules": "开局为 8 名选手分别选择一个最终名次，1–8 名各只能下注一次；结算时每猜中一人的名次，自己 +1 分。",
+      "position": "把整场比赛押成一张答案卷。",
+      "note": "技能界面展示 8 名玩家与唯一名次选择；由裁判按最终名次核对。",
+      "interactions": [
+        "竞猜本身不对被竞猜者施加技能，受熊「巨型」保护的选手也可如实竞猜名次。",
+        "猜中的每条 +1 分，分别处理熊「巨型」、乌龟「玄甲回响」与臭鼬「反弹」；未猜中不产生积分。"
+      ],
+      "changedVersion": "1013"
+    },
+    {
+      "id": 19,
+      "name": "鸳鸯",
+      "title": "双双对对",
+      "status": "已调整",
+      "skill": "连锁",
+      "effect": "绑定一人，双方平分最终分",
+      "brief": "赛前绑定一名玩家，结算时双方平分最终得分。",
+      "when": "赛前申报",
+      "rules": "赛前绑定一名其他玩家。结算时先计入双方的其他技能分与裁判修正。若双方分别为第 7、8 名，先各额外 +1 分（苦命鸳鸯）。最后将相连绑定成员的最终得分相加，除以成员人数，所有成员采用同一平均值；通常为两人，复制后接入同一绑定时为三人统一平分。若组内有人被臭鼬「反弹」，顺序为先平分、再按臭鼬反弹、然后再平分一次；第二次平分不反弹、不再产生收益，全组同分（组内有乌龟时按乌龟规则处理自己的差值）。熊不参与平分。",
+      "note": "平均值保留小数；同一双方不重复平均，也不重复领取苦命鸳鸯奖励。",
+      "position": "绑定一人，把最终得分拉到同一条线上。",
+      "interactions": [
+        "鹦鹉「复制」取得连锁时，以复制者为绑定主体；上帝「共生」借用连锁时，以共生者为主体。相连的绑定作为一组，按所有成员其他技能与裁判修正后的最终得分一次平分，不按绑定顺序逐对结算。",
+        "其他动物技能、臭鼬「反弹」及其收益先结算；苦命鸳鸯奖励也按普通技能先计入。连锁最后统一平分相连绑定成员的最终得分，平均产生的差值不再反转受该效果保护者的得分；臭鼬「反弹」的施加者仍获得该次实际变化取反后的一半，对自身施加时不获额外收益。这笔派生收益不再次触发臭鼬「反弹」，也不重新平均。"
+      ],
+      "changedVersion": "1013"
+    },
+    {
+      "id": 16,
+      "name": "苍鹰",
+      "title": "天空霸主",
+      "status": "已调整",
+      "skill": "鹰眼",
+      "effect": "鹰眼锁甲，黑赐不能多开",
+      "brief": "护甲高于你的玩家，整局最多使用 2 次黑暗之赐。",
+      "when": "赛前申报",
+      "rules": "赛前申报「鹰眼」。全员选完英雄后的第一回合招募开始，以完整八人开局血量护甲为统一基准。初始护甲严格高于你的玩家，本局最多使用两次黑暗之赐；初甲相同或更低者不受限制。局内获得或失去护甲不改变作用人。",
+      "note": "系统自动登记全员开局护甲并通知作用人；黑暗之赐按真实选择去重计数，违规自动登记并供裁判复核。",
+      "position": "凭甲辨敌，我赌你开不出第三枪。",
+      "interactions": [
+        "鹦鹉「复制」取得鹰眼时，以复制者的英雄初始护甲为比较基准；上帝「共生」借用鹰眼时，以共生者为基准。",
+        "受熊「巨型」保护的选手不受鹰眼限制。",
+        "对每名受限者分别处理臭鼬「反弹」：奇数层改为限制发动鹰眼者本人，本局至多使用两次黑暗之赐；偶数层恢复原目标，初始护甲筛选条件不变。"
+      ],
+      "changedVersion": "1012"
+    },
+    {
+      "id": 1,
+      "name": "狮子",
+      "title": "兽王威慑",
+      "status": "",
+      "skill": "裁决",
+      "effect": "狮王出手，末位出局",
+      "brief": "本回合发动，下回合仍存活者中的真实榜单末位接受裁决。",
+      "when": "第10回合起用",
+      "rules": "每局第 10 回合起可发动 1 次「裁决」。发动时只登记当前回合；下一回合招募开始时，在仍存活选手中按游戏真实榜单确定末位，作为裁决对象。发动者也可能成为对象，裁判核对后通知并确认实际淘汰。",
+      "note": "发动时登记回合即可，无需自行指定目标。以生效回合招募开始时的完整真实榜和存活状态确定对象；熊免疫不改选其他人，反弹后继续核对实际作用人的免疫。",
+      "position": "下一回合的榜单末位，面临狮王裁决。",
+      "interactions": [
+        "裁决对象受到奇数层臭鼬「反弹」保护时，改为淘汰发动裁决者本人，按实际名次登记；偶数层恢复原对象。",
+        "受熊「巨型」保护的选手不能成为裁决的作用目标；臭鼬「反弹」改变目标后，也须检查实际作用人的免疫。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 2,
+      "name": "大象",
+      "title": "厚甲庇护",
+      "status": "",
+      "skill": "庇护",
+      "effect": "厚甲保分，淘汰少扣",
+      "brief": "淘汰时按更高名次的基础分结算。",
+      "when": "淘汰时自动生效",
+      "rules": "淘汰时自动生效，无需选手申请或裁判确认。最终为第 4–8 名时，采用原名次上浮 2 位的初始名次积分；前 3 名不生效，实际名次不变。",
+      "note": "按真实淘汰名次结算；更正出局记录后重新计算。",
+      "position": "保分兜底，防止一波速八。",
+      "interactions": [
+        "庇护增加的名次积分差值按动物技能分处理，可被臭鼬「反弹」反转；实际名次不变。",
+        "通过鹦鹉「复制」取得庇护后，同样自动生效；首局上帝「共生」借用庇护，仅对第 9 回合起的淘汰生效。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 4,
+      "name": "小鹿",
+      "title": "鹿灵守护",
+      "status": "",
+      "skill": "联动",
+      "effect": "绑定一人，借用其名次分",
+      "brief": "赛前绑定一名玩家，结算时采用其名次积分。",
+      "when": "赛前申报",
+      "rules": "赛前绑定一名玩家。结算时，你不是第 8 名则采用目标的初始名次积分，目标积分不变；你为第 8 名时联动无效，保留自身初始名次积分。",
+      "note": "只采用目标的初始名次积分，其他技能分与裁判修正各自计算。",
+      "position": "依附强者，顺风拿分。",
+      "interactions": [
+        "通过鹦鹉「复制」或上帝「共生」取得联动时，均按实际技能主体的最终名次判断第 8 名条件。",
+        "联动产生的技能差值可被臭鼬「反弹」反转，绑定目标的积分仍不变。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 5,
+      "name": "乌龟",
+      "title": "玄甲回响",
+      "status": "",
+      "skill": "玄甲回响",
+      "effect": "玄甲护体，额外加分减半",
+      "brief": "动物技能加分减半，动物技能扣分免疫。",
+      "when": "进入对局自动生效",
+      "rules": "进入对局自动生效。作用于你的动物技能额外加分减半，动物技能扣分免疫；基础名次积分与裁判修正不受影响。",
+      "note": "先计算实际技能分，再将加分减半；扣分不计入结算。",
+      "position": "玄甲护身，化解惩罚并稳住收益。",
+      "interactions": [
+        "臭鼬「反弹」覆盖作用于你的积分时，先反转正负再按玄甲结算：原负分反转后，你加一半，该效果的施加者加同额的一半；原正分反转后，你免疫扣分，施加者仍扣一半。",
+        "原生乌龟与通过鹦鹉「复制」取得本技能的玩家，从开局起生效；首局上帝「共生」借用本技能，仍从第 9 回合起生效。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 6,
+      "name": "黄鼠狼",
+      "title": "釜底抽薪",
+      "status": "",
+      "skill": "窃取",
+      "effect": "小偷小摸，一分到手。",
+      "brief": "局后指定一名玩家，自己 +1 分、目标 −1 分。",
+      "when": "局后申报",
+      "rules": "每局局后可发动 1 次「窃取」：指定一名玩家，自己 +1 分、目标 −1 分。连续两局不能指定同一人。",
+      "note": "积分结算前申报，由裁判确认。",
+      "position": "躺赢潜力，战略偷分。",
+      "interactions": [
+        "窃取产生的自己 +1 分与目标 −1 分，分别处理熊「巨型」免疫、乌龟「玄甲回响」和臭鼬「反弹」；一侧变化不改写另一侧。",
+        "连续两局的目标限制按同一技能所有者与实际技能检查：在原生黄鼠狼与通过鹦鹉「复制」取得本技能之间转换，仍不能连续指定同一人。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 7,
+      "name": "鹦鹉",
+      "title": "模仿研习",
+      "status": "",
+      "skill": "复制",
+      "effect": "复制一项技能，改写战局",
+      "brief": "赛前指定一名玩家，复制其角色技能。",
+      "when": "赛前申报复制",
+      "rules": "每局赛前指定一名其他玩家，复制其角色技能，限 1 次；不能复制自己或鹦鹉。复制获批后，按所复制技能的时机申报或生效，沿用其限次、目标限制与登记要求。",
+      "note": "复制动物公开，具体声明沿用对应动物的可见范围；技能中的“自己”指复制者。",
+      "position": "灵活偷取别人的专属能力，打乱战局。",
+      "interactions": [
+        "继承动物能力，同原动物一致。",
+        "复制后以自己为技能主体，另行声明、独立计次，不继承原持有者的选择和使用记录。",
+        "复制本身可选择熊「巨型」的持有者，也不受臭鼬「反弹」影响；实际取得的能力仍按原动物处理免疫与反弹。",
+        "复制鼠鼠「偷梁换柱」并与有效原生技能选择同一目标时，目标优先与原生鼠鼠「偷梁换柱」互换；复制者仍采用目标的初始名次积分。",
+        "复制鸳鸯「连锁」并绑定原配对任一方时，三人最终得分统一平分，不逐对平均；同一双方不重复领取第 7、8 名奖励。",
+        "复制臭鼬「反弹」时，多层固定按原生臭鼬「反弹」→ 鹦鹉「复制」→ 上帝「共生」处理；积分层收益各自独立，场内层先前收益随之后各层反转换号。",
+        "复制穿山甲「禁上怪」时，原持有者与复制者不受限制。",
+        "复制雄鸡「五德」并达成五德时，计「伪·五德鸡」。",
+        "上帝「共生」借用复制时，可复制共生者本人的原动物；仍不能复制鹦鹉，首局从第 9 回合起生效，不追溯此前效果。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 8,
+      "name": "小猫",
+      "title": "猫中女王",
+      "status": "",
+      "skill": "禁升",
+      "effect": "猫爪一挥，全场禁升本",
+      "brief": "下一回合全场不能升级酒馆，包括自己。",
+      "when": "战斗中提前1回合发动",
+      "rules": "在前一回合的战斗阶段申报，下一回合招募阶段开始时，全场玩家均不得升级酒馆，包含自己。每局限 2 次，每次单独记录生效回合。",
+      "note": "申报回合与生效回合相差 1，不指定单独目标；由裁判核对实际操作。",
+      "position": "一声猫令，全场停在原地。",
+      "interactions": [
+        "受熊「巨型」保护的选手不受禁升限制。",
+        "臭鼬「反弹」按每名作用人独立处理：奇数层使受保护者改为必须升级酒馆，其他玩家仍不得升级；偶数层恢复原限制。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 9,
+      "name": "兔子",
+      "title": "萌动人心",
+      "status": "",
+      "skill": "必升",
+      "effect": "兔耳一竖，全场升本",
+      "brief": "下一回合全场必须升级酒馆，包括自己。",
+      "when": "战斗中提前1回合发动",
+      "rules": "在前一回合的战斗阶段申报，下一回合招募阶段开始时，全场玩家均必须升级酒馆，包含自己。每局限 2 次，每次单独记录生效回合。",
+      "note": "默认下一回合，允许选择更后且不晚于第 10 回合。招募开始（有饰品则选完后）固定升级费、可用币（含临时）、场上与手牌随从、铸币法术收益；资金不足默认无法升本，快照交裁判复核。开战核对实际升本，反弹者核对是否保持原本数。",
+      "position": "兔耳一竖，全场一起升级酒馆。",
+      "interactions": [
+        "受熊「巨型」保护的选手不受必升限制。",
+        "臭鼬「反弹」按每名作用人独立处理：奇数层使受保护者改为不得升级酒馆，其他玩家仍必须升级；偶数层恢复原限制。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 10,
+      "name": "狐狸",
+      "title": "至高魅魔",
+      "status": "",
+      "skill": "魅惑",
+      "effect": "魅惑对手，最多上六只",
+      "brief": "下一回合实际对手最多上 6 个随从。",
+      "when": "战斗中提前1回合发动",
+      "rules": "在前一回合战斗阶段申报「魅惑」，默认下一回合，也可提前选择更后的生效回合。生效回合招募开始时系统绑定真实对手并通知实际作用人；开战按完整阵容核对最多 6 个随从，违规则登记扣分。再下一回合招募开始结束本次效果。每局限 3 次。",
+      "note": "无需提前选择玩家；自动对位与通知、开战核查、违规扣分和窗口结束分别登记，裁判可复核。",
+      "position": "压降对手战力，掌握先手机会。",
+      "interactions": [
+        "实际对手受到奇数层臭鼬「反弹」保护时，改为限制发动魅惑者本人最多上 6 个随从；偶数层恢复原目标。",
+        "受熊「巨型」保护的选手不受魅惑限制。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 11,
+      "name": "熊",
+      "title": "钢筋铁骨",
+      "status": "",
+      "skill": "巨型",
+      "effect": "熊不可撼动，技能全免疫",
+      "brief": "免疫动物技能，也不能成为技能效果目标。",
+      "when": "进入对局自动生效",
+      "rules": "进入对局自动生效。免疫所有作用于自己的动物技能，包括场内限制、技能加分和扣分；不能被选择为技能效果的作用目标。",
+      "note": "免疫只影响技能效果，真实战斗记录仍如实登记。",
+      "position": "无视干扰，稳定上分。",
+      "interactions": [
+        "河豚「毒液飞溅」爆炸时，巨型使受保护者免疫爆炸并幸存；有多名幸存者时继续比赛，按后续实际名次结算，不直接列为第 1 名。",
+        "鸳鸯「连锁」、蜘蛛「投毒」、黄鼠狼「窃取」、臭鼬「反弹」等不能选择受巨型保护的玩家为作用目标；熊猫「团宠」造成的积分变化也会被免疫。",
+        "鹦鹉「复制」仍可选择熊取得巨型；猴子「火眼金睛」可以竞猜熊的名次，裁判也可如实登记熊的战斗事实。",
+        "蝮蛇「毒液」按指定回合的真实名次命中熊时，保留命中事实，但不产生技能分。",
+        "上帝「共生」借用巨型时，按该技能的生效时点保护共生者，此前已经发生的效果不追溯。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 12,
+      "name": "臭鼬",
+      "title": "逆转气场",
+      "status": "",
+      "skill": "反弹",
+      "effect": "反弹技能，收益共享",
+      "brief": "赛前给一人反弹：技能分反向，给他人时分享反转收益。",
+      "when": "赛前申报",
+      "rules": "赛前指定一名玩家，可选择自己，赋予本局「反弹」。动物技能积分逐条反向：加分变扣分，扣分变加分；指定场内效果反转。给自己时仅反转效果；给他人时，每条有效积分反转，自己获得反转后积分变化的一半，反转为正分就加分、反转为负分就扣分；每次有效场内反转则 +0.5 分。",
+      "note": "基础名次积分、裁判修正、0 分和被免疫的效果不参与反弹。给自己时无额外积分。",
+      "position": "改变效果去向，分担逆转收益。",
+      "interactions": [
+        "同一作用人叠加反弹时，固定按原生臭鼬 → 鹦鹉「复制」取得的反弹 → 上帝「共生」借用的反弹，逐层处理；偶数层恢复原效果。积分反转各层分别按本层反转后的一半计分，先前收益不随之后各层翻回；反弹派生分不递归触发新的反弹。",
+        "场内反转初始每层 +0.5 分，后续每层反转会使先前场内收益改号，形成反噬；三层依次为 +0.5、−0.5、+0.5。",
+        "每种动物的具体反转方式，见其图鉴中的交互说明。",
+        "与鸳鸯「连锁」同时作用：先平分，再把第一次平分的差值按反弹反转，最后再平分一次；第二次平分不再反弹、不再产生收益，全组同分（组内有乌龟时除外）。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 13,
+      "name": "蝮蛇",
+      "title": "生死有命",
+      "status": "",
+      "skill": "毒液",
+      "effect": "毒到别人扣分，毒到自己加分",
+      "brief": "指定回合与届时名次；命中自己时 −2 变 +2。",
+      "when": "赛前申报数字",
+      "rules": "赛前声明一组“游戏回合＋当时名次”。到指定回合后，按真实名次确定目标：命中其他玩家，该玩家 −2 分；命中自己，则自己 +2 分。",
+      "note": "仅声明一组数字；实际目标由裁判到指定回合核对。",
+      "position": "生死有命，富贵在天；毒入己身，反成助力。",
+      "interactions": [
+        "按真实名次命中受熊「巨型」保护的选手时，仍保留命中记录，但不产生分数变化。",
+        "命中自己时，原始技能分已经是 +2 分；如再受到臭鼬「反弹」保护，就按这笔 +2 分继续逐层反转。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 15,
+      "name": "穿山甲",
+      "title": "速通地道",
+      "status": "",
+      "skill": "禁上怪",
+      "effect": "前两回合，别人不能上怪",
+      "brief": "进入对局自动生效；前两回合除本技能持有者外不能上场随从。",
+      "when": "进入对局自动生效",
+      "rules": "进入对局自动生效。第 1、2 回合中，除本技能持有者外，全场其他玩家均不得将随从上场；仍可购买随从。",
+      "note": "无需申请，不指定单独目标；裁判赛前确认已提醒全场，再核对前两回合实际布阵。",
+      "position": "自己钻地，大家变阿凯。",
+      "interactions": [
+        "通过鹦鹉「复制」取得本技能时，原持有者与复制者不受限制。",
+        "受熊「巨型」保护的选手不受禁上怪限制。",
+        "首局上帝「共生」从第 9 回合起生效，无法追溯第 1、2 回合的禁上怪；后续局按原时机生效。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 17,
+      "name": "白狼",
+      "title": "丛林独行侠",
+      "status": "",
+      "skill": "狩猎",
+      "effect": "猎杀目标得分，被猎杀扣分",
+      "brief": "赛前指定 3 名目标，击杀目标 +2 分、被其击杀 −2 分。",
+      "when": "赛前申报",
+      "rules": "赛前指定三名不同的其他玩家。每次真正击杀其中任一目标，自己 +2 分；被其中任一目标真正击杀，自己 −2 分。按真实击杀逐次结算，普通战斗胜利或伤害不计分。",
+      "note": "击杀事件与发生回合由裁判登记确认。",
+      "position": "瞄准启动，猎杀时刻。",
+      "interactions": [
+        "鹦鹉「复制」取得狩猎后，也须声明三个目标。首局上帝「共生」赛前选定的目标后来成为共生者本人时，只忽略这一自身目标，其余目标仍生效。",
+        "狩猎产生的每条实际技能分，分别处理臭鼬「反弹」；击杀事实及已声明目标不变。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 18,
+      "name": "蜘蛛",
+      "title": "地下狠角色",
+      "status": "",
+      "skill": "投毒",
+      "effect": "下毒目标，谁杀谁掉分",
+      "brief": "给一人下毒，亲自击杀得分，其他人击杀扣分。",
+      "when": "赛前申报",
+      "rules": "赛前指定一名玩家投毒。其他选手真正击杀该目标时，击杀者 −2 分；自己亲自击杀该目标则额外 +1 分，不扣 2 分。普通战斗伤害不触发。",
+      "note": "局后技能阶段登记目标被谁击杀；未触发也需登记，裁判确认后进入结算。",
+      "position": "炉石女巫 + 猎人。",
+      "interactions": [
+        "鹦鹉「复制」取得投毒时，也需单独登记确认，并以复制者为技能主体。",
+        "投毒目标受到熊「巨型」保护时，不产生投毒计分；实际积分接收者受该技能保护时，对应的技能分同样免疫。",
+        "臭鼬「反弹」只反转实际积分接收者的 −2 分或 +1 分，不改写投毒目标或真实击杀事实。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 20,
+      "name": "熊猫",
+      "title": "一代宗师",
+      "status": "",
+      "skill": "团宠",
+      "effect": "熊猫护佑，名次两侧有奖有罚",
+      "brief": "名次低于你者 +1 分，高于你者 −1 分。",
+      "when": "进入对局自动生效",
+      "rules": "进入对局自动生效。最终名次低于你的其他玩家各 +1 分，高于你的其他玩家各 −1 分；自己为第 1 名时额外 +1 分，否则自身不加减分。",
+      "note": "默认按最终名次判断先后；只有裁判主动登记同时出局时另行裁定，无需等待时点确认。",
+      "position": "国宝控场不带怕的。",
+      "interactions": [
+        "团宠按每位积分接收者分别处理熊「巨型」免疫、乌龟「玄甲回响」和臭鼬「反弹」；0 分不反转。",
+        "首局上帝「共生」借用团宠时，不追溯共生生效前已淘汰者的团宠积分。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 21,
+      "name": "刺猬",
+      "title": "满身锋芒",
+      "status": "",
+      "skill": "反甲",
+      "effect": "刺多扎手，打我扣分！",
+      "brief": "单回合受到至少 10 点伤害，作用人 −1 分。",
+      "when": "进入对局自动生效",
+      "rules": "进入对局自动生效，无需申请。本局单回合对你造成至少 10 点伤害的作用人，结算时 −1 分；多回合伤害不累计，每项反甲对同一人最多扣 1 分。",
+      "note": "局中登记达标作用人，由裁判核对；回合与伤害可选填，填写伤害时须至少 10 点。未触发也应登记。",
+      "position": "以刺为甲，让重击付出代价。",
+      "interactions": [
+        "多个独立反甲分别计分，同一作用人可在不同反甲下各扣 1 分。",
+        "臭鼬「反弹」只反转作用人的实际 −1 分，不改变伤害阈值或每项对每人一次的限制。",
+        "首局上帝「共生」借用反甲，只登记第 9 回合起本项技能生效窗口内的来源。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 22,
+      "name": "孔雀",
+      "emoji": "🦚",
+      "title": "无限魅力",
+      "status": "",
+      "skill": "开屏",
+      "effect": "三回合选种族，双方达标得分",
+      "brief": "指定 3 个回合、1–2 个种族，双方各有至少 2 只算达标。",
+      "when": "赛前申报",
+      "rules": "赛前声明任意三个不同的游戏回合数及一至两个不同的随从种族；中立独立算作一种种族。每个声明回合的战斗阶段，核对你与实际对手的场上随从：双方所选种族的随从均合计至少 2 个时，双方各 +1 分；双种族随从只计一次。否则，未满足条件的一方 −1 分，满足条件的一方为 0 分。三个回合分别判定，不累计数量。",
+      "note": "赛前声明提交后自动确认；局中登记实际对手及双方数量，由裁判核对战斗记录。",
+      "position": "开屏邀战，以共同阵容争取双赢。",
+      "interactions": [
+        "开屏双方的技能分独立处理熊「巨型」免疫、乌龟「玄甲回响」与臭鼬「反弹」；回合、种族与数量条件不变，0 分不反转。",
+        "首局上帝「共生」借用开屏，仅第 9 回合起的声明回合生效。"
+      ],
+      "changedVersion": "1007"
+    },
+    {
+      "id": 23,
+      "name": "猫头鹰",
+      "emoji": "🦉",
+      "title": "昼伏夜出",
+      "status": "",
+      "skill": "梦呓",
+      "effect": "白昼战败各 −0.5 分，黑夜战胜各 +0.5 分",
+      "brief": "赛前指定黄昏回合，此前白昼、此后黑夜。",
+      "when": "赛前申报",
+      "rules": "赛前声明一个至少为 6 的游戏回合数为昼夜分界。分界回合之前为白昼：其他玩家战胜你时，双方各 −0.5 分。分界回合之后为黑夜：你战胜其他玩家时，双方各 +0.5 分。分界回合为黄昏，不触发梦呓；平局、白昼你获胜及黑夜你落败均不触发。按实际战斗胜负逐次结算，无需击杀。",
+      "note": "赛前声明提交后自动确认；局中登记对手、回合与胜负，由裁判核对。",
+      "position": "白昼蛰伏，黑夜以胜利分享收益。",
+      "interactions": [
+        "梦呓双方的技能分独立处理熊「巨型」免疫、乌龟「玄甲回响」与臭鼬「反弹」；昼夜、胜负与黄昏判定不变。",
+        "首局上帝「共生」借用梦呓，仅第 9 回合起的战斗生效。"
+      ],
+      "changedVersion": "1007"
+    }
+  ],
+  "photos": [
+    {
+      "id": 1,
+      "src": "assets/animal-photos/01.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Lion_(Panthera_leo)_male_6y.jpg",
+      "author": "Charles J. Sharp",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "50% 28%"
+    },
+    {
+      "id": 2,
+      "src": "assets/animal-photos/02.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Sri_Lankan_elephant_(Elephas_maximus_maximus)_male_head.jpg",
+      "author": "Charles J. Sharp",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "50% 35%"
+    },
+    {
+      "id": 3,
+      "src": "assets/animal-photos/03.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Mus_musculus.jpg",
+      "author": "Milica5500",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "50% 50%"
+    },
+    {
+      "id": 4,
+      "src": "assets/animal-photos/04.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:White-tailed_deer_(Odocoileus_virginianus_nelsoni)_fawn_Orange_Walk.jpg",
+      "author": "Charles J. Sharp",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "60% 50%"
+    },
+    {
+      "id": 5,
+      "src": "assets/animal-photos/05.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Mauremys_reevesi_(2).jpg",
+      "author": "Dinkun Chen",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "75% 50%"
+    },
+    {
+      "id": 6,
+      "src": "assets/animal-photos/06.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Mustela_sibirica_203783677.jpg",
+      "author": "Wang.QG",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "position": "38% 45%"
+    },
+    {
+      "id": 7,
+      "src": "assets/animal-photos/07.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Ara_ararauna_portrait_Rhodes.jpg",
+      "author": "Jebulon",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "position": "50% 50%"
+    },
+    {
+      "id": 8,
+      "src": "assets/animal-photos/08.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Gray_cat_with_yellow_eyes.jpg",
+      "author": "Nancy Wong",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "50% 50%"
+    },
+    {
+      "id": 9,
+      "src": "assets/animal-photos/09.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:White_rabbit_(genus_of_Oryctolagus)_at_Kambalakonda.JPG",
+      "author": "Adityamadhav83",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "position": "50% 35%"
+    },
+    {
+      "id": 10,
+      "src": "assets/animal-photos/10.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Portrait_of_a_red_fox_in_Rautas_fj%C3%A4llurskog.jpg",
+      "author": "ClaudiaTen",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "65% 45%"
+    },
+    {
+      "id": 11,
+      "src": "assets/animal-photos/11.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Ursus_arctos_-_Norway.jpg",
+      "author": "Taral Jansen/Soldatnytt",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "position": "50% 15%"
+    },
+    {
+      "id": 12,
+      "src": "assets/animal-photos/12.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Striped_Skunk_(Mephitis_mephitis)_02.jpg",
+      "author": "Ryan Hodnett",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "50% 50%"
+    },
+    {
+      "id": 13,
+      "src": "assets/animal-photos/13.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Gloydius_brevicaudus.jpg",
+      "author": "Kim, Hyun-tae",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "position": "62% 50%"
+    },
+    {
+      "id": 14,
+      "src": "assets/animal-photos/14.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Macaca_sylvanus.Chef.jpg",
+      "author": "Vitold Muratov",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "position": "50% 28%"
+    },
+    {
+      "id": 15,
+      "src": "assets/animal-photos/15.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Pangolin_monitoring_at_working_with_wildlife.jpg",
+      "author": "WildlifeConservationist",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "32% 55%"
+    },
+    {
+      "id": 16,
+      "src": "assets/animal-photos/16.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Goshawkmale66.jpg",
+      "author": "Detrich, Phil",
+      "license": "Public domain",
+      "licenseUrl": "https://commons.wikimedia.org/wiki/File:Goshawkmale66.jpg#Licensing",
+      "position": "42% 35%"
+    },
+    {
+      "id": 17,
+      "src": "assets/animal-photos/17.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Canis_lupus_arctos_qtl1.jpg",
+      "author": "Quartl",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "position": "22% 42%"
+    },
+    {
+      "id": 18,
+      "src": "assets/animal-photos/18.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Phidippus_regius_-_51304253710.jpg",
+      "author": "spidereyes2020",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "position": "50% 50%"
+    },
+    {
+      "id": 19,
+      "src": "assets/animal-photos/19.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Mandarin.duck.arp.jpg",
+      "author": "Adrian Pingstone",
+      "license": "Public domain",
+      "licenseUrl": "https://commons.wikimedia.org/wiki/File:Mandarin.duck.arp.jpg#Licensing",
+      "position": "63% 50%"
+    },
+    {
+      "id": 20,
+      "src": "assets/animal-photos/20.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Ailuropoda_melanoleuca.jpg",
+      "author": "20041027 tatsu",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "50% 65%"
+    },
+    {
+      "id": 21,
+      "src": "assets/animal-photos/21.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:European_or_common_hedgehog_(Erinaceus_europaeus).jpg",
+      "author": "Dunpharlain",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "35% 48%"
+    },
+    {
+      "id": 22,
+      "src": "assets/animal-photos/22.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Peacock.displaying.better.800pix.jpg",
+      "author": "Adrian Pingstone",
+      "license": "Public domain",
+      "licenseUrl": "https://commons.wikimedia.org/wiki/File:Peacock.displaying.better.800pix.jpg#fileinfotpl_perm",
+      "position": "50% 48%"
+    },
+    {
+      "id": 23,
+      "src": "assets/animal-photos/23.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Eurasian_eagle-owl_(44088).jpg",
+      "author": "Rhododendrites",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "50% 40%"
+    },
+    {
+      "id": 24,
+      "src": "assets/animal-photos/24.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Rooster_portrait,_France.jpg",
+      "author": "Clément Bardot",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "50% 42%"
+    },
+    {
+      "id": 25,
+      "src": "assets/animal-photos/25.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Greater_flamingo,_Camargue.jpg",
+      "author": "Photograph by Chris Down",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "position": "50% 12%"
+    },
+    {
+      "id": 26,
+      "src": "assets/animal-photos/26.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Pufferfish.jpg",
+      "author": "Brocken Inaglory",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "position": "50% 50%"
+    },
+    {
+      "id": 27,
+      "src": "assets/animal-photos/27.webp",
+      "source": "https://commons.wikimedia.org/wiki/File:Dog_portrait.jpg",
+      "author": "Owlf",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "position": "50% 45%"
+    },
+    {
+      "id": 28,
+      "src": "assets/animal-photos/28.webp",
+      "source": "https://www.pexels.com/photo/koi-fish-in-pond-19833845/",
+      "author": "Jose Lopez",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "position": "50% 50%"
+    }
+  ],
+  "globals": {
+    "ZOO_VERSION": "1013",
+    "ZOO_RELEASES": [
+      "1007",
+      "1011",
+      "1012",
+      "1013"
+    ],
+    "ZOO_TRIBES": [
+      "野兽",
+      "恶魔",
+      "龙",
+      "元素",
+      "机械",
+      "鱼人",
+      "畸变怪",
+      "海盗",
+      "野猪人",
+      "亡灵",
+      "中立"
+    ],
+    "ZOO_TIMINGS": [
+      {
+        "title": "赛前申报",
+        "ids": [
+          3,
+          4,
+          7,
+          12,
+          13,
+          14,
+          16,
+          17,
+          18,
+          19,
+          22,
+          23,
+          25
+        ],
+        "note": "进入游戏前提交申请并由裁判确认；孔雀、猫头鹰的回合声明提交后自动确认，局中战斗记录仍由裁判核对。火烈鸟的操纵目标赛前保密，结算时公开；苍鹰赛前确认发动，进入游戏后第一时间配合裁判登记全员英雄初始护甲，核对后通知受限者。鹦鹉复制获批后，主动技能按自身时机另行申报。"
+      },
+      {
+        "title": "战斗中提前1回合发动",
+        "ids": [
+          8,
+          9,
+          10
+        ],
+        "note": "在第 1–9 回合战斗阶段申报，下一回合生效；小猫全场禁止升级酒馆，兔子全场必须升级酒馆，狐狸限制下一回合实际对手最多上 6 个随从。小猫与兔子每局最多两次，狐狸最多三次。"
+      },
+      {
+        "title": "第10回合起用",
+        "ids": [
+          1
+        ],
+        "note": "从第 10 回合准备阶段开始，可向裁判申报一次。"
+      },
+      {
+        "title": "淘汰时自动生效",
+        "ids": [
+          2
+        ],
+        "note": "第 4–8 名淘汰时自动按上浮 2 位的初始名次积分计分，无需申请或确认；实际名次不变。"
+      },
+      {
+        "title": "局后申报",
+        "ids": [
+          6,
+          28
+        ],
+        "note": "裁判确认完赛后申报，积分结算前完成确认；锦鲤由服务器掷骰并向全场公开动画，第一颗定正负、第二颗取一半，双六直接 +6。"
+      },
+      {
+        "title": "进入对局自动生效",
+        "ids": [
+          5,
+          11,
+          15,
+          20,
+          21,
+          24,
+          26,
+          27
+        ],
+        "note": "乌龟的玄甲回响、熊的巨型、穿山甲的禁上怪、熊猫的团宠、刺猬的反甲、雄鸡的五德、河豚的毒液飞溅与狗的苟活加分无需选手申请；穿山甲须由裁判确认已提醒全场。"
+      }
+    ],
+    "ZOO_GOD": {
+      "id": "god",
+      "name": "上帝",
+      "title": "裁判专属角色",
+      "skill": "共生",
+      "effect": "帮助共生者，共享结算积分",
+      "brief": "借用未被 BAN 的动物技能；仅臭鼬反弹可与选手同选，其余须未被选用。共生者完整结算分计入裁判总分。",
+      "when": "赛前选角并申报；首局第8回合自动绑定",
+      "rules": "每个房间只有一个上帝计分席位，默认归创建房间的裁判，可转交给已入房的其他裁判。八名选手选好动物后，上帝借用一个符合选角规则的动物能力，并在开局前完成赛前申报。首局第 8 回合开始时，服务器根据完整八人排名自动绑定最后一名，包含此前已淘汰的选手，无需主动确认；缺少可靠采集证据时由裁判补录。第 9 回合起生效；后续局赛前绑定累计总积分末位选手。技能中的“自己”指共生者，沿用所借用技能的时机、目标、次数和登记要求。上帝获得共生者的完整结算积分，包含技能分与裁判修正；不占八个游戏座位，不参与选手 BAN、选角和名次登记，作为第九人参加总榜和冠军评定。",
+      "note": "首局赛前先保存声明，绑定后才作用于共生者；前 8 回合不生效。第二局起按所借用技能的原时机生效。辅助裁判不额外拥有计分席位。",
+      "position": "为低分选手提供另一项能力，裁判也能参与赛事积分竞争。",
+      "interactions": [
+        "只能借用未被 BAN 的动物；仅臭鼬「反弹」可与选手同选，其余动物须未被选用。",
+        "首局借用涉及开局英雄选择、穿山甲「禁上怪」的前两回合效果，或蝮蛇「毒液」的前 8 回合效果，均不生效；可保存赛前声明，但不追溯。",
+        "借用小鹿「联动」或鼠鼠「偷梁换柱」时，以共生者的最终名次判断第 8 名条件；共生者第 8 名出局，联动或整项互换均无效。",
+        "首局预先声明的鼠鼠「偷梁换柱」、鸳鸯「连锁」或火烈鸟「操纵」目标，后来成为共生者本人时，该项技能整体失效；白狼「狩猎」只忽略自身目标，其余目标仍生效。",
+        "借用鹦鹉「复制」时，可复制共生者本人的原动物，但仍不能复制鹦鹉「复制」。",
+        "同一作用人叠加臭鼬「反弹」时，按原生臭鼬「反弹」 → 鹦鹉「复制」取得的反弹 → 共生借用的反弹，逐层结算。"
+      ]
+    }
+  }
+}

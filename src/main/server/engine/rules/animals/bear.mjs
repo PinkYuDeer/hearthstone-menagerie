@@ -27,7 +27,7 @@ const catalog = {
   changedVersion: '1007',
   photo: {
     id: 11,
-    src: 'assets/animal-photos/11.webp',
+    src: 'assets/animal-photos/bear.webp',
     source: 'https://commons.wikimedia.org/wiki/File:Ursus_arctos_-_Norway.jpg',
     author: 'Taral Jansen/Soldatnytt',
     license: 'CC BY 2.0',

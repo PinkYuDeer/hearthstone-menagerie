@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prestart": "node scripts/dev/rules/build-web-catalog.mjs",
     "start": "node src/main/server/server.mjs --port 4173 --host 0.0.0.0",
     "start:ingest": "node src/main/server/ingest/service/main.mjs",
     "check:runtime": "node scripts/checks/check-runtime.mjs",

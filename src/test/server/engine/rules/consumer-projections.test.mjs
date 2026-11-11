@@ -3,13 +3,12 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { accountStats, accountAnimals, accountPlayerRounds } from '#server/accounts/account-stats.mjs';
 import { animalStats } from '#server/engine/animal-stats.mjs';
-import { readAnimalCatalogSeed, AnimalCatalogStore } from '#server/engine/animal-catalog.mjs';
+import { createAnimalCatalogSeed, AnimalCatalogStore } from '#server/engine/animal-catalog.mjs';
 import { godServiceEvents, godBureauParticipation } from '#server/achievements/god-bureau.mjs';
 import { DiscussionStore } from '#server/community/discussions.mjs';
 import { ANIMAL_KEYS, ANIMAL_NAMES } from '#server/engine/rules/bootstrap.mjs';
 import { RULES_VERSION } from '#server/engine/rules/ruleset.mjs';
 import { catalogAnimalId, CATALOG_ANIMAL_COUNT as ANIMAL_ROLE_COUNT } from '#server/engine/animal-catalog.mjs';
-import { webPath } from '#server/paths.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -127,7 +126,7 @@ test('consumer God service: confirmed referee roster counts once, God result is 
 });
 
 test('consumer catalog/discussion: shipped catalog names/order stay intact, public animal boundaries share current role count', async () => {
-  const seed = await readAnimalCatalogSeed(webPath('js', 'roles.js'));
+  const seed = createAnimalCatalogSeed();
   assert.equal(seed.roles.length, ANIMAL_ROLE_COUNT);
   for (const key of ANIMAL_KEYS) assert.equal(seed.roles.find(row => row.id === catalogAnimalId(key)).name, ANIMAL_NAMES[key]);
   const db = new DatabaseSync(':memory:');
