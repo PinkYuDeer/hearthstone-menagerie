@@ -1,25 +1,70 @@
-/** 狗：每个已确认可被击杀且实际存活的回合，获得一次配置分数。 */
+/** 狗：战斗开始时可被击杀而真实存活，每回合最多获得一次苟活分。
+ * 资格、回合与覆盖须有实际观察，幽灵或冰箱不能用最终名次替代核实。
+ * 依据：图鉴「苟活加分」、现行 v2 事实规则；最后确认：2026-11-11（仅整理，不改分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { intersect, until, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
-const params = { reward: 1 };
+
+// 图鉴：原执行后公开文字与照片信息逐字段搬入。
+const catalog = {
+  id: 27, name: '狗', emoji: '🐕', title: '绝境求生', status: '新角色', skill: '苟活加分', effect: '濒死存活，额外 +1',
+  brief: '处于可被击杀状态却存活过一场战斗，+1 分。', when: '进入对局自动生效',
+  rules: '进入对局自动生效。在一场战斗开始时已处于可被击杀状态，却在战斗结束后存活，结算时 +1 分；每回合最多计一次。',
+  note: '局中登记可被击杀状态与战斗结果，由裁判核对；仅真实存活的战斗计入。', position: '能活一回合，就是一分。',
+  interactions: [
+    '苟活加分属于动物技能分，按接收者分别处理熊「巨型」免疫、乌龟「玄甲回响」与臭鼬「反弹」。',
+    '通过鹦鹉「复制」或上帝「共生」取得苟活加分时，实际技能主体仍是存活者本人；每场战斗只计一次。',
+    '可被击杀状态、战斗回合与存活事实须由裁判登记，不以最终名次推定。',
+  ],
+  changedVersion: '1013',
+  photo: { id: 27, src: 'assets/animal-photos/27.webp',
+    source: 'https://commons.wikimedia.org/wiki/File:Dog_portrait.jpg', author: 'Owlf',
+    license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0', position: '50% 45%' },
+};
+
+// 参数：每个达标回合的动物技能分，去重范围仍为同一游戏回合。
+const params = {
+  // 每回合真实可被击杀而存活的奖励，单位：分/回合。
+  reward: 1,
+};
+const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
+  properties: { reward: { type: 'number', minimum: 0 } } };
+
+// 声明：进入对局自动生效，不接收主动技能申请。
+const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
+  crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } };
+
+// 事实：完整生还观察限定资格，终局和死亡共同限定能力核对窗口。
+const uses = [
+  // 战斗开始可被击杀、实际存活、无冰箱与幽灵身份等资格。
+  'survival.killable',
+  // 真实或推导终局，限制后续不再计入的回合。
+  'game.terminal',
+  // 技能主体实际出局回合，限制生还得分窗口。
+  'eliminationRound',
+];
+
+// 交互：每回合奖励是普通动物技能分，复制和共生各自核对实际主体。
+const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
+  armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
+
+// 登记与核对：真实战报与通用裁判事实共同供资格核对，不新增审批行为。
+const registrations = [
+  { id: 'survival-battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'record_skill_battle', factKind: 'survival.killable', metric: 'survival' },
+  { id: 'survival-fact', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'survival.killable' },
+  { id: 'survival-coverage', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'kill.coverage', metric: 'survival' },
+];
+
+// 计分：先确定终点，再筛选实际资格，同回合合并证据后只给一次奖励。
 const refsOf = refs => [...new Map(refs.map(ref => [canonicalText(ref), ref])).entries()]
   .sort(([a], [b]) => a.localeCompare(b)).map(([, ref]) => ref);
 export default defineAnimal({
-  catalog: { id: 27, name: '狗' },
-  key: 'dog', status: 'released', archetype: 'passiveTrigger',
-  uses: ['survival.killable', 'game.terminal', 'eliminationRound'],
-  interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
-    armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
-  params, paramsSchema: { type: 'object', required: Object.keys(params), additionalProperties: false,
-    properties: { reward: { type: 'number', minimum: 0 } } },
-  declare: { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
-    crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } },
-  present: { catalogKey: 'dog', formKey: null, texts: {
-    survived: ({ gameRound, reward }) => `苟活加分：第${gameRound}回合开战时可被击杀且实际存活，+${reward}`,
-    noTrigger: '苟活加分：完整证据确认没有符合条件的存活回合', outsideWindow: '苟活加分：不在能力生效窗口内',
-  } },
+  key: 'dog', status: 'released', archetype: 'passiveTrigger', catalog,
+  params, paramsSchema, declare, uses, interactions, registrations,
   emit(activation, ctx) {
     const subject = activation.instance.subject, terminal = ctx.timeline.finalRound(), death = ctx.timeline.eliminationRound(subject);
     const endpoints = [[terminal, 'game.terminal', { kind: 'rules' }], [death, 'eliminationRound', { playerId: subject }]];
@@ -61,4 +106,9 @@ export default defineAnimal({
       refs: refsOf([...observed.refs, ...endpointRefs, ...coverage.refs]), label: { key: 'noTrigger' } }));
     return { effects, needs };
   },
+  // 文案与演示：原有生还、无触发和窗口外提示，不虚构专属教程。
+  present: { catalogKey: 'dog', formKey: null, texts: {
+    survived: ({ gameRound, reward }) => `苟活加分：第${gameRound}回合开战时可被击杀且实际存活，+${reward}`,
+    noTrigger: '苟活加分：完整证据确认没有符合条件的存活回合', outsideWindow: '苟活加分：不在能力生效窗口内',
+  } },
 });

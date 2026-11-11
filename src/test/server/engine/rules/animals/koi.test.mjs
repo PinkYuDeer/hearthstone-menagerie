@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import koi from '#server/engine/rules/animals/koi.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -98,3 +99,21 @@ test('koi 好运来: immutable saved server roll → deriveScores reads the reco
   assert.deepEqual(room, before);
   assert.equal(first.effects[0].round, null);
 });
+
+// 原公共来源表三种来源：同一次声明锁定双六，不能二次发动。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score koi/${source}: validated declarations and facts → settlement`, () => {
+    const rules = scoringRuleSet(koi, { opponents: source === 'copy' ? [parrot] : [] });
+    const s = sourceScoreFixture('koi', source, { ruleSet: rules });
+    s.request(source === 'god' ? 'god' : 'A', source === 'copy' ? { mode: 'use' } : {},
+      { id: 'use:koi', stage: 'post' });
+    s.dice('use:koi', [6, 6]);
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 11, `koi/${source} final score`);
+    const use = s.input.current.skills.find(row => row.id === 'use:koi');
+    assert.deepEqual(s.input.current.locks[use.operationId], [6, 6]);
+    assert.throws(() => s.request(source === 'god' ? 'god' : 'A', source === 'copy' ? { mode: 'use' } : {},
+      { id: 'use:koi-again', stage: 'post' }), { status: 409 });
+  });
+}

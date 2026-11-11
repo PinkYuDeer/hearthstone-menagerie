@@ -8,9 +8,8 @@ import { createHash } from 'node:crypto';
 import viper from '#server/engine/rules/animals/viper.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { ids, order } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
-import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
@@ -146,17 +145,49 @@ test('viper 毒液: v2 declaration contains two hits or an invalid round → rej
     assert.throws(() => evaluate(base().declare('A', payload, { id: 'invalid', status: 'approved' })), TypeError);
 });
 
-test('viper 毒液: real pregame declaration then judge confirmation → numbers stay fixed and score follows the new target', () => {
-  const game = publicCombatGame({ picks: { 0: 'viper' } });
+test('viper 毒液: real pregame declaration then judge confirmation → numbers stay fixed and score follows the new target', async () => {
+  const { INGEST_COMMANDS } = await import('#server/engine/room/commands/ingest.mjs');
+  const s = scenario({ ruleSet, commandDefinitions: INGEST_COMMANDS.filter(row => row.type === 'confirm_viper_target') })
+    .players(ids).pick('A', 'viper');
+  const game = { ids, judge: 'judge', room: () => s.productRoom(), start() {},
+    declare(index, payload) { s.request(ids[index], payload, { id: 'real-viper', stage: 'pre' }); return 'real-viper'; },
+    action(_actor, type, payload) { s.command(type, payload); },
+    rankings() { for (const [index, playerId] of ids.entries()) s.record('placement.final', { playerId }, { rank: index + 1 }); } };
   const requestId = game.declare(0, { gameRound: 10, targetRank: 3 });
   game.start();
   game.action(game.judge, 'confirm_viper_target', { requestId, payload: { targetId: game.ids[2] } });
   game.rankings();
-  const result = deriveScores(RULE_SET, game.room()), effect = result.effects.find(row => row.source.useId === requestId);
+  const result = deriveScores(ruleSet, game.room()), effect = result.effects.find(row => row.source.useId === requestId);
   assert.equal(effect.recipient, game.ids[2]); assert.equal(effect.delta, viper.params.otherPenalty); assert.equal(effect.round, 10);
   const saved = game.room().current.skills.find(row => row.id === requestId);
   assert.equal(saved.payload.gameRound, 10); assert.equal(saved.payload.targetRank, 3);
   game.action(game.judge, 'confirm_viper_target', { requestId, payload: { targetId: game.ids[0] } });
-  const corrected = deriveScores(RULE_SET, game.room()).effects.find(row => row.source.useId === requestId);
+  const corrected = deriveScores(ruleSet, game.room()).effects.find(row => row.source.useId === requestId);
   assert.equal(corrected.recipient, game.ids[0]); assert.equal(corrected.delta, viper.params.selfReward);
 });
+
+// 原公共来源表三种来源：显式注入唯一目标确认命令，实际声明与分数不变。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score viper/${source}: validated declarations and facts → settlement`, async () => {
+    const { INGEST_COMMANDS } = await import('#server/engine/room/commands/ingest.mjs');
+    const rules = rulesFor(source === 'copy' ? [parrot] : []);
+    const s = scenario({ ruleSet: rules, commandDefinitions: INGEST_COMMANDS.filter(row => row.type === 'confirm_viper_target') })
+      .players(ids);
+    if (source === 'native') s.pick('A', 'viper');
+    else if (source === 'copy') {
+      s.pick('A', 'parrot').pick('B', 'viper');
+      s.request('A', { mode: 'copy', targetId: 'B' }, { id: 'grant', stage: 'pre' });
+    } else s.god('viper', { bind: 'A', fromRound: 1 });
+    s.request(source === 'god' ? 'god' : 'A', { gameRound: 10, targetRank: 2,
+      ...(source === 'copy' ? { mode: 'use' } : {}) }, { id: 'use:viper', stage: 'pre' });
+    s.command('confirm_viper_target', { requestId: 'use:viper', payload: { targetId: 'D' } });
+    for (const [index, seat] of order.entries()) {
+      s.record('placement.final', { playerId: ids[seat] }, { rank: index + 1 });
+      if (index) s.record('eliminationRound', { playerId: ids[seat] }, { gameRound: 20 });
+    }
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 5, `viper/${source} final score`);
+    assert.equal(result.settlement.results.find(row => row.playerId === 'D').finalScore, 5);
+  });
+}

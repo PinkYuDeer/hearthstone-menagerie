@@ -1,5 +1,6 @@
-/** 河豚：死亡后，按下一回合真实排行榜向存活者引爆。
- * 来源：发布计划 R1.5 第二部分第6条；同回合死亡按死后榜名次更后者先爆炸，用户确认2026-11-06。 */
+/** 河豚：真实死亡后按下一回合招募榜推导爆炸出局顺序；免疫和反弹保护者继续比赛。
+ * 同回合自然死亡按死后榜名次更后者先爆炸，已被前次爆炸淘汰者不再触发。
+ * 依据：图鉴「毒液飞溅」、发布计划 R1.5 第二部分第 6 条、用户确认；最后确认：2026-11-06。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { contains } from '#server/engine/rules/kernel/windows.mjs';
@@ -7,6 +8,61 @@ import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { known, unknown, conflict, uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { GRANT_PRIORITY } from '#server/engine/rules/shared/rule-constants.mjs';
 
+// 图鉴：执行后公开条目与照片署名逐字段保留，不改写说明。
+const catalog = {
+  id: 26, name: '河豚', emoji: '🐡', title: '爆裂终局', status: '新角色', skill: '毒液飞溅', effect: '跟你们爆了！',
+  brief: '真实死亡后按下一回合招募榜引爆；反弹保护者与熊可幸存。', when: '进入对局自动生效',
+  rules: '进入对局自动生效。真实死亡时，按死亡回合及死亡后下一回合招募开始的真实排行榜推导爆炸出局顺序，不依赖击杀归属；包括没有战斗的投降、自伤死亡。免疫者与受反弹保护者幸存，多名幸存者继续比赛，直至分出名次。',
+  note: '自动采集或由裁判通过通用事实登记真实死亡回合，以及死亡后下一回合招募开始的完整八人排行榜与生命；不补造战斗或击杀，不用最终名次代替该时点的榜单。缺证或榜单与死亡、真实终局矛盾时待补证或更正，再重新推导；多名幸存者继续登记后续真实事实与名次。',
+  position: '跟你们爆了！',
+  interactions: [
+    '爆炸不直接产生动物技能分。按死亡后下一回合招募榜中的存活顺序推导本次爆炸出局者；已出局者保留既有顺序，不随反弹翻转，也不会复活，幸存者按后续比赛结果排名。同一回合多只河豚自然死亡时，按死后排行榜名次更靠后的先爆炸；原本存活却被前一次爆炸淘汰的河豚不会再触发爆炸。',
+    '先检查熊「巨型」免疫：免疫者不再处理反弹，并免疫爆炸。臭鼬「反弹」作用于本技能主体时，仅将本次其余爆炸出局者倒序登记；作用于其他存活选手时，使该选手在爆炸中幸存。两种效果可同时生效，多名幸存者继续游戏；多层臭鼬「反弹」按既有顺序处理，奇数层反转、偶数层恢复。',
+    '通过鹦鹉「复制」或上帝「共生」取得本技能时，仍由实际技能主体在能力有效窗口内的真实死亡触发；首局上帝「共生」按第 9 回合起的生效时点处理，不追溯此前的死亡。',
+  ],
+  changedVersion: '1013',
+  photo: { id: 26, src: 'assets/animal-photos/26.webp',
+    source: 'https://commons.wikimedia.org/wiki/File:Pufferfish.jpg', author: 'Brocken Inaglory',
+    license: 'CC BY-SA 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0', position: '50% 50%' },
+};
+
+// 参数：爆炸只重排名次，没有直接技能分参数。
+const params = {};
+const paramsSchema = { type: 'object', additionalProperties: false };
+
+// 声明：被动真实死亡触发，不伪造发动申请。
+const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
+  crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } };
+
+// 事实：死亡与紧邻下一招募榜为爆炸依据，名次和终局用于核验幸存者后续结果。
+const uses = [
+  // 实际死亡回合与爆炸后的投影死亡回合，单位：游戏回合。
+  'eliminationRound',
+  // 死亡后下一回合的完整招募榜与生命，确定死亡后缀和存活顺序。
+  'board.recruitStart',
+  // 幸存者继续比赛后的真实最终名次。
+  'placement.final',
+  // 真实终局与推导终局边界，拒绝矛盾死亡时间。
+  'game.terminal',
+];
+
+// 交互：熊先免疫，反弹改变爆炸去向；爆炸本身不产生动物技能分。
+const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'constraint',
+  armor: 'none', copy: 'allowed', symbiosis: 'window' };
+
+// 登记与核对：沿通用裁判事实入口登记真实死亡、完整榜和幸存者后续结果。
+const registrations = [
+  { id: 'death', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'eliminationRound' },
+  { id: 'next-board', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'board.recruitStart' },
+  { id: 'survivor-placement', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'placement.final' },
+  { id: 'terminal', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'record_rule_fact', factKind: 'game.terminal' },
+];
+
+// 计分：以下名次投影函数保持原算法；只按事实与交互逐次推导爆炸，不登记新事实。
 const result = (value, refs = [], extra = {}) => known(value, 'puffer_projection', { refs: uniqueRefs(refs), ...extra });
 const unresolved = reason => unknown(reason, 'puffer_projection');
 const compare = (left, right) => GRANT_PRIORITY[left.instance.origin] - GRANT_PRIORITY[right.instance.origin]
@@ -231,14 +287,10 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
 }
 
 export default defineAnimal({
-  catalog: { id: 26, name: '河豚' },
-  key: 'pufferfish', archetype: 'passivePlacement', status: 'released',
-  uses: ['eliminationRound', 'board.recruitStart', 'placement.final', 'game.terminal'],
-  interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'constraint',
-    armor: 'none', copy: 'allowed', symbiosis: 'window' },
-  params: {}, paramsSchema: { type: 'object', additionalProperties: false },
-  declare: { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
-    crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } },
+  key: 'pufferfish', archetype: 'passivePlacement', status: 'released', catalog,
+  params, paramsSchema, declare, uses, interactions, registrations,
+  placement: { slot: 'placement', apply: applyPufferPlacement },
+  // 文案与演示：保留原触发、缺证与爆炸提示，不新增专属脚本。
   present: { catalogKey: 'pufferfish', formKey: null, texts: {
     triggered: ({ gameRound }) => `毒液飞溅：第${gameRound}回合死亡，按下一回合排行榜引爆；受保护者继续比赛`,
     notTriggered: '毒液飞溅：已确认能力窗口内没有死亡，本项不触发',
@@ -250,5 +302,4 @@ export default defineAnimal({
         : `河豚已引爆；${progress}，${protectedCount}位受保护选手继续比赛`;
     },
   } },
-  placement: { slot: 'placement', apply: applyPufferPlacement },
 });

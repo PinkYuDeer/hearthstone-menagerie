@@ -1,9 +1,50 @@
-/** 蝮蛇：图鉴“毒液”、D3/清单2.6；1013/v2，只读已确认目标。 */
+/** 蝮蛇：赛前声明一组回合与当时名次，裁判核定真实目标；毒到别人扣分，命中自己加分。
+ * 已确认目标与声明坐标共同决定计分；早于共生生效的命中不追溯。
+ * 依据：图鉴「毒液」、D3/清单 2.6，1013/v2；最后确认：2026-11-11（仅整理，不改分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 
-const params = { hitCount: 1, minimumRound: 1, maximumRound: 100, minimumRank: 1, maximumRank: 8,
-  selfReward: 2, otherPenalty: -2 };
+// 图鉴：执行后条目（含徽标状态）与照片署名完整保留。
+const catalog = {
+  id: 13, name: '蝮蛇', title: '生死有命', status: '', skill: '毒液', effect: '毒到别人扣分，毒到自己加分',
+  brief: '指定回合与届时名次；命中自己时 −2 变 +2。', when: '赛前申报数字',
+  rules: '赛前声明一组“游戏回合＋当时名次”。到指定回合后，按真实名次确定目标：命中其他玩家，该玩家 −2 分；命中自己，则自己 +2 分。',
+  note: '仅声明一组数字；实际目标由裁判到指定回合核对。', position: '生死有命，富贵在天；毒入己身，反成助力。',
+  interactions: [
+    '按真实名次命中受熊「巨型」保护的选手时，仍保留命中记录，但不产生分数变化。',
+    '命中自己时，原始技能分已经是 +2 分；如再受到臭鼬「反弹」保护，就按这笔 +2 分继续逐层反转。',
+  ],
+  changedVersion: '1007',
+  photo: { id: 13, src: 'assets/animal-photos/13.webp',
+    source: 'https://commons.wikimedia.org/wiki/File:Gloydius_brevicaudus.jpg', author: 'Kim, Hyun-tae',
+    license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0', position: '62% 50%' },
+};
+
+// 参数：声明坐标与固定命中分值，均沿原值。
+const params = {
+  // 一次声明的命中组数，单位：组。
+  hitCount: 1,
+  // 可声明的最早游戏回合，单位：回合。
+  minimumRound: 1,
+  // 可声明的最晚游戏回合，单位：回合。
+  maximumRound: 100,
+  // 可声明的最高排行榜名次，单位：名次。
+  minimumRank: 1,
+  // 可声明的最低排行榜名次，单位：名次。
+  maximumRank: 8,
+  // 命中实际技能主体时的奖励，单位：分。
+  selfReward: 2,
+  // 命中其他选手时的惩罚，单位：分。
+  otherPenalty: -2,
+};
+const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false, properties: {
+  hitCount: { type: 'integer', minimum: 1, maximum: 1 }, minimumRound: { type: 'integer', minimum: 1 },
+  maximumRound: { type: 'integer', minimum: 1 }, minimumRank: { type: 'integer', minimum: 1 },
+  maximumRank: { type: 'integer', minimum: 1 }, selfReward: { type: 'number', minimum: 0 },
+  otherPenalty: { type: 'number', maximum: 0 },
+} };
+
+// 声明：赛前一次，先锁定回合与当时名次；实际目标延后由裁判核定。
 function declaredHit(payload, ctx) {
   const hits = payload?.hits;
   const hit = Array.isArray(hits) && hits.length === ctx.params.hitCount ? { ...hits[0],
@@ -15,35 +56,38 @@ function declaredHit(payload, ctx) {
     throw new TypeError('Viper requires one valid round and contemporaneous rank');
   return { gameRound: hit.gameRound, targetRank: hit.targetRank };
 }
+const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
+  targets: { count: 1, allowSelf: true, directed: true, deferred: true },
+  schema: { type: 'object', required: ['gameRound', 'targetRank'], additionalProperties: false, properties: {
+    gameRound: { type: 'integer', minimum: params.minimumRound, maximum: params.maximumRound,
+      title: '命中回合', description: '指定毒液命中的游戏回合。', placeholder: '请输入游戏回合（1–100）' },
+    targetRank: { type: 'integer', minimum: params.minimumRank, maximum: params.maximumRank,
+      title: '当时名次', description: '指定该回合排行榜上的名次，目标按真实榜单确定。', placeholder: '请选择当时名次（1–8）' },
+  } }, validate: declaredHit };
+
+// 事实：此层只读已确认的目标裁定，不直接查询基础事实。
+const uses = [];
+
+// 交互：熊可阻止目标效果，每笔原始正负分仍逐接收者处理反弹与护甲。
+const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
+  armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
+
+// 登记与核对：使用真实声明与裁判目标确认命令，不新增计分或审批行为。
+const registrations = [
+  { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['pregame'], command: 'request_skill' },
+  { id: 'god-declaration', kind: 'declaration', actors: ['judge'], phases: ['pregame'], command: 'request_god_skill' },
+  { id: 'target', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
+    command: 'confirm_viper_target' },
+];
+
+// 计分：先核对声明和目标裁定，再按是否命中自己生成固定原始技能分。
 export default defineAnimal({
-  catalog: { id: 13, name: '蝮蛇' },
-  key: 'viper', status: 'released', archetype: 'declaredDeferredTarget', uses: [],
-  interactions: { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
-    armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
-  params, paramsSchema: { type: 'object', required: Object.keys(params), additionalProperties: false, properties: {
-    hitCount: { type: 'integer', minimum: 1, maximum: 1 }, minimumRound: { type: 'integer', minimum: 1 },
-    maximumRound: { type: 'integer', minimum: 1 }, minimumRank: { type: 'integer', minimum: 1 },
-    maximumRank: { type: 'integer', minimum: 1 }, selfReward: { type: 'number', minimum: 0 },
-    otherPenalty: { type: 'number', maximum: 0 },
-  } },
-  declare: { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
-    targets: { count: 1, allowSelf: true, directed: true, deferred: true },
-    schema: { type: 'object', required: ['gameRound', 'targetRank'], additionalProperties: false, properties: {
-      gameRound: { type: 'integer', minimum: params.minimumRound, maximum: params.maximumRound,
-        title: '命中回合', description: '指定毒液命中的游戏回合。', placeholder: '请输入游戏回合（1–100）' },
-      targetRank: { type: 'integer', minimum: params.minimumRank, maximum: params.maximumRank,
-        title: '当时名次', description: '指定该回合排行榜上的名次，目标按真实榜单确定。', placeholder: '请选择当时名次（1–8）' },
-    } }, validate: declaredHit },
-  present: { catalogKey: 'viper', formKey: 'viper_declaration', inactiveNoticeKeys: ['beforeEntry'], texts: {
-    hit: ({ gameRound, targetRank }) => `毒液：确认第${gameRound}回合当时第${targetRank}名`,
-    self: ({ gameRound, targetRank }) => `毒液：第${gameRound}回合当时第${targetRank}名为自己，改为加分`,
-    beforeEntry: '毒液：声明回合早于共生生效，不产生分数',
-    outsideWindow: '毒液：命中不在本次能力有效窗口内',
-  } },
+  key: 'viper', status: 'released', archetype: 'declaredDeferredTarget', catalog,
+  params, paramsSchema, declare, uses, interactions, registrations,
   resolve(activation, ctx) {
     const hit = declaredHit(activation.use?.payload, ctx), rows = ctx.resolutions.filter(row => row.kind === 'viperTarget' && row.hitIndex === 0);
     const refs = rows.flatMap(row => row.refs ?? []);
-    // An early declaration is already inactive and must not ask for its target.
+    // 生效前的声明不追溯，也不要求为无效命中补目标。
     if (hit.gameRound < activation.window.from) return { state: 'bound', value: { inactive: true, refs } };
     if (rows.length === 1 && rows[0].pastGameEnd) return { state: 'notApplicable' };
     const row = rows[0], invalidDeclaration = row && (row.gameRound !== hit.gameRound || row.targetRank !== hit.targetRank);
@@ -59,11 +103,20 @@ export default defineAnimal({
     return { state: 'bound', value: { ...hit, targetId: row.targetId, refs } };
   },
   emit(activation, ctx, resolved) {
+    // 「共生不追溯」：无效命中只保留说明，不生成技能分。
     if (resolved.inactive) return { effects: [note(activation, 'poison',
       { refs: resolved.refs, label: { key: 'beforeEntry' } })], needs: [] };
     const self = resolved.targetId === activation.instance.subject;
+    // 「毒到别人扣分，毒到自己加分」：仅选择原固定参数，交互由共同管线处理。
     return { effects: [score(activation, 'poison', resolved.targetId, self ? ctx.params.selfReward : ctx.params.otherPenalty,
       { round: resolved.gameRound, refs: resolved.refs, label: { key: self ? 'self' : 'hit',
         args: { gameRound: resolved.gameRound, targetRank: resolved.targetRank } } })], needs: [] };
   },
+  // 文案与演示：保留原命中、共生失效和窗口提示，不虚构专属演示。
+  present: { catalogKey: 'viper', formKey: 'viper_declaration', inactiveNoticeKeys: ['beforeEntry'], texts: {
+    hit: ({ gameRound, targetRank }) => `毒液：确认第${gameRound}回合当时第${targetRank}名`,
+    self: ({ gameRound, targetRank }) => `毒液：第${gameRound}回合当时第${targetRank}名为自己，改为加分`,
+    beforeEntry: '毒液：声明回合早于共生生效，不产生分数',
+    outsideWindow: '毒液：命中不在本次能力有效窗口内',
+  } },
 });

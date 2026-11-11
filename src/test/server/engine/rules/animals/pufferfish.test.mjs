@@ -1,19 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { loadRuleSet } from '#server/engine/rules/bootstrap.mjs';
-import { combatFixture, ids } from '#test/server/engine/rules/support/source-fixture.mjs';
+import pufferfish from '#server/engine/rules/animals/pufferfish.mjs';
+import bear from '#server/engine/rules/animals/bear.mjs';
+import skunk from '#server/engine/rules/animals/skunk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
+import elephant from '#server/engine/rules/animals/elephant.mjs';
+import peacock from '#server/engine/rules/animals/peacock.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
+import { ids, order as sourceOrder } from '#test/server/engine/rules/support/source-fixture.mjs';
 
 // Rules layer (stage 08b task 5): the public combat game's picks and inert God as a
 // rules fixture; declarations through the production validator, deaths and boards
 // through the production judge fact ledger. No room or engine.
-const rules = loadRuleSet();
 let operation = 0;
-/** The publicCombatGame() interface over a rules fixture. */
-function publicCombatGame({ picks }) {
-  const s = combatFixture({ picks, id: `puffer-${++operation}`, ruleSet: rules });
+/** The original combat interface over a small, explicitly named rules fixture. */
+function publicCombatGame({ picks, opponents = [] }) {
+  const rules = scoringRuleSet(pufferfish, { opponents });
+  const s = scenario({ id: `puffer-${++operation}`, matchRound: 1, ruleSet: rules }).players([...ids]);
+  for (const [seat, animalKey] of Object.entries(picks)) s.pick(ids[Number(seat)], animalKey);
   let uses = 0;
-  return { s, ids, judge: 'judge', room: () => s.productRoom(), start() {},
+  return { s, rules, ids, judge: 'judge', room: () => s.productRoom(), start() {},
     declare(index, payload) { const id = `puffer-use-${++uses}`; s.request(ids[index], payload, { id, stage: 'pre' }); return id; },
     rankings(order = ids) {
       for (const [index, playerId] of order.entries()) s.record('placement.final', { playerId }, { rank: index + 1 }, { id: `rank-${playerId}` });
@@ -31,15 +39,17 @@ function board(g, gameRound = 11, alive = [1, 2, 3, 4, 5, 6, 7], order = [...ali
   return record(g, 'board.recruitStart', { gameRound }, { players: order.map((index, place) =>
     ({ playerId: g.ids[index], place: place + 1, health: alive.includes(index) ? 20 : 0 })) });
 }
-const evaluate = g => deriveScores(rules, g.room());
+const evaluate = g => deriveScores(g.rules, g.room());
 const rank = (result, g, index) => result.placements.find(row => row.playerId === g.ids[index]).outcome;
 const points = (result, key) => result.effects.filter(row => row.source.animalKey === key && row.kind === 'score');
-const start = (picks = { 0: 'pufferfish' }) => { const g = publicCombatGame({ picks }); g.start(); return g; };
+const start = (picks = { 0: 'pufferfish' }, opponents = []) => {
+  const g = publicCombatGame({ picks, opponents }); g.start(); return g;
+};
 const revise = (g, row, value, key = row.key) => g.s.revise(row.id, key, value);
 const withdraw = (g, row) => g.s.withdraw(row.id);
 
 test('puffer generic death: noncombat death triggers from next recruit board and all downstream consumers share placements', () => {
-  const g = start({ 0: 'pufferfish', 3: 'elephant' }); death(g); board(g);
+  const g = start({ 0: 'pufferfish', 3: 'elephant' }, [elephant]); death(g); board(g);
   const before = structuredClone(g.room()), result = evaluate(g);
   assert.equal(result.settlement.state, 'ready'); assert.equal(result.terminal.value, 10);
   assert.equal(rank(result, g, 0).value, 8); assert.equal(rank(result, g, 3).value, 3);
@@ -78,7 +88,7 @@ test('puffer next boundary: live subject or a dead player above a live player is
 });
 
 test('puffer same-round ordinary deaths: preserve the entire dead suffix in its observed relative order', () => {
-  const g = start({ 0: 'pufferfish', 7: 'bear' });
+  const g = start({ 0: 'pufferfish', 7: 'bear' }, [bear]);
   death(g); death(g, 7); board(g, 11, [1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6, 7, 0]);
   const result = evaluate(g);
   assert.equal(rank(result, g, 7).value, 7); assert.equal(rank(result, g, 0).value, 8);
@@ -87,7 +97,7 @@ test('puffer same-round ordinary deaths: preserve the entire dead suffix in its 
 });
 
 test('puffer reflection: protected survivor and real interceptor source earn one nonrecursive reward', () => {
-  const g = publicCombatGame({ picks: { 0: 'pufferfish', 2: 'skunk' } });
+  const g = publicCombatGame({ picks: { 0: 'pufferfish', 2: 'skunk' }, opponents: [skunk] });
   const useId = g.declare(2, { targetId: g.ids[3] }); g.start(); death(g); board(g);
   const result = evaluate(g), reward = points(result, 'skunk');
   assert.equal(rank(result, g, 3).value, 1); assert.equal(result.terminal.value, 10);
@@ -97,7 +107,7 @@ test('puffer reflection: protected survivor and real interceptor source earn one
 });
 
 test('puffer self reflection and bear: no fabricated income, multiple survivors need later standings and terminal', () => {
-  const g = publicCombatGame({ picks: { 0: 'pufferfish', 1: 'bear', 2: 'skunk' } });
+  const g = publicCombatGame({ picks: { 0: 'pufferfish', 1: 'bear', 2: 'skunk' }, opponents: [bear, skunk] });
   g.declare(2, { targetId: g.ids[2] }); g.start(); death(g); board(g);
   const open = evaluate(g);
   assert.deepEqual(new Set(open.blasts[0].protectedPlayerIds), new Set([g.ids[1], g.ids[2]]));
@@ -111,7 +121,7 @@ test('puffer self reflection and bear: no fabricated income, multiple survivors 
 });
 
 test('puffer subject reflection: reverse only new blast casualties; original dead suffix never moves', () => {
-  const g = publicCombatGame({ picks: { 0: 'pufferfish', 2: 'skunk' } });
+  const g = publicCombatGame({ picks: { 0: 'pufferfish', 2: 'skunk' }, opponents: [skunk] });
   g.declare(2, { targetId: g.ids[0] }); g.start(); death(g); death(g, 7, 9);
   board(g, 11, [1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6, 0, 7]);
   const result = evaluate(g);
@@ -120,7 +130,7 @@ test('puffer subject reflection: reverse only new blast casualties; original dea
 });
 
 test('puffer terminal projection: later bird reports are excluded while original private reports remain untouched', () => {
-  const g = publicCombatGame({ picks: { 0: 'pufferfish', 2: 'peacock' } });
+  const g = publicCombatGame({ picks: { 0: 'pufferfish', 2: 'peacock' }, opponents: [peacock] });
   const use = g.declare(2, { gameRounds: [7, 9, 11], tribes: ['野兽'] }); g.start();
   for (const gameRound of [7, 9]) record(g, 'tribe.count', { playerId: g.ids[2], gameRound, tribes: ['野兽'] },
     { opponentId: g.ids[1], selfCount: 2, opponentCount: 2 });
@@ -133,7 +143,7 @@ test('puffer terminal projection: later bird reports are excluded while original
 });
 
 test('puffer chain: copied survivor explodes on a later boundary; withdrawing the later death reopens the game', () => {
-  const g = publicCombatGame({ picks: { 0: 'pufferfish', 1: 'bear', 2: 'skunk', 3: 'parrot' } });
+  const g = publicCombatGame({ picks: { 0: 'pufferfish', 1: 'bear', 2: 'skunk', 3: 'parrot' }, opponents: [bear, skunk, parrot] });
   g.declare(2, { targetId: g.ids[3] }); g.declare(3, { mode: 'copy', targetId: g.ids[0] }); g.start();
   death(g, 0, 8); board(g, 9);
   const second = death(g, 3, 12); board(g, 13, [1, 2, 4, 5, 6, 7], [1, 2, 4, 5, 6, 7, 3, 0]);
@@ -147,7 +157,7 @@ test('puffer chain: copied survivor explodes on a later boundary; withdrawing th
 });
 
 test('puffer chain: earlier casualty cannot trigger another blast and raw source records are preserved', () => {
-  const g = publicCombatGame({ picks: { 0: 'pufferfish', 3: 'parrot' } });
+  const g = publicCombatGame({ picks: { 0: 'pufferfish', 3: 'parrot' }, opponents: [parrot] });
   g.declare(3, { mode: 'copy', targetId: g.ids[0] }); g.start();
   const first = death(g, 0, 8); board(g, 9);
   death(g, 3, 12); board(g, 13, [1, 2, 4, 5, 6, 7], [1, 2, 4, 5, 6, 7, 3, 0]);
@@ -170,7 +180,7 @@ test('puffer facts revision: changing death turn requires the new next board; wi
 
 test('puffer 用户确认2026-11-06：同回合死亡按下一招募榜名次更后者先爆炸，反弹只改变当次新死者', () => {
   for (const worse of [0, 3]) for (const reflected of [0, 3]) {
-    const g = publicCombatGame({ picks: { 0: 'pufferfish', 2: 'skunk', 3: 'parrot' } });
+    const g = publicCombatGame({ picks: { 0: 'pufferfish', 2: 'skunk', 3: 'parrot' }, opponents: [skunk, parrot] });
     g.declare(2, { targetId: g.ids[reflected] });
     g.declare(3, { mode: 'copy', targetId: g.ids[0] }); g.start();
     death(g); death(g, 3);
@@ -189,7 +199,7 @@ test('puffer 用户确认2026-11-06：同回合死亡按下一招募榜名次更
     assert.deepEqual(points(result, 'skunk').map(row => row.delta), [0.5]);
     const reversed = structuredClone(g.room());
     reversed.current.ruleFacts.reverse(); reversed.current.skills.reverse();
-    const replay = deriveScores(rules, reversed);
+    const replay = deriveScores(g.rules, reversed);
     assert.deepEqual(replay.placements, result.placements);
     assert.deepEqual(replay.blasts, result.blasts);
   }
@@ -197,7 +207,7 @@ test('puffer 用户确认2026-11-06：同回合死亡按下一招募榜名次更
 
 test('puffer 同回合顺序仍需完整死亡后榜，缺榜或其他河豚仍活着不可按来源顺序爆炸', () => {
   for (const alive of [null, [1, 2, 3, 4, 5, 6, 7]]) {
-    const g = publicCombatGame({ picks: { 0: 'pufferfish', 3: 'parrot' } });
+    const g = publicCombatGame({ picks: { 0: 'pufferfish', 3: 'parrot' }, opponents: [parrot] });
     g.declare(3, { mode: 'copy', targetId: g.ids[0] }); g.start(); death(g); death(g, 3);
     if (alive) board(g, 11, alive);
     const result = evaluate(g);
@@ -205,3 +215,29 @@ test('puffer 同回合顺序仍需完整死亡后榜，缺榜或其他河豚仍�
     assert.ok(result.needs.some(row => row.query.kind === 'board.recruitStart'));
   }
 });
+
+// 原公共来源表三种来源：死亡仍为第12回合、紧邻下一榜仍为第13回合。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score pufferfish/${source}: validated declarations and facts → settlement`, () => {
+    const rules = scoringRuleSet(pufferfish, { opponents: source === 'copy' ? [parrot] : [] });
+    const s = scenario({ ruleSet: rules }).players(ids);
+    if (source === 'native') s.pick('A', 'pufferfish');
+    else if (source === 'copy') {
+      s.pick('A', 'parrot').pick('B', 'pufferfish');
+      s.request('A', { mode: 'copy', targetId: 'B' }, { id: 'grant', stage: 'pre' });
+    } else s.god('pufferfish', { bind: 'A', fromRound: 1 });
+    const ranking = [...sourceOrder.filter(seat => seat !== 0), 0];
+    for (const [index, seat] of ranking.entries()) {
+      s.record('placement.final', { playerId: ids[seat] }, { rank: index + 1 });
+      if (index) s.record('eliminationRound', { playerId: ids[seat] }, { gameRound: seat === 0 ? 12 : 20 });
+    }
+    s.record('kill', { victimId: 'A', gameRound: 12 },
+      { killerId: 'D', lethal: true, alivePlayerIds: ids.filter(id => id !== 'A') });
+    s.record('board.recruitStart', { gameRound: 13 }, { players: ranking.map((seat, index) =>
+      ({ playerId: ids[seat], place: index + 1, health: seat === 0 ? 0 : 30 })) });
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 1, `pufferfish/${source} final score`);
+    assert.equal(result.placements.toSorted((a, b) => a.outcome.value - b.outcome.value).at(-1).playerId, 'A');
+  });
+}

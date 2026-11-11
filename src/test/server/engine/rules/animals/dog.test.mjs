@@ -9,6 +9,8 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -139,3 +141,20 @@ test('dog 共生窗口: actual death before activation or game ending at eight �
     assert.equal(result.needs.length, 0); assert.equal(own(result)[0].kind, 'note');
   }
 });
+
+// 原公共来源表三种来源：保留实际生还输入、B 的复制持有者完整覆盖与原分数。
+for (const source of ['native', 'copy', 'god']) {
+  test(`animal source score dog/${source}: validated declarations and facts → settlement`, () => {
+    const rules = rulesFor(source === 'copy' ? [parrot] : []);
+    const s = sourceScoreFixture('dog', source, { ruleSet: rules });
+    s.record('survival.killable', { playerId: 'A', gameRound: 12 },
+      { opponentId: 'D', killable: true, survived: true, hasIceBlock: false });
+    for (const holder of source === 'copy' ? ['A', 'B'] : ['A']) {
+      s.record('kill.coverage', { playerId: holder, metric: 'survival', fromRound: 1, throughRound: 20 },
+        { closed: true, complete: true, noTrigger: holder !== 'A' }, { id: `coverage:${holder}:survival` });
+    }
+    const result = deriveScores(rules, s.productRoom());
+    assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
+    assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 6, `dog/${source} final score`);
+  });
+}
