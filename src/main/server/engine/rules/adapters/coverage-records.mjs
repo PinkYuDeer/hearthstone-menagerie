@@ -51,7 +51,15 @@ const domain = value => Array.isArray(value) ? value.map(domain) : value && type
     .map(([key, child]) => [key, key === 'reviewedAt' ? Boolean(child) : domain(child)])) : value;
 
 export function coverageFingerprint(room, dependencies) {
-  const current = room.current ?? {}, kinds = new Set(dependencies.factKinds);
+  const current = room.current ?? {};
+  // Finite reviews also depend on the physical endpoints that bound their range.
+  const kinds = new Set([...dependencies.factKinds, 'game.terminal', 'eliminationRound', 'placement.final']);
+  const factRows = values => rows(domain((values ?? []).filter(row => kinds.has(row.kind))));
+  const ledger = current.ingestSettlementLedger;
+  const settlement = ledger ? { scope: ledger.scope,
+    ownership: select(ledger.ownership, ['placements', 'slots', 'eliminations']),
+    acceptedFacts: select(ledger.acceptedFacts, ['placements',
+      ...(kinds.has('board.recruitStart') ? ['roundStartBoards'] : [])]) } : undefined;
   const declarations = (current.skills ?? []).map(row => select(row, ['id', 'playerId', 'ownerId', 'actorType', 'animalKey',
     'kind', 'payload', 'status', 'withdrawn', 'withdrawnAt', 'withdrawnWithRequestId', 'sourceUseId',
     'createdAt', 'approvedAt', 'declaredBeforeBinding', 'declarationPhase', 'judgeUpdates']));
@@ -59,9 +67,11 @@ export function coverageFingerprint(room, dependencies) {
     declarations: rows(declarations.map(row => ({ ...domain(row), createdAt: row.createdAt }))),
     god: { borrowedAnimalKey: current.god?.borrowedAnimalKey ?? null, manualBinding: current.god?.manualBinding ?? null },
     roster: rows((room.players ?? []).map(row => ({ id: row.id }))), physicalRankings: current.physicalRankings,
-    eliminationRounds: current.eliminationRounds, ruleFacts: rows(domain(current.ruleFacts)),
-    settlement: domain(select(current.ingestSettlementLedger, ['scope', 'ownership', 'acceptedFacts'])),
-    ingestFactPool: domain(current.ingestFactPool), combat: rows(domain(current.combatEvents)),
+    eliminationRounds: current.eliminationRounds, ruleFacts: factRows(current.ruleFacts),
+    settlement: domain(settlement),
+    ingestFactPool: current.ingestFactPool ? { scope: current.ingestFactPool.scope,
+      facts: factRows(current.ingestFactPool.facts) } : undefined,
+    combat: rows(domain(current.combatEvents)),
     claims: rows(domain(current.combatReports)),
     battles: kinds.has('battle.result') || kinds.has('survival.killable') || kinds.has('battle.courage') ? rows(domain(current.battleReports)) : [],
     damage: kinds.has('damage') ? rows(domain(current.damageReports)) : [],

@@ -13,7 +13,8 @@
   - dry-run 与副本结果不一致：按 README 第 8 节第 1 条停下。
   - 提交：`chore(maintenance): beta 库转换记录`。
 
-- [ ] **任务 2. 删掉两处无用的东西**
+- [x] **任务 2. 删掉两处无用的东西**
+  - 结果：`411607a2`。`server.mjs` 减 40 行，三个依赖已删；起服务的 8 个测试文件 41 条通过。
   - 范围：`src/main/server/server.mjs`、`package.json`、`package-lock.json`、用到它们的测试。
   - `server.mjs` 的 `persistenceMode: 'legacy'`（JSON 文件持久化）：删除这一支和 `--persistence` 参数，只留 SQLite。
   - `package.json` 里的 `fastify`、`@fastify/multipart`、`pg`：源码里没有任何导入，删除。

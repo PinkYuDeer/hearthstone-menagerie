@@ -76,6 +76,31 @@ test('postgame changed evidence: pending check cannot approve stale fingerprint;
   resolve(f); assert.equal(work(f).state, 'completed');
 });
 
+test('postgame spider/rooster: unrelated registered facts preserve reviews; kill, elimination, terminal and placement changes invalidate them', () => {
+  const related = [
+    f => {
+      const fact = raw(f).current.ruleFacts.find(row => row.kind === 'game.terminal');
+      f.act('revise_rule_fact', { factId: fact.id, version: fact.version, key: fact.key,
+        value: { gameRound: 11 }, note: '更正终局回合', operationId: 'postgame-terminal-change-0001' });
+    },
+    f => f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'D' }, value: { gameRound: 9 },
+      operationId: 'postgame-timing-change-0001' }),
+    f => f.act('record_rule_fact', { kind: 'placement.final', key: { playerId: 'E' }, value: { rank: 6 },
+      operationId: 'postgame-placement-change-0001' }),
+    f => f.act('record_combat', { killerId: 'F', victimId: 'G', gameRound: 7, lethal: true }),
+  ];
+  for (const animal of ['spider', 'rooster']) {
+    const f = fixture({ animal }); submit(f);
+    f.act('record_rule_fact', { kind: 'tavern.upgrade', key: { playerId: 'E', gameRound: 9 },
+      value: { upgraded: true, fromTier: null, toTier: null, explicitEvent: true }, operationId: 'postgame-unrelated-fact-0001' });
+    resolve(f); assert.equal(check(f).status, 'approved');
+    for (const change of related) {
+      const g = fixture({ animal }); submit(g); change(g);
+      unchanged(g, () => resolve(g));
+    }
+  }
+});
+
 test('postgame real trigger and pending combat: cannot claim no-trigger or approve unresolved evidence', () => {
   const f = fixture();
   f.act('record_combat', { killerId: 'C', victimId: 'B', gameRound: 8, lethal: true });
