@@ -13,7 +13,6 @@ import { postgameReviewDependencies } from '#server/engine/rules/adapters/obliga
 import { reviewScope } from '#server/engine/rules/shared/postgame-obligations.mjs';
 import { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
 import { standingStats, compareStanding, standingWinners } from '#server/engine/standings.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const allowed = new Set(['current.obligations', 'current.notices', 'current.preparation', 'current.postgamePreparation',
   'current.rankings', 'current.skillResults', 'current.skillTrace', 'current.godResult', 'current.ruleProjection',
@@ -63,7 +62,7 @@ function refreshRestrictions(room, derivation, notices) {
     const targetIds = [...new Set([...(notice?.targetIds ?? []), ...effects.map(row => row.recipient).filter(Boolean)])];
     const originalTargetIds = [...new Set([...(notice?.originalTargetIds ?? []), notice?.originalTargetId,
       ...effects.map(row => row.originalRecipient)].filter(Boolean))];
-    return { useId: use.id, roleId: instance ? legacyIdFor(instance.animalKey) : use.roleId,
+    return { useId: use.id, animalKey: instance ? instance.animalKey : use.animalKey,
       targetIds, originalTargetIds, unknown: use.status !== 'approved' || !provenance
         || derivation.needs.some(row => row.query.key?.requestId === use.id) };
   });
@@ -98,7 +97,7 @@ export function projectRoom(room, derivation) {
   // never taken from the room's previous public God projection.
   const binding = derivation.scoreInputs.bindings?.god;
   const godRoom = { ...room, current: { ...room.current, god: {
-    borrowedRoleId: room.current.god?.borrowedRoleId ?? null, boundPlayerId: binding?.boundPlayerId ?? null } } };
+    borrowedAnimalKey: room.current.god?.borrowedAnimalKey ?? null, boundPlayerId: binding?.boundPlayerId ?? null } } };
   const written = settlementWriteback(godRoom, derivation);
   const prepared = { ...derivation, obligationState: derivation.obligationState };
   const incompleteLobby = room.phase === 'lobby' && room.players.length < 8;

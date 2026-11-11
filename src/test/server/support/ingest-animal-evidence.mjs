@@ -2,7 +2,7 @@
  * No room mutation, restored business state or fabricated accepted fact pool. */
 import assert from 'node:assert/strict';
 import { createTestEngine } from '#test/server/support/engine.mjs';
-import { ANIMAL_KEYS, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { ANIMAL_KEYS } from '#server/engine/rules/ruleset.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
@@ -25,8 +25,8 @@ export function evidenceGame(animalKey, {
     .filter((key, index, values) => values.indexOf(key) === index && (source !== 'god' || key !== animalKey)).slice(0, 8);
   while (first.length < 8) first.push(ANIMAL_KEYS.find(key => !first.includes(key)
     && !['lion', 'monkey', 'pangolin', ...(source === 'god' ? [animalKey] : [])].includes(key)));
-  const pool = [...first, ...ANIMAL_KEYS.filter(key => !first.includes(key))].map(key => legacyIdFor(key));
-  const engine = engineFactory({}, { randomInt: max => max - 1, allowedAnimalRoleIds: pool });
+  const pool = [...first, ...ANIMAL_KEYS.filter(key => !first.includes(key))].map(key => key);
+  const engine = engineFactory({}, { randomInt: max => max - 1, allowedAnimalKeys: pool });
   const judge = engine.createSession({ role: 'judge', name: 'EvidenceJudge#1' });
   const roomId = engine.createRoom(judge.token, { title: `Synthetic evidence ${animalKey}` }).id;
   const actors = [];
@@ -37,14 +37,14 @@ export function evidenceGame(animalKey, {
   }
   act(judge, 'draw'); act(judge, 'advance');
   const ids = raw().players.map(player => player.id);
-  const plannedSubjectIndex = ids.findIndex(id => raw().current.picks[id] === legacyIdFor(hostAnimal));
+  const plannedSubjectIndex = ids.findIndex(id => raw().current.picks[id] === hostAnimal);
   assert.ok(plannedSubjectIndex >= 0, `${animalKey}: deterministic real draw must select the requested host`);
-  if (source === 'god') act(judge, 'choose_god_role', { roleId: legacyIdFor(animalKey) });
+  if (source === 'god') act(judge, 'choose_god_role', { animalKey: animalKey });
   else {
     // The new lifecycle always requires a real God choice. An undeclared
     // non-passive monkey grant does not introduce another ability's effects.
-    assert.equal(Object.values(raw().current.picks).includes(legacyIdFor('monkey')), false);
-    act(judge, 'choose_god_role', { roleId: legacyIdFor('monkey') });
+    assert.equal(Object.values(raw().current.picks).includes('monkey'), false);
+    act(judge, 'choose_god_role', { animalKey: 'monkey' });
   }
   const subject = () => source === 'god' ? raw().current.god.boundPlayerId ?? ids[plannedSubjectIndex] : ids[plannedSubjectIndex];
   const subjectIndex = () => ids.indexOf(subject());

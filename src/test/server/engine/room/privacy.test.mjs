@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { legacyIdFor, GOD_ROLE_ID } from '#server/engine/rules/ruleset.mjs';
 import { room, setup, command, physicalFact, ids, at } from '#test/server/engine/room/support/fixture.mjs';
 
 // Genuine input records, processed by the default real RULE_SET derivation and
 // public-room boundary. No injected projector or fabricated score output.
 function privateGod(animal, phase) {
   const input = room({ phase }); input.god = { id: 'GOD', name: 'Judge' };
-  input.current.god = { borrowedRoleId: legacyIdFor(animal), chosenAt: at,
+  input.current.god = { borrowedAnimalKey: animal, chosenAt: at,
     manualBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at } };
   input.current.physicalRankings = [...ids];
   for (const [index, id] of ids.entries()) {
@@ -17,11 +16,11 @@ function privateGod(animal, phase) {
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 19 });
   input.current.adjustments = { B: 7 }; input.current.notes = { B: 'private adjudication' };
   input.current.achievementReports = [{ playerId: 'A', coinCap: 101 }, { playerId: 'B', coinCap: 77 }];
-  input.current.picks.B = legacyIdFor('deer');
-  input.current.skills = [{ id: 'private-deer', playerId: 'B', roleId: legacyIdFor('deer'), kind: 'use',
+  input.current.picks.B = 'deer';
+  input.current.skills = [{ id: 'private-deer', playerId: 'B', animalKey: 'deer', kind: 'use',
     status: 'approved', resolvedAt: at, payload: { targetId: 'A' } }];
   if (animal === 'skunk') input.current.skills.push({ id: 'private-god', actorType: 'god', ownerId: 'GOD',
-    playerId: 'A', roleId: legacyIdFor(animal), kind: 'use', status: 'approved', resolvedAt: at,
+    playerId: 'A', animalKey: animal, kind: 'use', status: 'approved', resolvedAt: at,
     declarationPhase: 'pre', payload: { targetId: 'B' } });
   return input;
 }
@@ -43,18 +42,18 @@ for (const phase of ['pregame', 'playing', 'postgame']) for (const animal of ['s
     const state = f.engine.serialize(), privateRoom = state.rooms.room;
     assert.equal(privateRoom.current.skillResults.length, 8, 'the real score output exists before redaction');
     assert.ok(privateRoom.current.skillTrace.length > 0, 'the real rule trace is not a missing-value fixture');
-    assert.equal(privateRoom.current.godResult.borrowedRoleId, legacyIdFor(animal));
+    assert.equal(privateRoom.current.godResult.borrowedAnimalKey, animal);
     for (const [token, judge] of viewers) {
       const dto = f.engine.getRoom('room', token);
       if (judge) {
         assert.deepEqual(dto.current.skillResults, privateRoom.current.skillResults);
         assert.deepEqual(dto.current.skillTrace, privateRoom.current.skillTrace);
-        assert.equal(dto.current.godResult.borrowedRoleId, legacyIdFor(animal));
-        assert.equal(dto.current.god.borrowedRoleId, legacyIdFor(animal));
+        assert.equal(dto.current.godResult.borrowedAnimalKey, animal);
+        assert.equal(dto.current.god.borrowedAnimalKey, animal);
       } else {
         assertScoresHidden(dto);
         const use = dto.current.skills.find(row => row.id === 'private-god');
-        if (use) { assert.equal(use.roleId, GOD_ROLE_ID); assert.equal(use.playerId, undefined); assert.equal(use.payload, undefined); }
+        if (use) { assert.equal(use.animalKey, undefined); assert.equal(use.playerId, undefined); assert.equal(use.payload, undefined); }
         const prep = dto.current.postgamePreparation;
         assert.equal(prep.pandaReviewCount, undefined); assert.equal(prep.pandaReviews, undefined);
         // Legacy visibility keeps safe God participant progress; only private
@@ -85,7 +84,7 @@ for (const phase of ['settlement', 'finished']) for (const animal of ['skunk', '
       const dto = f.engine.getRoom('room', token);
       assert.deepEqual(dto.current.skillResults, current.skillResults);
       assert.deepEqual(dto.current.skillTrace, current.skillTrace);
-      assert.equal(dto.current.godResult.borrowedRoleId, legacyIdFor(animal));
+      assert.equal(dto.current.godResult.borrowedAnimalKey, animal);
       assert.deepEqual(dto.rounds[0].results, current.skillResults);
       assert.deepEqual(dto.rounds[0].godResult, current.godResult);
       const expectedReports = token === 'judge' ? current.achievementReports

@@ -6,6 +6,8 @@ import { checkRulesBoundaries } from './check-rules-boundaries.mjs';
 
 const sourceExtension = /\.(?:[cm]?js|jsx|tsx?|css|html|cs|py|ps1|sh)$/i;
 const businessSource = /^src\/main\/(?:web|server)\//;
+// Encyclopedia and community edge: these keep the published numeric catalog id (stage 10 boundary).
+const catalogEdge = /^src\/main\/(?:server\/(?:engine\/animal-catalog\.mjs|community\/|migrations\/(?:1011-discussions|accepted-birds)\.mjs)|web\/js\/(?:animal-reference-preview|discussions)\.js)$|^src\/main\/server\/community\//;
 const excluded = /(?:^|\/)(?:node_modules|data|work|outputs|artifacts|bin|obj|release|vendor)(?:\/|$)/;
 // This incremental heuristic covers named animal/role identifiers, coercions,
 // member access, numeric set membership and switch cases. It is not an AST lint.
@@ -56,13 +58,15 @@ export async function checkSourceLimits({ root, base = 'HEAD' }) {
       : original[file] ? previousText.get(`${baseline.base}:${original[file]}`) : null;
     const lines = text ? text.split('\n').length - Number(text.endsWith('\n')) : 0;
     if (previous === null && (lines > 800 || info.size > 60 * 1024)) findings.push({ file, rule: 'new-source-size', message: `${lines} lines / ${info.size} bytes exceeds 800 lines or 60 KiB.` });
-    if (!businessSource.test(file)) continue;
-    const oldCounts = new Map();
-    for (const item of numericAnimalReferences(previous ?? '')) oldCounts.set(item.expression, (oldCounts.get(item.expression) ?? 0) + 1);
+  }
+  // Numeric animal ids: every server and page source file, not only changed ones (stage 10).
+  // The encyclopedia and community tables keep their numeric catalog id; only that edge may use it.
+  const tracked = git(['ls-files', '-z']).split('\0').filter(Boolean);
+  for (const file of [...new Set([...tracked, ...untracked])]) {
+    if (!businessSource.test(file) || !sourceExtension.test(file) || excluded.test(file) || catalogEdge.test(file)) continue;
+    const text = await readFile(resolve(root, file), 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error; });
     for (const item of numericAnimalReferences(text)) {
-      const remaining = oldCounts.get(item.expression) ?? 0;
-      if (remaining) oldCounts.set(item.expression, remaining - 1);
-      else findings.push({ file, line: item.line, rule: 'numeric-animal', message: `Use animalKey instead of ${item.expression}. Historical numeric mappings require a versioned adapter.` });
+      findings.push({ file, line: item.line, rule: 'numeric-animal', message: `Use animalKey instead of ${item.expression}. Numeric catalog ids belong to the encyclopedia and community edge only.` });
     }
   }
   const allowedRoot = new Set(['README.md', 'LICENSE', 'AGENTS.md', 'package.json', 'package-lock.json', '.git', '.gitignore', '.gitattributes', '.github', '.claude', '.cursor', 'node_modules', 'build', 'config', 'data', 'docs', 'lib', 'logs', 'run', 'scripts', 'src']);
@@ -71,7 +75,6 @@ export async function checkSourceLimits({ root, base = 'HEAD' }) {
     for (const item of await readdir(resolve(root, directory)).catch(error => { if (error.code === 'ENOENT' && directory === 'src/test') return []; throw error; }))
       if (!allowed.includes(item)) findings.push({ file: `${directory}/${item}`, rule: 'component-layout', message: 'Unexpected component or script directory.' });
   }
-  const tracked = git(['ls-files', '-z']).split('\0').filter(Boolean);
   const localDependency = new RegExp(String.raw`(?:['"\x60\s=(]|^)(?:\.\.?[\\/])*lib[\\/]|${'Heartstone'} plugin|zoo-work[\\/]dependencies`, 'i');
   for (const file of [...new Set([...tracked, ...untracked])]) {
     if (!/^(?:src\/|scripts\/)/.test(file) || !/\.(?:[cm]?js|cs|csproj|props|targets|ps1|py)$/.test(file)
@@ -91,7 +94,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (args.length && (args.length !== 2 || args[0] !== '--base')) throw new Error('Usage: node tools/maintenance/check-source-limits.mjs [--base <git-ref>]');
     const report = await checkSourceLimits({ root: resolve(dirname(fileURLToPath(import.meta.url)), '../..'), base: args[1] ?? 'HEAD' });
     for (const finding of report.findings) console.error(`${finding.file}${finding.line ? `:${finding.line}` : ''} [${finding.rule}] ${finding.message}`);
-    console.log(`Incremental source guard: ${report.checkedFiles} changed/new source files; ${report.findings.length} findings; base ${report.base}.`);
+    console.log(`Source guard: ${report.checkedFiles} changed/new source files, numeric animal ids in all server and page files; ${report.findings.length} findings; base ${report.base}.`);
     process.exitCode = report.findings.length ? 1 : 0;
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

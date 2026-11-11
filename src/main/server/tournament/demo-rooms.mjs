@@ -321,7 +321,7 @@ export class DemoRooms {
       } else if (payload.type === 'demo_observer_step') observer.navigate('step', payload.direction);
       else if (payload.type === 'demo_observer_page') observer.navigate('page', payload.direction);
       else if (payload.type === 'demo_observer_view') observer.chooseView(payload.playerId);
-      else if (payload.type === 'demo_observer_pick') observer.chooseAnimal(payload.playerId, Number(payload.roleId));
+      else if (payload.type === 'demo_observer_pick') observer.chooseAnimal(payload.playerId, payload.animalKey);
       else {
         const result = observer.manual(payload);
         if (result.deleted) { this.rooms.delete(id); return { deleted: true, roomId: id }; }
@@ -457,7 +457,7 @@ export class DemoRooms {
       if (!actorToken) throw new RoomError('请等待演示选手入座', 409);
       if (playerAction && ['pick', 'stage_draft', 'ban', 'request_skill'].includes(payload.type) && payload.playerId && payload.playerId !== playerId) throw new RoomError('请操作当前引导的选手', 403);
       if (playerAction && payload.type === 'request_skill' && current.roundNumber === 1 && current.phase === 'playing'
-          && current.players.find(player => player.id === playerId)?.number === 2 && current.current.picks[playerId] === 9) {
+          && current.players.find(player => player.id === playerId)?.number === 2 && current.current.picks[playerId] === 'rabbit') {
         const uses = entry.guide.rabbitUses(current, playerId), round = Number(payload.payload?.effectiveRound);
         if (!uses.length && round > 9) throw new RoomError('本次教程会练习两次发动，第一次请选择第 2–9 回合，留出后续回合');
         if (uses.length === 1 && round <= Number(uses[0].payload.effectiveRound)) throw new RoomError(`第二次生效回合须晚于第一次的第 ${uses[0].payload.effectiveRound} 回合`);
@@ -481,8 +481,8 @@ export class DemoRooms {
       if (guide?.kind === 'settlement' && guide.step === 'adjustment' && payload.type === 'adjust'
           && payload.playerId === guide.playerId && Number(payload.value) === -3 && String(payload.note || '').trim()) entry.taught.add('settlement:adjustment');
       if (guide?.kind === 'draft' && (payload.type === 'confirm_pick_animal' && guide.manualPick && payload.ready !== false
-          && (!guide.targetRoleId || Number(payload.expectedRoleId) === guide.targetRoleId)
-          || payload.type === 'pick' && !guide.manualPick && (!guide.targetRoleId || Number(payload.roleId) === guide.targetRoleId)
+          && (!guide.targetAnimalKey || payload.expectedAnimalKey === guide.targetAnimalKey)
+          || payload.type === 'pick' && !guide.manualPick && (!guide.targetAnimalKey || payload.animalKey === guide.targetAnimalKey)
           || payload.type === 'stage_draft' && payload.confirmed === true)) {
         entry.taught.add(guide.manualDraft ? 'draft:ban-pick' : guideLesson(guide.manualPick ? { ...guide, step: 'operate' } : guide, current));
         if (guide.manualPick) entry.taught.add(guideLesson(guide, current));

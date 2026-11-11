@@ -5,7 +5,6 @@ import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { coverageFingerprint } from '#server/engine/rules/adapters/coverage-records.mjs';
 import { readObligationReviews, postgameReviewDependencies } from '#server/engine/rules/adapters/obligation-reviews.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const physical = () => ({ id: 'physical', roundNumber: 1, phase: 'playing',
@@ -57,8 +56,8 @@ test('coverage fingerprint follows physical inputs and ignores derived score/old
 
 function spider(room, noTrigger) {
   room.judges = [{ id: 'J', name: 'Judge' }];
-  room.current.picks.A = legacyIdFor('spider');
-  room.current.skills = [{ id: 'spider-use', roleId: legacyIdFor('spider'), playerId: 'A', kind: 'use', payload: { targetId: 'B' }, status: 'approved' }];
+  room.current.picks.A = 'spider';
+  room.current.skills = [{ id: 'spider-use', animalKey: 'spider', playerId: 'A', kind: 'use', payload: { targetId: 'B' }, status: 'approved' }];
   const instance = deriveGrants(room).find(row => row.animalKey === 'spider');
   const provenance = [{ useId: 'spider-use', instanceId: instance.instanceId, animalKey: 'spider',
     ownerId: 'A', subjectId: 'A', actorType: 'player' }];

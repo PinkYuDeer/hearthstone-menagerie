@@ -3,18 +3,17 @@ import assert from 'node:assert/strict';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
 import { pendingReviewBlockers } from '#server/engine/rules/adapters/review-queue.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 // Pure persisted-input adapter units: the stage-04 table B boundary, not gameplay
 // fixtures. Poisoned caches prove that only original records affect the output.
 const at = '2026-11-08T12:00:00.000Z';
 const scope = { roomId: 'room', roomRound: 2, attemptId: null, gameUuid: null };
-const use = (animalKey, extra = {}) => ({ id: animalKey, playerId: 'A', roleId: legacyIdFor(animalKey),
+const use = (animalKey, extra = {}) => ({ id: animalKey, playerId: 'A', animalKey: animalKey,
   kind: 'use', status: 'approved', payload: {}, judgeUpdates: [], createdAt: at, ...extra });
 function input(skills, current = {}) {
   return { id: scope.roomId, roundNumber: scope.roomRound, phase: 'playing', rounds: [],
     players: ['A', 'B', 'C', 'D'].map(id => ({ id })), current: { rulesVersion: '1013',
-      picks: Object.fromEntries(skills.map(row => [row.playerId, row.roleId])), skills, ...current } };
+      picks: Object.fromEntries(skills.map(row => [row.playerId, row.animalKey])), skills, ...current } };
 }
 const ledger = registrations => ({ scope, registrations });
 const viperHit = { gameRound: 10, targetRank: 2, targetId: 'C' };

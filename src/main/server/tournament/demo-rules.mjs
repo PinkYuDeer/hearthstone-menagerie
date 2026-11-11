@@ -1,14 +1,14 @@
 /** Pure helpers shared by the isolated demonstrations. They read animal metadata
  * and public room projections only; no rule derivation and no room writes. */
-import { RULE_SET, animalKeyFor, legacyIdFor } from '#server/engine/rules/index.mjs';
+import { RULE_SET, animalKeyOf, isAnimalKey } from '#server/engine/rules/index.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 
 export const ANIMALS = new Map(RULE_SET.animals.map(animal => [animal.key, animal]));
-export const definitionFor = roleId => {
-  try { return ANIMALS.get(animalKeyFor(roleId)) ?? null; } catch { return null; }
+export const definitionFor = animalKey => {
+  try { return ANIMALS.get(animalKeyOf(animalKey)) ?? null; } catch { return null; }
 };
 /** Passive animals have no declaration row; the demo never submits one for them. */
-export const PASSIVE_ROLES = new Set(RULE_SET.animals.filter(isPassiveAnimal).map(animal => legacyIdFor(animal.key)));
+export const PASSIVE_ROLES = new Set(RULE_SET.animals.filter(isPassiveAnimal).map(animal => animal.key));
 export const TRIBES = Object.freeze([...(ANIMALS.get('peacock')?.params?.tribes ?? [])]);
 export const kindOf = request => request?.kind ?? request?.payload?.mode ?? 'use';
 export const activeUse = request => !!request && request.status !== 'rejected'
@@ -18,21 +18,21 @@ export const stageFor = room => ({ pregame: 'pre', playing: 'during', postgame: 
 /** Effective animal identity of a public skill row: parrot copies borrow their
  * donor's animal, the God borrows the declared round role. */
 export function effectiveRole(room, request) {
-  const stored = Number(request?.effectiveRoleId);
-  if (Number.isSafeInteger(stored) && stored > 0) return stored;
-  const roleId = Number(request?.roleId);
-  if (kindOf(request) === 'copy') return roleId;
-  if (roleId === legacyIdFor('parrot')) {
-    const copied = Number(request?.payload?.copiedRoleId ?? request?.copiedRoleId);
-    if (Number.isSafeInteger(copied) && copied > 0) return copied;
-    return roleId;
+  const stored = request?.effectiveAnimalKey;
+  if (isAnimalKey(stored)) return stored;
+  const animalKey = request?.animalKey;
+  if (kindOf(request) === 'copy') return animalKey;
+  if (animalKey === 'parrot') {
+    const copied = request?.payload?.copiedAnimalKey ?? request?.copiedAnimalKey;
+    if (isAnimalKey(copied)) return copied;
+    return animalKey;
   }
-  if (request?.actorType === 'god') return Number(room?.current?.god?.borrowedRoleId ?? roleId);
-  return roleId;
+  if (request?.actorType === 'god') return room?.current?.god?.borrowedAnimalKey ?? animalKey;
+  return animalKey;
 }
 
 export function animalKeyOfUse(room, request) {
-  try { return animalKeyFor(effectiveRole(room, request)); } catch { return null; }
+  try { return animalKeyOf(effectiveRole(room, request)); } catch { return null; }
 }
 
 export const isAnimal = (room, request, key) => animalKeyOfUse(room, request) === key;
@@ -41,7 +41,7 @@ export const isAnimal = (room, request, key) => animalKeyOfUse(room, request) ==
  * simulated combat event. The blast's projected casualties are never consulted. */
 export function deathRoundOf(room, playerId) {
   const explicit = room?.current?.eliminationRounds?.[playerId];
-  if (explicit != null) return Number(explicit);
+  if (explicit != null) return explicit;
   const rounds = (room?.current?.combatEvents ?? []).filter(event => event.lethal !== false && event.victimId === playerId)
     .map(event => Number(event.gameRound)).filter(Number.isSafeInteger);
   return rounds.length ? Math.min(...rounds) : null;

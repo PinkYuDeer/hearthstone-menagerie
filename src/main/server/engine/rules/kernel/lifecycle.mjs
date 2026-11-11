@@ -43,7 +43,7 @@ export function canAdvance(room, derivation, from, to, payload = {}) {
   if (to === 'pregame' && (ids.length !== 8 || new Set(ids).size !== 8
     || ids.some(id => room.current?.picks?.[id] == null))) blockers.push(blocker('invariant', 'roster'));
   if (to === 'playing' && !room.god?.automatic
-    && room.current?.god?.borrowedRoleId == null) blockers.push(blocker('invariant', 'god_choice'));
+    && room.current?.god?.borrowedAnimalKey == null) blockers.push(blocker('invariant', 'god_choice'));
   if (['postgame', 'settlement', 'committed'].includes(to)) {
     const placements = derivation.placements ?? [];
     if (ids.length !== 8 || new Set(ids).size !== 8 || placements.length !== ids.length
@@ -51,7 +51,7 @@ export function canAdvance(room, derivation, from, to, payload = {}) {
       || placements.some(row => !ids.includes(row.playerId) || row.outcome?.state !== 'known'
         || !Number.isInteger(row.outcome.value) || row.outcome.value < 1 || row.outcome.value > ids.length)
       || new Set(placements.map(row => row.outcome?.value)).size !== ids.length) blockers.push(blocker('invariant', 'rankings'));
-    if (room.current?.god?.borrowedRoleId != null && !room.current.god.boundPlayerId
+    if (room.current?.god?.borrowedAnimalKey != null && !room.current.god.boundPlayerId
       && !derivation.preparationInputs?.bindingNotRequired) blockers.push(blocker('invariant', 'god_binding'));
     if (from === 'playing') for (const timing of derivation.preparationInputs?.requiredTimings ?? [])
       if (timing.outcome.state !== 'known') blockers.push(blocker('fact', 'timing'));

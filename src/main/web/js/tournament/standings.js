@@ -72,20 +72,20 @@ export function roundAnimalInfo(round,playerId){
   if(round?.current&&viewState.room.phase==='draw'&&!viewActions.isGodId(playerId)&&viewActions.drawCardRemaining(viewActions.playerById(playerId))>0)return {label:'抽签中…',title:'本局身份即将揭晓'};
   if(viewActions.isGodId(playerId)){
     if(round?.current&&!viewActions.isJudge()&&!viewActions.settlementRevealed())return {god:true,label:'上帝',title:'上帝共生 · 进入结算后揭晓'};
-    const borrowed=viewActions.roleById(round?.god?.borrowedRoleId);
+    const borrowed=viewActions.roleById(round?.god?.borrowedAnimalKey);
     if(!borrowed&&!round?.god)return null;
-    const copy=borrowed?.id===viewActions.legacyRoleIdForAnimal('parrot')?(round.skills||[]).find(s=>viewActions.isGodSkill(s)&&s.status==='approved'&&(s.kind||s.payload?.mode)==='copy'):null;
-    const copied=copy?viewActions.roleById(copy.payload?.copiedRoleId||round.picks?.[copy.payload?.targetId]):null;
-    const animal=copied?`鹦鹉 → ${copied.name}`:borrowed?.id===viewActions.legacyRoleIdForAnimal('parrot')?'鹦鹉 · 未复制':borrowed?.name||'未借用';
+    const copy=borrowed?.id==='parrot'?(round.skills||[]).find(s=>viewActions.isGodSkill(s)&&s.status==='approved'&&(s.kind||s.payload?.mode)==='copy'):null;
+    const copied=copy?viewActions.roleById(copy.payload?.copiedAnimalKey||round.picks?.[copy.payload?.targetId]):null;
+    const animal=copied?`鹦鹉 → ${copied.name}`:borrowed?.id==='parrot'?'鹦鹉 · 未复制':borrowed?.name||'未借用';
     const bound=round.god?.boundPlayerId;
     const judgeName=round.godResult?.judgeName||round.god?.judgeName||viewState.room.god.name;
-    return {god:true,parrot:borrowed?.id===viewActions.legacyRoleIdForAnimal('parrot'),label:`上帝 · ${animal}`,title:`${judgeName} · 上帝共生 · ${animal}${bound?` · 共生 ${viewActions.playerName(bound)}`:' · 尚未绑定共生者'}`,boundName:bound?viewActions.playerName(bound):'',judgeName};
+    return {god:true,parrot:borrowed?.id==='parrot',label:`上帝 · ${animal}`,title:`${judgeName} · 上帝共生 · ${animal}${bound?` · 共生 ${viewActions.playerName(bound)}`:' · 尚未绑定共生者'}`,boundName:bound?viewActions.playerName(bound):'',judgeName};
   }
   const role=viewActions.roleById(round?.picks?.[playerId]);if(!role)return null;
-  const copy=role.id===viewActions.legacyRoleIdForAnimal('parrot')?(round.skills||[]).find(s=>!viewActions.isGodSkill(s)&&s.playerId===playerId&&s.status==='approved'&&(s.kind||s.payload?.mode)==='copy'):null;
-  const copied=copy?viewActions.roleById(copy.copiedRoleId||copy.payload?.copiedRoleId||round.picks?.[copy.payload?.targetId]):null;
+  const copy=role.id==='parrot'?(round.skills||[]).find(s=>!viewActions.isGodSkill(s)&&s.playerId===playerId&&s.status==='approved'&&(s.kind||s.payload?.mode)==='copy'):null;
+  const copied=copy?viewActions.roleById(copy.copiedAnimalKey||copy.payload?.copiedAnimalKey||round.picks?.[copy.payload?.targetId]):null;
   if(copy&&!copied)return {parrot:true,label:'鹦鹉 · 已复制',title:'鹦鹉 · 等待同步复制动物'};
-  return {parrot:role.id===viewActions.legacyRoleIdForAnimal('parrot'),label:copied?`鹦鹉 → ${copied.name}`:role.id===viewActions.legacyRoleIdForAnimal('parrot')?'鹦鹉 · 未复制':role.name,title:copied?`鹦鹉复制 ${copied.name} · ${copied.skill}`:`${role.name} · ${role.skill}${role.id===viewActions.legacyRoleIdForAnimal('parrot')?'（未确认复制）':''}`};
+  return {parrot:role.id==='parrot',label:copied?`鹦鹉 → ${copied.name}`:role.id==='parrot'?'鹦鹉 · 未复制':role.name,title:copied?`鹦鹉复制 ${copied.name} · ${copied.skill}`:`${role.name} · ${role.skill}${role.id==='parrot'?'（未确认复制）':''}`};
 }
 // @tournament-end
 

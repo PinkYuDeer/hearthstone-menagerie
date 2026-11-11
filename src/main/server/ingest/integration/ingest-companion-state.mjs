@@ -1,6 +1,8 @@
 import { formalNativeContext, formalNativeRoundEnded } from "#server/engine/room/companion-context.mjs";
 import { ownsIngestSeat } from "./ingest-authority.mjs";
-import { PASSIVE_ROLE_IDS, ROLE_SKILL_STAGES, roleForSkill } from "#server/engine/record-readers.mjs";
+import { PASSIVE_ANIMAL_KEYS, ROLE_SKILL_STAGES, roleForSkill } from "#server/engine/record-readers.mjs";
+import { catalogAnimalId } from "#server/engine/animal-catalog.mjs";
+import { isAnimalKey } from "#server/engine/rules/ruleset.mjs";
 import { chooseRoomParty, partyRevision, partySignature, sanitizePartyRoster } from "./ingest-party-roster.mjs";
 import { sanitizeSelectionReport, selectionsRevision, selectionsSignature } from "./ingest-selection-previews.mjs";
 import { sanitizeMatchmaking, matchmakingRevision, matchmakingSignature } from "./ingest-matchmaking.mjs";
@@ -11,26 +13,16 @@ const REPORTS = {
   matchmaking: { sanitize: sanitizeMatchmaking, revision: matchmakingRevision },
 };
 
-// Frozen adapters for the site's historical numeric pick representation. New
-// companion state exposes animalKey; unknown rule versions are never guessed.
-const legacyKeys = Object.freeze([
-  'lion', 'elephant', 'mouse', 'deer', 'turtle', 'weasel', 'parrot', 'cat',
-  'rabbit', 'fox', 'bear', 'skunk', 'viper', 'monkey', 'pangolin', 'goshawk',
-  'white-wolf', 'spider', 'mandarin-duck', 'panda', 'hedgehog', 'peacock',
-  'owl', 'rooster', 'flamingo', 'pufferfish', 'dog', 'koi',
-]);
-const supportedVersions = new Set(['宗师初版手册', '0930', '1007', '1011', '1012', '1013']);
-const passiveKeys = new Set(PASSIVE_ROLE_IDS.map(id => legacyKeys[id - 1]));
+const passiveKeys = new Set(PASSIVE_ANIMAL_KEYS);
 const activeSeat = player => player && (player.membership ?? 'active') === 'active'
   && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8;
 const owns = (player, account) => activeSeat(player) && ownsIngestSeat(player, account);
-const rulesVersion = room => String(room.current?.rulesVersion ?? room.current?.ruleVersion ?? room.rulesVersion ?? room.ruleVersion ?? '1013');
+const rulesVersion = room => String(room.current?.rulesVersion ?? '1013');
 
-function animal(room, roleId, catalog) {
-  const version = rulesVersion(room);
-  const key = supportedVersions.has(version) && Number.isInteger(roleId) ? legacyKeys[roleId - 1] : null;
-  const entry = key ? catalog?.get(roleId) : null;
-  return entry && String(entry.version) === version ? { key, ...entry.animal } : null;
+// The catalog keeps its numeric entry id; the room stores the animalKey.
+function animal(room, key, catalog) {
+  const entry = isAnimalKey(key) ? catalog?.get(catalogAnimalId(key)) : null;
+  return entry && String(entry.version) === rulesVersion(room) ? { ...entry.animal, key } : null;
 }
 
 /** Private website-owned context. It must remain outside capture.context,
@@ -42,14 +34,14 @@ export function projectIngestCompanionContext({ rooms, account, resolution, cata
   if (!room || room.phase === 'finished' || !owns(player, account)) return null;
   const ended = formalNativeRoundEnded(room.phase);
   const pick = room.current?.picks?.[player.id];
-  const assigned = ended ? null : animal(room, typeof pick === 'object' ? pick?.roleId : pick, catalog);
+  const assigned = ended ? null : animal(room, pick, catalog);
   const copy = (room.current?.skills ?? []).find(request => request.playerId === player.id
     && request.status === 'approved' && (request.kind ?? request.payload?.mode) === 'copy');
   let effective = assigned;
   if (assigned?.key === 'parrot' && copy) {
     // Resolve a use of the approved ability, not the copy declaration itself.
     // A declaration's id/kind would exclude it from roleForSkill's lookup.
-    try { effective = animal(room, roleForSkill(room, { playerId: player.id, roleId: assigned.id, kind: 'use' }), catalog); }
+    try { effective = animal(room, roleForSkill(room, { playerId: player.id, animalKey: assigned.key, kind: 'use' }), catalog); }
     catch { effective = null; }
   }
   const passive = !!effective && passiveKeys.has(effective.key);
@@ -62,7 +54,7 @@ export function projectIngestCompanionContext({ rooms, account, resolution, cata
     animalKey: assigned?.key ?? null, animalName: assigned?.name ?? null,
     effectiveAnimalKey: effective?.key ?? null, effectiveAnimalName: effective?.name ?? null,
     skillName: effective?.skill ?? null, skillDescription: effective?.rules ?? null,
-    skillStages: effective ? ROLE_SKILL_STAGES[effective.id] ?? [] : [],
+    skillStages: effective ? ROLE_SKILL_STAGES[effective.key] ?? [] : [],
     skillTimingText: effective?.when ?? null, skillMode: effective ? passive ? 'passive' : 'active' : null,
     skillPassive: passive, skillState: effective ? passive ? 'passive' : 'website' : 'unassigned',
     skillStateText: ended ? '本局已结束' : effective ? passive ? '被动技能 · 无需发动' : '请在网页查看与操作' : '等待分配技能',

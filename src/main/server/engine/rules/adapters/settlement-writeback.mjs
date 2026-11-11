@@ -3,7 +3,6 @@
  * (skills.mjs:1921) so callers can switch without touching storage shape.
  * Source: beta-new-engine-20261107 stage 08 cutover. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
-import { GOD_ROLE_ID } from '#server/engine/rules/ruleset.mjs';
 
 const finite = (value, label) => {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError(`Settlement ${label} must be finite`);
@@ -18,8 +17,8 @@ function godRow(room, results) {
   return immutable({
     ...(source ?? { rank: null, baseScore: 0, skillScore: 0, skillDelta: 0, adjustment: 0, penaltyScore: 0,
       finalScore: 0, note: '本局未确认共生，不计积分', trace: [] }),
-    kind: 'god', playerId: god.id, roleId: GOD_ROLE_ID, judgeName: god.name ?? null,
-    borrowedRoleId: current.borrowedRoleId ?? null, boundPlayerId: current.boundPlayerId ?? null,
+    kind: 'god', playerId: god.id, judgeName: god.name ?? null,
+    borrowedAnimalKey: current.borrowedAnimalKey ?? null, boundPlayerId: current.boundPlayerId ?? null,
     ...(god.automatic ? { automatic: true } : {}),
   });
 }

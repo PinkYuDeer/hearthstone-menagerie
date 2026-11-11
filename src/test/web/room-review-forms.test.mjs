@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lobby, rank, sourceScenario, confirmEntryNotices, confirmOpenNotices } from '#test/server/support/room.mjs';
-import { roleId } from '#test/server/support/animals.mjs';
+
 import { openingSnapshot } from '#test/server/support/opening.mjs';
 import { applyEvidence } from '#test/server/support/opponent-facts.mjs';
 import { openPage, fill } from '#test/web/support/page.mjs';
@@ -14,7 +14,7 @@ import { actions } from '#web/js/tournament/runtime.js';
 
 test('W07 early game end: companion game one ended before God binding → judge confirms the candidate → review_early_game_end', async () => {
   const s = lobby({});
-  s.act('draw'); s.act('advance'); s.act('choose_god_role', { roleId: roleId('bear') });
+  s.act('draw'); s.act('advance'); s.act('choose_god_role', { animalKey: 'bear' });
   confirmEntryNotices(s); s.start();
   applyEvidence(s, openingSnapshot(s, { round: 4 }));
   // Everyone but the winner is out in round 6, before the round-8 God binding.

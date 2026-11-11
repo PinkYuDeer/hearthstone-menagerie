@@ -23,7 +23,7 @@ export function terminalForMatrix(builder, round = 20) {
 function freeReflectors(builder, recipient) {
   const room = builder.persisted();
   assert.notEqual(room.roundNumber, 1, 'Shared interaction fixtures use a later game and legal from1 God grants');
-  assert.equal(room.current.god.borrowedRoleId == null, true, 'Do not overwrite an existing God grant');
+  assert.equal(room.current.god.borrowedAnimalKey == null, true, 'Do not overwrite an existing God grant');
   const deaths = new Set(room.current.scenarioFacts.filter(row => row.kind === 'eliminationRound'
     && row.state === 'known' && !row.withdrawn).map(row => row.key.playerId));
   const free = room.players.map(row => row.id).filter(id => id !== recipient

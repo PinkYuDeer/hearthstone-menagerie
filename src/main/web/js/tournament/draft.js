@@ -41,7 +41,7 @@ export function draftProgressMarkup({isBan,order,completeCount,allDone,advanceLa
 export function crowdPickState(){
   if(!viewState.room||viewState.room.phase!=='pick'||viewState.room.roundNumber<2)return null;
   const players=viewState.room.players.filter(player=>!(viewState.room.current.lockedPickIds||[]).includes(player.id));
-  const ready=player=>{const value=viewState.room.current.pickReady?.[player.id];return !!viewState.room.current.picks[player.id]&&!!value&&value.roundNumber===viewState.room.roundNumber&&value.roleId===viewState.room.current.picks[player.id];};
+  const ready=player=>{const value=viewState.room.current.pickReady?.[player.id];return !!viewState.room.current.picks[player.id]&&!!value&&value.roundNumber===viewState.room.roundNumber&&value.animalKey===viewState.room.current.picks[player.id];};
   return {players,waiting:players.filter(player=>!ready(player)),ready};
 }
 // @tournament-end
@@ -60,7 +60,7 @@ export function crowdPickReadyMarkup(){
 export async function confirmPickAnimal(ready=true){
   const state=viewActions.crowdPickState(),player=viewActions.myPlayer();
   if(viewState.busy||viewActions.isJudge()||!state||!player||!state.players.some(item=>item.id===player.id)||!viewState.room.current.picks[player.id])return;
-  await viewActions.act('confirm_pick_animal',{playerId:player.id,draftRound:viewState.room.roundNumber,expectedRoleId:viewState.room.current.picks[player.id],ready},ready?'已准备就绪，等待裁判进入赛前准备':'已取消就绪，可以继续选择');
+  await viewActions.act('confirm_pick_animal',{playerId:player.id,draftRound:viewState.room.roundNumber,expectedAnimalKey:viewState.room.current.picks[player.id],ready},ready?'已准备就绪，等待裁判进入赛前准备':'已取消就绪，可以继续选择');
 }
 // @tournament-end
 
@@ -110,7 +110,7 @@ export function draftPlayerStatusMarkup(id){
 
 export function sortedDraftAnimals(){
   const staged=viewState.room.phase==='ban',locked=viewState.room.current.lockedPickIds||[];
-  const picked=new Set(Object.entries(viewState.room.current.picks).filter(([id])=>locked.includes(id)).map(([,role])=>Number(role)));
+  const picked=new Set(Object.entries(viewState.room.current.picks).filter(([id])=>locked.includes(id)).map(([,role])=>role));
   const banned=new Set(Object.entries(viewState.room.current.bans).filter(([id])=>!staged||viewState.room.current.banConfirmed?.[id]).flatMap(([,values])=>values));
   const bucket=role=>banned.has(role.id)?2:picked.has(role.id)?1:0;
   return [...viewActions.roomAnimalRoles()].sort((a,b)=>bucket(a)-bucket(b));
@@ -120,13 +120,13 @@ export function sortedDraftAnimals(){
 // @tournament-source {"order":253,"kind":"declaration","name":"stageDraftAnimalMarkup"}
 
 export function stageDraftAnimalMarkup(role,{activeId,canAct,picked,bans}){
-  const ownerId=Object.entries(viewState.room.current.picks).find(([,value])=>Number(value)===role.id)?.[0];
+  const ownerId=Object.entries(viewState.room.current.picks).find(([,value])=>value===role.id)?.[0];
   const banOwner=Object.entries(viewState.room.current.bans).find(([,values])=>values.includes(role.id))?.[0];
   const chosen=picked===role.id,banned=!!banOwner,blocked=!!ownerId&&ownerId!==activeId||!!banOwner&&banOwner!==activeId;
   const label=banOwner?`${viewActions.playerName(banOwner)} · 禁用`:ownerId?`${viewActions.playerName(ownerId)} · 选择`:'';
   const status=chosen?'本局身份':banned?'已禁用':ownerId?'已被选择':'可选择';
   const abilityId=`draft-ability-${viewState.room.roundNumber}-${role.id}`;
-  return `<div class="animal-choice animal-platform is-draft-static ${ownerId&&!banned?'is-draft-raised':'is-draft-sunk'} ${banned?'is-draft-banned':''} ${canAct&&!blocked&&!banned?'is-draft-selectable':''}" data-animal="${role.id}" data-arena-flip="draft-${role.id}">${label?`<span class="draft-owner ${ownerId===activeId||banOwner===activeId?'is-own':''}">${viewActions.escapeHTML(label)}</span>`:''}<button class="animal-option ${chosen?'selected':''} ${blocked?'unavailable':''}" type="button" data-role="${role.id}" data-draft="stage" data-player="${activeId||''}" aria-pressed="${chosen}" aria-label="选择 ${role.name}" ${!canAct||blocked?'disabled':''}><span class="arena-card-stage" data-flip-stage><span class="arena-card-turn"><span class="arena-card-face arena-card-front"><span class="animal-index">${String(role.id).padStart(2,'0')}</span><strong>${role.name}</strong><small>${role.skill}</small><span class="draft-skill-intro">${viewActions.escapeHTML(role.effect)}</span><span class="draft-skill-timing">${role.when}</span></span><span id="${abilityId}" class="arena-card-face arena-card-back" aria-hidden="true" inert><span class="arena-card-scroll"><strong>${role.name} · ${role.skill}</strong><span class="draft-skill-rules">${viewActions.escapeHTML(role.rules||role.brief)}</span>${role.note?`<small>${viewActions.escapeHTML(role.note)}</small>`:''}</span></span></span></span><span class="animal-state">${status}</span></button>${canAct&&!blocked?`<button type="button" class="stage-ban-button" data-action="stage-ban-role" data-role="${role.id}" data-player="${activeId}" aria-label="${bans.includes(role.id)?'撤回禁用':'禁用'} ${role.name}">${bans.includes(role.id)?'撤回禁用':'禁用'}</button>`:''}<button class="arena-flip-button draft-flip-button" type="button" data-flip-control data-flip-label="${role.name}的技能" aria-label="查看 ${role.name}的技能" aria-expanded="false" aria-controls="${abilityId}"><span class="flip-button-label">详情</span><span aria-hidden="true">↻</span></button></div>`;
+  return `<div class="animal-choice animal-platform is-draft-static ${ownerId&&!banned?'is-draft-raised':'is-draft-sunk'} ${banned?'is-draft-banned':''} ${canAct&&!blocked&&!banned?'is-draft-selectable':''}" data-animal="${role.catalogId}" data-animal-key="${role.id}" data-arena-flip="draft-${role.id}">${label?`<span class="draft-owner ${ownerId===activeId||banOwner===activeId?'is-own':''}">${viewActions.escapeHTML(label)}</span>`:''}<button class="animal-option ${chosen?'selected':''} ${blocked?'unavailable':''}" type="button" data-role="${role.id}" data-draft="stage" data-player="${activeId||''}" aria-pressed="${chosen}" aria-label="选择 ${role.name}" ${!canAct||blocked?'disabled':''}><span class="arena-card-stage" data-flip-stage><span class="arena-card-turn"><span class="arena-card-face arena-card-front"><span class="animal-index">${String(role.id).padStart(2,'0')}</span><strong>${role.name}</strong><small>${role.skill}</small><span class="draft-skill-intro">${viewActions.escapeHTML(role.effect)}</span><span class="draft-skill-timing">${role.when}</span></span><span id="${abilityId}" class="arena-card-face arena-card-back" aria-hidden="true" inert><span class="arena-card-scroll"><strong>${role.name} · ${role.skill}</strong><span class="draft-skill-rules">${viewActions.escapeHTML(role.rules||role.brief)}</span>${role.note?`<small>${viewActions.escapeHTML(role.note)}</small>`:''}</span></span></span></span><span class="animal-state">${status}</span></button>${canAct&&!blocked?`<button type="button" class="stage-ban-button" data-action="stage-ban-role" data-role="${role.id}" data-player="${activeId}" aria-label="${bans.includes(role.id)?'撤回禁用':'禁用'} ${role.name}">${bans.includes(role.id)?'撤回禁用':'禁用'}</button>`:''}<button class="arena-flip-button draft-flip-button" type="button" data-flip-control data-flip-label="${role.name}的技能" aria-label="查看 ${role.name}的技能" aria-expanded="false" aria-controls="${abilityId}"><span class="flip-button-label">详情</span><span aria-hidden="true">↻</span></button></div>`;
 }
 // @tournament-end
 
@@ -146,11 +146,11 @@ export function stageDraftPhaseMarkup(){
 export async function updateStageDraft(button,ban=false){
   if(viewState.busy||viewState.room.phase!=='ban')return;
   const playerId=button.dataset.player;if(playerId!==viewActions.stageDraftTurnId()||!(viewActions.isJudge()||viewActions.myPlayer()?.id===playerId))return;
-  const id=Number(button.dataset.role),required=viewState.room.current.banOrder.indexOf(playerId)+1,selected=viewState.room.current.picks[playerId]||null,selection=new Set(viewState.room.current.bans[playerId]||[]);
-  let roleId=selected;
-  if(ban){if(selection.has(id))selection.delete(id);else if(selection.size>=required){viewActions.toast(`本阶段最多禁用 ${required} 个，先撤回一个禁用`,true);return;}else selection.add(id);if(roleId===id)roleId=null;}
-  else{roleId=selected===id?null:id;selection.delete(id);}
-  await viewActions.act('stage_draft',{playerId,roleId,roles:[...selection],confirmed:false});
+  const id=(button.dataset.role),required=viewState.room.current.banOrder.indexOf(playerId)+1,selected=viewState.room.current.picks[playerId]||null,selection=new Set(viewState.room.current.bans[playerId]||[]);
+  let animalKey=selected;
+  if(ban){if(selection.has(id))selection.delete(id);else if(selection.size>=required){viewActions.toast(`本阶段最多禁用 ${required} 个，先撤回一个禁用`,true);return;}else selection.add(id);if(animalKey===id)animalKey=null;}
+  else{animalKey=selected===id?null:id;selection.delete(id);}
+  await viewActions.act('stage_draft',{playerId,animalKey,roles:[...selection],confirmed:false});
 }
 // @tournament-end
 
@@ -204,8 +204,8 @@ export function legacyDraftPhaseMarkup(){
 export function animateDraftChanges(before,next){
   if(!before||before.id!==next.id||before.phase!==next.phase||before.roundNumber!==next.roundNumber||!['ban','pick'].includes(next.phase)||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const claimed=(state,id)=>Object.values(state.phase==='ban'?state.current.bans:state.current.picks).some(v=>Array.isArray(v)?v.includes(id):v===id);
-  viewState.app.querySelectorAll('.animal-choice[data-animal]').forEach(card=>{
-    const id=Number(card.dataset.animal),previous=claimed(before,id),current=claimed(next,id);
+  viewState.app.querySelectorAll('.animal-choice[data-animal-key]').forEach(card=>{
+    const id=card.dataset.animalKey,previous=claimed(before,id),current=claimed(next,id);
     const shadow=occupied=>`var(--platform-shadow-${(next.phase==='pick'?occupied:!occupied)?'raised':'rest'})`;
     if(previous!==current)card.animate([{boxShadow:shadow(previous)},{boxShadow:shadow(current)}],{duration:350,easing:'cubic-bezier(.2,.65,.3,1)'});
   });

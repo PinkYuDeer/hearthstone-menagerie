@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { animalKeyFor, deriveScores, RULE_SET, settlementWriteback } from '#server/engine/rules/index.mjs';
+import { animalKeyOf, deriveScores, RULE_SET, settlementWriteback } from '#server/engine/rules/index.mjs';
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
 import { archivedResultShapeIssues, compareArchivedResults } from '#scripts/dev/rules/archive-comparison.mjs';
 
@@ -73,7 +73,7 @@ function archivedScope(room, game) {
 function archivedGod(game) {
   const saved = game.godResult;
   if (saved?.playerId != null && !identity(saved.playerId)) invalid(['godResult.playerId']);
-  if (game.god?.borrowedRoleId != null && !identity(saved?.playerId)) missing(['godResult.playerId']);
+  if (game.god?.borrowedAnimalKey != null && !identity(saved?.playerId)) missing(['godResult.playerId']);
   return saved?.playerId == null ? null : { id: saved.playerId, name: saved.judgeName ?? game.god?.judgeName ?? null,
     automatic: saved.automatic === true || game.god?.automatic === true };
 }
@@ -94,7 +94,7 @@ export function reconstructArchivedGame(sourceRoom, index) {
     || ['skills', 'combatEvents', 'battleReports', 'damageReports'].some(field => !Array.isArray(game[field]))) invalid(['archived-records']);
   const absentPicks = players.filter(player => game.picks[player.id] == null).map(player => `picks.${player.id}`);
   if (absentPicks.length) missing(absentPicks);
-  try { players.forEach(player => animalKeyFor(game.picks[player.id], game.rulesVersion)); }
+  try { players.forEach(player => animalKeyOf(game.picks[player.id])); }
   catch (_error) { invalid(['picks']); }
   const current = clone(game);
   for (const field of ['results', 'number', 'confirmedAt', 'godResult', 'rankings', 'skillResults', 'skillTrace', 'settings']) delete current[field];

@@ -1,14 +1,11 @@
-import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from "#server/engine/rules/ruleset.mjs";
+import { isAnimalKey } from "#server/engine/rules/ruleset.mjs";
 import { attributedEffects } from "#server/engine/rules/adapters/skill-impact.mjs";
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 /** Read-only consumers also receive serialized state objects (test kits), not
  * only engine instances; prefer the engine view when it exists. */
 const roomStates = engine => typeof engine?.roomStates === 'function' ? engine.roomStates() : engine?.rooms ?? {};
-const roleNumber = value => {
-  const id = Number(value && typeof value === 'object' ? value.roleId : value);
-  return Number.isInteger(id) && id >= 1 && id <= ANIMAL_ROLE_COUNT ? id : null;
-};
+const roleNumber = value => isAnimalKey(value) ? value : null;
 
 function confirmedRounds(engine, room) {
   const rounds = [];
@@ -36,7 +33,7 @@ function confirmedRounds(engine, room) {
 }
 
 function versionOf(round) {
-  const version = round.rulesVersion ?? round.ruleVersion;
+  const version = round.rulesVersion;
   if (typeof version === 'string' && version.trim()) return version.trim();
   if (Number.isSafeInteger(version) && version > 0) return String(version);
   return null;
@@ -79,14 +76,14 @@ function placementOf(round, result, playerId, participants) {
 }
 
 /** Aggregate only confirmed real games. Missing rule versions stay unknown. */
-export function animalStats(engine, roleId) {
-  const requestedRole = roleNumber(roleId);
-  if (requestedRole == null) throw new RangeError('动物编号无效');
+export function animalStats(engine, animalKey) {
+  const requestedRole = roleNumber(animalKey);
+  if (requestedRole == null) throw new RangeError('动物无效');
   const versions = new Map();
   const unversioned = empty();
   // Isolated demo engines are marked by their construction options.
   if (!engine || engine.options?.isolatedDemo === true) {
-    return { roleId: requestedRole, versions: [], unversioned: finish(unversioned) };
+    return { animalKey: requestedRole, versions: [], unversioned: finish(unversioned) };
   }
   for (const room of Object.values(roomStates(engine))) {
     if (room.demo || room.betaTest?.enabled) continue;
@@ -109,7 +106,7 @@ export function animalStats(engine, roleId) {
       const godResultIds = new Set();
       for (const result of round.results) {
         if (!result) continue;
-        if (result.kind === 'god' || result.playerId === room.god?.id || Number(result.roleId) === GOD_ROLE_ID) {
+        if (result.kind === 'god' || result.playerId === room.god?.id) {
           godResultIds.add(result.playerId);
           continue;
         }
@@ -127,7 +124,7 @@ export function animalStats(engine, roleId) {
       }
       // Some legacy archives contain result roles but no saved picks.
       for (const [playerId, result] of nativeResults) {
-        if (!Object.hasOwn(round.picks ?? {}, playerId) && roleNumber(result.roleId) === requestedRole) selectedIds.add(playerId);
+        if (!Object.hasOwn(round.picks ?? {}, playerId) && roleNumber(result.animalKey) === requestedRole) selectedIds.add(playerId);
       }
       bucket.selections += selectedIds.size;
       if (selectedIds.size) bucket.selectedRounds++;
@@ -168,7 +165,7 @@ export function animalStats(engine, roleId) {
     }
   }
   return {
-    roleId: requestedRole,
+    animalKey: requestedRole,
     versions: [...versions].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))
       .map(([version, bucket]) => ({ version, ...finish(bucket) })),
     unversioned: finish(unversioned),

@@ -1,8 +1,7 @@
-import { ANIMAL_KEYS, ANIMAL_NAMES, GOD_ROLE_ID } from "#server/engine/rules/ruleset.mjs";
+import { ANIMAL_NAMES, isAnimalKey } from "#server/engine/rules/ruleset.mjs";
 import { compareStanding } from "#server/engine/standings.mjs";
 import { accountRoundSkillImpact, emptySkillImpact } from "#server/engine/rules/adapters/skill-impact.mjs";
 
-const ROLE_NAMES = Object.freeze(['', ...ANIMAL_KEYS.map(key => ANIMAL_NAMES[key])]);
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const score = value => finite(value) ? value : 0;
@@ -18,11 +17,12 @@ const allRoomPlayers = room => {
 /** Read-only consumers also receive serialized state objects (test kits), not
  * only engine instances; prefer the engine view when it exists. */
 const roomStates = engine => typeof engine?.roomStates === 'function' ? engine.roomStates() : engine?.rooms ?? {};
-const animalName = roleId => roleId === GOD_ROLE_ID ? '上帝' : ROLE_NAMES[roleId] ?? '未记录动物';
-const roleNumber = value => {
-  const id = Number(typeof value === 'object' && value ? value.roleId : value);
-  return Number.isInteger(id) && id > 0 && id <= GOD_ROLE_ID ? id : null;
-};
+// A God seat without a borrowed animal is listed under its own key.
+const GOD_KEY = 'god';
+const animalName = animalKey => animalKey === GOD_KEY ? '上帝' : ANIMAL_NAMES[animalKey] ?? '未记录动物';
+const roleNumber = value => isAnimalKey(value) ? value : null;
+const ANIMAL_ORDER = Object.keys(ANIMAL_NAMES);
+const animalOrder = key => { const index = ANIMAL_ORDER.indexOf(key); return index < 0 ? Infinity : index; };
 
 function settledRounds(engine, room) {
   const rounds = (room.rounds ?? []).filter(round => round.confirmedAt && Array.isArray(round.results));
@@ -45,20 +45,20 @@ function settledRounds(engine, room) {
 function ownSkillDetails(result) {
   const recipientIds = new Set([result.playerId]);
   if (result.kind === 'god' && result.boundPlayerId) recipientIds.add(result.boundPlayerId);
-  const fields = ['roleId', 'label', 'delta', 'effectRound', 'immune', 'attemptedDelta', 'reflected', 'originalDelta', 'turtleAdjusted', 'reflectionReward', 'nonScoreReflection', 'backlash'];
+  const fields = ['animalKey', 'label', 'delta', 'effectRound', 'immune', 'attemptedDelta', 'reflected', 'originalDelta', 'turtleAdjusted', 'reflectionReward', 'nonScoreReflection', 'backlash'];
   return (Array.isArray(result.trace) ? result.trace : [])
     .filter(entry => recipientIds.has(entry.playerId) && finite(entry.delta))
     .map(entry => Object.fromEntries(fields.filter(field => Object.hasOwn(entry, field)).map(field => [field, structuredClone(entry[field])])));
 }
 
 function detailFor(room, round, result, god = false) {
-  const roleId = god
-    ? roleNumber(result.borrowedRoleId ?? round.god?.borrowedRoleId) ?? GOD_ROLE_ID
-    : roleNumber(round.picks?.[result.playerId] ?? result.roleId);
+  const animalKey = god
+    ? roleNumber(result.borrowedAnimalKey ?? round.god?.borrowedAnimalKey) ?? GOD_KEY
+    : roleNumber(round.picks?.[result.playerId] ?? result.animalKey);
   const detail = {
     round: round.number,
-    roleId,
-    animal: animalName(roleId),
+    animalKey,
+    animal: animalName(animalKey),
     rank: Number.isInteger(result.rank) ? result.rank : null,
     baseScore: score(result.baseScore),
     skillScore: score(result.skillScore ?? result.skillDelta),
@@ -108,8 +108,7 @@ function accountMatches(engine, name) {
     for (const round of rounds) {
       for (const result of round.results) {
         if (playerIds.has(result.playerId) && finite(result.finalScore)
-          && result.kind !== 'god'
-          && roleNumber(round.picks?.[result.playerId] ?? result.roleId) !== GOD_ROLE_ID) {
+          && result.kind !== 'god') {
           const detail = detailFor(room, round, result);
           details.push(detail);
           roleDetails.player.push(detail);
@@ -136,7 +135,7 @@ function accountMatches(engine, name) {
     const tied = place !== null && [...stats.values()].filter(other => compareStanding(other, standing) === 0).length > 1;
     const usedAnimals = [];
     for (const detail of details) {
-      if (!usedAnimals.some(animal => animal.roleId === detail.roleId)) usedAnimals.push({ roleId: detail.roleId, name: detail.animal });
+      if (!usedAnimals.some(animal => animal.animalKey === detail.animalKey)) usedAnimals.push({ animalKey: detail.animalKey, name: detail.animal });
     }
     const rolePlaces = {
       player: roleDetails.player.length && stats.get(players[0]?.id)
@@ -175,30 +174,30 @@ function animalHistory(matches, includeMatches = false) {
   for (const match of matches) {
     const matchDetails = new Map();
     for (const detail of match.details) {
-      const item = animals.get(detail.roleId) ?? { roleId: detail.roleId, name: detail.animal, uses: 0, wins: 0, totalScore: 0, averageScore: 0, ...(includeMatches ? { matches: [] } : {}) };
+      const item = animals.get(detail.animalKey) ?? { animalKey: detail.animalKey, name: detail.animal, uses: 0, wins: 0, totalScore: 0, averageScore: 0, ...(includeMatches ? { matches: [] } : {}) };
       item.uses++;
       item.wins += detail.rank === 1 ? 1 : 0;
       item.totalScore += detail.finalScore;
-      animals.set(detail.roleId, item);
+      animals.set(detail.animalKey, item);
       if (includeMatches) {
-        const details = matchDetails.get(detail.roleId) ?? [];
+        const details = matchDetails.get(detail.animalKey) ?? [];
         details.push(detail);
-        matchDetails.set(detail.roleId, details);
+        matchDetails.set(detail.animalKey, details);
       }
     }
-    for (const [roleId, details] of matchDetails) {
-      const item = animals.get(roleId);
+    for (const [animalKey, details] of matchDetails) {
+      const item = animals.get(animalKey);
       item.matches.push({
         ...match,
         rounds: details.length,
         totalScore: details.reduce((sum, detail) => sum + detail.finalScore, 0),
-        animals: [{ roleId, name: item.name }],
+        animals: [{ animalKey, name: item.name }],
         details,
       });
     }
   }
   return [...animals.values()].map(item => ({ ...item, averageScore: average(item.totalScore, item.uses) }))
-    .sort((a, b) => b.uses - a.uses || (a.roleId ?? Infinity) - (b.roleId ?? Infinity));
+    .sort((a, b) => b.uses - a.uses || animalOrder(a.animalKey) - animalOrder(b.animalKey));
 }
 
 function roleSummary(matches, kind) {
@@ -288,7 +287,7 @@ export function accountStats(engine, name, { includeAnimals = true, page, pageSi
       if (role === 'all') return match;
       const details = match.details.filter(detail => detail.kind === role);
       const animals = [];
-      for (const detail of details) if (!animals.some(animal => animal.roleId === detail.roleId)) animals.push({ roleId: detail.roleId, name: detail.animal });
+      for (const detail of details) if (!animals.some(animal => animal.animalKey === detail.animalKey)) animals.push({ animalKey: detail.animalKey, name: detail.animal });
       return {
         ...match,
         role,
@@ -328,8 +327,7 @@ export function accountPlayerRounds(engine, name) {
     for (const round of settledRounds(engine, room)) {
       if (!Number.isInteger(round.number) || round.number < 1 || countedRounds.has(round.number)) continue;
       const played = round.results.some(result => playerIds.has(result.playerId)
-        && finite(result.finalScore) && result.kind !== 'god'
-        && roleNumber(round.picks?.[result.playerId] ?? result.roleId) !== GOD_ROLE_ID);
+        && finite(result.finalScore) && result.kind !== 'god');
       if (played) {
         countedRounds.add(round.number);
         count++;

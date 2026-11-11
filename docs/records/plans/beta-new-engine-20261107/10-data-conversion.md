@@ -20,7 +20,7 @@ beta 库里有从主站导入的真实账号和社区数据，不能丢（README
   - 结果：清单与副本统计见 [data-conversion-20261111.md](../../testing/data-conversion-20261111.md)；副本 5 个房间全部已完赛、14 行归档全部已解散，`ruleVersion`/`rulesVersionAssignment` 0 处，`roleId` 1086 处。
   - 调整（2026-11-11）：图鉴与社区表以数字编号为条目身份（社区表按计划不碰），保留一处图鉴编号对照，只供图鉴和社区入口使用；任务 2 拆成两个提交：先删版本开关与指定残留，再把房间链路的数字编号换成 `animalKey`。
 
-- [ ] **任务 2. 删除残留**
+- [x] **任务 2. 删除残留**
   - 改动范围：任务 1 列出的位置。
   - 每个开关只保留最新的一支；删除所有数字动物编号表和映射；`check:source` 中的数字编号检查在服务端和页面全面启用。
   - 事实层里残留的动物名：`rules/facts/tribe-count.mjs` 的 `formKey: 'peacock-counts'` 改为按事实命名；`rules/facts/board-minion-count.mjs` 中狐狸旧契约的分支删除；`rules/facts/armor-initial.mjs` 的 `legacyInitialArmor` 删除；`rules/adapters/room-records.mjs`、`room-score-inputs.mjs` 中手写的 `passiveAnimals` 名单改为从动物定义推导。
@@ -34,6 +34,13 @@ beta 库里有从主站导入的真实账号和社区数据，不能丢（README
     - `rulesVersion` 作为局记录标签保留，`RULES_VERSION` 只留 `ruleset.mjs` 一份；`rules-version.mjs` 删除。按版本分支的判断（含 `coverageActive` 的 `'1013'`）全部删除。
     - 页面删 `sequentialDraft`、`legacyStepperMarkup`、`legacyDrawPhaseMarkup`；`archive-reconstruction` 只核对 `rulesVersion`。
     - `passiveAnimals` 由 `isPassiveAnimal(定义)` 推导，结果与原名单加穿山甲一致（`room-score-inputs` 原本已按定义把穿山甲算作被动）。
+
+  - 编排者抽查（2026-11-11，`ced8289b` 之后）：
+    - **guard 依据**：`ced8289b` 改了 guard 文件（`lifecycle` 的 G12–G15 删掉了“不确认”一支，`room-contracts`、`settlement-authority-guards`、`notification-guards` 等改用 `s.start()`/`s.prepare()`），提交说明没写依据（README 第 4 节第 10 条）。补在下一个提交的说明和本任务结果里：依据是本阶段“每个开关只保留最新一支”，以及页面建房一直发确认版本 1。
+    - **409 的原因要核对**：guard 里原来的 `assert.throws(() => act("start_game" 或 "prepare_settlement"), { status: 409 })` 改成走 `start()`/`prepare()` 之后，辅助函数先替测试确认了名单。逐条核对这些 409 的报错文字改前改后相同，确保拦截原因没有变成别的；不同的停下报告。
+    - **C# 伴侣**：`src/main/companion` 里还有 `animalId`：`HomePresentation.cs` 的回退判断，以及 `MainWindow.Preview.cs`、`OverlayWindow.cs`、`RoomLifecyclePreview.cs` 的预览数据。一并改为只用 `animalKey`，写进任务 1 清单；构建一次伴侣，不发布（发布在阶段 17）。
+  - 409 核对（2026-11-11）：13 条中 2 条不同（G15、G16 第一处 `s.prepare()` 改报“未发动名单已变化”）。原因是公开的局后等待名单把未提交局后核对的蜘蛛/公鸡持有者也算进去，而结算前校验只认缺局后声明的人，页面按名单确认会被拒。用户选择修服务端：`public-room.mjs` 的 `waitingIds` 改为只列缺声明者，局后核对仍计入“未就绪”；改后 13 条与改前逐字相同。
+  - 结果：`ced8289b` 删版本开关；第二个提交把房间、归档、统计、成就、页面、伴侣的数字编号换成 `animalKey`，图鉴编号对照只留服务端一处，`check:source` 全量检查 0 发现；伴侣编译 0 错误；全量 2319/2319（56 秒），冒烟 17/17。
 
 - [ ] **任务 3. 转换工具** `scripts/maintenance/convert-rooms-latest.mjs`
   - 输入数据库路径。默认 dry-run，显式加 `--apply` 才写入。
@@ -57,7 +64,9 @@ beta 库里有从主站导入的真实账号和社区数据，不能丢（README
   - 结果写进记录。
 
 - [ ] **任务 5. 转换 beta 库**
-  - beta 服务是停止状态。对 `data/live/` 中的网站库先 dry-run，核对报告与副本结果一致，再 `--apply`。
+  - beta 服务是停止状态。对 `data/live/` 中的网站库先 dry-run，核对报告与副本结果一致。
+  - 任务 1 的副本取自 2026-11-05 的启动备份，不是 `data/live/` 本身。dry-run 前先确认 `data/live/website.sqlite` 在那之后没有新的写入（房间、账号、社区各表行数与副本一致）；不一致就重新从 `data/live/` 做副本，重走任务 4。
+  - 这个库里有真实账号，`--apply` 不容易撤回：dry-run 之后**停下报告用户**，内容为各表改动行数、分数汇总、自动快照路径。用户确认后再 `--apply`。
   - 失败时用自动快照恢复，然后停止并报告。
 
 ## 验收

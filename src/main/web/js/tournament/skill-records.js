@@ -16,7 +16,7 @@ export function skillReviewStatus(request){
 export function skillChoiceMarkup(request,{final=false}={}){
   const p=request.payload||{},items=[],runtime=request.runtimeEffect;
   const reflected=request.kind!=='copy'&&p.mode!=='copy'&&request.status!=='rejected'&&!!(runtime?.reflectionCount||runtime?.reflectionRequestIds?.length);
-  const form=viewActions.declarationForm(viewActions.requestEffectiveRoleId(request));
+  const form=viewActions.declarationForm(viewActions.requestEffectiveAnimalKey(request));
   const editable=viewActions.canEditSkillDeclaration(request);
   const editButton=label=>`<button type="button" class="skill-choice-edit" data-edit-skill="1" data-request="${request.id}" aria-label="编辑${viewActions.escapeHTML(label)}" title="编辑${viewActions.escapeHTML(label)}">编辑</button>`;
   const add=(label,value,reflection=false,editChoice=true)=>{if(value!==undefined&&value!==null&&value!==''){const edit=editable&&!reflection&&editChoice?editButton(label):'';items.push(`<div class="skill-choice${reflection?' reflection-choice':''}"><span>${viewActions.escapeHTML(label)}</span><strong>${viewActions.escapeHTML(value)}</strong>${edit}</div>`);}};
@@ -25,7 +25,7 @@ export function skillChoiceMarkup(request,{final=false}={}){
     if(choice.ordered){items.push(`<div class="skill-choice monkey-prediction-summary"><span>${viewActions.escapeHTML(choice.label)}</span><ol>${choice.ordered.map(text=>`<li><strong>${viewActions.escapeHTML(text)}</strong></li>`).join('')}</ol>${editable?editButton(choice.label):''}<small>${editable?'当局结算确认前，裁判可修正':viewState.room.phase==='pregame'?'开局前可重新选择':'赛前声明已锁定'}</small></div>`);continue;}
     add(choice.target&&reflected?'原始选择':choice.label,choice.value,false,choice.editable!==false);
   }
-  if(p.copiedRoleId)add('复制能力',viewActions.roleById(p.copiedRoleId)?.name);
+  if(p.copiedAnimalKey)add('复制能力',viewActions.roleById(p.copiedAnimalKey)?.name);
   if(p.simultaneousPlayerIds?.length)add('同时淘汰',p.simultaneousPlayerIds.map(viewActions.playerName).join('、'));
   if(p.overrides?.length)add('团宠裁定',p.overrides.map(item=>`${viewActions.playerName(item.playerId)} ${viewActions.signed(item.delta)}`).join('、'));
   // Execution state the server projects onto the request.
@@ -40,7 +40,7 @@ export function skillChoiceMarkup(request,{final=false}={}){
     const rules=form?.execution?.rules||[],ruleText={'tavern.noUpgrade':'不得升级酒馆','tavern.mustUpgrade':'必须升级酒馆'};
     if(runtime.restrictionReversals?.length&&ruleText[rules[1]])add('反转限制',runtime.restrictionReversals.map(item=>`${viewActions.playerName(item.targetId)}：${item.reversed?ruleText[rules[1]]:'恢复原限制'}`).join('；'),true);
     if(runtime.commandingPlayerId)add('实际指挥者',viewActions.playerName(runtime.commandingPlayerId),true);
-    if((viewActions.isJudge()||final)&&runtime.reflectionLayers?.length)add('反弹顺序',runtime.reflectionLayers.map(layer=>layer.actorType==='god'?'上帝':viewActions.roleById(layer.roleId)?.name||'反弹').join(' → '),true);
+    if((viewActions.isJudge()||final)&&runtime.reflectionLayers?.length)add('反弹顺序',runtime.reflectionLayers.map(layer=>layer.actorType==='god'?'上帝':viewActions.roleById(layer.animalKey)?.name||'反弹').join(' → '),true);
     if(runtime.immune)add('实际结果','巨型免疫 · 不生效',true);
     else if(runtime.ineffective)add('实际结果',runtime.summary||'本次未满足生效条件',true);
     else if(runtime.summary)add('执行要求',runtime.summary,true);
@@ -53,7 +53,7 @@ export function skillChoiceMarkup(request,{final=false}={}){
 
 export function canNotifySkill(request){
   // Declarations with an execution the judge announces (the declaration's execution mode).
-  const execution=viewActions.declarationForm(viewActions.requestEffectiveRoleId(request))?.execution;
+  const execution=viewActions.declarationForm(viewActions.requestEffectiveAnimalKey(request))?.execution;
   return viewActions.isJudge()&&!!execution&&(request.automaticReason==='entry_execution'||!request.automatic)&&request.kind!=='copy'&&!request.collaboration&&['pending','approved'].includes(request.status)&&request.effectStatus!=='ineffective'&&(!viewActions.isGodSkill(request)||!!viewState.room.current.god?.boundPlayerId);
 }
 // @tournament-end
@@ -64,7 +64,7 @@ export function skillCollaborationMarkup(request){
   if(viewState.room?.demo?.mode==='player'&&viewState.room.roundNumber>=2)return '';
   const missing=viewActions.collaborationMissing(request),evidence=viewActions.evidenceMissing(request);
   const judge=viewActions.isJudge(),mine=viewActions.myPlayer()?.id,ids=judge?missing:missing.filter(id=>id===mine);
-  const effectiveRole=Number(request.notificationRoleId||request.payload?.copiedRoleId||request.roleId);
+  const effectiveRole=(request.notificationAnimalKey||request.payload?.copiedAnimalKey||request.animalKey);
   // A must-upgrade notice is checked against the upgrade-affordability snapshot, not screenshots.
   const rabbit=viewActions.declarationForm(effectiveRole)?.execution?.receipt==='rabbit_upgrade';
   const collaboration=request.collaboration,notified=!!collaboration&&request.status!=='rejected';
@@ -84,22 +84,22 @@ export function skillCollaborationMarkup(request){
 
 /** A request's heading: the copy form's source and the copied ability, otherwise the ability. */
 export function requestLabel(request){
-  const effective=viewActions.roleById(viewActions.requestEffectiveRoleId(request));
-  const copyUse=(request.kind||request.payload?.mode)==='use'&&viewActions.declarationForm(request.roleId)?.formKey==='copy';
-  return copyUse?`${viewActions.roleById(request.roleId)?.name} → ${effective?.name} · ${effective?.skill}`:effective?.skill||'技能';
+  const effective=viewActions.roleById(viewActions.requestEffectiveAnimalKey(request));
+  const copyUse=(request.kind||request.payload?.mode)==='use'&&viewActions.declarationForm(request.animalKey)?.formKey==='copy';
+  return copyUse?`${viewActions.roleById(request.animalKey)?.name} → ${effective?.name} · ${effective?.skill}`:effective?.skill||'技能';
 }
 
 // @tournament-source {"order":422,"kind":"declaration","name":"compactSkillRequestMarkup"}
 
 export function compactSkillRequestMarkup(request){
-  const effective=viewActions.roleById(viewActions.requestEffectiveRoleId(request));
+  const effective=viewActions.roleById(viewActions.requestEffectiveAnimalKey(request));
   const complete=viewActions.skillRequestComplete(request),awaiting=request.executionStatus==='awaiting_target'&&request.effectStatus!=='ineffective'&&request.lionSelection!=='last_survivor_at_recruit_start';
   const label=viewActions.requestLabel(request);
   const execution=viewActions.executionSkillRequest(request),twoStep=request.collaboration?.mode==='two_step';
   const notification=!execution&&viewActions.canNotifySkill(request)?`<button class="button outline small" data-action="notify-skill" data-request="${request.id}">通知选手</button>`:'';
   const completion=twoStep&&!request.collaboration.autoCompleteOnAcknowledgement&&request.status==='approved'&&['playing','postgame'].includes(viewState.room.phase)&&viewActions.collaborationMissing(request).length&&!viewActions.collaborationAcknowledgementMissing(request).length?`<button class="button gold small" data-action="complete-skill-collaboration" data-request="${request.id}" ${viewActions.evidenceMissing(request).length?'disabled':''}>确认完成</button>`:'';
   const actions=!complete?`${notification}${completion}${viewActions.requestEvidenceActions?.(request)||''}${awaiting&&['playing','postgame'].includes(viewState.room.phase)?`<button class="button gold small" data-action="confirm-viper-target" data-request="${request.id}">确认毒液目标</button>`:''}`:'';
-  const panda=complete&&Number(effective?.id)===viewActions.legacyRoleIdForAnimal('panda')&&['playing','settlement'].includes(viewState.room.phase)?`<button class="button outline small" data-action="adjudicate-panda" data-request="${request.id}">补充团宠裁定</button>`:'';
+  const panda=complete&&Number(effective?.id)==='panda'&&['playing','settlement'].includes(viewState.room.phase)?`<button class="button outline small" data-action="adjudicate-panda" data-request="${request.id}">补充团宠裁定</button>`:'';
   const screenshotReplies=(request.replies||[]).some(reply=>(reply.evidenceRevision??0)===(request.evidenceRevision??0)&&reply.attachments?.length);
   const reviewRabbitProof=viewActions.declarationForm(effective?.id)?.execution?.receipt==='rabbit_upgrade'&&request.collaboration?.autoCompleteOnAcknowledgement&&['pregame','playing','postgame'].includes(viewState.room.phase);
   return `<article id="skill-request-${request.id}" class="notice-card skill-review-card ${complete?'is-complete':'is-waiting'} ${viewActions.isGodSkill(request)?'god-skill-request':''}" data-skill-request="${request.id}"><div class="skill-review-heading"><strong>${viewActions.escapeHTML(viewActions.skillActorName(request))} · ${viewActions.escapeHTML(label)}</strong>${viewActions.skillReviewStatus(request)}</div><p class="skill-review-brief">${viewActions.escapeHTML(request.lionSelection&&request.lionSelection!=='last_survivor_at_recruit_start'?viewActions.requestSummary(request):effective?.brief||viewActions.requestSummary(request))}</p>${viewActions.skillChoiceMarkup(request)}${viewActions.lionSurvivorTargetMarkup?.(request)||''}${viewActions.hawkArmorTaskMarkup(request)}${request.effectStatus==='ineffective'?`<p class="skill-review-meta">本局无效：${viewActions.escapeHTML(request.ineffectiveReason||'不满足生效条件')}</p>`:''}${request.automatic?`<p class="skill-review-meta">${request.automaticReason==='score_only'?'结算技能 · 自动确认':request.automaticReason==='entry_execution'?request.status==='approved'?'进入对局自动生效 · 裁判已提醒全场':'进入对局自动生效 · 待裁判确认已提醒全场':'被动自动生效'}</p>`:''}${request.judgeNote?`<p class="skill-review-meta">${viewActions.escapeHTML(request.judgeNote)}</p>`:''}${viewActions.skillCollaborationMarkup(request)}${(!complete||reviewRabbitProof)&&screenshotReplies?`<details class="skill-review-evidence"><summary>查看已提交截图</summary>${viewActions.repliesMarkup(request)}</details>`:''}${actions||panda||viewActions.canWithdrawSkill(request)||viewActions.canRevokeSkill(request)?`<div class="skill-review-actions">${actions}${panda}${viewActions.skillWithdrawalMarkup(request)}${viewActions.canRevokeSkill(request)?`<button class="button outline small" data-action="revoke-skill" data-request="${request.id}">撤销声明</button>`:''}</div>`:''}</article>`;
@@ -139,7 +139,7 @@ export function skillRequestMarkup(request){
 // @tournament-source {"order":425,"kind":"declaration","name":"skillLogMarkup"}
 
 export function skillLogMarkup(requests){
-  if(!viewActions.isJudge())requests=requests.filter(request=>!(request.status==='rejected'&&request.withdrawnAt&&requests.some(later=>later!==request&&later.status!=='rejected'&&(later.kind||later.payload?.mode)===(request.kind||request.payload?.mode)&&later.roleId===request.roleId&&(later.actorType==='god'?later.ownerId===request.ownerId:later.playerId===request.playerId))));
+  if(!viewActions.isJudge())requests=requests.filter(request=>!(request.status==='rejected'&&request.withdrawnAt&&requests.some(later=>later!==request&&later.status!=='rejected'&&(later.kind||later.payload?.mode)===(request.kind||request.payload?.mode)&&later.animalKey===request.animalKey&&(later.actorType==='god'?later.ownerId===request.ownerId:later.playerId===request.playerId))));
   if(!requests.length)return `<div class="empty-compact">${viewActions.settlementRevealed()?'本局没有技能申请。':'本人的技能申请与必要协作会显示在这里。'}</div>`;
   if(!viewActions.isJudge())return `<div class="skill-log">${requests.map(viewActions.skillRequestMarkup).join('')}</div>`;
   const context=`${viewState.room.id}:${viewState.room.roundNumber}`;if(viewState.completedSkillsContext!==context){viewState.completedSkillsContext=context;viewState.completedSkillsExpanded=true;}
@@ -189,29 +189,29 @@ export function publicSkillRecordsMarkup(){
   const records=people.map(person=>{
     const god=person.kind==='god',own=god?viewActions.isJudge()&&viewState.session.name===viewState.room.god?.name:viewActions.myPlayer()?.id===person.id;
     const requests=(viewState.room.current.skills||[]).filter(request=>request.visibility!=='status'&&request.status!=='rejected'&&(god?viewActions.isGodSkill(request)&&(!request.ownerId||request.ownerId===person.id):!viewActions.isGodSkill(request)&&request.playerId===person.id));
-    const original=viewActions.roleById(god?viewState.room.current.god?.borrowedRoleId:viewState.room.current.picks[person.id]);
+    const original=viewActions.roleById(god?viewState.room.current.god?.borrowedAnimalKey:viewState.room.current.picks[person.id]);
     const copied=requests.find(request=>request.status==='approved'&&(request.kind||request.payload?.mode)==='copy');
-    const effective=original?.id===viewActions.legacyRoleIdForAnimal('parrot')&&copied?viewActions.roleById(copied.payload?.copiedRoleId||viewState.room.current.picks[copied.payload?.targetId])||original:original;
-    if(effective?.id===viewActions.legacyRoleIdForAnimal('owl')&&Array.isArray(viewState.room.current.skillResults)){
+    const effective=original?.id==='parrot'&&copied?viewActions.roleById(copied.payload?.copiedAnimalKey||viewState.room.current.picks[copied.payload?.targetId])||original:original;
+    if(effective?.id==='owl'&&Array.isArray(viewState.room.current.skillResults)){
       const sourceResult=viewState.room.current.skillResults.find(result=>result.playerId===(god?viewState.room.current.god?.boundPlayerId:person.id));
-      if(!(sourceResult?.trace||[]).some(entry=>Number(entry.roleId)===viewActions.legacyRoleIdForAnimal('owl')&&Number(entry.delta)!==0))return '';
+      if(!(sourceResult?.trace||[]).some(entry=>(entry.animalKey)==='owl'&&Number(entry.delta)!==0))return '';
     }
     const uses=requests.filter(request=>(request.kind||request.payload?.mode)!=='copy');
     const approved=uses.filter(request=>request.status==='approved'),active=approved.filter(request=>request.effectStatus!=='ineffective'&&request.executionStatus!=='missed_window');
-    const elephantRank=effective?.id===viewActions.legacyRoleIdForAnimal('elephant')?(viewState.room.current.rankings||[]).indexOf(god?viewState.room.current.god?.boundPlayerId:person.id)+1:0;
-    const status=effective?.id===viewActions.legacyRoleIdForAnimal('elephant')?elephantRank>=4&&active.length?'已生效':'本局未生效':uses.some(request=>request.status==='pending')?'待裁判确认':active.length?viewActions.isPassiveRole(effective?.id)?'已生效':`已经发动${active.length>1?' · '+active.length+' 次':''}`:approved.length?'本局未生效':copied?'已复制 · 未发动':'未发动';
-    const animal=original?.id===viewActions.legacyRoleIdForAnimal('parrot')&&effective?.id!==viewActions.legacyRoleIdForAnimal('parrot')?`鹦鹉 → ${effective.name}`:original?.name||'未选身份';
+    const elephantRank=effective?.id==='elephant'?(viewState.room.current.rankings||[]).indexOf(god?viewState.room.current.god?.boundPlayerId:person.id)+1:0;
+    const status=effective?.id==='elephant'?elephantRank>=4&&active.length?'已生效':'本局未生效':uses.some(request=>request.status==='pending')?'待裁判确认':active.length?viewActions.isPassiveRole(effective?.id)?'已生效':`已经发动${active.length>1?' · '+active.length+' 次':''}`:approved.length?'本局未生效':copied?'已复制 · 未发动':'未发动';
+    const animal=original?.id==='parrot'&&effective?.id!=='parrot'?`鹦鹉 → ${effective.name}`:original?.name||'未选身份';
     const body=requests.map(request=>{
       const copy=(request.kind||request.payload?.mode)==='copy',index=uses.indexOf(request)+1;
       const choices=viewActions.skillChoiceMarkup(request,{final:true});
       const label=copy?'复制选择':uses.length>1?`第 ${index} 次发动`:'';
-      const outcome=request.effectStatus==='ineffective'||request.executionStatus==='missed_window'?request.ineffectiveReason||'本次未满足生效条件':effective?.id===viewActions.legacyRoleIdForAnimal('elephant')&&!copy?elephantRank>=4?'淘汰时自动生效':'前 3 名不生效':request.status==='pending'?'尚待裁判核对':request.automatic?(request.automaticReason==='score_only'?'结算技能自动确认':'被动自动生效'):'';
+      const outcome=request.effectStatus==='ineffective'||request.executionStatus==='missed_window'?request.ineffectiveReason||'本次未满足生效条件':effective?.id==='elephant'&&!copy?elephantRank>=4?'淘汰时自动生效':'前 3 名不生效':request.status==='pending'?'尚待裁判核对':request.automatic?(request.automaticReason==='score_only'?'结算技能自动确认':'被动自动生效'):'';
       return `<div class="public-skill-use">${label?`<span class="public-skill-use-label">${viewActions.escapeHTML(label)}</span>`:''}${choices}${outcome?`<p class="skill-review-meta">${viewActions.escapeHTML(outcome)}</p>`:''}${request.judgeNote?`<p class="skill-review-meta">裁定：${viewActions.escapeHTML(request.judgeNote)}</p>`:''}</div>`;
     }).join('');
   const requestIds=new Set(requests.map(request=>request.id));
     const damage=viewActions.mergedArmorReports((viewState.room.current.damageReports||[]).filter(report=>{const requestId=viewActions.armorReportSkillId(report);return report.status==='approved'&&report.visibility!=='status'&&(requestId?requestIds.has(requestId):!god&&report.actorType!=='god'&&report.playerId===person.id);}));
     const damageChoices=damage.map(report=>`<div class="skill-choice"><span>反甲作用人</span><strong>${report.noTrigger?'本局未触发':viewActions.escapeHTML((report.entries||[]).map(entry=>entry.outcome==='win'?'胜利 · 不触发':entry.outcome==='tie'?'平局 · 不触发':viewActions.playerName(entry.killerId)+(entry.gameRound!=null?' · 第 '+entry.gameRound+' 回合':'')+(entry.damage!=null?' · '+entry.damage+' 点伤害':'')).join('；'))}</strong></div>`).join('');
-    const combat=(viewState.room.current.combatEvents||[]).filter(event=>event.lethal!==false&&active.some(request=>{const role=Number(request.payload?.copiedRoleId||request.roleId),targets=request.payload?.targetIds||[request.payload?.targetId].filter(Boolean);return role===viewActions.legacyRoleIdForAnimal('white-wolf')&&(event.killerId===request.playerId&&targets.includes(event.victimId)||event.victimId===request.playerId&&targets.includes(event.killerId))||role===viewActions.legacyRoleIdForAnimal('spider')&&targets.includes(event.victimId)||role===viewActions.legacyRoleIdForAnimal('rooster')&&event.killerId===request.playerId||role===viewActions.legacyRoleIdForAnimal('flamingo')&&event.killerId===request.payload?.targetId;}));
+    const combat=(viewState.room.current.combatEvents||[]).filter(event=>event.lethal!==false&&active.some(request=>{const role=(request.payload?.copiedAnimalKey||request.animalKey),targets=request.payload?.targetIds||[request.payload?.targetId].filter(Boolean);return role==='wolf'&&(event.killerId===request.playerId&&targets.includes(event.victimId)||event.victimId===request.playerId&&targets.includes(event.killerId))||role==='spider'&&targets.includes(event.victimId)||role==='rooster'&&event.killerId===request.playerId||role==='flamingo'&&event.killerId===request.payload?.targetId;}));
     const combatChoices=combat.map(event=>`<div class="skill-choice"><span>确认击杀${event.gameRound!=null?' · R'+viewActions.escapeHTML(event.gameRound):''}</span><strong>${viewActions.escapeHTML(viewActions.playerName(event.killerId))} → ${viewActions.escapeHTML(viewActions.playerName(event.victimId))}</strong></div>`).join('');
     const battles=(viewState.room.current.battleReports||[]).filter(report=>report.status==='approved'&&report.visibility!=='status'&&requestIds.has(report.skillRequestId));
     const battleChoices=battles.length?`<div class="public-skill-battles"><span class="public-skill-use-label">已确认的技能战斗 · ${battles.length} 条</span>${battles.map(report=>`<div class="public-skill-battle">${viewActions.skillBattleDetailsMarkup(report,requests.find(request=>request.id===report.skillRequestId),{final:true})}</div>`).join('')}</div>`:'';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, defineFact, at, intersect, legacyIdFor } from '#server/engine/rules/index.mjs';
+import { createRoomFacts, defineFact, at, intersect } from '#server/engine/rules/index.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
 // Pure adapter boundary: explicit persisted records test the read-only contract.
@@ -14,8 +14,8 @@ const identity = row => JSON.stringify(row.identity);
 // Persisted adapter counterexamples intentionally retain historical omitted fields.
 const historicalDog = () => {
   const value = room();
-  value.current.picks = { p1: legacyIdFor('dog'), p2: legacyIdFor('cat') };
-  value.current.skills = [{ id: 'dog-use', playerId: 'p1', roleId: legacyIdFor('dog'),
+  value.current.picks = { p1: 'dog', p2: 'cat' };
+  value.current.skills = [{ id: 'dog-use', playerId: 'p1', animalKey: 'dog',
     kind: 'use', status: 'approved', payload: {} }];
   return value;
 };
@@ -213,8 +213,8 @@ test('survival.killable historical boundary: missing or ambiguous owner → unre
     value => { value.current.skills[0].withdrawnAt = 'historical'; },
     value => { value.current.skills[0].judgeUpdates = [{ kind: 'withdrawal' }]; },
     value => { value.current.skills[0].kind = 'copy'; },
-    value => { value.current.picks.p1 = legacyIdFor('cat'); },
-    value => { value.current.skills[0].roleId = legacyIdFor('cat'); },
+    value => { value.current.picks.p1 = 'cat'; },
+    value => { value.current.skills[0].animalKey = 'cat'; },
     value => { value.players[0].managed = true; },
   ];
   for (const change of abilityChanges) {
@@ -227,16 +227,16 @@ test('survival.killable historical boundary: missing or ambiguous owner → unre
 
 test('survival.killable historical boundary: copied or God source withdrawal → physical observation retains its subject', () => {
   for (const god of [false, true]) {
-    const value = historicalDog(), parrot = legacyIdFor('parrot');
-    value.current.picks.p2 = legacyIdFor('dog');
+    const value = historicalDog(), parrot = 'parrot';
+    value.current.picks.p2 = 'dog';
     const use = value.current.skills[0];
-    use.roleId = parrot; use.payload.copiedRoleId = legacyIdFor('dog');
+    use.animalKey = parrot; use.payload.copiedAnimalKey = 'dog';
     if (god) {
       value.god = { id: 'god-owner' };
-      value.current.god = { borrowedRoleId: parrot, boundPlayerId: 'p1', effectStartRound: 1 };
+      value.current.god = { borrowedAnimalKey: parrot, boundPlayerId: 'p1', effectStartRound: 1 };
       Object.assign(use, { actorType: 'god', ownerId: 'god-owner' });
     } else value.current.picks.p1 = parrot;
-    const copy = { ...use, id: 'copy-grant', kind: 'copy', payload: { targetId: 'p2', copiedRoleId: legacyIdFor('dog') } };
+    const copy = { ...use, id: 'copy-grant', kind: 'copy', payload: { targetId: 'p2', copiedAnimalKey: 'dog' } };
     value.current.skills.unshift(copy);
     value.current.battleReports = [report('legacy', { skillRequestId: 'dog-use', playerId: undefined, killable: true, survived: true })];
     assert.equal(createRoomFacts(value).list('survival.killable', at(4), { playerId: 'p1' }).items.length, 1);

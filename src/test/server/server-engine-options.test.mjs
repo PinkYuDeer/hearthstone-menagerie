@@ -52,7 +52,7 @@ test('刷新币开启时，余额为 0 的选手自动准备且不能取消准�
   act(judge, 'draw');
   clock += 10_000; // past the 7.2-second draw reveal
   const playerOf = session => raw().players.find(player => player.name === session.name);
-  const confirm = (session, ready) => act(session, 'confirm_draw_animal', { expectedRoleId: raw().current.picks[playerOf(session).id],
+  const confirm = (session, ready) => act(session, 'confirm_draw_animal', { expectedAnimalKey: raw().current.picks[playerOf(session).id],
     ...(ready === false ? { ready: false } : {}) });
 
   confirm(sessions[1]);

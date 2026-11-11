@@ -55,8 +55,8 @@ const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken',
   'orderBasis', 'revision', 'roundNumber', 'phase', 'createdAt', 'players', 'formerPlayers', 'judges', 'god',
   'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'settings',
   'betaTest', 'liveTest', 'demo', 'tutorial', 'formalCompanion'];
-const godFields = ['borrowedRoleId', 'chosenAt', 'manualBinding'];
-const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'roleId', 'kind', 'payload', 'status', 'createdAt',
+const godFields = ['borrowedAnimalKey', 'chosenAt', 'manualBinding'];
+const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kind', 'payload', 'status', 'createdAt',
   'resolvedAt', 'approvedAt', 'revision', 'operationId', 'sourceUseId', 'declarationPhase', 'declaredBeforeBinding',
   'withdrawn', 'withdrawnAt', 'withdrawnBy', 'withdrawalReason', 'withdrawnWithRequestId', 'judgeNote',
   'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'automatic', 'automaticReason',
@@ -133,7 +133,7 @@ function ruleInput(work) {
       boundAtGameRound: archived.boundAtGameRound ?? 1, effectStartRound: archived.effectStartRound ?? 1,
       bindingSource: archived.bindingSource ?? 'total-score' });
   } else if (work.roundNumber === 1 && ['playing', 'postgame', 'settlement'].includes(work.phase)
-      && god.borrowedRoleId) {
+      && god.borrowedAnimalKey) {
     // First-game symbiosis host: the complete round-eight recruit board's last
     // place. Recomputed from facts every command so a corrected board moves the
     // automatic binding; a recorded manualBinding (above) always wins.
@@ -156,7 +156,7 @@ function ruleInput(work) {
   // old rule caches. Keep only the exact history adapter's canonical metadata.
   input.rounds = (work.rounds ?? []).map(round => ({ ...select(round,
     ['number', 'roundNumber', 'rulesVersion', 'confirmedAt', 'picks']),
-  god: select(round.god, ['id', 'ownerId', 'borrowedRoleId', 'boundPlayerId']),
+  god: select(round.god, ['id', 'ownerId', 'borrowedAnimalKey', 'boundPlayerId']),
   skills: (round.skills ?? []).map(use => select(use, skillFields)) }));
   // The rules boundary clones its own immutable projection; this detached input
   // is never retained or written back, so cloning it again would only cost time.
@@ -198,7 +198,7 @@ function immutableArchives(before, work, command) {
 const recordShapes = {
   players: ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
     'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
-  god: ['id', 'name', 'roleId', 'automatic'],
+  god: ['id', 'name', 'automatic'],
   formalCompanion: formalRecordFields,
   'current.god.manualBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
   'current.skills': skillFields,
@@ -241,7 +241,7 @@ function patchRecords(work, patch, command) {
     if (Object.keys(row).some(key => !skillFields.includes(key))) throw new TypeError('Skill records contain a projection field');
     // Payload is the declaration's raw input; derived states may not be hidden
     // inside the wrapper to bypass the explicit record leaf boundary.
-    if (row.payload && ['executionConfirmed', 'executionStatus', 'effectiveRoleId', 'runtimeEffectSignature',
+    if (row.payload && ['executionConfirmed', 'executionStatus', 'effectiveAnimalKey', 'runtimeEffectSignature',
       'collaboration', 'skillResults', 'pufferfishAutomaticEliminations'].some(key => own(row.payload, key)))
       throw new TypeError('Declaration payload contains a projection field');
   }

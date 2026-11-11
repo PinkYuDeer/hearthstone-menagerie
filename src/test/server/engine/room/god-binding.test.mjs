@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { room, sessions, at } from '#test/server/engine/room/support/fixture.mjs';
 
 // The first game's God host is derived from the physical round-eight recruit
@@ -13,10 +12,10 @@ const boardFor = (ids, dead = 3) => ids.map((playerId, index) => ({ playerId, pl
   health: index < ids.length - dead ? 20 : 0 }));
 function setup({ roundNumber = 1, manual = null, order = null, withUse = false } = {}) {
   const input = room(); input.roundNumber = roundNumber;
-  input.god = { id: 'god', name: 'God' }; input.current.god = { borrowedRoleId: legacyIdFor('cat') };
+  input.god = { id: 'god', name: 'God' }; input.current.god = { borrowedAnimalKey: 'cat' };
   if (manual) input.current.god.manualBinding = manual;
   if (withUse) input.current.skills.push({ id: 'god-use', playerId: null, ownerId: 'god', actorType: 'god',
-    roleId: legacyIdFor('cat'), kind: 'use', status: 'approved', payload: { gameRound: 8, effectiveRound: 9 } });
+    animalKey: 'cat', kind: 'use', status: 'approved', payload: { gameRound: 8, effectiveRound: 9 } });
   const ids = input.players.map(player => player.id), players = order ? [...ids].sort((left, right) => order(left) - order(right)) : ids;
   if (roundNumber === 1) input.current.ruleFacts.push({ id: 'board-eight', kind: 'board.recruitStart', key: { gameRound: 8 },
     value: { players: boardFor(players) }, status: 'accepted', authority: 'human', version: 1, scope,

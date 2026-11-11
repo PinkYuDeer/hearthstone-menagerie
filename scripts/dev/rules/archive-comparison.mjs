@@ -1,7 +1,7 @@
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
 
 export const SCORE_FIELDS = Object.freeze(['rank', 'baseScore', 'skillScore', 'adjustment', 'penaltyScore', 'finalScore']);
-const TRACE_FIELDS = ['playerId', 'requestId', 'roleId', 'delta', 'actorType', 'sourceId', 'ownerId',
+const TRACE_FIELDS = ['playerId', 'requestId', 'animalKey', 'delta', 'actorType', 'sourceId', 'ownerId',
   'originalDelta', 'attemptedDelta', 'battleReportId', 'combatEventId', 'reflectedRequestId',
   'effectRound', 'reflectedByRequestIds', 'duckBindings', 'reflectedPlayerId'];
 const TRACE_FLAGS = ['immune', 'turtleAdjusted', 'reflected', 'reflectionReward', 'nonScoreReflection', 'finalAveragingReward'];

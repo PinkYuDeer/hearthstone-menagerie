@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const at = '2026-11-08T15:00:00.000Z';
 function setup(animal = 'cat', options = {}) {
@@ -18,9 +17,9 @@ function setup(animal = 'cat', options = {}) {
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session); act(session, 'join', { seat });
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = animal === 'pangolin' ? 'pregame' : 'playing';
-  raw.current.picks = { [raw.players[0].id]: legacyIdFor(animal) };
+  raw.current.picks = { [raw.players[0].id]: animal };
   if (animal !== 'pangolin') raw.current.skills = [{ id: 'execution-use', playerId: raw.players[0].id,
-    roleId: legacyIdFor(animal), kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, status: 'approved',
+    animalKey: animal, kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, status: 'approved',
     autoAccepted: true, createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [], evidenceRevision: 0 }];
   raw.current.ruleFacts = [{ id: 'clock', kind: 'game.clock', key: {}, value: { gameRound: 1, phase: 'recruit' },
     scope: { roomId: room.id, roomRound: 1, attemptId: null }, status: 'accepted', authority: 'human', version: 1, history: [], createdAt: at }];

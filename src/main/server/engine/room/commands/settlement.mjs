@@ -6,7 +6,7 @@ import { emptyCurrent, integer } from '#server/engine/room/commands/room-roster.
 import { canAdvance, canDraft, hasPostgameObligations } from '#server/engine/rules/kernel/lifecycle.mjs';
 
 const clone = structuredClone;
-const godFields = ['borrowedRoleId', 'chosenAt', 'manualBinding'];
+const godFields = ['borrowedAnimalKey', 'chosenAt', 'manualBinding'];
 // Only original current-game inputs are copied alongside the confirmed results.
 // Projections (including cached rankings and skill enums) are not new records.
 const archiveFields = ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickReady',
@@ -340,7 +340,7 @@ const restartBetaGame = {
     }
     current.companionAttemptId = ctx.id();
     current.companionAttemptStartedAt = ctx.at;
-    current.god = { ...emptyCurrent().god, borrowedRoleId: previous.god?.borrowedRoleId ?? null };
+    current.god = { ...emptyCurrent().god, borrowedAnimalKey: previous.god?.borrowedAnimalKey ?? null };
     return { patch: { betaGameAttempts: attempts, current, betaTest: { ...room.betaTest, identityRound: null },
       players: betaPlayers(room), formalCompanion: undefined } };
   },

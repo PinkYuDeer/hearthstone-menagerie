@@ -11,7 +11,7 @@ import { createServer } from '#server/server.mjs';
 import { temporaryRoot } from '#server/paths.mjs';
 import { fixture, fastForward } from '#test/server/support/demo-tutorials.mjs';
 
-const roleOf = pick => Number(typeof pick === 'object' ? pick?.roleId : pick);
+const roleOf = pick => (typeof pick === 'object' ? pick?.animalKey : pick);
 
 test('演示局不进入账号统计、动物统计和上帝服务：演示引擎由明确配置标记，服务器房间表里没有演示房', async t => {
   const f = fixture({ seed: 31 });

@@ -5,7 +5,7 @@ import { definitionFor, activeUse, isAnimal, kindOf } from '#server/tournament/d
 import { evidenceNeeds } from '#server/engine/rules/adapters/evidence-needs.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 
-const roleOfPick = pick => Number(typeof pick === 'object' ? pick?.roleId : pick);
+const roleOfPick = pick => pick;
 /** Coverage metric for every animal fact kind that needs an interval proof. */
 const FACT_COVERAGE = { kill: 'kills', damage: 'damage', 'battle.result': 'battles',
   'survival.killable': 'survival', 'battle.courage': 'courage',
@@ -19,7 +19,7 @@ function playerAnimal(room, playerId) {
   const copy = (room.current.skills ?? []).find(use => (use.kind ?? use.payload?.mode) === 'copy'
     && use.status === 'approved' && use.actorType !== 'god' && use.playerId === playerId);
   if (!copy) return own;
-  return definitionFor(Number(copy.payload?.copiedRoleId ?? roleOfPick(room.current.picks?.[copy.payload?.targetId]))) ?? own;
+  return definitionFor(copy.payload?.copiedAnimalKey ?? roleOfPick(room.current.picks?.[copy.payload?.targetId])) ?? own;
 }
 
 /** Only the metrics an in-play animal actually scores need a coverage closure.
@@ -30,7 +30,7 @@ export function demoCoverageMetrics(room, playerId) {
   const own = playerAnimal(room, playerId);
   if (own) definitions.push(own);
   if (room.current.god?.boundPlayerId === playerId) {
-    const god = definitionFor(room.current.god?.borrowedRoleId);
+    const god = definitionFor(room.current.god?.borrowedAnimalKey);
     if (god) definitions.push(god);
   }
   const metrics = definitions.flatMap(definition => (definition.uses ?? []).map(kind => FACT_COVERAGE[kind]).filter(Boolean));
@@ -40,7 +40,7 @@ export function demoCoverageMetrics(room, playerId) {
 
 function killsReferenced(room) {
   const definitions = (room.players ?? []).map(player => playerAnimal(room, player.id));
-  const god = room.current.god?.borrowedRoleId == null ? null : definitionFor(room.current.god.borrowedRoleId);
+  const god = room.current.god?.borrowedAnimalKey == null ? null : definitionFor(room.current.god.borrowedAnimalKey);
   if (god) definitions.push(god);
   return definitions.some(definition => definition?.uses?.includes('kill'));
 }
@@ -48,7 +48,7 @@ function killsReferenced(room) {
 /** Boards are only observed when an in-play animal reads them. */
 export function demoBoardNeeded(room) {
   const definitions = (room.players ?? []).map(player => playerAnimal(room, player.id))
-    .concat(room.current.god?.borrowedRoleId == null ? [] : [definitionFor(room.current.god.borrowedRoleId)]);
+    .concat(room.current.god?.borrowedAnimalKey == null ? [] : [definitionFor(room.current.god.borrowedAnimalKey)]);
   return definitions.some(definition => definition?.uses?.includes('board.recruitStart'));
 }
 

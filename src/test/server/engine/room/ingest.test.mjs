@@ -4,15 +4,14 @@ import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { runIngestCommand } from '#server/engine/room/command.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { room, sessions, ids, at } from '#test/server/engine/room/support/fixture.mjs';
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
 
 function fixture({ viper = false } = {}) {
   const input = room();
   if (viper) {
-    input.current.picks.A = legacyIdFor('viper');
-    input.current.skills.push({ id: 'viper-use', playerId: 'A', ownerId: 'A', actorType: 'player', roleId: legacyIdFor('viper'),
+    input.current.picks.A = 'viper';
+    input.current.skills.push({ id: 'viper-use', playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'viper',
       kind: 'use', status: 'approved', payload: { gameRound: 4, targetRank: 2 }, createdAt: at, approvedAt: at });
   }
   let calls = 0, counter = 0;

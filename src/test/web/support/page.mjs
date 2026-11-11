@@ -11,6 +11,7 @@
  */
 import { readAnimalCatalogSeed } from '#server/engine/animal-catalog.mjs';
 import { webPath } from '#server/paths.mjs';
+import { roomRoles } from '#web/js/tournament/animal-identity.js';
 import { declarationForms } from '#server/engine/rules/adapters/declaration-forms.mjs';
 import { ui, actions } from '#web/js/tournament/runtime.js';
 import { composeTournament } from '#web/js/tournament/composition.js';
@@ -22,7 +23,7 @@ import { registerManualEvidence } from '#web/js/tournament/manual-evidence.js';
 import { registerEarlyGameEnd } from '#web/js/tournament/combat-registration.js';
 import { installDom } from '#test/web/support/dom.mjs';
 
-const { roles } = await readAnimalCatalogSeed(webPath('js', 'roles.js'));
+const roles = roomRoles((await readAnimalCatalogSeed(webPath('js', 'roles.js'))).roles);
 // One stand-in document per test process: the page modules register their document
 // listeners once (module-level guards), exactly as on a loaded page.
 const dom = installDom();

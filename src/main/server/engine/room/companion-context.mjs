@@ -1,6 +1,5 @@
 import { compareStanding, standingStats } from "#server/engine/standings.mjs";
 import { eliminationRoundFor } from "#server/engine/record-readers.mjs";
-import { legacyIdFor } from "#server/engine/rules/ruleset.mjs";
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 export const formalNativeRoundEnded = phase => ['postgame', 'settlement', 'finished'].includes(phase);
@@ -15,7 +14,7 @@ export function formalOwnEliminated(room, playerId) {
 // Target-wide kills and survivors after a pufferfish explosion can still change.
 export function canConfirmAfterElimination(room, requirement) {
   return room.phase === 'playing' && requirement.kind === 'manual_completion'
-    && [legacyIdFor('owl'), legacyIdFor('dog')].includes(requirement.roleId) && formalOwnEliminated(room, requirement.playerId);
+    && ['owl', 'dog'].includes(requirement.animalKey) && formalOwnEliminated(room, requirement.playerId);
 }
 
 // Only the player's remaining information belongs in this count. A missing

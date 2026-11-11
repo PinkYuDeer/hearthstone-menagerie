@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { secondRound, sourceScenario, declare, receipts, complete, rank, settle, lobby } from '#test/server/support/room.mjs';
-import { roleId } from '#test/server/support/animals.mjs';
+
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
 
@@ -13,7 +13,7 @@ const closeCoverage = (s, playerId, metric) => s.act('record_rule_fact', { kind:
 test('G01 immunity → reflection: panda gain/penalty never reaches immune bear', () => {
   const s = secondRound(['deer', 'panda', 'skunk', ...neutral.filter(key => key !== 'deer').slice(0, 5)], 'owl');
   declare(s, { targetId: s.id(0) }, 'native', 2);
-  s.act('choose_god_role', { roleId: roleId('bear') });
+  s.act('choose_god_role', { animalKey: 'bear' });
   s.start();
   settle(s);
   assert.equal(score(s, 0).finalScore, 5);
@@ -58,7 +58,7 @@ test('G04 pufferfish explosion → bear survives and puffer remains eliminated',
 test('G06 parrot copying cat → two inherited uses, third rejected', () => {
   const s = sourceScenario('cat', 'copy');
   const copied = declare(s, { mode: 'copy', targetId: s.id(1) });
-  assert.equal(copied.payload.copiedRoleId, roleId('cat'));
+  assert.equal(copied.payload.copiedAnimalKey, 'cat');
   s.start();
   for (const effectiveRound of [4, 5]) complete(s, declare(s, { mode: 'use', gameRound: effectiveRound - 1, effectiveRound }, 'copy').id);
   assert.throws(() => declare(s, { mode: 'use', gameRound: 5, effectiveRound: 6 }, 'copy'), { status: 409 });
@@ -124,7 +124,7 @@ test('G12/G14 phase gates: absent selections, pending pregame request or incompl
   // New-layer declarations auto-accept; the pending pregame step is the hawk's
   // complete-armor notification receipt, which still blocks the start.
   const h = sourceScenario('goshawk', 'native'); h.act('request_skill', { payload: {} }, h.players[0]);
-  const hawk = h.room.current.skills.find(skill => skill.roleId === roleId('goshawk'));
+  const hawk = h.room.current.skills.find(skill => skill.animalKey === 'goshawk');
   const armor = Object.fromEntries(h.room.players.map(player => [player.id, 0])); armor[h.id(3)] = 5;
   h.act('record_rule_fact', { kind: 'armor.initial', key: {}, value: { initialArmorByPlayer: armor }, operationId: 'G12-hawk-armor-fact' });
   assert.throws(() => h.start(), { status: 409 });
@@ -136,9 +136,9 @@ test('G12/G14 phase gates: absent selections, pending pregame request or incompl
 
 test('G13 exact pre/post skip lists: stale confirmation rejected, matching current list permits next phase', () => {
   const s = lobby();
-  s.act('draw'); s.act('advance'); s.act('choose_god_role', { roleId: roleId('bear') });
+  s.act('draw'); s.act('advance'); s.act('choose_god_role', { animalKey: 'bear' });
   assert.throws(() => s.act('start_game', { skipPregamePlayerIds: [] }), { status: 409 });
-  const waiting = s.room.players.filter(player => ['deer', 'mouse', 'spider', 'mandarin-duck'].map(roleId).includes(s.room.current.picks[player.id])).map(player => player.id);
+  const waiting = s.room.players.filter(player => ['deer', 'mouse', 'spider', 'mandarin-duck'].includes(s.room.current.picks[player.id])).map(player => player.id);
   s.act('start_game', { skipPregamePlayerIds: waiting });
   s.act('bind_god', { gameRound: 8, rankings: s.room.players.map(p => p.id) });
   rank(s); s.act('finish_game');
@@ -163,7 +163,7 @@ test('G16 champion rooster: zero armor must be reviewed; approval yields base9 +
   // Passive rooster has no skills[] row; its public judge view exposes the
   // synthetic execution root used by the postgame attestation commands.
   const q = { id: s.room.current.postgamePreparation.combatChecks
-    .find(check => check.playerId === s.id(0) && check.roleId === roleId('rooster')).skillRequestId };
+    .find(check => check.playerId === s.id(0) && check.animalKey === 'rooster').skillRequestId };
   rank(s, [0, 1, 2, 3, 4, 5, 6, 7]); s.act('finish_game');
   closeCoverage(s, s.id(0), 'kills'); closeCoverage(s, s.id(0), 'courage');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true });

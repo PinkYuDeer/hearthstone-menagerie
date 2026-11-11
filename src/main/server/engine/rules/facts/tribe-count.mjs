@@ -85,7 +85,7 @@ export default defineFact({
     value: { opponentId: playerField('实际对手'), selfCount: countField('本人种族数量'), opponentCount: countField('对手种族数量') },
     check: (_room, key, value) => key.playerId !== value.opponentId,
     project: (value, key) => ({ ...value, ...key, id: JSON.stringify([key.playerId, value.opponentId, key.gameRound, key.tribes]) }) }),
-  ...{"kind":"tribe.count","scope":"turnPlayer","shape":{"selfCount":"integer","opponentCount":"integer"},"boundary":"combatStart","coverage":null,"visibility":"owner_private","sources":{"manual":{"formKey":"peacock-counts","authority":"judge"},"ingest":{"claimKinds":["battle.pair"],"sections":["battles","combatOpenings","buildObservations"]}},"merge":"humanOverAuto"},
+  ...{"kind":"tribe.count","scope":"turnPlayer","shape":{"selfCount":"integer","opponentCount":"integer"},"boundary":"combatStart","coverage":null,"visibility":"owner_private","sources":{"manual":{"formKey":"tribe-counts","authority":"judge"},"ingest":{"claimKinds":["battle.pair"],"sections":["battles","combatOpenings","buildObservations"]}},"merge":"humanOverAuto"},
   read: tribeCount, keys: tribeKeys, sourceModule: import.meta.url,
   derived: true, inputKinds: ['board.combatStart'],
 });

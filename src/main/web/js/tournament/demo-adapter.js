@@ -71,9 +71,9 @@ export function demoToolbarDescription(view,{drawRolling=false}={}){
   }
   if(guide?.kind==='receipt')return '穿山甲的赛前提醒已由裁判确认。你是 1 号小鹿，也会受到影响。阅读要求并点击“确认收到”，停止声音和视觉提醒。其他选手会静默确认。';
   if(judge&&view.phase==='pregame'&&view.roundNumber===1&&guide?.kind==='review'){
-    if(guide.roleId===viewActions.legacyRoleIdForAnimal('deer')&&guide.step==='automatic')return '小鹿已发动技能，系统自动确认。裁判无需批准，仍可查看选手的目标与申报内容。';
-    if(guide.roleId===viewActions.legacyRoleIdForAnimal('viper')&&guide.step==='viper-live')return '蝮蛇先登记回合与榜位。真实房间有完整回合开始榜位时自动补全目标；本演示没有真实采集，请根据示例实时名次填写目标。';
-    if(guide.roleId===viewActions.legacyRoleIdForAnimal('pangolin'))return guide.step==='intro'?'穿山甲的开局限制需要全场配合，裁判先提醒大家，再手动确认。':'点击“确认已提醒全场”，通知相关选手确认收到，并留意协作台的确认名单。';
+    if(guide.animalKey==='deer'&&guide.step==='automatic')return '小鹿已发动技能，系统自动确认。裁判无需批准，仍可查看选手的目标与申报内容。';
+    if(guide.animalKey==='viper'&&guide.step==='viper-live')return '蝮蛇先登记回合与榜位。真实房间有完整回合开始榜位时自动补全目标；本演示没有真实采集，请根据示例实时名次填写目标。';
+    if(guide.animalKey==='pangolin')return guide.step==='intro'?'穿山甲的开局限制需要全场配合，裁判先提醒大家，再手动确认。':'点击“确认已提醒全场”，通知相关选手确认收到，并留意协作台的确认名单。';
   }
   if(judge&&demo.automation?.payload?.type==='confirm_viper_target')return '留心蝮蛇指定回合开始时的场上名次。点击“确认毒液目标”，按实际情况选择中毒选手并确认。';
   if(judge&&guide?.kind==='god')return guide.step==='intro'?'抽签结束后，上帝选择借用动物。第一局第 8 回合开始时，自动与完整八人排名的末位共生，包含已淘汰选手；之后每局赛前与累计总积分末位共生。点击“我已知晓”继续。':'本次演示借用臭鼬。点击黄色闪烁的“确认借用技能”，提交选单中的选择。';
@@ -116,7 +116,7 @@ export function demoToolbarDescription(view,{drawRolling=false}={}){
     : judge ? request?.collaboration?.autoCompleteOnAcknowledgement?'在裁判确认区核对技能申请。通知相关选手后可查看确认名单，全部确认收到后自动完成。':'在裁判确认区核对技能申请。先确认收到并通知相关选手，技能实际生效后再确认完成。'
       : '正在演示裁判核对申请与确认技能，相关选手的通知会同步更新。';}
   if(guide?.kind==='player'&&guide.step==='operate'){
-    if(player&&view.roundNumber===1&&phase==='playing'&&guide.number===2&&guide.roleId===viewActions.legacyRoleIdForAnimal('rabbit')&&action==='request_skill')return '现在切换到 2 号选手（兔子）的视角，现在发动技能，裁判会自动确认。随后在技能协作台查看其他选手的确认进度。';
+    if(player&&view.roundNumber===1&&phase==='playing'&&guide.number===2&&guide.animalKey==='rabbit'&&action==='request_skill')return '现在切换到 2 号选手（兔子）的视角，现在发动技能，裁判会自动确认。随后在技能协作台查看其他选手的确认进度。';
     if(['submit_postgame_combat_check','resolve_postgame_combat_check'].includes(action))return '核对局后击杀结果；有触发确认已登记记录，未触发也需确认，然后进入结算。';
     if(['record_combat','record_skill_battle','report_skunk_damage'].includes(action))return '在技能协作台登记实际回合、作用人和结果。登记会同步显示，裁判核对后计入结算。';
     if(action==='acknowledge_skill_collaboration')return '你已收到技能通知。阅读本次效果并点击“确认收到”，让裁判与其他选手看到确认进度。';

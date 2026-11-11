@@ -10,19 +10,19 @@ import { ui as viewState, actions as viewActions } from './runtime.js';
 
 const esc=value=>viewActions.escapeHTML(value??'');
 
-export function declarationForm(roleId){return viewState.serverInfo?.declarationForms?.[Number(roleId)]??null;}
+export function declarationForm(animalKey){return viewState.serverInfo?.declarationForms?.[(animalKey)]??null;}
 
 /** Whether a declaration has anything to fill or edit (a schema property or a dedicated component). */
-export function declarationHasFields(roleId){
-  const form=viewActions.declarationForm(roleId);
+export function declarationHasFields(animalKey){
+  const form=viewActions.declarationForm(animalKey);
   return !!form&&(Object.keys(form.schema?.properties||{}).length>0||!!dedicatedForms[form.formKey]?.fields);
 }
 
 // Effect targets of an animal the bear's 巨型 blocks leave the immune players out (the windows
 // the server made visible to this viewer). A copy picks an ability source and a deferred target
 // is recorded as it happened, so both list everyone.
-export function skillTargetPlayerOptions(roleId,payload={},selected='',exclude=[],emptyLabel='选择技能目标'){
-  const form=viewActions.declarationForm(roleId);
+export function skillTargetPlayerOptions(animalKey,payload={},selected='',exclude=[],emptyLabel='选择技能目标'){
+  const form=viewActions.declarationForm(animalKey);
   if(form?.targeting!=='bearBlocks'||form.formKey==='copy'||form.targets?.deferred)return viewActions.playerOptions(selected,exclude,emptyLabel);
   const effectRound=Number(payload.effectiveRound??payload.gameRound??100);
   const immune=(viewState.room.current.skillTargetImmunity||[]).filter(window=>effectRound>=Number(window.fromRound)).map(window=>window.playerId);
@@ -42,10 +42,10 @@ function enumField(name,property,value,required){
 function targetFields(form,name,property,payload,context,required){
   const exclude=form.targets?.allowSelf?[]:[context.actorId].filter(Boolean);
   if(property.type!=='array'){
-    return `<label class="field-label" for="skill-${esc(name)}">${esc(property.title||'技能目标')}</label><select id="skill-${esc(name)}" name="${esc(name)}" ${required?'required':''}>${viewActions.skillTargetPlayerOptions(form.roleId,payload,payload[name]||'',exclude,property.placeholder||'选择技能目标')}</select>${fieldHelp(property)}`;
+    return `<label class="field-label" for="skill-${esc(name)}">${esc(property.title||'技能目标')}</label><select id="skill-${esc(name)}" name="${esc(name)}" ${required?'required':''}>${viewActions.skillTargetPlayerOptions(form.animalKey,payload,payload[name]||'',exclude,property.placeholder||'选择技能目标')}</select>${fieldHelp(property)}`;
   }
   const count=Number(property.maxItems??form.targets?.count??1),selected=Array.isArray(payload[name])?payload[name]:[],item=property.items||{};
-  return `<fieldset class="target-group" data-target-field="${esc(name)}"><legend>${esc(property.title||'技能目标')}</legend>${Array.from({length:count},(_,index)=>`<label class="field-label" for="skill-${esc(name)}-${index}">${esc(item.title||'目标选手')} ${index+1}</label><select id="skill-${esc(name)}-${index}" name="${esc(name)}${index}" data-target-group ${required?'required':''}>${viewActions.skillTargetPlayerOptions(form.roleId,payload,selected[index]||'',exclude,item.placeholder||'选择目标玩家')}</select>`).join('')}</fieldset>${fieldHelp(property)}`;
+  return `<fieldset class="target-group" data-target-field="${esc(name)}"><legend>${esc(property.title||'技能目标')}</legend>${Array.from({length:count},(_,index)=>`<label class="field-label" for="skill-${esc(name)}-${index}">${esc(item.title||'目标选手')} ${index+1}</label><select id="skill-${esc(name)}-${index}" name="${esc(name)}${index}" data-target-group ${required?'required':''}>${viewActions.skillTargetPlayerOptions(form.animalKey,payload,selected[index]||'',exclude,item.placeholder||'选择目标玩家')}</select>`).join('')}</fieldset>${fieldHelp(property)}`;
 }
 
 /** The current game round under a companion clock, fixed for a declaration made during the game. */
@@ -168,7 +168,7 @@ const dedicatedForms=Object.freeze({
 
 /** The declared choices of a request, labelled by its declaration: `{label, value}` or `{label, ordered}`. */
 export function declarationChoices(request){
-  const form=viewActions.declarationForm(viewActions.requestEffectiveRoleId(request));
+  const form=viewActions.declarationForm(viewActions.requestEffectiveAnimalKey(request));
   if(!form)return [];
   const component=dedicatedForms[form.formKey];
   return component?.summary?component.summary(request,form):schemaChoices(request,form);
@@ -176,11 +176,11 @@ export function declarationChoices(request){
 export function dedicatedFormKeys(){return Object.keys(dedicatedForms);}
 
 /** The role a request acts with: a parrot's copied ability, otherwise its own. */
-export function requestEffectiveRoleId(request){return Number((request?.kind||request?.payload?.mode)!=='copy'&&request?.payload?.copiedRoleId||request?.roleId);}
+export function requestEffectiveAnimalKey(request){return ((request?.kind||request?.payload?.mode)!=='copy'&&request?.payload?.copiedAnimalKey||request?.animalKey);}
 
-/** The fields of a declaration form for `roleId`: the dedicated component, or the schema. */
-export function skillFields(roleId,payload={},{actorId=null}={}){
-  const form=viewActions.declarationForm(roleId);
+/** The fields of a declaration form for `animalKey`: the dedicated component, or the schema. */
+export function skillFields(animalKey,payload={},{actorId=null}={}){
+  const form=viewActions.declarationForm(animalKey);
   if(!form)return '<p class="form-error">技能表单尚未加载，请稍后重试。</p>';
   const context={actorId:actorId||viewActions.myPlayer()?.id};
   const component=dedicatedForms[form.formKey];
@@ -188,11 +188,11 @@ export function skillFields(roleId,payload={},{actorId=null}={}){
 }
 
 /** The viper's target confirmation fields. */
-export function viperTargetMarkup(request){return dedicatedForms[viewActions.declarationForm(viewActions.requestEffectiveRoleId(request))?.formKey]?.target?.(request)??'';}
+export function viperTargetMarkup(request){return dedicatedForms[viewActions.declarationForm(viewActions.requestEffectiveAnimalKey(request))?.formKey]?.target?.(request)??'';}
 
 export function hawkArmorTaskMarkup(request){
   if(viewState.room.phase!=='playing'||request.kind==='copy'||request.status!=='approved'||!request.awaitingArmor)return '';
-  if(!dedicatedForms[viewActions.declarationForm(viewActions.requestEffectiveRoleId(request))?.formKey]?.armor)return '';
+  if(!dedicatedForms[viewActions.declarationForm(viewActions.requestEffectiveAnimalKey(request))?.formKey]?.armor)return '';
   if(!viewActions.isJudge()&&(viewActions.isGodSkill(request)||request.playerId!==viewActions.myPlayer()?.id))return '';
   return `<div class="notice-card"><p>请第一时间配合裁判登记八名选手的英雄初始护甲，核对后通知实际受限制者。</p><button class="button gold" type="button" data-action="declare-hawk-armor" data-request="${esc(request.id)}">登记全员初始护甲</button></div>`;
 }
@@ -200,9 +200,9 @@ export function hawkArmorTaskMarkup(request){
 export function openHawkArmorDialog(requestId){
   const request=viewState.room.current.skills.find(item=>item.id===requestId);
   if(!request||!viewActions.hawkArmorTaskMarkup(request))return;
-  const roleId=viewActions.requestEffectiveRoleId(request),role=viewActions.roleById(roleId);
+  const animalKey=viewActions.requestEffectiveAnimalKey(request),role=viewActions.roleById(animalKey);
   const dialog=document.getElementById('skill-dialog');
-  dialog.innerHTML=`<form id="hawk-armor-form" data-request="${esc(request.id)}" data-effective-role="${roleId}" data-original-role="${request.roleId}"><div class="dialog-heading"><div><p class="eyebrow muted">EAGLE EYE</p><h2 id="skill-dialog-title">${esc(role?.name)} · 登记初始护甲</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭技能窗口">×</button></div><div class="dialog-body">${viewActions.eagleArmorFields(request.payload)}<p class="field-help">提交后等待裁判核对；核对通过才通知受限制者。</p></div><div class="dialog-actions"><button class="button gold" data-submit type="submit">提交护甲登记</button></div></form>`;
+  dialog.innerHTML=`<form id="hawk-armor-form" data-request="${esc(request.id)}" data-effective-role="${animalKey}" data-original-role="${request.animalKey}"><div class="dialog-heading"><div><p class="eyebrow muted">EAGLE EYE</p><h2 id="skill-dialog-title">${esc(role?.name)} · 登记初始护甲</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭技能窗口">×</button></div><div class="dialog-body">${viewActions.eagleArmorFields(request.payload)}<p class="field-help">提交后等待裁判核对；核对通过才通知受限制者。</p></div><div class="dialog-actions"><button class="button gold" data-submit type="submit">提交护甲登记</button></div></form>`;
   dialog.showModal();
 }
 
@@ -210,14 +210,14 @@ export function openHawkArmorDialog(requestId){
 export function openDeclarationDialog(god=false,payload={}){
   const dialog=document.getElementById('skill-dialog');
   const actorId=god?viewState.room.current.god?.boundPlayerId:viewActions.myPlayer()?.id;
-  const originalId=god?viewState.room.current.god?.borrowedRoleId:viewState.room.current.picks[actorId];
+  const originalId=god?viewState.room.current.god?.borrowedAnimalKey:viewState.room.current.picks[actorId];
   // A copy form (parrot) declares the copy first; afterwards the copied ability's own form.
   const copy=viewActions.declarationForm(originalId)?.formKey==='copy';
-  const roleId=copy?(god?viewActions.godEffectiveRole():viewActions.ownEffectiveRole())?.id||originalId:originalId;
-  const role=viewActions.roleById(roleId);
+  const animalKey=copy?(god?viewActions.godEffectiveRole():viewActions.ownEffectiveRole())?.id||originalId:originalId;
+  const role=viewActions.roleById(animalKey);
   if(!role||!actorId&&!god){viewActions.toast(god?'请先在赛前选择借用技能':'请先入座并获得本局身份',true);return;}
-  if(god&&!viewActions.godSkillAllowed(roleId)){viewActions.toast('当前阶段无法发动此共生技能',true);return;}
-  dialog.innerHTML=`<form id="skill-form" data-request="" data-effective-role="${roleId}" data-original-role="${originalId}" data-actor-type="${god?'god':'player'}"><div class="dialog-heading"><div><p class="eyebrow muted">YOUR ANIMAL ABILITY</p><h2 id="skill-dialog-title">${god?'上帝 → ':''}${esc(role.name)} · ${esc(role.skill)}</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭技能窗口">×</button></div><div class="dialog-body">${god?`<p class="panel-description">${actorId?`共生 ${esc(viewActions.playerName(actorId))} · 技能中的“自己”指这名选手。`:'首局先确认赛前声明，第 8 回合绑定共生者后，效果才作用于这名选手。'}</p>`:''}${god&&viewState.room.roundNumber===1?'<p class="notice-card">首局前 8 回合的效果不生效，第 9 回合起作用于共生者；开局限定效果本局无效。</p>':''}${viewActions.skillDescriptionMarkup(role,{className:'skill-rule',includeNote:false})}${viewActions.skillFields(roleId,payload,{actorId})}<p id="skill-form-error" class="form-error" role="alert"></p></div><div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">稍后再说</button><button class="button gold" data-submit type="submit">提交技能申请</button></div></form>`;
+  if(god&&!viewActions.godSkillAllowed(animalKey)){viewActions.toast('当前阶段无法发动此共生技能',true);return;}
+  dialog.innerHTML=`<form id="skill-form" data-request="" data-effective-role="${animalKey}" data-original-role="${originalId}" data-actor-type="${god?'god':'player'}"><div class="dialog-heading"><div><p class="eyebrow muted">YOUR ANIMAL ABILITY</p><h2 id="skill-dialog-title">${god?'上帝 → ':''}${esc(role.name)} · ${esc(role.skill)}</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭技能窗口">×</button></div><div class="dialog-body">${god?`<p class="panel-description">${actorId?`共生 ${esc(viewActions.playerName(actorId))} · 技能中的“自己”指这名选手。`:'首局先确认赛前声明，第 8 回合绑定共生者后，效果才作用于这名选手。'}</p>`:''}${god&&viewState.room.roundNumber===1?'<p class="notice-card">首局前 8 回合的效果不生效，第 9 回合起作用于共生者；开局限定效果本局无效。</p>':''}${viewActions.skillDescriptionMarkup(role,{className:'skill-rule',includeNote:false})}${viewActions.skillFields(animalKey,payload,{actorId})}<p id="skill-form-error" class="form-error" role="alert"></p></div><div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">稍后再说</button><button class="button gold" data-submit type="submit">提交技能申请</button></div></form>`;
   viewActions.enhancePlayerPickers(dialog);
   dialog.showModal();
 }
@@ -228,8 +228,8 @@ export function readSkillPayload(form){
   const component=dedicatedForms[declaration?.formKey];
   const payload=component?.read?component.read(form,data):readSchemaFields(declaration,data);
   if(viewActions.declarationForm(form.dataset.originalRole)?.formKey==='copy'){
-    payload.mode=Number(form.dataset.effectiveRole)===Number(form.dataset.originalRole)?'copy':'use';
-    if(form.dataset.copiedRole)payload.copiedRoleId=Number(form.dataset.copiedRole);
+    payload.mode=(form.dataset.effectiveRole)===(form.dataset.originalRole)?'copy':'use';
+    if(form.dataset.copiedRole)payload.copiedAnimalKey=(form.dataset.copiedRole);
   }
   return payload;
 }
@@ -255,7 +255,7 @@ export function skillRevisionFields(form,requestId=form?.dataset.request){
 /** A judge's revision: the declaration fields only; a copy's mode and source stay with the request. */
 export function readSkillRevisionPayload(form){
   const payload=viewActions.readSkillPayload(form);
-  delete payload.mode;delete payload.copiedRoleId;
+  delete payload.mode;delete payload.copiedAnimalKey;
   return payload;
 }
 

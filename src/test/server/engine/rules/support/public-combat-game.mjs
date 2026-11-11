@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { createTestEngine } from '#test/server/support/engine.mjs';
-import { ANIMAL_KEYS, legacyIdFor } from '#server/engine/rules/index.mjs';
+import { ANIMAL_KEYS } from '#server/engine/rules/index.mjs';
 import { confirmEntryNotices } from '#test/server/engine/rules/support/helpers/unit-flow-entry-notices.mjs';
 
 const fillers = ['cat', 'rabbit', 'fox', 'weasel', 'peacock', 'goshawk', 'viper', 'parrot'];
-const drawExclusions = [legacyIdFor('lion'), legacyIdFor('monkey')];
+const drawExclusions = ['lion', 'monkey'];
 
 /** Real draft, declarations and facts for combat rules. The injected draw is
  * deterministic; no room fields, phases or round numbers are assigned. */
@@ -24,8 +24,8 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
     const animal = picks[index] ?? fillers.find(key => !used.has(key));
     used.add(animal); return animal;
   });
-  const roles = animalKeys.map(key => legacyIdFor(key)), all = ANIMAL_KEYS.map(key => legacyIdFor(key));
-  const banned = all.filter(role => !roles.includes(role) && role !== legacyIdFor(godAnimal ?? 'cat')).slice(0, 8);
+  const roles = animalKeys.map(key => key), all = ANIMAL_KEYS.map(key => key);
+  const banned = all.filter(role => !roles.includes(role) && role !== (godAnimal ?? 'cat')).slice(0, 8);
   // Sequential draft commits the round-one draw on begin_ban. Precompute its two
   // shuffles (seat numbers, then the draw pool) so the documented picks are dealt.
   const drawPool = all.filter(role => !drawExclusions.includes(role));
@@ -40,8 +40,8 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
   action(judge, 'advance');
   assert.deepEqual(ids.map(id => room().current.picks[id]), roles);
   // The new layer always needs a God ability; a non-declared Lion stays inert.
-  const godRole = godAnimal ? legacyIdFor(godAnimal) : legacyIdFor('lion');
-  action(judge, 'choose_god_role', { roleId: godRole });
+  const godRole = godAnimal ? godAnimal : 'lion';
+  action(judge, 'choose_god_role', { animalKey: godRole });
   const bind = () => {
     if (room().current.god.boundPlayerId || room().roundNumber !== 1) return;
     action(judge, 'bind_god', { gameRound: 8,
@@ -76,25 +76,25 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
     let cursor = 0;
     for (const [index, playerId] of room().current.banOrder.entries()) {
       staged.add(playerId);
-      action(judge, 'stage_draft', { playerId, roleId: roles[ids.indexOf(playerId)],
+      action(judge, 'stage_draft', { playerId, animalKey: roles[ids.indexOf(playerId)],
         roles: banPartitions.slice(cursor, cursor + index + 1), confirmed: true });
       cursor += index + 1;
     }
     for (const playerId of room().current.pickOrder) {
       if (staged.has(playerId)) continue;
-      action(judge, 'pick', { playerId, roleId: roles[ids.indexOf(playerId)] });
+      action(judge, 'pick', { playerId, animalKey: roles[ids.indexOf(playerId)] });
     }
     for (const player of room().players) {
       if (staged.has(player.id)) continue;
       const seat = ids.indexOf(player.id);
-      action(actors[seat], 'confirm_pick_animal', { draftRound: room().roundNumber, expectedRoleId: roles[seat] });
+      action(actors[seat], 'confirm_pick_animal', { draftRound: room().roundNumber, expectedAnimalKey: roles[seat] });
     }
     action(judge, 'advance');
     assert.equal(room().current.god.boundPlayerId, ids[godHost]);
   }
   if (matchRound === 2) {
     // Round-two draws the God ability again after the archive is committed.
-    action(judge, 'choose_god_role', { roleId: godRole });
+    action(judge, 'choose_god_role', { animalKey: godRole });
   }
   const declare = (index, payload, { god = false } = {}) => {
     action(god ? judge : actors[index], god ? 'request_god_skill' : 'request_skill', { payload });

@@ -1,18 +1,17 @@
 /** Historical skill-impact attribution for settled rounds. Moved out of the
  * old engine so deleting skills.mjs leaves account and animal statistics
  * intact. Source: beta-new-engine-20261107 stage 08 cutover. */
-import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID, KERNEL_PARAMS, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { isAnimalKey, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { buildRoomTimeline } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { contains, whole } from '#server/engine/rules/kernel/windows.mjs';
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
-const roleNumber = value => {
-  const id = Number(value && typeof value === 'object' ? value.roleId : value);
-  return Number.isInteger(id) && id >= 1 && id <= ANIMAL_ROLE_COUNT ? id : null;
+const animalKeyIn = value => {
+  const key = value && typeof value === 'object' ? value.animalKey : value;
+  return isAnimalKey(key) ? key : null;
 };
 const sameScore = (left, right) => Math.abs(left - right) <= 1e-8 * Math.max(1, Math.abs(left), Math.abs(right));
-const TURTLE_ROLE_ID = legacyIdFor('turtle');
 
 const list = value => Array.isArray(value) ? value : [];
 const kindOf = use => use.kind ?? use.payload?.mode ?? 'use';
@@ -61,7 +60,7 @@ function turtleOwnerFor(context, playerId, nativeRole, effectRound) {
   catch { return null; }
   // Native protection owns the difference when both native and borrowed armor
   // exist. Even this path must have the archived native choice's actual grant.
-  const native = nativeRole === TURTLE_ROLE_ID && grants.find(grant => grant.origin === 'native' && grant.owner === playerId);
+  const native = nativeRole === 'turtle' && grants.find(grant => grant.origin === 'native' && grant.owner === playerId);
   if (!native && grants.length !== 1) return null;
   const grant = native || grants[0], god = grant.origin === 'symbiosis';
   const fullWindow = JSON.stringify(grant.grantWindow) === JSON.stringify(whole());
@@ -81,20 +80,20 @@ function turtleOwnerFor(context, playerId, nativeRole, effectRound) {
     if (copies.length !== 1 || copies[0].id !== grant.sourceUseId || uses.filter(use => use.id === copies[0].id).length !== 1
       || copies[0].playerId !== playerId) return null;
     const copy = copies[0], targetId = copy.payload?.targetId, choices = context.current.picks ?? {};
-    // Stored copiedRoleId is a claim. Its saved target's real choice must agree;
+    // Stored copiedAnimalKey is a claim. Its saved target's real choice must agree;
     // neither a missing target nor a self/parrot target can certify protection.
     if (targetId === playerId || !context.players.some(player => player.id === targetId)
-      || roleNumber(choices[targetId]) !== TURTLE_ROLE_ID
-      || roleNumber(copy.payload?.copiedRoleId) !== TURTLE_ROLE_ID) return null;
+      || animalKeyIn(choices[targetId]) !== 'turtle'
+      || animalKeyIn(copy.payload?.copiedAnimalKey) !== 'turtle') return null;
     // Current copies are pregame declarations. If an archive explicitly records
     // another stage, no round-qualified approval is available to date that grant.
     if (copy.declarationPhase != null && !['pre', 'pregame'].includes(copy.declarationPhase)) return null;
   }
   const aliases = uses.filter(use => kindOf(use) !== 'copy' && (use.playerId === playerId || god && use.ownerId === grant.owner)
-    && [TURTLE_ROLE_ID, legacyIdFor('parrot')].includes(roleNumber(use.roleId)));
+    && ['turtle', 'parrot'].includes(animalKeyIn(use.animalKey)));
   if (aliases.length > 1 || aliases.some(use => !active(use) || uses.filter(other => other.id === use.id).length !== 1
     || use.playerId !== playerId || (use.actorType === 'god') !== god || god && use.ownerId !== grant.owner
-    || roleNumber(use.roleId) !== (grant.sourceUseId != null ? legacyIdFor('parrot') : TURTLE_ROLE_ID)
+    || animalKeyIn(use.animalKey) !== (grant.sourceUseId != null ? 'parrot' : 'turtle')
     || grant.sourceUseId != null && use.sourceUseId != null && use.sourceUseId !== grant.sourceUseId)) return null;
   try { if (aliases.some(use => animalForUse(context, use) !== 'turtle')) return null; }
   catch { return null; }
@@ -112,7 +111,7 @@ function traceFor(room, round, nativeResults, strict) {
       // participant's result has gone missing. Current room rosters can change,
       // so use the round's own picks and rankings as the coverage evidence.
       const participants = new Set([
-        ...Object.entries(round.picks ?? {}).filter(([, pick]) => roleNumber(pick) != null).map(([id]) => id),
+        ...Object.entries(round.picks ?? {}).filter(([, pick]) => animalKeyIn(pick) != null).map(([id]) => id),
         ...(Array.isArray(round.rankings) ? round.rankings.filter(Boolean) : []),
       ]);
       if (!participants.size) {
@@ -148,7 +147,7 @@ export function attributedEffects(room, round, nativeResults, { includeGod = fal
   if (trace == null) return null;
   const godId = round.godResult?.playerId;
   const boundId = round.godResult?.boundPlayerId ?? round.god?.boundPlayerId;
-  const borrowedRole = round.godResult?.borrowedRoleId ?? round.god?.borrowedRoleId;
+  const borrowedRole = round.godResult?.borrowedAnimalKey ?? round.god?.borrowedAnimalKey;
   const owners = new Map();
   const ownerFor = value => ({ sourceId: value.playerId, god: value.actorType === 'god', ownerId: value.ownerId });
   for (const request of round.skills ?? []) {
@@ -210,7 +209,7 @@ export function attributedEffects(room, round, nativeResults, { includeGod = fal
     }
     if (delta !== entry.delta) {
       if (!entry.turtleAdjusted) return null;
-      const nativeRole = roleNumber(round.picks?.[entry.playerId] ?? nativeResults.get(entry.playerId)?.roleId);
+      const nativeRole = animalKeyIn(round.picks?.[entry.playerId] ?? nativeResults.get(entry.playerId)?.animalKey);
       const turtleOwner = turtleOwnerFor(archivedRuleContext(room, round), entry.playerId, nativeRole, entry.effectRound);
       if (!add(turtleOwner, entry.playerId, entry.delta - delta)) return null;
     }
@@ -239,7 +238,7 @@ export function accountRoundSkillImpact(room, round, result, god = false) {
   const godId = round.godResult?.playerId ?? room.god?.id;
   const knownPlayers = new Set([...(room.players ?? []), ...(room.formerPlayers ?? [])].map(player => player.id));
   for (const item of round.results ?? []) {
-    if (!item?.playerId || item.kind === 'god' || item.playerId === godId || Number(item.roleId) === GOD_ROLE_ID) continue;
+    if (!item?.playerId || item.kind === 'god' || item.playerId === godId) continue;
     if (knownPlayers.size && !knownPlayers.has(item.playerId)) continue;
     if (nativeResults.has(item.playerId)) return null;
     nativeResults.set(item.playerId, item);
@@ -265,7 +264,7 @@ export function accountRoundSkillImpact(room, round, result, god = false) {
       } catch { /* Incomplete timing records cannot establish a zero sample. */ }
     }
     const unbound = Object.hasOwn(round.godResult, 'boundPlayerId') && round.godResult.boundPlayerId === null
-      && ((round.godResult.borrowedRoleId ?? round.god?.borrowedRoleId) == null || endedBeforeBinding);
+      && ((round.godResult.borrowedAnimalKey ?? round.god?.borrowedAnimalKey) == null || endedBeforeBinding);
     if (!unbound || effects.some(effect => effect.actorType === 'god' || effect.playerId === result.playerId)) return null;
   }
   const recipients = new Set(god ? [result.playerId, boundId] : [result.playerId]);

@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { setup, room, command, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
 const viewers = ['judge', 'player-A', 'player-B', 'player-C', null];
@@ -8,14 +7,14 @@ const secret = { state: 'active', authority: 'human', logicalKey: 'internal-sour
 const provenance = () => ({ ingestCombat: structuredClone(secret), coverageBaseline: { privateDigest: 'internal-coverage' },
   ingestPufferfishTrigger: { private: true }, ingestPufferfish: { private: true }, ingestPufferfishManualTrigger: true });
 function use(id, animal, playerId, payload, god = false) {
-  return { id, playerId, ownerId: god ? 'GOD' : playerId, actorType: god ? 'god' : 'player', roleId: legacyIdFor(animal),
+  return { id, playerId, ownerId: god ? 'GOD' : playerId, actorType: god ? 'god' : 'player', animalKey: animal,
     kind: 'use', status: 'approved', resolvedAt: at, createdAt: at, payload, replies: [], evidenceRevision: 0 };
 }
 function inputFor(phase = 'playing') {
   const input = room({ phase }); input.god = { id: 'GOD', name: 'Judge' };
-  input.current.god = { borrowedRoleId: legacyIdFor('peacock'), manualBinding: {
+  input.current.god = { borrowedAnimalKey: 'peacock', manualBinding: {
     playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at } };
-  input.current.picks = { B: legacyIdFor('peacock'), C: legacyIdFor('hedgehog') };
+  input.current.picks = { B: 'peacock', C: 'hedgehog' };
   input.current.physicalRankings = [...ids];
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `place-${playerId}`);
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
@@ -32,9 +31,9 @@ function inputFor(phase = 'playing') {
   input.current.skills = [god, own, armor];
   input.current.battleReports = [
     ...[10, 12, 14].map(gameRound => ({ id: `god-battle-${gameRound}`, skillRequestId: god.id,
-      playerId: 'A', ownerId: 'GOD', actorType: 'god', roleId: legacyIdFor('peacock'), gameRound, opponentId: 'B',
+      playerId: 'A', ownerId: 'GOD', actorType: 'god', animalKey: 'peacock', gameRound, opponentId: 'B',
       tribes: ['野兽'], selfCount: 2, opponentCount: 2, status: 'approved', judgeNote: 'private-god-evidence', ...provenance() })),
-    { id: 'own-battle', skillRequestId: own.id, playerId: 'B', ownerId: 'B', actorType: 'player', roleId: legacyIdFor('peacock'),
+    { id: 'own-battle', skillRequestId: own.id, playerId: 'B', ownerId: 'B', actorType: 'player', animalKey: 'peacock',
       gameRound: 10, opponentId: 'D', tribes: ['机械'], selfCount: 3, opponentCount: 4, status: 'approved', ...provenance() },
     { id: 'misattributed-battle', skillRequestId: god.id, playerId: 'B', ownerId: 'B', actorType: 'player',
       gameRound: 11, opponentId: 'E', selfCount: 1, opponentCount: 1, status: 'pending', ...provenance() },

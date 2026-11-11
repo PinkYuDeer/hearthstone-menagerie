@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { projectRoomStates } from '#server/engine/rules/adapters/room-state-projection.mjs';
 
 // Pure current-derivation DTO contract, using real canonical facts and pipeline.
@@ -17,14 +16,14 @@ const fact = (value, kind, key, data) => value.current.ruleFacts.push({ id: `fac
 const derive = value => deriveScores(RULE_SET, value);
 const read = value => projectRoomStates(value, derive(value));
 const use = (value, playerId, animal, targetId) => {
-  value.current.picks[playerId] = legacyIdFor(animal);
-  value.current.skills.push({ id: `use:${playerId}`, playerId, roleId: legacyIdFor(animal), kind: 'use',
+  value.current.picks[playerId] = animal;
+  value.current.skills.push({ id: `use:${playerId}`, playerId, animalKey: animal, kind: 'use',
     status: 'approved', payload: { targetId }, createdAt: '2026-11-08T12:00:00.000Z' });
 };
 
 function firstGod() {
   const value = room(); value.roundNumber = 1; value.god = { id: 'god' };
-  value.current.god = { borrowedRoleId: legacyIdFor('bear'), boundPlayerId: 'A', effectStartRound: 9,
+  value.current.god = { borrowedAnimalKey: 'bear', boundPlayerId: 'A', effectStartRound: 9,
     boundAtGameRound: 8, alivePlayerIds: ids };
   return value;
 }
@@ -74,9 +73,9 @@ test('04房间投影：鸭真实finalize边去重保source，公开原技能不�
 });
 
 test('04房间投影：鸭缺终局保unknown，独立终局冲突保conflict不伪已知无边', () => {
-  const value = firstGod(); value.current.god.borrowedRoleId = legacyIdFor('mandarin-duck');
+  const value = firstGod(); value.current.god.borrowedAnimalKey = 'mandarin-duck';
   value.current.skills.push({ id: 'use:god', actorType: 'god', ownerId: 'god', playerId: 'A',
-    roleId: legacyIdFor('mandarin-duck'), kind: 'use', status: 'approved', payload: { targetId: 'B' } });
+    animalKey: 'mandarin-duck', kind: 'use', status: 'approved', payload: { targetId: 'B' } });
   assert.equal(read(value).duckBindingsState, 'unknown');
   fact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 11 });
   fact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 12 });
@@ -84,9 +83,9 @@ test('04房间投影：鸭缺终局保unknown，独立终局冲突保conflict不
 });
 
 test('04房间投影：原生与复制熊按各自grant来源给真实窗口，不造被动skills', () => {
-  const value = room(); value.current.picks.A = legacyIdFor('bear'); value.current.picks.B = legacyIdFor('parrot');
-  value.current.skills.push({ id: 'copy:B', playerId: 'B', roleId: legacyIdFor('parrot'), kind: 'copy', status: 'approved',
-    payload: { targetId: 'A', copiedRoleId: legacyIdFor('bear') } });
+  const value = room(); value.current.picks.A = 'bear'; value.current.picks.B = 'parrot';
+  value.current.skills.push({ id: 'copy:B', playerId: 'B', animalKey: 'parrot', kind: 'copy', status: 'approved',
+    payload: { targetId: 'A', copiedAnimalKey: 'bear' } });
   const result = read(value);
   assert.equal(result.skillTargetImmunityState, 'known');
   assert.deepEqual(result.skillTargetImmunity.map(row => [row.playerId, row.fromRound, row.origin]), [['A', 1, 'native'], ['B', 1, 'copy']]);

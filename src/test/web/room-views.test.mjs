@@ -32,7 +32,7 @@ test('W12 main judge after transfer_god: sees the secret target and the borrowed
   const v = render('judge');
   assert.equal(v.room.god.name, godJudge.name);
   assert.ok(v.text.includes(targetName), 'flamingo target visible to the judge');
-  assert.equal(v.room.current.god.borrowedRoleId, s.room.current.god.borrowedRoleId);
+  assert.equal(v.room.current.god.borrowedAnimalKey, s.room.current.god.borrowedAnimalKey);
   assert.equal(v.has('[data-action="open-god-skill"]'), false);
   assert.equal(v.editFor(godUse), false);
   assert.equal(v.has(`[data-action="withdraw-skill"][data-request="${godUse.id}"]`), false);
@@ -54,7 +54,7 @@ test('W12 bound player A: own flamingo and its target; God’s borrowed animal a
   assert.ok(v.has('[data-action="open-skill"]'));
   assert.ok(v.has(`[data-action="withdraw-skill"][data-request="${flamingoUse.id}"]`));
   // Recorded as the server projects it today: the bound player is not told the borrowed animal.
-  assert.equal(v.room.current.god.borrowedRoleId, undefined);
+  assert.equal(v.room.current.god.borrowedAnimalKey, undefined);
   assert.equal(v.room.current.skills.find(use => use.id === godUse.id).payload, undefined);
   assert.equal(v.has('[data-action="open-god-skill"]'), false);
   assert.equal(v.has('[data-edit-skill]'), false);
@@ -64,7 +64,7 @@ test('W12 other player C: no secret target, no borrowed animal, only the own dec
   const v = render(2);
   assert.equal(v.text.includes(targetName), false);
   assert.equal(v.room.current.skills.find(use => use.id === flamingoUse.id).payload, undefined);
-  assert.equal(v.room.current.god.borrowedRoleId, undefined);
+  assert.equal(v.room.current.god.borrowedAnimalKey, undefined);
   assert.deepEqual(v.app.querySelectorAll('button').map(button => button.dataset.action), ['open-skill']);
 });
 
@@ -72,6 +72,6 @@ test('W12 observer: no controls, no secret target, no borrowed animal', () => {
   const v = render('observer');
   assert.equal(v.app.querySelectorAll('button, form').length, 0);
   assert.equal(v.text.includes(targetName), false);
-  assert.equal(v.room.current.god.borrowedRoleId, undefined);
+  assert.equal(v.room.current.god.borrowedAnimalKey, undefined);
   assert.ok(v.room.current.skills.every(use => use.payload === undefined));
 });

@@ -110,9 +110,9 @@ export function judgePendingWork(){
     return hits.some(hit=>!hit.targetId&&Number(hit.gameRound)>=fromRound&&Number(hit.gameRound)<=knownRound);
   });
   // A fox notifies only its effect round's opponent; remind the judge from the round before.
-  const foxes=(viewState.room.current.notices||[]).filter(notice=>Number(notice.roleId)===viewActions.legacyRoleIdForAnimal('fox')&&notice.awaitingTarget&&!notice.ineffective&&(!knownRound||knownRound>=Number(notice.effectRound)-1));
+  const foxes=(viewState.room.current.notices||[]).filter(notice=>(notice.animalKey)==='fox'&&notice.awaitingTarget&&!notice.ineffective&&(!knownRound||knownRound>=Number(notice.effectRound)-1));
   const completeResults=viewState.room.current.rankings.filter(Boolean).length===8;
-  const unbound=viewState.room.roundNumber===1&&viewState.room.current.god?.borrowedRoleId&&!viewState.room.current.god.boundPlayerId&&!viewState.room.current.god.bindingNotRequired;
+  const unbound=viewState.room.roundNumber===1&&viewState.room.current.god?.borrowedAnimalKey&&!viewState.room.current.god.boundPlayerId&&!viewState.room.current.god.bindingNotRequired;
   const binding=unbound&&(knownRound>=8||completeResults)&&!(viewState.room.formalCompanion?.enabled&&!viewState.room.formalCompanion.simulated&&viewState.room.formalCompanion.acceptedSources>0);
   const missingTimings=viewActions.missingEliminationPlayers();
   const eliminations=completeResults?missingTimings:[];
@@ -140,7 +140,7 @@ export function judgeWorkReminderKeys(work){
     }else add(kind,kind==='lions'?[...details,item.lionEvidenceDigest||item.lionTargetState||'awaiting_board']:details);
   }
   for(const item of work.ingestReviews||[])add('ingest-review',[item.kind,item.id,item.digest]);
-  if(work.binding)add('binding',[viewState.room.current.god?.borrowedRoleId]);
+  if(work.binding)add('binding',[viewState.room.current.god?.borrowedAnimalKey]);
   for(const playerId of work.eliminations||[])add('elimination',[playerId,viewState.room.current.rankings.indexOf(playerId)]);
   if(work.readyFinish)add('finish',[...viewState.room.current.rankings]);
   return keys;
@@ -175,8 +175,8 @@ export function acknowledgeJudgeWork(){
 // @tournament-source {"order":190,"kind":"declaration","name":"skillReceiptSourceMarkup"}
 
 export function skillReceiptSourceMarkup(request){
-  const original=viewActions.roleById(request.roleId),effective=viewActions.roleById(request.notificationRoleId||request.payload?.copiedRoleId||request.roleId);
-  const animal=original?.id===viewActions.legacyRoleIdForAnimal('parrot')&&effective?.id!==viewActions.legacyRoleIdForAnimal('parrot')?`${original.name}（复制${effective?.name||'动物技能'}）`:viewActions.isGodSkill(request)&&effective?.id!=='god'?`上帝（借用${effective?.name||'动物技能'}）`:original?.name||effective?.name||'动物';
+  const original=viewActions.roleById(request.animalKey),effective=viewActions.roleById(request.notificationAnimalKey||request.payload?.copiedAnimalKey||request.animalKey);
+  const animal=original?.id==='parrot'&&effective?.id!=='parrot'?`${original.name}（复制${effective?.name||'动物技能'}）`:viewActions.isGodSkill(request)&&effective?.id!=='god'?`上帝（借用${effective?.name||'动物技能'}）`:original?.name||effective?.name||'动物';
   return `<p class="skill-receipt-source">收到来自 <b>${viewActions.escapeHTML(viewActions.skillActorName(request))}</b>${viewActions.isGodSkill(request)?'':' 选手'} · <b>${viewActions.escapeHTML(animal)}</b> 的 <b>「${viewActions.escapeHTML(effective?.skill||'技能')}」</b>技能，需要确认收到！</p>`;
 }
 // @tournament-end

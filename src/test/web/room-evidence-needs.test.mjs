@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lobby, secondRound, confirmOpenNotices, confirmEntryNotices, rank } from '#test/server/support/room.mjs';
-import { roleId } from '#test/server/support/animals.mjs';
+
 import { openPage, fill, document } from '#test/web/support/page.mjs';
 import { actions } from '#web/js/tournament/runtime.js';
 
@@ -99,7 +99,7 @@ test('W15 the generic opponent form at a fox effect round opens the fox entry in
 
 test('W15 first game: the symbiosis host is listed until the judge binds it from the God panel', async () => {
   const s = lobby();
-  s.act('draw'); s.act('advance'); s.act('choose_god_role', { roleId: roleId('bear') });
+  s.act('draw'); s.act('advance'); s.act('choose_god_role', { animalKey: 'bear' });
   confirmEntryNotices(s); s.start();
   const p = openPage(s, 'judge');
   const [item] = needs(p);

@@ -25,10 +25,10 @@ test('test view navigates forward/back, changes drawn animals and keeps the post
   const draw = f.read().room;
   assert.equal(draw.phase, 'draw');
   const playerId = draw.players.find(player => player.number === 1)?.id ?? draw.players[0].id;
-  const previous = Number(draw.current.picks[playerId]);
-  const chosen = previous === 1 ? 2 : 1;
-  f.action({ type: 'demo_observer_pick', playerId, roleId: chosen });
-  assert.equal(Number(f.rooms.read(id, token).room.current.picks[playerId]), chosen, 'draw-time animal change persists');
+  const previous = draw.current.picks[playerId];
+  const chosen = previous === 'lion' ? 'elephant' : 'lion';
+  f.action({ type: 'demo_observer_pick', playerId, animalKey: chosen });
+  assert.equal(f.rooms.read(id, token).room.current.picks[playerId], chosen, 'draw-time animal change persists');
 
   for (let guard = 0; guard < 8; guard++) {
     const plan = controller.drawReadyPlan(f.raw());

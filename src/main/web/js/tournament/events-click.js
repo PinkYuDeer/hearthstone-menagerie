@@ -10,8 +10,8 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(button.dataset.room){viewState.editingPlayerId=null;await viewActions.enterRoom(button.dataset.room);return;}
   if(button.dataset.rounds){document.getElementById('planned-rounds').value=button.dataset.rounds;document.querySelectorAll('[data-rounds]').forEach(b=>b.classList.toggle('active',b===button));return;}
   if(button.dataset.draft==='stage'){await viewActions.updateStageDraft(button,viewActions.stageDraftClickBans(event));return;}
-  if(button.dataset.draft==='ban'){if(viewState.busy)return;const id=Number(button.dataset.role),playerId=button.dataset.player;const selection=new Set(viewState.room.current.bans[playerId]||[]),required=viewState.room.roundNumber===1?1:4;if(selection.has(id))selection.delete(id);else if(required===1){selection.clear();selection.add(id);}else if(selection.size<required)selection.add(id);else{viewActions.toast('先释放一位动物，再选择新的禁用',true);return;}await viewActions.act('ban',{playerId,roles:[...selection],confirmed:selection.size===required});return;}
-  if(button.dataset.draft==='pick'){await viewActions.act('pick',{playerId:button.dataset.player,roleId:Number(button.dataset.role)},'本局身份已选择');return;}
+  if(button.dataset.draft==='ban'){if(viewState.busy)return;const id=(button.dataset.role),playerId=button.dataset.player;const selection=new Set(viewState.room.current.bans[playerId]||[]),required=viewState.room.roundNumber===1?1:4;if(selection.has(id))selection.delete(id);else if(required===1){selection.clear();selection.add(id);}else if(selection.size<required)selection.add(id);else{viewActions.toast('先释放一位动物，再选择新的禁用',true);return;}await viewActions.act('ban',{playerId,roles:[...selection],confirmed:selection.size===required});return;}
+  if(button.dataset.draft==='pick'){await viewActions.act('pick',{playerId:button.dataset.player,animalKey:(button.dataset.role)},'本局身份已选择');return;}
   if(button.dataset.editSkill){viewActions.openJudgeSkillEditDialog(button.dataset.request);return;}
   const action=button.dataset.action;if(!action)return;
   if(action==='start-beta-test'){await viewActions.startBetaTestRoom();return;}
@@ -44,7 +44,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(action==='demo-mode'){await viewActions.act('demo_mode',{mode:button.dataset.mode});return;}
   if(['demo_fill','demo_pause','demo_resume'].includes(action)){await viewActions.act(action);return;}
   if(action==='stage-ban-role'){await viewActions.updateStageDraft(button,true);return;}
-  if(action==='confirm-stage-draft'){const playerId=button.dataset.player;if(!viewState.busy&&playerId===viewActions.stageDraftTurnId()&&(viewActions.isJudge()||viewActions.myPlayer()?.id===playerId))await viewActions.act('stage_draft',{playerId,roleId:viewState.room.current.picks[playerId]||null,roles:viewState.room.current.bans[playerId]||[],confirmed:true},'选择与禁用已锁定');return;}
+  if(action==='confirm-stage-draft'){const playerId=button.dataset.player;if(!viewState.busy&&playerId===viewActions.stageDraftTurnId()&&(viewActions.isJudge()||viewActions.myPlayer()?.id===playerId))await viewActions.act('stage_draft',{playerId,animalKey:viewState.room.current.picks[playerId]||null,roles:viewState.room.current.bans[playerId]||[],confirmed:true},'选择与禁用已锁定');return;}
   if(['random-player','random-target-group','random-skunk-targets','random-predictions','random-prediction','random-player-checkboxes'].includes(action)){viewActions.randomizePlayerControl(button);return;}
   if(action==='enable-collaboration-sound'){viewState.collaborationSound.unlock();return;}
   if(action==='acknowledge-judge-work'){viewActions.acknowledgeJudgeWork();return;}

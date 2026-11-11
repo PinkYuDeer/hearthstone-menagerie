@@ -1,6 +1,6 @@
 /** Read persisted inputs without promoting legacy effect/obligation caches to facts.
  * Source: refactor checklist 1.6 / architecture §3, 1013/v2, 2026-11-03. */
-import { animalKeyFor } from '#server/engine/rules/ruleset.mjs';
+import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { animalForUse, instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { diceReferences } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { ANIMAL_IMPLEMENTATIONS } from '#server/engine/rules/animals/implementations.mjs';
@@ -37,7 +37,7 @@ function authority(value, fallback = 'human') {
   return fallback;
 }
 function identity(room, use) {
-  const selected = animalKeyFor(use.roleId ?? room.current?.picks?.[use.playerId]);
+  const selected = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId]);
   const animalKey = animalForUse(room, use), ownerId = use.actorType === 'god' ? use.ownerId : use.playerId;
   const origin = use.actorType === 'god' ? 'symbiosis' : selected === 'parrot' && kindOf(use) !== 'copy' ? 'copy' : 'native';
   return { useId: use.id, instanceId: instanceIdFor(origin, ownerId, animalKey), animalKey, origin,
@@ -46,7 +46,7 @@ function identity(room, use) {
 function copySource(room, use, animalKey) {
   const copies = list(room.current?.skills).filter(other => other !== use && sameOwner(other, use)
     && kindOf(other) === 'copy'
-    && animalKeyFor(other.payload?.copiedRoleId ?? room.current?.picks?.[other.payload?.targetId]) === animalKey);
+    && animalKeyOf(other.payload?.copiedAnimalKey ?? room.current?.picks?.[other.payload?.targetId]) === animalKey);
   const explicit = use.sourceUseId ?? use.withdrawnWithRequestId;
   if (explicit != null) return copies.find(other => other.id === explicit)?.id ?? explicit;
   // Old rooms have no copy-use foreign key. Retain the latest matching grant
@@ -56,8 +56,8 @@ function copySource(room, use, animalKey) {
 function payloadInput(use, animalKey, room, payload = use.payload ?? {}) {
   if (kindOf(use) === 'copy') {
     const result = pick(payload, ['targetId']);
-    const copied = payload.copiedRoleId ?? room.current?.picks?.[payload.targetId];
-    if (copied != null) result.copiedAnimalKey = animalKeyFor(copied);
+    const copied = payload.copiedAnimalKey ?? room.current?.picks?.[payload.targetId];
+    if (copied != null) result.copiedAnimalKey = animalKeyOf(copied);
     return result;
   }
   if (animalKey === 'viper') {
@@ -82,7 +82,7 @@ function approvalIsAutomatic(use) {
 
 function declaration(room, use, id) {
   const revisions = list(use.judgeUpdates).filter(update => update.kind === 'request_revision');
-  return { ...id, sourceUseId: id.origin === 'copy' || id.origin === 'symbiosis' && animalKeyFor(use.roleId) === 'parrot' && kindOf(use) !== 'copy'
+  return { ...id, sourceUseId: id.origin === 'copy' || id.origin === 'symbiosis' && animalKeyOf(use.animalKey) === 'parrot' && kindOf(use) !== 'copy'
     ? copySource(room, use, id.animalKey) : null,
   kind: kindOf(use), payload: payloadInput(use, id.animalKey, room),
   revision: use.revision ?? revisions.length, status: use.status ?? 'pending',
@@ -152,8 +152,8 @@ function penaltyRecord(penalty) {
   const result = pick(penalty, ['id', 'identity', 'playerId', 'gameRound', 'requirement', 'delta', 'active',
     'source', 'sourceRequestIds', 'createdAt', 'reviewedAt', 'reviews',
     'obligationBindings', 'obligationReview', 'obligationReviewHistory', 'observationDigest', 'evidenceRefs']);
-  if (penalty.roleId != null) result.animalKey = animalKeyFor(penalty.roleId);
-  if (penalty.sourceRoleIds) result.sourceAnimalKeys = penalty.sourceRoleIds.map(id => animalKeyFor(id));
+  if (penalty.animalKey != null) result.animalKey = animalKeyOf(penalty.animalKey);
+  if (penalty.sourceAnimalKeys) result.sourceAnimalKeys = penalty.sourceAnimalKeys.map(id => animalKeyOf(id));
   result.authority = penalty.reviewedAt ? 'human' : authority(penalty, 'ingest_auto');
   return result;
 }

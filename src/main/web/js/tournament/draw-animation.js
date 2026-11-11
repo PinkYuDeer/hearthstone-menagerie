@@ -88,7 +88,7 @@ export function drawIsRolling(){return !!viewState.room&&viewState.room.phase===
 
 export function animalRefreshReceipt(player,state=viewState.room){
   if(!player||state?.phase!=='draw'||state?.roundNumber!==1)return null;
-  return [...(state.current?.animalRefreshes||[])].reverse().find(receipt=>receipt.playerId===player.id&&receipt.toRoleId===state.current.picks[player.id])||null;
+  return [...(state.current?.animalRefreshes||[])].reverse().find(receipt=>receipt.playerId===player.id&&receipt.toAnimalKey===state.current.picks[player.id])||null;
 }
 // @tournament-end
 
@@ -105,7 +105,7 @@ export function animalRefreshRemaining(player,state=viewState.room,clock=viewAct
 export function animalRefreshFrame(player,state=viewState.room,clock=viewActions.animalRefreshClock(state)){
   const receipt=viewActions.animalRefreshReceipt(player,state),start=Date.parse(receipt.createdAt),elapsed=Math.max(0,clock-start);
   // Public receipt fields give every viewer the same cadence, including reconnects.
-  let salt=2166136261;for(const char of `${player.id}:${receipt.createdAt}:${receipt.fromRoleId}:${receipt.toRoleId}`)salt=Math.imul(salt^char.charCodeAt(0),16777619)>>>0;
+  let salt=2166136261;for(const char of `${player.id}:${receipt.createdAt}:${receipt.fromAnimalKey}:${receipt.toAnimalKey}`)salt=Math.imul(salt^char.charCodeAt(0),16777619)>>>0;
   let step=0,offset=0;
   while(offset<=elapsed&&offset<viewState.ANIMAL_REFRESH_DURATION){step++;offset+=Math.round(55+(offset/viewState.ANIMAL_REFRESH_DURATION)**2*320+(salt+step*37)%47);}
   return {step,salt,progress:Math.min(1,elapsed/viewState.ANIMAL_REFRESH_DURATION),nextAt:start+Math.min(offset,viewState.ANIMAL_REFRESH_DURATION)};

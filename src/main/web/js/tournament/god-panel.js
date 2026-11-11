@@ -3,7 +3,7 @@ import { ui as viewState, actions as viewActions } from './runtime.js';
 
 // @tournament-source {"order":279,"kind":"declaration","name":"ownEffectiveRole"}
 
-export function ownEffectiveRole(){const id=viewActions.myPlayer()?.id;if(!id)return null;const original=viewActions.roleById(viewState.room.current.picks[id]);if(original?.id!==viewActions.legacyRoleIdForAnimal('parrot'))return original;const copied=(viewState.room.current.skills||[]).find(x=>!viewActions.isGodSkill(x)&&x.playerId===id&&x.status==='approved'&&x.kind==='copy');return copied?.payload?.copiedRoleId?viewActions.roleById(copied.payload.copiedRoleId):original;}
+export function ownEffectiveRole(){const id=viewActions.myPlayer()?.id;if(!id)return null;const original=viewActions.roleById(viewState.room.current.picks[id]);if(original?.id!=='parrot')return original;const copied=(viewState.room.current.skills||[]).find(x=>!viewActions.isGodSkill(x)&&x.playerId===id&&x.status==='approved'&&x.kind==='copy');return copied?.payload?.copiedAnimalKey?viewActions.roleById(copied.payload.copiedAnimalKey):original;}
 // @tournament-end
 
 // @tournament-source {"order":280,"kind":"declaration","name":"godRequests"}
@@ -13,17 +13,17 @@ export function godRequests(){return (viewState.room.current.skills||[]).filter(
 
 // @tournament-source {"order":281,"kind":"declaration","name":"godEffectiveRole"}
 
-export function godEffectiveRole(){const original=viewActions.roleById(viewState.room.current.god?.borrowedRoleId);if(original?.id!==viewActions.legacyRoleIdForAnimal('parrot'))return original;const copy=viewActions.godRequests().find(request=>request.status==='approved'&&(request.kind||request.payload?.mode)==='copy');return copy?viewActions.roleById(copy.payload?.copiedRoleId)||original:original;}
+export function godEffectiveRole(){const original=viewActions.roleById(viewState.room.current.god?.borrowedAnimalKey);if(original?.id!=='parrot')return original;const copy=viewActions.godRequests().find(request=>request.status==='approved'&&(request.kind||request.payload?.mode)==='copy');return copy?viewActions.roleById(copy.payload?.copiedAnimalKey)||original:original;}
 // @tournament-end
 
 // @tournament-source {"order":282,"kind":"declaration","name":"godSkillAllowed"}
 
-export function godSkillAllowed(roleId){
-  if(viewActions.isPassiveRole(roleId))return false;
+export function godSkillAllowed(animalKey){
+  if(viewActions.isPassiveRole(animalKey))return false;
   if(!['pregame','playing','postgame'].includes(viewState.room.phase))return false;
-  if(!viewState.room.current.god?.boundPlayerId&&!(viewState.room.roundNumber===1&&viewState.room.phase==='pregame'&&viewActions.skillStages(roleId).includes('pre')))return false;
+  if(!viewState.room.current.god?.boundPlayerId&&!(viewState.room.roundNumber===1&&viewState.room.phase==='pregame'&&viewActions.skillStages(animalKey).includes('pre')))return false;
   if(viewState.room.phase==='postgame'&&viewState.room.current.postgamePreparation)return !!viewState.room.current.postgamePreparation.participants.find(person=>person.id===viewState.room.god?.id)?.required;
-  return viewActions.skillStages(roleId).includes(viewActions.skillPhase());
+  return viewActions.skillStages(animalKey).includes(viewActions.skillPhase());
 }
 // @tournament-end
 
@@ -70,7 +70,7 @@ export function refereeSeatsMarkup(){
 
 export function availableGodRoles(){
   const chosen=new Set(Object.values(viewState.room.current.picks)),banned=new Set(Object.values(viewState.room.current.bans).flat());
-  return viewActions.roomAnimalRoles().filter(role=>!banned.has(role.id)&&(role.id===viewActions.legacyRoleIdForAnimal('skunk')||!chosen.has(role.id)));
+  return viewActions.roomAnimalRoles().filter(role=>!banned.has(role.id)&&(role.id==='skunk'||!chosen.has(role.id)));
 }
 // @tournament-end
 
@@ -87,7 +87,7 @@ export function godPanelMarkup(){
     const cue=viewActions.pregameCueClass(status.label)||viewActions.postgameCueClass(postPerson?.status);
     return `<section class="panel god-panel ${cue}">${cue?'<span class="pregame-card-cue" aria-hidden="true"></span>':''}<div class="panel-heading"><div><p class="eyebrow muted">GOD / THE NINTH COMPANION</p><h2>上帝 · 共生</h2></div><span class="tag god-tag">${viewActions.escapeHTML(viewState.room.god.name)}</span></div><span class="skill-state ${status.status}">${status.label}</span><p class="panel-description">共生安排与技能详情由裁判保密，进入本局结算后揭晓。</p></section>`;
   }
-  const original=viewActions.roleById(state.borrowedRoleId),effective=viewActions.godEffectiveRole(),requests=viewActions.godRequests();
+  const original=viewActions.roleById(state.borrowedAnimalKey),effective=viewActions.godEffectiveRole(),requests=viewActions.godRequests();
   const pending=requests.some(r=>r.status==='pending'),usage=viewActions.skillUsage(requests,effective?.id),used=usage.exhausted;
   const ready=viewState.room.players.length===8&&viewState.room.players.every(p=>viewState.room.current.picks[p.id]);
   const locked=requests.some(r=>r.status!=='rejected');
@@ -96,11 +96,11 @@ export function godPanelMarkup(){
   const allowed=!!effective&&viewActions.godSkillAllowed(effective.id);
   const publicStatus=viewState.room.current.skillStates?.[viewState.room.god.id];
   const passive=viewActions.isPassiveRole(effective?.id),awaitingReceipt=viewState.room.phase==='pregame'&&requests.some(request=>viewActions.collaborationAcknowledgementMissing(request).length);
-  const status=bindingNotRequired?'本局未到共生生效回合':Number(effective?.id)===viewActions.legacyRoleIdForAnimal('elephant')?publicStatus?.label||'淘汰时自动生效':passive?['playing','postgame','settlement','finished'].includes(viewState.room.phase)?state.boundPlayerId?'已生效':'等待第 8 回合绑定':'自动被动，无需发动':postPerson?.status==='unnecessary'?'无需发动':pending?'待裁判确认':awaitingReceipt?'等待目标确认收到':usage.approved?viewActions.skillUsageLabel(usage):publicStatus?.label||(allowed?'等待发动':['pregame','postgame'].includes(viewState.room.phase)?'无需发动':'未发动');
+  const status=bindingNotRequired?'本局未到共生生效回合':Number(effective?.id)==='elephant'?publicStatus?.label||'淘汰时自动生效':passive?['playing','postgame','settlement','finished'].includes(viewState.room.phase)?state.boundPlayerId?'已生效':'等待第 8 回合绑定':'自动被动，无需发动':postPerson?.status==='unnecessary'?'无需发动':pending?'待裁判确认':awaitingReceipt?'等待目标确认收到':usage.approved?viewActions.skillUsageLabel(usage):publicStatus?.label||(allowed?'等待发动':['pregame','postgame'].includes(viewState.room.phase)?'无需发动':'未发动');
   const cue=viewActions.pregameCueClass(status)||viewActions.postgameCueClass(postPerson?.status);
   const firstRound=viewState.room.roundNumber===1;
   const firstRule=firstRound?`首局第 8 回合开始时自动绑定完整八人排名末位，包含已淘汰选手；第 ${viewActions.godEffectStartRound()} 回合起生效，前 8 回合的效果不生效。`:'第二局起赛前自动绑定累计总积分末位。';
-  const selection=canChoose?`<form id="god-role-form" class="god-role-form"><label><span>本局借用动物</span><select name="roleId" required><option value="">选择动物技能</option>${available.map(r=>`<option value="${r.id}" ${r.id===original?.id?'selected':''}>${viewActions.escapeHTML(r.name)} · ${viewActions.escapeHTML(r.skill)}</option>`).join('')}</select></label><button type="submit" class="button outline" data-submit>${original?'更新借用技能':'确认借用技能'}</button></form>`:'';
+  const selection=canChoose?`<form id="god-role-form" class="god-role-form"><label><span>本局借用动物</span><select name="animalKey" required><option value="">选择动物技能</option>${available.map(r=>`<option value="${r.id}" ${r.id===original?.id?'selected':''}>${viewActions.escapeHTML(r.name)} · ${viewActions.escapeHTML(r.skill)}</option>`).join('')}</select></label><button type="submit" class="button outline" data-submit>${original?'更新借用技能':'确认借用技能'}</button></form>`:'';
   const firstBinding=firstRound&&!state.boundPlayerId&&!bindingNotRequired&&viewState.room.phase==='playing';
   const automaticBinding=viewState.room.formalCompanion?.enabled&&!viewState.room.formalCompanion.simulated&&viewState.room.formalCompanion.acceptedSources>0;
   const bindingForm=firstBinding?`<form id="god-bind-form" class="god-bind-form"><div class="god-bind-heading"><h3>第 8 回合 · 补录完整八人末位</h3></div><p class="field-help">仅在缺少可靠采集证据时，补录第 8 回合开始时完整八人排名的最后一名，包含此前已淘汰的选手。</p><label class="god-bind-field" for="god-bound-player">完整八人末位选手</label><div class="god-bind-controls"><select id="god-bound-player" name="playerId" data-no-player-random required>${viewActions.playerOptions('',[],'选择完整八人排名最后一名')}</select><button class="button gold" type="submit" data-submit>补录共生者</button></div></form>`:'';
@@ -118,14 +118,14 @@ export function skillStatusMarkup(status){return `<span class="skill-state ${sta
 // @tournament-source {"order":292,"kind":"declaration","name":"requestSummary"}
 
 export function requestSummary(r){
-  if(Number(r.payload?.copiedRoleId||r.roleId)===viewActions.legacyRoleIdForAnimal('viper')&&r.visibility!=='status'&&r.payload){const hits=r.payload.hits?.length?r.payload.hits:[r.payload];return hits.map(hit=>`第 ${hit.gameRound} 回合 · 当时第 ${hit.targetRank} 名 · ${hit.targetId?'毒液目标：'+viewActions.playerName(hit.targetId):'等待确认毒液目标'}`).join('；');}
-  if(Number(r.payload?.copiedRoleId||r.roleId)===viewActions.legacyRoleIdForAnimal('monkey')&&(r.kind||r.payload?.mode)!=='copy')return r.payload?.predictions?.length?'火眼金睛：名次竞猜已保存，每猜中一人 +1 分。':'火眼金睛：请登记八名选手各自的不重复最终名次。';
-  if(Number(r.payload?.copiedRoleId||r.roleId)===viewActions.legacyRoleIdForAnimal('skunk')&&r.payload?.targetId)return `反弹对象：${viewActions.playerName(r.payload.targetId)} · 本局反转动物技能加减分与指定场内效果。`;
-  return r.status!=='rejected'&&r.runtimeEffect?.reflectionCount&&r.runtimeEffect.summary?r.runtimeEffect.summary:r.summary||`${viewActions.roleById(r.roleId)?.name||'角色'} · ${viewActions.roleById(r.roleId)?.skill||'技能'}${r.payload?.targetId?` / ${viewActions.playerName(r.payload.targetId)}`:''}`;
+  if((r.payload?.copiedAnimalKey||r.animalKey)==='viper'&&r.visibility!=='status'&&r.payload){const hits=r.payload.hits?.length?r.payload.hits:[r.payload];return hits.map(hit=>`第 ${hit.gameRound} 回合 · 当时第 ${hit.targetRank} 名 · ${hit.targetId?'毒液目标：'+viewActions.playerName(hit.targetId):'等待确认毒液目标'}`).join('；');}
+  if((r.payload?.copiedAnimalKey||r.animalKey)==='monkey'&&(r.kind||r.payload?.mode)!=='copy')return r.payload?.predictions?.length?'火眼金睛：名次竞猜已保存，每猜中一人 +1 分。':'火眼金睛：请登记八名选手各自的不重复最终名次。';
+  if((r.payload?.copiedAnimalKey||r.animalKey)==='skunk'&&r.payload?.targetId)return `反弹对象：${viewActions.playerName(r.payload.targetId)} · 本局反转动物技能加减分与指定场内效果。`;
+  return r.status!=='rejected'&&r.runtimeEffect?.reflectionCount&&r.runtimeEffect.summary?r.runtimeEffect.summary:r.summary||`${viewActions.roleById(r.animalKey)?.name||'角色'} · ${viewActions.roleById(r.animalKey)?.skill||'技能'}${r.payload?.targetId?` / ${viewActions.playerName(r.payload.targetId)}`:''}`;
 }
 // @tournament-end
 
 // @tournament-source {"order":293,"kind":"declaration","name":"openSkunkTargetDialog"}
 
-export function openSkunkTargetDialog(requestId){const request=viewState.room.current.skills.find(item=>item.id===requestId),effective=Number(request?.payload?.copiedRoleId||request?.roleId);if(!viewActions.isJudge()||request?.status!=='approved'||effective!==viewActions.legacyRoleIdForAnimal('skunk')||!request.payload?.targetId)return;const options=viewActions.skillTargetPlayerOptions(12,request.payload,request.payload.targetId,[],'选择反弹对象');const dialog=document.getElementById('skill-dialog');dialog.innerHTML=`<form id="skunk-target-edit-form" data-request="${requestId}" data-version="${request.revision??0}"><div class="dialog-heading"><div><p class="eyebrow muted">SKUNK / REFLECTION TARGET</p><h2 id="skill-dialog-title">更改臭鼬反弹目标</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭目标修改窗口">×</button></div><div class="dialog-body"><p class="panel-description">已确认的臭鼬技能只允许裁判更改反弹对象。更改后，本局反转效果与结算明细会按新目标重新计算。</p><label class="field-label" for="skunk-target-id">反弹对象</label><select id="skunk-target-id" name="targetId" required>${options}</select><p class="field-help">熊受到巨型免疫，不能作为反弹对象。</p></div><div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">取消</button><button class="button gold" data-submit type="submit">保存反弹对象</button></div></form>`;viewActions.enhancePlayerPickers(dialog);dialog.showModal();}
+export function openSkunkTargetDialog(requestId){const request=viewState.room.current.skills.find(item=>item.id===requestId),effective=(request?.payload?.copiedAnimalKey||request?.animalKey);if(!viewActions.isJudge()||request?.status!=='approved'||effective!=='skunk'||!request.payload?.targetId)return;const options=viewActions.skillTargetPlayerOptions(12,request.payload,request.payload.targetId,[],'选择反弹对象');const dialog=document.getElementById('skill-dialog');dialog.innerHTML=`<form id="skunk-target-edit-form" data-request="${requestId}" data-version="${request.revision??0}"><div class="dialog-heading"><div><p class="eyebrow muted">SKUNK / REFLECTION TARGET</p><h2 id="skill-dialog-title">更改臭鼬反弹目标</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭目标修改窗口">×</button></div><div class="dialog-body"><p class="panel-description">已确认的臭鼬技能只允许裁判更改反弹对象。更改后，本局反转效果与结算明细会按新目标重新计算。</p><label class="field-label" for="skunk-target-id">反弹对象</label><select id="skunk-target-id" name="targetId" required>${options}</select><p class="field-help">熊受到巨型免疫，不能作为反弹对象。</p></div><div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">取消</button><button class="button gold" data-submit type="submit">保存反弹对象</button></div></form>`;viewActions.enhancePlayerPickers(dialog);dialog.showModal();}
 // @tournament-end

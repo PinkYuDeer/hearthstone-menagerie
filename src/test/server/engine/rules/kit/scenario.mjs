@@ -1,7 +1,7 @@
 /** Authored adapter/kernel inputs, never a substitute for old room-engine or HTTP tests.
  * Source: architecture §§3,15.6 / test-writing-rules §N, 1013/v2, 2026-11-03. */
 import { RULES_VERSION, FACT_DEFINITIONS, defineFact, createRoomFacts,
-  deriveGrants, roomRecords, readRoomScoreInputs, legacyIdFor, animalKeyFor, animalForUse }
+  deriveGrants, roomRecords, readRoomScoreInputs, animalKeyOf, animalForUse }
   from '#server/engine/rules/index.mjs';
 import { createHash } from 'node:crypto';
 import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
@@ -83,39 +83,39 @@ export class RuleScenario {
       const found = current.skills.find(row => row.id === id); if (!found) throw new RangeError('Unknown declaration'); return found;
     };
     const owner = actor => actor === 'god'
-      ? { playerId: current.god.boundPlayerId, ownerId: this.input.god?.id, roleId: current.god.borrowedRoleId, actorType: 'god' }
-      : { playerId: player(actor), roleId: current.picks[actor] };
+      ? { playerId: current.god.boundPlayerId, ownerId: this.input.god?.id, animalKey: current.god.borrowedAnimalKey, actorType: 'god' }
+      : { playerId: player(actor), animalKey: current.picks[actor] };
     if (type === 'players') {
       if (new Set(data.ids).size !== data.ids.length || data.ids.some(id => typeof id !== 'string' || !id)) throw new TypeError('Distinct player identities required');
       this.input.players = data.ids.map(id => ({ id, name: id })); return;
     }
-    if (type === 'pick') { current.picks[player(data.actor)] = legacyIdFor(data.animalKey); return; }
+    if (type === 'pick') { current.picks[player(data.actor)] = data.animalKey; return; }
     if (type === 'god') {
       this.input.god = { id: data.owner };
-      current.god = { borrowedRoleId: legacyIdFor(data.animalKey), boundPlayerId: data.bind == null ? null : player(data.bind),
+      current.god = { borrowedAnimalKey: data.animalKey, boundPlayerId: data.bind == null ? null : player(data.bind),
         effectStartRound: data.fromRound, boundAtGameRound: data.fromRound - (this.input.roundNumber === 1 ? 1 : 0),
         alivePlayerIds: this.input.players.map(row => row.id) }; return;
     }
     if (type === 'declare' || type === 'copy') {
       if (current.skills.some(row => row.id === data.id)) throw new TypeError('Declaration identity already exists');
       const who = owner(data.actor);
-      if (who.roleId == null) throw new TypeError('Choose an animal before declaring');
+      if (who.animalKey == null) throw new TypeError('Choose an animal before declaring');
       const payload = copy(data.payload);
       let sourceUseId = null;
       if (type === 'copy') {
-        if (animalKeyFor(who.roleId) !== 'parrot') throw new TypeError('Only parrot grants copies');
+        if (animalKeyOf(who.animalKey) !== 'parrot') throw new TypeError('Only parrot grants copies');
         const target = player(data.target), copied = current.picks[target];
-        if (copied == null || animalKeyFor(copied) === 'parrot') throw new TypeError('Copy requires a non-parrot choice');
-        Object.assign(payload, { mode: 'copy', targetId: target, copiedRoleId: copied });
+        if (copied == null || animalKeyOf(copied) === 'parrot') throw new TypeError('Copy requires a non-parrot choice');
+        Object.assign(payload, { mode: 'copy', targetId: target, copiedAnimalKey: copied });
       } else {
         const grant = current.skills.find(row => row.kind === 'copy' && row.status === 'approved' && !row.withdrawn
           && row.playerId === who.playerId && row.actorType === who.actorType && row.ownerId === who.ownerId);
-        if (animalKeyFor(who.roleId) === 'parrot') {
+        if (animalKeyOf(who.animalKey) === 'parrot') {
           if (!grant) throw new TypeError('Copied declarations require an accepted grant');
-          sourceUseId = grant.id; payload.copiedRoleId = grant.payload.copiedRoleId;
+          sourceUseId = grant.id; payload.copiedAnimalKey = grant.payload.copiedAnimalKey;
         }
-        const effective = sourceUseId ? grant.payload.copiedRoleId : who.roleId;
-        if (passive.has(animalKeyFor(effective))) throw new TypeError('Passive instances have no use declaration');
+        const effective = sourceUseId ? grant.payload.copiedAnimalKey : who.animalKey;
+        if (passive.has(animalKeyOf(effective))) throw new TypeError('Passive instances have no use declaration');
       }
       current.skills.push({ id: data.id, ...who, kind: type === 'copy' ? 'copy' : 'use', payload,
         status: data.status, sourceUseId, operationId: data.operationId, revision: 0,
@@ -232,7 +232,7 @@ export class RuleScenario {
   request(actor, payload = {}, { id = `use:${actor}`, stage, operationId = id } = {}) {
     const current = this.input.current, god = actor === 'god';
     const envelope = god ? { id, actorType: 'god', ownerId: this.input.god?.id, playerId: current.god?.boundPlayerId ?? null,
-      roleId: current.god?.borrowedRoleId, payload } : { id, actorType: 'player', playerId: actor, ownerId: actor, roleId: current.picks[actor], payload };
+      animalKey: current.god?.borrowedAnimalKey, payload } : { id, actorType: 'player', playerId: actor, ownerId: actor, animalKey: current.picks[actor], payload };
     const validated = validateDeclaration(loadRuleSet(), this.input, envelope, stage ? { stage } : {});
     // The fields request_skill's acceptedRecord stores beside the validated payload: always auto-accepted.
     const record = { autoAccepted: true, resolvedAt: this.at, declarationPhase: validated.declarationPhase,
@@ -240,7 +240,7 @@ export class RuleScenario {
       judgeUpdates: [{ id: `${id}:accepted`, kind: 'automatic_acceptance', createdAt: this.at, source: 'server',
         recordedBy: { role: 'system', id: 'declaration-validator' } }] };
     if (validated.kind === 'copy') return this.copy(actor, validated.payload.targetId, { id, status: 'approved', operationId, record });
-    const { mode: _mode, copiedRoleId: _copied, ...fields } = validated.payload;
+    const { mode: _mode, copiedAnimalKey: _copied, ...fields } = validated.payload;
     return this.declare(actor, fields, { id, status: 'approved', operationId, record });
   }
   dice(useId, values, { lockId = `koi-lock-${useId}`.replace(/[^A-Za-z0-9_-]/g, '-').padEnd(16, '0'), operationId = `dice:${useId}` } = {}) {

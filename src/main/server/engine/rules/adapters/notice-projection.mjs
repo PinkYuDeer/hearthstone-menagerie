@@ -1,6 +1,6 @@
 /** Judge notice DTOs project accepted effects and unresolved work. They never
  * call legacy targeting, immunity or reflection. Source: checklist 4.6 / D1. */
-import { legacyIdFor, ANIMAL_NAMES } from '#server/engine/rules/ruleset.mjs';
+import { ANIMAL_NAMES } from '#server/engine/rules/ruleset.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 /** Root identities agree with kernel/execution-obligations, including passive grants. */
@@ -46,7 +46,7 @@ function reflectionLayer(layer, effect) {
   return { requestId: layer.source.useId ?? layer.source.legacyRequestId,
     instanceId: layer.source.instanceId, actorType: layer.source.origin === 'symbiosis' ? 'god' : 'player',
     ...(layer.source.origin === 'symbiosis' ? { ownerId: layer.source.ownerId } : {}), sourceId: layer.source.subjectId,
-    roleId: legacyIdFor(layer.source.origin === 'copy' || layer.source.grantUseId ? 'parrot' : layer.source.animalKey),
+    animalKey: (layer.source.origin === 'copy' || layer.source.grantUseId ? 'parrot' : layer.source.animalKey),
     playerId: layer.source.subjectId,
     originalTargetId: original(effect), targetId: effect.recipient,
     rewardSign: layer.rewardSign,
@@ -119,7 +119,7 @@ function constraintNotice(input, derivation, room, { includeClosed = false, cloc
     receiptWindow = { kind: policy.receipt.kind, firstRound, lastRound, gameRound,
       state, receiptRequired: state === 'active', blocksProgress: false };
   }
-  return { requestId: use.id, roleId: legacyIdFor(instance.animalKey), sourceId: instance.subject,
+  return { requestId: use.id, animalKey: instance.animalKey, sourceId: instance.subject,
     originalTargetId, targetIds, ...god, effectRound, effectiveFromRound: effectRound,
     reflectionRequestIds: reflectionLayers.map(layer => layer.requestId), reflectionLayers,
     restrictionReversals, reflectionCount: reflectionLayers.length, reflected: reflectionLayers.length > 0,
@@ -145,7 +145,7 @@ function blastNotice({ use, instance }, derivation) {
   const blast = derivation.blasts.find(row => row.event.victimId === instance.subject)
     ?? derivation.blastCandidates?.find(row => row.event.victimId === instance.subject);
   if (!blast) return null;
-  return { requestId: use.id, sourceId: instance.subject, roleId: legacyIdFor(instance.animalKey),
+  return { requestId: use.id, sourceId: instance.subject, animalKey: instance.animalKey,
     targetIds: blast.alivePlayerIds, survivingPlayerIds: blast.protectedPlayerIds,
     reversed: blast.reversed, effectiveFromRound: blast.event.gameRound,
     awaitingRankings: blast.awaitingRankings === true,
@@ -166,7 +166,7 @@ export function projectSkillNotices(room, derivation, viewer = {}) {
     const input = { use, instance, effects, god };
     let notice;
     if (god.awaitingBinding || god.effectStatus === 'ineffective') {
-      notice = { requestId: use.id, sourceId: instance.subject, roleId: legacyIdFor(instance.animalKey),
+      notice = { requestId: use.id, sourceId: instance.subject, animalKey: instance.animalKey,
         targetIds: declaredTargets(use),
         ...god, ineffective: god.effectStatus === 'ineffective', consumed: true,
         summary: god.ineffectiveReason || '上帝声明已确认，等待绑定共生者' };

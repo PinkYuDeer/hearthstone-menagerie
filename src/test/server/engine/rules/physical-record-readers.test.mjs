@@ -5,7 +5,6 @@ import { effectiveEvents, effectiveFactEvents } from '#server/engine/rules/adapt
 import { terminal } from '#server/engine/rules/facts/game-terminal.mjs';
 import initialArmor from '#server/engine/rules/facts/armor-initial.mjs';
 import terminalArmor from '#server/engine/rules/facts/armor-terminal.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-08T11:30:00.000Z';
@@ -38,8 +37,8 @@ test('duplicate physical placement is conflict while contradictory public rankin
 });
 
 test('a declaration is not a death: elephant approval cannot become a timeline elimination', () => {
-  const input = room(); input.current.picks.B = legacyIdFor('elephant');
-  input.current.skills = [{ id: 'elephant-approval', playerId: 'B', roleId: legacyIdFor('elephant'), kind: 'use',
+  const input = room(); input.current.picks.B = 'elephant';
+  input.current.skills = [{ id: 'elephant-approval', playerId: 'B', animalKey: 'elephant', kind: 'use',
     status: 'approved', payload: { gameRound: 3 }, createdAt: at }];
   const timeline = buildRoomTimeline(input);
   assert.equal(timeline.eliminationRound('B').state, 'unknown');
@@ -103,8 +102,8 @@ test('sealed physical placement and death pool determine terminal without a pers
 });
 
 test('initial armor never derives a physical opening from approved declaration payload, even on an old query coordinate', () => {
-  const input = room(); input.current.picks.A = legacyIdFor('goshawk');
-  input.current.skills = [{ id: 'hawk', playerId: 'A', roleId: legacyIdFor('goshawk'), kind: 'use', status: 'approved',
+  const input = room(); input.current.picks.A = 'goshawk';
+  input.current.skills = [{ id: 'hawk', playerId: 'A', animalKey: 'goshawk', kind: 'use', status: 'approved',
     payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) } }];
   assert.equal(initialArmor.read(input, { requestId: 'hawk', compatibility: true }).state, 'unknown');
   fact(input, 'armor.initial', {}, { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) });

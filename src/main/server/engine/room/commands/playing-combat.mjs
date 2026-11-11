@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
-import { animalKeyFor, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 
 const clone = structuredClone;
@@ -76,20 +76,20 @@ function source(room, payload, ctx, allowed) {
     explicit.actorType === 'god' ? explicit.ownerId : subjectId, explicit);
   else {
     // Passive grants are real choices/copies, not synthesized skills[] rows.
-    const choice = (roleId, actorType, ownerId) => {
-      if (roleId == null) return;
-      const selected = animalKeyFor(roleId);
+    const choice = (choiceKey, actorType, ownerId) => {
+      if (choiceKey == null) return;
+      const selected = animalKeyOf(choiceKey);
       if (selected !== 'parrot') { add(selected, actorType, ownerId); return; }
       const copies = room.current.skills.filter(row => row.status === 'approved' && !row.withdrawn && !row.withdrawnAt
         && !row.withdrawnWithRequestId && (row.kind ?? row.payload?.mode) === 'copy'
         && (actorType === 'god' ? row.actorType === 'god' && row.ownerId === ownerId
           : row.actorType !== 'god' && row.playerId === ownerId));
       if (copies.length > 1) fail('多个复制授予来源，请先明确有效声明', 409);
-      if (copies.length) add(animalKeyFor(copies[0].payload?.copiedRoleId
+      if (copies.length) add(animalKeyOf(copies[0].payload?.copiedAnimalKey
         ?? room.current.picks[copies[0].payload?.targetId]), actorType, ownerId);
     };
     choice(room.current.picks[subjectId], 'player', subjectId);
-    if (godSubject === subjectId && room.god?.id) choice(room.current.god?.borrowedRoleId, 'god', room.god.id);
+    if (godSubject === subjectId && room.god?.id) choice(room.current.god?.borrowedAnimalKey, 'god', room.god.id);
     for (const use of room.current.skills.filter(row => activeUse(row)
       && (row.actorType === 'god' ? godSubject === subjectId : row.playerId === subjectId))) {
       const animalKey = animalForUse(room, use);
@@ -140,7 +140,7 @@ function combatSource(room, payload, ctx, fields) {
   if (ctx.actor.role === 'judge' && payload.skillRequestId == null) {
     const use = room.current.skills.find(row => activeUse(row) && ['spider', 'rooster', 'flamingo'].includes(animalForUse(room, row)));
     return use ? { use, animalKey: animalForUse(room, use) }
-      : Object.values(room.current.picks).some(role => animalKeyFor(role) === 'rooster') ? { animalKey: 'rooster' } : null;
+      : Object.values(room.current.picks).some(role => animalKeyOf(role) === 'rooster') ? { animalKey: 'rooster' } : null;
   }
   const selected = source(room, payload, ctx, combatAnimals);
   if (!fields.lethal) fail('击杀技能登记只接受真实击杀');
@@ -210,7 +210,7 @@ function battle(room, payload, ctx, selected) {
   if (payload.subjectId != null && payload.subjectId !== playerId) fail('战斗主体与所选技能不一致');
   const gameRound = integer(payload.gameRound, 1, 100, '游戏回合');
   const fields = { skillRequestId: selected.use?.id ?? null, playerId, subjectId: playerId,
-    actorType: selected.actorType, ownerId: selected.ownerId, roleId: legacyIdFor(animalKey), gameRound };
+    actorType: selected.actorType, ownerId: selected.ownerId, animalKey, gameRound };
   if (animalKey === 'rooster' && payload.metric === 'armored_win') {
     if (!['postgame', 'settlement'].includes(room.phase)) fail('夺冠护甲须在局后登记', 409);
     if (room.current.rankings?.[0] !== playerId) fail('武只能登记已确认第一名的主体', 409);

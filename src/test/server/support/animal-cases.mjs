@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { roleId } from '#test/server/support/animals.mjs';
+
 import { sourceScenario, declare, receipts, complete, rank, settle, confirmEntryNotices, confirmOpenNotices, audience } from '#test/server/support/room.mjs';
 
 const passive = new Set(['elephant', 'turtle', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog']);
@@ -23,7 +23,7 @@ export function animalCase(key, source) {
   const coverage = (seat, metric, noTrigger = true) => fact('kill.coverage', {
     playerId: s.id(seat), metric, fromRound: 1, throughRound: 20 }, { closed: true, complete: true, noTrigger }, `${seat}-${metric}`);
   const isGod = source === 'god';
-  const use = payload => declare(s, { ...payload, ...(source === 'copy' ? { mode: 'use', copiedRoleId: roleId(key) } : {}) }, source);
+  const use = payload => declare(s, { ...payload, ...(source === 'copy' ? { mode: 'use', copiedAnimalKey: key } : {}) }, source);
   if (source === 'copy') declare(s, { mode: 'copy', targetId: s.id(1) });
   let request;
   const input = () => {
@@ -42,7 +42,7 @@ export function animalCase(key, source) {
   };
   if (key === 'parrot') {
     request = declare(s, { mode: 'copy', targetId: s.id(3) }, source);
-    assert.equal(request.payload.copiedRoleId, s.room.current.picks[s.id(3)]);
+    assert.equal(request.payload.copiedAnimalKey, s.room.current.picks[s.id(3)]);
     // Fixture seat 3 is mouse. Exercise the real copied public grant.
     request = declare(s, { mode: 'use', targetId: s.id(3) }, source);
   } else if (pre.has(key)) request = use(input());
@@ -50,7 +50,7 @@ export function animalCase(key, source) {
   confirmEntryNotices(s);
   s.start();
   if (key === 'pangolin') request = s.room.current.skills.find(skill => skill.status !== 'rejected' && skill.kind !== 'copy'
-    && Number(skill.roleId) === roleId('pangolin'));
+    && skill.animalKey === 'pangolin');
   if (passive.has(key)) request = s.room.current.skills.find(skill => skill.status === 'approved' && skill.kind !== 'copy' && (isGod ? skill.actorType === 'god' : skill.actorType !== 'god' && skill.playerId === s.id(0)));
   if (['lion', 'cat', 'rabbit', 'fox'].includes(key)) request = use(input());
   if (key === 'lion') {
@@ -125,26 +125,26 @@ export function animalCase(key, source) {
     const room = s.privateRoom();
     const battle = fields => s.act('record_skill_battle', { metric: 'courage', opponentId: s.id(3), gameRound: 12,
       selfHealth: 40, opponentHealth: 30, damage: 5, ...fields });
-    for (let seat = 0; seat < 8; seat++) if (Number(room.current.picks[s.id(seat)]) === roleId('rooster')) battle({ playerId: s.id(seat) });
-    if (Number(room.current.god?.borrowedRoleId) === roleId('rooster') && room.current.god.boundPlayerId)
+    for (let seat = 0; seat < 8; seat++) if ((room.current.picks[s.id(seat)]) === 'rooster') battle({ playerId: s.id(seat) });
+    if (room.current.god?.borrowedAnimalKey === 'rooster' && room.current.god.boundPlayerId)
       battle({ playerId: room.current.god.boundPlayerId, actorType: 'god', ownerId: room.god.id });
     const copied = (room.current.skills ?? []).find(use => use.status === 'approved'
-      && (use.kind ?? use.payload?.mode) !== 'copy' && Number(use.payload?.copiedRoleId) === roleId('rooster'));
+      && (use.kind ?? use.payload?.mode) !== 'copy' && use.payload?.copiedAnimalKey === 'rooster');
     if (copied) battle({ skillRequestId: copied.id });
   }
   confirmOpenNotices(s);
   if (s.room.phase === 'playing') s.act('finish_game');
-  if (key === 'koi') request = declare(s, source === 'copy' ? { mode: 'use', copiedRoleId: roleId('koi') } : {},
+  if (key === 'koi') request = declare(s, source === 'copy' ? { mode: 'use', copiedAnimalKey: 'koi' } : {},
     source, 0, { operationId: `animal-source-koi-${source}` });
   else if (key === 'weasel') request = use(input());
   if (['turtle', 'skunk'].includes(key)) declare(s, { targetId: s.id(key === 'turtle' ? 0 : 3) }, 'native', 2);
   if (s.room.phase === 'postgame') {
     for (const skill of s.room.current.skills.filter(skill => skill.status === 'approved' && skill.kind !== 'copy')) {
-      const effective = skill.payload.copiedRoleId ?? skill.roleId;
-      if (['spider', 'rooster'].some(animal => roleId(animal) === effective)) {
+      const effective = skill.payload.copiedAnimalKey ?? skill.animalKey;
+      if (['spider', 'rooster'].some(animal => animal === effective)) {
         const trigger = key === 'spider' && skill.id === request.id;
         s.act('submit_postgame_combat_check', { skillRequestId: skill.id, noTrigger: !trigger });
-        if (effective === roleId('rooster') && s.room.current.rankings[0] === skill.playerId)
+        if (effective === 'rooster' && s.room.current.rankings[0] === skill.playerId)
           s.act('record_skill_battle', { skillRequestId: skill.id, metric: 'armored_win', gameRound: 20, armor: 0 });
       }
     }

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { derive, createCommandDeriver, RULE_SET, legacyIdFor } from '#server/engine/rules/index.mjs';
+import { derive, createCommandDeriver, RULE_SET } from '#server/engine/rules/index.mjs';
 
 // Pure kernel input represents persisted choices; no runtime cache is assembled (§N.1.3).
 const input = id => ({ id, revision: 1, roundNumber: 1,
-  players: [{ id: 'A' }], current: { rulesVersion: '1013', picks: { A: legacyIdFor('bear') },
+  players: [{ id: 'A' }], current: { rulesVersion: '1013', picks: { A: 'bear' },
     skills: [], rankings: [], eliminationRounds: {} } });
 
 test('derive §1.7: persisted choices → immutable instances and empty later-stage outputs', () => {
@@ -31,7 +31,7 @@ test('derive §1.7: same command and revision → reused projection; distinct ro
 
 test('derive §1.7: input changed between commands → next command reads the new facts', () => {
   const room = input('one'), before = createCommandDeriver(RULE_SET)(room);
-  room.current.picks.A = legacyIdFor('mouse');
+  room.current.picks.A = 'mouse';
   const after = createCommandDeriver(RULE_SET)(room);
   assert.equal(before.instances[0].animalKey, 'bear');
   assert.equal(after.instances[0].animalKey, 'mouse');

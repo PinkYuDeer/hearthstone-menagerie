@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, runPipeline, legacyIdFor } from '#server/engine/rules/index.mjs';
+import { RULE_SET, runPipeline } from '#server/engine/rules/index.mjs';
 import { runtimeSkillEffect } from '#server/engine/record-readers.mjs';
 import { pangolinPlayRequired } from '#server/engine/rules/shared/animal-holders.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -23,8 +23,8 @@ function runtime(s, subject = 'A') {
   // The shared-holder read is an archive-only record reader; mark the synthetic
   // scenario as a confirmed frozen round so the archive guard is exercised.
   room.current.confirmedAt = '2026-11-08T00:00:00.000Z';
-  const actor = subject === 'E' ? { actorType: 'god', ownerId: 'god', roleId: legacyIdFor('parrot') }
-    : { roleId: legacyIdFor(subject === 'B' ? 'parrot' : 'pangolin') };
+  const actor = subject === 'E' ? { actorType: 'god', ownerId: 'god', animalKey: 'parrot' }
+    : { animalKey: (subject === 'B' ? 'parrot' : 'pangolin') };
   const request = { ...actor, id: 'entry:' + subject, playerId: subject, kind: 'use', status: 'approved', payload: {} };
   return runtimeSkillEffect(room, request);
 }

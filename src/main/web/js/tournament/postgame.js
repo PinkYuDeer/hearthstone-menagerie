@@ -8,14 +8,14 @@ export function postgamePreparationState(){
   const participants=(viewState.room?.players||[]).filter(player=>player.name).map(player=>{
     const original=viewActions.roleById(viewState.room.current.picks[player.id]),state=viewActions.lineupSkillState(player.id,original);
     const rank=viewState.room.current.rankings.indexOf(player.id)+1;
-    const required=viewActions.skillStages(state.effective?.id).includes('post')&&!(state.effective?.id===viewActions.legacyRoleIdForAnimal('elephant')&&rank<4);
+    const required=viewActions.skillStages(state.effective?.id).includes('post')&&!(state.effective?.id==='elephant'&&rank<4);
     const status=!required?'unnecessary':state.label==='待裁判确认'?'pending':state.label==='等待发动'?'waiting':'approved';
     return {id:player.id,name:player.name,kind:'player',required,status};
   });
   if(viewState.room?.god){
     const effective=viewActions.godEffectiveRole(),requests=viewActions.godRequests(),publicState=viewState.room.current.skillStates?.[viewState.room.god.id];
     const rank=viewState.room.current.rankings.indexOf(viewState.room.current.god?.boundPlayerId)+1;
-    const required=viewActions.isJudge()?viewActions.skillStages(effective?.id).includes('post')&&!(effective?.id===viewActions.legacyRoleIdForAnimal('elephant')&&rank<4):publicState?.label==='等待发动'||publicState?.label==='待裁判确认';
+    const required=viewActions.isJudge()?viewActions.skillStages(effective?.id).includes('post')&&!(effective?.id==='elephant'&&rank<4):publicState?.label==='等待发动'||publicState?.label==='待裁判确认';
     const status=!required?'unnecessary':requests.some(request=>request.status==='pending')||publicState?.label==='待裁判确认'?'pending':viewActions.skillUsage(requests,effective?.id).exhausted||publicState?.label==='已经发动'?'approved':'waiting';
     participants.push({id:viewState.room.god.id,name:viewState.room.god.name,kind:'god',required,status});
   }
@@ -73,7 +73,7 @@ export function postgameBlockers(){
   if((viewState.room.current.skills||[]).some(request=>request.status==='approved'&&request.awaitingArmor&&request.effectStatus!=='ineffective'))blockers.push('苍鹰的全员初始护甲尚未登记');
   if(timings)blockers.push(`${timings} 位选手的必要淘汰回合尚未登记`);
   if(viewState.room.current.rankings.filter(Boolean).length!==8)blockers.push('请先登记完整的八人名次');
-  if(viewState.room.roundNumber===1&&viewState.room.current.god?.borrowedRoleId&&!viewState.room.current.god.boundPlayerId&&!viewState.room.current.god.bindingNotRequired)blockers.push(viewState.room.formalCompanion?.enabled&&!viewState.room.formalCompanion.simulated&&viewState.room.formalCompanion.acceptedSources>0?'等待服务器按首局第 8 回合的完整八人排名自动绑定共生者；证据不足时可由裁判补录':'请补录首局第 8 回合的共生者（完整八人末位，含已淘汰选手）');
+  if(viewState.room.roundNumber===1&&viewState.room.current.god?.borrowedAnimalKey&&!viewState.room.current.god.boundPlayerId&&!viewState.room.current.god.bindingNotRequired)blockers.push(viewState.room.formalCompanion?.enabled&&!viewState.room.formalCompanion.simulated&&viewState.room.formalCompanion.acceptedSources>0?'等待服务器按首局第 8 回合的完整八人排名自动绑定共生者；证据不足时可由裁判补录':'请补录首局第 8 回合的共生者（完整八人末位，含已淘汰选手）');
   return blockers;
 }
 // @tournament-end
@@ -144,7 +144,7 @@ export function postgameCombatChecksMarkup(){
   const checks=(viewState.room.current.postgamePreparation?.combatChecks||[]).filter(check=>check.required&&(judge||check.kind!=='god'&&check.playerId===mine));
   if(!checks.length)return '';
   return `<section id="postgame-combat-checks" class="postgame-combat-checks"><div class="panel-heading"><div><h3>局后击杀结果核对</h3><p class="field-help">雄鸡「仁」与蜘蛛「投毒」须在结算前核对；未触发也需确认。</p></div></div><div class="skill-review-grid">${checks.map(check=>{
-    const skill=(viewState.room.current.skills||[]).find(request=>request.id===check.skillRequestId),rooster=Number(check.roleId)===viewActions.legacyRoleIdForAnimal('rooster');
+    const skill=(viewState.room.current.skills||[]).find(request=>request.id===check.skillRequestId),rooster=(check.animalKey)==='rooster';
     const title=(skill?viewActions.skillActorName(skill):viewActions.playerName(check.playerId))+' · '+(rooster?'五德 · 仁':'蜘蛛 · 投毒');
     const trigger=check.trigger;
     const status=check.status,labels={waiting:'等待登记',pending:'待裁判确认',approved:'已确认'},pendingCombat=check.hasPendingCombat||(viewState.room.current.combatReports||[]).some(report=>report.skillRequestId===check.skillRequestId&&report.status==='pending');
@@ -158,7 +158,7 @@ export function postgameCombatChecksMarkup(){
 
 export function postgamePandaMarkup(){
   if(!['postgame','settlement'].includes(viewState.room.phase)||!viewActions.isJudge())return '';
-  const pandas=(viewState.room.current.skills||[]).filter(request=>request.status==='approved'&&(request.kind||request.payload?.mode)!=='copy'&&Number(request.payload?.copiedRoleId||request.roleId)===viewActions.legacyRoleIdForAnimal('panda'));
+  const pandas=(viewState.room.current.skills||[]).filter(request=>request.status==='approved'&&(request.kind||request.payload?.mode)!=='copy'&&(request.payload?.copiedAnimalKey||request.animalKey)==='panda');
   if(!pandas.length)return '';
   return `<div class="postgame-panda-reviews"><h3>熊猫 · 同时出局裁定</h3><p class="field-help">团宠已按名次自动计分。同回合淘汰仍按名次判断先后；只有裁判确认同时出局时才需登记。</p><div class="skill-review-grid">${pandas.map(request=>`<article class="notice-card"><strong>${viewActions.escapeHTML(viewActions.skillActorName(request))} · 团宠</strong><p>${request.payload?.simultaneousPlayerIds?.length?'已登记同时出局：'+viewActions.escapeHTML(request.payload.simultaneousPlayerIds.map(viewActions.playerName).join('、')):'按名次自动计算，可补充同时出局的选手。'}</p><button type="button" class="button outline small" data-action="adjudicate-panda" data-request="${request.id}">登记同时出局</button></article>`).join('')}</div></div>`;
 }

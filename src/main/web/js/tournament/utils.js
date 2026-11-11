@@ -8,12 +8,12 @@ export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => 
 
 // @tournament-source {"order":80,"kind":"declaration","name":"roleById"}
 
-export const roleById = id => viewState.roles.find(r => r.id === Number(id));
+export const roleById = key => viewState.roles.find(r => r.id === key);
 // @tournament-end
 
 // @tournament-source {"order":81,"kind":"declaration","name":"roomAnimalRoles"}
 
-export const roomAnimalRoles = () => viewState.roles.filter(role=>!viewState.room?.settings?.allowedAnimalRoleIds || viewState.room.settings.allowedAnimalRoleIds.includes(role.id));
+export const roomAnimalRoles = () => viewState.roles.filter(role=>!viewState.room?.settings?.allowedAnimalKeys || viewState.room.settings.allowedAnimalKeys.includes(role.id));
 // @tournament-end
 
 // @tournament-source {"order":82,"kind":"declaration","name":"playerById"}

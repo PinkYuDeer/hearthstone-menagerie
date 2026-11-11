@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const at = '2026-11-08T12:00:00.000Z';
 function setup(animal = 'deer', extra = {}) {
@@ -21,8 +20,8 @@ function setup(animal = 'deer', extra = {}) {
   // all subsequent declarations use public commands, not injected business state.
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'pregame';
   const keys = [animal, 'elephant', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog', 'bear'];
-  raw.players.forEach((player, index) => { raw.current.picks[player.id] = legacyIdFor(keys[index]); player.number = index + 1; });
-  raw.current.god.borrowedRoleId = legacyIdFor('turtle'); raw.current.god.chosenAt = at;
+  raw.players.forEach((player, index) => { raw.current.picks[player.id] = keys[index]; player.number = index + 1; });
+  raw.current.god.borrowedAnimalKey = 'turtle'; raw.current.god.chosenAt = at;
   engine.restore(saved);
   return { engine, judge, room, players, act, derives: () => derives, raw: () => engine.getPrivateRoom(room.id) };
 }
@@ -56,7 +55,7 @@ test('passive requests, forged player/God ownership and browser resolve capabili
 
 test('God owner submits only chosen ability; prebinding declaration remains original until facts later bind it', () => {
   const f = setup(), state = f.engine.serialize();
-  state.rooms[f.room.id].current.god.borrowedRoleId = legacyIdFor('mouse'); f.engine.restore(state);
+  state.rooms[f.room.id].current.god.borrowedAnimalKey = 'mouse'; f.engine.restore(state);
   f.act(f.judge, 'request_god_skill', { payload: { targetId: ids(f)[2] } });
   const use = f.raw().current.skills[0]; assert.equal(use.actorType, 'god'); assert.equal(use.ownerId, f.raw().god.id);
   assert.equal(use.playerId, null); assert.equal(use.declaredBeforeBinding, true); assert.equal(use.status, 'approved');
@@ -65,10 +64,10 @@ test('God owner submits only chosen ability; prebinding declaration remains orig
 
 test('copy approval grants an independent active use; withdrawing copy retires its dependent records but never synthesizes a passive', () => {
   const f = setup('parrot'), state = f.engine.serialize();
-  state.rooms[f.room.id].current.picks[ids(f)[1]] = legacyIdFor('deer'); f.engine.restore(state);
+  state.rooms[f.room.id].current.picks[ids(f)[1]] = 'deer'; f.engine.restore(state);
   f.act(f.players[0], 'request_skill', { payload: { mode: 'copy', targetId: ids(f)[1] } });
   const copy = f.raw().current.skills[0]; assert.equal(copy.kind, 'copy'); assert.equal(copy.status, 'approved');
-  f.act(f.players[0], 'request_skill', { payload: { mode: 'use', copiedRoleId: legacyIdFor('deer'), targetId: ids(f)[2] } });
+  f.act(f.players[0], 'request_skill', { payload: { mode: 'use', copiedAnimalKey: 'deer', targetId: ids(f)[2] } });
   const dependent = f.raw().current.skills[1]; assert.equal(dependent.sourceUseId, copy.id);
   f.act(f.players[0], 'withdraw_skill', { requestId: copy.id });
   const uses = f.raw().current.skills;
@@ -153,7 +152,7 @@ test('declaration skips never waive real notification acknowledgement obligation
 
 test('pending input can be revalidated by private server method without a human approval prerequisite', () => {
   const f = setup(), saved = f.engine.serialize();
-  saved.rooms[f.room.id].current.skills.push({ id: 'pending-deer', playerId: ids(f)[0], roleId: legacyIdFor('deer'), kind: 'use',
+  saved.rooms[f.room.id].current.skills.push({ id: 'pending-deer', playerId: ids(f)[0], animalKey: 'deer', kind: 'use',
     payload: { targetId: ids(f)[1] }, status: 'pending', createdAt: at, replies: [], judgeUpdates: [] });
   f.engine.restore(saved);
   const result = f.engine.acceptFormalDeclarations(f.room.id);

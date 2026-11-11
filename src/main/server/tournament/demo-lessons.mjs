@@ -14,10 +14,10 @@ export function guideLesson(guide, room) {
     ? 'god-choice:confirm' : 'god-choice';
   if (guide.kind === 'draft') return `draft:${guide.selectionPractice || `${guide.observingDraft ? 'observe-' : ''}${guide.actionType === 'stage_draft' ? 'ban-pick' : 'pick'}`}${(guide.manualDraft || guide.manualPick) && ['intro', 'ready'].includes(guide.step) ? `:${guide.step}` : ''}`;
   if (guide.kind === 'progress') return guide.actionType === 'request_skill' && guide.playerId ? 'progress:skill' : 'progress';
-  if (guide.kind === 'review') return guide.step === 'viper-live' ? 'review:viper-live' : guide.step === 'intro' && guide.roleId === 15 && room.phase === 'pregame'
+  if (guide.kind === 'review') return guide.step === 'viper-live' ? 'review:viper-live' : guide.step === 'intro' && guide.animalKey === 'pangolin' && room.phase === 'pregame'
     ? 'review:notification-intro' : guide.waiting ? null : 'review:automatic';
   if (guide.kind === 'player' && guide.skillUseNumber === 2) return `rabbit:second:${guide.step}`;
-  if (guide.step === 'intro') return `timing:${PASSIVE.has(guide.roleId) ? 'passive' : guide.roleId === 6 ? 'post' : [1, 8, 9, 10].includes(guide.roleId) ? 'during' : 'pre'}`;
+  if (guide.step === 'intro') return `timing:${PASSIVE.has(guide.animalKey) ? 'passive' : guide.animalKey === 'weasel' ? 'post' : ['lion', 'cat', 'rabbit', 'fox'].includes(guide.animalKey) ? 'during' : 'pre'}`;
   const data = guide.payload || {};
   return `form:${data.mode === 'copy' ? 'copy' : data.targetIds ? 'multi-target' : data.gameRounds ? 'rounds-tribe' : data.predictions || data.winnerId ? 'prediction' : data.effectiveRound != null ? 'effective-round' : data.targetRank != null ? 'round-rank' : data.gameRound != null ? 'round' : data.targetId ? 'target' : 'direct'}`;
 }
@@ -36,15 +36,15 @@ function publicAction(entry, room, kind, plan = null, guide = null, manual = fal
     || ['request_skill', 'request_god_skill', 'record_skill_battle', 'report_skunk_damage', 'record_combat',
       'resolve_skill_battle', 'resolve_skunk_damage', 'resolve_combat_report', 'submit_postgame_combat_check',
       'resolve_postgame_combat_check', 'acknowledge_skill', 'resolve_skill', 'complete_skill_collaboration'].includes(payload?.type);
-  const roleId = guide?.roleId || plan?.roleId || null;
+  const animalKey = guide?.animalKey || plan?.animalKey || null;
   const playerDraw = entry.mode === 'player' && room.phase === 'draw' && ['god', 'progress'].includes(guide?.kind);
   const silent = !manual && (playerDraw || entry.mode === 'player' && !!guide?.observingDraft || skill && (entry.mode === 'player' && (room.roundNumber > 1 || silentPlayer)
     || entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
-    || entry.mode === 'auto' && roleId !== 8 && !guide?.detailed || room.roundNumber >= 3));
+    || entry.mode === 'auto' && animalKey !== 'cat' && !guide?.detailed || room.roundNumber >= 3));
   return { key: `${room.revision}:${guide?.key || room.phase}:${kind}:${payload?.type || ''}`, kind, payload,
     guideKey: guide?.key || null, manual, lesson, silent: !!silent,
     fast: entry.mode === 'test' || silentPlayer || silent || !!guide?.observingDraft && !manual || !!lesson && entry.taught.has(lesson),
-    roleId, playerId: guide?.playerId || plan?.playerId || null };
+    animalKey, playerId: guide?.playerId || plan?.playerId || null };
 }
 
 // One operation at a time, with lessons shared by control shape rather than
@@ -76,7 +76,7 @@ function buildAutomation(entry, room, guide) {
       const plan = entry.controller.judgePlan(room, entry.session.token, { requestId: guide.requestId });
       if (!plan) return null;
       const lesson = actionLesson(plan, room);
-      const quietPreparation = entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && guide.roleId !== 15;
+      const quietPreparation = entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && guide.animalKey !== 'pangolin';
       return publicAction(entry, room, 'judge', plan, guide,
         entry.mode === 'judge' && room.roundNumber < 3 && !quietPreparation && !taught(lesson), lesson);
     }
@@ -90,7 +90,7 @@ function buildAutomation(entry, room, guide) {
       || guide.kind === 'god' && guide.step === 'operate' && room.roundNumber === 1 && room.phase === 'draw'
       || guide.kind === 'review' && (guide.step === 'automatic' && guide.number === 1
         || guide.step === 'viper-live'
-        || guide.step === 'intro' && guide.number === 8 && guide.roleId === 15)
+        || guide.step === 'intro' && guide.number === 8 && guide.animalKey === 'pangolin')
         && room.roundNumber === 1 && room.phase === 'pregame');
     const quietProgress = entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && guide.kind === 'progress';
     const manual = !quietProgress && (!!guide.manualDraft || !!guide.manualPick || guide.kind === 'refresh' || playerOrientation || judgeOnboarding || testStage || teacher && !taught(lesson) && (common || (entry.mode === 'judge'

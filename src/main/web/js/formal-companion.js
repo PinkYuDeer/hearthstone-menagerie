@@ -124,7 +124,7 @@
     const schema = { fields: array(form.fields), players: context.players.map(player => player.id), viewerPlayerId: context.viewerPlayerId };
     const completeOnly = schema.fields.every(field => field.name === 'complete');
     const wholeGame = schema.fields.some(field => field.name === 'complete');
-    const noTriggerOnly = form.reportType === 'completion' && [26, 27].includes(requirement.roleId);
+    const noTriggerOnly = form.reportType === 'completion' && ['pufferfish', 'dog'].includes(requirement.animalKey);
     const confirmation = form.reportType === 'not_used' ? '我已核对本局，确认没有发动此项技能'
       : completeOnly ? '我已用现有控件登记真实事实，并确认本项已完整补齐'
       : wholeGame ? '我已核对整局真实记录，并确认本项所需事实已经完整补齐' : '我已核对真实对局，确认本次补录准确';
@@ -159,13 +159,13 @@
       return `<article class="formal-requirement" data-formal-requirement="${esc(requirement.key)}"><div class="formal-item-heading"><strong>最终名次与出局记录</strong><span class="formal-badge is-pending">共用信息</span></div><p>${esc(requirement.reason)}</p>${missing.length ? `<p class="formal-help">尚缺：${esc(missing.join('、'))}</p>` : ''}<p class="formal-help">请优先在上方出局记录登记；此处不按动物重复要求同一份名次。</p>${requirement.canComplete && array(requirement.manualPlayerIds).length ? forms.map(form => completionMarkup(requirement, form, context)).join('') : '<p class="formal-help">等待上方出局记录或相关选手补全。</p>'}</article>`;
     }
     const declaration = requirement.kind === 'declaration';
-    const requiredReport = requirement.kind === 'manual_evidence' ? ({ 13: 'viper_target', 24: 'rooster_armor' })[requirement.roleId]
+    const requiredReport = requirement.kind === 'manual_evidence' ? ({ viper: 'viper_target', rooster: 'rooster_armor' })[requirement.animalKey]
       : requirement.kind === 'manual_battle' ? 'peacock_battle' : null;
     const forms = array(requirement.registrationForms).filter(form => (delegated || allowedPrivate({ ...form, playerId: requirement.playerId }, viewer))
       && (!requiredReport || form.reportType === requiredReport));
-    if (requirement.kind === 'manual_completion' && [23, 26, 27].includes(requirement.roleId) && !forms.some(form => array(form.fields).length
+    if (requirement.kind === 'manual_completion' && ['owl', 'pufferfish', 'dog'].includes(requirement.animalKey) && !forms.some(form => array(form.fields).length
         && form.fields.every(field => field.name === 'complete'))) forms.push({ reportType: 'completion', actionType: null,
-      fields: [{ name: 'complete', type: 'boolean', const: true }, ...([26, 27].includes(requirement.roleId)
+      fields: [{ name: 'complete', type: 'boolean', const: true }, ...(['pufferfish', 'dog'].includes(requirement.animalKey)
         ? [{ name: 'noTrigger', label: '本局没有触发本技能', type: 'boolean' }] : [])] });
     const selfOnly = requirement.selfOnly === true || requirement.kind === 'execution';
     const canComplete = context.betaTest && owner?.testBot === true ? delegated
@@ -177,7 +177,7 @@
       && (canConfirmComplete || !array(form.fields).some(field => field.name === 'complete')));
     return `<article class="formal-requirement" data-formal-requirement="${esc(requirement.key)}"><div class="formal-item-heading"><strong>${esc(requirement.animal || '本局技能')}${owner && viewer.isJudge ? ` · ${esc(owner.name)}` : ''}</strong><span class="formal-badge is-pending">${declaration ? '本人申报' : '待补信息'}</span></div>
       <p>${esc(requirement.reason || '请核对真实对局并补全本项记录。')}</p>${requirement.deadline ? `<small>完成时机：${esc(requirement.deadline)}</small>` : ''}
-      ${delegated ? `<p class="formal-help">代人机补录测试事实 · ${esc(owner?.name || '测试人机')}。只填写已核对的实际对局事实；无法观测或确认时保留待补，不视为你本人执行。</p>` : !declaration && selfOnly && canComplete ? `<p class="formal-help">请先由本人使用技能协作台的原控件确认知晓；${Number(requirement.roleId) === 9 ? '无法升本由伴侣保存阵容、手牌和计算明细，交裁判复核，无需上传截图。' : '需要截图时，在原控件上传本人截图，再补录自己的实际执行。'}<button type="button" class="formal-skill-link" data-action="open-skill">前往技能协作 ↗</button></p>` : ''}
+      ${delegated ? `<p class="formal-help">代人机补录测试事实 · ${esc(owner?.name || '测试人机')}。只填写已核对的实际对局事实；无法观测或确认时保留待补，不视为你本人执行。</p>` : !declaration && selfOnly && canComplete ? `<p class="formal-help">请先由本人使用技能协作台的原控件确认知晓；${requirement.animalKey === 'rabbit' ? '无法升本由伴侣保存阵容、手牌和计算明细，交裁判复核，无需上传截图。' : '需要截图时，在原控件上传本人截图，再补录自己的实际执行。'}<button type="button" class="formal-skill-link" data-action="open-skill">前往技能协作 ↗</button></p>` : ''}
       ${declaration ? `<p class="formal-help">请按技能原定时机，使用本页技能协作台的申报控件。${requirement.playerId === viewer.playerId ? '<button type="button" class="formal-skill-link" data-action="open-skill">前往技能申报 ↗</button>' : ''}</p>${canComplete && ['postgame', 'settlement'].includes(context.phase) ? completionMarkup(requirement, { reportType: 'not_used', fields: [{ name: 'complete', type: 'boolean', const: true }] }, context) : ''}`
         : canComplete ? `${availableForms.map(form => completionMarkup(requirement, form, context)).join('') || '<p class="formal-help">请使用本页现有技能登记控件补齐，再核对记录。</p>'}${!['postgame', 'settlement'].includes(context.phase) && availableForms.length < forms.filter(form => form.actionType !== 'request_skill').length ? '<p class="formal-help">整局完整性确认在局后开放；当前可逐条登记已发生的实际事实。</p>' : ''}`
           : `<p class="formal-help">${selfOnly ? '等待该选手本人核对与补录，其他人不能代为确认。' : '等待相关选手或裁判核对补录。'}</p>`}</article>`;
@@ -246,8 +246,8 @@
   // The in-game hero: arched frame with the health drop, armor shield above
   // it, the native tavern flag at the top right and the animal ribbon below.
   function rosterAvatarMarkup(room, person, hero, portrait = true, tier = null, stats = '') {
-    const roleId = Number(room.current?.picks?.[person.id]);
-    const role = array(globalThis.ZOO_ROLES).find(item => item.id === roleId);
+    const animalKey = room.current?.picks?.[person.id];
+    const role = array(globalThis.ZOO_ROLES).find(item => item.key === animalKey);
     const animal = role ? `<span class="formal-roster-animal" aria-label="本局动物：${esc(role.name)}" title="${esc(`${role.name} · ${role.skill}`)}">${esc(role.name)}</span>` : '';
     // Keep every pregame seat anchored by the native Battlegrounds default portrait.
     if (!portrait) return `<div class="formal-roster-avatar is-default"><span class="formal-roster-default-portrait" aria-hidden="true"></span>${animal}</div>`;
@@ -326,7 +326,7 @@
   function rosterRecordMarkup(room, person, item, hero, stats, observations) {
     const api = globalThis.ZooRosterRecord;
     if (!api) return '';
-    const role = array(globalThis.ZOO_ROLES).find(value => value.id === Number(room.current?.picks?.[person.id]));
+    const role = array(globalThis.ZOO_ROLES).find(value => value.key === room.current?.picks?.[person.id]);
     const [name] = /^(.+?)(#\d+)$/.exec(person.name)?.slice(1) ?? [person.name];
     const art = rosterArt(hero, 'formal-roster-portrait');
     const heroMarkup = `<div class="formal-record-hero${art ? '' : ' is-default'}">${art ? `${art}<span class="formal-roster-frame" aria-hidden="true"></span>` : '<span class="formal-roster-default-portrait" aria-hidden="true"></span>'}${stats}<span class="formal-record-name">${esc(name)}</span></div>`;
@@ -500,8 +500,8 @@
   }
 
   function executionPenaltyLabel(item = {}) {
-    const roleIds = array(item.sourceRoleIds).length ? item.sourceRoleIds : [item.roleId || (item.requirement === 'maximum_six_minions' ? 10 : 0)];
-    const names = [...new Set(roleIds.map(id => globalThis.ZOO_ROLES?.find(role => Number(role.id) === Number(id))?.name).filter(Boolean))];
+    const animalKeys = array(item.sourceAnimalKeys).length ? item.sourceAnimalKeys : [item.animalKey || (item.requirement === 'maximum_six_minions' ? 'fox' : null)];
+    const names = [...new Set(animalKeys.map(key => globalThis.ZOO_ROLES?.find(role => role.key === key)?.name).filter(Boolean))];
     const animal = names.join('、') || '动物技能';
     const requirement = ({ maximum_six_minions: '开战阵容最多 6 个随从', upgrade_tavern: '本回合必须升级酒馆',
       do_not_upgrade_tavern: '本回合禁止升级酒馆', play_minion: '战斗开场必须有随从',

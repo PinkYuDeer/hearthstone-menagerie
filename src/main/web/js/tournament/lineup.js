@@ -8,7 +8,7 @@ export function playerOptions(selected='',exclude=[],emptyLabel='选择选手'){
 
 // @tournament-source {"order":259,"kind":"declaration","name":"skillUsage"}
 
-export function skillUsage(requests,roleId){const limit=Number(roleId)===viewActions.legacyRoleIdForAnimal('fox')?3:[viewActions.legacyRoleIdForAnimal('cat'),viewActions.legacyRoleIdForAnimal('rabbit')].includes(Number(roleId))?2:1;const uses=requests.filter(request=>(request.kind||request.payload?.mode)!=='copy'&&request.status!=='rejected');const approved=uses.filter(request=>request.status==='approved').length;return {limit,approved,remaining:Math.max(0,limit-uses.length),exhausted:approved>=limit};}
+export function skillUsage(requests,animalKey){const limit=(animalKey)==='fox'?3:['cat','rabbit'].includes((animalKey))?2:1;const uses=requests.filter(request=>(request.kind||request.payload?.mode)!=='copy'&&request.status!=='rejected');const approved=uses.filter(request=>request.status==='approved').length;return {limit,approved,remaining:Math.max(0,limit-uses.length),exhausted:approved>=limit};}
 // @tournament-end
 
 // @tournament-source {"order":260,"kind":"declaration","name":"skillUsageLabel"}
@@ -21,25 +21,25 @@ export function skillUsageLabel(usage){return usage.limit>1?`已经发动 ${usag
 export function lineupSkillState(playerId,original){
   const requests=(viewState.room.current.skills||[]).filter(s=>!viewActions.isGodSkill(s)&&s.playerId===playerId);
   const pending=requests.find(s=>s.status==='pending'), used=requests.find(s=>s.status==='approved'&&(s.kind||s.payload?.mode)!=='copy');
-  const copied=original?.id===viewActions.legacyRoleIdForAnimal('parrot')?requests.find(s=>s.status==='approved'&&(s.kind||s.payload?.mode)==='copy'):null;
-  const copiedRoleId=copied?.copiedRoleId||copied?.payload?.copiedRoleId;
-  const effective=copiedRoleId?viewActions.roleById(copiedRoleId)||original:original;
+  const copied=original?.id==='parrot'?requests.find(s=>s.status==='approved'&&(s.kind||s.payload?.mode)==='copy'):null;
+  const copiedAnimalKey=copied?.copiedAnimalKey||copied?.payload?.copiedAnimalKey;
+  const effective=copiedAnimalKey?viewActions.roleById(copiedAnimalKey)||original:original;
   const privateView=viewActions.isJudge()||viewActions.myPlayer()?.id===playerId;
   const publicState=viewState.room.current.skillStates?.[playerId];
   if(viewState.room.phase==='pregame'&&viewState.room.formalCompanion?.pregameReady?.declinedPlayerIds?.includes(playerId))return {status:'not-required',label:'本局不发动',effective,detail:'本人已确认不发动尚未申报的赛前技能。'};
   const postState=viewState.room.phase==='postgame'?viewState.room.current.postgamePreparation?.participants.find(person=>person.id===playerId):null;
   if(postState?.status==='waiting')return {status:'idle',label:'等待发动',effective,detail:privateView?effective?.when||'':'发动详情仅本人和裁判可见。'};
   if(postState?.status==='pending')return {status:'pending',label:'待裁判确认',effective,detail:privateView&&pending?viewActions.requestSummary(pending):''};
-  if(Number(effective?.id)===viewActions.legacyRoleIdForAnimal('elephant')){const rank=viewState.room.current.rankings.indexOf(playerId)+1;return {status:rank>=4?'approved':'not-required',label:publicState?.label||(!rank?'淘汰时自动生效':rank<=3?'前 3 名不生效':'已生效'),effective,detail:privateView?effective?.brief||'':''};}
+  if(Number(effective?.id)==='elephant'){const rank=viewState.room.current.rankings.indexOf(playerId)+1;return {status:rank>=4?'approved':'not-required',label:publicState?.label||(!rank?'淘汰时自动生效':rank<=3?'前 3 名不生效':'已生效'),effective,detail:privateView?effective?.brief||'':''};}
   if(viewActions.isPassiveRole(effective?.id))return {status:['playing','postgame','settlement','finished'].includes(viewState.room.phase)?'approved':'not-required',label:['playing','postgame','settlement','finished'].includes(viewState.room.phase)?'已生效':'无需发动',effective,detail:'自动被动技能，进入游戏时生效，无需申报。'};
   if(!privateView&&publicState)return {...publicState,effective,detail:'发动详情仅本人和裁判可见。'};
   if(pending)return {status:'pending',label:'待裁判确认',effective,detail:privateView?viewActions.requestSummary(pending):''};
   if(viewState.room.phase==='pregame'&&requests.some(request=>viewActions.collaborationAcknowledgementMissing(request).length))return {status:'pending',label:'等待目标确认收到',effective,detail:privateView?'裁判已收到申请，等待相关选手确认通知。':''};
   if(used){const usage=viewActions.skillUsage(requests,effective?.id);return {status:'approved',label:privateView?viewActions.skillUsageLabel(usage):'已经发动',effective,detail:privateView?requests.filter(request=>request.status==='approved'&&(request.kind||request.payload?.mode)!=='copy').map(viewActions.requestSummary).join('；'):''};}
-  if(Number(effective?.id)===viewActions.legacyRoleIdForAnimal('pangolin'))return {status:'not-required',label:'进入对局自动生效',effective,detail:privateView?'进入对局后由裁判确认已提醒全场，再自动生效。':''};
+  if(Number(effective?.id)==='pangolin')return {status:'not-required',label:'进入对局自动生效',effective,detail:privateView?'进入对局后由裁判确认已提醒全场，再自动生效。':''};
   const stage=viewActions.skillPhase(), isStage=viewActions.skillStages(effective?.id).includes(stage);
   const rank=viewState.room.current.rankings.indexOf(playerId)+1;
-  const canUse=isStage&&!(effective?.id===viewActions.legacyRoleIdForAnimal('elephant')&&rank>0&&rank<4);
+  const canUse=isStage&&!(effective?.id==='elephant'&&rank>0&&rank<4);
   const label=canUse?['pregame','postgame'].includes(viewState.room.phase)?'等待发动':'未发动':'无需发动';
   return {status:canUse?'idle':'not-required',label,effective,detail:privateView?requests.at(-1)?.judgeNote||effective?.when||'':''};
 }
@@ -58,7 +58,7 @@ export function lineupBindingMarkup(playerId){
 
 export function skillDescriptionMarkup(role,{className='',includeNote=true}={}){
   const classAttribute=className?` class="${viewActions.escapeHTML(className)}"`:'';
-  if(Number(role?.id)===viewActions.legacyRoleIdForAnimal('skunk')){
+  if(Number(role?.id)==='skunk'){
     return `<p${classAttribute}>赛前给一名玩家赋予本局反弹，可选自己。动物技能加减分反向，指定场内效果反转。给自己时无额外积分；给他人时，分享反转后积分变化的一半（可加可减），每次有效场内反转 +0.5 分。</p><p class="${className?viewActions.escapeHTML(className)+' ':''}skill-rule-reference">具体以<a class="skill-rules-link" href="/manual.html#reflection-rules" target="_blank" rel="noopener">角色图鉴 · 臭鼬反弹 · 逐动物规则表</a>为准。</p>`;
   }
   return `${String(role?.rules||role?.brief||'本局尚未选择身份。').split('\n').map(line=>`<p${classAttribute}>${viewActions.escapeHTML(line)}</p>`).join('')}${includeNote&&role?.note?`<small>${viewActions.escapeHTML(role.note)}</small>`:''}${role?.interactions?.length?`<p class="skill-rule-reference"><a class="animal-interaction-link" href="/manual.html#animal-interaction-${viewActions.escapeHTML(role.id)}" target="_blank" rel="noopener">${viewActions.escapeHTML(role.name)} · 动物交互补充说明 ↗</a></p>`:''}`;
@@ -131,7 +131,7 @@ export function lineupMarkup(){
         <div id="ability-${p.id}" class="arena-card-face arena-card-back" aria-hidden="true" inert>${rolling?'':`<div class="arena-card-scroll" tabindex="0"><strong>${effective?.name||'动物身份'} · ${effective?.skill||'技能'}</strong>${viewActions.skillDescriptionMarkup(effective)}<small class="arena-skill-detail">${viewActions.escapeHTML(state.detail)}</small></div>`}</div>
       </div></div>
       ${binding}
-      ${playing||postgame?`<div class="lineup-elimination"><span class="lineup-result-state">${rank===1?'第 1 名 · 胜者':rank?`第 ${rank} 名 · 已出局`:'仍在场上'}</span>${available||correctable?`<button type="button" class="lineup-eliminate-button" data-action="${correctable?'edit-elimination':'record-elimination'}" data-player="${p.id}" data-submit aria-label="${viewActions.escapeHTML(displayName)}：${recordLabel}" ${viewState.busy||viewState.eliminationRecording?'disabled':''} ${viewState.busy?`data-busy-was-disabled="${viewState.eliminationRecording?'1':'0'}"`:''}>${viewState.eliminationRecording===p.id?'正在登记…':recordLabel}<span aria-hidden="true">${correctable?'↶':'↘'}</span></button>`:needsPost&&viewActions.myPlayer()?.id===p.id?`<button type="button" class="postgame-skill-button" data-action="${[viewActions.legacyRoleIdForAnimal('spider'),viewActions.legacyRoleIdForAnimal('rooster')].includes(effective?.id)?'view-postgame-combat':'open-skill'}">${[viewActions.legacyRoleIdForAnimal('spider'),viewActions.legacyRoleIdForAnimal('rooster')].includes(effective?.id)?'登记局后结果':'发动局后技能'} ↗</button>`:''}</div>`:''}
+      ${playing||postgame?`<div class="lineup-elimination"><span class="lineup-result-state">${rank===1?'第 1 名 · 胜者':rank?`第 ${rank} 名 · 已出局`:'仍在场上'}</span>${available||correctable?`<button type="button" class="lineup-eliminate-button" data-action="${correctable?'edit-elimination':'record-elimination'}" data-player="${p.id}" data-submit aria-label="${viewActions.escapeHTML(displayName)}：${recordLabel}" ${viewState.busy||viewState.eliminationRecording?'disabled':''} ${viewState.busy?`data-busy-was-disabled="${viewState.eliminationRecording?'1':'0'}"`:''}>${viewState.eliminationRecording===p.id?'正在登记…':recordLabel}<span aria-hidden="true">${correctable?'↶':'↘'}</span></button>`:needsPost&&viewActions.myPlayer()?.id===p.id?`<button type="button" class="postgame-skill-button" data-action="${['spider','rooster'].includes(effective?.id)?'view-postgame-combat':'open-skill'}">${['spider','rooster'].includes(effective?.id)?'登记局后结果':'发动局后技能'} ↗</button>`:''}</div>`:''}
       <footer class="lineup-card-footer"><span class="lineup-skill-status skill-state ${rolling?'drawing':postgame&&postState?.required?postState.status:state.status}">${drawing?rolling?refreshing?'刷新中…':'抽签中…':'身份已揭晓':statusLabel}</span>${rolling?'':`<button type="button" class="arena-flip-button" data-flip-control data-flip-label="${viewActions.escapeHTML(displayName)}的技能" aria-label="查看 ${viewActions.escapeHTML(displayName)}的技能" aria-expanded="false" aria-controls="ability-${p.id}"><span class="flip-button-label">详情</span><span aria-hidden="true">↻</span></button>`}</footer>
     </article>`;
   }).join('')}</div>`;

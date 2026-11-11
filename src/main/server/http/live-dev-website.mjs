@@ -25,7 +25,7 @@ export function websiteRecordsForDev(room, governance = []) {
     add('rounds', 'site_game', `round:${n}`, { rulesVersion: snapshot.rulesVersion ?? null,
       phase: snapshot.confirmed ? 'settled' : room.phase, confirmedAt: snapshot.confirmedAt ?? null }, n, status);
     for (const player of room.players ?? []) add('identity', 'animal_assignment', `player:${n}:${player.id}`, {
-      playerId: player.id, name: player.name, seat: player.seat, roleId: snapshot.picks?.[player.id] ?? null,
+      playerId: player.id, name: player.name, seat: player.seat, animalKey: snapshot.picks?.[player.id] ?? null,
       bans: snapshot.bans?.[player.id] ?? null,
       binding: !snapshot.confirmed ? Object.values(room.liveTest?.automation?.participants ?? {}).find(p => p.roomPlayerId === player.id) ?? null : null,
     }, n, status);
@@ -37,7 +37,7 @@ export function websiteRecordsForDev(room, governance = []) {
         add('random', 'skill_declaration', skill.id, skill, n, skill.status);
       for (const reply of skill.replies ?? []) add('review', 'skill_evidence', reply.id ?? `${skill.id}:${records.review.length}`, reply, n, skill.status);
     }
-    if (snapshot.god && (snapshot.god.borrowedRoleId != null || snapshot.god.boundPlayerId != null))
+    if (snapshot.god && (snapshot.god.borrowedAnimalKey != null || snapshot.god.boundPlayerId != null))
       add('random', 'god_choices', `god:${n}`, snapshot.god, n, status);
     for (const [field, type] of [['skillTrace', 'score_event'], ['skillResults', 'skill_score'], ['results', 'settled_score']])
       for (const [i, row] of (snapshot[field] ?? []).entries()) add('scoring', type, `${field}:${n}:${i}`, row, n, snapshot.confirmed ? 'confirmed' : 'preview');

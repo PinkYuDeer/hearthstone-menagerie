@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveGrants, animalForUse, instanceIdFor, legacyIdFor,
+import { deriveGrants, animalForUse, instanceIdFor,
   KERNEL_PARAMS, GRANT_PRIORITY, RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 // Pure grant-adapter input tests use persisted choices and decisions directly (§N.1.3).
-const choice = (key, fields = {}) => ({ roleId: legacyIdFor(key), ...fields });
+const choice = (key, fields = {}) => ({ animalKey: key, ...fields });
 const room = () => ({ players: [{ id: 'A' }, { id: 'B' }], god: { id: 'G' }, roundNumber: 1,
-  current: { picks: { A: legacyIdFor('parrot'), B: legacyIdFor('bear') },
-    god: { borrowedRoleId: legacyIdFor('parrot'), boundPlayerId: null }, skills: [] } });
+  current: { picks: { A: 'parrot', B: 'bear' },
+    god: { borrowedAnimalKey: 'parrot', boundPlayerId: null }, skills: [] } });
 
 test('parrot grant-only choice with complete placements → no unmigrated score blocker', () => {
   const s = scenario().players().pick('A', 'parrot').rankings(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
@@ -39,7 +39,7 @@ test('grants §5.1: choices exist without passive requests → native abilities 
 test('parrot §5.1: accepted copy then withdrawn copy → active grant becomes revoked', () => {
   const input = room();
   input.current.skills = [choice('parrot', { id: 'copy', playerId: 'A', kind: 'copy',
-    status: 'approved', payload: { copiedRoleId: legacyIdFor('bear') } })];
+    status: 'approved', payload: { copiedAnimalKey: 'bear' } })];
   const active = deriveGrants(input).find(item => item.origin === 'copy');
   assert.equal(active.instanceId, instanceIdFor('copy', 'A', 'bear'));
   assert.equal(active.state, 'active');
@@ -47,13 +47,13 @@ test('parrot §5.1: accepted copy then withdrawn copy → active grant becomes r
   input.current.skills[0].status = 'rejected';
   assert.equal(deriveGrants(input).find(item => item.origin === 'copy').state, 'revoked');
   assert.equal(animalForUse(input, choice('parrot', { playerId: 'A', kind: 'use',
-    status: 'rejected', payload: { copiedRoleId: legacyIdFor('bear') } })), 'bear');
+    status: 'rejected', payload: { copiedAnimalKey: 'bear' } })), 'bear');
 });
 
 test('god §5.1: parrot borrowed and bear copied → symbiosis window and owner retained', () => {
   const input = room(); input.current.god.boundPlayerId = 'B';
   input.current.skills = [choice('parrot', { id: 'god-copy', actorType: 'god', ownerId: 'G',
-    playerId: 'B', kind: 'copy', status: 'approved', payload: { copiedRoleId: legacyIdFor('bear') } })];
+    playerId: 'B', kind: 'copy', status: 'approved', payload: { copiedAnimalKey: 'bear' } })];
   const instance = deriveGrants(input).find(item => item.origin === 'symbiosis' && item.animalKey === 'bear');
   assert.equal(instance.owner, 'G'); assert.equal(instance.subject, 'B');
   assert.equal(instance.grantWindow.from, KERNEL_PARAMS.symbiosisFirstRound);
@@ -70,9 +70,9 @@ test('parrot §5.1: pending copy → use cannot invent a copied ability', () => 
 test('parrot §5.1: prior rejected or later duplicate copy → only first current approval grants an ability', () => {
   const input = room();
   input.current.skills = [
-    choice('parrot', { id: 'withdrawn', playerId: 'A', kind: 'copy', status: 'rejected', payload: { copiedRoleId: legacyIdFor('deer') } }),
-    choice('parrot', { id: 'current', playerId: 'A', kind: 'copy', status: 'approved', payload: { copiedRoleId: legacyIdFor('bear') } }),
-    choice('parrot', { id: 'later', playerId: 'A', kind: 'copy', status: 'approved', payload: { copiedRoleId: legacyIdFor('mouse') } }),
+    choice('parrot', { id: 'withdrawn', playerId: 'A', kind: 'copy', status: 'rejected', payload: { copiedAnimalKey: 'deer' } }),
+    choice('parrot', { id: 'current', playerId: 'A', kind: 'copy', status: 'approved', payload: { copiedAnimalKey: 'bear' } }),
+    choice('parrot', { id: 'later', playerId: 'A', kind: 'copy', status: 'approved', payload: { copiedAnimalKey: 'mouse' } }),
   ];
   const copies = deriveGrants(input).filter(instance => instance.origin === 'copy');
   assert.equal(copies.find(instance => instance.animalKey === 'bear').state, 'active');
@@ -85,12 +85,12 @@ test('parrot §5.1: prior rejected or later duplicate copy → only first curren
 
 test('skunk D2: God copy approved before native copy → grants retain native, copy, symbiosis priority', () => {
   const input = room();
-  input.current.picks.B = legacyIdFor('skunk');
+  input.current.picks.B = 'skunk';
   input.current.god.boundPlayerId = 'B';
   input.current.skills = [
     choice('parrot', { id: 'god-first', actorType: 'god', ownerId: 'G', playerId: 'B', kind: 'copy', status: 'approved',
-      payload: { copiedRoleId: legacyIdFor('skunk') } }),
-    choice('parrot', { id: 'native-later', playerId: 'A', kind: 'copy', status: 'approved', payload: { copiedRoleId: legacyIdFor('skunk') } }),
+      payload: { copiedAnimalKey: 'skunk' } }),
+    choice('parrot', { id: 'native-later', playerId: 'A', kind: 'copy', status: 'approved', payload: { copiedAnimalKey: 'skunk' } }),
   ];
   const layers = deriveGrants(input).filter(instance => instance.animalKey === 'skunk');
   assert.deepEqual(layers.map(instance => instance.origin), ['native', 'copy', 'symbiosis']);

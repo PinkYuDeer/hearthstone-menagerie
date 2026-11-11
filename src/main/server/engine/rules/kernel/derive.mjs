@@ -30,7 +30,7 @@ export function deriveScores(ruleSet, room) {
     if (!Array.isArray(room.baseScores) || room.baseScores.length !== 8 || room.baseScores.some(score => !Number.isFinite(score)))
       throw new TypeError('Lobby placement score table must contain eight finite scores');
     if (Object.values(room.current?.picks ?? {}).some(value => value != null)
-        || (room.current?.skills?.length ?? 0) || room.current?.god?.borrowedRoleId != null)
+        || (room.current?.skills?.length ?? 0) || room.current?.god?.borrowedAnimalKey != null)
       throw new TypeError('An incomplete lobby cannot contain animal choices or declarations');
     const derivation = derive(ruleSet, room), scoreInputs = readRoomScoreInputs(room, derivation);
     const records = immutable({ ...derivation.records, decisions: [...derivation.records.decisions] });

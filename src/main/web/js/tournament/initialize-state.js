@@ -1,5 +1,6 @@
 /* Tournament feature: initialize-state. Composed by main.js; production and demo use these same functions. */
 import { ui as viewState, actions as viewActions } from './runtime.js';
+import { roomRoles } from './animal-identity.js';
 
 export function initializeState(){
 // @tournament-source {"order":0,"kind":"statement"}
@@ -19,8 +20,8 @@ viewState.demoRenderer = window.ZooDemoRenderer ? new window.ZooDemoRenderer(vie
 
 // @tournament-source {"order":3,"kind":"const","name":"roles"}
 
-// The catalog highlights current changes first; gameplay lists retain numeric animal order.
-viewState.roles = [...(window.ZOO_ROLES||[])].sort((a,b)=>Number(a.id)-Number(b.id));
+// The catalog highlights current changes first; gameplay lists keep catalog order, keyed by animalKey.
+viewState.roles = roomRoles(window.ZOO_ROLES);
 // @tournament-end
 
 // @tournament-source {"order":4,"kind":"const","name":"identityButton"}

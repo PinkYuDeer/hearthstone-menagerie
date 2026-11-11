@@ -27,7 +27,7 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
   if(form.matches('.formal-pangolin-exception-form')){if(!viewActions.isJudge()||!form.reportValidity())return;const cannotPlay=data.get('cannotPlay'),note=String(data.get('note')||'').trim();if(!['true','false'].includes(cannotPlay)||!form.dataset.digest)return;if(await viewActions.act('record_ingest_pangolin_exception',{requestId:form.dataset.request,playerId:form.dataset.player,gameRound:Number(form.dataset.round),evidenceDigest:form.dataset.digest,cannotPlay:cannotPlay==='true',note},'无法上怪例外核对已保存'))viewActions.clearFormDraft(form);return;}
   if(form.id==='crowd-pick-advance-form'){await viewActions.submitCrowdPickAdvance(form);return;}
   if(form.id==='achievement-report-form'){await viewActions.submitAchievementReport(form,data);return;}
-  if(form.id==='god-role-form'){if(await viewActions.act('choose_god_role',{roleId:Number(data.get('roleId'))},'共生技能已选择'))viewActions.clearFormDraft(form);return;}
+  if(form.id==='god-role-form'){if(await viewActions.act('choose_god_role',{animalKey:(data.get('animalKey'))},'共生技能已选择'))viewActions.clearFormDraft(form);return;}
   if(form.id==='god-bind-form'){if(await viewActions.act('bind_god',{gameRound:8,playerId:data.get('playerId')},'第 8 回合共生者已补录'))viewActions.clearFormDraft(form);return;}
   if(form.id==='seat-inheritance-form'){if(!form.elements.confirm?.checked)return;if(await viewActions.act('join',{seat:Number(form.dataset.seat),inheritPlayerId:form.dataset.player,confirmInheritance:true},'已确认继承席位并入座'))document.getElementById('skill-dialog').close();return;}
   if(form.id==='rename-room-form'){const result=await viewActions.act('rename_room',{title:String(data.get('title')||'').trim()},'房间名称已更新');if(result){viewState.formDrafts.delete(viewActions.formDraftKey(form));viewState.roomNameEditor=false;viewActions.render();}return;}
@@ -114,9 +114,9 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
   if(form.id==='combat-form'){if(await viewActions.act('record_combat',{killerId:data.get('killerId'),victimId:data.get('victimId'),gameRound:Number(data.get('gameRound')),damage:data.get('damage')===''?null:Number(data.get('damage')),lethal:form.elements.lethal.checked},'关键战斗已记录'))viewActions.clearFormDraft(form);return;}
   if(form.id==='hawk-armor-form'){if(!form.reportValidity())return;if(await viewActions.act('declare_hawk_armor',{requestId:form.dataset.request,payload:viewActions.readHawkArmor(form)},'初始护甲已登记，等待裁判核对'))document.getElementById('skill-dialog').close();return;}
   if(form.classList.contains('player-combat-form')){
-    const targetId=data.get('combatTargetId'),mine=viewActions.myPlayer()?.id,effective=Number(form.dataset.effectiveRole),death=data.get('outcome')==='death';
-    const killerId=[viewActions.legacyRoleIdForAnimal('rooster'),viewActions.legacyRoleIdForAnimal('flamingo')].includes(effective)?form.dataset.combatSubject||mine:effective===viewActions.legacyRoleIdForAnimal('white-wolf')?death?targetId:mine:data.get('killerId'),victimId=effective===viewActions.legacyRoleIdForAnimal('white-wolf')?death?mine:targetId:targetId;
-    if(await viewActions.act('record_combat',{skillRequestId:form.dataset.skill,killerId,victimId,gameRound:Number(data.get('gameRound')),lethal:true,damage:null,...(effective===viewActions.legacyRoleIdForAnimal('rooster')&&data.get('specifyAlivePlayers')?{alivePlayerIds:data.getAll('alivePlayerIds')}: {})},'击杀记录已提交，等待裁判核对'))viewActions.clearFormDraft(form);
+    const targetId=data.get('combatTargetId'),mine=viewActions.myPlayer()?.id,effective=(form.dataset.effectiveRole),death=data.get('outcome')==='death';
+    const killerId=['rooster','flamingo'].includes(effective)?form.dataset.combatSubject||mine:effective==='wolf'?death?targetId:mine:data.get('killerId'),victimId=effective==='wolf'?death?mine:targetId:targetId;
+    if(await viewActions.act('record_combat',{skillRequestId:form.dataset.skill,killerId,victimId,gameRound:Number(data.get('gameRound')),lethal:true,damage:null,...(effective==='rooster'&&data.get('specifyAlivePlayers')?{alivePlayerIds:data.getAll('alivePlayerIds')}: {})},'击杀记录已提交，等待裁判核对'))viewActions.clearFormDraft(form);
     return;
   }
   if(form.classList.contains('skill-battle-form')){await viewActions.submitSkillBattle(form,data);return;}

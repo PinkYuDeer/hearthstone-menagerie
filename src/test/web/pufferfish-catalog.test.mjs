@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readAnimalCatalogSeed } from '#server/engine/animal-catalog.mjs';
 import { webPath } from '#server/paths.mjs';
-import { ANIMAL_KEYS, ANIMAL_NAMES, RULES_VERSION, RULE_SET, legacyIdFor, animalKeyFor,
+import { ANIMAL_KEYS, ANIMAL_NAMES, RULES_VERSION, RULE_SET, animalKeyOf,
   deriveScores, projectSkillNotices } from '#server/engine/rules/index.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
 // The production seed API executes the complete shipped catalog, including
 // release badges and ordering. Assertions below inspect its public data only.
 const seed = await readAnimalCatalogSeed(webPath('js', 'roles.js'));
-const puffer = seed.roles.find(role => animalKeyFor(role.id) === 'pufferfish');
+const puffer = seed.roles.find(role => role.key === 'pufferfish');
 
 // test-rules-allow: text — user-approved catalog alignment to README 4.2/4.5
 // and facts guard 3/4 is specifically a wording/meaning requirement.
@@ -42,9 +42,9 @@ test('pufferfish catalog: simultaneous natural deaths and protected survivors re
 
 test('shipped catalog: all animal identities and global reference sections remain complete', () => {
   assert.equal(seed.roles.length, ANIMAL_KEYS.length);
-  assert.deepEqual(new Set(seed.roles.map(role => animalKeyFor(role.id))), new Set(ANIMAL_KEYS));
+  assert.deepEqual(new Set(seed.roles.map(role => role.key)), new Set(ANIMAL_KEYS));
   for (const key of ANIMAL_KEYS) {
-    const role = seed.roles.find(row => row.id === legacyIdFor(key));
+    const role = seed.roles.find(row => row.key === key);
     assert.equal(role.name, ANIMAL_NAMES[key]);
     for (const field of ['title', 'skill', 'effect', 'brief', 'when', 'rules', 'note', 'position'])
       assert.equal(typeof role[field], 'string');
@@ -64,7 +64,7 @@ test('pufferfish catalog facts: public non-combat death waits for physical next 
   const g = publicCombatGame({ picks: { 0: 'pufferfish', 1: 'bear' } });
   g.start();
   const notices = () => projectSkillNotices(g.room(), deriveScores(RULE_SET, g.room()), { isJudge: true })
-    .filter(notice => animalKeyFor(notice.roleId) === 'pufferfish');
+    .filter(notice => animalKeyOf(notice.animalKey) === 'pufferfish');
   assert.deepEqual(notices(), []);
   g.action(g.judge, 'record_rule_fact', { kind: 'eliminationRound', key: { playerId: g.ids[0] },
     value: { gameRound: 10 }, operationId: 'catalog-natural-death-fact' });

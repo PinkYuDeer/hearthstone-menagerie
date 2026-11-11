@@ -51,8 +51,8 @@ public static class HomePresentation
         !string.IsNullOrWhiteSpace(context.Text("playerId"));
 
     public static string ContextAnimal(JsonElement status, JsonElement context) => MatchesContext(status, context) &&
-        !RoomLifecyclePresentation.ClearsAnimal(context) && (context.Text("animalKey").Length > 0
-            || context.Number("animalId") > 0) ? context.Text("animalName").Trim() : "";
+        !RoomLifecyclePresentation.ClearsAnimal(context) && context.Text("animalKey").Length > 0
+            ? context.Text("animalName").Trim() : "";
 
     public static string Animal(JsonElement status, JsonElement summary, JsonElement context) => MatchesContext(status, context)
         ? ContextAnimal(status, context) is { Length: > 0 } animal ? animal : "等待确认"

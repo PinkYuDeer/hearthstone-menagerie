@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { FACT_DEFINITIONS, defineFact, createRoomFacts, buildRoomTimeline, legacyIdFor, KERNEL_PARAMS,
+import { FACT_DEFINITIONS, defineFact, createRoomFacts, buildRoomTimeline, KERNEL_PARAMS,
   at, whole, rounds, intersect } from '#server/engine/rules/index.mjs';
 
 // Pure adapter unit fixtures: persisted fields are the input contract under test.
 const ids = Array.from({ length: 8 }, (_, index) => `p${index + 1}`);
 function room() {
   return { id: 'fact-room', roundNumber: 2, phase: 'postgame', players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { rulesVersion: '1013', picks: Object.fromEntries(ids.map(id => [id, legacyIdFor('deer')])),
+    current: { rulesVersion: '1013', picks: Object.fromEntries(ids.map(id => [id, 'deer'])),
       physicalRankings: [], eliminationRounds: {}, skills: [], combatEvents: [], battleReports: [], damageReports: [],
       formalExecutionEvidence: [], formalUpgradeAssessments: [] } };
 }
@@ -138,7 +138,7 @@ test('facts D4: earlier death → later kills and ghost survival withheld; withd
 test('R1.5 elephant: contradictory declarations do not become physical elimination observations', () => {
   const value = room();
   value.current.skills = [6, 10].map(gameRound => ({ id: `elephant-${gameRound}`, playerId: 'p1',
-    roleId: legacyIdFor('elephant'), status: 'approved', payload: { gameRound } }));
+    animalKey: 'elephant', status: 'approved', payload: { gameRound } }));
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').state, 'unknown');
 });
 
@@ -237,7 +237,7 @@ test('facts lion: per-request human board → listable; withdrawing it cannot re
 
 test('04初始护甲：动物申请不代观测；人工完整八人表 → 零值，撤回 → unknown，独立异值 → conflict', () => {
   const value = room(), initialArmorByPlayer = Object.fromEntries(ids.map(id => [id, 0]));
-  value.current.skills.push({ id: 'hawk', status: 'approved', playerId: 'p1', roleId: legacyIdFor('goshawk'),
+  value.current.skills.push({ id: 'hawk', status: 'approved', playerId: 'p1', animalKey: 'goshawk',
     payload: { initialArmorByPlayer } });
   const read = key => createRoomFacts(value).get('armor.initial', key);
   assert.equal(read({}).state, 'unknown');
@@ -374,7 +374,7 @@ test('04死亡时点：人工登记/最早真实致死可用；已批准大象�
   assert.equal(buildRoomTimeline(value).eliminationRoundFor('p1'), 5);
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').value, 5);
   value.current.combatEvents = []; delete value.current.eliminationRounds.p1;
-  value.current.skills = [{ id: 'elephant', roleId: legacyIdFor('elephant'), playerId: 'p1', status: 'approved', payload: { gameRound: 4 } }];
+  value.current.skills = [{ id: 'elephant', animalKey: 'elephant', playerId: 'p1', status: 'approved', payload: { gameRound: 4 } }];
   assert.equal(buildRoomTimeline(value).eliminationRoundFor('p1'), undefined);
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').state, 'unknown');
 });
@@ -406,7 +406,7 @@ test('timeline game.clock: bound complete clock → separate timing fact; rule t
 
 test('timeline early end: saved flag alone → unknown; matching current human evidence → known; corrected timing → unknown', () => {
   const value = room(); value.roundNumber = 1; value.phase = 'playing';
-  value.current.god = { borrowedRoleId: legacyIdFor('deer') };
+  value.current.god = { borrowedAnimalKey: 'deer' };
   value.formalCompanion = { roomRound: 1, gameUuid: 'game' };
   value.current.physicalRankings = [...ids];
   const currentScope = { ...scope(value), gameUuid: 'game' };
@@ -418,7 +418,7 @@ test('timeline early end: saved flag alone → unknown; matching current human e
     eliminations: Object.fromEntries(ids.slice(1).map(id => [id, { authority: 'human', value: 8 }])) };
   value.current.ingestSettlementLedger = { scope: currentScope, ownership };
   value.current.manualEarlyGameEnd.evidenceDigest = hash({ scope: currentScope, rulesVersion: '1013', roster: ids, rankings: ids,
-    deaths: value.current.eliminationRounds, ownership, generation: 0, knownRound: 0, borrowedRoleId: legacyIdFor('deer'),
+    deaths: value.current.eliminationRounds, ownership, generation: 0, knownRound: 0, borrowedAnimalKey: 'deer',
     godDeclarations: [], records: [] });
   assert.equal(createRoomFacts(value).get('game.terminal', { kind: 'manualEarlyEnd' }).value.gameRound, 8);
   value.current.eliminationRounds.p8 = 7;

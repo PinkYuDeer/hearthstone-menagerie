@@ -313,7 +313,7 @@ public sealed partial class OverlayWindow : Window
         Title += " · 界面预览";
         var status = JsonSerializer.SerializeToElement(new { accountId = "preview-account", roomId = "preview-room", gameSessionId = "preview-game", privacyAccepted = true,
             connectionState = "in_game", gameActive = true, gameRound = 4, gamePhase = "recruit" });
-        var context = JsonSerializer.SerializeToElement(new { accountId = "preview-account", roomId = "preview-room", playerId = "preview-player", animalId = 9,
+        var context = JsonSerializer.SerializeToElement(new { accountId = "preview-account", roomId = "preview-room", playerId = "preview-player", animalKey = "rabbit",
             animalName = "兔子", skillDescription = "战斗中提前 1 回合申报，下一回合全场玩家必须升级酒馆，包含自己。每局限 2 次。", skillMode = "active", skillState = "available", skillStateText = "可发动 · 本局剩余 2 次", phase = "playing", webPath = "/?room=preview-room" });
         JsonElement[] tasks = [
             JsonSerializer.SerializeToElement(new { taskId = "preview-activation", roomId = "preview-room", actionKey = "legacy.request-skill", taskSchemaVersion = 1,

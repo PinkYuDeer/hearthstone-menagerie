@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { roomRecords, readRoomRecords, legacyIdFor, instanceIdFor } from '#server/engine/rules/index.mjs';
+import { roomRecords, readRoomRecords, instanceIdFor } from '#server/engine/rules/index.mjs';
 
 // Pure boundary-adapter units use persisted records, not a fabricated running
 // engine. Stale saved projections below prove that caches are never inputs.
 const at = '2026-11-03T12:00:00.000Z';
 function savedUse(animalKey, input = {}) {
-  return { id: 'use', playerId: 'player', roleId: legacyIdFor(animalKey), kind: 'use',
+  return { id: 'use', playerId: 'player', animalKey: animalKey, kind: 'use',
     payload: {}, status: 'pending', createdAt: at, ...input };
 }
 function savedRoom(skills = [], current = {}) {
@@ -96,11 +96,11 @@ test('panda/checklist 1.6: an automatic passive has human rulings → preserve m
 
 test('parrot/checklist 1.6: withdrawn copied use plus a later copy → preserve historical source use and animal identity', () => {
   const first = savedUse('parrot', { id: 'first-copy', kind: 'copy', status: 'rejected', withdrawnAt: at,
-    payload: { targetId: 'target', copiedRoleId: legacyIdFor('weasel') } });
+    payload: { targetId: 'target', copiedAnimalKey: 'weasel' } });
   const use = savedUse('parrot', { id: 'copied-use', status: 'rejected', withdrawnWithRequestId: first.id,
-    payload: { mode: 'use', copiedRoleId: legacyIdFor('weasel'), targetId: 'victim' } });
+    payload: { mode: 'use', copiedAnimalKey: 'weasel', targetId: 'victim' } });
   const next = savedUse('parrot', { id: 'next-copy', kind: 'copy', status: 'approved',
-    payload: { targetId: 'other', copiedRoleId: legacyIdFor('mouse') } });
+    payload: { targetId: 'other', copiedAnimalKey: 'mouse' } });
   const records = roomRecords(savedRoom([first, use, next]));
   const copied = records.declarations.find(item => item.useId === use.id);
   assert.equal(copied.sourceUseId, first.id);
@@ -194,8 +194,8 @@ test('rabbit/checklist 1.6: previous collaboration retired by revision → prese
 });
 
 test('checklist 1.6: penalty reviewed inactive and zero adjustment → preserve explicit human decisions and source identities', () => {
-  const penalty = { id: 'penalty', playerId: 'target', roleId: legacyIdFor('rabbit'),
-    sourceRoleIds: [legacyIdFor('rabbit'), legacyIdFor('cat')], sourceRequestIds: ['use'],
+  const penalty = { id: 'penalty', playerId: 'target', animalKey: 'rabbit',
+    sourceAnimalKeys: ['rabbit', 'cat'], sourceRequestIds: ['use'],
     source: 'companion', delta: -3, active: false, reviewedAt: at,
     reviews: [{ id: 'review', active: false, reviewedAt: at, reviewedBy: { role: 'judge' } }] };
   const records = roomRecords(savedRoom([], { formalExecutionPenalties: [penalty], adjustments: { player: 0 } }));

@@ -1,6 +1,6 @@
 /** One pure declaration boundary: definitions own payloads and policies; records
  * own choices, approvals and history. No synthetic passive use and no derivation. */
-import { animalKeyFor, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { ANIMAL_ARCHETYPES } from '#server/engine/rules/archetypes.mjs';
 import { deriveGrants, animalForUse, approvedCopy } from '#server/engine/rules/kernel/grants.mjs';
 import { contains } from '#server/engine/rules/kernel/windows.mjs';
@@ -24,8 +24,8 @@ export const isPassiveAnimal = definition => definition.activation?.kind === 'pa
 function definitionFor(ruleSet, animalKey, room) {
   const definition = ruleSet.animals.find(animal => animal.key === animalKey);
   if (!definition || definition.status !== 'released') fail('该动物未纳入本次发布规则', 409);
-  const pool = room.settings?.allowedAnimalRoleIds;
-  if (pool && !pool.includes(legacyIdFor(animalKey))) fail('该动物未纳入本次测试发布池', 409);
+  const pool = room.settings?.allowedAnimalKeys;
+  if (pool && !pool.includes(animalKey)) fail('该动物未纳入本次测试发布池', 409);
   return definition;
 }
 function schemaValue(value, schema, path = 'payload') {
@@ -61,27 +61,26 @@ function identity(ruleSet, room, declaration) {
   const ownerId = god ? room.god?.id : declaration.playerId;
   if (god && (!ownerId || declaration.ownerId != null && declaration.ownerId !== ownerId)) fail('共生声明所有者无效', 403);
   if (!god && !room.players?.some(player => player.id === ownerId)) fail('声明选手不存在', 403);
-  const selected = god ? room.current?.god?.borrowedRoleId : room.current?.picks?.[ownerId];
+  const selected = god ? room.current?.god?.borrowedAnimalKey : room.current?.picks?.[ownerId];
   let selectedKey;
-  try { selectedKey = animalKeyFor(selected); } catch { fail('请先完成本局动物选择', 409); }
-  const roleId = legacyIdFor(selectedKey);
-  if (declaration.roleId != null) {
-    let declaredKey; try { declaredKey = animalKeyFor(declaration.roleId); } catch { fail('声明动物身份无效'); }
+  try { selectedKey = animalKeyOf(selected); } catch { fail('请先完成本局动物选择', 409); }
+  // A declaration's animalKey is the holder's selected animal (parrot for every parrot row).
+  if (declaration.animalKey != null) {
+    let declaredKey; try { declaredKey = animalKeyOf(declaration.animalKey); } catch { fail('声明动物身份无效'); }
     if (declaredKey !== selectedKey) fail('只能发动自己本局所选动物的技能', 403);
   }
   const kind = declaration.kind ?? declaration.payload?.mode ?? (selectedKey === 'parrot' ? 'copy' : 'use');
   if (!['use', 'copy'].includes(kind) || kind === 'copy' && selectedKey !== 'parrot') fail('声明类型与本局动物不符');
-  const source = { ...declaration, roleId, kind, ...(god ? { ownerId } : {}) };
+  const source = { ...declaration, animalKey: selectedKey, kind, ...(god ? { ownerId } : {}) };
   let animalKey = selectedKey;
   if (selectedKey === 'parrot' && kind === 'use') {
     const copy = approvedCopy(room, source, source);
     if (!copy || !active(copy)) fail('请先完成合法复制，再发动复制的技能', 409);
     try { animalKey = animalForUse(room, source); } catch (error) { fail(error.message, 409); }
   }
-  if (declaration.animalKey != null && declaration.animalKey !== animalKey) fail('不能伪造本次声明的实际动物');
   const definition = definitionFor(ruleSet, animalKey, room);
   const subjectId = god ? room.current.god?.boundPlayerId ?? null : ownerId;
-  return { source, god, ownerId, subjectId, animalKey, roleId, kind, definition };
+  return { source, god, ownerId, subjectId, animalKey, selectedAnimalKey: selectedKey, kind, definition };
 }
 function declarationTargets(payload, policy) {
   if (policy?.deferred) return [];
@@ -144,14 +143,14 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
     && (room.current?.skills ?? []).some(use => use.id === declaration.id)) fail('声明 ID 已存在', 409);
   if (countUses(room, id, excludeUseId) >= policy.charges) fail('本局技能声明次数已达上限', 409);
   let payload = structuredClone(declaration.payload ?? {});
-  // mode/copiedRoleId are current transport/grant coordinates, not animal input.
+  // mode/copiedAnimalKey are current transport/grant coordinates, not animal input.
   if (Object.hasOwn(payload, 'mode') && payload.mode !== id.kind) fail('载荷声明类型不符');
   delete payload.mode;
-  const copied = payload.copiedRoleId; delete payload.copiedRoleId;
+  const copied = payload.copiedAnimalKey; delete payload.copiedAnimalKey;
   let copiedKey = null;
   if (copied != null) {
-    try { copiedKey = animalKeyFor(copied); } catch { fail('复制动物身份无效'); }
-    if (animalKeyFor(id.roleId) !== 'parrot') fail('非复制声明不得提交复制动物');
+    try { copiedKey = animalKeyOf(copied); } catch { fail('复制动物身份无效'); }
+    if (id.selectedAnimalKey !== 'parrot') fail('非复制声明不得提交复制动物');
     if (copiedKey !== id.animalKey && id.kind !== 'copy') fail('复制动物与已确认授予不符');
   }
   schemaValue(payload, policy.schema);
@@ -162,12 +161,12 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
   if (plain(normalized)) { payload = structuredClone(normalized); schemaValue(payload, policy.schema); }
   if (id.kind === 'copy') {
     const target = payload.targetId, donor = room.current.picks?.[target];
-    let key; try { key = animalKeyFor(donor); } catch { fail('复制目标尚未选择动物', 409); }
+    let key; try { key = animalKeyOf(donor); } catch { fail('复制目标尚未选择动物', 409); }
     if (key === 'parrot') fail('鹦鹉不能复制鹦鹉');
     if (copied != null && copiedKey !== key) fail('不能伪造复制动物');
     definitionFor(ruleSet, key, room);
-    payload.copiedRoleId = legacyIdFor(key); payload.mode = 'copy';
-  } else if (animalKeyFor(id.roleId) === 'parrot') { payload.copiedRoleId = legacyIdFor(id.animalKey); payload.mode = 'use'; }
+    payload.copiedAnimalKey = key; payload.mode = 'copy';
+  } else if (id.selectedAnimalKey === 'parrot') { payload.copiedAnimalKey = id.animalKey; payload.mode = 'use'; }
   const prior = excludeUseId == null ? null : (room.current?.skills ?? []).find(use => use.id === excludeUseId);
   if (prior && !sameOwner(prior, id.source)) fail('不能更正其他所有者的声明', 403);
   const declaredBeforeBinding = id.god && (prior?.declaredBeforeBinding ?? id.subjectId == null);
@@ -180,7 +179,7 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
     && policy.targets.onBoundSelf === 'ineffective') {
     effectStatus = 'ineffective'; ineffectiveReason = '预先指定的目标后来成为共生者，本项声明不生效';
   }
-  return immutable({ record: true, animalKey: id.animalKey, roleId: id.roleId, ownerId: id.ownerId,
+  return immutable({ record: true, animalKey: id.animalKey, selectedAnimalKey: id.selectedAnimalKey, ownerId: id.ownerId,
     subjectId: id.subjectId, playerId: id.subjectId, kind: id.kind, payload,
     targetIds: id.god && declaredBeforeBinding && policy.targets.onBoundSelf === 'omitSelf'
       ? targets.filter(target => target !== id.subjectId) : targets,

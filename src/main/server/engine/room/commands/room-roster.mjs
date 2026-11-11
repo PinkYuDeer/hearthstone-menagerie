@@ -2,7 +2,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { validateGameNameChoice } from '#server/tournament/room-game-names.mjs';
-import { RULES_VERSION, animalKeyFor, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { RULES_VERSION, animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 
 export function cleanName(value) {
@@ -24,7 +24,7 @@ export function emptyCurrent() {
   return { rulesVersion: RULES_VERSION, bans: {}, banConfirmed: {}, picks: {},
     physicalRankings: Array(8).fill(null), eliminationRounds: {}, adjustments: {}, notes: {}, skills: [],
     combatEvents: [], combatReports: [], battleReports: [], achievementReports: [], postgameCombatChecks: [],
-    damageReports: [], god: { borrowedRoleId: null, chosenAt: null, manualBinding: null } };
+    damageReports: [], god: { borrowedAnimalKey: null, chosenAt: null, manualBinding: null } };
 }
 export const validSeat = seat => Number.isInteger(seat) && seat >= 1 && seat <= 8;
 export const activePlayer = player => (player.membership ?? 'active') === 'active' && validSeat(player.seat);
@@ -76,7 +76,7 @@ export function departPlayer(room, player, type, at) {
 const playerFields = ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected',
   'pendingSeatRelease', 'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay',
   'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'];
-const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'roleId', 'kind', 'payload', 'status', 'createdAt',
+const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kind', 'payload', 'status', 'createdAt',
   'resolvedAt', 'approvedAt', 'revision', 'operationId', 'sourceUseId', 'declarationPhase', 'declaredBeforeBinding',
   'withdrawn', 'withdrawnAt', 'withdrawnBy', 'withdrawalReason', 'withdrawnWithRequestId', 'judgeNote',
   'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'automatic', 'automaticReason',
@@ -92,7 +92,7 @@ const currentFields = ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickRea
   'settlementFactOperations', 'locks', 'declarationWaivers', 'notificationConfirmations', 'executionConfirmations',
   'combatCoverageLedger', 'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration',
   'earlyGameEndObservations', 'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool'];
-const godFields = ['borrowedRoleId', 'chosenAt', 'manualBinding'];
+const godFields = ['borrowedAnimalKey', 'chosenAt', 'manualBinding'];
 const select = (object, fields) => Object.fromEntries(fields.filter(key => Object.hasOwn(object ?? {}, key))
   .map(key => [key, structuredClone(object[key])]));
 function recordValue(room, path) {
@@ -225,15 +225,15 @@ export const ANIMAL_REFRESH_REVEAL_MS = 2800;
 /** The room's released test pool, shared by server validation and the demo/test-bot planner so a
  * bot never plans a role the server rejects. `firstGameDrawable` narrows it to the first-game draw. */
 export function allowedAnimals(room, firstGameDrawable = false) {
-  const configured = room.settings?.allowedAnimalRoleIds;
+  const configured = room.settings?.allowedAnimalKeys;
   const eligible = new Set(RULE_SET.animals.filter(animal => animal.status === 'released'
-    && (!firstGameDrawable || animal.draft.firstGameDrawable)).map(animal => legacyIdFor(animal.key)));
-  const ordered = configured ?? RULE_SET.animals.map(animal => legacyIdFor(animal.key));
-  return ordered.filter(roleId => eligible.has(roleId));
+    && (!firstGameDrawable || animal.draft.firstGameDrawable)).map(animal => animal.key));
+  const ordered = configured ?? RULE_SET.animals.map(animal => animal.key);
+  return ordered.filter(animalKey => eligible.has(animalKey));
 }
 export function animalRefreshCandidates(room) {
   const excluded = new Set([...Object.values(room.current?.picks ?? {}), ...Object.values(room.current?.bans ?? {}).flat()]);
-  return allowedAnimals(room, true).filter(roleId => !excluded.has(roleId));
+  return allowedAnimals(room, true).filter(animalKey => !excluded.has(animalKey));
 }
 function hasCurrentActivity(room, request) {
   const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: room.current.companionAttemptId ?? null,
@@ -257,14 +257,14 @@ function hasCurrentActivity(room, request) {
 }
 function untouchedAutomaticAnimalSkill(room, request) {
   let passive = false;
-  try { passive = !RULE_SET.animals.find(animal => animal.key === animalKeyFor(request.roleId))?.declare; } catch { return false; }
+  try { passive = !RULE_SET.animals.find(animal => animal.key === animalKeyOf(request.animalKey))?.declare; } catch { return false; }
   return request.automatic === true && request.kind !== 'copy' && !hasCurrentActivity(room, request)
     && (request.automaticReason === 'entry_execution' || passive)
     && !request.acknowledgedAt && !request.evidenceRequired && !(request.replies ?? []).length
     && (request.judgeUpdates ?? []).every(update => ['automatic_entry_notice', 'automatic_passive'].includes(update.kind));
 }
 export function animalRefreshAvailability(room, playerId, { allowDemo = false } = {}) {
-  const expectedRoleId = room?.current?.picks?.[playerId] ?? null;
+  const expectedAnimalKey = room?.current?.picks?.[playerId] ?? null;
   const remaining = Math.max(0, 5 - (room?.current?.animalRefreshes ?? []).filter(item => item.playerId === playerId).length);
   const confirmed = !!room?.current?.animalDrawConfirmed?.[playerId];
   const drawOpensAt = room?.current?.animalRefreshOpensAt ?? (room?.current?.drawStartedAt
@@ -272,11 +272,11 @@ export function animalRefreshAvailability(room, playerId, { allowDemo = false } 
   const refreshOpensAt = Math.max(0, ...(room?.current?.animalRefreshes ?? []).filter(item => item.playerId === playerId)
     .map(item => (Date.parse(item.createdAt) || 0) + ANIMAL_REFRESH_REVEAL_MS));
   const deadline = Math.max(Date.parse(drawOpensAt) || 0, refreshOpensAt), opensAt = deadline ? new Date(deadline).toISOString() : null;
-  const fields = { expectedRoleId, remaining, confirmed, opensAt };
+  const fields = { expectedAnimalKey, remaining, confirmed, opensAt };
   const unavailable = reason => ({ available: false, reason, ...fields });
   if (!room || room.demo && !allowDemo || room.roundNumber !== 1 || room.phase !== 'draw') return unavailable('仅可在第一局抽签确认前刷新动物');
   if (!room.players.some(player => player.id === playerId && activePlayer(player))) return unavailable('请先以选手身份入座');
-  if (!expectedRoleId || room.players.length !== 8 || !room.players.every(player => room.current.picks?.[player.id])) return unavailable('请先等待首局随机动物完成');
+  if (!expectedAnimalKey || room.players.length !== 8 || !room.players.every(player => room.current.picks?.[player.id])) return unavailable('请先等待首局随机动物完成');
   if (confirmed) return unavailable('已准备就绪，等待进入赛前准备');
   if (!remaining) return unavailable('本轮 5 次刷新已用完，已准备就绪');
   const skills = room.current.skills ?? [], restrictions = room.current.ruleProjection?.refreshRestrictions;
@@ -285,7 +285,7 @@ export function animalRefreshAvailability(room, playerId, { allowDemo = false } 
   for (const request of skills) {
     if (request.status === 'rejected' || request.actorType !== 'god' && request.playerId === playerId || untouchedAutomaticAnimalSkill(room, request)) continue;
     const data = request.payload ?? {}, copied = (request.kind ?? data.mode) === 'copy';
-    if (copied && (data.targetId === playerId || data.copiedRoleId === expectedRoleId)) return unavailable('当前动物已被其他技能关联，不能再刷新');
+    if (copied && (data.targetId === playerId || data.copiedAnimalKey === expectedAnimalKey)) return unavailable('当前动物已被其他技能关联，不能再刷新');
     const effect = restrictions?.find(row => row.useId === request.id);
     if (!effect || effect.unknown) return unavailable('已有技能等待核对，暂时不能刷新动物');
     if (data.targetId === playerId || data.targetIds?.includes(playerId)
@@ -392,7 +392,7 @@ export const ROOM_ROSTER_COMMANDS = [
     const availability = animalRefreshAvailability(room, player.id, { allowDemo: ctx.options.demoAnimalRefreshEnabled });
     if (!availability.available) fail(availability.reason, 409);
     if (Date.parse(availability.opensAt) > refreshNow(ctx)) fail('请等待动物揭晓动画结束再刷新动物', 409);
-    if (!Number.isSafeInteger(payload.expectedRoleId) || payload.expectedRoleId !== availability.expectedRoleId) fail('当前动物已变化，请重新确认刷新', 409);
+    if (typeof payload.expectedAnimalKey !== 'string' || payload.expectedAnimalKey !== availability.expectedAnimalKey) fail('当前动物已变化，请重新确认刷新', 409);
     if (typeof payload.operationId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(payload.operationId)) fail('请提供有效的刷新操作编号');
     const candidates = animalRefreshCandidates(room), chosenIndex = typeof ctx.options.chooseAnimalRefreshIndex === 'function'
       ? ctx.options.chooseAnimalRefreshIndex(room, player, candidates) : ctx.randomInt(candidates.length);
@@ -400,14 +400,14 @@ export const ROOM_ROSTER_COMMANDS = [
     for (const request of room.current.skills ?? []) if (request.actorType !== 'god' && request.playerId === player.id
       && request.status !== 'rejected' && untouchedAutomaticAnimalSkill(room, request)) withdrawForRefresh(request, ctx, player.id);
     room.current.picks[player.id] = candidates[chosenIndex];
-    const godSelectionReset = room.current.god?.borrowedRoleId === candidates[chosenIndex];
+    const godSelectionReset = room.current.god?.borrowedAnimalKey === candidates[chosenIndex];
     if (godSelectionReset) {
-      room.current.god.borrowedRoleId = null; room.current.god.chosenAt = null; room.current.god.manualBinding = null;
+      room.current.god.borrowedAnimalKey = null; room.current.god.chosenAt = null; room.current.god.manualBinding = null;
       for (const request of room.current.skills ?? []) if (request.actorType === 'god' && request.status !== 'rejected') withdrawForRefresh(request, ctx, player.id);
     }
     room.current.animalRefreshes ??= [];
-    room.current.animalRefreshes.push({ operationId: payload.operationId, playerId: player.id, fromRoleId: availability.expectedRoleId,
-      toRoleId: candidates[chosenIndex], cost: 1, godSelectionReset, createdAt: new Date(refreshNow(ctx)).toISOString() });
+    room.current.animalRefreshes.push({ operationId: payload.operationId, playerId: player.id, fromAnimalKey: availability.expectedAnimalKey,
+      toAnimalKey: candidates[chosenIndex], cost: 1, godSelectionReset, createdAt: new Date(refreshNow(ctx)).toISOString() });
   }),
   command('start_beta_test', ['judge'], (room, payload, ctx) => {
     if (!ctx.options.betaTestRoomsEnabled) fail('本站未开放人机补位', 403);

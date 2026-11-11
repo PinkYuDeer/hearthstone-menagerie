@@ -8,7 +8,7 @@ import { syncBirdFields } from '#web/js/tournament/form-drafts.js';
 import { renderContents } from '#web/js/tournament/render.js';
 import { ruleFactsMarkup, submitRuleFact } from '#web/js/tournament/rule-facts.js';
 import { ruleFactForms } from '#server/engine/rule-fact-actions.mjs';
-import { RULE_SET, deriveScores, projectSkillNotices, legacyIdFor } from '#server/engine/rules/index.mjs';
+import { RULE_SET, deriveScores, projectSkillNotices } from '#server/engine/rules/index.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, character =>
@@ -103,7 +103,7 @@ test('pufferfish: legacy scalar without a notice → no invented blast for judge
 });
 
 test('pufferfish: only allowed recipient sees safe summary; ordinary players get neither notice nor judge controls', () => {
-  const notice = waitingNotice({ animalKey: undefined, roleId: legacyIdFor('pufferfish'), awaitingRankings: false,
+  const notice = waitingNotice({ animalKey: undefined, animalKey: 'pufferfish', awaitingRankings: false,
     targetIds: ['B', 'C'], survivingPlayerIds: ['B', 'C'], reversed: true,
     summary: '熊免疫爆炸；反弹保护者幸存，多名幸存者继续比赛。',
     requestId: 'private-request-marker', refs: [{ id: 'private-ref-marker' }],
@@ -228,7 +228,7 @@ test('pufferfish: existing generic fact submit produces typed death and next-boa
 
 test('pufferfish: combat and skill help describe real death/next board, not mandatory kills or old pre-blast order', () => {
   setup();
-  const markup = combatMarkup() + actions.skillFields(legacyIdFor('pufferfish'));
+  const markup = combatMarkup() + actions.skillFields('pufferfish');
   assert.match(markup, /真实死亡/);
   assert.match(markup, /下一回合/);
   assert.doesNotMatch(markup, /自杀不触发|被真正击杀时|裁判确认爆炸前名次|裁判登记爆炸前名次/);

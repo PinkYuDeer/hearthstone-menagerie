@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { deriveGodBinding, godBindingPendingEvidence, GOD_BOARD_ROUND } from '#server/engine/rules/adapters/god-binding.mjs';
 
 // The physical board.recruitStart fact at round eight is the only binding
@@ -15,7 +14,7 @@ function room() {
   return { id: 'god-binding', roundNumber: 1, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
     judges: [{ id: 'judge' }], baseScores: [9, 7, 6, 5, 4, 3, 2, 1], god: { id: 'god', name: 'God' },
-    current: { rulesVersion: '1013', picks: {}, physicalRankings: [], god: { borrowedRoleId: legacyIdFor('cat') },
+    current: { rulesVersion: '1013', picks: {}, physicalRankings: [], god: { borrowedAnimalKey: 'cat' },
       ruleFacts: [], skills: [], combatEvents: [], battleReports: [] } };
 }
 function fact(value, key = { gameRound: GOD_BOARD_ROUND }, players = boardPlayers()) {

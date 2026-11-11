@@ -1,6 +1,5 @@
 /** UI metadata for work already declared by animals. Facts and qualified human
  * reviews remain authoritative; saved/stale rows only supply audit display. */
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { active, withinProjection } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { matchesReviewScope } from '#server/engine/rules/shared/postgame-obligations.mjs';
@@ -26,7 +25,7 @@ export function readPreparationChecks(room, derivation) {
           || selector.killerId != null && (row.killerId === selector.killerId
             || selector.beforeRound != null && Number(row.gameRound) <= selector.beforeRound)));
       const text = instance.definition.present.texts[review?.ineffectiveKey];
-      return { ...common, roleId: legacyIdFor(instance.animalKey), pending: current?.status === 'pending',
+      return { ...common, animalKey: instance.animalKey, pending: current?.status === 'pending',
         hasTrigger: !!trigger, noTrigger: current ? current.noTrigger : !trigger, hasPendingCombat,
         trigger, triggerEvents, ineffectiveReason: typeof text === 'function' ? text({}) : text ?? '',
         ...(saved ? { submittedAt: saved.createdAt, resolvedAt: saved.resolvedAt,

@@ -292,7 +292,7 @@ test('archive approved weasel original declaration → real engine preserves sco
   for (const [playerId, delta] of [['D', 1], ['H', -1]]) {
     const row = game.results.find(row => row.playerId === playerId);
     row.skillScore = delta; row.finalScore += delta;
-    row.trace = [{ playerId, sourceId: 'D', requestId: 'saved-weasel', roleId: game.picks.D, delta, effectRound: 20 }];
+    row.trace = [{ playerId, sourceId: 'D', requestId: 'saved-weasel', animalKey: game.picks.D, delta, effectRound: 20 }];
   }
   const found = inspectArchivedGame(source, 0);
   assert.equal(found.status, 'matched');
@@ -374,8 +374,8 @@ test('archive ready with numeric/trace change → mismatch; only labels/notes/tr
   const source = archive(); source.rounds[0].results[0].finalScore += 1;
   assert.ok(excluded(source, 'archived-result-mismatch').differences.some(row => row.field === 'finalScore'));
   const before = scores(), after = scores();
-  before[0].trace = [{ playerId: 'A', requestId: 'saved', roleId: 'cat', delta: 1, effectRound: 2, label: 'old' },
-    { playerId: 'A', requestId: 'other', roleId: 'cat', delta: 2, effectRound: 3 }];
+  before[0].trace = [{ playerId: 'A', requestId: 'saved', animalKey: 'cat', delta: 1, effectRound: 2, label: 'old' },
+    { playerId: 'A', requestId: 'other', animalKey: 'cat', delta: 2, effectRound: 3 }];
   after[0].trace = copy(before[0].trace).reverse(); after[0].note = 'new'; after[0].trace[1].label = 'new';
   assert.deepEqual(compareArchivedResults(before, after), []);
   after[0].trace[0].delta += 1;

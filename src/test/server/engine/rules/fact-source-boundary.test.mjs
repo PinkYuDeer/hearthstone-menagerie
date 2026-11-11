@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, legacyIdFor, at } from '#server/engine/rules/index.mjs';
+import { createRoomFacts, at } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
 
 // R1.5 persisted-input adapter boundary: old declarations are inputs to migration,
@@ -12,9 +12,9 @@ for (const kind of ['armor.initial', 'eliminationRound', 'tavern.affordability']
   for (const status of ['approved', 'pending', 'withdrawn']) {
     const room = { id: 'source-boundary', roundNumber: 2, players,
       current: { rulesVersion: '1013', skills: [
-        { id: 'armor', playerId: 'p0', roleId: legacyIdFor('goshawk'), status, payload: { initialArmorByPlayer } },
-        { id: 'death', playerId: 'p1', roleId: legacyIdFor('elephant'), status, payload: { gameRound: 4 } },
-        { id: 'capacity', playerId: 'p2', roleId: legacyIdFor('rabbit'), status, evidenceRevision: 1,
+        { id: 'armor', playerId: 'p0', animalKey: 'goshawk', status, payload: { initialArmorByPlayer } },
+        { id: 'death', playerId: 'p1', animalKey: 'elephant', status, payload: { gameRound: 4 } },
+        { id: 'capacity', playerId: 'p2', animalKey: 'rabbit', status, evidenceRevision: 1,
           payload: { effectiveRound: 4 }, collaboration: { verifiedCannotUpgradePlayerIds: ['p2'] },
           judgeUpdates: [{ kind: 'rabbit_unable_to_upgrade', playerId: 'p2', gameRound: 4, evidenceRevision: 1 }],
           replies: [{ playerId: 'p2', evidenceRevision: 1, attachments: ['proof'] }] },

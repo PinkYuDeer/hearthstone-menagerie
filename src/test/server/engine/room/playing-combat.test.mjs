@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { setup, room, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
@@ -9,13 +8,13 @@ import { setup, room, at, physicalFact } from '#test/server/engine/room/support/
 // every registration, approval, correction and withdrawal uses the public action.
 function state(animals = {}, options = {}) {
   const input = room(options);
-  for (const [id, animalKey] of Object.entries(animals)) input.current.picks[id] = legacyIdFor(animalKey);
+  for (const [id, animalKey] of Object.entries(animals)) input.current.picks[id] = animalKey;
   return input;
 }
 function use(input, id, animalKey, payload) {
-  input.current.picks[id] = legacyIdFor(animalKey);
+  input.current.picks[id] = animalKey;
   input.current.skills.push({ id: `${animalKey}-${id}`, playerId: id, kind: 'use', status: 'approved',
-    roleId: legacyIdFor(animalKey), payload, createdAt: at, approvedAt: at, judgeUpdates: [], replies: [] });
+    animalKey: animalKey, payload, createdAt: at, approvedAt: at, judgeUpdates: [], replies: [] });
   return `${animalKey}-${id}`;
 }
 const start = input => setup(PLAYING_COMBAT_COMMANDS, {}, input);
@@ -185,8 +184,8 @@ test('D6 peacock/owl: reports after terminal remain approved raw evidence → no
 
 function godPassive(animalKey, native = 'turtle') {
   const input = state({ A: native });
-  input.god = { id: 'GOD', name: 'Judge', roleId: legacyIdFor(animalKey) };
-  input.current.god = { borrowedRoleId: legacyIdFor(animalKey), manualBinding: { playerId: 'A', gameRound: 8,
+  input.god = { id: 'GOD', name: 'Judge', animalKey: animalKey };
+  input.current.god = { borrowedAnimalKey: animalKey, manualBinding: { playerId: 'A', gameRound: 8,
     alivePlayerIds: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] } };
   return input;
 }
@@ -218,9 +217,9 @@ test('passive native/copy/God choices: ambiguous eligible grants require explici
   assert.equal(snapshot(f).current.battleReports[1].ownerId, 'A');
   assert.deepEqual(snapshot(f).current.skills, []);
   const copied = godPassive('rooster', 'parrot');
-  copied.current.picks.B = legacyIdFor('dog');
-  copied.current.skills.push({ id: 'copy-dog', playerId: 'A', roleId: legacyIdFor('parrot'), kind: 'copy',
-    status: 'approved', payload: { targetId: 'B', copiedRoleId: legacyIdFor('dog') }, judgeUpdates: [] });
+  copied.current.picks.B = 'dog';
+  copied.current.skills.push({ id: 'copy-dog', playerId: 'A', animalKey: 'parrot', kind: 'copy',
+    status: 'approved', payload: { targetId: 'B', copiedAnimalKey: 'dog' }, judgeUpdates: [] });
   const g = start(copied);
   unchanged(g, () => g.act('record_skill_battle', fields), /明确|多个|歧义/);
   oneDerive(g, 'record_skill_battle', { ...fields, actorType: 'player', ownerId: 'A' }, 'player-A');

@@ -6,7 +6,7 @@ import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
 import { readIngestFact } from '#server/engine/rules/adapters/ingest-facts.mjs';
 import recruitBoard from '#server/engine/rules/facts/board-recruit-start.mjs';
 import { readManualFact } from '#server/engine/rules/adapters/manual-facts.mjs';
-import { animalKeyFor } from '#server/engine/rules/ruleset.mjs';
+import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { deriveGrants, instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
@@ -34,7 +34,7 @@ const digestHit = hit => createHash('sha256').update(JSON.stringify({ gameRound:
 const diagnostic = (out, code, use, extra = {}) => out.push({ code, useId: use?.id ?? null, ...extra });
 
 function useIdentity(room, use, diagnostics) {
-  const selectedAnimalKey = animalKeyFor(use.roleId ?? room.current?.picks?.[use.playerId], room.current?.rulesVersion);
+  const selectedAnimalKey = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId]);
   const actorType = use.actorType === 'god' ? 'god' : 'player', ownerId = actorType === 'god' ? use.ownerId : use.playerId;
   const subjectId = actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : use.playerId;
   let animalKey = selectedAnimalKey, grantUseId = null;
@@ -42,25 +42,25 @@ function useIdentity(room, use, diagnostics) {
   if (copied) {
     const explicit = use.sourceUseId ?? use.withdrawnWithRequestId;
     const copies = list(room.current?.skills).filter(other => other !== use && sameOwner(other, use) && kindOf(other) === 'copy'
-      && animalKeyFor(other.roleId ?? room.current?.picks?.[other.playerId]) === 'parrot'
+      && animalKeyOf(other.animalKey ?? room.current?.picks?.[other.playerId]) === 'parrot'
       && (explicit != null ? other.id === explicit
         : (use.status === 'rejected' || withdrawn(use) || other.status === 'approved' && !withdrawn(other))
           && (!use.createdAt || !other.createdAt || other.createdAt <= use.createdAt)));
     const matching = copies.filter(copy => {
-      const key = animalKeyFor(copy.payload?.copiedRoleId ?? room.current?.picks?.[copy.payload?.targetId]);
-      return use.payload?.copiedRoleId == null || animalKeyFor(use.payload.copiedRoleId) === key;
+      const key = animalKeyOf(copy.payload?.copiedAnimalKey ?? room.current?.picks?.[copy.payload?.targetId]);
+      return use.payload?.copiedAnimalKey == null || animalKeyOf(use.payload.copiedAnimalKey) === key;
     });
     if (matching.length !== 1) {
       diagnostic(diagnostics, matching.length ? 'ambiguous_copy_grant' : 'missing_copy_grant', use,
         { candidateUseIds: matching.map(copy => copy.id).sort() });
-      const animalKey = use.payload?.copiedRoleId == null ? null : animalKeyFor(use.payload.copiedRoleId);
+      const animalKey = use.payload?.copiedAnimalKey == null ? null : animalKeyOf(use.payload.copiedAnimalKey);
       const origin = actorType === 'god' ? 'symbiosis' : 'copy';
       return { instanceId: animalKey ? instanceIdFor(origin, ownerId, animalKey) : null,
         useId: use.id, legacyRequestId: use.id, selectedAnimalKey, animalKey, origin, actorType,
         ownerId, subjectId, grantUseId: null, relationState: matching.length ? 'conflict' : 'unknown' };
     }
     grantUseId = matching[0].id;
-    animalKey = animalKeyFor(matching[0].payload?.copiedRoleId ?? room.current?.picks?.[matching[0].payload?.targetId]);
+    animalKey = animalKeyOf(matching[0].payload?.copiedAnimalKey ?? room.current?.picks?.[matching[0].payload?.targetId]);
     if (animalKey === 'parrot') { diagnostic(diagnostics, 'invalid_copy_identity', use); return null; }
   }
   const origin = actorType === 'god' ? 'symbiosis' : copied ? 'copy' : 'native';

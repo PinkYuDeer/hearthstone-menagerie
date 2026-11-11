@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 import { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
 import { projectExecutionStates } from '#server/engine/rules/adapters/execution-state-projection.mjs';
@@ -15,8 +14,8 @@ function room(animal = 'cat', payload = { gameRound: 3, effectiveRound: 4 }) {
   return { id: 'execution-projection', roundNumber: 2, phase: 'playing',
     players: ids.map(id => ({ id, name: id, seat: ids.indexOf(id) + 1 })), judges: [{ id: 'judge' }],
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { rulesVersion: '1013',
-      picks: { A: legacyIdFor(animal) }, physicalRankings: [], god: {}, ruleFacts: [],
-      skills: [{ id: 'use:A', playerId: 'A', roleId: legacyIdFor(animal), kind: 'use',
+      picks: { A: animal }, physicalRankings: [], god: {}, ruleFacts: [],
+      skills: [{ id: 'use:A', playerId: 'A', animalKey: animal, kind: 'use',
         status: 'approved', payload, createdAt: at }], combatEvents: [], battleReports: [] } };
 }
 function fact(value, kind, key, data) {
@@ -132,8 +131,8 @@ test('04执行投影：目标缺证与冲突分别来自同次needs，不借旧�
 
 test('04执行投影：完整真实狮子榜给原目标，反弹给实际target，不回填旧lion字段', () => {
   const value = room('lion', { gameRound: 10 });
-  value.current.picks.C = legacyIdFor('skunk');
-  value.current.skills.push({ id: 'use:C', playerId: 'C', roleId: legacyIdFor('skunk'), kind: 'use', status: 'approved', payload: { targetId: 'H' } });
+  value.current.picks.C = 'skunk';
+  value.current.skills.push({ id: 'use:C', playerId: 'C', animalKey: 'skunk', kind: 'use', status: 'approved', payload: { targetId: 'H' } });
   fact(value, 'board.recruitStart', { gameRound: 11 }, { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) });
   const state = states(value)['use:A'];
   assert.equal(state.lionTargetState, 'bound');
@@ -150,7 +149,7 @@ test('04执行投影：苍鹰初甲缺失awaiting_armor，实际完整初甲后�
 
 test('04执行投影：God未绑定来自instance，真实终局早于共生窗口只投影ineffective', () => {
   const value = room('cat'); value.roundNumber = 1;
-  value.god = { id: 'god' }; value.current.god = { borrowedRoleId: legacyIdFor('cat') };
+  value.god = { id: 'god' }; value.current.god = { borrowedAnimalKey: 'cat' };
   value.current.skills[0] = { ...value.current.skills[0], id: 'use:god', actorType: 'god', ownerId: 'god', playerId: null };
   let state = states(value)['use:god'];
   assert.equal(state.awaitingBinding, true);
@@ -162,7 +161,7 @@ test('04执行投影：God未绑定来自instance，真实终局早于共生窗�
 });
 
 test('04执行投影：免疫无须执行，不伪造通知/执行回执', () => {
-  const value = room('fox', { gameRound: 3, effectiveRound: 4 }); value.current.picks.B = legacyIdFor('bear');
+  const value = room('fox', { gameRound: 3, effectiveRound: 4 }); value.current.picks.B = 'bear';
   fact(value, 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: false });
   const state = states(value)['use:A'];
   assert.equal(state.immune, true);

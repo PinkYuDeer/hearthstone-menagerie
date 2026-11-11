@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { finishedGameRoundFor, runtimeSkillEffect } from '#server/engine/record-readers.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
 
 // Archived achievement readers are frozen-record only. A live room must use the
@@ -14,7 +13,7 @@ function archivedRoom() {
       rankings: [...ids], skills: [], combatEvents: [], eliminationRounds: { B: 9 }, adjustments: {}, notes: {} } };
 }
 const liveRoom = () => { const room = archivedRoom(); delete room.current.confirmedAt; delete room.current.number; return room; };
-const request = () => ({ id: 'archive-use', playerId: 'A', roleId: legacyIdFor('elephant'), kind: 'use',
+const request = () => ({ id: 'archive-use', playerId: 'A', animalKey: 'elephant', kind: 'use',
   status: 'approved', payload: {} });
 
 test('archive readers: live room is rejected instead of falling back to the old engine', () => {
@@ -27,7 +26,7 @@ test('archive readers: confirmed round keeps the saved final round and declarati
   const room = archivedRoom();
   assert.equal(finishedGameRoundFor(room), 9);
   const effect = runtimeSkillEffect(room, request());
-  assert.equal(effect.roleId, legacyIdFor('elephant'));
+  assert.equal(effect.animalKey, 'elephant');
   assert.deepEqual(effect.targetIds, []);
   assert.equal(effect.ineffective, false);
 });

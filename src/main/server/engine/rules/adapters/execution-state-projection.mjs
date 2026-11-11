@@ -1,6 +1,5 @@
 /** Execution DTOs are a view of this command's derivation, never persisted flags.
  * Source: beta completion stage 04 / record-and-projection contract. */
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { projectSkillNotices, projectionUses, needsForUse, godState } from '#server/engine/rules/adapters/notice-projection.mjs';
 
@@ -68,7 +67,7 @@ export function projectExecutionStates(room, derivation, { notices } = {}) {
     const acknowledgements = work.filter(row => row.kind === 'acknowledge');
     const state = { ...(notice ?? {}), requestId: use.id, useId: use.id, instanceId: instance.instanceId,
       ownerId: instance.owner, origin: instance.origin, subjectId: instance.subject, animalKey: instance.animalKey,
-      effectiveRoleId: legacyIdFor(instance.animalKey), targetIds, executionStatus,
+      effectiveAnimalKey: instance.animalKey, targetIds, executionStatus,
       executionConfirmed: executionStatus === 'confirmed' || executionStatus === 'no_effect' || executionStatus === 'not_applicable',
       awaitingBinding: god.awaitingBinding === true,
       effectStartRound: notice?.effectStartRound ?? notice?.effectiveFromRound ?? instance.grantWindow.from,

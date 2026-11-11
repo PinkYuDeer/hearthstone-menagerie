@@ -1,6 +1,6 @@
 /** Minimal archived declarations for cross-game rules; never recompute results.
  * Source: architecture §3/§5, D3 / facts-contract F9, 1013/v2, 2026-11-03. */
-import { animalKeyFor, RULES_VERSION } from '#server/engine/rules/ruleset.mjs';
+import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 
@@ -21,15 +21,11 @@ function previousArchive(room, diagnostics) {
   if (candidates.length !== 1) return null;
   const round = candidates[0];
   if (!round.confirmedAt) { diagnostics.push({ code: 'unconfirmed_previous_game', matchRound: previous }); return null; }
-  if (round.rulesVersion !== RULES_VERSION) {
-    diagnostics.push({ code: 'unsupported_history_rules_version', rulesVersion: round.rulesVersion ?? null, matchRound: previous });
-    return null;
-  }
   return round;
 }
 
 function historyDeclaration(round, use, diagnostics) {
-  const selectedAnimalKey = animalKeyFor(use.roleId ?? round.picks?.[use.playerId], round.rulesVersion);
+  const selectedAnimalKey = animalKeyOf(use.animalKey ?? round.picks?.[use.playerId]);
   const actorType = use.actorType === 'god' ? 'god' : 'player';
   const ownerId = actorType === 'god' ? use.ownerId : use.playerId;
   const subjectId = actorType === 'god' ? round.god?.boundPlayerId ?? use.playerId ?? null : use.playerId;
@@ -38,7 +34,7 @@ function historyDeclaration(round, use, diagnostics) {
   if (copied) {
     const explicit = use.sourceUseId ?? use.withdrawnWithRequestId;
     const candidates = list(round.skills).filter(other => sameOwner(other, use) && kindOf(other) === 'copy'
-      && animalKeyFor(other.roleId ?? round.picks?.[other.playerId], round.rulesVersion) === 'parrot'
+      && animalKeyOf(other.animalKey ?? round.picks?.[other.playerId]) === 'parrot'
       && (explicit != null ? other.id === explicit : other.status === 'approved' && !withdrawn(other))
       && (!use.createdAt || !other.createdAt || other.createdAt <= use.createdAt));
     if (candidates.length !== 1) {
@@ -46,9 +42,9 @@ function historyDeclaration(round, use, diagnostics) {
       return null;
     }
     const grant = candidates[0];
-    animalKey = animalKeyFor(grant.payload?.copiedRoleId ?? round.picks?.[grant.payload?.targetId], round.rulesVersion);
-    if (animalKey === 'parrot' || use.payload?.copiedRoleId != null
-      && animalKeyFor(use.payload.copiedRoleId, round.rulesVersion) !== animalKey) {
+    animalKey = animalKeyOf(grant.payload?.copiedAnimalKey ?? round.picks?.[grant.payload?.targetId]);
+    if (animalKey === 'parrot' || use.payload?.copiedAnimalKey != null
+      && animalKeyOf(use.payload.copiedAnimalKey) !== animalKey) {
       diagnostics.push({ code: 'history_copy_identity_mismatch', useId: use.id }); return null;
     }
     grantUseId = grant.id;
@@ -68,11 +64,11 @@ export function readRoomHistory(room) {
   if (round) {
     try {
       const choices = Object.entries(round.picks ?? {}).map(([subjectId, role]) => ({
-        ownerId: subjectId, subjectId, origin: 'native', animalKey: animalKeyFor(role, round.rulesVersion) }));
+        ownerId: subjectId, subjectId, origin: 'native', animalKey: animalKeyOf(role) }));
       const godOwners = [...new Set(list(round.skills).filter(use => use.actorType === 'god').map(use => use.ownerId).filter(id => id != null))];
-      if (round.god?.borrowedRoleId != null) choices.push({ ownerId: round.god.ownerId ?? round.god.id ?? (godOwners.length === 1 ? godOwners[0] : null),
+      if (round.god?.borrowedAnimalKey != null) choices.push({ ownerId: round.god.ownerId ?? round.god.id ?? (godOwners.length === 1 ? godOwners[0] : null),
         subjectId: round.god.boundPlayerId ?? null, origin: 'symbiosis',
-        animalKey: animalKeyFor(round.god.borrowedRoleId, round.rulesVersion) });
+        animalKey: animalKeyOf(round.god.borrowedAnimalKey) });
       const declarations = list(round.skills).filter(use => !use.automatic || use.automaticReason === 'score_only')
         .map(use => historyDeclaration(round, use, diagnostics)).filter(Boolean);
       previous = immutable({ number: round.number ?? round.roundNumber ?? null, rulesVersion: round.rulesVersion,

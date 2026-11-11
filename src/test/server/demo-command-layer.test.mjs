@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { DemoEngine, DemoController } from '#server/tournament/demo.mjs';
 import { demoClockPlan, demoFactPlan, demoOpeningFactPlan } from '#server/tournament/demo-facts.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const at = '2026-11-08T15:00:00.000Z';
 const PHYSICAL_FACT_KINDS = new Set(['armor.initial', 'opponent.actual', 'kill.coverage', 'game.clock', 'game.terminal', 'board.recruitStart']);
@@ -99,11 +98,11 @@ test('the first-round teaching example and the deer refresh hook stay isolated t
   f.advance(8000);
   const drawn = f.engine.getPrivateRoom(f.room.id).current.picks;
   // The fixed example hands the visitor the elephant before the refresh lesson.
-  assert.equal(drawn[opening.id], 2);
+  assert.equal(drawn[opening.id], 'elephant');
   assert.equal(f.view().players.find(player => player.id === opening.id).number, 1);
   const token = f.controller.state(f.room.id).bots.get(opening.id);
-  f.act('refresh_animal', { expectedRoleId: drawn[opening.id], operationId: 'demo-refresh-operation-0001' }, token);
-  assert.equal(f.engine.getPrivateRoom(f.room.id).current.picks[opening.id], 4);
+  f.act('refresh_animal', { expectedAnimalKey: drawn[opening.id], operationId: 'demo-refresh-operation-0001' }, token);
+  assert.equal(f.engine.getPrivateRoom(f.room.id).current.picks[opening.id], 'deer');
 });
 
 test('demo-facts registers simulated physical facts only, once per coordinate', () => {
@@ -134,8 +133,8 @@ test('the recorded game clock opens the rabbit receipt window for a real acknowl
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id];
   raw.phase = 'playing';
-  raw.current.picks = Object.fromEntries(raw.players.map((player, index) => [player.id, index === 0 ? legacyIdFor('rabbit') : legacyIdFor('turtle')]));
-  raw.current.skills = [{ id: 'rabbit-use', playerId: raw.players[0].id, roleId: legacyIdFor('rabbit'), kind: 'use',
+  raw.current.picks = Object.fromEntries(raw.players.map((player, index) => [player.id, index === 0 ? 'rabbit' : 'turtle']));
+  raw.current.skills = [{ id: 'rabbit-use', playerId: raw.players[0].id, animalKey: 'rabbit', kind: 'use',
     payload: { gameRound: 3, effectiveRound: 4 }, status: 'approved', autoAccepted: true, createdAt: at, resolvedAt: at,
     replies: [], judgeUpdates: [], evidenceRevision: 0 }];
   engine.restore(saved);

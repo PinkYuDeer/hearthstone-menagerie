@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 
 const at = '2026-11-08T12:00:00.000Z';
@@ -19,8 +18,8 @@ function setup() {
     act('join', { seat }, session);
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'playing';
-  raw.players.forEach(player => { raw.current.picks[player.id] = legacyIdFor('turtle'); });
-  raw.current.god.borrowedRoleId = legacyIdFor('bear'); engine.restore(saved);
+  raw.players.forEach(player => { raw.current.picks[player.id] = 'turtle'; });
+  raw.current.god.borrowedAnimalKey = 'bear'; engine.restore(saved);
   return { engine, room, judge, players, act, count: () => derives, raw: () => engine.getPrivateRoom(room.id),
     ids: () => engine.getPrivateRoom(room.id).players.map(player => player.id) };
 }

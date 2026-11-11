@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
 function fixture({ doubled = false } = {}) {
@@ -9,8 +8,8 @@ function fixture({ doubled = false } = {}) {
   input.current.physicalRankings = [...ids];
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 12 }, 'terminal');
   if (doubled) {
-    input.current.picks.C = legacyIdFor('cat');
-    input.current.skills.push({ id: 'cat-use-2', playerId: 'C', roleId: legacyIdFor('cat'), kind: 'use',
+    input.current.picks.C = 'cat';
+    input.current.skills.push({ id: 'cat-use-2', playerId: 'C', animalKey: 'cat', kind: 'use',
       status: 'approved', payload: { gameRound: 1, effectiveRound: 2 }, createdAt: at, approvedAt: at });
   }
   for (const id of ids) physicalFact(input, 'tavern.upgrade', { playerId: id, gameRound: 2 },

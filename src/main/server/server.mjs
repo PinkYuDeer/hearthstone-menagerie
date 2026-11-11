@@ -13,9 +13,8 @@ import { networkInterfaces } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { snapshotBeforeStartup } from "#server/http/database-snapshot.mjs";
 import { RoomEngine, RoomError } from "#server/engine/room/engine.mjs";
-import { validateAllowedAnimalRoleIds } from "#server/engine/room/commands/draft.mjs";
+import { validateAllowedAnimalKeys } from "#server/engine/room/commands/draft.mjs";
 import { cleanBattleTag, isBattleTag, requireBattleTag } from "#server/accounts/battletag.mjs";
-import { ROLE_NAMES } from "#server/engine/record-readers.mjs";
 import { declarationForms } from "#server/engine/rules/adapters/declaration-forms.mjs";
 import { animalRefreshAvailability } from "#server/engine/room/commands/room-roster.mjs";
 import { canSubmitSkillEvidence, canViewAttachment, projectAttachment } from "#server/engine/room/public-room.mjs";
@@ -28,7 +27,7 @@ import { NotificationStore } from "#server/community/notifications.mjs";
 import { SponsorshipStore, SponsorshipError } from "#server/community/sponsorships.mjs";
 import { ManagementApplicationStore, ManagementApplicationError } from "#server/accounts/management-applications.mjs";
 import { AnimalFeedbackStore, AnimalFeedbackError } from "#server/community/animal-feedback.mjs";
-import { AnimalCatalogStore, readAnimalCatalogSeed } from "#server/engine/animal-catalog.mjs";
+import { AnimalCatalogStore, readAnimalCatalogSeed, catalogAnimalKey, catalogAnimalName } from "#server/engine/animal-catalog.mjs";
 import { createAccountHttp } from "#server/accounts/account-http.mjs";
 import { createOracleGate } from "#server/http/oracle-gate.mjs";
 import { createOracleHttp, oracleAction, oracleConfig, isOracleBackingPath } from "#server/http/oracle-http.mjs";
@@ -38,6 +37,7 @@ import { animalStats } from "#server/engine/animal-stats.mjs";
 import { GAMEPLAY_ACHIEVEMENTS, gameplayAchievementEvents } from "#server/achievements/gameplay-achievements.mjs";
 import { COMMEMORATIVE_ACHIEVEMENTS, commemorativeAchievementEvents } from "#server/achievements/commemorative-achievements.mjs";
 import { GOD_SERVICE_ACHIEVEMENTS, godServiceEvents } from "#server/achievements/god-bureau.mjs";
+import { ANIMAL_KEYS, ANIMAL_NAMES } from "#server/engine/rules/ruleset.mjs";
 import { applyGodBureauTopic } from "#server/migrations/god-bureau-topic.mjs";
 import { applyRefreshCoinTopic } from "#server/migrations/refresh-coin-topic.mjs";
 import { createMengSite } from "#server/engine/meng-site.mjs";
@@ -330,7 +330,7 @@ export async function createServer(options = {}) {
   }
   const mengSite = createMengSite(mengConfig);
   // Reject a short test pool before any store is opened; RoomEngine repeats the check.
-  if (options.engineOptions?.allowedAnimalRoleIds !== undefined) validateAllowedAnimalRoleIds(options.engineOptions.allowedAnimalRoleIds);
+  if (options.engineOptions?.allowedAnimalKeys !== undefined) validateAllowedAnimalKeys(options.engineOptions.allowedAnimalKeys);
   const presenceGraceMs = options.presenceGraceMs ?? 10000;
   if (!Number.isSafeInteger(presenceGraceMs) || presenceGraceMs < 0) throw new Error('离席缓冲时间须为非负整数毫秒');
   const joinOrigin = normalizeJoinOrigin(options.joinOrigin ?? process.env.ZOO_JOIN_ORIGIN ?? 'https://web.pinkyudeer.asia');
@@ -563,13 +563,13 @@ export async function createServer(options = {}) {
   const topicAnimalId = topic => {
     if (topic?.kind === 'change') return Number.isInteger(Number(topic.animalId)) ? Number(topic.animalId) : null;
     if (topic?.kind === 'new') {
-      const index = ROLE_NAMES.findIndex(name => name === topic.title);
-      return index > 0 ? index : null;
+      const index = ANIMAL_KEYS.findIndex(key => ANIMAL_NAMES[key] === topic.title);
+      return index >= 0 ? index + 1 : null;
     }
     return null;
   };
   const discussionAnimalStats = topic => {
-    const roleId = topicAnimalId(topic);
+    const roleId = topicAnimalId(topic), animalKey = catalogAnimalKey(roleId);
     const sinceValue = topic?.timeline?.appliedAt;
     const since = Date.parse(sinceValue || '');
     if (!roleId || !Number.isFinite(since)) return null;
@@ -582,8 +582,8 @@ export async function createServer(options = {}) {
     let selectedCount = 0;
     let bannedCount = 0;
     const countDraft = draft => {
-      selectedCount += Object.values(draft?.picks ?? {}).filter(value => Number(value) === roleId).length;
-      bannedCount += Object.values(draft?.bans ?? {}).filter(roles => Array.isArray(roles) && roles.some(value => Number(value) === roleId)).length;
+      selectedCount += Object.values(draft?.picks ?? {}).filter(value => value === animalKey).length;
+      bannedCount += Object.values(draft?.bans ?? {}).filter(roles => Array.isArray(roles) && roles.some(value => value === animalKey)).length;
     };
     for (const roomId of engine.roomIds()) {
       const room = engine.roomState(roomId);
@@ -1472,9 +1472,9 @@ export async function createServer(options = {}) {
 
       if (path.startsWith('/api/animals/')) {
         const match = /^\/api\/animals\/([1-9]\d*)\/stats$/.exec(path);
-        if (!match || !ROLE_NAMES[Number(match[1])]) throw new RoomError('动物不存在', 404);
+        if (!match || !catalogAnimalName(Number(match[1]))) throw new RoomError('动物不存在', 404);
         if (request.method !== 'GET') return json(response, 405, { error: '请求方法不支持' });
-        return json(response, 200, animalStats({ rooms: accountHistory().rooms, results: room => engine.results(room) }, Number(match[1])));
+        return json(response, 200, animalStats({ rooms: accountHistory().rooms, results: room => engine.results(room) }, catalogAnimalKey(Number(match[1]))));
       }
 
       // Animal discussions are intentionally kept separate from tournament
@@ -1837,7 +1837,7 @@ export async function createServer(options = {}) {
                 const receipt = storedRoom(id).current.animalRefreshes.find(item => item.operationId === payload.operationId);
                 if (!receipt) throw new RoomError('刷新记录未保存', 409);
                 refreshCoins.consume(request.account.id, { amount: 1, idempotencyKey: `${id}:${receipt.operationId}`,
-                  reason: '首局动物刷新', metadata: { roomId: id, roundNumber: 1, playerId: receipt.playerId, fromRoleId: receipt.fromRoleId, toRoleId: receipt.toRoleId } });
+                  reason: '首局动物刷新', metadata: { roomId: id, roundNumber: 1, playerId: receipt.playerId, fromAnimalKey: receipt.fromAnimalKey, toAnimalKey: receipt.toAnimalKey } });
               }
               if (authEnabled && !result.deleted && ['confirm_settlement', 'settle_match', 'finish_match', 'add_overtime'].includes(payload.type)) {
                 accounts.grantGameplayAchievements(gameplayAchievementEvents(storedRoom(id)));

@@ -95,7 +95,7 @@ const foxSubject = request => request.actorType === 'god' ? state.room?.current?
 export function foxRequestAt(key) {
   return (state.room?.current?.skills ?? []).find(request => request.status === 'approved' && !request.withdrawn
     && (request.kind ?? request.payload?.mode) !== 'copy'
-    && actions.declarationForm?.(actions.requestEffectiveRoleId(request))?.animalKey === 'fox'
+    && actions.declarationForm?.(actions.requestEffectiveAnimalKey(request))?.animalKey === 'fox'
     && foxSubject(request) === key?.playerId
     && Number(request.payload?.effectiveRound ?? Number(request.payload?.gameRound) + 1) === Number(key?.gameRound)) ?? null;
 }

@@ -2,12 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
 function fixture({ forcePostgame = false, weasel = false, incomplete = false } = {}) {
   const input = room(); input.current.physicalRankings = incomplete ? [null, ...ids.slice(1, 7)] : [...ids];
-  if (weasel) input.current.picks.A = legacyIdFor('weasel');
+  if (weasel) input.current.picks.A = 'weasel';
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   let calls = 0, counter = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { now: () => at,

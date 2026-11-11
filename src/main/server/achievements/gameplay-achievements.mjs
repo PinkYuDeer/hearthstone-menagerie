@@ -42,9 +42,9 @@ function recipientTrace(round, result) {
   return trace.filter(entry => entry?.playerId === result.playerId);
 }
 
-function skillTrace(round, result, skill, roleId) {
+function skillTrace(round, result, skill, animalKey) {
   return (recipientTrace(round, result) ?? []).filter(entry => entry.requestId === skill.id &&
-    Number(entry.roleId) === roleId && entry.sourceId === skill.playerId &&
+    entry.animalKey === animalKey && entry.sourceId === skill.playerId &&
     (entry.actorType === 'god') === (skill.actorType === 'god') &&
     (entry.ownerId == null || skill.ownerId == null || entry.ownerId === skill.ownerId));
 }
@@ -76,7 +76,7 @@ function monkeyAwards(round, players) {
     const trace = Array.isArray(result.trace) && result.trace.length ? result.trace : round.skillTrace ?? [];
     for (const entry of trace) {
       if (automaticGod(round) && entry.actorType === 'god') continue;
-      if (Number(entry.roleId) !== 14 || !entry.requestId || entry.playerId !== result.playerId || entry.sourceId !== result.playerId) continue;
+      if (entry.animalKey !== 'monkey' || !entry.requestId || entry.playerId !== result.playerId || entry.sourceId !== result.playerId) continue;
       const guess = monkeyGuess(entry);
       if (!guess) continue;
       const key = JSON.stringify([entry.actorType === 'god' ? 'god' : 'player', entry.ownerId, entry.sourceId, entry.requestId]);
@@ -98,10 +98,10 @@ function monkeyAwards(round, players) {
     if (entry.actorType === 'god') {
       if (round.godResult?.boundPlayerId !== entry.sourceId ||
           (entry.ownerId && entry.ownerId !== round.godResult.playerId) ||
-          ![14, 7].includes(Number(round.godResult.borrowedRoleId ?? round.god?.borrowedRoleId))) continue;
+          !['monkey', 'parrot'].includes(round.godResult.borrowedAnimalKey ?? round.god?.borrowedAnimalKey)) continue;
       name = nameOf(round.godResult.judgeName);
     } else {
-      if (![14, 7].includes(Number(round.picks?.[entry.sourceId]))) continue;
+      if (!['monkey', 'parrot'].includes(round.picks?.[entry.sourceId])) continue;
       name = nameOf(players.get(entry.sourceId)?.name);
     }
     if (name) awards.push({ name, achievement });
@@ -130,7 +130,7 @@ function animalAchievements(room) {
       const trace = Array.isArray(result.trace) && result.trace.length ? result.trace : round.skillTrace ?? [];
       for (const entry of trace) {
         if (automaticGod(round) && entry.actorType === 'god') continue;
-        if (Number(entry.roleId) !== 19 || !entry.requestId) continue;
+        if (entry.animalKey !== 'mandarin-duck' || !entry.requestId) continue;
         const achievement = /^(?:上帝共生 · )?鸳鸯·苦命鸳鸯：/.test(entry.label ?? '') ? UNLUCKY_DUCKS
           : /^(?:上帝共生 · )?鸳鸯·连锁：与 .+ (?:平均初始名次积分|平分最终得分)（/.test(entry.label ?? '') ? FLYING_DUCKS : null;
         if (!achievement) continue;
@@ -169,7 +169,7 @@ function animalAchievements(room) {
       const trace = Array.isArray(result.trace) && result.trace.length ? result.trace : round.skillTrace ?? [];
       for (const entry of trace) {
         if (automaticGod(round) && entry.actorType === 'god') continue;
-        if (Number(entry.roleId) !== 24 || !entry.requestId || entry.playerId !== result.playerId || entry.sourceId !== result.playerId) continue;
+        if (entry.animalKey !== 'rooster' || !entry.requestId || entry.playerId !== result.playerId || entry.sourceId !== result.playerId) continue;
         const kind = entry.actorType === 'god' ? 'god' : 'player';
         const key = JSON.stringify([kind, entry.requestId]);
         if (!groups.has(key)) groups.set(key, { kind, entries: [] });
@@ -182,14 +182,14 @@ function animalAchievements(room) {
         if (kind === 'god') {
           // God scores through the bound player, but the achievement belongs
           // to the judge who owned God in this archived round.
-          if (round.godResult?.boundPlayerId !== result.playerId || Number(round.godResult.borrowedRoleId ?? round.god?.borrowedRoleId) !== 24) continue;
+          if (round.godResult?.boundPlayerId !== result.playerId || (round.godResult.borrowedAnimalKey ?? round.god?.borrowedAnimalKey) !== 'rooster') continue;
           name = nameOf(round.godResult.judgeName ?? room.god?.name ?? room.judgeName);
           achievement = FAUX_ROOSTER;
         } else {
-          const picked = Number(round.picks?.[result.playerId]);
-          if (picked !== 24 && picked !== 7) continue;
+          const picked = round.picks?.[result.playerId];
+          if (picked !== 'rooster' && picked !== 'parrot') continue;
           name = nameOf(players.get(result.playerId)?.name);
-          achievement = picked === 24 ? TRUE_ROOSTER : FAUX_ROOSTER;
+          achievement = picked === 'rooster' ? TRUE_ROOSTER : FAUX_ROOSTER;
         }
         if (!name) continue;
         const key = JSON.stringify([name, achievement.id]);
@@ -226,32 +226,32 @@ function roundAnimalAwards(room, round, players) {
     if (automaticGod(round) && skill.actorType === 'god') continue;
     const result = results.get(skill.playerId);
     if (!result) continue;
-    let roleId, state;
+    let animalKey, state;
     try {
-      roleId = roleForSkill(snapshot, skill);
+      animalKey = roleForSkill(snapshot, skill);
       state = godSkillEffectState(snapshot, skill);
     }
     catch { continue; } // Incomplete legacy copies do not prove an achievement.
-    if (![1, 4, 5, 17, 20, 25, 26, 27, 28].includes(roleId)) continue;
-    const picked = skill.actorType === 'god' ? round.godResult?.borrowedRoleId ?? round.god?.borrowedRoleId : round.picks?.[skill.playerId];
-    if (![roleId, 7].includes(Number(typeof picked === 'object' ? picked?.roleId : picked))) continue;
+    if (!['lion', 'deer', 'turtle', 'wolf', 'panda', 'flamingo', 'pufferfish', 'dog', 'koi'].includes(animalKey)) continue;
+    const picked = skill.actorType === 'god' ? round.godResult?.borrowedAnimalKey ?? round.god?.borrowedAnimalKey : round.picks?.[skill.playerId];
+    if (![animalKey, 7].includes(picked)) continue;
     if (skill.effectStatus === 'ineffective' || skill.awaitingBinding) continue;
     if (state.awaitingBinding || state.effectStatus === 'ineffective') continue;
-    active.push({ skill, roleId, state });
+    active.push({ skill, animalKey, state });
   }
-  for (const { skill, roleId, state } of active) {
+  for (const { skill, animalKey, state } of active) {
     const result = results.get(skill.playerId);
     const data = skill.payload ?? {};
-    const trace = skillTrace(round, result, skill, roleId);
+    const trace = skillTrace(round, result, skill, animalKey);
     const fromRound = state.effectStartRound ?? 1;
     let finalRound;
     try { finalRound = finishedGameRoundFor(snapshot) ?? 100; }
     catch { continue; }
-    if (roleId === 5) {
+    if (animalKey === 'turtle') {
       if (data.targetId != null) continue; // The old directed Turtle had no score protection.
       // Turtle modifiers do not stack. Prefer the native owner, then the
       // earliest active borrowed protection, as in skill-impact attribution.
-      const turtles = active.filter(item => item.roleId === 5 && item.skill.playerId === skill.playerId && item.skill.payload?.targetId == null)
+      const turtles = active.filter(item => item.animalKey === 'turtle' && item.skill.playerId === skill.playerId && item.skill.payload?.targetId == null)
         .sort((a, b) => (a.state.effectStartRound ?? 1) - (b.state.effectStartRound ?? 1) ||
           Number(a.skill.actorType === 'god') - Number(b.skill.actorType === 'god'));
       if (turtles[0]?.skill !== skill) continue;
@@ -261,20 +261,20 @@ function roundAnimalAwards(room, round, players) {
       if (saved >= 3) award(owner(skill), 'turtle_breath');
       continue;
     }
-    if (roleId === 20) {
+    if (animalKey === 'panda') {
       if (result.rank === 1 && trace.some(entry => /^(?:上帝共生 · )?熊猫·团宠：自己第 1 名(?:（.*）)?$/.test(entry.label ?? ''))) {
         award(owner(skill), 'panda_savior');
       }
       continue;
     }
-    if (roleId === 28) {
+    if (animalKey === 'koi') {
       if (Array.isArray(data.dice) && data.dice.length === 2 && data.dice.every(die => die === 6) &&
           trace.some(entry => /^(?:上帝共生 · )?锦鲤·好运来：两颗骰子均为 6，触发隐藏彩蛋，直接 \+6 分(?:（.*）)?$/.test(entry.label ?? ''))) {
         award(owner(skill), 'chosen_one_koi');
       }
       continue;
     }
-    if (roleId === 26) {
+    if (animalKey === 'pufferfish') {
       const exploded = combatEvents.some(event => event.victimId === skill.playerId && event.killerId !== event.victimId && event.lethal !== false &&
         event.gameRound >= fromRound && event.gameRound <= finalRound);
       if (result.rank === 1 && !exploded && trace.some(entry => entry.delta === 0 &&
@@ -283,7 +283,7 @@ function roundAnimalAwards(room, round, players) {
       }
       continue;
     }
-    if (roleId === 25) {
+    if (animalKey === 'flamingo') {
       if (!results.has(data.targetId) || data.targetId === skill.playerId) continue;
       const kills = new Set(combatEvents.filter(event => event.id && event.lethal !== false &&
         event.killerId === data.targetId && event.victimId !== event.killerId && results.has(event.victimId) &&
@@ -293,7 +293,7 @@ function roundAnimalAwards(room, round, players) {
       if (kills.size >= 3) award(owner(skill), 'mastermind_flamingo');
       continue;
     }
-    if (roleId === 27) {
+    if (animalKey === 'dog') {
       if (result.rank !== 1) continue;
       const reports = (round.battleReports ?? []).filter(isEffectiveCombatRecord).filter(report => report.status === 'approved' && report.skillRequestId === skill.id);
       const events = combatEvents.filter(event => event.victimId === skill.playerId);
@@ -310,7 +310,7 @@ function roundAnimalAwards(room, round, players) {
       if ([...survivedRounds].some(gameRound => survivedRounds.has(gameRound + 1))) award(owner(skill), 'comeback_dog');
       continue;
     }
-    if (roleId === 1 && Number.isInteger(result.rank) && result.rank >= 2 && result.rank <= 8 &&
+    if (animalKey === 'lion' && Number.isInteger(result.rank) && result.rank >= 2 && result.rank <= 8 &&
         (lionSelectionFor(skill) === CURRENT_LION_SELECTION
           ? skill.lionTargetState === 'bound' && (skill.executionConfirmed === true || skill.collaboration?.completedAt)
           : data.targetId == null || skill.executionConfirmed === true || skill.collaboration?.completedAt)) {
@@ -321,10 +321,10 @@ function roundAnimalAwards(room, round, players) {
             eliminationRoundFor(snapshot, skill.playerId) === effect.effectRound) award(owner(skill), 'fallen_lion_king');
       } catch { /* Missing execution facts do not prove self-elimination. */ }
     }
-    if (roleId === 4) {
+    if (animalKey === 'deer') {
       const target = results.get(data.targetId);
       const trace = Array.isArray(result.trace) && result.trace.length ? result.trace : round.skillTrace ?? [];
-      const adopted = trace.some(entry => entry.requestId === skill.id && Number(entry.roleId) === 4 &&
+      const adopted = trace.some(entry => entry.requestId === skill.id && entry.animalKey === 'deer' &&
         entry.playerId === skill.playerId && entry.sourceId === skill.playerId &&
         (entry.actorType === 'god') === (skill.actorType === 'god') && positive(entry.delta) && !entry.immune &&
         result.baseScore + entry.delta === target?.baseScore &&
@@ -332,7 +332,7 @@ function roundAnimalAwards(room, round, players) {
       if ([2, 3].includes(result.baseScore) && [7, 9].includes(target?.baseScore) && result.rank !== 8 && adopted) {
         award(owner(skill), 'deer_spirit_guardian');
       }
-    } else if (roleId === 17) {
+    } else if (animalKey === 'wolf') {
       const targets = data.targetIds ?? [];
       if (targets.length !== 3 || new Set(targets).size !== 3 || targets.includes(skill.playerId)) continue;
       const fromRound = state.effectStartRound ?? 1;

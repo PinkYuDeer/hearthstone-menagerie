@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, derive, createRoomFacts, legacyIdFor } from '#server/engine/rules/index.mjs';
+import { RULE_SET, derive, createRoomFacts } from '#server/engine/rules/index.mjs';
 import { readPreparationInputs } from '#server/engine/rules/adapters/preparation-inputs.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
@@ -141,5 +141,5 @@ test('current declarations: unknown unimplemented definition never falls back to
   const instances = derived.instances.map(instance => ({ ...instance, definition: { key: instance.animalKey } }));
   const value = readPreparationInputs(room, { ...derived, instances, obligations: [], facts: createRoomFacts(room) });
   assert.deepEqual(value.declarations, []);
-  assert.equal(room.current.god.borrowedRoleId, legacyIdFor('mouse'));
+  assert.equal(room.current.god.borrowedAnimalKey, 'mouse');
 });

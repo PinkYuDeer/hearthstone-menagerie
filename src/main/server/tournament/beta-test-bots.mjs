@@ -30,13 +30,13 @@ class BetaTestController extends DemoController {
     // god sources, whose owner exists only in the isolated demo engine.
     return room.players.filter(player => active(player) && player.testBot && this.botToken(room, player.id)
       && !this.frozen(room, player.id)).map(player => ({ playerId: player.id,
-      roleId: Number(typeof room.current.picks[player.id] === 'object' ? room.current.picks[player.id]?.roleId : room.current.picks[player.id]),
+      animalKey: room.current.picks[player.id],
       token: this.botToken(room, player.id) }));
   }
-  payloads(room, source, roleId, kind, own) {
-    if (roleId === 16 && kind !== 'copy') return [{ ...(source.roleId === 7 ? { mode: 'use', copiedRoleId: roleId } : {}) }];
-    const payloads = super.payloads(room, source, roleId, kind, own);
-    return roleId === 10 && kind !== 'copy' ? payloads.map(({ targetId, ...payload }) => payload) : payloads;
+  payloads(room, source, animalKey, kind, own) {
+    if (animalKey === 'goshawk' && kind !== 'copy') return [{ ...(source.animalKey === 'parrot' ? { mode: 'use', copiedAnimalKey: animalKey } : {}) }];
+    const payloads = super.payloads(room, source, animalKey, kind, own);
+    return animalKey === 'fox' && kind !== 'copy' ? payloads.map(({ targetId, ...payload }) => payload) : payloads;
   }
 }
 
@@ -105,7 +105,7 @@ export function tickBetaTestBots(engine, room, projections = []) {
         && room.current.picks[player.id] && !room.current.animalDrawConfirmed?.[player.id]
         && !(Date.parse(engine.animalRefreshAvailability(room, player.id).opensAt) > engine.animalRefreshNow()))
         .map(player => ({ token: controller.botToken(room, player.id), playerId: player.id,
-          payload: { type: 'confirm_draw_animal', expectedRoleId: room.current.picks[player.id] } }));
+          payload: { type: 'confirm_draw_animal', expectedAnimalKey: room.current.picks[player.id] } }));
     } else if (['ban', 'pick'].includes(room.phase)) {
       const plan = controller.draftPlan(room, null);
       if (plan) plans.push(plan);

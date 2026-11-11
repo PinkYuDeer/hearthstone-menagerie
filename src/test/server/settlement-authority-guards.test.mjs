@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
-import { animalKeys, roleId } from '#test/server/support/animals.mjs';
+import { animalKeys } from '#test/server/support/animals.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
 
@@ -193,12 +193,12 @@ test('G23/G24 last planned round corrected placements → automatic finished and
   while (s.room.phase === 'ban') {
     const playerId = s.room.current.draftTurnId, seat = s.room.players.find(row => row.id === playerId).seat - 1;
     const count = s.room.current.banOrder.indexOf(playerId) + 1;
-    s.act('stage_draft', { playerId, roleId: roleId(picks[seat]), roles: unused.splice(0, count).map(roleId), confirmed: true });
+    s.act('stage_draft', { playerId, animalKey: picks[seat], roles: unused.splice(0, count), confirmed: true });
   }
-  for (const [seat, key] of picks.entries()) if (!s.room.current.picks[s.id(seat)]) s.act('pick', { playerId: s.id(seat), roleId: roleId(key) });
+  for (const [seat, key] of picks.entries()) if (!s.room.current.picks[s.id(seat)]) s.act('pick', { playerId: s.id(seat), animalKey: key });
   for (const [seat, key] of picks.entries()) if (!s.room.current.lockedPickIds.includes(s.id(seat)))
-    s.act('confirm_pick_animal', { draftRound: 3, expectedRoleId: roleId(key) }, s.players[seat]);
-  s.act('advance'); s.act('choose_god_role', { roleId: roleId('bear') });
+    s.act('confirm_pick_animal', { draftRound: 3, expectedAnimalKey: key }, s.players[seat]);
+  s.act('advance'); s.act('choose_god_role', { animalKey: 'bear' });
   s.start(); rank(s); s.act('finish_game');
   const snapshot = correctedPlacements(s);
   assert.equal(s.room.phase, 'finished'); frozenResults(s, snapshot);

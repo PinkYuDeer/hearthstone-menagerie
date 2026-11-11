@@ -15,17 +15,17 @@ export function pregamePreparationState(){
   // checks intact without inspecting another player's private skill targets.
   const participants=(viewState.room?.players||[]).filter(player=>player.name).map(player=>{
     const original=viewActions.roleById(viewState.room.current.picks[player.id]),state=viewActions.lineupSkillState(player.id,original);
-    const required=original?.id===viewActions.legacyRoleIdForAnimal('parrot')||viewActions.skillStages(state.effective?.id).includes('pre');
+    const required=original?.id==='parrot'||viewActions.skillStages(state.effective?.id).includes('pre');
     const status=state.label==='待裁判确认'?'pending':state.label==='等待发动'?'waiting':required?'approved':'unnecessary';
     return {id:player.id,name:player.name,kind:'player',status,required};
   });
-  const godMissing=!!viewState.room?.god&&!viewState.room.current.god?.borrowedRoleId&&viewActions.isJudge();
+  const godMissing=!!viewState.room?.god&&!viewState.room.current.god?.borrowedAnimalKey&&viewActions.isJudge();
   if(viewState.room?.god){
     const state=viewState.room.current.skillStates?.[viewState.room.god.id],effective=viewActions.godEffectiveRole(),requests=viewActions.godRequests();
-    const required=viewActions.isJudge()?Number(viewState.room.current.god?.borrowedRoleId)===viewActions.legacyRoleIdForAnimal('parrot')||viewActions.skillStages(effective?.id).includes('pre'):['等待发动','待裁判确认','已经发动'].includes(state?.label);
+    const required=viewActions.isJudge()?(viewState.room.current.god?.borrowedAnimalKey)==='parrot'||viewActions.skillStages(effective?.id).includes('pre'):['等待发动','待裁判确认','已经发动'].includes(state?.label);
     const pending=requests.some(request=>request.status==='pending')||state?.label==='待裁判确认';
     const used=requests.some(request=>request.status==='approved'&&(request.kind||request.payload?.mode)!=='copy');
-    const status=pending?'pending':!required?'unnecessary':used||state?.label==='已经发动'||effective?.id!==viewActions.legacyRoleIdForAnimal('parrot')&&!viewActions.skillStages(effective?.id).includes('pre')?'approved':'waiting';
+    const status=pending?'pending':!required?'unnecessary':used||state?.label==='已经发动'||effective?.id!=='parrot'&&!viewActions.skillStages(effective?.id).includes('pre')?'approved':'waiting';
     participants.push({id:viewState.room.god.id,name:viewState.room.god.name,kind:'god',status,required});
   }
   const required=participants.filter(person=>person.required),waitingIds=participants.filter(person=>person.status==='waiting').map(person=>person.id);

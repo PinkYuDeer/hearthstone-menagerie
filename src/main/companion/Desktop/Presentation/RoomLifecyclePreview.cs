@@ -15,7 +15,7 @@ internal static class RoomLifecyclePreview
         pendingOwnInformationCount = scene == "eliminated-needs-info" ? 2 : 0,
         standingsProvisional = scene is "eliminated-needs-info" or "waiting-players" or "postgame",
         // Retaining fixture identity deliberately verifies final phases clear stale animals locally.
-        animalId = 9, animalName = "兔子", skillDescription = "旧动物技能，不应出现在赛后界面。",
+        animalKey = "rabbit", animalName = "兔子", skillDescription = "旧动物技能，不应出现在赛后界面。",
         webPath = "/?room=preview-room&view=information",
         standings = new[]
         {

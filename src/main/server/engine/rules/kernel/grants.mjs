@@ -1,6 +1,6 @@
 /** Grants are projections of choices and accepted copies, never synthetic uses.
  * Source: architecture §5.1 / D2, 1013/v2, confirmed 2026-11-03. */
-import { animalKeyFor, GRANT_PRIORITY, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
+import { animalKeyOf, GRANT_PRIORITY, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { from, whole } from '#server/engine/rules/kernel/windows.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
 
@@ -10,7 +10,7 @@ const sameOwner = (left, right) => right.actorType === 'god'
   ? left.actorType === 'god' && left.ownerId === right.ownerId
   : left.actorType !== 'god' && left.playerId === right.playerId;
 const excluded = (left, right) => left === right || right?.id != null && left.id === right.id;
-const isParrot = use => { try { return animalKeyFor(use.roleId) === 'parrot'; } catch { return false; } };
+const isParrot = use => { try { return animalKeyOf(use.animalKey) === 'parrot'; } catch { return false; } };
 
 export function approvedCopy(room, owner, excludedUse = null) {
   return (room.current?.skills ?? []).find(use => !excluded(use, excludedUse)
@@ -20,18 +20,18 @@ export function approvedCopy(room, owner, excludedUse = null) {
 
 /** Resolve the declared ability, retaining a withdrawn use's historical animal. */
 export function animalForUse(room, use) {
-  const selected = animalKeyFor(use.roleId ?? room.current?.picks?.[use.playerId]);
+  const selected = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId]);
   if (selected !== 'parrot' || kindOf(use) === 'copy') return selected;
-  if (use.status === 'rejected' && use.payload?.copiedRoleId != null) {
-    const historical = animalKeyFor(use.payload.copiedRoleId);
+  if (use.status === 'rejected' && use.payload?.copiedAnimalKey != null) {
+    const historical = animalKeyOf(use.payload.copiedAnimalKey);
     if (historical === 'parrot') throw new RangeError('Parrot cannot copy parrot');
     return historical;
   }
   const copy = approvedCopy(room, use, use);
   if (!copy) throw new RangeError('Copied ability has no approved grant');
-  const copied = animalKeyFor(copy.payload?.copiedRoleId ?? room.current?.picks?.[copy.payload?.targetId]);
+  const copied = animalKeyOf(copy.payload?.copiedAnimalKey ?? room.current?.picks?.[copy.payload?.targetId]);
   if (copied === 'parrot') throw new RangeError('Parrot cannot copy parrot');
-  if (use.payload?.copiedRoleId != null && animalKeyFor(use.payload.copiedRoleId) !== copied)
+  if (use.payload?.copiedAnimalKey != null && animalKeyOf(use.payload.copiedAnimalKey) !== copied)
     throw new RangeError('Copied ability differs from its approved grant');
   return copied;
 }
@@ -52,10 +52,10 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals = [parrot] 
   }
   const choices = (room.players ?? []).filter(player => room.current?.picks?.[player.id] != null)
     .map(player => ({ owner: player.id, subject: player.id,
-      animalKey: animalKeyFor(room.current.picks[player.id]), origin: 'native', window: whole() }));
+      animalKey: animalKeyOf(room.current.picks[player.id]), origin: 'native', window: whole() }));
   const god = room.current?.god;
-  if (room.god?.id != null && god?.borrowedRoleId != null) choices.push({ owner: room.god.id,
-    subject: god.boundPlayerId ?? null, animalKey: animalKeyFor(god.borrowedRoleId),
+  if (room.god?.id != null && god?.borrowedAnimalKey != null) choices.push({ owner: room.god.id,
+    subject: god.boundPlayerId ?? null, animalKey: animalKeyOf(god.borrowedAnimalKey),
     origin: 'symbiosis', window: symbiosisWindow(room, params) });
   for (const choice of choices) {
     const state = choice.subject == null ? 'pendingBinding' : 'active';
@@ -69,7 +69,7 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals = [parrot] 
     for (const use of room.current?.skills ?? []) {
       if (!sameOwner(use, owner) || kindOf(use) !== 'copy' || !isParrot(use)) continue;
       if (!['approved', 'rejected'].includes(use.status)) continue;
-      const copied = animalKeyFor(use.payload?.copiedRoleId ?? room.current?.picks?.[use.payload?.targetId]);
+      const copied = animalKeyOf(use.payload?.copiedAnimalKey ?? room.current?.picks?.[use.payload?.targetId]);
       copies.push({ animalKey: copied, useId: use.id ?? null, current: use === accepted && !use.withdrawn });
     }
     for (const grant of definition.grants({ choice, state, copies }))

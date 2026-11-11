@@ -1,6 +1,5 @@
 import { cleanBattleTag } from "#server/accounts/battletag.mjs";
 import { businessTimestamp } from "#server/engine/business-time.mjs";
-import { GOD_ROLE_ID } from "#server/engine/rules/ruleset.mjs";
 
 /** Permanent service honors. These never grant invitation or referee powers. */
 export const GOD_SERVICE_ACHIEVEMENTS = Object.freeze(Object.fromEntries([
@@ -103,9 +102,7 @@ export function godBureauParticipation(history) {
         if (!earnedAt) continue;
         const results = Array.isArray(round.results) ? round.results : round.skillResults;
         for (const result of Array.isArray(results) ? results : []) {
-          const pick = round.picks?.[result?.playerId] ?? result?.roleId;
           if (!finiteScore(result?.finalScore) || result.kind === 'god'
-            || Number(typeof pick === 'object' ? pick?.roleId : pick) === GOD_ROLE_ID
             || result.playerId && result.playerId === (round.godResult?.playerId ?? room.god?.id)) continue;
           remember({ name: result.name ?? result.playerName ?? players.get(result.playerId)?.name,
             roomId: room.id, round: round.number, earnedAt, role: 'player' });

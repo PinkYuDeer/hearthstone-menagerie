@@ -1,4 +1,4 @@
-/** The only 1013 numeric animal mapping. Source: catalog/architecture §5, 2026-11-03. */
+/** The current animal keys and names. Source: catalog/architecture §5, 2026-11-03; numeric ids removed in stage 10. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 
 const entries = [
@@ -11,28 +11,16 @@ const entries = [
   ['flamingo', '火烈鸟'], ['pufferfish', '河豚'], ['dog', '狗'], ['koi', '锦鲤'],
 ];
 export const ANIMAL_KEYS = Object.freeze(entries.map(([key]) => key));
-export const ANIMAL_ROLE_COUNT = ANIMAL_KEYS.length;
-export const GOD_ROLE_ID = ANIMAL_ROLE_COUNT + 1;
 export const ANIMAL_NAMES = immutable(Object.fromEntries(entries));
-export const LEGACY_ANIMAL_IDS = immutable(Object.fromEntries(entries.map(([key], index) => [key, index + 1])));
 export const GRANT_PRIORITY = immutable({ native: 0, copy: 1, symbiosis: 2 });
 export const RULES_VERSION = '1013';
 export const KERNEL_PARAMS = immutable({ symbiosisFirstRound: 9 });
 
-function versionSupported(version) {
-  if (version !== RULES_VERSION) throw new RangeError(`Unsupported animal rules version: ${version}`);
-}
-export function animalKeyFor(value, version = RULES_VERSION) {
-  versionSupported(version);
-  const id = typeof value === 'object' && value !== null ? value.roleId : value;
-  const number = typeof id === 'string' && /^\d+$/.test(id) ? Number(id) : id;
-  if (!Number.isInteger(number) || number < 1 || number > ANIMAL_KEYS.length) throw new RangeError('Unknown animal identity');
-  return ANIMAL_KEYS[number - 1];
-}
-export function legacyIdFor(key, version = RULES_VERSION) {
-  versionSupported(version);
-  if (!Object.hasOwn(LEGACY_ANIMAL_IDS, key)) throw new RangeError(`Unknown animalKey: ${key}`);
-  return LEGACY_ANIMAL_IDS[key];
+export const isAnimalKey = value => typeof value === 'string' && Object.hasOwn(ANIMAL_NAMES, value);
+/** A stored animal choice is its animalKey; anything else is not an animal identity. */
+export function animalKeyOf(value) {
+  if (!isAnimalKey(value)) throw new RangeError('Unknown animal identity');
+  return value;
 }
 
 /** One current definition catalog; persisted room decoding remains in the adapters. */

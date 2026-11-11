@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { secondRound, declare, rank } from '#test/server/support/room.mjs';
-import { roleId } from '#test/server/support/animals.mjs';
+
 
 // Facts guard 1–2; skunk-duck-sharing.html §3 six examples and §1 bear/turtle.
 // Every input is a normal room action; the judge's public adjust command sets the
@@ -30,7 +30,7 @@ function pair({ scores, target = 0, outside = false, three = false, god = 'owl' 
   declare(s, { targetId: s.id(target) }, 'native', 1);
   if (three) {
     declare(s, { mode: 'copy', targetId: s.id(0) }, 'native', 2);
-    declare(s, { mode: 'use', copiedRoleId: roleId('mandarin-duck'), targetId: s.id(0) }, 'copy', 2);
+    declare(s, { mode: 'use', copiedAnimalKey: 'mandarin-duck', targetId: s.id(0) }, 'copy', 2);
   }
   s.start(); rank(s); s.act('finish_game'); s.prepare();
   return adjusted(s, Object.entries(scores).map(([seat, value]) => [Number(seat), value - bases[seat]]));
@@ -68,7 +68,7 @@ test('G03-8 K1 public bear member: remove immune member before both means → pa
   declare(s, { targetId: s.id(2) }, 'native', 1);
   declare(s, { targetId: s.id(1) }, 'native', 2);
   declare(s, { mode: 'copy', targetId: s.id(1) });
-  declare(s, { mode: 'use', copiedRoleId: roleId('mandarin-duck'), targetId: s.id(1) }, 'copy');
+  declare(s, { mode: 'use', copiedAnimalKey: 'mandarin-duck', targetId: s.id(1) }, 'copy');
   s.start(); rank(s); s.act('finish_game'); s.prepare();
   adjusted(s, [[0, -4], [1, -5], [2, 4]]);
   assert.equal(s.room.current.god.boundPlayerId, s.id(0));

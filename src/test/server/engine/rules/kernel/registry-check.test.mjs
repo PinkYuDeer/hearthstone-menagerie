@@ -1,25 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANIMAL_KEYS, ANIMAL_NAMES, animalKeyFor, legacyIdFor, createRuleSet,
+import { ANIMAL_KEYS, ANIMAL_NAMES, animalKeyOf, createRuleSet,
   registryErrors, assertRegistry, RULE_SET, loadRuleSet,
   defineAnimal, animalDefinitionErrors, INTERACTION_POLICIES } from '#server/engine/rules/index.mjs';
-import { ROLE_NAMES } from '#server/engine/record-readers.mjs';
+import { catalogAnimalId, catalogAnimalName, CATALOG_ANIMAL_COUNT } from '#server/engine/animal-catalog.mjs';
 import { ANIMAL_KEYS as INGEST_ANIMAL_KEYS } from '#server/ingest/service/evidence-rules.mjs';
 
 const fact = () => ({ kind: 'test.fact', scope: 'player', shape: { value: 'number' }, boundary: 'recruit',
   coverage: null, visibility: 'judge', sources: { manual: { formKey: 'placement-final', sites: ['beta'] } },
   merge: 'humanOverAuto', read: () => [], keys: () => [] });
 
-test('ruleset §1.3: current catalog → complete bijection with persisted animal names', () => {
+test('ruleset §1.3: current catalog → complete bijection with the encyclopedia catalog names', () => {
   assert.deepEqual(ANIMAL_KEYS, INGEST_ANIMAL_KEYS);
-  assert.equal(ANIMAL_KEYS.length, ROLE_NAMES.length - 1);
+  assert.equal(ANIMAL_KEYS.length, CATALOG_ANIMAL_COUNT);
   for (const key of ANIMAL_KEYS) {
-    const persisted = legacyIdFor(key);
-    assert.equal(animalKeyFor(persisted), key);
-    assert.equal(ANIMAL_NAMES[key], ROLE_NAMES[persisted]);
+    assert.equal(animalKeyOf(key), key);
+    assert.equal(ANIMAL_NAMES[key], catalogAnimalName(catalogAnimalId(key)));
   }
-  assert.throws(() => animalKeyFor('unknown'), RangeError);
-  assert.throws(() => animalKeyFor(legacyIdFor('lion'), '1006'), RangeError);
+  assert.throws(() => animalKeyOf('unknown'), RangeError);
+  assert.throws(() => animalKeyOf(1), RangeError);
 });
 
 test('registry §1.9: duplicate animal key → registration rejected', () => {

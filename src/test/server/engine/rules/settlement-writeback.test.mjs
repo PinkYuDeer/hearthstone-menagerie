@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveScores, createRuleSet, FACT_DEFINITIONS, settlementWriteback, deer,
-  ANIMAL_KEYS, ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '#server/engine/rules/index.mjs';
+  } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 // Public settlement projection → room write-back shape. Source: beta-new-engine-20261107 stage 08 cutover
@@ -23,8 +23,6 @@ test('settlement write-back: preview results and trace → skillResults/skillTra
     assert.ok(Array.isArray(row.trace));
   }
   assert.equal(written.godResult, null);
-  assert.equal(GOD_ROLE_ID, ANIMAL_ROLE_COUNT + 1);
-  assert.equal(GOD_ROLE_ID, ANIMAL_KEYS.length + 1);
 });
 
 test('settlement write-back: bound god row copies the bound player result; automatic god keeps a base row', () => {
@@ -32,7 +30,7 @@ test('settlement write-back: bound god row copies the bound player result; autom
   const written = settlementWriteback(first.room, first.derivation);
   assert.equal(written.godResult.kind, 'god');
   assert.equal(written.godResult.playerId, 'god');
-  assert.equal(written.godResult.roleId, GOD_ROLE_ID);
+  assert.equal(written.godResult.animalKey, undefined);
   assert.equal(written.godResult.boundPlayerId, 'A');
   assert.equal(written.godResult.finalScore, written.skillResults[0].finalScore);
   const automaticRoom = { ...first.room, god: { ...first.room.god, automatic: true } };

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { legacyIdFor, GOD_ROLE_ID } from '#server/engine/rules/ruleset.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
 function create(input) {
@@ -14,19 +13,19 @@ function create(input) {
   return { engine, actions, calls: () => calls, raw: () => engine.getPrivateRoom('room') };
 }
 function god(input, animal, host = 'D') {
-  input.god = { id: 'GOD', name: 'Judge', roleId: GOD_ROLE_ID };
-  input.current.god = { borrowedRoleId: legacyIdFor(animal), manualBinding: {
+  input.god = { id: 'GOD', name: 'Judge' };
+  input.current.god = { borrowedAnimalKey: animal, manualBinding: {
     playerId: host, gameRound: 8, alivePlayerIds: [...ids], rankings: [...ids] } };
 }
 function declare(input, animal, subject = 'A', payload = {}) {
-  input.current.picks[subject] = legacyIdFor(animal);
-  input.current.skills.push({ id: `${animal}-use`, playerId: subject, roleId: legacyIdFor(animal), kind: 'use',
+  input.current.picks[subject] = animal;
+  input.current.skills.push({ id: `${animal}-use`, playerId: subject, animalKey: animal, kind: 'use',
     payload, status: 'approved', createdAt: at, approvedAt: at, autoAccepted: true });
 }
 
 test('current projector supplies timing lists and a first-game God elephant label from the same known physical death', () => {
   const input = room(); god(input, 'elephant'); input.current.physicalRankings = [...ids];
-  input.current.eliminationRounds.D = 12; input.current.picks.D = legacyIdFor('elephant');
+  input.current.eliminationRounds.D = 12; input.current.picks.D = 'elephant';
   const f = create(input), dto = f.engine.getRoom('room', 'judge');
   assert.ok(Array.isArray(dto.current.timingRequiredPlayerIds));
   assert.ok(Array.isArray(dto.current.timingMissingPlayerIds));
@@ -37,7 +36,7 @@ test('current projector supplies timing lists and a first-game God elephant labe
 });
 
 test('unknown God bear window does not erase known native protection or expose God ownership to observers', () => {
-  const input = room(); god(input, 'bear'); input.current.picks.A = legacyIdFor('bear');
+  const input = room(); god(input, 'bear'); input.current.picks.A = 'bear';
   const f = create(input), judge = f.engine.getRoom('room', 'judge'), observer = f.engine.getRoom('room');
   assert.deepEqual(judge.current.skillTargetImmunity, [{ playerId: 'A', fromRound: 1 }]);
   assert.equal(judge.current.skillTargetImmunityState, 'unknown');
@@ -98,7 +97,7 @@ test('coverage confirmation requires the exact current physical scope, fingerpri
 
 test('true early terminal projects binding waiver while an old saved conclusion cannot provide it', () => {
   const input = room(); god(input, 'bear', null); input.current.god.manualBinding = null;
-  input.current.picks.A = legacyIdFor('turtle');
+  input.current.picks.A = 'turtle';
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 8 });
   const f = create(input);
   assert.equal(f.engine.getRoom('room', 'judge').current.god.bindingNotRequired, true);

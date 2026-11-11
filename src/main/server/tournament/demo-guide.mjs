@@ -1,4 +1,4 @@
-import { ANIMAL_ROLE_COUNT, RULE_SET } from '#server/engine/rules/index.mjs';
+import { ANIMAL_KEYS, RULE_SET } from '#server/engine/rules/index.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { ANIMAL_REFRESH_REVEAL_MS } from '#server/engine/room/commands/room-roster.mjs';
 import { PASSIVE_ROLES, definitionFor, effectiveRole, stageFor } from '#server/tournament/demo-rules.mjs';
@@ -6,7 +6,7 @@ import { PASSIVE_ROLES, definitionFor, effectiveRole, stageFor } from '#server/t
 const PHASES = new Set(['lobby', 'draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement']);
 const PASSIVES = PASSIVE_ROLES;
 const numbered = players => [...players].sort((a, b) => (a.number ?? a.seat ?? 9) - (b.number ?? b.seat ?? 9));
-const roleOf = pick => Number(typeof pick === 'object' ? pick?.roleId : pick);
+const roleOf = pick => pick;
 const copy = value => value == null ? null : structuredClone(value);
 /** A declaration is offered in a phase only when its animal allows that stage. */
 function declarationStageAllowed(room, request) {
@@ -91,16 +91,16 @@ export class DemoGuideController {
 
   rabbitUses(room, playerId) {
     return (room.current.skills ?? []).filter(request => request.actorType !== 'god' && request.playerId === playerId
-      && request.roleId === 9 && request.status !== 'rejected');
+      && request.animalKey === 'rabbit' && request.status !== 'rejected');
   }
 
-  set(state, room, { kind, step = 'intro', playerId = null, sourcePlayerId = null, roleId = null, requestId = null, plan = null, payload = null, actionType = null, explainAutomatic = false, detailed = null, selectionPractice = null, targetRoleId = null }) {
+  set(state, room, { kind, step = 'intro', playerId = null, sourcePlayerId = null, animalKey = null, requestId = null, plan = null, payload = null, actionType = null, explainAutomatic = false, detailed = null, selectionPractice = null, targetAnimalKey = null }) {
     const player = room.players.find(item => item.id === playerId);
     const number = player?.number ?? null;
     state.serial++;
     state.active = {
       key: `${room.id}:${state.scope}:${playerId ?? 'god'}:${kind}:${step}:${state.serial}`,
-      kind, step, playerId, sourcePlayerId, number, roleId: roleId ?? ((player ? roleOf(room.current.picks[player.id]) : null) || payload?.roleId || plan?.payload.roleId || room.current.god?.borrowedRoleId || null),
+      kind, step, playerId, sourcePlayerId, number, animalKey: animalKey ?? ((player ? roleOf(room.current.picks[player.id]) : null) || payload?.animalKey || plan?.payload.animalKey || room.current.god?.borrowedAnimalKey || null),
       requestId, detailed: detailed ?? (room.roundNumber === 1 && (kind === 'god' || number != null && number <= 4)),
       payload: payload ?? this.publicPayload(plan), actionType: actionType ?? plan?.payload.type ?? null,
       waiting: false, plan, explainAutomatic,
@@ -108,18 +108,18 @@ export class DemoGuideController {
     if (this.mode === 'player' && kind === 'draft') {
       state.active.selectionRank = 8 - room.current.pickOrder.indexOf(playerId);
       if (selectionPractice) state.active.selectionPractice = selectionPractice;
-      if (targetRoleId) state.active.targetRoleId = targetRoleId;
+      if (targetAnimalKey) state.active.targetAnimalKey = targetAnimalKey;
       state.active.manualDraft = state.active.actionType === 'stage_draft'
         && playerId === this.manualDraftPlayer(room);
       state.active.manualPick = ['pick', 'confirm_pick_animal'].includes(state.active.actionType) && !!selectionPractice;
       if (state.active.manualDraft || state.active.manualPick) {
         state.active.waiting = ['operate', 'ready'].includes(step);
-        state.active.roleId = roleOf(room.current.picks[playerId]) || null;
-        state.active.payload = { roleId: room.current.picks[playerId] || null,
+        state.active.animalKey = roleOf(room.current.picks[playerId]) || null;
+        state.active.payload = { animalKey: room.current.picks[playerId] || null,
           ...(state.active.manualDraft ? { roles: copy(room.current.bans[playerId] ?? []) } : {}) };
       } else state.active.observingDraft = true;
     }
-    if (this.mode === 'player' && room.roundNumber === 1 && room.phase === 'playing' && number === 2 && state.active.roleId === 9) {
+    if (this.mode === 'player' && room.roundNumber === 1 && room.phase === 'playing' && number === 2 && state.active.animalKey === 'rabbit') {
       const uses = this.rabbitUses(room, playerId);
       const index = requestId ? uses.findIndex(request => request.id === requestId) : uses.length;
       if (index === 1) {
@@ -157,7 +157,7 @@ export class DemoGuideController {
   planValid(room, plan) {
     if (!plan?.payload?.payload || !plan.playerId) return false;
     try {
-      validateDeclaration(RULE_SET, room, { playerId: plan.playerId, roleId: roleOf(room.current.picks[plan.playerId]),
+      validateDeclaration(RULE_SET, room, { playerId: plan.playerId, animalKey: roleOf(room.current.picks[plan.playerId]),
         kind: plan.payload.kind, payload: plan.payload.payload });
       return !this.controller.frozen(room, plan.playerId);
     } catch { return false; }
@@ -232,7 +232,7 @@ export class DemoGuideController {
       }
       let selectionPractice = null, preferredPlayerId = null;
       if (this.mode === 'player' && room.phase === 'pick') {
-        if (room.roundNumber === 2 && !state.sharedFirstRoleId) {
+        if (room.roundNumber === 2 && !state.sharedFirstAnimalKey) {
           selectionPractice = 'shared-first';
           preferredPlayerId = room.current.pickOrder.at(-1);
         } else if (room.roundNumber === 2 && !state.sharedPriorityDone) {
@@ -240,19 +240,19 @@ export class DemoGuideController {
           preferredPlayerId = room.current.pickOrder[3];
         }
       }
-      const practicedRoleId = preferredPlayerId && room.current.picks[preferredPlayerId];
-      let plan = selectionPractice && practicedRoleId ? {
-        token: this.controller.botToken(room, preferredPlayerId), playerId: preferredPlayerId, roleId: practicedRoleId,
-        payload: { type: 'pick', roleId: practicedRoleId },
+      const practicedAnimalKey = preferredPlayerId && room.current.picks[preferredPlayerId];
+      let plan = selectionPractice && practicedAnimalKey ? {
+        token: this.controller.botToken(room, preferredPlayerId), playerId: preferredPlayerId, animalKey: practicedAnimalKey,
+        payload: { type: 'pick', animalKey: practicedAnimalKey },
       } : this.controller.draftPlan(room, judgeToken, { firstChoice: room.roundNumber === 2 && room.phase === 'ban', preferredPlayerId });
       if (!plan) { state.done = true; return; }
-      if (selectionPractice === 'shared-priority') plan = { ...plan, roleId: state.sharedFirstRoleId,
-        payload: { ...plan.payload, roleId: state.sharedFirstRoleId } };
+      if (selectionPractice === 'shared-priority') plan = { ...plan, animalKey: state.sharedFirstAnimalKey,
+        payload: { ...plan.payload, animalKey: state.sharedFirstAnimalKey } };
       const manualDraft = plan.payload.type === 'stage_draft' && plan.playerId === this.manualDraftPlayer(room);
       this.set(state, room, { kind: plan.payload.type === 'choose_god_role' ? 'god' : 'draft',
         step: manualDraft || selectionPractice ? 'intro' : 'operate', playerId: plan.playerId, plan,
         selectionPractice, sourcePlayerId: selectionPractice === 'shared-priority' ? state.sharedFirstPlayerId : null,
-        targetRoleId: selectionPractice === 'shared-priority' ? state.sharedFirstRoleId : null });
+        targetAnimalKey: selectionPractice === 'shared-priority' ? state.sharedFirstAnimalKey : null });
       return;
     }
     if (room.phase === 'draw') {
@@ -262,18 +262,18 @@ export class DemoGuideController {
       }
       if (this.mode === 'player' && room.roundNumber === 1 && !state.refreshPracticed) {
         const playerId = room.players.find(player => player.number === 1)?.id;
-        const roleId = room.current.picks[playerId];
-        this.set(state, room, { kind: 'refresh', step: 'refresh', playerId, roleId,
-          payload: { roleId, balance: 2, remaining: 5, simulated: true }, actionType: 'refresh_animal', detailed: true });
+        const animalKey = room.current.picks[playerId];
+        this.set(state, room, { kind: 'refresh', step: 'refresh', playerId, animalKey,
+          payload: { animalKey, balance: 2, remaining: 5, simulated: true }, actionType: 'refresh_animal', detailed: true });
         state.active.waiting = true;
         return;
       }
-      let plan = room.current.god?.borrowedRoleId ? null : this.controller.draftPlan(room, judgeToken);
+      let plan = room.current.god?.borrowedAnimalKey ? null : this.controller.draftPlan(room, judgeToken);
       if (this.mode === 'judge' && room.roundNumber === 1 && plan) {
         // Keep the borrowing lesson stable and distinct from the eight drawn animals.
-        plan = { ...plan, roleId: 12, payload: { ...plan.payload, roleId: 12 } };
+        plan = { ...plan, animalKey: 'skunk', payload: { ...plan.payload, animalKey: 'skunk' } };
       }
-      this.set(state, room, { kind: 'god', plan, payload: room.current.god?.borrowedRoleId ? { roleId: room.current.god.borrowedRoleId } : null, actionType: 'choose_god_role' });
+      this.set(state, room, { kind: 'god', plan, payload: room.current.god?.borrowedAnimalKey ? { animalKey: room.current.god.borrowedAnimalKey } : null, actionType: 'choose_god_role' });
       return;
     }
     if (this.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame') {
@@ -340,7 +340,7 @@ export class DemoGuideController {
         this.begin(state, room, judgeToken);
       } else if (receipt) {
         if (active.step !== 'ready') this.set(state, room, { kind: 'refresh', step: 'ready', playerId: active.playerId,
-          roleId: receipt.toRoleId, payload: { roleId: receipt.toRoleId, previousRoleId: receipt.fromRoleId,
+          animalKey: receipt.toAnimalKey, payload: { animalKey: receipt.toAnimalKey, previousAnimalKey: receipt.fromAnimalKey,
             balance: 2 - receipts.length, remaining: 5 - receipts.length, simulated: true,
             revealUntil: Date.parse(receipt.createdAt) + ANIMAL_REFRESH_REVEAL_MS }, actionType: 'confirm_draw_animal', detailed: true });
         state.active.waiting = this.controller.engine.animalRefreshNow() < state.active.payload.revealUntil;
@@ -360,27 +360,27 @@ export class DemoGuideController {
     } else if (active.kind === 'elimination' && room.current.rankings.includes(active.playerId)) {
       state.eliminationDone = true;
       state.active = null;
-    } else if (active.kind === 'god' && room.current.god?.borrowedRoleId && active.roleId !== room.current.god.borrowedRoleId) {
-      this.set(state, room, { kind: 'god', payload: { roleId: room.current.god.borrowedRoleId }, actionType: 'choose_god_role' });
+    } else if (active.kind === 'god' && room.current.god?.borrowedAnimalKey && active.animalKey !== room.current.god.borrowedAnimalKey) {
+      this.set(state, room, { kind: 'god', payload: { animalKey: room.current.god.borrowedAnimalKey }, actionType: 'choose_god_role' });
     } else if (active.kind === 'review') {
       const request = room.current.skills.find(item => item.id === active.requestId);
       if (this.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
-          && active.step === 'intro' && active.roleId === 15) {
+          && active.step === 'intro' && active.animalKey === 'pangolin') {
         return this.guide(state);
       }
       if (this.mode === 'player' && room.roundNumber === 1 && room.phase === 'playing' && active.number === 2
-          && request?.status === 'approved' && effectiveRole(room, request) === 9 && request.collaboration
+          && request?.status === 'approved' && effectiveRole(room, request) === 'rabbit' && request.collaboration
           && !this.orientationTaught.has(`${room.id}:rabbit-receipts`)) {
         this.set(state, room, { kind: 'orientation', step: 'rabbit-receipts', playerId: active.playerId,
           requestId: request.id, payload: copy(request.payload), detailed: true });
         return this.guide(state);
       }
-      if (active.skillUseNumber === 2 && request?.status === 'approved' && effectiveRole(room, request) === 9) {
+      if (active.skillUseNumber === 2 && request?.status === 'approved' && effectiveRole(room, request) === 'rabbit') {
         this.scheduleRabbitReceipts(state, room, request);
       }
       if (this.mode === 'player' && room.roundNumber === 1 && room.phase === 'pregame' && !this.receiptTaught.has(room.id)
           && active.number === 8 && state.queue[state.cursor] === active.playerId && request?.playerId === active.playerId
-          && request.actorType !== 'god' && request.status === 'approved' && effectiveRole(room, request) === 15 && request.collaboration) {
+          && request.actorType !== 'god' && request.status === 'approved' && effectiveRole(room, request) === 'pangolin' && request.collaboration) {
         const affected = new Set(request.runtimeEffect?.targetIds ?? []);
         const recipients = numbered(room.players).filter(player => player.id !== request.playerId
           && request.collaboration.playerIds.includes(player.id)
@@ -389,7 +389,7 @@ export class DemoGuideController {
         const recipient = recipients[0];
         if (recipient) {
           this.set(state, room, { kind: 'receipt', step: 'operate', sourcePlayerId: request.playerId,
-            playerId: recipient.id, roleId: 15, requestId: request.id, payload: { requestId: request.id },
+            playerId: recipient.id, animalKey: 'pangolin', requestId: request.id, payload: { requestId: request.id },
             actionType: 'acknowledge_skill_collaboration', detailed: true });
           return this.guide(state);
         }
@@ -401,12 +401,12 @@ export class DemoGuideController {
       const playerId = active.playerId, selected = room.current.picks[playerId];
       const bans = room.current.bans[playerId] ?? [];
       if (active.manualPick) {
-        const correctSelection = selected && (!active.targetRoleId || roleOf(selected) === active.targetRoleId);
+        const correctSelection = selected && (!active.targetAnimalKey || roleOf(selected) === active.targetAnimalKey);
         const receipt = room.current.pickReady?.[playerId];
-        const ready = correctSelection && receipt?.roundNumber === room.roundNumber && receipt.roleId === selected;
+        const ready = correctSelection && receipt?.roundNumber === room.roundNumber && receipt.animalKey === selected;
         if (ready) {
           if (active.selectionPractice === 'shared-first') {
-            state.sharedFirstRoleId = roleOf(selected);
+            state.sharedFirstAnimalKey = roleOf(selected);
             state.sharedFirstPlayerId = playerId;
           } else if (active.selectionPractice === 'shared-priority') state.sharedPriorityDone = true;
           state.active = null;
@@ -419,14 +419,14 @@ export class DemoGuideController {
           const actionType = step === 'ready' ? 'confirm_pick_animal' : 'pick';
           if (active.step !== step || active.actionType !== actionType) {
             this.set(state, room, { kind: 'draft', step, playerId, plan: active.plan, actionType,
-              selectionPractice: active.selectionPractice, sourcePlayerId: active.sourcePlayerId, targetRoleId: active.targetRoleId });
+              selectionPractice: active.selectionPractice, sourcePlayerId: active.sourcePlayerId, targetAnimalKey: active.targetAnimalKey });
           } else {
-            active.payload = { roleId: selected || null };
-            active.roleId = roleOf(selected) || null;
+            active.payload = { animalKey: selected || null };
+            active.animalKey = roleOf(selected) || null;
           }
         }
       } else if (active.actionType === 'pick' && selected || active.actionType === 'stage_draft' && room.current.banConfirmed[playerId]) {
-        active.payload = { roleId: selected, ...(active.actionType === 'stage_draft' ? { roles: copy(bans), confirmed: true } : {}) };
+        active.payload = { animalKey: selected, ...(active.actionType === 'stage_draft' ? { roles: copy(bans), confirmed: true } : {}) };
         this.progress(state, room);
       } else if (active.manualDraft) {
         // Only real player choices and the native confirmation can lock this
@@ -435,22 +435,22 @@ export class DemoGuideController {
         if (active.step === 'intro' && ready) {
           this.set(state, room, { kind: 'draft', step: 'operate', playerId, plan: active.plan });
         }
-        state.active.payload = { roleId: selected || null, roles: copy(bans) };
-        state.active.roleId = selected || null;
+        state.active.payload = { animalKey: selected || null, roles: copy(bans) };
+        state.active.animalKey = selected || null;
       } else if (active.actionType === 'stage_draft' && (selected || bans.length)) {
         // Practising with the real left/right-click controls takes precedence
         // over the initial random preview. Complete only its missing choices.
         const unavailable = new Set([...Object.entries(room.current.picks).filter(([id]) => id !== playerId).map(([, role]) => roleOf(role)),
           ...Object.entries(room.current.bans).filter(([id]) => id !== playerId).flatMap(([, roles]) => roles)]);
-        const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(id => !unavailable.has(id));
+        const available = ANIMAL_KEYS.filter(key => !unavailable.has(key));
         const previous = active.plan.payload;
-        const roleId = selected || this.controller.randomRolePool(room, [previous.roleId, ...available])
+        const animalKey = selected || this.controller.randomRolePool(room, [previous.animalKey, ...available])
           .find(id => available.includes(id) && !bans.includes(id));
         const count = room.current.banOrder.indexOf(playerId) + 1;
-        const choices = [...new Set([...bans, ...previous.roles, ...available])].filter(id => id !== roleId && available.includes(id)).slice(0, count);
-        active.plan = { ...active.plan, roleId, payload: { ...previous, roleId, roles: choices } };
+        const choices = [...new Set([...bans, ...previous.roles, ...available])].filter(id => id !== animalKey && available.includes(id)).slice(0, count);
+        active.plan = { ...active.plan, animalKey, payload: { ...previous, animalKey, roles: choices } };
         active.payload = this.publicPayload(active.plan);
-        active.roleId = roleId;
+        active.animalKey = animalKey;
       }
     } else if (active.kind === 'player' && active.step === 'operate' && !this.planValid(room, active.plan)) {
       const plan = this.controller.playerPlan(room, judgeToken, active.playerId);
@@ -629,18 +629,18 @@ export class DemoGuideController {
         return { changed: false, guide: this.guide(state) };
       }
       if (active.waiting) return { changed: false, guide: this.guide(state), waiting: true };
-      const plan = room.current.god?.borrowedRoleId ? null : active.plan;
+      const plan = room.current.god?.borrowedAnimalKey ? null : active.plan;
       const result = plan?.payload.type === 'choose_god_role' ? this.controller.applyPlan(roomId, judgeToken, plan) : { changed: false };
       room = this.controller.room(roomId, judgeToken);
-      active.roleId = room.current.god.borrowedRoleId;
-      active.payload = { roleId: active.roleId };
+      active.animalKey = room.current.god.borrowedAnimalKey;
+      active.payload = { animalKey: active.animalKey };
       this.progress(state, room);
       return { ...result, guide: this.guide(state) };
     }
     if (active.kind === 'draft') {
       if (active.manualDraft || active.manualPick) {
         if (active.step === 'intro') this.set(state, room, { kind: 'draft', step: 'operate', playerId: active.playerId, plan: active.plan,
-          selectionPractice: active.selectionPractice, sourcePlayerId: active.sourcePlayerId, targetRoleId: active.targetRoleId });
+          selectionPractice: active.selectionPractice, sourcePlayerId: active.sourcePlayerId, targetAnimalKey: active.targetAnimalKey });
         return { changed: false, guide: this.sync(roomId, judgeToken), waiting: true };
       }
       const result = this.controller.applyPlan(roomId, judgeToken, active.plan);
@@ -653,7 +653,7 @@ export class DemoGuideController {
     if (active.kind === 'player' && active.step === 'intro') {
       const plan = this.controller.playerPlan(room, judgeToken, active.playerId);
       const pending = this.reviewFor(room, active.playerId);
-      if (pending && !PASSIVES.has(active.roleId)) {
+      if (pending && !PASSIVES.has(active.animalKey)) {
         this.set(state, room, { kind: 'review', playerId: active.playerId, requestId: pending.id, payload: copy(pending.payload), actionType: 'request_skill' });
         state.active.waiting = !this.reviewReady(room, pending);
       } else if (plan) this.set(state, room, { kind: 'player', step: 'operate', playerId: active.playerId, plan });
@@ -666,7 +666,7 @@ export class DemoGuideController {
       const request = room.current.skills.find(item => item.id === result.requestId);
       this.set(state, room, { kind: 'review', playerId: active.playerId, requestId: result.requestId,
         payload: copy(request?.payload ?? active.payload), actionType: active.actionType,
-        step: this.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && request && effectiveRole(room, request) === 13 ? 'viper-live' : 'intro',
+        step: this.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && request && effectiveRole(room, request) === 'viper' ? 'viper-live' : 'intro',
         explainAutomatic: automaticWithoutNotice(request) });
       return { ...result, guide: this.sync(roomId, judgeToken) };
     }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, deriveScores, runPipeline, projectSkillNotices, legacyIdFor } from '#server/engine/rules/index.mjs';
+import { RULE_SET, deriveScores, runPipeline, projectSkillNotices } from '#server/engine/rules/index.mjs';
 import { sourceScenario, declare } from '#test/server/support/room.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -64,9 +64,9 @@ for (const animalKey of ['lion', 'cat', 'rabbit', 'fox', 'goshawk'])
         { kind: 'lionTarget', state: 'known', useId: 'use:A', gameRound: 11, targetId: 'D' }] } : input.scoreInputs;
     const derived = { ...input, ...runPipeline({ ...input, scoreInputs }), scoreInputs };
     if (animalKey === 'fox') assert.equal(projectSkillNotices(input.room, derived, { isJudge: true })
-      .some(row => row.roleId === legacyIdFor('fox')), false);
+      .some(row => row.animalKey === 'fox'), false);
     const notice = projectSkillNotices(input.room, derived, { isJudge: true, includeClosed: animalKey === 'fox' })
-      .find(row => row.roleId === legacyIdFor(animalKey));
+      .find(row => row.animalKey === animalKey);
     assert.ok(notice); assert.equal(notice.reflected, true);
     assert.equal(notice.reflectionLayers[0].requestId, 'use:C');
     assert.equal(notice.reflectionLayers[0].sourceId, 'C');
@@ -79,7 +79,7 @@ test('pangolin notice: approved opening notice and reflection → affected recip
   const g = publicCombatGame({ picks: { 0: 'pangolin', 1: 'bear', 2: 'skunk' } });
   const reflectionId = g.declare(2, { targetId: g.ids[3] }); g.start();
   const room = g.room(), notice = projectSkillNotices(room, deriveScores(RULE_SET, room), { isJudge: true })
-    .find(row => row.roleId === legacyIdFor('pangolin'));
+    .find(row => row.animalKey === 'pangolin');
   assert.ok(notice); assert.equal(notice.reflected, true);
   assert.equal(notice.reflectionLayers[0].requestId, reflectionId);
   assert.equal(notice.reflectionLayers[0].sourceId, g.ids[2]);

@@ -52,12 +52,12 @@ const domain = value => Array.isArray(value) ? value.map(domain) : value && type
 
 export function coverageFingerprint(room, dependencies) {
   const current = room.current ?? {}, kinds = new Set(dependencies.factKinds);
-  const declarations = (current.skills ?? []).map(row => select(row, ['id', 'playerId', 'ownerId', 'actorType', 'roleId',
+  const declarations = (current.skills ?? []).map(row => select(row, ['id', 'playerId', 'ownerId', 'actorType', 'animalKey',
     'kind', 'payload', 'status', 'withdrawn', 'withdrawnAt', 'withdrawnWithRequestId', 'sourceUseId',
     'createdAt', 'approvedAt', 'declaredBeforeBinding', 'declarationPhase', 'judgeUpdates']));
   return coverageHash({ dependencies, scope: coverageScope(room), picks: current.picks,
     declarations: rows(declarations.map(row => ({ ...domain(row), createdAt: row.createdAt }))),
-    god: { borrowedRoleId: current.god?.borrowedRoleId ?? null, manualBinding: current.god?.manualBinding ?? null },
+    god: { borrowedAnimalKey: current.god?.borrowedAnimalKey ?? null, manualBinding: current.god?.manualBinding ?? null },
     roster: rows((room.players ?? []).map(row => ({ id: row.id }))), physicalRankings: current.physicalRankings,
     eliminationRounds: current.eliminationRounds, ruleFacts: rows(domain(current.ruleFacts)),
     settlement: domain(select(current.ingestSettlementLedger, ['scope', 'ownership', 'acceptedFacts'])),

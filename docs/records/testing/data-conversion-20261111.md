@@ -21,9 +21,11 @@
 | `snapshotClockPatch` 补时钟分支 | `room/commands/ingest.mjs` 第 63 行（`!accepted.changed`） | `reconcile_rules` | 删除，只留 `roomEvent` 元数据写入（第 75 行接纳分支保留） |
 | `reconcileLegacySeatName` | `server.mjs` 第 743、1842 行 | 入座请求 | 删除函数与调用 |
 | `passiveAnimals` 手写名单 | `adapters/room-records.mjs`、`adapters/room-score-inputs.mjs` | 申请资格、得分输入 | 改从动物定义推导 |
-| `formKey: 'peacock-counts'`、狐狸旧契约分支、`legacyInitialArmor`、`FIRST_ROUND_DRAW_EXCLUSIONS` | 已不存在（先前阶段删除；抽选已读 `draft.firstGameDrawable`） | — | 无需改动 |
+| `formKey: 'peacock-counts'` | `rules/facts/tribe-count.mjs` 的人工来源（复核时补列；任务 1 原误记为已删除） | `source-catalog` | 改为 `tribe-counts` |
+| 狐狸旧契约分支、`legacyInitialArmor`、`FIRST_ROUND_DRAW_EXCLUSIONS` | 已不存在（先前阶段删除；抽选已读 `draft.firstGameDrawable`） | — | 无需改动 |
+| 伴侣 `animalId` | `HomePresentation.cs` 回退判断；`MainWindow.Preview.cs`、`OverlayWindow.cs`、`RoomLifecyclePreview.cs` 预览数据（编排者补列） | 伴侣首页动物名 | 只用 `animalKey` |
 
-边界（决策，2026-11-11）：图鉴（`animal_catalog.id`、`/api/animals/<编号>/stats`、页面动物详情）与社区表（`discussion_topics.animal_id`、`animal_credit_feedback.animal_id` CHECK 1–28）以数字编号作为图鉴条目身份，数据来自主站发布。计划要求“账号与社区的表不碰”、不改主站，所以保留一处图鉴编号 ↔ `animalKey` 的对照，只在图鉴与社区入口使用；房间、归档、统计、成就、trace 和局中页面不再出现数字编号。
+边界（决策，2026-11-11）：图鉴（`animal_catalog.id`、`/api/animals/<编号>/stats`、页面动物详情）与社区表（`discussion_topics.animal_id`、`animal_credit_feedback.animal_id` CHECK 1–28）以数字编号作为图鉴条目身份，数据来自主站发布。计划要求“账号与社区的表不碰”、不改主站，所以保留一处图鉴编号 ↔ `animalKey` 的对照，只在图鉴与社区入口使用；房间、归档、统计、成就、trace 和局中页面不再出现数字编号。实现：对照只在服务端 `animal-catalog.mjs`（编号 N 即 `ANIMAL_KEYS` 第 N 个）；读取图鉴时给每条写入 `key`，页面由 `/js/roles.js` 拿到，房间页以 `key` 作身份、编号只用于卡片配色。`check:source` 对服务端与页面全量检查数字编号，例外仅图鉴与社区入口文件。
 
 ### 副本统计
 

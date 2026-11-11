@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const at = '2026-11-08T20:00:00.000Z';
 const projectedFields = ['skillResults', 'godResult', 'skillTrace', 'rankings', 'results', 'autoWinnerId', 'notices',
@@ -15,7 +14,7 @@ function game({ plannedRounds = 1, guard = false, beta = false } = {}) {
   let counter = 0, calls = 0, deriveImpl = (set, input) => deriveScores(set, input);
   const options = { now: () => at, id: () => `settlement-test-${++counter}`, randomInt: max => max - 1, joinCodeRandomInt: max => max - 1,
     // The engine requires a fifteen-animal pool; the two unused tail animals never reach the identity draw.
-    allowedAnimalRoleIds: [...draws, 'elephant', 'turtle'].map(key => legacyIdFor(key)),
+    allowedAnimalKeys: [...draws, 'elephant', 'turtle'].map(key => key),
     ...(guard ? { formalSettlementGuard() {} } : {}), betaTestRoomsEnabled: beta,
     derive(set, input) { calls++; return deriveImpl(set, input); } };
   const engine = new RoomEngine({}, options), judge = engine.createSession({ name: 'SettlementJudge#1', role: 'judge' });
@@ -26,7 +25,7 @@ function game({ plannedRounds = 1, guard = false, beta = false } = {}) {
   for (let seat = 1; seat <= 8; seat++) {
     const session = engine.createSession({ name: `SettlementPlayer${seat}#1`, role: 'player' }); players.push(session); act('join', { seat }, session);
   }
-  act('draw'); act('advance'); act('choose_god_role', { roleId: legacyIdFor('monkey') });
+  act('draw'); act('advance'); act('choose_god_role', { animalKey: 'monkey' });
   const ids = raw().players.map(player => player.id);
   const waivedPre = raw().current.preparation.waitingIds;
   act('start_game', { skipPregamePlayerIds: waivedPre });
@@ -83,7 +82,7 @@ test('confirmation before the planned last round resets only live inputs and ent
   assert.equal(Object.keys(f.raw().current.obligationRecords ?? {}).length, 0);
   const playerId = f.raw().current.draftTurnId;
   assert.ok(playerId && f.ids.includes(playerId));
-  assert.throws(() => f.act('pick', { playerId, roleId: legacyIdFor('mouse') }), { status: 409 });
+  assert.throws(() => f.act('pick', { playerId, animalKey: 'mouse' }), { status: 409 });
   assert.equal(JSON.stringify(f.raw().rounds), archive);
   const state = f.engine.serialize(); f.engine.restore(state); assert.equal(JSON.stringify(f.raw().rounds), archive);
 });

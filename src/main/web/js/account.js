@@ -574,7 +574,7 @@
     const scoreGroup = `<div class="account-match-score-group"><div class="account-match-score"><strong>${judge ? '—' : escape(score(match.totalScore))}</strong><span>${scoreLabel}</span></div>${hasScores ? `<dl class="account-match-metrics">${metric(god ? '共生名次' : '名次积分',score(sum('baseScore')))}${metric('技能奖惩',signedScore(skillScore),scoreTone(skillScore))}</dl>` : ''}</div>`;
     const averageGroup = hasScores ? `<div class="account-match-average-group"><dl class="account-match-average">${metric('场均积分',score(sum('finalScore') / scores.length))}</dl><dl class="account-match-metrics">${metric('单局最高',score(Math.max(...scores)))}${metric('单局最低',score(Math.min(...scores)))}</dl></div>` : '';
     const roleBadge = `<span class="account-match-role${god ? ' is-god' : ''}">${god ? '<span aria-hidden="true">✦</span> 上帝 · 共生' : role}</span>`;
-    const animals = (Array.isArray(match.animals) ? match.animals : []).map(item => typeof item === 'string' ? item : item.name || item.animal || item.roleId).filter(Boolean).join('、');
+    const animals = (Array.isArray(match.animals) ? match.animals : []).map(item => typeof item === 'string' ? item : item.name || item.animal || item.animalKey).filter(Boolean).join('、');
     const url = match.joinCode ? '/arena?r=' + encodeURIComponent(match.joinCode) : '/arena?view=history';
     return `<details class="account-match${god ? ' account-match-god' : ''}${hasScores ? '' : ' account-match-no-scores'}"><summary><div class="account-match-title"><div class="account-match-name">${roleBadge}<strong>${escape(match.title || '动物园大乱斗')}</strong></div><small>${escape(statuses[match.status] || match.status || '赛事记录')} · ${escape(score(match.rounds))} 局${!animalOnly && match.place ? ' · 总排名' + (match.tied ? '并列' : '') + '第 ' + escape(match.place) + ' 名' : ''}</small></div>${scoreGroup}${averageGroup}</summary><div class="account-match-content"><div class="account-match-actions">${match.status !== 'disbanded' ? `<a class="account-button" href="${escape(url)}">查看对局</a>` : ''}${animals ? `<span class="account-muted">${god ? '借用动物' : '使用动物'}：${escape(animals)}</span>` : ''}</div><div class="account-rounds">${details.length ? details.map(detail => `<details class="account-round"><summary><strong>第 ${escape(detail.round)} 局</strong><span>${escape(detail.animal || detail.roleId || '—')}</span><span>${detail.rank ? (god ? '共生者第 ' : '第 ') + escape(detail.rank) + ' 名' : '名次未登记'}</span><strong class="account-round-score">${escape(score(detail.finalScore))} 分</strong></summary><div class="account-round-content"><dl class="account-score-breakdown"><div><dt>${god ? '共生名次积分' : '名次积分'}</dt><dd>${escape(score(detail.baseScore))}</dd></div><div><dt>${god ? '共生技能积分' : '技能积分'}</dt><dd>${escape(signedScore(detail.skillScore))}</dd></div><div><dt>裁判修正</dt><dd>${escape(signedScore(detail.adjustment))}</dd></div></dl>${skillMarkup(detail)}</div></details>`).join('') : '<p class="account-empty">这场比赛暂时没有已结算的单局记录。</p>'}</div></div></details>`;
   }
@@ -737,11 +737,11 @@
   }
   function renderAnimals() {
     const key = $('account-animal-sort').value;
-    const ordered = [...animals].sort((a,b) => Number(b[key]) - Number(a[key]) || Number(b.uses) - Number(a.uses) || a.roleId - b.roleId);
+    const ordered = [...animals].sort((a,b) => Number(b[key]) - Number(a[key]) || Number(b.uses) - Number(a.uses));
     $('account-animal-toolbar').hidden = !animals.length;
     $('account-animals-count').textContent = `共 ${animals.length} 种动物 · ${score(animals.reduce((sum,item) => sum + item.uses, 0))} 次出场`;
-    $('account-animals').innerHTML = ordered.length ? ordered.map(animal => `<button type="button" class="account-animal account-animal-select" data-animal="${escape(animal.roleId)}" aria-pressed="${animal.roleId === selectedAnimal}" aria-controls="account-animal-history"><span class="account-animal-name"><span aria-hidden="true">${animalIcons[animal.roleId] || '✦'}</span><strong>${escape(animal.name)}</strong><span class="account-animal-uses">${escape(score(animal.uses))} 次出场</span></span><span class="account-animal-metrics"><span><small>夺冠</small><strong>${escape(score(animal.wins))}</strong></span><span><small>累计积分</small><strong>${escape(score(animal.totalScore))}</strong></span><span><small>平均积分</small><strong>${escape(score(animal.averageScore))}</strong></span></span><span class="account-animal-card-footer">${animal.roleId === selectedAnimal ? '正在查看' : '查看使用记录'}<span aria-hidden="true">${animal.roleId === selectedAnimal ? '↓' : '↗'}</span></span></button>`).join('') : publicProfile ? '<p class="account-empty">这位园长还没有动物出场记录。</p>' : '<div class="account-empty"><p>还没有动物出场记录。</p><p>完成一局后，再来看看你的动物战绩。</p><a class="account-button" href="/arena">前往对战大厅</a></div>';
-    const selected = animals.find(item => item.roleId === selectedAnimal);
+    $('account-animals').innerHTML = ordered.length ? ordered.map(animal => `<button type="button" class="account-animal account-animal-select" data-animal="${escape(animal.animalKey)}" aria-pressed="${animal.animalKey === selectedAnimal}" aria-controls="account-animal-history"><span class="account-animal-name"><span aria-hidden="true">${animalIcons[animal.animalKey] || '✦'}</span><strong>${escape(animal.name)}</strong><span class="account-animal-uses">${escape(score(animal.uses))} 次出场</span></span><span class="account-animal-metrics"><span><small>夺冠</small><strong>${escape(score(animal.wins))}</strong></span><span><small>累计积分</small><strong>${escape(score(animal.totalScore))}</strong></span><span><small>平均积分</small><strong>${escape(score(animal.averageScore))}</strong></span></span><span class="account-animal-card-footer">${animal.animalKey === selectedAnimal ? '正在查看' : '查看使用记录'}<span aria-hidden="true">${animal.animalKey === selectedAnimal ? '↓' : '↗'}</span></span></button>`).join('') : publicProfile ? '<p class="account-empty">这位园长还没有动物出场记录。</p>' : '<div class="account-empty"><p>还没有动物出场记录。</p><p>完成一局后，再来看看你的动物战绩。</p><a class="account-button" href="/arena">前往对战大厅</a></div>';
+    const selected = animals.find(item => item.animalKey === selectedAnimal);
     $('account-animal-history').hidden = !selected;
     if (selected) {
       $('account-animal-history-title').textContent = `${selected.name} · 使用记录`;
@@ -757,7 +757,7 @@
     try {
       const data = await api(profileApi('animals'));
       animals = Array.isArray(data.animals) ? data.animals : [];
-      if (!animals.some(item => item.roleId === selectedAnimal)) selectedAnimal = null;
+      if (!animals.some(item => item.animalKey === selectedAnimal)) selectedAnimal = null;
       animalsLoaded = true;
       renderAnimals();
     } catch (error) {
@@ -896,7 +896,7 @@
     if (event.target.closest('[data-animals-retry]')) { loadAnimals(); return; }
     const button = event.target.closest('[data-animal]');
     if (!button) return;
-    selectedAnimal = Number(button.dataset.animal); renderAnimals();
+    selectedAnimal = button.dataset.animal; renderAnimals();
     $('account-animals').querySelector(`[data-animal="${selectedAnimal}"]`)?.focus({ preventScroll:true });
     $('account-animal-history').scrollIntoView({ behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block:'start' });
   });

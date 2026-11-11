@@ -1,9 +1,9 @@
 import { RoomError } from '#server/engine/room/engine.mjs';
 import { ANIMAL_REFRESH_REVEAL_MS } from '#server/engine/room/commands/room-roster.mjs';
-import { ANIMAL_ROLE_COUNT, ANIMAL_NAMES, animalKeyFor } from '#server/engine/rules/index.mjs';
+import { ANIMAL_KEYS, ANIMAL_NAMES, animalKeyOf, isAnimalKey } from '#server/engine/rules/index.mjs';
 import { demoRefreshEnabled } from '#server/tournament/demo-rules.mjs';
 
-const roleName = roleId => { try { return ANIMAL_NAMES[animalKeyFor(roleId)] ?? ''; } catch { return ''; } };
+const roleName = animalKey => { try { return ANIMAL_NAMES[animalKeyOf(animalKey)] ?? ''; } catch { return ''; } };
 
 const phaseKey = room => `${room.roundNumber}:${room.phase}`;
 const ACTION_LABELS = {
@@ -145,7 +145,7 @@ export class DemoObserverController {
     if (plan.payload.type === 'advance' && this.room().phase === 'draw') return '确认身份，进入赛前准备';
     const player = this.room().players.find(item => item.id === plan.playerId);
     const actor = player ? `${player.number ?? player.seat} 号选手 · ` : '';
-    const role = plan.roleId ? `${roleName(plan.roleId)} · ` : '';
+    const role = plan.animalKey ? `${roleName(plan.animalKey)} · ` : '';
     const label = plan.payload.type === 'record_skill_battle' && plan.payload.metric === 'armored_win'
       ? '登记夺冠护甲（有甲或无甲）' : ACTION_LABELS[plan.payload.type] ?? '继续模拟';
     return `${actor}${role}${label}`;
@@ -291,12 +291,12 @@ export class DemoObserverController {
     this.entry.snapshotKey = null;
   }
 
-  chooseAnimal(playerId, roleId) {
+  chooseAnimal(playerId, animalKey) {
     this.assertTest();
     const room = this.room();
     if (room.phase !== 'draw') throw new RoomError('仅随机结果展示阶段可以重选动物', 409);
     if (!room.players.some(player => player.id === playerId)) throw new RoomError('该选手不存在');
-    if (!Number.isSafeInteger(roleId) || roleId < 1 || roleId > ANIMAL_ROLE_COUNT) throw new RoomError('请选择有效动物');
+    if (!isAnimalKey(animalKey)) throw new RoomError('请选择有效动物');
     const before = this.entry.engine.serialize(), previousPlan = this.pendingPlan, wasPaused = this.entry.paused;
     try {
       // Test-only navigation may choose any drawn animal. The isolated demo has
@@ -304,10 +304,10 @@ export class DemoObserverController {
       // state interface; the executor re-derives the projection afterwards.
       const saved = this.entry.engine.serialize(), raw = saved.rooms[this.entry.roomId];
       const previous = raw.current.picks[playerId];
-      const otherId = Object.keys(raw.current.picks).find(id => id !== playerId && raw.current.picks[id] === roleId);
+      const otherId = Object.keys(raw.current.picks).find(id => id !== playerId && raw.current.picks[id] === animalKey);
       if (otherId) raw.current.picks[otherId] = previous;
-      raw.current.picks[playerId] = roleId;
-      if (previous !== roleId && raw.current.animalDrawConfirmed) {
+      raw.current.picks[playerId] = animalKey;
+      if (previous !== animalKey && raw.current.animalDrawConfirmed) {
         delete raw.current.animalDrawConfirmed[playerId];
         if (otherId) delete raw.current.animalDrawConfirmed[otherId];
       }
@@ -315,13 +315,13 @@ export class DemoObserverController {
       this.entry.engine.restore(saved);
       this.entry.controller.invalidated(this.entry.roomId);
       const updated = this.room();
-      if (updated.current.god?.borrowedRoleId === roleId) {
-        const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, i) => i + 1).filter(id => !Object.values(updated.current.picks).includes(id));
-        this.entry.controller.act(updated.id, this.entry.session.token, { type: 'choose_god_role', roleId: this.entry.controller.choose(available) });
+      if (updated.current.god?.borrowedAnimalKey === animalKey) {
+        const available = ANIMAL_KEYS.filter(key => !Object.values(updated.current.picks).includes(key));
+        this.entry.controller.act(updated.id, this.entry.session.token, { type: 'choose_god_role', animalKey: this.entry.controller.choose(available) });
       }
       this.pendingPlan = null;
       this.prepare();
-      this.save(`${room.players.find(player => player.id === playerId).number} 号选手改选${roleName(roleId)}`);
+      this.save(`${room.players.find(player => player.id === playerId).number} 号选手改选${roleName(animalKey)}`);
       this.entry.paused = true;
     } catch (error) {
       this.entry.engine.restore(before);

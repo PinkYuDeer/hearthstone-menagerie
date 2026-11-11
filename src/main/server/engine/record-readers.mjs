@@ -7,34 +7,28 @@
  * engine/skills.mjs and engine/lion-rule.mjs; they never execute old commands,
  * never write a room, and the only production writer remains the command
  * executor. Source: beta-new-engine-20261107 stage 08 cutover. */
-import { ANIMAL_KEYS, ANIMAL_NAMES, ANIMAL_ROLE_COUNT, animalKeyFor, KERNEL_PARAMS, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { ANIMAL_NAMES, animalKeyOf, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { effectiveCombatEvents, combatScope, combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { animalHolderIds } from '#server/engine/rules/shared/animal-holders.mjs';
 import { lionEvidenceDigest, lionScope, sameLionScope } from '#server/engine/rules/adapters/lion-evidence.mjs';
 
 export const GOD_FIRST_EFFECT_ROUND = KERNEL_PARAMS.symbiosisFirstRound;
-/** Persisted numeric role labels used by the website's animal-topic and
- * server-info responses; the ruleset remains the animalKey source of truth. */
-export const ROLE_NAMES = Object.freeze(['', ...Object.values(ANIMAL_NAMES)]);
-export const PASSIVE_ROLE_IDS = Object.freeze([2, 5, 11, 20, 21, 24, 26, 27]);
+export const PASSIVE_ANIMAL_KEYS = Object.freeze(['elephant', 'turtle', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog']);
 /** Declaration-stage presentation still consumed by the website until the page
  * form stage. Scores are derived by the rule pipeline, not from this table. */
 export const ROLE_SKILL_STAGES = Object.freeze(Object.fromEntries([
-  [1, ['during']], [2, ['during', 'post']], [3, ['pre']], [4, ['pre']],
-  [5, ['pre']], [6, ['post']], [7, ['pre']], [8, ['during']],
-  [9, ['during']], [10, ['during']], [11, ['pre']], [12, ['pre']],
-  [13, ['pre']], [14, ['pre']], [15, ['pre']], [16, ['pre']],
-  [17, ['pre']], [18, ['pre']], [19, ['pre']], [20, ['pre']], [21, ['pre']],
-  [22, ['pre']], [23, ['pre']], [24, ['pre']], [25, ['pre']], [26, ['pre']], [27, ['pre']], [28, ['post']],
+  ['lion', ['during']], ['elephant', ['during', 'post']], ['mouse', ['pre']], ['deer', ['pre']],
+  ['turtle', ['pre']], ['weasel', ['post']], ['parrot', ['pre']], ['cat', ['during']],
+  ['rabbit', ['during']], ['fox', ['during']], ['bear', ['pre']], ['skunk', ['pre']],
+  ['viper', ['pre']], ['monkey', ['pre']], ['pangolin', ['pre']], ['goshawk', ['pre']],
+  ['wolf', ['pre']], ['spider', ['pre']], ['mandarin-duck', ['pre']], ['panda', ['pre']], ['hedgehog', ['pre']],
+  ['peacock', ['pre']], ['owl', ['pre']], ['rooster', ['pre']], ['flamingo', ['pre']], ['pufferfish', ['pre']], ['dog', ['pre']], ['koi', ['post']],
 ].map(([roleId, stages]) => [roleId, Object.freeze(stages)])));
 const GAME_ROUND_LIMIT = 100;
-// Stable saved identities translated once; comparisons below use animal names.
-const animalRole = Object.freeze(Object.fromEntries(ANIMAL_KEYS.map(key => [key, legacyIdFor(key)])));
 // Turtles were reworked into an automatic passive; they are no longer a
 // reflectable directed execution.
-export const REFLECTABLE_EXECUTION_ROLE_IDS = Object.freeze(['lion', 'cat', 'rabbit', 'fox', 'pangolin', 'goshawk']
-  .map(key => animalRole[key]));
+export const REFLECTABLE_EXECUTION_ANIMAL_KEYS = Object.freeze(['lion', 'cat', 'rabbit', 'fox', 'pangolin', 'goshawk']);
 
 function fail(message, status = 400) {
   const error = new Error(message);
@@ -43,6 +37,9 @@ function fail(message, status = 400) {
   throw error;
 }
 
+function animalKeyIn(value, label) {
+  try { return animalKeyOf(value); } catch { fail(`${label}无效`); }
+}
 function integer(value, min, max, label) {
   const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
   if (!Number.isInteger(number) || number < min || number > max) fail(`${label}必须是 ${min}–${max} 的整数`);
@@ -100,7 +97,7 @@ export function eliminationRoundFor(room, playerId) {
   // Elephant's explicit elimination round was confirmed by a judge as part of
   // its approval. Saved rooms may predate the common elimination register.
   const elephant = (room.current?.skills ?? []).find(skill => skill.status === 'approved' && !skill.automatic && skill.playerId === playerId
-    && (skill.kind ?? skill.payload?.mode) !== 'copy' && skill.payload?.gameRound != null && roleForSkill(room, skill) === animalRole.elephant);
+    && (skill.kind ?? skill.payload?.mode) !== 'copy' && skill.payload?.gameRound != null && roleForSkill(room, skill) === 'elephant');
   return elephant ? integer(elephant.payload.gameRound, 1, GAME_ROUND_LIMIT, '庇护确认淘汰回合') : undefined;
 }
 
@@ -112,7 +109,7 @@ function pufferfishDeathEvents(room, { includeUnproven = false } = {}) {
         || event.ingestPufferfish.scopeKey === JSON.stringify(combatScope(room)))
       : event.ingestPufferfishTrigger || !requiresTrigger && (!event.ingestCombat || event.ingestCombat.authority === 'human')))
     && (room.current?.skills ?? []).some(skill => skill.status === 'approved' && (skill.kind ?? skill.payload?.mode) !== 'copy'
-      && skill.playerId === event.victimId && roleForSkill(room, skill) === animalRole.pufferfish && Number(event.gameRound) >= godStartRound(room, skill)));
+      && skill.playerId === event.victimId && roleForSkill(room, skill) === 'pufferfish' && Number(event.gameRound) >= godStartRound(room, skill)));
   const seen = new Set();
   return deaths.sort((a, b) => Number(a.gameRound) - Number(b.gameRound)
     || (a.ingestPufferfishTrigger?.alivePlayerIds.includes(b.victimId) ? -1
@@ -160,7 +157,7 @@ function pufferfishEffectForEvent(room, event, alivePlayerIds) {
   const endRound = Number(event.gameRound);
   const bears = new Set(bearImmunityWindows(room).filter(window => endRound >= window.fromRound).map(window => window.playerId));
   const reflectors = (room.current.skills ?? []).filter(skill => skill.status === 'approved' && (skill.kind ?? skill.payload?.mode) !== 'copy'
-    && roleForSkill(room, skill) === animalRole.skunk && !isArmorSkill(room, skill)
+    && roleForSkill(room, skill) === 'skunk' && !isArmorSkill(room, skill)
     && (skill.actorType !== 'god' || room.current.god?.boundPlayerId && skill.playerId === room.current.god.boundPlayerId)
     && endRound >= godStartRound(room, skill));
   const layersFor = id => bears.has(id) ? [] : reflectionLayerLedger(reflectors.filter(skill => skill.payload.targetId === id), id);
@@ -221,7 +218,7 @@ function roosterRenSurvivorIds(room, event) {
     !effectiveCombatEvents(room).some(death => death.lethal !== false && death.victimId === id && Number(death.gameRound) <= Number(event.gameRound)));
 }
 
-function godEffectState(room, request, effectiveRoleId) {
+function godEffectState(room, request, effectiveAnimalKey) {
   if (request.actorType !== 'god') return {};
   const effectStartRound = godStartRound(room, request);
   const awaitingBinding = !room.current?.god?.boundPlayerId;
@@ -229,19 +226,19 @@ function godEffectState(room, request, effectiveRoleId) {
   if (room.roundNumber === 1 && Number(finishedGameRoundFor(room)) < effectStartRound) {
     ineffectiveReason = `本局在首局第 ${finishedGameRoundFor(room)} 回合结束，未到共生技能第 ${effectStartRound} 回合生效时点。`;
   }
-  if (room.roundNumber === 1 && (effectiveRoleId === animalRole.pangolin || effectiveRoleId === animalRole.turtle && request.payload?.targetId != null)) {
-    ineffectiveReason = `${roleNameFor(effectiveRoleId)}的开局时机位于首局前 8 回合，本局不产生效果。`;
+  if (room.roundNumber === 1 && (effectiveAnimalKey === 'pangolin' || effectiveAnimalKey === 'turtle' && request.payload?.targetId != null)) {
+    ineffectiveReason = `${roleNameFor(effectiveAnimalKey)}的开局时机位于首局前 8 回合，本局不产生效果。`;
   }
-  if (room.roundNumber === 1 && effectiveRoleId === animalRole.viper && viperHitInputs(request.payload ?? {}).every(hit => Number(hit.gameRound) < effectStartRound)) {
+  if (room.roundNumber === 1 && effectiveAnimalKey === 'viper' && viperHitInputs(request.payload ?? {}).every(hit => Number(hit.gameRound) < effectStartRound)) {
     ineffectiveReason = `毒液声明回合早于第 ${effectStartRound} 回合，本局不产生效果，无需补充目标。`;
   }
-  if (room.roundNumber === 1 && effectiveRoleId === animalRole.peacock && (request.payload?.gameRounds ?? []).every(value => Number(value) < effectStartRound)) {
+  if (room.roundNumber === 1 && effectiveAnimalKey === 'peacock' && (request.payload?.gameRounds ?? []).every(value => Number(value) < effectStartRound)) {
     ineffectiveReason = `开屏声明的 3 个回合均早于第 ${effectStartRound} 回合，本局不产生效果。`;
   }
-  if (!awaitingBinding && request.declaredBeforeBinding && [animalRole.mouse, animalRole['mandarin-duck'], animalRole.flamingo].includes(effectiveRoleId) && request.payload?.targetId === room.current.god.boundPlayerId) {
+  if (!awaitingBinding && request.declaredBeforeBinding && ['mouse', 'mandarin-duck', 'flamingo'].includes(effectiveAnimalKey) && request.payload?.targetId === room.current.god.boundPlayerId) {
     ineffectiveReason = '赛前指定的目标后来成为共生者，技能必须指定另一名选手；声明保持，本局不产生效果。';
   }
-  if (room.roundNumber === 1 && effectiveRoleId === animalRole.elephant) {
+  if (room.roundNumber === 1 && effectiveAnimalKey === 'elephant') {
     const elimination = request.automatic ? eliminationRoundFor(room, request.playerId) : request.payload?.gameRound ?? eliminationRoundFor(room, request.playerId);
     if (Number(elimination) < effectStartRound) ineffectiveReason = `庇护淘汰时机早于第 ${effectStartRound} 回合，本局不产生效果。`;
   }
@@ -249,7 +246,7 @@ function godEffectState(room, request, effectiveRoleId) {
 }
 
 function roleNameFor(roleId) {
-  try { return ANIMAL_NAMES[animalKeyFor(roleId)] ?? String(roleId); } catch { return String(roleId); }
+  return ANIMAL_NAMES[roleId] ?? String(roleId);
 }
 
 /** Read current timing without rewriting old approvals or settled history. */
@@ -260,49 +257,49 @@ export function godSkillEffectState(room, request) {
 function approvedCopy(room, playerId, excluded) {
   const owner = excluded ?? { playerId };
   return (room.current?.skills ?? []).find(skill => !isSameRequest(skill, excluded) && sameSkillOwner(skill, owner)
-    && Number(skill.roleId) === animalRole.parrot && (skill.kind ?? skill.payload?.mode) === 'copy' && skill.status === 'approved');
+    && skill.animalKey === 'parrot' && (skill.kind ?? skill.payload?.mode) === 'copy' && skill.status === 'approved');
 }
 
 /** The role being used, including a parrot's separately approved copied ability. */
 export function roleForSkill(room, skill) {
-  const roleId = integer(skill.roleId ?? room.current?.picks?.[skill.playerId], 1, ANIMAL_ROLE_COUNT, '角色');
-  if (roleId !== animalRole.parrot || (skill.kind ?? skill.payload?.mode) === 'copy') return roleId;
+  const roleId = animalKeyIn(skill.animalKey ?? room.current?.picks?.[skill.playerId], '角色');
+  if (roleId !== 'parrot' || (skill.kind ?? skill.payload?.mode) === 'copy') return roleId;
   // Canceled declarations remain an audit of the ability originally copied,
   // even after that copy is withdrawn or replaced with a different animal.
-  if (skill.status === 'rejected' && skill.payload?.copiedRoleId != null) {
-    const copiedRoleId = integer(skill.payload.copiedRoleId, 1, ANIMAL_ROLE_COUNT, '复制角色');
-    if (copiedRoleId === animalRole.parrot) fail('鹦鹉不能复制鹦鹉');
-    return copiedRoleId;
+  if (skill.status === 'rejected' && skill.payload?.copiedAnimalKey != null) {
+    const copiedAnimalKey = animalKeyIn(skill.payload.copiedAnimalKey, '复制角色');
+    if (copiedAnimalKey === 'parrot') fail('鹦鹉不能复制鹦鹉');
+    return copiedAnimalKey;
   }
   const copy = approvedCopy(room, skill.playerId, skill);
   if (!copy) fail('请先由裁判批准鹦鹉复制，再发动复制的技能');
-  const copiedRoleId = integer(copy.payload?.copiedRoleId ?? room.current?.picks?.[copy.payload?.targetId], 1, ANIMAL_ROLE_COUNT, '复制角色');
-  if (copiedRoleId === animalRole.parrot) fail('鹦鹉不能复制鹦鹉');
-  if (skill.payload?.copiedRoleId != null && Number(skill.payload.copiedRoleId) !== copiedRoleId) fail('复制角色与已批准的复制不一致');
-  return copiedRoleId;
+  const copiedAnimalKey = animalKeyIn(copy.payload?.copiedAnimalKey ?? room.current?.picks?.[copy.payload?.targetId], '复制角色');
+  if (copiedAnimalKey === 'parrot') fail('鹦鹉不能复制鹦鹉');
+  if (skill.payload?.copiedAnimalKey != null && skill.payload.copiedAnimalKey !== copiedAnimalKey) fail('复制角色与已批准的复制不一致');
+  return copiedAnimalKey;
 }
 
 /** Old approved skunks keep their immutable armor declaration after the rework. */
 export function isArmorSkill(room, request) {
   if ((request.kind ?? request.payload?.mode) === 'copy') return false;
   const roleId = roleForSkill(room, request);
-  return roleId === animalRole.hedgehog || roleId === animalRole.skunk && request.status === 'approved' && !request.payload?.targetId;
+  return roleId === 'hedgehog' || roleId === 'skunk' && request.status === 'approved' && !request.payload?.targetId;
 }
 
 /** Selection-time immunity also exists before automatic passive activation. */
 export function bearImmunityWindows(room) {
   const windows = [];
   const effectiveRole = source => {
-    const selected = Number(typeof source.roleId === 'object' ? source.roleId?.roleId : source.roleId);
-    if (selected !== 7) return selected;
-    try { return roleForSkill(room, { ...source, roleId: selected, kind: 'use', payload: {} }); }
+    const selected = source.animalKey;
+    if (selected !== 'parrot') return selected;
+    try { return roleForSkill(room, { ...source, animalKey: selected, kind: 'use', payload: {} }); }
     catch { return null; }
   };
   for (const player of room.players ?? []) {
-    if (effectiveRole({ playerId: player.id, roleId: room.current?.picks?.[player.id] }) === 11) windows.push({ playerId: player.id, fromRound: 1, actorType: 'player' });
+    if (effectiveRole({ playerId: player.id, animalKey: room.current?.picks?.[player.id] }) === 'bear') windows.push({ playerId: player.id, fromRound: 1, actorType: 'player' });
   }
   const god = room.current?.god;
-  if (room.god?.id && god?.boundPlayerId && effectiveRole({ actorType: 'god', ownerId: room.god.id, playerId: god.boundPlayerId, roleId: god.borrowedRoleId }) === 11) {
+  if (room.god?.id && god?.boundPlayerId && effectiveRole({ actorType: 'god', ownerId: room.god.id, playerId: god.boundPlayerId, animalKey: god.borrowedAnimalKey }) === 'bear') {
     const fromRound = Number(god.effectStartRound ?? (room.roundNumber === 1 ? GOD_FIRST_EFFECT_ROUND : 1));
     // Do not call finishedGameRoundFor here: explosions derive their protected
     // survivors from these same immunity windows.
@@ -318,7 +315,7 @@ export function viperHitInputs(data) {
     : data.hits ?? [{ gameRound: data.gameRound, targetRank: data.targetRank, targetId: data.targetId }];
 }
 
-const reflectionPriority = skill => skill.actorType === 'god' ? 2 : Number(skill.roleId) === animalRole.parrot ? 1 : 0;
+const reflectionPriority = skill => skill.actorType === 'god' ? 2 : skill.animalKey === 'parrot' ? 1 : 0;
 const reflectionOrder = (a, b) => reflectionPriority(a) - reflectionPriority(b)
   || (a.approvedOrder ?? 0) - (b.approvedOrder ?? 0) || String(a.id).localeCompare(String(b.id));
 
@@ -328,7 +325,7 @@ export function reflectionLayerLedger(reflectors, targetId) {
   return ordered.map((skill, index) => {
     const rewardSign = (ordered.length - index - 1) % 2 ? -1 : 1;
     const selfReflection = skill.playerId === targetId;
-    return { requestId: skill.id, sourceId: skill.playerId, roleId: Number(skill.roleId),
+    return { requestId: skill.id, sourceId: skill.playerId, animalKey: skill.animalKey,
       ...(skill.actorType === 'god' ? { actorType: 'god', ownerId: skill.ownerId } : { actorType: 'player' }),
       rewardSign, nonScoreReward: selfReflection ? 0 : rewardSign * 0.5, selfReflection };
   });
@@ -347,7 +344,7 @@ export function reflectionScoreLedger(delta, layers) {
 /** Reflection priority is an animal rule, independent of confirmation order. */
 function reflectionSkills(room, uses = null) {
   return (uses ?? room.current?.skills ?? []).filter(skill => skill.status === 'approved'
-    && (skill.kind ?? skill.payload?.mode) !== 'copy' && roleForSkill(room, skill) === animalRole.skunk
+    && (skill.kind ?? skill.payload?.mode) !== 'copy' && roleForSkill(room, skill) === 'skunk'
     && !isArmorSkill(room, skill) && !skill.awaitingBinding && skill.effectStatus !== 'ineffective')
     .sort(reflectionOrder);
 }
@@ -411,15 +408,15 @@ export function runtimeSkillEffect(room, request) {
   const sourceId = request.actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : request.playerId;
   let originalTargetId = data.targetId ?? null;
   const copy = (request.kind ?? data.mode) === 'copy';
-  let base = { roleId, sourceId, originalTargetId, targetIds: originalTargetId == null ? [] : [originalTargetId],
+  let base = { animalKey: roleId, sourceId, originalTargetId, targetIds: originalTargetId == null ? [] : [originalTargetId],
     reflectionRequestIds: [], reflectionLayers: [], restrictionReversals: [], reflectionCount: 0,
     reflected: false, immune: false, ineffective: false, summary: request.summary ?? '' };
-  const reflectable = REFLECTABLE_EXECUTION_ROLE_IDS;
+  const reflectable = REFLECTABLE_EXECUTION_ANIMAL_KEYS;
   if (copy || !reflectable.includes(roleId)) return base;
   const state = godSkillEffectState(room, request), fromRound = godStartRound(room, request);
-  let effectRound = roleId === animalRole.lion ? Number(data.gameRound ?? 10) : [animalRole.cat, animalRole.rabbit].includes(roleId) ? Number(data.effectiveRound ?? 2)
-    : roleId === animalRole.fox ? Math.max(Number(data.effectiveRound ?? fromRound), fromRound) : [animalRole.turtle, animalRole.pangolin].includes(roleId) ? 1 : fromRound;
-  if (roleId === animalRole.lion && originalTargetId == null) {
+  let effectRound = roleId === 'lion' ? Number(data.gameRound ?? 10) : ['cat', 'rabbit'].includes(roleId) ? Number(data.effectiveRound ?? 2)
+    : roleId === 'fox' ? Math.max(Number(data.effectiveRound ?? fromRound), fromRound) : ['turtle', 'pangolin'].includes(roleId) ? 1 : fromRound;
+  if (roleId === 'lion' && originalTargetId == null) {
     effectRound = Number(data.effectiveRound ?? effectRound + 1);
     const selection = lionSelectionFor(request);
     originalTargetId = selection === CURRENT_LION_SELECTION
@@ -435,12 +432,12 @@ export function runtimeSkillEffect(room, request) {
   }
   const players = new Map((room.players ?? []).map(player => [player.id, player]));
   const name = id => playerName(players, id);
-  if (roleId === animalRole.goshawk && data.armorBased === true && data.initialArmorByPlayer === undefined) {
+  if (roleId === 'goshawk' && data.armorBased === true && data.initialArmorByPlayer === undefined) {
     return { ...base, ...state, originalTargetId: null, targetIds: [], awaitingArmor: true, effectRound: fromRound,
       effectiveFromRound: fromRound, ineffective: !!state.awaitingBinding || state.effectStatus === 'ineffective',
       summary: state.ineffectiveReason || '苍鹰已确认发动，进入游戏后第一时间配合裁判填写全部 8 名选手的英雄初始护甲；填写前没有作用目标或限制。' };
   }
-  if (roleId === animalRole.goshawk && data.initialArmorByPlayer != null) {
+  if (roleId === 'goshawk' && data.initialArmorByPlayer != null) {
     const armor = data.initialArmorByPlayer;
     const ownArmor = sourceId == null ? null : armor[sourceId];
     const originalTargetIds = ownArmor == null ? [] : [...players.keys()].filter(id => Number(armor[id]) > Number(ownArmor));
@@ -473,8 +470,8 @@ export function runtimeSkillEffect(room, request) {
   // 小猫、兔子、穿山甲不再指向一名选手，而是直接产生全场限制。
   // 熊的巨型仍按作用回合免疫，因此从通知对象中排除受保护选手；
   // 穿山甲原持有者与复制者共同豁免，仍按各自反弹处理。
-  if ([animalRole.cat, animalRole.rabbit, animalRole.pangolin].includes(roleId) && originalTargetId == null) {
-    const isPangolin = animalKeyFor(roleId) === 'pangolin';
+  if (['cat', 'rabbit', 'pangolin'].includes(roleId) && originalTargetId == null) {
+    const isPangolin = roleId === 'pangolin';
     const protection = bearImmunityWindows(room);
     const protectedAt = id => protection.some(window => window.playerId === id && effectRound >= window.fromRound);
     const exemptPlayerIds = isPangolin ? [...animalHolderIds(deriveGrants(room), 'pangolin', effectRound)] : [];
@@ -496,7 +493,7 @@ export function runtimeSkillEffect(room, request) {
     const allRestrictionLayers = restrictionReversals.flatMap(item => item.reflectionLayers);
     const reflectedNames = restrictionReversals.filter(item => item.reversed).map(item => name(item.targetId));
     const restoredNames = restrictionReversals.filter(item => !item.reversed).map(item => name(item.targetId));
-    const flipped = roleId === animalRole.cat ? '必须升级酒馆' : roleId === animalRole.rabbit ? '不能升级酒馆' : '必须将随从上场（无法上怪除外）';
+    const flipped = roleId === 'cat' ? '必须升级酒馆' : roleId === 'rabbit' ? '不能升级酒馆' : '必须将随从上场（无法上怪除外）';
     const reversedHolders = isPangolin ? restrictionReversals.filter(item => item.reversed && exemptPlayerIds.includes(item.targetId)).map(item => item.targetId) : [];
     targetIds.push(...reversedHolders);
     const flippedNames = isPangolin ? restrictionReversals.filter(item => item.reversed && !exemptPlayerIds.includes(item.targetId)).map(item => name(item.targetId)) : reflectedNames;
@@ -512,7 +509,7 @@ export function runtimeSkillEffect(room, request) {
   }
   // 狐狸先申报、下回合才知道实际对手。没有 targetId 时保留等待状态，
   // 不把“尚未配对”误判成免疫或无效，也不向任何选手发送错误通知。
-  if (roleId === animalRole.fox && originalTargetId == null) {
+  if (roleId === 'fox' && originalTargetId == null) {
     return { ...base, ...state, targetIds: [], effectRound, effectiveFromRound: effectRound, awaitingTarget: true,
       immune: false, ineffective: false, summary: '狐狸已申报，等待裁判确认下回合实际对手；确认后该对手最多上 6 个随从。' };
   }
@@ -520,7 +517,7 @@ export function runtimeSkillEffect(room, request) {
     ? reflectionSkills(room).filter(skill => skill.payload.targetId === originalTargetId) : [];
   // Continuous restrictions can be redirected from round nine once God
   // enters. Its earlier window remains described in the original declaration.
-  if ((roleId === animalRole.goshawk || roleId === animalRole.fox && !request.foxWindow) && candidates.some(skill => skill.actorType === 'god')) {
+  if ((roleId === 'goshawk' || roleId === 'fox' && !request.foxWindow) && candidates.some(skill => skill.actorType === 'god')) {
     effectRound = Math.max(effectRound, ...candidates.filter(skill => skill.actorType === 'god').map(skill => godStartRound(room, skill)));
   }
   candidates = candidates.filter(skill => effectRound >= godStartRound(room, skill));
@@ -531,7 +528,7 @@ export function runtimeSkillEffect(room, request) {
   const reversed = candidates.length % 2 === 1;
   const actualId = reversed ? sourceId : originalTargetId;
   const immune = originalImmune || actualId != null && protectedAt(actualId);
-  const ineffective = !!unavailable || immune || roleId === animalRole.rabbit && data.canUpgrade === false;
+  const ineffective = !!unavailable || immune || roleId === 'rabbit' && data.canUpgrade === false;
   const layers = reflectionLayerLedger(candidates, originalTargetId);
   let summary = base.summary;
   if (candidates.length && !ineffective) {
@@ -544,19 +541,19 @@ export function runtimeSkillEffect(room, request) {
       15: `第 1、2 回合，${name(actualId)} 可以购买，但不能上场随从。`,
       16: `${name(actualId)} 本局最多使用两次黑暗之赐。`,
     };
-    summary = `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：${instructions[roleId]}${[animalRole.fox, animalRole.goshawk].includes(roleId) && effectRound > fromRound ? `第 ${effectRound} 回合前仍按原声明执行。` : ''}`;
+    summary = `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：${instructions[roleId]}${['fox', 'goshawk'].includes(roleId) && effectRound > fromRound ? `第 ${effectRound} 回合前仍按原声明执行。` : ''}`;
   }
   if (immune) summary = `${roleNameFor(roleId)}的实际作用人 ${name(actualId)} 受到巨型保护，本项效果免疫。`;
   if (state.awaitingBinding || state.effectStatus === 'ineffective') summary = state.ineffectiveReason || `上帝技能等待第 8 回合绑定共生者，首局第 ${state.effectStartRound} 回合起生效。`;
   const targetIds = actualId == null ? [] : [actualId];
-  const foxClosed = roleId === animalRole.fox && !!request.foxWindow?.closedAt;
+  const foxClosed = roleId === 'fox' && !!request.foxWindow?.closedAt;
   // Frozen pre-cutover skill audit field (table B delete class). runtimeSkillEffect
   // only runs on confirmed archive rounds, as asserted above.
   const foxSuspended = request.ingestFoxSuspended === true;
   if (foxClosed) summary = `第 ${effectRound} 回合狐狸限制已于第 ${request.foxWindow.closeRound} 回合招募开始时结束；开战判定与违规处理记录保留。`;
   return { ...base, ...state, targetIds,
-    ...(roleId === animalRole.fox ? { activeTargetIds: foxClosed || foxSuspended ? [] : [...targetIds], windowClosed: foxClosed, bindingSuspended: foxSuspended } : {}),
-    ...(roleId === animalRole.turtle ? { commandingPlayerId: reversed ? originalTargetId : sourceId } : {}),
+    ...(roleId === 'fox' ? { activeTargetIds: foxClosed || foxSuspended ? [] : [...targetIds], windowClosed: foxClosed, bindingSuspended: foxSuspended } : {}),
+    ...(roleId === 'turtle' ? { commandingPlayerId: reversed ? originalTargetId : sourceId } : {}),
     effectRound, effectiveFromRound: effectRound, reflectionRequestIds: layers.map(layer => layer.requestId),
     reflectionLayers: layers, reflectionCount: layers.length, reflected: layers.length > 0,
     reversalChanged: originalTargetId !== sourceId, immune, ineffective, summary };

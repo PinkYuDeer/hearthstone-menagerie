@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readRoomScoreInputs, readRoomHistory, legacyIdFor, instanceIdFor, deriveGrants, roomRecords, createRoomFacts } from '#server/engine/rules/index.mjs';
+import { readRoomScoreInputs, readRoomHistory, instanceIdFor, deriveGrants, roomRecords, createRoomFacts } from '#server/engine/rules/index.mjs';
 import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
@@ -9,16 +9,16 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // They validate boundary semantics and do not claim fabricated running states
 // are reachable through gameplay. The final tests use real public actions.
 const at = '2026-11-03T12:00:00.000Z';
-const use = (animalKey, extra = {}) => ({ id: 'use', roleId: legacyIdFor(animalKey), playerId: 'A',
+const use = (animalKey, extra = {}) => ({ id: 'use', animalKey: animalKey, playerId: 'A',
   kind: 'use', status: 'approved', payload: {}, createdAt: at, ...extra });
 const room = (skills = [], current = {}, extra = {}) => ({ id: 'room', roundNumber: 1,
   god: { id: 'G' }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), rounds: [],
-  current: { rulesVersion: '1013', picks: { A: legacyIdFor('mouse') }, skills, ...current }, ...extra });
+  current: { rulesVersion: '1013', picks: { A: 'mouse' }, skills, ...current }, ...extra });
 const scope = { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null };
 const ledger = registrations => ({ scope, registrations, ownership: { eliminations: {} } });
 const hashHit = hit => createHash('sha256').update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
 const copy = (id, animalKey, extra = {}) => use('parrot', { id, playerId: 'B', kind: 'copy',
-  payload: { copiedRoleId: legacyIdFor(animalKey), targetId: 'A' }, ...extra });
+  payload: { copiedAnimalKey: animalKey, targetId: 'A' }, ...extra });
 const frozen = value => {
   if (value && typeof value === 'object') { Object.values(value).forEach(frozen); Object.freeze(value); }
   return value;
@@ -40,7 +40,7 @@ test('architecture §5 score inputs: persisted roster and base scores → minima
 });
 
 test('architecture §5 passive instance without synthetic request → use remains null and no request is invented', () => {
-  const input = room([], { picks: { A: legacyIdFor('elephant') } });
+  const input = room([], { picks: { A: 'elephant' } });
   const result = readRoomScoreInputs(input);
   assert.equal(result.activationInputs.length, 1);
   assert.equal(result.activationInputs[0].use, null);
@@ -51,7 +51,7 @@ test('architecture §5 passive instance without synthetic request → use remain
 });
 
 test('architecture §5 passiveTrigger metadata without an existing passive animal key → activation needs no use', () => {
-  const input = room([], { picks: { A: legacyIdFor('cat') } });
+  const input = room([], { picks: { A: 'cat' } });
   const instances = deriveGrants(input).map(instance => ({ ...instance, definition: { archetype: 'passiveTrigger' } }));
   const active = readRoomScoreInputs(input, { instances }).activationInputs;
   assert.equal(active.length, 1); assert.equal(active[0].use, null); assert.equal(active[0].useId, null);
@@ -59,7 +59,7 @@ test('architecture §5 passiveTrigger metadata without an existing passive anima
 
 test('facts-contract F8: existing passive aliases → preserve only a unique real request ID while use stays null', () => {
   const first = use('elephant', { id: 'passive', automatic: true });
-  const input = room([first], { picks: { A: first.roleId } });
+  const input = room([first], { picks: { A: first.animalKey } });
   const result = readRoomScoreInputs(input);
   assert.equal(result.provenance[0].useId, first.id);
   assert.equal(result.activationInputs[0].legacyRequestId, first.id);
@@ -74,12 +74,12 @@ test('facts-contract activation: null grant foreign keys → native declaration 
   const native = use('mouse', { id: 'native', payload: { targetId: 'C' } });
   const grant = copy('copy-grant', 'mouse');
   const copied = use('parrot', { id: 'copied', playerId: 'B', sourceUseId: grant.id,
-    payload: { copiedRoleId: legacyIdFor('mouse'), targetId: 'D' } });
+    payload: { copiedAnimalKey: 'mouse', targetId: 'D' } });
   const godGrant = copy('god-grant', 'mouse', { actorType: 'god', ownerId: 'G', playerId: 'A' });
   const godUse = use('parrot', { id: 'god-use', actorType: 'god', ownerId: 'G', playerId: 'A', sourceUseId: godGrant.id,
-    payload: { copiedRoleId: legacyIdFor('mouse'), targetId: 'B' } });
-  const input = room([native, grant, copied, godGrant, godUse], { picks: { A: native.roleId, B: grant.roleId },
-    god: { borrowedRoleId: legacyIdFor('parrot'), boundPlayerId: 'A', effectStartRound: 9 } });
+    payload: { copiedAnimalKey: 'mouse', targetId: 'B' } });
+  const input = room([native, grant, copied, godGrant, godUse], { picks: { A: native.animalKey, B: grant.animalKey },
+    god: { borrowedAnimalKey: 'parrot', boundPlayerId: 'A', effectStartRound: 9 } });
   const result = readRoomScoreInputs(input), active = result.activationInputs;
   assert.deepEqual(active.map(row => [row.origin, row.useId, row.grantUseId]), [
     ['native', native.id, null], ['copy', copied.id, grant.id], ['symbiosis', godUse.id, godGrant.id],
@@ -94,9 +94,9 @@ test('facts-contract activation: null grant foreign keys → native declaration 
 test('facts-contract activation: same animal is granted again → the old grant cannot revive its old declaration', () => {
   const old = copy('old-grant', 'mouse', { status: 'rejected' }), current = copy('new-grant', 'mouse');
   const oldUse = use('parrot', { id: 'old-use', playerId: 'B', sourceUseId: old.id,
-    payload: { copiedRoleId: legacyIdFor('mouse'), targetId: 'C' } });
+    payload: { copiedAnimalKey: 'mouse', targetId: 'C' } });
   const newUse = { ...oldUse, id: 'new-use', sourceUseId: current.id };
-  const input = room([old, oldUse, current, newUse], { picks: { B: legacyIdFor('parrot') } });
+  const input = room([old, oldUse, current, newUse], { picks: { B: 'parrot' } });
   const result = readRoomScoreInputs(input);
   assert.deepEqual(result.activationInputs.map(row => row.useId), [newUse.id]);
   assert.equal(result.provenance.find(row => row.useId === oldUse.id).grantUseId, old.id);
@@ -104,8 +104,8 @@ test('facts-contract activation: same animal is granted again → the old grant 
 });
 
 test('facts-contract activation: missing copy foreign key with multiple candidates → explicit diagnostic instead of a guessed declaration', () => {
-  const copied = use('parrot', { id: 'copied-use', playerId: 'B', payload: { copiedRoleId: legacyIdFor('mouse'), targetId: 'C' } });
-  const input = room([copy('first', 'mouse'), copy('second', 'mouse'), copied], { picks: { B: legacyIdFor('parrot') } });
+  const copied = use('parrot', { id: 'copied-use', playerId: 'B', payload: { copiedAnimalKey: 'mouse', targetId: 'C' } });
+  const input = room([copy('first', 'mouse'), copy('second', 'mouse'), copied], { picks: { B: 'parrot' } });
   const result = readRoomScoreInputs(input);
   assert.deepEqual(result.activationInputs, []);
   assert.deepEqual(result.diagnostics.find(row => row.code === 'ambiguous_copy_grant')?.candidateUseIds, ['first', 'second']);
@@ -116,9 +116,9 @@ test('facts-contract activation: missing copy foreign key with multiple candidat
 test('facts-contract activation: legacy active use without foreign key and a rejected historical grant → unique accepted grant owns the use', () => {
   // Narrow persisted-input adapter boundary: older legitimate saves predate
   // sourceUseId; rejected grant history is retained alongside its replacement.
-  const copied = use('parrot', { id: 'copied-use', playerId: 'B', payload: { copiedRoleId: legacyIdFor('mouse'), targetId: 'C' } });
+  const copied = use('parrot', { id: 'copied-use', playerId: 'B', payload: { copiedAnimalKey: 'mouse', targetId: 'C' } });
   const old = copy('rejected-grant', 'mouse', { status: 'rejected' }), current = copy('accepted-grant', 'mouse');
-  const input = room([old, current, copied], { picks: { B: legacyIdFor('parrot') } });
+  const input = room([old, current, copied], { picks: { B: 'parrot' } });
   const before = structuredClone(input), result = readRoomScoreInputs(input);
   assert.deepEqual(result.diagnostics, []);
   assert.equal(result.activationInputs.length, 1);
@@ -148,7 +148,7 @@ test('facts-contract activation: duplicate persisted use IDs → diagnostics and
 test('facts-contract F6 panda: initialized empty human ruling and withdrawal → no fallback to stale payload overrides', () => {
   const panda = use('panda', { payload: { overrides: [{ playerId: 'B', delta: 1 }] } });
   const saved = { initialized: true, manualOverrides: [], manualSimultaneous: ['C'] };
-  const input = room([panda], { picks: { A: panda.roleId }, ingestSettlementLedger: ledger({ 'panda:use': saved }) });
+  const input = room([panda], { picks: { A: panda.animalKey }, ingestSettlementLedger: ledger({ 'panda:use': saved }) });
   const ruling = readRoomScoreInputs(input).resolutions[0];
   assert.equal(ruling.kind, 'pandaRuling');
   assert.deepEqual(ruling.overrides, []);
@@ -168,7 +168,7 @@ test('facts-contract F6 panda: current human adjudication precedes ledger refres
   for (const kind of ['panda_adjudication', 'request_revision'])
     for (const payload of [{ overrides: [{ playerId: 'B', delta: -1 }] }, { simultaneousPlayerIds: [] }]) {
     const panda = use('panda', { payload, judgeUpdates: [{ id: 'current-human', kind, payload }] });
-    const input = room([panda], { picks: { A: panda.roleId }, ingestSettlementLedger: ledger({
+    const input = room([panda], { picks: { A: panda.animalKey }, ingestSettlementLedger: ledger({
       'panda:use': { initialized: true, manualOverrides: [{ playerId: 'B', delta: 1 }], manualSimultaneous: ['C'] },
     }) });
     const ruling = readRoomScoreInputs(input).resolutions[0];
@@ -187,7 +187,7 @@ for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid'])
     const data = ledger({ 'panda:panda': { initialized: true, manualOverrides: [{ playerId: 'B', delta: 2 }] },
       'viper:viper:0': { automatic: true, status: 'recorded', appliedValue: viper.payload } });
     data.scope = { ...scope, [field]: field === 'roomRound' ? 2 : 'stale' };
-    const result = readRoomScoreInputs(room([panda, viper], { picks: { A: panda.roleId, B: viper.roleId }, ingestSettlementLedger: data }));
+    const result = readRoomScoreInputs(room([panda, viper], { picks: { A: panda.animalKey, B: viper.animalKey }, ingestSettlementLedger: data }));
     assert.deepEqual(result.resolutions.map(row => [row.state, row.reason]), [['unknown', 'stale_scope'], ['unknown', 'stale_scope']]);
     assert.equal(result.resolutions[1].targetId, null);
   });
@@ -197,7 +197,7 @@ test('facts-contract F6 viper: current automatic binding → preserve real use I
   const viper = use('viper', { payload: { hits: [hit] } });
   const saved = { automatic: true, status: 'recorded', declarationDigest: hashHit(hit),
     appliedValue: { requestId: viper.id, hitIndex: 0, ...hit }, appliedDigest: 'applied' };
-  const input = room([viper], { picks: { A: viper.roleId }, ingestSettlementLedger: ledger({ 'viper:use:0': saved }) });
+  const input = room([viper], { picks: { A: viper.animalKey }, ingestSettlementLedger: ledger({ 'viper:use:0': saved }) });
   const result = readRoomScoreInputs(input).resolutions[0];
   assert.equal(result.state, 'known'); assert.equal(result.authority, 'ingest_auto');
   assert.equal(result.targetId, hit.targetId); assert.equal(result.useId, viper.id); assert.equal(result.hitIndex, 0);
@@ -214,7 +214,7 @@ test('facts-contract F6 viper: authenticated declaration revision follows a manu
   const payload = { gameRound: 11, targetRank: 2, targetId: 'C' };
   const viper = use('viper', { payload, judgeUpdates: [{ id: 'revision', kind: 'request_revision', payload }] });
   const saved = { manual: true, appliedValue: { requestId: viper.id, hitIndex: 0, ...payload, gameRound: 5 } };
-  const input = room([viper], { picks: { A: viper.roleId }, ingestSettlementLedger: ledger({ 'viper:use:0': saved }) });
+  const input = room([viper], { picks: { A: viper.animalKey }, ingestSettlementLedger: ledger({ 'viper:use:0': saved }) });
   const ruling = readRoomScoreInputs(input).resolutions[0];
   assert.equal(ruling.state, 'known'); assert.equal(ruling.gameRound, payload.gameRound);
   assert.equal(ruling.targetId, payload.targetId); assert.equal(ruling.provenance.recordId, 'revision');
@@ -228,7 +228,7 @@ test('facts-contract F6 viper: authenticated declaration revision follows a manu
 
 test('viper/stage04: real target and explicit withdrawal → ignore stale suspension cache but preserve retirement audit', () => {
   const viper = use('viper', { payload: { gameRound: 10, targetRank: 2, targetId: 'C' } });
-  const input = room([viper], { picks: { A: viper.roleId } });
+  const input = room([viper], { picks: { A: viper.animalKey } });
   const original = readRoomScoreInputs(input).resolutions[0];
   assert.equal(original.authority, 'human');
   assert.equal(original.targetId, 'C');
@@ -244,7 +244,7 @@ test('viper/stage04: real target and explicit withdrawal → ignore stale suspen
 test('facts-contract F6 viper: mismatched applied target or declaration → conflict or unknown instead of silently using the payload', () => {
   const viper = use('viper', { payload: { gameRound: 10, targetRank: 2, targetId: 'C' } });
   const saved = { automatic: true, status: 'recorded', appliedValue: { ...viper.payload, targetId: 'D' } };
-  const input = room([viper], { picks: { A: viper.roleId }, ingestSettlementLedger: ledger({ 'viper:use:0': saved }) });
+  const input = room([viper], { picks: { A: viper.animalKey }, ingestSettlementLedger: ledger({ 'viper:use:0': saved }) });
   assert.equal(readRoomScoreInputs(input).resolutions[0].state, 'conflict');
   saved.appliedValue.gameRound = 11;
   assert.equal(readRoomScoreInputs(input).resolutions[0].reason, 'declaration_changed');
@@ -253,16 +253,16 @@ test('facts-contract F6 viper: mismatched applied target or declaration → conf
 test('facts-contract F6: automatic target without matching declaration and uninitialized automatic panda → no invented human provenance', () => {
   const viper = use('viper', { payload: { gameRound: 10, targetRank: 2, targetId: 'C' } });
   const data = ledger({ 'viper:use:0': { automatic: true, status: 'recorded', appliedValue: { targetId: 'C' } } });
-  assert.equal(readRoomScoreInputs(room([viper], { picks: { A: viper.roleId }, ingestSettlementLedger: data })).resolutions[0].reason, 'declaration_unproven');
+  assert.equal(readRoomScoreInputs(room([viper], { picks: { A: viper.animalKey }, ingestSettlementLedger: data })).resolutions[0].reason, 'declaration_unproven');
   const panda = use('panda', { payload: { overrides: [{ playerId: 'C', delta: 1 }] } });
-  const result = readRoomScoreInputs(room([panda], { picks: { A: panda.roleId },
+  const result = readRoomScoreInputs(room([panda], { picks: { A: panda.animalKey },
     ingestSettlementLedger: ledger({ 'panda:use': { automatic: true } }) })).resolutions[0];
   assert.equal(result.reason, 'unproven_human_ruling'); assert.deepEqual(result.overrides, []);
 });
 
 test('facts-contract F6 viper: only current accepted complete clock closes a never-played hit', () => {
   const viper = use('viper', { payload: { gameRound: 10, targetRank: 2 } });
-  const input = room([viper], { picks: { A: viper.roleId } }, { formalCompanion: { version: 2, roomRound: 1, gameUuid: 'game',
+  const input = room([viper], { picks: { A: viper.animalKey } }, { formalCompanion: { version: 2, roomRound: 1, gameUuid: 'game',
     gameClockBinding: { roomRound: 1, gameUuid: 'game' }, gameClockRevision: 1,
     gameClock: { gameRound: 9, phase: 'complete', evidenceFactId: 'clock' } } });
   assert.equal(readRoomScoreInputs(input).resolutions[0].pastGameEnd, true);
@@ -273,7 +273,7 @@ test('facts-contract F6 viper: only current accepted complete clock closes a nev
 });
 
 const archive = (number, extra = {}) => ({ number, rulesVersion: '1013', confirmedAt: at,
-  picks: { A: legacyIdFor('mouse'), B: legacyIdFor('parrot') },
+  picks: { A: 'mouse', B: 'parrot' },
   skills: [use('mouse', { payload: { targetId: 'C' } })], ...extra });
 
 test('facts-contract F9 history: exact previous confirmed archive → minimal immutable choices and declarations without results', () => {
@@ -299,15 +299,6 @@ test('facts-contract F9 history: numbered gap, duplicate or unconfirmed previous
   assert.equal(readRoomHistory(input).diagnostics[0].code, 'ambiguous_previous_game');
 });
 
-test('D3 history: unsupported or missing archive rule version → reject current numeric decoding', () => {
-  for (const rulesVersion of ['1006', null, undefined]) {
-    const input = room([], {}, { roundNumber: 2, rounds: [archive(1, { rulesVersion })] });
-    const history = readRoomHistory(input);
-    assert.equal(history.previousGame(), null);
-    assert.equal(history.diagnostics[0].code, 'unsupported_history_rules_version');
-  }
-});
-
 test('facts-contract F9 history: all archive numbers absent → retain only the last confirmed legacy record', () => {
   const first = archive(undefined), second = archive(undefined, { skills: [use('mouse', { id: 'last', payload: { targetId: 'D' } })] });
   const result = readRoomHistory(room([], {}, { roundNumber: 3, rounds: [first, second] })).previousGame();
@@ -315,8 +306,8 @@ test('facts-contract F9 history: all archive numbers absent → retain only the 
 });
 
 test('facts-contract F9 history: current choices changed → decode archived declarations only from their own choices', () => {
-  const historical = use('mouse', { roleId: undefined, payload: { targetId: 'C' } });
-  const input = room([], { picks: { A: legacyIdFor('weasel') } }, { roundNumber: 2, rounds: [archive(1, { skills: [historical] })] });
+  const historical = use('mouse', { animalKey: undefined, payload: { targetId: 'C' } });
+  const input = room([], { picks: { A: 'weasel' } }, { roundNumber: 2, rounds: [archive(1, { skills: [historical] })] });
   assert.equal(readRoomHistory(input).previousGame().declarations[0].animalKey, 'mouse');
 });
 
@@ -331,7 +322,7 @@ test('facts-contract F9 history: ambiguous copied declarations → report ambigu
 test('facts-contract F9 history: God changed host and parrot copied mouse → previous owner and actual animal remain distinct', () => {
   const grant = copy('god-copy', 'mouse', { actorType: 'god', ownerId: 'old-G', playerId: 'B' });
   const declared = use('parrot', { id: 'god-use', actorType: 'god', ownerId: 'old-G', playerId: 'B', sourceUseId: grant.id,
-    payload: { copiedRoleId: legacyIdFor('mouse'), targetId: 'C' } });
+    payload: { copiedAnimalKey: 'mouse', targetId: 'C' } });
   const input = room([], { god: { boundPlayerId: 'A' } }, { roundNumber: 2,
     rounds: [archive(1, { god: { boundPlayerId: 'B' }, skills: [grant, declared] })] });
   const previous = readRoomHistory(input).previousGame(), item = previous.declarations.find(row => row.useId === declared.id);
@@ -395,7 +386,7 @@ test('D5 public corrections: God panda old binding observation → derived entry
   assert.deepEqual(g.room().current.god, original);
 });
 
-const entryRoom = (current = {}) => room([], { god: { borrowedRoleId: legacyIdFor('panda'), boundPlayerId: 'A',
+const entryRoom = (current = {}) => room([], { god: { borrowedAnimalKey: 'panda', boundPlayerId: 'A',
   boundAtGameRound: 8, effectStartRound: 9, alivePlayerIds: ['A', 'B', 'C'] }, ...current });
 const entry = value => readRoomScoreInputs(value).bindings.god.confirmedAlivePlayerIds;
 const death = (victimId, gameRound, extra = {}) => ({ id: `death:${victimId}:${gameRound}`, killerId: 'A', victimId,

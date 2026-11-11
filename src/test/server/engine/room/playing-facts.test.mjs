@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const at = '2026-11-08T13:00:00.000Z';
 function setup(animal = 'lion', payload = { gameRound: 10, effectiveRound: 11 }) {
@@ -19,8 +18,8 @@ function setup(animal = 'lion', payload = { gameRound: 10, effectiveRound: 11 })
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session); act(session, 'join', { seat });
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'playing';
-  raw.players.forEach((player, index) => { raw.current.picks[player.id] = legacyIdFor(index ? 'elephant' : animal); });
-  raw.current.skills = [{ id: 'measurement-use', playerId: raw.players[0].id, roleId: legacyIdFor(animal), kind: 'use',
+  raw.players.forEach((player, index) => { raw.current.picks[player.id] = (index ? 'elephant' : animal); });
+  raw.current.skills = [{ id: 'measurement-use', playerId: raw.players[0].id, animalKey: animal, kind: 'use',
     payload, status: 'approved', autoAccepted: true, createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [] }];
   engine.restore(saved);
   return { engine, judge, players, room, act, raw: () => engine.getPrivateRoom(room.id), calls: () => calls };

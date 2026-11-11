@@ -1,9 +1,9 @@
 import { createTestEngine, roomReader } from '#test/server/support/engine.mjs';
 import { readonly } from '#server/engine/room/command.mjs';
-import { animalKeys, roleId } from '#test/server/support/animals.mjs';
+import { animalKeys } from '#test/server/support/animals.mjs';
 
 const first = ['deer', 'weasel', 'mouse', 'fox', 'cat', 'rabbit', 'spider', 'mandarin-duck'];
-const engineOptions = () => ({ randomInt: max => max - 1, allowedAnimalRoleIds: [...first, ...animalKeys.filter(key => !first.includes(key))].map(roleId) });
+const engineOptions = () => ({ randomInt: max => max - 1, allowedAnimalKeys: [...first, ...animalKeys.filter(key => !first.includes(key))] });
 
 function scenarioOver(engine, roomId, judge, players) {
   const reader = roomReader(engine);
@@ -87,7 +87,7 @@ function secondRoundDraft(settings) {
     const s = lobby(settings);
     s.act('draw');
     s.act('advance');
-    s.act('choose_god_role', { roleId: roleId('bear') });
+    s.act('choose_god_role', { animalKey: 'bear' });
     confirmEntryNotices(s);
     s.start();
     const order = [7, 6, 5, 4, 3, 2, 1, 0];
@@ -110,12 +110,12 @@ export function secondRound(picks, god = 'bear', settings = {}) {
       const playerId = s.room.current.draftTurnId;
       const seat = s.room.players.find(player => player.id === playerId).seat - 1;
       const count = s.room.current.banOrder.indexOf(playerId) + 1;
-      s.act('stage_draft', { playerId, roleId: roleId(picks[seat]), roles: unused.splice(0, count).map(roleId), confirmed: true });
+      s.act('stage_draft', { playerId, animalKey: picks[seat], roles: unused.splice(0, count), confirmed: true });
     }
-    for (const [seat, key] of picks.entries()) if (!s.room.current.picks[s.id(seat)]) s.act('pick', { playerId: s.id(seat), roleId: roleId(key) });
-    for (const [seat, key] of picks.entries()) if (!s.room.current.lockedPickIds.includes(s.id(seat))) s.act('confirm_pick_animal', { draftRound: 2, expectedRoleId: roleId(key) }, s.players[seat]);
+    for (const [seat, key] of picks.entries()) if (!s.room.current.picks[s.id(seat)]) s.act('pick', { playerId: s.id(seat), animalKey: key });
+    for (const [seat, key] of picks.entries()) if (!s.room.current.lockedPickIds.includes(s.id(seat))) s.act('confirm_pick_animal', { draftRound: 2, expectedAnimalKey: key }, s.players[seat]);
     s.act('advance');
-    s.act('choose_god_role', { roleId: roleId(god) });
+    s.act('choose_god_role', { animalKey: god });
     return s;
   });
 }

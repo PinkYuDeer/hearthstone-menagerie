@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
 
 const at = '2026-11-08T13:00:00.000Z';
@@ -21,7 +20,7 @@ function setup(sequence = [0, 5], extra = {}, animal = 'koi') {
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session); act(session, 'join', { seat });
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'postgame';
-  raw.current.picks[raw.players[0].id] = legacyIdFor(animal);
+  raw.current.picks[raw.players[0].id] = animal;
   const scope = { roomId: room.id, roomRound: 1, attemptId: null };
   raw.current.ruleFacts = [{ id: 'real-terminal', kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 20 },
     scope, status: 'accepted', authority: 'human', version: 1, createdAt: at, history: [] }];
@@ -65,18 +64,18 @@ test('one owner/actual koi per game includes invalidated records: new operation 
 test('copy withdrawal and replacement copy of koi do not reset the same owner historical lock', () => {
   const f = setup([2, 3], {}, 'parrot'), saved = f.engine.serialize(), raw = saved.rooms[f.room.id];
   const owner = raw.players[0].id, donor = raw.players[1].id;
-  raw.current.picks[donor] = legacyIdFor('koi');
-  raw.current.skills.push({ id: 'first-copy', playerId: owner, ownerId: owner, actorType: 'player', roleId: legacyIdFor('parrot'), kind: 'copy',
-    payload: { mode: 'copy', targetId: donor, copiedRoleId: legacyIdFor('koi') }, status: 'approved', createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [] });
+  raw.current.picks[donor] = 'koi';
+  raw.current.skills.push({ id: 'first-copy', playerId: owner, ownerId: owner, actorType: 'player', animalKey: 'parrot', kind: 'copy',
+    payload: { mode: 'copy', targetId: donor, copiedAnimalKey: 'koi' }, status: 'approved', createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [] });
   f.engine.restore(saved);
-  f.act(f.players[0], 'request_skill', { kind: 'use', payload: { mode: 'use', copiedRoleId: legacyIdFor('koi') }, operationId });
+  f.act(f.players[0], 'request_skill', { kind: 'use', payload: { mode: 'use', copiedAnimalKey: 'koi' }, operationId });
   f.act(f.judge, 'resolve_skill', { requestId: 'first-copy', approved: false });
   const next = f.engine.serialize(), current = next.rooms[f.room.id]; current.phase = 'pregame';
   f.engine.restore(next);
   f.act(f.players[0], 'request_skill', { kind: 'copy', payload: { mode: 'copy', targetId: donor } });
   const post = f.engine.serialize(); post.rooms[f.room.id].phase = 'postgame'; f.engine.restore(post);
   const before = f.engine.serialize();
-  assert.throws(() => f.act(f.players[0], 'request_skill', { kind: 'use', payload: { mode: 'use', copiedRoleId: legacyIdFor('koi') },
+  assert.throws(() => f.act(f.players[0], 'request_skill', { kind: 'use', payload: { mode: 'use', copiedAnimalKey: 'koi' },
     operationId: 'koi-lock-operation-00003' }), { status: 409 });
   assert.equal(f.randomCalls(), 2); assert.deepEqual(f.engine.serialize(), before);
 });
@@ -97,7 +96,7 @@ test('invalid requests and revalidation never roll: operation required, client d
 
 test('canonical operation without a lock never falls back to old payload dice or koiRoll', () => {
   const f = setup(), raw = f.raw(), owner = raw.players[0].id;
-  raw.current.skills.push({ id: 'canonical-koi', playerId: owner, roleId: legacyIdFor('koi'), kind: 'use', payload: { dice: [6, 6] },
+  raw.current.skills.push({ id: 'canonical-koi', playerId: owner, animalKey: 'koi', kind: 'use', payload: { dice: [6, 6] },
     operationId, koiRoll: { dice: [6, 6] }, status: 'approved', createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [] });
   assert.deepEqual(roomRecords(raw).locks, []);
   const derived = deriveScores(RULE_SET, raw);

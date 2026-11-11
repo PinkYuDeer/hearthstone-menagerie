@@ -1,5 +1,5 @@
 /** One-way legacy trace projection. Source: checklist 2.5, 1013/v2, 2026-11-03. */
-import { legacyIdFor, ANIMAL_NAMES, LEGACY_ANIMAL_IDS } from '#server/engine/rules/ruleset.mjs';
+import { ANIMAL_NAMES } from '#server/engine/rules/ruleset.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 
 const externalFields = ['immune', 'attemptedDelta', 'turtleAdjusted', 'reflected', 'originalDelta',
@@ -19,7 +19,7 @@ export function legacyTrace(effects, { definitions, untimedRound, defaultRound =
     const { source } = effect;
     const entry = { playerId: effect.recipient, sourceId: source.subjectId,
       requestId: source.useId ?? source.legacyRequestId ?? `instance:${source.instanceId}`,
-      animalKey: source.animalKey, roleId: Object.hasOwn(LEGACY_ANIMAL_IDS, source.animalKey) ? legacyIdFor(source.animalKey) : null,
+      animalKey: source.animalKey,
       delta: effect.delta ?? 0,
       effectRound: Object.hasOwn(effect, 'displayRound') ? effect.displayRound ?? untimedRound : effect.kind === 'note'
         ? effect.label?.key === 'outsideWindow' ? defaultRound : effect.round ?? defaultRound

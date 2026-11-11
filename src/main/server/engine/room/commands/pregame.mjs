@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
-import { animalKeyFor } from '#server/engine/rules/ruleset.mjs';
+import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { approvedCopy, animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
@@ -39,10 +39,10 @@ function source(room, payload, ctx, god) {
     if (room.current.god?.boundPlayerId == null && !(room.roundNumber === 1 && room.phase === 'pregame'))
       fail('请先确认本局共生对象', 409);
     return { actorType: 'god', ownerId: room.god?.id, playerId: room.current.god?.boundPlayerId ?? null,
-      roleId: room.current.god?.borrowedRoleId, kind: payload.kind ?? payload.payload?.mode, payload: clone(payload.payload ?? {}) };
+      animalKey: room.current.god?.borrowedAnimalKey, kind: payload.kind ?? payload.payload?.mode, payload: clone(payload.payload ?? {}) };
   }
   const own = player(room, ctx);
-  return { playerId: own.id, actorType: 'player', ownerId: own.id, roleId: room.current.picks[own.id],
+  return { playerId: own.id, actorType: 'player', ownerId: own.id, animalKey: room.current.picks[own.id],
     kind: payload.kind ?? payload.payload?.mode, payload: clone(payload.payload ?? {}) };
 }
 function checked(room, envelope, options = {}) {
@@ -85,9 +85,9 @@ function mutationAudit(ctx, kind, fields = {}) {
       ? { role: 'system', id: 'declaration-validator' } : { role: ctx.session.role, name: ctx.session.name, playerId: ctx.actor.playerId ?? null }, ...fields };
 }
 function acceptedRecord(room, envelope, validated, ctx) {
-  const copy = animalKeyFor(validated.roleId) === 'parrot' && validated.kind !== 'copy' ? approvedCopy(room, envelope) : null;
+  const copy = validated.selectedAnimalKey === 'parrot' && validated.kind !== 'copy' ? approvedCopy(room, envelope) : null;
   return { id: ctx.id(), playerId: validated.subjectId, ownerId: validated.ownerId,
-    actorType: envelope.actorType ?? 'player', roleId: validated.roleId, kind: validated.kind,
+    actorType: envelope.actorType ?? 'player', animalKey: validated.selectedAnimalKey, kind: validated.kind,
     payload: clone(validated.payload), status: 'approved', autoAccepted: true, createdAt: ctx.at,
     resolvedAt: ctx.at, approvedAt: ctx.at, declarationPhase: validated.declarationPhase,
     declaredBeforeBinding: validated.declaredBeforeBinding, revision: 0, evidenceRevision: 0,
@@ -257,7 +257,7 @@ export function advanceFormalRoom(engine, id, options = {}, runServer) {
     } else if (room.phase === 'ban') return result({ code: 'draft_choices', playerIds: [room.current.draftTurnId].filter(Boolean), reason: '等待选手依次确认选择与禁用' });
     else if (room.phase === 'pick') {
       const waiting = actual.filter(person => !room.current.picks[person.id] || !(room.current.lockedPickIds ?? []).includes(person.id)
-        && !(room.current.pickReady?.[person.id]?.roundNumber === room.roundNumber && room.current.pickReady[person.id].roleId === room.current.picks[person.id]));
+        && !(room.current.pickReady?.[person.id]?.roundNumber === room.roundNumber && room.current.pickReady[person.id].animalKey === room.current.picks[person.id]));
       if (waiting.length) return result({ code: 'pick_ready', playerIds: waiting.map(person => person.id), reason: '等待选手选择动物并确认准备' });
       payload = { type: 'advance' };
     } else if (room.phase === 'pregame') {

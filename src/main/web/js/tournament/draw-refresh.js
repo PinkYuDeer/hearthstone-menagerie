@@ -62,7 +62,7 @@ export function animalRefreshWindowReady(){const opensAt=Date.parse(viewState.ro
 export function animalRefreshState(){
   const player=viewActions.myPlayer();
   if(!viewActions.animalRefreshFlow()||!player)return null;
-  return viewState.room.animalRefresh||{available:false,reason:'正在同步刷新资格',remaining:5,confirmed:!!viewState.room.current.animalDrawConfirmed?.[player.id],expectedRoleId:viewState.room.current.picks[player.id]};
+  return viewState.room.animalRefresh||{available:false,reason:'正在同步刷新资格',remaining:5,confirmed:!!viewState.room.current.animalDrawConfirmed?.[player.id],expectedAnimalKey:viewState.room.current.picks[player.id]};
 }
 // @tournament-end
 
@@ -116,9 +116,9 @@ export async function openAnimalRefreshDialog(){
     if(wallet.balance<1){viewActions.toast('刷新币不足，可通过日常活动获得',true);return;}
     const protection=wallet.bankruptcyProtection,protectionApplies=!simulated&&wallet.balance===1&&protection?.usedToday===false&&protection.weeklyUsed<protection.weeklyLimit;
     const balanceAfter=wallet.balance-1+(protectionApplies?protection.amount:0);
-    const role=viewActions.roleById(state.expectedRoleId),dialog=document.getElementById('skill-dialog');
+    const role=viewActions.roleById(state.expectedAnimalKey),dialog=document.getElementById('skill-dialog');
     const operationId=globalThis.crypto.randomUUID();
-    dialog.innerHTML=`<form id="animal-refresh-form" data-room="${viewActions.escapeHTML(roomId)}" data-player="${viewActions.escapeHTML(playerId)}" data-role="${state.expectedRoleId}" data-operation="${operationId}"><div class="dialog-heading"><div><p class="eyebrow muted">A NEW POSSIBILITY</p><h2 id="skill-dialog-title">给本局换一个可能。</h2></div><button class="dialog-close" type="button" data-action="close-dialog" aria-label="取消刷新动物">×</button></div><div class="dialog-body animal-refresh-dialog"><div class="animal-refresh-preview"><span class="animal-refresh-current">${viewActions.escapeHTML(role?.name||'当前动物')}</span><span class="animal-refresh-orbit" aria-hidden="true">${viewActions.animalRefreshCoinIcon('lg')}</span><span class="animal-refresh-unknown">?</span></div><p>${simulated?'本次模拟使用 <strong>1 枚模拟币</strong>，不扣除账户刷新币。':'消耗 <strong>1 枚刷新币</strong>，随机获得一个不同的可用动物。'}</p><p class="field-help">刷新结果即时生效，不能选择或撤销。本局剩余 ${state.remaining} 次，每局最多五次刷新机会。手动就绪后可取消准备，再继续刷新。</p><div class="animal-refresh-balance"><span>${viewActions.animalRefreshCoinIcon('sm')}${simulated?'拥有模拟币':'拥有刷新币'}</span><strong>${wallet.balance}<span aria-hidden="true"> → </span>${balanceAfter}</strong></div>${protectionApplies?'<p class="field-help">破产保护将自动补给 1 枚（每天最多 1 枚，每周最多 5 枚）。</p>':''}</div><div class="dialog-actions"><button class="button outline" type="button" data-action="close-dialog">暂不刷新</button><button class="button gold animal-refresh-confirm" data-submit type="submit">${viewActions.animalRefreshCoinIcon('sm')}${simulated?'免费模拟刷新':'使用 1 币，随机刷新'}</button></div></form>`;
+    dialog.innerHTML=`<form id="animal-refresh-form" data-room="${viewActions.escapeHTML(roomId)}" data-player="${viewActions.escapeHTML(playerId)}" data-role="${state.expectedAnimalKey}" data-operation="${operationId}"><div class="dialog-heading"><div><p class="eyebrow muted">A NEW POSSIBILITY</p><h2 id="skill-dialog-title">给本局换一个可能。</h2></div><button class="dialog-close" type="button" data-action="close-dialog" aria-label="取消刷新动物">×</button></div><div class="dialog-body animal-refresh-dialog"><div class="animal-refresh-preview"><span class="animal-refresh-current">${viewActions.escapeHTML(role?.name||'当前动物')}</span><span class="animal-refresh-orbit" aria-hidden="true">${viewActions.animalRefreshCoinIcon('lg')}</span><span class="animal-refresh-unknown">?</span></div><p>${simulated?'本次模拟使用 <strong>1 枚模拟币</strong>，不扣除账户刷新币。':'消耗 <strong>1 枚刷新币</strong>，随机获得一个不同的可用动物。'}</p><p class="field-help">刷新结果即时生效，不能选择或撤销。本局剩余 ${state.remaining} 次，每局最多五次刷新机会。手动就绪后可取消准备，再继续刷新。</p><div class="animal-refresh-balance"><span>${viewActions.animalRefreshCoinIcon('sm')}${simulated?'拥有模拟币':'拥有刷新币'}</span><strong>${wallet.balance}<span aria-hidden="true"> → </span>${balanceAfter}</strong></div>${protectionApplies?'<p class="field-help">破产保护将自动补给 1 枚（每天最多 1 枚，每周最多 5 枚）。</p>':''}</div><div class="dialog-actions"><button class="button outline" type="button" data-action="close-dialog">暂不刷新</button><button class="button gold animal-refresh-confirm" data-submit type="submit">${viewActions.animalRefreshCoinIcon('sm')}${simulated?'免费模拟刷新':'使用 1 币，随机刷新'}</button></div></form>`;
     dialog.showModal();
   }catch(error){viewActions.toast(error.message,true);}finally{viewActions.setBusy(false);}
 }
@@ -132,12 +132,12 @@ export async function submitAnimalRefresh(form){
   const operationId=form.dataset.operation,previous=(viewState.room.current.animalRefreshes||[]).find(item=>item.operationId===operationId);
   if(previous){document.getElementById('skill-dialog').close();void viewActions.loadRefreshCoinWallet({force:true});return;}
   const state=viewActions.animalRefreshState();
-  if(!state?.available||viewActions.animalRefreshRemaining(viewActions.myPlayer())>0||state.expectedRoleId!==Number(form.dataset.role)){viewActions.toast(state?.reason||'当前动物已变化，请重新确认刷新',true);document.getElementById('skill-dialog').close();return;}
+  if(!state?.available||viewActions.animalRefreshRemaining(viewActions.myPlayer())>0||state.expectedAnimalKey!==(form.dataset.role)){viewActions.toast(state?.reason||'当前动物已变化，请重新确认刷新',true);document.getElementById('skill-dialog').close();return;}
   const roomId=viewState.room.id;viewState.animalRefreshSubmitting=true;form.classList.add('is-refreshing');
   document.getElementById('skill-dialog').close();
   viewState.app.querySelector(`[data-arena-flip="lineup-${form.dataset.player}"]`)?.scrollIntoView({block:'nearest',behavior:'instant'});
   try{
-    const result=await viewActions.act('refresh_animal',{operationId,expectedRoleId:Number(form.dataset.role)});
+    const result=await viewActions.act('refresh_animal',{operationId,expectedAnimalKey:(form.dataset.role)});
     if(result&&viewState.room?.id===roomId&&viewActions.myPlayer()?.id===form.dataset.player)void viewActions.loadRefreshCoinWallet({force:true});
   }finally{viewState.animalRefreshSubmitting=false;form.classList.remove('is-refreshing');if(viewState.room?.id===roomId)viewActions.render();}
 }
@@ -147,7 +147,7 @@ export async function submitAnimalRefresh(form){
 
 export async function confirmDrawAnimal(playerId=viewActions.myPlayer()?.id,ready=true){
   if(viewState.busy||viewState.animalRefreshSubmitting||!viewActions.animalRefreshFlow()||!viewActions.animalRefreshWindowReady()||!playerId||viewActions.animalRefreshRemaining(viewActions.playerById(playerId))>0)return;
-  const expectedRoleId=viewState.room.current.picks[playerId];
-  if(await viewActions.act('confirm_draw_animal',{playerId,expectedRoleId,...(ready?{}:{ready:false})},ready?'已准备就绪，等待全员就绪':viewState.room.betaTest?.enabled?'已取消准备':'已取消准备，可以继续刷新动物'))document.getElementById('skill-dialog').close();
+  const expectedAnimalKey=viewState.room.current.picks[playerId];
+  if(await viewActions.act('confirm_draw_animal',{playerId,expectedAnimalKey,...(ready?{}:{ready:false})},ready?'已准备就绪，等待全员就绪':viewState.room.betaTest?.enabled?'已取消准备':'已取消准备，可以继续刷新动物'))document.getElementById('skill-dialog').close();
 }
 // @tournament-end

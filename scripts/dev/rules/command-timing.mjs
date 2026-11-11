@@ -18,7 +18,7 @@ import { Session } from 'node:inspector';
 for (const key of ['ZOO_RULES_GOLDEN_DIR', 'ZOO_RULES_GOLDEN_REPLAY', 'NODE_V8_COVERAGE'])
   if (process.env[key]) throw new Error(`${key} must be unset: baseline must not activate external recording/coverage`);
 const [{ RoomEngine }, { deriveScores }, { RULE_SET },
-  { animalKeyFor, legacyIdFor, RULES_VERSION }] = await Promise.all([
+  { animalKeyOf, RULES_VERSION }] = await Promise.all([
   import('#server/engine/room/engine.mjs'),
   import('#server/engine/rules/kernel/derive.mjs'), import('#server/engine/rules/bootstrap.mjs'),
   import('#server/engine/rules/ruleset.mjs'),
@@ -41,7 +41,7 @@ function fact(room, id, kind, key, value) {
     status: 'accepted', authority: 'human', version: 1, createdAt: AT, history: [] };
 }
 function use(id, playerId, animalKey, payload = {}, extra = {}) {
-  return { id, playerId, ownerId: playerId, actorType: 'player', roleId: legacyIdFor(animalKey),
+  return { id, playerId, ownerId: playerId, actorType: 'player', animalKey,
     kind: 'use', status: 'approved', createdAt: AT, resolvedAt: AT, payload,
     replies: [], judgeUpdates: [], ...extra };
 }
@@ -64,11 +64,11 @@ function specimen(animalKey) {
     seatHistory: {}, offlineDepartures: {}, rounds: [], betaGameAttempts: [],
     totals: Object.fromEntries(IDS.map(id => [id, 0])), winnerIds: [],
     current: { rulesVersion: RULES_VERSION, draftTurnId: null,
-      lockedPickIds: [...IDS], bans: {}, banConfirmed: {}, picks: { A: legacyIdFor(animalKey),
-        ...Object.fromEntries(IDS.slice(1).map((id, index) => [id, legacyIdFor(filler[index])])) },
+      lockedPickIds: [...IDS], bans: {}, banConfirmed: {}, picks: { A: animalKey,
+        ...Object.fromEntries(IDS.slice(1).map((id, index) => [id, filler[index]])) },
       banOrder: [], pickOrder: [...IDS], physicalRankings: [...rankings], rankings,
       eliminationRounds: deaths, adjustments: {}, notes: {},
-      god: { borrowedRoleId: null, boundPlayerId: null, effectStartRound: 1 },
+      god: { borrowedAnimalKey: null, boundPlayerId: null, effectStartRound: 1 },
       skills: [], combatEvents: [], combatReports: [], battleReports: [], damageReports: [],
       postgameCombatChecks: [], achievementReports: [], notices: [], skillResults: [], skillTrace: [], godResult: null,
       ruleFacts: [], ruleFactOperations: [], settlementFacts: [], settlementFactOperations: [] } };
@@ -93,7 +93,7 @@ function specimen(animalKey) {
   if (animalKey === 'rooster') {
     room.current.ruleFacts.push(fact(room, 'terminal-armor', 'armor.terminal', { playerId: 'A', gameRound: 20 }, { armor: 3 }));
     room.current.battleReports.push({ id: 'rooster-armor-report', skillRequestId: 'main-rooster', playerId: 'A', ownerId: 'A',
-      actorType: 'player', roleId: legacyIdFor('rooster'), metric: 'armored_win', gameRound: 20, armor: 3,
+      actorType: 'player', animalKey: 'rooster', metric: 'armored_win', gameRound: 20, armor: 3,
       status: 'approved', createdAt: AT, resolvedAt: AT });
   }
   for (const event of room.current.combatEvents) if (event.lethal)
@@ -112,7 +112,7 @@ function describeSpecimen(animal) {
   const effects = derivation.effects.filter(effect => instanceIds.has(effect.source?.instanceId));
   assert.ok(effects.length || derivation.blasts.length, `${animal}: fixture must exercise a real animal effect or blast`);
   emit({ type: 'specimen', animal, phase: input.phase, physicalRankings: input.current.physicalRankings,
-    eliminationRounds: input.current.eliminationRounds, declaredAnimals: input.current.skills.map(use => animalKeyFor(use.roleId)),
+    eliminationRounds: input.current.eliminationRounds, declaredAnimals: input.current.skills.map(use => animalKeyOf(use.animalKey)),
     animalInstances: instances.length, animalEffects: effects.length, blasts: derivation.blasts.length,
     needs: derivation.needs.map(row => ({ kind: row.query.kind, reason: row.reason })),
     diagnostics: derivation.diagnostics.map(row => row.code), settlementState: derivation.settlement.state,

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { RoomError } from "#server/engine/room/engine.mjs";
-import { ANIMAL_ROLE_COUNT as ANIMAL_MAX } from "#server/engine/rules/ruleset.mjs";
+import { CATALOG_ANIMAL_COUNT as ANIMAL_MAX } from "#server/engine/animal-catalog.mjs";
 import { applyDiscussionMigration1011 } from "#server/migrations/1011-discussions.mjs";
 import { applyAcceptedBirdTopics } from "#server/migrations/accepted-birds.mjs";
 import { applyAcceptedAchievementTopics } from "#server/migrations/accepted-achievements.mjs";

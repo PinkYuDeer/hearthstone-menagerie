@@ -83,7 +83,7 @@ test('W13 revoking a copy also withdraws the copied use (server) — the page se
   const s = sourceScenario('mouse', 'copy');
   s.act('request_skill', { payload: { targetId: s.id(1), mode: 'copy' } }, s.players[0]);
   const copy = s.room.current.skills.at(-1);
-  s.act('request_skill', { payload: { targetId: s.id(3), mode: 'use', copiedRoleId: copy.payload.copiedRoleId ?? s.room.current.picks[s.id(1)] } }, s.players[0]);
+  s.act('request_skill', { payload: { targetId: s.id(3), mode: 'use', copiedAnimalKey: copy.payload.copiedAnimalKey ?? s.room.current.picks[s.id(1)] } }, s.players[0]);
   const use = s.room.current.skills.at(-1);
   const p = openPage(s, 'judge');
   const form = await openRevoke(p, copy);

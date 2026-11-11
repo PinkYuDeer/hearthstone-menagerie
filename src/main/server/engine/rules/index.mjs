@@ -1,6 +1,6 @@
 /** Public API for the current rule engine. */
-export { ANIMAL_KEYS, ANIMAL_NAMES, ANIMAL_ROLE_COUNT, GOD_ROLE_ID, LEGACY_ANIMAL_IDS, GRANT_PRIORITY, RULES_VERSION,
-  KERNEL_PARAMS, animalKeyFor, legacyIdFor, createRuleSet } from '#server/engine/rules/ruleset.mjs';
+export { ANIMAL_KEYS, ANIMAL_NAMES, GRANT_PRIORITY, RULES_VERSION,
+  KERNEL_PARAMS, animalKeyOf, isAnimalKey, createRuleSet } from '#server/engine/rules/ruleset.mjs';
 export { FACT_STATES, GRANT_ORIGINS, INSTANCE_STATES, EFFECT_KINDS, EFFECT_TAGS,
   OBLIGATION_KINDS, GAME_ROUND_MIN, GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
 export { at, rounds, from, until, whole, intersect, contains, isEmpty } from '#server/engine/rules/kernel/windows.mjs';

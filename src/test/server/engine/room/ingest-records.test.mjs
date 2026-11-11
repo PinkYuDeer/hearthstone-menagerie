@@ -6,7 +6,6 @@ import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { ruleSnapshotContentHash } from '#server/ingest/service/rule-snapshot-storage.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const at = '2026-11-08T16:00:00.000Z';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -152,8 +151,8 @@ test('authenticated companion rank/death observations remain automatic facts; ma
 
 function boundRoom(animal = 'owl') {
   const input = room(), result = apply(input, admit(input, snapshot(input)).patch);
-  result.current.picks.A = legacyIdFor(animal);
-  result.current.skills.push({ id: 'real-use', playerId: 'A', roleId: legacyIdFor(animal), kind: 'use', status: 'approved', payload: {}, replies: [] });
+  result.current.picks.A = animal;
+  result.current.skills.push({ id: 'real-use', playerId: 'A', animalKey: animal, kind: 'use', status: 'approved', payload: {}, replies: [] });
   return result;
 }
 const observe = (input, payload) => apply(input, acceptCompanionObservation(input, payload, { at, id: () => `physical-${payload.type}` }).patch);

@@ -6,7 +6,8 @@ import { animalStats } from '#server/engine/animal-stats.mjs';
 import { readAnimalCatalogSeed, AnimalCatalogStore } from '#server/engine/animal-catalog.mjs';
 import { godServiceEvents, godBureauParticipation } from '#server/achievements/god-bureau.mjs';
 import { DiscussionStore } from '#server/community/discussions.mjs';
-import { ANIMAL_KEYS, ANIMAL_NAMES, ANIMAL_ROLE_COUNT, GOD_ROLE_ID, RULES_VERSION, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { ANIMAL_KEYS, ANIMAL_NAMES, RULES_VERSION } from '#server/engine/rules/ruleset.mjs';
+import { catalogAnimalId, CATALOG_ANIMAL_COUNT as ANIMAL_ROLE_COUNT } from '#server/engine/animal-catalog.mjs';
 import { webPath } from '#server/paths.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
@@ -34,7 +35,7 @@ function history(origin = 'copy') {
     results: ids.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: bases[index], skillScore: 0,
       adjustment: 0, penaltyScore: 0, finalScore: bases[index], trace: playerId === 'A' ? copy(trace) : [] })),
     skillTrace: trace, referees: [{ name: 'God#1234', role: 'god' }, { name: 'Auxiliary#1234', role: 'auxiliary' }],
-    ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', roleId: GOD_ROLE_ID, borrowedRoleId: authored.current.god.borrowedRoleId,
+    ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', borrowedAnimalKey: authored.current.god.borrowedAnimalKey,
       boundPlayerId: 'A', judgeName: 'God#1234', rank: 1, baseScore: 9, skillScore: 0, adjustment: 0, finalScore: 9, trace: copy(trace) } } : {}) };
   const room = { id: authored.id, title: 'synthetic history', phase: 'settlement', roundNumber: 2,
     players: ids.map(id => ({ id, name: playerName(id) })), god: { id: 'god-seat', name: 'God#1234' }, rounds: [round] };
@@ -55,7 +56,7 @@ test('consumer account/animal stats: native/copy/symbiosis ownership stays separ
     assert.equal(accountPlayerRounds(engine, playerName('A')), 1);
     assert.equal(accountAnimals(engine, playerName('A')).animals[0].uses, 1);
     const nativeKey = origin === 'native' ? 'turtle' : origin === 'copy' ? 'parrot' : 'cat';
-    const bucket = animalStats(engine, legacyIdFor(nativeKey)).versions[0];
+    const bucket = animalStats(engine, nativeKey).versions[0];
     assert.equal(bucket.selections, 1); assert.equal(bucket.scoreSamples, 1);
     assert.equal(bucket.averageSelfPositive, god ? 0 : 1); assert.equal(bucket.averageFinalScore, 9);
     if (god) {
@@ -78,7 +79,7 @@ test('consumer stats: bad copy target or pregrant God protection stays unknown w
     assert.equal(account.roleSummaries.player.skillImpact.samples, 0);
     assert.equal(account.roleSummaries.player.skillImpact.unknownSamples, 1);
     const nativeKey = origin === 'copy' ? 'parrot' : 'cat';
-    const bucket = animalStats(engine, legacyIdFor(nativeKey)).versions[0];
+    const bucket = animalStats(engine, nativeKey).versions[0];
     assert.equal(bucket.totalScoreSamples, 1); assert.equal(bucket.scoreSamples, 0); assert.equal(bucket.unknownScoreSamples, 1);
     assert.deepEqual(room, before);
   }
@@ -103,11 +104,11 @@ test('consumer unbound God: archived scoped manual early terminal → known zero
 test('consumer unknown role/history: invalid IDs preserve boundary results, missing versions stay unversioned', () => {
   const engine = history('native'), room = archivedRoom(engine), round = room.rounds[0];
   delete round.rulesVersion;
-  assert.equal(animalStats(engine, legacyIdFor('turtle')).unversioned.selections, 1);
-  for (const value of [0, -1, ANIMAL_ROLE_COUNT + 1, 1.5, 'unknown']) assert.throws(() => animalStats(engine, value), RangeError);
-  round.picks.A = ANIMAL_ROLE_COUNT + GOD_ROLE_ID;
+  assert.equal(animalStats(engine, 'turtle').unversioned.selections, 1);
+  for (const value of [0, 1, 'unknown', 'god']) assert.throws(() => animalStats(engine, value), RangeError);
+  round.picks.A = 'unknown';
   const account = accountStats(engine, playerName('A'));
-  assert.equal(account.matches[0].details[0].roleId, null);
+  assert.equal(account.matches[0].details[0].animalKey, null);
   assert.equal(account.matches[0].details[0].finalScore, 9);
   assert.deepEqual(accountStats(engine, '').summary, { tournaments: 0, rounds: 0, wins: 0, totalScore: 0, averageScore: 0 });
 });
@@ -127,7 +128,7 @@ test('consumer God service: confirmed referee roster counts once, God result is 
 test('consumer catalog/discussion: shipped catalog names/order stay intact, public animal boundaries share current role count', async () => {
   const seed = await readAnimalCatalogSeed(webPath('js', 'roles.js'));
   assert.equal(seed.roles.length, ANIMAL_ROLE_COUNT);
-  for (const key of ANIMAL_KEYS) assert.equal(seed.roles.find(row => row.id === legacyIdFor(key)).name, ANIMAL_NAMES[key]);
+  for (const key of ANIMAL_KEYS) assert.equal(seed.roles.find(row => row.id === catalogAnimalId(key)).name, ANIMAL_NAMES[key]);
   const db = new DatabaseSync(':memory:');
   try {
     const catalog = new AnimalCatalogStore(db, seed), stored = [];

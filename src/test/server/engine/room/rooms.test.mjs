@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const at = '2026-11-08T08:00:00.000Z';
 function setup(extra = {}) {
@@ -126,7 +125,7 @@ function restorePhase(f, phase) {
   const saved = f.engine.serialize(), room = saved.rooms[f.room.id]; room.phase = phase;
   if (phase === 'draw') {
     const animals = ['deer', 'mouse', 'weasel', 'viper', 'flamingo', 'owl', 'peacock', 'wolf'];
-    room.current.picks = Object.fromEntries(room.players.map((player, index) => [player.id, legacyIdFor(animals[index])]));
+    room.current.picks = Object.fromEntries(room.players.map((player, index) => [player.id, animals[index]]));
     room.current.drawStartedAt = '2026-11-08T07:00:00.000Z';
   }
   f.engine.restore(saved); return f.engine.getPrivateRoom(f.room.id);
@@ -187,19 +186,19 @@ test('judge companion test start fills only missing seats with atomic private se
 
 test('synthetic restored draw refresh uses last projection, replays one debit and rejects another player declaration link', () => {
   const f = setup({ refreshAnimalEnabled: true }), sessions = fullRoster(f), before = restorePhase(f, 'draw');
-  const own = before.players[0], expectedRoleId = before.current.picks[own.id], operationId = 'room-refresh-operation-0001';
-  const result = f.act(sessions[0], 'refresh_animal', { expectedRoleId, operationId });
-  assert.notEqual(result.current.picks[own.id], expectedRoleId);
-  f.act(sessions[0], 'refresh_animal', { expectedRoleId, operationId });
+  const own = before.players[0], expectedAnimalKey = before.current.picks[own.id], operationId = 'room-refresh-operation-0001';
+  const result = f.act(sessions[0], 'refresh_animal', { expectedAnimalKey, operationId });
+  assert.notEqual(result.current.picks[own.id], expectedAnimalKey);
+  f.act(sessions[0], 'refresh_animal', { expectedAnimalKey, operationId });
   const after = f.engine.getPrivateRoom(f.room.id);
   assert.equal(after.current.animalRefreshes.length, 1); assert.equal(after.current.animalRefreshes[0].cost, 1);
   const saved = f.engine.serialize(), raw = saved.rooms[f.room.id], other = raw.players[1];
-  raw.current.skills.push({ id: 'deer-link', playerId: other.id, roleId: legacyIdFor('deer'), kind: 'use', status: 'approved',
+  raw.current.skills.push({ id: 'deer-link', playerId: other.id, animalKey: 'deer', kind: 'use', status: 'approved',
     payload: { targetId: own.id }, createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [] });
-  raw.current.picks[other.id] = legacyIdFor('deer');
+  raw.current.picks[other.id] = 'deer';
   f.engine.restore(saved);
   assert.equal(f.engine.animalRefreshAvailability(f.engine.getPrivateRoom(f.room.id), own.id).available, false);
-  assert.throws(() => f.act(sessions[0], 'refresh_animal', { expectedRoleId: raw.current.picks[own.id], operationId: 'room-refresh-operation-0002' }), { status: 409 });
+  assert.throws(() => f.act(sessions[0], 'refresh_animal', { expectedAnimalKey: raw.current.picks[own.id], operationId: 'room-refresh-operation-0002' }), { status: 409 });
 });
 
 test('join-code entropy stays independent from fixed draft randomness and pure legacy authority helpers are available', () => {

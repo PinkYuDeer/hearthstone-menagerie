@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
@@ -17,8 +16,8 @@ function fixture({ rabbit = false, manualClock = null } = {}) {
   const input = room(); input.revision = 10;
   input.players.forEach(player => { player.accountId = `account-${player.id}`; });
   if (rabbit) {
-    input.current.picks.A = legacyIdFor('rabbit');
-    input.current.skills.push({ id: 'rabbit-use', playerId: 'A', roleId: legacyIdFor('rabbit'), kind: 'use', status: 'approved',
+    input.current.picks.A = 'rabbit';
+    input.current.skills.push({ id: 'rabbit-use', playerId: 'A', animalKey: 'rabbit', kind: 'use', status: 'approved',
       payload: { gameRound: 3, effectiveRound: 4 }, createdAt: at, judgeUpdates: [], replies: [] });
   }
   if (manualClock != null) physicalFact(input, 'game.clock', {}, { gameRound: manualClock, phase: 'recruit' }, 'manual-clock');

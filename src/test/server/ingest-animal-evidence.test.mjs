@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evidenceGame, placementEvidence, recruitmentBoard, combatOpening, combatResult, activityUpgrade, combatProtection } from '#test/server/support/ingest-animal-evidence.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { signedFactCatalog, boardUnit, boardBuild } from '#test/server/support/combat-board-facts.mjs';
 import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
@@ -161,7 +160,7 @@ for (const animal of ['wolf', 'spider', 'flamingo']) test(`采集 ${animal}：�
 test('采集 skunk：伴侣名次支持原生小鹿积分，反弹真实反转并取得一半收益', () => {
   const g = evidenceGame('skunk', { companionAnimals: ['deer'] });
   // Choose the real score source in the authored draft pool, not a room patch.
-  const deer = g.ids.findIndex(id => g.raw().current.picks[id] === legacyIdFor('deer'));
+  const deer = g.ids.findIndex(id => g.raw().current.picks[id] === 'deer');
   assert.ok(deer >= 0, 'the real draft contains the deer source');
   g.declare({ targetId: g.ids[deer] }); g.declare({ targetId: g.subject }, deer);
   g.start(); terminalSupport(g);

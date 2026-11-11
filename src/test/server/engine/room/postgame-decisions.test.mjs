@@ -4,7 +4,6 @@ import { POSTGAME_DECISION_COMMANDS } from '#server/engine/room/commands/postgam
 import { PLAYING_FACT_COMMANDS } from '#server/engine/room/commands/playing-facts.mjs';
 import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { room, setup, physicalFact, ids, at } from '#test/server/engine/room/support/fixture.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { bindExecutionPenalty } from '#server/engine/rules/kernel/execution-penalties.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 
@@ -14,7 +13,7 @@ const raw = f => f.engine.getPrivateRoom('room');
 const snapshot = f => f.engine.serialize();
 function earlyRoom() {
   const input = room(); input.formalCompanion = { enabled: true, version: 2, roomRound: 1, gameUuid: 'early-game' };
-  input.current.god.borrowedRoleId = legacyIdFor('bear'); input.current.physicalRankings = [...ids];
+  input.current.god.borrowedAnimalKey = 'bear'; input.current.physicalRankings = [...ids];
   input.current.eliminationRounds = Object.fromEntries(ids.slice(1).map(id => [id, 6]));
   const scope = { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: 'early-game' };
   input.current.ingestSettlementLedger = { scope, ownership: {
@@ -25,9 +24,9 @@ function earlyRoom() {
 }
 function pandaRoom(withUse = false) {
   const input = room({ phase: 'postgame' });
-  input.current.picks.A = legacyIdFor('panda'); input.current.physicalRankings = [...ids];
+  input.current.picks.A = 'panda'; input.current.physicalRankings = [...ids];
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
-  if (withUse) input.current.skills.push({ id: 'actual-panda-use', playerId: 'A', roleId: legacyIdFor('panda'),
+  if (withUse) input.current.skills.push({ id: 'actual-panda-use', playerId: 'A', animalKey: 'panda',
     kind: 'use', status: 'approved', payload: {}, resolvedAt: at, createdAt: at });
   return input;
 }
@@ -141,15 +140,15 @@ const manualCommands = [...POSTGAME_DECISION_COMMANDS, ...PLAYING_FACT_COMMANDS,
 const manual = (input, options = {}) => setup(manualCommands, options, input);
 function rabbitRoom() {
   const input = room({ phase: 'playing' });
-  input.current.picks.A = legacyIdFor('rabbit');
-  input.current.skills.push({ id: 'rabbit-use', playerId: 'A', roleId: legacyIdFor('rabbit'), kind: 'use',
+  input.current.picks.A = 'rabbit';
+  input.current.skills.push({ id: 'rabbit-use', playerId: 'A', animalKey: 'rabbit', kind: 'use',
     status: 'approved', payload: { gameRound: 1, effectiveRound: 2 }, createdAt: at, judgeUpdates: [], replies: [] });
   return input;
 }
 function foxRoom() {
   const input = room({ phase: 'playing' });
-  input.current.picks.A = legacyIdFor('fox');
-  input.current.skills.push({ id: 'fox-use', playerId: 'A', roleId: legacyIdFor('fox'), kind: 'use',
+  input.current.picks.A = 'fox';
+  input.current.skills.push({ id: 'fox-use', playerId: 'A', animalKey: 'fox', kind: 'use',
     status: 'approved', payload: { gameRound: 1, effectiveRound: 2 }, createdAt: at, judgeUpdates: [], replies: [] });
   return input;
 }
@@ -218,8 +217,8 @@ test('the old execution-evidence review decision is expressed by a judge-recorde
 
 test('the old target-conflict confirmation is expressed by the authoritative target command in a manual-only room', () => {
   const input = room({ phase: 'playing' });
-  input.current.picks.A = legacyIdFor('viper');
-  input.current.skills.push({ id: 'viper-use', playerId: 'A', roleId: legacyIdFor('viper'), kind: 'use',
+  input.current.picks.A = 'viper';
+  input.current.skills.push({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use',
     status: 'approved', payload: { hits: [{ gameRound: 3, targetRank: 2 }] }, createdAt: at, judgeUpdates: [], replies: [] });
   const f = manual(input), calls = f.calls.length;
   f.act('confirm_viper_target', { requestId: 'viper-use', payload: { targetId: 'B' } });

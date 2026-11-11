@@ -6,7 +6,6 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { createServer } from "#server/server.mjs";
 import { DiscussionStore } from "#server/community/discussions.mjs";
-import { ANIMAL_ROLE_COUNT } from "#server/engine/rules/ruleset.mjs";
 
 // Deliberately disposable: never open the normal data directory or real accounts.
 const directory = await mkdtemp(join(tmpdir(), 'zoo-refresh-preview-'));
@@ -39,9 +38,9 @@ room().current.drawStartedAt = new Date(Date.now() - 15000).toISOString();
 room().current.animalRefreshOpensAt = new Date(Date.now() - 5000).toISOString();
 // A fixed preview pool makes the first refresh also exercise God's reset.
 room().current.picks = Object.fromEntries(room().players.map((entry, index) => [entry.id, index + 2]));
-action(judge, 'choose_god_role', {roleId: ANIMAL_ROLE_COUNT});
+action(judge, 'choose_god_role', {animalKey: 'koi'});
 actors.slice(1).forEach(actor => action(actor, 'confirm_draw_animal', {
-  expectedRoleId: room().current.picks[engine.ownedPlayer(room(), actor).id],
+  expectedAnimalKey: room().current.picks[engine.ownedPlayer(room(), actor).id],
 }));
 // A separate, disposable later-round fixture exercises simultaneous selection
 // without advancing the first-round refresh preview that the user is reviewing.
@@ -57,10 +56,10 @@ const pickIds = pickRoom().players.map(entry => entry.id);
 Object.assign(pickRoom(), {roundNumber: 2, phase: 'ban'});
 Object.assign(pickRoom().current, {picks: {}, bans: {}, banConfirmed: {}, lockedPickIds: [],
   pickOrder: [...pickIds].reverse(), banOrder: pickIds.slice(5).reverse(), draftTurnId: pickIds[7]});
-pickAction(actors[7], 'stage_draft', {roleId: 21, roles: [1], confirmed: true});
-pickAction(actors[6], 'stage_draft', {roleId: 20, roles: [2, 3], confirmed: true});
-pickAction(actors[5], 'stage_draft', {roleId: 19, roles: [4, 5, 6], confirmed: true});
-actors.slice(0, 5).forEach((actor, index) => pickAction(actor, 'pick', {roleId: index + 7}));
+pickAction(actors[7], 'stage_draft', {animalKey: 21, roles: [1], confirmed: true});
+pickAction(actors[6], 'stage_draft', {animalKey: 20, roles: [2, 3], confirmed: true});
+pickAction(actors[5], 'stage_draft', {animalKey: 19, roles: [4, 5, 6], confirmed: true});
+actors.slice(0, 5).forEach((actor, index) => pickAction(actor, 'pick', {animalKey: index + 7}));
 
 // Enough income and expense entries to inspect every ledger filter and page.
 // Each grant/consume pair leaves the player's opening balance unchanged.

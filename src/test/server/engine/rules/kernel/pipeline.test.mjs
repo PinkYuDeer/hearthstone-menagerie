@@ -8,7 +8,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const saved = (current = {}, extra = {}) => ({ id: 'pipeline-room', roundNumber: 1,
   players: ids.map(id => ({ id })), god: { id: 'GOD' }, rounds: [],
-  current: { rulesVersion: '1013', skills: [], picks: { A: rules.legacyIdFor('elephant') },
+  current: { rulesVersion: '1013', skills: [], picks: { A: 'elephant' },
     physicalRankings: [...ids], eliminationRounds: {}, ...current }, ...extra });
 const freeze = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -72,7 +72,7 @@ test('elephant catalog 庇护: native rank eight with unknown death → promotio
 
 for (const gameRound of [8, 9])
   test(`elephant symbiosis first-game window: confirmed death ${gameRound} → grant boundary is respected`, () => {
-    const animal = realElephant(), input = saved({ picks: {}, god: { borrowedRoleId: rules.legacyIdFor('elephant'),
+    const animal = realElephant(), input = saved({ picks: {}, god: { borrowedAnimalKey: 'elephant',
       boundPlayerId: 'H', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound }, eliminationRounds: { H: gameRound } });
     const result = pipeline(input, [animal]), row = person(result, 'H');
     const expected = gameRound < rules.KERNEL_PARAMS.symbiosisFirstRound ? 0
@@ -83,7 +83,7 @@ for (const gameRound of [8, 9])
   });
 
 test('elephant symbiosis window: unknown required death → need remains unknown instead of late-round fallback', () => {
-  const result = pipeline(saved({ picks: {}, god: { borrowedRoleId: rules.legacyIdFor('elephant'),
+  const result = pipeline(saved({ picks: {}, god: { borrowedAnimalKey: 'elephant',
     boundPlayerId: 'H', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound } }), [realElephant()]);
   assert.equal(result.settlement.state, 'blocked');
   assert.equal(result.needs.some(row => row.query.kind === 'eliminationRound' && row.state === 'unknown'), true);
@@ -150,7 +150,7 @@ test('pipeline deterministic effects: independent emission order and exact repla
 test('pipeline migration contract: active animal without emitter or pending God binding → cannot return ready', () => {
   const unmigrated = pipeline(saved(), [{ key: 'elephant' }]);
   assert.equal(unmigrated.settlement.state, 'partial'); assert.equal(unmigrated.settlement.results, null);
-  const pending = pipeline(saved({ picks: {}, god: { borrowedRoleId: rules.legacyIdFor('elephant'), boundPlayerId: null } }), [definition()]);
+  const pending = pipeline(saved({ picks: {}, god: { borrowedAnimalKey: 'elephant', boundPlayerId: null } }), [definition()]);
   assert.notEqual(pending.settlement.state, 'ready'); assert.equal(pending.settlement.results, null);
 });
 
@@ -165,7 +165,7 @@ test('pipeline constraint contract: an unregistered rule → partial state ident
 test('pipeline grant window: factual game end before activation → one inactive note without evaluating irrelevant evidence', () => {
   const animal = definition({ emit: () => { throw new Error('An inactive grant must not ask for declaration evidence'); } });
   const input = saved({ picks: {}, eliminationRounds: { B: 8 },
-    god: { borrowedRoleId: rules.legacyIdFor('elephant'), boundPlayerId: 'H', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound } });
+    god: { borrowedAnimalKey: 'elephant', boundPlayerId: 'H', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound } });
   const result = pipeline(input, [animal]);
   assert.equal(result.settlement.state, 'ready');
   assert.deepEqual(result.needs, []);
@@ -178,7 +178,7 @@ test('legacy elephant trace contract: top placement and inactive early death →
   assert.equal(person(top).skillScore, 0); assert.equal(top.effects[0].round, null);
   assert.equal(top.settlement.trace[0].effectRound, 12);
   const early = pipeline(saved({ picks: {}, eliminationRounds: { B: 12, H: 8 },
-    god: { borrowedRoleId: rules.legacyIdFor('elephant'), boundPlayerId: 'H', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound } }), [realElephant()]);
+    god: { borrowedAnimalKey: 'elephant', boundPlayerId: 'H', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound } }), [realElephant()]);
   assert.equal(person(early, 'H').skillScore, 0); assert.equal(early.effects[0].round, 8);
   assert.equal(early.settlement.trace[0].effectRound, 12);
 });
@@ -212,13 +212,13 @@ test('pipeline refs/trace contract: FactRefs and external trace fields → retai
       { refs: [...fact.refs, { kind: 'battle.result', identity: { reportId: 'battle' }, source: 'human' }],
         round: 9, displayRound: null, ...Object.fromEntries(Object.entries(external).filter(([key]) => key !== 'battleReportId')) })], needs: [] };
   } });
-  const passive = { id: 'legacy-passive', playerId: 'A', roleId: rules.legacyIdFor('elephant'),
+  const passive = { id: 'legacy-passive', playerId: 'A', animalKey: 'elephant',
     kind: 'use', status: 'approved', automatic: true, payload: {} };
   const result = pipeline(saved({ skills: [passive] }), [animal]), effect = result.effects[0], trace = person(result).trace[0];
   assert.equal(effect.refs[0].kind, 'placement.final'); assert.deepEqual(effect.refs[0].identity, { playerId: 'A' });
   assert.equal(effect.source.useId, null); assert.equal(effect.source.legacyRequestId, passive.id);
   assert.equal(trace.requestId, passive.id); assert.equal(trace.animalKey, animal.key);
-  assert.equal(trace.roleId, rules.legacyIdFor(animal.key)); assert.equal(trace.sourceId, 'A'); assert.equal(trace.playerId, 'A');
+  assert.equal(Object.hasOwn(trace, 'roleId'), false); assert.equal(trace.sourceId, 'A'); assert.equal(trace.playerId, 'A');
   assert.equal(effect.round, 9); assert.equal(trace.effectRound, rules.SETTLEMENT_PARAMS.untimedLegacyRound);
   assert.equal(Object.hasOwn(trace, 'displayRound'), false);
   for (const [key, value] of Object.entries(external)) assert.deepEqual(trace[key], value);
@@ -232,8 +232,8 @@ test('pipeline window evidence: judge-approved untimed hit belongs to this reque
     identity: { reportId: 'hit', requestId: 'god-passive' }, key: { reportId: 'hit' },
     qualification: { judgeApproved: true, timing: 'request_window', damageProvided: false } };
   const input = saved({ picks: {}, eliminationRounds: { B: 20 }, god: {
-    borrowedRoleId: rules.legacyIdFor('elephant'), boundPlayerId: 'A', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound },
-  skills: [{ id: 'god-passive', playerId: 'A', actorType: 'god', ownerId: 'GOD', roleId: rules.legacyIdFor('elephant'),
+    borrowedAnimalKey: 'elephant', boundPlayerId: 'A', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound },
+  skills: [{ id: 'god-passive', playerId: 'A', actorType: 'god', ownerId: 'GOD', animalKey: 'elephant',
     kind: 'use', status: 'approved', automatic: true, payload: {} }] });
   const animal = proof => definition({ emit(activation) {
     return { effects: [rules.score(activation, 'qualified-hit', 'C', -1,
@@ -273,7 +273,7 @@ test('animal context capabilities: undeclared fact or timeline helper dependency
 });
 
 test('animal context immutability: declarations, binding and nested decisions → mutation cannot change room or subsequent derivation', () => {
-  const target = { id: 'passive', playerId: 'A', roleId: rules.legacyIdFor('elephant'),
+  const target = { id: 'passive', playerId: 'A', animalKey: 'elephant',
     kind: 'use', status: 'approved', automatic: true, payload: {} };
   const animal = definition({ emit(_activation, ctx) {
     assert.throws(() => ctx.declarations.push({}), TypeError);
@@ -309,14 +309,14 @@ test('pipeline lifecycle contracts: window and resolution callbacks → immutabl
     assert.throws(() => { activation.source.useId = 'fake'; }, TypeError);
     return { state: 'notApplicable', reason: 'kernel-test', refs: [] };
   }, emit() { assert.fail('notApplicable resolution cannot emit effects'); } });
-  const input = saved({ picks: { A: rules.legacyIdFor('mouse') }, skills: [{ id: 'active', playerId: 'A',
-    roleId: rules.legacyIdFor('mouse'), kind: 'use', status: 'approved', payload: { targetId: 'B' } }] });
+  const input = saved({ picks: { A: 'mouse' }, skills: [{ id: 'active', playerId: 'A',
+    animalKey: 'mouse', kind: 'use', status: 'approved', payload: { targetId: 'B' } }] });
   const result = pipeline(input, [animal]);
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(result.effects, []);
 });
 
 test('passive context provenance: own Panda ruling alias → available to its instance without sharing another passive request', () => {
-  const passive = playerId => ({ id: `passive-${playerId}`, playerId, roleId: rules.legacyIdFor('panda'),
+  const passive = playerId => ({ id: `passive-${playerId}`, playerId, animalKey: 'panda',
     kind: 'use', status: 'approved', automatic: true, payload: { simultaneousPlayerIds: ['C'] } });
   const animal = definition({ key: 'panda', present: { catalogKey: 'panda', formKey: null, texts: {} },
     emit(activation, ctx) {
@@ -324,7 +324,7 @@ test('passive context provenance: own Panda ruling alias → available to its in
       assert.deepEqual(ctx.decisions.filter(row => row.kind === 'pandaRuling').map(row => row.useId), [`passive-${activation.instance.subject}`]);
       return { effects: [], needs: [] };
     } });
-  const result = pipeline(saved({ picks: { A: rules.legacyIdFor('panda'), B: rules.legacyIdFor('panda') },
+  const result = pipeline(saved({ picks: { A: 'panda', B: 'panda' },
     skills: [passive('A'), passive('B')] }), [animal]);
   assert.equal(result.settlement.state, 'ready');
 });
@@ -343,8 +343,8 @@ test('public elephant pipeline: draft/start/rank actions → native effect keeps
   // verifies pipeline wiring rather than claiming their rules are migrated.
   // The God's borrowed ability is a real second instance; give it a neutral
   // definition too, otherwise the kernel correctly reports it as unmigrated.
-  const godRole = rules.animalKeyFor(g.room().current.god?.borrowedRoleId);
-  const selected = [...new Set([...Object.values(g.room().current.picks).map(value => rules.animalKeyFor(value)),
+  const godRole = rules.animalKeyOf(g.room().current.god?.borrowedAnimalKey);
+  const selected = [...new Set([...Object.values(g.room().current.picks).map(value => rules.animalKeyOf(value)),
     ...(godRole ? [godRole] : [])])];
   const animals = selected.map(key => key === animal.key ? animal : definition({ key, present: { catalogKey: key, formKey: null, texts: {} } }));
   const before = structuredClone(g.room()), result = pipeline(g.room(), animals), target = person(result, g.ids[0]);
@@ -359,7 +359,7 @@ test('public elephant pipeline: draft/start/rank actions → native effect keeps
 });
 
 test('interceptor pipeline §3.6: pure aura without emit → ready and one no-trigger note per inactive calculation, never unmigrated', () => {
-  const input = saved({ picks: { A: rules.legacyIdFor('bear'), B: rules.legacyIdFor('turtle') } });
+  const input = saved({ picks: { A: 'bear', B: 'turtle' } });
   const result = pipeline(input, [rules.bear, rules.turtle]);
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(result.diagnostics, []);
   const notes = result.effects.filter(effect => effect.key.includes('interceptor.no-trigger'));
@@ -372,9 +372,9 @@ test('interceptor pipeline causal timing: primary query inherited by bounded ref
     targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore', armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
   emit: activation => ({ effects: [rules.score(activation, 'timed-share', 'A', 2, { round: null,
     eventTime: { possibleWindow: rules.whole(), query: { kind: 'eliminationRound', key: { playerId: 'A' } } } })], needs: [] }) });
-  const input = saved({ eliminationRounds: { A: 10 }, god: { borrowedRoleId: rules.legacyIdFor('skunk'),
+  const input = saved({ eliminationRounds: { A: 10 }, god: { borrowedAnimalKey: 'skunk',
     boundPlayerId: 'B', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound },
-  skills: [{ id: 'god-reflection', actorType: 'god', ownerId: 'GOD', playerId: 'B', roleId: rules.legacyIdFor('skunk'),
+  skills: [{ id: 'god-reflection', actorType: 'god', ownerId: 'GOD', playerId: 'B', animalKey: 'skunk',
     status: 'approved', kind: 'use', payload: { targetId: 'A' } }] });
   const result = pipeline(input, [animal, rules.skunk]);
   assert.equal(result.settlement.state, 'ready'); assert.equal(person(result).skillScore, -2);

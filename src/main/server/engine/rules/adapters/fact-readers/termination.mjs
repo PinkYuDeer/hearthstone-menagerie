@@ -37,7 +37,7 @@ export function manualEarlyGameEndCandidate(room) {
   const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room), data = room.current?.ingestSettlementLedger;
   const ids = roster(room), rankings = room.current?.physicalRankings;
   if (room.roundNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
-    || !room.current?.god?.borrowedRoleId || room.current.god.boundPlayerId || !scope.gameUuid
+    || !room.current?.god?.borrowedAnimalKey || room.current.god.boundPlayerId || !scope.gameUuid
     || !sameScope(data?.scope, scope) || ids.length !== 8 || rankings?.length !== 8
     || new Set(rankings).size !== 8 || rankings.some(id => !ids.includes(id))) return null;
   const ownership = data.ownership ?? {}, deaths = room.current.eliminationRounds ?? {};
@@ -64,8 +64,8 @@ export function manualEarlyGameEndCandidate(room) {
     || row.lethal !== false && row.victimId && integer(deaths[row.victimId]) && row.gameRound !== deaths[row.victimId])) return null;
   const evidenceDigest = hash({ scope, rulesVersion: room.current.rulesVersion, roster: ids, rankings, deaths, ownership,
     generation: room.current.manualEarlyGameEndGeneration ?? 0, knownRound: observed?.knownRound ?? 0,
-    borrowedRoleId: room.current.god.borrowedRoleId, godDeclarations: (room.current.skills ?? []).filter(row => row.actorType === 'god')
-      .map(row => Object.fromEntries(['id', 'status', 'playerId', 'roleId', 'ownerId', 'kind', 'payload'].map(key => [key, row[key]]))), records });
+    borrowedAnimalKey: room.current.god.borrowedAnimalKey, godDeclarations: (room.current.skills ?? []).filter(row => row.actorType === 'god')
+      .map(row => Object.fromEntries(['id', 'status', 'playerId', 'animalKey', 'ownerId', 'kind', 'payload'].map(key => [key, row[key]]))), records });
   return { gameRound, evidenceDigest };
 }
 export function manualEarlyEnd(room) {

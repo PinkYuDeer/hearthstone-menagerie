@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { roleId } from '#test/server/support/animals.mjs';
+
 import { driver } from '#test/server/support/demo-views.mjs';
 
 /** The three assertions the retired pufferfish caches used to support:
@@ -10,7 +10,7 @@ import { driver } from '#test/server/support/demo-views.mjs';
  * pufferfishEndedRound / pufferfishAutomaticEliminations), cross-checked
  * against the physical elimination projection. */
 function assertPufferBoard(view, rawRoom) {
-  const notice = (view.current.notices ?? []).find(row => Number(row.roleId) === roleId('pufferfish')
+  const notice = (view.current.notices ?? []).find(row => row.animalKey === 'pufferfish'
     && Number.isFinite(row.effectiveFromRound) && Array.isArray(row.targetIds));
   if (!notice) return false;
   const deathRound = notice.effectiveFromRound;

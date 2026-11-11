@@ -48,5 +48,5 @@ export function clearFormDraft(form){const key=viewActions.formDraftKey(form);vi
 
 // @tournament-source {"order":469,"kind":"declaration","name":"syncBirdFields"}
 
-export function syncBirdFields(event){const form=event.target.closest?.('form');if(form?.classList.contains('player-combat-form')&&Number(form.dataset.effectiveRole)===viewActions.legacyRoleIdForAnimal('rooster'))viewActions.syncRoosterCombatForm(form);if(event.target.matches?.('[data-peacock-round],[data-peacock-tribe]'))viewActions.syncPeacockRounds(form);if(form?.classList.contains('skill-battle-form'))viewActions.syncSkillBattleForm(form);}
+export function syncBirdFields(event){const form=event.target.closest?.('form');if(form?.classList.contains('player-combat-form')&&(form.dataset.effectiveRole)==='rooster')viewActions.syncRoosterCombatForm(form);if(event.target.matches?.('[data-peacock-round],[data-peacock-tribe]'))viewActions.syncPeacockRounds(form);if(form?.classList.contains('skill-battle-form'))viewActions.syncSkillBattleForm(form);}
 // @tournament-end

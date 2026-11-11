@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { POSTGAME_CHECK_COMMANDS } from '#server/engine/room/commands/postgame-checks.mjs';
 import { PLAYING_FACT_COMMANDS } from '#server/engine/room/commands/playing-facts.mjs';
 import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { setup, room, at, ids, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
@@ -11,15 +10,15 @@ import { setup, room, at, ids, physicalFact } from '#test/server/engine/room/sup
 // are produced by the actual single derivation, never fabricated test verdicts.
 function fixture({ animal = 'spider', terminal = true, god = false } = {}) {
   const input = room({ phase: 'postgame' });
-  input.current.picks.A = legacyIdFor(animal);
+  input.current.picks.A = animal;
   input.current.physicalRankings = [...ids];
-  if (animal === 'spider') input.current.skills.push({ id: 'spider-use', playerId: 'A', roleId: legacyIdFor('spider'),
+  if (animal === 'spider') input.current.skills.push({ id: 'spider-use', playerId: 'A', animalKey: 'spider',
     kind: 'use', status: 'approved', payload: { targetId: 'B' }, createdAt: at, judgeUpdates: [], replies: [] });
   if (god) {
     input.god = { id: 'GOD', name: 'Judge' };
-    input.current.god = { borrowedRoleId: legacyIdFor('rooster'), manualBinding: { playerId: 'A', gameRound: 8,
+    input.current.god = { borrowedAnimalKey: 'rooster', manualBinding: { playerId: 'A', gameRound: 8,
       alivePlayerIds: [...ids] } };
-    input.current.picks.A = legacyIdFor('turtle');
+    input.current.picks.A = 'turtle';
   }
   if (terminal) physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 10 }, 'terminal');
   return setup([...POSTGAME_CHECK_COMMANDS, ...PLAYING_FACT_COMMANDS, ...PLAYING_COMBAT_COMMANDS], {}, input);

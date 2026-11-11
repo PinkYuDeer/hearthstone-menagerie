@@ -167,9 +167,9 @@ test('a shallow copy root is local but nested references are borrowed → only t
 
 test('numeric animal IDs are compared through aliases and coercions → B7 rejects them (§1.8)', () => {
   for (const source of [
-    'export const enabled=request=>request.roleId===2;',
-    'export const enabled=request=>2!==Number(request.effectiveRoleId);',
-    'export function enabled(request){const selected=request.roleId;return selected===2;}',
+    'export const enabled=request=>request.animalKey===2;',
+    'export const enabled=request=>2!==Number(request.effectiveAnimalKey);',
+    'export function enabled(request){const selected=request.animalKey;return selected===2;}',
     'export const enabled=({animalKey})=>animalKey===2;',
     'export const enabled=room=>room.current.picks.player<3;',
     'export const enabled=role=>role.id===2;',
@@ -181,7 +181,7 @@ test('numeric animal membership uses an array, alias or Set → B7 rejects it (�
     'export const enabled=roleId=>[1,2].includes(roleId);',
     'const allowed=[1,2];export const enabled=roleId=>allowed.includes(roleId);',
     'const allowed=new Set([1,2]);export const enabled=roleId=>allowed.has(roleId);',
-    'export const enabled=request=>[1,2].indexOf(request.roleId)>=0;',
+    'export const enabled=request=>[1,2].indexOf(request.animalKey)>=0;',
   ]) check(source, ['B7-numeric-animal']);
 });
 
@@ -201,7 +201,7 @@ test('rounds, ranks, scores and counts contain integer comparisons or membership
   check('export const window=intersect(from(9),until(12),rounds([3,8,10]));export const contains=round=>[3,8,10].includes(round);', []);
   check('export const score=({rank,params})=>rank===8?params.delta:0;const rounds=[1,2];if(rounds.length<3){}', []);
   check("export const enabled=animalKey=>['lion','mouse'].includes(animalKey);const params={delta:3,round:9};", []);
-  check("export const animal=animalKeyFor(input.roleId,'1013');", []);
+  check("export const animal=animalKeyOf(input.animalKey);", []);
 });
 
 test('a switch selects an animal ID instead of a round → B7 rejects only the animal branch (§1.8)', () => {

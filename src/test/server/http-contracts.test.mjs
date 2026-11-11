@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
 import { httpFixture } from '#test/server/support/http.mjs';
-import { roleId } from '#test/server/support/animals.mjs';
+
 
 test('G19/G20/G21 HTTP four views: hidden targets and private coin caps; changed fact needs new review', async t => {
   const s = sourceScenario('flamingo', 'native');
@@ -14,7 +14,7 @@ test('G19/G20/G21 HTTP four views: hidden targets and private coin caps; changed
   assert.equal(ownView.current.skills.find(x => x.id === q.id).payload.targetId, s.id(3));
   for (const view of [otherView, spectatorView]) {
     assert.equal(view.current.skills.find(x => x.id === q.id)?.payload, undefined);
-    assert.equal(view.current.god.borrowedRoleId, undefined);
+    assert.equal(view.current.god.borrowedAnimalKey, undefined);
     assert.equal(view.judgeSessionToken, undefined);
     assert.ok(view.players.every(p => !p.sessionToken));
   }
@@ -50,7 +50,7 @@ test('G19/G16 HTTP confirmed real rooster round grants five-virtues and golden-m
   // Passive rooster has no skills[] row; the public judge view exposes the
   // synthetic execution root used by the postgame attestation commands.
   const q = { id: s.room.current.postgamePreparation.combatChecks
-    .find(check => check.playerId === s.id(0) && check.roleId === roleId('rooster')).skillRequestId };
+    .find(check => check.playerId === s.id(0) && check.animalKey === 'rooster').skillRequestId };
   s.act('record_combat', { killerId: s.id(0), victimId: s.id(7), gameRound: 10, alivePlayerIds: s.room.players.filter(p => p.id !== s.id(7)).map(p => p.id) });
   s.act('record_skill_battle', { playerId: s.id(0), metric: 'courage', gameRound: 9, opponentId: s.id(1), selfHealth: 10, opponentHealth: 20, damage: 10 });
   rank(s, [0, 1, 2, 3, 4, 5, 6, 7]); s.act('set_elimination_round', { playerId: s.id(7), gameRound: 10 });
