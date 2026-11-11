@@ -12,7 +12,7 @@ const health = index => index < 5 ? 20 : 0;
 const boardPlayers = (order = ids) => order.map((playerId, index) => ({ playerId, place: index + 1, health: health(index) }));
 const scope = { roomId: 'god-binding', roomRound: 1, attemptId: null, gameUuid: null };
 function room() {
-  return { id: 'god-binding', roundNumber: 1, phase: 'playing', workflowVersion: 2,
+  return { id: 'god-binding', roundNumber: 1, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
     judges: [{ id: 'judge' }], baseScores: [9, 7, 6, 5, 4, 3, 2, 1], god: { id: 'god', name: 'God' },
     current: { rulesVersion: '1013', picks: {}, physicalRankings: [], god: { borrowedRoleId: legacyIdFor('cat') },

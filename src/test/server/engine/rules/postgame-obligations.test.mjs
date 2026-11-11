@@ -35,7 +35,7 @@ test('spider G15: no kill → mandatory postgame check; player submission → op
   const before = JSON.stringify(raw(s)), initial = work(s, 'spider', 'combat');
   assert.equal(initial.state, 'open'); assert.ok(initial.blocks.includes('postgame->settlement'));
   assert.equal(JSON.stringify(raw(s)), before);
-  s.act('start_game'); rank(s); s.act('finish_game');
+  s.start(); rank(s); s.act('finish_game');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true }, s.players[0]);
   const pending = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).combatChecks[0];
   assert.equal(pending.playerId, s.id(0)); assert.equal(pending.kind, 'player');
@@ -50,7 +50,7 @@ test('spider G15: no kill → mandatory postgame check; player submission → op
 
 test('spider G15: new combat after an approved no-trigger check → obsolete approval cannot complete current work', () => {
   const s = sourceScenario('spider', 'native'), q = declare(s, { targetId: s.id(3) });
-  s.act('start_game'); rank(s); s.act('finish_game');
+  s.start(); rank(s); s.act('finish_game');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true });
   const approved = work(s, 'spider', 'combat'); assert.equal(approved.state, 'completed');
   // D5: keep the new death consistent with the explicit timing from rank().
@@ -69,7 +69,7 @@ const instanceRoot = (s, animalKey) => Object.values(raw(s).current.ruleProjecti
   .find(row => row.animalKey === animalKey)?.useId;
 
 test('rooster G16: champion zero armor → separate required work, pending report cannot conclude it', () => {
-  const s = sourceScenario('rooster', 'native'); s.act('start_game');
+  const s = sourceScenario('rooster', 'native'); s.start();
   rank(s, [0, 1, 2, 3, 4, 5, 6, 7]); s.act('finish_game');
   const root = instanceRoot(s, 'rooster');
   const waiting = work(s, 'rooster', 'armor'); assert.equal(waiting.state, 'open');
@@ -92,7 +92,7 @@ test('rooster G16: champion zero armor → separate required work, pending repor
 });
 
 test('panda checklist4.3: optional ruling → no blockers; explicit empty judge decision → completed without fabricated receipts', () => {
-  const s = sourceScenario('panda', 'native'); s.act('start_game'); rank(s);
+  const s = sourceScenario('panda', 'native'); s.start(); rank(s);
   const root = instanceRoot(s, 'panda');
   const optional = work(s, 'panda', 'simultaneous');
   assert.equal(optional.kind, 'decide'); assert.equal(optional.state, 'open'); assert.deepEqual(optional.blocks, []);
@@ -104,7 +104,7 @@ test('panda checklist4.3: optional ruling → no blockers; explicit empty judge 
 
 test('postgame adapter qualification: current automatic check → no fabricated human review', () => {
   const s = sourceScenario('spider', 'native'), q = declare(s, { targetId: s.id(3) });
-  s.act('start_game'); rank(s); s.act('finish_game');
+  s.start(); rank(s); s.act('finish_game');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true });
   const real = raw(s), provenance = deriveScores(RULE_SET, real).scoreInputs.provenance;
   assert.equal(readObligationReviews(real, provenance).length, 1);

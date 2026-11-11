@@ -18,8 +18,9 @@ const compareProgress = (actual, expected) => {
   for (const key of progressFields) assert.deepEqual(actual[key], expected[key], key);
 };
 
-for (const enabled of [false, true]) test(`lifecycle G12/G13: confirmation ${enabled} → current list permits start; stale list follows confirmation policy`, () => {
-  const s = sourceScenario('deer', 'native', enabled ? { pregameConfirmationVersion: 1 } : {}), first = derive(s);
+// Stage 10 kept only the confirmation workflow: a stale list is always rejected.
+test('lifecycle G12/G13: current list permits start; stale list is rejected', () => {
+  const s = sourceScenario('deer', 'native'), first = derive(s);
   const preparation = projectPreparation(raw(s), first, 'pre');
   const stale = preparation.waitingIds;
   const allowed = evaluateLifecycleAction(raw(s), first, 'start_game', { skipPregamePlayerIds: stale });
@@ -27,8 +28,8 @@ for (const enabled of [false, true]) test(`lifecycle G12/G13: confirmation ${ena
   declare(s, { targetId: s.id(2) });
   const changed = derive(s), current = projectPreparation(raw(s), changed, 'pre');
   const invalid = evaluateLifecycleAction(raw(s), changed, 'start_game', { skipPregamePlayerIds: stale });
-  assert.equal(invalid.ok, !enabled);
-  if (enabled) assert.ok(invalid.blockers.some(row => row.category === 'declaration'));
+  assert.equal(invalid.ok, false);
+  assert.ok(invalid.blockers.some(row => row.category === 'declaration'));
   const payload = { skipPregamePlayerIds: current.waitingIds };
   const before = JSON.stringify(raw(s));
   const state = recordDeclarationWaivers(raw(s), changed, 'pregame', 'playing', payload,
@@ -52,9 +53,9 @@ test('lifecycle G12: legal goshawk declaration auto-accepted → no pending revi
   assert.equal(gate.ok, true); assert.equal(gate.blockers.some(row => row.category === 'review'), false);
 });
 
-for (const enabled of [false, true]) test(`lifecycle G14/G15: postgame confirmation ${enabled} → real review and current waiver permit settlement and commit`, () => {
-  const s = sourceScenario('spider', 'native', enabled ? { postgameConfirmationVersion: 1 } : {}), q = declare(s, { targetId: s.id(3) });
-  s.act('start_game');
+test('lifecycle G14/G15: real review and current waiver permit settlement and commit', () => {
+  const s = sourceScenario('spider', 'native'), q = declare(s, { targetId: s.id(3) });
+  s.start();
   const missing = evaluateLifecycleAction(raw(s), derive(s), 'finish_game');
   assert.equal(missing.ok, false); assert.ok(missing.blockers.some(row => row.code === 'rankings'));
   rank(s);
@@ -103,18 +104,18 @@ test('lifecycle early finish G24: existing confirmed archive → abandon current
 
 test('preparation privacy: public progress → no private postgame request details; judge sees own review controls', () => {
   const s = sourceScenario('spider', 'native'); declare(s, { targetId: s.id(3) });
-  s.act('start_game'); rank(s); s.act('finish_game');
+  s.start(); rank(s); s.act('finish_game');
   const projection = derive(s), safe = projectPreparation(raw(s), projection, 'post');
   assert.deepEqual(safe.combatChecks, []); assert.deepEqual(safe.pandaReviews, []);
   assert.ok(projectPreparation(raw(s), projection, 'post', { isJudge: true }).combatChecks.length);
   assert.equal(JSON.stringify(safe).includes('targetId'), false);
   assert.equal(JSON.stringify(safe).includes('animalKey'), false);
-  const god = sourceScenario('panda', 'god'); god.act('start_game'); rank(god); god.act('finish_game');
+  const god = sourceScenario('panda', 'god'); god.start(); rank(god); god.act('finish_game');
   const godProjection = derive(god), hidden = projectPreparation(god.room, godProjection, 'post');
   assert.deepEqual(hidden.pandaReviews, []);
   assert.equal(hidden.pandaReviewCount, 0);
   assert.ok(projectPreparation(god.room, godProjection, 'post', { isJudge: true }).pandaReviewCount > 0);
-  const rooster = sourceScenario('rooster', 'god'); rooster.act('start_game');
+  const rooster = sourceScenario('rooster', 'god'); rooster.start();
   rank(rooster, [0, 1, 2, 3, 4, 5, 6, 7]); rooster.act('finish_game');
   const roosterProjection = derive(rooster), armor = projectPreparation(rooster.room, roosterProjection, 'post');
   assert.deepEqual(armor.armorChecks, []); assert.equal(armor.armorReady, false);
@@ -127,7 +128,7 @@ test('preparation privacy: public progress → no private postgame request detai
 
 test('declaration waiver: empty first scope is recorded → command ID cannot later approve a different missing list', () => {
   const s = secondRound(['deer', 'elephant', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog'],
-    'turtle', { pregameConfirmationVersion: 1 });
+    'turtle');
   const q = declare(s, { targetId: s.id(1) }), first = derive(s);
   const tx = { id: 'empty-start-command', at: 'old-time', actorRole: 'judge' };
   const state = recordDeclarationWaivers(raw(s), first, 'pregame', 'playing', { skipPregamePlayerIds: [] }, tx);
@@ -137,7 +138,7 @@ test('declaration waiver: empty first scope is recorded → command ID cannot la
 });
 
 test('rabbit G11: genuine judge execution without digital acknowledgements → finish allowed, acknowledgement records stay absent', () => {
-  const s = sourceScenario('rabbit', 'native'); s.act('start_game');
+  const s = sourceScenario('rabbit', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   // The judge must really deliver the instruction before recording its execution.
   s.act('notify_skill', { requestId: q.id });
@@ -149,7 +150,7 @@ test('rabbit G11: genuine judge execution without digital acknowledgements → f
 });
 
 test('rabbit optional receipts: absent digital acknowledgements → progression allowed; mechanical execution and screenshots still block', () => {
-  const s = sourceScenario('rabbit', 'native'); s.act('start_game');
+  const s = sourceScenario('rabbit', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 }); rank(s);
   const first = derive(s), d = derive(s, migrateLegacyObligations(raw(s), first.obligations));
   assert.ok(Object.values(d.obligationState).some(row => row.useId === q.id && row.kind === 'acknowledge'
@@ -168,7 +169,7 @@ test('rabbit optional receipts: absent digital acknowledgements → progression 
 
 test('declaration waiver: same command replays unchanged; declaration then withdrawal cannot reuse its old approval', () => {
   const s = secondRound(['deer', 'elephant', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog'],
-    'turtle', { pregameConfirmationVersion: 1 });
+    'turtle');
   const first = derive(s), payload = { skipPregamePlayerIds: [s.id(0)] };
   const tx = { id: 'start-command', at: 'original-time', actorRole: 'judge' };
   const state = recordDeclarationWaivers(raw(s), first, 'pregame', 'playing', payload, tx);
@@ -184,11 +185,12 @@ test('declaration waiver: same command replays unchanged; declaration then withd
 });
 
 test('G14/G24 pending supplemental fact → preparation allowed, archive confirmation and overtime blocked until review', () => {
-  const s = sourceScenario('deer', 'native'); s.act('start_game'); rank(s); s.act('finish_game');
+  const s = sourceScenario('deer', 'native'); s.start(); rank(s); s.act('finish_game');
   s.act('submit_settlement_fact', { operationId: 'pending-fact-operation-0001',
     fact: { type: 'health_loss', subjectId: s.id(0), targetId: s.id(1), gameRound: 10, value: 3 } }, s.players[0]);
-  assert.equal(evaluateLifecycleAction(raw(s), derive(s), 'prepare_settlement').ok, true);
-  s.act('prepare_settlement');
+  assert.equal(evaluateLifecycleAction(raw(s), derive(s), 'prepare_settlement',
+    { skipPostgamePlayerIds: s.room.current.postgamePreparation.waitingIds }).ok, true);
+  s.prepare();
   for (const action of ['confirm_settlement', 'add_overtime']) {
     const gate = evaluateLifecycleAction(raw(s), derive(s), action);
     assert.equal(gate.ok, false); assert.ok(gate.blockers.some(row => row.category === 'review'));
@@ -202,13 +204,13 @@ test('G14/G24 pending supplemental fact → preparation allowed, archive confirm
 
 test('lifecycle roster gate: draft actions need eight active unique seats until the roster locks', () => {
   const player = (seat, membership = 'active') => ({ id: `p${seat}`, seat, membership });
-  const room = (players, extra = {}) => ({ players, rounds: [], workflowVersion: 2, phase: 'lobby', ...extra });
+  const room = (players, extra = {}) => ({ players, rounds: [], phase: 'lobby', ...extra });
   const eight = Array.from({ length: 8 }, (_, index) => player(index + 1));
   assert.equal(canDraft(room(eight)).ok, true);
   assert.equal(canDraft(room(eight.slice(0, 7))).ok, false);
   assert.equal(canDraft(room([...eight.slice(0, 7), player(1)])).ok, false);
   assert.equal(canDraft(room([...eight.slice(0, 7), player(8, 'left')])).ok, false);
   assert.ok(canDraft(room(eight.slice(0, 7))).blockers.some(row => row.category === 'invariant'));
-  const locked = { players: [player(1, 'left'), ...eight.slice(1)], rounds: [{ number: 1 }], workflowVersion: 2, phase: 'playing' };
+  const locked = { players: [player(1, 'left'), ...eight.slice(1)], rounds: [{ number: 1 }], phase: 'playing' };
   assert.equal(canDraft(locked).ok, true);
 });

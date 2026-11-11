@@ -6,7 +6,7 @@ import { secondRound, settle } from '#test/server/support/room.mjs';
 test('G23/G24 public draft → settlement → archive remains immutable in next game', () => {
   const s = secondRound(['deer', 'mouse', 'monkey', 'spider', 'mandarin-duck', 'flamingo', 'fox', 'cat'], 'weasel');
   const archive = structuredClone(s.room.rounds[0]);
-  s.act('start_game');
+  s.start();
   settle(s);
   assert.equal(s.room.phase, 'settlement');
   assert.equal(s.room.current.skillResults.length, 8);

@@ -10,7 +10,7 @@ export function acceptedEarlyEnd(room) {
   const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room), data = room.current?.ingestSettlementLedger;
   const proof = data?.proof, facts = data?.acceptedFacts, ids = roster(room);
   const missing = () => unknown('accepted_early_end_unproven');
-  if (room.workflowVersion !== 2 || room.roundNumber !== 1 || ids.length !== 8 || !scope.gameUuid
+  if (room.roundNumber !== 1 || ids.length !== 8 || !scope.gameUuid
     || !sameScope(data?.scope, scope) || !sameScope(proof?.scope, scope)
     || !/^[a-f0-9]{64}$/.test(proof?.snapshotRef?.digest ?? '') || !facts || proof.conflicts?.length) return missing();
   const ranks = new Map(), deaths = new Map();
@@ -36,7 +36,7 @@ export function acceptedEarlyEnd(room) {
 export function manualEarlyGameEndCandidate(room) {
   const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room), data = room.current?.ingestSettlementLedger;
   const ids = roster(room), rankings = room.current?.physicalRankings;
-  if (room.workflowVersion !== 2 || room.roundNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
+  if (room.roundNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
     || !room.current?.god?.borrowedRoleId || room.current.god.boundPlayerId || !scope.gameUuid
     || !sameScope(data?.scope, scope) || ids.length !== 8 || rankings?.length !== 8
     || new Set(rankings).size !== 8 || rankings.some(id => !ids.includes(id))) return null;

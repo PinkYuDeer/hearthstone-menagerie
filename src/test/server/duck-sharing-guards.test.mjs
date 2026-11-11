@@ -32,7 +32,7 @@ function pair({ scores, target = 0, outside = false, three = false, god = 'owl' 
     declare(s, { mode: 'copy', targetId: s.id(0) }, 'native', 2);
     declare(s, { mode: 'use', copiedRoleId: roleId('mandarin-duck'), targetId: s.id(0) }, 'copy', 2);
   }
-  s.act('start_game'); rank(s); s.act('finish_game'); s.act('prepare_settlement');
+  s.start(); rank(s); s.act('finish_game'); s.prepare();
   return adjusted(s, Object.entries(scores).map(([seat, value]) => [Number(seat), value - bases[seat]]));
 }
 
@@ -69,7 +69,7 @@ test('G03-8 K1 public bear member: remove immune member before both means → pa
   declare(s, { targetId: s.id(1) }, 'native', 2);
   declare(s, { mode: 'copy', targetId: s.id(1) });
   declare(s, { mode: 'use', copiedRoleId: roleId('mandarin-duck'), targetId: s.id(1) }, 'copy');
-  s.act('start_game'); rank(s); s.act('finish_game'); s.act('prepare_settlement');
+  s.start(); rank(s); s.act('finish_game'); s.prepare();
   adjusted(s, [[0, -4], [1, -5], [2, 4]]);
   assert.equal(s.room.current.god.boundPlayerId, s.id(0));
   exact(s, [1, 2], 13 / 4); assert.equal(final(s, 0), 1);

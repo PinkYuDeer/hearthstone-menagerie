@@ -11,7 +11,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 const at = '2026-11-03T12:00:00.000Z';
 const use = (animalKey, extra = {}) => ({ id: 'use', roleId: legacyIdFor(animalKey), playerId: 'A',
   kind: 'use', status: 'approved', payload: {}, createdAt: at, ...extra });
-const room = (skills = [], current = {}, extra = {}) => ({ id: 'room', workflowVersion: 2, roundNumber: 1,
+const room = (skills = [], current = {}, extra = {}) => ({ id: 'room', roundNumber: 1,
   god: { id: 'G' }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), rounds: [],
   current: { rulesVersion: '1013', picks: { A: legacyIdFor('mouse') }, skills, ...current }, ...extra });
 const scope = { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null };

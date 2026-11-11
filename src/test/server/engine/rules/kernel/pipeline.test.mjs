@@ -6,7 +6,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // Pure kernel/adapter contract inputs: explicit persisted data exercises the
 // boundary, not fabricated reachability. Public action coverage is named below.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const saved = (current = {}, extra = {}) => ({ id: 'pipeline-room', workflowVersion: 2, roundNumber: 1,
+const saved = (current = {}, extra = {}) => ({ id: 'pipeline-room', roundNumber: 1,
   players: ids.map(id => ({ id })), god: { id: 'GOD' }, rounds: [],
   current: { rulesVersion: '1013', skills: [], picks: { A: rules.legacyIdFor('elephant') },
     physicalRankings: [...ids], eliminationRounds: {}, ...current }, ...extra });

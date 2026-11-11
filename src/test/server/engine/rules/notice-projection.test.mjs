@@ -24,7 +24,7 @@ test('fox actual fact: stale closed/conflicted legacy binding cannot hide a corr
 
 test('fox generic actions: recruit opponent supplies a private preview; actual pairing is required before real restrictions', () => {
   const s = sourceScenario('fox', 'native');
-  s.act('start_game');
+  s.start();
   const use = declare(s, { gameRound: 3, effectiveRound: 4 });
   const key = { playerId: s.id(0), gameRound: 4 };
   s.act('record_rule_fact', { kind: 'opponent.next', key, value: { opponentId: s.id(1), ghost: false },
@@ -141,7 +141,7 @@ test('pufferfish notice: confirmed real death before ranking entry → pending b
 });
 
 test('rabbit notice: actual declaration → receipt window and private viewer field contract', () => {
-  const s = sourceScenario('rabbit', 'native'); s.act('start_game');
+  const s = sourceScenario('rabbit', 'native'); s.start();
   const use = declare(s, { gameRound: 3, effectiveRound: 4 }), room = s.room;
   const derived = deriveScores(RULE_SET, room), judge = projectSkillNotices(room, derived, { isJudge: true });
   const notice = judge.find(row => row.requestId === use.id);

@@ -1,7 +1,6 @@
 // Versioned API compatibility adapter. Business cases use stable animal keys;
 // the old public room API still accepts legacy IDs until engine migration.
-import { RULES_VERSION } from '#server/engine/rules-version.mjs';
-import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
+import { RULES_VERSION, legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 export const animals = Object.freeze({
   lion: '狮子', elephant: '大象', mouse: '鼠鼠', deer: '小鹿', turtle: '乌龟', weasel: '黄鼠狼', parrot: '鹦鹉',

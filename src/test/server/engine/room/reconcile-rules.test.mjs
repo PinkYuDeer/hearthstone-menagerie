@@ -14,7 +14,7 @@ import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/
 // Single-command integration boundary: canonical existing room inputs are
 // restored; source evidence is always extracted from actual reducer events.
 function fixture({ rabbit = false, manualClock = null } = {}) {
-  const input = room(); input.workflowVersion = 2; input.revision = 10;
+  const input = room(); input.revision = 10;
   input.players.forEach(player => { player.accountId = `account-${player.id}`; });
   if (rabbit) {
     input.current.picks.A = legacyIdFor('rabbit');

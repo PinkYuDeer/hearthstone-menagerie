@@ -9,13 +9,13 @@ import { actions } from '#web/js/tournament/runtime.js';
 // real commands; every submitted action is forwarded to the room, so a payload the server
 // refuses fails the test.
 const operation = /^[A-Za-z0-9_-]{16,100}$/;
-const playing = key => { const s = sourceScenario(key, 'native'); confirmOpenNotices(s); s.act('start_game'); return s; };
+const playing = key => { const s = sourceScenario(key, 'native'); confirmOpenNotices(s); s.start(); return s; };
 const postgame = key => { const s = playing(key); rank(s); confirmOpenNotices(s); s.act('finish_game'); return s; };
 
 test('W05 wolf player records a kill of a hunt target → record_combat for the declared hunt, pending judge review', async () => {
   const s = sourceScenario('wolf', 'native');
   s.act('request_skill', { payload: { targetIds: [s.id(3), s.id(4), s.id(5)] } }, s.players[0]);
-  confirmOpenNotices(s); s.act('start_game');
+  confirmOpenNotices(s); s.start();
   const p = openPage(s, 0);
   const form = p.mount(actions.combatMarkup()).querySelector('.player-combat-form');
   assert.deepEqual(form.querySelector('[name="combatTargetId"]').options.map(option => option.value).filter(Boolean), [s.id(3), s.id(4), s.id(5)]);

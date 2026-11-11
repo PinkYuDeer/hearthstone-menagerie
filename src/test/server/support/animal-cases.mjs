@@ -12,7 +12,7 @@ export function animalCase(key, source) {
   if (key === 'parrot' && source === 'copy') {
     const s = sourceScenario('parrot', 'native');
     assert.throws(() => declare(s, { mode: 'copy', targetId: s.id(0) }), { status: 400 });
-    s.act('start_game');
+    s.start();
     settle(s);
     assert.equal(score(s, 0).finalScore, 5);
     return;
@@ -48,7 +48,7 @@ export function animalCase(key, source) {
   } else if (pre.has(key)) request = use(input());
   if (request) receipts(s, request.id);
   confirmEntryNotices(s);
-  s.act('start_game');
+  s.start();
   if (key === 'pangolin') request = s.room.current.skills.find(skill => skill.status !== 'rejected' && skill.kind !== 'copy'
     && Number(skill.roleId) === roleId('pangolin'));
   if (passive.has(key)) request = s.room.current.skills.find(skill => skill.status === 'approved' && skill.kind !== 'copy' && (isGod ? skill.actorType === 'god' : skill.actorType !== 'god' && skill.playerId === s.id(0)));
@@ -166,7 +166,7 @@ export function animalCase(key, source) {
       if (s.room.current.rankings[0] === check.subjectId)
         s.act('record_skill_battle', { playerId: check.subjectId, metric: 'armored_win', gameRound: 20, armor: 0 });
     }
-    s.act('prepare_settlement');
+    s.prepare();
   }
   assert.equal(s.room.phase, 'settlement');
   assert.equal(pending(s).length, 0);

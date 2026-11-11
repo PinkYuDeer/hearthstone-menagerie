@@ -81,7 +81,7 @@ export function drawCardRemaining(player,state=viewState.room){
 
 // @tournament-source {"order":168,"kind":"declaration","name":"drawIsRolling"}
 
-export function drawIsRolling(){return !!viewState.room&&viewState.room.phase==='draw'&&viewState.room.workflowVersion===2&&viewState.room.players.some(p=>viewActions.drawCardRemaining(p)>0);}
+export function drawIsRolling(){return !!viewState.room&&viewState.room.phase==='draw'&&viewState.room.players.some(p=>viewActions.drawCardRemaining(p)>0);}
 // @tournament-end
 
 // @tournament-source {"order":169,"kind":"declaration","name":"animalRefreshReceipt"}
@@ -130,7 +130,7 @@ export function setDrawText(node,value){
 
 export function syncDrawPresentation(){
   clearTimeout(viewState.drawPresentationTimer);viewState.drawPresentationTimer=null;
-  if(!viewState.room||viewState.room.phase!=='draw'||viewState.room.workflowVersion!==2)return;
+  if(!viewState.room||viewState.room.phase!=='draw')return;
   if(!viewActions.drawAssigned()){
     const key=`${viewState.room.id}:${viewState.room.roundNumber}`;
     if(viewActions.isJudge()&&!viewState.automaticDrawAttempts.has(key)){

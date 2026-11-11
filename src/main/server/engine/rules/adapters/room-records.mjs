@@ -3,8 +3,11 @@
 import { animalKeyFor } from '#server/engine/rules/ruleset.mjs';
 import { animalForUse, instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { diceReferences } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
+import { ANIMAL_IMPLEMENTATIONS } from '#server/engine/rules/animals/implementations.mjs';
+import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 
-const passiveAnimals = new Set(['elephant', 'turtle', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog']);
+// Passive animals never carry a human declaration; the set comes from the definitions.
+const passiveAnimals = new Set(ANIMAL_IMPLEMENTATIONS.filter(isPassiveAnimal).map(animal => animal.key));
 const declarationFields = {
   lion: ['gameRound'], mouse: ['targetId'], deer: ['targetId'], weasel: ['targetId'],
   cat: ['gameRound', 'effectiveRound'], rabbit: ['gameRound', 'effectiveRound'],

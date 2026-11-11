@@ -31,20 +31,15 @@ export function draftProgressMarkup({isBan,order,completeCount,allDone,advanceLa
     return viewActions.stageProgressMarkup({label:ready?'等待裁判确认':'等待确认',count,total:crowd.players.length,help,state:ready?'ready':'waiting',className:'ban-progress pick-progress crowd-pick-progress',ariaLabel:'众选准备进度',valueText:`${count} / ${crowd.players.length} 名选手已准备就绪`,action:viewActions.isJudge()?`<button class="button gold" data-action="advance" data-submit ${allDone?'':'disabled'}>${advanceLabel}</button>`:viewActions.crowdPickReadyMarkup()});
   }
   const label=isBan?'禁用':'选角',total=order.length;
-  const help=allDone?`所有${isBan?'禁用':'身份'}已选齐，由裁判统一确认。`:isBan?viewState.room.roundNumber===1?'每人选 1 位，选择即提交。':'两名选手各选 4 位，选择即提交。':viewState.room.current.draftWorkflowVersion===3?'前三位身份已锁定，其余五人同时选择，低名次优先。':'八人同时选择，低分选手保留优先权。';
+  const help=allDone?`所有${isBan?'禁用':'身份'}已选齐，由裁判统一确认。`:isBan?viewState.room.roundNumber===1?'每人选 1 位，选择即提交。':'两名选手各选 4 位，选择即提交。':'前三位身份已锁定，其余五人同时选择，低名次优先。';
   return viewActions.stageProgressMarkup({label:allDone?'等待裁判确认':`等待${label}`,count:completeCount,total,help,state:allDone?'ready':'waiting',className:isBan?'ban-progress':'ban-progress pick-progress',ariaLabel:`${label}选择进度`,valueText:`${completeCount} / ${total} 名选手已${isBan?'选满禁用':'选择身份'}`,action:viewActions.isJudge()?`<button class="button gold" data-action="advance" data-submit ${allDone?'':'disabled'}>${advanceLabel}</button>`:''});
 }
-// @tournament-end
-
-// @tournament-source {"order":243,"kind":"declaration","name":"sequentialDraft"}
-
-export function sequentialDraft(){return viewState.room?.workflowVersion===2&&Number(viewState.room.current?.draftWorkflowVersion||viewState.room.settings?.draftWorkflowVersion||2)>=3;}
 // @tournament-end
 
 // @tournament-source {"order":244,"kind":"declaration","name":"crowdPickState"}
 
 export function crowdPickState(){
-  if(!viewState.room||viewState.room.phase!=='pick'||viewState.room.roundNumber<2||!viewActions.sequentialDraft())return null;
+  if(!viewState.room||viewState.room.phase!=='pick'||viewState.room.roundNumber<2)return null;
   const players=viewState.room.players.filter(player=>!(viewState.room.current.lockedPickIds||[]).includes(player.id));
   const ready=player=>{const value=viewState.room.current.pickReady?.[player.id];return !!viewState.room.current.picks[player.id]&&!!value&&value.roundNumber===viewState.room.roundNumber&&value.roleId===viewState.room.current.picks[player.id];};
   return {players,waiting:players.filter(player=>!ready(player)),ready};
@@ -95,7 +90,7 @@ export async function submitCrowdPickAdvance(form){
 
 // @tournament-source {"order":249,"kind":"declaration","name":"stageDraftTurnId"}
 
-export function stageDraftTurnId(){return viewState.room?.phase==='ban'&&viewActions.sequentialDraft()?(viewState.room.current.banOrder||[]).find(id=>!viewState.room.current.banConfirmed?.[id])||null:null;}
+export function stageDraftTurnId(){return viewState.room?.phase==='ban'?(viewState.room.current.banOrder||[]).find(id=>!viewState.room.current.banConfirmed?.[id])||null:null;}
 // @tournament-end
 
 // @tournament-source {"order":250,"kind":"declaration","name":"draftRosterOrder"}
@@ -114,8 +109,8 @@ export function draftPlayerStatusMarkup(id){
 // @tournament-source {"order":252,"kind":"declaration","name":"sortedDraftAnimals"}
 
 export function sortedDraftAnimals(){
-  const sequential=viewActions.sequentialDraft(),staged=viewState.room.phase==='ban'&&sequential,locked=viewState.room.current.lockedPickIds||[];
-  const picked=new Set(Object.entries(viewState.room.current.picks).filter(([id])=>!sequential||locked.includes(id)).map(([,role])=>Number(role)));
+  const staged=viewState.room.phase==='ban',locked=viewState.room.current.lockedPickIds||[];
+  const picked=new Set(Object.entries(viewState.room.current.picks).filter(([id])=>locked.includes(id)).map(([,role])=>Number(role)));
   const banned=new Set(Object.entries(viewState.room.current.bans).filter(([id])=>!staged||viewState.room.current.banConfirmed?.[id]).flatMap(([,values])=>values));
   const bucket=role=>banned.has(role.id)?2:picked.has(role.id)?1:0;
   return [...viewActions.roomAnimalRoles()].sort((a,b)=>bucket(a)-bucket(b));
@@ -149,7 +144,7 @@ export function stageDraftPhaseMarkup(){
 // @tournament-source {"order":255,"kind":"declaration","name":"updateStageDraft"}
 
 export async function updateStageDraft(button,ban=false){
-  if(viewState.busy||!viewActions.sequentialDraft()||viewState.room.phase!=='ban')return;
+  if(viewState.busy||viewState.room.phase!=='ban')return;
   const playerId=button.dataset.player;if(playerId!==viewActions.stageDraftTurnId()||!(viewActions.isJudge()||viewActions.myPlayer()?.id===playerId))return;
   const id=Number(button.dataset.role),required=viewState.room.current.banOrder.indexOf(playerId)+1,selected=viewState.room.current.picks[playerId]||null,selection=new Set(viewState.room.current.bans[playerId]||[]);
   let roleId=selected;
@@ -176,7 +171,7 @@ export function legacyDraftPhaseMarkup(){
   const crowd=!isBan&&viewActions.crowdPickState();
   const required=viewState.room.roundNumber===1?1:4;
   const done=id=>isBan?(viewState.room.current.bans[id]?.length||0)===required:!!viewState.room.current.picks[id];
-  const locked=viewState.room.current.lockedPickIds||[],selectionOrder=!isBan&&viewState.room.current.draftWorkflowVersion===3?order.filter(id=>!locked.includes(id)):order;
+  const locked=viewState.room.current.lockedPickIds||[],selectionOrder=!isBan?order.filter(id=>!locked.includes(id)):order;
   const myId=viewActions.myPlayer()?.id,pendingId=selectionOrder.find(id=>!done(id));
   const activeId=viewActions.isJudge()?(viewState.editingPlayerId&&selectionOrder.includes(viewState.editingPlayerId)?viewState.editingPlayerId:pendingId||selectionOrder[0]):myId;
   const displayOrder=viewActions.draftRosterOrder();
@@ -186,12 +181,12 @@ export function legacyDraftPhaseMarkup(){
   const othersBans=Object.entries(viewState.room.current.bans).filter(([id])=>!isBan||id!==activeId).flatMap(([,ids])=>ids);
   const selectedRole=viewState.room.current.picks[activeId], allDone=selectionOrder.length>0&&selectionOrder.every(done);
   const completeCount=selectionOrder.filter(done).length;
-  const banAdvanceLabel=viewState.room.roundNumber===1?(viewState.room.workflowVersion===2?'确认禁用，进入抽签':'确认禁用，分配角色'):'确认禁用，进入选角';
+  const banAdvanceLabel=viewState.room.roundNumber===1?'确认禁用，进入抽签':'确认禁用，进入选角';
   const progress=viewActions.draftProgressMarkup({isBan,order:selectionOrder,completeCount,allDone,advanceLabel:isBan?banAdvanceLabel:'确认选角，准备比赛'});
   return `<section class="panel phase-panel ${isBan?'draft-ban-phase':'draft-pick-phase'}"><div class="panel-heading"><div><p class="eyebrow muted">${isBan?'THE BAN':'THE PICK'} / ROUND ${String(viewState.room.roundNumber).padStart(2,'0')}</p><h2>${isBan?(viewState.room.roundNumber===1?'一起禁用，留下新的变数。':'后两名同时禁用，各选四位。'):'一起选择，低分优先。'}</h2></div></div>${progress}
     <ol class="turn-order" aria-label="本局完整参赛名单">${displayOrder.map((id,i)=>`<li data-draft-player="${id}" class="${done(id)&&(!crowd||locked.includes(id)||crowd.ready(viewActions.playerById(id)))?'completed':id===activeId?'active':''}"><span class="number-chip">${viewActions.playerById(id)?.number||i+1}</span><strong>${viewActions.escapeHTML(viewActions.playerName(id))}</strong>${viewActions.draftPlayerStatusMarkup(id)}<small>${isBan?!selectionOrder.includes(id)?'本阶段无需禁用':(viewState.room.current.bans[id]||[]).map(x=>viewActions.roleById(x)?.name).join(' · ')+(done(id)?' · 已选择':viewState.room.current.bans[id]?.length?` · ${viewState.room.current.bans[id].length} / ${required}`:'等待禁用'):done(id)?(viewActions.roleById(viewState.room.current.picks[id])?.name||'')+(crowd&&!locked.includes(id)?crowd.ready(viewActions.playerById(id))?' · 已就绪':' · 待准备':''):'等待选择'}</small></li>`).join('')}</ol>
     <div class="turn-banner"><div><span class="eyebrow muted">${allDone?crowd&&crowd.waiting.length?'等待选手准备':'选择已完成':isBan?'同时禁用':'按累计积分保留优先权'}</span><strong>${allDone?crowd&&crowd.waiting.length?'选中动物后，请准备就绪':'等待裁判确认下一步':isBan?'先选先占，每个动物只归一人':'所有人均可选择，低分可以抢选'}</strong></div>${viewActions.isJudge()?`<label>操作选手<select data-player-picker id="draft-player" aria-label="操作选手">${selectionOrder.map(id=>`<option value="${id}" ${id===activeId?'selected':''}>${viewActions.escapeHTML(viewActions.playerName(id))}${viewActions.playerById(id)?.connected===false||['left','kicked'].includes(viewActions.playerById(id)?.membership)?'（离线，裁判代选）':''}</option>`).join('')}</select></label>`:`<p>${canAct?(isBan?`选满 ${required} 位即提交，可随时改选`:'优先级更高时，可以选择他人已选动物'):isBan?'本局由累计第 7、8 名禁用':'入座后才能选择'}</p>`}</div>
-    <div class="draft-animal-grid">${(viewState.room.current.draftWorkflowVersion===3?viewActions.sortedDraftAnimals():isBan?viewActions.roomAnimalRoles():[...viewActions.roomAnimalRoles()].sort((a,b)=>Number(othersBans.includes(a.id))-Number(othersBans.includes(b.id)))).map(r=>{
+    <div class="draft-animal-grid">${viewActions.sortedDraftAnimals().map(r=>{
       const ownerId=Object.entries(isBan?viewState.room.current.bans:viewState.room.current.picks).find(([_id,value])=>isBan?value.includes(r.id):value===r.id)?.[0];
       const higherPick=ownerId&&ownerId!==activeId&&(locked.includes(ownerId)||order.indexOf(ownerId)<order.indexOf(activeId));
       const unavailable=isBan?!!ownerId&&ownerId!==activeId:othersBans.includes(r.id)||!!higherPick;

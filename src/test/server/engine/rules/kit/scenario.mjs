@@ -1,6 +1,6 @@
 /** Authored adapter/kernel inputs, never a substitute for old room-engine or HTTP tests.
  * Source: architecture §§3,15.6 / test-writing-rules §N, 1013/v2, 2026-11-03. */
-import { RULES_VERSION, WORKFLOW_VERSION, FACT_DEFINITIONS, defineFact, createRoomFacts,
+import { RULES_VERSION, FACT_DEFINITIONS, defineFact, createRoomFacts,
   deriveGrants, roomRecords, readRoomScoreInputs, legacyIdFor, animalKeyFor, animalForUse }
   from '#server/engine/rules/index.mjs';
 import { createHash } from 'node:crypto';
@@ -53,7 +53,7 @@ export function scenarioFactCatalog(snapshot, definitions = FACT_DEFINITIONS) {
 export class RuleScenario {
   constructor({ id = 'scenario', matchRound = 2, baseScores = [9, 7, 6, 5, 4, 3, 2, 1], at = fixedAt } = {}) {
     this.at = at;
-    this.input = { id, phase: 'playing', workflowVersion: WORKFLOW_VERSION, roundNumber: matchRound,
+    this.input = { id, phase: 'playing', roundNumber: matchRound,
       revision: 0, players: [], rounds: [], baseScores: copy(baseScores), judge: { id: 'judge' },
       current: { rulesVersion: RULES_VERSION, picks: {}, physicalRankings: [], rankings: [], skills: [], god: {},
         scenarioFacts: [], adjustments: {}, combatEvents: [], battleReports: [], damageReports: [], notices: [] } };

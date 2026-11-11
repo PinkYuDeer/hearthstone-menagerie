@@ -5,7 +5,6 @@
   "joinCode": "999999",
   "judgeName": "GuardJudge#1001",
   "judgeSessionToken": "fixture-session-0001",
-  "workflowVersion": 2,
   "plannedRounds": 3,
   "baseScores": [
    9,
@@ -152,9 +151,6 @@
   "seatHistory": {},
   "settings": {
    "skunkDamageMode": "single",
-   "godWorkflowVersion": 2,
-   "draftWorkflowVersion": 3,
-   "animalRulesVersion": "1013",
    "allowedAnimalRoleIds": [
     4,
     6,
@@ -188,7 +184,6 @@
   },
   "current": {
    "rulesVersion": "1013",
-   "draftWorkflowVersion": 3,
    "bans": {
     "fixture-000002": [
      1
@@ -252,7 +247,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000059",
+       "id": "fixture-000062",
        "kind": "defined",
        "at": "2026-01-01T08:00:42.000Z",
        "scope": {
@@ -301,7 +296,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000060",
+       "id": "fixture-000063",
        "kind": "defined",
        "at": "2026-01-01T08:00:42.000Z",
        "scope": {
@@ -350,7 +345,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000061",
+       "id": "fixture-000064",
        "kind": "defined",
        "at": "2026-01-01T08:00:42.000Z",
        "scope": {
@@ -399,7 +394,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000062",
+       "id": "fixture-000065",
        "kind": "defined",
        "at": "2026-01-01T08:00:42.000Z",
        "scope": {
@@ -448,7 +443,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000063",
+       "id": "fixture-000066",
        "kind": "defined",
        "at": "2026-01-01T08:00:42.000Z",
        "scope": {
@@ -497,7 +492,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000064",
+       "id": "fixture-000067",
        "kind": "defined",
        "at": "2026-01-01T08:00:42.000Z",
        "scope": {
@@ -546,7 +541,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000065",
+       "id": "fixture-000068",
        "kind": "defined",
        "at": "2026-01-01T08:00:42.000Z",
        "scope": {
@@ -595,7 +590,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000066",
+       "id": "fixture-000069",
        "kind": "defined",
        "at": "2026-01-01T08:00:42.000Z",
        "scope": {
@@ -644,7 +639,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000067",
+       "id": "fixture-000070",
        "kind": "defined",
        "at": "2026-01-01T08:00:42.000Z",
        "scope": {
@@ -680,10 +675,10 @@
          "stage": "pre",
          "kind": "use",
          "charges": 1,
-         "enforced": false,
+         "enforced": true,
          "uses": []
         },
-        "digest": "0397ba2ea0f5b1215d4c6e7e11d8dff098a262b1ab6d528159ea6e9e296918dc",
+        "digest": "1636c140c3c2427985f8888c3196927680ce43269b6cb2ee76f27e8eb49f52a9",
         "resolved": false,
         "resolution": null
        }
@@ -695,7 +690,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000068",
+       "id": "fixture-000071",
        "kind": "defined",
        "at": "2026-01-01T08:00:43.000Z",
        "scope": {
@@ -732,10 +727,10 @@
          "stage": "post",
          "kind": "use",
          "charges": 1,
-         "enforced": false,
+         "enforced": true,
          "uses": []
         },
-        "digest": "4ff5f3d909e451285617e400f53220acad2a15f35c4bbba2e9095a641098cbb2",
+        "digest": "ac6a34a63ed2c1b341230f2b880246b25103f16ffb310d898427ace750013dcf",
         "resolved": false,
         "resolution": null
        }
@@ -747,7 +742,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000069",
+       "id": "fixture-000072",
        "kind": "defined",
        "at": "2026-01-01T08:00:44.000Z",
        "scope": {
@@ -783,10 +778,10 @@
          "stage": "pre",
          "kind": "use",
          "charges": 1,
-         "enforced": false,
+         "enforced": true,
          "uses": []
         },
-        "digest": "8ce7fdc11cf62aa69575353998ef59dad600193670a79179cc68c72f0411d71b",
+        "digest": "99e1f34cf2df02d8ca25ee851445c15f87b157af93413302c61fefc8e401dfe5",
         "resolved": false,
         "resolution": null
        }
@@ -798,7 +793,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000070",
+       "id": "fixture-000073",
        "kind": "defined",
        "at": "2026-01-01T08:00:45.000Z",
        "scope": {
@@ -834,10 +829,10 @@
          "stage": "pre",
          "kind": "use",
          "charges": 1,
-         "enforced": false,
+         "enforced": true,
          "uses": []
         },
-        "digest": "c0628cb1174dd684c53e75bca0189a204d70575d10d60bae4271a2a89ba61c6e",
+        "digest": "1f4fa28b25f95286605c32bb84532645da979a2ac5d70767be188ded6d8821f0",
         "resolved": false,
         "resolution": null
        }
@@ -849,7 +844,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000071",
+       "id": "fixture-000074",
        "kind": "defined",
        "at": "2026-01-01T08:00:46.000Z",
        "scope": {
@@ -885,10 +880,10 @@
          "stage": "pre",
          "kind": "use",
          "charges": 1,
-         "enforced": false,
+         "enforced": true,
          "uses": []
         },
-        "digest": "c1068f581688ee2532fdafae73526e33129c8c39efd501f40398593b1bcd0202",
+        "digest": "142e4f3001e2943e7f6bf91ec5ce7e136ec1b7891995fd33bed38f40103c9a19",
         "resolved": false,
         "resolution": null
        }
@@ -900,7 +895,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000072",
+       "id": "fixture-000075",
        "kind": "defined",
        "at": "2026-01-01T08:00:47.000Z",
        "scope": {
@@ -936,10 +931,10 @@
          "stage": "pre",
          "kind": "use",
          "charges": 1,
-         "enforced": false,
+         "enforced": true,
          "uses": []
         },
-        "digest": "ba55bce407d6e5a044f40a9e87c9f88573e2e9704703f60a7ab32d85bc5b7fcf",
+        "digest": "a2c2ddc532a6ec1eb66a6f344262e5617a33ec18b1fc132f136b25b57dd7f75f",
         "resolved": false,
         "resolution": null
        }
@@ -951,7 +946,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000073",
+       "id": "fixture-000076",
        "kind": "defined",
        "at": "2026-01-01T08:00:48.000Z",
        "scope": {
@@ -987,10 +982,10 @@
          "stage": "pre",
          "kind": "use",
          "charges": 1,
-         "enforced": false,
+         "enforced": true,
          "uses": []
         },
-        "digest": "251546ea101ec13382371c01cf2033185f3eedcff98e7b2448963dfececc56e8",
+        "digest": "789800cb1d0352246d3bef81baa4600c91f3d363bd3ec8a3f368db790768d0e1",
         "resolved": false,
         "resolution": null
        }
@@ -1002,7 +997,7 @@
      "receipts": [],
      "history": [
       {
-       "id": "fixture-000074",
+       "id": "fixture-000077",
        "kind": "defined",
        "at": "2026-01-01T08:00:56.000Z",
        "scope": {
@@ -1038,10 +1033,10 @@
          "stage": "pre",
          "kind": "use",
          "charges": 1,
-         "enforced": false,
+         "enforced": true,
          "uses": []
         },
-        "digest": "66ab76873f3dc5ba653f7441f79c23021716951a8d35a2c53142455b15841029",
+        "digest": "157068143a2786a73dd6ed4d7338e30286a567507d06af9b68f6377cb9df070d",
         "resolved": false,
         "resolution": null
        }
@@ -1387,10 +1382,10 @@
       "stage": "pre",
       "kind": "use",
       "charges": 1,
-      "enforced": false,
+      "enforced": true,
       "uses": []
      },
-     "digest": "0397ba2ea0f5b1215d4c6e7e11d8dff098a262b1ab6d528159ea6e9e296918dc",
+     "digest": "1636c140c3c2427985f8888c3196927680ce43269b6cb2ee76f27e8eb49f52a9",
      "resolved": false,
      "resolution": null,
      "generation": 1,
@@ -1425,10 +1420,10 @@
       "stage": "post",
       "kind": "use",
       "charges": 1,
-      "enforced": false,
+      "enforced": true,
       "uses": []
      },
-     "digest": "4ff5f3d909e451285617e400f53220acad2a15f35c4bbba2e9095a641098cbb2",
+     "digest": "ac6a34a63ed2c1b341230f2b880246b25103f16ffb310d898427ace750013dcf",
      "resolved": false,
      "resolution": null,
      "generation": 1,
@@ -1462,10 +1457,10 @@
       "stage": "pre",
       "kind": "use",
       "charges": 1,
-      "enforced": false,
+      "enforced": true,
       "uses": []
      },
-     "digest": "8ce7fdc11cf62aa69575353998ef59dad600193670a79179cc68c72f0411d71b",
+     "digest": "99e1f34cf2df02d8ca25ee851445c15f87b157af93413302c61fefc8e401dfe5",
      "resolved": false,
      "resolution": null,
      "generation": 1,
@@ -1499,10 +1494,10 @@
       "stage": "pre",
       "kind": "use",
       "charges": 1,
-      "enforced": false,
+      "enforced": true,
       "uses": []
      },
-     "digest": "c0628cb1174dd684c53e75bca0189a204d70575d10d60bae4271a2a89ba61c6e",
+     "digest": "1f4fa28b25f95286605c32bb84532645da979a2ac5d70767be188ded6d8821f0",
      "resolved": false,
      "resolution": null,
      "generation": 1,
@@ -1536,10 +1531,10 @@
       "stage": "pre",
       "kind": "use",
       "charges": 1,
-      "enforced": false,
+      "enforced": true,
       "uses": []
      },
-     "digest": "c1068f581688ee2532fdafae73526e33129c8c39efd501f40398593b1bcd0202",
+     "digest": "142e4f3001e2943e7f6bf91ec5ce7e136ec1b7891995fd33bed38f40103c9a19",
      "resolved": false,
      "resolution": null,
      "generation": 1,
@@ -1573,10 +1568,10 @@
       "stage": "pre",
       "kind": "use",
       "charges": 1,
-      "enforced": false,
+      "enforced": true,
       "uses": []
      },
-     "digest": "ba55bce407d6e5a044f40a9e87c9f88573e2e9704703f60a7ab32d85bc5b7fcf",
+     "digest": "a2c2ddc532a6ec1eb66a6f344262e5617a33ec18b1fc132f136b25b57dd7f75f",
      "resolved": false,
      "resolution": null,
      "generation": 1,
@@ -1610,10 +1605,10 @@
       "stage": "pre",
       "kind": "use",
       "charges": 1,
-      "enforced": false,
+      "enforced": true,
       "uses": []
      },
-     "digest": "251546ea101ec13382371c01cf2033185f3eedcff98e7b2448963dfececc56e8",
+     "digest": "789800cb1d0352246d3bef81baa4600c91f3d363bd3ec8a3f368db790768d0e1",
      "resolved": false,
      "resolution": null,
      "generation": 1,
@@ -1647,10 +1642,10 @@
       "stage": "pre",
       "kind": "use",
       "charges": 1,
-      "enforced": false,
+      "enforced": true,
       "uses": []
      },
-     "digest": "66ab76873f3dc5ba653f7441f79c23021716951a8d35a2c53142455b15841029",
+     "digest": "157068143a2786a73dd6ed4d7338e30286a567507d06af9b68f6377cb9df070d",
      "resolved": false,
      "resolution": null,
      "generation": 1,
@@ -1904,6 +1899,12 @@
         "category": "invariant",
         "code": "rankings",
         "message": "请先登记完整名次"
+       },
+       {
+        "category": "declaration",
+        "code": "declaration",
+        "message": "请确认当前未发动名单",
+        "id": "977b1a4c797e2e334f3fe059a71be22560ff9387a863c0cec00e141fdb73b381"
        },
        {
         "category": "settlement",
@@ -2852,10 +2853,10 @@
        "stage": "pre",
        "kind": "use",
        "charges": 1,
-       "enforced": false,
+       "enforced": true,
        "uses": []
       },
-      "digest": "0397ba2ea0f5b1215d4c6e7e11d8dff098a262b1ab6d528159ea6e9e296918dc",
+      "digest": "1636c140c3c2427985f8888c3196927680ce43269b6cb2ee76f27e8eb49f52a9",
       "resolved": false,
       "resolution": null,
       "generation": 1,
@@ -2890,10 +2891,10 @@
        "stage": "post",
        "kind": "use",
        "charges": 1,
-       "enforced": false,
+       "enforced": true,
        "uses": []
       },
-      "digest": "4ff5f3d909e451285617e400f53220acad2a15f35c4bbba2e9095a641098cbb2",
+      "digest": "ac6a34a63ed2c1b341230f2b880246b25103f16ffb310d898427ace750013dcf",
       "resolved": false,
       "resolution": null,
       "generation": 1,
@@ -2927,10 +2928,10 @@
        "stage": "pre",
        "kind": "use",
        "charges": 1,
-       "enforced": false,
+       "enforced": true,
        "uses": []
       },
-      "digest": "8ce7fdc11cf62aa69575353998ef59dad600193670a79179cc68c72f0411d71b",
+      "digest": "99e1f34cf2df02d8ca25ee851445c15f87b157af93413302c61fefc8e401dfe5",
       "resolved": false,
       "resolution": null,
       "generation": 1,
@@ -2964,10 +2965,10 @@
        "stage": "pre",
        "kind": "use",
        "charges": 1,
-       "enforced": false,
+       "enforced": true,
        "uses": []
       },
-      "digest": "c0628cb1174dd684c53e75bca0189a204d70575d10d60bae4271a2a89ba61c6e",
+      "digest": "1f4fa28b25f95286605c32bb84532645da979a2ac5d70767be188ded6d8821f0",
       "resolved": false,
       "resolution": null,
       "generation": 1,
@@ -3001,10 +3002,10 @@
        "stage": "pre",
        "kind": "use",
        "charges": 1,
-       "enforced": false,
+       "enforced": true,
        "uses": []
       },
-      "digest": "c1068f581688ee2532fdafae73526e33129c8c39efd501f40398593b1bcd0202",
+      "digest": "142e4f3001e2943e7f6bf91ec5ce7e136ec1b7891995fd33bed38f40103c9a19",
       "resolved": false,
       "resolution": null,
       "generation": 1,
@@ -3038,10 +3039,10 @@
        "stage": "pre",
        "kind": "use",
        "charges": 1,
-       "enforced": false,
+       "enforced": true,
        "uses": []
       },
-      "digest": "ba55bce407d6e5a044f40a9e87c9f88573e2e9704703f60a7ab32d85bc5b7fcf",
+      "digest": "a2c2ddc532a6ec1eb66a6f344262e5617a33ec18b1fc132f136b25b57dd7f75f",
       "resolved": false,
       "resolution": null,
       "generation": 1,
@@ -3075,10 +3076,10 @@
        "stage": "pre",
        "kind": "use",
        "charges": 1,
-       "enforced": false,
+       "enforced": true,
        "uses": []
       },
-      "digest": "251546ea101ec13382371c01cf2033185f3eedcff98e7b2448963dfececc56e8",
+      "digest": "789800cb1d0352246d3bef81baa4600c91f3d363bd3ec8a3f368db790768d0e1",
       "resolved": false,
       "resolution": null,
       "generation": 1,
@@ -3112,10 +3113,10 @@
        "stage": "pre",
        "kind": "use",
        "charges": 1,
-       "enforced": false,
+       "enforced": true,
        "uses": []
       },
-      "digest": "66ab76873f3dc5ba653f7441f79c23021716951a8d35a2c53142455b15841029",
+      "digest": "157068143a2786a73dd6ed4d7338e30286a567507d06af9b68f6377cb9df070d",
       "resolved": false,
       "resolution": null,
       "generation": 1,
@@ -3151,12 +3152,73 @@
      "roleId": 10,
      "confirmedAt": "2026-01-01T08:00:54.000Z"
     }
+   },
+   "declarationWaivers": {
+    "fixture-000078": {
+     "id": "fixture-000078",
+     "at": "2026-01-01T08:00:57.000Z",
+     "actorRole": "judge",
+     "actorId": "judge-fixture-000001",
+     "edge": "pregame->playing",
+     "playerIds": [
+      "fixture-000002",
+      "fixture-000004",
+      "fixture-000005",
+      "fixture-000006",
+      "fixture-000007",
+      "fixture-000008",
+      "god-fixture-000001"
+     ],
+     "scope": [
+      {
+       "key": "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]",
+       "digest": "1636c140c3c2427985f8888c3196927680ce43269b6cb2ee76f27e8eb49f52a9",
+       "generation": 1,
+       "active": true
+      },
+      {
+       "key": "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]",
+       "digest": "99e1f34cf2df02d8ca25ee851445c15f87b157af93413302c61fefc8e401dfe5",
+       "generation": 1,
+       "active": true
+      },
+      {
+       "key": "[\"native:fixture-000005:monkey\",\"review\",[\"fixture-000005\"],\"declaration:pre\"]",
+       "digest": "1f4fa28b25f95286605c32bb84532645da979a2ac5d70767be188ded6d8821f0",
+       "generation": 1,
+       "active": true
+      },
+      {
+       "key": "[\"native:fixture-000006:spider\",\"review\",[\"fixture-000006\"],\"declaration:pre\"]",
+       "digest": "142e4f3001e2943e7f6bf91ec5ce7e136ec1b7891995fd33bed38f40103c9a19",
+       "generation": 1,
+       "active": true
+      },
+      {
+       "key": "[\"native:fixture-000007:mandarin-duck\",\"review\",[\"fixture-000007\"],\"declaration:pre\"]",
+       "digest": "a2c2ddc532a6ec1eb66a6f344262e5617a33ec18b1fc132f136b25b57dd7f75f",
+       "generation": 1,
+       "active": true
+      },
+      {
+       "key": "[\"native:fixture-000008:flamingo\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]",
+       "digest": "789800cb1d0352246d3bef81baa4600c91f3d363bd3ec8a3f368db790768d0e1",
+       "generation": 1,
+       "active": true
+      },
+      {
+       "key": "[\"symbiosis:god-fixture-000001:peacock\",\"review\",[\"god-fixture-000001\"],\"declaration:pre\"]",
+       "digest": "157068143a2786a73dd6ed4d7338e30286a567507d06af9b68f6377cb9df070d",
+       "generation": 1,
+       "active": true
+      }
+     ]
+    }
    }
   },
   "rounds": [
    {
     "rulesVersion": "1013",
-    "draftWorkflowVersion": 3,
     "bans": {},
     "banConfirmed": {},
     "picks": {
@@ -3199,6 +3261,65 @@
     "achievementReports": [],
     "postgameCombatChecks": [],
     "ruleFacts": [],
+    "declarationWaivers": {
+     "fixture-000024": {
+      "id": "fixture-000024",
+      "at": "2026-01-01T08:00:22.000Z",
+      "actorRole": "judge",
+      "actorId": "judge-fixture-000001",
+      "edge": "pregame->playing",
+      "playerIds": [
+       "fixture-000002",
+       "fixture-000004",
+       "fixture-000008",
+       "fixture-000009"
+      ],
+      "scope": [
+       {
+        "key": "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]",
+        "digest": "1636c140c3c2427985f8888c3196927680ce43269b6cb2ee76f27e8eb49f52a9",
+        "generation": 1,
+        "active": true
+       },
+       {
+        "key": "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]",
+        "digest": "99e1f34cf2df02d8ca25ee851445c15f87b157af93413302c61fefc8e401dfe5",
+        "generation": 1,
+        "active": true
+       },
+       {
+        "key": "[\"native:fixture-000008:spider\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]",
+        "digest": "907aff8ff8b593e913773476dc3990c78ce17c5d15c9dfe4d0687b5ab273013c",
+        "generation": 1,
+        "active": true
+       },
+       {
+        "key": "[\"native:fixture-000009:mandarin-duck\",\"review\",[\"fixture-000009\"],\"declaration:pre\"]",
+        "digest": "75a6fc3e1a9021ac8088c6523d722874e6929256ab897a3448f1ba28505480bb",
+        "generation": 1,
+        "active": true
+       }
+      ]
+     },
+     "fixture-000051": {
+      "id": "fixture-000051",
+      "at": "2026-01-01T08:00:40.000Z",
+      "actorRole": "judge",
+      "actorId": "judge-fixture-000001",
+      "edge": "postgame->settlement",
+      "playerIds": [
+       "fixture-000003"
+      ],
+      "scope": [
+       {
+        "key": "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]",
+        "digest": "ac6a34a63ed2c1b341230f2b880246b25103f16ffb310d898427ace750013dcf",
+        "generation": 1,
+        "active": true
+       }
+      ]
+     }
+    },
     "obligationRecords": {
      "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000002\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
       "generation": 1,
@@ -3248,7 +3369,7 @@
         }
        },
        {
-        "id": "fixture-000040",
+        "id": "fixture-000041",
         "kind": "retired",
         "at": "2026-01-01T08:00:31.000Z",
         "generation": 1,
@@ -3304,7 +3425,7 @@
         }
        },
        {
-        "id": "fixture-000038",
+        "id": "fixture-000039",
         "kind": "retired",
         "at": "2026-01-01T08:00:30.000Z",
         "generation": 1,
@@ -3360,7 +3481,7 @@
         }
        },
        {
-        "id": "fixture-000036",
+        "id": "fixture-000037",
         "kind": "retired",
         "at": "2026-01-01T08:00:29.000Z",
         "generation": 1,
@@ -3416,7 +3537,7 @@
         }
        },
        {
-        "id": "fixture-000034",
+        "id": "fixture-000035",
         "kind": "retired",
         "at": "2026-01-01T08:00:28.000Z",
         "generation": 1,
@@ -3472,7 +3593,7 @@
         }
        },
        {
-        "id": "fixture-000032",
+        "id": "fixture-000033",
         "kind": "retired",
         "at": "2026-01-01T08:00:27.000Z",
         "generation": 1,
@@ -3528,7 +3649,7 @@
         }
        },
        {
-        "id": "fixture-000030",
+        "id": "fixture-000031",
         "kind": "retired",
         "at": "2026-01-01T08:00:26.000Z",
         "generation": 1,
@@ -3584,7 +3705,7 @@
         }
        },
        {
-        "id": "fixture-000028",
+        "id": "fixture-000029",
         "kind": "retired",
         "at": "2026-01-01T08:00:25.000Z",
         "generation": 1,
@@ -3640,7 +3761,7 @@
         }
        },
        {
-        "id": "fixture-000026",
+        "id": "fixture-000027",
         "kind": "retired",
         "at": "2026-01-01T08:00:24.000Z",
         "generation": 1,
@@ -3689,10 +3810,10 @@
           "stage": "pre",
           "kind": "use",
           "charges": 1,
-          "enforced": false,
+          "enforced": true,
           "uses": []
          },
-         "digest": "0397ba2ea0f5b1215d4c6e7e11d8dff098a262b1ab6d528159ea6e9e296918dc",
+         "digest": "1636c140c3c2427985f8888c3196927680ce43269b6cb2ee76f27e8eb49f52a9",
          "resolved": false,
          "resolution": null
         }
@@ -3701,7 +3822,29 @@
      },
      "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]": {
       "generation": 1,
-      "receipts": [],
+      "receipts": [
+       {
+        "key": "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]",
+        "digest": "ac6a34a63ed2c1b341230f2b880246b25103f16ffb310d898427ace750013dcf",
+        "generation": 1,
+        "kind": "review",
+        "id": "fixture-000052",
+        "at": "2026-01-01T08:00:40.000Z",
+        "actorId": "judge-fixture-000001",
+        "actorRole": "judge",
+        "useId": null,
+        "instanceId": "native:fixture-000003:weasel",
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        },
+        "audience": [
+         "fixture-000003"
+        ]
+       }
+      ],
       "history": [
        {
         "id": "fixture-000019",
@@ -3741,10 +3884,10 @@
           "stage": "post",
           "kind": "use",
           "charges": 1,
-          "enforced": false,
+          "enforced": true,
           "uses": []
          },
-         "digest": "4ff5f3d909e451285617e400f53220acad2a15f35c4bbba2e9095a641098cbb2",
+         "digest": "ac6a34a63ed2c1b341230f2b880246b25103f16ffb310d898427ace750013dcf",
          "resolved": false,
          "resolution": null
         }
@@ -3792,10 +3935,10 @@
           "stage": "pre",
           "kind": "use",
           "charges": 1,
-          "enforced": false,
+          "enforced": true,
           "uses": []
          },
-         "digest": "8ce7fdc11cf62aa69575353998ef59dad600193670a79179cc68c72f0411d71b",
+         "digest": "99e1f34cf2df02d8ca25ee851445c15f87b157af93413302c61fefc8e401dfe5",
          "resolved": false,
          "resolution": null
         }
@@ -3843,10 +3986,10 @@
           "stage": "pre",
           "kind": "use",
           "charges": 1,
-          "enforced": false,
+          "enforced": true,
           "uses": []
          },
-         "digest": "d63ff2a20e70d4f5379a87ad469e045751654b01458e3fec4efd11e7d5435b3e",
+         "digest": "907aff8ff8b593e913773476dc3990c78ce17c5d15c9dfe4d0687b5ab273013c",
          "resolved": false,
          "resolution": null
         }
@@ -3894,10 +4037,10 @@
           "stage": "pre",
           "kind": "use",
           "charges": 1,
-          "enforced": false,
+          "enforced": true,
           "uses": []
          },
-         "digest": "427fd545385d38a7179bdf693000a3ae5de11572298014aa5ff749879d70976c",
+         "digest": "75a6fc3e1a9021ac8088c6523d722874e6929256ab897a3448f1ba28505480bb",
          "resolved": false,
          "resolution": null
         }
@@ -3952,7 +4095,7 @@
         }
        },
        {
-        "id": "fixture-000024",
+        "id": "fixture-000025",
         "kind": "retired",
         "at": "2026-01-01T08:00:23.000Z",
         "generation": 1,
@@ -3963,7 +4106,7 @@
     },
     "manualRuleHistory": [
      {
-      "id": "fixture-000025",
+      "id": "fixture-000026",
       "type": "rank",
       "at": "2026-01-01T08:00:24.000Z",
       "actor": {
@@ -3997,7 +4140,7 @@
       }
      },
      {
-      "id": "fixture-000027",
+      "id": "fixture-000028",
       "type": "rank",
       "at": "2026-01-01T08:00:25.000Z",
       "actor": {
@@ -4031,7 +4174,7 @@
       }
      },
      {
-      "id": "fixture-000029",
+      "id": "fixture-000030",
       "type": "rank",
       "at": "2026-01-01T08:00:26.000Z",
       "actor": {
@@ -4065,7 +4208,7 @@
       }
      },
      {
-      "id": "fixture-000031",
+      "id": "fixture-000032",
       "type": "rank",
       "at": "2026-01-01T08:00:27.000Z",
       "actor": {
@@ -4099,7 +4242,7 @@
       }
      },
      {
-      "id": "fixture-000033",
+      "id": "fixture-000034",
       "type": "rank",
       "at": "2026-01-01T08:00:28.000Z",
       "actor": {
@@ -4133,7 +4276,7 @@
       }
      },
      {
-      "id": "fixture-000035",
+      "id": "fixture-000036",
       "type": "rank",
       "at": "2026-01-01T08:00:29.000Z",
       "actor": {
@@ -4167,7 +4310,7 @@
       }
      },
      {
-      "id": "fixture-000037",
+      "id": "fixture-000038",
       "type": "rank",
       "at": "2026-01-01T08:00:30.000Z",
       "actor": {
@@ -4201,7 +4344,7 @@
       }
      },
      {
-      "id": "fixture-000039",
+      "id": "fixture-000040",
       "type": "rank",
       "at": "2026-01-01T08:00:31.000Z",
       "actor": {
@@ -4235,7 +4378,7 @@
       }
      },
      {
-      "id": "fixture-000041",
+      "id": "fixture-000042",
       "type": "set_elimination_round",
       "at": "2026-01-01T08:00:32.000Z",
       "actor": {
@@ -4253,7 +4396,7 @@
       }
      },
      {
-      "id": "fixture-000042",
+      "id": "fixture-000043",
       "type": "set_elimination_round",
       "at": "2026-01-01T08:00:33.000Z",
       "actor": {
@@ -4274,7 +4417,7 @@
       }
      },
      {
-      "id": "fixture-000043",
+      "id": "fixture-000044",
       "type": "set_elimination_round",
       "at": "2026-01-01T08:00:34.000Z",
       "actor": {
@@ -4297,7 +4440,7 @@
       }
      },
      {
-      "id": "fixture-000044",
+      "id": "fixture-000045",
       "type": "set_elimination_round",
       "at": "2026-01-01T08:00:35.000Z",
       "actor": {
@@ -4322,7 +4465,7 @@
       }
      },
      {
-      "id": "fixture-000045",
+      "id": "fixture-000046",
       "type": "set_elimination_round",
       "at": "2026-01-01T08:00:36.000Z",
       "actor": {
@@ -4349,7 +4492,7 @@
       }
      },
      {
-      "id": "fixture-000046",
+      "id": "fixture-000047",
       "type": "set_elimination_round",
       "at": "2026-01-01T08:00:37.000Z",
       "actor": {
@@ -4378,7 +4521,7 @@
       }
      },
      {
-      "id": "fixture-000047",
+      "id": "fixture-000048",
       "type": "set_elimination_round",
       "at": "2026-01-01T08:00:38.000Z",
       "actor": {
@@ -4634,7 +4777,7 @@
     },
     "postgameTransitions": [
      {
-      "id": "fixture-000048",
+      "id": "fixture-000049",
       "at": "2026-01-01T08:00:39.000Z",
       "from": "playing",
       "to": "postgame",
@@ -4651,7 +4794,7 @@
       }
      },
      {
-      "id": "fixture-000049",
+      "id": "fixture-000050",
       "at": "2026-01-01T08:00:40.000Z",
       "from": "postgame",
       "to": "settlement",
@@ -4879,7 +5022,7 @@
     },
     "confirmedAt": "2026-01-01T08:00:41.000Z",
     "confirmation": {
-     "id": "fixture-000050",
+     "id": "fixture-000053",
      "actor": {
       "role": "judge",
       "id": "judge-fixture-000001"

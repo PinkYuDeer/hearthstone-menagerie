@@ -13,7 +13,7 @@ export const applyEvidence = (s, snapshot, options) => s.engine
   ? s.engine.reconcileRules(s.room.id, snapshot, options) : s.admit(snapshot, options);
 
 export function bindFactGame(s) {
-  if (s.room.phase === 'pregame') s.act('start_game');
+  if (s.room.phase === 'pregame') s.start();
   // The command layer admits the sealed game scope itself when the first
   // evidence snapshot arrives; no old website projection is involved.
   return;

@@ -13,7 +13,7 @@ import { setup, room, at, ids, physicalFact, sessions } from '#test/server/engin
 // Real source reducer → sealed snapshot → raw fact pool → real derivation's
 // candidate projection. Only canonical room records are restored as test inputs.
 function input({ manual = true, incomplete = false, combatPartial = false } = {}) {
-  const value = room(); value.workflowVersion = 2;
+  const value = room();
   value.formalCompanion = { enabled: true, version: 2, roomRound: 1, gameUuid: 'review-game' };
   const context = { gameUuid: 'review-game', gameType: 'friendly', localRole: 'player', localPlayerId: 1,
     perspectiveOwner: 1, intervalId: 'review-interval' };
@@ -125,7 +125,7 @@ test('ingest review stale candidate: digest/id/coordinate/source/scope changes �
 });
 
 test('withdrawn coordinate survives an unrelated sealed turn update; a genuine new source event for that coordinate can be reviewed again', () => {
-  const value = room(); value.workflowVersion = 2;
+  const value = room();
   physicalFact(value, 'board.recruitStart', { gameRound: 4 }, {
     players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })),
   }, 'manual-board');

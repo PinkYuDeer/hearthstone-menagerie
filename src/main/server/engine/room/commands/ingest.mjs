@@ -59,10 +59,10 @@ const reconcile = { type: 'reconcile_rules', authority: ['capability:ingest_reco
     const roomEvent = payload.roomEvent ? structuredClone(payload.roomEvent) : null;
     const evidenceWithMetadata = (patch, previousEvidence) => roomEvent
       ? { ...(patch?.['current.ingestEvidence'] ?? previousEvidence ?? {}), roomEvent } : patch;
+    // An unchanged seal only advances the room-event metadata; its clock was
+    // written when the seal was first admitted (stage 10 removed the back-fill).
     if (!accepted.changed) {
-      const clock = snapshotClockPatch(room, payload.snapshot);
-      const evidence = roomEvent ? evidenceWithMetadata(null, room.current?.ingestEvidence) : null;
-      const patch = { ...clock.patch, ...(evidence ? { 'current.ingestEvidence': evidence } : {}) };
+      const patch = roomEvent ? { 'current.ingestEvidence': evidenceWithMetadata(null, room.current?.ingestEvidence) } : {};
       const changed = Object.keys(patch).length > 0;
       return { patch, changed, result: { changed } };
     }

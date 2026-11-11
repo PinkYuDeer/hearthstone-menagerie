@@ -116,7 +116,7 @@ export function settlementProgressMarkup(){
 // @tournament-source {"order":484,"kind":"declaration","name":"settlementMarkup"}
 
 export function settlementMarkup(){
-  const markup=viewActions.sequentialDraft()?viewActions.legacySettlementMarkup().replace('下一局后两名各 BAN 4 位，之后按累计总积分由低到高选角','下一局第 8 名选 1 禁 1、第 7 名选 1 禁 2、第 6 名选 1 禁 3；确认后其余五人选择剩余动物'):viewActions.legacySettlementMarkup();
+  const markup=viewActions.legacySettlementMarkup().replace('下一局后两名各 BAN 4 位，之后按累计总积分由低到高选角','下一局第 8 名选 1 禁 1、第 7 名选 1 禁 2、第 6 名选 1 禁 3；确认后其余五人选择剩余动物');
   return viewActions.isJudge()&&viewState.room.roundNumber<viewState.room.plannedRounds&&!viewActions.roundReviewProgressState().blockers.length?markup.replace('class="panel phase-panel"','class="panel phase-panel settlement-next-ready"'):markup;
 }
 

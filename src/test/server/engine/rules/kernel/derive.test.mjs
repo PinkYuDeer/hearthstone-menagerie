@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { derive, createCommandDeriver, RULE_SET, legacyIdFor } from '#server/engine/rules/index.mjs';
 
 // Pure kernel input represents persisted choices; no runtime cache is assembled (§N.1.3).
-const input = id => ({ id, revision: 1, roundNumber: 1, workflowVersion: 2,
+const input = id => ({ id, revision: 1, roundNumber: 1,
   players: [{ id: 'A' }], current: { rulesVersion: '1013', picks: { A: legacyIdFor('bear') },
     skills: [], rankings: [], eliminationRounds: {} } });
 

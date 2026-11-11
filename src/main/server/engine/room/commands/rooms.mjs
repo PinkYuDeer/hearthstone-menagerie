@@ -60,11 +60,10 @@ const createRoom = {
     if (!Array.isArray(baseScores) || baseScores.length !== 8 || baseScores.some(score => typeof score !== 'number' || !Number.isFinite(score) || score < -100 || score > 100)) reject('名次积分须为 8 项，且每项在 -100–100 之间');
     const orderBasis = payload.orderBasis ?? 'total';
     if (!['round', 'total'].includes(orderBasis)) reject('排序依据须为 round 或 total');
-    const id = ctx.id(), draftVersion = 3;
+    const id = ctx.id();
     const room = { id, title, judgeName: actor.role === 'judge' ? actor.name : '自动裁判',
       judgeSessionToken: actor.role === 'judge' ? token : null, plannedRounds, baseScores: [...baseScores], orderBasis,
-      workflowVersion: 2, settings: { skunkDamageMode: 'single', godWorkflowVersion: 2,
-        draftWorkflowVersion: draftVersion, animalRulesVersion: RULES_VERSION },
+      settings: { skunkDamageMode: 'single' },
       phase: 'lobby', revision: 0, roundNumber: 1, players: [], formerPlayers: [], seatHistory: {},
       rounds: [], current: emptyCurrent(), createdAt: ctx.at };
     if (automaticReferee) {
@@ -76,12 +75,9 @@ const createRoom = {
         room.god = { id: `god-${id}`, name: '自动裁判', roleId: GOD_ROLE_ID, automatic: true };
       }
     }
-    room.current.draftWorkflowVersion = draftVersion;
     if (options.allowedAnimalRoleIds) room.settings.allowedAnimalRoleIds = [...options.allowedAnimalRoleIds];
     if (payload.settings?.betaTest === true) room.betaTest = { enabled: true, started: actor.role === 'judge',
       ...(actor.role === 'judge' ? { fullCompanionTest: true, requiredCompanions: 8 } : {}) };
-    if (payload.settings?.pregameConfirmationVersion === 1) room.settings.pregameConfirmationVersion = 1;
-    if (payload.settings?.postgameConfirmationVersion === 1) room.settings.postgameConfirmationVersion = 1;
     room.joinCode = createJoinCode(new Set(Object.values(state.rooms).map(room => room.joinCode)), options.joinCodeRandomInt ?? randomInt);
     room.judges ??= [{ id: `judge-${id}`, name: actor.name, joinedAt: ctx.at }];
     room.god ??= { id: `god-${id}`, name: room.judgeName, roleId: GOD_ROLE_ID };
@@ -175,7 +171,7 @@ const resumePlayer = {
 const confirmUnavailableDrawAnimals = {
   write(state, { id, pendingRefreshPlayerId = null }, ctx) {
     const room = privateRoom(state, id), options = ctx.options;
-    if (!options.refreshAnimalEnabled || room.demo && !options.demoAnimalRefreshEnabled || room.workflowVersion !== 2
+    if (!options.refreshAnimalEnabled || room.demo && !options.demoAnimalRefreshEnabled
       || room.roundNumber !== 1 || room.phase !== 'draw' || room.players.length !== 8
       || !room.players.every(player => room.current.picks?.[player.id])) return { result: () => false };
     const confirmations = clone(room.current.animalDrawConfirmed ?? {});

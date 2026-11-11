@@ -9,11 +9,14 @@ import { readManualFact } from '#server/engine/rules/adapters/manual-facts.mjs';
 import { animalKeyFor } from '#server/engine/rules/ruleset.mjs';
 import { deriveGrants, instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
+import { ANIMAL_IMPLEMENTATIONS } from '#server/engine/rules/animals/implementations.mjs';
 import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
 import { readRoomHistory } from '#server/engine/rules/adapters/room-history.mjs';
 import { resolutionReferences } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 
-const passiveAnimals = new Set(['elephant', 'turtle', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog']);
+// Instances read straight from the room carry no definition; the shipped definitions decide then.
+const shipped = new Map(ANIMAL_IMPLEMENTATIONS.map(animal => [animal.key, animal]));
 const defaultBaseScores = [9, 7, 6, 5, 4, 3, 2, 1];
 const list = value => Array.isArray(value) ? value : [];
 const kindOf = use => use.kind ?? use.payload?.mode ?? 'use';
@@ -74,8 +77,8 @@ function activations(instances, records, rawUses, provenance, diagnostics) {
       && row.grantUseId === (instance.sourceUseId ?? null));
     const active = related.filter(row => rawUses.filter(use => use.id === row.useId).length === 1)
       .filter(row => rawUses.some(use => use.id === row.useId && kindOf(use) !== 'copy' && use.status === 'approved' && !withdrawn(use)));
-    const passive = passiveAnimals.has(instance.animalKey) || instance.definition?.archetype === 'passiveTrigger'
-      || instance.definition?.activation?.kind === 'passive';
+    const definition = instance.definition ?? shipped.get(instance.animalKey);
+    const passive = !!definition && isPassiveAnimal(definition);
     if (passive) {
       if (active.length > 1) diagnostic(diagnostics, 'ambiguous_passive_alias', null,
         { instanceId: instance.instanceId, candidateUseIds: active.map(row => row.useId).sort() });

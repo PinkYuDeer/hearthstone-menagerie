@@ -15,7 +15,7 @@ import { projectIngestCompanionDisplay } from '#server/ingest/integration/ingest
 import { projectHeroSelectionVisibility } from '#server/engine/hero-selection-visibility.mjs';
 import { projectRoomDisplayNames, projectRoomGameNames } from '#server/tournament/room-game-names.mjs';
 import { standingStats, standingWinners } from '#server/engine/standings.mjs';
-import { coverageActive } from '#server/ingest/combat/combat-coverage-state.mjs';
+import { coverageActive } from '#server/engine/rules/adapters/coverage-records.mjs';
 import { projectCollaboration as obligationCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 const clone = structuredClone;
 const validAnimal = value => { try { animalKeyFor(value); return true; } catch { return false; } };

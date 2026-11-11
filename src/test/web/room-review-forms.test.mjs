@@ -15,7 +15,7 @@ import { actions } from '#web/js/tournament/runtime.js';
 test('W07 early game end: companion game one ended before God binding → judge confirms the candidate → review_early_game_end', async () => {
   const s = lobby({});
   s.act('draw'); s.act('advance'); s.act('choose_god_role', { roleId: roleId('bear') });
-  confirmEntryNotices(s); s.act('start_game');
+  confirmEntryNotices(s); s.start();
   applyEvidence(s, openingSnapshot(s, { round: 4 }));
   // Everyone but the winner is out in round 6, before the round-8 God binding.
   rank(s, [0, 1, 2, 3, 4, 5, 6, 7], Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(seat => [seat, 6])));
@@ -34,7 +34,7 @@ test('W07 early game end: companion game one ended before God binding → judge 
 test('W11 combat scope: spider kills over the whole game, no trigger → judge confirms the complete range → review_combat_coverage', async () => {
   const s = sourceScenario('spider', 'native');
   s.act('request_skill', { payload: { targetId: s.id(3) } }, s.players[0]);
-  confirmOpenNotices(s); s.act('start_game'); rank(s); confirmOpenNotices(s); s.act('finish_game');
+  confirmOpenNotices(s); s.start(); rank(s); confirmOpenNotices(s); s.act('finish_game');
   const p = openPage(s, 'judge');
   const [row] = p.ui.room.current.combatCoverageRequirements;
   assert.equal(row.canConfirm, true);

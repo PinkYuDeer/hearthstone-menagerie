@@ -5,10 +5,9 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
-function fixture({ forcePostgame = false, weasel = false, incomplete = false, confirmation = false } = {}) {
-  const input = room(); input.workflowVersion = 2; input.current.physicalRankings = incomplete ? [null, ...ids.slice(1, 7)] : [...ids];
+function fixture({ forcePostgame = false, weasel = false, incomplete = false } = {}) {
+  const input = room(); input.current.physicalRankings = incomplete ? [null, ...ids.slice(1, 7)] : [...ids];
   if (weasel) input.current.picks.A = legacyIdFor('weasel');
-  if (confirmation) input.settings.postgameConfirmationVersion = 1;
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   let calls = 0, counter = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { now: () => at,
@@ -48,7 +47,7 @@ test('finish blocks missing physical ranks and browser-forged force/phase, all f
 });
 
 test('exact postgame opt-out: stale or extra owner list rejected; matching declaration only waiver yields nonempty settlement and preserves receipt identity', () => {
-  const f = fixture({ weasel: true, confirmation: true }); f.act('finish_game'); assert.equal(f.raw().phase, 'postgame');
+  const f = fixture({ weasel: true }); f.act('finish_game'); assert.equal(f.raw().phase, 'postgame');
   unchanged(f, () => f.act('prepare_settlement', { skipPostgamePlayerIds: [] }));
   unchanged(f, () => f.act('prepare_settlement', { skipPostgamePlayerIds: ['A', 'B'] }));
   f.act('prepare_settlement', { skipPostgamePlayerIds: ['A'] });

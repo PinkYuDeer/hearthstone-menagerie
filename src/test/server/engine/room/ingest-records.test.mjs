@@ -11,7 +11,7 @@ import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 const at = '2026-11-08T16:00:00.000Z';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room() {
-  return { id: 'sealed-admission-room', workflowVersion: 2, roundNumber: 1, revision: 10, phase: 'playing',
+  return { id: 'sealed-admission-room', roundNumber: 1, revision: 10, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, membership: 'active' })),
     rounds: [], current: { picks: {}, god: {}, skills: [], ruleFacts: [], physicalRankings: [], eliminationRounds: {}, combatEvents: [] } };
 }

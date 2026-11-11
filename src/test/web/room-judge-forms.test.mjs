@@ -115,7 +115,7 @@ test('W13 a God declaration is revoked only by the current God (transfer_god)', 
 test('W14 viper target: the judge confirms who held the declared rank → confirm_viper_target with the target only', async () => {
   const s = sourceScenario('viper', 'native');
   s.act('request_skill', { payload: { gameRound: 3, targetRank: 2 } }, s.players[0]);
-  confirmOpenNotices(s); s.act('start_game');
+  confirmOpenNotices(s); s.start();
   const use = s.room.current.skills.at(-1);
   const p = openPage(s, 'judge');
   actions.openViperTargetDialog(use.id);

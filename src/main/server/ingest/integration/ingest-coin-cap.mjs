@@ -69,7 +69,7 @@ function applyReport(room, result, { now, id }) {
 
 /** Called by the website inside its room/evidence/cursor SQLite transaction. */
 export function applyCoinCapSnapshot(room, snapshot, { now = () => new Date().toISOString(), id = randomUUID } = {}) {
-  if (!room || room.workflowVersion !== 2 || room.formalCompanion?.version !== 2 || !snapshot || !ingestRuleSnapshotMatchesRoom(snapshot, room)
+  if (!room || room.formalCompanion?.version !== 2 || !snapshot || !ingestRuleSnapshotMatchesRoom(snapshot, room)
       || room.rounds?.some(round => round.number === room.roundNumber && round.confirmedAt)) return false;
   validateIngestRuleSnapshot(snapshot, { ...snapshot, snapshotId: `rules-${snapshot.digest}` });
   const currentScope = scope(room), ledger = room.current.ingestCoinCapLedger;
@@ -97,7 +97,7 @@ export function projectCoinCapStates(room) {
  * evaluations remain a projection and are deliberately absent from this patch. */
 export function coinCapEvidencePatch(room, snapshot, { at, id } = {}) {
   if (typeof at !== 'string' || !at || typeof id !== 'function') throw new TypeError('Coin-cap admission requires injected time and id');
-  if (!room || room.workflowVersion !== 2 || room.formalCompanion?.version !== 2 || !snapshot
+  if (!room || room.formalCompanion?.version !== 2 || !snapshot
       || !ingestRuleSnapshotMatchesRoom(snapshot, room)
       || room.rounds?.some(round => (round.number ?? round.roundNumber) === room.roundNumber && round.confirmedAt))
     throw Object.assign(new Error('铸币原始证据不属于当前进行中的对局'), { status: 409 });

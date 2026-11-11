@@ -41,10 +41,7 @@ function patched(room, patch) {
 /** One sealed upload admitted the way `reconcile_rules` admits it: `{ changed, room }`. */
 export function admitSnapshot(room, snapshot, { at, id, getVerifiedCardCatalog, refreshCatalog = false } = {}) {
   const accepted = acceptIngestSnapshot(room, snapshot, { at, id, kind: 'ingest_reconcile', getVerifiedCardCatalog, force: refreshCatalog });
-  if (!accepted.changed) {
-    const clock = snapshotClockPatch(room, snapshot).patch, changed = Object.keys(clock).length > 0;
-    return { changed, room: changed ? freeze(patched(room, clock)) : room };
-  }
+  if (!accepted.changed) return { changed: false, room };
   const input = structuredClone(patched(room, accepted.patch));
   const coin = coinCapEvidencePatch(input, snapshot, { at, id });
   const clock = snapshotClockPatch(input, snapshot);

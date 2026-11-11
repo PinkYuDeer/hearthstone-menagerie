@@ -1,8 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
-import { ANIMAL_KEYS, ANIMAL_NAMES } from "#server/engine/rules/ruleset.mjs";
-import { RULES_VERSION } from "./rules-version.mjs";
+import { ANIMAL_KEYS, ANIMAL_NAMES, RULES_VERSION } from "#server/engine/rules/ruleset.mjs";
 
 const ROLE_NAMES = Object.freeze(['', ...ANIMAL_KEYS.map(key => ANIMAL_NAMES[key])]);
 

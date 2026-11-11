@@ -49,7 +49,7 @@ export function animalRefreshWallet(){return viewActions.simulatedRefreshCoins()
 
 // @tournament-source {"order":148,"kind":"declaration","name":"animalRefreshFlow"}
 
-export function animalRefreshFlow(){return !!viewState.room&&(viewState.room.demo?!!viewActions.simulatedRefreshCoins():viewState.room.betaTest?.enabled===true||viewState.serverInfo.refreshCoinsEnabled===true)&&viewState.room.workflowVersion===2&&viewState.room.roundNumber===1&&viewState.room.phase==='draw';}
+export function animalRefreshFlow(){return !!viewState.room&&(viewState.room.demo?!!viewActions.simulatedRefreshCoins():viewState.room.betaTest?.enabled===true||viewState.serverInfo.refreshCoinsEnabled===true)&&viewState.room.roundNumber===1&&viewState.room.phase==='draw';}
 // @tournament-end
 
 // @tournament-source {"order":149,"kind":"declaration","name":"animalRefreshWindowReady"}

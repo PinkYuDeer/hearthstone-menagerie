@@ -7,7 +7,7 @@ import { projectRoomStates } from '#server/engine/rules/adapters/room-state-proj
 
 // Pure current-derivation DTO contract, using real canonical facts and pipeline.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const room = () => ({ id: 'room-states', roundNumber: 2, workflowVersion: 2, phase: 'playing',
+const room = () => ({ id: 'room-states', roundNumber: 2, phase: 'playing',
   players: ids.map((id, index) => ({ id, seat: index + 1 })), judges: [{ id: 'judge' }],
   baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { rulesVersion: '1013', picks: {}, physicalRankings: [],
     god: {}, skills: [], ruleFacts: [], combatEvents: [], battleReports: [] } });

@@ -8,7 +8,7 @@ import { room, sessions, ids, at } from '#test/server/engine/room/support/fixtur
 
 function fixture() {
   const value = room({ phase: 'draw' });
-  value.workflowVersion = 2;
+ 
   const animals = ['pangolin', 'deer', 'mouse', 'weasel', 'viper', 'flamingo', 'owl', 'peacock'];
   value.current.picks = Object.fromEntries(ids.map((id, index) => [id, legacyIdFor(animals[index])]));
   value.current.drawStartedAt = '2026-11-07T10:00:00.000Z';

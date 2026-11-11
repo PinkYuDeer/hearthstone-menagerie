@@ -12,7 +12,7 @@ const scope = { roomId: 'room', roomRound: 2, attemptId: null, gameUuid: null };
 const use = (animalKey, extra = {}) => ({ id: animalKey, playerId: 'A', roleId: legacyIdFor(animalKey),
   kind: 'use', status: 'approved', payload: {}, judgeUpdates: [], createdAt: at, ...extra });
 function input(skills, current = {}) {
-  return { id: scope.roomId, workflowVersion: 2, roundNumber: scope.roomRound, phase: 'playing', rounds: [],
+  return { id: scope.roomId, roundNumber: scope.roomRound, phase: 'playing', rounds: [],
     players: ['A', 'B', 'C', 'D'].map(id => ({ id })), current: { rulesVersion: '1013',
       picks: Object.fromEntries(skills.map(row => [row.playerId, row.roleId])), skills, ...current } };
 }

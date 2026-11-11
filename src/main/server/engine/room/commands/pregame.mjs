@@ -131,7 +131,7 @@ function startGate(room, derivation, payload) {
   if (ids.length !== 8 || new Set(ids).size !== 8 || ids.some(id => room.current.picks[id] == null)) fail('请先完成八位选手的本局选择', 409);
   // Only the confirmation workflow consumes an exact waiver list; other rooms
   // ignore the field exactly like the lifecycle gate's waiveDeclarations.
-  if (payload.skipPregamePlayerIds !== undefined && room.settings?.pregameConfirmationVersion === 1) {
+  if (payload.skipPregamePlayerIds !== undefined) {
     const expected = [...new Set(missingDeclarations(room, derivation.obligationState).map(row => row.content.ownerId))];
     const supplied = payload.skipPregamePlayerIds;
     if (!Array.isArray(supplied) || new Set(supplied).size !== supplied.length || supplied.length !== expected.length
@@ -215,7 +215,7 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     exactFields(payload, ['skipPregamePlayerIds']);
     startGate(room, { obligationState: room.current.obligations }, payload);
   }, (room, payload, ctx) => {
-    if (payload.skipPregamePlayerIds === undefined || room.settings?.pregameConfirmationVersion !== 1) return { patch: {} };
+    if (payload.skipPregamePlayerIds === undefined) return { patch: {} };
     const scope = missingDeclarations(room).map(({ key, digest, generation }) => ({ key, digest, generation, active: true }));
     const audit = { id: ctx.id(), at: ctx.at, actorRole: server(ctx, 'setup') ? 'system' : 'judge',
       actorId: ctx.actor.id, edge: 'pregame->playing', playerIds: [...payload.skipPregamePlayerIds].sort(), scope };

@@ -14,6 +14,10 @@ function scenarioOver(engine, roomId, judge, players) {
     get room() { return reader.room(roomId, judge.token); },
     privateRoom() { return reader.privateRoom(roomId); },
     act(type, payload = {}, actor = judge) { return engine.action(roomId, actor.token, { ...payload, type, revision: reader.revision(roomId) }); },
+    // Declarations are always enforced (stage 10 kept only the confirmation workflow): the judge
+    // starts and settles with the exact list of players who did not declare, as the page does.
+    start() { return scenario.act('start_game', { skipPregamePlayerIds: scenario.room.current.preparation?.waitingIds ?? [] }); },
+    prepare() { return scenario.act('prepare_settlement', { skipPostgamePlayerIds: scenario.room.current.postgamePreparation?.waitingIds ?? [] }); },
     player(index) { return scenario.room.players.find(player => player.seat === index + 1); },
     id(index) { return scenario.player(index).id; },
     skill(id) { return scenario.room.current.skills.find(skill => skill.id === id); },
@@ -85,15 +89,13 @@ function secondRoundDraft(settings) {
     s.act('advance');
     s.act('choose_god_role', { roleId: roleId('bear') });
     confirmEntryNotices(s);
-    s.act('start_game', settings.pregameConfirmationVersion === 1
-      ? { skipPregamePlayerIds: s.room.current.preparation.waitingIds } : {});
+    s.start();
     const order = [7, 6, 5, 4, 3, 2, 1, 0];
     s.act('bind_god', { gameRound: 8, rankings: order.map(index => s.id(index)) });
     rank(s, order);
     confirmOpenNotices(s);
     s.act('finish_game');
-    if (s.room.phase === 'postgame') s.act('prepare_settlement', settings.postgameConfirmationVersion === 1
-      ? { skipPostgamePlayerIds: s.room.current.postgamePreparation.waitingIds } : {});
+    if (s.room.phase === 'postgame') s.prepare();
     s.act('confirm_settlement');
     return s;
   });
@@ -200,6 +202,6 @@ export function settle(s, { order, eliminationRounds, afterFinish } = {}) {
   confirmOpenNotices(s);
   if (s.room.phase === 'playing') s.act('finish_game');
   afterFinish?.();
-  if (s.room.phase === 'postgame') s.act('prepare_settlement');
+  if (s.room.phase === 'postgame') s.prepare();
   return s.room.current.skillResults;
 }

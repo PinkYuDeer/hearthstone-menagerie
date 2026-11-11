@@ -21,7 +21,7 @@ function missingDeclarations(room, derivation) {
 function checkSkip(room, derivation, payload) {
   // The confirmation workflow owns the exact waiver list; other rooms ignore the
   // field exactly like the lifecycle gate's waiveDeclarations.
-  if (payload.skipPostgamePlayerIds === undefined || room.settings?.postgameConfirmationVersion !== 1) return;
+  if (payload.skipPostgamePlayerIds === undefined) return;
   const expected = [...new Set(missingDeclarations(room, derivation).map(row => row.content.ownerId))];
   const values = payload.skipPostgamePlayerIds;
   if (!Array.isArray(values) || new Set(values).size !== values.length || values.length !== expected.length
@@ -57,7 +57,7 @@ const prepare = { type: 'prepare_settlement', authority: ['judge'], phases: ['po
     gate(room.phase === 'settlement' ? { ...room, phase: 'postgame' } : room, lastDerivation(room), 'settlement', payload);
   },
   write(room, payload, ctx) {
-    const d = lastDerivation(room), waived = room.settings?.postgameConfirmationVersion === 1 && Array.isArray(payload.skipPostgamePlayerIds)
+    const d = lastDerivation(room), waived = Array.isArray(payload.skipPostgamePlayerIds)
       ? missingDeclarations(room, d) : [];
     const patch = dispatch(room, 'settlement', payload, ctx);
     if (payload.skipPostgamePlayerIds !== undefined) {

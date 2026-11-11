@@ -23,7 +23,7 @@ export function godSkillAllowed(roleId){
   if(!['pregame','playing','postgame'].includes(viewState.room.phase))return false;
   if(!viewState.room.current.god?.boundPlayerId&&!(viewState.room.roundNumber===1&&viewState.room.phase==='pregame'&&viewActions.skillStages(roleId).includes('pre')))return false;
   if(viewState.room.phase==='postgame'&&viewState.room.current.postgamePreparation)return !!viewState.room.current.postgamePreparation.participants.find(person=>person.id===viewState.room.god?.id)?.required;
-  return viewState.room.workflowVersion!==2?viewState.room.phase==='playing':viewActions.skillStages(roleId).includes(viewActions.skillPhase());
+  return viewActions.skillStages(roleId).includes(viewActions.skillPhase());
 }
 // @tournament-end
 
@@ -51,8 +51,7 @@ export function syncGodAliveChoices(form){const ids=[...form.querySelectorAll('[
 
 export function godPanelAvailable(){
   if(!viewState.room?.god)return false;
-  // In the original workflow, draw happens before the first round's BAN.
-  if(viewState.room.phase==='draw')return viewState.room.workflowVersion===2;
+  if(viewState.room.phase==='draw')return true;
   return ['pick','pregame','playing','postgame','settlement','finished'].includes(viewState.room.phase);
 }
 // @tournament-end
@@ -92,7 +91,7 @@ export function godPanelMarkup(){
   const pending=requests.some(r=>r.status==='pending'),usage=viewActions.skillUsage(requests,effective?.id),used=usage.exhausted;
   const ready=viewState.room.players.length===8&&viewState.room.players.every(p=>viewState.room.current.picks[p.id]);
   const locked=requests.some(r=>r.status!=='rejected');
-  const canChoose=ready&&(viewState.room.phase==='pregame'||viewState.room.workflowVersion===2&&viewState.room.roundNumber===1&&viewState.room.phase==='draw'||viewState.room.workflowVersion!==2&&viewState.room.phase==='playing')&&!locked;
+  const canChoose=ready&&(viewState.room.phase==='pregame'||viewState.room.roundNumber===1&&viewState.room.phase==='draw')&&!locked;
   const available=viewActions.availableGodRoles();
   const allowed=!!effective&&viewActions.godSkillAllowed(effective.id);
   const publicStatus=viewState.room.current.skillStates?.[viewState.room.god.id];

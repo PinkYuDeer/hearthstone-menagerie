@@ -120,7 +120,6 @@ export function playingMarkup(){return `<section class="panel phase-panel"><div 
 
 export function resultsMarkup(){
   let markup=viewActions.legacyResultsMarkup();
-  if(viewState.room.workflowVersion!==2)return markup;
   if(viewState.room.phase==='playing')markup=markup.replace('data-action="prepare_settlement"','data-action="finish_game"').replace('八人成绩确认，进入结算','裁判确认完赛，继续结算');
   else markup=markup.replace(/<div class="phase-actions">[\s\S]*?<\/div>/,viewActions.isJudge()?viewActions.postgameStartMarkup('bottom'):'<p class="waiting-note">等待裁判确认局后技能并进入积分结算。</p>');
   if(viewState.room.phase==='playing'&&(viewActions.pendingSkills().length||(viewState.room.current.combatReports||[]).some(report=>report.status==='pending')||(viewState.room.current.battleReports||[]).some(report=>report.status==='pending')||(viewState.room.current.skills||[]).some(request=>viewActions.collaborationMissing(request).length)||viewActions.awaitingTargets().length||viewActions.missingEliminationPlayers().length||viewState.room.roundNumber===1&&viewState.room.current.god?.borrowedRoleId&&!viewState.room.current.god.boundPlayerId&&!viewState.room.current.god.bindingNotRequired))markup=markup.replace(/(<button[^>]*data-action="finish_game"[^>]*)(>)/,(all,start,end)=>start.includes('disabled')?all:`${start} disabled${end}`);
@@ -167,7 +166,7 @@ export function eliminationProgressMarkup(){
   if(matchmaking)return viewActions.stageProgressMarkup(matchmaking);
   const registered=viewState.room.current.rankings.filter(Boolean).length,eliminated=viewState.room.current.rankings.slice(1).filter(Boolean).length,complete=registered===8;
   const review=complete?viewActions.roundReviewProgressState():null;
-  const action=viewActions.isJudge()&&complete?`<button type="button" class="button gold" data-action="${viewState.room.workflowVersion===2?'finish_game':'prepare_settlement'}" data-submit ${review.blockers.length?'disabled':''}>确认完赛</button>`:'';
+  const action=viewActions.isJudge()&&complete?`<button type="button" class="button gold" data-action="finish_game" data-submit ${review.blockers.length?'disabled':''}>确认完赛</button>`:'';
   return viewActions.stageProgressMarkup({label:complete?review.blockers.length?'等待裁判核对':'等待裁判确认完赛':eliminated===7?'等待登记胜者':'等待出局登记',count:registered,total:8,help:complete?'名次已齐 · '+review.help:eliminated===7?'七位选手已出局，请补齐最后一名胜者。':`比赛进行中 · ${8-registered} 人尚未登记名次`,state:complete?'pending':'waiting',className:'elimination-progress',ariaLabel:'本局名次登记进度',action});
 }
 // @tournament-end

@@ -105,7 +105,7 @@ export function eliminationRoundFor(room, playerId) {
 }
 
 function pufferfishDeathEvents(room, { includeUnproven = false } = {}) {
-  const requiresTrigger = room.workflowVersion === 2 && room.formalCompanion?.roomRound === room.roundNumber;
+  const requiresTrigger = room.formalCompanion?.roomRound === room.roundNumber;
   const deaths = effectiveCombatEvents(room).filter(event => event.lethal !== false && event.killerId !== event.victimId
     && (includeUnproven || event.ingestPufferfishManualTrigger || (event.ingestPufferfish
       ? event.ingestPufferfish.state === 'active' && (event.ingestPufferfish.authority === 'human'

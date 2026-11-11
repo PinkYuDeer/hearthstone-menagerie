@@ -103,7 +103,7 @@ export async function copyPlayerBattleTag(playerId){
 // @tournament-source {"order":273,"kind":"declaration","name":"lineupMarkup"}
 
 export function lineupMarkup(){
-  const playing=viewState.room.phase==='playing',postgame=viewState.room.phase==='postgame',drawing=viewState.room.phase==='draw'&&viewState.room.workflowVersion===2,nextRank=viewActions.nextEliminationRank(),canRecord=viewActions.canRecordElimination();
+  const playing=viewState.room.phase==='playing',postgame=viewState.room.phase==='postgame',drawing=viewState.room.phase==='draw',nextRank=viewActions.nextEliminationRank(),canRecord=viewActions.canRecordElimination();
   const postParticipants=postgame?viewActions.postgamePreparationState().participants:[];
   const help=playing?`<p class="lineup-elimination-help">${canRecord?nextRank>1?`按出局顺序点击卡片，下一位登记第 ${nextRank} 名。`:'名次已齐，等待裁判确认完赛。':'名次由裁判或已入座选手登记，结果实时同步。'}第 2 名出局后自动登记胜者；再次点击已出局卡片，可撤回或调整顺序。悬停仍可翻面查看技能。</p>`:'';
   return `${help}<div class="playing-lineup">${[...viewState.room.players].filter(p=>p.name).sort((a,b)=>drawing?a.seat-b.seat:a.number-b.number).map((p,i)=>{

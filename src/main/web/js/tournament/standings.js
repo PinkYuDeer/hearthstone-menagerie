@@ -69,7 +69,7 @@ export function historyPlaceMarkup(place,tied=false){return `<span class="histor
 // @tournament-source {"order":221,"kind":"declaration","name":"roundAnimalInfo"}
 
 export function roundAnimalInfo(round,playerId){
-  if(round?.current&&viewState.room.phase==='draw'&&viewState.room.workflowVersion===2&&!viewActions.isGodId(playerId)&&viewActions.drawCardRemaining(viewActions.playerById(playerId))>0)return {label:'抽签中…',title:'本局身份即将揭晓'};
+  if(round?.current&&viewState.room.phase==='draw'&&!viewActions.isGodId(playerId)&&viewActions.drawCardRemaining(viewActions.playerById(playerId))>0)return {label:'抽签中…',title:'本局身份即将揭晓'};
   if(viewActions.isGodId(playerId)){
     if(round?.current&&!viewActions.isJudge()&&!viewActions.settlementRevealed())return {god:true,label:'上帝',title:'上帝共生 · 进入结算后揭晓'};
     const borrowed=viewActions.roleById(round?.god?.borrowedRoleId);

@@ -20,7 +20,7 @@ function setup(extra = {}) {
 
 test('real session → room → join: trusted identities, short code, detached queries and one derivation per changed room', () => {
   const f = setup(), alice = f.player('Alice#1');
-  assert.equal(f.room.phase, 'lobby'); assert.equal(f.room.workflowVersion, 2);
+  assert.equal(f.room.phase, 'lobby'); assert.equal(f.room.workflowVersion, undefined);
   assert.match(f.room.joinCode, /^[A-Z0-9]{6}$/);
   assert.equal(f.engine.resolveRoomId(f.room.joinCode.toLowerCase()), f.room.id);
   const before = f.calls();

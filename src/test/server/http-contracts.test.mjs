@@ -18,7 +18,7 @@ test('G19/G20/G21 HTTP four views: hidden targets and private coin caps; changed
     assert.equal(view.judgeSessionToken, undefined);
     assert.ok(view.players.every(p => !p.sessionToken));
   }
-  assert.equal((await h.act('start_game')).status, 200);
+  assert.equal((await h.act('start_game', { skipPregamePlayerIds: s.room.current.preparation.waitingIds })).status, 200);
   for (const [index, seat] of [1, 3, 2, 0, 4, 5, 6, 7].entries()) {
     assert.equal((await h.act('rank', { rank: index + 1, playerId: s.id(seat) })).status, 200);
     if (index) assert.equal((await h.act('set_elimination_round', { playerId: s.id(seat), gameRound: 20 })).status, 200);
@@ -46,7 +46,7 @@ test('G22 HTTP helper judge cannot impersonate God owner to declare borrowed abi
 });
 
 test('G19/G16 HTTP confirmed real rooster round grants five-virtues and golden-miner achievements', async t => {
-  const s = sourceScenario('rooster', 'native'); s.act('start_game');
+  const s = sourceScenario('rooster', 'native'); s.start();
   // Passive rooster has no skills[] row; the public judge view exposes the
   // synthetic execution root used by the postgame attestation commands.
   const q = { id: s.room.current.postgamePreparation.combatChecks
@@ -61,7 +61,7 @@ test('G19/G16 HTTP confirmed real rooster round grants five-virtues and golden-m
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: false });
   s.act('record_skill_battle', { playerId: s.id(0), metric: 'armored_win', gameRound: 20, armor: 1 });
   s.act('report_achievement', { playerId: s.id(0), coinCap: 18 });
-  s.act('prepare_settlement');
+  s.prepare();
   const h = await httpFixture(t, s, { authenticated: true });
   const judgeAccount = await h.register(s.judge);
   h.server.accounts.grantTutorialAchievement(judgeAccount.id, 'judge');

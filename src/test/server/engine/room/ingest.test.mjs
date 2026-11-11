@@ -9,7 +9,7 @@ import { room, sessions, ids, at } from '#test/server/engine/room/support/fixtur
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
 
 function fixture({ viper = false } = {}) {
-  const input = room(); input.workflowVersion = 2;
+  const input = room();
   if (viper) {
     input.current.picks.A = legacyIdFor('viper');
     input.current.skills.push({ id: 'viper-use', playerId: 'A', ownerId: 'A', actorType: 'player', roleId: legacyIdFor('viper'),

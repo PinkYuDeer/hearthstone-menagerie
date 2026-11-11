@@ -19,7 +19,7 @@ export function pregamePreparationState(){
     const status=state.label==='待裁判确认'?'pending':state.label==='等待发动'?'waiting':required?'approved':'unnecessary';
     return {id:player.id,name:player.name,kind:'player',status,required};
   });
-  const godMissing=!!viewState.room?.god&&viewState.room.settings?.godWorkflowVersion===2&&!viewState.room.current.god?.borrowedRoleId&&viewActions.isJudge();
+  const godMissing=!!viewState.room?.god&&!viewState.room.current.god?.borrowedRoleId&&viewActions.isJudge();
   if(viewState.room?.god){
     const state=viewState.room.current.skillStates?.[viewState.room.god.id],effective=viewActions.godEffectiveRole(),requests=viewActions.godRequests();
     const required=viewActions.isJudge()?Number(viewState.room.current.god?.borrowedRoleId)===viewActions.legacyRoleIdForAnimal('parrot')||viewActions.skillStages(effective?.id).includes('pre'):['等待发动','待裁判确认','已经发动'].includes(state?.label);

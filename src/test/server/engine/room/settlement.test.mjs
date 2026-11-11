@@ -19,8 +19,7 @@ function game({ plannedRounds = 1, guard = false, beta = false } = {}) {
     ...(guard ? { formalSettlementGuard() {} } : {}), betaTestRoomsEnabled: beta,
     derive(set, input) { calls++; return deriveImpl(set, input); } };
   const engine = new RoomEngine({}, options), judge = engine.createSession({ name: 'SettlementJudge#1', role: 'judge' });
-  const roomId = engine.createRoom(judge.token, { title: 'Synthetic public settlement flow', plannedRounds,
-    settings: { pregameConfirmationVersion: 1, postgameConfirmationVersion: 1 } }).id;
+  const roomId = engine.createRoom(judge.token, { title: 'Synthetic public settlement flow', plannedRounds }).id;
   const players = [];
   const raw = () => engine.getPrivateRoom(roomId);
   const act = (type, payload = {}, session = judge) => engine.action(roomId, session.token, { type, revision: raw().revision, ...payload });

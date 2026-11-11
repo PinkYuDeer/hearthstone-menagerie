@@ -7,7 +7,7 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room(animalKey, phase = 'pregame') {
-  return { id: 'declaration-room', phase, revision: 0, roundNumber: 1, workflowVersion: 2,
+  return { id: 'declaration-room', phase, revision: 0, roundNumber: 1,
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], players: ids.map(id => ({ id, name: id })), rounds: [], settings: {},
     current: { rulesVersion: '1013', picks: { A: legacyIdFor(animalKey) }, god: {}, skills: [],
       physicalRankings: [], rankings: [], ruleFacts: [], combatEvents: [], adjustments: {}, notes: {} } };

@@ -8,7 +8,7 @@ import { room, at, ids } from '#test/server/engine/room/support/fixture.mjs';
 // Pure admission boundary: all observations pass through the real source
 // reducer and sealed snapshot. No achievement result or automatic state is mocked.
 function input() {
-  const value = room(); value.workflowVersion = 2;
+  const value = room();
   value.formalCompanion = { enabled: true, version: 2, roomRound: 1, gameUuid: 'coin-game' };
   value.current.achievementReports = [];
   return value;

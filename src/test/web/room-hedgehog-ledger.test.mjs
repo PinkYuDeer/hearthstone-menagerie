@@ -9,7 +9,7 @@ import { actions } from '#web/js/tournament/runtime.js';
 // approves it there; a God-borrowed hedgehog's ledger names the bound player and the God owner.
 function playing(god = 'bear') {
   const s = secondRound(['hedgehog', 'deer', 'mouse', 'monkey', 'spider', 'mandarin-duck', 'flamingo', 'fox'], god);
-  confirmOpenNotices(s); s.act('start_game');
+  confirmOpenNotices(s); s.start();
   return s;
 }
 const ledgers = p => p.mount(actions.skillCenterMarkup()).querySelectorAll('.skunk-ledger');
@@ -36,7 +36,7 @@ test('W16 passive hedgehog: the player registers a damage source on the page and
 
 test('W16 God-borrowed hedgehog: the judge ledger names the bound player and the God owner', async () => {
   const s = secondRound(['deer', 'mouse', 'monkey', 'spider', 'mandarin-duck', 'flamingo', 'fox', 'cat'], 'hedgehog');
-  confirmOpenNotices(s); s.act('start_game');
+  confirmOpenNotices(s); s.start();
   const judge = openPage(s, 'judge');
   const ledger = [...ledgers(judge)].find(row => row.querySelector('h3').textContent.includes('上帝'));
   assert.ok(ledger, 'the God hedgehog ledger is shown to the judge');
@@ -54,7 +54,7 @@ test('W16 God-borrowed hedgehog: the judge ledger names the bound player and the
 test('W16 parrot copying the hedgehog: the copy holder gets the same ledger and registers by player', async () => {
   const s = sourceScenario('hedgehog', 'copy');
   declare(s, { mode: 'copy', targetId: s.id(1) });
-  confirmOpenNotices(s); s.act('start_game');
+  confirmOpenNotices(s); s.start();
   const player = openPage(s, 0);
   const [ledger] = ledgers(player);
   assert.ok(ledger, 'the parrot holder sees a hedgehog ledger');

@@ -62,7 +62,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
         if (engine.storedRoom(id).phase === 'pregame') try {
           await transaction(id, () => {
             const room = engine.storedRoom(id);
-            const skipped = room.settings?.pregameConfirmationVersion === 1 ? room.current?.preparation?.waitingIds : undefined;
+            const skipped = room.current?.preparation?.waitingIds;
             engine.action(id, token, { type: 'start_game', revision: room.revision, ...(skipped ? { skipPregamePlayerIds: skipped } : {}) });
             return engine.getRoom(id);
           }, result => publish(result));

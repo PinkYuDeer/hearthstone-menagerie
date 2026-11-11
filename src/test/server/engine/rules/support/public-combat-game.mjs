@@ -12,8 +12,7 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
   plannedRounds = matchRound, settings = {}, autoConfirmScoreSkills = false } = {}) {
   let randomStream = [];
   const engine = createTestEngine({}, { randomInt: maximum => randomStream.length ? randomStream.shift() : maximum - 1,
-    joinCodeRandomInt: maximum => maximum - 1, godWorkflowVersion: 1,
-    autoConfirmScoreSkills, executionWorkflowVersion: 1 });
+    joinCodeRandomInt: maximum => maximum - 1, autoConfirmScoreSkills });
   const judge = engine.createSession({ name: '公开战斗裁判', role: 'judge' });
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `公开战斗选手${index + 1}`, role: 'player' }));
   const roomId = engine.createRoom(judge.token, { title: '公开战斗规则场景', plannedRounds, settings }).id;
@@ -50,8 +49,7 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
   };
   const start = () => {
     confirmEntryNotices(engine, roomId, judge, (type, payload) => action(judge, type, payload));
-    action(judge, 'start_game', room().settings?.pregameConfirmationVersion === 1
-      ? { skipPregamePlayerIds: room().current.preparation?.waitingIds } : {});
+    action(judge, 'start_game', { skipPregamePlayerIds: room().current.preparation?.waitingIds ?? [] });
     // A fixture without a declared God ability still needs its bound God before
     // mid-game derivations and the finish gates; declared-God fixtures bind at
     // their own documented round instead.

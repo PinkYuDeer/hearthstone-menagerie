@@ -26,7 +26,7 @@ test('execution requests: global notification follows metadata → no animal-nam
 test('execution requests: two-step follows animal execution mode → workflow and old collaboration flags have no effect', () => {
   for (const animal of RULE_SET.animals) assert.equal(isTwoStepRequest(animal, { kind: 'use' }),
     !!animal.execution && animal.execution.mode === 'two_step', animal.key);
-  const old = { kind: 'use', executionWorkflowVersion: 2, collaboration: { mode: 'two_step' } };
+  const old = { kind: 'use', collaboration: { mode: 'two_step' } };
   assert.equal(isTwoStepRequest(definition('deer'), old), false);
   assert.equal(isTwoStepRequest({ key: 'future', execution: { mode: 'two_step' } }, { kind: 'use' }), true);
 });

@@ -107,7 +107,7 @@ test('current declarations: pending/approved inputs and enforcement retained; re
   const s = setup({ animal: 'mouse' });
   s.pick('A', 'mouse', { operationId: 'mouse' }).declare('A', { targetId: 'C' });
   s.declare('god', { targetId: 'C' }, { status: 'approved' });
-  const room = structuredClone(s.productRoom()); room.settings = { pregameConfirmationVersion: 1 };
+  const room = structuredClone(s.productRoom());
   let derived = derive(RULE_SET, room);
   let value = readPreparationInputs(room, { ...derived, obligations: [] });
   assert.equal(value.declarations.every(row => row.enforced), true);

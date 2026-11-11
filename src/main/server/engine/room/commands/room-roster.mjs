@@ -21,7 +21,7 @@ export function integer(value, min, max, label) {
   return value;
 }
 export function emptyCurrent() {
-  return { rulesVersion: RULES_VERSION, draftWorkflowVersion: null, bans: {}, banConfirmed: {}, picks: {},
+  return { rulesVersion: RULES_VERSION, bans: {}, banConfirmed: {}, picks: {},
     physicalRankings: Array(8).fill(null), eliminationRounds: {}, adjustments: {}, notes: {}, skills: [],
     combatEvents: [], combatReports: [], battleReports: [], achievementReports: [], postgameCombatChecks: [],
     damageReports: [], god: { borrowedRoleId: null, chosenAt: null, manualBinding: null } };
@@ -64,9 +64,7 @@ export function departPlayer(room, player, type, at) {
   if (!rosterLocked(room)) {
     room.players = room.players.filter(item => item.id !== player.id);
     room.players.forEach(item => { item.number = null; });
-    const draftVersion = room.current.draftWorkflowVersion ?? room.settings?.draftWorkflowVersion ?? 3;
     room.current = emptyCurrent();
-    room.current.draftWorkflowVersion = draftVersion;
     room.phase = 'lobby';
   } else {
     Object.assign(player, { membership: type === 'kick' ? 'kicked' : 'left', seat: null,
@@ -84,9 +82,9 @@ const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'roleId', 'kind',
   'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'automatic', 'automaticReason',
   'autoAccepted', 'approvedOrder', 'reusedPregameDeclaration', 'acknowledgedAt'];
 const rootFields = ['title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
-  'orderBasis', 'workflowVersion', 'roundNumber', 'createdAt', 'settings', 'players', 'formerPlayers', 'judges',
+  'orderBasis', 'roundNumber', 'createdAt', 'settings', 'players', 'formerPlayers', 'judges',
   'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'betaTest'];
-const currentFields = ['rulesVersion', 'draftWorkflowVersion', 'bans', 'banConfirmed', 'picks', 'pickReady',
+const currentFields = ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickReady',
   'pickReadinessOverride', 'drawStartedAt', 'animalDrawConfirmed', 'animalRefreshes', 'companionAttemptId',
   'companionAttemptStartedAt', 'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills',
   'combatEvents', 'combatReports', 'battleReports', 'damageReports', 'achievementReports', 'postgameCombatChecks',
@@ -276,7 +274,7 @@ export function animalRefreshAvailability(room, playerId, { allowDemo = false } 
   const deadline = Math.max(Date.parse(drawOpensAt) || 0, refreshOpensAt), opensAt = deadline ? new Date(deadline).toISOString() : null;
   const fields = { expectedRoleId, remaining, confirmed, opensAt };
   const unavailable = reason => ({ available: false, reason, ...fields });
-  if (!room || room.demo && !allowDemo || room.workflowVersion !== 2 || room.roundNumber !== 1 || room.phase !== 'draw') return unavailable('仅可在第一局抽签确认前刷新动物');
+  if (!room || room.demo && !allowDemo || room.roundNumber !== 1 || room.phase !== 'draw') return unavailable('仅可在第一局抽签确认前刷新动物');
   if (!room.players.some(player => player.id === playerId && activePlayer(player))) return unavailable('请先以选手身份入座');
   if (!expectedRoleId || room.players.length !== 8 || !room.players.every(player => room.current.picks?.[player.id])) return unavailable('请先等待首局随机动物完成');
   if (confirmed) return unavailable('已准备就绪，等待进入赛前准备');

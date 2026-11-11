@@ -45,7 +45,7 @@ function archivedRuleContext(room, round) {
     || full.some(scope => scope.gameUuid !== full[0].gameUuid)) return null;
   const current = { ...round, companionAttemptId: attemptId };
   const godId = round.godResult?.playerId;
-  return { id: room.id, workflowVersion: room.workflowVersion, roundNumber: round.number, current,
+  return { id: room.id, roundNumber: round.number, current,
     players: [...new Set(Object.keys(round.picks ?? {}))].map(id => ({ id })),
     god: godId == null ? null : { id: godId },
     formalCompanion: full.length ? { roomRound: round.number, gameUuid: full[0].gameUuid } : undefined };

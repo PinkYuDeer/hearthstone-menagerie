@@ -10,7 +10,7 @@ function setup(animal = 'deer', extra = {}) {
   const engine = new RoomEngine({}, { now: () => at, id: () => `pregame-event-${++id}`, randomInt: () => 0,
     formalSettlementGuard() {}, derive: (set, input) => { derives++; return deriveScores(set, input); }, ...extra });
   const judge = engine.createSession({ role: 'judge', name: 'GodOwner#1' });
-  const room = engine.createRoom(judge.token, { title: 'Synthetic pregame', settings: { pregameConfirmationVersion: 1 } });
+  const room = engine.createRoom(judge.token, { title: 'Synthetic pregame' });
   const players = [];
   const act = (session, type, payload = {}) => engine.action(room.id, session?.token ?? null,
     { type, revision: engine.getPrivateRoom(room.id).revision, ...payload });

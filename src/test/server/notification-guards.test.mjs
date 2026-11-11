@@ -26,7 +26,7 @@ const expectNoNewReceipt = (s, q, seat) => {
 };
 
 test('G09 fox public facts: recruit preview notifies no execution; actual pairing drives notice and ghost is exempt', async t => {
-  const s = sourceScenario('fox', 'native'); s.act('start_game');
+  const s = sourceScenario('fox', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   const key = { playerId: s.id(0), gameRound: 4 };
   fact(s, 'opponent.next', key, { opponentId: s.id(1), ghost: false }, 'next-opponent');
@@ -45,7 +45,7 @@ test('G09 fox public facts: recruit preview notifies no execution; actual pairin
 });
 
 for (const acknowledged of [false, true]) test(`G09 generic fox clock closure with real receipt=${acknowledged} → no old window, late receipt denied, reload keeps audit`, () => {
-  const s = sourceScenario('fox', 'native'); s.act('start_game');
+  const s = sourceScenario('fox', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), ghost: false }, `clock-close-actual-${acknowledged}`);
   assert.notEqual(skill(s, q).foxWindow?.closed, true, 'no closed fox window before the real clock closes it');
@@ -79,7 +79,7 @@ for (const acknowledged of [false, true]) test(`G09 generic fox clock closure wi
 });
 
 for (const acknowledged of [false, true]) test(`G09 same-turn complete with real receipt=${acknowledged} → closes without fabricating work and reload stays closed`, () => {
-  const s = sourceScenario('fox', 'native'); s.act('start_game');
+  const s = sourceScenario('fox', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), ghost: false }, `complete-actual-${acknowledged}`);
   if (acknowledged) notifyAndAck(s, q, 1);
@@ -108,7 +108,7 @@ for (const acknowledged of [false, true]) test(`G09 same-turn complete with real
 });
 
 test('G09 authoritative terminal fact closes same-turn notice; correcting its endpoint reopens without losing real receipts', () => {
-  const s = sourceScenario('fox', 'native'); s.act('start_game');
+  const s = sourceScenario('fox', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), ghost: false }, 'terminal-only-actual');
   fact(s, 'game.terminal', { kind: 'rules' }, { gameRound: 4 }, 'terminal-only-close');
@@ -131,7 +131,7 @@ test('G09 authoritative terminal fact closes same-turn notice; correcting its en
 });
 
 test('G09 fox ghost public pairing → no effective restriction or receipt', () => {
-  const s = sourceScenario('fox', 'native'); s.act('start_game');
+  const s = sourceScenario('fox', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   const key = { playerId: s.id(0), gameRound: 4 };
   for (const kind of ['opponent.next', 'opponent.actual']) fact(s, kind, key, {
@@ -142,7 +142,7 @@ test('G09 fox ghost public pairing → no effective restriction or receipt', () 
 });
 
 test('G10 rabbit manual clock: unknown → active → expired; only window receipts are accepted and retained', () => {
-  const s = sourceScenario('rabbit', 'native'); s.act('start_game');
+  const s = sourceScenario('rabbit', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   assert.equal(notice(s, q).receiptWindow.state, 'unknown');
   s.act('record_combat', { killerId: s.id(3), victimId: s.id(4), gameRound: 3, lethal: false });
@@ -165,7 +165,7 @@ test('G10 rabbit manual clock: unknown → active → expired; only window recei
 });
 
 test('G20/G21 notification HTTP views: private engine segments stay judge-only until settlement reveals them', async t => {
-  const s = sourceScenario('fox', 'native', { postgameConfirmationVersion: 1 }); s.act('start_game');
+  const s = sourceScenario('fox', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), ghost: false }, 'private-actual');
   const h = await httpFixture(t, s);

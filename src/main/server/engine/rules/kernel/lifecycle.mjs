@@ -23,8 +23,6 @@ const hasPostgame = derivation => openObligations(derivation.obligationState ?? 
 /** A waiver is valid only for the exact current missing-owner set. Pending
  * declarations and unrelated evidence work can never be waived this way. */
 function waiveDeclarations(room, rows, edge, payload) {
-  const setting = edge === 'pregame->playing' ? 'pregameConfirmationVersion' : 'postgameConfirmationVersion';
-  if (room.settings?.[setting] !== 1) return { keys: new Set(), invalid: false };
   const missing = rows.filter(row => declaration(row) && row.content.enforced
     && row.blocks.includes(edge) && !row.content.uses.some(use => use.status === 'pending'));
   const expected = [...new Set(missing.map(row => row.content.ownerId))].sort();
@@ -44,7 +42,7 @@ export function canAdvance(room, derivation, from, to, payload = {}) {
   const ids = (room.players ?? []).map(row => row.id);
   if (to === 'pregame' && (ids.length !== 8 || new Set(ids).size !== 8
     || ids.some(id => room.current?.picks?.[id] == null))) blockers.push(blocker('invariant', 'roster'));
-  if (to === 'playing' && room.settings?.godWorkflowVersion === 2 && !room.god?.automatic
+  if (to === 'playing' && !room.god?.automatic
     && room.current?.god?.borrowedRoleId == null) blockers.push(blocker('invariant', 'god_choice'));
   if (['postgame', 'settlement', 'committed'].includes(to)) {
     const placements = derivation.placements ?? [];
@@ -146,7 +144,7 @@ export const hasPostgameObligations = hasPostgame;
 const validSeat = seat => Number.isInteger(seat) && seat >= 1 && seat <= 8;
 const activePlayer = player => (player.membership ?? 'active') === 'active' && validSeat(player.seat);
 const rosterLocked = room => (room.rounds?.length ?? 0) > 0
-  || (room.workflowVersion === 2 ? room.phase !== 'lobby' : !['lobby', 'draw'].includes(room.phase));
+  || room.phase !== 'lobby';
 
 /** Draft actions (draw/ban/pick) need a full active roster until an event
  * locks its eight-player roster. Replaces tournament.requireFullSeats. */

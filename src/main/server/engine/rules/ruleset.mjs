@@ -17,7 +17,6 @@ export const ANIMAL_NAMES = immutable(Object.fromEntries(entries));
 export const LEGACY_ANIMAL_IDS = immutable(Object.fromEntries(entries.map(([key], index) => [key, index + 1])));
 export const GRANT_PRIORITY = immutable({ native: 0, copy: 1, symbiosis: 2 });
 export const RULES_VERSION = '1013';
-export const WORKFLOW_VERSION = 2;
 export const KERNEL_PARAMS = immutable({ symbiosisFirstRound: 9 });
 
 function versionSupported(version) {

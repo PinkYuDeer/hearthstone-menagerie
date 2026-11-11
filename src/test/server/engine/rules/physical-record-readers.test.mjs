@@ -10,7 +10,7 @@ import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-08T11:30:00.000Z';
 function room() {
-  return { id: 'physical-record-room', roundNumber: 1, workflowVersion: 2, phase: 'playing',
+  return { id: 'physical-record-room', roundNumber: 1, phase: 'playing',
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], players: ids.map((id, index) => ({ id, seat: index + 1 })),
     rounds: [], settings: {}, current: { rulesVersion: '1013', picks: {}, god: {}, skills: [],
       physicalRankings: [], rankings: [], eliminationRounds: {}, ruleFacts: [], combatEvents: [], battleReports: [],

@@ -166,7 +166,7 @@ test('R1.5 离散覆盖：只核对请求回合，不要求未查询的中间回
 });
 
 test('R1.5 更正物理坐标：移动回合后不复活旧击杀，撤回后恢复旧来源', () => {
-  const s = sourceScenario('deer', 'native'); s.act('start_game');
+  const s = sourceScenario('deer', 'native'); s.start();
   s.act('record_combat', { killerId: s.id(0), victimId: s.id(7), gameRound: 4 });
   record(s, { kind: 'kill', key: { victimId: s.id(7), gameRound: 4 }, value: { killerId: s.id(1), lethal: true } });
   const row = s.room.current.ruleFacts[0];
@@ -207,7 +207,7 @@ test('R1.5 击杀基础事实：真实致死同时提供淘汰回合，更正淘
 });
 
 test('R1.5 同一物理击杀：通用人工更正覆盖旧来源 → 列表仅计一次并保留原始事件', () => {
-  const s = sourceScenario('deer', 'native'); s.act('start_game');
+  const s = sourceScenario('deer', 'native'); s.start();
   s.act('record_combat', { killerId: s.id(0), victimId: s.id(7), gameRound: 4 });
   const old = structuredClone(s.room.current.combatEvents);
   record(s, { kind: 'kill', key: { victimId: s.id(7), gameRound: 4 }, value: { killerId: s.id(1), lethal: true } });

@@ -8,7 +8,7 @@ import { room, sessions, ids, at } from '#test/server/engine/room/support/fixtur
 import { recruitmentBoard, combatResult, placementEvidence } from '#test/server/support/ingest-animal-evidence.mjs';
 
 function fixture() {
-  const input = room(); input.workflowVersion = 2; input.revision = 10;
+  const input = room(); input.revision = 10;
   input.players.forEach(player => { player.accountId = `account-${player.id}`; });
   let calls = 0, sequence = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { now: () => at,

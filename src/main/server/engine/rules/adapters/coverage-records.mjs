@@ -40,8 +40,7 @@ export function recordedCoverage(room, bounds, { playerId, metric }) {
   refs: candidates.map(row => ({ kind: 'kill.coverage', source: 'human', authority: 'human',
     identity: { confirmationId: row.id }, key: { requestId: row.requestId, slot: row.slot } })) };
 }
-export const coverageActive = room => room.workflowVersion === 2 && String(room.current?.rulesVersion) === '1013'
-  && ['playing', 'postgame', 'settlement'].includes(room.phase)
+export const coverageActive = room => ['playing', 'postgame', 'settlement'].includes(room.phase)
   && !room.rounds?.some(row => (row.number ?? row.roundNumber) === room.roundNumber && row.confirmedAt);
 const select = (value, keys) => Object.fromEntries(keys.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]));
 const rows = values => (values ?? []).map(value => canonical(value)).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));

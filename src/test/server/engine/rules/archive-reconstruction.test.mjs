@@ -30,7 +30,7 @@ function archive() {
   keys.forEach((key, index) => builder.pick(ids[index], key));
   const room = copy(builder.productRoom());
   const current = { ...room.current, eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])) };
-  return { id: room.id, workflowVersion: 2, players: room.players, baseScores,
+  return { id: room.id, players: room.players, baseScores,
     rounds: [{ ...current, number: 1, rankings: [...ids], physicalRankings: [...ids], results: scores(),
       god: {}, confirmedAt: at }] };
 }
@@ -191,7 +191,7 @@ test('archive pool scope alone → reconstruct identifiers from archive, not cur
   game.companionAttemptId = scope.attemptId; game.ingestFactPool = pool();
   source.current = { companionAttemptId: 'LIVE', ingestFactPool: pool({ attemptId: 'LIVE' }) };
   source.formalCompanion = { enabled: true, roomRound: 1, gameUuid: 'LIVE' };
-  source.settings = { pregameConfirmationVersion: 1 }; source.god = { id: 'LIVE' };
+  source.settings = { skunkDamageMode: 'single' }; source.god = { id: 'LIVE' };
   const before = copy(source), input = reconstructArchivedGame(source, 0);
   assert.deepEqual(input.formalCompanion, { version: 2, roomRound: 1, gameUuid: scope.gameUuid });
   assert.equal(input.current.companionAttemptId, scope.attemptId);
@@ -246,7 +246,7 @@ test('archive missing archived facts → cannot borrow source current facts, god
   delete game.physicalRankings;
   source.current = copy(game); source.current.rankings = [...ids]; source.current.physicalRankings = [...ids];
   record(source.current, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'live-terminal');
-  source.god = { id: 'live-god' }; source.settings = { postgameConfirmationVersion: 1 };
+  source.god = { id: 'live-god' }; source.settings = { skunkDamageMode: 'single' };
   source.formalCompanion = { roomRound: 1, gameUuid: 'live-game' };
   const input = reconstructArchivedGame(source, 0);
   assert.equal(input.current.ruleFacts, undefined); assert.equal(input.formalCompanion, undefined);
@@ -267,11 +267,8 @@ test('archive god grant → identity comes only from saved god result, missing i
 });
 
 test('archive unsupported versions → unsupported; malformed IDs/physical/result ranks → invalid input', () => {
-  for (const [field, value] of [['rulesVersion', 'other'], ['workflowVersion', 1]]) {
-    const source = archive();
-    (field === 'rulesVersion' ? source.rounds[0] : source)[field] = value;
-    assert.equal(inspectArchivedGame(source, 0).status, 'unsupported');
-  }
+  const other = archive(); other.rounds[0].rulesVersion = 'other';
+  assert.equal(inspectArchivedGame(other, 0).status, 'unsupported');
   for (const corrupt of [
     game => { game.rankings[1] = game.rankings[0]; },
     game => { game.physicalRankings[1] = game.physicalRankings[0]; },

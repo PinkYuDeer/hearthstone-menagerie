@@ -4,7 +4,7 @@ import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
 import { openingSnapshot } from '#test/server/support/opening.mjs';
 
 test('G05/G09 fox complete opening: actual target only, -3 once, closed window rejects late personal receipt', () => {
-  const s = sourceScenario('fox', 'native'); s.act('start_game');
+  const s = sourceScenario('fox', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   // The clock is a public judge rule fact in the new layer.
   s.act('record_rule_fact', { kind: 'game.clock', key: {}, value: { gameRound: 4, phase: 'recruit' }, operationId: 'guard-clock-open-fact-01' });
@@ -27,7 +27,7 @@ test('G05/G09 fox complete opening: actual target only, -3 once, closed window r
   s.engine.reconcileRules(s.room.id, snapshot);
   assert.equal(s.room.current.formalExecutionPenalties.length, 1);
   rank(s); s.act('finish_game');
-  if (s.room.phase === 'postgame') s.act('prepare_settlement');
+  if (s.room.phase === 'postgame') s.prepare();
   const scores = s.room.current.skillResults;
   assert.equal(scores.find(result => result.playerId === s.id(3)).penaltyScore, -3);
   assert.equal(scores.find(result => result.playerId === s.id(3)).finalScore, 4);

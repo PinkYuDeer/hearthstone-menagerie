@@ -81,8 +81,7 @@ function archivedGod(game) {
 /** Read only fields saved with this game; never borrow the live current or companion. */
 export function reconstructArchivedGame(sourceRoom, index) {
   const game = sourceRoom.rounds?.[index];
-  if (!game || game.rulesVersion !== '1013' || sourceRoom.workflowVersion !== 2)
-    throw new ArchivedInputError('unsupported-version', ['rulesVersion', 'workflowVersion']);
+  if (!game || game.rulesVersion !== '1013') throw new ArchivedInputError('unsupported-version', ['rulesVersion']);
   const absent = REQUIRED.filter(field => !Object.hasOwn(game, field));
   if (!Number.isSafeInteger(game.number) || game.number < 1) absent.push('number');
   if (!Array.isArray(sourceRoom.players) || !Array.isArray(sourceRoom.baseScores)) absent.push('players/baseScores');
@@ -112,7 +111,7 @@ export function reconstructArchivedGame(sourceRoom, index) {
   }
   // The archive does not save notes separately; notes affect explanation text only (D1).
   current.notes = {};
-  const room = { id: sourceRoom.id, workflowVersion: sourceRoom.workflowVersion, phase: 'settlement',
+  const room = { id: sourceRoom.id, phase: 'settlement',
     roundNumber: game.number, baseScores: clone(sourceRoom.baseScores), players: clone(players),
     settings: clone(game.settings ?? {}), god: archivedGod(game), rounds: clone(sourceRoom.rounds.slice(0, index)), current };
   archivedScope(room, game);
@@ -136,8 +135,8 @@ function derivationIssue(input, derivation) {
 /** An unequal or incomplete archive is diagnostic data, never a golden fixture. */
 export function inspectArchivedGame(sourceRoom, index, { metadata = {} } = {}) {
   const game = sourceRoom.rounds?.[index], identity = { roomId: sourceRoom.id, matchRound: game?.number ?? null };
-  if (sourceRoom.workflowVersion !== 2 || game?.rulesVersion !== '1013')
-    return { ...identity, status: 'unsupported', category: 'unsupported-version', rulesVersion: game?.rulesVersion ?? null, workflowVersion: sourceRoom.workflowVersion ?? null };
+  if (game?.rulesVersion !== '1013')
+    return { ...identity, status: 'unsupported', category: 'unsupported-version', rulesVersion: game?.rulesVersion ?? null };
   let input;
   try { input = reconstructArchivedGame(sourceRoom, index); }
   catch (error) { return { ...identity, status: 'excluded', category: error.category ?? 'reconstruction-error', fields: error.fields ?? [],

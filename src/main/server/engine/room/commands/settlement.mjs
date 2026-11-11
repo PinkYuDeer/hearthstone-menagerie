@@ -9,7 +9,7 @@ const clone = structuredClone;
 const godFields = ['borrowedRoleId', 'chosenAt', 'manualBinding'];
 // Only original current-game inputs are copied alongside the confirmed results.
 // Projections (including cached rankings and skill enums) are not new records.
-const archiveFields = ['rulesVersion', 'draftWorkflowVersion', 'bans', 'banConfirmed', 'picks', 'pickReady',
+const archiveFields = ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickReady',
   'pickReadinessOverride', 'drawStartedAt', 'animalDrawConfirmed', 'animalRefreshes', 'companionAttemptId', 'companionAttemptStartedAt',
   'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports', 'battleReports',
   'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory', 'referees',
@@ -80,11 +80,7 @@ function archivedRound(room, snapshot, referees, ctx) {
       scope: clone(ctx.scope), ...(ctx.operationId ? { operationId: ctx.operationId } : {}) } };
 }
 /** A new round starts from pristine records; every displayed result is projected. */
-function freshCurrent(room) {
-  const current = emptyCurrent();
-  current.draftWorkflowVersion = room.settings?.draftWorkflowVersion ?? 3;
-  return current;
-}
+const freshCurrent = () => emptyCurrent();
 function confirmPatch(room, snapshot, referees, ctx) {
   const rounds = [...clone(room.rounds ?? []), archivedRound(room, snapshot, referees, ctx)];
   const next = rounds.length < room.plannedRounds;
@@ -175,7 +171,7 @@ function missingDeclarations(derivation) {
 function checkSkip(room, derivation, payload) {
   // The confirmation workflow owns the exact waiver list; other rooms ignore the
   // field exactly like the lifecycle gate's waiveDeclarations.
-  if (payload.skipPostgamePlayerIds === undefined || room.settings?.postgameConfirmationVersion !== 1) return;
+  if (payload.skipPostgamePlayerIds === undefined) return;
   const expected = [...new Set(missingDeclarations(derivation).map(row => row.content.ownerId))];
   const values = payload.skipPostgamePlayerIds;
   if (!Array.isArray(values) || new Set(values).size !== values.length || values.length !== expected.length
@@ -211,7 +207,7 @@ const settleMatch = {
     if (room.phase === 'settlement') return { patch: {} };
     const derivation = lastDerivation(room), to = room.phase === 'playing' ? targetOf(derivation, ctx) : 'settlement',
       patch = transition(room, to, payload, ctx);
-    const waived = room.phase === 'postgame' && room.settings?.postgameConfirmationVersion === 1
+    const waived = room.phase === 'postgame'
       && Array.isArray(payload.skipPostgamePlayerIds) ? missingDeclarations(derivation) : [];
     if (waived.length) {
       const waiver = { id: ctx.id(), at: ctx.at, actorRole: 'judge', actorId: ctx.actor.id,
@@ -338,7 +334,7 @@ const restartBetaGame = {
       current: { ...select(previous, archiveFields), god: select(previous.god, godFields) } }];
     const current = freshCurrent(room);
     // The completed draft is the only part of the discarded attempt that stays.
-    for (const key of ['rulesVersion', 'draftWorkflowVersion', 'bans', 'banConfirmed', 'picks', 'pickReady',
+    for (const key of ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickReady',
       'pickReadinessOverride', 'drawStartedAt', 'animalDrawConfirmed', 'animalRefreshes']) {
       if (previous[key] !== undefined) current[key] = clone(previous[key]);
     }

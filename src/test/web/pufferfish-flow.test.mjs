@@ -18,7 +18,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function setup({ judge = true, playerId = null, notices = [], current = {}, room = null } = {}) {
   composeTournament();
   ui.busy = false;
-  ui.room = room ?? { id: 'puffer-ui', roundNumber: 2, phase: 'playing', workflowVersion: 2,
+  ui.room = room ?? { id: 'puffer-ui', roundNumber: 2, phase: 'playing',
     players: ids.map(id => ({ id, name: id === 'A' ? '<河豚甲>' : `选手${id}` })),
     ruleFactForms: ruleFactForms({ isJudge: judge }), current: { skills: [], combatEvents: [], combatReports: [],
       rankings: [], notices, ...current } };

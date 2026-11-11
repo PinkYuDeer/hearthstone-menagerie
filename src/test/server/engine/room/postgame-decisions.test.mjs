@@ -13,7 +13,7 @@ const init = (input = room({ phase: 'postgame' }), options = {}) => setup(comman
 const raw = f => f.engine.getPrivateRoom('room');
 const snapshot = f => f.engine.serialize();
 function earlyRoom() {
-  const input = room(); input.workflowVersion = 2; input.formalCompanion = { enabled: true, version: 2, roomRound: 1, gameUuid: 'early-game' };
+  const input = room(); input.formalCompanion = { enabled: true, version: 2, roomRound: 1, gameUuid: 'early-game' };
   input.current.god.borrowedRoleId = legacyIdFor('bear'); input.current.physicalRankings = [...ids];
   input.current.eliminationRounds = Object.fromEntries(ids.slice(1).map(id => [id, 6]));
   const scope = { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: 'early-game' };
@@ -24,7 +24,7 @@ function earlyRoom() {
   return input;
 }
 function pandaRoom(withUse = false) {
-  const input = room({ phase: 'postgame' }); input.workflowVersion = 2;
+  const input = room({ phase: 'postgame' });
   input.current.picks.A = legacyIdFor('panda'); input.current.physicalRankings = [...ids];
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   if (withUse) input.current.skills.push({ id: 'actual-panda-use', playerId: 'A', roleId: legacyIdFor('panda'),

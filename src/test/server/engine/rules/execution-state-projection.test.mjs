@@ -12,7 +12,7 @@ import { projectExecutionStates } from '#server/engine/rules/adapters/execution-
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-08T12:00:00.000Z';
 function room(animal = 'cat', payload = { gameRound: 3, effectiveRound: 4 }) {
-  return { id: 'execution-projection', roundNumber: 2, phase: 'playing', workflowVersion: 2,
+  return { id: 'execution-projection', roundNumber: 2, phase: 'playing',
     players: ids.map(id => ({ id, name: id, seat: ids.indexOf(id) + 1 })), judges: [{ id: 'judge' }],
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { rulesVersion: '1013',
       picks: { A: legacyIdFor(animal) }, physicalRankings: [], god: {}, ruleFacts: [],

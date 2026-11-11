@@ -127,7 +127,7 @@ test('execution evidence: exact bound reply → receipt; unbound screenshot or i
 
 test('execution requests: definition metadata and projected acknowledgements → no animal whitelist/workflow/completion fallback', () => {
   const definition = { key: 'future-animal', execution: { mode: 'two_step', notice: { targets: 'global' } } };
-  const request = { id: 'use', kind: 'use', collaboration: { completedAt: at }, executionWorkflowVersion: 2 };
+  const request = { id: 'use', kind: 'use', collaboration: { completedAt: at } };
   assert.equal(isExecutionRequest(definition, request), true); assert.equal(isTwoStepRequest(definition, request), true);
   assert.equal(isGlobalNotificationRequest(definition, request), true);
   assert.equal(isExecutionRequest({ key: 'lion' }, request), false);

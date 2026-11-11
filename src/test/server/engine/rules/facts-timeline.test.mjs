@@ -7,7 +7,7 @@ import { FACT_DEFINITIONS, defineFact, createRoomFacts, buildRoomTimeline, legac
 // Pure adapter unit fixtures: persisted fields are the input contract under test.
 const ids = Array.from({ length: 8 }, (_, index) => `p${index + 1}`);
 function room() {
-  return { id: 'fact-room', workflowVersion: 2, roundNumber: 2, phase: 'postgame', players: ids.map((id, index) => ({ id, seat: index + 1 })),
+  return { id: 'fact-room', roundNumber: 2, phase: 'postgame', players: ids.map((id, index) => ({ id, seat: index + 1 })),
     current: { rulesVersion: '1013', picks: Object.fromEntries(ids.map(id => [id, legacyIdFor('deer')])),
       physicalRankings: [], eliminationRounds: {}, skills: [], combatEvents: [], battleReports: [], damageReports: [],
       formalExecutionEvidence: [], formalUpgradeAssessments: [] } };

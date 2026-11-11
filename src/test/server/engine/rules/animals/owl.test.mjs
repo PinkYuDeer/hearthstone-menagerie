@@ -185,7 +185,7 @@ test('owl D6 public actions: approved night victory → terminal correction remo
   assert.deepEqual(effects(restored), effects(original)); assert.deepEqual(g.room().current.battleReports, audit);
   assert.equal(restored.settlement.state, 'partial'); assert.equal(restored.settlement.results, null);
   assert.ok(restored.diagnostics.every(row => row.kind === 'unmigratedAnimal'));
-  const reloaded = createTestEngine(g.engine.serialize(), { draftWorkflowVersion: 2, godWorkflowVersion: 1 });
+  const reloaded = createTestEngine(g.engine.serialize());
   assert.deepEqual(effects(projected(reloaded.getPrivateRoom(g.room().id))), effects(original));
   assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.battleReports, audit);
   const victoryId = audit.find(row => row.outcome === 'win').id;
@@ -207,6 +207,6 @@ test('owl D6 public actions: approved night victory → terminal correction remo
   assert.ok(effects(replacement).filter(row => row.delta !== 0)
     .every(row => row.refs.some(ref => ref.kind === 'battle.result' && ref.key.id === replacementId)));
   assert.deepEqual(g.room().current.battleReports.map(row => row.status), ['approved', 'withdrawn', 'rejected', 'approved']);
-  const replacementReload = createTestEngine(g.engine.serialize(), { draftWorkflowVersion: 2, godWorkflowVersion: 1 });
+  const replacementReload = createTestEngine(g.engine.serialize());
   assert.deepEqual(effects(projected(replacementReload.getPrivateRoom(g.room().id))), effects(replacement));
 });

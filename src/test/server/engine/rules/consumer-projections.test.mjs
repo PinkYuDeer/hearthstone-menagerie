@@ -36,7 +36,7 @@ function history(origin = 'copy') {
     skillTrace: trace, referees: [{ name: 'God#1234', role: 'god' }, { name: 'Auxiliary#1234', role: 'auxiliary' }],
     ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', roleId: GOD_ROLE_ID, borrowedRoleId: authored.current.god.borrowedRoleId,
       boundPlayerId: 'A', judgeName: 'God#1234', rank: 1, baseScore: 9, skillScore: 0, adjustment: 0, finalScore: 9, trace: copy(trace) } } : {}) };
-  const room = { id: authored.id, title: 'synthetic history', phase: 'settlement', workflowVersion: 2, roundNumber: 2,
+  const room = { id: authored.id, title: 'synthetic history', phase: 'settlement', roundNumber: 2,
     players: ids.map(id => ({ id, name: playerName(id) })), god: { id: 'god-seat', name: 'God#1234' }, rounds: [round] };
   return { rooms: { [room.id]: room }, results() { throw new Error('Confirmed archive must not read live result projection'); } };
 }

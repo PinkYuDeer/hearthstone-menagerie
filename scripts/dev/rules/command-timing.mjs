@@ -18,7 +18,7 @@ import { Session } from 'node:inspector';
 for (const key of ['ZOO_RULES_GOLDEN_DIR', 'ZOO_RULES_GOLDEN_REPLAY', 'NODE_V8_COVERAGE'])
   if (process.env[key]) throw new Error(`${key} must be unset: baseline must not activate external recording/coverage`);
 const [{ RoomEngine }, { deriveScores }, { RULE_SET },
-  { animalKeyFor, legacyIdFor, RULES_VERSION, WORKFLOW_VERSION }] = await Promise.all([
+  { animalKeyFor, legacyIdFor, RULES_VERSION }] = await Promise.all([
   import('#server/engine/room/engine.mjs'),
   import('#server/engine/rules/kernel/derive.mjs'), import('#server/engine/rules/bootstrap.mjs'),
   import('#server/engine/rules/ruleset.mjs'),
@@ -54,16 +54,16 @@ function specimen(animalKey) {
   if (animalKey === 'rooster') deaths.H = 10;
   const filler = ['mouse', 'deer', 'weasel', 'monkey', 'viper', 'flamingo', 'owl'];
   const room = { id: `timing-${animalKey}`, title: `Synthetic ${animalKey} baseline`, joinCode: 'ABCDEF',
-    judgeName: 'Synthetic Judge', judgeSessionToken: TOKEN, workflowVersion: WORKFLOW_VERSION,
+    judgeName: 'Synthetic Judge', judgeSessionToken: TOKEN,
     phase: 'settlement', revision: 0, roundNumber: 2, plannedRounds: 3, createdAt: AT,
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], orderBasis: 'total',
-    settings: { animalRulesVersion: RULES_VERSION, godWorkflowVersion: 2, draftWorkflowVersion: 3 },
+    settings: {},
     players: IDS.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1,
       sessionToken: `synthetic-player-${id}`, membership: 'active', connected: true, number: index + 1 })),
     judges: [{ id: 'J', name: 'Synthetic Judge', joinedAt: AT }], formerPlayers: [],
     seatHistory: {}, offlineDepartures: {}, rounds: [], betaGameAttempts: [],
     totals: Object.fromEntries(IDS.map(id => [id, 0])), winnerIds: [],
-    current: { rulesVersion: RULES_VERSION, draftWorkflowVersion: 3, draftTurnId: null,
+    current: { rulesVersion: RULES_VERSION, draftTurnId: null,
       lockedPickIds: [...IDS], bans: {}, banConfirmed: {}, picks: { A: legacyIdFor(animalKey),
         ...Object.fromEntries(IDS.slice(1).map((id, index) => [id, legacyIdFor(filler[index])])) },
       banOrder: [], pickOrder: [...IDS], physicalRankings: [...rankings], rankings,

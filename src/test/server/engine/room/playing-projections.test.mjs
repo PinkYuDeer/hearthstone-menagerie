@@ -14,7 +14,7 @@ function create(input) {
   return { engine, actions, calls: () => calls, raw: () => engine.getPrivateRoom('room') };
 }
 function god(input, animal, host = 'D') {
-  input.workflowVersion = 2; input.god = { id: 'GOD', name: 'Judge', roleId: GOD_ROLE_ID };
+  input.god = { id: 'GOD', name: 'Judge', roleId: GOD_ROLE_ID };
   input.current.god = { borrowedRoleId: legacyIdFor(animal), manualBinding: {
     playerId: host, gameRound: 8, alivePlayerIds: [...ids], rankings: [...ids] } };
 }
@@ -51,7 +51,7 @@ test('unknown God bear window does not erase known native protection or expose G
 });
 
 test('native duck binding is projected without a terminal score effect and remains private to its pair', () => {
-  const input = room(); input.workflowVersion = 2; declare(input, 'mandarin-duck', 'A', { targetId: 'B' });
+  const input = room(); declare(input, 'mandarin-duck', 'A', { targetId: 'B' });
   const f = create(input), judge = f.engine.getRoom('room', 'judge'), owner = f.engine.getRoom('room', 'player-A');
   assert.deepEqual(judge.current.duckBindings, [{ playerIds: ['A', 'B'] }]);
   assert.equal(judge.current.duckBindingsState, 'known');
@@ -61,7 +61,7 @@ test('native duck binding is projected without a terminal score effect and remai
 });
 
 test('coverage requirements are projected on the command snapshot without rule re-derivation on public reads', () => {
-  const input = room(); input.workflowVersion = 2; declare(input, 'spider', 'A', { targetId: 'B' });
+  const input = room(); declare(input, 'spider', 'A', { targetId: 'B' });
   input.current.physicalRankings = [...ids]; input.current.eliminationRounds.B = 12;
   const f = create(input), raw = f.raw(), count = f.calls();
   assert.equal(raw.current.combatCoverageRequirements.length, 1);
@@ -80,7 +80,7 @@ test('coverage requirements are projected on the command snapshot without rule r
 });
 
 test('coverage confirmation requires the exact current physical scope, fingerprint and finite range', () => {
-  const input = room(); input.workflowVersion = 2; declare(input, 'spider', 'A', { targetId: 'B' });
+  const input = room(); declare(input, 'spider', 'A', { targetId: 'B' });
   input.current.physicalRankings = [...ids]; input.current.eliminationRounds.B = 12;
   const f = create(input), candidate = f.raw().current.combatCoverageRequirements[0];
   const saved = f.engine.serialize(), current = saved.rooms.room.current;

@@ -28,6 +28,12 @@ beta 库里有从主站导入的真实账号和社区数据，不能丢（README
   - `server.mjs` 的 `reconcileLegacySeatName`：改名只写进了复制件，从阶段 08 起就没有效果（阶段 08b 任务 7 发现）。它只服务启用账号前手填的、名字与账号只差大小写的旧席位。现在入座用的是账号名，不会再产生这种席位；任务 3 又会关闭所有未完赛的房间，旧席位也不再有人重进。所以不修，删除这个函数和它的调用。
   - 抽选：保留 `status` 与 `draft.firstGameDrawable`，取代 `FIRST_ROUND_DRAW_EXCLUSIONS`。正式抽选和选禁池只取 `released`；测试和演示可以启用 `testing`。
   - 提交：`refactor: 删除剩余版本开关与数字动物编号`。
+  - 记录（2026-11-11，第一个提交：版本开关与指定残留）：
+    - 赛前、局后确认只留强制一支：未声明的选手必须由裁判按当前名单确认（页面一直如此）；演示与测试原先走不强制的旧支。测试场景加 `start()`/`prepare()`，按当前等待名单确认，断言不变；两组“确认开/关”参数化用例合并为只测强制一支（2322 → 2320 条）。
+    - `combat-coverage-state.mjs` 只剩 `coverageActive` 一个调用方，改从 `coverage-records.mjs` 引入后整个文件删除（阶段 11 任务 6 的“同名副本确认无调用方后删除”在此完成）。
+    - `rulesVersion` 作为局记录标签保留，`RULES_VERSION` 只留 `ruleset.mjs` 一份；`rules-version.mjs` 删除。按版本分支的判断（含 `coverageActive` 的 `'1013'`）全部删除。
+    - 页面删 `sequentialDraft`、`legacyStepperMarkup`、`legacyDrawPhaseMarkup`；`archive-reconstruction` 只核对 `rulesVersion`。
+    - `passiveAnimals` 由 `isPassiveAnimal(定义)` 推导，结果与原名单加穿山甲一致（`room-score-inputs` 原本已按定义把穿山甲算作被动）。
 
 - [ ] **任务 3. 转换工具** `scripts/maintenance/convert-rooms-latest.mjs`
   - 输入数据库路径。默认 dry-run，显式加 `--apply` 才写入。

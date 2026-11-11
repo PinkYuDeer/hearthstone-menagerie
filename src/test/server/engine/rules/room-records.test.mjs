@@ -10,7 +10,7 @@ function savedUse(animalKey, input = {}) {
     payload: {}, status: 'pending', createdAt: at, ...input };
 }
 function savedRoom(skills = [], current = {}) {
-  return { id: 'room', workflowVersion: 2, roundNumber: 1,
+  return { id: 'room', roundNumber: 1,
     current: { rulesVersion: '1013', picks: {}, skills, ...current } };
 }
 function freeze(value) {

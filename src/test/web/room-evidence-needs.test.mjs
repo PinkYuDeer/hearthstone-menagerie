@@ -12,7 +12,7 @@ function manualGame() {
   const s = secondRound(['goshawk', 'hedgehog', 'fox', 'spider', 'mouse', 'deer', 'weasel', 'monkey'], 'bear');
   s.act('request_skill', { payload: {} }, s.players[0]);
   s.act('request_skill', { payload: { targetId: s.id(4) } }, s.players[3]);
-  confirmOpenNotices(s); s.act('start_game');
+  confirmOpenNotices(s); s.start();
   s.act('request_skill', { payload: { gameRound: 3 } }, s.players[2]);
   rank(s);
   return s;
@@ -100,7 +100,7 @@ test('W15 the generic opponent form at a fox effect round opens the fox entry in
 test('W15 first game: the symbiosis host is listed until the judge binds it from the God panel', async () => {
   const s = lobby();
   s.act('draw'); s.act('advance'); s.act('choose_god_role', { roleId: roleId('bear') });
-  confirmEntryNotices(s); s.act('start_game');
+  confirmEntryNotices(s); s.start();
   const p = openPage(s, 'judge');
   const [item] = needs(p);
   assert.equal(needs(p).length, 1);

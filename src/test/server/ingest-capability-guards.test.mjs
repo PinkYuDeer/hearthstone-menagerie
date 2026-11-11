@@ -12,7 +12,7 @@ const RETIRED_INGEST_KINDS = ['facts', 'pangolin', 'tavern_upgrade', 'opening', 
 
 test('G26 采集只有 companion 与 ingest_reconcile 两种能力；已删除的分领域命令和能力名 403，不写入、不推导', () => {
   assert.deepEqual(Object.keys(INGEST_CAPABILITY_COMMANDS), ['companion', 'ingest_reconcile']);
-  const input = room(); input.workflowVersion = 2;
+  const input = room();
   let calls = 0, counter = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, {
     derive(set, value) { calls++; return deriveScores(set, value); }, now: () => at, id: () => `guard-${++counter}` });

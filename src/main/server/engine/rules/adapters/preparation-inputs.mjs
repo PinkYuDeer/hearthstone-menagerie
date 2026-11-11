@@ -54,7 +54,7 @@ export function readPreparationInputs(room, derivation) {
         && use.kind === kind && !use.withdrawn && use.status !== 'rejected');
       declarations.push({ instanceId: instance.instanceId, ownerId: instance.owner, animalKey: instance.animalKey,
         origin: instance.origin, stage, kind, charges: declaration.charges,
-        enforced: room.settings?.[stage === 'pre' ? 'pregameConfirmationVersion' : 'postgameConfirmationVersion'] === 1,
+        enforced: true,
         uses: uses.map(({ useId, status }) => ({ useId, status })) });
     }
   }

@@ -10,7 +10,7 @@ import { setup, room, at, ids, physicalFact } from '#test/server/engine/room/sup
 // Real executor actions over canonical existing game records. Candidate gates
 // are produced by the actual single derivation, never fabricated test verdicts.
 function fixture({ animal = 'spider', terminal = true, god = false } = {}) {
-  const input = room({ phase: 'postgame' }); input.workflowVersion = 2;
+  const input = room({ phase: 'postgame' });
   input.current.picks.A = legacyIdFor(animal);
   input.current.physicalRankings = [...ids];
   if (animal === 'spider') input.current.skills.push({ id: 'spider-use', playerId: 'A', roleId: legacyIdFor('spider'),

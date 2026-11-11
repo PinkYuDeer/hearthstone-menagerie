@@ -1,16 +1,10 @@
 /* Tournament feature: phase-controls. Composed by main.js; production and demo use these same functions. */
 import { ui as viewState, actions as viewActions } from './runtime.js';
 
-// @tournament-source {"order":220,"kind":"declaration","name":"legacyStepperMarkup"}
-
-export function legacyStepperMarkup(){const index=viewState.stages.indexOf(viewState.room.phase);return `<ol class="stepper" aria-label="赛事进度">${viewState.stages.map((stage,i)=>`<li class="${i===index?'current':i<index?'done':''}" ${i===index?'aria-current="step"':''}><span>${String(i+1).padStart(2,'0')}</span>${viewState.phaseLabels[stage]}</li>`).join('')}</ol>`;}
-// @tournament-end
-
 // @tournament-source {"order":395,"kind":"declaration","name":"stepperMarkup"}
 
 export function stepperMarkup(){
-  if(viewState.room.workflowVersion!==2)return viewActions.legacyStepperMarkup();
-  const order=viewState.room.roundNumber===1?(viewActions.sequentialDraft()?['lobby','draw','pregame','playing','postgame','settlement','finished']:['lobby','ban','draw','pregame','playing','postgame','settlement','finished']):['ban','pick','pregame','playing','postgame','settlement','finished'];
+  const order=viewState.room.roundNumber===1?['lobby','draw','pregame','playing','postgame','settlement','finished']:['ban','pick','pregame','playing','postgame','settlement','finished'];
   const index=order.indexOf(viewState.room.phase);
   return `<ol class="stepper" style="--step-count:${order.length}" aria-label="赛事进度">${order.map((stage,i)=>`<li class="${i===index?'current':i<index?'done':''}" ${i===index?'aria-current="step"':''}><span>${String(i+1).padStart(2,'0')}</span>${viewState.phaseLabels[stage]}</li>`).join('')}</ol>`;
 }
@@ -36,8 +30,7 @@ export async function startBetaTestRoom(){
 
 export function seatPhaseMarkup(){
   const markup=viewActions.legacySeatPhaseMarkup();
-  if(viewActions.sequentialDraft())return markup.replace('随机抽签 1–8 序号','确认入座，随机动物与序号');
-  return viewState.room.workflowVersion===2?markup.replace('data-action="draw"','data-action="begin_ban"').replace('随机抽签 1–8 序号','确认入座，开始每人 BAN 1 位').replace('等待裁判抽签','等待裁判开始禁用'):markup;
+  return markup.replace('随机抽签 1–8 序号','确认入座，随机动物与序号');
 }
 // @tournament-end
 
@@ -57,11 +50,9 @@ export function drawProgressMarkup({assigned,rolling,revealed,retention=null}){
 // @tournament-source {"order":399,"kind":"declaration","name":"drawPhaseMarkup"}
 
 export function drawPhaseMarkup(){
-  if(viewState.room.workflowVersion!==2)return viewActions.legacyDrawPhaseMarkup();
   const assigned=viewActions.drawAssigned(),rolling=viewActions.drawIsRolling(),ready=assigned&&!rolling,beta=viewState.room.betaTest?.enabled===true&&!viewState.room.demo;
   const revealed=viewState.room.players.filter(p=>viewActions.drawCardRemaining(p)<=0).length;
-  const bans=Object.values(viewState.room.current.bans).flat().map(id=>viewActions.roleById(id)?.name).join(' · ');
-  const drawIntro=viewActions.sequentialDraft()?'首局不禁用动物，从全部动物中随机分配身份与序号。':`先前禁用：${viewActions.escapeHTML(bans)}。`;
+  const drawIntro='首局不禁用动物，从全部动物中随机分配身份与序号。';
   if(viewActions.animalRefreshFlow()){
     const windowReady=ready&&viewActions.animalRefreshWindowReady(),confirmed=viewState.room.current.animalDrawConfirmed||{},waiting=viewState.room.players.filter(player=>!confirmed[player.id]);
     const offline=waiting.filter(player=>player.connected===false||['left','kicked'].includes(player.membership));
@@ -77,13 +68,12 @@ export function drawPhaseMarkup(){
 // @tournament-source {"order":400,"kind":"declaration","name":"draftPhaseMarkup"}
 
 export function draftPhaseMarkup(){
-  if(viewActions.sequentialDraft()&&viewState.room.phase==='ban')return viewActions.stageDraftPhaseMarkup();
+  if(viewState.room.phase==='ban')return viewActions.stageDraftPhaseMarkup();
   let markup=viewActions.legacyDraftPhaseMarkup();
-  if(viewState.room.workflowVersion!==2)return markup;
   markup=markup.replace('随机分配，准备比赛','确认禁用，进入抽签').replaceAll('确认选角，准备比赛','确认选角，进入赛前准备');
   let index=0;
   markup=markup.replace(/<span class="number-chip">[^<]+<\/span>/g,()=>`<span class="number-chip">${viewState.room.roundNumber===1?++index:8-index++}</span>`);
-  if(viewActions.sequentialDraft())markup=markup.replace('一起选择，低分优先。','其余五人，一起选择。').replace('所有人均可选择，低分可以抢选','前三位身份已锁定，其余五人可选择').replace('所有人同时选择。累计积分较低者可挤走较高分者的选择','第 6、7、8 名的身份已锁定。其余五人同时选择，累计积分较低者可挤走较高分者的选择');
+  markup=markup.replace('一起选择，低分优先。','其余五人，一起选择。').replace('所有人均可选择，低分可以抢选','前三位身份已锁定，其余五人可选择').replace('所有人同时选择。累计积分较低者可挤走较高分者的选择','第 6、7、8 名的身份已锁定。其余五人同时选择，累计积分较低者可挤走较高分者的选择');
   return markup;
 }
 // @tournament-end

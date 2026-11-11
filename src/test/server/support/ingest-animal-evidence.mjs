@@ -26,7 +26,7 @@ export function evidenceGame(animalKey, {
   while (first.length < 8) first.push(ANIMAL_KEYS.find(key => !first.includes(key)
     && !['lion', 'monkey', 'pangolin', ...(source === 'god' ? [animalKey] : [])].includes(key)));
   const pool = [...first, ...ANIMAL_KEYS.filter(key => !first.includes(key))].map(key => legacyIdFor(key));
-  const engine = engineFactory({}, { randomInt: max => max - 1, allowedAnimalRoleIds: pool, godWorkflowVersion: 1 });
+  const engine = engineFactory({}, { randomInt: max => max - 1, allowedAnimalRoleIds: pool });
   const judge = engine.createSession({ role: 'judge', name: 'EvidenceJudge#1' });
   const roomId = engine.createRoom(judge.token, { title: `Synthetic evidence ${animalKey}` }).id;
   const actors = [];
@@ -69,7 +69,7 @@ export function evidenceGame(animalKey, {
         for (const playerId of audience) act(actors[ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId });
       }
     }
-    return act(judge, 'start_game');
+    return act(judge, 'start_game', { skipPregamePlayerIds: raw().current.preparation?.waitingIds ?? [] });
   };
   // The caller supplies the actual round-eight public ranking. Never infer it
   // from the planned host or silently bind while making a declaration.

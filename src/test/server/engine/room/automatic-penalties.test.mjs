@@ -5,7 +5,7 @@ import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
 function fixture({ doubled = false } = {}) {
-  const input = room({ cat: true, phase: 'postgame' }); input.workflowVersion = 2;
+  const input = room({ cat: true, phase: 'postgame' });
   input.current.physicalRankings = [...ids];
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 12 }, 'terminal');
   if (doubled) {

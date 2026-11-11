@@ -80,10 +80,10 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(action==='open-animal-refresh'){await viewActions.openAnimalRefreshDialog();return;}
   if(action==='confirm-draw-animal'){await viewActions.confirmDrawAnimal(button.dataset.player||viewActions.myPlayer()?.id,button.dataset.ready!=='false');return;}
   if(action==='confirm-pick-animal'){await viewActions.confirmPickAnimal(button.dataset.ready!=='false');return;}
-  if(action==='advance'&&viewState.room?.phase==='pick'&&viewActions.sequentialDraft()&&!viewState.room.demo&&viewState.room.roundNumber>1){await viewActions.openCrowdPickAdvanceDialog();return;}
+  if(action==='advance'&&viewState.room?.phase==='pick'&&!viewState.room.demo&&viewState.room.roundNumber>1){await viewActions.openCrowdPickAdvanceDialog();return;}
   if(action==='withdraw-skill'){await viewActions.withdrawSkillRequest(button.dataset.request);return;}
   if(action==='start_game'){await viewActions.openPregameStartDialog();return;}
-  if(action==='prepare_settlement'&&viewState.room.workflowVersion===2){await viewActions.openPostgameStartDialog();return;}
+  if(action==='prepare_settlement'){await viewActions.openPostgameStartDialog();return;}
   if(action==='finish_game'){const result=await viewActions.act('finish_game');if(result)viewActions.toast(result.phase==='settlement'?'本局无需处理局后技能，已进入积分结算':'本局已完赛，进入局后技能');return;}
   if(action==='view-postgame-review'){document.getElementById('skill-dialog').close();const panel=document.getElementById('postgame-review');panel?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});panel?.focus({preventScroll:true});return;}
   if(action==='view-pregame-review'){document.getElementById('skill-dialog').close();const panel=document.getElementById('pregame-review');panel?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});panel?.focus({preventScroll:true});return;}

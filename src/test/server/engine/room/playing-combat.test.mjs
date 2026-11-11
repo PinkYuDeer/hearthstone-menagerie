@@ -8,7 +8,7 @@ import { setup, room, at, physicalFact } from '#test/server/engine/room/support/
 // Executor integration boundary: authored existing declarations are inputs;
 // every registration, approval, correction and withdrawal uses the public action.
 function state(animals = {}, options = {}) {
-  const input = room(options); input.workflowVersion = 2;
+  const input = room(options);
   for (const [id, animalKey] of Object.entries(animals)) input.current.picks[id] = legacyIdFor(animalKey);
   return input;
 }

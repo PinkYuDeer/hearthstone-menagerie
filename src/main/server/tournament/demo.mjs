@@ -299,7 +299,7 @@ export class DemoController {
         && !room.current.picks[id] && this.botToken(room, id);
       const playerId = preferredPlayerId && eligible(preferredPlayerId) ? preferredPlayerId : room.current.pickOrder.find(eligible);
       if (!playerId) {
-        if (room.workflowVersion !== 2 || room.roundNumber < 2 || (room.current.draftWorkflowVersion ?? room.settings?.draftWorkflowVersion ?? 2) < 3) return null;
+        if (room.roundNumber < 2) return null;
         const waiting = room.current.pickOrder.find(id => !(room.current.lockedPickIds ?? []).includes(id)
           && room.current.picks[id] && this.botToken(room, id)
           && (room.current.pickReady?.[id]?.roundNumber !== room.roundNumber

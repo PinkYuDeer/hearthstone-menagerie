@@ -44,7 +44,7 @@ function declaration(key, s, form) {
 
 function room(key) {
   const s = sourceScenario(key, 'native');
-  if (inGame.has(key) || afterGame.has(key)) { confirmOpenNotices(s); s.act('start_game'); }
+  if (inGame.has(key) || afterGame.has(key)) { confirmOpenNotices(s); s.start(); }
   if (afterGame.has(key)) { rank(s); confirmOpenNotices(s); s.act('finish_game'); }
   return s;
 }
@@ -108,7 +108,7 @@ test('W04 goshawk: after the game starts the armor task opens the armor form →
   const s = sourceScenario('goshawk', 'native');
   const p = openPage(s, 0);
   await p.submit(await openDeclaration(p));
-  confirmOpenNotices(s); s.act('start_game');
+  confirmOpenNotices(s); s.start();
   p.refresh();
   const task = p.mount(actions.skillCenterMarkup()).querySelector('[data-action="declare-hawk-armor"]');
   assert.ok(task, 'armor task offered to the goshawk player');

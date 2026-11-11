@@ -740,26 +740,6 @@ export async function createServer(options = {}) {
     return projected;
   }
 
-  function reconcileLegacySeatName(roomId, actor, account, payload) {
-    if (!authEnabled || payload.type !== 'rejoin' || actor.role !== 'player' || !account
-      || actor.name.normalize('NFC') !== account.name.normalize('NFC')) return;
-    const room = engine.getPrivateRoom(roomId);
-    if (room.phase === 'finished' || room.players.some(player => player.name === actor.name
-      || player.sessionToken === actor.token)) return;
-    // Older manual seats can differ from the account only in ASCII casing.
-    // Keep this recovery narrow: ambiguous seats or another case-variant
-    // account must never grant ownership. The engine still claims the token.
-    const nameKey = name => name.normalize('NFC').replace(/[A-Z]/g, letter => letter.toLowerCase());
-    const key = nameKey(account.name);
-    const candidates = room.players.filter(player => !player.testBot && nameKey(player.name) === key);
-    if (candidates.length !== 1) return;
-    const player = candidates[0];
-    if ((player.membership ?? 'active') !== 'active' || !Number.isInteger(player.seat)
-      || player.seat < 1 || player.seat > 8) return;
-    if (discussionDb.prepare('SELECT id FROM accounts WHERE lower(name) = ? AND id <> ? LIMIT 1').get(key, account.id)) return;
-    player.name = actor.name;
-  }
-
   function queueMutation(operation, key = 'global') {
     const keys = [...new Set(Array.isArray(key) ? key : [key])];
     const previous = Promise.all(keys.map(key => mutationQueues.get(key) ?? Promise.resolve()));
@@ -1839,7 +1819,6 @@ export async function createServer(options = {}) {
           if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account || storedRoom(id).betaTest?.enabled)) throw new RoomError('当前房间不使用账户刷新币', 403);
           const applyAction = async () => {
             const result = await transaction(id, () => {
-              reconcileLegacySeatName(id, engine.session(bearer(request)), request.account, payload);
               const result = engine.action(id, bearer(request), payload);
               const ruleSnapshot = !result.deleted && ingestRuleEvidenceStore?.load(storedRoom(id));
               const formal = !result.deleted && storedRoom(id).formalCompanion;

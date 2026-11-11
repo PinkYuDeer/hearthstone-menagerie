@@ -84,7 +84,7 @@ function turtleArchive(origin = 'copy') {
   const archived = { ...current, number: 2, skillTrace: trace,
     results: ids.map(playerId => ({ playerId, skillScore: 0, trace: [] })),
     ...(god ? { godResult: { playerId: 'archived-god', boundPlayerId: 'A', borrowedRoleId: current.god.borrowedRoleId } } : {}) };
-  return { room: { id: input.id, workflowVersion: 2, players: input.players, ...(input.god ? { god: input.god } : {}) }, round: archived };
+  return { room: { id: input.id, players: input.players, ...(input.god ? { god: input.god } : {}) }, round: archived };
 }
 const nativeRows = round => new Map(round.results.map(row => [row.playerId, row]));
 const impact = fixture => accountRoundSkillImpact(fixture.room, fixture.round, fixture.round.results[0]);
@@ -165,7 +165,7 @@ function windowArchive(origin = 'symbiosis', effectRound = 4) {
       ...(effectRound == null ? {} : { effectRound }) }],
     results: ids.map(playerId => ({ playerId, skillScore: 0, trace: [] })),
     ...(origin === 'copy' ? {} : { godResult: { playerId: 'saved-god', boundPlayerId: 'A', borrowedRoleId: input.current.god.borrowedRoleId } }) };
-  return { room: { id: input.id, workflowVersion: 2, players: input.players }, round };
+  return { room: { id: input.id, players: input.players }, round };
 }
 const protection = fixture => attributedEffects(fixture.room, fixture.round, nativeRows(fixture.round), { includeGod: true, strict: true });
 

@@ -30,7 +30,7 @@ const derived = s => deriveScores(RULE_SET, s.engine.getPrivateRoom(s.room.id));
 test('G24/A22 missing declared tribe counts cannot prepare or archive; full facts restore exact scores', () => {
   const s = sourceScenario('peacock', 'native');
   const q = declare(s, { gameRounds: [10, 12, 14], tribes: ['野兽'] });
-  s.act('start_game');
+  s.start();
   s.act('record_skill_battle', { skillRequestId: q.id, opponentId: s.id(3), gameRound: 12, tribes: ['野兽'], selfCount: 2, opponentCount: 2 });
   rank(s); s.act('finish_game');
   assert.equal(derived(s).settlement.state, 'blocked');
@@ -38,7 +38,7 @@ test('G24/A22 missing declared tribe counts cannot prepare or archive; full fact
   const count = record(s, 'tribe.count', { playerId: s.id(0), gameRound: 10, tribes: ['野兽'] },
     { opponentId: s.id(3), selfCount: 2, opponentCount: 2 }, 'peacock-count-ten');
   s.act('record_skill_battle', { skillRequestId: q.id, opponentId: s.id(3), gameRound: 14, tribes: ['野兽'], selfCount: 2, opponentCount: 2 });
-  s.act('prepare_settlement'); assert.equal(score(s, 0).finalScore, 8);
+  s.prepare(); assert.equal(score(s, 0).finalScore, 8);
   withdraw(s, count, 'withdraw-peacock-count');
   blocked(s, ['confirm_settlement', 'add_overtime', 'settle_match']);
   record(s, 'tribe.count', { playerId: s.id(0), gameRound: 10, tribes: ['野兽'] },
@@ -50,7 +50,7 @@ test('G24/A22 missing declared tribe counts cannot prepare or archive; full fact
 });
 
 test('G04/G24 conflicting next-recruit board cannot prepare or archive; correction restores authoritative ranks', () => {
-  const s = sourceScenario('pufferfish', 'native'); s.act('start_game');
+  const s = sourceScenario('pufferfish', 'native'); s.start();
   s.act('record_combat', { killerId: s.id(3), victimId: s.id(4), gameRound: 11, lethal: true });
   s.act('record_combat', { killerId: s.id(3), victimId: s.id(0), gameRound: 12, lethal: true });
   const board = dead => {
@@ -69,7 +69,7 @@ test('G04/G24 conflicting next-recruit board cannot prepare or archive; correcti
   blocked(s, ['finish_game', 'prepare_settlement', 'settle_match']);
   revise(s, fact, board([0, 4]), 'fixed-puffer-board');
   s.act('finish_game');
-  s.act('prepare_settlement');
+  s.prepare();
   const fixed = s.room.current.ruleFacts.find(row => row.id === fact.id);
   revise(s, fixed, board([0]), 'conflicting-again');
   assert.equal(s.room.current.skillResults.length, 0);
@@ -82,7 +82,7 @@ test('G04/G24 conflicting next-recruit board cannot prepare or archive; correcti
 });
 
 test('G16/G24 terminal armor withdrawal removes Wu and blocks every archive path; renewed fact restores it', () => {
-  const s = sourceScenario('rooster', 'native'); s.act('start_game');
+  const s = sourceScenario('rooster', 'native'); s.start();
   rank(s, [0, 1, 2, 3, 4, 5, 6, 7]);
   record(s, 'kill.coverage', { playerId: s.id(0), metric: 'kills', fromRound: 1, throughRound: 20 },
     { closed: true, complete: true, noTrigger: true }, 'rooster-kills');
@@ -101,7 +101,7 @@ test('G16/G24 terminal armor withdrawal removes Wu and blocks every archive path
     if (check.animalKey !== 'rooster' || check.hasTrigger === undefined) continue;
     s.act('submit_postgame_combat_check', { skillRequestId: check.useId, noTrigger: !check.hasTrigger });
   }
-  s.act('prepare_settlement'); assert.equal(score(s, 0).finalScore, 12);
+  s.prepare(); assert.equal(score(s, 0).finalScore, 12);
   const report = s.room.current.battleReports.find(row => row.metric === 'armored_win');
   s.act('remove_skill_battle', { reportId: report.id });
   assert.equal(score(s, 0).finalScore, 12, 'the independent generic terminal armor still proves Wu');
@@ -134,7 +134,7 @@ function correctedPlacements(s) {
   record(s, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, `terminal-corrected-${s.room.roundNumber}`);
   const derivation = derived(s);
   assert.equal(derivation.settlement.state, 'ready');
-  s.act('prepare_settlement');
+  s.prepare();
   const expected = structuredClone(s.room.current.skillResults), god = structuredClone(s.room.current.godResult);
   assert.equal(expected.find(row => row.playerId === s.id(1)).finalScore, 7);
   assert.equal(expected.find(row => row.playerId === s.id(3)).finalScore, 9);
@@ -178,7 +178,7 @@ function frozenResults(s, snapshot) {
   }
 }
 test('G23/G24 corrected placements → next-round finish_match and reload preserve frozen ranks, scores and God', () => {
-  const s = sourceScenario('deer', 'native'); s.act('start_game'); rank(s); s.act('finish_game');
+  const s = sourceScenario('deer', 'native'); s.start(); rank(s); s.act('finish_game');
   const snapshot = correctedPlacements(s);
   assert.equal(s.room.roundNumber, 3);
   assert.equal(s.room.phase, 'ban');
@@ -186,8 +186,8 @@ test('G23/G24 corrected placements → next-round finish_match and reload preser
   assert.equal(s.room.phase, 'finished'); frozenResults(s, snapshot);
 });
 test('G23/G24 last planned round corrected placements → automatic finished and reload preserve frozen results', () => {
-  const s = sourceScenario('deer', 'native'); s.act('start_game'); rank(s); s.act('finish_game');
-  s.act('prepare_settlement'); s.act('confirm_settlement');
+  const s = sourceScenario('deer', 'native'); s.start(); rank(s); s.act('finish_game');
+  s.prepare(); s.act('confirm_settlement');
   const picks = ['deer', 'mouse', 'monkey', 'fox', 'cat', 'rabbit', 'spider', 'mandarin-duck'];
   const unused = animalKeys.filter(key => !picks.includes(key) && key !== 'bear');
   while (s.room.phase === 'ban') {
@@ -199,7 +199,7 @@ test('G23/G24 last planned round corrected placements → automatic finished and
   for (const [seat, key] of picks.entries()) if (!s.room.current.lockedPickIds.includes(s.id(seat)))
     s.act('confirm_pick_animal', { draftRound: 3, expectedRoleId: roleId(key) }, s.players[seat]);
   s.act('advance'); s.act('choose_god_role', { roleId: roleId('bear') });
-  s.act('start_game'); rank(s); s.act('finish_game');
+  s.start(); rank(s); s.act('finish_game');
   const snapshot = correctedPlacements(s);
   assert.equal(s.room.phase, 'finished'); frozenResults(s, snapshot);
 });

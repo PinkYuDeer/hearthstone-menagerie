@@ -8,7 +8,7 @@ import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { legacyIdFor } from '#server/engine/rules/ruleset.mjs';
 
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const physical = () => ({ id: 'physical', roundNumber: 1, workflowVersion: 2, phase: 'playing',
+const physical = () => ({ id: 'physical', roundNumber: 1, phase: 'playing',
   players: roster.map(id => ({ id })), current: { rulesVersion: '1013', picks: {}, skills: [], ruleFacts: [],
     physicalRankings: roster, eliminationRounds: { B: 12 } } });
 

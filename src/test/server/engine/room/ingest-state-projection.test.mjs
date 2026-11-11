@@ -13,7 +13,7 @@ import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const scope = { roomId: 'ingest-state-room', roomRound: 1, attemptId: 'attempt', gameUuid: 'game' };
 function room(confirmedTargetId = 'B') {
-  return { id: scope.roomId, roundNumber: 1, phase: 'playing', workflowVersion: 2,
+  return { id: scope.roomId, roundNumber: 1, phase: 'playing',
     formalCompanion: { roomRound: 1, gameUuid: 'game' }, players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { rulesVersion: '1013', companionAttemptId: 'attempt',
       picks: { A: legacyIdFor('viper') }, physicalRankings: [...ids], god: {}, ruleFacts: [], combatEvents: [],

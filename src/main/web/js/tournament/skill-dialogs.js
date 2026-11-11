@@ -72,7 +72,7 @@ export function refreshEvidenceDialog(){
   if(requestId&&!viewState.room?.current.skills.some(r=>r.id===requestId)){dialog.close();viewActions.toast('本项技能已结束，请查看当前局');return;}
   if(requestId&&viewState.room.current.skills.find(r=>r.id===requestId)?.status==='rejected'){dialog.close();viewActions.toast('本项声明已撤回或退回，请查看当前准备状态');return;}
   if(form?.id==='viper-target-form'&&viewState.room.current.skills.find(r=>r.id===requestId)?.executionStatus==='confirmed'){dialog.close();return;}
-  if(form?.id==='skill-form'&&(form.dataset.actorType==='god'?!viewActions.godSkillAllowed(Number(form.dataset.effectiveRole)):viewState.room?.workflowVersion===2&&!viewActions.skillStages(Number(form.dataset.effectiveRole)).includes(viewActions.skillPhase()))){dialog.close();viewActions.toast('比赛已进入下一阶段，请查看当前技能时机');return;}
+  if(form?.id==='skill-form'&&(form.dataset.actorType==='god'?!viewActions.godSkillAllowed(Number(form.dataset.effectiveRole)):!viewActions.skillStages(Number(form.dataset.effectiveRole)).includes(viewActions.skillPhase()))){dialog.close();viewActions.toast('比赛已进入下一阶段，请查看当前技能时机');return;}
   const panel=document.getElementById('skill-evidence-state');if(!panel)return;
   const request=viewState.room?.current.skills.find(r=>r.id===panel.dataset.request);if(!request||request.visibility==='status'){document.getElementById('skill-dialog').close();viewActions.toast('本项技能已结束，请查看当前局');return;}
   panel.innerHTML=viewActions.repliesMarkup(request);

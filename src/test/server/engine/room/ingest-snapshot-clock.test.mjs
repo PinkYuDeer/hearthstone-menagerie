@@ -8,7 +8,7 @@ import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], at = '2026-11-08T18:00:00.000Z';
 function room() {
-  return { id: 'clock-room', workflowVersion: 2, phase: 'playing', revision: 100, roundNumber: 1, rounds: [],
+  return { id: 'clock-room', phase: 'playing', revision: 100, roundNumber: 1, rounds: [],
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, accountId: `account-${id}` })),
     current: { skills: [], picks: {}, god: {}, ruleFacts: [] } };
 }

@@ -8,7 +8,7 @@ import { secondRound, confirmOpenNotices } from '#test/server/support/room.mjs';
 const neutral = ['deer', 'mouse', 'monkey', 'mandarin-duck', 'flamingo'];
 function blastGame(firstKillRound) {
   const s = secondRound(['pufferfish', 'bear', 'rooster', ...neutral], 'weasel');
-  s.act('start_game');
+  s.start();
   if (firstKillRound < 12) s.act('record_combat', { killerId: s.id(2), victimId: s.id(7), gameRound: firstKillRound, lethal: true });
   s.act('record_combat', { killerId: s.id(3), victimId: s.id(0), gameRound: 12, lethal: true });
   const dead = firstKillRound < 12 ? [0, 7] : [0];
