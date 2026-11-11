@@ -45,10 +45,18 @@ export function readObligationReviews(room, provenance, { facts = createRoomFact
     // The attested range and trigger are checked against the obligation's projected content
     // (postgame-obligations matchesReviewScope): a pufferfish blast's projected terminal and
     // deaths end the range, and later real events do not count (user decision 2026-11-10).
+    // Unknown or pending kills only block inside the attested range; events after the blast or the
+    // terminal do not count, and the range itself must equal the projected scope (matchesReviewScope).
+    const inRange = row => { const round = Number(row?.gameRound);
+      return !Number.isSafeInteger(round) || !Number.isSafeInteger(check.fromRound) || !Number.isSafeInteger(check.throughRound)
+        || round >= check.fromRound && round <= check.throughRound; };
     const observed = facts.observe('kill', whole(), source.animalKey === 'spider'
       ? { victimId: use.payload.targetId } : { killerId: source.subjectId });
-    if (observed.items.some(row => row.state !== 'known')) continue;
-    if ((room.current?.combatReports ?? []).some(row => row.status === 'pending'
+    // An unresolved kill may have no value yet; its round is then on the observation refs.
+    const itemInRange = row => row.value ? inRange(row.value)
+      : !(row.refs ?? []).some(ref => ref.key?.gameRound != null) || (row.refs ?? []).some(ref => inRange(ref.key ?? {}));
+    if (observed.items.some(row => row.state !== 'known' && itemInRange(row))) continue;
+    if ((room.current?.combatReports ?? []).some(row => row.status === 'pending' && inRange(row)
         && (row.skillRequestId === root || source.animalKey === 'spider' && row.victimId === use.payload.targetId
           || source.animalKey === 'rooster' && row.killerId === source.subjectId))) continue;
     decisions.push({ useId: source.useId, instanceId: source.instanceId, kind: 'postgameReview', current: true,

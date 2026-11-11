@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { secondRound, confirmOpenNotices } from '#test/server/support/room.mjs';
+import { secondRound, sourceScenario, declare, confirmOpenNotices } from '#test/server/support/room.mjs';
 import { openPage, fill, document } from '#test/web/support/page.mjs';
 import { actions } from '#web/js/tournament/runtime.js';
 
@@ -49,4 +49,18 @@ test('W16 God-borrowed hedgehog: the judge ledger names the bound player and the
   assert.equal(payload.ownerId, s.room.god.id);
   assert.equal(payload.playerId, s.room.current.god.boundPlayerId);
   assert.equal(s.room.current.damageReports.at(-1).status, 'approved');
+});
+
+test('W16 parrot copying the hedgehog: the copy holder gets the same ledger and registers by player', async () => {
+  const s = sourceScenario('hedgehog', 'copy');
+  declare(s, { mode: 'copy', targetId: s.id(1) });
+  confirmOpenNotices(s); s.act('start_game');
+  const player = openPage(s, 0);
+  const [ledger] = ledgers(player);
+  assert.ok(ledger, 'the parrot holder sees a hedgehog ledger');
+  const form = ledger.querySelector('form.skunk-damage-form');
+  fill(form, { source1: s.id(3) });
+  await player.submit(form);
+  assert.deepEqual(player.calls.at(-1)[1].playerId, s.id(0));
+  assert.equal(s.room.current.damageReports.at(-1).status, 'pending');
 });

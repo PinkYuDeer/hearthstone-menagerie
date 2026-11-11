@@ -229,7 +229,10 @@ export function skunkDamageMarkup(){
   // keyed by the holder (stage 09 task 3). Reports then name the player, and for the God its owner.
   const hedgehog=viewActions.legacyRoleIdForAnimal('hedgehog'),picks=viewState.room.current.picks||{},god=viewState.room.current.god||{};
   const roleOf=pick=>Number(typeof pick==='object'?pick?.roleId:pick);
-  const passive=[...(viewState.room.players||[]).filter(player=>roleOf(picks[player.id])===hedgehog&&(viewActions.isJudge()||player.id===mine)
+  // A parrot that copied the hedgehog holds the same passive grant through its approved copy row.
+  const copied=id=>(viewState.room.current.skills||[]).some(s=>s.status==='approved'&&!s.withdrawn&&!viewActions.isGodSkill(s)&&s.playerId===id
+    &&(s.kind??s.payload?.mode)==='copy'&&Number(s.payload?.copiedRoleId)===hedgehog);
+  const passive=[...(viewState.room.players||[]).filter(player=>(roleOf(picks[player.id])===hedgehog||copied(player.id))&&(viewActions.isJudge()||player.id===mine)
       &&!declared.some(s=>!viewActions.isGodSkill(s)&&s.playerId===player.id)).map(player=>({id:`passive:${player.id}:player`,playerId:player.id,passive:true,god:false})),
     ...(viewActions.isJudge()&&Number(god.borrowedRoleId)===hedgehog&&god.boundPlayerId&&!declared.some(s=>viewActions.isGodSkill(s))
       ?[{id:`passive:${god.boundPlayerId}:god`,playerId:god.boundPlayerId,passive:true,god:true}]:[])];

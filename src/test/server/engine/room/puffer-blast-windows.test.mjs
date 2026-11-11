@@ -45,3 +45,12 @@ test('G28 counter-case: a real first kill before the blast still triggers 仁 an
   s.act('submit_postgame_combat_check', { skillRequestId: check.useId, noTrigger: false });
   assert.equal(roosterWork(s).state, 'completed');
 });
+
+test('G28 a pending report of a real kill after the blast does not hold the no-trigger check open', () => {
+  const s = blastGame(15);
+  const check = roosterCheck(s);
+  s.act('record_combat', { killerId: s.id(2), victimId: s.id(5), gameRound: 16, lethal: true }, s.players[2]);
+  assert.equal(s.room.current.combatReports.at(-1).status, 'pending');
+  s.act('submit_postgame_combat_check', { skillRequestId: check.useId, noTrigger: true });
+  assert.equal(roosterWork(s).state, 'completed');
+});
