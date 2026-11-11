@@ -1,0 +1,270 @@
+import { RoomError } from '#server/engine/room/engine.mjs';
+import { requireBattleTag } from '#server/accounts/battletag.mjs';
+import { catalogAnimalKey } from '#server/engine/animal-catalog.mjs';
+import { ANIMAL_KEYS, ANIMAL_NAMES } from '#server/engine/rules/ruleset.mjs';
+
+export function createCommunityHttp({ discussionStore, discussionDb, engine, canPublish, queueMutation, json, bodyJson, bearer,
+  uuid: DISCUSSION_ID, oracleOptions, oracleGate }) {
+  const topicAnimalId = topic => {
+    if (topic?.kind === 'change') return Number.isInteger(Number(topic.animalId)) ? Number(topic.animalId) : null;
+    if (topic?.kind === 'new') {
+      const index = ANIMAL_KEYS.findIndex(key => ANIMAL_NAMES[key] === topic.title);
+      return index >= 0 ? index + 1 : null;
+    }
+    return null;
+  };
+  const discussionAnimalStats = topic => {
+    const roleId = topicAnimalId(topic), animalKey = catalogAnimalKey(roleId);
+    const sinceValue = topic?.timeline?.appliedAt;
+    const since = Date.parse(sinceValue || '');
+    if (!roleId || !Number.isFinite(since)) return null;
+    const appliedTopics = discussionStore.list({ status: 'applied', limit: 50 }).items;
+    const next = appliedTopics
+      .filter(item => item.id !== topic.id && topicAnimalId(item) === roleId)
+      .map(item => Date.parse(item.timeline?.appliedAt || ''))
+      .filter(value => Number.isFinite(value) && value > since)
+      .sort((left, right) => left - right)[0] ?? Infinity;
+    let selectedCount = 0;
+    let bannedCount = 0;
+    const countDraft = draft => {
+      selectedCount += Object.values(draft?.picks ?? {}).filter(value => value === animalKey).length;
+      bannedCount += Object.values(draft?.bans ?? {}).filter(roles => Array.isArray(roles)
+        && roles.some(value => value === animalKey)).length;
+    };
+    for (const roomId of engine.roomIds()) {
+      const room = engine.roomState(roomId);
+      if (room.betaTest?.enabled) continue;
+      for (const round of room.rounds ?? []) {
+        const confirmed = Date.parse(round.confirmedAt || '');
+        if (Number.isFinite(confirmed) && confirmed >= since && confirmed < next) countDraft(round);
+      }
+      // Include an in-progress draft when its draw timestamp is available;
+      // settled rounds above remain the authoritative historical record.
+      const currentAt = Date.parse(room.current?.drawStartedAt || room.createdAt || '');
+      if (room.phase !== 'lobby' && Number.isFinite(currentAt) && currentAt >= since && currentAt < next) countDraft(room.current);
+    }
+    return { roleId, selectedCount, bannedCount, since: sinceValue };
+  };
+  const decorateDiscussion = topic => topic ? { ...topic, animalStats: discussionAnimalStats(topic) } : topic;
+
+  function discussionActor(request, { required = true } = {}) {
+    const token = bearer(request);
+    if (!token) {
+      if (required) throw new RoomError('请先选择身份登录', 401);
+      return null;
+    }
+    try {
+      const actor = engine.session(token);
+      if (required) requireBattleTag(actor);
+      return { ...actor, allowNameOwnership: true, canAdoptTopics: request.account?.inviteTier === 'developer',
+        canModerateDiscussions: !!request.account && canPublish(request.account.id) };
+    } catch (error) {
+      // Discussion endpoints expose an authentication boundary of 401 while
+      // the tournament engine historically reports missing sessions as 403.
+      if (error instanceof RoomError && error.status === 403) {
+        if (!required) return null;
+        error.status = 401;
+      }
+      throw error;
+    }
+  }
+
+  return async function handle(request, response, url) {
+    const path = url.pathname;
+    // Animal discussions are intentionally kept separate from tournament
+    // room state. Reads are public (the optional bearer token only controls
+    // the canEdit/votedByMe projections); every mutation requires a valid
+    // identity session and is serialized with the room mutation queue.
+    if (path !== '/api/discussions' && !path.startsWith('/api/discussions/')) return false;
+    const boostRoute = /^\/api\/discussions\/([^/]+)\/boosts\/([^/]+)$/.exec(path);
+    if (boostRoute) {
+      const [, topicId, boostId] = boostRoute;
+      if (!DISCUSSION_ID.test(topicId) || !DISCUSSION_ID.test(boostId)) throw new RoomError('讨论编号无效', 404);
+      if (request.method !== 'DELETE') {
+        json(response, 405, { error: '请求方法不支持' });
+        return true;
+      }
+      const actor = discussionActor(request);
+      const payload = await bodyJson(request);
+      const discussion = await queueMutation(() => discussionStore.deleteBoost(topicId, boostId, actor, payload), 'discussions');
+      json(response, 200, { discussion });
+      return true;
+    }
+    const commentAdoptRoute = /^\/api\/discussions\/([^/]+)\/comments\/([^/]+)\/(adopt|withdraw-adoption)$/.exec(path);
+    if (commentAdoptRoute) {
+      const [, topicId, commentId, action] = commentAdoptRoute;
+      if (!DISCUSSION_ID.test(topicId) || !DISCUSSION_ID.test(commentId)) throw new RoomError('讨论编号无效', 404);
+      if (request.method !== 'POST') {
+        json(response, 405, { error: '请求方法不支持' });
+        return true;
+      }
+      const actor = discussionActor(request);
+      const payload = await bodyJson(request);
+      const discussion = await queueMutation(() => action === 'adopt'
+        ? discussionStore.adoptComment(topicId, commentId, actor, payload)
+        : discussionStore.withdrawCommentAdoption(topicId, commentId, actor, payload), 'discussions');
+      json(response, 200, { discussion });
+      return true;
+    }
+    const commentVoteRoute = /^\/api\/discussions\/([^/]+)\/comments\/([^/]+)\/vote$/.exec(path);
+    if (commentVoteRoute) {
+      const [, topicId, commentId] = commentVoteRoute;
+      if (!DISCUSSION_ID.test(topicId) || !DISCUSSION_ID.test(commentId)) throw new RoomError('讨论编号无效', 404);
+      if (request.method !== 'POST') {
+        json(response, 405, { error: '请求方法不支持' });
+        return true;
+      }
+      const actor = discussionActor(request);
+      const payload = await bodyJson(request);
+      const discussion = await queueMutation(() => discussionStore.setCommentVote(topicId, commentId, actor,
+        payload?.direction), 'discussions');
+      json(response, 200, { discussion });
+      return true;
+    }
+    const voteRoute = /^\/api\/discussions\/([^/]+)\/vote$/.exec(path);
+    if (voteRoute) {
+      const [, topicId] = voteRoute;
+      if (!DISCUSSION_ID.test(topicId)) throw new RoomError('讨论编号无效', 404);
+      if (request.method !== 'POST') {
+        json(response, 405, { error: '请求方法不支持' });
+        return true;
+      }
+      const actor = discussionActor(request);
+      const hasBody = Number(request.headers['content-length'] ?? 0) > 0 || Boolean(request.headers['transfer-encoding']);
+      const payload = hasBody ? await bodyJson(request) : {};
+      if (!hasBody && oracleOptions.enabled) await oracleGate.protect(request, response, { action: 'discussion.write', payload });
+      // Legacy retries may omit the desired state. Treat them as support;
+      // cancellation must be explicit so a retry cannot remove a vote.
+      const discussion = await queueMutation(() => discussionStore.setVote(topicId, actor,
+        Object.hasOwn(payload, 'voted') ? payload.voted : true, payload.reason, payload.direction), 'discussions');
+      json(response, 200, { discussion });
+      return true;
+    }
+    const adoptRoute = /^\/api\/discussions\/([^/]+)\/(adopt|withdraw-adoption)$/.exec(path);
+    if (adoptRoute) {
+      const [, topicId, action] = adoptRoute;
+      if (!DISCUSSION_ID.test(topicId)) throw new RoomError('讨论编号无效', 404);
+      if (request.method !== 'POST') {
+        json(response, 405, { error: '请求方法不支持' });
+        return true;
+      }
+      const actor = discussionActor(request);
+      const payload = await bodyJson(request);
+      const discussion = await queueMutation(() => action === 'adopt'
+        ? discussionStore.adopt(topicId, actor, payload)
+        : discussionStore.withdrawAdoption(topicId, actor, payload), 'discussions');
+      json(response, 200, { discussion });
+      return true;
+    }
+    const discussionRoute = /^\/api\/discussions(?:\/([^/]+)(?:\/comments(?:\/([^/]+))?)?)?$/.exec(path);
+    if (!discussionRoute) {
+      json(response, 404, { error: '讨论不存在' });
+      return true;
+    }
+    const [, topicId, commentId] = discussionRoute;
+    if ((topicId && !DISCUSSION_ID.test(topicId)) || (commentId && !DISCUSSION_ID.test(commentId))) {
+      throw new RoomError('讨论编号无效', 404);
+    }
+
+    if (!topicId) {
+      if (request.method === 'GET') {
+        const actor = discussionActor(request, { required: false });
+        const numberParam = (name) => {
+          const raw = url.searchParams.get(name);
+          if (raw === null || raw === '') return undefined;
+          const value = Number(raw);
+          if (!Number.isSafeInteger(value)) throw new RoomError(`${name}须为整数`);
+          return value;
+        };
+        const result = discussionStore.list({
+          kind: url.searchParams.get('kind') ?? undefined,
+          requestType: url.searchParams.get('requestType') ?? undefined,
+          status: url.searchParams.get('status') ?? undefined,
+          animalId: numberParam('animalId'),
+          newTopicId: url.searchParams.get('newTopicId') ?? undefined,
+          query: url.searchParams.get('q') ?? undefined,
+          recommendations: url.searchParams.get('recommendations') ?? undefined,
+          recommendationIds: url.searchParams.getAll('recommendationId'),
+          page: numberParam('page'),
+          limit: numberParam('limit'),
+        }, actor);
+        json(response, 200, {
+          ...result, items: result.items.map(decorateDiscussion),
+          ...(result.recommendations ? { recommendations: result.recommendations.map(decorateDiscussion) } : {}),
+        });
+        return true;
+      }
+      if (request.method === 'POST') {
+        const actor = discussionActor(request);
+        const payload = await bodyJson(request);
+        const discussion = await queueMutation(() => {
+          // create() is a single INSERT today; keep it under the same
+          // explicit SQLite transaction boundary as the other writes so
+          // a follow-up detail read or future side effect rolls back
+          // together with the topic row.
+          discussionDb.exec('BEGIN IMMEDIATE');
+          try {
+            const result = discussionStore.create(actor, payload);
+            discussionDb.exec('COMMIT');
+            return result;
+          } catch (error) {
+            try { discussionDb.exec('ROLLBACK'); } catch { /* preserve original error */ }
+            throw error;
+          }
+        }, 'discussions');
+        json(response, 201, { discussion });
+        return true;
+      }
+      json(response, 405, { error: '请求方法不支持' });
+      return true;
+    }
+
+    if (commentId) {
+      if (request.method === 'PATCH') {
+        const actor = discussionActor(request);
+        const payload = await bodyJson(request);
+        const discussion = await queueMutation(() => discussionStore.updateComment(topicId, commentId, actor, payload), 'discussions');
+        json(response, 200, { discussion });
+        return true;
+      }
+      if (request.method === 'DELETE') {
+        const actor = discussionActor(request);
+        const payload = await bodyJson(request);
+        const discussion = await queueMutation(() => discussionStore.deleteComment(topicId, commentId, actor, payload), 'discussions');
+        json(response, 200, { discussion });
+        return true;
+      }
+      json(response, 405, { error: '请求方法不支持' });
+      return true;
+    }
+
+    if (request.method === 'POST') {
+      const actor = discussionActor(request);
+      const payload = await bodyJson(request);
+      const discussion = await queueMutation(() => discussionStore.addComment(topicId, actor, payload), 'discussions');
+      json(response, 201, { discussion });
+      return true;
+    }
+    if (request.method === 'GET') {
+      const actor = discussionActor(request, { required: false });
+      json(response, 200, { discussion: decorateDiscussion(discussionStore.get(topicId, actor)) });
+      return true;
+    }
+    if (request.method === 'PATCH') {
+      const actor = discussionActor(request);
+      const payload = await bodyJson(request);
+      const discussion = await queueMutation(() => discussionStore.update(topicId, actor, payload), 'discussions');
+      json(response, 200, { discussion });
+      return true;
+    }
+    if (request.method === 'DELETE') {
+      const actor = discussionActor(request);
+      const payload = await bodyJson(request);
+      const result = await queueMutation(() => discussionStore.delete(topicId, actor, payload), 'discussions');
+      json(response, 200, result);
+      return true;
+    }
+    json(response, 405, { error: '请求方法不支持' });
+    return true;
+  };
+}
