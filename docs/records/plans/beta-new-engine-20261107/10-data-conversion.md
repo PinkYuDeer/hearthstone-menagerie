@@ -43,7 +43,7 @@ beta 库里有从主站导入的真实账号和社区数据，不能丢（README
   - 结果：`ced8289b` 删版本开关；`b05f728e` 把房间、归档、统计、成就、页面、伴侣的数字编号换成 `animalKey`，图鉴编号对照只留服务端一处，`check:source` 全量检查 0 发现；伴侣编译 0 错误；全量 2319/2319（56 秒），冒烟 17/17。
   - 补漏（2026-11-11）：任务 1 清单列为“全删”的 `migrations/historical-rules-versions.mjs` 与 `scripts/maintenance/migrate-historical-rules-versions.mjs` 在第二个提交时漏删，单独提交删除；无其他引用。
 
-- [ ] **任务 3. 转换工具** `scripts/maintenance/convert-rooms-latest.mjs`
+- [x] **任务 3. 转换工具** `scripts/maintenance/convert-rooms-latest.mjs`
   - 输入数据库路径。默认 dry-run，显式加 `--apply` 才写入。
   - 写入前自动用 `VACUUM INTO` 在 `data/backups/convert-rooms-latest/<时间>/` 创建快照，并检查快照能打开。
   - 转换内容：
@@ -57,6 +57,12 @@ beta 库里有从主站导入的真实账号和社区数据，不能丢（README
   - 阶段 08 留入的一次性启动修复迁移：`migrations/assistant-referees.mjs` 的 `restoreKnownAssistantReferees`（活房 + `account_match_history` 归档行）在本阶段做一次性数据转换，阶段 17 部署前完成；阶段 08 启动流程不再调用。
   - 测试（合成数据库）：dry-run 不写入；apply 后形状正确；分数不变；账号与社区不变；第二次 0 改动；中途失败整体回滚。
   - 提交：`feat(maintenance): 房间数据一次性转换工具`。
+  - 决定（2026-11-11）：
+    - 已完赛房间恢复时引擎原样复制、不重新投影，所以它们保存的投影字段（`totals`、`notices`、`skillResults` 等）保留，只换编号；删掉会让历史名次消失。
+    - 表 B“不搬（阶段10迁移）”的混合容器（`ingestCombatLedger` 人工范围、`formalExecutionEvidence`、`formalUpgradeAssessments`、`formalTargetConflicts`）不拆迁：库里全是已完赛或已解散的房间，不再推导；未完赛房间按本任务关闭归档。
+    - 数字编号在整间房（含归档与重开尝试里的通知、裁判修订、罚分）一律换成 `animalKey`，其他旧字段只在 `current` 按表 B 删除，归档不动。
+    - 范围是 `rooms` 与 `account_match_history`；成就与上帝服务表不含动物编号（工具发现含有时停止）。
+  - 结果：副本 dry-run 改动 19 行（`rooms` 5、`account_match_history` 14），编号数与任务 1 统计一致；分数汇总前后都是 241.125 和 46；新测试 6 条通过。
 
 - [ ] **任务 4. 在副本上验证**
   1. 在任务 1 的副本上依次运行 dry-run、`--apply`、再一次 dry-run（应为 0 改动）。
