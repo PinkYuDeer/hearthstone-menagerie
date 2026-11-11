@@ -10,13 +10,15 @@ beta 库里有从主站导入的真实账号和社区数据，不能丢（README
 
 ## 前置
 
-- [ ] 阶段 09 已完成。
+- [x] 阶段 09 已完成。
 
 ## 任务
 
-- [ ] **任务 1. 列出残留**
+- [x] **任务 1. 列出残留**
   - 在 `src/`、`scripts/` 中查找并列表（写进记录）：`workflowVersion`、`draftWorkflowVersion`、`godWorkflowVersion`、`executionWorkflowVersion`、`pregameConfirmationVersion`、`postgameConfirmationVersion`、`COMBAT_COVERAGE_VERSION`、`lionSelection`、`RULES_VERSION`（`rules-version.mjs` 与 `rules/ruleset.mjs`）、按版本解码数字编号的表、`LEGACY_ANIMAL_IDS` 等数字动物编号映射。每行：`名称 | 位置 | 读取方 | 保留哪一支`。
   - 在数据库副本上统计旧字段的实际出现次数：`adjustment`、`ruleVersion`、`rulesVersionAssignment`，以及表 B“删除”类字段。副本放 `data/tmp/convert-<日期>/`。
+  - 结果：清单与副本统计见 [data-conversion-20261111.md](../../testing/data-conversion-20261111.md)；副本 5 个房间全部已完赛、14 行归档全部已解散，`ruleVersion`/`rulesVersionAssignment` 0 处，`roleId` 1086 处。
+  - 调整（2026-11-11）：图鉴与社区表以数字编号为条目身份（社区表按计划不碰），保留一处图鉴编号对照，只供图鉴和社区入口使用；任务 2 拆成两个提交：先删版本开关与指定残留，再把房间链路的数字编号换成 `animalKey`。
 
 - [ ] **任务 2. 删除残留**
   - 改动范围：任务 1 列出的位置。

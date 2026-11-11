@@ -42,6 +42,10 @@
   - 提交：`refactor(rules): 动物名单与页面分支由规则集推导`。
   - 补充（阶段 09 任务 2 移交，2026-11-10）：技能声明表单已在阶段 09 改为由声明生成（`/api/info` 的 `declarationForms`）。剩下按动物写的页面分支在本任务处理：`combat-skills.js` 公鸡/狗技能战斗表单，`combat-registration.js` 公鸡战斗登记，`skill-records.js` 熊猫裁定入口与结算后公开记录（鹦鹉、猫头鹰、大象、狼、蜘蛛、公鸡、火烈鸟），`skill-workflow.js` 的 `isArmorRequest`（刺猬），以及 `lineup.js`、`standings.js`、`god-panel.js`、`postgame.js`、`pregame.js` 等其余引用。
 
+  - 补充（阶段 09 遗留，编排者 2026-11-11 移入）：刺猬伤害登记的两种多来源情况，在本任务改 `isArmorRequest` 时一并处理，各补页面测试（续 W16）：
+    - 同一选手同时持有被动刺猬和上帝复制的刺猬，按选手登记会被拒；
+    - 上帝借用鹦鹉复制刺猬时没有登记表。
+
 - [ ] **任务 4. 图鉴构建**
   - 改动范围：新增 `scripts/dev/rules/build-web-catalog.mjs`；`scripts/release/deploy-server.mjs`；`npm start` 入口；测试夹具；`.gitignore`；`assets/animal-photos/`；`docs/testing/key-behaviours.md`。
   - 从规则集生成 `roles.js` 和 `animal-photos.js`，只输出公开字段（图鉴、声明表单、显示文案）。部署、`npm start` 和测试夹具调用同一个函数。删除手写的 `roles.js` 并加入 `.gitignore`。
