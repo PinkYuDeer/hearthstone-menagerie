@@ -141,6 +141,10 @@ html[data-theme="dark"] .demo-start .demo-mode-auto:hover { background: #2b2739;
 @media (prefers-reduced-motion: reduce) { .demo-start .demo-mode-card, .demo-mode-card .demo-mode-enter svg { transition: none; } .demo-start .demo-mode-card:hover, .demo-mode-card:hover .demo-mode-enter svg { transform: none; } }
 @media (max-width: 740px) { .demo-guide, .demo-guide.demo-guide-left { right: 16px; left: auto; bottom: 16px; padding: 18px; max-height: 37svh; } .demo-guide-copy { font-size: 12px; margin-block: 8px 12px; } }
 @media (max-width: 740px) {
+  /* The guide window scrolls on phones; keep its next action pinned in view. */
+  .demo-guide { overscroll-behavior: contain; }
+  .demo-guide > .button { position: sticky; bottom: 0; z-index: 1; width: 100%; box-shadow: 0 0 0 10px #fffcf5; }
+  html[data-theme="dark"] .demo-guide > .button { box-shadow: 0 0 0 10px #252137; }
   .demo-guide.demo-observer { max-height: 42svh; padding: 15px; overscroll-behavior: contain; }
   .demo-observer h3 { font-size: 17px; }
   .demo-observer-controls { gap: 6px; margin-top: 10px; }

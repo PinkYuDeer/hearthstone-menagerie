@@ -1701,6 +1701,24 @@ test('the eighth pangolin notifies the field without the referee and teaches one
   assert.equal(finish(g).manual.filter(operation => operation.lesson === 'recipient:receipt').length, 0, 'later uses do not repeat the recipient tutorial');
 });
 
+test('an early pangolin receipt skips the recipient lesson and the other bots still confirm', () => {
+  const g = setup('player');
+  let room = finish(g, room => room.phase === 'pregame').room;
+  const privateRoom = () => g.entry.engine.getPrivateRoom(g.id);
+  const declaration = privateRoom().current.skills.find(item => item.automaticReason === 'entry_execution');
+  const fullRequest = () => privateRoom().current.skills.find(item => item.id === declaration.id);
+  const viewer = room.demo.viewerPlayerId;
+  assert.equal(viewer, room.players.find(player => player.number === 1).id);
+  room = g.action({ type: 'acknowledge_skill_collaboration', requestId: declaration.id, revision: room.revision });
+  assert.deepEqual(fullRequest().collaboration.acknowledgedPlayerIds, [viewer]);
+  const rest = finish(g, room => room.demo.guide?.kind === 'orientation' && room.demo.guide.step === 'pregame-ready');
+  room = rest.room;
+  assert.equal(rest.observations.some(item => item.guide?.kind === 'receipt'), false, 'no bot receipt is assigned to the visitor');
+  assert.equal(room.demo.viewerPlayerId, viewer);
+  assert.ok(fullRequest().collaboration.playerIds.every(id => fullRequest().collaboration.acknowledgedPlayerIds.includes(id)));
+  assert.ok(fullRequest().collaboration.completedAt);
+});
+
 test('test observation can pause on actual randomized identities and inspect any native player view', () => {
   const g = setup('test');
   let room = finish(g, room => room.phase === 'draw').room;
