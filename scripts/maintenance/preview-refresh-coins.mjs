@@ -6,6 +6,8 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { createServer } from "#server/server.mjs";
 import { DiscussionStore } from "#server/community/discussions.mjs";
+// Explicit disposable preview input, never imported by production modules.
+import { refreshPreviewGodAnimal } from '#test/server/dev/fixtures/animal-scenarios.mjs';
 
 // Deliberately disposable: never open the normal data directory or real accounts.
 const directory = await mkdtemp(join(tmpdir(), 'zoo-refresh-preview-'));
@@ -38,7 +40,7 @@ room().current.drawStartedAt = new Date(Date.now() - 15000).toISOString();
 room().current.animalRefreshOpensAt = new Date(Date.now() - 5000).toISOString();
 // A fixed preview pool makes the first refresh also exercise God's reset.
 room().current.picks = Object.fromEntries(room().players.map((entry, index) => [entry.id, index + 2]));
-action(judge, 'choose_god_role', {animalKey: 'koi'});
+action(judge, 'choose_god_role', {animalKey: refreshPreviewGodAnimal});
 actors.slice(1).forEach(actor => action(actor, 'confirm_draw_animal', {
   expectedAnimalKey: room().current.picks[engine.ownedPlayer(room(), actor).id],
 }));

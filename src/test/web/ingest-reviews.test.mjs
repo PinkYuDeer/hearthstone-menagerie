@@ -5,12 +5,12 @@ import '#web/js/formal-companion.js';
 
 const digest = 'a'.repeat(64);
 test('canonical ingest forms: keep never becomes adopt; all six real action names retain the digest convention', () => {
-  for (const kind of ['combat', 'battle', 'rule', 'settlement', 'lion', 'combat_evidence']) {
+  for (const kind of ['combat', 'battle', 'rule', 'settlement', 'board', 'combat_evidence']) {
     const form = { dataset: { kind, review: 'review-source', digest, canonical: 'true' } };
     for (const [value, decision] of [['true', 'keep'], ['use_current', 'use_current'], ['false', 'withdraw']]) {
       const action = ingestReviewAction(form, new Map([['approved', value], ['note', ' actual source ']]));
-      assert.deepEqual(action, { type: `review_ingest_${kind}`, reviewId: 'review-source',
-        ...(['lion', 'combat_evidence'].includes(kind) ? { evidenceDigest: digest } : { digest }), decision, note: 'actual source' });
+      assert.deepEqual(action, { type: kind === 'board' ? 'review_ingest_lion' : `review_ingest_${kind}`, reviewId: 'review-source',
+        ...(['board', 'combat_evidence'].includes(kind) ? { evidenceDigest: digest } : { digest }), decision, note: 'actual source' });
     }
   }
   assert.equal(ingestReviewAction({ dataset: { kind: 'unknown', review: 'x', digest } }, new Map()), null);

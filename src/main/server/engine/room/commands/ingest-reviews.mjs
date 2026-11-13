@@ -12,11 +12,11 @@ const clone = structuredClone;
 const same = (left, right) => isDeepStrictEqual(canonicalFactKey(left), canonicalFactKey(right));
 const phases = ['playing', 'postgame', 'settlement'];
 const recordPaths = ['current.ruleFacts', 'current.ruleFactOperations', 'current.manualRuleHistory', 'current.ingestReviewDecisions'];
-const categories = ['rule', 'combat', 'battle', 'settlement', 'lion', 'combat_evidence'];
+const categories = ['rule', 'combat', 'battle', 'settlement', 'board', 'combat_evidence'];
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 function checked(room, payload, ctx, category) {
   if (ctx.actor.role !== 'judge') fail('只有本房间裁判可以复核采集证据', 403);
-  const digestField = ['lion', 'combat_evidence'].includes(category) ? 'evidenceDigest' : 'digest';
+  const digestField = ['board', 'combat_evidence'].includes(category) ? 'evidenceDigest' : 'digest';
   const boolean = ['combat', 'battle'].includes(category);
   const allowed = ['type', 'revision', 'operationId', 'reviewId', digestField,
     ...(boolean ? ['approved', 'decision'] : ['decision']), 'note'];
@@ -79,7 +79,7 @@ function mutate(work, payload, ctx, category) {
   work.current.manualRuleHistory = [...(work.current.manualRuleHistory ?? []), { ...clone(recorded), source: 'judge' }];
 }
 function command(category) {
-  return { type: `review_ingest_${category}`, authority: ['judge'], phases, recordPaths,
+  return { type: category === 'board' ? 'review_ingest_lion' : `review_ingest_${category}`, authority: ['judge'], phases, recordPaths,
     validate(room, payload, ctx) { checked(room, payload, ctx, category); },
     write(room, payload, ctx) {
       const work = clone(room); mutate(work, payload, ctx, category);

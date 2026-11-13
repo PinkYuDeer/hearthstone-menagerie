@@ -143,7 +143,7 @@ public sealed partial class MainWindow
         });
         ApplyStatus(status);
         _companionContext = JsonSerializer.SerializeToElement(new { accountId = "preview-account", roomId = "preview-room", playerId = "preview-player",
-            animalKey = scene == "passive" ? "mouse" : scene == "owl-used" ? "owl" : "rabbit", animalName = scene == "passive" ? "老鼠" : scene == "owl-used" ? "猫头鹰" : "兔子", phase = "playing", webPath = "/?room=preview-room",
+            animalKey = scene == "passive" ? "preview-passive" : scene == "owl-used" ? "preview-used" : "preview-active", animalName = scene == "passive" ? "老鼠" : scene == "owl-used" ? "猫头鹰" : "兔子", phase = "playing", webPath = "/?room=preview-room",
             skillName = scene == "owl-used" ? "谋定后动" : "必升", skillDescription = scene == "passive" ? "本技能由对局规则自动判定，无需手动发动。" : scene == "owl-used" ? "赛前申报，技能发动后按本局规则自动记录与结算。" : "战斗中提前 1 回合申报，下一回合全场玩家必须升级酒馆，包含自己。每局限 2 次。",
             skillState = scene == "owl-used" ? "used" : "available", skillStages = scene == "owl-used" ? new[] { "pre" } : new[] { "during" },
             skillMode = scene == "passive" ? "passive" : "active", skillStateText = scene == "passive" ? "被动技能 · 无需发动" : scene == "owl-used" ? "赛前技能 · 已发动" : "等待发动时机" });

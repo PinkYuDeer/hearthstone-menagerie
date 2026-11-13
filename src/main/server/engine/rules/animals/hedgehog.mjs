@@ -122,12 +122,16 @@ export default defineAnimal({
     const key = { playerId: subject }, observed = ctx.facts.observe('damage', window, key), grouped = new Map(), needs = [];
     // 逐条核实单场实际伤害；未决或缺值保留补证，不累计不同回合伤害。
     for (const item of observed.items) {
-      if (item.state !== 'known') { needs.push(need(activation, item, { kind: 'damage', op: 'list', window, key })); continue; }
+      if (item.state !== 'known') {
+        needs.push(need(activation, item, { kind: 'damage', op: 'list', window, key }));
+        continue;
+      }
       const hit = item.value;
       if (hit.outcome != null && hit.outcome !== 'loss') continue;
       if (!Number.isFinite(hit.damage)) {
         needs.push(need(activation, { ...item, state: 'unknown', value: null, reason: 'damage_value_missing' },
-          { kind: 'damage', op: 'list', window, key })); continue;
+          { kind: 'damage', op: 'list', window, key }));
+        continue;
       }
       if (hit.damage < ctx.params.minDamage) continue;
       // 同一反甲对同一攻击者只扣一次，采用最早达标回合并合并来源。

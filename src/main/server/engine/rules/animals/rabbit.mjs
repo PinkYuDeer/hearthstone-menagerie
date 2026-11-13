@@ -134,7 +134,8 @@ export default defineAnimal({
   // 按真实事实绑定作用对象，缺证与冲突保留待补。
   resolve: () => ({ state: 'bound', value: null }),
   // 只输出原有场内约束，实际违规与扣分由共同管线处理。
-  emit: (activation, ctx) => emitTargets(activation, 'tavern.mustUpgrade', ctx.players.map(player => player.id), effectiveRound(activation)),
+  emit: (activation, ctx) => emitTargets(activation, 'tavern.mustUpgrade',
+    ctx.players.map(player => player.id), effectiveRound(activation)),
   // 文案与演示：保留原有展示模板，不虚构额外演示与判定。
   present: { catalogKey: 'rabbit', formKey: 'timed_constraint', texts: {} },
   demo: {

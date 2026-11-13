@@ -95,7 +95,8 @@ export default defineAnimal({
     if (timing.needs.length) return { effects: [], needs: timing.needs };
     // 「目标积分不变」：仅给主体发出基础分差额，不向目标发出积分。
     return { effects: [score(activation, 'link', subject, ctx.placement.base(target.value) - ctx.placement.base(own.value),
-      { round: timing.round, eventTime: timing.eventTime, refs: [...own.refs, ...target.refs, ...timing.refs], label: { key: 'linked', args: { targetId } } })], needs: [] };
+      { round: timing.round, eventTime: timing.eventTime, refs: [...own.refs, ...target.refs, ...timing.refs],
+        label: { key: 'linked', args: { targetId } } })], needs: [] };
   },
   // 成就：只读已确认结算的原始分与联动明细，不重算保存的积分。
   achievements: {

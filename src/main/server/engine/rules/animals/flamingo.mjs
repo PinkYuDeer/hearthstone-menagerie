@@ -111,14 +111,18 @@ function collect(activation, ctx) {
   // 延迟授予之前的终局由管线处理；入场前目标已出局时仍须证明无有效击杀。
   const key = { killerId: target }, observed = ctx.facts.observe('kill', window, key), kills = [];
   for (const item of observed.items) {
-    if (item.state !== 'known') { needs.push(need(activation, item, { kind: 'kill', op: 'list', window, key })); continue; }
+    if (item.state !== 'known') {
+      needs.push(need(activation, item, { kind: 'kill', op: 'list', window, key }));
+      continue;
+    }
     const event = item.value;
     if (!validRound(event.gameRound) || event.killerId !== target || event.victimId === target
       || !ctx.players.some(player => player.id === event.victimId)) throw new TypeError('Invalid flamingo kill');
     if (event.lethal !== true) continue;
     if (event.id == null || event.id === '') {
       needs.push(need(activation, { ...item, state: 'conflict', reason: 'kill_identity_missing' },
-        { kind: 'kill', key: { killerId: target, victimId: event.victimId, gameRound: event.gameRound } })); continue;
+        { kind: 'kill', key: { killerId: target, victimId: event.victimId, gameRound: event.gameRound } }));
+      continue;
     }
     // 熊保护窗口内的目标击杀不计操纵，但真实击杀事实保留。
     if (!ctx.interactions.targetProtection(target, event.gameRound).value) kills.push(item);

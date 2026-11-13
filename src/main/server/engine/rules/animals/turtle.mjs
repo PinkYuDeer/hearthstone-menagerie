@@ -60,15 +60,22 @@ function archivedGodEffectState(room, request, { roleNameFor }) {
   return room.roundNumber === 1 && request.payload?.targetId != null
     ? { ineffectiveReason: `${roleNameFor('turtle')}的开局时机位于首局前 8 回合，本局不产生效果。` } : {};
 }
-function armorOwner(context, playerId, nativeRole, effectRound, { deriveGrants, animalForUse, loadAnimal, isGrantProvider, animalKeyIn, kindOf, active, sameOwner, list, contains, whole, KERNEL_PARAMS }) {
+function armorOwner(context, playerId, nativeRole, effectRound, {
+  deriveGrants, animalForUse, loadAnimal, isGrantProvider, animalKeyIn, kindOf, active,
+  sameOwner, list, contains, whole, KERNEL_PARAMS,
+}) {
   if (!context) return null;
   const uses = list(context.current.skills);
   let grants;
-  try { grants = deriveGrants(context).filter(grant => grant.state === 'active' && loadAnimal(grant.animalKey).intercept?.slot === 'armor' && grant.subject === playerId); }
+  try {
+    grants = deriveGrants(context).filter(grant => grant.state === 'active'
+      && loadAnimal(grant.animalKey).intercept?.slot === 'armor' && grant.subject === playerId);
+  }
   catch { return null; }
   // Native protection owns the difference when both native and borrowed armor
   // exist. Even this path must have the archived native choice's actual grant.
-  const native = nativeRole != null && loadAnimal(nativeRole).intercept?.slot === 'armor' && grants.find(grant => grant.origin === 'native' && grant.owner === playerId);
+  const native = nativeRole != null && loadAnimal(nativeRole).intercept?.slot === 'armor'
+    && grants.find(grant => grant.origin === 'native' && grant.owner === playerId);
   if (!native && grants.length !== 1) return null;
   const grant = native || grants[0], god = grant.origin === 'symbiosis';
   const fullWindow = JSON.stringify(grant.grantWindow) === JSON.stringify(whole());
@@ -98,10 +105,12 @@ function armorOwner(context, playerId, nativeRole, effectRound, { deriveGrants, 
     if (copy.declarationPhase != null && !['pre', 'pregame'].includes(copy.declarationPhase)) return null;
   }
   const aliases = uses.filter(use => kindOf(use) !== 'copy' && (use.playerId === playerId || god && use.ownerId === grant.owner)
-    && (animalKeyIn(use.animalKey) === grant.animalKey || animalKeyIn(use.animalKey) != null && isGrantProvider(animalKeyIn(use.animalKey))));
+    && (animalKeyIn(use.animalKey) === grant.animalKey
+      || animalKeyIn(use.animalKey) != null && isGrantProvider(animalKeyIn(use.animalKey))));
   if (aliases.length > 1 || aliases.some(use => !active(use) || uses.filter(other => other.id === use.id).length !== 1
     || use.playerId !== playerId || (use.actorType === 'god') !== god || god && use.ownerId !== grant.owner
-    || (grant.sourceUseId != null ? animalKeyIn(use.animalKey) == null || !isGrantProvider(animalKeyIn(use.animalKey)) : animalKeyIn(use.animalKey) !== grant.animalKey)
+    || (grant.sourceUseId != null ? animalKeyIn(use.animalKey) == null || !isGrantProvider(animalKeyIn(use.animalKey))
+      : animalKeyIn(use.animalKey) !== grant.animalKey)
     || grant.sourceUseId != null && use.sourceUseId != null && use.sourceUseId !== grant.sourceUseId)) return null;
   try { if (aliases.some(use => animalForUse(context, use) !== grant.animalKey)) return null; }
   catch { return null; }

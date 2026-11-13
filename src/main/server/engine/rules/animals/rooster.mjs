@@ -18,7 +18,10 @@ const catalog = {
   effect: '夺冠带甲，勇战首杀；失冠按名次扣分',
   brief: '夺冠、护甲、勇战、首杀可加分；未夺冠按名次扣分。',
   when: '进入对局自动生效',
-  rules: '首戴冠者，文也；夺冠 +2 分。\n足搏距者，武也；夺冠时仍有护甲，再 +1 分。\n临敌不惧，勇也；战斗开始时，对手生命值高于你（不含护甲），本次对其造成至少 10 点伤害，+1 分；每局限一次。\n得食相呼，仁也；首次淘汰对手的回合结束后，仍存活的所有玩家各 +1 分（含自己）；同回合出局者不计。\n报晓不失，信也；第 1 名不扣分；第 2–8 名扣除与名次数值相同的积分。',
+  rules: '首戴冠者，文也；夺冠 +2 分。\n足搏距者，武也；夺冠时仍有护甲，再 +1 分。\n'
+    + '临敌不惧，勇也；战斗开始时，对手生命值高于你（不含护甲），本次对其造成至少 10 点伤害，+1 分；每局限一次。\n'
+    + '得食相呼，仁也；首次淘汰对手的回合结束后，仍存活的所有玩家各 +1 分（含自己）；同回合出局者不计。\n'
+    + '报晓不失，信也；第 1 名不扣分；第 2–8 名扣除与名次数值相同的积分。',
   note: '进入对局自动生效，无需申请。「文」「信」按最终名次结算。局中可登记多次「勇」，每局只加一次；夺冠后局后登记「武」的有甲或无甲。「仁」须在局后技能阶段登记首次击杀与回合结束后的存活名单，未触发也需登记；由裁判确认后结算。',
   position: '一心吃鸡，成则五德加身，败则失信受罚。',
   interactions: [
@@ -97,7 +100,8 @@ const interactions = { targeting: 'notDirected', immunity: 'perRecipient', refle
 // 登记与核对：沿用现有真实命令；声明不执行审批，也不生成不存在的回执。
 const registrations = [
   { id: 'courage', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'record_skill_battle', factKind: 'battle.courage', metric: 'courage' , schema: { type: 'object', required: ['opponentId', 'selfHealth', 'opponentHealth', 'damage'], properties: {
+    command: 'record_skill_battle', factKind: 'battle.courage', metric: 'courage',
+    schema: { type: 'object', required: ['opponentId', 'selfHealth', 'opponentHealth', 'damage'], properties: {
       opponentId: { type: 'string' }, selfHealth: { type: 'integer', minimum: 1, maximum: 1000000, title: '本人开场生命' },
       opponentHealth: { type: 'integer', minimum: 1, maximum: 1000000, title: '对手开场生命' },
       damage: { type: 'number', minimum: 0, title: '实际伤害' }, ghost: { type: 'boolean', title: '幽灵标记' } } },
@@ -121,7 +125,8 @@ const registrations = [
   { id: 'terminal-armor', kind: 'fact-record', actors: ['judge'], phases: ['postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'armor.terminal', when: { subjectRank: 1 } },
   { id: 'armor-battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['postgame', 'settlement'],
-    command: 'record_skill_battle', factKind: 'armor.terminal', metric: 'armored_win', when: { subjectRank: 1 } , schema: { type: 'object', required: ['armor'], properties: {
+    command: 'record_skill_battle', factKind: 'armor.terminal', metric: 'armored_win', when: { subjectRank: 1 },
+    schema: { type: 'object', required: ['armor'], properties: {
       armor: { type: 'integer', minimum: 0, maximum: 1000000, title: '终局护甲' } } },
     validate(fields, { selected, phase, rankings, terminal, fail }) {
       if (!['postgame', 'settlement'].includes(phase)) fail('夺冠护甲须在局后登记', 409);
@@ -159,7 +164,8 @@ function placementEffects(activation, ctx, terminal) {
       : scoreAtTerminal(activation, terminal);
     if (!timing.needs.length && (timing.round == null || contains(activation.window, timing.round)))
       effects.push(score(activation, 'xin', subject, own.value * ctx.params.xinRankMultiplier,
-        { round: timing.round, eventTime: timing.eventTime, refs: [...own.refs, ...timing.refs], label: { key: 'xin', args: { rank: own.value } } }));
+        { round: timing.round, eventTime: timing.eventTime, refs: [...own.refs, ...timing.refs],
+          label: { key: 'xin', args: { rank: own.value } } }));
     return { effects, needs: timing.needs };
   }
   // 「夺冠 +2 分」：文在能力窗口内的终局记分，不因缺少终局事实提前完成。

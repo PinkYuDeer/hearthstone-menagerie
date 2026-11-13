@@ -105,7 +105,8 @@ export default defineAnimal({
     const timing = scoreAtTerminal(activation, ctx.timeline.finalRound());
     if (timing.needs.length) return { effects: [], needs: timing.needs };
     return { effects: [score(activation, 'roll', activation.instance.subject, delta,
-      { round: timing.round, eventTime: timing.eventTime, refs: [...refs, ...timing.refs], label: { key: 'roll', args: { dice, delta } } })], needs: [] };
+      { round: timing.round, eventTime: timing.eventTime, refs: [...refs, ...timing.refs],
+        label: { key: 'roll', args: { dice, delta } } })], needs: [] };
   },
   // 成就：沿旧归档的双六 payload 与原标签共同证明，不从新锁重算获奖。
   achievements: {

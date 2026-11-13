@@ -124,7 +124,8 @@ export default defineAnimal({
         + `第 ${effectRound} 回合，${name(actualId)} 仅在首个面板花费金币，禁用黑暗之赐和刷新。` };
     },
   },
-  execution: { rules: ['tavern.noUpgrade', 'tavern.mustUpgrade'], mode: 'notification', audience: 'affected', notice: { targets: 'global' } },
+  execution: { rules: ['tavern.noUpgrade', 'tavern.mustUpgrade'], mode: 'notification', audience: 'affected',
+    notice: { targets: 'global' } },
   // 按原规则建立能力窗口，不追溯窗口外事件。
   window: timedWindow,
   // 按真实事实绑定作用对象，缺证与冲突保留待补。

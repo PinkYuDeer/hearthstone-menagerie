@@ -10,7 +10,7 @@ const git = args => execFileSync('git', args, { cwd: repositoryRoot, windowsHide
 const generatedCatalog = new Set(['src/main/web/assets/animal-catalog.json', 'src/main/web/js/roles.js',
   'src/main/web/js/animal-photos.js']);
 const selected = name => !generatedCatalog.has(name) && (/^(src\/main\/(server|web)\/|config\/(?!local\/))/.test(name)
-  || /^scripts\/dev\/rules\//.test(name) || name === 'scripts/maintenance/work-root.mjs'
+  || name === 'scripts/dev/rules/build-web-catalog.mjs' || name === 'scripts/maintenance/work-root.mjs'
   || /^src\/main\/companion\/Collector\/Core\/Data\/CardMetadata\.\d+\.json$/.test(name)
   || ['package.json', 'package-lock.json'].includes(name));
 const sha = data => createHash('sha256').update(data).digest('hex');

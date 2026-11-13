@@ -106,18 +106,22 @@ const registrations = [
 function archivedEffectRound(room, request, { fromRound, data, candidates = [], godStartRound }) {
   const effectRound = Math.max(Number(data.effectiveRound ?? fromRound), fromRound);
   return !request.foxWindow && candidates.some(skill => skill.actorType === 'god')
-    ? Math.max(effectRound, ...candidates.filter(skill => skill.actorType === 'god').map(skill => godStartRound(room, skill))) : effectRound;
+    ? Math.max(effectRound, ...candidates.filter(skill => skill.actorType === 'god').map(skill => godStartRound(room, skill)))
+    : effectRound;
 }
 function archivedPrepareEffect(_room, _request, { base, state, originalTargetId, effectRound }) {
   return originalTargetId == null ? { ...base, ...state, targetIds: [], effectRound,
     effectiveFromRound: effectRound, awaitingTarget: true, immune: false, ineffective: false,
     summary: '狐狸已申报，等待裁判确认下回合实际对手；确认后该对手最多上 6 个随从。' } : null;
 }
-function archivedFinishEffect(_room, request, { effect, candidates, name, actualId, reversed, effectRound, fromRound, sourceId, originalTargetId }) {
+function archivedFinishEffect(_room, request, {
+  effect, candidates, name, actualId, reversed, effectRound, fromRound, sourceId, originalTargetId,
+}) {
   let summary = effect.summary;
   if (candidates.length && !effect.ineffective) {
     const instruction = `${name(actualId)} 与 ${name(reversed ? originalTargetId : sourceId)} 对位时，场上最多上 6 个随从。`;
-    summary = `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：${instruction}${effectRound > fromRound ? `第 ${effectRound} 回合前仍按原声明执行。` : ''}`;
+    summary = `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：${instruction}${
+      effectRound > fromRound ? `第 ${effectRound} 回合前仍按原声明执行。` : ''}`;
   }
   const foxClosed = !!request.foxWindow?.closedAt;
   const foxSuspended = request.ingestFoxSuspended === true;
@@ -155,7 +159,8 @@ export default defineAnimal({
   window: timedWindow,
   // 按真实事实绑定作用对象，缺证与冲突保留待补。
   resolve(activation, ctx) {
-    const gameRound = effectiveRound(activation), key = { requestId: activation.use.useId, playerId: activation.instance.subject, gameRound };
+    const gameRound = effectiveRound(activation),
+      key = { requestId: activation.use.useId, playerId: activation.instance.subject, gameRound };
     const terminal = ctx.timeline.finalRound();
     if (terminal.state === 'known' && terminal.value < gameRound) return { state: 'notApplicable' };
     const next = ctx.facts.get('opponent.next', key);

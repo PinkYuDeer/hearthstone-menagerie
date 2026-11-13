@@ -19,6 +19,8 @@ import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-c
 import { normalizeGameType } from '#server/ingest/service/classification.mjs';
 import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
 import { rounds as roundWindow } from '#server/engine/rules/kernel/windows.mjs';
+// This developer replay owns a disposable synthetic room, not an animal registry.
+import { orderedReplayAnimals, replayGodAnimal } from '#test/server/dev/fixtures/animal-scenarios.mjs';
 
 const outputRoot = layout.logPath('rules/replay');
 const inside = (root, path) => {
@@ -242,7 +244,7 @@ function prepareReplayRoom(engine, game) {
   act('start_beta_test');
   act('draw');
   act('advance');
-  act('choose_god_role', { animalKey: 'bear' });
+  act('choose_god_role', { animalKey: replayGodAnimal });
   act('start_game', { skipPregamePlayerIds: engine.getRoom(room.id, judge.token).current.preparation.waitingIds });
   return { id: room.id, ownId, knownPlayers: identity.players.length, judge };
 }
@@ -262,8 +264,7 @@ async function waitFor(load, valid, label, milliseconds = 90_000) {
     await delay(100);
   }
 }
-const orderedAnimals = ['deer', 'weasel', 'mouse', 'cat', 'rabbit', 'fox', 'spider', 'mandarin-duck',
-  ...ANIMAL_KEYS.filter(key => !['deer', 'weasel', 'mouse', 'cat', 'rabbit', 'fox', 'spider', 'mandarin-duck'].includes(key))];
+const orderedAnimals = orderedReplayAnimals(ANIMAL_KEYS);
 
 async function replayGame(game, options, root) {
   if (game.reasons.length) return { ...publicGame(game), status: 'unreplayable', facts: [] };

@@ -99,6 +99,8 @@ test('部署图鉴：stage候选定义而非未提交worktree生成三产物，m
   const f = await fixture(t);
   // Old tracked bundles must be omitted even while the source commit still has them.
   for (const name of artifacts) await f.put(`src/main/web/${name}`, 'stale tracked catalog');
+  await f.put('scripts/dev/rules/replay-check.mjs', "import '#test/server/dev/fixtures/animal-scenarios.mjs';\n");
+  await f.put('src/test/server/dev/fixtures/animal-scenarios.mjs', 'export const fixture = true;\n');
   const commit = f.commit();
   await f.put('src/main/server/catalog-fixture.mjs', "export default { name: 'uncommitted-worktree' };\n");
   const first = f.mustDeploy();
@@ -106,6 +108,10 @@ test('部署图鉴：stage候选定义而非未提交worktree生成三产物，m
   const staged = await deployment(f.root, first.current);
   assert.equal(staged.catalog.roles[0].name, 'candidate-one');
   assert.equal(dirname(staged.catalog.globals.stageCwd), join(f.root, 'run/server'));
+  assert.equal(staged.manifest.files.some(row => row.path === 'scripts/dev/rules/replay-check.mjs'), false,
+    'development replay tools with explicit test fixtures are not runtime artifacts');
+  assert.equal(staged.manifest.files.some(row => row.path.startsWith('src/test/')), false);
+  assert.ok(staged.manifest.files.some(row => row.path === 'scripts/dev/rules/build-web-catalog.mjs'));
   assert.ok(staged.catalog.globals.stageCwd.split(/[\\/]/).at(-1).startsWith('.stage-'));
   for (const name of artifacts) {
     const path = `src/main/web/${name}`;

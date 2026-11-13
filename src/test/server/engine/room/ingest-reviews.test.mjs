@@ -65,6 +65,8 @@ test('ingest review use_current: complete source board → schema-validated huma
   assert.equal(original.value.players.find(player => player.place === 2).playerId, 'B');
   assert.equal(decision.snapshotDigest, value.current.ingestFactPool.snapshotDigest);
   assert.equal(decision.candidateDigest, row.digest); assert.equal(decision.actor.role, 'judge');
+  assert.equal(row.category, 'board'); assert.equal(decision.category, 'board');
+  assert.equal(decision.type, 'review_ingest_lion');
   assert.deepEqual(value.current.ingestFactPool.facts.find(item => item.kind === row.kind).refs, row.automaticRefs);
   const saved = f.engine.serialize(); f.act('review_ingest_lion', payload);
   assert.deepEqual(f.engine.serialize(), saved); assert.equal(f.calls.length - before, 1);

@@ -107,11 +107,13 @@ const records = {
       if (saved && !validScope) return { ...common, state: 'unknown', reason: 'stale_scope', overrides: [], simultaneousPlayerIds: [] };
       if (saved?.withdrawn) return { ...common, state: 'unknown', reason: 'withdrawn', overrides: [], simultaneousPlayerIds: [] };
       // 已认证命令的原始裁定早于 ledger 投影刷新，显式空裁定同样优先。
-      const adjudication = list(use.judgeUpdates).findLast(row => ['panda_adjudication', 'request_revision'].includes(row.kind) && row.id != null);
+      const adjudication = list(use.judgeUpdates)
+        .findLast(row => ['panda_adjudication', 'request_revision'].includes(row.kind) && row.id != null);
       if (adjudication) return { ...common, state: 'known', authority: 'human',
         overrides: use.payload?.overrides ?? [], simultaneousPlayerIds: use.payload?.simultaneousPlayerIds ?? [],
         provenance: { recordType: 'judgeUpdate', recordId: adjudication.id } };
-      if (saved?.automatic && !saved.initialized) return { ...common, state: 'unknown', reason: 'unproven_human_ruling', overrides: [], simultaneousPlayerIds: [] };
+      if (saved?.automatic && !saved.initialized) return { ...common, state: 'unknown',
+        reason: 'unproven_human_ruling', overrides: [], simultaneousPlayerIds: [] };
       return { ...common, state: 'known', authority: 'human',
         overrides: saved?.initialized ? saved.manualOverrides ?? [] : use.payload?.overrides ?? [],
         simultaneousPlayerIds: saved?.initialized ? saved.manualSimultaneous ?? [] : use.payload?.simultaneousPlayerIds ?? [],
@@ -185,28 +187,48 @@ export default defineAnimal({
     const effects = [], needs = [];
     for (const { id } of ctx.players) {
       const rank = ctx.placement.rankOf(id), death = ctx.timeline.eliminationRound(id);
-      if (rank.state !== 'known') { needs.push(need(activation, rank, { kind: 'placement.final', key: { playerId: id } })); continue; }
+      if (rank.state !== 'known') {
+        needs.push(need(activation, rank, { kind: 'placement.final', key: { playerId: id } }));
+        continue;
+      }
       if (delayed && (entry && !entry.has(id) || death.state === 'known' && death.value < activation.window.from)) {
         effects.push(note(activation, 'placement', { recipient: id, discriminator: id, refs: [...rank.refs, ...(death.refs ?? [])],
-          label: { key: 'beforeEntry' } })); continue;
+          label: { key: 'beforeEntry' } }));
+        continue;
       }
       if (id !== subject && ruling.simultaneous.has(id) && !ruling.overrides.has(id)) {
-        effects.push(note(activation, 'placement', { recipient: id, discriminator: id, refs: ruling.refs, label: { key: 'simultaneous' } })); continue;
+        effects.push(note(activation, 'placement', { recipient: id, discriminator: id,
+          refs: ruling.refs, label: { key: 'simultaneous' } }));
+        continue;
       }
-      let delta, label, round = death.state === 'known' ? death.value : null, eventTime = factEventTime('eliminationRound', { playerId: id }),
+      let delta, label, round = death.state === 'known' ? death.value : null,
+        eventTime = factEventTime('eliminationRound', { playerId: id }),
         refs = [...own.refs, ...(id === subject ? [] : rank.refs), ...(death.refs ?? []), ...ruling.refs];
       const override = ruling.overrides.get(id);
-      if (override) { delta = override.delta; label = 'ruling'; }
-      else if (id === subject) { delta = own.value === ctx.params.winnerRank ? ctx.params.reward : 0; label = delta ? 'winner' : 'own'; }
-      else { delta = rank.value > own.value ? ctx.params.reward : ctx.params.penalty; label = rank.value > own.value ? 'below' : 'above'; }
+      if (override) {
+        delta = override.delta;
+        label = 'ruling';
+      } else if (id === subject) {
+        delta = own.value === ctx.params.winnerRank ? ctx.params.reward : 0;
+        label = delta ? 'winner' : 'own';
+      } else {
+        delta = rank.value > own.value ? ctx.params.reward : ctx.params.penalty;
+        label = rank.value > own.value ? 'below' : 'above';
+      }
       // The winner is never eliminated: its placement happens at the game end, whatever the window
       // (an elimination-round time would stay unknown and leave a partial interceptor undecidable).
       if (id === subject || rank.value === ctx.params.winnerRank) {
         const timing = scoreAtTerminal(activation, ctx.timeline.finalRound());
-        if (timing.needs.length) { needs.push(...timing.needs); continue; }
-        round = timing.round; eventTime = timing.eventTime; refs = [...refs, ...timing.refs];
+        if (timing.needs.length) {
+          needs.push(...timing.needs);
+          continue;
+        }
+        round = timing.round;
+        eventTime = timing.eventTime;
+        refs = [...refs, ...timing.refs];
       } else if (delayed && death.state !== 'known') {
-        needs.push(need(activation, death, { kind: 'eliminationRound', key: { playerId: id } })); continue;
+        needs.push(need(activation, death, { kind: 'eliminationRound', key: { playerId: id } }));
+        continue;
       }
       effects.push(score(activation, 'placement', id, delta, { round, eventTime, refs, label: { key: label },
         ...(id === subject ? {} : { displayRound: death.state === 'known' ? death.value : null }) }));

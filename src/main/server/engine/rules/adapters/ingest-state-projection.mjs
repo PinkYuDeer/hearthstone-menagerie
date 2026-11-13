@@ -22,7 +22,7 @@ function completeBoard(room, observed) {
 const stable = value => JSON.stringify(canonicalFactKey(value));
 const categoryFor = kind => ['kill', 'damage'].includes(kind) ? 'combat'
   : ['battle.result', 'board.combatStart'].includes(kind) ? 'battle'
-    : ['placement.final', 'eliminationRound'].includes(kind) ? 'settlement' : kind === 'board.recruitStart' ? 'lion' : 'rule';
+    : ['placement.final', 'eliminationRound'].includes(kind) ? 'settlement' : kind === 'board.recruitStart' ? 'board' : 'rule';
 
 function reviewCandidates(room, scope) {
   const pool = room.current?.ingestFactPool;

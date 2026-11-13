@@ -97,19 +97,22 @@ const list = value => Array.isArray(value) ? value : [];
 const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, value[key]]));
 const withdrawn = use => use.withdrawn === true || use.withdrawnAt != null || use.withdrawnWithRequestId != null
   || list(use.judgeUpdates).some(update => update.kind === 'withdrawal');
-const digestHit = hit => createHash('sha256').update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
+const digestHit = hit => createHash('sha256')
+  .update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
 const records = {
   resolutions(room, use, { id, ledger, validScope, diagnostic, readGameClock, readTargetBoard }) {
     function viperHits(payload = {}) {
       if (!Array.isArray(payload.hits)) return [select(payload, ['gameRound', 'targetRank', 'targetId'])];
-      return payload.hits.length === 1 ? [{ ...payload.hits[0], ...select(payload, ['gameRound', 'targetRank', 'targetId']) }] : payload.hits;
+      return payload.hits.length === 1
+        ? [{ ...payload.hits[0], ...select(payload, ['gameRound', 'targetRank', 'targetId']) }] : payload.hits;
     }
     function viperResolution(room, use, id, hit, hitIndex, saved, validScope, diagnostics, { readGameClock, readTargetBoard }) {
       const row = { ...id, kind: 'viperTarget', hitIndex, ...select(hit, ['gameRound', 'targetRank']),
         targetId: null, state: 'unknown', authority: saved?.manual || !saved ? 'human' : 'ingest_auto',
         withdrawn: withdrawn(use) || saved?.withdrawn === true,
         provenance: { recordType: saved ? 'settlementRegistration' : 'skill', recordId: saved?.key ?? `viper:${use.id}:${hitIndex}`,
-          ...select(saved, ['status', 'manual', 'automatic', 'withdrawn', 'appliedValue', 'declarationDigest', 'appliedDigest', 'reviewedDigest']) } };
+          ...select(saved, ['status', 'manual', 'automatic', 'withdrawn', 'appliedValue',
+            'declarationDigest', 'appliedDigest', 'reviewedDigest']) } };
       const observedClock = readGameClock(room);
       const clock = observedClock.state === 'known' ? observedClock.value : null;
       row.pastGameEnd = clock?.phase === 'complete' && clock.gameRound < Number(hit.gameRound);
@@ -124,17 +127,20 @@ const records = {
       if (saved?.declarationDigest && saved.declarationDigest !== digestHit(hit)) return { ...row, reason: 'declaration_changed' };
       const applied = saved?.appliedValue;
       if (applied && (applied.requestId != null && applied.requestId !== use.id || applied.hitIndex != null && applied.hitIndex !== hitIndex
-        || applied.gameRound != null && applied.gameRound !== hit.gameRound || applied.targetRank != null && applied.targetRank !== hit.targetRank))
+        || applied.gameRound != null && applied.gameRound !== hit.gameRound
+        || applied.targetRank != null && applied.targetRank !== hit.targetRank))
         return { ...row, reason: 'declaration_changed' };
       if (saved?.automatic && !saved.manual && !applied) return { ...row, reason: 'missing_applied_value' };
       if (saved?.automatic && !saved.manual && !saved.declarationDigest
-        && (applied?.gameRound !== hit.gameRound || applied?.targetRank !== hit.targetRank)) return { ...row, reason: 'declaration_unproven' };
+        && (applied?.gameRound !== hit.gameRound || applied?.targetRank !== hit.targetRank))
+        return { ...row, reason: 'declaration_unproven' };
       if (saved?.automatic && !saved.manual && applied?.targetId !== hit.targetId) {
         diagnostics({ code: 'viper_resolution_target_mismatch', useId: use?.id ?? null, hitIndex });
         return { ...row, state: 'conflict', reason: 'target_mismatch' };
       }
       const targetId = saved?.automatic && !saved.manual ? applied?.targetId : hit.targetId;
-      if (targetId != null && targetId !== '') return { ...row, targetId, state: 'known', authority: saved?.manual || !saved?.automatic ? 'human' : 'ingest_auto' };
+      if (targetId != null && targetId !== '') return { ...row, targetId, state: 'known',
+        authority: saved?.manual || !saved?.automatic ? 'human' : 'ingest_auto' };
       const explicit = Object.hasOwn(hit, 'targetId') || saved?.manual
         || list(use.judgeUpdates).some(update => update.kind === 'viper_target_confirmation' || update.kind === 'request_revision'
           && (Object.hasOwn(update.payload ?? {}, 'targetId') || update.payload?.hits?.some(value => Object.hasOwn(value, 'targetId'))));
@@ -143,7 +149,8 @@ const records = {
         const board = observed?.value?.players, ids = room.players.map(player => player.id);
         const complete = observed?.state === 'known' && Array.isArray(board) && board.length === 8
           && new Set(board.map(player => player.playerId)).size === 8 && new Set(board.map(player => player.place)).size === 8
-          && board.every(player => ids.includes(player.playerId) && Number.isSafeInteger(player.place) && player.place >= 1 && player.place <= 8
+          && board.every(player => ids.includes(player.playerId)
+            && Number.isSafeInteger(player.place) && player.place >= 1 && player.place <= 8
             && Number.isFinite(player.health));
         const target = complete ? board.find(player => player.place === hit.targetRank && player.health > 0) : null;
         if (target) return { ...row, targetId: target.playerId, state: 'known', authority: observed.source,
@@ -155,7 +162,8 @@ const records = {
       ledger?.registrations?.[`viper:${use.id}:${hitIndex}`], validScope, diagnostic, { readGameClock, readTargetBoard }));
   },
   payloadInput(_room, _use, { payload, pick }) {
-    const hits = Array.isArray(payload.hits) ? payload.hits : Object.hasOwn(payload, 'gameRound') || Object.hasOwn(payload, 'targetRank') ? [payload] : [];
+    const hits = Array.isArray(payload.hits) ? payload.hits
+      : Object.hasOwn(payload, 'gameRound') || Object.hasOwn(payload, 'targetRank') ? [payload] : [];
     return { hits: hits.map(hit => pick(hit, ['gameRound', 'targetRank', 'targetId'])) };
   },
   decisions(_room, use, { registrations, pick }) {
@@ -189,7 +197,8 @@ export default defineAnimal({
   key: 'viper', status: 'released', archetype: 'declaredDeferredTarget', catalog,
   params, paramsSchema, declare, uses, interactions, registrations, records,
   resolve(activation, ctx) {
-    const hit = declaredHit(activation.use?.payload, ctx), rows = ctx.resolutions.filter(row => row.kind === 'viperTarget' && row.hitIndex === 0);
+    const hit = declaredHit(activation.use?.payload, ctx),
+      rows = ctx.resolutions.filter(row => row.kind === 'viperTarget' && row.hitIndex === 0);
     const refs = rows.flatMap(row => row.refs ?? []);
     // 生效前的声明不追溯，也不要求为无效命中补目标。
     if (hit.gameRound < activation.window.from) return { state: 'bound', value: { inactive: true, refs } };

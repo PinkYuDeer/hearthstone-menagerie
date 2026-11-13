@@ -111,13 +111,15 @@ function archivedPrepareEffect(room, request, ctx) {
     const activeEffects = executionEffects.filter(effect => !effect.ineffective);
     const immune = !stateIneffective && executionEffects.length > 0 && executionEffects.every(effect => effect.immune);
     const ineffective = stateIneffective || executionEffects.length > 0 && activeEffects.length === 0;
-    const aggregateRound = Math.min(...(activeEffects.length ? activeEffects : executionEffects).map(effect => effect.effectRound), GAME_ROUND_LIMIT);
+    const aggregateRound = Math.min(
+      ...(activeEffects.length ? activeEffects : executionEffects).map(effect => effect.effectRound), GAME_ROUND_LIMIT);
     const effectiveFromRound = executionEffects.length ? aggregateRound : fromRound;
     const targetIds = ineffective ? [] : [...new Set(activeEffects.flatMap(effect => effect.targetIds))];
     const restrictionReversals = activeEffects.filter(effect => effect.reflectionLayers.length).map(effect => ({
       originalTargetId: effect.originalTargetId, targetId: effect.targetIds[0], effectRound: effect.effectRound,
       reversed: effect.reflectionCount % 2 === 1, reflectionRequestIds: effect.reflectionRequestIds,
-      reflectionLayers: effect.reflectionLayers.map(layer => ({ ...layer, originalTargetId: effect.originalTargetId, targetId: effect.targetIds[0] })) }));
+      reflectionLayers: effect.reflectionLayers.map(layer => ({ ...layer,
+        originalTargetId: effect.originalTargetId, targetId: effect.targetIds[0] })) }));
     const reflectionLayers = restrictionReversals.flatMap(effect => effect.reflectionLayers);
     const summary = ineffective ? state.ineffectiveReason || base.summary
       : !originalTargetIds.length ? '没有英雄初始护甲高于技能主体的玩家，本局无人受到苍鹰限制。'
@@ -133,7 +135,9 @@ function archivedPrepareEffect(room, request, ctx) {
 function archivedFinishEffect(_room, _request, { effect, candidates, name, actualId, reversed, effectRound, fromRound }) {
   if (!candidates.length || effect.ineffective) return effect;
   const instruction = `${name(actualId)} 本局最多使用两次黑暗之赐。`;
-  return { ...effect, summary: `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：${instruction}${effectRound > fromRound ? `第 ${effectRound} 回合前仍按原声明执行。` : ''}` };
+  return { ...effect,
+    summary: `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：${instruction}${
+      effectRound > fromRound ? `第 ${effectRound} 回合前仍按原声明执行。` : ''}` };
 }
 
 // 计分：先确定真实窗口和作用对象，再交共同约束管线处理实际执行。

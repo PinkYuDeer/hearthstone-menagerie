@@ -2,6 +2,7 @@ import { parse } from 'espree';
 import { analyze } from 'eslint-scope';
 import { isBuiltin } from 'node:module';
 import { readFile, readdir } from 'node:fs/promises';
+import { readdirSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,8 +28,9 @@ const mutationTargets = node => node?.type === 'MemberExpression' ? [node]
         : node?.type === 'RestElement' ? mutationTargets(node.argument) : [];
 const canonicalModule = value => isBuiltin(value) ? `node:${value.replace(/^node:/, '')}` : value;
 const animalName = value => /(?:^(?:roles?|animals?)(?:ids?|keys?)?$|(?:role|animal)(?:ids?|keys?)$)/i.test(String(value).replaceAll('_', ''));
-const animalKeys = new Set(['lion', 'elephant', 'mouse', 'deer', 'turtle', 'weasel', 'parrot', 'cat', 'rabbit', 'fox', 'bear', 'skunk', 'viper', 'monkey',
-  'pangolin', 'goshawk', 'wolf', 'spider', 'mandarin-duck', 'panda', 'hedgehog', 'peacock', 'owl', 'rooster', 'flamingo', 'pufferfish', 'dog', 'koi']);
+const animalsDirectory = 'src/main/server/engine/rules/animals';
+const animalKeys = new Set(readdirSync(join(defaultRoot, animalsDirectory), { withFileTypes: true })
+  .filter(entry => entry.isFile() && entry.name.endsWith('.mjs')).map(entry => entry.name.slice(0, -4)));
 const picksName = node => node?.type === 'MemberExpression' && (key(node) === 'picks' || picksName(node.object));
 const numericLiteral = node => typeof literal(node) === 'number' || typeof literal(node) === 'string' && /^\d+$/.test(literal(node))
   || node?.type === 'UnaryExpression' && ['+', '-'].includes(node.operator) && numericLiteral(node.argument);
@@ -54,6 +56,9 @@ export const RULE_BOUNDARIES = Object.freeze({
   'B6-dynamic-module': 'Use a literal module path so rule dependencies can be checked.',
   'B7-numeric-animal': 'Use animalKey; historical numeric animal mappings belong only in ruleset.mjs.',
   'C2-evidence': 'Animal modules consume qualified facts; evidence provenance belongs in fact readers.',
+  'animal-key-location': 'Animal-key literals belong only in their own animal definition.',
+  'animal-line-width': 'Animal source lines must not exceed 140 Unicode characters.',
+  'animal-statements': 'Put separate statements on separate lines in animal definitions.',
 });
 
 function walk(node, visit, ancestors = []) {
@@ -315,8 +320,6 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
   const demoPlans = animalModule ? recordsEvidenceFunctions(ast, context, { facet: 'demo', methods: ['plans'] }) : new Set();
   const achievementReaders = animalModule
     ? recordsEvidenceFunctions(ast, context, { facet: 'achievements', methods: ['perRound', 'forUse'] }) : new Set();
-  // The 2026-11-05 plan change retires C3's line cap immediately.
-  // R4a introduces the complete animal-section check with the module migration.
   const borrowed = node => [...values(node)].some(inputOrigin);
   const moduleCheck = (node, specifier) => {
     if (typeof specifier !== 'string') {
@@ -403,21 +406,81 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
   return { file, findings, ok: findings.length === 0 };
 }
 
+function sourcePolicyFindings(source, file, discoveredKeys) {
+  const findings = [];
+  const relativeAnimal = file.startsWith(`${animalsDirectory}/`) ? file.slice(animalsDirectory.length + 1) : null;
+  const ownKey = relativeAnimal && !relativeAnimal.includes('/') && relativeAnimal.endsWith('.mjs')
+    ? relativeAnimal.slice(0, -4) : null;
+  const add = (node, rule) => findings.push({ file, rule, line: node.loc.start.line,
+    column: node.loc.start.column + 1, message: RULE_BOUNDARIES[rule] });
+  const checkKey = (node, value) => {
+    if (discoveredKeys.has(value) && value !== ownKey) add(node, 'animal-key-location');
+  };
+  if (file.endsWith('.cs')) {
+    // Tokenize strings/comments together so a quoted word inside a comment does
+    // not masquerade as executable C# data. No source code is evaluated.
+    const tokens = /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|(?<quotes>"{3,})(?<raw>[\s\S]*?)\k<quotes>|@"(?:[^"]|"")*"|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g;
+    for (const match of source.matchAll(tokens)) {
+      const token = match[0];
+      if (!token.startsWith('"') && !token.startsWith('@"')) continue;
+      let value;
+      if (match.groups?.raw !== undefined) {
+        value = /^\r?\n/.test(match.groups.raw) ? match.groups.raw.trim() : match.groups.raw;
+      } else if (token.startsWith('@"')) value = token.slice(2, -1).replaceAll('""', '"');
+      else {
+        try { value = JSON.parse(token); } catch { continue; }
+      }
+      const before = source.slice(0, match.index), lines = before.split('\n');
+      checkKey({ loc: { start: { line: lines.length, column: lines.at(-1).length } } }, value);
+    }
+    return findings;
+  }
+  let ast;
+  try { ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', loc: true }); }
+  catch { return findings; } // The syntax gate reports invalid non-rule JavaScript.
+  walk(ast, node => {
+    if (node.type === 'Literal' || node.type === 'TemplateLiteral') checkKey(node, literal(node));
+    if (!ownKey) return;
+    const statements = node.type === 'Program' || node.type === 'BlockStatement' ? node.body
+      : node.type === 'SwitchCase' ? node.consequent : null;
+    if (!statements) return;
+    for (let index = 1; index < statements.length; index++) {
+      if (statements[index - 1].loc.end.line === statements[index].loc.start.line) add(statements[index], 'animal-statements');
+    }
+  });
+  if (ownKey) source.split(/\r?\n/).forEach((line, index) => {
+    if ([...line].length > 140) add({ loc: { start: { line: index + 1, column: 140 } } }, 'animal-line-width');
+  });
+  return findings;
+}
+
+const isConversionSource = file => /(?:^|\/)(?:migrations|conversions)\//.test(file)
+  || /^scripts\/(?:maintenance|dev)\/(?:[^/]+\/)*convert-[^/]+\.mjs$/.test(file);
+
 export async function checkRulesBoundaries({ root = defaultRoot } = {}) {
   const files = [], findings = [];
   async function visit(directory) {
     let entries;
     try { entries = await readdir(join(root, directory), { withFileTypes: true }); }
-    catch (error) { if (error.code === 'ENOENT' && directory === 'src/main/server/engine/rules') return; throw error; }
+    catch (error) { if (error.code === 'ENOENT') return; throw error; }
     for (const entry of entries) {
       const file = `${directory}/${entry.name}`;
-      if (entry.isSymbolicLink()) findings.push({ file, rule: 'unsafe-source', message: 'Rules sources must be regular files and directories.' });
-      else if (entry.isDirectory()) await visit(file);
-      else if (/\.[cm]?js$/.test(file)) files.push(file);
+      if (entry.isSymbolicLink()) findings.push({ file, rule: 'unsafe-source', message: 'Checked sources must be regular files and directories.' });
+      else if (entry.isDirectory() && !['node_modules', 'bin', 'obj'].includes(entry.name)) await visit(file);
+      else if (entry.isFile() && /\.(?:[cm]?js|cs)$/.test(file)) files.push(file);
     }
   }
-  await visit('src/main/server/engine/rules');
-  for (const file of files.sort()) findings.push(...analyzeRulesSource(await readFile(join(root, file), 'utf8'), { file }).findings);
+  await visit('src/main/server');
+  await visit('src/main/companion');
+  await visit('scripts');
+  const discoveredKeys = new Set(files.filter(file => file.startsWith(`${animalsDirectory}/`)
+    && !file.slice(animalsDirectory.length + 1).includes('/') && file.endsWith('.mjs'))
+    .map(file => posix.basename(file, '.mjs')));
+  for (const file of files.sort()) {
+    const source = await readFile(join(root, file), 'utf8');
+    findings.push(...analyzeRulesSource(source, { file }).findings);
+    if (!isConversionSource(file)) findings.push(...sourcePolicyFindings(source, file, discoveredKeys));
+  }
   return { checkedFiles: files.length, findings, ok: findings.length === 0 };
 }
 
@@ -429,7 +492,7 @@ export async function main(args = process.argv.slice(2)) {
   }
   const report = await checkRulesBoundaries({ root });
   for (const finding of report.findings) console.error(`${finding.file}${finding.line ? `:${finding.line}:${finding.column}` : ''} [${finding.rule}] ${finding.message}`);
-  console.log(`Rules boundaries B6/B7/C2/C3: ${report.checkedFiles} files; ${report.findings.length} findings. ${report.ok ? 'PASS' : 'FAIL'}`);
+  console.log(`Rules boundaries B6/B7/C2, animal location/readability: ${report.checkedFiles} files; ${report.findings.length} findings. ${report.ok ? 'PASS' : 'FAIL'}`);
   return report;
 }
 

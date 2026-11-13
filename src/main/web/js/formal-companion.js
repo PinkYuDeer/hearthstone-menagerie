@@ -534,8 +534,8 @@
       }).join('')}</section>`;
     }
     const name = id => context.players.find(person => person.id === id)?.name || '相关选手';
-    const records = ['combat', 'battle', 'rule', 'settlement', 'lion'].flatMap(kind => array((data.simulated ? data : room.current)?.[{ combat: 'ingestCombatReviews', battle: 'ingestBattleReviews', rule: 'ingestRuleReviews', settlement: 'ingestSettlementReviews', lion: 'ingestLionReviews' }[kind]])
-      .filter(item => item?.status === 'pending').map(item => ({ ...item, kind: item.kind === 'combat_evidence' ? 'combat_evidence' : kind, ...(kind === 'lion' ? { digest: item.evidenceDigest, requirement: 'lion_survivor_target' } : item.kind === 'combat_evidence' ? { digest: item.evidenceDigest } : {}) })));
+    const records = ['combat', 'battle', 'rule', 'settlement', 'board'].flatMap(kind => array((data.simulated ? data : room.current)?.[{ combat: 'ingestCombatReviews', battle: 'ingestBattleReviews', rule: 'ingestRuleReviews', settlement: 'ingestSettlementReviews', board: 'ingestLionReviews' }[kind]])
+      .filter(item => item?.status === 'pending').map(item => ({ ...item, kind: item.kind === 'combat_evidence' ? 'combat_evidence' : kind, ...(kind === 'board' ? { digest: item.evidenceDigest, requirement: 'lion_survivor_target' } : item.kind === 'combat_evidence' ? { digest: item.evidenceDigest } : {}) })));
     if (!records.length) return '';
     const reasons = { earlier_qualifying_damage_requires_review: '较早回合补到了符合条件的实际损失，请核对原登记的作用回合。',
       battle_declaration_changed_requires_review: '动物技能声明已变化，请核对原战斗登记。',
@@ -545,9 +545,9 @@
       fox_actual_opponent: '狐狸实际配对对手', maximum_six_minions: '狐狸开战随从数量',
       peacock_opening_counts: '孔雀开战种族数量', final_placements: '真实最终名次', elimination_round: '真实淘汰回合',
       viper_target: '蝮蛇初始榜目标', panda_order: '熊猫同轮淘汰先后', lion_survivor_target: '狮子生效回合存活末位' };
-    const title = records.some(item => ['settlement', 'lion'].includes(item.kind)) ? '对局证据复核' : '迟到战斗证据复核';
+    const title = records.some(item => ['settlement', 'board'].includes(item.kind)) ? '对局证据复核' : '迟到战斗证据复核';
     return `<section class="formal-ingest-reviews" aria-label="${title}"><h3>${title}</h3><p class="formal-help">新证据与已经登记的事实存在差异。请核对真实对局，明确保留或撤销原登记并填写说明。待复核项处理完毕后才可结算。</p>${records.map(item => {
-      const combatEvidence = item.kind === 'combat_evidence', combat = item.kind === 'combat', rule = item.kind === 'rule', settlement = item.kind === 'settlement', lion = item.kind === 'lion', structured = rule || settlement || lion || combatEvidence;
+      const combatEvidence = item.kind === 'combat_evidence', combat = item.kind === 'combat', rule = item.kind === 'rule', settlement = item.kind === 'settlement', lion = item.kind === 'board', structured = rule || settlement || lion || combatEvidence;
       const report = array(room.current?.[item.reportType === 'damage' ? 'damageReports' : 'battleReports']).find(row => row.id === item.reportId);
       const detail = structured ? `${name(item.playerId)} · ${requirementLabels[item.requirement] || '游戏执行事实'}` : combat ? `${name(item.killerId)} 击杀 ${name(item.victimId)}` : `${name(item.playerId)} 对阵 ${name(item.opponentId)}`;
       const outcome = { win: '胜利', loss: '落败', tie: '平局' }[report?.outcome];

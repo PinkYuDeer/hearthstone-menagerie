@@ -45,7 +45,8 @@ const params = {
   otherKillerPenalty: -2,
 };
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
-    properties: { targetCount: { type: 'integer', minimum: 1 }, selfKillReward: { type: 'number', minimum: 0 }, otherKillerPenalty: { type: 'number', maximum: 0 } } };
+    properties: { targetCount: { type: 'integer', minimum: 1 }, selfKillReward: { type: 'number', minimum: 0 },
+      otherKillerPenalty: { type: 'number', maximum: 0 } } };
 
 // 声明：赛前指定一名本房间玩家，可以选自己；复制来源另行声明。
 const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
@@ -98,7 +99,8 @@ const registrations = [
 // 计分：先收集目标真实死亡范围，再按唯一击杀归属发分，最后核对无触发证据。
 function collect(activation, ctx) {
   const targetId = activation.use.payload.targetId, terminal = ctx.timeline.finalRound(), death = ctx.timeline.eliminationRound(targetId);
-  if (typeof targetId !== 'string' || !ctx.players.some(player => player.id === targetId)) throw new TypeError('Spider requires one room target');
+  if (typeof targetId !== 'string' || !ctx.players.some(player => player.id === targetId))
+    throw new TypeError('Spider requires one room target');
   // 「目标真正被击杀」：窗口以目标死亡或终局关闭，不随施法者死亡结束。
   const endpoints = [terminal, death].filter(row => row.state === 'known');
   const window = endpoints.length ? intersect(activation.window, until(Math.min(...endpoints.map(row => row.value)))) : activation.window;
@@ -126,7 +128,10 @@ export default defineAnimal({
       return { killKey: { victimId: use?.payload.targetId }, targetId: content?.targetId };
     },
   },
-  coverageRequests(activation, ctx) { const state = collect(activation, ctx); return isEmpty(state.window) ? [] : [coverageRequest(activation, state)]; },
+  coverageRequests(activation, ctx) {
+    const state = collect(activation, ctx);
+    return isEmpty(state.window) ? [] : [coverageRequest(activation, state)];
+  },
   execution: { obligations(activation, ctx) {
     const state = collect(activation, ctx);
     // An already eliminated target has no kills inside this ability's lifetime.
@@ -148,7 +153,8 @@ export default defineAnimal({
       const ownKill = event.killerId === activation.instance.subject;
       const options = { discriminator: event.id, round: event.gameRound,
         refs: [...state.observed.refs, ...protection.refs, ...(terminal.state === 'known' ? terminal.refs : [])],
-        label: { key: protection.value ? 'protected' : ownKill ? 'ownKill' : 'otherKill', args: { gameRound: event.gameRound, targetId } } };
+        label: { key: protection.value ? 'protected' : ownKill ? 'ownKill' : 'otherKill',
+          args: { gameRound: event.gameRound, targetId } } };
       return { effects: [protection.value ? note(activation, 'protected', options) : score(activation, 'poison', event.killerId,
         ownKill ? ctx.params.selfKillReward : ctx.params.otherKillerPenalty, options)], needs: [] };
     }

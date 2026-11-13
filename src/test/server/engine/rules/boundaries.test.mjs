@@ -334,7 +334,7 @@ test('repository scan contains nested valid and invalid synthetic modules → ev
   await put(root, 'src/main/server/engine/rules/ruleset.mjs', 'export const roleId=1;');
   await put(root, 'src/main/server/engine/legacy.mjs', 'Date.now();');
   const report = await checkRulesBoundaries({ root });
-  assert.equal(report.checkedFiles, 3); assert.equal(report.ok, false);
+  assert.equal(report.checkedFiles, 4); assert.equal(report.ok, false);
   assert.deepEqual([...new Set(report.findings.map(finding => finding.rule))].sort(), ['B6-mutation', 'B6-time']);
 });
 
@@ -346,6 +346,38 @@ test('CLI scans a synthetic workspace → failures exit nonzero and a corrected 
   assert.equal(run().status, 1);
   await put(root, file, 'export const score=({delta})=>delta;');
   assert.equal(run().status, 0);
+});
+
+test('animal literal scan discovers names without evaluating definitions and covers server, companion and scripts', async t => {
+  const root = await fixture(t);
+  await put(root, 'src/main/server/engine/rules/animals/newcomer.mjs',
+    'throw new Error("must not execute");\nexport const key="newcomer";');
+  await put(root, 'src/main/server/feature.mjs', 'export const key="newcomer";');
+  await put(root, 'src/main/server/template.mjs', 'export const key=`newcomer`;');
+  await put(root, 'src/main/server/engine/rules/animals/other.mjs', 'export const key="newcomer";');
+  await put(root, 'src/main/companion/Feature.cs', '// "newcomer" is data in a comment\nvar key = @"newcomer";');
+  await put(root, 'src/main/companion/Raw.cs', 'var key = """newcomer""";');
+  await put(root, 'scripts/dev/feature.mjs', 'export const key="newcomer";');
+  await put(root, 'scripts/maintenance/convert-example.mjs', 'export const key="newcomer";');
+  await put(root, 'src/main/server/migrations/example.mjs', 'export const key="newcomer";');
+  await put(root, 'src/test/example.test.mjs', 'export const key="newcomer";');
+  await put(root, 'src/main/web/example.js', 'export const key="newcomer";');
+  const report = await checkRulesBoundaries({ root });
+  assert.deepEqual(report.findings.filter(row => row.rule === 'animal-key-location').map(row => row.file).sort(), [
+    'scripts/dev/feature.mjs', 'src/main/companion/Feature.cs', 'src/main/companion/Raw.cs',
+    'src/main/server/engine/rules/animals/other.mjs',
+    'src/main/server/feature.mjs', 'src/main/server/template.mjs',
+  ]);
+});
+
+test('animal readability checks Unicode width and statement lines without reinstating a file line cap', async t => {
+  const root = await fixture(t), file = 'src/main/server/engine/rules/animals/example.mjs';
+  await put(root, file, '// ' + '字'.repeat(138) + '\nexport const a=1; export const b=2;');
+  const invalid = await checkRulesBoundaries({ root });
+  assert.deepEqual([...new Set(invalid.findings.map(row => row.rule))].sort(), ['animal-line-width', 'animal-statements']);
+  await put(root, file, Array.from({ length: 250 }, (_, index) => `export const item${index}=${index};`).join('\n')
+    + '\n// ' + '字'.repeat(137));
+  assert.equal((await checkRulesBoundaries({ root })).ok, true);
 });
 
 test('a workspace has no rules modules yet → scan reports zero checked files (§1.8)', async t => {

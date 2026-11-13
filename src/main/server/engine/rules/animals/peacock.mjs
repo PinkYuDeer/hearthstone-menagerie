@@ -94,7 +94,8 @@ const registrations = [
   { id: 'god-declaration', kind: 'declaration', actors: ['judge'], phases: ['pregame'],
     command: 'request_god_skill' },
   { id: 'battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame'],
-    command: 'record_skill_battle', factKind: 'tribe.count' , schema: { type: 'object', required: ['opponentId', 'tribes', 'selfCount', 'opponentCount'], properties: {
+    command: 'record_skill_battle', factKind: 'tribe.count',
+    schema: { type: 'object', required: ['opponentId', 'tribes', 'selfCount', 'opponentCount'], properties: {
       opponentId: { type: 'string' }, tribes: { type: 'array', minItems: 1, maxItems: 20, uniqueItems: true,
         title: '请为本次实际测量填写明确种族集合', items: { type: 'string', enum: params.tribes } },
       selfCount: { type: 'integer', minimum: 0, maximum: params.maxCount, title: '本人种族数量' },
@@ -131,7 +132,8 @@ export default defineAnimal({
   },
   emit(activation, ctx) {
     // 先取有效授予窗口内的声明回合，再排除终局之后的回合。
-    const rounds = declaration(activation.use?.payload, ctx).filter(round => round >= activation.window.from && round <= activation.window.until);
+    const rounds = declaration(activation.use?.payload, ctx)
+      .filter(round => round >= activation.window.from && round <= activation.window.until);
     // 声明回合全在授予之前时，即便终局未知也不触发计分。
     if (!rounds.length) return { effects: [note(activation, 'inactive', { label: { key: 'inactive' } })], needs: [] };
     const terminal = ctx.timeline.finalRound();
@@ -143,9 +145,13 @@ export default defineAnimal({
       const key = { playerId: activation.instance.subject, gameRound, tribes: activation.use.payload.tribes.toSorted() };
       // 每个回合单独读取双方数量；缺证时不把该回合算作零分。
       const fact = ctx.facts.get('tribe.count', key);
-      if (fact.state !== 'known') { needs.push(need(activation, fact, { kind: 'tribe.count', key })); continue; }
+      if (fact.state !== 'known') {
+        needs.push(need(activation, fact, { kind: 'tribe.count', key }));
+        continue;
+      }
       const battle = fact.value, subject = activation.instance.subject;
-      if (typeof battle.id !== 'string' || !battle.id || battle.playerId !== subject || battle.gameRound !== gameRound || battle.opponentId === subject
+      if (typeof battle.id !== 'string' || !battle.id || battle.playerId !== subject
+        || battle.gameRound !== gameRound || battle.opponentId === subject
         || !ctx.players.some(player => player.id === battle.opponentId)
         || !Number.isSafeInteger(battle.selfCount) || battle.selfCount < 0 || battle.selfCount > ctx.params.maxCount
         || !Number.isSafeInteger(battle.opponentCount) || battle.opponentCount < 0 || battle.opponentCount > ctx.params.maxCount)
@@ -158,7 +164,8 @@ export default defineAnimal({
             refs: [...fact.refs, ...terminal.refs], label: { key: 'battle', args: battle } }));
     }
     if (needs.length) return { effects: [], needs };
-    return { effects: effects.length ? effects : [note(activation, 'inactive', { label: { key: 'inactive' }, refs: terminal.refs })], needs: [] };
+    return { effects: effects.length ? effects
+      : [note(activation, 'inactive', { label: { key: 'inactive' }, refs: terminal.refs })], needs: [] };
   },
   // 文案与演示：保留原提示函数与文字，不虚构专属演示步骤。
   present: { catalogKey: 'peacock', formKey: 'peacock_declaration', inactiveNoticeKeys: ['inactive'], texts: {

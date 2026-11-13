@@ -105,7 +105,7 @@ test('05采集复核投影：仅缺证/冲突或人工不符生成候选，完�
   const incomplete = room(); evidence(incomplete, [{ incomplete: true }]);
   const candidate = projectIngestStates(incomplete, derive(incomplete)).ingestReviews.find(row => row.kind === 'board.recruitStart');
   assert.ok(candidate);
-  assert.equal(candidate.category, 'lion'); assert.equal(candidate.state, 'unknown');
+  assert.equal(candidate.category, 'board'); assert.equal(candidate.state, 'unknown');
   assert.equal(candidate.canUseCurrent, false); assert.equal(candidate.canKeep, false);
   assert.equal(Object.hasOwn(candidate, 'currentValue'), false);
 });
@@ -116,7 +116,7 @@ test('05采集复核投影：人工原榜与自动原榜不符保双值，可采
     key: { gameRound: 4 }, value: { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) } });
   const d = derive(value), result = projectIngestStates(value, d), candidate = result.ingestReviews.find(row => row.kind === 'board.recruitStart');
   assert.equal(candidate.canUseCurrent, true); assert.equal(candidate.canKeep, true);
-  assert.deepEqual([candidate.manualFactId, candidate.manualVersion, candidate.category], ['manual-board', 3, 'lion']);
+  assert.deepEqual([candidate.manualFactId, candidate.manualVersion, candidate.category], ['manual-board', 3, 'board']);
   assert.deepEqual(Object.keys(candidate.currentValue), ['players']);
   assert.equal(candidate.currentValue.players.find(row => row.place === 2).playerId, 'A');
   assert.equal(candidate.retainedValue.players.find(row => row.place === 2).playerId, 'B');

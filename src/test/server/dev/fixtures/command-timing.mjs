@@ -1,0 +1,78 @@
+/** Explicit synthetic inputs for the opt-in developer command probe.
+ * This fixture never reads a real room, starts a service or measures elapsed time. */
+import assert from 'node:assert/strict';
+
+export const COMMAND_TIMING_ANIMALS = Object.freeze(['elephant', 'pufferfish', 'rooster', 'skunk']);
+export const COMMAND_TIMING_AT = '2026-11-07T12:00:00.000Z';
+export const COMMAND_TIMING_TOKEN = 'synthetic-timing-judge';
+const AT = COMMAND_TIMING_AT;
+const TOKEN = COMMAND_TIMING_TOKEN;
+const IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+function fact(room, id, kind, key, value) {
+  return { id, kind, key, value, scope: { roomId: room.id, roomRound: room.roundNumber, attemptId: null },
+    status: 'accepted', authority: 'human', version: 1, createdAt: AT, history: [] };
+}
+function use(id, playerId, animalKey, payload = {}, extra = {}) {
+  return { id, playerId, ownerId: playerId, actorType: 'player', animalKey,
+    kind: 'use', status: 'approved', createdAt: AT, resolvedAt: AT, payload,
+    replies: [], judgeUpdates: [], ...extra };
+}
+export function commandTimingSpecimen(animalKey, rulesVersion) {
+  const rankings = animalKey === 'rooster' ? [...IDS] : animalKey === 'pufferfish'
+    ? [...IDS.slice(1), 'A'] : ['B', 'C', 'D', 'E', 'F', 'A', 'G', 'H'];
+  const mainDeath = animalKey === 'pufferfish' ? 8 : 16;
+  const deaths = Object.fromEntries(rankings.slice(1).map((id, index) => [id,
+    id === 'A' ? mainDeath : 20 - index]));
+  if (animalKey === 'rooster') deaths.H = 10;
+  const filler = ['mouse', 'deer', 'weasel', 'monkey', 'viper', 'flamingo', 'owl'];
+  const room = { id: `timing-${animalKey}`, title: `Synthetic ${animalKey} baseline`, joinCode: 'ABCDEF',
+    judgeName: 'Synthetic Judge', judgeSessionToken: TOKEN,
+    phase: 'settlement', revision: 0, roundNumber: 2, plannedRounds: 3, createdAt: AT,
+    baseScores: [9, 7, 6, 5, 4, 3, 2, 1], orderBasis: 'total',
+    settings: {},
+    players: IDS.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1,
+      sessionToken: `synthetic-player-${id}`, membership: 'active', connected: true, number: index + 1 })),
+    judges: [{ id: 'J', name: 'Synthetic Judge', joinedAt: AT }], formerPlayers: [],
+    seatHistory: {}, offlineDepartures: {}, rounds: [], betaGameAttempts: [],
+    totals: Object.fromEntries(IDS.map(id => [id, 0])), winnerIds: [],
+    current: { rulesVersion, draftTurnId: null,
+      lockedPickIds: [...IDS], bans: {}, banConfirmed: {}, picks: { A: animalKey,
+        ...Object.fromEntries(IDS.slice(1).map((id, index) => [id, filler[index]])) },
+      banOrder: [], pickOrder: [...IDS], physicalRankings: [...rankings], rankings,
+      eliminationRounds: deaths, adjustments: {}, notes: {},
+      god: { borrowedAnimalKey: null, boundPlayerId: null, effectStartRound: 1 },
+      skills: [], combatEvents: [], combatReports: [], battleReports: [], damageReports: [],
+      postgameCombatChecks: [], achievementReports: [], notices: [], skillResults: [], skillTrace: [], godResult: null,
+      ruleFacts: [], ruleFactOperations: [], settlementFacts: [], settlementFactOperations: [] } };
+  // Native passives are genuine selected animals. Their approved legacy input
+  // also represents the pre-cutover engine's automatic passive record.
+  room.current.skills.push(use(`main-${animalKey}`, 'A', animalKey,
+    animalKey === 'elephant' ? { gameRound: mainDeath } : animalKey === 'skunk' ? { targetId: 'A' } : {},
+    animalKey === 'skunk' ? { declarationPhase: 'pre' } : { automatic: true, automaticReason: 'passive' }));
+  room.current.skills.push(use('deer-source', 'C', 'deer', { targetId: 'A' }));
+  room.current.combatEvents.push({ id: 'synthetic-kill', killerId: 'B', victimId: 'A',
+    gameRound: mainDeath, lethal: true, damage: 5, createdAt: AT });
+  if (animalKey === 'rooster') room.current.combatEvents = [{ id: 'synthetic-rooster-kill',
+    killerId: 'A', victimId: 'H', gameRound: 10, lethal: true, damage: 12, createdAt: AT }];
+  room.current.ruleFacts = [fact(room, 'clock', 'game.clock', {}, { gameRound: 20, phase: 'complete' }),
+    ...rankings.map((playerId, index) => fact(room, `placement-${playerId}`, 'placement.final', { playerId }, { rank: index + 1 })),
+    ...Object.entries(deaths).map(([playerId, gameRound]) => fact(room, `death-${playerId}`, 'eliminationRound', { playerId }, { gameRound })),
+    fact(room, 'terminal', 'game.terminal', { kind: 'rules' }, { gameRound: 20 })];
+  if (animalKey === 'pufferfish') {
+    room.current.ruleFacts.push(fact(room, 'next-recruit-board', 'board.recruitStart', { gameRound: 9 }, {
+      players: [...IDS.slice(1), 'A'].map((playerId, index) => ({ playerId, place: index + 1, health: playerId === 'A' ? 0 : 30 - index })) }));
+  }
+  if (animalKey === 'rooster') {
+    room.current.ruleFacts.push(fact(room, 'terminal-armor', 'armor.terminal', { playerId: 'A', gameRound: 20 }, { armor: 3 }));
+    room.current.battleReports.push({ id: 'rooster-armor-report', skillRequestId: 'main-rooster', playerId: 'A', ownerId: 'A',
+      actorType: 'player', animalKey: 'rooster', metric: 'armored_win', gameRound: 20, armor: 3,
+      status: 'approved', createdAt: AT, resolvedAt: AT });
+  }
+  for (const event of room.current.combatEvents) if (event.lethal)
+    assert.equal(deaths[event.victimId], event.gameRound, 'physical death register must agree with lethal combat');
+  const deathOrder = rankings.slice(1).map(id => deaths[id]);
+  for (let index = 1; index < deathOrder.length; index++)
+    assert.ok(deathOrder[index] <= deathOrder[index - 1], 'physical placement must not reverse elimination chronology');
+  return room;
+}

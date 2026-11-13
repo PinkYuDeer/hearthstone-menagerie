@@ -74,13 +74,15 @@ function archivedFinishedGameRound(room, ctx) {
           || event.ingestPufferfish.scopeKey === JSON.stringify(combatScope(room)))
         : event.ingestPufferfishTrigger || !requiresTrigger && (!event.ingestCombat || event.ingestCombat.authority === 'human')))
       && (room.current?.skills ?? []).some(skill => skill.status === 'approved' && (skill.kind ?? skill.payload?.mode) !== 'copy'
-        && skill.playerId === event.victimId && roleForSkill(room, skill) === 'pufferfish' && Number(event.gameRound) >= godStartRound(room, skill)));
+        && skill.playerId === event.victimId && roleForSkill(room, skill) === 'pufferfish'
+        && Number(event.gameRound) >= godStartRound(room, skill)));
     const seen = new Set();
     return deaths.sort((a, b) => Number(a.gameRound) - Number(b.gameRound)
       || (a.ingestPufferfishTrigger?.alivePlayerIds.includes(b.victimId) ? -1
         : b.ingestPufferfishTrigger?.alivePlayerIds.includes(a.victimId) ? 1 : 0)).filter(event => {
       if (seen.has(event.victimId)) return false;
-      seen.add(event.victimId); return true;
+      seen.add(event.victimId);
+      return true;
     });
   }
 
@@ -121,7 +123,8 @@ function archivedFinishedGameRound(room, ctx) {
   function pufferfishEffectForEvent(room, event, alivePlayerIds) {
     const endRound = Number(event.gameRound);
     const bears = new Set(bearImmunityWindows(room).filter(window => endRound >= window.fromRound).map(window => window.playerId));
-    const reflectors = (room.current.skills ?? []).filter(skill => skill.status === 'approved' && (skill.kind ?? skill.payload?.mode) !== 'copy'
+    const reflectors = (room.current.skills ?? []).filter(skill => skill.status === 'approved'
+      && (skill.kind ?? skill.payload?.mode) !== 'copy'
       && loadAnimal(roleForSkill(room, skill)).intercept?.slot === 'reflection' && !isArmorSkill(room, skill)
       && (skill.actorType !== 'god' || room.current.god?.boundPlayerId && skill.playerId === room.current.god.boundPlayerId)
       && endRound >= godStartRound(room, skill));
@@ -144,11 +147,13 @@ function archivedFinishedGameRound(room, ctx) {
     for (const event of pufferfishDeathEvents(room).slice(1)) {
       if (!survivors.includes(event.victimId)) continue;
       const alive = event.ingestPufferfishTrigger ? survivors.filter(id => event.ingestPufferfishTrigger.alivePlayerIds.includes(id))
-        : survivors.filter(id => id !== event.victimId && !effectiveCombatEvents(room).some(death => death.lethal !== false && death.victimId === id
+        : survivors.filter(id => id !== event.victimId
+          && !effectiveCombatEvents(room).some(death => death.lethal !== false && death.victimId === id
           && Number(death.gameRound) <= Number(event.gameRound))
           && (eliminationRoundFor(room, id) == null || eliminationRoundFor(room, id) >= Number(event.gameRound)));
       const effect = pufferfishEffectForEvent(room, event, alive);
-      result.push(effect); survivors = effect.protectedPlayerIds;
+      result.push(effect);
+      survivors = effect.protectedPlayerIds;
     }
     return result;
   }
@@ -230,7 +235,8 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
       // Natural deaths in the same round still fire in their observed order.
       // A living subject eliminated by an earlier blast cannot fire later.
       if (last && !remaining.includes(subject) && !simultaneous.has(subject)) {
-        excluded.add(activation.instance.instanceId); continue;
+        excluded.add(activation.instance.instanceId);
+        continue;
       }
       const death = facts.get('eliminationRound', { playerId: subject });
       if (death.state !== 'known') {
@@ -255,7 +261,10 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
         continue;
       }
       const previous = candidates.get(subject);
-      if (previous) { previous.activations.push(activation); previous.refs.push(...death.refs); }
+      if (previous) {
+        previous.activations.push(activation);
+        previous.refs.push(...death.refs);
+      }
       else candidates.set(subject, { activation, activations: [activation], subject, round: death.value, refs: [...death.refs] });
     }
     if (needs.length) return unavailable(unresolved('puffer_death_unresolved'));
@@ -351,7 +360,9 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
     for (const activation of row.activations) effects.push(note(activation, 'puffer.trigger', { round: row.round,
       label: { key: 'triggered', args: { gameRound: row.round } }, refs, combatEventId: event.id }));
     triggered.push(...protectedState.triggered);
-    fired.add(row.subject); remaining = protectedState.protectedIds; last = row;
+    fired.add(row.subject);
+    remaining = protectedState.protectedIds;
+    last = row;
   }
   if (!last) return immutable({ placements, terminal, effects, needs, blasts, blastCandidates, triggered });
   const facts = factsNow(), refs = blasts.flatMap(blast => blast.refs);

@@ -119,7 +119,8 @@ function evaluateLionSurvivorBoard({ room, gameRound, players } = {}, { lionEvid
     || row.dead !== undefined && row.dead !== (row.health <= 0))
     || new Set(players.map(row => row.playerId)).size !== 8 || new Set(players.map(row => row.place)).size !== 8)
     return { state: 'conflict', reason: 'lion_invalid_or_nonunique_round_start_board' };
-  const normalized = players.map(({ playerId, place, health }) => ({ playerId, place, health })).sort((a, b) => a.playerId.localeCompare(b.playerId));
+  const normalized = players.map(({ playerId, place, health }) => ({ playerId, place, health }))
+    .sort((a, b) => a.playerId.localeCompare(b.playerId));
   const living = normalized.filter(row => row.health > 0).sort((a, b) => a.place - b.place);
   if (!living.length) return { state: 'conflict', reason: 'lion_round_start_board_has_no_living_player' };
   const board = { gameRound, phase: 'recruit', boundary: 'round_start', players: normalized };
@@ -142,7 +143,8 @@ function lionDeferredTarget(room, effectRound, { effectiveCombatEvents }) {
     .filter(event => Number(event.gameRound) === Number(effectRound) && event.lethal !== false && event.victimId != null)
     .map((event, index) => ({ id: event.victimId, index, createdAt: String(event.createdAt ?? ''), eventId: String(event.id ?? '') }));
   if (events.length) {
-    return events.sort((a, b) => a.index - b.index || a.createdAt.localeCompare(b.createdAt) || a.eventId.localeCompare(b.eventId)).at(-1).id;
+    return events.sort((a, b) => a.index - b.index
+      || a.createdAt.localeCompare(b.createdAt) || a.eventId.localeCompare(b.eventId)).at(-1).id;
   }
   const registered = Object.entries(room.current?.eliminationRounds ?? {})
     .filter(([, round]) => Number(round) === Number(effectRound)).map(([id], index) => ({ id, index }));
@@ -207,7 +209,8 @@ export default defineAnimal({
     return { state: 'bound', value: { targetId: living.at(-1).playerId, refs: observed.refs } };
   },
   // 只输出原有场内约束，实际违规与扣分由共同管线处理。
-  emit: (activation, _ctx, resolved) => emitTargets(activation, 'elimination.adjudicate', [resolved.targetId], effectiveRound(activation), resolved.refs),
+  emit: (activation, _ctx, resolved) => emitTargets(activation, 'elimination.adjudicate',
+    [resolved.targetId], effectiveRound(activation), resolved.refs),
   // 成就：只读归档裁决对象、实际执行与决赛完整榜，不重算历史分数。
   achievements: {
     definitions: [
@@ -248,7 +251,8 @@ export default defineAnimal({
             || !proof.livingPlayerIds.includes(targetId)) return awards;
         }
         // 已知更晚死亡会否定决赛两人场景；旧归档缺失其他人的时点不补造。
-        const laterDeath = [...results.values()].some(other => other.rank >= 3 && eliminationRoundFor(snapshot, other.playerId) > effectRound);
+        const laterDeath = [...results.values()]
+          .some(other => other.rank >= 3 && eliminationRoundFor(snapshot, other.playerId) > effectRound);
         if (!laterDeath && results.size === 8 && eliminationRoundFor(snapshot, targetId) === effectRound) {
           awards.push({ name: ownerName, id: 'king_of_forest' });
         }

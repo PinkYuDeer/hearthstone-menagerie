@@ -103,7 +103,8 @@ export default defineAnimal({
     const boundary = declaration(activation.use?.payload, ctx), terminal = ctx.timeline.finalRound();
     const terminalNeed = () => need(activation, terminal, { kind: 'game.terminal', key: { kind: 'rules' } });
     const active = terminal.state === 'known' ? intersect(activation.window, until(terminal.value)) : activation.window;
-    const window = intersect(active, rounds(Array.from({ length: GAME_ROUND_MAX }, (_, index) => index + 1).filter(round => round !== boundary)));
+    const window = intersect(active,
+      rounds(Array.from({ length: GAME_ROUND_MAX }, (_, index) => index + 1).filter(round => round !== boundary)));
     if (isEmpty(window)) return { effects: [], needs: [] };
     const key = { requestId: activation.use.useId, playerId: activation.instance.subject };
     // 按本次声明和技能主体读取真实战报；观察不完整时保留补证需求。
@@ -121,7 +122,8 @@ export default defineAnimal({
       if (battle.ghost === true) continue;
       // 白昼失利扣分、黑夜胜利加分；同一战斗分别向双方发出原技能分。
       const day = battle.gameRound < boundary;
-      const delta = day && battle.outcome === 'loss' ? ctx.params.dayPenalty : !day && battle.outcome === 'win' ? ctx.params.nightReward : 0;
+      const delta = day && battle.outcome === 'loss' ? ctx.params.dayPenalty
+        : !day && battle.outcome === 'win' ? ctx.params.nightReward : 0;
       for (const recipient of [subject, battle.opponentId]) effects.push(score(activation, 'battle', recipient, delta,
         { discriminator: { id: battle.id, recipient }, round: battle.gameRound,
           refs: [...item.refs, ...terminal.refs], label: { key: 'battle', args: { ...battle, day } } }));
