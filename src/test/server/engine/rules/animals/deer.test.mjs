@@ -111,3 +111,22 @@ for (const source of ['native', 'copy', 'god']) {
     assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 7, `deer/${source} final score`);
   });
 }
+
+// 成就最低层：手工构造已冻结结算DTO，只读已保存分/明细，不驱动或重算比赛。
+test('deer归档成就：原2/3分成功采用7/9分才授予，免疫/末位/关联不符不授予', () => {
+  const skill = { id: 'archive-deer', playerId: 'A' };
+  const target = { playerId: 'B', baseScore: 9 };
+  const entry = { requestId: skill.id, animalKey: 'deer', playerId: 'A', sourceId: 'A',
+    delta: 7, label: '小鹿·联动：采用 B 的初始名次积分' };
+  const result = { playerId: 'A', rank: 7, baseScore: 2, trace: [entry] };
+  const context = { round: { confirmedAt: '2026-11-13T00:00:00.000Z' }, results: new Map([['B', target]]),
+    skill, result, data: { targetId: 'B' }, ownerName: 'ArchiveDeer',
+    helpers: { positive: value => typeof value === 'number' && Number.isFinite(value) && value > 0 } };
+  const before = structuredClone(context.result);
+  assert.deepEqual(deer.achievements.forUse(context), [{ name: 'ArchiveDeer', id: 'deer_spirit_guardian' }]);
+  for (const change of [{ rank: 8 }, { baseScore: 4 }, { trace: [{ ...entry, immune: true }] },
+    { trace: [{ ...entry, requestId: 'another-use' }] }]) {
+    assert.deepEqual(deer.achievements.forUse({ ...context, result: { ...result, ...change } }), []);
+  }
+  assert.deepEqual(context.result, before);
+});

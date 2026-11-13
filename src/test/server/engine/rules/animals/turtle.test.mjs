@@ -20,3 +20,29 @@ for (const source of ['native', 'copy', 'god']) {
     assert.ok(result.settlement.results.find(row => row.playerId === 'A').trace.some(entry => entry.turtleAdjusted && entry.delta === 0));
   });
 }
+
+// 冻结归档成就：直接测试本体回调，不加载其他成就或重算评分。
+test('turtle achievement: reflection parity saves actual negative scores once, immunity and a later protection cannot claim them', () => {
+  const skill = { id: 'native-protection', playerId: 'A', payload: {} };
+  const trace = [
+    { turtleAdjusted: true, delta: 0, attemptedDelta: -1, effectRound: 9 },
+    { turtleAdjusted: true, delta: 0, attemptedDelta: 2, originalDelta: 2,
+      reflected: true, reflectedByRequestIds: ['one'], effectRound: 10 },
+  ];
+  const context = { skill, data: skill.payload, result: {}, fromRound: 9, finalRound: 20,
+    activeUses: [{ skill, animalKey: 'turtle', state: { effectStartRound: 1 } }], ownerName: 'Turtle#1',
+    helpers: { finite: value => typeof value === 'number' && Number.isFinite(value), recipientTrace: () => trace } };
+  const expected = [{ name: 'Turtle#1', id: 'turtle_breath' }];
+  assert.deepEqual(turtle.achievements.forUse(context), expected);
+  trace[1].reflectedByRequestIds.push('two');
+  assert.deepEqual(turtle.achievements.forUse(context), []);
+  trace[1].reflectedByRequestIds.pop();
+  trace[0].immune = true;
+  assert.deepEqual(turtle.achievements.forUse(context), []);
+  trace[0].immune = false;
+  const borrowed = { id: 'borrowed', playerId: 'A', actorType: 'god', payload: {} };
+  context.activeUses.push({ skill: borrowed, animalKey: 'turtle', state: { effectStartRound: 9 } });
+  assert.deepEqual(turtle.achievements.forUse({ ...context, skill: borrowed }), []);
+  assert.deepEqual(turtle.achievements.forUse({ ...context, data: { targetId: 'B' } }), []);
+  assert.deepEqual(turtle.achievements.forUse({ ...context, finalRound: 9 }), []);
+});

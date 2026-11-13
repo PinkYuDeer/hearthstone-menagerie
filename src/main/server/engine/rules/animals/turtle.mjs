@@ -115,6 +115,34 @@ export default defineAnimal({
   params, paramsSchema, declare, interactions, registrations,
   records: { armorOwner, godEffectState: archivedGodEffectState },
   intercept: { slot: 'armor', target: activation => activation.instance.subject, apply: applyArmor },
+  // 成就：只检查已确认归档的实际抵消分，保护不叠加且不重算历史结算。
+  achievements: {
+    definitions: [{ id: 'turtle_breath', title: '龟息大法',
+      description: '乌龟在同一局累计实际抵消至少 3 分扣分。', order: 15 }],
+    forUse({ skill, data, result, activeUses, fromRound, finalRound, ownerName, helpers }) {
+      const { finite, recipientTrace } = helpers;
+      // 被免疫的分不是护甲抵消；反弹层数决定护甲处理前的真实负值。
+      function turtleSavedScore(entry) {
+        if (!entry.turtleAdjusted || entry.immune || entry.delta !== 0 || !finite(entry.attemptedDelta)) return 0;
+        let before = entry.attemptedDelta;
+        if (entry.reflected) {
+          if (!finite(entry.originalDelta) || !Array.isArray(entry.reflectedByRequestIds) || !entry.reflectedByRequestIds.length) return 0;
+          before = entry.originalDelta * (entry.reflectedByRequestIds.length % 2 ? -1 : 1);
+        }
+        return before < 0 ? -before : 0;
+      }
+      if (data.targetId != null) return [];
+      const turtles = activeUses.filter(item => item.animalKey === 'turtle' && item.skill.playerId === skill.playerId
+        && item.skill.payload?.targetId == null)
+        .sort((a, b) => (a.state.effectStartRound ?? 1) - (b.state.effectStartRound ?? 1)
+          || Number(a.skill.actorType === 'god') - Number(b.skill.actorType === 'god'));
+      if (turtles[0]?.skill !== skill) return [];
+      const saved = (recipientTrace(result) ?? []).filter(entry =>
+        Number.isInteger(entry.effectRound) && entry.effectRound >= fromRound && entry.effectRound <= finalRound)
+        .reduce((total, entry) => total + turtleSavedScore(entry), 0);
+      return saved >= 3 && ownerName ? [{ name: ownerName, id: 'turtle_breath' }] : [];
+    },
+  },
   // 文案与演示：保留原提示，无专属演示数据。
   present: { catalogKey: 'turtle', formKey: null, texts: {
     noTrigger: '玄甲回响：本局没有需要调整的技能分', outsideWindow: '玄甲回响未在有效回合生效',

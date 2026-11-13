@@ -158,3 +158,37 @@ for (const source of ['native', 'copy', 'god']) {
     assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 6, `dog/${source} final score`);
   });
 }
+
+// 归档成就的最低边界：原批准报告与实际正分trace必须连接，冰箱或非连续回合不补奖。
+test('dog achievement: two adjacent approved survival rounds join positive trace; ice block, wrong report, immunity or no win reject', () => {
+  const skill = { id: 'survival', playerId: 'A' };
+  const reports = [10, 11].map(gameRound => ({ id: `report-${gameRound}`, skillRequestId: skill.id,
+    playerId: 'A', gameRound, status: 'approved', killable: true, survived: true, hasIceBlock: false }));
+  const trace = [10, 11].map(effectRound => ({ effectRound, delta: 1, battleReportId: `report-${effectRound}`,
+    label: `狗·苟活加分：第 ${effectRound} 回合生还` }));
+  const context = { round: { battleReports: reports }, skill, result: { rank: 1 }, trace, fromRound: 9, finalRound: 20,
+    ownerName: 'Dog#1', helpers: { combatEvents: [], isEffectiveCombatRecord: () => true,
+      positive: value => typeof value === 'number' && Number.isFinite(value) && value > 0 } };
+  const award = [{ name: 'Dog#1', id: 'comeback_dog' }];
+  assert.deepEqual(dog.achievements.forUse(context), award);
+  assert.deepEqual(dog.achievements.forUse({ ...context, result: { rank: 2 } }), []);
+  reports[1].hasIceBlock = true;
+  assert.deepEqual(dog.achievements.forUse(context), []);
+  reports[1].hasIceBlock = false;
+  trace[1].battleReportId = 'other-report';
+  assert.deepEqual(dog.achievements.forUse(context), []);
+  trace[1].battleReportId = reports[1].id;
+  trace[1].immune = true;
+  assert.deepEqual(dog.achievements.forUse(context), []);
+  trace[1].immune = false;
+  reports[1].status = 'pending';
+  assert.deepEqual(dog.achievements.forUse(context), []);
+  reports[1].status = 'approved';
+  trace[1].effectRound = 12;
+  reports[1].gameRound = 12;
+  assert.deepEqual(dog.achievements.forUse(context), []);
+  const events = [10, 11].map(gameRound => ({ gameRound, victimId: 'A', killerId: 'B', lethal: false, couldBeKilled: true }));
+  assert.deepEqual(dog.achievements.forUse({ ...context, round: { battleReports: [] },
+    trace: trace.map((entry, index) => ({ ...entry, effectRound: 10 + index, battleReportId: null })),
+    helpers: { ...context.helpers, combatEvents: events } }), award);
+});

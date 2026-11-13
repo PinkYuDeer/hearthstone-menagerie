@@ -213,6 +213,16 @@ export default defineAnimal({
     }
     return { effects, needs };
   },
+  // 成就：只认原已确认夺冠与团宠归档标签，不把新评分说明推定为旧证明。
+  achievements: {
+    definitions: [{ id: 'panda_savior', title: '救世英熊',
+      description: '熊猫在同一局夺冠并实际触发团宠。', order: 14 }],
+    forUse({ result, trace, ownerName }) {
+      return result.rank === 1 && trace.some(entry =>
+        /^(?:上帝共生 · )?熊猫·团宠：自己第 1 名(?:（.*）)?$/.test(entry.label ?? '')) && ownerName
+        ? [{ name: ownerName, id: 'panda_savior' }] : [];
+    },
+  },
   // 文案与演示：保留原提示函数与文字，无专属演示数据。
   present: { catalogKey: 'panda', formKey: null, texts: {
     below: '团宠：最终名次低于技能主体', above: '团宠：最终名次高于技能主体',

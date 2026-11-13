@@ -288,6 +288,31 @@ test('rooster records: archived Ren keeps only proven survivors and timing requi
   assert.deepEqual({ room, event }, before);
 });
 
+test('rooster achievements: only a winner with all four positive virtues earns, retaining native copy and old God fallback ownership', () => {
+  const entries = ['文', '武', '勇', '仁'].map(virtue => ({ animalKey: 'rooster', requestId: 'virtues',
+    playerId: 'A', sourceId: 'A', actorType: 'player', label: `雄鸡·五德·${virtue}`, delta: 1 }));
+  const result = { playerId: 'A', rank: 1, trace: entries }, round = { results: [result], picks: { A: 'rooster' } };
+  const room = { god: { name: 'OldFallback#1001' } };
+  const helpers = { nameOf: value => typeof value === 'string' ? value.trim().normalize('NFC') : '',
+    positive: value => typeof value === 'number' && Number.isFinite(value) && value > 0,
+    rawTrace: item => item.trace, traceEntryAllowed: () => true,
+    definition: key => key === 'carrier' ? { grants() {} } : undefined };
+  const context = { room, round, players: new Map([['A', { name: 'Rooster#1001' }]]), helpers };
+  const read = () => rooster.achievements.perRound(context);
+  assert.deepEqual(read(), [{ name: 'Rooster#1001', id: 'true_five_virtues_rooster' }]);
+  result.rank = 2;
+  assert.deepEqual(read(), []);
+  result.rank = 1; entries.push({ ...entries[0], label: '雄鸡·五德·信', delta: -1 });
+  assert.deepEqual(read(), []);
+  entries.pop(); round.picks.A = 'carrier';
+  assert.deepEqual(read(), [{ name: 'Rooster#1001', id: 'faux_five_virtues_rooster' }]);
+  result.trace = entries.map(entry => ({ ...entry, actorType: 'god', ownerId: 'not-used-by-original-gate' }));
+  round.godResult = { boundPlayerId: 'A', playerId: 'G', borrowedAnimalKey: 'rooster' };
+  assert.deepEqual(read(), [{ name: 'OldFallback#1001', id: 'faux_five_virtues_rooster' }]);
+  result.trace[0].delta = 0;
+  assert.deepEqual(read(), []);
+});
+
 // 原公共来源表的三种来源，覆盖记录仍由真实裁判事实通道写入。
 for (const source of ['native', 'copy', 'god']) {
   test(`animal source score rooster/${source}: validated declarations and facts → settlement`, () => {

@@ -112,6 +112,23 @@ test('animal demo plans build command report references without reading evidence
     + "return {reportId:ctx.previous.id};}}});", ['B6-mutation', 'B6-time', 'B6-random', 'B6-io'], file);
 });
 
+test('animal achievements inspect archived trace report references without qualifying raw evidence', () => {
+  const file = 'src/main/server/engine/rules/animals/example.mjs';
+  const prefix = "import {defineAnimal} from '#server/engine/rules/define-animal.mjs'; ";
+  for (const slot of ['perRound', 'forUse']) {
+    check(prefix + `export default defineAnimal({achievements:{${slot}(ctx){return ctx.trace.map(row=>row.battleReportId);}}});`, [], file);
+    check(prefix + `const read=row=>row.battleReportId; export default defineAnimal({achievements:{${slot}:read}});`, [], file);
+    for (const field of ['authority', 'qualification', 'ingestReports', 'judgeApproved', 'reportId']) {
+      check(prefix + `export default defineAnimal({achievements:{${slot}(ctx){return ctx.${field};}}});`, ['C2-evidence'], file);
+    }
+    check(prefix + `const read=row=>row.battleReportId; export default defineAnimal({achievements:{${slot}:read},emit:read});`,
+      ['C2-evidence'], file);
+  }
+  check(prefix + 'export default defineAnimal({achievements:{definitions:[{battleReportId:null}]}});', ['C2-evidence'], file);
+  check(prefix + 'export default defineAnimal({achievements:{forUse(ctx){ctx.trace.reverse();Date.now();Math.random();fetch(ctx.url);return ctx.battleReportId;}}});',
+    ['B6-mutation', 'B6-time', 'B6-random', 'B6-io'], file);
+});
+
 test('R4a readability agreement: animal modules grow with readable steps → no obsolete C3 line cap', () => {
   // Source: beta-new-engine-20261107/README.md 第 4 节第 7 条, user change at 13:00.
   for (const file of ['src/main/server/engine/rules/animals/dog.mjs', 'src/main/server/engine/rules/animals/rooster.mjs']) {
@@ -182,6 +199,12 @@ test('pure modules use an injected database, fetch alias or I/O method → B6 re
   for (const source of ['export const derive=db=>db.query("select 1");', 'const get=fetch; get(url);', 'export function derive(client){client.request(url);}', 'console.log("effect");']) {
     check(source, ['B6-io']);
   }
+});
+
+test('a literal RegExp executes a pure archive-text match, not database or process I/O', () => {
+  check('export const parse=value=>/prefix ([0-9]+)/.exec(value);', []);
+  check('export const parse=database=>database.exec("select 1");', ['B6-io']);
+  check('export const parse=regex=>regex.exec("unproven receiver");', ['B6-io']);
 });
 
 test('adapters perform I/O and mutate their own input records → the pure-directory restriction is scoped (§1.8)', () => {

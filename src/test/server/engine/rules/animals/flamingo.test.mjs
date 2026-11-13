@@ -118,3 +118,20 @@ for (const source of ['native', 'copy', 'god']) {
     assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 6.5, `flamingo/${source} final score`);
   });
 }
+
+// 成就最低层：归档击杀必须join同次操纵明细，不从总分推测来源。
+test('flamingo归档成就：三名实际被目标击杀者均关联有效明细才授予', () => {
+  const events = ['C', 'D', 'E'].map((victimId, index) => ({ id: `archive-flame-${index}`, killerId: 'B',
+    victimId, gameRound: 9 + index, lethal: true }));
+  const trace = events.map(event => ({ combatEventId: event.id, effectRound: event.gameRound,
+    label: `火烈鸟·操纵：第 ${event.gameRound}回合目标真正击杀` }));
+  const context = { results: new Map(ids.map(playerId => [playerId, { playerId }])), skill: { playerId: 'A' },
+    data: { targetId: 'B' }, trace, fromRound: 9, finalRound: 11, ownerName: 'ArchiveFlamingo',
+    helpers: { combatEvents: events } };
+  assert.deepEqual(flamingo.achievements.forUse(context), [{ name: 'ArchiveFlamingo', id: 'mastermind_flamingo' }]);
+  assert.deepEqual(flamingo.achievements.forUse({ ...context, trace: trace.slice(0, 2) }), []);
+  assert.deepEqual(flamingo.achievements.forUse({ ...context, finalRound: 10 }), []);
+  assert.deepEqual(flamingo.achievements.forUse({ ...context, helpers: {
+    combatEvents: events.map((event, index) => index ? event : { ...event, victimId: 'D' }),
+  } }), []);
+});

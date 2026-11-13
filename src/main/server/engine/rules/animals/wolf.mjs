@@ -151,6 +151,21 @@ export default defineAnimal({
       label: { key: 'noKills' } }));
     return { effects, needs: [] };
   },
+  // 成就：沿归档的有效真击杀与原有限窗口，三名指定目标必须分别存在。
+  achievements: {
+    definitions: [{ id: 'jungle_king_wolf', title: '丛林之王',
+      description: '白狼在同一局真正击杀全部 3 个指定目标。', order: 12 }],
+    forUse({ snapshot, results, skill, data, state, ownerName, helpers }) {
+      const targets = data.targetIds ?? [];
+      if (targets.length !== 3 || new Set(targets).size !== 3 || targets.includes(skill.playerId)) return [];
+      const fromRound = state.effectStartRound ?? 1;
+      const finalRound = helpers.readers.finishedGameRoundFor(snapshot) ?? 100;
+      const kills = new Set(helpers.combatEvents.filter(event => event.lethal !== false &&
+        event.killerId === skill.playerId && event.gameRound >= fromRound && event.gameRound <= finalRound)
+        .map(event => event.victimId));
+      return targets.every(id => results.has(id) && kills.has(id)) ? [{ name: ownerName, id: 'jungle_king_wolf' }] : [];
+    },
+  },
   // 文案与演示：保留既有提示模板，不新增专属演示或虚构说明。
   present: { catalogKey: 'wolf', formKey: 'wolf_declaration', texts: {
     kill: ({ gameRound, targetId }) => `狩猎：第${gameRound}回合真正击杀${targetId}`,

@@ -84,6 +84,32 @@ test('monkey 火眼金睛: predictions arrive in different order → effect keys
   assert.equal(left.effects[0].round, null);
 });
 
+test('monkey achievements: complete archived guesses retain hit outcomes, reject partial groups and keep original God ownership', () => {
+  const results = roster.map((playerId, index) => ({ playerId, rank: index + 1, trace: [] }));
+  const traces = Array.from({ length: 8 }, (_, index) => ({ animalKey: 'monkey', requestId: 'guess',
+    playerId: 'A', sourceId: 'A', actorType: 'player', label: `猴子·火眼金睛：竞猜 P 为第 ${index + 1} 名，猜中 +1`, delta: -1 }));
+  results[0].trace = traces;
+  const round = { results, picks: { A: 'monkey' } };
+  const players = new Map([['A', { name: ' Monkey#1001 ' }]]);
+  const helpers = { nameOf: value => typeof value === 'string' ? value.trim().normalize('NFC') : '',
+    rawTrace: result => result.trace, traceEntryAllowed: entry => entry.actorType !== 'god' || !round.automatic,
+    definition: key => key === 'carrier' ? { grants() {} } : undefined };
+  const read = () => monkey.achievements.perRound({ round, players, helpers });
+  assert.deepEqual(read(), [{ name: 'Monkey#1001', id: 'great_sage_monkey' }]);
+  results[0].trace = traces.slice(0, 7);
+  assert.deepEqual(read(), []);
+  results[0].trace = traces.map(entry => ({ ...entry, actorType: 'god', ownerId: 'old-god' }));
+  round.godResult = { boundPlayerId: 'A', playerId: 'old-god', borrowedAnimalKey: 'monkey', judgeName: 'OldJudge#1001' };
+  assert.deepEqual(read(), [{ name: 'OldJudge#1001', id: 'great_sage_monkey' }]);
+  round.godResult.playerId = 'new-god';
+  assert.deepEqual(read(), []);
+  round.godResult.playerId = 'old-god'; round.automatic = true;
+  assert.deepEqual(read(), []);
+  round.automatic = false; round.picks.A = 'carrier';
+  results[0].trace = traces.map(entry => ({ ...entry, label: entry.label.replace('猜中 +1', '未猜中') }));
+  assert.deepEqual(read(), [{ name: 'Monkey#1001', id: 'stone_monkey' }]);
+});
+
 // 原公共来源表的三种来源：保留原标题、真实声明与该动物实际积分断言。
 for (const source of ['native', 'copy', 'god']) {
   test(`animal source score monkey/${source}: validated declarations and facts → settlement`, () => {

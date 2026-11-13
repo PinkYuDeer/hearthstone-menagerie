@@ -24,3 +24,40 @@ for (const source of ['native', 'copy', 'god']) {
     assert.ok(result.effects.some(row => row.kind === 'constraint' && row.source?.animalKey === 'lion' && row.recipient === 'H'));
   });
 }
+
+// 成就最低层：冻结归档中的执行/榜单证明只读；readers由调用方注入，不载全局规则集。
+test('lion归档成就：实际自裁有窗口与死亡时点证明；决赛需完整两人生效榜', () => {
+  const results = new Map(ids.map((playerId, index) => [playerId, { playerId, rank: index + 1 }]));
+  const skill = { id: 'archive-lion', playerId: 'A', lionTargetState: 'bound', executionConfirmed: true };
+  const snapshot = { players: ids.map(id => ({ id })), current: { confirmedAt: '2026-11-13T00:00:00.000Z' } };
+  const context = { snapshot, results, skill, result: { playerId: 'A', rank: 2 }, data: {},
+    fromRound: 9, finalRound: 15, ownerName: 'ArchiveLion', helpers: { readers: {
+      runtimeSkillEffect: () => ({ targetIds: ['A'], effectRound: 11 }),
+      eliminationRoundFor: () => 11,
+    } } };
+  assert.deepEqual(lion.achievements.forUse(context), [{ name: 'ArchiveLion', id: 'fallen_lion_king' }]);
+  assert.deepEqual(lion.achievements.forUse({ ...context, fromRound: 12 }), []);
+  assert.deepEqual(lion.achievements.forUse({ ...context, helpers: { readers: {
+    ...context.helpers.readers, runtimeSkillEffect: () => ({ targetIds: ['A'], effectRound: 11, immune: true }),
+  } } }), []);
+
+  const board = { gameRound: 11, phase: 'recruit', boundary: 'round_start', players: [] };
+  const binding = { board, boardDigest: 'frozen-board', targetId: 'B' };
+  const proof = { state: 'satisfied', boardDigest: 'frozen-board', targetId: 'B', livingPlayerIds: ['A', 'B'] };
+  const duel = { ...context, result: results.get('A'), helpers: { readers: {
+    runtimeSkillEffect: () => ({ targetIds: ['B'], effectRound: 11 }),
+    eliminationRoundFor: (_snapshot, id) => id === 'B' ? 11 : 10,
+    currentLionBinding: () => binding, evaluateLionSurvivorBoard: () => proof,
+  } } };
+  assert.deepEqual(lion.achievements.forUse(duel), [{ name: 'ArchiveLion', id: 'king_of_forest' }]);
+  assert.deepEqual(lion.achievements.forUse({ ...duel, helpers: { readers: {
+    ...duel.helpers.readers, evaluateLionSurvivorBoard: () => ({ ...proof, livingPlayerIds: ['A', 'B', 'C'] }),
+  } } }), []);
+  assert.deepEqual(lion.achievements.forUse({ ...duel, helpers: { readers: {
+    ...duel.helpers.readers, eliminationRoundFor: (_snapshot, id) => id === 'B' ? 11 : 12,
+  } } }), []);
+  const oldDuel = { ...duel, skill: { ...skill, lionSelection: 'frozen-old-selection' }, helpers: { readers: {
+    ...duel.helpers.readers, currentLionBinding() { assert.fail('old frozen selection must not invent a current board'); },
+  } } };
+  assert.deepEqual(lion.achievements.forUse(oldDuel), [{ name: 'ArchiveLion', id: 'king_of_forest' }]);
+});

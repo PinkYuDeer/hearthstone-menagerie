@@ -216,6 +216,51 @@ export default defineAnimal({
   uses, interactions, params, paramsSchema, declare, registrations,
   emit: emitSharing,
   finalize: { slot: 'share', apply: applySharing },
+  // 成就：只认归档里完整的真实绑定轨迹，不从最终总分反推配对。
+  achievements: {
+    definitions: [
+      { id: 'unlucky_mandarin_ducks', title: '苦命鸳鸯',
+        description: '与绑定对象分列第 7、8 名，触发苦命鸳鸯。每次触发时，鸳鸯二人各自 +1 分。', order: 4 },
+      { id: 'flying_together_mandarin_ducks', title: '比翼双飞',
+        description: '与实际绑定对象在同一局分列第 1、2 名。', order: 5 },
+    ],
+    roundOrder: 2,
+    perRound({ round, players, ranks, helpers }) {
+      const groups = new Map();
+      for (const result of round.results) for (const entry of helpers.rawTrace(result)) {
+        if (!helpers.traceEntryAllowed(entry) || entry.animalKey !== 'mandarin-duck' || !entry.requestId) continue;
+        const id = /^(?:上帝共生 · )?鸳鸯·苦命鸳鸯：/.test(entry.label ?? '') ? 'unlucky_mandarin_ducks'
+          : /^(?:上帝共生 · )?鸳鸯·连锁：与 .+ (?:平均初始名次积分|平分最终得分)（/.test(entry.label ?? '')
+            ? 'flying_together_mandarin_ducks' : null;
+        if (!id) continue;
+        const bindings = id === 'flying_together_mandarin_ducks' && Array.isArray(entry.duckBindings)
+          ? entry.duckBindings : [entry];
+        for (const binding of bindings) {
+          if (binding.targetId != null && entry.playerId !== binding.sourceId && entry.playerId !== binding.targetId) continue;
+          const key = JSON.stringify([id, binding.actorType === 'god' ? 'god' : 'player',
+            binding.ownerId, binding.sourceId, binding.requestId]);
+          if (!groups.has(key)) groups.set(key, { entry: binding, id, recipients: new Set() });
+          groups.get(key).recipients.add(entry.playerId);
+        }
+      }
+      const awards = [];
+      for (const { entry, id, recipients } of groups.values()) {
+        if (!recipients.has(entry.sourceId)) continue;
+        const sourceRank = ranks.get(entry.sourceId), firstRank = id === 'unlucky_mandarin_ducks' ? 7 : 1;
+        const target = [...recipients].find(playerId => playerId !== entry.sourceId
+          && Math.min(sourceRank, ranks.get(playerId)) === firstRank
+          && Math.max(sourceRank, ranks.get(playerId)) === firstRank + 1);
+        if (!target) continue;
+        const names = [helpers.nameOf(players.get(entry.sourceId)?.name), helpers.nameOf(players.get(target)?.name)];
+        if (entry.actorType === 'god' && round.godResult?.boundPlayerId === entry.sourceId
+          && (!entry.ownerId || entry.ownerId === round.godResult.playerId)) {
+          names.push(helpers.nameOf(round.godResult.judgeName));
+        }
+        for (const name of names.filter(Boolean)) awards.push({ name, id });
+      }
+      return awards;
+    },
+  },
   // 文案与演示：保留原模板与失效提示，无专属演示数据。
   present: { catalogKey: 'mandarin-duck', formKey: 'duck_declaration', inactiveNoticeKeys: ['boundSelf'], texts: {
     unlucky: '连锁：真实绑定双方分别第7、8名，先各获得苦命鸳鸯奖励',

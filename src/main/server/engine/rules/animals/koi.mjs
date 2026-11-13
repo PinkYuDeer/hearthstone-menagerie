@@ -107,6 +107,17 @@ export default defineAnimal({
     return { effects: [score(activation, 'roll', activation.instance.subject, delta,
       { round: timing.round, eventTime: timing.eventTime, refs: [...refs, ...timing.refs], label: { key: 'roll', args: { dice, delta } } })], needs: [] };
   },
+  // 成就：沿旧归档的双六 payload 与原标签共同证明，不从新锁重算获奖。
+  achievements: {
+    definitions: [{ id: 'chosen_one_koi', title: '天选之子',
+      description: '锦鲤在同一局掷出双六，触发隐藏彩蛋。', order: 16 }],
+    forUse({ data, trace, ownerName }) {
+      return Array.isArray(data.dice) && data.dice.length === 2 && data.dice.every(die => die === 6)
+        && trace.some(entry =>
+          /^(?:上帝共生 · )?锦鲤·好运来：两颗骰子均为 6，触发隐藏彩蛋，直接 \+6 分(?:（.*）)?$/.test(entry.label ?? ''))
+        && ownerName ? [{ name: ownerName, id: 'chosen_one_koi' }] : [];
+    },
+  },
   // 文案与演示：沿用锁定点数和窗口提示，不新增掷骰行为。
   present: { catalogKey: 'koi', formKey: 'koi_activation', texts: {
     roll: ({ dice, delta }) => `好运来：已锁定骰子 ${dice.join('、')}，得分 ${delta}`,

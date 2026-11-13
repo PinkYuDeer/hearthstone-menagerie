@@ -161,6 +161,20 @@ export default defineAnimal({
     return { effects: [score(activation, 'zero-kills', subject, ctx.params.zeroKillPenalty,
       { round: state.penaltyRound, refs: [...coverage.refs, ...state.refs], label: { key: 'noKills' } })], needs: [] };
   },
+  // 成就：归档真击杀须与同次操纵的有效结算明细逐条关联。
+  achievements: {
+    definitions: [{ id: 'mastermind_flamingo', title: '幕后凶手',
+      description: '火烈鸟操纵的目标在同一局真实击杀至少 3 名选手。', order: 20 }],
+    forUse({ results, skill, data, trace, fromRound, finalRound, ownerName, helpers }) {
+      if (!results.has(data.targetId) || data.targetId === skill.playerId) return [];
+      const kills = new Set(helpers.combatEvents.filter(event => event.id && event.lethal !== false &&
+        event.killerId === data.targetId && event.victimId !== event.killerId && results.has(event.victimId) &&
+        event.gameRound >= fromRound && event.gameRound <= finalRound &&
+        trace.some(entry => entry.combatEventId === event.id && entry.effectRound === event.gameRound &&
+          /^(?:上帝共生 · )?火烈鸟·操纵：第 /.test(entry.label ?? ''))).map(event => event.victimId));
+      return kills.size >= 3 ? [{ name: ownerName, id: 'mastermind_flamingo' }] : [];
+    },
+  },
   // 文案与演示：保留原提示函数与文字，不虚构专属演示步骤。
   present: { catalogKey: 'flamingo', formKey: 'flamingo_declaration', inactiveNoticeKeys: ['inactive'], texts: {
     kill: ({ gameRound, shared }) => `操纵：第${gameRound}回合目标真正击杀${shared ? '，操纵积分双方平分' : ''}`,

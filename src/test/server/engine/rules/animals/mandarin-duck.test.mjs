@@ -159,6 +159,29 @@ test('鸳鸯图鉴: prebinding target becomes host → entire edge inactive; reg
   finals(deriveScores(ruleSet, native().productRoom()), { A: 8, B: 8 });
 });
 
+test('duck achievements: a complete archived binding awards both partners and the archived God only after both recipient traces', () => {
+  const binding = { sourceId: 'A', targetId: 'B', requestId: 'pair', actorType: 'god', ownerId: 'G' };
+  const trace = playerId => ({ animalKey: 'mandarin-duck', requestId: 'pair', playerId, ...binding,
+    label: '鸳鸯·连锁：与 B 平分最终得分（原始记录）', duckBindings: [binding] });
+  const round = { results: [{ playerId: 'A', rank: 1, trace: [trace('A')] }, { playerId: 'B', rank: 2, trace: [trace('B')] }],
+    godResult: { boundPlayerId: 'A', playerId: 'G', judgeName: 'ArchivedGod#1001' } };
+  const players = new Map([['A', { name: 'A#1001' }], ['B', { name: 'B#1001' }]]);
+  const helpers = { nameOf: value => typeof value === 'string' ? value.trim().normalize('NFC') : '',
+    rawTrace: result => result.trace, traceEntryAllowed: () => true };
+  const ranks = new Map([['A', 1], ['B', 2]]);
+  const read = () => mandarinDuck.achievements.perRound({ round, players, ranks, helpers });
+  assert.deepEqual(read(), ['A#1001', 'B#1001', 'ArchivedGod#1001'].map(name =>
+    ({ name, id: 'flying_together_mandarin_ducks' })));
+  round.results[1].trace = [];
+  assert.deepEqual(read(), []);
+  round.results[1].trace = [trace('B')]; round.godResult.playerId = 'LaterGod';
+  assert.deepEqual(read(), ['A#1001', 'B#1001'].map(name => ({ name, id: 'flying_together_mandarin_ducks' })));
+  ranks.set('A', 7); ranks.set('B', 8);
+  for (const result of round.results) result.trace = [{ ...trace(result.playerId), label: '鸳鸯·苦命鸳鸯：真实绑定',
+    targetId: 'B' }];
+  assert.deepEqual(read().map(row => row.id), ['unlucky_mandarin_ducks', 'unlucky_mandarin_ducks']);
+});
+
 // 原公共来源表的三种来源，保留标题、声明和双方实际分数断言。
 for (const source of ['native', 'copy', 'god']) {
   test(`animal source score mandarin-duck/${source}: validated declarations and facts → settlement`, () => {

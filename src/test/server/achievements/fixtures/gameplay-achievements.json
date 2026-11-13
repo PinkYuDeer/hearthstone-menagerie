@@ -1,0 +1,107 @@
+{
+  "true_five_virtues_rooster": {
+    "id": "true_five_virtues_rooster",
+    "title": "真·五德鸡",
+    "description": "使用雄鸡在同一局触发文、武、勇、仁的实际加分，且信不扣分。"
+  },
+  "faux_five_virtues_rooster": {
+    "id": "faux_five_virtues_rooster",
+    "title": "伪·五德鸡",
+    "description": "鹦鹉复制或上帝借用雄鸡，在同一局触发文、武、勇、仁的实际加分，且信不扣分。"
+  },
+  "divine_five_virtues_rooster": {
+    "id": "divine_five_virtues_rooster",
+    "title": "神·五德鸡",
+    "description": "真·五德鸡与伪·五德鸡均已达成。"
+  },
+  "unlucky_mandarin_ducks": {
+    "id": "unlucky_mandarin_ducks",
+    "title": "苦命鸳鸯",
+    "description": "与绑定对象分列第 7、8 名，触发苦命鸳鸯。每次触发时，鸳鸯二人各自 +1 分。"
+  },
+  "flying_together_mandarin_ducks": {
+    "id": "flying_together_mandarin_ducks",
+    "title": "比翼双飞",
+    "description": "与实际绑定对象在同一局分列第 1、2 名。"
+  },
+  "great_sage_monkey": {
+    "id": "great_sage_monkey",
+    "title": "齐天大圣",
+    "description": "在同一局的猴子竞猜中，全部猜中选手最终名次。"
+  },
+  "stone_monkey": {
+    "id": "stone_monkey",
+    "title": "山中石猴",
+    "description": "在同一局的猴子竞猜中，所有名次均未猜中。"
+  },
+  "golden_miner": {
+    "id": "golden_miner",
+    "title": "黄金矿工",
+    "description": "本局结束时铸币上限至少 18，伴侣自动核验，缺少记录时由裁判确认。"
+  },
+  "million_pounds": {
+    "id": "million_pounds",
+    "title": "百万英镑",
+    "description": "本局结束时铸币上限至少 99，伴侣自动核验，缺少记录时由裁判确认。你是说...你把银行撬开了？"
+  },
+  "deer_spirit_guardian": {
+    "id": "deer_spirit_guardian",
+    "title": "鹿灵守护",
+    "description": "小鹿原名次积分为 2 或 3 分，成功采用目标的 7 或 9 分名次积分。"
+  },
+  "king_of_forest": {
+    "id": "king_of_forest",
+    "title": "森林之王",
+    "description": "决赛仅剩两人时，狮子完成裁决淘汰第二名，并获得本局第一名。"
+  },
+  "jungle_king_wolf": {
+    "id": "jungle_king_wolf",
+    "title": "丛林之王",
+    "description": "白狼在同一局真正击杀全部 3 个指定目标。"
+  },
+  "being_targeted": {
+    "id": "being_targeted",
+    "title": "被...被针对了！",
+    "description": "BO2 及以上赛事结束时，实际参赛至少两局且每局均为第 8 名，或每局最终结算分均为负数。"
+  },
+  "panda_savior": {
+    "id": "panda_savior",
+    "title": "救世英熊",
+    "description": "熊猫在同一局夺冠并实际触发团宠。"
+  },
+  "turtle_breath": {
+    "id": "turtle_breath",
+    "title": "龟息大法",
+    "description": "乌龟在同一局累计实际抵消至少 3 分扣分。"
+  },
+  "chosen_one_koi": {
+    "id": "chosen_one_koi",
+    "title": "天选之子",
+    "description": "锦鲤在同一局掷出双六，触发隐藏彩蛋。"
+  },
+  "bomb_defusal_expert": {
+    "id": "bomb_defusal_expert",
+    "title": "拆弹专家",
+    "description": "河豚在同一局未引爆并最终夺冠。"
+  },
+  "fallen_lion_king": {
+    "id": "fallen_lion_king",
+    "title": "王者落幕",
+    "description": "狮子的裁决实际淘汰了自己。"
+  },
+  "hello_npc": {
+    "id": "hello_npc",
+    "title": "NPC，你好！",
+    "description": "完整 BO2 及以上赛事结束时，实际参赛至少两局，且逐笔没有动物技能带来的正负积分。"
+  },
+  "mastermind_flamingo": {
+    "id": "mastermind_flamingo",
+    "title": "幕后凶手",
+    "description": "火烈鸟操纵的目标在同一局真实击杀至少 3 名选手。"
+  },
+  "comeback_dog": {
+    "id": "comeback_dog",
+    "title": "逆转乾坤",
+    "description": "狗连续至少两个回合获得苟活加分，并最终夺冠。"
+  }
+}

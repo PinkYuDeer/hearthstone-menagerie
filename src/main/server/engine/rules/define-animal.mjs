@@ -236,6 +236,38 @@ function demoErrors(demo, errors) {
   }
 }
 
+function achievementErrors(achievements, errors) {
+  if (!record(achievements)) { errors.push('achievements must be an object'); return; }
+  const slots = ['definitions', 'roundOrder', 'perRound', 'forUse'];
+  if (Object.keys(achievements).some(key => !slots.includes(key))) errors.push('achievements has an unsupported field');
+  if (!Array.isArray(achievements.definitions)) errors.push('achievements.definitions must be an array');
+  else {
+    const ids = new Set(), orders = new Set();
+    for (const [index, definition] of Array.from(achievements.definitions).entries()) {
+      const path = `achievements.definitions[${index}]`;
+      if (!record(definition)) { errors.push(`${path} must be an object`); continue; }
+      if (Object.keys(definition).some(key => !['id', 'title', 'description', 'order'].includes(key))) {
+        errors.push(`${path} has an unsupported field`);
+      }
+      for (const field of ['id', 'title', 'description']) if (!text(definition[field])) errors.push(`${path}.${field} must be text`);
+      if (ids.has(definition.id)) errors.push(`${path}.id must be unique`);
+      ids.add(definition.id);
+      if (!Number.isSafeInteger(definition.order) || definition.order < 1) errors.push(`${path}.order must be a positive safe integer`);
+      if (orders.has(definition.order)) errors.push(`${path}.order must be unique`);
+      orders.add(definition.order);
+    }
+  }
+  if (own(achievements, 'roundOrder') && (!Number.isSafeInteger(achievements.roundOrder) || achievements.roundOrder < 1)) {
+    errors.push('achievements.roundOrder must be a positive safe integer');
+  }
+  for (const slot of ['perRound', 'forUse']) if (own(achievements, slot)) {
+    const callback = achievements[slot];
+    if (typeof callback !== 'function' || Object.prototype.toString.call(callback) !== '[object Function]') {
+      errors.push(`achievements.${slot} must be a synchronous function`);
+    }
+  }
+}
+
 /** Syntax and local semantics only. Fact existence/source registration belongs to registry. */
 export function animalDefinitionErrors(definition) {
   const errors = [];
@@ -276,6 +308,7 @@ export function animalDefinitionErrors(definition) {
   }
   if (own(definition, 'registrations')) registrationErrors(definition.registrations, errors);
   if (own(definition, 'demo')) demoErrors(definition.demo, errors);
+  if (own(definition, 'achievements')) achievementErrors(definition.achievements, errors);
   if (own(definition, 'records')) {
     if (!record(definition.records)) errors.push('records must be a function map');
     else for (const [name, reader] of Object.entries(definition.records)) {

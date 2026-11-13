@@ -301,6 +301,38 @@ test('demo contract: unknown slots, executable opening, nested callback data or 
   }
 });
 
+test('achievement contract: ordered public metadata and synchronous callbacks stay detached/frozen without execution', () => {
+  let calls = 0;
+  const callback = () => { calls++; throw new Error('not during achievement definition'); };
+  const achievements = { definitions: [{ id: 'probe-award', title: 'Probe', description: 'A defined achievement', order: 3 }],
+    roundOrder: 2, perRound: callback, forUse: callback };
+  const result = defineAnimal(definition({ achievements }));
+  assert.equal(calls, 0);
+  assert.deepEqual(result.achievements.definitions, achievements.definitions);
+  assert.notEqual(result.achievements.definitions, achievements.definitions);
+  assert.equal(Object.isFrozen(result.achievements.definitions[0]), true);
+  assert.equal(Object.isFrozen(result.achievements), true);
+  assert.equal(result.achievements.roundOrder, 2);
+  assert.equal(result.achievements.perRound, callback);
+  assert.equal(result.achievements.forUse, callback);
+});
+
+test('achievement contract: malformed/unknown fields, duplicate local identities/order and nonsynchronous callbacks reject', () => {
+  const row = { id: 'probe-award', title: 'Probe', description: 'A defined achievement', order: 1 };
+  for (const achievements of [null, [], {}, { definitions: {} }, { definitions: [null] },
+    { definitions: Array(1) }, { definitions: [{ ...row, id: '' }] }, { definitions: [{ ...row, title: '' }] },
+    { definitions: [{ ...row, description: '' }] }, { definitions: [{ ...row, order: 0 }] },
+    { definitions: [{ ...row, order: 1.5 }] }, { definitions: [{ ...row, order: Number.MAX_SAFE_INTEGER + 1 }] },
+    { definitions: [row, { ...row, order: 2 }] }, { definitions: [row, { ...row, id: 'other-award' }] },
+    { definitions: [{ ...row, extra: true }] }, { definitions: [row], extra: true },
+    { definitions: [row], roundOrder: 0 }, { definitions: [row], roundOrder: 1.5 },
+    { definitions: [row], roundOrder: Number.MAX_SAFE_INTEGER + 1 }, { definitions: [row], perRound: null },
+    { definitions: [row], forUse: {} }, { definitions: [row], perRound: async () => [] },
+    { definitions: [row], forUse: function* () { yield row; } }]) {
+    reject(definition({ achievements }));
+  }
+});
+
 test('elephant definition architecture §15: recursively frozen authored input → defaults and validation need no mutation', () => {
   const freeze = value => {
     if (value && typeof value === 'object') {

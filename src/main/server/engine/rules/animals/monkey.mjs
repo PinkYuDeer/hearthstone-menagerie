@@ -111,6 +111,61 @@ export default defineAnimal({
           label: { key: 'prediction', args: { ...prediction, hit } } });
     }), needs: [] };
   },
+  // 成就：只读取已确认归档中的原始竞猜轨迹，不根据修改后的积分推断命中。
+  achievements: {
+    definitions: [
+      { id: 'great_sage_monkey', title: '齐天大圣', description: '在同一局的猴子竞猜中，全部猜中选手最终名次。', order: 6 },
+      { id: 'stone_monkey', title: '山中石猴', description: '在同一局的猴子竞猜中，所有名次均未猜中。', order: 7 },
+    ],
+    roundOrder: 1,
+    perRound({ round, players, helpers }) {
+      const ranks = new Set(round.results.map(result => result.rank));
+      if (round.results.length !== 8 || ranks.size !== 8
+        || [...ranks].some(rank => !Number.isInteger(rank) || rank < 1 || rank > 8)) return [];
+      const guessFor = entry => {
+        const ranking = /^(?:上帝共生 · )?猴子·火眼金睛：竞猜 .+ 为第 ([1-8]) 名，(猜中 \+1|未猜中)(?:（.*）)?$/.exec(entry.label ?? '');
+        if (ranking) return { kind: 'ranking', key: Number(ranking[1]), hit: ranking[2] === '猜中 +1' };
+        const legacy = /^(?:上帝共生 · )?猴子·投注(吃鸡|速八) .+：(猜中|未猜中)(?:（.*）)?$/.exec(entry.label ?? '');
+        return legacy ? { kind: 'legacy', key: legacy[1], hit: legacy[2] === '猜中' } : null;
+      };
+      const groups = new Map();
+      for (const result of round.results) for (const entry of helpers.rawTrace(result)) {
+        if (!helpers.traceEntryAllowed(entry)) continue;
+        if (entry.animalKey !== 'monkey' || !entry.requestId
+          || entry.playerId !== result.playerId || entry.sourceId !== result.playerId) continue;
+        const guess = guessFor(entry);
+        if (!guess) continue;
+        const key = JSON.stringify([entry.actorType === 'god' ? 'god' : 'player', entry.ownerId, entry.sourceId, entry.requestId]);
+        if (!groups.has(key)) groups.set(key, { entry, guesses: [] });
+        groups.get(key).guesses.push(guess);
+      }
+      const awards = [];
+      for (const { entry, guesses } of groups.values()) {
+        const ranking = guesses.length === 8 && guesses.every(guess => guess.kind === 'ranking')
+          && new Set(guesses.map(guess => guess.key)).size === 8;
+        const legacy = guesses.length === 2 && guesses.every(guess => guess.kind === 'legacy')
+          && new Set(guesses.map(guess => guess.key)).size === 2;
+        if (!ranking && !legacy) continue;
+        const id = guesses.every(guess => guess.hit) ? 'great_sage_monkey'
+          : guesses.every(guess => !guess.hit) ? 'stone_monkey' : null;
+        if (!id) continue;
+        let name;
+        if (entry.actorType === 'god') {
+          const borrowed = round.godResult?.borrowedAnimalKey ?? round.god?.borrowedAnimalKey;
+          if (round.godResult?.boundPlayerId !== entry.sourceId
+            || entry.ownerId && entry.ownerId !== round.godResult.playerId
+            || borrowed !== 'monkey' && typeof helpers.definition(borrowed)?.grants !== 'function') continue;
+          name = helpers.nameOf(round.godResult.judgeName);
+        } else {
+          const picked = round.picks?.[entry.sourceId];
+          if (picked !== 'monkey' && typeof helpers.definition(picked)?.grants !== 'function') continue;
+          name = helpers.nameOf(players.get(entry.sourceId)?.name);
+        }
+        if (name) awards.push({ name, id });
+      }
+      return awards;
+    },
+  },
   // 文案与演示：保留既有提示模板，不新增专属演示或虚构说明。
   present: { catalogKey: 'monkey', formKey: 'monkey_declaration', texts: {
     prediction: ({ playerId, rank, hit }) => `火眼金睛：竞猜 ${playerId} 为第 ${rank} 名，${hit ? '猜中' : '未猜中'}`,

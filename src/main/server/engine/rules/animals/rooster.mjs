@@ -307,6 +307,53 @@ export default defineAnimal({
       renEffects(activation, ctx, terminal)];
     return { effects: outcomes.flatMap(row => row.effects), needs: outcomes.flatMap(row => row.needs) };
   },
+  // 成就：四正德需各有实际正分且信不扣分；归属按当局原生、复制和共生分别核对。
+  achievements: {
+    definitions: [
+      { id: 'true_five_virtues_rooster', title: '真·五德鸡',
+        description: '使用雄鸡在同一局触发文、武、勇、仁的实际加分，且信不扣分。', order: 1 },
+      { id: 'faux_five_virtues_rooster', title: '伪·五德鸡',
+        description: '鹦鹉复制或上帝借用雄鸡，在同一局触发文、武、勇、仁的实际加分，且信不扣分。', order: 2 },
+      { id: 'divine_five_virtues_rooster', title: '神·五德鸡',
+        description: '真·五德鸡与伪·五德鸡均已达成。', order: 3 },
+    ],
+    roundOrder: 3,
+    perRound({ room, round, players, helpers }) {
+      const awards = [];
+      for (const result of round.results) {
+        // 只有真实冠军天然免于信扣分，免疫或反弹不能把败局变成五德齐备。
+        if (result.rank !== 1) continue;
+        const groups = new Map();
+        for (const entry of helpers.rawTrace(result)) {
+          if (!helpers.traceEntryAllowed(entry) || entry.animalKey !== 'rooster' || !entry.requestId
+            || entry.playerId !== result.playerId || entry.sourceId !== result.playerId) continue;
+          const kind = entry.actorType === 'god' ? 'god' : 'player', key = JSON.stringify([kind, entry.requestId]);
+          if (!groups.has(key)) groups.set(key, { kind, entries: [] });
+          groups.get(key).entries.push(entry);
+        }
+        for (const { kind, entries } of groups.values()) {
+          if (!['文', '武', '勇', '仁'].every(virtue => entries.some(entry =>
+            entry.label?.includes(`五德·${virtue}`) && helpers.positive(entry.delta)))) continue;
+          if (entries.some(entry => entry.label?.includes('五德·信') && entry.delta < 0)) continue;
+          let name, id;
+          if (kind === 'god') {
+            if (round.godResult?.boundPlayerId !== result.playerId
+              || (round.godResult.borrowedAnimalKey ?? round.god?.borrowedAnimalKey) !== 'rooster') continue;
+            // 保留原归档的裁判名字回退，不套用猴子成就的更严格所有者门禁。
+            name = helpers.nameOf(round.godResult.judgeName ?? room.god?.name ?? room.judgeName);
+            id = 'faux_five_virtues_rooster';
+          } else {
+            const picked = round.picks?.[result.playerId];
+            if (picked !== 'rooster' && typeof helpers.definition(picked)?.grants !== 'function') continue;
+            name = helpers.nameOf(players.get(result.playerId)?.name);
+            id = picked === 'rooster' ? 'true_five_virtues_rooster' : 'faux_five_virtues_rooster';
+          }
+          if (name) awards.push({ name, id });
+        }
+      }
+      return awards;
+    },
+  },
   // 文案与演示：保留原有提示函数与文字，不虚构专属教程或演示步骤。
   present: { catalogKey: 'rooster', formKey: null, texts: {
     wen: '五德·文：夺冠', wu: ({ armor }) => `五德·武：夺冠时仍有${armor}点护甲`,

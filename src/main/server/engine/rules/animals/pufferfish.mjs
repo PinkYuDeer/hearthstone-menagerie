@@ -393,6 +393,19 @@ export default defineAnimal({
   params, paramsSchema, declare, uses, interactions, registrations,
   records: { finishedGameRound: archivedFinishedGameRound },
   placement: { slot: 'placement', apply: applyPufferPlacement },
+  // 成就：冻结原真正击杀与未触发标签的归档证明，不按新爆炸事实重新发奖。
+  achievements: {
+    definitions: [{ id: 'bomb_defusal_expert', title: '拆弹专家',
+      description: '河豚在同一局未引爆并最终夺冠。', order: 17 }],
+    forUse({ skill, result, trace, fromRound, finalRound, ownerName, helpers }) {
+      const exploded = helpers.combatEvents.some(event => event.victimId === skill.playerId
+        && event.killerId !== event.victimId && event.lethal !== false
+        && event.gameRound >= fromRound && event.gameRound <= finalRound);
+      return result.rank === 1 && !exploded && trace.some(entry => entry.delta === 0
+        && /^(?:上帝共生 · )?河豚·毒液飞溅：未记录真正击杀，本项不触发$/.test(entry.label ?? '')) && ownerName
+        ? [{ name: ownerName, id: 'bomb_defusal_expert' }] : [];
+    },
+  },
   // 文案与演示：保留原触发、缺证与爆炸提示，不新增专属脚本。
   present: { catalogKey: 'pufferfish', formKey: null, texts: {
     triggered: ({ gameRound }) => `毒液飞溅：第${gameRound}回合死亡，按下一回合排行榜引爆；受保护者继续比赛`,

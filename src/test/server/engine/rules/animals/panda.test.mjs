@@ -155,3 +155,14 @@ for (const source of ['native', 'copy', 'god']) {
     assert.equal(result.settlement.results.find(row => row.playerId === 'H').finalScore, source === 'copy' ? 3 : 2);
   });
 }
+
+// 成就沿旧归档证明，不把当前提示或单纯冠军名次当作已触发。
+test('panda achievement: winner plus original saved trigger label earns the award; placement alone or new wording does not', () => {
+  const context = { result: { rank: 1 }, trace: [{ label: '熊猫·团宠：自己第 1 名' }], ownerName: 'Panda#1' };
+  assert.deepEqual(panda.achievements.forUse(context), [{ name: 'Panda#1', id: 'panda_savior' }]);
+  assert.deepEqual(panda.achievements.forUse({ ...context, result: { rank: 2 } }), []);
+  assert.deepEqual(panda.achievements.forUse({ ...context, trace: [] }), []);
+  assert.deepEqual(panda.achievements.forUse({ ...context, trace: [{ label: '团宠：自己夺冠' }] }), []);
+  assert.deepEqual(panda.achievements.forUse({ ...context, trace: [{ label: '上帝共生 · 熊猫·团宠：自己第 1 名（已确认）' }] }),
+    [{ name: 'Panda#1', id: 'panda_savior' }]);
+});

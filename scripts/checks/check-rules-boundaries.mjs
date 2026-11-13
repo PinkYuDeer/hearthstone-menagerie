@@ -313,6 +313,8 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
   const animalModule = /^src\/main\/server\/engine\/rules\/animals\//.test(file);
   const recordReaders = animalModule ? recordsEvidenceFunctions(ast, context) : new Set();
   const demoPlans = animalModule ? recordsEvidenceFunctions(ast, context, { facet: 'demo', methods: ['plans'] }) : new Set();
+  const achievementReaders = animalModule
+    ? recordsEvidenceFunctions(ast, context, { facet: 'achievements', methods: ['perRound', 'forUse'] }) : new Set();
   // The 2026-11-05 plan change retires C3's line cap immediately.
   // R4a introduces the complete animal-section check with the module migration.
   const borrowed = node => [...values(node)].some(inputOrigin);
@@ -340,8 +342,12 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
     const commandReferenceName = demoPlans.has(functionScope) && node.type === 'Identifier'
       && ancestors.at(-1)?.type === 'Property' && ancestors.at(-1).key === node
       && !ancestors.at(-1).computed && !ancestors.at(-1).shorthand && node.name === 'reportId';
+    const archivedReportReference = achievementReaders.has(functionScope)
+      && (node.type === 'MemberExpression' && key(node) === 'battleReportId'
+        || node.type === 'Identifier' && node.name === 'battleReportId'
+          && ancestors.at(-1)?.type === 'MemberExpression' && ancestors.at(-1).property === node);
     if (animalModule && !recordReaders.has(functionScope) && !commandReference && !commandReferenceName
-      && (node.type === 'Identifier' && evidenceField(node.name)
+      && !archivedReportReference && (node.type === 'Identifier' && evidenceField(node.name)
         || node.type === 'MemberExpression' && evidenceField(key(node))
         || ['Property', 'MethodDefinition', 'PropertyDefinition'].includes(node.type) && evidenceField(propertyKey(node)))) {
       add(node, 'C2-evidence');
@@ -359,10 +365,13 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
     }
     if (['CallExpression', 'NewExpression'].includes(node.type)) {
       const called = [...values(node.callee)], method = key(node.callee);
+      const literalRegExpExec = method === 'exec' && node.callee.object?.type === 'Literal'
+        && node.callee.object.regex != null;
       if (called.includes('global:Date') && (node.type === 'CallExpression' || !node.arguments.length || node.arguments.some(item => item.type === 'SpreadElement'))) add(node, 'B6-time');
       if (called.includes('global:require') || called.includes('@require')) moduleCheck(node, literal(node.arguments[0]));
       if (pure && (called.some(value => /^(?:global:(?:fetch|WebSocket|XMLHttpRequest|EventSource|setTimeout|setInterval)(?:\.|$)|global:console\.|global:process\.(?:stdout|stderr|stdin)\.|global:navigator\.sendBeacon)/.test(value))
-        || /^(?:query|execute|exec|transaction|readFile(?:Sync)?|writeFile(?:Sync)?|connect|listen|request|fetch)$/.test(method ?? ''))) add(node, 'B6-io');
+        || !literalRegExpExec
+           && /^(?:query|execute|exec|transaction|readFile(?:Sync)?|writeFile(?:Sync)?|connect|listen|request|fetch)$/.test(method ?? ''))) add(node, 'B6-io');
       if (pure && (node.callee.type === 'MemberExpression' && mutators.has(method) && borrowed(node.callee.object)
         || called.some(value => inputOrigin(value) && mutators.has(value.replace(/\.(?:call|apply|bind)$/, '').split('.').at(-1)))
         || ['call', 'apply', 'bind'].includes(method) && called.some(value => /^global:(?:Array|Map|Set|Date|Buffer|\w+Array)\.prototype\./.test(value)

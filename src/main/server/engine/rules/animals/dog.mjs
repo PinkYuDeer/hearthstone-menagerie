@@ -110,6 +110,31 @@ export default defineAnimal({
       refs: refsOf([...observed.refs, ...endpointRefs, ...coverage.refs]), label: { key: 'noTrigger' } }));
     return { effects, needs };
   },
+  // 成就：原批准生还记录与正分 trace 逐回合连接，无冰箱且连续两回合才成立。
+  achievements: {
+    definitions: [{ id: 'comeback_dog', title: '逆转乾坤',
+      description: '狗连续至少两个回合获得苟活加分，并最终夺冠。', order: 21 }],
+    forUse({ round, skill, result, trace, fromRound, finalRound, ownerName, helpers }) {
+      if (result.rank !== 1) return [];
+      const { isEffectiveCombatRecord, combatEvents, positive } = helpers;
+      const reports = (round.battleReports ?? []).filter(isEffectiveCombatRecord)
+        .filter(report => report.status === 'approved' && report.skillRequestId === skill.id);
+      const events = combatEvents.filter(event => event.victimId === skill.playerId);
+      const iceBlockRounds = new Set([...reports, ...events].filter(fact => fact.hasIceBlock === true)
+        .map(fact => Number(fact.gameRound)));
+      const approvedSurvival = (report, entry) => report.playerId === skill.playerId && report.gameRound === entry.effectRound
+        && report.killable === true && report.survived === true;
+      const survivedRounds = new Set(trace.filter(entry => positive(entry.delta) && !entry.immune
+        && Number.isInteger(entry.effectRound) && entry.effectRound >= fromRound && entry.effectRound <= finalRound
+        && !iceBlockRounds.has(entry.effectRound) && /^(?:上帝共生 · )?狗·苟活加分：第 /.test(entry.label ?? '')
+        && (entry.battleReportId ? reports.some(report => report.id === entry.battleReportId && approvedSurvival(report, entry))
+          : reports.some(report => approvedSurvival(report, entry)) || events.some(event => event.gameRound === entry.effectRound
+            && event.lethal === false && (event.killable === true || event.survivedKillable === true || event.couldBeKilled === true))))
+        .map(entry => entry.effectRound));
+      return [...survivedRounds].some(gameRound => survivedRounds.has(gameRound + 1)) && ownerName
+        ? [{ name: ownerName, id: 'comeback_dog' }] : [];
+    },
+  },
   // 文案与演示：原有生还、无触发和窗口外提示，不虚构专属教程。
   present: { catalogKey: 'dog', formKey: null, texts: {
     survived: ({ gameRound, reward }) => `苟活加分：第${gameRound}回合开战时可被击杀且实际存活，+${reward}`,

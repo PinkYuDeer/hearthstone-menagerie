@@ -117,3 +117,14 @@ for (const source of ['native', 'copy', 'god']) {
       { id: 'use:koi-again', stage: 'post' }), { status: 409 });
   });
 }
+
+// 成就冻结旧payload与旧标签的交集，不把当前operation锁转换为新增历史获奖。
+test('koi achievement: saved double-six payload and exact legacy jackpot trace are both required', () => {
+  const trace = [{ label: '锦鲤·好运来：两颗骰子均为 6，触发隐藏彩蛋，直接 +6 分' }];
+  const context = { data: { dice: [6, 6] }, trace, ownerName: 'Koi#1' };
+  assert.deepEqual(koi.achievements.forUse(context), [{ name: 'Koi#1', id: 'chosen_one_koi' }]);
+  assert.deepEqual(koi.achievements.forUse({ ...context, data: { dice: [6, 5] } }), []);
+  assert.deepEqual(koi.achievements.forUse({ ...context, data: {} }), []);
+  assert.deepEqual(koi.achievements.forUse({ ...context, trace: [{ label: '好运来：已锁定骰子 6、6，得分 6' }] }), []);
+  assert.deepEqual(koi.achievements.forUse({ ...context, trace: [] }), []);
+});

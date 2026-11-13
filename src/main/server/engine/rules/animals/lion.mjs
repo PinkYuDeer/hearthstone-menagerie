@@ -208,6 +208,54 @@ export default defineAnimal({
   },
   // 只输出原有场内约束，实际违规与扣分由共同管线处理。
   emit: (activation, _ctx, resolved) => emitTargets(activation, 'elimination.adjudicate', [resolved.targetId], effectiveRound(activation), resolved.refs),
+  // 成就：只读归档裁决对象、实际执行与决赛完整榜，不重算历史分数。
+  achievements: {
+    definitions: [
+      { id: 'king_of_forest', title: '森林之王',
+        description: '决赛仅剩两人时，狮子完成裁决淘汰第二名，并获得本局第一名。', order: 11 },
+      { id: 'fallen_lion_king', title: '王者落幕', description: '狮子的裁决实际淘汰了自己。', order: 18 },
+    ],
+    forUse({ snapshot, results, skill, result, data, fromRound, finalRound, ownerName, helpers }) {
+      const awards = [];
+      const { runtimeSkillEffect, eliminationRoundFor, currentLionBinding, evaluateLionSurvivorBoard } = helpers.readers;
+      if (Number.isInteger(result.rank) && result.rank >= 2 && result.rank <= 8 &&
+          (lionSelectionFor(skill) === CURRENT_LION_SELECTION
+            ? skill.lionTargetState === 'bound' && (skill.executionConfirmed === true || skill.collaboration?.completedAt)
+            : data.targetId == null || skill.executionConfirmed === true || skill.collaboration?.completedAt)) {
+        try {
+          const effect = runtimeSkillEffect(snapshot, skill);
+          if (!effect.immune && !effect.ineffective && !effect.awaitingTarget && effect.targetIds?.[0] === skill.playerId &&
+              effect.effectRound >= fromRound && effect.effectRound <= finalRound &&
+              eliminationRoundFor(snapshot, skill.playerId) === effect.effectRound) {
+            awards.push({ name: ownerName, id: 'fallen_lion_king' });
+          }
+        } catch { /* Missing execution facts do not prove self-elimination. */ }
+      }
+      if (result.rank === 1 && (skill.executionConfirmed === true || skill.collaboration?.completedAt)) {
+        if (snapshot.players.length !== 8) return awards;
+        let effect;
+        try { effect = runtimeSkillEffect(snapshot, skill); } catch { return awards; }
+        const targetId = effect.targetIds?.[0];
+        const effectRound = effect.effectRound;
+        if (effect.immune || effect.ineffective || effect.awaitingTarget || results.get(targetId)?.rank !== 2) return awards;
+        if (lionSelectionFor(skill) === CURRENT_LION_SELECTION) {
+          const binding = currentLionBinding(snapshot, skill), board = binding?.board;
+          if (skill.lionTargetState !== 'bound' || board?.gameRound !== effectRound
+            || board.phase !== 'recruit' || board.boundary !== 'round_start') return awards;
+          const proof = evaluateLionSurvivorBoard({ room: snapshot, gameRound: effectRound, players: board.players });
+          if (proof.state !== 'satisfied' || proof.boardDigest !== binding.boardDigest || proof.targetId !== binding.targetId
+            || proof.livingPlayerIds.length !== 2 || !proof.livingPlayerIds.includes(skill.playerId)
+            || !proof.livingPlayerIds.includes(targetId)) return awards;
+        }
+        // 已知更晚死亡会否定决赛两人场景；旧归档缺失其他人的时点不补造。
+        const laterDeath = [...results.values()].some(other => other.rank >= 3 && eliminationRoundFor(snapshot, other.playerId) > effectRound);
+        if (!laterDeath && results.size === 8 && eliminationRoundFor(snapshot, targetId) === effectRound) {
+          awards.push({ name: ownerName, id: 'king_of_forest' });
+        }
+      }
+      return awards;
+    },
+  },
   // 文案与演示：保留原有展示模板，不虚构额外演示与判定。
   present: { catalogKey: 'lion', formKey: 'lion_declaration', texts: {} },
   // 演示：声明顺序、独立招募榜与真实时钟都只在隔离教学中使用。

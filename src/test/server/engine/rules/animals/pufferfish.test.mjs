@@ -241,3 +241,18 @@ for (const source of ['native', 'copy', 'god']) {
     assert.equal(result.placements.toSorted((a, b) => a.outcome.value - b.outcome.value).at(-1).playerId, 'A');
   });
 }
+
+// 冻结成就旧证明：不改成新自然死亡/招募榜资格，也不重算归档爆炸。
+test('puffer achievement: archived winner needs zero no-kill trace and no actual lethal opponent kill in its window', () => {
+  const context = { skill: { playerId: 'A' }, result: { rank: 1 }, fromRound: 9, finalRound: 20,
+    trace: [{ delta: 0, label: '河豚·毒液飞溅：未记录真正击杀，本项不触发' }], ownerName: 'Puffer#1',
+    helpers: { combatEvents: [] } };
+  const award = [{ name: 'Puffer#1', id: 'bomb_defusal_expert' }];
+  assert.deepEqual(pufferfish.achievements.forUse(context), award);
+  assert.deepEqual(pufferfish.achievements.forUse({ ...context, result: { rank: 2 } }), []);
+  const event = { victimId: 'A', killerId: 'B', lethal: true, gameRound: 10 };
+  assert.deepEqual(pufferfish.achievements.forUse({ ...context, helpers: { combatEvents: [event] } }), []);
+  assert.deepEqual(pufferfish.achievements.forUse({ ...context, helpers: { combatEvents: [{ ...event, killerId: 'A' }] } }), award);
+  assert.deepEqual(pufferfish.achievements.forUse({ ...context, helpers: { combatEvents: [{ ...event, gameRound: 8 }] } }), award);
+  assert.deepEqual(pufferfish.achievements.forUse({ ...context, trace: [{ delta: 0, label: '毒液飞溅：已确认能力窗口内没有死亡，本项不触发' }] }), []);
+});
