@@ -11,15 +11,13 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
-import { createTestEngine } from '#test/server/support/engine.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal, ANIMAL_CONTRACTS } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
-import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
 // Authored snapshots exercise pure facts/score semantics, never a room workflow.
-// Source: owl 梦呓, architecture §15.6, user D6; the final test uses real actions.
+// Source: owl 梦呓, architecture §15.6, user D6; real actions live in the room partition.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], boundary = owl.params.minBoundaryRound;
 const ruleSet = scoringRuleSet(owl);
 const rulesFor = (opponents = []) => scoringRuleSet(owl, { opponents, facts: ruleSet.facts });
@@ -172,54 +170,6 @@ test('owl 梦呓: custom fractional amounts → full precision and declaration b
   assert.deepEqual(new Set(suite.checks.map(row => row.category)), new Set(ANIMAL_CONTRACTS));
   assert.deepEqual(suite.pending, []);
   assert.equal(suite.checks.filter(row => row.category === 'interactions').length, 9);
-});
-
-test('owl D6 public actions: approved night victory → terminal correction removes all-zero trace; restoration and reload retain original audit', () => {
-  const picks = Object.fromEntries(['owl', 'parrot', 'mouse', 'deer', 'cat', 'rabbit', 'fox', 'bear'].map((key, index) => [index, key]));
-  const g = publicCombatGame({ picks }), useId = g.declare(0, { gameRound: boundary });
-  g.start(); g.rankings();
-  // A real earlier tie proves the observed list is known after the late victory is excluded.
-  for (const [gameRound, outcome] of [[boundary - 2, 'tie'], [boundary + 1, 'win']]) {
-    g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound, opponentId: g.ids[2], outcome });
-    g.action(g.judge, 'resolve_skill_battle', { reportId: g.room().current.battleReports.at(-1).id, approved: true });
-  }
-  const correct = gameRound => g.action(g.judge, 'set_elimination_round', { playerId: g.ids[1], gameRound });
-  const projected = room => deriveScores(ruleSet, room), audit = structuredClone(g.room().current.battleReports);
-  correct(7); const original = projected(g.room());
-  assert.equal(effects(original).filter(row => row.delta !== 0).length, 2);
-  assert.deepEqual(effects(original).filter(row => row.delta !== 0).map(row => row.delta), [reward, reward]);
-  assert.deepEqual(original.needs, []);
-  correct(5); const excluded = projected(g.room());
-  assert.deepEqual(effects(excluded), []); assert.deepEqual(excluded.needs, []);
-  assert.deepEqual(g.room().current.battleReports, audit);
-  correct(7); const restored = projected(g.room());
-  assert.deepEqual(effects(restored), effects(original)); assert.deepEqual(g.room().current.battleReports, audit);
-  assert.equal(restored.settlement.state, 'partial'); assert.equal(restored.settlement.results, null);
-  assert.ok(restored.diagnostics.every(row => row.kind === 'unmigratedAnimal'));
-  const reloaded = createTestEngine(g.engine.serialize());
-  assert.deepEqual(effects(projected(reloaded.getPrivateRoom(g.room().id))), effects(original));
-  assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.battleReports, audit);
-  const victoryId = audit.find(row => row.outcome === 'win').id;
-  g.action(g.judge, 'remove_skill_battle', { reportId: victoryId });
-  assert.deepEqual(effects(projected(g.room())), []);
-  const record = () => {
-    g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound: boundary + 1,
-      opponentId: g.ids[2], outcome: 'win' });
-    return g.room().current.battleReports.at(-1).id;
-  };
-  const rejectedId = record();
-  assert.ok(projected(g.room()).needs.some(row => row.query.kind === 'battle.result'));
-  g.action(g.judge, 'resolve_skill_battle', { reportId: rejectedId, approved: false });
-  const replacementId = record();
-  g.action(g.judge, 'resolve_skill_battle', { reportId: replacementId, approved: true });
-  const replacement = projected(g.room());
-  assert.deepEqual(replacement.needs, []);
-  assert.deepEqual(effects(replacement).filter(row => row.delta !== 0).map(row => row.delta), [reward, reward]);
-  assert.ok(effects(replacement).filter(row => row.delta !== 0)
-    .every(row => row.refs.some(ref => ref.kind === 'battle.result' && ref.key.id === replacementId)));
-  assert.deepEqual(g.room().current.battleReports.map(row => row.status), ['approved', 'withdrawn', 'rejected', 'approved']);
-  const replacementReload = createTestEngine(g.engine.serialize());
-  assert.deepEqual(effects(projected(replacementReload.getPrivateRoom(g.room().id))), effects(replacement));
 });
 
 // 原公共来源表三种来源归位，保留标题、物理事实与实际分数断言。

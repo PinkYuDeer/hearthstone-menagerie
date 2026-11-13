@@ -10,7 +10,6 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
-import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
@@ -128,25 +127,6 @@ test('panda 图鉴: native score without death timings → complete result needs
 test('panda 图鉴: explicit early death after a borrowed entry snapshot → pre-window recipient receives only an inactive note', () => {
   const result = evaluate(borrowed(9, 1, { F: 8 }));
   assert.equal(delta(result, 'F'), 0); assert.equal(result.effects.find(row => row.recipient === 'F').kind, 'note');
-});
-
-test('panda 图鉴: public adjudicate and clear → adapter supplies current rulings without changing the native identity', () => {
-  const game = publicCombatGame({ picks: { 0: 'panda' } }); game.start(); game.rankings();
-  // A passive grant has no skills[] row; the adjudication names the projected instance.
-  const grant = Object.values(game.room().current.ruleProjection?.executionStates ?? {}).find(row => row.animalKey === 'panda');
-  const before = grant.useId;
-  game.action(game.judge, 'adjudicate_panda', { instanceId: before,
-    payload: { simultaneousPlayerIds: [game.ids[3]], overrides: [{ playerId: game.ids[2], delta: -panda.params.reward }] } });
-  const adjusted = deriveScores(ruleSet, game.room());
-  const nativeEffects = adjusted.effects.filter(row => row.source.animalKey === 'panda' && row.source.origin === 'native');
-  assert.equal(nativeEffects.find(row => row.recipient === game.ids[2]).delta, panda.params.penalty);
-  assert.equal(nativeEffects.find(row => row.recipient === game.ids[3]).delta, 0);
-  game.action(game.judge, 'adjudicate_panda', { instanceId: before, payload: { simultaneousPlayerIds: [], overrides: [] } });
-  const cleared = deriveScores(ruleSet, game.room()).effects.filter(row => row.source.animalKey === 'panda');
-  assert.equal(cleared.find(row => row.recipient === game.ids[2]).delta, panda.params.reward);
-  assert.equal(cleared.find(row => row.recipient === game.ids[3]).delta, panda.params.reward);
-  assert.equal(cleared.every(row => row.source.useId === null && row.source.legacyRequestId === null
-    && row.source.instanceId === grant.instanceId), true);
 });
 
 // The winner is never eliminated, so its placement is timed at the game end. A reflection that

@@ -12,9 +12,8 @@ import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
-import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
-// Pure authored adapter boundary; actual records and approval use public commands below.
+// Pure authored adapter boundary; public-command coverage lives in the room partition.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(flamingo);
 const rulesFor = (opponents = []) => scoringRuleSet(flamingo, { opponents, facts: ruleSet.facts });
@@ -98,29 +97,6 @@ test('flamingo 图鉴: known bear target protection → kills are excluded befor
   const result = evaluate(coverage(native().pick('B', 'bear')), [bear]);
   assert.equal(delta(result, 'A'), flamingo.params.zeroKillPenalty);
   assert.equal(effects(result).some(row => row.combatEventId), false);
-});
-
-test('flamingo 图鉴: God predeclared target later becomes its host → preserve declaration with an inactive note', () => {
-  const game = publicCombatGame({ godAnimal: 'flamingo', godHost: 2 });
-  const requestId = game.declare(0, { targetId: game.ids[2] }, { god: true });
-  game.start(); game.bind(); game.rankings();
-  const result = deriveScores(ruleSet, game.room());
-  const own = effects(result).filter(row => row.source.useId === requestId);
-  assert.equal(game.room().current.skills.find(row => row.id === requestId).declaredBeforeBinding, true);
-  assert.equal(own[0].kind, 'note');
-  assert.equal(delta(result, game.ids[2]), 0);
-  assert.equal(result.needs.some(row => row.source.useId === requestId), false);
-});
-
-test('flamingo public evidence: target kills source then another player → both participants share actual events after source death', () => {
-  const game = publicCombatGame({ picks: { 0: 'flamingo' } });
-  const requestId = game.declare(0, { targetId: game.ids[2] }); game.start();
-  const first = game.combat(2, 0, 10), later = game.combat(2, 3, 12); game.rankings();
-  const before = structuredClone(game.room()), result = deriveScores(ruleSet, game.room());
-  const own = effects(result).filter(row => row.source.useId === requestId);
-  assert.equal(own.length, 4); assert.deepEqual(new Set(own.map(row => row.combatEventId)), new Set([first, later]));
-  assert.deepEqual(new Set(own.map(row => row.recipient)), new Set([game.ids[0], game.ids[2]]));
-  assert.deepEqual(game.room(), before);
 });
 
 // 原公共来源表三种来源归位，保留标题、物理事实与实际分数断言。

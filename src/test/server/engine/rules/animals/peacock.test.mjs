@@ -11,12 +11,10 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
-import { createTestEngine } from '#test/server/support/engine.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal, ANIMAL_CONTRACTS } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
-import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
 // Authored facts test the adapter/kernel boundary (§N.1.3), not product reachability.
 // Rule source: peacock 开屏, architecture §15.6, user D6 (1013/v2).
@@ -163,54 +161,6 @@ test('peacock 开屏: declaration shape → three distinct rounds and one or two
   assert.deepEqual(new Set(suite.checks.map(row => row.category)), new Set(ANIMAL_CONTRACTS));
   assert.deepEqual(suite.pending, []);
   assert.equal(suite.checks.filter(row => row.category === 'interactions').length, 9);
-});
-
-test('peacock D6 public actions: terminal correction and report replacement → scoring follows current facts and retains audit history', () => {
-  const picks = Object.fromEntries(['peacock', 'parrot', 'mouse', 'deer', 'cat', 'rabbit', 'fox', 'bear'].map((key, index) => [index, key]));
-  const g = publicCombatGame({ picks }), useId = g.declare(0, { ...payload(7), tribes: peacock.params.tribes.slice(0, 1) });
-  g.start(); g.rankings();
-  g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound: 7,
-    opponentId: g.ids[2], tribes: peacock.params.tribes.slice(0, 1),
-    selfCount: peacock.params.minCount, opponentCount: peacock.params.minCount });
-  const reportId = g.room().current.battleReports.at(-1).id;
-  g.action(g.judge, 'resolve_skill_battle', { reportId, approved: true });
-  const correct = gameRound => g.action(g.judge, 'set_elimination_round', { playerId: g.ids[1], gameRound });
-  const projected = room => deriveScores(ruleSet, room), audit = structuredClone(g.room().current.battleReports);
-  correct(7); const original = projected(g.room());
-  assert.deepEqual(effects(original).map(row => row.delta), [reward, reward]);
-  assert.deepEqual(original.needs, []);
-  correct(5); const excluded = projected(g.room());
-  assert.ok(effects(excluded).every(row => row.delta === 0)); assert.deepEqual(excluded.needs, []);
-  assert.deepEqual(g.room().current.battleReports, audit);
-  correct(7); const restored = projected(g.room());
-  assert.deepEqual(effects(restored), effects(original)); assert.deepEqual(g.room().current.battleReports, audit);
-  // Other public picks remain explicitly unmigrated in this isolated rule set.
-  assert.equal(restored.settlement.state, 'partial'); assert.equal(restored.settlement.results, null);
-  assert.ok(restored.diagnostics.every(row => row.kind === 'unmigratedAnimal'));
-  const reloaded = createTestEngine(g.engine.serialize());
-  assert.deepEqual(effects(projected(reloaded.getPrivateRoom(g.room().id))), effects(original));
-  assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.battleReports, audit);
-  g.action(g.judge, 'remove_skill_battle', { reportId });
-  assert.deepEqual(effects(projected(g.room())), []);
-  const record = () => {
-    g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound: 7,
-      opponentId: g.ids[2], tribes: peacock.params.tribes.slice(0, 1), selfCount: 0, opponentCount: 0 });
-    return g.room().current.battleReports.at(-1).id;
-  };
-  const rejectedId = record();
-  assert.ok(projected(g.room()).needs.some(row => row.query.kind === 'tribe.count'));
-  g.action(g.judge, 'resolve_skill_battle', { reportId: rejectedId, approved: false });
-  const replacementId = record();
-  g.action(g.judge, 'resolve_skill_battle', { reportId: replacementId, approved: true });
-  const replacement = projected(g.room());
-  assert.deepEqual(replacement.needs, []);
-  assert.deepEqual(effects(replacement).map(row => row.delta), [penalty, penalty]);
-  assert.ok(effects(replacement).every(row => row.refs.some(ref => ref.kind === 'tribe.count' && ref.key.id === replacementId)));
-  assert.deepEqual(g.room().current.battleReports.map(row => row.status), ['withdrawn', 'rejected', 'approved']);
-  for (const field of ['id', 'skillRequestId', 'gameRound', 'selfCount', 'opponentCount', 'approvedAt'])
-    assert.deepEqual(g.room().current.battleReports[0][field], audit[0][field]);
-  const replacementReload = createTestEngine(g.engine.serialize());
-  assert.deepEqual(effects(projected(replacementReload.getPrivateRoom(g.room().id))), effects(replacement));
 });
 
 test('peacock records: preparation and God inactivity read only the declared rounds and original activation boundary', () => {

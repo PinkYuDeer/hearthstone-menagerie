@@ -9,18 +9,15 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
-import { createTestEngine } from '#test/server/support/engine.mjs';
-import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { sourceScoreFixture, ids } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
-// Qualified facts isolate scoring; current public commands retain lifecycle contracts.
+// Qualified facts isolate scoring; public-command lifecycle contracts live in the room partition.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(spider, {
   facts: FACT_DEFINITIONS.map(row => row.kind === 'kill.cause' ? { ...row, derived: false } : row) });
-const publicRules = scoringRuleSet(spider);
 const rulesFor = (opponents = []) => scoringRuleSet(spider, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2) => scenario({ id: 'spider-score', matchRound }).players(roster).rankings(roster);
 const poison = (targetId = 'B') => base().pick('A', 'spider')
@@ -136,35 +133,6 @@ test('spider 投毒: real target protection at the kill round → no poison scor
   const early = evaluate(death(terminal(firstGame()), { gameRound: 8 }), [bear]);
   const late = evaluate(death(terminal(firstGame()), { gameRound: 9 }), [bear]);
   assert.equal(delta(early, 'C'), spider.params.otherKillerPenalty); assert.equal(delta(late, 'C'), 0);
-});
-
-test('spider public commands: self-target and delayed death after the caster dies → shared true target kill still charges its actual killer', () => {
-  const g = publicCombatGame({ picks: { 0: 'spider', 1: 'parrot' } });
-  const requestId = g.declare(0, { targetId: g.ids[2] }); g.start();
-  g.combat(3, 0, 6); const eventId = g.combat(4, 2, 10);
-  g.rankings([1, 3, 6, 7, 5, 4, 2, 0].map(index => g.ids[index]));
-  const before = structuredClone(g.room()), result = deriveScores(publicRules, g.room());
-  const effect = own(result).find(row => row.source.useId === requestId);
-  assert.equal(effect.recipient, g.ids[4]); assert.equal(effect.delta, spider.params.otherKillerPenalty);
-  assert.ok(effect.refs.some(ref => ref.identity.eventId === eventId)); assert.deepEqual(g.room(), before);
-  const restored = createTestEngine(g.engine.serialize());
-  assert.deepEqual(own(deriveScores(publicRules, restored.getPrivateRoom(g.room().id))), own(result));
-  const self = publicCombatGame({ picks: { 0: 'spider' } });
-  const selfId = self.declare(0, { targetId: self.ids[0] }); self.start(); self.combat(2, 0, 10);
-  self.rankings([1, 3, 4, 5, 6, 7, 2, 0].map(index => self.ids[index]));
-  assert.equal(own(deriveScores(publicRules, self.room())).find(row => row.source.useId === selfId).recipient, self.ids[2]);
-});
-
-test('spider public God parrot: target later becomes its own host → self-target remains valid and copy ownership is retained', () => {
-  const g = publicCombatGame({ picks: { 0: 'spider' }, godAnimal: 'parrot', godHost: 3 });
-  g.declare(0, { targetId: g.ids[1] });
-  const grant = g.declare(null, { mode: 'copy', targetId: g.ids[0] }, { god: true });
-  const use = g.declare(null, { mode: 'use', targetId: g.ids[3] }, { god: true });
-  g.start(); g.bind(); g.combat(4, 3, 9); g.rankings();
-  const effect = own(deriveScores(scoringRuleSet(spider, { opponents: [parrot] }), g.room())).find(row => row.source.useId === use);
-  assert.equal(effect.recipient, g.ids[4]); assert.equal(effect.delta, spider.params.otherKillerPenalty);
-  assert.equal(effect.source.origin, 'symbiosis'); assert.equal(effect.source.subjectId, g.ids[3]);
-  assert.equal(effect.source.ownerId, g.room().god.id); assert.equal(effect.source.grantUseId, grant);
 });
 
 test('spider review inputs: current declared victim and projected obligation target remain separate read-only coordinates', () => {

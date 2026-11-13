@@ -8,7 +8,6 @@ import deer from '#server/engine/rules/animals/deer.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
-import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -89,29 +88,6 @@ test('deer 联动: production read adapter receives a saved declaration → deri
   assert.equal(scoreFor(result, 'A'), 4);
   assert.equal(result.effects[0].source.useId, 'link');
   assert.equal(result.settlement.results.find(row => row.playerId === 'A').baseScore, 5);
-});
-
-test('deer 联动: public God declaration targets the future host → bound self link remains valid with zero delta', () => {
-  const game = publicCombatGame({ godAnimal: 'deer', godHost: 3 });
-  const requestId = game.declare(null, { targetId: game.subject }, { god: true });
-  const beforeBinding = game.room().current.skills.find(use => use.id === requestId);
-  assert.equal(beforeBinding.declaredBeforeBinding, true);
-  assert.equal(beforeBinding.playerId, null);
-  assert.equal(beforeBinding.status, 'approved');
-  game.start(); game.bind(); game.rankings([game.subject, ...game.ids.filter(id => id !== game.subject)]);
-  // The record keeps the declaration unbound; the executor projection carries the
-  // effective subject and effect status (table B: playerId/effectStatus are projections).
-  const bound = game.room().current.ruleProjection?.executionStates?.[requestId];
-  assert.equal(bound.subjectId, game.subject);
-  assert.equal(bound.effectStatus, 'active');
-  // The legacy calcSettlement reads the old bound playerId record; the new layer
-  // keeps that field as a projection, so only the current derivation is asserted.
-  const current = deriveScores(ruleSet, game.room()).effects.filter(row => row.source.useId === requestId);
-  assert.equal(current.length, 1);
-  assert.equal(current[0].kind, 'score');
-  assert.equal(current[0].delta, 0);
-  assert.equal(current[0].source.origin, 'symbiosis');
-  assert.equal(current[0].recipient, game.subject);
 });
 
 test('deer 联动: authored self target lacks a prebinding God provenance → invalid native and already-bound uses reject', () => {
