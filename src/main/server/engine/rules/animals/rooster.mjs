@@ -315,4 +315,30 @@ export default defineAnimal({
     xin: ({ rank }) => `五德·信：最终第${rank}名`, noCourage: '五德·勇：完整证据确认本窗口没有达标战斗',
     renBeforeEntry: '五德·仁：首次击杀发生在能力生效前', outsideWindow: '五德：本次不在能力有效窗口内',
   } },
+  demo: {
+    plans(ctx) {
+      if (ctx.purpose !== 'armor') return null;
+      const { room, choose, helpers } = ctx, check = helpers.check;
+      if (!['postgame', 'settlement'].includes(room.phase)
+        || room.current.postgamePreparation?.combatReady === false
+        || !check?.required || check.status !== 'waiting') return null;
+      // 被动授予没有声明行，须用实际主体及共生拥有者区分同一名选手的记录。
+      const subject = check.skillRequestId != null ? { skillRequestId: check.skillRequestId }
+        : { playerId: check.playerId, ...(check.kind === 'god' ? { actorType: 'god', ownerId: check.participantId } : {}) };
+      const previous = [...(room.current.battleReports ?? [])].reverse().find(report =>
+        report.skillRequestId === check.skillRequestId
+        && (check.skillRequestId != null || report.playerId === check.playerId)
+        && report.metric === 'armored_win' && ['pending', 'approved'].includes(report.status));
+      if (previous) return [{ actor: 'judge', payload: { type: 'remove_skill_battle', reportId: previous.id } }];
+      const gameRound = check.gameRound ?? Math.min(100, Math.max(14, Number(room.current.god?.effectStartRound) || 1,
+        ...Object.values(room.current.eliminationRounds ?? {}).map(Number),
+        ...(room.current.combatEvents ?? []).map(event => Number(event.gameRound) || 1)));
+      return [{ actor: 'owner', payload: { type: 'record_skill_battle', ...subject, metric: 'armored_win',
+        gameRound, armor: choose([0, 1, 3, 5]) } }];
+    },
+    lesson({ purpose, payload, plan }) {
+      return purpose === 'actionLabel' && plan != null && payload?.type === 'record_skill_battle' && payload.metric === 'armored_win'
+        ? '登记夺冠护甲（有甲或无甲）' : null;
+    },
+  },
 });

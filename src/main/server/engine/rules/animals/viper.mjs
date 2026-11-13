@@ -223,4 +223,28 @@ export default defineAnimal({
     beforeEntry: '毒液：声明回合早于共生生效，不产生分数',
     outsideWindow: '毒液：命中不在本次能力有效窗口内',
   } },
+  demo: {
+    opening: { order: 5 },
+    declarations({ start, choose }) {
+      return [{ gameRound: Math.max(6, start) + Math.floor(choose([0, 1, 2, 3])),
+        targetRank: choose([1, 2, 3, 4, 5, 6, 7, 8]) }];
+    },
+    plans({ purpose, room, request, choose }) {
+      if (purpose !== 'target' || !['playing', 'postgame'].includes(room.phase) || request?.status !== 'approved'
+        || request.withdrawn || request.withdrawnAt || request.withdrawnWithRequestId
+        || (request.kind ?? request.payload?.mode) === 'copy'
+        || !(request.payload?.hits ?? [request.payload ?? {}]).every(hit => hit?.targetId == null)) return null;
+      return [{ actor: 'judge', lesson: 'viper-target', payload: { type: 'confirm_viper_target', requestId: request.id,
+        payload: { targetId: choose(room.players).id } } }];
+    },
+    lesson({ purpose, room, request, guide, mode, payload }) {
+      if (purpose === 'actionLabel') return payload?.type === 'confirm_viper_target' ? '裁判确认毒液目标' : null;
+      if (purpose === 'guide') return mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && request
+        ? { reviewStep: 'viper-live' } : {};
+      if (purpose === 'lesson') return guide?.kind === 'review' && guide.step === 'viper-live'
+        ? { key: 'review:viper-live', judgeOnboarding: mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' }
+        : {};
+      return {};
+    },
+  },
 });

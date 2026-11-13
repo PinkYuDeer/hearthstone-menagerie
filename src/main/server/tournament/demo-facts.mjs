@@ -1,62 +1,89 @@
 /** Only simulated physical observations are registered here. Kills, battle
  * reports and standings are recorded through the ordinary public commands. */
 import { createHash } from 'node:crypto';
-import { definitionFor, activeUse, isAnimal, kindOf } from '#server/tournament/demo-rules.mjs';
+import { definitionFor, activeUse, kindOf } from '#server/tournament/demo-rules.mjs';
+import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
+import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { evidenceNeeds } from '#server/engine/rules/adapters/evidence-needs.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 
-const roleOfPick = pick => pick;
-/** Coverage metric for every animal fact kind that needs an interval proof. */
-const FACT_COVERAGE = { kill: 'kills', damage: 'damage', 'battle.result': 'battles',
-  'survival.killable': 'survival', 'battle.courage': 'courage',
-  'board.minionCount': 'activities', 'tavern.upgrade': 'activities' };
+const factsByKind = new Map(FACT_DEFINITIONS.map(fact => [fact.kind, fact]));
 
-/** The animal a player actually scores: an approved parrot copy borrows its donor. */
-function playerAnimal(room, playerId) {
-  const own = definitionFor(roleOfPick((room.current.picks ?? {})[playerId]));
-  if (!own) return null;
-  if (own.key !== 'parrot') return own;
-  const copy = (room.current.skills ?? []).find(use => (use.kind ?? use.payload?.mode) === 'copy'
-    && use.status === 'approved' && use.actorType !== 'god' && use.playerId === playerId);
-  if (!copy) return own;
-  return definitionFor(copy.payload?.copiedAnimalKey ?? roleOfPick(room.current.picks?.[copy.payload?.targetId])) ?? own;
+/** Derived facts carry their original input kinds; visit each dependency once. */
+function factClosure(kinds) {
+  const found = new Map();
+  function visit(kind) {
+    if (found.has(kind)) return;
+    const fact = factsByKind.get(kind);
+    if (!fact) return;
+    found.set(kind, fact);
+    for (const input of fact.inputKinds ?? []) visit(input);
+  }
+  kinds.forEach(visit);
+  return [...found.values()];
 }
 
-/** Only the metrics an in-play animal actually scores need a coverage closure.
- * Kill facts are also read for someone else's targets (Flamingo manipulates a
- * target's kills), so that metric is closed for the whole table. */
+function effectiveDefinition(room, animalKey, source) {
+  const own = definitionFor(animalKey);
+  if (!own || !isGrantProvider(own.key)) return own;
+  try { return definitionFor(animalForUse(room, { ...source, animalKey: own.key, kind: 'use', payload: {} })) ?? own; }
+  catch { return own; }
+}
+function playerAnimal(room, playerId) {
+  return effectiveDefinition(room, room.current.picks?.[playerId], { playerId });
+}
+function borrowedAnimal(room) {
+  return effectiveDefinition(room, room.current.god?.borrowedAnimalKey,
+    { actorType: 'god', ownerId: room.god?.id, playerId: room.current.god?.boundPlayerId });
+}
+function activeDefinitions(room) {
+  return (room.players ?? []).map(player => playerAnimal(room, player.id)).concat(borrowedAnimal(room)).filter(Boolean);
+}
+
+/** Physical kills may be observed for another skill's target, so their finite
+ * proof covers the table. Other metrics belong to the actual scoring holder. */
 export function demoCoverageMetrics(room, playerId) {
-  const definitions = [];
-  const own = playerAnimal(room, playerId);
-  if (own) definitions.push(own);
-  if (room.current.god?.boundPlayerId === playerId) {
-    const god = definitionFor(room.current.god?.borrowedAnimalKey);
-    if (god) definitions.push(god);
-  }
-  const metrics = definitions.flatMap(definition => (definition.uses ?? []).map(kind => FACT_COVERAGE[kind]).filter(Boolean));
-  if (killsReferenced(room)) metrics.push('kills');
+  const definitions = [playerAnimal(room, playerId),
+    ...(room.current.god?.boundPlayerId === playerId ? [borrowedAnimal(room)] : [])].filter(Boolean);
+  const metrics = definitions.flatMap(definition => factClosure(definition.uses ?? [])
+    .map(fact => fact.coverage).filter(Boolean));
+  const sharedCoverage = factsByKind.get('kill').coverage;
+  if (activeDefinitions(room).some(definition => factClosure(definition.uses ?? [])
+      .some(fact => fact.kind === 'kill'))) metrics.push(sharedCoverage);
   return [...new Set(metrics)];
 }
 
-function killsReferenced(room) {
-  const definitions = (room.players ?? []).map(player => playerAnimal(room, player.id));
-  const god = room.current.god?.borrowedAnimalKey == null ? null : definitionFor(room.current.god.borrowedAnimalKey);
-  if (god) definitions.push(god);
-  return definitions.some(definition => definition?.uses?.includes('kill'));
+/** Observe a complete board only when a real fact dependency reads it. */
+export function demoBoardNeeded(room) {
+  return activeDefinitions(room).some(definition => factClosure(definition.uses ?? [])
+    .some(fact => fact.kind === 'board.recruitStart'));
 }
 
-/** Boards are only observed when an in-play animal reads them. */
-export function demoBoardNeeded(room) {
-  const definitions = (room.players ?? []).map(player => playerAnimal(room, player.id))
-    .concat(room.current.god?.borrowedAnimalKey == null ? [] : [definitionFor(room.current.god.borrowedAnimalKey)]);
-  return definitions.some(definition => definition?.uses?.includes('board.recruitStart'));
+const pureFactPlan = (room, kind, key, value, suffix) => ({ actor: 'judge', payload: {
+  type: 'record_rule_fact', kind, key, value, operationId: `demo-physical-${room.roundNumber}-${suffix}` } });
+const hasFact = (room, kind, key) => (room.current.ruleFacts ?? []).some(row => row.status !== 'withdrawn'
+  && row.kind === kind && Object.entries(key).every(([name, value]) => JSON.stringify(row.key?.[name]) === JSON.stringify(value)));
+function animalIntents(room, purpose, { mode = null, choose = items => items[0], shuffle = items => [...items] } = {}) {
+  return (room.current.skills ?? []).filter(request => activeUse(request) && request.status === 'approved'
+    && kindOf(request) !== 'copy').flatMap(request => {
+    const animalKey = animalForUse(room, request), definition = definitionFor(animalKey);
+    const source = { animalKey, playerId: request.playerId ?? null, actorType: request.actorType ?? 'player',
+      ownerId: request.ownerId ?? request.playerId ?? null };
+    return definition?.demo?.plans?.({ room, source, request, purpose, mode, choose, shuffle,
+      helpers: { hasFact: (kind, key) => hasFact(room, kind, key),
+        factPlan: (kind, key, value, suffix) => pureFactPlan(room, kind, key, value, suffix) } }) ?? [];
+  });
 }
+const wrapIntent = (room, token, intent) => ({ token,
+  ...(intent.lesson ? { lesson: intent.lesson } : {}),
+  ...(intent.priority !== undefined ? { priority: intent.priority } : {}),
+  payload: { ...intent.payload, revision: room.revision } });
 
 const factPlan = (room, token, kind, key, value, suffix) => ({ token, payload: {
-  type: 'record_rule_fact', kind, key, value, operationId: `demo-physical-${room.roundNumber}-${suffix}` } });
+  type: 'record_rule_fact', kind, key, value, operationId: `demo-physical-${room.roundNumber}-${suffix}`, revision: room.revision } });
 const revisePlan = (room, token, fact, value, suffix) => ({ token, payload: {
   type: 'revise_rule_fact', factId: fact.id, version: fact.version, key: fact.key, value,
-  note: '演示模拟的实际观测已推进', operationId: `demo-physical-${room.roundNumber}-${suffix}` } });
+  note: '演示模拟的实际观测已推进', operationId: `demo-physical-${room.roundNumber}-${suffix}`, revision: room.revision } });
 
 /** The isolated opening scenario has a fixed full-table initial armor frame. */
 export function demoOpeningFactPlan(room, judgeToken) {
@@ -66,20 +93,18 @@ export function demoOpeningFactPlan(room, judgeToken) {
     initialArmorByPlayer: Object.fromEntries(room.players.map((player, index) => [player.id, index * 2])) }, 'initial-armor');
 }
 
-/** The tutorial's rabbit receipt window and the lion's survivor board must be
- * observed against a recorded physical clock. The demo advances that clock to
- * the latest round it simulated. */
-export function demoClockRound(room) {
-  const rounds = (room.current.skills ?? []).filter(request => activeUse(request) && request.status === 'approved'
-      && kindOf(request) !== 'copy' && (isAnimal(room, request, 'rabbit') || isAnimal(room, request, 'lion')))
-    .map(request => Number(isAnimal(room, request, 'rabbit') ? request.payload?.gameRound : request.payload?.effectiveRound))
-    .filter(Number.isSafeInteger);
-  return rounds.length ? Math.max(2, Math.max(...rounds)) : null;
+/** Animals request the physical boundary their existing lesson needs. The
+ * driver advances only to the latest requested observation, never a score. */
+export function demoClockRound(room, options = {}) {
+  const rounds = animalIntents(room, 'clock', options)
+    .filter(intent => intent.actor === 'judge' && intent.payload?.kind === 'game.clock')
+    .map(intent => Number(intent.payload.value?.gameRound)).filter(Number.isSafeInteger);
+  return rounds.length ? Math.max(2, ...rounds) : null;
 }
 
-export function demoClockPlan(room, judgeToken) {
+export function demoClockPlan(room, judgeToken, options = {}) {
   if (!['playing', 'postgame'].includes(room.phase)) return null;
-  const desired = demoClockRound(room);
+  const desired = demoClockRound(room, options);
   if (desired == null) return null;
   const fact = (room.current.ruleFacts ?? []).find(row => row.kind === 'game.clock' && row.status !== 'withdrawn');
   if (Number(fact?.value?.gameRound) >= desired) return null;
@@ -163,20 +188,13 @@ export function demoEvidencePlan(room, judgeToken, { choose = items => items[0] 
 
 /** Synthetic demonstrations own the entire observation stream. Referee closure
  * explicitly attests that generated stream; approval alone never proves it. */
-export function demoFactPlan(room, judgeToken, { choose = () => null } = {}) {
+export function demoFactPlan(room, judgeToken, { choose = () => null, mode = null,
+  shuffle = items => [...items] } = {}) {
   if (!['playing', 'postgame', 'settlement'].includes(room.phase)) return null;
-  const facts = room.current.ruleFacts ?? [];
-  const has = (kind, key) => facts.some(row => row.status !== 'withdrawn' && row.kind === kind
-    && Object.entries(key).every(([name, value]) => JSON.stringify(row.key?.[name]) === JSON.stringify(value)));
+  const has = (kind, key) => hasFact(room, kind, key);
   const plan = (kind, key, value, suffix) => factPlan(room, judgeToken, kind, key, value, suffix);
-  const skills = (room.current.skills ?? []).filter(row => row.status === 'approved' && kindOf(row) !== 'copy');
-  for (const request of skills.filter(row => isAnimal(room, row, 'fox'))) {
-    const key = { playerId: request.playerId, gameRound: Number(request.payload?.effectiveRound ?? request.payload?.gameRound + 1) };
-    if (!Number.isSafeInteger(key.gameRound) || has('opponent.actual', key)) continue;
-    const opponentId = choose(room.players.filter(player => player.id !== request.playerId).map(player => player.id));
-    if (!opponentId) continue;
-    return plan('opponent.actual', key, { opponentId, ghost: false }, `actual-opponent-${request.id}`);
-  }
+  const intent = animalIntents(room, 'fact', { choose, mode, shuffle }).find(row => row.actor === 'judge');
+  if (intent) return wrapIntent(room, judgeToken, intent);
   // Coverage facts are physical closures and may be registered while the last
   // round still shows its play page: the finish gate reads them first.
   if ((room.current.physicalRankings ?? []).filter(Boolean).length < room.players.length - 1) return null;

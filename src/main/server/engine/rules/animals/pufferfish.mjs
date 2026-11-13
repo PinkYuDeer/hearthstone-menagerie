@@ -405,4 +405,6 @@ export default defineAnimal({
         : `河豚已引爆；${progress}，${protectedCount}位受保护选手继续比赛`;
     },
   } },
+  // 演示：原独立教学的候选与顺序，不参与真实计分或采集。
+  demo: { opening: { skipOpeningGod: true } },
 });

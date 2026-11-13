@@ -5,8 +5,11 @@ import { DemoController } from '#server/tournament/demo.mjs';
 // Stage 09 task 5 (auto seed 26): a passive grant such as a God-borrowed rooster has no
 // declaration, so its championship-armor report names the subject (and for the God the owner),
 // the same shape the animal-source fixtures record; a request id of null was rejected.
-const room = check => ({ id: 'room', phase: 'postgame', current: { battleReports: [], combatEvents: [], eliminationRounds: {},
-  postgamePreparation: { combatReady: true, armorChecks: [{ required: true, status: 'waiting', gameRound: 18, ...check }] } } });
+const room = check => ({ id: 'room', phase: 'postgame', roundNumber: 2, players: [{ id: 'P5' }],
+  current: { picks: { P5: 'elephant' }, god: { borrowedAnimalKey: 'rooster' },
+    battleReports: [], combatEvents: [], eliminationRounds: {},
+    postgamePreparation: { combatReady: true, armorChecks: [{ required: true, status: 'waiting',
+      animalKey: 'rooster', gameRound: 18, ...check }] } } });
 
 test('demo armor plan: passive God check → report by subject, God actor and owner, never a null request', () => {
   const plan = new DemoController(null, { random: () => 0 }).armorCheckPlan(room({ skillRequestId: null, participantId: 'god-1', playerId: 'P5', kind: 'god' }), 'judge');

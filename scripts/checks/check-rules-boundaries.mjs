@@ -199,7 +199,7 @@ function contextFor(ast) {
   return { values, variable, numeric, animal, definitions, functions };
 }
 
-function recordsEvidenceFunctions(ast, { values, variable, definitions, functions }) {
+function recordsEvidenceFunctions(ast, { values, variable, definitions, functions }, { facet = 'records', methods = null } = {}) {
   const allFunctions = new Set(), parents = new WeakMap();
   walk(ast, (node, ancestors) => {
     parents.set(node, ancestors.at(-1));
@@ -224,11 +224,12 @@ function recordsEvidenceFunctions(ast, { values, variable, definitions, function
       || !values(node.callee).has('module:#server/engine/rules/define-animal.mjs.defineAnimal')) return;
     for (const definition of resolveValues(node.arguments[0])) {
       if (definition.type !== 'ObjectExpression') continue;
-      for (const property of definition.properties.filter(item => item.type === 'Property' && propertyKey(item) === 'records')) {
+      for (const property of definition.properties.filter(item => item.type === 'Property' && propertyKey(item) === facet)) {
         for (const map of resolveValues(property.value)) {
           if (map.type !== 'ObjectExpression') continue;
-          recordProperties.add(property);
-          for (const method of map.properties.filter(item => item.type === 'Property')) {
+          if (methods === null) recordProperties.add(property);
+          for (const method of map.properties.filter(item => item.type === 'Property'
+             && (methods === null || methods.includes(propertyKey(item))))) {
             recordProperties.add(method);
             for (const fn of resolveValues(method.value).filter(fnType)) recordRoots.add(fn);
           }
@@ -311,6 +312,7 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
   const pure = /^src\/main\/server\/engine\/rules\/(?:kernel|animals)\//.test(file), mapping = file === 'src/main/server/engine/rules/ruleset.mjs';
   const animalModule = /^src\/main\/server\/engine\/rules\/animals\//.test(file);
   const recordReaders = animalModule ? recordsEvidenceFunctions(ast, context) : new Set();
+  const demoPlans = animalModule ? recordsEvidenceFunctions(ast, context, { facet: 'demo', methods: ['plans'] }) : new Set();
   // The 2026-11-05 plan change retires C3's line cap immediately.
   // R4a introduces the complete animal-section check with the module migration.
   const borrowed = node => [...values(node)].some(inputOrigin);
@@ -331,10 +333,19 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
   };
   walk(ast, (node, ancestors) => {
     const functionScope = [...ancestors].reverse().find(fnType);
-    if (animalModule && !recordReaders.has(functionScope) && (node.type === 'Identifier' && evidenceField(node.name)
-      || node.type === 'MemberExpression' && evidenceField(key(node))
-      || ['Property', 'MethodDefinition', 'PropertyDefinition'].includes(node.type) && evidenceField(propertyKey(node))))
+    // A demo may emit the public command's reportId key, never consume evidence
+    // qualification. This exception does not apply to shared scoring helpers.
+    const commandReference = demoPlans.has(functionScope) && node.type === 'Property'
+      && !node.computed && !node.shorthand && propertyKey(node) === 'reportId';
+    const commandReferenceName = demoPlans.has(functionScope) && node.type === 'Identifier'
+      && ancestors.at(-1)?.type === 'Property' && ancestors.at(-1).key === node
+      && !ancestors.at(-1).computed && !ancestors.at(-1).shorthand && node.name === 'reportId';
+    if (animalModule && !recordReaders.has(functionScope) && !commandReference && !commandReferenceName
+      && (node.type === 'Identifier' && evidenceField(node.name)
+        || node.type === 'MemberExpression' && evidenceField(key(node))
+        || ['Property', 'MethodDefinition', 'PropertyDefinition'].includes(node.type) && evidenceField(propertyKey(node)))) {
       add(node, 'C2-evidence');
+    }
     if (['ImportDeclaration', 'ExportAllDeclaration', 'ExportNamedDeclaration', 'ImportExpression'].includes(node.type) && node.source) moduleCheck(node, literal(node.source));
     if (node.type === 'ImportDeclaration' && canonicalModule(node.source.value) === 'node:crypto') {
       if (node.specifiers.some(item => /^random|^generateKey/.test(item.imported?.name ?? ''))) add(node, 'B6-random');

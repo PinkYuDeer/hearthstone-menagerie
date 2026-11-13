@@ -3,11 +3,14 @@ import { RoomEngine, RoomError } from '#server/engine/room/engine.mjs';
 import { allowedAnimals } from '#server/engine/room/commands/draft.mjs';
 import { RULE_SET, animalKeyOf } from '#server/engine/rules/index.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
-import { demoLionBoardPlan } from '#server/tournament/demo-lion.mjs';
+import { demoBoardPlan } from '#server/tournament/demo-lion.mjs';
+import { demoDeclarationCandidates } from '#server/engine/rules/shared/demo-declarations.mjs';
+import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
+import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { demoBoardNeeded, demoClockPlan, demoEvidencePlan, demoFactPlan, demoOpeningFactPlan, demoTerminalPlan } from '#server/tournament/demo-facts.mjs';
-import { PASSIVE_ROLES, TRIBES, activeUse, animalKeyOfUse, awaitingViperTargets, deathRoundOf, deathRounds,
-  definitionFor, demoBoardPlayers, demoRefreshEnabled, effectiveRole, isAnimal, kindOf, latestBoardRound, pufferBlast,
-  refreshAnimalEnabled } from '#server/tournament/demo-rules.mjs';
+import { PASSIVE_ROLES, activeUse, awaitingViperTargets, deathRoundOf, deathRounds,
+  definitionFor, demoBoardPlayers, demoRefreshEnabled, effectiveRole, kindOf, latestBoardRound, pufferBlast,
+  openingAnimals, refreshAnimalEnabled } from '#server/tournament/demo-rules.mjs';
 
 const NAMES = Object.freeze(['云朵', '松果', '晚星', '团子', '竹叶', '泡泡', '月牙', '山风', '小满', '薄荷', '奶糖', '海盐', '小雪', '青柠', '麦芽', '柚子']);
 const SKILL_PHASES = new Set(['pregame', 'playing', 'postgame']);
@@ -20,6 +23,13 @@ const numbered = players => [...players].sort((a, b) => (a.number ?? a.seat ?? 9
 const animalOfPick = animalKey => { try { return animalKeyOf(roleOf(animalKey)); } catch { return null; } };
 const prep = room => room.current.preparation ?? {};
 const postgame = room => room.current.postgamePreparation ?? {};
+const readonlyDemo = value => {
+  if (!value || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return Object.freeze(value.map(readonlyDemo));
+  return Object.freeze(Object.fromEntries(Object.entries(value)
+    .filter(([key]) => !/token|password|secret|authorization|cookie/i.test(key))
+    .map(([key, child]) => [key, readonlyDemo(child)])));
+};
 
 /** The isolated demonstration owns its own engine; the live room never sees it. */
 export class DemoEngine {
@@ -82,13 +92,15 @@ export class DemoEngine {
     const opening = room.players.find(player => player.id === this.demoOpeningPlayerId);
     const first = room.players.find(player => player.number === 1);
     if (opening && first) [opening.number, first.number] = [first.number, opening.number];
-    const examples = [opening ? 'elephant' : 'deer', 'rabbit', 'panda', 'weasel', 'viper', 'monkey', 'wolf', 'pangolin'];
+    const examples = openingAnimals(Boolean(opening));
     numbered(room.players).forEach((player, index) => { room.current.picks[player.id] = examples[index]; });
   }
 
   chooseAnimalRefreshIndex(room, player, candidates) {
     if (this.tutorialExamples && room.roundNumber === 1 && player.id === this.demoOpeningPlayerId
-        && !(room.current.animalRefreshes ?? []).some(receipt => receipt.playerId === player.id)) return candidates.indexOf('deer');
+        && !(room.current.animalRefreshes ?? []).some(receipt => receipt.playerId === player.id)) {
+      return candidates.findIndex(key => definitionFor(key)?.demo?.opening?.refresh === true);
+    }
     return (this.engine.options?.randomInt ?? randomInt)(candidates.length);
   }
 }
@@ -216,7 +228,8 @@ export class DemoController {
     if (room.phase !== 'playing') return false;
     const states = room.current.ruleProjection?.executionStates ?? {};
     return (room.current.skills ?? []).some(request => {
-      if (request.status !== 'approved' || kindOf(request) === 'copy' || effectiveRole(room, request) !== 'lion') return false;
+      if (request.status !== 'approved' || kindOf(request) === 'copy'
+        || !definitionFor(effectiveRole(room, request))?.execution?.rules?.includes('elimination.adjudicate')) return false;
       const runtime = states[request.id];
       if (!runtime || runtime.executionConfirmed || (!runtime.executionStatus && !runtime.collaboration)) return false;
       return !runtime.ineffective && runtime.targetIds?.includes(playerId);
@@ -263,7 +276,8 @@ export class DemoController {
     // The novice player also skips hawk's whole-table armor lesson. Referee
     // teaching, manual picks, observer modes and the ordinary driver retain it.
     return ['player', 'judge'].includes(this.mode) && [2, 3].includes(room.roundNumber)
-      ? available.filter(role => role !== 'cat' && role !== 'rabbit' && (this.mode !== 'player' || role !== 'goshawk')) : available;
+      ? available.filter(role => !definitionFor(role)?.demo?.opening?.skipGuidedLater
+        && (this.mode !== 'player' || !definitionFor(role)?.demo?.opening?.skipPlayerLater)) : available;
   }
 
   chooseRole(room, available) {
@@ -316,7 +330,7 @@ export class DemoController {
       // later rounds and unrestricted observer modes retain the whole roster.
       const guidedOpening = room.roundNumber === 1 && ['player', 'judge'].includes(this.mode);
       const animalKey = this.chooseRole(room, pool.filter(role => !banned.includes(role) && !picked.includes(role)
-        && (!guidedOpening || role !== 'pufferfish')));
+        && (!guidedOpening || !definitionFor(role)?.demo?.opening?.skipOpeningGod)));
       return animalKey ? { token: judgeToken, animalKey, payload: { type: 'choose_god_role', animalKey } } : null;
     }
     return null;
@@ -391,8 +405,8 @@ export class DemoController {
         : request.actorType !== 'god' && request.playerId === source.playerId);
       if (own.some(request => request.status === 'pending')) continue;
       const copy = own.find(request => kindOf(request) === 'copy' && request.status === 'approved');
-      const parrotRole = 'parrot';
-      if (source.animalKey === parrotRole && !copy) {
+      const grantsAbility = !!definitionFor(source.animalKey) && isGrantProvider(source.animalKey);
+      if (grantsAbility && !copy) {
         for (const payload of this.payloads(room, source, source.animalKey, 'copy', own)) {
           if (this.declaration(room, source, source.animalKey, 'copy', payload)) {
             plans.push(this.planned(room, source, source.animalKey, 'copy', payload));
@@ -401,7 +415,7 @@ export class DemoController {
         }
         continue;
       }
-      const effective = source.animalKey === parrotRole
+      const effective = grantsAbility
         ? copy.payload?.copiedAnimalKey ?? roleOf(room.current.picks[copy.payload?.targetId])
         : source.animalKey;
       const definition = definitionFor(effective);
@@ -433,8 +447,8 @@ export class DemoController {
       payload: { type: source.actorType === 'god' ? 'request_god_skill' : 'request_skill', payload, kind } };
     // The live room rolls koi dice server-side; only the declaration needs a
     // unique operation id so the command can lock that roll.
-    if (effective === 'koi') plan.payload.operationId =
-      `demo-koi-${room.id.slice(0, 8)}-${room.roundNumber}-${++this.koiSerial}-physical`;
+    if (definitionFor(effective)?.random) plan.payload.operationId =
+      `demo-random-${room.id.slice(0, 8)}-${room.roundNumber}-${++this.koiSerial}-physical`;
     return plan;
   }
 
@@ -450,7 +464,8 @@ export class DemoController {
     for (const request of room.current.skills ?? []) {
       if (requestId && request.id !== requestId) continue;
       if (request.status === 'pending') return plan({ type: 'resolve_skill', requestId: request.id, approved: true }, 'application', request);
-      const lionBoard = demoLionBoardPlan(this.internal(room), judgeToken, request.id);
+      const lionBoard = demoBoardPlan(this.internal(room), judgeToken, request.id,
+        { mode: this.mode, choose: items => this.choose(items), shuffle: items => this.shuffle(items) });
       if (lionBoard) return lionBoard;
       const execution = EXECUTION_PHASES.has(room.phase)
         ? this.deliveryPlan(room, judgeToken, request.id) ?? this.confirmationPlan(room, judgeToken, request.id) : null;
@@ -486,9 +501,15 @@ export class DemoController {
       }
     }
     if (['playing', 'postgame'].includes(room.phase)) {
-      const poison = awaitingViperTargets(room)[0];
-      if (poison) return plan({ type: 'confirm_viper_target', requestId: poison.id,
-        payload: { targetId: this.choose(room.players).id } }, 'viper-target', poison);
+      const pendingTarget = awaitingViperTargets(room)[0];
+      if (pendingTarget) {
+        const source = { playerId: pendingTarget.playerId, ownerId: pendingTarget.ownerId,
+          actorType: pendingTarget.actorType ?? 'player', animalKey: pendingTarget.animalKey,
+          token: pendingTarget.actorType === 'god' ? judgeToken : this.botToken(room, pendingTarget.playerId) };
+        const targetPlan = this.animalPlans(room, source, judgeToken,
+          { purpose: 'target', request: pendingTarget, animalKey: effectiveRole(room, pendingTarget) })[0];
+        if (targetPlan) return targetPlan;
+      }
       const playerId = (room.current.timingMissingPlayerIds ?? []).find(id => room.current.rankings.includes(id));
       if (playerId) {
         const deaths = deathRounds(room);
@@ -520,126 +541,86 @@ export class DemoController {
     return type ? { token: judgeToken, payload: { type } } : null;
   }
 
+  demoContext(room, source, { request = null, own = [], kind = 'use', purpose = null, check = null } = {}) {
+    const { token: _token, ...identity } = source;
+    const context = {
+      room: readonlyDemo(room), source: readonlyDemo(identity), request: readonlyDemo(request),
+      own: readonlyDemo(own), kind, purpose,
+      start: source.actorType === 'god' ? room.current.god?.effectStartRound ?? (room.roundNumber === 1 ? 9 : 1) : 1,
+      times: own.filter(use => kindOf(use) === 'use').length,
+      others: this.shuffle(room.players.filter(player => player.id !== source.playerId).map(player => player.id)),
+      choose: items => this.choose(items), shuffle: items => this.shuffle(items), mode: this.mode, stage: room.phase,
+      helpers: {
+        deathRoundOf: playerId => deathRoundOf(room, playerId), deathRounds: () => deathRounds(room),
+        latestBoardRound: () => latestBoardRound(room), isPlacementDeath: (playerId, gameRound) => isPlacementDeath(room, playerId, gameRound),
+        marked: marker => Boolean(this.state(room.id)[marker]), check: readonlyDemo(check),
+        physicalRankings: () => this.physicalRankings(room),
+        boardPlayers: (gameRound, order) => demoBoardPlayers(room, gameRound, order),
+        endedRound: deathRounds(room).length ? Math.max(...deathRounds(room)) : null,
+        unresolvedSkills: (room.current.skills ?? []).some(use => use.status === 'pending'
+          || use.status !== 'rejected' && use.collaboration && !use.collaboration.completedAt),
+        tutorialMode: this.mode,
+      },
+    };
+    return context;
+  }
+
   payloads(room, source, animalKey, kind, own) {
-    const others = this.shuffle(room.players.filter(player => player.id !== source.playerId).map(player => player.id));
-    const use = extra => ({ ...(source.animalKey === 'parrot' ? { mode: 'use', copiedAnimalKey: animalKey } : {}), ...extra });
-    if (kind === 'copy') return others.filter(id => roleOf(room.current.picks[id]) !== 'parrot').map(targetId => ({ mode: 'copy', targetId }));
-    const times = own.filter(request => kindOf(request) === 'use').length;
-    const start = source.actorType === 'god' && room.roundNumber === 1 ? 9 : 1;
-    if (['mouse', 'deer', 'weasel', 'skunk', 'spider', 'mandarin-duck', 'flamingo'].includes(animalKey)) {
-      const targets = animalKey === 'skunk' ? this.shuffle([...others, source.playerId].filter(Boolean)) : others;
-      return targets.map(targetId => use({ targetId }));
-    }
-    if (animalKey === 'goshawk') return [use({})];
-    if (animalKey === 'lion') return [use({ gameRound: Math.max(10, start) })];
-    if (animalKey === 'rabbit') {
-      const previous = own.filter(request => kindOf(request) === 'use' && request.status !== 'rejected')
-        .reduce((latest, request) => Math.max(latest, Number(request.payload?.effectiveRound) || 0), 0);
-      const effectiveRound = Math.max(2, start, previous + 1);
-      return effectiveRound <= 10 ? [use({ effectiveRound, gameRound: effectiveRound - 1 })] : [];
-    }
-    if (animalKey === 'cat') return [use({ effectiveRound: Math.min(10, Math.max(2, start) + times), gameRound: Math.min(9, Math.max(2, start) + times - 1) })];
-    if (animalKey === 'fox') return others.map(targetId => use({ gameRound: Math.max(2, start) + times, effectiveRound: Math.max(2, start) + times + 1 }));
-    if (animalKey === 'viper') return [use({ gameRound: Math.max(6, start) + Math.floor(this.choose([0, 1, 2, 3])), targetRank: this.choose([1, 2, 3, 4, 5, 6, 7, 8]) })];
-    if (animalKey === 'monkey') {
-      const ids = this.shuffle(room.players.map(player => player.id));
-      return [use({ predictions: ids.map((playerId, index) => ({ playerId, rank: index + 1 })) })];
-    }
-    if (animalKey === 'pangolin') return [use({})];
-    if (animalKey === 'wolf') {
-      // Try all triples: a bear or copied bear may eliminate some choices.
-      const triples = [];
-      for (let a = 0; a < others.length; a++) for (let b = a + 1; b < others.length; b++) for (let c = b + 1; c < others.length; c++) triples.push(use({ targetIds: [others[a], others[b], others[c]] }));
-      return triples;
-    }
-    if (animalKey === 'peacock') {
-      const first = Math.max(3, start);
-      return [use({ gameRounds: [first, first + 2, first + 4], tribes: [this.choose(TRIBES)] })];
-    }
-    if (animalKey === 'owl') return [use({ gameRound: Math.max(6, start + 1) })];
-    if (animalKey === 'koi') return [use({})];
-    return [];
+    const definition = definitionFor(animalKey);
+    if (!definition) return [];
+    const context = this.demoContext(room, source, { own, kind });
+    const candidates = definition.demo?.declarations
+      ? definition.demo.declarations(context) : demoDeclarationCandidates(definition, context);
+    return (candidates ?? []).map(payload => ({ ...payload,
+      ...(kind === 'copy' ? { mode: 'copy' } : isGrantProvider(source.animalKey)
+        ? { mode: 'use', copiedAnimalKey: animalKey } : {}),
+    }));
+  }
+
+  animalPlans(room, source, judgeToken, options = {}) {
+    const definition = definitionFor(options.animalKey ?? source.animalKey);
+    if (!definition?.demo?.plans) return [];
+    const context = this.demoContext(room, source, options);
+    const intents = definition.demo.plans(context) ?? [];
+    return intents.map(intent => {
+      const token = intent.actor === 'judge' ? judgeToken : intent.actor === 'owner' ? source.token : null;
+      if (!token || !intent.payload || !['owner', 'judge'].includes(intent.actor)) return null;
+      return { token, playerId: source.playerId ?? null, animalKey: definition.key,
+        actorType: source.actorType ?? 'player', payload: intent.payload,
+        ...(intent.lesson ? { lesson: intent.lesson } : {}), ...(intent.marker ? { marker: intent.marker } : {}),
+        priority: intent.priority ?? definition.demo.opening?.planPriority ?? 0 };
+    }).filter(Boolean).toSorted((left, right) => left.priority - right.priority);
   }
 
   reportPlan(room, judgeToken) {
-    const deaths = deathRounds(room), endedRound = deaths.length ? Math.max(...deaths) : null;
-    const unresolvedSkills = (room.current.skills ?? []).some(request => request.status === 'pending'
-      || request.status !== 'rejected' && request.collaboration && !request.collaboration.completedAt);
-    // Record the dog's surviving battle before a later lethal report can end
-    // the game. The fact still uses the ordinary reporting and approval flow.
-    const requests = [...(room.current.skills ?? [])].sort((a, b) => Number(isAnimal(room, b, 'dog')) - Number(isAnimal(room, a, 'dog')));
+    const requests = [...(room.current.skills ?? [])].sort((left, right) =>
+      (definitionFor(effectiveRole(room, left))?.demo?.opening?.planPriority ?? 0)
+      - (definitionFor(effectiveRole(room, right))?.demo?.opening?.planPriority ?? 0));
     for (const request of requests) {
       if (!activeUse(request) || request.status !== 'approved' || kindOf(request) === 'copy' || !request.playerId) continue;
-      const animal = animalKeyOfUse(room, request), god = request.actorType === 'god';
+      const god = request.actorType === 'god';
       const token = god ? judgeToken : this.botToken(room, request.playerId);
       if (!token || !god && this.frozen(room, request.playerId)) continue;
-      const start = god ? (room.current.god?.effectStartRound ?? 1) : 1;
-      const others = this.shuffle(room.players.filter(player => player.id !== request.playerId).map(player => player.id));
-      if (animal === 'dog' && !(room.current.battleReports ?? []).some(report => report.skillRequestId === request.id)) {
-        const gameRound = Math.max(6, start);
-        if (endedRound != null && gameRound > endedRound) continue;
-        return { token, playerId: request.playerId, animalKey: effectiveRole(room, request), payload: { type: 'record_skill_battle', skillRequestId: request.id,
-          opponentId: this.choose(others), gameRound, killable: true, survived: true, hasIceBlock: false } };
-      }
-      if (['peacock', 'owl'].includes(animal)) {
-        const rounds = animal === 'peacock' ? (request.payload.gameRounds ?? []).filter(round => round >= start)
-          : [Math.max(start, Number(request.payload.gameRound) - 1), Math.max(start, Number(request.payload.gameRound) + 1)]
-            .filter(round => round !== Number(request.payload.gameRound));
-        for (const gameRound of rounds) {
-          if (endedRound != null && gameRound > endedRound) continue;
-          if ((room.current.battleReports ?? []).some(report => report.skillRequestId === request.id && report.gameRound === gameRound)) continue;
-          return { token, playerId: request.playerId, animalKey: effectiveRole(room, request), payload: { type: 'record_skill_battle', skillRequestId: request.id, opponentId: this.choose(others), gameRound,
-            ...(animal === 'peacock' ? { tribes: [...(request.payload.tribes ?? [this.choose(TRIBES)])], selfCount: this.choose([1, 2, 3]), opponentCount: this.choose([1, 2, 3]) }
-              : { outcome: gameRound < Number(request.payload.gameRound) ? 'loss' : 'win' }) } };
-        }
-      }
-      if (animal === 'hedgehog' && (endedRound == null || Math.max(7, start) <= endedRound) && !(room.current.damageReports ?? []).some(report => report.skillRequestId === request.id)) return {
-        token, playerId: request.playerId, animalKey: effectiveRole(room, request), payload: { type: 'report_skunk_damage', skillRequestId: request.id, entries: [{ killerId: this.choose(others), gameRound: Math.max(7, start), damage: this.choose([10, 12, 15]) }] },
-      };
-      if (endedRound == null && !unresolvedSkills && (!room.current.god?.borrowedAnimalKey || room.current.god.boundPlayerId)
-          && ['wolf', 'spider'].includes(animal) && !(room.current.combatReports ?? []).some(report => report.skillRequestId === request.id)
-          && !this.state(room.id)[`combat:${request.id}`]) {
-        // Deferred God declarations can include the eventual host. Hunt another
-        // declared target so the simulated kill still belongs to the skill owner.
-        // Each simulated death has one actual killer. A pending report already
-        // reserves that death before the referee approves it; Spider may attest
-        // the same event, while Wolf hunts another still-living declared target.
-        const lethal = [...(room.current.combatEvents ?? []).filter(event => event.lethal !== false),
-          ...(room.current.combatReports ?? []).filter(report => report.status === 'pending' && report.lethal !== false)];
-        const victimId = animal === 'wolf' ? this.choose((request.payload.targetIds ?? []).filter(id => id !== request.playerId
-          && !lethal.some(event => event.victimId === id))) : request.payload.targetId;
-        if (!victimId) continue;
-        const existing = lethal.find(event => event.victimId === victimId);
-        const killerId = existing?.killerId ?? (victimId === request.playerId ? this.choose(others) : request.playerId);
-        const gameRound = existing?.gameRound ?? Math.max(10, start, latestBoardRound(room));
-        if (gameRound < start || deathRoundOf(room, killerId) != null && deathRoundOf(room, killerId) < gameRound) continue;
-        const alivePlayerIds = existing?.alivePlayerIds ?? room.players.filter(player => player.id !== victimId
-          && !lethal.some(event => event.victimId === player.id && event.gameRound <= gameRound)
-          && (deathRoundOf(room, player.id) == null || deathRoundOf(room, player.id) > gameRound)).map(player => player.id);
-        return { token, playerId: request.playerId, animalKey: effectiveRole(room, request), marker: `combat:${request.id}`, payload: { type: 'record_combat', skillRequestId: request.id, killerId, victimId, gameRound, damage: existing?.damage ?? 15, lethal: true,
-          ...(!isPufferfishKill(room, victimId, gameRound) ? { alivePlayerIds } : {}) } };
-      }
+      const source = { playerId: request.playerId, ownerId: request.ownerId,
+        actorType: god ? 'god' : 'player', animalKey: request.animalKey, token };
+      const own = room.current.skills.filter(use => god ? use.actorType === 'god' && use.ownerId === source.ownerId
+        : use.actorType !== 'god' && use.playerId === source.playerId);
+      const plan = this.animalPlans(room, source, judgeToken,
+        { purpose: 'report', request, own, animalKey: effectiveRole(room, request) })[0];
+      if (plan) return plan;
     }
-    // Passive animals have no declaration row: record their simulated battles
-    // through the ordinary player command so the tutorial still shows them.
+    // Passive grants have no manufactured declaration. Their own demo hook
+    // supplies only the observations needed by this isolated demonstration.
     for (const player of numbered(room.players)) {
       const token = this.botToken(room, player.id);
       if (!token || this.frozen(room, player.id)) continue;
       const animal = animalOfPick(room.current.picks[player.id]);
-      const busy = (room.current.skills ?? []).some(request => activeUse(request) && request.actorType !== 'god'
-        && request.playerId === player.id && !PASSIVE_ROLES.has(roleOf(room.current.picks[player.id])));
-      if (busy) continue;
-      if (animal === 'dog' && !(room.current.battleReports ?? []).some(report => report.playerId === player.id && report.metric === 'survival')) {
-        const earliest = [...deathRounds(room)].sort((a, b) => a - b)[0];
-        const gameRound = Math.max(6, earliest == null ? 6 : earliest - 1);
-        if (endedRound != null && gameRound > endedRound) continue;
-        return { token, playerId: player.id, animalKey: roleOf(room.current.picks[player.id]), payload: { type: 'record_skill_battle', playerId: player.id,
-          opponentId: this.choose(room.players.filter(other => other.id !== player.id).map(other => other.id)), gameRound, killable: true, survived: true, hasIceBlock: false } };
-      }
-      if (animal === 'hedgehog' && !(room.current.damageReports ?? []).some(report => report.playerId === player.id)) {
-        return { token, playerId: player.id, animalKey: roleOf(room.current.picks[player.id]), payload: { type: 'report_skunk_damage', playerId: player.id,
-          entries: [{ killerId: this.choose(room.players.filter(other => other.id !== player.id).map(other => other.id)), gameRound: 7, damage: 12 }] } };
-      }
+      const own = (room.current.skills ?? []).filter(request => activeUse(request) && request.actorType !== 'god'
+        && request.playerId === player.id);
+      if (own.length && !PASSIVE_ROLES.has(animal)) continue;
+      const source = { playerId: player.id, animalKey: animal, token };
+      const plan = this.animalPlans(room, source, judgeToken, { purpose: 'passive-report', own })[0];
+      if (plan) return plan;
     }
     return null;
   }
@@ -675,23 +656,12 @@ export class DemoController {
       if (!check.required || check.status !== 'waiting') continue;
       const token = check.kind === 'god' || !check.playerId ? judgeToken
         : this.botToken(room, check.playerId) ?? judgeToken;
-      // A changed winner or final round requires a new report, rather than
-      // replaying an obsolete approval or bypassing the championship check.
-      // A passive grant (e.g. a God-borrowed rooster) has no declaration: its report names the
-      // subject, and for the God also the owner, instead of a request.
-      const subject = check.skillRequestId != null ? { skillRequestId: check.skillRequestId }
-        : { playerId: check.playerId, ...(check.kind === 'god' ? { actorType: 'god', ownerId: check.participantId } : {}) };
-      const previous = [...(room.current.battleReports ?? [])].reverse().find(report => report.skillRequestId === check.skillRequestId
-        && (check.skillRequestId != null || report.playerId === check.playerId)
-        && report.metric === 'armored_win' && ['pending', 'approved'].includes(report.status));
-      if (previous) return { token: judgeToken, playerId: check.playerId, animalKey: 'rooster',
-        payload: { type: 'remove_skill_battle', reportId: previous.id } };
-      const gameRound = check.gameRound ?? Math.min(100, Math.max(14, Number(room.current.god?.effectStartRound) || 1,
-        ...Object.values(room.current.eliminationRounds ?? {}).map(Number),
-        ...(room.current.combatEvents ?? []).map(event => Number(event.gameRound) || 1)));
-      return { token, playerId: check.playerId, animalKey: 'rooster',
-        payload: { type: 'record_skill_battle', ...subject, metric: 'armored_win',
-          gameRound, armor: this.choose([0, 1, 3, 5]) } };
+      const animalKey = check.animalKey ?? (check.kind === 'god'
+        ? room.current.god?.borrowedAnimalKey : room.current.picks[check.playerId]);
+      const source = { playerId: check.playerId, animalKey, token,
+        actorType: check.kind === 'god' ? 'god' : 'player', ownerId: check.participantId };
+      const plan = this.animalPlans(room, source, judgeToken, { purpose: 'armor', check })[0];
+      if (plan) return plan;
     }
     return null;
   }
@@ -756,7 +726,7 @@ export class DemoController {
       const alivePlayerIds = unranked.filter(player => player.id !== victim.id
         && (deathRoundOf(room, player.id) == null || deathRoundOf(room, player.id) > gameRound)).map(player => player.id);
       return { token: judgeToken, playerId: victim.id, animalKey: roleOf(room.current.picks[victim.id]), payload: { type: 'record_combat', killerId, victimId: victim.id, gameRound, damage: 15, lethal: true,
-        ...(!isPufferfishKill(room, victim.id, gameRound) ? { alivePlayerIds } : {}) } };
+        ...(!isPlacementDeath(room, victim.id, gameRound) ? { alivePlayerIds } : {}) } };
     }
     return { token: this.frozen(room, victim.id) ? judgeToken : token, playerId: victim.id,
       animalKey: roleOf(room.current.picks[victim.id]), payload: { type: 'record_elimination', playerId: victim.id } };
@@ -823,10 +793,12 @@ export class DemoController {
     if (finalRanking) return finalRanking;
     const skills = this.skillPlans(room, judgeToken);
     if (skills.length) {
-      const ordinary = skills.filter(plan => plan.animalKey !== 'lion');
-      return (ordinary.length ? ordinary : skills)[0];
+      return skills.toSorted((left, right) =>
+        (definitionFor(left.animalKey)?.demo?.opening?.declarationPriority ?? 0)
+        - (definitionFor(right.animalKey)?.demo?.opening?.declarationPriority ?? 0))[0];
     }
-    const lionBoard = demoLionBoardPlan(this.internal(room), judgeToken);
+    const lionBoard = demoBoardPlan(this.internal(room), judgeToken, null,
+      { mode: this.mode, choose: items => this.choose(items), shuffle: items => this.shuffle(items) });
     if (lionBoard) return lionBoard;
     if (room.phase === 'playing' || room.phase === 'postgame') {
       const report = this.reportPlan(room, judgeToken);
@@ -887,9 +859,8 @@ export class DemoController {
   }
 }
 
-/** Physical pufferfish deaths suppress blast casualty claims in the simulation. */
-function isPufferfishKill(room, victimId, gameRound) {
-  return (room.current.skills ?? []).some(request => request.status === 'approved'
-    && kindOf(request) !== 'copy' && request.playerId === victimId && effectiveRole(room, request) === 'pufferfish'
-    && (request.actorType !== 'god' || gameRound >= (room.current.god?.effectStartRound ?? 9)));
+/** A physical placement-trigger death must not invent an actual surviving roster. */
+function isPlacementDeath(room, victimId, gameRound) {
+  return deriveGrants(room).some(grant => grant.state === 'active' && grant.subject === victimId
+    && definitionFor(grant.animalKey)?.placement && gameRound >= grant.grantWindow.from);
 }

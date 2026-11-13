@@ -88,3 +88,39 @@ test('demo/tournament driver: allowed-pool room completes three archived rounds'
     ...Object.values(room.current.picks ?? {}).filter(Boolean)];
   assert.ok(inPool(roles), `off-pool archived roles: ${JSON.stringify(roles.filter(role => !POOL.includes(role)))}`);
 });
+
+test('真实beta机器人只做声明和本人回执，不运行动物模拟战报或裁判计划', () => {
+  const pool = ['goshawk', 'fox', 'dog', 'hedgehog', 'spider', 'wolf', 'peacock', 'turtle',
+    ...POOL.filter(key => !['goshawk', 'fox', 'dog', 'hedgehog', 'spider', 'wolf', 'peacock', 'turtle'].includes(key))];
+  let clock = Date.parse('2026-01-01T08:00:00.000Z');
+  const engine = new RoomEngine({}, { allowedAnimalKeys: pool, betaTestRoomsEnabled: true,
+    formalSettlementGuard: () => {}, randomInt: max => max - 1, joinCodeRandomInt: max => max - 1,
+    now: () => new Date(clock).toISOString() });
+  const judge = engine.createSession({ role: 'judge', name: 'SafetyJudge#1001' });
+  const created = engine.createRoom(judge.token, { title: 'Real beta choices, no simulated facts', plannedRounds: 1 });
+  const human = engine.createSession({ role: 'player', name: 'SafetyHuman#1002' });
+  const act = (type, fields = {}, actor = judge) => engine.action(created.id, actor.token,
+    { type, revision: engine.storedRoom(created.id).revision, ...fields });
+  act('join', { seat: 8 }, human);
+  startJudgeTestBots(engine, created.id, judge);
+  act('draw');
+  clock += 10_000;
+  tickBetaTestBots(engine, engine.storedRoom(created.id));
+  act('confirm_draw_animal', { expectedAnimalKey: engine.storedRoom(created.id).current.picks[
+    engine.storedRoom(created.id).players.find(player => !player.testBot).id] }, human);
+  act('choose_god_role', { animalKey: 'bear' });
+  act('advance');
+  const actions = [];
+  for (let step = 0; step < 3; step++) actions.push(...tickBetaTestBots(engine, engine.storedRoom(created.id)).actions);
+  const preparation = engine.storedRoom(created.id).current.preparation;
+  act('start_game', { skipPregamePlayerIds: preparation.waitingIds });
+  for (let step = 0; step < 3; step++) actions.push(...tickBetaTestBots(engine, engine.storedRoom(created.id)).actions);
+  assert.ok(actions.some(action => action.type === 'request_skill'));
+  assert.ok(actions.every(action => ['request_skill', 'acknowledge_skill_collaboration'].includes(action.type)));
+  const current = engine.storedRoom(created.id).current;
+  for (const field of ['ruleFacts', 'combatEvents', 'combatReports', 'battleReports', 'damageReports', 'manualRuleHistory']) {
+    assert.deepEqual(current[field] ?? [], [], `${field} cannot be fabricated by a real beta bot`);
+  }
+  assert.equal(current.god.boundPlayerId == null, true);
+  assert.equal(current.skills.find(use => use.animalKey === 'goshawk').payload.initialArmorByPlayer, undefined);
+});

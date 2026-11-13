@@ -277,6 +277,30 @@ test('definition-owned input readers and registration validators are callable me
   reject(definition({ registrations: [{ ...source.registrations[0], validate: null }] }));
 });
 
+test('demo contract: four slots retain detached pure opening/lesson data and callbacks without executing any function', () => {
+  let calls = 0;
+  const callback = () => { calls++; throw new Error('must not run during definition'); };
+  const demo = { opening: { stage: 'playing', values: [1, true, null, 'guide'] },
+    declarations: callback, plans: callback, lesson: callback };
+  const result = defineAnimal(definition({ demo }));
+  assert.equal(calls, 0);
+  assert.equal(result.demo.declarations, callback);
+  assert.equal(result.demo.plans, callback);
+  assert.equal(result.demo.lesson, callback);
+  assert.notEqual(result.demo.opening, demo.opening);
+  assert.equal(Object.isFrozen(result.demo.opening.values), true);
+  assert.deepEqual(defineAnimal(definition({ demo: { lesson: { title: 'guide', steps: ['read'] } } })).demo.lesson,
+    { title: 'guide', steps: ['read'] });
+});
+
+test('demo contract: unknown slots, executable opening, nested callback data or malformed callback slots reject', () => {
+  const callback = () => [];
+  for (const demo of [null, [], { unsupported: callback }, { opening: callback }, { opening: 'strategy' },
+    { opening: { hidden: callback } }, { declarations: [] }, { plans: {} }, { lesson: { hidden: callback } }]) {
+    reject(definition({ demo }));
+  }
+});
+
 test('elephant definition architecture §15: recursively frozen authored input → defaults and validation need no mutation', () => {
   const freeze = value => {
     if (value && typeof value === 'object') {

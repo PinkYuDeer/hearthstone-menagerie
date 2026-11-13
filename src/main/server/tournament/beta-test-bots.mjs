@@ -25,6 +25,8 @@ export function editRoom(engine, roomId, edit) {
 // Reuse the tutorial's legal choices, but never its simulated facts. Hawk armor
 // and Fox's actual opponent are observations and must come from logs or a human.
 class BetaTestController extends DemoController {
+  constructor(engine) { super(engine, { mode: 'beta' }); }
+  animalPlans() { return []; }
   sources(room) {
     // A beta room has no simulated referee. Avoid even constructing tutorial
     // god sources, whose owner exists only in the isolated demo engine.
@@ -32,11 +34,6 @@ class BetaTestController extends DemoController {
       && !this.frozen(room, player.id)).map(player => ({ playerId: player.id,
       animalKey: room.current.picks[player.id],
       token: this.botToken(room, player.id) }));
-  }
-  payloads(room, source, animalKey, kind, own) {
-    if (animalKey === 'goshawk' && kind !== 'copy') return [{ ...(source.animalKey === 'parrot' ? { mode: 'use', copiedAnimalKey: animalKey } : {}) }];
-    const payloads = super.payloads(room, source, animalKey, kind, own);
-    return animalKey === 'fox' && kind !== 'copy' ? payloads.map(({ targetId, ...payload }) => payload) : payloads;
   }
 }
 

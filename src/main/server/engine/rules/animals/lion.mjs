@@ -210,4 +210,30 @@ export default defineAnimal({
   emit: (activation, _ctx, resolved) => emitTargets(activation, 'elimination.adjudicate', [resolved.targetId], effectiveRound(activation), resolved.refs),
   // 文案与演示：保留原有展示模板，不虚构额外演示与判定。
   present: { catalogKey: 'lion', formKey: 'lion_declaration', texts: {} },
+  // 演示：声明顺序、独立招募榜与真实时钟都只在隔离教学中使用。
+  demo: {
+    opening: { declarationPriority: 1 },
+    declarations({ start }) { return [{ gameRound: Math.max(10, start) }]; },
+    plans({ purpose, room, request, helpers }) {
+      if (purpose === 'clock') {
+        const gameRound = Number(request.payload?.effectiveRound);
+        return Number.isSafeInteger(gameRound) ? [helpers.factPlan('game.clock', {},
+          { gameRound, phase: 'recruit' }, `clock-${gameRound}-physical`)] : null;
+      }
+      if (purpose !== 'board') return null;
+      const projection = room.current.ruleProjection ?? {};
+      const state = projection.executionStates?.[request.id];
+      if (!state || state.lionTargetState !== 'awaiting_board') return null;
+      const finalRound = projection.terminal?.state === 'known' ? Number(projection.terminal.value) : null;
+      const gameRound = Number(request.payload?.effectiveRound ?? request.payload?.gameRound + 1);
+      if (!Number.isSafeInteger(gameRound) || finalRound != null && finalRound < gameRound) return null;
+      const order = [...room.players].sort((left, right) => left.seat - right.seat).map(player => player.id);
+      const players = helpers.demoBoardPlayers(room, gameRound, order);
+      if (!players.some(player => player.health > 0)) return null;
+      return [{ actor: 'judge', lesson: 'lion-survivor-board', payload: {
+        type: 'record_lion_survivor_board', requestId: request.id, gameRound, players, confirmed: true,
+        note: `独立演示：模拟第 ${gameRound} 回合招募开始的完整八人游戏榜；榜位与生命只属于本演示。`,
+      } }];
+    },
+  },
 });

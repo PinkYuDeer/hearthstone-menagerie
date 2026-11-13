@@ -4,6 +4,7 @@ import { DemoController, DemoEngine } from './demo.mjs';
 import { DemoGuideController } from './demo-guide.mjs';
 import { DemoObserverController } from './demo-observer.mjs';
 import { demoAutomation, guideLesson, runDemoAutomation } from './demo-lessons.mjs';
+import { definitionFor, openingRefreshRole } from './demo-rules.mjs';
 
 /** Demo-only formal-record panel actions retired with engine/formal. */
 const DEMO_PANEL_ACTIONS = new Set(['record_manual_rule_evidence', 'record_hawk_manual_evidence',
@@ -349,7 +350,7 @@ export class DemoRooms {
           throw new RoomError('请先点击“在此入座”，再为其他选手一键上人', 409);
         }
         if (entry.filling) throw new RoomError('选手正在入座，请等待八人到齐', 409);
-        entry.taught.add(guideLesson(guide, entry.engine.storedRoom(id)));
+        entry.taught.add(guideLesson(guide, entry.engine.storedRoom(id), entry.mode));
       }
       entry.filling = true;
       entry.waiting = false;
@@ -385,7 +386,7 @@ export class DemoRooms {
         ? '请点击“确认借用技能”' : guide.manualDraft
         ? '请手动选择动物与禁用，再点击“确认选择与禁用”' : guide.manualPick
         ? guide.step === 'ready' ? '请点击“等待确认”进度条右侧的“准备就绪”' : '请在角色卡上手动选择动物，再确认准备就绪' : '请先在裁判确认区处理该申请', 409);
-      const lesson = guideLesson(guide, entry.engine.storedRoom(id));
+      const lesson = guideLesson(guide, entry.engine.storedRoom(id), entry.mode);
       if (lesson) entry.taught.add(lesson);
       entry.guide.next(id, token);
       const current = entry.engine.storedRoom(id);
@@ -409,7 +410,8 @@ export class DemoRooms {
         throw new RoomError('请先使用动物卡上的刷新和准备就绪按钮完成练习', 409);
       }
       if (guide?.kind === 'refresh' && guide.step === 'refresh' && payload.type === 'confirm_draw_animal') {
-        throw new RoomError('请先点击“刷新动物”，体验刷新为小鹿后再准备就绪', 409);
+        const name = definitionFor(openingRefreshRole())?.catalog.name;
+        throw new RoomError(`请先点击“刷新动物”，体验刷新为${name}后再准备就绪`, 409);
       }
       if (['refresh_animal', 'confirm_draw_animal'].includes(payload.type) && entry.paused) throw new RoomError('请先继续演示', 409);
       if (entry.mode === 'player' && current.roundNumber === 1 && payload.type === 'refresh_animal'
@@ -422,7 +424,7 @@ export class DemoRooms {
         if (payload.seat == null) throw new RoomError('请选择 1–8 的空座位');
         const joined = entry.controller.fillSeat(id, token, payload.seat);
         entry.viewerPlayerId = entry.openingPlayerId = entry.engine.demoOpeningPlayerId = joined.playerId;
-        entry.taught.add(guideLesson(guide, current));
+        entry.taught.add(guideLesson(guide, current, entry.mode));
         entry.lastAction = '你已使用临时随机战网 ID 入座';
         entry.message = '点击“一键上人”，等待其他选手入座';
         entry.waiting = false;
@@ -456,25 +458,24 @@ export class DemoRooms {
       const actorToken = playerAction ? entry.controller.botToken(current, playerId) : token;
       if (!actorToken) throw new RoomError('请等待演示选手入座', 409);
       if (playerAction && ['pick', 'stage_draft', 'ban', 'request_skill'].includes(payload.type) && payload.playerId && payload.playerId !== playerId) throw new RoomError('请操作当前引导的选手', 403);
-      if (playerAction && payload.type === 'request_skill' && current.roundNumber === 1 && current.phase === 'playing'
-          && current.players.find(player => player.id === playerId)?.number === 2 && current.current.picks[playerId] === 'rabbit') {
-        const uses = entry.guide.rabbitUses(current, playerId), round = Number(payload.payload?.effectiveRound);
-        if (!uses.length && round > 9) throw new RoomError('本次教程会练习两次发动，第一次请选择第 2–9 回合，留出后续回合');
-        if (uses.length === 1 && round <= Number(uses[0].payload.effectiveRound)) throw new RoomError(`第二次生效回合须晚于第一次的第 ${uses[0].payload.effectiveRound} 回合`);
+      if (playerAction) {
+        const policy = entry.guide.lesson(current, { ...guide, playerId,
+          animalKey: current.current.picks[playerId] }, null, 'action', payload);
+        if (policy.error) throw new RoomError(policy.error);
       }
       const result = entry.engine.action(id, actorToken, { ...payload, revision: current.revision });
       entry.controller.invalidated(id);
       if (result.deleted) { this.rooms.delete(id); return { deleted: true, roomId: id }; }
       const taughtAction = planned?.payload?.type === payload.type ? planned.lesson : null;
       if (taughtAction) entry.taught.add(taughtAction);
-      if (orientationAction) entry.taught.add(guideLesson(guide, current));
+      if (orientationAction) entry.taught.add(guideLesson(guide, current, entry.mode));
       if (guide?.kind === 'god' && payload.type === 'choose_god_role') {
-        entry.taught.add(guideLesson(guide, current));
+        entry.taught.add(guideLesson(guide, current, entry.mode));
         entry.guide.sync(id, token);
         entry.guide.progress(entry.guide.states.get(id), entry.engine.storedRoom(id));
       }
       if (playerAction && guide?.kind === 'player' && guide.step === 'operate' && payload.type === 'request_skill') {
-        entry.taught.add(guideLesson(guide, current));
+        entry.taught.add(guideLesson(guide, current, entry.mode));
         const request = entry.engine.storedRoom(id).current.skills.findLast(item => item.actorType !== 'god' && item.playerId === playerId && item.status !== 'rejected');
         entry.guide.playerSubmitted(id, token, request.id);
       }
@@ -484,8 +485,8 @@ export class DemoRooms {
           && (!guide.targetAnimalKey || payload.expectedAnimalKey === guide.targetAnimalKey)
           || payload.type === 'pick' && !guide.manualPick && (!guide.targetAnimalKey || payload.animalKey === guide.targetAnimalKey)
           || payload.type === 'stage_draft' && payload.confirmed === true)) {
-        entry.taught.add(guide.manualDraft ? 'draft:ban-pick' : guideLesson(guide.manualPick ? { ...guide, step: 'operate' } : guide, current));
-        if (guide.manualPick) entry.taught.add(guideLesson(guide, current));
+        entry.taught.add(guide.manualDraft ? 'draft:ban-pick' : guideLesson(guide.manualPick ? { ...guide, step: 'operate' } : guide, current, entry.mode));
+        if (guide.manualPick) entry.taught.add(guideLesson(guide, current, entry.mode));
       }
       entry.guide.sync(id, token);
       entry.nextAt = this.now() + 450 + this.random(1051);

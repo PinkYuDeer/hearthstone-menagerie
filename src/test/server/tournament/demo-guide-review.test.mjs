@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DemoGuideController } from '#server/tournament/demo-guide.mjs';
+import { guideLesson, demoAutomation } from '#server/tournament/demo-lessons.mjs';
 
 // Stage 09 task 3 walkthrough: the judge tutorial stalled on a goshawk lesson. Its dark-gift
 // restriction runs until the game end, so its execution stays pending_evidence and the referee
@@ -17,4 +18,58 @@ test('demo review lesson: acknowledged mechanical restriction pending until its 
 test('demo review lesson: execution the referee can confirm now, or missing receipts → still waits', () => {
   assert.equal(guide.reviewReady(playing, request('awaiting_execution')), false);
   assert.equal(guide.reviewReady(playing, request('pending_evidence', ['a'])), false);
+});
+
+test('demo lesson strategies keep second-use data, manual notification review and declaration timing without room writes', () => {
+  const room = { id: 'lesson-room', revision: 1, roundNumber: 1, phase: 'playing', players: [
+    { id: 'owner', number: 2 }, { id: 'recipient', number: 3 },
+  ], current: { picks: { owner: 'rabbit' }, skills: [
+    { id: 'first', animalKey: 'rabbit', playerId: 'owner', status: 'approved', payload: { effectiveRound: 4 } },
+  ] } };
+  const controller = { botToken: () => 'bot-token' };
+  const driver = new DemoGuideController(controller);
+  driver.mode = 'player';
+  const state = { scope: 'fixture', serial: 0 };
+  const before = structuredClone(room);
+  const active = driver.set(state, room, { kind: 'player', playerId: 'owner' });
+  assert.equal(active.skillUseNumber, 2);
+  assert.equal(active.previousEffectiveRound, 4);
+  assert.equal(guideLesson(active, room, 'player'), 'rabbit:second:intro');
+  assert.ok(driver.lesson(room, active, null, 'action', { type: 'request_skill', payload: { effectiveRound: 4 } }).error);
+  assert.equal(driver.lesson(room, active, null, 'action', { type: 'request_skill', payload: { effectiveRound: 5 } }).error, undefined);
+  assert.equal(guideLesson({ kind: 'player', step: 'intro', animalKey: 'weasel' }, room), 'timing:post');
+  assert.equal(guideLesson({ kind: 'player', step: 'intro', animalKey: 'lion' }, room), 'timing:during');
+  const notificationRoom = { ...room, phase: 'pregame' };
+  const notification = { kind: 'review', step: 'intro', animalKey: 'pangolin', number: 8, waiting: false };
+  assert.equal(guideLesson(notification, notificationRoom, 'judge'), 'review:notification-intro');
+  const entry = { mode: 'judge', session: { token: 'judge-token' }, taught: new Set(),
+    guide: { peek: () => notification, manualDraftPlayer: () => null } };
+  assert.equal(demoAutomation(entry, notificationRoom).manual, true);
+  assert.deepEqual(room, before);
+});
+
+test('demo receipt schedule issues real acknowledgement plans only when due and never completes the record itself', () => {
+  let now = 1000;
+  const room = { id: 'receipt-room', players: [{ id: 'owner', number: 2 }, { id: 'recipient', number: 3 }], current: {
+    skills: [{ id: 'notice', playerId: 'owner', status: 'approved', collaboration: {
+      playerIds: ['owner', 'recipient'], acknowledgedPlayerIds: ['owner'], completedAt: null,
+    } }],
+  } };
+  const plans = [];
+  const controller = { room: () => room, botToken: (_room, id) => `token:${id}`,
+    applyPlan(_roomId, _judgeToken, plan) { plans.push(plan); return { changed: true }; } };
+  const driver = new DemoGuideController(controller, { now: () => now, random: () => 0 });
+  const state = {};
+  driver.states.set(room.id, state);
+  driver.sync = () => ({ kind: 'review', requestId: 'notice' });
+  const before = structuredClone(room);
+  driver.scheduleReceipts(state, room, room.current.skills[0]);
+  driver.tick(room.id, 'judge-token');
+  assert.deepEqual(plans, []);
+  now += driver.nextReceiptDelay(room.id);
+  const result = driver.tick(room.id, 'judge-token');
+  assert.equal(result.changed, true);
+  assert.deepEqual(plans, [{ token: 'token:recipient', playerId: 'recipient',
+    payload: { type: 'acknowledge_skill_collaboration', requestId: 'notice' } }]);
+  assert.deepEqual(room, before);
 });

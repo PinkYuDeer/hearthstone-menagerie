@@ -1,9 +1,11 @@
-import { PASSIVE_ROLES } from '#server/tournament/demo-rules.mjs';
+import { definitionFor, lessonFor } from '#server/tournament/demo-rules.mjs';
+import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 
-const PASSIVE = PASSIVE_ROLES;
+const lessonPolicy = (guide, room, mode, animalKey = guide?.animalKey) => animalKey
+  ? lessonFor(animalKey, { purpose: 'lesson', guide, room, mode }) ?? {} : {};
 const STAGE = new Set(['draw', 'advance', 'start_game', 'finish_game', 'prepare_settlement', 'confirm_settlement']);
 
-export function guideLesson(guide, room) {
+export function guideLesson(guide, room, mode = null) {
   if (!guide) return null;
   if (guide.kind === 'refresh') return `refresh:${guide.step}`;
   if (guide.kind === 'orientation') return `orientation:${guide.step}`;
@@ -14,10 +16,15 @@ export function guideLesson(guide, room) {
     ? 'god-choice:confirm' : 'god-choice';
   if (guide.kind === 'draft') return `draft:${guide.selectionPractice || `${guide.observingDraft ? 'observe-' : ''}${guide.actionType === 'stage_draft' ? 'ban-pick' : 'pick'}`}${(guide.manualDraft || guide.manualPick) && ['intro', 'ready'].includes(guide.step) ? `:${guide.step}` : ''}`;
   if (guide.kind === 'progress') return guide.actionType === 'request_skill' && guide.playerId ? 'progress:skill' : 'progress';
-  if (guide.kind === 'review') return guide.step === 'viper-live' ? 'review:viper-live' : guide.step === 'intro' && guide.animalKey === 'pangolin' && room.phase === 'pregame'
-    ? 'review:notification-intro' : guide.waiting ? null : 'review:automatic';
-  if (guide.kind === 'player' && guide.skillUseNumber === 2) return `rabbit:second:${guide.step}`;
-  if (guide.step === 'intro') return `timing:${PASSIVE.has(guide.animalKey) ? 'passive' : guide.animalKey === 'weasel' ? 'post' : ['lion', 'cat', 'rabbit', 'fox'].includes(guide.animalKey) ? 'during' : 'pre'}`;
+  const policy = lessonPolicy(guide, room, mode);
+  if (policy.key) return policy.key;
+  if (guide.kind === 'review') return guide.waiting ? null : 'review:automatic';
+  if (guide.step === 'intro') {
+    const definition = definitionFor(guide.animalKey);
+    const stages = definition?.declare?.stages ?? [];
+    return `timing:${definition && isPassiveAnimal(definition) ? 'passive' : stages.includes('post') ? 'post'
+      : stages.includes('during') ? 'during' : 'pre'}`;
+  }
   const data = guide.payload || {};
   return `form:${data.mode === 'copy' ? 'copy' : data.targetIds ? 'multi-target' : data.gameRounds ? 'rounds-tribe' : data.predictions || data.winnerId ? 'prediction' : data.effectiveRound != null ? 'effective-round' : data.targetRank != null ? 'round-rank' : data.gameRound != null ? 'round' : data.targetId ? 'target' : 'direct'}`;
 }
@@ -40,7 +47,8 @@ function publicAction(entry, room, kind, plan = null, guide = null, manual = fal
   const playerDraw = entry.mode === 'player' && room.phase === 'draw' && ['god', 'progress'].includes(guide?.kind);
   const silent = !manual && (playerDraw || entry.mode === 'player' && !!guide?.observingDraft || skill && (entry.mode === 'player' && (room.roundNumber > 1 || silentPlayer)
     || entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
-    || entry.mode === 'auto' && animalKey !== 'cat' && !guide?.detailed || room.roundNumber >= 3));
+    || entry.mode === 'auto' && !lessonPolicy(guide, room, entry.mode, animalKey).showAutomaticSkill
+      && !guide?.detailed || room.roundNumber >= 3));
   return { key: `${room.revision}:${guide?.key || room.phase}:${kind}:${payload?.type || ''}`, kind, payload,
     guideKey: guide?.key || null, manual, lesson, silent: !!silent,
     fast: entry.mode === 'test' || silentPlayer || silent || !!guide?.observingDraft && !manual || !!lesson && entry.taught.has(lesson),
@@ -72,25 +80,28 @@ function buildAutomation(entry, room, guide) {
   const taught = key => entry.taught.has(key);
   const teacher = entry.mode === 'judge' || entry.mode === 'player';
   if (guide) {
+    const policy = lessonPolicy(guide, room, entry.mode);
     if (guide.kind === 'review' && guide.waiting) {
       const plan = entry.controller.judgePlan(room, entry.session.token, { requestId: guide.requestId });
       if (!plan) return null;
       const lesson = actionLesson(plan, room);
-      const quietPreparation = entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && guide.animalKey !== 'pangolin';
+      const quietPreparation = entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
+        && policy.quietPreparation !== false;
       return publicAction(entry, room, 'judge', plan, guide,
         entry.mode === 'judge' && room.roundNumber < 3 && !quietPreparation && !taught(lesson), lesson);
     }
-    const lesson = guideLesson(guide, room);
+    const lesson = guideLesson(guide, room, entry.mode);
     const practicePlayer = room.roundNumber === 1 && (guide.number == null || guide.number <= 4);
     const common = ['orientation', 'elimination', 'refresh'].includes(guide.kind);
     const testStage = entry.mode === 'test' && guide.kind === 'orientation' && ['room-setup', 'identities'].includes(guide.step);
-    const playerOrientation = entry.mode === 'player' && guide.kind === 'orientation' && ['start', 'seats', 'fill', 'room-setup', 'draw', 'pregame-ready', 'playing-start', 'rabbit-receipts'].includes(guide.step);
+    const playerOrientation = entry.mode === 'player' && guide.kind === 'orientation'
+      && (['start', 'seats', 'fill', 'room-setup', 'draw', 'pregame-ready', 'playing-start'].includes(guide.step)
+        || policy.playerOrientation === true);
     const judgeOnboarding = entry.mode === 'judge' && (guide.kind === 'orientation'
       && ['start', 'fill', 'room-setup', 'identities-confirm'].includes(guide.step)
       || guide.kind === 'god' && guide.step === 'operate' && room.roundNumber === 1 && room.phase === 'draw'
       || guide.kind === 'review' && (guide.step === 'automatic' && guide.number === 1
-        || guide.step === 'viper-live'
-        || guide.step === 'intro' && guide.number === 8 && guide.animalKey === 'pangolin')
+        || policy.judgeOnboarding === true)
         && room.roundNumber === 1 && room.phase === 'pregame');
     const quietProgress = entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && guide.kind === 'progress';
     const manual = !quietProgress && (!!guide.manualDraft || !!guide.manualPick || guide.kind === 'refresh' || playerOrientation || judgeOnboarding || testStage || teacher && !taught(lesson) && (common || (entry.mode === 'judge'

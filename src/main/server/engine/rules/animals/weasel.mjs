@@ -89,4 +89,9 @@ export default defineAnimal({
     gain: ({ targetId }) => `窃取：向 ${targetId} 窃取`, loss: ({ subject }) => `窃取：被 ${subject} 窃取`,
     outsideWindow: '窃取：终局不在本次能力有效窗口内',
   } },
+  // 演示：原独立教学的候选与顺序，不参与真实计分或采集。
+  demo: {
+    opening: { order: 4 },
+    declarations({ others }) { return others.map(targetId => ({ targetId })); },
+  },
 });

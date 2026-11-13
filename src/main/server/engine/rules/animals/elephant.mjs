@@ -129,4 +129,6 @@ export default defineAnimal({
     promote: ({ rank, promotedRank }) => `庇护：第${rank}名按第${promotedRank}名积分`,
     top: '庇护：最终名次无需提升', outsideWindow: '本次淘汰不在能力有效窗口内',
   } },
+  // 演示：原独立教学的候选与顺序，不参与真实计分或采集。
+  demo: { opening: { visitorOrder: 1 } },
 });

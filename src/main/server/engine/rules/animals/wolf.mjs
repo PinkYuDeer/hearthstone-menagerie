@@ -159,4 +159,43 @@ export default defineAnimal({
     noKills: '狩猎：完整证据中没有已选目标相关的真正击杀',
     outsideWindow: '狩猎：真击杀不在本次能力有效窗口内',
   } },
+  demo: {
+    opening: { order: 7 },
+    declarations({ others }) {
+      // 逐一尝试三人组合，保留原候选顺序以避开受保护的目标。
+      const triples = [];
+      for (let a = 0; a < others.length; a++) {
+        for (let b = a + 1; b < others.length; b++) {
+          for (let c = b + 1; c < others.length; c++) triples.push({ targetIds: [others[a], others[b], others[c]] });
+        }
+      }
+      return triples;
+    },
+    plans(ctx) {
+      if (ctx.purpose !== 'report') return null;
+      const { room, request, start, others, choose, helpers } = ctx;
+      if (helpers.endedRound != null || helpers.unresolvedSkills
+        || room.current.god?.borrowedAnimalKey && !room.current.god.boundPlayerId
+        || (room.current.combatReports ?? []).some(report => report.skillRequestId === request.id)
+        || helpers.marked(`combat:${request.id}`)) return null;
+      // 待确认的致死报告已占用同一死亡；只狩猎尚未被占用的声明目标。
+      const lethal = [...(room.current.combatEvents ?? []).filter(event => event.lethal !== false),
+        ...(room.current.combatReports ?? []).filter(report => report.status === 'pending' && report.lethal !== false)];
+      const victimId = choose((request.payload.targetIds ?? []).filter(id => id !== request.playerId
+        && !lethal.some(event => event.victimId === id)));
+      if (!victimId) return null;
+      const existing = lethal.find(event => event.victimId === victimId);
+      const killerId = existing?.killerId ?? (victimId === request.playerId ? choose(others) : request.playerId);
+      const gameRound = existing?.gameRound ?? Math.max(10, start, helpers.latestBoardRound());
+      if (gameRound < start || helpers.deathRoundOf(killerId) != null
+        && helpers.deathRoundOf(killerId) < gameRound) return null;
+      const alivePlayerIds = existing?.alivePlayerIds ?? room.players.filter(player => player.id !== victimId
+        && !lethal.some(event => event.victimId === player.id && event.gameRound <= gameRound)
+        && (helpers.deathRoundOf(player.id) == null || helpers.deathRoundOf(player.id) > gameRound))
+        .map(player => player.id);
+      return [{ actor: 'owner', marker: `combat:${request.id}`, payload: { type: 'record_combat', skillRequestId: request.id,
+        killerId, victimId, gameRound, damage: existing?.damage ?? 15, lethal: true,
+        ...(!helpers.isPlacementDeath(victimId, gameRound) ? { alivePlayerIds } : {}) } }];
+    },
+  },
 });

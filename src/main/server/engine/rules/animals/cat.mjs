@@ -133,4 +133,15 @@ export default defineAnimal({
   emit: (activation, ctx) => emitTargets(activation, 'tavern.noUpgrade', ctx.players.map(player => player.id), effectiveRound(activation)),
   // 文案与演示：保留原有展示模板，不虚构额外演示与判定。
   present: { catalogKey: 'cat', formKey: 'timed_constraint', texts: {} },
+  demo: {
+    opening: { skipGuidedLater: true },
+    declarations({ start, times }) {
+      return [{ effectiveRound: Math.min(10, Math.max(2, start) + times),
+        gameRound: Math.min(9, Math.max(2, start) + times - 1) }];
+    },
+    plans() { return null; },
+    lesson({ purpose }) {
+      return ['guide', 'lesson'].includes(purpose) ? { showAutomaticSkill: true } : {};
+    },
+  },
 });

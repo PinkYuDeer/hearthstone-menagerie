@@ -165,4 +165,24 @@ export default defineAnimal({
     battle: ({ gameRound, selfCount, opponentCount }) => `开屏：第${gameRound}回合，双方所选种族随从合计${selfCount}、${opponentCount}个`,
     inactive: '开屏：声明回合均不在本局计分窗口内', outsideWindow: '开屏：战斗不在能力有效窗口内',
   } },
+  demo: {
+    declarations({ start, choose }) {
+      const first = Math.max(3, start);
+      return [{ gameRounds: [first, first + 2, first + 4], tribes: [choose(params.tribes)] }];
+    },
+    plans(ctx) {
+      if (ctx.purpose !== 'report') return null;
+      const { room, request, start, others, choose, helpers } = ctx;
+      const rounds = (request.payload.gameRounds ?? []).filter(round => round >= start);
+      for (const gameRound of rounds) {
+        if (helpers.endedRound != null && gameRound > helpers.endedRound) continue;
+        if ((room.current.battleReports ?? []).some(report => report.skillRequestId === request.id
+          && report.gameRound === gameRound)) continue;
+        return [{ actor: 'owner', payload: { type: 'record_skill_battle', skillRequestId: request.id,
+          opponentId: choose(others), gameRound, tribes: [...(request.payload.tribes ?? [choose(params.tribes)])],
+          selfCount: choose([1, 2, 3]), opponentCount: choose([1, 2, 3]) } }];
+      }
+      return null;
+    },
+  },
 });

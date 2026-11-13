@@ -162,4 +162,6 @@ export default defineAnimal({
   emit: (activation, ctx, resolved) => continuousConstraints(activation, ctx, 'darkGift.maxUses', resolved.targets, resolved.refs),
   // 文案与演示：保留原有展示模板，不虚构额外演示与判定。
   present: { catalogKey: 'goshawk', formKey: 'goshawk_armor', texts: {} },
+  // 演示：原独立教学的候选与顺序，不参与真实计分或采集。
+  demo: { opening: { skipPlayerLater: true }, declarations() { return [{}]; } },
 });

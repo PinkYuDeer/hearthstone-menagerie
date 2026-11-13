@@ -95,6 +95,23 @@ test('animal records facet remains subject to B6 clock/random/I-O/input mutation
   ['B6-time', 'B6-random', 'B6-io', 'B6-mutation'], 'src/main/server/engine/rules/animals/example.mjs');
 });
 
+test('animal demo plans build command report references without reading evidence qualification', () => {
+  const file = 'src/main/server/engine/rules/animals/example.mjs';
+  const prefix = "import {defineAnimal} from '#server/engine/rules/define-animal.mjs'; ";
+  check(prefix + "export default defineAnimal({demo:{plans(ctx){return [{actor:'judge',payload:{type:'remove_skill_battle',reportId:ctx.previous.id}}];}}});", [], file);
+  check(prefix + "const command=ctx=>({type:'remove_skill_battle',reportId:ctx.previous.id}); "
+    + 'export default defineAnimal({demo:{plans:command}});', [], file);
+  for (const source of [
+    'export default defineAnimal({demo:{plans(ctx){return ctx.reportId;}}});',
+    'export default defineAnimal({demo:{plans(ctx){return ctx.authority;}}});',
+    'export default defineAnimal({demo:{plans(ctx){return ctx.ingestEvidence;}}});',
+    "const command=ctx=>({reportId:ctx.previous.id}); export default defineAnimal({demo:{plans:command},emit:command});",
+    "export default defineAnimal({demo:{lesson(ctx){return {reportId:ctx.previous.id};}}});",
+  ]) check(prefix + source, ['C2-evidence'], file);
+  check(prefix + "export default defineAnimal({demo:{plans(ctx){ctx.previous.id='changed';Date.now();Math.random();fetch(ctx.url);"
+    + "return {reportId:ctx.previous.id};}}});", ['B6-mutation', 'B6-time', 'B6-random', 'B6-io'], file);
+});
+
 test('R4a readability agreement: animal modules grow with readable steps → no obsolete C3 line cap', () => {
   // Source: beta-new-engine-20261107/README.md 第 4 节第 7 条, user change at 13:00.
   for (const file of ['src/main/server/engine/rules/animals/dog.mjs', 'src/main/server/engine/rules/animals/rooster.mjs']) {

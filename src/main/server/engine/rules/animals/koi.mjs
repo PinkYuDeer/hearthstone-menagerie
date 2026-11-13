@@ -112,4 +112,6 @@ export default defineAnimal({
     roll: ({ dice, delta }) => `好运来：已锁定骰子 ${dice.join('、')}，得分 ${delta}`,
     outsideWindow: '好运来：终局不在本次能力有效窗口内',
   } },
+  // 演示：原独立教学的候选与顺序，不参与真实计分或采集。
+  demo: { declarations() { return [{}]; } },
 });

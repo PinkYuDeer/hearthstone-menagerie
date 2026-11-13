@@ -2,6 +2,7 @@
  * and public room projections only; no rule derivation and no room writes. */
 import { RULE_SET, animalKeyOf, isAnimalKey } from '#server/engine/rules/index.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
+import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 
 export const ANIMALS = new Map(RULE_SET.animals.map(animal => [animal.key, animal]));
 export const definitionFor = animalKey => {
@@ -9,7 +10,26 @@ export const definitionFor = animalKey => {
 };
 /** Passive animals have no declaration row; the demo never submits one for them. */
 export const PASSIVE_ROLES = new Set(RULE_SET.animals.filter(isPassiveAnimal).map(animal => animal.key));
-export const TRIBES = Object.freeze([...(ANIMALS.get('peacock')?.params?.tribes ?? [])]);
+export const TRIBES = Object.freeze([...new Set(RULE_SET.animals.flatMap(animal => animal.params?.tribes ?? []))]);
+export const lessonFor = (key, ctx) => definitionFor(key)?.demo?.lesson?.(ctx) ?? null;
+export const openingRefreshRole = () => RULE_SET.animals.find(animal => animal.demo?.opening?.refresh === true)?.key ?? null;
+export function openingAnimals(visitor = false) {
+  const slots = new Map();
+  for (const animal of RULE_SET.animals) {
+    const order = animal.demo?.opening?.order;
+    if (Number.isFinite(order)) slots.set(order, animal.key);
+  }
+  if (visitor) for (const animal of RULE_SET.animals) {
+    const order = animal.demo?.opening?.visitorOrder;
+    if (Number.isFinite(order)) slots.set(order, animal.key);
+  }
+  return [...slots].sort(([left], [right]) => left - right).map(([, key]) => key);
+}
+export function openingGodRole(mode) {
+  if (mode !== 'judge') return null;
+  return RULE_SET.animals.filter(animal => Number.isFinite(animal.demo?.opening?.judgeGodOrder))
+    .toSorted((left, right) => left.demo.opening.judgeGodOrder - right.demo.opening.judgeGodOrder)[0]?.key ?? null;
+}
 export const kindOf = request => request?.kind ?? request?.payload?.mode ?? 'use';
 export const activeUse = request => !!request && request.status !== 'rejected'
   && !request.withdrawn && !request.withdrawnAt && !request.withdrawnWithRequestId;
@@ -22,7 +42,7 @@ export function effectiveRole(room, request) {
   if (isAnimalKey(stored)) return stored;
   const animalKey = request?.animalKey;
   if (kindOf(request) === 'copy') return animalKey;
-  if (animalKey === 'parrot') {
+  if (isAnimalKey(animalKey) && isGrantProvider(animalKey)) {
     const copied = request?.payload?.copiedAnimalKey ?? request?.copiedAnimalKey;
     if (isAnimalKey(copied)) return copied;
     return animalKey;
@@ -80,7 +100,8 @@ export function pufferBlast(room) {
 /** Approved venom declarations whose real target was not confirmed yet. */
 export function awaitingViperTargets(room) {
   return (room?.current?.skills ?? []).filter(request => activeUse(request) && request.status === 'approved'
-    && kindOf(request) !== 'copy' && isAnimal(room, request, 'viper')
+    && kindOf(request) !== 'copy' && definitionFor(effectiveRole(room, request))?.registrations
+      ?.some(registration => registration.command === 'confirm_viper_target')
     && (request.payload?.hits ?? [request.payload ?? {}]).every(hit => hit?.targetId == null));
 }
 

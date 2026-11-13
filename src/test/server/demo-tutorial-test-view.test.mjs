@@ -52,3 +52,18 @@ test('test view navigates forward/back, changes drawn animals and keeps the post
   f.action({ type: 'demo_observer_step', direction: 1 });
   assert.equal(f.raw().phase, 'postgame', 'the test view keeps the postgame page instead of empty settlement');
 });
+
+test('observer labels read the explicitly selected animal lesson and keep generic command labels', () => {
+  const f = fixture();
+  f.action({ type: 'demo_mode', mode: 'test' });
+  const observer = f.entry.observer;
+  // test-rules-allow: text — these existing action labels are moved verbatim into animal lessons.
+  for (const [animalKey, payload, label] of [
+    ['viper', { type: 'confirm_viper_target' }, '裁判确认毒液目标'],
+    ['panda', { type: 'adjudicate_panda' }, '登记熊猫判定'],
+    ['rooster', { type: 'record_skill_battle', metric: 'armored_win' }, '登记夺冠护甲（有甲或无甲）'],
+  ]) assert.ok(observer.label({ animalKey, payload }).endsWith(` · ${label}`));
+  assert.equal(observer.label({ payload: { type: 'record_skill_battle' } }), '登记技能战斗');
+  assert.equal(observer.label({ payload: { type: 'confirm_viper_target' } }), '继续模拟',
+    'a command name alone cannot infer an animal identity');
+});

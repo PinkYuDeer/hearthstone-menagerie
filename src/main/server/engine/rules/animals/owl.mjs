@@ -136,4 +136,22 @@ export default defineAnimal({
     battle: ({ gameRound, day, outcome }) => `梦呓：第${gameRound}回合${day ? '白昼' : '黑夜'}，战斗结果${outcome}`,
     outsideWindow: '梦呓：战斗不在能力有效窗口内',
   } },
+  demo: {
+    declarations({ start }) { return [{ gameRound: Math.max(6, start + 1) }]; },
+    plans(ctx) {
+      if (ctx.purpose !== 'report') return null;
+      const { room, request, start, others, choose, helpers } = ctx;
+      const rounds = [Math.max(start, Number(request.payload.gameRound) - 1),
+        Math.max(start, Number(request.payload.gameRound) + 1)]
+        .filter(round => round !== Number(request.payload.gameRound));
+      for (const gameRound of rounds) {
+        if (helpers.endedRound != null && gameRound > helpers.endedRound) continue;
+        if ((room.current.battleReports ?? []).some(report => report.skillRequestId === request.id
+          && report.gameRound === gameRound)) continue;
+        return [{ actor: 'owner', payload: { type: 'record_skill_battle', skillRequestId: request.id,
+          opponentId: choose(others), gameRound, outcome: gameRound < Number(request.payload.gameRound) ? 'loss' : 'win' } }];
+      }
+      return null;
+    },
+  },
 });

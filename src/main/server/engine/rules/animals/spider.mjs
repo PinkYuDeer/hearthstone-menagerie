@@ -172,4 +172,32 @@ export default defineAnimal({
     protected: ({ gameRound, targetId }) => `投毒：第${gameRound}回合目标${targetId}受到保护，击杀事实仍保留`,
     noKills: '投毒：完整证据确认没有目标相关的真正击杀', deadBeforeGrant: '投毒：目标在能力生效前已真正淘汰',
   } },
+  demo: {
+    declarations({ others }) { return others.map(targetId => ({ targetId })); },
+    plans(ctx) {
+      if (ctx.purpose !== 'report') return null;
+      const { room, request, start, others, choose, helpers } = ctx;
+      if (helpers.endedRound != null || helpers.unresolvedSkills
+        || room.current.god?.borrowedAnimalKey && !room.current.god.boundPlayerId
+        || (room.current.combatReports ?? []).some(report => report.skillRequestId === request.id)
+        || helpers.marked(`combat:${request.id}`)) return null;
+      // 可以见证已有的同一死亡，但不得为同一目标另造击杀归属。
+      const lethal = [...(room.current.combatEvents ?? []).filter(event => event.lethal !== false),
+        ...(room.current.combatReports ?? []).filter(report => report.status === 'pending' && report.lethal !== false)];
+      const victimId = request.payload.targetId;
+      if (!victimId) return null;
+      const existing = lethal.find(event => event.victimId === victimId);
+      const killerId = existing?.killerId ?? (victimId === request.playerId ? choose(others) : request.playerId);
+      const gameRound = existing?.gameRound ?? Math.max(10, start, helpers.latestBoardRound());
+      if (gameRound < start || helpers.deathRoundOf(killerId) != null
+        && helpers.deathRoundOf(killerId) < gameRound) return null;
+      const alivePlayerIds = existing?.alivePlayerIds ?? room.players.filter(player => player.id !== victimId
+        && !lethal.some(event => event.victimId === player.id && event.gameRound <= gameRound)
+        && (helpers.deathRoundOf(player.id) == null || helpers.deathRoundOf(player.id) > gameRound))
+        .map(player => player.id);
+      return [{ actor: 'owner', marker: `combat:${request.id}`, payload: { type: 'record_combat', skillRequestId: request.id,
+        killerId, victimId, gameRound, damage: existing?.damage ?? 15, lethal: true,
+        ...(!helpers.isPlacementDeath(victimId, gameRound) ? { alivePlayerIds } : {}) } }];
+    },
+  },
 });

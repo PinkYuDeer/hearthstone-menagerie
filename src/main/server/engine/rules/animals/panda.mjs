@@ -220,4 +220,11 @@ export default defineAnimal({
     simultaneous: '团宠：裁判确认同时出局', ruling: '团宠：采用裁判更正',
     beforeEntry: '团宠：共生生效前已淘汰，不追溯积分', outsideWindow: '团宠：本次不在能力有效窗口内',
   } },
+  // 演示：原独立教学的候选与顺序，不参与真实计分或采集。
+  demo: {
+    opening: { order: 3 },
+    lesson({ purpose, payload }) {
+      return purpose === 'actionLabel' && payload?.type === 'adjudicate_panda' ? '登记熊猫判定' : null;
+    },
+  },
 });

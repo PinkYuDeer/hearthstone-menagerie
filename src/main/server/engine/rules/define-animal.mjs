@@ -220,6 +220,22 @@ function registrationErrors(registrations, errors) {
   }
 }
 
+function demoErrors(demo, errors) {
+  if (!record(demo)) { errors.push('demo must be an object'); return; }
+  const slots = ['opening', 'declarations', 'plans', 'lesson'];
+  for (const [slot, value] of Object.entries(demo)) {
+    const path = `demo.${slot}`;
+    if (!slots.includes(slot)) { errors.push(`${path} is not supported`); continue; }
+    if (slot === 'declarations' || slot === 'plans') {
+      if (typeof value !== 'function') errors.push(`${path} must be a function`);
+      continue;
+    }
+    if (slot === 'lesson' && typeof value === 'function') continue;
+    if (!record(value) && !Array.isArray(value)) errors.push(`${path} must contain plain data`);
+    else treeErrors(value, path, errors, new Set(), false);
+  }
+}
+
 /** Syntax and local semantics only. Fact existence/source registration belongs to registry. */
 export function animalDefinitionErrors(definition) {
   const errors = [];
@@ -259,6 +275,7 @@ export function animalDefinitionErrors(definition) {
     facetErrors(definition, archetype, errors);
   }
   if (own(definition, 'registrations')) registrationErrors(definition.registrations, errors);
+  if (own(definition, 'demo')) demoErrors(definition.demo, errors);
   if (own(definition, 'records')) {
     if (!record(definition.records)) errors.push('records must be a function map');
     else for (const [name, reader] of Object.entries(definition.records)) {

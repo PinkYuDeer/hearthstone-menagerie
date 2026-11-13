@@ -146,4 +146,6 @@ export default defineAnimal({
     boundSelf: '偷梁换柱：预先指定的目标后来成为共生者，本次不生效',
     outsideWindow: '偷梁换柱：终局不在本次能力有效窗口内',
   } },
+  // 演示：原独立教学的候选与顺序，不参与真实计分或采集。
+  demo: { declarations({ others }) { return others.map(targetId => ({ targetId })); } },
 });

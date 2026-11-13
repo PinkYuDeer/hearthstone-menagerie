@@ -185,4 +185,20 @@ export default defineAnimal({
   },
   // 文案与演示：保留原有展示模板，不虚构额外演示与判定。
   present: { catalogKey: 'fox', formKey: 'timed_constraint', texts: {} },
+  // 演示：保留原声明候选数与独立真实对手模拟，不推导正式房间事实。
+  demo: {
+    declarations({ others, start, times }) {
+      return others.map(() => ({ gameRound: Math.max(2, start) + times,
+        effectiveRound: Math.max(2, start) + times + 1 }));
+    },
+    plans({ purpose, room, request, choose, helpers }) {
+      if (purpose !== 'fact') return null;
+      const key = { playerId: request.playerId,
+        gameRound: Number(request.payload?.effectiveRound ?? request.payload?.gameRound + 1) };
+      if (!Number.isSafeInteger(key.gameRound) || helpers.hasFact('opponent.actual', key)) return null;
+      const opponentId = choose(room.players.filter(player => player.id !== request.playerId).map(player => player.id));
+      return opponentId ? [helpers.factPlan('opponent.actual', key, { opponentId, ghost: false },
+        `actual-opponent-${request.id}`)] : null;
+    },
+  },
 });

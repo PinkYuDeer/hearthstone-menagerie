@@ -127,4 +127,34 @@ export default defineAnimal({
   },
   // 文案与演示：保留原有展示模板，不虚构额外演示与判定。
   present: { catalogKey: 'pangolin', formKey: null, texts: {} },
+  demo: {
+    opening: { order: 8 },
+    declarations() { return [{}]; },
+    plans() { return null; },
+    lesson({ purpose, room, source = {}, request, guide, mode, helpers }) {
+      if (purpose === 'lesson') {
+        const notificationIntro = guide?.kind === 'review' && guide.step === 'intro' && room.phase === 'pregame';
+        return { ...(notificationIntro ? { key: 'review:notification-intro' } : {}),
+          judgeOnboarding: mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
+            && guide?.kind === 'review' && guide.step === 'intro' && guide.number === 8,
+          quietPreparation: false };
+      }
+      if (purpose !== 'guide') return {};
+      const holdReviewIntro = mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
+        && guide?.kind === 'review' && guide.step === 'intro';
+      const notificationIntro = mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
+        && source.number === 8 && !!request;
+      let recipientId = null;
+      if (mode === 'player' && room.roundNumber === 1 && room.phase === 'pregame' && !source.receiptTaught
+        && guide?.kind === 'review' && (source.number ?? guide.number) === 8 && source.atQueueCursor
+        && request?.playerId === source.playerId && request.actorType !== 'god' && request.status === 'approved'
+        && request.collaboration) {
+        const affected = new Set(request.runtimeEffect?.targetIds ?? []);
+        recipientId = helpers.numbered(room.players).find(player => player.id !== request.playerId
+          && request.collaboration.playerIds.includes(player.id) && affected.has(player.id)
+          && !request.collaboration.acknowledgedPlayerIds?.includes(player.id) && helpers.botToken(player.id))?.id ?? null;
+      }
+      return { holdReviewIntro, recipientId, notificationIntro };
+    },
+  },
 });

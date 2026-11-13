@@ -115,4 +115,28 @@ export default defineAnimal({
     survived: ({ gameRound, reward }) => `苟活加分：第${gameRound}回合开战时可被击杀且实际存活，+${reward}`,
     noTrigger: '苟活加分：完整证据确认没有符合条件的存活回合', outsideWindow: '苟活加分：不在能力生效窗口内',
   } },
+  demo: {
+    opening: { planPriority: -1 },
+    plans(ctx) {
+      const { room, source, request, start, others, choose, helpers } = ctx;
+      if (ctx.purpose === 'report') {
+        if ((room.current.battleReports ?? []).some(report => report.skillRequestId === request.id)) return null;
+        const gameRound = Math.max(6, start);
+        if (helpers.endedRound != null && gameRound > helpers.endedRound) return null;
+        return [{ actor: 'owner', payload: { type: 'record_skill_battle', skillRequestId: request.id,
+          opponentId: choose(others), gameRound, killable: true, survived: true, hasIceBlock: false } }];
+      }
+      if (ctx.purpose === 'passive-report') {
+        if ((room.current.battleReports ?? []).some(report => report.playerId === source.playerId
+          && report.metric === 'survival')) return null;
+        const earliest = [...helpers.deathRounds()].sort((a, b) => a - b)[0];
+        const gameRound = Math.max(6, earliest == null ? 6 : earliest - 1);
+        if (helpers.endedRound != null && gameRound > helpers.endedRound) return null;
+        return [{ actor: 'owner', payload: { type: 'record_skill_battle', playerId: source.playerId,
+          opponentId: choose(room.players.filter(player => player.id !== source.playerId).map(player => player.id)),
+          gameRound, killable: true, survived: true, hasIceBlock: false } }];
+      }
+      return null;
+    },
+  },
 });

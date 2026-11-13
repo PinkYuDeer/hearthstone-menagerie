@@ -137,4 +137,48 @@ export default defineAnimal({
   emit: (activation, ctx) => emitTargets(activation, 'tavern.mustUpgrade', ctx.players.map(player => player.id), effectiveRound(activation)),
   // 文案与演示：保留原有展示模板，不虚构额外演示与判定。
   present: { catalogKey: 'rabbit', formKey: 'timed_constraint', texts: {} },
+  demo: {
+    opening: { order: 2, skipGuidedLater: true },
+    declarations({ own, start }) {
+      const previous = own.filter(request => (request.kind ?? request.payload?.mode ?? 'use') === 'use'
+        && request.status !== 'rejected')
+        .reduce((latest, request) => Math.max(latest, Number(request.payload?.effectiveRound) || 0), 0);
+      const effectiveRound = Math.max(2, start, previous + 1);
+      return effectiveRound <= 10 ? [{ effectiveRound, gameRound: effectiveRound - 1 }] : [];
+    },
+    plans({ purpose, request, helpers }) {
+      if (purpose !== 'clock') return null;
+      const gameRound = Number(request?.payload?.gameRound);
+      return Number.isSafeInteger(gameRound)
+        ? [helpers.factPlan('game.clock', {}, { gameRound, phase: 'recruit' }, `clock-${gameRound}-physical`)] : null;
+    },
+    lesson({ purpose, room, source = {}, request, guide, mode, payload }) {
+      if (purpose === 'lesson') {
+        if (guide?.kind === 'orientation' && guide.step === 'rabbit-receipts') return { playerOrientation: true };
+        return guide?.kind === 'player' && guide.skillUseNumber === 2 ? { key: `rabbit:second:${guide.step}` } : {};
+      }
+      if (!['guide', 'action'].includes(purpose)) return {};
+      const playerId = source.playerId ?? guide?.playerId;
+      const uses = (room.current.skills ?? []).filter(use => use.actorType !== 'god' && use.playerId === playerId
+        && use.animalKey === 'rabbit' && use.status !== 'rejected');
+      const practice = mode === 'player' && room.roundNumber === 1 && room.phase === 'playing'
+        && (source.number ?? guide?.number) === 2;
+      if (purpose === 'action') {
+        if (!practice || payload?.type !== 'request_skill') return {};
+        const round = Number(payload.payload?.effectiveRound);
+        if (!uses.length && round > 9)
+          return { error: '本次教程会练习两次发动，第一次请选择第 2–9 回合，留出后续回合' };
+        if (uses.length === 1 && round <= Number(uses[0].payload.effectiveRound))
+          return { error: `第二次生效回合须晚于第一次的第 ${uses[0].payload.effectiveRound} 回合` };
+        return {};
+      }
+      const index = guide?.requestId ? uses.findIndex(use => use.id === guide.requestId) : uses.length;
+      return { uses,
+        ...(practice && index === 1 ? { useNumber: 2, previousEffectiveRound: uses[0].payload.effectiveRound } : {}),
+        receiptOrientation: practice && guide?.kind === 'review' && request?.status === 'approved' && request.collaboration
+          ? { step: 'rabbit-receipts', taughtKey: 'rabbit-receipts' } : null,
+        scheduleReceipts: guide?.skillUseNumber === 2 && request?.status === 'approved',
+      };
+    },
+  },
 });

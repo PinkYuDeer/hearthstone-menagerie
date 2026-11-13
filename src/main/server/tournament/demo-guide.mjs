@@ -1,7 +1,8 @@
 import { ANIMAL_KEYS, RULE_SET } from '#server/engine/rules/index.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { ANIMAL_REFRESH_REVEAL_MS } from '#server/engine/room/commands/room-roster.mjs';
-import { PASSIVE_ROLES, definitionFor, effectiveRole, stageFor } from '#server/tournament/demo-rules.mjs';
+import { PASSIVE_ROLES, definitionFor, effectiveRole, stageFor, lessonFor, openingGodRole }
+  from '#server/tournament/demo-rules.mjs';
 
 const PHASES = new Set(['lobby', 'draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement']);
 const PASSIVES = PASSIVE_ROLES;
@@ -89,9 +90,16 @@ export class DemoGuideController {
     return copy(payload);
   }
 
-  rabbitUses(room, playerId) {
-    return (room.current.skills ?? []).filter(request => request.actorType !== 'god' && request.playerId === playerId
-      && request.animalKey === 'rabbit' && request.status !== 'rejected');
+  lesson(room, guide, request = null, purpose = 'guide', payload = null) {
+    const playerId = guide?.playerId ?? request?.playerId ?? null;
+    const player = room.players.find(item => item.id === playerId);
+    const animalKey = request ? effectiveRole(room, request) : guide?.animalKey ?? room.current.picks[playerId];
+    if (!animalKey) return {};
+    const state = this.states.get(room.id);
+    return lessonFor(animalKey, { purpose, room, guide, request, mode: this.mode, payload,
+      source: { playerId, number: player?.number ?? guide?.number ?? null,
+        atQueueCursor: state?.queue[state.cursor] === playerId, receiptTaught: this.receiptTaught.has(room.id) },
+      helpers: { numbered, botToken: id => this.controller.botToken(room, id) } }) ?? {};
   }
 
   set(state, room, { kind, step = 'intro', playerId = null, sourcePlayerId = null, animalKey = null, requestId = null, plan = null, payload = null, actionType = null, explainAutomatic = false, detailed = null, selectionPractice = null, targetAnimalKey = null }) {
@@ -119,22 +127,18 @@ export class DemoGuideController {
           ...(state.active.manualDraft ? { roles: copy(room.current.bans[playerId] ?? []) } : {}) };
       } else state.active.observingDraft = true;
     }
-    if (this.mode === 'player' && room.roundNumber === 1 && room.phase === 'playing' && number === 2 && state.active.animalKey === 'rabbit') {
-      const uses = this.rabbitUses(room, playerId);
-      const index = requestId ? uses.findIndex(request => request.id === requestId) : uses.length;
-      if (index === 1) {
-        state.active.skillUseNumber = 2;
-        state.active.previousEffectiveRound = uses[0].payload.effectiveRound;
-      }
-    }
+    const request = room.current.skills?.find(item => item.id === requestId);
+    const lesson = this.lesson(room, state.active, request);
+    if (lesson.useNumber != null) state.active.skillUseNumber = lesson.useNumber;
+    if (lesson.previousEffectiveRound != null) state.active.previousEffectiveRound = lesson.previousEffectiveRound;
     return state.active;
   }
 
-  scheduleRabbitReceipts(state, room, request) {
+  scheduleReceipts(state, room, request) {
     if (!request?.collaboration) return;
-    state.scheduledRabbitReceipts ??= new Set();
-    if (state.scheduledRabbitReceipts.has(request.id)) return;
-    state.scheduledRabbitReceipts.add(request.id);
+    state.scheduledReceipts ??= new Set();
+    if (state.scheduledReceipts.has(request.id)) return;
+    state.scheduledReceipts.add(request.id);
     const acknowledged = request.collaboration.acknowledgedPlayerIds ?? [], startedAt = this.now();
     state.receiptSchedule = { requestId: request.id, entries: (request.collaboration.playerIds ?? [])
       .filter(id => id !== request.playerId && !acknowledged.includes(id) && this.controller.botToken(room, id))
@@ -270,8 +274,9 @@ export class DemoGuideController {
       }
       let plan = room.current.god?.borrowedAnimalKey ? null : this.controller.draftPlan(room, judgeToken);
       if (this.mode === 'judge' && room.roundNumber === 1 && plan) {
-        // Keep the borrowing lesson stable and distinct from the eight drawn animals.
-        plan = { ...plan, animalKey: 'skunk', payload: { ...plan.payload, animalKey: 'skunk' } };
+        // Opening metadata chooses a stable borrowing example distinct from the draw.
+        const animalKey = openingGodRole(this.mode);
+        if (animalKey) plan = { ...plan, animalKey, payload: { ...plan.payload, animalKey } };
       }
       this.set(state, room, { kind: 'god', plan, payload: room.current.god?.borrowedAnimalKey ? { animalKey: room.current.god.borrowedAnimalKey } : null, actionType: 'choose_god_role' });
       return;
@@ -364,35 +369,21 @@ export class DemoGuideController {
       this.set(state, room, { kind: 'god', payload: { animalKey: room.current.god.borrowedAnimalKey }, actionType: 'choose_god_role' });
     } else if (active.kind === 'review') {
       const request = room.current.skills.find(item => item.id === active.requestId);
-      if (this.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
-          && active.step === 'intro' && active.animalKey === 'pangolin') {
-        return this.guide(state);
-      }
-      if (this.mode === 'player' && room.roundNumber === 1 && room.phase === 'playing' && active.number === 2
-          && request?.status === 'approved' && effectiveRole(room, request) === 'rabbit' && request.collaboration
-          && !this.orientationTaught.has(`${room.id}:rabbit-receipts`)) {
-        this.set(state, room, { kind: 'orientation', step: 'rabbit-receipts', playerId: active.playerId,
+      const lesson = this.lesson(room, active, request);
+      if (lesson.holdReviewIntro) return this.guide(state);
+      const orientation = lesson.receiptOrientation;
+      if (orientation && !this.orientationTaught.has(`${room.id}:${orientation.taughtKey}`)) {
+        state.receiptOrientation = orientation;
+        this.set(state, room, { kind: 'orientation', step: orientation.step, playerId: active.playerId,
           requestId: request.id, payload: copy(request.payload), detailed: true });
         return this.guide(state);
       }
-      if (active.skillUseNumber === 2 && request?.status === 'approved' && effectiveRole(room, request) === 'rabbit') {
-        this.scheduleRabbitReceipts(state, room, request);
-      }
-      if (this.mode === 'player' && room.roundNumber === 1 && room.phase === 'pregame' && !this.receiptTaught.has(room.id)
-          && active.number === 8 && state.queue[state.cursor] === active.playerId && request?.playerId === active.playerId
-          && request.actorType !== 'god' && request.status === 'approved' && effectiveRole(room, request) === 'pangolin' && request.collaboration) {
-        const affected = new Set(request.runtimeEffect?.targetIds ?? []);
-        const recipients = numbered(room.players).filter(player => player.id !== request.playerId
-          && request.collaboration.playerIds.includes(player.id)
-          && affected.has(player.id)
-          && !request.collaboration.acknowledgedPlayerIds?.includes(player.id) && this.controller.botToken(room, player.id));
-        const recipient = recipients[0];
-        if (recipient) {
-          this.set(state, room, { kind: 'receipt', step: 'operate', sourcePlayerId: request.playerId,
-            playerId: recipient.id, animalKey: 'pangolin', requestId: request.id, payload: { requestId: request.id },
-            actionType: 'acknowledge_skill_collaboration', detailed: true });
-          return this.guide(state);
-        }
+      if (lesson.scheduleReceipts) this.scheduleReceipts(state, room, request);
+      if (lesson.recipientId) {
+        this.set(state, room, { kind: 'receipt', step: 'operate', sourcePlayerId: request.playerId,
+          playerId: lesson.recipientId, animalKey: effectiveRole(room, request), requestId: request.id,
+          payload: { requestId: request.id }, actionType: 'acknowledge_skill_collaboration', detailed: true });
+        return this.guide(state);
       }
       const ready = this.reviewReady(room, request);
       active.waiting = !ready;
@@ -523,10 +514,10 @@ export class DemoGuideController {
         this.begin(state, room, judgeToken);
         return { changed: false, guide: this.guide(state) };
       }
-      if (active.step === 'rabbit-receipts') {
-        this.orientationTaught.add(`${room.id}:rabbit-receipts`);
+      if (state.receiptOrientation && active.step === state.receiptOrientation.step) {
+        this.orientationTaught.add(`${room.id}:${state.receiptOrientation.taughtKey}`);
         const request = room.current.skills.find(item => item.id === active.requestId);
-        this.scheduleRabbitReceipts(state, room, request);
+        this.scheduleReceipts(state, room, request);
         this.set(state, room, { kind: 'review', playerId: active.playerId, requestId: active.requestId,
           payload: copy(request?.payload), actionType: 'request_skill' });
         state.active.waiting = !this.reviewReady(room, request);
@@ -666,7 +657,7 @@ export class DemoGuideController {
       const request = room.current.skills.find(item => item.id === result.requestId);
       this.set(state, room, { kind: 'review', playerId: active.playerId, requestId: result.requestId,
         payload: copy(request?.payload ?? active.payload), actionType: active.actionType,
-        step: this.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && request && effectiveRole(room, request) === 'viper' ? 'viper-live' : 'intro',
+        step: this.lesson(room, active, request).reviewStep ?? 'intro',
         explainAutomatic: automaticWithoutNotice(request) });
       return { ...result, guide: this.sync(roomId, judgeToken) };
     }
@@ -724,6 +715,6 @@ export class DemoGuideController {
   forget(roomId) {
     this.states.delete(roomId);
     this.receiptTaught.delete(roomId);
-    for (const step of ['start', 'round-three', 'playing-start', 'rabbit-receipts', 'crowd-ready']) this.orientationTaught.delete(`${roomId}:${step}`);
+    for (const key of this.orientationTaught) if (key.startsWith(`${roomId}:`)) this.orientationTaught.delete(key);
   }
 }

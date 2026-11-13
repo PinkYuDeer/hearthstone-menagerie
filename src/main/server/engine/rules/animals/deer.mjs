@@ -103,4 +103,9 @@ export default defineAnimal({
     disabled: '联动：技能主体最终位于停用名次，保留自身初始名次积分',
     outsideWindow: '联动：终局不在本次能力有效窗口内',
   } },
+  // 演示：原独立教学的候选与顺序，不参与真实计分或采集。
+  demo: {
+    opening: { order: 1, refresh: true },
+    declarations({ others }) { return others.map(targetId => ({ targetId })); },
+  },
 });

@@ -152,4 +152,22 @@ export default defineAnimal({
     hit: ({ subject, minDamage }) => `反甲：对${subject}单回合造成至少${minDamage}伤害，同一攻击者本能力仅扣一次`,
     noTrigger: '反甲：完整证据确认没有符合条件的单回合伤害', outsideWindow: '反甲：伤害不在能力有效窗口内',
   } },
+  demo: {
+    plans(ctx) {
+      const { room, source, request, start, others, choose, helpers } = ctx;
+      if (ctx.purpose === 'report') {
+        if (helpers.endedRound != null && Math.max(7, start) > helpers.endedRound
+          || (room.current.damageReports ?? []).some(report => report.skillRequestId === request.id)) return null;
+        return [{ actor: 'owner', payload: { type: 'report_skunk_damage', skillRequestId: request.id,
+          entries: [{ killerId: choose(others), gameRound: Math.max(7, start), damage: choose([10, 12, 15]) }] } }];
+      }
+      if (ctx.purpose === 'passive-report') {
+        if ((room.current.damageReports ?? []).some(report => report.playerId === source.playerId)) return null;
+        return [{ actor: 'owner', payload: { type: 'report_skunk_damage', playerId: source.playerId,
+          entries: [{ killerId: choose(room.players.filter(player => player.id !== source.playerId).map(player => player.id)),
+            gameRound: 7, damage: 12 }] } }];
+      }
+      return null;
+    },
+  },
 });

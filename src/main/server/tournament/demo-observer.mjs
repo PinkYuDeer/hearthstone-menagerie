@@ -1,7 +1,7 @@
 import { RoomError } from '#server/engine/room/engine.mjs';
 import { ANIMAL_REFRESH_REVEAL_MS } from '#server/engine/room/commands/room-roster.mjs';
 import { ANIMAL_KEYS, ANIMAL_NAMES, animalKeyOf, isAnimalKey } from '#server/engine/rules/index.mjs';
-import { demoRefreshEnabled } from '#server/tournament/demo-rules.mjs';
+import { demoRefreshEnabled, definitionFor, effectiveRole } from '#server/tournament/demo-rules.mjs';
 
 const roleName = animalKey => { try { return ANIMAL_NAMES[animalKeyOf(animalKey)] ?? ''; } catch { return ''; } };
 
@@ -14,15 +14,14 @@ const ACTION_LABELS = {
   request_skill: '发动技能', request_god_skill: '上帝发动技能', acknowledge_skill: '裁判确认收到技能',
   resolve_skill: '裁判确认技能申请', acknowledge_skill_collaboration: '确认收到技能通知',
   complete_skill_collaboration: '裁判确认技能生效', record_elimination: '登记出局',
-  record_pufferfish_order: '登记河豚发动前即时名次并完成出局登记',
   record_combat: '登记战斗记录', record_skill_battle: '登记技能战斗', resolve_skill_battle: '裁判确认技能战斗',
   resolve_combat_report: '裁判确认战斗记录', report_skunk_damage: '登记受伤记录', resolve_skunk_damage: '裁判确认受伤记录',
   submit_postgame_combat_check: '登记局后战斗核对', resolve_postgame_combat_check: '裁判确认局后战斗核对',
-  confirm_viper_target: '裁判确认毒液目标', set_elimination_round: '裁判登记出局回合',
+  set_elimination_round: '裁判登记出局回合',
   revise_skill: '修改技能申报', withdraw_skill: '撤回技能申请', reply_skill: '回复技能并提交证据',
   adjust: '修正本局积分', undo_elimination: '撤回出局登记', move_elimination: '调整出局名次',
   choose_god: '更换共生裁判', rename: '修改选手名字', rename_room: '修改赛事名称',
-  notify_skill: '通知技能相关选手', adjudicate_panda: '登记熊猫判定',
+  notify_skill: '通知技能相关选手',
 };
 
 /** Poll-driven observation with exact checkpoints, independent of tutorials. */
@@ -109,6 +108,23 @@ export class DemoObserverController {
     }
   }
 
+  actionLabel(payload, plan = null) {
+    const room = this.room();
+    const requestId = payload.requestId ?? payload.skillRequestId;
+    const request = requestId == null ? null : room.current.skills?.find(row => row.id === requestId);
+    const playerId = payload.playerId ?? plan?.playerId;
+    const animalKeys = [
+      request ? effectiveRole(room, request) : null,
+      plan?.animalKey,
+      payload.actorType === 'god' ? room.current.god?.borrowedAnimalKey : room.current.picks?.[playerId],
+    ];
+    for (const animalKey of new Set(animalKeys.filter(Boolean))) {
+      const label = definitionFor(animalKey)?.demo?.lesson?.({ purpose: 'actionLabel', payload, request, room, plan });
+      if (typeof label === 'string') return label;
+    }
+    return null;
+  }
+
   manual(payload) {
     this.assertTest();
     const { engine, roomId } = this.entry;
@@ -126,7 +142,7 @@ export class DemoObserverController {
     this.pendingPlan = null;
     this.prepare();
     const label = payload.type === 'confirm_pick_animal' && payload.ready === false ? '取消众选准备就绪'
-      : ACTION_LABELS[payload.type] ?? '手动操作';
+      : this.actionLabel(payload) ?? ACTION_LABELS[payload.type] ?? '手动操作';
     this.save(`${engine.session(token).name} · ${label}`);
     return result;
   }
@@ -146,8 +162,7 @@ export class DemoObserverController {
     const player = this.room().players.find(item => item.id === plan.playerId);
     const actor = player ? `${player.number ?? player.seat} 号选手 · ` : '';
     const role = plan.animalKey ? `${roleName(plan.animalKey)} · ` : '';
-    const label = plan.payload.type === 'record_skill_battle' && plan.payload.metric === 'armored_win'
-      ? '登记夺冠护甲（有甲或无甲）' : ACTION_LABELS[plan.payload.type] ?? '继续模拟';
+    const label = this.actionLabel(plan.payload, plan) ?? ACTION_LABELS[plan.payload.type] ?? '继续模拟';
     return `${actor}${role}${label}`;
   }
 

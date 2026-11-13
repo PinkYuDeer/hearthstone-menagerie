@@ -84,4 +84,11 @@ export default defineAnimal({
     reward: ({ delta }) => `反弹分享：${delta > 0 ? '+' : ''}${delta}`,
     finalReward: ({ delta }) => `连锁平分变化的反弹分享：${delta > 0 ? '+' : ''}${delta}`,
   } },
+  // 演示：原独立教学的候选与顺序，不参与真实计分或采集。
+  demo: {
+    opening: { judgeGodOrder: 1 },
+    declarations({ source, others, shuffle }) {
+      return shuffle([...others, source.playerId].filter(Boolean)).map(targetId => ({ targetId }));
+    },
+  },
 });
