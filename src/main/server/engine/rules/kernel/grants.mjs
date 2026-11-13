@@ -34,20 +34,20 @@ export function approvedCopy(room, owner, excludedUse = null, options = {}) {
 
 /** Resolve the declared ability, retaining a withdrawn use's historical animal. */
 export function animalForUse(room, use, options = {}) {
-  const original = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId]);
+  const original = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId], options);
   const selected = resolveSelectedAbility(room, { ...use, animalKey: original }, options);
   if (selected == null) throw new RangeError('Ability form requires judge confirmation');
   if (!isGrantProvider(selected, options) || kindOf(use) === 'copy') return selected;
   if ((use.status === 'rejected' || use.interruption) && use.payload?.copiedAnimalKey != null) {
-    const historical = animalKeyOf(use.payload.copiedAnimalKey);
+    const historical = animalKeyOf(use.payload.copiedAnimalKey, options);
     return copyAllowed(historical, options);
   }
   const copy = approvedCopy(room, use, use, options);
   if (!copy) throw new RangeError('Copied ability has no approved grant');
   const donor = copy.payload?.copiedAnimalKey ?? resolveSelectedAbility(room, { playerId: copy.payload?.targetId }, options);
-  const copied = animalKeyOf(donor);
+  const copied = animalKeyOf(donor, options);
   copyAllowed(copied, options);
-  if (use.payload?.copiedAnimalKey != null && animalKeyOf(use.payload.copiedAnimalKey) !== copied)
+  if (use.payload?.copiedAnimalKey != null && animalKeyOf(use.payload.copiedAnimalKey, options) !== copied)
     throw new RangeError('Copied ability differs from its approved grant');
   return copied;
 }
@@ -68,17 +68,18 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
   }
   const choices = (room.players ?? []).filter(player => room.current?.picks?.[player.id] != null)
     .map(player => ({ owner: player.id, subject: player.id,
-      animalKey: animalKeyOf(room.current.picks[player.id]), origin: 'native', window: whole() }));
+      animalKey: animalKeyOf(room.current.picks[player.id], { animals }), origin: 'native', window: whole() }));
   const god = room.current?.god;
   if (room.god?.id != null && god?.borrowedAnimalKey != null) choices.push({ owner: room.god.id,
-    subject: god.boundPlayerId ?? null, animalKey: animalKeyOf(god.borrowedAnimalKey),
+    subject: god.boundPlayerId ?? null, animalKey: animalKeyOf(god.borrowedAnimalKey, { animals }),
     origin: 'symbiosis', window: symbiosisWindow(room, params) });
   for (const originalChoice of choices) {
     const selectedAnimalKey = originalChoice.animalKey;
     const source = originalChoice.origin === 'symbiosis'
       ? { actorType: 'god', ownerId: originalChoice.owner, playerId: originalChoice.subject, animalKey: selectedAnimalKey }
       : { playerId: originalChoice.owner, animalKey: selectedAnimalKey };
-    const effective = resolveSelectedAbility(room, source, { animals });
+    const effective = animalDefinitionFor(selectedAnimalKey, { animals })
+      ? resolveSelectedAbility(room, source, { animals }) : selectedAnimalKey;
     if (effective == null) continue;
     const choice = { ...originalChoice, animalKey: effective };
     const state = choice.subject == null ? 'pendingBinding' : 'active';
@@ -93,7 +94,7 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
       if (!sameOwner(use, owner) || kindOf(use) !== 'copy' || !grantProvider(room, use, { animals })) continue;
       if (!['approved', 'rejected'].includes(use.status)) continue;
       const donor = use.payload?.copiedAnimalKey ?? resolveSelectedAbility(room, { playerId: use.payload?.targetId }, { animals });
-      const copied = copyAllowed(animalKeyOf(donor), { animals });
+      const copied = copyAllowed(animalKeyOf(donor, { animals }), { animals });
       copies.push({ animalKey: copied, useId: use.id ?? null, current: use === accepted });
     }
     for (const grant of definition.grants({ choice, state, copies }))

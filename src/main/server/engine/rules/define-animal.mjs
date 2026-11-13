@@ -298,6 +298,9 @@ export function animalDefinitionErrors(definition) {
       if (typeof value !== 'boolean') errors.push(`draft.${key} must be boolean`);
     }
   }
+  if (own(definition, 'copyProvider') && (definition.copyProvider !== true || typeof definition.grants !== 'function')) {
+    errors.push('copyProvider must be true with a grants capability');
+  }
   if (own(definition, 'selection')) {
     const selection = definition.selection;
     if (!record(selection) || Object.keys(selection).some(key => !['count', 'excludeSelf', 'ignoreBans'].includes(key))) {

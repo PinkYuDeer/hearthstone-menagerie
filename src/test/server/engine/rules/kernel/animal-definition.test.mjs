@@ -87,6 +87,12 @@ test('elephant definition architecture §15.4: author provides all policy altern
     assert.deepEqual(defineAnimal(source).interactions, source.interactions);
   }
   const source = definition(); source.interactions.additional = 'none'; reject(source);
+  for (const copyProvider of [false, 'copy', 1]) reject(definition({ copyProvider }));
+  reject(definition({ copyProvider: true }));
+  const provider = definition({ archetype: 'meta', copyProvider: true, grants: () => [],
+    present: { catalogKey: 'elephant', formKey: 'copy', texts: {} } });
+  delete provider.emit;
+  assert.equal(defineAnimal(provider).copyProvider, true);
 });
 
 const parameterSchema = { type: 'object', required: ['config', 'weights'], additionalProperties: false, properties: {

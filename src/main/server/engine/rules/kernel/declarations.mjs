@@ -80,10 +80,10 @@ function identity(ruleSet, room, declaration) {
   if (!god && !room.players?.some(player => player.id === ownerId)) fail('声明选手不存在', 403);
   const selected = god ? room.current?.god?.borrowedAnimalKey : room.current?.picks?.[ownerId];
   let selectedKey;
-  try { selectedKey = animalKeyOf(selected); } catch { fail('请先完成本局动物选择', 409); }
+  try { selectedKey = animalKeyOf(selected, ruleSet); } catch { fail('请先完成本局动物选择', 409); }
   // A declaration always records its holder's original selected ability.
   if (declaration.animalKey != null) {
-    let declaredKey; try { declaredKey = animalKeyOf(declaration.animalKey); } catch { fail('声明动物身份无效'); }
+    let declaredKey; try { declaredKey = animalKeyOf(declaration.animalKey, ruleSet); } catch { fail('声明动物身份无效'); }
     if (declaredKey !== selectedKey) fail('只能发动自己本局所选动物的技能', 403);
   }
   const selectedSource = { ...declaration, animalKey: selectedKey, ...(god ? { ownerId } : {}) };
@@ -185,7 +185,7 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
   const copied = payload.copiedAnimalKey; delete payload.copiedAnimalKey;
   let copiedKey = null;
   if (copied != null) {
-    try { copiedKey = animalKeyOf(copied); } catch { fail('复制动物身份无效'); }
+    try { copiedKey = animalKeyOf(copied, ruleSet); } catch { fail('复制动物身份无效'); }
     if (!id.provider) fail('非复制声明不得提交复制动物');
     if (copiedKey !== id.animalKey && id.kind !== 'copy') fail('复制动物与已确认授予不符');
   }
@@ -199,7 +199,7 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
   if (id.kind === 'copy') {
     const target = payload.targetId;
     const donor = resolveSelectedAbility(room, { playerId: target }, ruleSet);
-    let key; try { key = animalKeyOf(donor); } catch { fail('复制目标尚未选择或确认动物形态', 409); }
+    let key; try { key = animalKeyOf(donor, ruleSet); } catch { fail('复制目标尚未选择或确认动物形态', 409); }
     const selectedDonor = room.current.picks?.[target];
     if (definitionFor(ruleSet, key, room,
       !!animalDefinitionFor(selectedDonor, ruleSet)?.selection?.ignoreBans).interactions.copy === 'forbidden') {

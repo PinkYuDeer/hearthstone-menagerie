@@ -72,7 +72,7 @@ const registrations = [
 // 计分：本体只授予实例，所有实际计分仍由被复制动物的原规则完成。
 export default defineAnimal({
   catalog, key: 'parrot', archetype: 'meta', status: 'released', uses,
-  params, paramsSchema, declare, interactions, registrations,
+  params, paramsSchema, declare, interactions, registrations, copyProvider: true,
   grants({ choice, state, copies }) {
     // 复制保留发动者、共生者与窗口；撤回和重复批准只留下退役实例。
     return copies.map(copy => {

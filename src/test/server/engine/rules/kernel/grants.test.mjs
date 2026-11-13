@@ -27,6 +27,18 @@ test('grant provider comes from the supplied grants capability and preserves the
   assert.equal(grant.selectedAnimalKey, 'cat');
   assert.equal(grant.sourceUseId, 'generic-copy');
   assert.equal(deriveGrants(input, { animals: [donor] }).some(row => row.origin === 'copy'), false);
+  const missing = deriveGrants(input, { animals: [donor] }).find(row => row.animalKey === 'cat');
+  assert.equal(missing.state, 'active'); // Retain an unloaded identity for unmigrated diagnostics, not a production fallback.
+  const unrelated = { ...provider, copyProvider: undefined };
+  assert.equal(isGrantProvider('cat', { animals: [unrelated] }), false);
+  const invented = { ...provider, key: 'paper-mimic' }, inventedDonor = { ...donor, key: 'paper-recipient' };
+  const synthetic = room(); synthetic.current.picks = { A: invented.key, B: inventedDonor.key }; synthetic.current.god = {};
+  synthetic.current.skills = [choice(invented.key, { id: 'invented-copy', playerId: 'A', kind: 'copy', status: 'approved',
+    payload: { copiedAnimalKey: inventedDonor.key } })];
+  assert.equal(animalForUse(synthetic, choice(invented.key, { playerId: 'A', kind: 'use' }),
+    { animals: [invented, inventedDonor] }), inventedDonor.key);
+  assert.equal(deriveGrants(synthetic, { animals: [invented, inventedDonor] }).find(row => row.origin === 'copy').animalKey,
+    inventedDonor.key);
 });
 
 test('copy prohibition comes from donor interactions rather than a copied animal name', () => {
