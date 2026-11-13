@@ -50,14 +50,14 @@ export function batchHooks(activations, facet) {
 
 /** Contexts share the effective fact view. Placement can feed accepted Effects to
  * the scoring pipeline without running Emit or asking for coverage authority. */
-export function prepareAnimalRuntime({ instances, records, facts, scoreInputs, constraints }) {
+export function prepareAnimalRuntime({ instances, records, facts, scoreInputs, constraints, suppression }) {
   const needs = [], diagnostics = [...(scoreInputs.diagnostics ?? [])];
   let placements = placementFor(facts, scoreInputs), projectedFacts = facts;
   let terminal = facts.definitions.some(fact => fact.kind === 'game.terminal')
     ? facts.get('game.terminal', { kind: 'rules' }) : { state: 'unknown', value: null };
   let interactions, eliminations = [];
   const contextFor = activation => createAnimalContext({ definition: activation.instance.definition,
-    activation, facts: projectedFacts, instances, records, scoreInputs, interactions });
+    activation, facts: projectedFacts, instances, records, scoreInputs, interactions, suppression });
   const activations = [];
 
   for (const instance of instances.filter(row => row.state === 'active')) {
@@ -106,5 +106,5 @@ export function prepareAnimalRuntime({ instances, records, facts, scoreInputs, c
     return Object.freeze({ facts: projectedFacts, placements, eliminations, terminal, blasts, blastCandidates, effects,
       needs, diagnostics, triggered, interactions });
   }
-  return Object.freeze({ activations: immutable(activations), contextFor, projectPlacement });
+  return Object.freeze({ activations: immutable(activations), contextFor, projectPlacement, interactions, terminal });
 }

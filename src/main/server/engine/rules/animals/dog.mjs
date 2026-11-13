@@ -70,6 +70,7 @@ const refsOf = refs => [...new Map(refs.map(ref => [canonicalText(ref), ref])).e
 export default defineAnimal({
   key: 'dog', status: 'released', archetype: 'passiveTrigger', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  suppression: { observations: [{ kind: 'survival.killable', subjectField: 'playerId' }] },
   emit(activation, ctx) {
     const subject = activation.instance.subject, terminal = ctx.timeline.finalRound(), death = ctx.timeline.eliminationRound(subject);
     const endpoints = [[terminal, 'game.terminal', { kind: 'rules' }], [death, 'eliminationRound', { playerId: subject }]];

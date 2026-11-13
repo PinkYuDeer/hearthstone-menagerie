@@ -56,15 +56,17 @@ function notificationConfirmation(input, ack, recorded, owner, scope) {
 
 /** Only qualified rule facts or a receipt for this exact digest can conclude
  * execution. A declaration, notification or old aggregate flag cannot. */
-export function deriveExecutionObligations({ effects, activations, contextFor, constraints,
+export function deriveExecutionObligations({ effects, announcements = [], activations, contextFor, constraints,
   executionInputs = [], recorded = {} }) {
   const grouped = new Map(), wanted = [], groups = [];
-  for (const effect of effects.filter(row => row.kind === 'constraint' && !row.immune)) {
+  const candidates = [...effects.map(effect => ({ effect, forecast: false })),
+    ...announcements.map(effect => ({ effect, forecast: true }))];
+  for (const { effect, forecast } of candidates.filter(({ effect }) => effect.kind === 'constraint' && !effect.immune)) {
     const owner = activations.find(activation => sourceMatches(activation, effect.source));
     if (!owner?.instance.definition.execution) continue;
     const originalRecipient = effect.originalRecipient ?? effect.recipient;
     const key = encoded([root(effect.source), originalRecipient]);
-    if (!grouped.has(key)) grouped.set(key, { key, owner, originalRecipient, effects: [] });
+    if (!grouped.has(key)) grouped.set(key, { key, owner, originalRecipient, forecast, effects: [] });
     grouped.get(key).effects.push(effect);
   }
   for (const group of grouped.values()) {
@@ -122,6 +124,12 @@ export function deriveExecutionObligations({ effects, activations, contextFor, c
     const ack = confirmation && !ownDeclaration ? defineObligation({ ...pendingAck, resolved: true,
       resolution: frozenInPlace({ kind: 'notificationConfirmation', ...confirmation }) }) : pendingAck;
     wanted.push(notice, ack);
+    if (group.forecast) {
+      groups.push({ ...group, instructions, executionKey: null, evidenceKeys: [], effectiveReversal,
+        actual: false, confirmed: false, notification: false, observations: [], useId: common.useId,
+        instanceId: common.instanceId, noEffect: false, completed: false });
+      continue;
+    }
     const evidence = input.requireEvidence ? audience.map(playerId => defineObligation({ ...common, audience: [playerId],
       kind: 'evidence', receiptRole: finite ? 'evidence' : null, blocks, content: frozenInPlace({ ...content, playerId }),
       // Evidence uploads after cutover bind their proof to this semantic digest.

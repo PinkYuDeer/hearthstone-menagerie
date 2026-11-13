@@ -162,7 +162,10 @@ export function projectSkillNotices(room, derivation, viewer = {}) {
     if (use.status !== 'approved' || use.withdrawn || use.withdrawnAt || use.withdrawnWithRequestId
       || kindOf(use) === 'copy' || instance.state === 'revoked') continue;
     const god = godState(instance, effects, derivation.terminal);
-    const input = { use, instance, effects, god };
+    const announcements = (derivation.suppression?.announcements ?? []).filter(effect =>
+      effect.source.instanceId === instance.instanceId && executionRoot(effect.source) === use.id);
+    const forecast = !effects.some(effect => effect.kind === 'constraint') && announcements.length > 0;
+    const input = { use, instance, effects: forecast ? announcements : effects, god };
     let notice;
     if (god.awaitingBinding || god.effectStatus === 'ineffective') {
       notice = { requestId: use.id, sourceId: instance.subject, animalKey: instance.animalKey,
@@ -173,6 +176,7 @@ export function projectSkillNotices(room, derivation, viewer = {}) {
       ...(instance.definition.execution.notice.receipt ? { clock: currentClock() } : {}) });
     else if (instance.definition.placement) notice = blastNotice(input, derivation);
     if (!notice) continue;
+    if (forecast) notice = { ...notice, forecast: true };
     if (!viewer.isJudge && !viewer.revealed) {
       const own = instance.owner === (viewer.godId ?? viewer.playerId);
       const blastRecipient = !!instance.definition.placement && notice.targetIds.includes(viewer.playerId);

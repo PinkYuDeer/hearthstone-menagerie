@@ -14,6 +14,7 @@ const archiveFields = ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickRea
   'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports', 'battleReports',
   'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory', 'referees',
   'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations', 'locks', 'declarationWaivers',
+  'abilityInputs', 'abilitySelections',
   'notificationConfirmations', 'executionConfirmations', 'obligationRecords', 'combatCoverageLedger',
   'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
   'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence', 'ingestReviewDecisions',

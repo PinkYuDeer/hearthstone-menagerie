@@ -12,6 +12,9 @@ import { publicRoom } from '#server/engine/room/public-room.mjs';
 import { ROOM_COMMANDS } from '#server/engine/room/commands/rooms.mjs';
 import { DRAFT_COMMANDS } from '#server/engine/room/commands/draft.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
+import { ANIMAL_INPUT_COMMANDS } from '#server/engine/room/commands/animal-inputs.mjs';
+import { ABILITY_SELECTION_COMMANDS } from '#server/engine/room/commands/ability-selection.mjs';
+import { SUPPRESSION_COMMANDS } from '#server/engine/room/commands/suppression.mjs';
 import { PLAYING_COMMANDS } from '#server/engine/room/commands/playing.mjs';
 import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { POSTGAME_COMMANDS } from '#server/engine/room/commands/postgame.mjs';
@@ -49,6 +52,7 @@ const currentFields = ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickRea
   'battleReports', 'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory',
   'referees', 'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations', 'locks',
   'declarationWaivers', 'notificationConfirmations', 'executionConfirmations', 'combatCoverageLedger',
+  'abilityInputs', 'abilitySelections',
   'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
   'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence', 'ingestReviewDecisions', 'ingestCoinCapLedger', 'postgameTransitions', 'formalExecutionPenalties'];
 const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
@@ -60,7 +64,7 @@ const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kin
   'resolvedAt', 'approvedAt', 'revision', 'operationId', 'sourceUseId', 'declarationPhase', 'declaredBeforeBinding',
   'withdrawn', 'withdrawnAt', 'withdrawnBy', 'withdrawalReason', 'withdrawnWithRequestId', 'judgeNote',
   'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'automatic', 'automaticReason',
-  'autoAccepted', 'approvedOrder', 'reusedPregameDeclaration', 'acknowledgedAt'];
+  'autoAccepted', 'approvedOrder', 'reusedPregameDeclaration', 'acknowledgedAt', 'declaredRound', 'interruption'];
 const formalRecordFields = ['enabled', 'version', 'roomRound', 'gameUuid', 'ingest', 'gameClock', 'gameClockBinding', 'gameClockRevision',
   'gameNames', 'leaderboards', 'actualBattles', 'battles', 'rosterStatus', 'coinCaps', 'gameOver', 'healthRounds', 'heroRounds', 'roundStartPlaces'];
 const ARCHIVE_PATHS = Object.freeze(['rounds', 'betaGameAttempts']);
@@ -155,14 +159,14 @@ function ruleInput(work) {
   // Cross-game target policy reads frozen declarations, never archived scores or
   // old rule caches. Keep only the exact history adapter's canonical metadata.
   input.rounds = (work.rounds ?? []).map(round => ({ ...select(round,
-    ['number', 'roundNumber', 'rulesVersion', 'confirmedAt', 'picks']),
+    ['number', 'roundNumber', 'rulesVersion', 'confirmedAt', 'picks', 'abilitySelections']),
   god: select(round.god, ['id', 'ownerId', 'borrowedAnimalKey', 'boundPlayerId']),
   skills: (round.skills ?? []).map(use => select(use, skillFields)) }));
   // The rules boundary clones its own immutable projection; this detached input
   // is never retained or written back, so cloning it again would only cost time.
   return input;
 }
-function derive(runtime, work) { return readonly(sync(runtime.derive(RULE_SET, ruleInput(work)))); }
+function derive(runtime, work) { return readonly(sync(runtime.derive(runtime.options.ruleSet ?? RULE_SET, ruleInput(work)))); }
 
 /** Only the final definition of a transaction receives a generation. */
 function allocateGenerations(work, wanted, at, id) {
@@ -321,7 +325,8 @@ export function initializeEngine(engine, options = {}) {
   if (Object.values(capabilities).some(value => typeof value !== 'symbol')
       || new Set(Object.values(capabilities)).size !== Object.keys(capabilities).length) throw new TypeError('Capabilities must be unique server symbols');
   const commands = new Map();
-  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...PLAYING_COMMANDS, ...INGEST_COMMANDS, ...POSTGAME_COMMANDS, ...SETTLEMENT_COMMANDS] : options.commands) {
+  for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...ANIMAL_INPUT_COMMANDS, ...ABILITY_SELECTION_COMMANDS,
+    ...SUPPRESSION_COMMANDS, ...PLAYING_COMMANDS, ...INGEST_COMMANDS, ...POSTGAME_COMMANDS, ...SETTLEMENT_COMMANDS] : options.commands) {
     if (!command.type || commands.has(command.type) || !Array.isArray(command.authority)
         || !Array.isArray(command.recordPaths) || command.recordPaths.some(path => !writablePath(command, path))
         || command.appendArchives !== undefined && (command.appendArchives !== true || !ARCHIVE_COMMANDS.includes(command.type))
@@ -332,7 +337,9 @@ export function initializeEngine(engine, options = {}) {
   }
   runtimes.set(engine, { state: { sessions: {}, rooms: {}, operations: {} }, commands, capabilities,
     derive: options.derive ?? deriveScores, project: options.project ?? projectRoom,
-    publicRoom: options.publicRoom ?? publicRoom, now: options.now ?? (() => new Date().toISOString()),
+    publicRoom: options.publicRoom ?? ((room, actor) => publicRoom(room, actor,
+      { animals: (options.ruleSet ?? RULE_SET).animals, params: (options.ruleSet ?? RULE_SET).params })),
+    now: options.now ?? (() => new Date().toISOString()),
     id: options.id ?? randomUUID, randomInt: options.randomInt ?? randomInt,
     token: options.token ?? (() => randomBytes(24).toString('base64url')), options: Object.freeze({ ...options }) });
 }

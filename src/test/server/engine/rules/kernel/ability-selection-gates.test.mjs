@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readPreparationInputs } from '#server/engine/rules/adapters/preparation-inputs.mjs';
+import { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
+import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
+import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+
+const animals = [
+  { key: 'elephant', status: 'released', selection: { count: 1, excludeSelf: true, ignoreBans: true } },
+  { key: 'deer', status: 'released' },
+];
+const room = () => ({ id: 'selection-gate', phase: 'pregame', roundNumber: 2,
+  players: [{ id: 'A', name: 'Owner' }, { id: 'B', name: 'Other' }], god: { id: 'J', name: 'Judge' },
+  current: { picks: { A: 'elephant', B: 'deer' }, skills: [], god: { borrowedAnimalKey: 'deer' } } });
+const derivation = () => ({ instances: [], placements: [], obligations: [], obligationState: {}, records: { declarations: [] },
+  scoreInputs: { activationInputs: [] } });
+
+test('an unconfirmed ability choice is a non-waivable start gate and reveals no candidate identities in preparation', () => {
+  const input = room(), state = derivation();
+  const prepare = () => readPreparationInputs(input, state, { animals });
+  state.preparationInputs = prepare();
+  assert.deepEqual(state.preparationInputs.selections, [{ ownerId: 'A', actorType: 'player', confirmed: false }]);
+  const progress = projectPreparation(input, state, 'pre');
+  assert.equal(progress.ready, false);
+  assert.equal(progress.participants.find(row => row.id === 'A').status, 'pending');
+  assert.equal(JSON.stringify(progress).includes('elephant'), false);
+  const blocked = canAdvance(input, state, 'pregame', 'playing', { skipPregamePlayerIds: [] });
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.blockers.some(row => row.code === 'ability_selection'));
+  input.current.abilitySelections = { A: { animalKey: 'elephant', options: ['deer'],
+    chosenAnimalKey: 'deer', status: 'pending' } };
+  state.preparationInputs = prepare();
+  assert.equal(canAdvance(input, state, 'pregame', 'playing').ok, false);
+  input.current.abilitySelections.A.status = 'confirmed';
+  state.preparationInputs = prepare();
+  assert.equal(canAdvance(input, state, 'pregame', 'playing').ok, true);
+  assert.equal(projectPreparation(input, state, 'pre').ready, true);
+  assert.equal(readPreparationInputs(input, state, { animals: [] }).selections.length, 0,
+    'explicitly absent definitions are never filled from the global registry');
+});
+
+test('explicit grant declaration availability is shared by validation and preparation, not inferred from missing uses', () => {
+  const available = ({ origin, fromRound }) => origin !== 'symbiosis' || fromRound <= 7;
+  const definition = { key: 'deer', status: 'released', archetype: 'declaredScore', params: {},
+    interactions: { copy: 'allowed' }, declare: { stages: ['pre'], charges: 1, acceptance: 'auto', available,
+      targets: { count: 0 }, crossGame: {}, schema: { type: 'object', properties: {}, additionalProperties: false } } };
+  const input = room();
+  input.current.picks = { A: 'deer', B: 'deer' };
+  input.roundNumber = 1;
+  input.current.god = { borrowedAnimalKey: 'deer', boundPlayerId: null };
+  const state = derivation();
+  const instance = { instanceId: 'symbiosis:J:deer', animalKey: 'deer', definition,
+    origin: 'symbiosis', owner: 'J', subject: null, state: 'pendingBinding', grantWindow: { from: 9, until: 100 } };
+  state.instances = [instance];
+  const rules = createRuleSet([definition]);
+  assert.equal(readPreparationInputs(input, state, rules).declarations.length, 0);
+  assert.throws(() => validateDeclaration(rules, input, { actorType: 'god', ownerId: 'J', animalKey: 'deer', payload: {} }),
+    { code: 'unavailable_declaration', status: 409 });
+  instance.grantWindow.from = 1;
+  input.current.god.effectStartRound = '1';
+  input.current.god.boundPlayerId = 'A';
+  instance.subject = 'A';
+  instance.state = 'active';
+  assert.equal(readPreparationInputs(input, state, rules).declarations.length, 1);
+  const checked = validateDeclaration(rules, input,
+    { actorType: 'god', ownerId: 'J', animalKey: 'deer', payload: {} });
+  assert.equal(checked.animalKey, 'deer');
+  assert.equal(checked.effectiveFromRound, 1, 'validation uses the same explicit grant window as preparation');
+  definition.records = { preparation: () => false };
+  delete definition.declare.available;
+  assert.equal(readPreparationInputs(input, state, rules).declarations.length, 1,
+    'the older timing-only reader cannot waive an unsubmitted declaration');
+});
+
+test('声明抑制只读实际时钟与同scope当前回合，payload不能伪造过去时机，共生保持独立', () => {
+  const definition = { key: 'deer', status: 'released', archetype: 'declaredScore', params: {},
+    interactions: { copy: 'allowed' }, declare: { stages: ['during'], charges: 1, acceptance: 'auto',
+      targets: { count: 0 }, crossGame: {}, schema: { type: 'object', properties: { gameRound: { type: 'integer' } }, additionalProperties: false } } };
+  const input = room(), set = createRuleSet([definition]); input.phase = 'playing'; input.current.picks.A = 'deer';
+  input.current.god.boundPlayerId = 'A';
+  const scope = { roomId: input.id, roomRound: 2, attemptId: null, gameUuid: null };
+  const suppression = { scope, windows: [{ scope, targetId: 'A', gameRound: 4 }] };
+  const declare = { playerId: 'A', payload: { gameRound: 1 } };
+  assert.throws(() => validateDeclaration(set, input, declare,
+    { suppression, clock: { state: 'known', value: { gameRound: 4, phase: 'combat' } } }), { code: 'ABILITY_SUPPRESSED', status: 409 });
+  assert.throws(() => validateDeclaration(set, input, declare,
+    { suppression, clock: { state: 'unknown' } }), { code: 'suppression_clock_unresolved', status: 409 });
+  assert.doesNotThrow(() => validateDeclaration(set, input, declare,
+    { suppression, clock: { state: 'known', value: { gameRound: 5, phase: 'combat' } } }));
+  assert.doesNotThrow(() => validateDeclaration(set, input, { actorType: 'god', ownerId: 'J', payload: {} },
+    { suppression, clock: { state: 'unknown' } }));
+  assert.doesNotThrow(() => validateDeclaration(set, input, declare,
+    { suppression: { ...suppression, scope: { ...scope, roomRound: 1 } }, clock: { state: 'unknown' } }));
+});
+
+test('动物validate只获得同所有者/实际能力/kind的已用输入，中断仍占次数、更正排除自身且不可变', () => {
+  let inspected;
+  const definition = { key: 'deer', status: 'released', archetype: 'declaredScore', params: {},
+    interactions: { copy: 'allowed' }, declare: { stages: ['pre'], charges: 3, acceptance: 'auto',
+      targets: { count: 0 }, crossGame: {}, schema: { type: 'object', properties: {}, additionalProperties: false },
+      validate(_payload, context) { inspected = context; } } };
+  const input = room(), set = createRuleSet([definition]); input.current.picks = { A: 'deer', B: 'deer' };
+  const original = { id: 'own', playerId: 'A', animalKey: 'deer', kind: 'use', status: 'approved', payload: {} };
+  input.current.skills = [original, { ...original, id: 'other-owner', playerId: 'B' },
+    { ...original, id: 'interrupted', status: 'rejected', withdrawn: true, interruption: { consumesCharge: true } },
+    { ...original, id: 'retired', status: 'rejected' }, { ...original, id: 'different-kind', kind: 'copy' }];
+  const clock = { state: 'known', value: { gameRound: 6, phase: 'combat' } };
+  validateDeclaration(set, input, { ...original, payload: {} }, { excludeUseId: 'own', clock });
+  assert.deepEqual(inspected.ownedUses.map(use => use.id), ['interrupted']);
+  assert.equal(inspected.clock, clock);
+  assert.equal(Object.isFrozen(inspected.ownedUses[0].payload), true);
+  assert.throws(() => inspected.ownedUses.push(original), TypeError);
+  definition.declare.charges = 1;
+  const limited = createRuleSet([definition]);
+  assert.throws(() => validateDeclaration(limited, input, { playerId: 'A', payload: {} }), { status: 409 });
+  input.current.skills = [{ ...original, status: 'rejected', withdrawn: true }];
+  assert.throws(() => validateDeclaration(limited, input, { playerId: 'A', payload: {} },
+    { suppression: { interruptions: [{ useId: original.id }] } }), { status: 409 });
+});

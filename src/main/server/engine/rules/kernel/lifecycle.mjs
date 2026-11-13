@@ -9,6 +9,7 @@ const transitions = ['draft->pregame', 'pregame->playing', 'playing->postgame', 
   'postgame->settlement', 'settlement->committed', 'settlement->postgame'];
 const messages = { phase: '当前阶段不能执行此转换', roster: '请先确认八位选手及本局选择',
   god_choice: '请先确认上帝本局能力', god_binding: '请先确认本局共生对象', rankings: '请先登记完整名次',
+  ability_selection: '请先由裁判确认所有能力形态',
   timing: '请先核对所需淘汰时点', review: '请先处理待审记录', declaration: '请确认当前未发动名单',
   acknowledge: '请等待相关选手确认收到通知', confirmExecution: '请先完成实际执行核对',
   evidence: '请先完成所需证据提交', fact: '请先补齐或核对所需事实', postgameCheck: '请先完成局后核对',
@@ -44,6 +45,9 @@ export function canAdvance(room, derivation, from, to, payload = {}) {
     || ids.some(id => room.current?.picks?.[id] == null))) blockers.push(blocker('invariant', 'roster'));
   if (to === 'playing' && !room.god?.automatic
     && room.current?.god?.borrowedAnimalKey == null) blockers.push(blocker('invariant', 'god_choice'));
+  if (to === 'playing' && derivation.preparationInputs?.selections?.some(row => !row.confirmed)) {
+    blockers.push(blocker('invariant', 'ability_selection'));
+  }
   if (['postgame', 'settlement', 'committed'].includes(to)) {
     const placements = derivation.placements ?? [];
     if (ids.length !== 8 || new Set(ids).size !== 8 || placements.length !== ids.length

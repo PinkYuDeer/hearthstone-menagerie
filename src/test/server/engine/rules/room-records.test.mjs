@@ -234,3 +234,71 @@ test('checklist 1.6: frozen persisted records → deterministic detached project
   records.acks[0].playerId = 'edited';
   assert.deepEqual(room, before);
 });
+
+// Pure selection identity probes intentionally reuse registered keys with local fake definitions.
+const selectedRecord = chosenAnimalKey => ({ animalKey: 'elephant', status: 'confirmed',
+  options: ['deer', 'parrot'], chosenAnimalKey });
+const localSelectionAnimals = () => {
+  const definition = (key, extra = {}) => ({ key, status: 'released', archetype: 'declaredScore',
+    interactions: { copy: 'allowed' }, declare: { schema: { type: 'object', properties: { targetId: { type: 'string' } } } },
+    ...extra });
+  return [definition('elephant', { selection: { excludeSelf: true } }), definition('deer'),
+    definition('parrot', { grants() {}, interactions: { copy: 'forbidden' } })];
+};
+
+test('selection records: confirmed direct form stays native; provider form uses the real copy id and donor confirmed form', () => {
+  const animals = localSelectionAnimals();
+  const native = savedUse('elephant', { playerId: 'A', status: 'approved', payload: { targetId: 'C' } });
+  const room = savedRoom([native], { picks: { A: 'elephant' }, abilitySelections: { A: selectedRecord('deer') } });
+  const before = structuredClone(room);
+  const direct = roomRecords(room, { animals }).declarations[0];
+  assert.equal(direct.animalKey, 'deer');
+  assert.equal(direct.origin, 'native');
+  assert.equal(direct.instanceId, 'native:A:deer');
+  assert.equal(direct.sourceUseId, null);
+  assert.deepEqual(room, before);
+  const grant = savedUse('elephant', { id: 'selected-copy', playerId: 'A', kind: 'copy', status: 'approved',
+    payload: { targetId: 'B' } });
+  const copied = savedUse('elephant', { id: 'selected-use', playerId: 'A', sourceUseId: grant.id, status: 'approved',
+    payload: { targetId: 'C' } });
+  const copyRoom = savedRoom([grant, copied], { picks: { A: 'elephant', B: 'elephant' }, abilitySelections: {
+    A: selectedRecord('parrot'), B: selectedRecord('deer'),
+  } });
+  const result = roomRecords(copyRoom, { animals });
+  assert.deepEqual(result.declarations[0].payload, { targetId: 'B', copiedAnimalKey: 'deer' });
+  assert.equal(result.declarations[1].animalKey, 'deer');
+  assert.equal(result.declarations[1].origin, 'copy');
+  assert.equal(result.declarations[1].sourceUseId, grant.id);
+  assert.equal(result.declarations[1].instanceId, 'copy:A:deer');
+});
+
+test('selection records: pending or missing explicit form is rejected without registry fallback', () => {
+  const animals = localSelectionAnimals();
+  const input = savedRoom([savedUse('elephant', { playerId: 'A', payload: { targetId: 'C' } })], {
+    picks: { A: 'elephant' }, abilitySelections: { A: { ...selectedRecord('deer'), status: 'pending' } },
+  });
+  assert.throws(() => roomRecords(input, { animals }), /judge confirmation/);
+  input.current.abilitySelections.A.status = 'confirmed';
+  assert.throws(() => roomRecords(input, { animals: [animals[0]] }), /judge confirmation/);
+  assert.throws(() => roomRecords(savedRoom([savedUse('mouse')]), { animals: [] }), /judge confirmation/);
+});
+
+test('registered ability input: audit entries remain detached decisions with exact source and supersession coordinates', () => {
+  const first = { id: 'first', instanceId: 'native:player:mouse', useId: 'use', animalKey: 'mouse', registrationId: 'ballot',
+    participant: { id: 'voter', kind: 'player' }, scope: { roomId: 'room', roomRound: 1 }, basis: { voters: ['voter'] },
+    payload: { vote: false }, actor: { role: 'judge', id: 'judge' }, recordedAt: at, supersedesId: null,
+    projection: { yesCount: 100 }, token: 'must-not-project' };
+  const room = freeze(savedRoom([], { abilityInputs: [first, { ...first, id: 'second', payload: { vote: true }, supersedesId: first.id }] }));
+  const records = roomRecords(room), entries = records.decisions.filter(row => row.kind === 'abilityInput');
+  assert.equal(entries.length, 2);
+  assert.equal(entries[1].supersedesId, entries[0].id);
+  assert.equal(entries[0].payload.vote, false);
+  assert.equal(entries[1].payload.vote, true);
+  assert.equal(entries[0].useId, first.useId);
+  assert.equal(entries[0].instanceId, first.instanceId);
+  assert.equal(entries[0].authority, 'human');
+  assert.equal(entries[0].token, undefined);
+  assert.equal(entries[0].projection, undefined);
+  entries[0].payload.vote = true;
+  assert.equal(room.current.abilityInputs[0].payload.vote, false);
+});

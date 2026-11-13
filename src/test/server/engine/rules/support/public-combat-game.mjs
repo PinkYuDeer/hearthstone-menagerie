@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { createTestEngine } from '#test/server/support/engine.mjs';
-import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
+import { allowedAnimals } from '#server/engine/room/commands/draft.mjs';
 import { confirmEntryNotices } from '#test/server/engine/rules/support/helpers/unit-flow-entry-notices.mjs';
 
 const fillers = ['cat', 'rabbit', 'fox', 'weasel', 'peacock', 'goshawk', 'viper', 'parrot'];
-const drawExclusions = ['lion', 'monkey'];
 
 /** Real draft, declarations and facts for combat rules. The injected draw is
  * deterministic; no room fields, phases or round numbers are assigned. */
@@ -24,11 +23,11 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
     const animal = picks[index] ?? fillers.find(key => !used.has(key));
     used.add(animal); return animal;
   });
-  const roles = animalKeys.map(key => key), all = ANIMAL_KEYS.map(key => key);
+  const roles = animalKeys.map(key => key), all = allowedAnimals(room());
   const banned = all.filter(role => !roles.includes(role) && role !== (godAnimal ?? 'cat')).slice(0, 8);
   // Sequential draft commits the round-one draw on begin_ban. Precompute its two
   // shuffles (seat numbers, then the draw pool) so the documented picks are dealt.
-  const drawPool = all.filter(role => !drawExclusions.includes(role));
+  const drawPool = allowedAnimals(room(), true);
   const desired = [...roles, ...drawPool.filter(role => !roles.includes(role))];
   randomStream = [7, 6, 5, 4, 3, 2, 1];
   const draw = [...drawPool];

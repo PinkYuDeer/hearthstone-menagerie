@@ -372,9 +372,17 @@ test('suppression metadata: owned rules and explicit observation identities vali
   const observations = [{ kind: 'placement.final', subjectField: 'playerId' }];
   const source = definition({ suppression: { observations } });
   assert.deepEqual(defineAnimal(source).suppression, { observations });
+  const constraint = { rule: 'ability.suppressed', onReflect: { redirect: 'source' },
+    compliance: { fact: 'placement.final', check: () => 'satisfied' }, exceptions: [],
+    penalty: { requirement: 'suppression', delta: -1 }, notice: 'skip the named round', params: {} };
+  const announced = defineAnimal(definition({ constraints: [constraint],
+    suppression: { rule: constraint.rule, announce: 'declaration' } }));
+  assert.equal(announced.suppression.announce, 'declaration');
+  reject(definition({ constraints: [constraint], suppression: { rule: constraint.rule, announce: 'round' } }));
   for (const suppression of [null, {}, { hidden: true }, { rule: 'not.owned' }, { observations: [] },
     { observations: ['placement.final'] }, { observations: [{ kind: 'missing', subjectField: 'playerId' }] },
-    { observations: [{ kind: 'placement.final', subjectField: '' }] }, { observations: [...observations, ...observations] }]) {
+    { observations: [{ kind: 'placement.final', subjectField: '' }] }, { observations: [...observations, ...observations] },
+    { announce: 'declaration' }, { rule: 'not.owned', announce: true }, { observations, announce: 'round' }]) {
     reject(definition({ suppression }));
   }
 });

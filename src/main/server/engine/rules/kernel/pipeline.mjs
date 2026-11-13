@@ -11,6 +11,7 @@ import { deriveExecutionPenalties } from '#server/engine/rules/kernel/execution-
 import { CONSTRAINT_DEFINITIONS, EXECUTION_PENALTY_REQUIREMENTS } from '#server/engine/rules/constraints/catalog.mjs';
 import { rational, sum, number } from '#server/engine/rules/shared/rational.mjs';
 import { applyConstraintPrecedence } from '#server/engine/rules/kernel/constraint-precedence.mjs';
+import { compileSuppression } from '#server/engine/rules/kernel/suppression.mjs';
 
 export const PIPELINE_STAGES = Object.freeze(['placement', 'emit', 'intercept', 'derive', 'adjust', 'finalize', 'penalty', 'total']);
 export const SCORE_PIPELINE_STAGES = PIPELINE_STAGES;
@@ -76,9 +77,85 @@ function uniqueNeeds(needs) {
   });
 }
 
+function prepareSuppression({ ruleSet, instances, records, facts, scoreInputs }) {
+  const original = prepareAnimalRuntime({ instances, records, facts, scoreInputs, constraints: ruleSet.constraints });
+  const emissions = new Map(), pendingNeeds = [], candidates = [];
+  const sources = original.activations.filter(row => row.instance.definition.suppression?.rule);
+  if (!sources.length) return { runtime: original, suppression: compileSuppression({ candidates: [], uses: [], scope: scoreInputs.scope }),
+    instances, records, scoreInputs, preEmitted: new Map(), needs: [] };
+  const clock = facts.get('game.clock', {});
+  for (const activation of sources) {
+    const definition = activation.instance.definition, effects = [], needs = [];
+    emissions.set(activation, { effects, needs });
+    if (isEmpty(activation.window) || original.terminal.state === 'known' && original.terminal.value < activation.window.from) continue;
+    const trustedDeclaration = Number.isSafeInteger(activation.use?.declaredRound) && activation.use.declaredRound >= 1
+      && activation.use.declaredRound <= activation.window.from;
+    if (clock.state !== 'known') {
+      pendingNeeds.push({ activation, needs: [need(activation, clock, { kind: 'game.clock', reason: 'suppression_clock_unresolved' })] });
+      if (definition.suppression.announce !== 'declaration' || !trustedDeclaration) continue;
+    }
+    // Forecasts announce qualified future targets, never activate the future constraint.
+    const forecast = clock.state !== 'known' || clock.value.gameRound < activation.window.from;
+    if (forecast && definition.suppression.announce !== 'declaration') continue;
+    if (forecast && !trustedDeclaration) {
+      pendingNeeds.push({ activation, needs: [need(activation, { state: 'unknown', value: null, source: 'declaration' },
+        { kind: 'declaration.round', key: { useId: activation.use.useId }, reason: 'suppression_declaration_round_missing' })] });
+      continue;
+    }
+    const ctx = original.contextFor(activation), resolution = definition.resolve?.(activation, ctx) ?? { state: 'bound', value: null };
+    if (resolution.state === 'notApplicable') continue;
+    if (resolution.state === 'need') { pendingNeeds.push({ activation, needs: resolution.needs }); continue; }
+    if (resolution.state !== 'bound') throw new TypeError('Invalid ability resolution');
+    const emitted = definition.emit(activation, ctx, resolution.value);
+    if (!emitted || !Array.isArray(emitted.effects) || !Array.isArray(emitted.needs))
+      throw new TypeError('Animal emit must return effects and needs arrays');
+    if (!forecast) effects.push(...emitted.effects);
+    pendingNeeds.push({ activation, needs: emitted.needs });
+    for (const effect of emitted.effects) {
+      validateEffect(effect);
+      if (JSON.stringify(canonical(effect.source)) !== JSON.stringify(canonical(sourceOf(activation))))
+        throw new TypeError('Animal emitted another activation source');
+      if (effect.recipient != null && !scoreInputs.players.some(player => player.id === effect.recipient))
+        throw new TypeError('Unknown effect recipient');
+      if (effect.kind !== 'constraint' || effect.rule !== definition.suppression.rule) continue;
+      const applied = windowEffect(effect, activation);
+      if (applied.effect?.kind !== 'constraint') continue;
+      candidates.push({ scope: scoreInputs.scope, effect: applied.effect,
+        announce: definition.suppression.announce === 'declaration' && trustedDeclaration,
+        acceptedOrder: Math.max(0, records.declarations.findIndex(use => use.useId === effect.source.useId)) });
+    }
+  }
+  const uses = records.declarations.map(use => {
+    const activation = original.activations.find(row => row.use?.useId === use.useId);
+    return { ...use, effectiveRound: use.payload?.effectiveRound ?? (activation
+      ? Math.max(activation.window.from, use.declaredRound ?? activation.window.from) : use.status === 'pending' ? whole().until : use.declaredRound) };
+  });
+  const suppression = compileSuppression({ scope: scoreInputs.scope, uses, candidates, clock,
+    applyInteractions: effect => original.interactions.apply(effect) });
+  const interrupted = new Map([...records.declarations.filter(use => use.interruption).map(use => [use.useId, use.interruption]),
+    ...suppression.interruptions.map(row => [row.useId, row])]);
+  const blocked = new Set([...interrupted.keys(), ...suppression.quarantinedUseIds]);
+  const effectiveInstances = instances.map(instance => blocked.has(instance.sourceUseId) ? { ...instance, state: 'revoked' } : instance);
+  const activeIds = new Set(effectiveInstances.filter(instance => instance.state === 'active').map(instance => instance.instanceId));
+  const effectiveScoreInputs = { ...scoreInputs, activationInputs: scoreInputs.activationInputs.filter(input =>
+    activeIds.has(input.instanceId) && !blocked.has(input.useId) && !blocked.has(input.grantUseId)
+      && !blocked.has(input.legacyRequestId)) };
+  const effectiveRecords = { ...records, declarations: records.declarations.map(use => interrupted.has(use.useId)
+    ? { ...use, interruption: interrupted.get(use.useId) } : use) };
+  const runtime = prepareAnimalRuntime({ instances: effectiveInstances, records: effectiveRecords, facts,
+    scoreInputs: effectiveScoreInputs, constraints: ruleSet.constraints, suppression });
+  const preEmitted = new Map(sources.map(activation => [JSON.stringify(canonical(sourceOf(activation))), emissions.get(activation)]));
+  return { runtime, suppression, instances: effectiveInstances, scoreInputs: effectiveScoreInputs, records: effectiveRecords, preEmitted,
+    needs: [...suppression.needs, ...pendingNeeds.filter(row => !blocked.has(row.activation.use?.useId)).flatMap(row => row.needs)] };
+}
+
 export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, recordedObligations = {} }) {
   const needs = [], rawEffects = [], diagnostics = [], triggered = new Set(), coverageInputs = [];
-  const runtime = prepareAnimalRuntime({ instances, records, facts, scoreInputs, constraints: ruleSet.constraints });
+  const prepared = prepareSuppression({ ruleSet, instances, records, facts, scoreInputs });
+  const { runtime, suppression } = prepared;
+  ({ instances, records, scoreInputs } = prepared);
+  needs.push(...prepared.needs);
+  for (const key of suppression.triggered ?? []) triggered.add(key);
   const { players, baseScores } = scoreInputs;
   if (!Array.isArray(baseScores) || baseScores.length !== players.length || baseScores.some(value => !Number.isFinite(value)))
     throw new TypeError('Placement score table must contain one finite score per player');
@@ -128,6 +205,14 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
       continue;
     }
     if (typeof definition.emit !== 'function') continue;
+    const preEmitted = prepared.preEmitted.get(JSON.stringify(canonical(sourceOf(activation))));
+    if (preEmitted) {
+      for (const effect of preEmitted.effects) {
+        if (effect.kind === 'constraint' && effect.rule === definition.suppression.rule) continue;
+        const applied = accept(effect, activation); if (applied) rawEffects.push(applied);
+      }
+      continue;
+    }
     const ctx = contextFor(activation), resolution = definition.resolve?.(activation, ctx) ?? { state: 'bound', value: null };
     if (resolution.state === 'need') { needs.push(...resolution.needs); continue; }
     if (resolution.state === 'notApplicable') continue;
@@ -157,8 +242,12 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
     }
     return uniqueEffects(primary);
   }
-  processed.push(...applyConstraintPrecedence(intercept(rawEffects), { constraints: ruleSet.constraints ?? [] }));
-  const execution = deriveExecutionObligations({ effects: processed.filter(effect => !effect.notApplicable), activations, contextFor,
+  const activeSources = new Set(activations.map(activation => JSON.stringify(canonical(sourceOf(activation)))));
+  const suppressionEffects = (suppression.effects ?? []).filter(effect => activeSources.has(JSON.stringify(canonical(effect.source))))
+    .map(effect => accept(effect)).filter(Boolean);
+  processed.push(...applyConstraintPrecedence([...intercept(rawEffects), ...suppressionEffects], { constraints: ruleSet.constraints ?? [] }));
+  const execution = deriveExecutionObligations({ effects: processed.filter(effect => !effect.notApplicable),
+    announcements: (suppression.announcements ?? []).filter(effect => activeSources.has(JSON.stringify(canonical(effect.source)))), activations, contextFor,
     constraints: ruleSet.constraints ?? [], executionInputs: scoreInputs.executionInputs, recorded: recordedObligations });
   const animalWork = activations.flatMap(activation => {
     const work = activation.instance.definition.execution?.obligations?.(activation, contextFor(activation)) ?? [];
@@ -242,7 +331,9 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
   });
   const unmet = uniqueNeeds(needs), state = unmet.length ? 'blocked' : diagnostics.length ? 'partial' : 'ready';
   const obligations = [...execution.obligations, ...animalWork];
-  return immutable({ stages: SCORE_PIPELINE_STAGES, constraints: ruleSet.constraints ?? [],
+  return immutable({ stages: SCORE_PIPELINE_STAGES, constraints: ruleSet.constraints ?? [], suppression,
+    effectiveInstanceStates: instances.map(({ instanceId, state }) => ({ instanceId, state })),
+    effectiveActivationInputs: scoreInputs.activationInputs, records,
     effects: ordered, needs: unmet, diagnostics, placements, eliminations, terminal, blasts, blastCandidates,
     obligations, obligationState: reconcileObligations(obligations, recordedObligations), executionGroups: execution.groups, duckBindingProjection, coverageInputs, penalties,
     settlement: { state, results: state === 'ready' ? preview : null, preview, trace } });

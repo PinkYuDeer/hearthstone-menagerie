@@ -8,6 +8,8 @@ import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { approvedCopy, animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
+import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
+import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
 
 const clone = structuredClone;
 const phases = ['pregame', 'playing', 'postgame'];
@@ -46,27 +48,29 @@ function source(room, payload, ctx, god) {
   return { playerId: own.id, actorType: 'player', ownerId: own.id, animalKey: room.current.picks[own.id],
     kind: payload.kind ?? payload.payload?.mode, payload: clone(payload.payload ?? {}) };
 }
-function checked(room, envelope, options = {}) {
-  return validateDeclaration(RULE_SET, room, envelope, options);
+const ruleSetFor = ctx => ctx.options.ruleSet ?? RULE_SET;
+function checked(room, envelope, ctx, options = {}) {
+  return validateDeclaration(ruleSetFor(ctx), room, envelope, {
+    clock: readGameClock(room), suppression: room.current.ruleProjection?.suppression, ...options });
 }
-const randomFor = value => value.kind === 'copy' ? null
-  : RULE_SET.animals.find(animal => animal.key === value.animalKey)?.random;
-function randomHistory(room, ownerId, animalKey) {
+const randomFor = (value, ctx) => value.kind === 'copy' ? null
+  : ruleSetFor(ctx).animals.find(animal => animal.key === value.animalKey)?.random;
+function randomHistory(room, ownerId, animalKey, ctx) {
   return room.current.skills.some(use => {
     if (kindOf(use) === 'copy' || (use.actorType === 'god' ? use.ownerId : use.playerId) !== ownerId) return false;
-    try { return animalForUse(room, use) === animalKey; } catch { return false; }
+    try { return animalForUse(room, use, ruleSetFor(ctx)) === animalKey; } catch { return false; }
   });
 }
-function validateRandomRequest(room, payload, value) {
-  if (!randomFor(value)) return;
+function validateRandomRequest(room, payload, value, ctx) {
+  if (!randomFor(value, ctx)) return;
   if (typeof payload.operationId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(payload.operationId)) {
     fail('随机技能发动须提供有效操作编号');
   }
-  if (randomHistory(room, value.ownerId, value.animalKey)) fail('本局该技能所有者已经生成锁骰，不能重新掷骰', 409);
+  if (randomHistory(room, value.ownerId, value.animalKey, ctx)) fail('本局该技能所有者已经生成锁骰，不能重新掷骰', 409);
   if (Object.hasOwn(room.current.locks ?? {}, payload.operationId)) fail('该操作编号已存在锁骰，不能关联其他声明', 409);
 }
-function requireRandomLock(room, use, value) {
-  const random = randomFor(value);
+function requireRandomLock(room, use, value, ctx) {
+  const random = randomFor(value, ctx);
   if (!random) return;
   const dice = use.operationId && Object.hasOwn(room.current.locks ?? {}, use.operationId) ? room.current.locks[use.operationId] : null;
   if (!Array.isArray(dice) || dice.length !== random.dice
@@ -91,9 +95,23 @@ function mutationAudit(ctx, kind, fields = {}) {
     source: server(ctx) ? 'server' : 'human', recordedBy: server(ctx)
       ? { role: 'system', id: 'declaration-validator' } : { role: ctx.session.role, name: ctx.session.name, playerId: ctx.actor.playerId ?? null }, ...fields };
 }
+function requireMutableSuppressionSource(room, use) {
+  const unresolved = room.current.ruleProjection?.suppression?.interruptions?.some(row => (row.sourceUseId === use.id
+    || row.useId === use.id) && !room.current.skills.find(target => target.id === row.useId)?.interruption);
+  if (unresolved) fail('请先确认该声明已经造成的真实中断，再更改抑制来源', 409);
+}
+function requireUninterrupted(room, use) {
+  if (use.interruption || room.current.ruleProjection?.suppression?.interruptions?.some(row => row.useId === use.id)) {
+    fail('已中断声明不能更正或重新接受', 409);
+  }
+}
 function acceptedRecord(room, envelope, validated, ctx) {
-  const copy = isGrantProvider(validated.selectedAnimalKey, RULE_SET) && validated.kind !== 'copy' ? approvedCopy(room, envelope) : null;
+  const rules = ruleSetFor(ctx), ability = resolveSelectedAbility(room, envelope, rules);
+  const copy = ability != null && isGrantProvider(ability, rules) && validated.kind !== 'copy'
+    ? approvedCopy(room, envelope, null, rules) : null;
+  const clock = readGameClock(room);
   return { id: ctx.id(), playerId: validated.subjectId, ownerId: validated.ownerId,
+    ...(validated.declarationPhase === 'during' && clock.state === 'known' ? { declaredRound: clock.value.gameRound } : {}),
     actorType: envelope.actorType ?? 'player', animalKey: validated.selectedAnimalKey, kind: validated.kind,
     payload: clone(validated.payload), status: 'approved', autoAccepted: true, createdAt: ctx.at,
     resolvedAt: ctx.at, approvedAt: ctx.at, declarationPhase: validated.declarationPhase,
@@ -154,15 +172,15 @@ function command(type, authority, validate, write, advance, allowedPhases = phas
 const request = god => command(god ? 'request_god_skill' : 'request_skill', god ? ['judge', 'capability:declaration'] : ['player'],
   (room, payload, ctx) => {
     exactFields(payload, ['payload', 'kind']); requirePhase(room);
-    validateRandomRequest(room, payload, checked(room, source(room, payload, ctx, god)));
+    validateRandomRequest(room, payload, checked(room, source(room, payload, ctx, god), ctx), ctx);
   }, (room, payload, ctx) => {
-    const envelope = source(room, payload, ctx, god), validated = checked(room, envelope);
+    const envelope = source(room, payload, ctx, god), validated = checked(room, envelope, ctx);
     const use = acceptedRecord(room, envelope, validated, ctx);
     if (payload.operationId) use.operationId = payload.operationId;
     const patch = { 'current.skills': [...room.current.skills, use] };
-    const random = randomFor(validated);
+    const random = randomFor(validated, ctx);
     if (random) {
-      validateRandomRequest(room, payload, validated);
+      validateRandomRequest(room, payload, validated, ctx);
       patch['current.locks'] = { ...(room.current.locks ?? {}), [payload.operationId]: lockedDice(ctx, random) };
     }
     return { patch };
@@ -173,6 +191,7 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     exactFields(payload, ['requestId']); requirePhase(room, ['pregame']);
     const use = findUse(room, payload.requestId); owns(room, use, ctx);
     if (!active(use)) fail('该声明已经撤回或失效', 409);
+    requireMutableSuppressionSource(room, use);
   }, (room, payload, ctx) => {
     const skills = clone(room.current.skills), use = skills.find(use => use.id === payload.requestId);
     if (kindOf(use) === 'copy') withdrawDependents(skills, use, ctx, 'copy_withdrawn');
@@ -182,12 +201,14 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     exactFields(payload, ['requestId', 'payload', 'version']); requirePhase(room);
     const use = findUse(room, payload.requestId); owns(room, use, ctx, true);
     if (!active(use)) fail('已撤回声明不能更正', 409);
+    requireUninterrupted(room, use); requireMutableSuppressionSource(room, use);
     if (!Number.isSafeInteger(payload.version) || payload.version !== (use.revision ?? 0)) fail('声明已更新，请刷新后重试', 409);
-    requireRandomLock(room, use, checked(room, { ...use, payload: clone(object(payload.payload, '技能更正载荷')) }, { excludeUseId: use.id }));
+    requireRandomLock(room, use, checked(room, { ...use, payload: clone(object(payload.payload, '技能更正载荷')) }, ctx,
+      { excludeUseId: use.id }), ctx);
   }, (room, payload, ctx) => {
     const skills = clone(room.current.skills), use = skills.find(use => use.id === payload.requestId), previousPayload = clone(use.payload);
-    const validated = checked(room, { ...use, payload: payload.payload }, { excludeUseId: use.id });
-    requireRandomLock(room, use, validated);
+    const validated = checked(room, { ...use, payload: payload.payload }, ctx, { excludeUseId: use.id });
+    requireRandomLock(room, use, validated, ctx);
     if (kindOf(use) === 'copy' && JSON.stringify(previousPayload) !== JSON.stringify(validated.payload)) withdrawDependents(skills, use, ctx, 'copy_revised');
     use.judgeUpdates ??= [];
     use.judgeUpdates.push(mutationAudit(ctx, 'request_revision', { payload: clone(validated.payload), previousPayload, previousStatus: use.status }));
@@ -200,16 +221,18 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     owns(room, use, ctx, true);
     if (typeof payload.approved !== 'boolean') fail('请明确接受或撤销声明');
     if (!active(use)) fail('已撤回声明不能重新处理', 409);
+    if (payload.approved) requireUninterrupted(room, use);
+    requireMutableSuppressionSource(room, use);
     if (payload.note !== undefined && (typeof payload.note !== 'string' || payload.note.length > 500)) fail('说明须为500字以内文字');
     if (payload.approved) requireRandomLock(room, use, checked(room, { ...use, payload: payload.payload === undefined ? use.payload
-      : { ...use.payload, ...object(payload.payload, '技能补充载荷') } }, { excludeUseId: use.id }));
+      : { ...use.payload, ...object(payload.payload, '技能补充载荷') } }, ctx, { excludeUseId: use.id }), ctx);
   }, (room, payload, ctx) => {
     const skills = clone(room.current.skills), use = skills.find(use => use.id === payload.requestId);
     if (!payload.approved) { if (kindOf(use) === 'copy') withdrawDependents(skills, use, ctx, 'copy_invalidated'); withdraw(use, ctx, 'declaration_invalidated'); }
     else {
       const previousPayload = clone(use.payload), validated = checked(room, { ...use, payload: payload.payload === undefined ? use.payload
-        : { ...use.payload, ...payload.payload } }, { excludeUseId: use.id });
-      requireRandomLock(room, use, validated);
+        : { ...use.payload, ...payload.payload } }, ctx, { excludeUseId: use.id });
+      requireRandomLock(room, use, validated, ctx);
       const changed = !isDeepStrictEqual(previousPayload, validated.payload);
       if (kindOf(use) === 'copy' && changed) withdrawDependents(skills, use, ctx, 'copy_revised');
       Object.assign(use, { payload: clone(validated.payload), status: 'approved', autoAccepted: true, resolvedAt: ctx.at, approvedAt: use.approvedAt ?? ctx.at,

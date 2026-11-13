@@ -113,6 +113,7 @@ const refsOf = refs => [...new Map(refs.map(ref => [canonicalText(ref), ref])).e
 export default defineAnimal({
   key: 'hedgehog', status: 'released', archetype: 'passiveTrigger', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  suppression: { observations: [{ kind: 'damage', subjectField: 'playerId' }] },
   emit(activation, ctx) {
     // 先限定终局与授予窗口，终局冲突不提前给出结果。
     const subject = activation.instance.subject, terminal = ctx.timeline.finalRound();

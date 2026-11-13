@@ -99,6 +99,12 @@ const interactions = { targeting: 'notDirected', immunity: 'perRecipient', refle
 
 // 登记与核对：沿用现有真实命令；声明不执行审批，也不生成不存在的回执。
 const registrations = [
+  { id: 'concession', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'record_animal_input', visibility: 'judge',
+    schema: { type: 'object', required: ['conceded'], additionalProperties: false,
+      properties: { conceded: { type: 'boolean', title: '是否投降出局' } } },
+    authorize(_payload, { participant }) { return participant == null; },
+  },
   { id: 'courage', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'record_skill_battle', factKind: 'battle.courage', metric: 'courage',
     schema: { type: 'object', required: ['opponentId', 'selfHealth', 'opponentHealth', 'damage'], properties: {
@@ -226,9 +232,77 @@ function renEffects(activation, ctx, terminal) {
       label: { key: 'ren', args: { gameRound: first.value.gameRound, subject } } })), needs: [] };
 }
 
+// 八面落尘只读当局归档的实际信分；不把持有身份或改写后的分值当触发证据。
+function archivedForm(round, ownerId, picked, helpers) {
+  const definition = helpers.definition(picked);
+  if (!definition?.selection) return picked;
+  const form = round.abilitySelections?.[ownerId];
+  return form?.animalKey === picked && form.status === 'confirmed' && form.options?.includes(form.chosenAnimalKey)
+    && !(definition.selection.excludeSelf && form.chosenAnimalKey === picked) ? form.chosenAnimalKey : null;
+}
+const liveAwardUse = use => use?.status === 'approved' && !use.withdrawn && !use.withdrawnAt
+  && !use.withdrawnWithRequestId && !use.interruption;
+function dustSource(round, entry, helpers) {
+  const god = entry.actorType === 'god', subject = entry.sourceId;
+  const owner = god ? round.godResult?.playerId : subject;
+  if (!owner || god && (round.godResult?.boundPlayerId !== subject || entry.ownerId !== owner)
+    || !god && entry.ownerId != null && entry.ownerId !== owner) return null;
+  const picked = god ? round.godResult?.borrowedAnimalKey ?? round.god?.borrowedAnimalKey : round.picks?.[subject];
+  const ability = archivedForm(round, owner, picked, helpers);
+  const provider = typeof helpers.definition(ability)?.grants === 'function';
+  const owns = use => god ? use.actorType === 'god' && use.ownerId === owner && (use.playerId == null || use.playerId === subject)
+    : use.actorType !== 'god' && use.playerId === subject;
+  if (provider) {
+    const copy = (round.skills ?? []).find(use => owns(use) && (use.kind ?? use.payload?.mode) === 'copy'
+      && use.status === 'approved');
+    if (!liveAwardUse(copy) || copy.animalKey !== picked || copy.payload?.copiedAnimalKey !== 'rooster') return null;
+  } else if (ability !== 'rooster') return null;
+  const origin = god ? 'symbiosis' : provider ? 'copy' : 'native';
+  const instanceId = `${origin}:${owner}:rooster`;
+  const use = (round.skills ?? []).find(row => row.id === entry.requestId);
+  if (entry.requestId !== `instance:${instanceId}` && (!liveAwardUse(use) || !owns(use)
+    || (use.kind ?? use.payload?.mode) === 'copy' || use.animalKey !== picked
+    || provider && use.payload?.copiedAnimalKey !== 'rooster')) return null;
+  // 真实结算 trace 已经过授予窗口；归档不重演或猜测共生的历史窗口。
+  if (!Number.isSafeInteger(entry.effectRound) || entry.effectRound < 1) return null;
+  return { owner, instanceId, useId: use?.id ?? null, god };
+}
+function dustConceded(room, round, source) {
+  const scope = round.confirmation?.scope;
+  const savedScope = scope?.roomId === room.id && scope.roomRound === round.number ? scope : null;
+  const attemptId = round.companionAttemptId ?? savedScope?.attemptId ?? null;
+  const gameUuid = savedScope?.gameUuid ?? null;
+  const latest = (round.abilityInputs ?? []).findLast(row => row.animalKey === 'rooster'
+    && row.registrationId === 'concession' && row.instanceId === source.instanceId
+    && (row.useId ?? null) === source.useId && row.participant == null && row.actor?.role === 'judge'
+    && row.scope?.roomId === room.id && row.scope.roomRound === round.number
+    && (row.scope.attemptId ?? null) === attemptId && (row.scope.gameUuid ?? null) === gameUuid
+    && typeof row.payload?.conceded === 'boolean');
+  return latest?.payload.conceded === true;
+}
+function dustAwards({ room, round, players, helpers }) {
+  const awards = [];
+  for (const result of round.results) {
+    if (result.rank !== 8) continue;
+    for (const entry of helpers.rawTrace(result)) {
+      if (!helpers.traceEntryAllowed(entry) || entry.animalKey !== 'rooster'
+        || entry.playerId !== result.playerId || entry.sourceId !== result.playerId
+        || !/^(?:上帝共生 · )?雄鸡·五德·信：最终第 ?8 ?名(?:，|（|$)/.test(entry.label ?? '')) continue;
+      const source = dustSource(round, entry, helpers);
+      if (!source || dustConceded(room, round, source)) continue;
+      const name = helpers.nameOf(source.god ? round.godResult.judgeName : players.get(source.owner)?.name);
+      if (name && !awards.some(row => row.name === name)) awards.push({ name, id: 'eight_sided_dust' });
+    }
+  }
+  return awards;
+}
+
 export default defineAnimal({
   key: 'rooster', status: 'released', archetype: 'passiveTrigger', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
+  suppression: { observations: [
+    { kind: 'battle.courage', subjectField: 'playerId' }, { kind: 'kill', subjectField: 'killerId' },
+  ] },
   records: {
     reviewInputs(room, use, { source }) { return { killKey: { killerId: source.subjectId } }; },
     requiredTimings(room, use, { input, host }) { return input.origin === 'symbiosis' ? [host] : []; },
@@ -322,10 +396,12 @@ export default defineAnimal({
         description: '鹦鹉复制或上帝借用雄鸡，在同一局触发文、武、勇、仁的实际加分，且信不扣分。', order: 2 },
       { id: 'divine_five_virtues_rooster', title: '神·五德鸡',
         description: '真·五德鸡与伪·五德鸡均已达成。', order: 3 },
+      { id: 'eight_sided_dust', title: '八面落尘',
+        description: '持有雄鸡「五德」并以第 8 名出局，投降出局不算。', order: 22 },
     ],
     roundOrder: 3,
     perRound({ room, round, players, helpers }) {
-      const awards = [];
+      const awards = dustAwards({ room, round, players, helpers });
       for (const result of round.results) {
         // 只有真实冠军天然免于信扣分，免疫或反弹不能把败局变成五德齐备。
         if (result.rank !== 1) continue;
@@ -343,8 +419,12 @@ export default defineAnimal({
           if (entries.some(entry => entry.label?.includes('五德·信') && entry.delta < 0)) continue;
           let name, id;
           if (kind === 'god') {
+            const borrowed = round.godResult?.borrowedAnimalKey ?? round.god?.borrowedAnimalKey;
+            const form = round.abilitySelections?.[round.godResult?.playerId];
+            const confirmedForm = helpers.definition(borrowed)?.selection && form?.animalKey === borrowed
+              && form.status === 'confirmed' && form.options?.includes(form.chosenAnimalKey) ? form.chosenAnimalKey : null;
             if (round.godResult?.boundPlayerId !== result.playerId
-              || (round.godResult.borrowedAnimalKey ?? round.god?.borrowedAnimalKey) !== 'rooster') continue;
+              || (confirmedForm ?? borrowed) !== 'rooster') continue;
             // 保留原归档的裁判名字回退，不套用猴子成就的更严格所有者门禁。
             name = helpers.nameOf(round.godResult.judgeName ?? room.god?.name ?? room.judgeName);
             id = 'faux_five_virtues_rooster';

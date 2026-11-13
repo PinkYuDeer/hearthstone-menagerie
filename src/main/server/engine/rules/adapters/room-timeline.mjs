@@ -66,6 +66,22 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
     return (fact.manual || fact.derived) ? { ...ctx, requestId: null } : ctx;
   };
   const remember = (identity, value) => { queryCache.set(identity, value); return value; };
+  const suppression = scope.suppression ?? {};
+  const observationPolicy = kind => (suppression.observations ?? []).find(row => row.kind === kind);
+  const suppressed = (kind, key, outcome) => {
+    const policy = observationPolicy(kind);
+    if (!policy) return false;
+    const coordinate = name => key[name] ?? outcome.value?.[name] ?? outcome.partial?.[name];
+    return coordinate(policy.subjectField) === suppression.subjectId
+      && (suppression.rounds ?? []).includes(coordinate('gameRound'));
+  };
+  const coverageRounds = (kind, key) => {
+    if (keyObject(key).playerId !== suppression.subjectId) return [];
+    const direct = observationPolicy(kind);
+    const matchingMetric = (suppression.observations ?? []).some(row =>
+      registry.get(row.kind).coverage != null && registry.get(row.kind).coverage === keyObject(key).metric);
+    return direct || matchingMetric ? suppression.rounds ?? [] : [];
+  };
   const get = (kind, key = {}, window = whole(), mode = 'get') => {
     const fact = definition(kind); checkKey(key);
     const identity = cacheKey(kind, key, window, mode), cached = queryCache.get(identity);
@@ -88,6 +104,25 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
     if (cached !== undefined) return cached;
     const finish = value => remember(identity, referenced(value, fact, { ...keyObject(key), window }));
     if (isEmpty(window)) return finish(known({ closed: true, complete: true, empty: true }, 'empty_window'));
+    const excluded = coverageRounds(kind, key).filter(gameRound => contains(window, gameRound));
+    if (excluded.length) {
+      const segments = [];
+      let start = null;
+      for (let gameRound = window.from; gameRound <= window.until + 1; gameRound++) {
+        const included = gameRound <= window.until && contains(window, gameRound) && !excluded.includes(gameRound);
+        if (included && start == null) start = gameRound;
+        if (!included && start != null) {
+          segments.push({ from: start, until: gameRound - 1, rounds: null, boundaries: window.boundaries }); start = null;
+        }
+      }
+      const outcomes = segments.map(segment => coverage(kind, segment, key));
+      const refs = uniqueRefs(outcomes.flatMap(row => row.refs ?? []));
+      const incomplete = outcomes.some(row => row.value?.closed !== true || row.value?.complete !== true);
+      const disputed = outcomes.find(row => row.state === 'conflict') ?? outcomes.find(row => row.state !== 'known')
+        ?? (incomplete ? unknown('coverage_incomplete') : null);
+      return finish(disputed ? { ...disputed, refs }
+        : { ...known({ closed: true, complete: true, empty: !segments.length }, 'suppression_window'), refs });
+    }
     const coverageFact = registry.definitions.find(row => row.kind === 'kill.coverage');
     if (fact.coverage && coverageFact) {
       const manual = readManualCoverage(snapshot, coverageFact, window,
@@ -124,6 +159,7 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
     }
     const keys = [...distinct.values()];
     const rows = keys.map(value => ({ key: value, outcome: get(kind, value, window, includeCoverage ? 'list' : 'observe') }))
+      .filter(row => !suppressed(kind, row.key, row.outcome))
       .filter(row => Object.entries(key).every(([name, expected]) => expected == null
         || fact.manual && (name === 'requestId' || fact.manual.queryFields.includes(name))
         || JSON.stringify(row.key[name] ?? row.outcome.value?.[name]) === JSON.stringify(expected)))

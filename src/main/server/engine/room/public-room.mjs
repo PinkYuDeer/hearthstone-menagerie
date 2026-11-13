@@ -5,13 +5,14 @@ import { projectRuleFacts, ruleFactForms } from '#server/engine/rule-fact-action
 import { evidenceNeeds } from '#server/engine/rules/adapters/evidence-needs.mjs';
 import { roleForSkill, isArmorSkill, isReflectableKey } from '#server/engine/record-readers.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
-import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
-import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
-import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
-import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
+import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
+import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
+import { animalForUse, symbiosisWindow } from '#server/engine/rules/kernel/grants.mjs';
+import { declarationAvailable, isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { collaborationAwaitingAcknowledgement } from '#server/engine/rules/kernel/execution-requests.mjs';
 import { visibleRegistrationRequirement, visibleRegistrationRecord } from '#server/engine/room/registration-visibility.mjs';
 import { settlementReviewCurrentValue } from '#server/ingest/settlement/ingest-settlement-display.mjs';
+import { projectAbilityInputs, projectAbilitySelections } from '#server/engine/rules/adapters/ability-input-projection.mjs';
 import { projectIngestCompanionDisplay } from '#server/ingest/integration/ingest-companion-projection.mjs';
 import { projectHeroSelectionVisibility } from '#server/engine/hero-selection-visibility.mjs';
 import { projectRoomDisplayNames, projectRoomGameNames } from '#server/tournament/room-game-names.mjs';
@@ -20,17 +21,21 @@ import { coverageActive } from '#server/engine/rules/adapters/coverage-records.m
 import { projectCollaboration as obligationCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 const clone = structuredClone;
 const validAnimal = value => { try { animalKeyOf(value); return true; } catch { return false; } };
-const grantsAbilities = key => validAnimal(key) && isGrantProvider(key);
-const requestKind = request => request.kind ?? request.payload?.mode ?? (grantsAbilities(request.animalKey) ? 'copy' : 'use');
+const grantsAbilities = (key, options = {}) => validAnimal(key) && isGrantProvider(key, options);
+const requestKind = (request, options = {}) => request.kind ?? request.payload?.mode
+  ?? (grantsAbilities(request.animalKey, options) ? 'copy' : 'use');
 const confirmedCurrentRound = room => room.phase === 'finished' ? (room.rounds ?? []).find(round => round.number === room.roundNumber && round.confirmedAt) : null;
-const definitionForRole = role => {
-  try { return loadAnimal(animalKeyOf(role)); } catch { return null; }
+const definitionForRole = (role, options = {}) => {
+  try { return animalDefinitionFor(role, options); } catch { return null; }
 };
-const declarationDefinition = (room, source) => {
-  try { return loadAnimal(animalForUse(room, source)); } catch { return null; }
+const declarationDefinition = (room, source, options = {}) => {
+  try { return definitionForRole(animalForUse(room, source, options), options); } catch { return null; }
+};
+const selectedAbility = (room, source, options = {}) => {
+  try { return resolveSelectedAbility(room, source, options); } catch { return null; }
 };
 
-function publicSnapshot(room) {
+function publicSnapshot(room, options = {}) {
   // The single deep clone happens in projectVisibleRoom(); this pass only builds
   // a shallow record-shaped view and never mutates nested values.
   const result = { ...room, current: { ...room.current } };
@@ -51,11 +56,11 @@ function publicSnapshot(room) {
   const timingRelevant = room.roundNumber === 1 && !!room.current.god?.boundPlayerId;
   result.current.timingRequiredPlayerIds = timingRelevant ? clone(room.current.timingRequiredPlayerIds ?? []) : [];
   result.current.timingMissingPlayerIds = timingRelevant ? clone(room.current.timingMissingPlayerIds ?? []) : [];
-  if (['postgame', 'settlement'].includes(room.phase)) result.current.postgamePreparation = postgamePreparation(room);
+  if (['postgame', 'settlement'].includes(room.phase)) result.current.postgamePreparation = postgamePreparation(room, options);
   return result;
 }
 
-function postgamePreparation(room) {
+function postgamePreparation(room, options = {}) {
   const skills = room.current?.skills ?? [];
   // Stage 04 supplies checks and blockers without deleted lion/blast/ledger caches.
   const projection = room.current.postgamePreparation;
@@ -74,11 +79,13 @@ function postgamePreparation(room) {
     const own = skills.filter(request => request.status !== 'rejected' && (god
       ? request.actorType === 'god' && request.ownerId === participant.id
       : request.actorType !== 'god' && request.playerId === participant.id));
-    const uses = own.filter(request => requestKind(request) !== 'copy');
-    const copied = grantsAbilities(selected) && own.some(request => request.status === 'approved' && requestKind(request) === 'copy');
+    const effective = selectedAbility(room, source, options);
+    const uses = own.filter(request => requestKind(request, options) !== 'copy');
+    const provider = grantsAbilities(effective, options);
+    const copied = provider && own.some(request => request.status === 'approved' && requestKind(request, options) === 'copy');
     let required = false, status = 'unnecessary';
-    if (validAnimal(selected) && (!grantsAbilities(selected) || copied)) {
-      const definition = declarationDefinition(room, source);
+    if (effective != null && (!provider || copied)) {
+      const definition = declarationDefinition(room, source, options);
       const eligible = definition && !isPassiveAnimal(definition) && definition.declare.stages.includes('post') && (!god || !!source.playerId);
       const approved = uses.filter(request => request.status === 'approved');
       const pending = uses.filter(request => request.status === 'pending');
@@ -138,11 +145,14 @@ function selected(value, fields) {
   return Object.fromEntries(fields.filter(key => value[key] !== undefined).map(key => [key, structuredClone(value[key])]));
 }
 
-function publicCopiedAnimalKey(room, request) {
-  if (!request || request.actorType === 'god' || !grantsAbilities(request.animalKey)
-    || request.status !== 'approved' || (request.kind ?? request.payload?.mode) !== 'copy') return null;
-  const roleId = request.payload?.copiedAnimalKey ?? room.current.picks?.[request.payload?.targetId];
-  return validAnimal(roleId) && definitionForRole(roleId)?.interactions.copy !== 'forbidden' ? roleId : null;
+function publicCopiedAnimalKey(room, request, options = {}) {
+  if (!request || request.actorType === 'god' || request.status !== 'approved'
+    || (request.kind ?? request.payload?.mode) !== 'copy') return null;
+  const provider = selectedAbility(room, request, options);
+  if (provider == null || !isGrantProvider(provider, options)) return null;
+  const roleId = request.payload?.copiedAnimalKey
+    ?? selectedAbility(room, { playerId: request.payload?.targetId }, options);
+  return validAnimal(roleId) && definitionForRole(roleId, options)?.interactions.copy !== 'forbidden' ? roleId : null;
 }
 
 export function ownsSkill(request, viewer) {
@@ -224,13 +234,13 @@ function projectLionExecutionAudit(request, viewer) {
   return request;
 }
 
-function projectSkill(room, request, viewer, confirmed, revealed) {
+function projectSkill(room, request, viewer, confirmed, revealed, options = {}) {
   let effectiveRole = request.animalKey;
   try { effectiveRole = roleForSkill(room, request); } catch { /* Preserve redacted legacy requests. */ }
   // Koi rolls are generated by the server in postgame. Publish the complete
   // roll to every player so each browser can show the same animation and
   // result, while retaining the usual private audit fields for other skills.
-  const publicKoiRoll = definitionForRole(effectiveRole)?.random?.dice && request.status === 'approved'
+  const publicKoiRoll = definitionForRole(effectiveRole, options)?.random?.dice && request.status === 'approved'
     && ['postgame', 'settlement'].includes(room.phase) && request.koiRoll;
   if (publicKoiRoll) {
     return { ...structuredClone(request), visibility: 'full', replies: [], judgeUpdates: [] };
@@ -267,7 +277,52 @@ function projectSkill(room, request, viewer, confirmed, revealed) {
   }, request, viewer);
 }
 
-function publicSkillStates(room, viewer = {}, revealed = false) {
+function knowsParticipantAbility(room, participant, viewer, revealed, options) {
+  const god = participant.id === room.god?.id;
+  const selectedRole = god ? room.current.god?.borrowedAnimalKey : room.current.picks?.[participant.id];
+  const copy = (room.current.skills ?? []).find(request => request.status === 'approved'
+    && (request.kind ?? request.payload?.mode) === 'copy' && (god
+      ? request.actorType === 'god' && request.ownerId === participant.id
+      : request.actorType !== 'god' && request.playerId === participant.id));
+  return revealed || viewer.isJudge || viewer.playerId === participant.id
+    || !god && (!definitionForRole(selectedRole, options)?.selection && !grantsAbilities(selectedRole, options)
+      || publicCopiedAnimalKey(room, copy, options) != null);
+}
+
+function privatePreparation(preparation, room, viewer, revealed, options) {
+  if (!preparation || viewer.isJudge || revealed) return preparation;
+  const hidden = new Set([...(room.players ?? []), room.god].filter(Boolean).filter(person => {
+    const selectedRole = person.id === room.god?.id ? room.current.god?.borrowedAnimalKey : room.current.picks?.[person.id];
+    return definitionForRole(selectedRole, options)?.selection
+      && !knowsParticipantAbility(room, person, viewer, revealed, options);
+  }).map(person => person.id));
+  if (!hidden.size) return preparation;
+  // Every hidden participant gets the same shape even when that form has no
+  // work. Counts must not retain a hidden participant's contribution either.
+  preparation.participants = (preparation.participants ?? []).map(person => hidden.has(person.id)
+    ? { ...selected(person, ['id', 'name', 'kind']), status: 'private', required: null } : person);
+  const required = preparation.participants.filter(person => person.required);
+  preparation.requiredCount = required.length;
+  preparation.submittedCount = required.filter(person => ['pending', 'approved'].includes(person.status)).length;
+  preparation.confirmedCount = required.filter(person => person.status === 'approved').length;
+  preparation.pendingCount = required.filter(person => person.status === 'pending').length;
+  preparation.waitingIds = preparation.waitingIds?.filter(id => !hidden.has(id)) ?? [];
+  const visibleCheck = check => !hidden.has(check.participantId ?? (check.kind === 'god' ? room.god?.id : check.playerId));
+  for (const field of ['combatChecks', 'armorChecks'])
+    if (Array.isArray(preparation[field])) preparation[field] = preparation[field].filter(visibleCheck);
+  if (Array.isArray(preparation.combatChecks)) {
+    preparation.combatWaitingIds = preparation.combatChecks.filter(check => check.status === 'waiting').map(check => check.skillRequestId);
+    preparation.combatPendingCount = preparation.combatChecks.filter(check => check.status === 'pending').length;
+  }
+  // These global values cannot be split by participant from the DTO. Unknown
+  // is preferable to exposing a hidden form through a readiness/count oracle.
+  for (const field of ['reviewPendingCount', 'awaitingAcknowledgementCount', 'combatReady', 'armorReady',
+    'settlementPendingCount', 'settlementReady', 'hasPostgame', 'ready'])
+    if (Object.hasOwn(preparation, field)) preparation[field] = null;
+  return preparation;
+}
+
+function publicSkillStates(room, viewer = {}, revealed = false, options = {}) {
   const result = {};
   const stage = ({ pregame: 'pre', playing: 'during', postgame: 'post' })[room.phase];
   for (const participant of [...room.players, room.god].filter(Boolean)) {
@@ -275,8 +330,22 @@ function publicSkillStates(room, viewer = {}, revealed = false) {
     const requests = (room.current.skills ?? []).filter(request => god ? request.actorType === 'god' : request.actorType !== 'god' && request.playerId === participant.id);
     const selectedRole = god ? room.current.god?.borrowedAnimalKey : room.current.picks?.[participant.id];
     const copy = requests.find(request => request.status === 'approved' && (request.kind ?? request.payload?.mode) === 'copy');
-    const roleId = copy?.payload?.copiedAnimalKey ?? publicCopiedAnimalKey(room, copy) ?? selectedRole;
-    const definition = definitionForRole(roleId);
+    const source = { animalKey: selectedRole, playerId: god ? room.current.god?.boundPlayerId : participant.id,
+      ...(god ? { actorType: 'god', ownerId: participant.id } : {}) };
+    const effective = selectedAbility(room, source, options);
+    const roleId = copy?.payload?.copiedAnimalKey ?? publicCopiedAnimalKey(room, copy, options) ?? effective;
+    const definition = definitionForRole(roleId, options);
+    const hasSelection = !!definitionForRole(selectedRole, options)?.selection;
+    const knowsAbility = knowsParticipantAbility(room, participant, viewer, revealed, options);
+    // A hidden form must not be inferable from its ready/passive/special state.
+    if (hasSelection && !knowsAbility) {
+      result[participant.id] = { status: 'private', label: '技能状态保密' };
+      continue;
+    }
+    if (hasSelection && effective == null) {
+      result[participant.id] = { status: 'pending', label: '等待形态确认' };
+      continue;
+    }
     const passive = definition ? isPassiveAnimal(definition) : false;
     let status;
     if (requests.some(request => request.status === 'pending')) status = 'pending';
@@ -284,14 +353,14 @@ function publicSkillStates(room, viewer = {}, revealed = false) {
     else {
       const subjectId = god ? room.current.god?.boundPlayerId : participant.id;
       const canDeclare = !!stage && !passive && definition?.declare?.stages.includes(stage)
+        && declarationAvailable(definition, { origin: god ? 'symbiosis' : 'native',
+          fromRound: god ? symbiosisWindow(room, options.params).from : 1 })
         && !(god && room.phase !== 'pregame' && !subjectId);
       status = canDeclare ? room.phase === 'playing' ? 'unused' : 'ready' : 'unnecessary';
     }
     const awaitingAcknowledgement = room.phase === 'pregame' && requests.some(request => request.status === 'approved' && collaborationAwaitingAcknowledgement(request, room.current.obligations));
     if (awaitingAcknowledgement) status = 'pending';
     let label = awaitingAcknowledgement ? '等待目标确认收到' : { pending: '待裁判确认', approved: '已经发动', ready: '等待发动', unused: '未发动', unnecessary: '无需发动' }[status];
-    const knowsAbility = revealed || viewer.isJudge || viewer.playerId === participant.id
-      || !god && (!grantsAbilities(selectedRole) || publicCopiedAnimalKey(room, copy) != null);
     if (status === 'approved' && god && !room.current.god?.boundPlayerId) label = '等待共生';
     else if (passive && knowsAbility && status === 'approved') label = room.phase === 'pregame' ? '无需发动' : '已生效';
     if (knowsAbility && definition?.records?.skillState) {
@@ -300,7 +369,7 @@ function publicSkillStates(room, viewer = {}, revealed = false) {
       status = state.status;
       label = state.label;
     }
-    result[participant.id] = { status, label };
+    result[participant.id] = { status, label, ...(hasSelection && knowsAbility ? { effectiveAnimalKey: roleId } : {}) };
   }
   return result;
 }
@@ -409,7 +478,7 @@ const ingestReviewFields = ['id', 'eventId', 'requestId', 'reportType', 'reportI
   'gameRound', 'killerId', 'victimId', 'reason', 'digest', 'status', 'approved', 'note', 'resolvedAt', 'resolvedBy',
   'requirement', 'canKeep', 'canUseCurrent', 'decision', 'reviewedAt', 'reviewedBy', 'version', 'kind', 'recordType', 'recordId', 'evidenceDigest', 'state'];
 
-function projectVisibleRoom(room, viewer = {}, cloneSource = room) {
+function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {}) {
   // `room` is the read view (private containers are read by reference below);
   // `cloneSource` omits them so the output clone carries only public data.
   const result = structuredClone(cloneSource);
@@ -439,6 +508,10 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room) {
     requirements: [], registrations: [], manualReceipts: [], upgradeAssessments: [] }, viewer, { phase: room.phase });
   for (const section of [result.current, ...result.rounds ?? []]) {
     if (!section) continue;
+    const source = section === result.current ? room.current
+      : (room.rounds ?? []).find(round => round.number === section.number && round.confirmedAt === section.confirmedAt);
+    if (source?.abilityInputs) section.abilityInputs = projectAbilityInputs(room, source, viewer, options);
+    if (source?.abilitySelections) section.abilitySelections = projectAbilitySelections(room, source, viewer);
     for (const key of ['obligations', 'obligationRecords', 'ruleProjection', 'physicalRankings', 'locks',
       'notificationConfirmations', 'executionConfirmations', 'declarationWaivers']) delete section[key];
     delete section.ingestOpeningRegistrations;
@@ -469,12 +542,12 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room) {
   const revealed = confirmed || room.phase === 'settlement';
   const ownRequestIds = new Set((room.current.skills ?? []).filter(request => ownsSkill(request, viewer)).map(request => request.id));
   result.current.skills = (room.current.skills ?? []).map(request => {
-    const projected = projectSkill(room, request, viewer, confirmed, revealed);
+    const projected = projectSkill(room, request, viewer, confirmed, revealed, options);
     projectLionExecutionAudit(projected, viewer);
     if(!viewer.isJudge) delete projected.formalTargetConflicts;
     // A confirmed copy publicly identifies the animal, independently of the
     // copied ability's targets, declarations, replies and evidence permissions.
-    const copiedAnimalKey = publicCopiedAnimalKey(room, request);
+    const copiedAnimalKey = publicCopiedAnimalKey(room, request, options);
     if (copiedAnimalKey != null) projected.copiedAnimalKey = copiedAnimalKey;
     if (projected.visibility === 'collaboration' && projected.collaboration?.mode === 'two_step') {
       // Recipients need the notified ability's name, including copied and
@@ -499,14 +572,14 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room) {
     round.achievementReports = projectAchievementReports(round.achievementReports, viewer);
   }
   result.current.achievementReports = projectAchievementReports(room.current.achievementReports, viewer);
-  result.current.skillStates = publicSkillStates(room, viewer, revealed);
+  result.current.skillStates = publicSkillStates(room, viewer, revealed, options);
   const publicBearCopies = new Set((room.current.skills ?? []).filter(request =>
-    definitionForRole(publicCopiedAnimalKey(room, request))?.intercept?.slot === 'immunity').map(request => request.playerId));
+    definitionForRole(publicCopiedAnimalKey(room, request, options), options)?.intercept?.slot === 'immunity').map(request => request.playerId));
   const immunityByPlayer = new Map();
-  for (const window of publicBearImmunityWindows(room)) {
+  for (const window of publicBearImmunityWindows(room, options)) {
     const pick = room.current.picks?.[window.playerId];
     const publicBear = window.actorType !== 'god'
-      && (definitionForRole(pick)?.intercept?.slot === 'immunity' || publicBearCopies.has(window.playerId));
+      && (definitionForRole(pick, options)?.intercept?.slot === 'immunity' || publicBearCopies.has(window.playerId));
     if (!viewer.isJudge && !revealed && !publicBear && !(window.actorType !== 'god' && viewer.playerId === window.playerId)) continue;
     immunityByPlayer.set(window.playerId, Math.min(immunityByPlayer.get(window.playerId) ?? Infinity, window.fromRound));
   }
@@ -519,7 +592,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room) {
   if (room.phase === 'pregame') result.current.preparation = clone(room.current.preparation);
   delete result.current.postgameCombatChecks;
   if (['postgame', 'settlement'].includes(room.phase)) {
-    result.current.postgamePreparation = postgamePreparation(room);
+    result.current.postgamePreparation = postgamePreparation(room, options);
   }
   // The new layer stores this projection in every phase. Its private review
   // details must use the same viewer filter before and during play as afterward.
@@ -537,6 +610,8 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room) {
     result.current.postgamePreparation.armorReady = result.current.postgamePreparation.armorChecks
       ?.every(check => check.status === 'approved') ?? null;
   }
+  for (const field of ['preparation', 'postgamePreparation'])
+    result.current[field] = privatePreparation(result.current[field], room, viewer, revealed, options);
   result.current.duckBindings = visibleDuckBindings(room, viewer, revealed);
   result.current.damageReports = (room.current.damageReports ?? []).map(report => projectDamageReport(room, report, viewer, revealed));
   result.current.combatReports = (room.current.combatReports ?? []).filter(report => viewer.isJudge || revealed || report.playerId === viewer.playerId).map(report => ({ ...structuredClone(report), visibility: 'full' }));
@@ -662,22 +737,22 @@ function projectedRuntime(room, request) {
     ?? room.current.notices?.find(notice => notice.requestId === request.id) ?? null);
 }
 
-function publicBearImmunityWindows(room) {
+function publicBearImmunityWindows(room, options = {}) {
   if (Array.isArray(room.current.skillTargetImmunity)) return room.current.skillTargetImmunity;
   const windows = [];
   const effectiveRole = source => {
-    const selected = source.animalKey;
-    if (!grantsAbilities(selected)) return selected;
-    try { return roleForSkill(room, { ...source, animalKey: selected, kind: 'use', payload: {} }); }
+    const selected = selectedAbility(room, source, options);
+    if (!grantsAbilities(selected, options)) return selected;
+    try { return animalForUse(room, { ...source, kind: 'use', payload: {} }, options); }
     catch { return null; }
   };
   for (const player of room.players ?? []) {
     if (definitionForRole(effectiveRole({ playerId: player.id,
-      animalKey: room.current?.picks?.[player.id] }))?.intercept?.slot === 'immunity') windows.push({ playerId: player.id, fromRound: 1, actorType: 'player' });
+      animalKey: room.current?.picks?.[player.id] }), options)?.intercept?.slot === 'immunity') windows.push({ playerId: player.id, fromRound: 1, actorType: 'player' });
   }
   const god = room.current?.god;
   if (room.god?.id && god?.boundPlayerId && definitionForRole(effectiveRole({ actorType: 'god', ownerId: room.god.id,
-    playerId: god.boundPlayerId, animalKey: god.borrowedAnimalKey }))?.intercept?.slot === 'immunity') {
+    playerId: god.boundPlayerId, animalKey: god.borrowedAnimalKey }), options)?.intercept?.slot === 'immunity') {
     // Stage 04 supplies the God window; its old death check reads a deleted cache.
     for (const window of room.current.skillTargetImmunity ?? []) if (window.playerId === god.boundPlayerId)
       windows.push({ ...window, actorType: 'god', ownerId: room.god.id });
@@ -707,12 +782,12 @@ function recordSnapshot(room) {
   });
   return result;
 }
-function assembleSkillViews(room) {
+function assembleSkillViews(room, options = {}) {
   for (const request of room.current.skills) {
     const dice = request.operationId && room.current.locks?.[request.operationId];
     if (request.kind !== 'copy' && dice) {
       try {
-        if (definitionForRole(animalForUse(room, request))?.random?.dice) request.koiRoll = {
+        if (definitionForRole(animalForUse(room, request, options), options)?.random?.dice) request.koiRoll = {
           id: request.operationId, dice: clone(dice), rolledAt: request.createdAt, source: 'server' };
       } catch { /* A malformed declaration never grants another animal a roll. */ }
     }
@@ -740,15 +815,15 @@ function assembleSkillViews(room) {
 const PUBLIC_CLONE_OMIT = Object.freeze(['ruleProjection', 'obligations', 'obligationRecords', 'physicalRankings',
   'notificationConfirmations', 'declarationWaivers', 'ingestOpeningRegistrations', 'ingestLionLedger',
   'lionSurvivorBoards', 'formalLionTargets', 'postgameCombatChecks', 'locks', 'executionConfirmations',
-  'ingestFactPool', 'ingestEvidence']);
-export function publicRoom(room, actor = { role: 'observer' }) {
+  'ingestFactPool', 'ingestEvidence', 'abilityInputs', 'abilitySelections']);
+export function publicRoom(room, actor = { role: 'observer' }, options = {}) {
   const input = recordSnapshot(room);
-  assembleSkillViews(input);
+  assembleSkillViews(input, options);
   const viewer = { isJudge: actor.role === 'judge', playerId: actor.playerId ?? null, token: actor.token ?? null };
-  const snapshot = publicSnapshot(input);
+  const snapshot = publicSnapshot(input, options);
   const cloneSource = { ...snapshot, current: { ...snapshot.current } };
   for (const key of PUBLIC_CLONE_OMIT) delete cloneSource.current[key];
-  return projectVisibleRoom(snapshot, viewer, cloneSource);
+  return projectVisibleRoom(snapshot, viewer, cloneSource, options);
 }
 
 /** Evidence attachments stay private until the round is confirmed; a

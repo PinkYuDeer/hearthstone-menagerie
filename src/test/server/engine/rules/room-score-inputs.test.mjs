@@ -24,6 +24,60 @@ const frozen = value => {
   return value;
 };
 
+const selectionInputDefinitions = () => {
+  const definition = (key, extra = {}) => ({ key, status: 'released', archetype: 'declaredScore',
+    interactions: { copy: 'allowed' }, declare: { schema: { type: 'object', properties: { targetId: { type: 'string' } } } },
+    ...extra });
+  return [definition('elephant', { selection: { excludeSelf: true } }), definition('deer'),
+    definition('parrot', { interactions: { copy: 'forbidden' }, grants({ choice, state, copies }) {
+      return copies.map(copy => ({ animalKey: copy.animalKey, owner: choice.owner, subject: choice.subject,
+        origin: choice.origin === 'symbiosis' ? 'symbiosis' : 'copy', state: copy.current ? state : 'revoked',
+        grantWindow: choice.window, sourceUseId: copy.useId }));
+    } })];
+};
+const selectedForm = chosenAnimalKey => ({ animalKey: 'elephant', status: 'confirmed',
+  options: ['deer', 'parrot'], chosenAnimalKey });
+
+test('selection score identity: actual form/grant resolves from explicit definitions while original choice remains provenance', () => {
+  const animals = selectionInputDefinitions();
+  const native = use('elephant', { payload: { targetId: 'C' } });
+  const directRoom = room([native], { picks: { A: 'elephant' }, abilitySelections: { A: selectedForm('deer') } });
+  const before = structuredClone(directRoom);
+  const direct = readRoomScoreInputs(directRoom, { animals });
+  assert.equal(direct.provenance[0].selectedAnimalKey, 'elephant');
+  assert.equal(direct.provenance[0].animalKey, 'deer');
+  assert.equal(direct.provenance[0].origin, 'native');
+  assert.equal(direct.activationInputs[0].instanceId, 'native:A:deer');
+  assert.deepEqual(directRoom, before);
+  const grant = use('elephant', { id: 'selected-copy', kind: 'copy', payload: { targetId: 'B' } });
+  const copied = use('elephant', { id: 'selected-use', sourceUseId: grant.id, payload: { targetId: 'C' } });
+  const input = room([grant, copied], { picks: { A: 'elephant', B: 'elephant' }, abilitySelections: {
+    A: selectedForm('parrot'), B: selectedForm('deer'),
+  } });
+  const output = readRoomScoreInputs(input, { animals });
+  const identity = output.provenance.find(row => row.useId === copied.id);
+  assert.equal(identity.selectedAnimalKey, 'elephant');
+  assert.equal(identity.animalKey, 'deer');
+  assert.equal(identity.origin, 'copy');
+  assert.equal(identity.grantUseId, grant.id);
+  assert.equal(output.activationInputs.find(row => row.useId === copied.id).instanceId, 'copy:A:deer');
+  assert.deepEqual(output.diagnostics, []);
+});
+
+test('selection score identity: pending or omitted form stays inactive and small sets never fill missing definitions', () => {
+  const animals = selectionInputDefinitions();
+  const input = room([use('elephant')], { picks: { A: 'elephant' }, abilitySelections: {
+    A: { ...selectedForm('deer'), status: 'pending' },
+  } });
+  const pending = readRoomScoreInputs(input, { animals });
+  assert.deepEqual(pending.activationInputs, []);
+  assert.ok(pending.diagnostics.some(row => row.code === 'invalid_use_identity'));
+  input.current.abilitySelections.A.status = 'confirmed';
+  const missing = readRoomScoreInputs(input, { animals: [animals[0]] });
+  assert.deepEqual(missing.activationInputs, []);
+  assert.deepEqual(missing.provenance, []);
+});
+
 test('architecture §5 score inputs: persisted roster and base scores → minimal detached immutable context', () => {
   const input = frozen(room([], {}, { baseScores: [8, 7, 6, 5, 4, 3, 2, 1] })), before = structuredClone(input);
   const result = readRoomScoreInputs(input);

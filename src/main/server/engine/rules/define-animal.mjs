@@ -311,12 +311,15 @@ export function animalDefinitionErrors(definition) {
   if (own(definition, 'suppression')) {
     const suppression = definition.suppression;
     if (!record(suppression) || !Object.keys(suppression).length
-      || Object.keys(suppression).some(key => !['rule', 'observations'].includes(key))) {
+      || Object.keys(suppression).some(key => !['rule', 'observations', 'announce'].includes(key))) {
       errors.push('suppression must contain supported suppression policies');
     } else {
       if (own(suppression, 'rule') && (!factKind(suppression.rule)
         || !definition.constraints?.some(constraint => constraint.rule === suppression.rule))) {
         errors.push('suppression.rule must name an owned constraint');
+      }
+      if (own(suppression, 'announce') && (suppression.announce !== 'declaration' || !own(suppression, 'rule'))) {
+        errors.push('suppression.announce must be declaration with an owned rule');
       }
       if (own(suppression, 'observations')) {
         const observations = suppression.observations;

@@ -3,6 +3,7 @@
 import { animalKeyOf, GRANT_PRIORITY, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { from, whole } from '#server/engine/rules/kernel/windows.mjs';
 import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
+import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 
 export const instanceIdFor = (origin, ownerId, animalKey) => `${origin}:${ownerId}:${animalKey}`;
 const kindOf = use => use.kind ?? use.payload?.mode ?? 'use';
@@ -10,29 +11,41 @@ const sameOwner = (left, right) => right.actorType === 'god'
   ? left.actorType === 'god' && left.ownerId === right.ownerId
   : left.actorType !== 'god' && left.playerId === right.playerId;
 const excluded = (left, right) => left === right || right?.id != null && left.id === right.id;
-const grantProvider = (use, options) => { try { return isGrantProvider(use.animalKey, options); } catch { return false; } };
+const grantProvider = (room, use, options) => {
+  try {
+    const selected = resolveSelectedAbility(room, use, options);
+    return selected != null && isGrantProvider(selected, options);
+  } catch { return false; }
+};
 const copyAllowed = (key, options) => {
   if (animalDefinitionFor(key, options)?.interactions.copy === 'forbidden') throw new RangeError('Ability cannot be copied');
   return key;
 };
 
 export function approvedCopy(room, owner, excludedUse = null, options = {}) {
-  return (room.current?.skills ?? []).find(use => !excluded(use, excludedUse)
-    && sameOwner(use, owner) && grantProvider(use, options)
+  const copy = (room.current?.skills ?? []).find(use => !excluded(use, excludedUse)
+    && sameOwner(use, owner) && grantProvider(room, use, options)
     && kindOf(use) === 'copy' && use.status === 'approved');
+  // Do not fall through to a later duplicate approval when the original grant
+  // is retired or interrupted; those rows never manufacture a replacement.
+  return copy && !copy.withdrawn && !copy.withdrawnAt && !copy.withdrawnWithRequestId && !copy.interruption
+    ? copy : undefined;
 }
 
 /** Resolve the declared ability, retaining a withdrawn use's historical animal. */
 export function animalForUse(room, use, options = {}) {
-  const selected = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId]);
+  const original = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId]);
+  const selected = resolveSelectedAbility(room, { ...use, animalKey: original }, options);
+  if (selected == null) throw new RangeError('Ability form requires judge confirmation');
   if (!isGrantProvider(selected, options) || kindOf(use) === 'copy') return selected;
-  if (use.status === 'rejected' && use.payload?.copiedAnimalKey != null) {
+  if ((use.status === 'rejected' || use.interruption) && use.payload?.copiedAnimalKey != null) {
     const historical = animalKeyOf(use.payload.copiedAnimalKey);
     return copyAllowed(historical, options);
   }
   const copy = approvedCopy(room, use, use, options);
   if (!copy) throw new RangeError('Copied ability has no approved grant');
-  const copied = animalKeyOf(copy.payload?.copiedAnimalKey ?? room.current?.picks?.[copy.payload?.targetId]);
+  const donor = copy.payload?.copiedAnimalKey ?? resolveSelectedAbility(room, { playerId: copy.payload?.targetId }, options);
+  const copied = animalKeyOf(donor);
   copyAllowed(copied, options);
   if (use.payload?.copiedAnimalKey != null && animalKeyOf(use.payload.copiedAnimalKey) !== copied)
     throw new RangeError('Copied ability differs from its approved grant');
@@ -60,9 +73,16 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
   if (room.god?.id != null && god?.borrowedAnimalKey != null) choices.push({ owner: room.god.id,
     subject: god.boundPlayerId ?? null, animalKey: animalKeyOf(god.borrowedAnimalKey),
     origin: 'symbiosis', window: symbiosisWindow(room, params) });
-  for (const choice of choices) {
+  for (const originalChoice of choices) {
+    const selectedAnimalKey = originalChoice.animalKey;
+    const source = originalChoice.origin === 'symbiosis'
+      ? { actorType: 'god', ownerId: originalChoice.owner, playerId: originalChoice.subject, animalKey: selectedAnimalKey }
+      : { playerId: originalChoice.owner, animalKey: selectedAnimalKey };
+    const effective = resolveSelectedAbility(room, source, { animals });
+    if (effective == null) continue;
+    const choice = { ...originalChoice, animalKey: effective };
     const state = choice.subject == null ? 'pendingBinding' : 'active';
-    add(choice.animalKey, choice.owner, choice.subject, choice.origin, state, choice.window, null, choice.animalKey);
+    add(choice.animalKey, choice.owner, choice.subject, choice.origin, state, choice.window, null, selectedAnimalKey);
     const definition = animalDefinitionFor(choice.animalKey, { animals });
     if (!definition?.grants) continue;
     const owner = choice.origin === 'symbiosis'
@@ -70,13 +90,14 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
     const accepted = approvedCopy(room, owner, null, { animals });
     const copies = [];
     for (const use of room.current?.skills ?? []) {
-      if (!sameOwner(use, owner) || kindOf(use) !== 'copy' || !grantProvider(use, { animals })) continue;
+      if (!sameOwner(use, owner) || kindOf(use) !== 'copy' || !grantProvider(room, use, { animals })) continue;
       if (!['approved', 'rejected'].includes(use.status)) continue;
-      const copied = copyAllowed(animalKeyOf(use.payload?.copiedAnimalKey ?? room.current?.picks?.[use.payload?.targetId]), { animals });
-      copies.push({ animalKey: copied, useId: use.id ?? null, current: use === accepted && !use.withdrawn });
+      const donor = use.payload?.copiedAnimalKey ?? resolveSelectedAbility(room, { playerId: use.payload?.targetId }, { animals });
+      const copied = copyAllowed(animalKeyOf(donor), { animals });
+      copies.push({ animalKey: copied, useId: use.id ?? null, current: use === accepted });
     }
     for (const grant of definition.grants({ choice, state, copies }))
-      add(grant.animalKey, grant.owner, grant.subject, grant.origin, grant.state, grant.grantWindow, grant.sourceUseId, choice.animalKey);
+      add(grant.animalKey, grant.owner, grant.subject, grant.origin, grant.state, grant.grantWindow, grant.sourceUseId, selectedAnimalKey);
   }
   return [...instances.values()].sort((left, right) => left.priority - right.priority
     || left.instanceId.localeCompare(right.instanceId));

@@ -1,11 +1,15 @@
 /** Capability-limited animal context. Source: architecture §5/§15.2, 1013/v2, 2026-11-03. */
 import { at } from '#server/engine/rules/kernel/windows.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { suppressedRounds } from '#server/engine/rules/kernel/suppression.mjs';
 
-export function createAnimalContext({ definition, activation, facts, instances, records, scoreInputs, interactions }) {
+export function createAnimalContext({ definition, activation, facts, instances, records, scoreInputs, interactions, suppression }) {
   const useId = activation.use?.useId ?? activation.source?.useId ?? activation.source?.legacyRequestId ?? null;
+  const observationRounds = [...suppressedRounds({ windows: suppression?.windows ?? [], subjectId: activation.instance.subject,
+    origin: activation.instance.origin, scope: scoreInputs.scope })];
   const restricted = facts.restrict(definition.uses, { requestId: useId, subjectId: activation.instance.subject,
-    grantWindow: activation.window });
+    grantWindow: activation.window, suppression: { rounds: observationRounds,
+      observations: definition.suppression?.observations ?? [], subjectId: activation.instance.subject } });
   const forUse = row => row.useId != null ? useId != null && row.useId === useId
     && (row.instanceId == null || row.instanceId === activation.instance.instanceId)
     : row.instanceId === activation.instance.instanceId;

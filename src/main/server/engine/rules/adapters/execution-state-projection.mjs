@@ -33,6 +33,7 @@ function statusFor({ use, instance, effects, needs, work, groups, notice, god, i
   if (completed && evidence.every(row => row.state === 'completed')) return verdict(executions, groups);
   if (notice?.windowClosed && !work.some(row => row.state === 'open' && row.blocks.length)) return 'window_closed';
   if (notifications.some(row => row.state !== 'completed')) return 'awaiting_notification';
+  if (notice?.forecast) return needs.length ? 'pending_evidence' : 'awaiting_execution';
   if (evidence.some(row => row.state !== 'completed')) return 'pending_evidence';
   if (executions.some(row => row.state !== 'completed')) {
     const mechanical = executions.some(row => row.content.mechanical || row.content.executionRange?.state !== undefined

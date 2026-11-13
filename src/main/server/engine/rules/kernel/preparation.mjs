@@ -20,10 +20,12 @@ export function projectPreparation(room, derivation, stage, viewer = {}) {
     const kind = person.id === room.god?.id ? 'god' : 'player';
     const declarations = declarationWork.filter(row => row.content.ownerId === person.id);
     const ownChecks = checks.filter(row => row.visibility.includes(person.id));
+    const selection = stage === 'pre' ? derivation.preparationInputs.selections?.find(row => row.ownerId === person.id) : null;
     const hasUse = derivation.scoreInputs.activationInputs.some(row => row.ownerId === person.id && (row.useId || row.legacyRequestId));
     let status = kind === 'god' && godMissing ? 'waiting' : hasUse ? 'approved' : 'unnecessary';
     const states = declarations.map(row => row.content.uses.some(use => use.status === 'pending') ? 'pending'
       : row.state === 'completed' ? 'approved' : 'waiting').concat(ownChecks.map(checkStatus));
+    if (selection) states.push(selection.confirmed ? 'approved' : 'pending');
     if (states.includes('pending')) status = 'pending';
     else if (states.includes('waiting')) status = 'waiting';
     else if (states.includes('approved')) status = 'approved';
@@ -31,7 +33,8 @@ export function projectPreparation(room, derivation, stage, viewer = {}) {
       const source = derivation.instances.find(instance => instance.instanceId === row.instanceId);
       return source?.owner === person.id;
     })) status = 'pending';
-    return { id: person.id, name: person.name ?? '', kind, status, required: declarations.length > 0 || ownChecks.length > 0 };
+    return { id: person.id, name: person.name ?? '', kind, status,
+      required: declarations.length > 0 || ownChecks.length > 0 || !!selection };
   });
   const required = participants.filter(row => row.required), waitingIds = required.filter(row => row.status === 'waiting').map(row => row.id);
   const pendingCount = required.filter(row => row.status === 'pending').length;

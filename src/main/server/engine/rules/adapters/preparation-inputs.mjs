@@ -6,6 +6,8 @@ import { readPreparationChecks } from '#server/engine/rules/adapters/preparation
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
+import { selectionHolders, resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
+import { declarationAvailable } from '#server/engine/rules/kernel/declarations.mjs';
 
 function requiredTimings(room, derivation) {
   const host = room.current?.god?.boundPlayerId;
@@ -34,11 +36,16 @@ function requiredTimings(room, derivation) {
     .map(playerId => ({ playerId, outcome: derivation.facts.get('eliminationRound', { playerId }) }));
 }
 
-export function readPreparationInputs(room, derivation) {
+export function readPreparationInputs(room, derivation, options = {}) {
   const declarations = [];
+  const selectionWork = selectionHolders(room, options).map(holder => ({ ownerId: holder.ownerId,
+    actorType: holder.actorType,
+    confirmed: resolveSelectedAbility(room, { actorType: holder.actorType, ownerId: holder.ownerId,
+      playerId: holder.playerId, animalKey: holder.selectedAnimalKey }, options) != null }));
   for (const instance of derivation.instances.filter(row => row.state !== 'revoked')) {
     const declaration = instance.definition?.declare;
-    if (!declaration) continue;
+    if (!declaration || !declarationAvailable(instance.definition,
+      { origin: instance.origin, fromRound: instance.grantWindow.from })) continue;
     const kind = isGrantProvider(instance.animalKey, { animals: [instance.definition] }) ? 'copy' : 'use';
     for (const stage of declaration.stages.filter(stage => ['pre', 'post'].includes(stage))) {
       if (stage === 'post' && instance.state === 'pendingBinding') continue;
@@ -50,7 +57,7 @@ export function readPreparationInputs(room, derivation) {
         uses: uses.map(({ useId, status }) => ({ useId, status })) });
     }
   }
-  return immutable({ declarations, checks: readPreparationChecks(room, derivation), bindingNotRequired: room.roundNumber === 1
+  return immutable({ declarations, selections: selectionWork, checks: readPreparationChecks(room, derivation), bindingNotRequired: room.roundNumber === 1
       && derivation.terminal?.state === 'known' && derivation.terminal.value < KERNEL_PARAMS.symbiosisFirstRound,
     requiredTimings: requiredTimings(room, derivation) });
 }

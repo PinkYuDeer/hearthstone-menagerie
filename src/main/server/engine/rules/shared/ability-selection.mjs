@@ -1,0 +1,64 @@
+import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
+
+const ownSource = (use, holder) => holder.actorType === 'god'
+  ? use.actorType === 'god' && use.ownerId === holder.ownerId
+  : use.actorType !== 'god' && use.playerId === holder.ownerId;
+export const selectionRecord = (room, ownerId) => room.current?.abilitySelections?.[ownerId] ?? null;
+
+/** The original public choice remains separate from its judge-confirmed ability.
+ * Explicit definition sets are authoritative and never filled from the registry. */
+export function resolveSelectedAbility(room, source, options = {}) {
+  const god = source.actorType === 'god';
+  const ownerId = god ? source.ownerId ?? room.god?.id : source.playerId;
+  const selected = source.animalKey ?? (god ? room.current?.god?.borrowedAnimalKey : room.current?.picks?.[ownerId]);
+  if (selected == null) return null;
+  const definition = animalDefinitionFor(selected, options);
+  if (!definition) return null;
+  if (!definition.selection) return selected;
+  const record = selectionRecord(room, ownerId), chosen = record?.chosenAnimalKey;
+  if (record?.status !== 'confirmed' || record.animalKey !== selected || !record.options?.includes(chosen)
+    || definition.selection.excludeSelf && chosen === selected) return null;
+  const form = chosen == null ? null : animalDefinitionFor(chosen, options);
+  return form?.status === 'released' ? chosen : null;
+}
+
+export function selectionHolders(room, options = {}) {
+  const choices = (room.players ?? []).filter(player => room.current?.picks?.[player.id] != null)
+    .map(player => ({ ownerId: player.id, actorType: 'player', playerId: player.id,
+      selectedAnimalKey: room.current.picks[player.id] }));
+  if (room.god?.id && room.current?.god?.borrowedAnimalKey != null) choices.push({ ownerId: room.god.id,
+    actorType: 'god', playerId: room.current.god.boundPlayerId ?? null,
+    selectedAnimalKey: room.current.god.borrowedAnimalKey });
+  return choices.filter(holder => animalDefinitionFor(holder.selectedAnimalKey, options)?.selection);
+}
+
+export function drawSelectionOptions(definition, animals, randomInt, room) {
+  const selected = definition.selection;
+  if (!selected) throw new TypeError('Ability has no selection policy');
+  const banned = selected.ignoreBans ? [] : Object.values(room.current?.bans ?? {}).flat();
+  const pool = animals.filter(animal => animal.status === 'released'
+    && (!selected.excludeSelf || animal.key !== definition.key) && !banned.includes(animal.key))
+    .toSorted((left, right) => left.catalog.id - right.catalog.id).map(animal => animal.key);
+  if (pool.length < selected.count) throw Object.assign(new Error('可选动物不足以生成能力候选'), { status: 409 });
+  const result = [];
+  while (result.length < selected.count) {
+    const index = randomInt(pool.length);
+    if (!Number.isSafeInteger(index) || index < 0 || index >= pool.length) {
+      throw Object.assign(new Error('服务器随机动物发生器返回无效结果'), { status: 500 });
+    }
+    result.push(pool.splice(index, 1)[0]);
+  }
+  return result;
+}
+
+/** A proposal/copy is a real input even before judge approval. It cannot be
+ * erased by changing form, and changing an unused form never refunds a use. */
+export function assertSelectionChangeAllowed(room, holder) {
+  const used = (room.current?.skills ?? []).some(use =>
+    ownSource(use, holder) && !(use.automatic === true && ['passive', 'entry'].includes(use.automaticReason)
+      && !use.replies?.length && !use.judgeUpdates?.length)
+    || (use.status !== 'rejected' || use.interruption?.consumesCharge === true)
+      && holder.actorType !== 'god' && (use.kind ?? use.payload?.mode) === 'copy'
+      && use.payload?.targetId === holder.ownerId);
+  if (used) throw Object.assign(new Error('已按当前形态提交技能声明或被复制，不能再更改'), { status: 409 });
+}
