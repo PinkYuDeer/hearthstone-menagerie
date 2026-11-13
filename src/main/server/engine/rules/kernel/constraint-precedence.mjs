@@ -8,8 +8,8 @@ function ruleOrder(constraints) {
     if (states.get(rule) === 'visited') return;
     states.set(rule, 'visiting');
     for (const target of definitions.get(rule).supersedes ?? []) {
-      if (!definitions.has(target)) throw new TypeError(`Unregistered supersedes target: ${target}`);
-      visit(target);
+      // A minimal rule set may omit the superseded ability entirely.
+      if (definitions.has(target)) visit(target);
     }
     states.set(rule, 'visited');
     ordered.push(rule);

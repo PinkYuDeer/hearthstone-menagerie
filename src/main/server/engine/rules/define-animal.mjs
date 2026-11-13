@@ -142,6 +142,10 @@ function declarationErrors(declare, archetype, errors) {
   }
   if (own(declare, 'crossGame') && (!record(declare.crossGame) || typeof declare.crossGame.noRepeatTarget !== 'boolean')) errors.push('declare.crossGame.noRepeatTarget must be boolean');
   if (own(declare, 'validate') && typeof declare.validate !== 'function') errors.push('declare.validate must be a function');
+  if (own(declare, 'available') && (typeof declare.available !== 'function'
+    || Object.prototype.toString.call(declare.available) !== '[object Function]')) {
+    errors.push('declare.available must be a synchronous function');
+  }
   if (own(declare, 'schema')) schemaErrors(declare.schema, 'declare.schema', errors);
 }
 
@@ -302,6 +306,28 @@ export function animalDefinitionErrors(definition) {
       if (!Number.isSafeInteger(selection.count) || selection.count < 1) errors.push('selection.count must be a positive safe integer');
       for (const field of ['excludeSelf', 'ignoreBans'])
         if (typeof selection[field] !== 'boolean') errors.push(`selection.${field} must be boolean`);
+    }
+  }
+  if (own(definition, 'suppression')) {
+    const suppression = definition.suppression;
+    if (!record(suppression) || !Object.keys(suppression).length
+      || Object.keys(suppression).some(key => !['rule', 'observations'].includes(key))) {
+      errors.push('suppression must contain supported suppression policies');
+    } else {
+      if (own(suppression, 'rule') && (!factKind(suppression.rule)
+        || !definition.constraints?.some(constraint => constraint.rule === suppression.rule))) {
+        errors.push('suppression.rule must name an owned constraint');
+      }
+      if (own(suppression, 'observations')) {
+        const observations = suppression.observations;
+        if (!Array.isArray(observations) || !observations.length || Array.from(observations).some(observation =>
+          !record(observation) || Object.keys(observation).some(key => !['kind', 'subjectField'].includes(key))
+          || !factKind(observation.kind) || !definition.uses?.includes(observation.kind)
+          || typeof observation.subjectField !== 'string' || !/^[a-z][a-zA-Z0-9]*$/.test(observation.subjectField))
+          || new Set(observations.map(observation => observation.kind)).size !== observations.length) {
+          errors.push('suppression.observations must name unique declared facts and subject fields');
+        }
+      }
     }
   }
   if (!Array.isArray(definition.uses) || !Array.from(definition.uses).every(factKind)

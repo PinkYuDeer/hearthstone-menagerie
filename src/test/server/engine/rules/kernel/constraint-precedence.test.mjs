@@ -29,6 +29,11 @@ test('without metadata or overlapping same-recipient effects the original effect
   assert.deepEqual(applyConstraintPrecedence(disjoint, { constraints: rules() }), disjoint);
 });
 
+test('a minimal set can declare precedence over an omitted rule without loading the omitted ability', () => {
+  const rows = [effect('sleep', 'sleep', 'B', 2)];
+  assert.deepEqual(applyConstraintPrecedence(rows, { constraints: [definition('sleep', ['upgrade'])] }), rows);
+});
+
 test('partial overlap splits unique causal segments, keeps other recipients and preserves source identity', () => {
   const rows = [effect('sleep', 'sleep', 'B', 3, 4), effect('upgrade', 'upgrade', 'B', 2, 5),
     effect('other', 'upgrade', 'C', 2, 5)];

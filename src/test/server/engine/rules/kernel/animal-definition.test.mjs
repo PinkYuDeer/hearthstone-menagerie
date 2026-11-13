@@ -368,6 +368,17 @@ test('achievement contract: malformed/unknown fields, duplicate local identities
   }
 });
 
+test('suppression metadata: owned rules and explicit observation identities validate without executing behavior', () => {
+  const observations = [{ kind: 'placement.final', subjectField: 'playerId' }];
+  const source = definition({ suppression: { observations } });
+  assert.deepEqual(defineAnimal(source).suppression, { observations });
+  for (const suppression of [null, {}, { hidden: true }, { rule: 'not.owned' }, { observations: [] },
+    { observations: ['placement.final'] }, { observations: [{ kind: 'missing', subjectField: 'playerId' }] },
+    { observations: [{ kind: 'placement.final', subjectField: '' }] }, { observations: [...observations, ...observations] }]) {
+    reject(definition({ suppression }));
+  }
+});
+
 test('elephant definition architecture §15: recursively frozen authored input → defaults and validation need no mutation', () => {
   const freeze = value => {
     if (value && typeof value === 'object') {
