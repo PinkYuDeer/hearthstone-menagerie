@@ -1,13 +1,15 @@
 import { randomInt } from 'node:crypto';
 import { RoomEngine, RoomError } from '#server/engine/room/engine.mjs';
 import { allowedAnimals } from '#server/engine/room/commands/draft.mjs';
-import { RULE_SET, animalKeyOf } from '#server/engine/rules/index.mjs';
+import { RULE_SET } from '#server/engine/rules/index.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { demoBoardPlan } from '#server/tournament/demo-lion.mjs';
 import { demoDeclarationCandidates } from '#server/engine/rules/shared/demo-declarations.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
+import { resolveSelectedAbility, selectionHolders, selectionRecord } from '#server/engine/rules/shared/ability-selection.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { demoBoardNeeded, demoClockPlan, demoEvidencePlan, demoFactPlan, demoOpeningFactPlan, demoTerminalPlan } from '#server/tournament/demo-facts.mjs';
+import { demoAnimalInputPlan, demoBoardNeeded, demoClockPlan, demoEvidencePlan, demoFactPlan,
+  demoOpeningFactPlan, demoTerminalPlan } from '#server/tournament/demo-facts.mjs';
 import { PASSIVE_ROLES, activeUse, awaitingViperTargets, deathRoundOf, deathRounds,
   definitionFor, demoBoardPlayers, demoRefreshEnabled, effectiveRole, kindOf, latestBoardRound, pufferBlast,
   openingAnimals, refreshAnimalEnabled } from '#server/tournament/demo-rules.mjs';
@@ -20,7 +22,6 @@ const EXECUTION_PHASES = new Set(['pregame', 'playing', 'postgame', 'settlement'
 const phaseStage = phase => ({ pregame: 'pre', playing: 'during', postgame: 'post' })[phase];
 const roleOf = pick => pick;
 const numbered = players => [...players].sort((a, b) => (a.number ?? a.seat ?? 9) - (b.number ?? b.seat ?? 9));
-const animalOfPick = animalKey => { try { return animalKeyOf(roleOf(animalKey)); } catch { return null; } };
 const prep = room => room.current.preparation ?? {};
 const postgame = room => room.current.postgamePreparation ?? {};
 const readonlyDemo = value => {
@@ -336,6 +337,30 @@ export class DemoController {
     return null;
   }
 
+  /** Selection is an owner proposal followed by a real judge confirmation,
+   * before the selected animal's ordinary declaration plans can be read. */
+  selectionPlan(input, judgeToken) {
+    const room = this.internal(input);
+    if (room.phase !== 'pregame') return null;
+    for (const holder of selectionHolders(room, RULE_SET)) {
+      const token = holder.actorType === 'god' ? judgeToken : this.botToken(room, holder.ownerId);
+      if (!token || this.frozen(room, holder.ownerId)) continue;
+      const record = selectionRecord(room, holder.ownerId);
+      const source = { playerId: holder.playerId, animalKey: holder.selectedAnimalKey };
+      if (!record || record.animalKey !== holder.selectedAnimalKey) return { ...source, token,
+        payload: { type: 'prepare_animal_choice', ownerId: holder.ownerId } };
+      if (record.status === 'confirmed') continue;
+      const animalKey = record.chosenAnimalKey ?? this.choose(record.options);
+      if (holder.actorType === 'god' || record.status === 'pending') {
+        if (!judgeToken) continue;
+        return { ...source, token: judgeToken,
+          payload: { type: 'confirm_animal_form', ownerId: holder.ownerId, animalKey } };
+      }
+      return { ...source, token, payload: { type: 'choose_animal_form', animalKey } };
+    }
+    return null;
+  }
+
   acknowledgementPlan(room, requestId = null) {
     const internal = this.internal(room);
     for (const row of this.executionRows(room, requestId, 'acknowledge')) {
@@ -405,19 +430,21 @@ export class DemoController {
         : request.actorType !== 'god' && request.playerId === source.playerId);
       if (own.some(request => request.status === 'pending')) continue;
       const copy = own.find(request => kindOf(request) === 'copy' && request.status === 'approved');
-      const grantsAbility = !!definitionFor(source.animalKey) && isGrantProvider(source.animalKey);
+      const selected = resolveSelectedAbility(room, source, RULE_SET);
+      if (selected == null) continue;
+      const grantsAbility = isGrantProvider(selected);
       if (grantsAbility && !copy) {
-        for (const payload of this.payloads(room, source, source.animalKey, 'copy', own)) {
+        for (const payload of this.payloads(room, source, selected, 'copy', own)) {
           if (this.declaration(room, source, source.animalKey, 'copy', payload)) {
-            plans.push(this.planned(room, source, source.animalKey, 'copy', payload));
+            plans.push(this.planned(room, source, selected, 'copy', payload));
             break;
           }
         }
         continue;
       }
       const effective = grantsAbility
-        ? copy.payload?.copiedAnimalKey ?? roleOf(room.current.picks[copy.payload?.targetId])
-        : source.animalKey;
+        ? copy.payload?.copiedAnimalKey ?? resolveSelectedAbility(room, { playerId: copy.payload?.targetId }, RULE_SET)
+        : selected;
       const definition = definitionFor(effective);
       if (!definition || PASSIVE_ROLES.has(effective)) continue;
       const spent = own.filter(request => kindOf(request) === 'use' && request.status !== 'rejected').length;
@@ -614,7 +641,7 @@ export class DemoController {
     for (const player of numbered(room.players)) {
       const token = this.botToken(room, player.id);
       if (!token || this.frozen(room, player.id)) continue;
-      const animal = animalOfPick(room.current.picks[player.id]);
+      const animal = resolveSelectedAbility(room, { playerId: player.id }, RULE_SET);
       const own = (room.current.skills ?? []).filter(request => activeUse(request) && request.actorType !== 'god'
         && request.playerId === player.id);
       if (own.length && !PASSIVE_ROLES.has(animal)) continue;
@@ -774,13 +801,18 @@ export class DemoController {
     if (ready) return ready;
     const draft = this.draftPlan(room, judgeToken);
     if (draft) return draft;
+    const selection = this.selectionPlan(room, judgeToken);
+    if (selection) return selection;
     const choose = items => this.choose(items);
     const internal = this.internal(room);
-    if (room.phase === 'settlement') return demoFactPlan(internal, judgeToken, { choose })
+    if (room.phase === 'settlement') return demoAnimalInputPlan(internal, judgeToken, { choose })
+      ?? demoFactPlan(internal, judgeToken, { choose })
       ?? this.combatCheckPlan(room, judgeToken) ?? this.armorCheckPlan(room, judgeToken) ?? demoEvidencePlan(internal, judgeToken, { choose });
     if (!SKILL_PHASES.has(room.phase)) return null;
     const openingFact = demoOpeningFactPlan(internal, judgeToken);
     if (openingFact) return openingFact;
+    const decision = demoAnimalInputPlan(internal, judgeToken, { choose });
+    if (decision) return decision;
     const clock = demoClockPlan(internal, judgeToken);
     if (clock) return clock;
     const delivery = this.deliveryPlan(room, judgeToken);

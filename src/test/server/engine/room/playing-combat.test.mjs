@@ -283,3 +283,41 @@ test('combat payload boundary: unknown, malformed, impersonated or source-marked
     killable: true, survived: true, hasIceBlock: false }, 'player-A'), /只能登记/);
   unchanged(f, () => f.act('record_combat', combat, 'observer'), /权限/);
 });
+
+
+test('confirmed selection: passive measurements use the effective native form, never an unconfirmed choice', () => {
+  const selected = { animalKey: 'chameleon', actorType: 'player', options: ['dog', 'deer', 'parrot'],
+    chosenAnimalKey: 'dog', status: 'confirmed', history: [] };
+  const fields = { opponentId: 'B', gameRound: 4, killable: false, survived: true, hasIceBlock: true };
+  for (const status of ['pending', 'confirmed']) {
+    const input = state({ A: 'chameleon' });
+    input.current.abilitySelections = { A: { ...selected, status } };
+    const f = start(input);
+    if (status === 'pending') {
+      unchanged(f, () => f.act('record_skill_battle', fields, 'player-A'), /本人有效/);
+      continue;
+    }
+    oneDerive(f, 'record_skill_battle', fields, 'player-A');
+    const current = snapshot(f).current;
+    assert.equal(current.battleReports[0].animalKey, 'dog');
+    assert.equal(current.picks.A, 'chameleon');
+    assert.equal(current.skills.length, 0);
+    unchanged(f, () => f.act('record_skill_battle', { ...fields, gameRound: 5, playerId: 'A' }, 'player-B'), /自己/);
+  }
+});
+
+test('confirmed God selection: only judge may register the bound passive source with its original owner', () => {
+  const input = state({ A: 'mouse' });
+  input.god = { id: 'J', name: 'Judge' };
+  input.current.god = { borrowedAnimalKey: 'chameleon', manualBinding: { playerId: 'A' } };
+  input.current.abilitySelections = { J: { animalKey: 'chameleon', actorType: 'god', options: ['dog', 'deer', 'parrot'],
+    chosenAnimalKey: 'dog', status: 'confirmed', history: [] } };
+  const f = start(input), fields = { playerId: 'A', actorType: 'god', ownerId: 'J', opponentId: 'B', gameRound: 9,
+    killable: true, survived: true, hasIceBlock: false };
+  unchanged(f, () => f.act('record_skill_battle', fields, 'player-A'), /本人非上帝/);
+  oneDerive(f, 'record_skill_battle', fields);
+  const report = snapshot(f).current.battleReports[0];
+  assert.equal(report.animalKey, 'dog'); assert.equal(report.actorType, 'god'); assert.equal(report.ownerId, 'J');
+  assert.equal(snapshot(f).current.god.borrowedAnimalKey, 'chameleon');
+  assert.equal(snapshot(f).current.skills.length, 0);
+});

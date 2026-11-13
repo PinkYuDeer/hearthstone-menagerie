@@ -3,7 +3,8 @@
 import { createHash } from 'node:crypto';
 import { definitionFor, activeUse, kindOf } from '#server/tournament/demo-rules.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
-import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
+import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
+import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { evidenceNeeds } from '#server/engine/rules/adapters/evidence-needs.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 
@@ -24,7 +25,7 @@ function factClosure(kinds) {
 }
 
 function effectiveDefinition(room, animalKey, source) {
-  const own = definitionFor(animalKey);
+  const own = definitionFor(resolveSelectedAbility(room, { ...source, animalKey }));
   if (!own || !isGrantProvider(own.key)) return own;
   try { return definitionFor(animalForUse(room, { ...source, animalKey: own.key, kind: 'use', payload: {} })) ?? own; }
   catch { return own; }
@@ -111,6 +112,78 @@ export function demoClockPlan(room, judgeToken, options = {}) {
   return fact
     ? revisePlan(room, judgeToken, fact, { gameRound: desired, phase: 'recruit' }, `clock-${desired}-physical`)
     : factPlan(room, judgeToken, 'game.clock', {}, { gameRound: desired, phase: 'recruit' }, `clock-${desired}-physical`);
+}
+
+/** Fill only values already specified by an isolated decision's content or a
+ * single-valued registration enum. No invented timing, targets or scores. */
+function decisionPayload(schema, hints, choose = null) {
+  if (schema.type === 'object') return Object.fromEntries(Object.entries(schema.properties ?? {})
+    .filter(([key]) => schema.required?.includes(key) || Object.hasOwn(hints, key))
+    .map(([key, child]) => [key, decisionPayload(child, hints[key], choose)]));
+  if (schema.enum?.length === 1) return schema.enum[0];
+  if (schema.type === 'boolean' && hints === undefined && choose) return choose([true, false]);
+  if ((hints !== undefined && hints !== null && typeof hints === schema.type)
+    || (schema.type === 'integer' && Number.isSafeInteger(hints))) return hints;
+  throw new TypeError('Decision input has no simulated observation');
+}
+
+/** Only the isolated driver owns these simulated judge observations. Ordinary
+ * rooms still require a real explicit record_animal_input command. */
+export function demoAnimalInputPlan(room, judgeToken, { choose = items => items[0] } = {}) {
+  if (!judgeToken || !['playing', 'postgame', 'settlement'].includes(room.phase)) return null;
+  const instances = deriveGrants(room);
+  for (const row of Object.values(room.current.obligations ?? {})) {
+    if (row.state !== 'open' || row.kind !== 'decide') continue;
+    const instance = instances.find(instance => instance.instanceId === row.instanceId && instance.state === 'active');
+    const definition = definitionFor(instance?.animalKey);
+    const hints = { ...row.content, ...Object.assign({}, ...Object.values(row.content ?? {})
+      .filter(value => value && typeof value === 'object' && !Array.isArray(value))) };
+    for (const registration of definition?.registrations ?? []) {
+      if (registration.command !== 'record_animal_input' || !registration.actors.includes('judge')
+        || !registration.phases.includes(room.phase)) continue;
+      try {
+        const payload = decisionPayload(registration.schema, hints);
+        return { token: judgeToken, playerId: instance.subject, animalKey: definition.key, payload: {
+          type: 'record_animal_input', instanceId: row.instanceId, useId: row.useId,
+          registrationId: registration.id, payload } };
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+      }
+    }
+  }
+  // Ability-input needs are ordinary fact work, but their source and audience
+  // belong to the registered ability rather than the shared fact catalogue.
+  for (const row of Object.values(room.current.obligations ?? {})) {
+    const query = row.content?.query;
+    if (row.state !== 'open' || row.kind !== 'fact' || query?.kind !== 'ability.input'
+      || typeof query.key?.registrationId !== 'string') continue;
+    const root = decodeURIComponent(row.instanceId.split(':')[0]);
+    const use = (room.current.skills ?? []).find(use => use.id === root);
+    const candidates = instances.filter(instance => instance.state === 'active' && (instance.instanceId === root
+      || use && instance.subject === use.playerId && instance.owner === (use.actorType === 'god' ? use.ownerId : use.playerId)
+        && instance.animalKey === animalForUse(room, use)));
+    if (candidates.length !== 1) continue;
+    const instance = candidates[0], definition = definitionFor(instance.animalKey);
+    const registration = definition?.registrations?.find(registration => registration.id === query.key.registrationId
+      && registration.command === 'record_animal_input' && registration.actors.includes('judge')
+      && registration.phases.includes(room.phase));
+    if (!registration) continue;
+    const audience = [null, ...room.players.map(player => ({ kind: 'player', id: player.id })),
+      ...(room.god ? [{ kind: 'god', id: room.god.id }] : [])];
+    for (const participant of audience) {
+      try {
+        const basis = registration.basis?.({ room, instance, use, participant, params: definition.params }) ?? {};
+        if (!Object.entries(query.key).every(([key, value]) => key === 'registrationId' || basis[key] === value)) continue;
+        const payload = decisionPayload(registration.schema, query.key, choose);
+        return { token: judgeToken, playerId: instance.subject, animalKey: definition.key, payload: {
+          type: 'record_animal_input', instanceId: instance.instanceId, useId: use?.id ?? null,
+          registrationId: registration.id, ...(participant ? { participant } : {}), payload } };
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+      }
+    }
+  }
+  return null;
 }
 
 /** Execution windows that run until the game ends need this boundary first. */

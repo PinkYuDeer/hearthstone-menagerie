@@ -3,6 +3,7 @@
 import { RULE_SET, animalKeyOf, isAnimalKey } from '#server/engine/rules/index.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
+import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 
 export const ANIMALS = new Map(RULE_SET.animals.map(animal => [animal.key, animal]));
 export const definitionFor = animalKey => {
@@ -40,14 +41,13 @@ export const stageFor = room => ({ pregame: 'pre', playing: 'during', postgame: 
 export function effectiveRole(room, request) {
   const stored = request?.effectiveAnimalKey;
   if (isAnimalKey(stored)) return stored;
-  const animalKey = request?.animalKey;
+  const animalKey = resolveSelectedAbility(room, request ?? {}, RULE_SET) ?? request?.animalKey;
   if (kindOf(request) === 'copy') return animalKey;
   if (isAnimalKey(animalKey) && isGrantProvider(animalKey)) {
     const copied = request?.payload?.copiedAnimalKey ?? request?.copiedAnimalKey;
     if (isAnimalKey(copied)) return copied;
     return animalKey;
   }
-  if (request?.actorType === 'god') return room?.current?.god?.borrowedAnimalKey ?? animalKey;
   return animalKey;
 }
 

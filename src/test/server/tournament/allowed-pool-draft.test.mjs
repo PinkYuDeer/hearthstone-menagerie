@@ -124,3 +124,38 @@ test('真实beta机器人只做声明和本人回执，不运行动物模拟战�
   assert.equal(current.god.boundPlayerId == null, true);
   assert.equal(current.skills.find(use => use.animalKey === 'goshawk').payload.initialArmorByPlayer, undefined);
 });
+
+test('真实beta机器人提出选择形态但等待裁判确认，不替裁判登记事实', () => {
+  const pool = ['chameleon', ...POOL];
+  let clock = Date.parse('2026-01-01T08:00:00.000Z');
+  const engine = new RoomEngine({}, { allowedAnimalKeys: pool, betaTestRoomsEnabled: true,
+    formalSettlementGuard: () => {}, randomInt: max => max - 1, joinCodeRandomInt: max => max - 1,
+    now: () => new Date(clock).toISOString() });
+  const judge = engine.createSession({ role: 'judge', name: 'SelectionJudge#1001' });
+  const created = engine.createRoom(judge.token, { title: 'Real beta selection ownership', plannedRounds: 1 });
+  const human = engine.createSession({ role: 'player', name: 'SelectionHuman#1002' });
+  const act = (type, fields = {}, actor = judge) => engine.action(created.id, actor.token,
+    { type, revision: engine.storedRoom(created.id).revision, ...fields });
+  act('join', { seat: 8 }, human);
+  startJudgeTestBots(engine, created.id, judge);
+  act('draw'); clock += 10_000;
+  tickBetaTestBots(engine, engine.storedRoom(created.id));
+  const drawn = engine.storedRoom(created.id), humanId = drawn.players.find(player => !player.testBot).id;
+  act('confirm_draw_animal', { expectedAnimalKey: drawn.current.picks[humanId] }, human);
+  act('choose_god_role', { animalKey: 'bear' });
+  act('advance');
+  const bot = engine.storedRoom(created.id).players.find(player => player.testBot
+    && engine.storedRoom(created.id).current.picks[player.id] === 'chameleon');
+  assert.ok(bot, 'fixture draws the selection capability for a real beta bot');
+  const actions = tickBetaTestBots(engine, engine.storedRoom(created.id)).actions;
+  assert.ok(actions.some(action => action.playerId === bot.id && action.type === 'prepare_animal_choice'));
+  assert.ok(actions.some(action => action.playerId === bot.id && action.type === 'choose_animal_form'));
+  assert.ok(actions.every(action => !['confirm_animal_form', 'record_animal_input', 'record_skill_battle'].includes(action.type)));
+  const before = engine.storedRoom(created.id).current.abilitySelections[bot.id];
+  assert.equal(before.status, 'pending');
+  assert.ok(before.options.includes(before.chosenAnimalKey));
+  tickBetaTestBots(engine, engine.storedRoom(created.id));
+  assert.equal(engine.storedRoom(created.id).current.abilitySelections[bot.id].status, 'pending');
+  act('confirm_animal_form', { ownerId: bot.id, animalKey: before.chosenAnimalKey });
+  assert.equal(engine.storedRoom(created.id).current.abilitySelections[bot.id].status, 'confirmed');
+});

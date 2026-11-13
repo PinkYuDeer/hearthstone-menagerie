@@ -107,6 +107,8 @@ export function tickBetaTestBots(engine, room, projections = []) {
       const plan = controller.draftPlan(room, null);
       if (plan) plans.push(plan);
     } else if (['pregame', 'playing', 'postgame'].includes(room.phase)) {
+      const selection = controller.selectionPlan(room, null);
+      if (selection?.token && selection.playerId) plans.push(selection);
       const acknowledgement = controller.acknowledgementPlan(room);
       if (acknowledgement) plans.push(acknowledgement);
       plans.push(...controller.skillPlans(room, null).filter(plan => plan.actorType === 'player'));

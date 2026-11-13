@@ -3,7 +3,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
-import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
+import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
+import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
@@ -80,15 +81,16 @@ function source(room, payload, ctx, allowed) {
     // Passive grants are real choices/copies, not synthesized skills[] rows.
     const choice = (choiceKey, actorType, ownerId) => {
       if (choiceKey == null) return;
-      const selected = animalKeyOf(choiceKey);
-      if (!definition(selected).grants) { add(selected, actorType, ownerId); return; }
+      const selected = resolveSelectedAbility(room, { animalKey: choiceKey, playerId: subjectId, actorType, ownerId }, RULE_SET);
+      if (selected == null) return;
+      if (!isGrantProvider(selected, RULE_SET)) { add(selected, actorType, ownerId); return; }
       const copies = room.current.skills.filter(row => row.status === 'approved' && !row.withdrawn && !row.withdrawnAt
         && !row.withdrawnWithRequestId && (row.kind ?? row.payload?.mode) === 'copy'
         && (actorType === 'god' ? row.actorType === 'god' && row.ownerId === ownerId
           : row.actorType !== 'god' && row.playerId === ownerId));
       if (copies.length > 1) fail('多个复制授予来源，请先明确有效声明', 409);
-      if (copies.length) add(animalKeyOf(copies[0].payload?.copiedAnimalKey
-        ?? room.current.picks[copies[0].payload?.targetId]), actorType, ownerId);
+      if (copies.length) add(copies[0].payload?.copiedAnimalKey
+        ?? resolveSelectedAbility(room, { playerId: copies[0].payload?.targetId }, RULE_SET), actorType, ownerId);
     };
     choice(room.current.picks[subjectId], 'player', subjectId);
     if (godSubject === subjectId && room.god?.id) choice(room.current.god?.borrowedAnimalKey, 'god', room.god.id);
@@ -182,8 +184,8 @@ function combatSource(room, payload, ctx, fields) {
       .some(row => row.phases.includes('settlement'));
     const use = room.current.skills.find(row => activeUse(row) && supportsSettlement(animalForUse(room, row)));
     if (use) return { use, animalKey: animalForUse(room, use) };
-    const passiveKey = Object.values(room.current.picks).map(animalKeyOf)
-      .find(key => isPassiveAnimal(definition(key)) && supportsSettlement(key));
+    const passiveKey = Object.keys(room.current.picks).map(playerId => resolveSelectedAbility(room, { playerId }, RULE_SET))
+      .find(key => key != null && isPassiveAnimal(definition(key)) && supportsSettlement(key));
     return passiveKey ? { animalKey: passiveKey } : null;
   }
   const selected = source(room, payload, ctx, combatAnimals);
