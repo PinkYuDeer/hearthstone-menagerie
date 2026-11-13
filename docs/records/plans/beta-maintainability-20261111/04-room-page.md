@@ -22,20 +22,22 @@
 
 新增依赖（已获同意，直接装）：`preact`、`@preact/signals`；测试用的 DOM 实现一个（`happy-dom`）。版本锁定。
 
+新页面用 TypeScript 写（`.ts`、`.tsx`，用户 2026-11-13 同意加类型检查）。esbuild 直接打包，不多一步编译；`src/main/web/room/` 全部进入 `check:types`（阶段 02 任务 10），这个目录开严格模式。
+
 做任务 2 时如果发现 Preact 有做不到的地方（例如现有抽选动画接不进去），在任务下写“调整：”并换成能做到的方案，不用停。
 
 ## 目标结构
 
 ```
 src/main/web/room/
-  main.jsx                入口：建立连接、挂载
+  main.tsx                入口：建立连接、挂载
   state/
-    room.js               房间投影、会话、连接状态（signals）
-    api.js                act(type, payload) 与实时推送
-  phases/<阶段>.jsx        lobby、draft、draw、pregame、playing、postgame、settlement、finished：一个阶段一个组件
-  registrations/<种类>.jsx  一种登记一个组件：画表单、校验、提交
+    room.ts               房间投影、会话、连接状态（signals）
+    api.ts                act(type, payload) 与实时推送
+  phases/<阶段>.tsx        lobby、draft、draw、pregame、playing、postgame、settlement、finished：一个阶段一个组件
+  registrations/<种类>.tsx  一种登记一个组件：画表单、校验、提交
   components/             多处共用的控件：选手选择、回合选择、按 schema 生成的表单、动物卡片
-  demo/                   演示与教程：替换 api.js 的数据来源，其余共用
+  demo/                   演示与教程：替换 api.ts 的数据来源，其余共用
   styles/<阶段或控件>.css   样式跟着组件走
 ```
 
@@ -56,22 +58,30 @@ src/main/web/room/
     - **做的**：登记清单（见下）；
     - **阶段控制**：现在能不能进下一阶段，不能时卡在哪几条登记上。
   - 登记清单每条至少有：
-    - `kind`：登记种类（对应 `registrations/<种类>.jsx`）；
+    - `kind`：登记种类（对应 `registrations/<种类>.tsx`）；
     - `status`：必须做 / 可以做 / 等别人 / 已完成；
     - `form`：表单 schema（字段、选项、提示）；
     - `command`：提交时发的命令和固定参数；
     - `subject`：关于哪名选手、哪个技能、哪个回合；
     - `blocking`：是否挡住进入下一阶段，以及挡住时显示的原因。
   - 服务端校验一个命令能不能执行，和清单里列不列这一条，用同一个函数判断（旧阶段 10 出过“页面按名单确认被服务端拒绝”的问题，根源就是两处各算各的）。
+  - 新的公开房间和登记清单的形状写成类型，服务端和页面共用同一份定义，进入 `check:types`。
   - 测试：每种登记至少一条“该出现时出现、提交后变为已完成”；一条“清单里标为可做的条目，照它的 `command` 提交都不被拒”（用机器人房间走一整局逐条验证）；每个视角一条“看不到不该看的”。
+  - **公开房间样本**（README 第 4.2 节第 3、4 条）：房间分区的一个测试用机器人房间走到各个场景，把当时的公开房间存成样本，放 `src/test/contracts/public-room/`。
+    - 场景按“阶段 × 视角（选手、裁判、观战）× 这个阶段出现的登记种类与状态”取，每种登记的每种 `status` 至少一份；按场景命名，每份只含这个场景需要的字段。
+    - 这个测试同时负责比对：当前输出和样本不一致就失败。
+    - 页面测试（任务 2、3）和伴侣界面的测试只读这些样本。
   - 新旧公开房间并存到任务 5；旧的那份只给旧页面用。
   - 提交：`feat(room): 新的公开房间与登记清单`。
 
 - [ ] **任务 2. 骨架、构建与检查**
-  - 范围：新建 `src/main/web/room/` 的 `main.jsx`、`state/`、`components/` 中按 schema 生成表单的控件；`package.json`；`scripts/release/`（打包）；`npm start` 与部署入口；`scripts/checks/check-source-limits.mjs`；`src/test/web/support/`。
-  - 装依赖。打包：esbuild 把 `room/main.jsx` 打成一个带哈希的文件；本机 `npm start` 时改了源码自动重新打包；部署用同一个打包函数。
+  - 范围：新建 `src/main/web/room/` 的 `main.tsx`、`state/`、`components/` 中按 schema 生成表单的控件；`package.json`；`scripts/release/`（打包）；`npm start` 与部署入口；`scripts/checks/check-source-limits.mjs`；`src/test/web/support/`。
+  - 装依赖。打包：esbuild 把 `room/main.tsx` 打成一个带哈希的文件；本机 `npm start` 时改了源码自动重新打包；部署用同一个打包函数。
   - `check:source`：对 `src/main/web/room/` 检查行宽（不超过 140）和一行一条语句，这个目录不检查文件行数。旧目录的检查保持原样，直到它被删除。
-  - 页面测试夹具改用 DOM 实现，直接挂载真实组件；数据仍然来自真实引擎（夹具现在的做法保留：用真实命令造房间，把页面的 `act` 转给引擎）。
+  - 页面测试分两种（README 第 4.2 节）：
+    - **组件测试**（页面分区，占绝大多数）：用 DOM 实现直接挂载真实组件，数据来自任务 1 的公开房间样本，不加载引擎。断言“画出了什么”和“提交时发出的命令与参数”；发出的命令必须与样本里那条登记的 `command` 一致。
+    - **整条流程**（整局分区，每个阶段一条）：夹具现在的做法保留，用真实命令造房间，把页面的 `act` 转给引擎，证明页面和服务端接得上。
+  - 这样改页面组件不会选中服务端的测试，改规则也不会选中页面的组件测试；衔接由任务 1 的样本比对和“照 `command` 提交都不被拒”两条保证。
   - 新页面先挂在一个单独的地址（例如 `/arena-next`），旧页面照常工作，任务 5 再切换。
   - 提交：`feat(web): 房间页面新骨架`。
 
@@ -79,11 +89,11 @@ src/main/web/room/
   - 范围：`src/main/web/room/`、`src/test/web/`。
   - 顺序：playing（对局中登记，最复杂，先做）→ postgame → settlement → pregame → draft → lobby、draw、finished。
   - 每个阶段的做法：
-    1. 这个阶段的登记按任务 1 的清单画，一种登记一个 `registrations/<种类>.jsx`；
-    2. 这个阶段的其余显示写成 `phases/<阶段>.jsx`；
+    1. 这个阶段的登记按任务 1 的清单画，一种登记一个 `registrations/<种类>.tsx`；
+    2. 这个阶段的其余显示写成 `phases/<阶段>.tsx`；
     3. 旧页面里这个阶段的功能逐项对照，一项不落：对照表写进提交说明（旧功能 → 新组件，或“不再需要：原因”）；
     4. 样式从 `tournament.css` 里拆出这个阶段用到的部分，放进 `styles/`；
-    5. 这个阶段的页面测试在同一个提交里写：每种登记一条“画出来、填、提交、服务端接受”；选手、裁判、观战三个视角各至少一条；
+    5. 这个阶段的页面测试在同一个提交里写：每种登记的每种状态一条组件测试（读样本：画出来、填、提交、发出的命令正确），同一种登记的多种状态写成一张表；选手、裁判、观战三个视角各至少一条；另加一条走真实引擎的整条流程；
     6. 部署到 beta，用机器人房间在新地址把这个阶段走一遍。
   - 动画（抽选、翻牌、名单变化）：能直接搬的搬进对应组件，用组件的生命周期触发；不重新设计动画效果。
   - 明暗主题、窄屏、键盘操作、减少动画四项，每个阶段写完自己检查一遍。
@@ -91,19 +101,19 @@ src/main/web/room/
 
 - [ ] **任务 4. 演示、教程、测试视角**
   - 范围：`src/main/web/room/demo/`、`src/main/web/js/demo-guide.js`、`js/tournament/demo-adapter.js`。
-  - 演示和教程用同一套 `phases/` 与 `registrations/`，只替换 `state/api.js` 的数据来源。按动物写的教程提示从阶段 02 的动物文件读。
+  - 演示和教程用同一套 `phases/` 与 `registrations/`，只替换 `state/api.ts` 的数据来源。按动物写的教程提示从阶段 02 的动物文件读。
   - 提交：`feat(web): 演示与教程使用新页面`。
 
 - [ ] **任务 5. 切换并删除旧页面**
   - 范围：`src/main/web/js/tournament/`、`tournament.html`、`css/tournament.css`、`public-room.mjs` 里给旧页面的输出、`check-rules-boundaries.mjs`、伴侣中读公开房间的地方。
   - 正式地址换成新页面。在 beta 上用机器人房间走两局，演示和教程各走一遍。
   - 删除 `js/tournament/`、`runtime.js`、旧样式、旧公开房间的输出（阶段 03“过渡期的唯一例外”到此结束）。阶段 02 任务 5 为旧页面保留的 `roles.js` 包装，等任务 7 把图鉴页也换掉之后删除。
-  - 伴侣（C#）读公开房间的地方（`Desktop/Presentation/`、`Desktop/Overlay/`）改读新的公开房间，构建一次。阶段 05 任务 6 也在改伴侣：两边同时进行时，这几个文件由本任务负责，先和那边打好招呼。
+  - 伴侣（C#）读公开房间的地方（`Desktop/Presentation/`、`Desktop/Overlay/`）改读新的公开房间，构建一次；这几处的 C# 测试读任务 1 的同一批公开房间样本。阶段 05 任务 6 也在改伴侣：两边同时进行时，这几个文件由本任务负责，先和那边打好招呼。
   - 把阶段 02 任务 7 的散落检查扩大到 `src/main/web/`。
   - 提交：`refactor(web): 切换到新房间页面，删除旧页面`。
 
 - [ ] **任务 6. 新增一种登记的验收**
-  - 回头处理阶段 02 任务 8 留下的那一行：新动物需要的专属登记，现在只在动物文件的“登记与核对”节声明，页面应当不改代码就能显示。做不到说明能力种类不够，补一种（服务端清单加一种 `kind`，页面加一个 `registrations/<种类>.jsx`）。
+  - 回头处理阶段 02 任务 8 留下的那一行：新动物需要的专属登记，现在只在动物文件的“登记与核对”节声明，页面应当不改代码就能显示。做不到说明能力种类不够，补一种（服务端清单加一种 `kind`，页面加一个 `registrations/<种类>.tsx`）。
   - 写 `docs/testing/new-registration-checklist.md`：新增一种登记要改哪几处，不超过 20 行。
   - 提交：`docs: 新增登记种类的步骤`。
 
@@ -118,6 +128,7 @@ src/main/web/room/
 - [ ] `src/main/web/js/tournament/`、`runtime.js`、旧公开房间的输出都已删除；`web/room/` 里没有全局互调，行宽检查通过。
 - [ ] `git grep` 在页面源码里找不到动物键（图鉴构建产物除外）。
 - [ ] 每种登记有页面测试；清单里“可做”的条目照 `command` 提交都不被拒。
+- [ ] 页面的组件测试只读公开房间样本，不加载引擎；`src/main/web/room/` 在严格模式下通过 `check:types`，没有绕过。
 - [ ] 机器人房间在 beta 上完整走两局；演示和教程各走一遍；明暗主题与窄屏检查过。
 - [ ] 全量和冒烟跑一次；已 push。
 
