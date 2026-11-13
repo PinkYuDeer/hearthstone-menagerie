@@ -78,9 +78,11 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
     const source = originalChoice.origin === 'symbiosis'
       ? { actorType: 'god', ownerId: originalChoice.owner, playerId: originalChoice.subject, animalKey: selectedAnimalKey }
       : { playerId: originalChoice.owner, animalKey: selectedAnimalKey };
-    const effective = animalDefinitionFor(selectedAnimalKey, { animals })
-      ? resolveSelectedAbility(room, source, { animals }) : selectedAnimalKey;
-    if (effective == null) continue;
+    const selectedDefinition = animalDefinitionFor(selectedAnimalKey, { animals });
+    const effective = selectedDefinition ? resolveSelectedAbility(room, source, { animals }) : selectedAnimalKey;
+    if (effective == null || originalChoice.origin === 'symbiosis'
+      && [selectedDefinition, animalDefinitionFor(effective, { animals })]
+        .some(definition => definition?.interactions.symbiosis === 'forbidden')) continue;
     const choice = { ...originalChoice, animalKey: effective };
     const state = choice.subject == null ? 'pendingBinding' : 'active';
     add(choice.animalKey, choice.owner, choice.subject, choice.origin, state, choice.window, null, selectedAnimalKey);
@@ -97,8 +99,11 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
       const copied = copyAllowed(animalKeyOf(donor, { animals }), { animals });
       copies.push({ animalKey: copied, useId: use.id ?? null, current: use === accepted });
     }
-    for (const grant of definition.grants({ choice, state, copies }))
+    for (const grant of definition.grants({ choice, state, copies })) {
+      if (grant.origin === 'symbiosis'
+        && animalDefinitionFor(grant.animalKey, { animals })?.interactions.symbiosis === 'forbidden') continue;
       add(grant.animalKey, grant.owner, grant.subject, grant.origin, grant.state, grant.grantWindow, grant.sourceUseId, selectedAnimalKey);
+    }
   }
   return [...instances.values()].sort((left, right) => left.priority - right.priority
     || left.instanceId.localeCompare(right.instanceId));

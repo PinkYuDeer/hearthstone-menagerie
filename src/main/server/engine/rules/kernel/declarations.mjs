@@ -100,6 +100,10 @@ function identity(ruleSet, room, declaration) {
     try { animalKey = animalForUse(room, source, ruleSet); } catch (error) { fail(error.message, 409); }
   }
   const definition = definitionFor(ruleSet, animalKey, room, ignoresPool(ruleSet, room, selectedKey, copy));
+  if (god && [selectedKey, abilityKey, animalKey]
+    .some(key => animalDefinitionFor(key, ruleSet)?.interactions.symbiosis === 'forbidden')) {
+    fail('该能力不能经共生授予', 409, 'symbiosis_forbidden');
+  }
   const subjectId = god ? room.current.god?.boundPlayerId ?? null : ownerId;
   return { source, god, ownerId, subjectId, animalKey, selectedAnimalKey: selectedKey, kind, definition, provider };
 }
@@ -204,6 +208,9 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
     if (definitionFor(ruleSet, key, room,
       !!animalDefinitionFor(selectedDonor, ruleSet)?.selection?.ignoreBans).interactions.copy === 'forbidden') {
       fail('该动物能力不能被复制');
+    }
+    if (id.god && animalDefinitionFor(key, ruleSet)?.interactions.symbiosis === 'forbidden') {
+      fail('该能力不能经共生授予', 409, 'symbiosis_forbidden');
     }
     if (copied != null && copiedKey !== key) fail('不能伪造复制动物');
     payload.copiedAnimalKey = key; payload.mode = 'copy';
