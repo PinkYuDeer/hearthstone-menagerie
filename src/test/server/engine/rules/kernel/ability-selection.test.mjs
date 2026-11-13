@@ -15,7 +15,7 @@ const form = (key, id) => ({ key, catalog: { id, name: key }, status: 'released'
     schema: { type: 'object', additionalProperties: false, properties: {} } } });
 const chooser = { ...form('elephant', 2), selection: { count: 3, excludeSelf: true, ignoreBans: true } };
 const donor = form('deer', 4), another = form('mouse', 3);
-const copier = { ...form('parrot', 7), interactions: { ...policy, copy: 'forbidden' },
+const copier = { ...form('parrot', 7), copyProvider: true, interactions: { ...policy, copy: 'forbidden' },
   declare: { ...form('parrot', 7).declare, targets: { count: 1, field: 'targetId', allowSelf: false, directed: false },
     schema: { type: 'object', required: ['targetId'], properties: { targetId: { type: 'string' } }, additionalProperties: false } },
   grants({ choice, state, copies }) { return copies.map(copy => ({ animalKey: copy.animalKey, owner: choice.owner,
