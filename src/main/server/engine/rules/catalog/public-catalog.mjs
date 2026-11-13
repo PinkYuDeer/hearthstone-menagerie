@@ -12,7 +12,9 @@ const statusOrder = { '新角色': 0, '已重做': 1, '已调整': 2 };
  * can cross this boundary. Numeric identities remain the authored catalog ids. */
 export function publicCatalog({ animals = loadAllAnimals() } = {}) {
   const ordered = [...animals].sort((left, right) => left.catalog.id - right.catalog.id);
-  const recent = new Set(RELEASES.slice(-3));
+  const releases = [...new Set([...RELEASES, ...ordered.map(animal => animal.catalog.changedVersion).filter(Boolean)])]
+    .sort((left, right) => Number(left) - Number(right));
+  const recent = new Set(releases.slice(-3));
   const roles = ordered.map(animal => {
     const role = publicFields(animal.catalog, catalogFields);
     if (!recent.has(role.changedVersion)) role.status = '';
@@ -27,6 +29,6 @@ export function publicCatalog({ animals = loadAllAnimals() } = {}) {
     ids: ordered.filter(animal => timing.title === '赛前申报'
       ? animal.declare.stages.includes('pre') : animal.catalog.when === timing.title).map(animal => animal.catalog.id),
     note: timing.note }));
-  return { roles, photos, globals: { ZOO_VERSION: publicVersion, ZOO_RELEASES: [...RELEASES], ZOO_TRIBES: [...TRIBES],
+  return { roles, photos, globals: { ZOO_VERSION: publicVersion, ZOO_RELEASES: releases, ZOO_TRIBES: [...TRIBES],
     ZOO_TIMINGS: timings, ZOO_GOD: structuredClone(GOD) } };
 }

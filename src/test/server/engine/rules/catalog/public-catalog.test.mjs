@@ -5,10 +5,12 @@ import { publicCatalog } from '#server/engine/rules/catalog/public-catalog.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 
 const original = JSON.parse(await readFile(new URL('./fixtures/original-public-catalog.json', import.meta.url), 'utf8'));
+const originalIds = new Set(original.roles.map(role => role.id));
+const originalAnimals = () => loadAllAnimals().filter(animal => originalIds.has(animal.catalog.id));
 
 test('first generated public roles, badges, ordering, God and common globals exactly equal the original executed catalog', () => {
   const photos = new Map(original.photos.map(photo => [photo.id, photo]));
-  const animals = loadAllAnimals().map(animal => ({ ...animal, catalog: {
+  const animals = originalAnimals().map(animal => ({ ...animal, catalog: {
     ...animal.catalog, photo: { ...animal.catalog.photo, src: photos.get(animal.catalog.id).src },
   } }));
   assert.deepEqual(publicCatalog({ animals }), original);
@@ -21,8 +23,32 @@ test('current photo paths use animal keys while every other photo field and cata
     const photo = data.photos.find(row => row.id === animal.catalog.id);
     assert.equal(photo.src, `assets/animal-photos/${animal.key}.webp`);
     const expected = original.photos.find(row => row.id === animal.catalog.id);
-    assert.deepEqual({ ...photo, src: expected.src }, expected);
+    if (expected) assert.deepEqual({ ...photo, src: expected.src }, expected);
   }
+});
+
+test('a new authored identity automatically joins role, photo, timing and ordered releases without a global key list', () => {
+  const animals = originalAnimals(), baseline = publicCatalog({ animals });
+  const sample = animals.find(animal => animal.declare.stages.includes('pre'));
+  const id = Math.max(...animals.map(animal => animal.catalog.id)) + 1;
+  const appended = { ...sample, key: 'catalog-probe', catalog: { ...sample.catalog, id, name: 'Catalog probe',
+    changedVersion: '1107', status: '新角色', photo: { ...sample.catalog.photo, id,
+      src: 'assets/animal-photos/catalog-probe.webp' } } };
+  const data = publicCatalog({ animals: [...animals, appended] });
+  assert.equal(data.roles.length, baseline.roles.length + 1);
+  assert.equal(data.photos.length, baseline.photos.length + 1);
+  assert.equal(data.roles.find(role => role.id === id).status, '新角色');
+  assert.equal(data.photos.find(photo => photo.id === id).src, appended.catalog.photo.src);
+  assert.deepEqual(data.globals.ZOO_RELEASES, [...original.globals.ZOO_RELEASES, '1107']);
+  assert.equal(data.globals.ZOO_VERSION, original.globals.ZOO_VERSION);
+  for (const timing of baseline.globals.ZOO_TIMINGS) {
+    const current = data.globals.ZOO_TIMINGS.find(row => row.title === timing.title);
+    const included = timing.title === '赛前申报' || appended.catalog.when === timing.title;
+    assert.deepEqual(current.ids, [...timing.ids, ...(included ? [id] : [])]);
+  }
+  const doubled = publicCatalog({ animals: [...animals, appended, { ...appended,
+    catalog: { ...appended.catalog, id: id + 1 } }] });
+  assert.deepEqual(doubled.globals.ZOO_RELEASES, data.globals.ZOO_RELEASES);
 });
 
 test('public field allowlists never expose executable definitions, params, records, facts, or undeclared catalog extras', () => {

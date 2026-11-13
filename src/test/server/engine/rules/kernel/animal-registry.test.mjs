@@ -86,8 +86,11 @@ test('complete bootstrap preserves every original catalog identity and validates
   const expected = ['lion', 'elephant', 'mouse', 'deer', 'turtle', 'weasel', 'parrot', 'cat', 'rabbit', 'fox',
     'bear', 'skunk', 'viper', 'monkey', 'pangolin', 'goshawk', 'wolf', 'spider', 'mandarin-duck', 'panda',
     'hedgehog', 'peacock', 'owl', 'rooster', 'flamingo', 'pufferfish', 'dog', 'koi'];
-  assert.deepEqual(ANIMAL_KEYS, expected);
-  assert.deepEqual(RULE_SET.animals.map(row => row.catalog.id), Array.from({ length: 28 }, (_, index) => index + 1));
+  const original = loadAnimals(expected);
+  assert.deepEqual(original.map(row => row.key), expected);
+  assert.deepEqual(original.map(row => row.catalog.id), Array.from({ length: 28 }, (_, index) => index + 1));
+  assert.deepEqual(ANIMAL_KEYS, RULE_SET.animals.map(row => row.key));
+  assert.equal(new Set(RULE_SET.animals.map(row => row.catalog.id)).size, RULE_SET.animals.length);
   for (const animal of RULE_SET.animals) {
     assert.equal(validateAnimalDefinition(animal), animal);
     assert.equal(ANIMAL_NAMES[animal.key], animal.catalog.name);
