@@ -7,6 +7,7 @@ export function constraintDefinitionErrors(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return ['Constraint must be an object'];
   const errors = [];
   if (!text(value.rule)) errors.push('rule is required');
+  if (Object.hasOwn(value, 'exempt') && typeof value.exempt !== 'boolean') errors.push('exempt must be boolean');
   const reflect = value.onReflect;
   if (!reflect || Object.keys(reflect).length !== 1
     || !(text(reflect.inverse) || reflect.redirect === 'source')) errors.push('onReflect requires inverse or source redirect');
@@ -31,6 +32,7 @@ export function defineConstraint(value) {
 
 /** A known false observation may prove a violation; missing observations cannot. */
 export function evaluateConstraint(definition, facts, key, effect = {}) {
+  if (definition.exempt === true) return immutable({ state: 'notApplicable', refs: [] });
   const query = definition.compliance.query ? definition.compliance.query(key, effect) : key;
   const outcome = facts.get(definition.compliance.fact, query);
   const ctx = { params: definition.params, effect };

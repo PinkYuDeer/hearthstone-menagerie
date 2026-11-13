@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { RULE_SET, runPipeline, recordObligationReceipt, deriveScores, reconcileObligations } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
+import { defineConstraint } from '#server/engine/rules/constraints/define.mjs';
+import { deriveExecutionObligations, completedReflectionRewards } from '#server/engine/rules/kernel/execution-obligations.mjs';
+import { constraint } from '#server/engine/rules/kernel/effects.mjs';
+import { applyReflection, reflectionLayerLedger } from '#server/engine/rules/interactions/reflection.mjs';
+import { whole } from '#server/engine/rules/kernel/windows.mjs';
 
 // Pure pipeline scenarios isolate execution from HTTP. The public declaration
 // test below additionally drives persisted records through deriveScores.
@@ -319,4 +324,59 @@ test('single-key reconciliation micro-optimization: unrelated full-map retiremen
     assert.equal(full.generation, recorded[row.key].generation); assert.deepEqual(full.history, recorded[row.key].history);
   }
   assert.equal(nextState[nextAck.key].history.length, 1);
+});
+
+function exemptExecution({ layerCount = 1, gameRound = 5, self = false, satisfied = false, noEffects = false } = {}) {
+  const pair = (rule, inverse, exempt = false) => defineConstraint({ rule, exempt, onReflect: { inverse },
+    compliance: { fact: 'execution.confirmed', check: value => value.confirmed ? 'satisfied' : 'unknown' },
+    exceptions: [], params: {}, penalty: { requirement: 'synthetic_sleep', delta: -3 },
+    notice: exempt ? '本回合免除操作要求' : '本回合不得操作' });
+  const constraints = [pair('sleep.noPlay', 'sleep.playExempt'), pair('sleep.playExempt', 'sleep.noPlay', true),
+    pair('sleep.noUpgrade', 'sleep.upgradeExempt'), pair('sleep.upgradeExempt', 'sleep.noUpgrade', true)];
+  const owner = { instance: { instanceId: 'native:A:sleep', animalKey: 'synthetic', owner: 'A', subject: 'A', origin: 'native',
+    definition: { uses: ['execution.confirmed', 'game.clock'], execution: { mode: 'mechanical' } } },
+  use: { useId: 'sleep-use', status: 'approved' }, window: whole() };
+  const origins = ['native', 'copy', 'symbiosis'];
+  const layers = reflectionLayerLedger(Array.from({ length: layerCount }, (_, index) => ({ key: `layer-${index}`,
+    origin: origins[index], source: { instanceId: `reflection-${index}`, animalKey: 'synthetic', origin: origins[index],
+      ownerId: `owner-${index}`, subjectId: self ? 'B' : `reflector-${index}` },
+    subjectId: self ? 'B' : `reflector-${index}`, params: { nonScoreReward: 0.5 } })), 'B');
+  const effects = noEffects ? [] : ['sleep.noPlay', 'sleep.noUpgrade'].map(rule => applyReflection(
+    constraint(owner, rule, 'B', rule, { round: 5 }), layers, { constraints }).effect);
+  let physicalReads = 0;
+  const execution = deriveExecutionObligations({ effects, activations: [owner], constraints,
+    contextFor: () => ({ scope: { roomId: 'exempt', roomRound: 1 }, facts: { get(kind) {
+      if (kind === 'game.clock') return gameRound == null ? { state: 'unknown', value: null, refs: [] }
+        : { state: 'known', value: { gameRound, phase: 'recruit' }, refs: [] };
+      physicalReads++;
+      return satisfied ? { state: 'known', value: { confirmed: true }, refs: [] } : { state: 'unknown', value: null, refs: [] };
+    } } }) });
+  return { execution, layers, physicalReads, rewards: completedReflectionRewards(execution, layers) };
+}
+
+test('reflected explicit exemption: odd layer removes operation work, while two rules award one completed layer share', () => {
+  const result = exemptExecution();
+  assert.deepEqual(result.execution.obligations, []);
+  assert.equal(result.physicalReads, 0);
+  assert.equal(result.execution.groups.length, 1);
+  assert.equal(result.execution.groups[0].completed, true);
+  assert.equal(result.rewards.length, 1);
+  assert.equal(result.rewards[0].delta, 0.5);
+});
+
+test('reflected explicit exemption: even restores real requirements; third native/copy/God layer preserves signed shares', () => {
+  const waiting = exemptExecution({ layerCount: 2 });
+  assert.ok(waiting.execution.obligations.some(row => row.kind === 'confirmExecution'));
+  assert.deepEqual(waiting.rewards, []);
+  const completed = exemptExecution({ layerCount: 2, satisfied: true });
+  assert.deepEqual(completed.rewards.map(row => row.delta), [-0.5, 0.5]);
+  const triple = exemptExecution({ layerCount: 3 });
+  assert.deepEqual(triple.rewards.map(row => [row.layer.origin, row.delta]),
+    [['native', 0.5], ['copy', -0.5], ['symbiosis', 0.5]]);
+  assert.deepEqual(exemptExecution({ self: true }).rewards, []);
+});
+
+test('explicit exemption cannot pay a reflection share before real clock activation or without an effect', () => {
+  for (const gameRound of [null, 4]) assert.deepEqual(exemptExecution({ gameRound }).rewards, []);
+  assert.deepEqual(exemptExecution({ noEffects: true }).rewards, []);
 });

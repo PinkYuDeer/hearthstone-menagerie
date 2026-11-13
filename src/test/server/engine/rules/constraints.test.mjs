@@ -60,6 +60,14 @@ for (const [rule, good, bad] of [
   assert.equal(verdict(rule, { state: 'conflict', value: null }), 'conflict');
 });
 
+test('explicit exempt constraint returns notApplicable without querying any physical observation', () => {
+  const exempt = defineConstraint({ ...catalog.get('minion.noPlay'), rule: 'synthetic.exempt',
+    exempt: true, onReflect: { inverse: 'synthetic.noPlay' }, notice: '本回合免除操作要求' });
+  const result = evaluateConstraint(exempt, { get() { assert.fail('exemption cannot query physical compliance'); } }, {});
+  assert.deepEqual(result, { state: 'notApplicable', refs: [] });
+  assert.throws(() => defineConstraint({ ...exempt, exempt: 'yes' }), TypeError);
+});
+
 test('rabbit catalog: failed upgrade with missing capacity → unknown; proven incapacity → exempt', () => {
   const rule = 'tavern.mustUpgrade', outcome = known({ upgraded: false });
   assert.equal(verdict(rule, outcome), 'unknown');

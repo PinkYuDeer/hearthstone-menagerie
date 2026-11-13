@@ -71,20 +71,35 @@ export function deriveExecutionObligations({ effects, activations, contextFor, c
     const { owner, originalRecipient } = group, source = group.effects[0].source;
     const facet = owner.instance.definition.execution;
     const input = executionInputs.find(row => row.useId === root(source) && row.instanceId === source.instanceId) ?? {};
-    const instructions = instructionsFor(group.effects), audience = [...new Set(instructions.map(row => row.playerId))].sort();
+    const instructions = instructionsFor(group.effects);
+    const required = instructions.filter(instruction => constraints.find(row => row.rule === instruction.rule)?.exempt !== true);
+    const effectiveReversal = group.effects.some(effect => effect.reflected &&
+      (originalRecipient !== source.subjectId || constraints.find(row => row.rule === (effect.originalRule ?? effect.rule))?.onReflect.inverse));
+    if (!required.length) {
+      const clock = contextFor(owner).facts.get('game.clock');
+      const effective = clock.state === 'known' && Number.isSafeInteger(clock.value?.gameRound)
+        && instructions.every(instruction => clock.value.gameRound >= instruction.gameRound);
+      groups.push({ ...group, instructions, executionKey: null, evidenceKeys: [], effectiveReversal,
+        actual: effective, confirmed: false, notification: false,
+        observations: instructions.map(() => ({ state: 'notApplicable', refs: [] })),
+        useId: root(source), instanceId: source.instanceId, noEffect: !effectiveReversal, completed: effective });
+      continue;
+    }
+    const audience = [...new Set(required.map(row => row.playerId))].sort();
     const ranges = group.effects.map(effect => effect.executionRange).filter(Boolean);
     const executionRange = ranges[0] ?? null;
     if (ranges.some(range => encoded(range) !== encoded(executionRange))) throw new TypeError('Continuous execution ranges disagree');
     // These contents are built here, owned by the derivation and never mutated:
     // freezing them once lets every derived obligation share the frozen copy.
-    const content = frozenInPlace({ originalRecipient, instructions, evidenceRevision: input.evidenceRevision ?? 0,
+    const content = frozenInPlace({ originalRecipient, instructions: required, evidenceRevision: input.evidenceRevision ?? 0,
       requireEvidence: input.requireEvidence === true, mode: facet.mode, mechanical: input.mechanical === true,
       ...(input.godBinding && owner.instance.origin === 'symbiosis' ? { godBinding: input.godBinding } : {}),
       ...(executionRange ? { executionRange } : {}) });
     const common = { useId: root(source), instanceId: source.instanceId, audience,
       slot: `execution:${encoded(originalRecipient)}`, visibility: ['judge', ...audience], content };
     const notificationContent = frozenInPlace(executionRange ? { originalRecipient,
-      instructions: notificationInstructions(group.effects, instructions), evidenceRevision: content.evidenceRevision,
+      instructions: notificationInstructions(group.effects.filter(effect =>
+        constraints.find(row => row.rule === effect.rule)?.exempt !== true), required), evidenceRevision: content.evidenceRevision,
       requireEvidence: content.requireEvidence, mode: content.mode, mechanical: content.mechanical,
       ...(content.godBinding ? { godBinding: content.godBinding } : {}) } : content);
     const notificationCommon = { ...common, content: notificationContent };
@@ -135,15 +150,13 @@ export function deriveExecutionObligations({ effects, activations, contextFor, c
     const execution = defineObligation({ ...common, kind: 'confirmExecution', receiptRole: executionRole, blocks,
       resolved: proof != null, resolution: proof });
     wanted.push(execution);
-    const effectiveReversal = group.effects.some(effect => effect.reflected &&
-      (originalRecipient !== source.subjectId || constraints.find(row => row.rule === (effect.originalRule ?? effect.rule))?.onReflect.inverse));
     groups.push({ ...group, instructions, executionKey: execution.key, evidenceKeys: evidence.map(row => row.key), effectiveReversal,
       actual, confirmed, notification, observations, useId: common.useId, instanceId: common.instanceId,
       noEffect: observations.every(row => row.state === 'notApplicable') });
   }
   const obligationState = reconcileObligations(wanted, recorded);
   return immutable({ obligations: wanted, obligationState, groups: groups.map(({ owner: _owner, ...group }) => ({ ...group,
-    completed: obligationState[group.executionKey].state === 'completed'
+    completed: group.executionKey == null ? group.completed : obligationState[group.executionKey].state === 'completed'
       && group.evidenceKeys.every(key => obligationState[key].state === 'completed') })) });
 }
 
