@@ -6,6 +6,7 @@ import { intersect, until } from '#server/engine/rules/kernel/windows.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 
 // 图鉴：完整保留原公开字段及照片署名、许可与取景位置。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   "id": 17,
   "name": "白狼",
@@ -42,11 +43,13 @@ const params = {
   // 每次被目标真正击杀的惩罚，单位：分/次。
   deathPenalty: -2,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
     properties: { targetCount: { type: 'integer', minimum: 1 }, killReward: { type: 'number', minimum: 0 },
       deathPenalty: { type: 'number', maximum: 0 } } };
 
 // 声明：赛前登记三名不同的其他玩家，每局一次；预先指定的共生者自身目标仅忽略该项。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['pre'], charges: 1, acceptance: 'selfRegistered', crossGame: { noRepeatTarget: false },
     targets: { count: params.targetCount, allowSelf: false, directed: true, field: 'targetIds', onBoundSelf: 'omitSelf' },
     schema: { type: 'object', required: ['targetIds'], additionalProperties: false,
@@ -56,6 +59,7 @@ const declare = { stages: ['pre'], charges: 1, acceptance: 'selfRegistered', cro
           description: '一名本房间其他选手的标识。', placeholder: '请选择目标选手' } } } } };
 
 // 事实：只消费以下已声明来源，缺证与冲突继续等待原事实核对。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 真实击杀事件及其回合和身份，分别判断击杀目标与被目标击杀。
   'kill',
@@ -64,10 +68,12 @@ const uses = [
 ];
 
 // 交互：保留原免疫、反弹、护甲、复制与共生策略，不更改实际名次或物理事实。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：仅声明已有命令入口，不自动批准或制造真实回执。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declare', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
     command: 'request_skill', schema: declare.schema },

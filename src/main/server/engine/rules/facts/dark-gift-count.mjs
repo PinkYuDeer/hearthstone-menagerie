@@ -219,6 +219,6 @@ export default defineFact({
   manual: manualInput({ title: '本回合黑暗之赐使用次数', key: { playerId: playerField('选手'), gameRound: roundField() },
     value: { used: countField('本回合使用次数') },
     project: (value, key) => ({ ...value, ...key, fromRound: key.gameRound, throughRound: key.gameRound, closed: true }) }),
-  ...{"kind":"darkGift.count","scope":"turnPlayer","shape":{"used":"integer","closed":"boolean","fromRound":"integer","throughRound":"integer"},"boundary":"combatResult","coverage":"selections","visibility":"owner_private","sources":{"manual":{"formKey":"dark-gifts","authority":"judge"},"ingest":{"sections":["selections"]}},"merge":"humanOverAuto"},
+  "kind":"darkGift.count","scope":"turnPlayer","shape":{"used":"integer","closed":"boolean","fromRound":"integer","throughRound":"integer"},"boundary":"combatResult","coverage":"selections","visibility":"owner_private","sources":{"manual":{"formKey":"dark-gifts","authority":"judge"},"ingest":{"sections":["selections"]}},"merge":"humanOverAuto",
   read: darkGiftCount, keys: darkGiftKeys, sourceModule: import.meta.url,
 });

@@ -5,6 +5,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { applyArmor } from '#server/engine/rules/interactions/armor.mjs';
 
 // 图鉴：完整保留执行后公开条目与照片署名，不改原文字。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 5,
   name: '乌龟',
@@ -38,21 +39,26 @@ const params = {
   // 作用于主体的额外技能加分除数，单位：倍。
   bonusDivisor: 2,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: ['bonusDivisor'], additionalProperties: false,
   properties: { bonusDivisor: { type: 'number', minimum: 1 } } };
 
 // 声明：自动生效，不接受发动申请、次数或目标。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
   crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } };
 
 // 事实：护甲只调整已有技能效果，不额外读取事实。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [];
 
 // 交互：护甲保护本身不再被免疫、反弹或护甲二次处理。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'none', reflection: 'none', armor: 'none',
   copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：纯被动护甲没有专属登记，不伪造技能申请。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [];
 
 // 归档读取：只归因已保存trace的护甲差额，真实授予与历史声明必须互相印证；不重算保存分数。

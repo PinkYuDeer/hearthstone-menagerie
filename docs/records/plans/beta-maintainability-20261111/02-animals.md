@@ -127,7 +127,7 @@
   - 提交：`feat(catalog): 交互说明由策略生成`；有裁定时另加 `fix(rules): <裁定内容>`。
   - 结果：`6b8c7704`；相关测试 127/127、34 只单独装载排除断言 1,122 次；五项静态与边界通过，对照 109 行已发用户。
 
-- [ ] **任务 10. 类型检查骨架**（新增，用户 2026-11-13）
+- [x] **任务 10. 类型检查骨架**（新增，用户 2026-11-13）
   - 范围：`package.json`、新增 `tsconfig.json`、`config/eslint.config.mjs`、`rules/define-animal.mjs`、`rules/facts/define.mjs`、`rules/animals/`、`rules/facts/`、`.github/workflows/quality.yml`。
   - 装 `typescript`（开发依赖，锁定版本）。`npm run check:types` 运行 `tsc --noEmit`，对 `.mjs` 用 `checkJs`；不产生构建产物，服务端的运行方式不变。
   - 第一批范围是动物定义和事实定义：给 `defineAnimal`、`defineFact` 的参数写出类型（JSDoc 或 `.d.ts`），每个动物文件、事实文件里的声明对象都按它检查。字段名写错、取值不在固定词汇里、少了必填项，检查时就报错。规则集加载时的运行时校验保留。
@@ -135,7 +135,10 @@
   - 范围内不许绕过：lint 规则禁止 `@ts-ignore`、`@ts-nocheck` 和显式 `any`；`@ts-expect-error` 必须带一句原因。
   - 证明检查有效：故意把一只动物的一个策略值写错、把一个事实的 `scope` 写错，`check:types` 都要报错；验证完改回去。
   - 之后的范围各阶段自己扩：房间记录（03 任务 3）、登记清单与公开房间及新页面（04 任务 1、2）、协议表（05 任务 2）。本任务完成后，`check:types` 就是任务提交前静态检查的一项（README 第 4.1 节第 1 条）。
+  - 范围调整：补声明投影脚本及其测试、相邻窄接口、根目录检查登记；`checkJs` 会遍历同文件函数体，故先在忽略的 `run/typechecks/` 保留声明数据、抹去行为函数体，再由标准 `tsc --noEmit` 检查；不执行定义、不改服务运行或标注函数体变量。
   - 提交：`chore(checks): 类型检查骨架与动物、事实定义的类型`。
+  - 结果：本提交；34 只动物、26 个事实通过类型检查，定向测试 47/47（含 12 个内存改坏样本），六项静态与边界检查 0 发现，CI 已加 `check:types`。
+  - 改坏验证：大象 `copy: 'allowed' → 'copyTypo'`、初始护甲事实 `scope: 'game' → 'gameTypo'`，两次真实 `check:types` 均退出 2、报 TS2322；均已恢复并重新通过。
 
 ## 验收
 

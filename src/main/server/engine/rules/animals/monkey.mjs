@@ -5,6 +5,7 @@ import { score, need } from '#server/engine/rules/kernel/effects.mjs';
 import { scoreAtTerminal } from '#server/engine/rules/shared/terminal-effect.mjs';
 
 // 图鉴：完整保留原公开字段及照片署名、许可与取景位置。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   "id": 14,
   "name": "猴子",
@@ -39,10 +40,12 @@ const params = {
   // 每猜中一人的奖励，单位：分/人。
   hitReward: 1,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: ['predictionCount', 'hitReward'], additionalProperties: false,
     properties: { predictionCount: { type: 'integer', minimum: 1 }, hitReward: { type: 'number', minimum: 0 } } };
 
 // 声明：赛前一次提交八人完整不重复名次表，不以胜者或末位旧字段代替完整竞猜。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
     targets: { count: 0, allowSelf: true, directed: false },
     schema: { type: 'object', required: ['predictions'], additionalProperties: false,
@@ -57,6 +60,7 @@ const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { 
     validate(payload, ctx) { predictionsFor(payload, ctx); } };
 
 // 事实：只消费以下已声明来源，缺证与冲突继续等待原事实核对。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 八名选手的真实最终名次，逐人核对竞猜是否命中。
   'placement.final',
@@ -65,10 +69,12 @@ const uses = [
 ];
 
 // 交互：保留原免疫、反弹、护甲、复制与共生策略，不更改实际名次或物理事实。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：仅声明已有命令入口，不自动批准或制造真实回执。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declare', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
     command: 'request_skill', schema: declare.schema },

@@ -7,6 +7,7 @@ import { score, need } from '#server/engine/rules/kernel/effects.mjs';
 import { intersect, until, rounds, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
 
 // 图鉴：执行原公开资料后的完整字段与照片逐项保留。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 23,
   name: "猫头鹰",
@@ -46,11 +47,13 @@ const params = {
   // 黑夜获胜时双方各自的奖励，单位：分。
   nightReward: 0.5,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
     properties: { minBoundaryRound: { type: 'integer', minimum: 1 }, dayPenalty: { type: 'number', maximum: 0 },
       nightReward: { type: 'number', minimum: 0 } } };
 
 // 声明：赛前一次声明黄昏回合，黄昏本身不触发；不指定目标。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
     targets: { count: 0, allowSelf: true, directed: false },
     schema: { type: 'object', required: ['gameRound'], additionalProperties: false,
@@ -59,6 +62,7 @@ const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { 
         placeholder: '请输入黄昏回合（6–100）' } } }, validate(payload, ctx) { declaration(payload, ctx); } };
 
 // 事实：只声明原有依赖，缺证不补造完成。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 真实对手、回合与胜负；排除幽灵，逐场判断白昼和黑夜。
   'battle.result',
@@ -67,10 +71,12 @@ const uses = [
 ];
 
 // 交互：保留原免疫、反弹、护甲、复制和共生策略。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：仅声明现有真实命令，不执行审批或保存完成状态。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
     command: 'request_skill' },

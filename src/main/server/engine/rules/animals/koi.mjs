@@ -6,6 +6,7 @@ import { score, need } from '#server/engine/rules/kernel/effects.mjs';
 import { scoreAtTerminal } from '#server/engine/rules/shared/terminal-effect.mjs';
 
 // 图鉴：保留执行后公开说明、版本徽标和照片信息。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 28, name: '锦鲤', emoji: '🐟', title: '好运来', status: '新角色', skill: '好运来', effect: '生死有命，全靠“运”赢',
   brief: '赛后由服务器掷两颗骰子，第一颗定正负，第二颗决定半点数；双六直接 +6 分。', when: '局后申报',
@@ -37,27 +38,32 @@ const params = {
   // 两颗均为最大点时覆盖普通计算的奖励，单位：分。
   doubleMaximumReward: 6,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false, properties: {
   diceCount: { type: 'integer', minimum: 1 }, minimumDie: { type: 'integer', minimum: 1 }, maximumDie: { type: 'integer', minimum: 1 },
   negativeThrough: { type: 'integer', minimum: 0 }, divisor: { type: 'number', minimum: 1 }, doubleMaximumReward: { type: 'number' },
 } };
 
 // 声明：局后一次空表单发动，骰子由服务器生成并按操作锁定。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['post'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
   targets: { count: 0, allowSelf: false, directed: false },
   schema: { type: 'object', properties: {}, additionalProperties: false } };
 
 // 事实：终局为锁定点数提供计分时点；骰子来自锁，不伪装成裁判事实。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 真实或推导终局回合，限定共生有效窗口。
   'game.terminal',
 ];
 
 // 交互：好运来的正负技能分按实际接收者处理，双六仍走同一管线。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：只声明现有技能发动入口，不允许另造掷骰或改骰命令。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'activation', kind: 'declaration', actors: ['owner'], phases: ['postgame'], command: 'request_skill' },
   { id: 'god-activation', kind: 'declaration', actors: ['judge'], phases: ['postgame'], command: 'request_god_skill' },

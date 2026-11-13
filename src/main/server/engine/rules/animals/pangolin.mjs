@@ -7,6 +7,7 @@ import { rounds, contains } from '#server/engine/rules/kernel/windows.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, emitTargets } from '#server/engine/rules/shared/constraint-animal.mjs';
 
 // 图鉴：完整保留原公开条目与照片署名，文字、版本与身份不变。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   "id": 15,
   "name": "穿山甲",
@@ -42,13 +43,16 @@ const params = {
   // 禁上怪结束的游戏回合，单位：回合。
   lastRound: 2,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = integerParamsSchema(params);
 
 // 声明：沿用原发动阶段、次数、目标与校验函数。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
     crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } };
 
 // 事实：每项只声明本能力读取的真实观察与执行依据。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 前两回合真实上场行为及无法上场事实，供约束判定。
   "minion.play",
@@ -57,9 +61,11 @@ const uses = [
 ];
 
 // 交互：原免疫、反弹、护甲、复制与共生策略不变。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = CONSTRAINT_INTERACTIONS;
 
 // 登记与核对：仅声明真实命令与统一 kind，不保存完成态或页面分支。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'notify', kind: 'execution', actors: ['judge'],
     phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'notify_skill' },

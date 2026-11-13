@@ -112,6 +112,6 @@ export default defineFact({
     check: (_room, _key, value) => new Set(value.players.map(row => row.playerId)).size === 8
       && new Set(value.players.map(row => row.place)).size === 8,
     project: (value, key) => ({ ...key, phase: 'recruit', boundary: 'round_start', players: value.players }) }),
-  ...{"kind":"board.recruitStart","scope":"turn","shape":{"players":[{"playerId":"player","place":"integer","health":"integer"}]},"boundary":"recruitStart","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"lion-board","authority":"judge"},"ingest":{"claimKinds":["leaderboard.snapshot"],"sections":["players"]}},"merge":"humanOverAuto"},
+  "kind":"board.recruitStart","scope":"turn","shape":{"players":[{"playerId":"player","place":"integer","health":"integer"}]},"boundary":"recruitStart","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"lion-board","authority":"judge"},"ingest":{"claimKinds":["leaderboard.snapshot"],"sections":["players"]}},"merge":"humanOverAuto",
   read: recruitBoard, keys: recruitKeys, sourceModule: import.meta.url,
 });

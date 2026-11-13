@@ -125,6 +125,6 @@ export default defineFact({
     value: { killerId: playerField('伤害来源'), damage: countField('实际损失数值'),
       outcome: field('enum', '战斗胜负', { options: ['win', 'loss', 'tie'], optionLabels: { win: '胜', loss: '负', tie: '平' } }) },
     check: (_room, key, value) => key.playerId !== value.killerId }),
-  ...{"kind":"damage","scope":"event","shape":{"playerId":"player","gameRound":"integer|null","damage":"integer|null"},"boundary":"recruitStart","coverage":"damage","visibility":"judge","sources":{"manual":{"formKey":"damage","authority":"judge"},"ingest":{"claimKinds":["battle.damage"],"sections":["battles","players"]}},"merge":"humanOverAuto"},
+  "kind":"damage","scope":"event","shape":{"playerId":"player","gameRound":"integer|null","damage":"integer|null"},"boundary":"recruitStart","coverage":"damage","visibility":"judge","sources":{"manual":{"formKey":"damage","authority":"judge"},"ingest":{"claimKinds":["battle.damage"],"sections":["battles","players"]}},"merge":"humanOverAuto",
   read: damage, keys: damageKeys, sourceModule: import.meta.url, readCoverage: metricCoverage('damage'),
 });

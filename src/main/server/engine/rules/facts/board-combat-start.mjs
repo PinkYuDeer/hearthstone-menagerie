@@ -147,6 +147,7 @@ function automaticBoard(room, snapshot, options) {
   });
 }
 
+/** @param {string} label */
 const boardField = label => field('array', label, { maxItems: 7, unordered: true,
   items: field('object', '随从', { fields: {
     tribes: field('array', '种族', { maxItems: races.length, unordered: true, unique: true,

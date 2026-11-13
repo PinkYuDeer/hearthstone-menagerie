@@ -9,6 +9,7 @@ import { known, unknown, conflict, uniqueRefs } from '#server/engine/rules/adapt
 import { GRANT_PRIORITY } from '#server/engine/rules/shared/rule-constants.mjs';
 
 // 图鉴：执行后公开条目与照片署名逐字段保留，不改写说明。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 26, name: '河豚', emoji: '🐡', title: '爆裂终局', status: '新角色', skill: '毒液飞溅', effect: '跟你们爆了！',
   brief: '真实死亡后按下一回合招募榜引爆；反弹保护者与熊可幸存。', when: '进入对局自动生效',
@@ -28,14 +29,18 @@ const catalog = {
 };
 
 // 参数：爆炸只重排名次，没有直接技能分参数。
+/** @type {import('../declaration-types.js').AnimalDefinition['params']} */
 const params = {};
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', additionalProperties: false };
 
 // 声明：被动真实死亡触发，不伪造发动申请。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
   crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } };
 
 // 事实：死亡与紧邻下一招募榜为爆炸依据，名次和终局用于核验幸存者后续结果。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 实际死亡回合与爆炸后的投影死亡回合，单位：游戏回合。
   'eliminationRound',
@@ -48,10 +53,12 @@ const uses = [
 ];
 
 // 交互：熊先免疫，反弹改变爆炸去向；爆炸本身不产生动物技能分。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'constraint',
   armor: 'none', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：沿通用裁判事实入口登记真实死亡、完整榜和幸存者后续结果。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'death', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'eliminationRound' },

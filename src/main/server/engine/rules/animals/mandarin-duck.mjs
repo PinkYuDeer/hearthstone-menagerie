@@ -8,6 +8,7 @@ import { scoreAtTerminal } from '#server/engine/rules/shared/terminal-effect.mjs
 import { rational, add, subtract, divide, sum, number } from '#server/engine/rules/shared/rational.mjs';
 
 // 图鉴：完整保留执行后公开条目与照片署名，不改原文字。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 19,
   name: '鸳鸯',
@@ -47,10 +48,12 @@ const params = {
   // 满足名次组合时给每位真实绑定成员的奖励，单位：分/人。
   unluckyReward: 1,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
   properties: { unluckyRanks: { type: 'array', items: { type: 'integer', minimum: 1 } }, unluckyReward: { type: 'number' } } };
 
 // 声明：赛前一次绑定另一名选手，共生前置目标后来成为自身时原项无效。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
   targets: { count: 1, allowSelf: false, directed: true, field: 'targetId', onBoundSelf: 'ineffective' },
   schema: { type: 'object', required: ['targetId'], additionalProperties: false,
@@ -58,6 +61,7 @@ const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { 
       description: '选择另一名本房间选手建立积分平分绑定。', placeholder: '请选择连锁的选手' } } } };
 
 // 事实：名次判断苦命奖励，终局时点限定共生窗口与平分事件。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 真实绑定成员的最终名次，用于苦命奖励的名次组合。
   'placement.final',
@@ -66,10 +70,12 @@ const uses = [
 ];
 
 // 交互：每位接收者分别处理免疫、反弹和护甲，复制与共生保留独立来源。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：沿用真实声明与基础事实命令，不添加新的平分审批。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
     command: 'request_skill', schema: declare.schema },

@@ -4,6 +4,7 @@
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 
 // 图鉴：原样保留主站 34 号的全部文案与署名，只把照片路径改为稳定键。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 34,
   name: '变色龙',
@@ -36,29 +37,38 @@ const catalog = {
 };
 
 // 参数：伪装不产生数值参数；三选一数量属于共享选择策略，而非计分参数。
+/** @type {import('../declaration-types.js').AnimalDefinition['params']} */
 const params = {};
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', additionalProperties: false };
 
 // 声明：仅描述 meta 的赛前入口；真实技能声明在共享选择器解析后使用所选动物的契约。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = {
   stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
   targets: { count: 0, allowSelf: false, directed: false },
   schema: { type: 'object', additionalProperties: false, properties: {} },
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['selection']} */
 const selection = { count: 3, excludeSelf: true, ignoreBans: true };
 
 // 事实：候选和确认记录由通用命令持久化；伪装本身不读取战斗或计分事实。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [];
 
 // 交互：变身不作用于他人，也不参与反弹或评分；实际能力的交互由确认形态接管。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = {
   targeting: 'notDirected', immunity: 'none', reflection: 'none', armor: 'none',
   copy: 'allowed', symbiosis: 'window',
 };
 
 // 登记与核对：锁定一次候选、本人提议、裁判确认，全部复用共享选择命令。
+/** @satisfies {import('../declaration-types.js').Schema['properties']} */
 const ownerField = { ownerId: { type: 'string', minLength: 1 } };
+/** @satisfies {import('../declaration-types.js').Schema['properties']} */
 const choiceField = { animalKey: { type: 'string' } };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'prepare-choice', kind: 'execution', actors: ['owner', 'judge'], phases: ['pregame'],
     command: 'prepare_animal_choice', visibility: 'owner_private',

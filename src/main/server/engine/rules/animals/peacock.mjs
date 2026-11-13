@@ -6,6 +6,7 @@ import { GAME_ROUND_MIN, GAME_ROUND_MAX } from '#server/engine/rules/contracts.m
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 
 // 图鉴：执行原公开资料后的完整字段与照片逐项保留。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 22,
   name: "孔雀",
@@ -55,6 +56,7 @@ const params = {
   // 可选择的随从种族；中立按独立种族处理。
   tribes: ['野兽', '恶魔', '龙', '元素', '机械', '鱼人', '畸变怪', '海盗', '野猪人', '亡灵', '中立'],
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
     properties: { roundCount: { type: 'integer', minimum: 1 }, minTribes: { type: 'integer', minimum: 1 },
       maxTribes: { type: 'integer', minimum: 1 }, minCount: { type: 'integer', minimum: 1 }, maxCount: { type: 'integer', minimum: 1 },
@@ -62,6 +64,7 @@ const paramsSchema = { type: 'object', required: Object.keys(params), additional
       tribes: { type: 'array', items: { type: 'string' } } } };
 
 // 声明：赛前一次提交三个不同回合与一至两个种族，不指定作用目标。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
     targets: { count: 0, allowSelf: true, directed: false },
     schema: { type: 'object', required: ['gameRounds', 'tribes'], additionalProperties: false, properties: {
@@ -76,6 +79,7 @@ const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { 
     } }, validate(payload, ctx) { declaration(payload, ctx); } };
 
 // 事实：只声明原有依赖，缺证不补造完成。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 每个声明回合实际对手与双方所选种族随从数量。
   'tribe.count',
@@ -84,10 +88,12 @@ const uses = [
 ];
 
 // 交互：保留原免疫、反弹、护甲、复制和共生策略。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：仅声明现有真实命令，不执行审批或保存完成状态。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
     command: 'request_skill' },

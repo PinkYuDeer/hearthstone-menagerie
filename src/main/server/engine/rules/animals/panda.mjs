@@ -7,6 +7,7 @@ import { scoreAtTerminal, factEventTime } from '#server/engine/rules/shared/term
 import { animalObligation } from '#server/engine/rules/shared/postgame-obligations.mjs';
 
 // 图鉴：完整保留执行后公开条目与照片署名，不改原文字。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 20,
   name: '熊猫',
@@ -43,15 +44,18 @@ const params = {
   // 名次较高者的惩罚，单位：分/人。
   penalty: -1,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
   properties: { winnerRank: { type: 'integer', minimum: 1 }, reward: { type: 'number', minimum: 0 },
     penalty: { type: 'number', maximum: 0 } } };
 
 // 声明：进入对局自动生效，不接受主动申请或目标。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
   crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } };
 
 // 事实：真实名次决定分数方向，淘汰与终局时点决定晚授予是否生效。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 主体与各接收者的真实最终名次，用于高低关系与自身夺冠判断。
   'placement.final',
@@ -62,10 +66,12 @@ const uses = [
 ];
 
 // 交互：团宠逐个接收者处理免疫、反弹和护甲，复制与共生各保留来源。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：原基础事实账本与可选裁判裁定，不把未裁定伪造为已确认。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'placement', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'placement.final' },

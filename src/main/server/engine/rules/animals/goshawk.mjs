@@ -4,6 +4,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { CONSTRAINT_INTERACTIONS, continuousConstraints, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';
 
 // 图鉴：完整保留原公开条目与照片署名，文字、版本与身份不变。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   "id": 16,
   "name": "苍鹰",
@@ -32,15 +33,19 @@ const catalog = {
 };
 
 // 参数：保留原数值和边界，每项标明用途与单位。
+/** @type {import('../declaration-types.js').AnimalDefinition['params']} */
 const params = {};
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', additionalProperties: false };
 
 // 声明：沿用原发动阶段、次数、目标与校验函数。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
     targets: { count: 0, allowSelf: false, directed: false, deferred: true },
     schema: { type: 'object', properties: {}, additionalProperties: false } };
 
 // 事实：每项只声明本能力读取的真实观察与执行依据。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 完整八人英雄初始护甲，作为鹰眼筛选基准。
   "armor.initial",
@@ -55,9 +60,11 @@ const uses = [
 ];
 
 // 交互：原免疫、反弹、护甲、复制与共生策略不变。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = CONSTRAINT_INTERACTIONS;
 
 // 登记与核对：仅声明真实命令与统一 kind，不保存完成态或页面分支。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declare', kind: 'declaration', actors: ['owner'],
     phases: ['pregame'], command: 'request_skill' },

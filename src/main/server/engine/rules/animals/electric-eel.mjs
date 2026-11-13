@@ -8,6 +8,7 @@ import { constraint } from '#server/engine/rules/kernel/effects.mjs';
 import { integerParamsSchema, timedWindow, effectiveRound } from '#server/engine/rules/shared/constraint-animal.mjs';
 
 // 图鉴：主站原公开对象与照片署名逐字段保留，只替换照片的稳定资源路径。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 33, name: '电鳗', emoji: '⚡', title: '深水放电者', status: '新角色', skill: '麻痹', effect: '滋啦——动不了啦',
   brief: '战斗时给一名对手来下电，封住其下一回合的动物技能，还能打断已申报、尚未生效的场内技能。每局 3 次。',
@@ -39,9 +40,11 @@ const params = {
   // 每个原生、复制或共生主体的每局次数，单位：次。
   charges: 3,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = integerParamsSchema(params);
 
 // 声明：真实已知战斗时钟必需，不能从用户填的回合号推测阶段。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['during'], charges: params.charges, acceptance: 'judge', crossGame: { noRepeatTarget: false },
   targets: { count: 1, allowSelf: false, directed: true, onBoundSelf: 'ineffective' },
   schema: { type: 'object', required: ['gameRound', 'targetId'], additionalProperties: false, properties: {
@@ -70,16 +73,20 @@ const declare = { stages: ['during'], charges: params.charges, acceptance: 'judg
 };
 
 // 事实：时钟决定实际到期；人工执行凭据只证明已真实公布的麻痹限制。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = ['game.clock', 'execution.confirmed'];
 
 // 交互：定向目标受熊保护；奇数反弹重定向主体，绝不将麻痹反成强制发动。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'constraint',
   armor: 'none', copy: 'allowed', symbiosis: 'window' };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['constraints']} */
 const constraints = [defineConstraint({ rule: 'ability.suppressed', onReflect: { redirect: 'source' },
   compliance: { fact: 'execution.confirmed', check: value => value.confirmed === true ? 'satisfied' : 'unknown' },
   exceptions: [], params: {}, penalty: { requirement: 'animal_ability_suppressed', delta: -3 }, notice: '麻痹：本回合动物技能不生效' })];
 
 // 登记与核对：裁判确认后预告下一回合的实际作用人；知晓回执不能证明麻痹已实际生效。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declare', kind: 'declaration', actors: ['owner'], phases: ['playing'], command: 'request_skill', schema: declare.schema },
   { id: 'god-declare', kind: 'declaration', actors: ['judge'], phases: ['playing'], command: 'request_god_skill', schema: declare.schema },

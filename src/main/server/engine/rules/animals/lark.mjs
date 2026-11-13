@@ -6,6 +6,7 @@ import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { scoreAtTerminal } from '#server/engine/rules/shared/terminal-effect.mjs';
 
 // 图鉴：主站执行后公开条目和照片字段逐字保留，仅照片路径改为稳定动物键。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 29,
   name: '百灵鸟',
@@ -50,7 +51,9 @@ const params = {
   // 主体前四、目标后四的积分，单位：分/人。
   sourceTop: [-0.5, 0.5],
 };
+/** @satisfies {import('../declaration-types.js').Schema} */
 const pairSchema = { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = {
   type: 'object', required: Object.keys(params), additionalProperties: false,
   properties: {
@@ -63,6 +66,7 @@ const paramsSchema = {
 };
 
 // 声明：赛前一次秘密指定其他选手，不创建对目标的通知或知晓回执。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = {
   stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
   targets: {
@@ -82,6 +86,7 @@ const declare = {
 };
 
 // 事实：只读双方真实名次与真实终局，不使用技能修改后的积分判定前四。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 双方最终实际名次，决定前四、后四组合。
   'placement.final',
@@ -90,12 +95,14 @@ const uses = [
 ];
 
 // 交互：两位接收者各自处理免疫、护甲与反弹，复制和共生均沿真实授予窗口。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = {
   targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window',
 };
 
 // 登记与核对：声明与通用真实事实入口即可完成，不虚造额外人工审批或目标通知。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declare', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
     command: 'request_skill', schema: declare.schema },

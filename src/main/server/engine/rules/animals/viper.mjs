@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 
 // 图鉴：执行后条目（含徽标状态）与照片署名完整保留。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 13, name: '蝮蛇', title: '生死有命', status: '', skill: '毒液', effect: '毒到别人扣分，毒到自己加分',
   brief: '指定回合与届时名次；命中自己时 −2 变 +2。', when: '赛前申报数字',
@@ -37,6 +38,7 @@ const params = {
   // 命中其他选手时的惩罚，单位：分。
   otherPenalty: -2,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false, properties: {
   hitCount: { type: 'integer', minimum: 1, maximum: 1 }, minimumRound: { type: 'integer', minimum: 1 },
   maximumRound: { type: 'integer', minimum: 1 }, minimumRank: { type: 'integer', minimum: 1 },
@@ -56,6 +58,7 @@ function declaredHit(payload, ctx) {
     throw new TypeError('Viper requires one valid round and contemporaneous rank');
   return { gameRound: hit.gameRound, targetRank: hit.targetRank };
 }
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
   targets: { count: 1, allowSelf: true, directed: true, deferred: true },
   schema: { type: 'object', required: ['gameRound', 'targetRank'], additionalProperties: false, properties: {
@@ -66,13 +69,16 @@ const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { 
   } }, validate: declaredHit };
 
 // 事实：此层只读已确认的目标裁定，不直接查询基础事实。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [];
 
 // 交互：熊可阻止目标效果，每笔原始正负分仍逐接收者处理反弹与护甲。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：使用真实声明与裁判目标确认命令，不新增计分或审批行为。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['pregame'], command: 'request_skill' },
   { id: 'god-declaration', kind: 'declaration', actors: ['judge'], phases: ['pregame'], command: 'request_god_skill' },

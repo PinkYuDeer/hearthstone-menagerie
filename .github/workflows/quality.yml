@@ -30,6 +30,7 @@ jobs:
       - run: npm run check:source
       - run: npm run check:imports --if-present
       - run: npm run check:syntax --if-present
+      - run: npm run check:types
       - run: npm run test:smoke
       - run: npm test
   public-companion-build:

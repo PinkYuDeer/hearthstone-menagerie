@@ -8,6 +8,7 @@ import { scoreAtTerminal, factEventTime } from '#server/engine/rules/shared/term
 import { animalObligation, combatReviewObligation } from '#server/engine/rules/shared/postgame-obligations.mjs';
 
 // 图鉴：完整保留执行后公开条目与照片原信息，不改变版本徽标或文字。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 24,
   name: '雄鸡',
@@ -61,6 +62,7 @@ const params = {
   // 信：未夺冠名次的积分系数，单位：分/名次。
   xinRankMultiplier: -1,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
   properties: { winnerRank: { type: 'integer', minimum: 1 }, wenReward: { type: 'number', minimum: 0 },
     wuReward: { type: 'number', minimum: 0 }, minArmor: { type: 'number', minimum: 0 },
@@ -69,10 +71,12 @@ const paramsSchema = { type: 'object', required: Object.keys(params), additional
     xinRankMultiplier: { type: 'number', maximum: 0 } } };
 
 // 声明：进入对局自动生效，不提交发动申请；事实登记与局后核对另行声明。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
   crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } };
 
 // 事实：分别为五德计算、能力窗口与缺证核对提供依据，不把未知当成未触发。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 文、武、信所需的真实最终名次。
   'placement.final',
@@ -93,10 +97,12 @@ const uses = [
 ];
 
 // 交互：每笔五德分按实际接收者处理，复制与共生只改变主体和有效窗口。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：沿用现有真实命令；声明不执行审批，也不生成不存在的回执。
+/** @type {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'concession', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'record_animal_input', visibility: 'judge',

@@ -44,7 +44,7 @@ export default defineFact({
     value: { initialArmorByPlayer: field('playerRecord', '全员初始护甲', { items: countField('初始护甲') }) },
     check: room => room.players.length === 8,
     project: (value, _key, query) => query.playerId == null ? value.initialArmorByPlayer : value.initialArmorByPlayer[query.playerId] }),
-  ...{"kind":"armor.initial","scope":"game","shape":{"initialArmorByPlayer":"record<player,integer>"},"boundary":"gameStart","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"hawk-armor","authority":"judge"},"ingest":{"claimKinds":["player.armor"],"sections":["players"]}},"merge":"humanOverAuto"},
+  "kind":"armor.initial","scope":"game","shape":{"initialArmorByPlayer":"record<player,integer>"},"boundary":"gameStart","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"hawk-armor","authority":"judge"},"ingest":{"claimKinds":["player.armor"],"sections":["players"]}},"merge":"humanOverAuto",
   read: () => unknown('initial_armor_unobserved'),
   keys: () => [], sourceModule: import.meta.url,
 });

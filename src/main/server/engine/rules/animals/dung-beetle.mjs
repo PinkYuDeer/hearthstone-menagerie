@@ -6,6 +6,7 @@ import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { factEventTime } from '#server/engine/rules/shared/terminal-effect.mjs';
 
 // 图鉴：主站 1107 公开条目原文与照片署名逐字段保留，只改照片为动物键路径。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 32,
   name: '蜣螂',
@@ -63,6 +64,7 @@ const params = {
   // 四至五本的等级分，单位：分。
   middleTierReward: 0.5,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
   properties: { topVoters: { type: 'integer', minimum: 1 }, voterCount: { type: 'integer', minimum: 1 },
     minimumTier: { type: 'integer', minimum: 1 }, maximumTier: { type: 'integer', minimum: 1 },
@@ -70,6 +72,7 @@ const paramsSchema = { type: 'object', required: Object.keys(params), additional
     votePenalty: { type: 'number' }, lowTierReward: { type: 'number' }, middleTierReward: { type: 'number' } } };
 
 // 声明：局后一次申报出局或夺冠瞬间的酒馆等级，投票另记原始输入。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['post'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
   targets: { count: 0, allowSelf: false, directed: false },
   schema: { type: 'object', required: ['tavernTier'], additionalProperties: false, properties: {
@@ -78,6 +81,7 @@ const declare = { stages: ['post'], charges: 1, acceptance: 'auto', crossGame: {
   } } };
 
 // 事实：最终实际名次确定选民，真实淘汰或终局决定计分时点与共生窗口。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 八名选手完整最终名次，必须齐全后才确定前四投票人。
   'placement.final',
@@ -88,6 +92,7 @@ const uses = [
 ];
 
 // 交互：事实不被反弹，投票分与等级分作为独立两笔普通技能分处理。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
@@ -99,6 +104,7 @@ function eligibleVoters(room) {
   return [{ kind: 'god', id: room.god?.id ?? 'god' },
     ...rankings.slice(0, params.topVoters).map(id => ({ kind: 'player', id }))];
 }
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['postgame'], command: 'request_skill' },
   { id: 'god-declaration', kind: 'declaration', actors: ['judge'], phases: ['postgame'], command: 'request_god_skill' },

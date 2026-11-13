@@ -391,7 +391,10 @@ export function validateAnimalDefinition(definition) {
   return definition;
 }
 
-/** No facet is executed, registered globally, or added to the caller's object. */
+/**
+ * No facet is executed, registered globally, or added to the caller's object.
+ * @param {import('./declaration-types.js').AnimalDefinition} definition
+ */
 export function defineAnimal(definition) {
   validateAnimalDefinition(definition);
   const archetype = ANIMAL_ARCHETYPES[definition.archetype];

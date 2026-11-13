@@ -5,6 +5,7 @@ import { score } from '#server/engine/rules/kernel/effects.mjs';
 import { scoreAtTerminal } from '#server/engine/rules/shared/terminal-effect.mjs';
 
 // 图鉴：完整保留原公开字段及照片署名、许可与取景位置。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   "id": 6,
   "name": "黄鼠狼",
@@ -38,10 +39,12 @@ const params = {
   // 每次窃取的绝对分值，单位：分；主体增加、目标减少同额。
   amount: 1,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: ['amount'], additionalProperties: false,
     properties: { amount: { type: 'number', minimum: 0 } } };
 
 // 声明：局后选择一名其他选手，每局一次；连续两局目标限制由声明层校验。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['post'], charges: 1, acceptance: 'auto',
     targets: { count: 1, allowSelf: false, directed: true, field: 'targetId' }, crossGame: { noRepeatTarget: true },
     schema: { type: 'object', required: ['targetId'], additionalProperties: false,
@@ -49,16 +52,19 @@ const declare = { stages: ['post'], charges: 1, acceptance: 'auto',
         description: '选择另一名本房间选手，不可与前一局的目标相同。', placeholder: '请选择窃取积分的选手' } } } };
 
 // 事实：只消费以下已声明来源，缺证与冲突继续等待原事实核对。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 终局回合，用于确认局后能力处于其授予窗口内。
   'game.terminal',
 ];
 
 // 交互：保留原免疫、反弹、护甲、复制与共生策略，不更改实际名次或物理事实。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：仅声明已有命令入口，不自动批准或制造真实回执。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declare', kind: 'declaration', actors: ['owner'], phases: ['postgame'],
     command: 'request_skill', schema: declare.schema },

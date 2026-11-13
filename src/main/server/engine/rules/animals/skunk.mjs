@@ -5,6 +5,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { applyReflection } from '#server/engine/rules/interactions/reflection.mjs';
 
 // 图鉴：完整保留执行后公开条目与照片署名，不改原文字。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 12,
   name: '臭鼬',
@@ -42,10 +43,12 @@ const params = {
   // 每次有效场内反转的初始奖励，单位：分。
   nonScoreReward: 0.5,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: ['scoreShareDivisor', 'nonScoreReward'], additionalProperties: false,
   properties: { scoreShareDivisor: { type: 'number', minimum: 1 }, nonScoreReward: { type: 'number', minimum: 0 } } };
 
 // 声明：赛前一次，选择本房间一名选手，可选自己。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
   targets: { count: 1, allowSelf: true, directed: true, field: 'targetId' },
   schema: { type: 'object', required: ['targetId'], additionalProperties: false,
@@ -53,13 +56,16 @@ const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { 
       description: '选择一名本房间选手，可以选择自己。', placeholder: '请选择受到反弹作用的选手' } } } };
 
 // 事实：反弹处理已有技能效果，不额外读取事实。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [];
 
 // 交互：发动目标遵循原免疫门禁，每笔反转与派生分享由公共管线处理。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：本人和上帝使用现有赛前声明命令，不新增反弹专用审批。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
     command: 'request_skill', schema: declare.schema },

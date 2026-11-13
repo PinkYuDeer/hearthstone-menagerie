@@ -123,7 +123,7 @@ export default defineFact({
   automatic: { extract: automaticEliminations, merge: mergeAutomaticElimination },
   manual: manualInput({ title: '实际淘汰回合', key: { playerId: playerField('淘汰选手') },
     value: { gameRound: roundField('实际淘汰回合') }, project: value => value.gameRound }),
-  ...{"kind":"eliminationRound","scope":"player","shape":{"gameRound":"integer"},"boundary":"elimination","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"elimination-round","authority":"judge"},"ingest":{"claimKinds":["elimination.round"],"sections":["players","continuity"]}},"merge":"humanOverAuto"},
+  "kind":"eliminationRound","scope":"player","shape":{"gameRound":"integer"},"boundary":"elimination","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"elimination-round","authority":"judge"},"ingest":{"claimKinds":["elimination.round"],"sections":["players","continuity"]}},"merge":"humanOverAuto",
   read(room, key, context) {
     // A corrected manual kill owns its physical coordinates. Exclude only that
     // replaced source from raw combat decoding; preserve the original audit row.

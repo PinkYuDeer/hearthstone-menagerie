@@ -28,7 +28,10 @@ function source(value, channel) {
     && (value.claimKinds?.length > 0 || value.sections?.length > 0);
 }
 
-/** A definition owns both the source contract and its read-only room adapter. */
+/**
+ * A definition owns both the source contract and its read-only room adapter.
+ * @param {import('../declaration-types.js').FactDefinition} definition
+ */
 export function defineFact(definition) {
   if (!record(definition) || !text(definition.kind)
     || !['turn', 'turnPlayer', 'player', 'game', 'event'].includes(definition.scope)

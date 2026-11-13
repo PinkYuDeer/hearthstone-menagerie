@@ -68,6 +68,6 @@ export default defineFact({
   manual: manualInput({ title: '完整开战阵容数量', key: { playerId: playerField('选手'), gameRound: roundField() },
     value: { count: field('integer', '实际随从数', { min: 0, max: 7 }), cannotPlay: field('boolean', '是否客观无法上场') },
     project: (value, key) => ({ ...value, ...key, closed: true }) }),
-  ...{"kind":"board.minionCount","scope":"turnPlayer","shape":{"count":"integer","cannotPlay":"boolean"},"boundary":"combatStart","coverage":null,"visibility":"owner_private","sources":{"manual":{"formKey":"minion-board","authority":"judge"},"ingest":{"claimKinds":["battle.pair"],"sections":["combatOpenings"]}},"merge":"humanOverAuto"},
+  "kind":"board.minionCount","scope":"turnPlayer","shape":{"count":"integer","cannotPlay":"boolean"},"boundary":"combatStart","coverage":null,"visibility":"owner_private","sources":{"manual":{"formKey":"minion-board","authority":"judge"},"ingest":{"claimKinds":["battle.pair"],"sections":["combatOpenings"]}},"merge":"humanOverAuto",
   read: minionCount, keys: minionKeys, sourceModule: import.meta.url, readCoverage: metricCoverage('activities'),
 });

@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import { ESLint } from 'eslint';
+import { projectDeclaration } from '#scripts/checks/prepare-declaration-types.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+const rules = path.join(root, 'src/main/server/engine/rules');
+const target = path.join(root, 'run/typechecks/rules');
+const canonical = name => path.resolve(name).replaceAll('\\', '/').toLowerCase();
+const text = name => fs.readFile(path.join(rules, name), 'utf8');
+function changed(source, from, to) {
+  assert.equal(source.split(from).length, 2, `Expected one mutation anchor: ${from}`);
+  return source.replace(from, to);
+}
+
+async function declarationProgram() {
+  const files = new Map();
+  const sourceFiles = new Map();
+  for (const [directory, constructor] of [['animals', 'defineAnimal'], ['facts', 'defineFact']]) {
+    for (const name of await fs.readdir(path.join(rules, directory))) {
+      if (!name.endsWith('.mjs') || ['define.mjs', 'manual-input.mjs', 'catalog.mjs'].includes(name)) continue;
+      const relative = `${directory}/${name}`, source = await text(relative);
+      sourceFiles.set(relative, source);
+      files.set(canonical(path.join(target, relative)), projectDeclaration(source, relative, constructor));
+    }
+  }
+  for (const entry of await fs.readdir(rules, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !/\.d\.(?:ts|mts)$/u.test(entry.name)) continue;
+    const filename = path.join(entry.parentPath, entry.name), relative = path.relative(rules, filename);
+    files.set(canonical(path.join(target, relative)), await fs.readFile(filename, 'utf8'));
+  }
+  files.set(canonical(path.join(target, 'contracts.mjs')), await text('contracts.mjs'));
+  return { files, sourceFiles };
+}
+
+function diagnostics(files) {
+  const config = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile);
+  assert.equal(config.error, undefined);
+  const { options, errors } = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
+  assert.deepEqual(errors, []);
+  const host = ts.createCompilerHost(options), original = host.getSourceFile.bind(host);
+  const exists = host.fileExists.bind(host), read = host.readFile.bind(host);
+  host.fileExists = name => files.has(canonical(name)) || exists(name);
+  host.readFile = name => files.get(canonical(name)) ?? read(name);
+  host.getSourceFile = (name, language, onError, fresh) => files.has(canonical(name))
+    ? ts.createSourceFile(name, files.get(canonical(name)), language, true)
+    : original(name, language, onError, fresh);
+  return ts.getPreEmitDiagnostics(ts.createProgram({ rootNames: [...files.keys()], options, host }));
+}
+
+test('declaration projection retains data and source lines but never checks or executes behavior bodies', () => {
+  const source = `import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { implementationOnly } from 'missing-runtime-package';
+const options = { copy: 'allowed' };
+export default defineAnimal({
+  params: { minimum: 1 },
+  emit(ctx) {
+    throw implementationOnly(ctx.nonexistent.value);
+  },
+  interactions: options,
+});`;
+  const view = projectDeclaration(source, 'animals/probe.mjs', 'defineAnimal');
+  assert.ok(!view.includes('missing-runtime-package'));
+  assert.ok(!view.includes('ctx.nonexistent'));
+  assert.ok(view.includes("const options = { copy: 'allowed' }"));
+  assert.equal(view.split('\n').findIndex(line => line.includes('interactions: options')),
+    source.split('\n').findIndex(line => line.includes('interactions: options')));
+  assert.ok(view.includes('emit: __declarationCallback'));
+});
+
+test('declaration projection rejects unsupported factories, data maps and ambiguous definitions', () => {
+  const wrap = expression => `import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+export default defineAnimal({ paramsSchema: ${expression} });`;
+  assert.throws(() => projectDeclaration(wrap('untypedFactory()'), 'probe.mjs', 'defineAnimal'), /Uncontracted/u);
+  assert.throws(() => projectDeclaration(wrap('new UnknownSchema()'), 'probe.mjs', 'defineAnimal'), /Uncontracted/u);
+  assert.throws(() => projectDeclaration(wrap('rows.map(row => ({ value: row.rule }))'), 'probe.mjs', 'defineAnimal'),
+    /Unsupported declaration data map/u);
+  assert.throws(() => projectDeclaration(`${wrap('{}')}\ndefineAnimal({});`, 'probe.mjs', 'defineAnimal'), /found 2/u);
+  assert.throws(() => projectDeclaration(wrap('{ get type() { return "object"; } }'), 'probe.mjs', 'defineAnimal'),
+    /Unsupported declaration syntax/u);
+});
+
+test('all current declarations type-check; twelve intentional data errors fail while wrong behavior bodies stay opaque', async () => {
+  const { files, sourceFiles } = await declarationProgram();
+  const mutations = [
+    ['animals/elephant.mjs', "copy: 'allowed'", "copy: 'copyTypo'", 2322],
+    ['facts/armor-initial.mjs', '"scope":"game"', '"scope":"gameTypo"', 2322],
+    ['animals/elephant.mjs', 'present: {', 'presentTypo: {', 2353],
+    ['animals/elephant.mjs', 'params, paramsSchema, declare, uses, interactions, registrations,',
+      'params, paramsSchema, declare, interactions, registrations,', 2345],
+    ['facts/armor-initial.mjs', '"visibility":"judge"', '"visibilty":"judge"', 2353],
+    ['animals/koala.mjs', "observedRound: { type: 'integer', minimum: 1, maximum: 7 }",
+      "observedRound: { type: 'integer', minimun: 1, maximum: 7 }", 2561],
+    ['facts/board-combat-start.mjs', "field('array', label, { maxItems: 7", "field('array', label, { maxItmes: 7", 2561],
+    ['animals/rhino.mjs', 'constraints.map(row => row.rule)', 'constraints.map(row => row.ruel)', 2339],
+    ['animals/koala.mjs', "'反弹豁免沉睡出牌限制', { exempt: true }", "'反弹豁免沉睡出牌限制', { exemptTypo: true }", 2353],
+    ['animals/elephant.mjs', "copy: 'allowed'", 'copy: null', 2322],
+    ['facts/armor-initial.mjs', 'keys: () => []', 'keys: null', 2322],
+    ['animals/elephant.mjs', 'emit(activation, ctx) {', 'emit: 123, discarded(activation, ctx) {', 2322],
+  ];
+  const expected = new Map();
+  for (const [index, [relative, from, to, code]] of mutations.entries()) {
+    const filename = relative.replace('.mjs', `-negative-${index}.mjs`);
+    const source = changed(sourceFiles.get(relative), from, to);
+    files.set(canonical(path.join(target, filename)), projectDeclaration(source, filename,
+      relative.startsWith('animals/') ? 'defineAnimal' : 'defineFact'));
+    expected.set(canonical(path.join(target, filename)), code);
+  }
+  const elephant = changed(sourceFiles.get('animals/elephant.mjs'), 'const subject = activation.instance.subject;',
+    'const subject = ({}).deliberatelyInvalid.behaviorBody;');
+  files.set(canonical(path.join(target, 'animals/body-control.mjs')), projectDeclaration(elephant, 'body-control.mjs', 'defineAnimal'));
+  const errors = diagnostics(files);
+  const format = diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
+  const unexpected = errors.filter(error => !error.file || !expected.has(canonical(error.file.fileName)));
+  assert.deepEqual(unexpected.map(format), []);
+  for (const [filename, code] of expected) {
+    const found = errors.filter(error => canonical(error.file?.fileName ?? root) === filename);
+    assert.ok(found.some(error => error.code === code), `${path.basename(filename)} expected TS${code}: ${found.map(format)}`);
+  }
+});
+
+test('declaration lint rejects bypasses in JSDoc and TS and requires an expect-error reason', async () => {
+  const eslint = new ESLint({ cwd: root, overrideConfigFile: path.join(root, 'config/eslint.config.mjs') });
+  const mjs = path.join(rules, 'animals/lint-probe.mjs'), dts = path.join(rules, 'lint-probe.d.ts');
+  for (const source of ['// @ts-ignore\nvoid 0;', '// @ts-nocheck\nvoid 0;',
+    '/** @type {any} */\nlet value; void value;', '/** @type {*} */\nlet value; void value;',
+    '// @ts-expect-error\nvoid 0;']) {
+    const [result] = await eslint.lintText(source, { filePath: mjs });
+    assert.ok(result.messages.some(message => message.ruleId === 'declarations/safety'), source);
+  }
+  const [explicit] = await eslint.lintText('export type Bad = any;', { filePath: dts });
+  assert.ok(explicit.messages.some(message => message.ruleId === 'declarations/safety'));
+  const [explained] = await eslint.lintText('// @ts-expect-error: documented upstream incompatibility.\nvoid 0;', { filePath: mjs });
+  assert.deepEqual(explained.messages, []);
+});

@@ -7,6 +7,7 @@ import { intersect, until, isEmpty } from '#server/engine/rules/kernel/windows.m
 import { GAME_ROUND_MIN, GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
 
 // 图鉴：执行原公开资料后的完整字段与照片逐项保留。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 25,
   name: "火烈鸟",
@@ -45,11 +46,13 @@ const params = {
   // 目标击杀发动者后双方平分的除数，单位：份。
   shareDivisor: 2,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
     properties: { killReward: { type: 'number', minimum: 0 }, zeroKillPenalty: { type: 'number', maximum: 0 },
       shareDivisor: { type: 'number', minimum: 1 } } };
 
 // 声明：赛前一次秘密选择另一名玩家；声明后目标成为共生者本人时整项失效。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
     targets: { count: 1, allowSelf: false, directed: true, field: 'targetId',
       onBoundSelf: 'ineffective', visibility: 'owner_private' },
@@ -58,6 +61,7 @@ const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { 
         description: '秘密选择另一名本房间选手，根据目标的真实击杀计分。', placeholder: '请选择操纵的选手' } } } };
 
 // 事实：只声明原有依赖，缺证不补造完成。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 操纵目标的真实致死事件、回合与被击杀者。
   'kill',
@@ -68,10 +72,12 @@ const uses = [
 ];
 
 // 交互：保留原免疫、反弹、护甲、复制和共生策略。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：仅声明现有真实命令，不执行审批或保存完成状态。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
     command: 'request_skill' },

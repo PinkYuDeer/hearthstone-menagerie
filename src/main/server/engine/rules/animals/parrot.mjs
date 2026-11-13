@@ -4,6 +4,7 @@
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 
 // 图鉴：完整保留执行后公开条目与照片署名，不改原文字。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 7,
   name: '鹦鹉',
@@ -35,10 +36,13 @@ const catalog = {
 };
 
 // 参数：复制授予没有独立数值参数。
+/** @type {import('../declaration-types.js').AnimalDefinition['params']} */
 const params = {};
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', additionalProperties: false };
 
 // 声明：赛前一次选择其他选手；复制的目标与后续能力声明分别保留。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = {
   stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
   targets: { directed: false, allowSelf: false, count: 1, field: 'targetId' },
@@ -48,15 +52,18 @@ const declare = {
 };
 
 // 事实：授予读取已保存的复制记录，不额外读取事实。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [];
 
 // 交互：复制本身不产生效果分，不能被再次复制；共生保留原窗口。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = {
   targeting: 'bearBlocks', immunity: 'none', reflection: 'none',
   armor: 'none', copy: 'forbidden', symbiosis: 'window',
 };
 
 // 登记与核对：复制使用原声明命令，实际所获能力继续使用其自身登记能力。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'copy-declaration', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
     command: 'request_skill', schema: declare.schema },

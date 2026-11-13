@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "strictNullChecks": true,
+    "noResolve": true,
+    "target": "ESNext",
+    "module": "NodeNext",
+    "types": [],
+    "paths": { "#server/engine/rules/*": ["./run/typechecks/rules/*"] }
+  },
+  "include": ["run/typechecks/rules/**/*.mjs", "run/typechecks/rules/**/*.d.ts", "run/typechecks/rules/**/*.d.mts"]
+}

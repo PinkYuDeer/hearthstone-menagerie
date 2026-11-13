@@ -13,6 +13,8 @@
     "check:lint": "eslint --config config/eslint.config.mjs . --max-warnings=0",
     "check:imports": "node scripts/checks/check-imports.mjs",
     "check:syntax": "node scripts/checks/check-syntax.mjs",
+    "precheck:types": "node scripts/checks/prepare-declaration-types.mjs",
+    "check:types": "tsc --noEmit",
     "setup:lib": "node scripts/dev/setup-lib.mjs",
     "collect:vendor": "node scripts/companion/collect-vendor.mjs",
     "test": "node scripts/dev/run-tests.mjs",
@@ -23,10 +25,12 @@
     "node": ">=26.0.0"
   },
   "devDependencies": {
+    "@typescript-eslint/parser": "8.72.2",
     "esbuild": "0.28.2",
     "eslint": "10.13.0",
     "eslint-scope": "9.1.2",
-    "espree": "11.2.0"
+    "espree": "11.2.0",
+    "typescript": "6.0.3"
   },
   "imports": {
     "#server/*": "./src/main/server/*",

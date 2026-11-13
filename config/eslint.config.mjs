@@ -1,3 +1,44 @@
+import tsParser from '@typescript-eslint/parser';
+import ts from 'typescript';
+
+// Check declaration syntax without imposing types on runtime callback internals.
+const declarationSafety = {
+  meta: { type: 'problem', schema: [], messages: {
+    bypass: 'Type-check suppression is not allowed in declaration scope.',
+    reason: '@ts-expect-error requires an explanation.',
+    explicitAny: 'Explicit any is not allowed in declaration scope.',
+  } },
+  create(context) {
+    return {
+      TSAnyKeyword(node) { context.report({ node, messageId: 'explicitAny' }); },
+      Program() {
+        const source = context.sourceCode;
+        for (const comment of source.getAllComments()) {
+          if (/@ts-(?:ignore|nocheck)\b/u.test(comment.value))
+            context.report({ loc: comment.loc, messageId: 'bypass' });
+          if (/@ts-expect-error\b/u.test(comment.value)
+            && !/@ts-expect-error\s*[:\-]?\s*[^\s*][^\r\n]*\S/u.test(comment.value))
+            context.report({ loc: comment.loc, messageId: 'reason' });
+        }
+        // ESTree treats JSDoc as comments. TypeScript parses its type nodes for us.
+        const file = ts.createSourceFile(context.filename, source.text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+        function inspect(node) {
+          if (node.kind === ts.SyntaxKind.AnyKeyword || node.kind === ts.SyntaxKind.JSDocAllType) {
+            const loc = source.getLocFromIndex(node.getStart(file));
+            context.report({ loc, messageId: 'explicitAny' });
+          }
+          ts.forEachChild(node, inspect);
+        }
+        function visit(node) {
+          for (const doc of node.jsDoc ?? []) inspect(doc);
+          ts.forEachChild(node, visit);
+        }
+        visit(file);
+      },
+    };
+  },
+};
+
 // Start with the extracted modules; legacy files join this list when split.
 const nodeFiles = [
   'config/eslint.config.mjs',
@@ -36,4 +77,10 @@ export default [
   { files: nodeFiles, languageOptions: { globals: Object.fromEntries(Object.getOwnPropertyNames(globalThis).map(name => [name, 'readonly'])) }, rules },
   { files: ['scripts/dev/native-effects/bake-locked-hand.mjs'], languageOptions: { globals: { ...browserGlobals, NativeKeywordRenderer: 'readonly' } } },
   { files: ['src/main/web/js/tournament/**/*.js'], languageOptions: { globals: browserGlobals }, rules },
+  {
+    files: ['src/main/server/engine/rules/**/*.{mjs,ts,mts}'],
+    plugins: { declarations: { rules: { safety: declarationSafety } } },
+    rules: { 'declarations/safety': 'error' },
+  },
+  { files: ['src/main/server/engine/rules/**/*.d.{ts,mts}'], languageOptions: { parser: tsParser } },
 ];

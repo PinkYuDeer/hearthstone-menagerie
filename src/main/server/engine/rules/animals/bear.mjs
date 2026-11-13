@@ -5,6 +5,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { applyImmunity } from '#server/engine/rules/interactions/immunity.mjs';
 
 // 图鉴：完整保留执行后公开条目与照片署名，不改原文字。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 11,
   name: '熊',
@@ -35,21 +36,27 @@ const catalog = {
 };
 
 // 参数：巨型没有独立数值参数。
+/** @type {import('../declaration-types.js').AnimalDefinition['params']} */
 const params = {};
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', additionalProperties: false };
 
 // 声明：自动生效，不接受发动申请、次数或目标。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
   crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } };
 
 // 事实：免疫处理既有技能效果，不额外读取事实。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [];
 
 // 交互：保护本身不再参与免疫、反弹或护甲；复制与共生沿原窗口。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'none', reflection: 'none', armor: 'none',
   copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：纯被动免疫没有专属登记，不伪造技能申请。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [];
 
 // 计分：不产生技能分；由公共免疫算法处理指向技能主体的效果。

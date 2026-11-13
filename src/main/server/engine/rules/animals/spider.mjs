@@ -6,6 +6,7 @@ import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { combatReviewObligation } from '#server/engine/rules/shared/postgame-obligations.mjs';
 
 // 图鉴：完整保留原公开字段及照片署名、许可与取景位置。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   "id": 18,
   "name": "蜘蛛",
@@ -43,11 +44,13 @@ const params = {
   // 其他击杀者真正击杀目标的惩罚，单位：分。
   otherKillerPenalty: -2,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
     properties: { targetCount: { type: 'integer', minimum: 1 }, selfKillReward: { type: 'number', minimum: 0 },
       otherKillerPenalty: { type: 'number', maximum: 0 } } };
 
 // 声明：赛前指定一名本房间玩家，可以选自己；复制来源另行声明。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
     targets: { count: params.targetCount, allowSelf: true, directed: true, field: 'targetId' },
     schema: { type: 'object', required: ['targetId'], additionalProperties: false,
@@ -55,6 +58,7 @@ const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { 
         description: '选择一名本房间选手作为投毒目标，可以选择自己。', placeholder: '请选择投毒的选手' } } } };
 
 // 事实：目标真实死亡、击杀归属与有限窗口分别取证，缺证继续等待。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 真实击杀与有限范围证明，用于核对目标是否真正死亡。
   'kill',
@@ -67,10 +71,12 @@ const uses = [
 ];
 
 // 交互：目标保护与实际积分接收者的免疫、反弹分别保留，复制和共生只改变主体与窗口。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：只声明已有真实命令入口，不生成审批或补造完成回执。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declare', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
     command: 'request_skill', schema: declare.schema },

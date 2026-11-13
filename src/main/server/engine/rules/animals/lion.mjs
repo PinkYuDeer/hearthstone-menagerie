@@ -5,6 +5,7 @@ import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
   effectiveRound, emitTargets, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';
 
 // 图鉴：完整保留原公开条目与照片署名，文字、版本与身份不变。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   "id": 1,
   "name": "狮子",
@@ -43,9 +44,11 @@ const params = {
   // 每局可合法发动的次数，单位：次。
   charges: 1,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = integerParamsSchema(params);
 
 // 声明：沿用原发动阶段、次数、目标与校验函数。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['during'], charges: params.charges, acceptance: 'auto',
     targets: { count: 0, allowSelf: false, directed: false }, crossGame: { noRepeatTarget: false },
     schema: { type: 'object', required: ['gameRound'], additionalProperties: false, properties: {
@@ -63,6 +66,7 @@ const declare = { stages: ['during'], charges: params.charges, acceptance: 'auto
     } };
 
 // 事实：每项只声明本能力读取的真实观察与执行依据。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 生效回合招募开始的真实存活榜，用于确定裁决对象。
   "board.recruitStart",
@@ -73,9 +77,11 @@ const uses = [
 ];
 
 // 交互：原免疫、反弹、护甲、复制与共生策略不变。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = CONSTRAINT_INTERACTIONS;
 
 // 登记与核对：仅声明真实命令与统一 kind，不保存完成态或页面分支。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declare', kind: 'declaration', actors: ['owner'],
     phases: ['playing'], command: 'request_skill' },

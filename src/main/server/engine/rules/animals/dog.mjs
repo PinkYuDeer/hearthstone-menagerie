@@ -7,6 +7,7 @@ import { intersect, until, isEmpty } from '#server/engine/rules/kernel/windows.m
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
 // 图鉴：原执行后公开文字与照片信息逐字段搬入。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 27, name: '狗', emoji: '🐕', title: '绝境求生', status: '新角色', skill: '苟活加分', effect: '濒死存活，额外 +1',
   brief: '处于可被击杀状态却存活过一场战斗，+1 分。', when: '进入对局自动生效',
@@ -27,14 +28,17 @@ const params = {
   // 每回合真实可被击杀而存活的奖励，单位：分/回合。
   reward: 1,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
   properties: { reward: { type: 'number', minimum: 0 } } };
 
 // 声明：进入对局自动生效，不接收主动技能申请。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
   crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } };
 
 // 事实：完整生还观察限定资格，终局和死亡共同限定能力核对窗口。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 战斗开始可被击杀、实际存活、无冰箱与幽灵身份等资格。
   'survival.killable',
@@ -45,10 +49,12 @@ const uses = [
 ];
 
 // 交互：每回合奖励是普通动物技能分，复制和共生各自核对实际主体。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：真实战报与通用裁判事实共同供资格核对，不新增审批行为。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'survival-battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame'],
     command: 'record_skill_battle', factKind: 'survival.killable', metric: 'survival',

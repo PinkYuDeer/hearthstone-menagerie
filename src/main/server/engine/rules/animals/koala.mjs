@@ -9,6 +9,7 @@ import { at } from '#server/engine/rules/kernel/windows.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
 // 图鉴：主站执行后原对象与原照片逐字段搬入，仅照片路径改为稳定动物键。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 31, name: '考拉', emoji: '🐨', title: '树上睡神', status: '新角色', skill: '沉睡', effect: '我都没有睡饱...',
   brief: '赛前在第 1–7 回合里偷偷挑一回合，拉上所有人一起打盹：谁都不能出牌、升本，你也一样。',
@@ -36,10 +37,12 @@ const params = {
   // 最后一次可指定的准备阶段回合。
   maximumRound: 7,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
   properties: { minimumRound: { type: 'integer', minimum: 1 }, maximumRound: { type: 'integer', minimum: 1 } } };
 
 // 声明：赛前一次秘密登记；首局共生第9回合起才生效，不能借用1–7回合沉睡。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['pre'], charges: 1, acceptance: 'judge', crossGame: { noRepeatTarget: false },
   available({ origin, fromRound, params }) { return origin !== 'symbiosis' || params.maximumRound >= fromRound; },
   targets: { count: 0, allowSelf: true, directed: false, visibility: 'owner_private' },
@@ -53,6 +56,7 @@ const declare = { stages: ['pre'], charges: 1, acceptance: 'judge', crossGame: {
 };
 
 // 事实：真实死亡限定公布资格；执行确认只证明公布后的限制，不把未知补完成。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 主体真实淘汰回合；同回合先后仍须人工时点记录，不能按回合号猜测。
   'eliminationRound',
@@ -63,13 +67,21 @@ const uses = [
 ];
 
 // 交互：四个局部规则互为反射逆；豁免不要求出牌、升本，也不伪造执行事实。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'constraint',
   armor: 'none', copy: 'allowed', symbiosis: 'window' };
+/** @satisfies {import('../declaration-types.js').ConstraintDefinition['compliance']} */
 const manualCompliance = { fact: 'execution.confirmed', check: value => value.confirmed === true ? 'satisfied' : 'unknown' };
+/** @param {string} rule
+ * @param {string} inverse
+ * @param {string} requirement
+ * @param {string} notice
+ * @param {Pick<import('../declaration-types.js').ConstraintDefinition, 'exempt' | 'supersedes'>} [options] */
 const localRule = (rule, inverse, requirement, notice, options = {}) => defineConstraint({
   rule, onReflect: { inverse }, compliance: manualCompliance, exceptions: [], params: {},
   penalty: { requirement, delta: -3 }, notice, ...options,
 });
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['constraints']} */
 const constraints = [
   localRule('card.noPlay', 'card.sleepExempt', 'do_not_play_card', '沉睡：不得从手牌打出牌'),
   localRule('card.sleepExempt', 'card.noPlay', 'sleep_card_exempt', '反弹豁免沉睡出牌限制', { exempt: true }),
@@ -89,12 +101,15 @@ function validateBoundary(payload, { use, room, fail }) {
   if (room.phase !== 'playing') fail('请在开局或局中真实公布边界核对', 409);
   return payload;
 }
+/** @param {boolean} subjectAlive
+ * @returns {import('../declaration-types.js').Schema} */
 const inputSchema = subjectAlive => ({ type: 'object', required: ['confirmed', 'subjectAlive', 'observedRound', 'boundary'],
   additionalProperties: false, properties: { confirmed: { type: 'boolean', enum: [true] },
     subjectAlive: { type: 'boolean', enum: [subjectAlive] }, observedRound: { type: 'integer', minimum: 1, maximum: 7 },
     boundary: { type: 'string', enum: ['game_start', 'before_combat_3s'] } } });
 
 // 登记与核对：两个互斥人工结果保留全部历史，最后有效记录决定是否已公布。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declare', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
     command: 'request_skill', schema: declare.schema },

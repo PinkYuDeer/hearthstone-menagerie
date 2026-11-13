@@ -7,6 +7,7 @@ import { intersect, until } from '#server/engine/rules/kernel/windows.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
 // 图鉴：执行原公开资料后的完整字段与照片逐项保留。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 21,
   name: "刺猬",
@@ -42,14 +43,17 @@ const params = {
   // 每名达标攻击者在本项反甲下的惩罚，单位：分。
   penalty: -1,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: Object.keys(params), additionalProperties: false,
     properties: { minDamage: { type: 'number', minimum: 0 }, penalty: { type: 'number', maximum: 0 } } };
 
 // 声明：被动进入对局自动生效，不接受发动申请、目标或声明表单。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
     crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } };
 
 // 事实：只声明原有依赖，缺证不补造完成。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 真实攻击者、单回合伤害与战斗结果，决定本项反甲是否达标。
   'damage',
@@ -58,10 +62,12 @@ const uses = [
 ];
 
 // 交互：保留原免疫、反弹、护甲、复制和共生策略。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：仅声明现有真实命令，不执行审批或保存完成状态。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'damage', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame'],
     command: 'report_skunk_damage', factKind: 'damage' , schema: { type: 'object', required: ['entries', 'noTrigger'], properties: {

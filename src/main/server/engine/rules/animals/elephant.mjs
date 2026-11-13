@@ -7,6 +7,7 @@ import { factEventTime } from '#server/engine/rules/shared/terminal-effect.mjs';
 import { KERNEL_PARAMS } from '#server/engine/rules/shared/rule-constants.mjs';
 
 // 图鉴：保留原公开条目的全部字段与照片署名，不改写规则文字。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
 const catalog = {
   id: 2,
   name: '大象',
@@ -42,14 +43,17 @@ const params = {
   // 开始享受庇护的最低最终名次，单位：名次。
   minRank: 4,
 };
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', required: ['promote', 'minRank'], additionalProperties: false,
   properties: { promote: { type: 'integer', minimum: 1 }, minRank: { type: 'integer', minimum: 1 } } };
 
 // 声明：被动自动生效，不接受选手发动、目标或表单字段。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 0, allowSelf: false, directed: false },
   crossGame: { noRepeatTarget: false }, schema: { type: 'object', properties: {}, additionalProperties: false } };
 
 // 事实：最终名次决定提升差额，淘汰时点决定晚授予是否处于有效窗口。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
   // 技能主体的真实最终名次，作为原名次与上浮名次的基础积分坐标。
   'placement.final',
@@ -58,10 +62,12 @@ const uses = [
 ];
 
 // 交互：庇护差额仍是普通动物技能分，按接收者处理免疫、反弹和护甲。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：裁判登记原事实；晚授予才额外要求淘汰时点，不新增审批流程。
+/** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'placement', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'placement.final' },

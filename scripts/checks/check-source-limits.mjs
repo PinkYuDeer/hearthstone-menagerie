@@ -69,7 +69,7 @@ export async function checkSourceLimits({ root, base = 'HEAD' }) {
       findings.push({ file, line: item.line, rule: 'numeric-animal', message: `Use animalKey instead of ${item.expression}. Numeric catalog ids belong to the encyclopedia and community edge only.` });
     }
   }
-  const allowedRoot = new Set(['README.md', 'LICENSE', 'AGENTS.md', 'package.json', 'package-lock.json', '.git', '.gitignore', '.gitattributes', '.github', '.claude', '.cursor', 'node_modules', 'build', 'config', 'data', 'docs', 'lib', 'logs', 'run', 'scripts', 'src']);
+  const allowedRoot = new Set(['README.md', 'LICENSE', 'AGENTS.md', 'package.json', 'package-lock.json', 'tsconfig.json', '.git', '.gitignore', '.gitattributes', '.github', '.claude', '.cursor', 'node_modules', 'build', 'config', 'data', 'docs', 'lib', 'logs', 'run', 'scripts', 'src']);
   for (const item of await readdir(root)) if (!allowedRoot.has(item)) findings.push({ file: item, rule: 'root-layout', message: 'Unexpected repository root entry.' });
   for (const [directory, allowed] of [['src/main', ['server', 'web', 'companion']], ['scripts', ['server', 'release', 'maintenance', 'checks', 'companion', 'dev']], ['src/test', ['server', 'web', 'companion']]]) {
     for (const item of await readdir(resolve(root, directory)).catch(error => { if (error.code === 'ENOENT' && directory === 'src/test') return []; throw error; }))
