@@ -1,5 +1,7 @@
 # 产品约定
 
+- [用户确认的规则裁定与产品约定](confirmed-rules.md)
+- [房间信息可见性](room-visibility.md)
 - [积分结算与显示](scoring.md)
 - [账户与邀请码](accounts.md)
 - [缺人真实对局](beta-test-rooms.md)

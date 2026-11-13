@@ -3,36 +3,52 @@
 ## 启动与停止
 
 - beta 定位是开发伴侣与验证改动，无外部用户：按需启动、验完即停，平时停止是预期的，不需要开机自启。
-- 启动 beta 服务：运行 `node scripts/server/run-v2.mjs --auth-enabled --data-directory data/live`。
-- 启动验证标准：终端输出包含 `BETA_RESTART_OK`，服务监听网站 4175 与 ingest 4182。
-- 探测服务状态：运行 `node scripts/server/probe.mjs --port 4175`，匿名检查站点、登录、房间与 SSE。
-- 停止 beta 服务：在运行终端按 Ctrl+C，或按端口及 runner 绝对路径终止对应 Node 进程。
+- 公开源固定为 `https://test.pinkyudeer.asia`；默认网站 4175、ingest 4182。隔离验证使用 4176/4183 或独立回环端口。
+- 部署当前提交并启动：`node scripts/release/deploy-server.mjs --restart`。
+- 不重新部署，只启动或重启：`node scripts/server/restart-live.mjs`；没有进程在跑时在后面加 `-- --auth-enabled --data-directory data/live`。
+- 两条命令成功时都输出 `BETA_RESTART_OK`，并已做完本机与公网探测；单独探测公网用 `node scripts/server/probe.mjs`。
+- `node scripts/server/run-v2.mjs` 是前台运行的服务本体，只在隔离端口验证时直接用，它不输出 `BETA_RESTART_OK`。
+- 启动前核对配置、实际 runner 绝对路径、进程创建时间、端口和数据归属；不抢占其他程序端口，主站的进程和端口不要动。
+- 运行配置与密钥保留原文件；缺少既有 runtime 配置时拒绝启动，不生成替代身份。
+- 停止 beta：找到监听 4175 的进程，确认它的命令行是本目录的 `run-v2.mjs`，再结束这个进程树；没有专门的停止脚本。
 - 主站账号同步（按需）：`node scripts/server/sync-main-accounts.mjs --source <主站SQLite> --target <内测SQLite> --dry-run`，核对后加 `--apply`。
 
 ## 部署与回滚
 
 - 服务与页面从 `run/server/current.json` 部署副本运行，修改 `src/` 后须执行部署生效。
-- 部署当前提交：运行 `node scripts/release/deploy-server.mjs --restart`，自动执行 `npm ci --omit=dev`，最多保留三份历史部署。
+- 部署命令自动执行 `npm ci --omit=dev`，最多保留三份经清单校验的部署，未知内容阻止删除。
 - 部署前核对：确认无真人进行中的对局；持久数据 `data/live/`、配置 `config/local/` 和日志 `logs/` 保持在内测根目录。
-- 服务回滚：运行 `node scripts/release/deploy-server.mjs --rollback --restart`，切回 previous 指针并重启。
+- 服务回滚：运行 `node scripts/release/deploy-server.mjs --rollback --restart`，切回 previous 指针并重启；恢复再运行同一命令。
 - 页面回退：运行 `node scripts/release/rollback.mjs`。
-- 页面正式发布门禁保留 `npm run test:smoke`，冒烟未通过不得正式发布，`--skip-smoke` 仅限 dry-run。
+- 页面正式发布门禁保留 `npm run test:smoke`，冒烟未通过不得正式发布，`--skip-smoke` 仅限 dry-run 或 build-only。
+- 改运行路径前须备份并停写，禁止搬动正在使用的文件。
 
 ## 备份
 
-- 启动快照：服务每次启动时自动在 `data/backups/startup/` 生成一致快照，保留最近十份。
-- 每日备份：由系统计划任务 `Zoo-Daily-Backup` 按服务器本机时间 04:00 执行，脚本为 `scripts/maintenance/backup-daily.mjs`。
-- 手动执行每日备份：在 PowerShell 执行 `Start-ScheduledTask -TaskName Zoo-Daily-Backup`。
+- 启动快照：服务每次启动时自动在 `data/backups/startup/` 生成一致快照，保留最近十份；快照失败即停止启动。
+- 每日备份由计划任务 `Zoo-Daily-Backup` 按服务器本机时间 04:00 执行，入口 `scripts/maintenance/backup-daily.mjs`，结果写入 `logs/backup-daily.log`。
+- 它同时备份主站和内测的库，统一快照在 `D:/zoo-backups/`；内测镜像在 `data/backups/daily/`，按本机日期保留最近 7 天。
+- 统一备份只通过这个计划任务运行，禁止直接调用 `backup.mjs`。手动触发用 `Start-ScheduledTask -TaskName Zoo-Daily-Backup`。
+- 手动触发前先核对 `D:/zoo-backups/snapshots/` 当天没有快照：同一天重跑会替换当天快照。
+- 备份连续失败时先看 `logs/backup-daily.log` 的失败阶段；锁文件残留、任务以 0xC000013A 结束等情况报告用户，不自行改任务设置或删锁。
 - 临时手动一致备份：使用 SQLite 只读连接 `VACUUM INTO` 导出到 `data/backups/` 下独立目录。
-- 备份保留期：`data/backups/daily/` 按服务器本机日期保留最近 7 天，双站统一备份保存在 `D:/zoo-backups/`。
 - 数据迁移或切换前须先在隔离副本验证备份与恢复方案，禁止直接在线修改生产库。
 
 ## 伴侣排障
 
 - 伴侣分发与运行位置为 `run/companion/`，Desktop 与 Agent 必须来自同一次完整构建。
-- 网页登录走设备配对码；配对成功以经认证的设备心跳为准，私有上下文不得写入公共 capture。
-- 抓包断线、401、409 或 ACK 异常时保留队列与 SQLite 副本；不修改 ACK，不清缓存绕过归属校验。
+- 网页登录走设备配对码；配对成功以经认证的设备心跳为准，重启不沿用旧在线记录；私有上下文不得写入公共 capture。
+- 登录成功不代表已入房：核对私有 `companionContext`、唯一活动席位、规则版本和账号归属。
+- 断线、401、409、gap 或 ACK 异常时保留队列与 SQLite 副本；不改 ACK、不删 observations，不清缓存绕过设备归属。
+- ACK 领先、回退或不连续时 Agent 保持暂停，按新 epoch、chunk0 恢复。
+- 原设备积压仅能由原账号恢复；账号错误或设备撤销时不得重绑旧记录。
 - 权威停传处理：收到 `uploadRequired=false` 说明本局已结算，停止入队；裁判更正或开启新局后心跳允许上传即恢复。
 - 第三方 DLL 必须从 `data/vendor/` 取得并经 `config/vendor.json` SHA256 校验，禁止提交至 Git。
 - .NET 行为测试须运行实际用例，不能以 `dotnet test` 空输出或仅编译通过代替执行。
 - 隔离 Desktop 验证使用独立数据目录，不连接真实玩家账号。
+
+## 采集数据
+
+- reducer checkpoint 版本不匹配时从持久事件恢复；迟到事实需要原回合索引，恢复验证前不得清理 frames/events。
+- fixture 必须重新运行各来源 Collector，使用与 Agent 相同的协议，不用预制结果冒充链路运行。
+- 公网压测使用受保护环境变量传入秘密，预检账号与认证后再建房。
