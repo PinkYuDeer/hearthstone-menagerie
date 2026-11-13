@@ -2,6 +2,7 @@
  * Source: architecture §§5,15 / checklist 2.5a, 1013/v2, 2026-11-03. */
 import { ANIMAL_ARCHETYPES } from '#server/engine/rules/archetypes.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { constraintDefinitionErrors } from '#server/engine/rules/constraints/define.mjs';
 
 export const ANIMAL_STATUSES = Object.freeze(['draft', 'testing', 'released', 'retired']);
 export const REGISTRATION_KINDS = Object.freeze([
@@ -305,6 +306,12 @@ export function animalDefinitionErrors(definition) {
   else {
     if (!archetype.implemented) errors.push(`archetype ${definition.archetype} is not implemented`);
     facetErrors(definition, archetype, errors);
+  }
+  if (own(definition, 'constraints')) {
+    if (!Array.isArray(definition.constraints)) errors.push('constraints must be an array');
+    else for (const [index, constraint] of Array.from(definition.constraints).entries()) {
+      errors.push(...constraintDefinitionErrors(constraint).map(error => `constraints[${index}]: ${error}`));
+    }
   }
   if (own(definition, 'registrations')) registrationErrors(definition.registrations, errors);
   if (own(definition, 'demo')) demoErrors(definition.demo, errors);

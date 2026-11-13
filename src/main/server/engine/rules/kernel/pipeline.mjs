@@ -225,7 +225,7 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
     defaultRound: terminal.state === 'known' ? terminal.value : params.untimedLegacyRound,
     untimedRound: params.untimedLegacyRound });
   const penalties = deriveExecutionPenalties(execution.groups, execution.obligationState,
-    ruleSet.constraints?.length ? ruleSet.constraints : CONSTRAINT_DEFINITIONS, records.penalties, scoreInputs.scope);
+    ruleSet.constraints ?? [], records.penalties, scoreInputs.scope);
   const preview = totals().map(row => {
     const playerTrace = trace.filter(entry => entry.playerId === row.playerId), adjustment = adjustmentFor(adjustmentRecords, row.playerId);
     const penaltyScore = penalties.filter(record => record.playerId === row.playerId && record.active === true)
@@ -241,7 +241,8 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
   });
   const unmet = uniqueNeeds(needs), state = unmet.length ? 'blocked' : diagnostics.length ? 'partial' : 'ready';
   const obligations = [...execution.obligations, ...animalWork];
-  return immutable({ stages: SCORE_PIPELINE_STAGES, effects: ordered, needs: unmet, diagnostics, placements, eliminations, terminal, blasts, blastCandidates,
+  return immutable({ stages: SCORE_PIPELINE_STAGES, constraints: ruleSet.constraints ?? [],
+    effects: ordered, needs: unmet, diagnostics, placements, eliminations, terminal, blasts, blastCandidates,
     obligations, obligationState: reconcileObligations(obligations, recordedObligations), executionGroups: execution.groups, duckBindingProjection, coverageInputs, penalties,
     settlement: { state, results: state === 'ready' ? preview : null, preview, trace } });
 }

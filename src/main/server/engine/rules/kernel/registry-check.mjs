@@ -4,6 +4,7 @@ import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { sourceErrors } from '#server/engine/rules/source-catalog.mjs';
 import { animalDefinitionErrors } from '#server/engine/rules/define-animal.mjs';
 import { constraintRegistryErrors } from '#server/engine/rules/constraints/catalog.mjs';
+import { isDeepStrictEqual } from 'node:util';
 
 export function registryErrors(ruleSet, { site = 'beta', requireFacts = true, sourceCatalog } = {}) {
   const errors = [], keys = new Set(), facts = new Set(), slots = new Map();
@@ -29,6 +30,11 @@ export function registryErrors(ruleSet, { site = 'beta', requireFacts = true, so
     errors.push(...animalDefinitionErrors(animal).map(error => `Animal ${String(animal.key)}: ${error}`));
     if (Array.isArray(animal.uses)) for (const kind of animal.uses)
       if (!facts.has(kind)) errors.push(`Animal ${String(animal.key)} uses an unregistered fact: ${String(kind)}`);
+    for (const declared of Array.isArray(animal.constraints) ? animal.constraints : []) {
+      const registered = ruleSet.constraints?.find(constraint => constraint.rule === declared?.rule);
+      if (!registered || !isDeepStrictEqual(registered, declared))
+        errors.push(`Animal ${String(animal.key)} constraint is not registered unchanged: ${String(declared.rule)}`);
+    }
     for (const rule of animal.execution?.rules ?? [])
       if (!ruleSet.constraints?.some(constraint => constraint.rule === rule))
         errors.push(`Animal ${String(animal.key)} uses an unregistered constraint: ${String(rule)}`);

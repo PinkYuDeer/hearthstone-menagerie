@@ -1,7 +1,6 @@
 /** Judge notice DTOs project accepted effects and unresolved work. They never
  * call legacy targeting, immunity or reflection. Source: checklist 4.6 / D1. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
-import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 /** Root identities agree with kernel/execution-obligations, including passive grants. */
 export const executionRoot = source => source.useId ?? source.legacyRequestId ?? source.instanceId;
 export function projectionUses(derivation) {
@@ -64,7 +63,7 @@ export function godState(instance, effects, terminal) {
     ineffectiveReason: ineffective ? '本次声明不在共生能力有效窗口内' : '' };
 }
 
-function instructionText(effects, room) {
+function instructionText(effects, room, constraints) {
   const groups = new Map();
   for (const effect of effects.filter(row => row.kind === 'constraint' && !row.immune)) {
     const through = effect.window?.throughRound ?? start(effect), key = `${start(effect)}:${through}:${effect.rule}`;
@@ -72,8 +71,9 @@ function instructionText(effects, room) {
     group.ids.push(effect.recipient); groups.set(key, group);
   }
   return [...groups.values()].map(group => {
-    const definition = CONSTRAINT_DEFINITIONS.find(row => row.rule === group.rule);
-    const instruction = definition?.notice.replace(/\{(\w+)\}/g, (_match, key) => definition.params[key]) ?? '请裁判核对实际限制';
+    const definition = constraints.find(row => row.rule === group.rule);
+    if (!definition) throw new RangeError(`Notice constraint is not registered: ${group.rule}`);
+    const instruction = definition.notice.replace(/\{(\w+)\}/g, (_match, key) => definition.params[key]);
     const names = unique(group.ids).map(id => room.players?.find(player => player.id === id)?.name ?? '选手').join('、');
     const rounds = group.from === group.through ? `第${group.from}回合` : `第${group.from}–${group.through}回合`;
     return `${rounds}，${names}：${instruction}`;
@@ -108,7 +108,7 @@ function constraintNotice(input, derivation, room, { includeClosed = false, cloc
     reversed: effect.reflectionLayers.length % 2 === 1,
     reflectionRequestIds: effect.reflectionLayers.map(layer => layer.source.useId ?? layer.source.legacyRequestId),
     reflectionLayers: effect.reflectionLayers.map(layer => reflectionLayer(layer, effect)) })) : [];
-  const instructions = instructionText(constraints, room);
+  const instructions = instructionText(constraints, room, derivation.constraints ?? derivation.ruleSet?.constraints ?? []);
   let receiptWindow;
   if (policy.receipt) {
     const lastRound = declaredRound(use), firstRound = lastRound - policy.receipt.leadRounds;
