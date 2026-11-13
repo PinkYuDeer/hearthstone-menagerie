@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import mandarinDuck from '#server/engine/rules/animals/mandarin-duck.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 import mouse from '#server/engine/rules/animals/mouse.mjs';
 import weasel from '#server/engine/rules/animals/weasel.mjs';
 import panda from '#server/engine/rules/animals/panda.mjs';
@@ -69,7 +71,10 @@ describeAnimal(mandarinDuck, { ruleSet, baseline: native,
 test('鸳鸯图鉴: copied connected group → one exact mean including skill and judge adjustment, penalty stays last', () => {
   const builder = copied().decide('adjustment', 0.1, { playerId: 'A', id: 'adjust-A' })
     .decide('adjustment', -0.3, { playerId: 'C', id: 'adjust-C' });
-  const input = builder.build(rulesFor([parrot])), average = (9.1 + 7 + 5.7) / 3;
+  // This explicit penalty fixture also supplies its rule and reciprocal inverse, without loading unrelated field rules.
+  const penaltyRules = createRuleSet([mandarinDuck, parrot], { facts: ruleSet.facts,
+    constraints: CONSTRAINT_DEFINITIONS.filter(row => ['tavern.mustUpgrade', 'tavern.noUpgrade'].includes(row.rule)) });
+  const input = builder.build(penaltyRules), average = (9.1 + 7 + 5.7) / 3;
   const result = runPipeline({ ...input, records: { ...input.records, penalties: [{ playerId: 'A', active: true,
     requirement: 'upgrade_tavern', delta: -3, sourceRequestIds: ['execution'] }] } });
   finals(result, { A: average - 3, B: average, C: average });
