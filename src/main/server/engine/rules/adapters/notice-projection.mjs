@@ -12,8 +12,8 @@ export function projectionUses(derivation) {
     if (!id || result.has(id)) return;
     const use = { ...(declaration ?? {}), id, status: declaration?.status ?? 'approved',
       payload: declaration?.payload ?? {}, kind: declaration?.kind ?? 'use' };
-    result.set(id, { use, instance, identity, effects: derivation.effects.filter(effect =>
-      effect.source.instanceId === instance.instanceId && executionRoot(effect.source) === id) });
+    result.set(id, { use, instance, identity, effects: derivation.effects.filter(effect => !effect.notApplicable
+      && effect.source.instanceId === instance.instanceId && executionRoot(effect.source) === id) });
   };
   for (const identity of derivation.scoreInputs.provenance) {
     const declaration = declarations.find(row => row.useId === identity.useId);

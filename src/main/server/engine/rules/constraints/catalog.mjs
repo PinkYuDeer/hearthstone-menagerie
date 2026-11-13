@@ -48,6 +48,21 @@ export function constraintRegistryErrors(definitions, facts) {
     if (rules.has(definition?.rule)) errors.push(`Duplicate constraint rule: ${definition?.rule}`);
     rules.set(definition?.rule, definition);
   }
+  const precedenceStates = new Map();
+  const visit = rule => {
+    if (precedenceStates.get(rule) === 'visiting') {
+      errors.push(`Constraint precedence cycle: ${rule}`);
+      return;
+    }
+    if (precedenceStates.get(rule) === 'visited') return;
+    precedenceStates.set(rule, 'visiting');
+    for (const target of rules.get(rule)?.supersedes ?? []) {
+      if (!rules.has(target)) errors.push(`Constraint ${rule} has an unregistered supersedes target: ${target}`);
+      else visit(target);
+    }
+    precedenceStates.set(rule, 'visited');
+  };
+  for (const rule of rules.keys()) visit(rule);
   for (const definition of definitions) {
     const inverse = definition?.onReflect?.inverse;
     if (inverse && rules.get(inverse)?.onReflect?.inverse !== definition.rule)

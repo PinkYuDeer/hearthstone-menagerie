@@ -8,6 +8,10 @@ export function constraintDefinitionErrors(value) {
   const errors = [];
   if (!text(value.rule)) errors.push('rule is required');
   if (Object.hasOwn(value, 'exempt') && typeof value.exempt !== 'boolean') errors.push('exempt must be boolean');
+  if (Object.hasOwn(value, 'supersedes') && (!Array.isArray(value.supersedes)
+    || Array.from(value.supersedes).some(rule => !text(rule) || rule === value.rule)
+    || new Set(value.supersedes).size !== value.supersedes.length))
+    errors.push('supersedes must contain unique other rule names');
   const reflect = value.onReflect;
   if (!reflect || Object.keys(reflect).length !== 1
     || !(text(reflect.inverse) || reflect.redirect === 'source')) errors.push('onReflect requires inverse or source redirect');

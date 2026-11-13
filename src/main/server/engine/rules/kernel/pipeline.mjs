@@ -10,6 +10,7 @@ import { reconcileObligations } from '#server/engine/rules/kernel/obligations.mj
 import { deriveExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';
 import { CONSTRAINT_DEFINITIONS, EXECUTION_PENALTY_REQUIREMENTS } from '#server/engine/rules/constraints/catalog.mjs';
 import { rational, sum, number } from '#server/engine/rules/shared/rational.mjs';
+import { applyConstraintPrecedence } from '#server/engine/rules/kernel/constraint-precedence.mjs';
 
 export const PIPELINE_STAGES = Object.freeze(['placement', 'emit', 'intercept', 'derive', 'adjust', 'finalize', 'penalty', 'total']);
 export const SCORE_PIPELINE_STAGES = PIPELINE_STAGES;
@@ -156,8 +157,8 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
     }
     return uniqueEffects(primary);
   }
-  processed.push(...intercept(rawEffects));
-  const execution = deriveExecutionObligations({ effects: processed, activations, contextFor,
+  processed.push(...applyConstraintPrecedence(intercept(rawEffects), { constraints: ruleSet.constraints ?? [] }));
+  const execution = deriveExecutionObligations({ effects: processed.filter(effect => !effect.notApplicable), activations, contextFor,
     constraints: ruleSet.constraints ?? [], executionInputs: scoreInputs.executionInputs, recorded: recordedObligations });
   const animalWork = activations.flatMap(activation => {
     const work = activation.instance.definition.execution?.obligations?.(activation, contextFor(activation)) ?? [];
