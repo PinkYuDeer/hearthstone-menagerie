@@ -109,7 +109,7 @@
   - 改写 `docs/testing/new-animal-checklist.md`：按新结构写新增动物的实际步骤，不超过 30 行。
   - 提交：`feat(rules): 移入主站的 <动物名>`（每只一个）、`docs: 新增动物步骤`。
 
-- [ ] **任务 9. 交互说明由策略生成**（新增，用户 2026-11-13；任务 8 之后做，覆盖新移入的动物）
+- [x] **任务 9. 交互说明由策略生成**（新增，用户 2026-11-13；任务 8 之后做，覆盖新移入的动物）
   - 现状（2026-11-13 实测，28 只）：每只动物已经用六项策略声明交互（`interactions` 的 `targeting`、`immunity`、`reflection`、`armor`、`copy`、`symbiosis`，取值由 `define-animal.mjs` 固定）。但图鉴里的交互说明是另外手写的：86 句里有 69 句点了别的动物的名字，其中臭鼬 33 次、熊 23 次、鹦鹉 19 次、乌龟 11 次，正是反弹、免疫、复制、护甲四种通用机制。同一件事写了两遍，两边可能说得不一样；新增一只带通用机制的动物，还要回头改别的动物的文字。
   - 范围：`rules/catalog/`（新增说明生成模块）、`rules/define-animal.mjs`、`rules/animals/` 各文件的图鉴节、`scripts/dev/rules/build-web-catalog.mjs`、`src/main/server/engine/animal-catalog.mjs`；交互分区与图鉴的测试；记录 `docs/records/testing/interaction-texts-20261113.md`（不超过 120 行）。页面只做显示所需的最小改动。
   - 做法：
@@ -125,6 +125,7 @@
   - 分数不变：除第 7 节裁定造成的以外，本任务不改任何结算结果。
   - 更新 `docs/testing/new-animal-checklist.md`：新增动物只声明六项策略，通用交互的文字不用写。
   - 提交：`feat(catalog): 交互说明由策略生成`；有裁定时另加 `fix(rules): <裁定内容>`。
+  - 结果：`6b8c7704`；相关测试 127/127、34 只单独装载排除断言 1,122 次；五项静态与边界通过，对照 109 行已发用户。
 
 - [ ] **任务 10. 类型检查骨架**（新增，用户 2026-11-13）
   - 范围：`package.json`、新增 `tsconfig.json`、`config/eslint.config.mjs`、`rules/define-animal.mjs`、`rules/facts/define.mjs`、`rules/animals/`、`rules/facts/`、`.github/workflows/quality.yml`。
