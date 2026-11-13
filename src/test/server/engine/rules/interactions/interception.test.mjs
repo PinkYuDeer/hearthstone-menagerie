@@ -162,6 +162,11 @@ test('bear target selection: directed declarations blocked by shared protection;
   assert.equal(interaction.targetAvailability(skunk, 'A', 9).value, false);
   assert.equal(interaction.targetAvailability(monkey, 'A', 9).value, true);
   assert.equal(interaction.targetAvailability(viper, 'A', 9).value, true);
+  const recordOnly = defineAnimal({ ...skunk, key: 'test-record-only',
+    interactions: { ...skunk.interactions, targeting: 'notDirected' } });
+  assert.equal(recordOnly.declare.targets.directed, true);
+  assert.deepEqual(interaction.targetAvailability(recordOnly, 'A', 9),
+    { state: 'known', value: true, source: 'rule_interactions', refs: [] });
   assert.equal(interaction.targetProtection('A', 9).value, true);
   const selected = interaction.reflectionLayers('A', 9);
   assert.equal(Object.isFrozen(selected), true); assert.equal(Object.isFrozen(selected.value), true);

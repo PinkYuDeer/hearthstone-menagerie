@@ -79,7 +79,7 @@ export function createInteractions({ activations, contextFor, terminal = { state
   };
   const targetAvailability = (definition, playerId, round) => {
     const targets = definition?.declare?.targets;
-    if (!targets?.directed || targets.deferred === true) return known(true);
+    if (!targets?.directed || targets.deferred === true || definition.interactions?.targeting !== 'bearBlocks') return known(true);
     const protection = targetProtection(playerId, round);
     return protection.state === 'known' ? known(!protection.value, protection.refs) : protection;
   };
