@@ -117,11 +117,11 @@ test('cross-game target policy follows the same owner and actual animal through 
   assert.equal(validateDeclaration(RULE_SET, input, declaration('mouse', { targetId: 'B' })).targetIds[0], 'B');
 });
 
-test('bear protection blocks only directed effect targets; donor copy and non-directed duck remain legitimate', () => {
+test('bear catalog target ruling: directed effects including duck cannot select protection; donor copy remains legitimate', () => {
   const input = room('deer'); input.current.picks.B = 'bear';
   assert.throws(() => validateDeclaration(RULE_SET, input, declaration('deer', { targetId: 'B' })), { status: 409 });
   input.current.picks.A = 'mandarin-duck';
-  assert.equal(validateDeclaration(RULE_SET, input, declaration('mandarin-duck', { targetId: 'B' })).targetIds[0], 'B');
+  assert.throws(() => validateDeclaration(RULE_SET, input, declaration('mandarin-duck', { targetId: 'B' })), { status: 409 });
   input.current.picks.A = 'parrot';
   assert.equal(validateDeclaration(RULE_SET, input, declaration('parrot', { targetId: 'B' }, { kind: 'copy' })).payload.copiedAnimalKey, 'bear');
 });

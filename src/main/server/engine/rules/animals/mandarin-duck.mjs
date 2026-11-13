@@ -53,7 +53,7 @@ const paramsSchema = { type: 'object', required: Object.keys(params), additional
 
 // 声明：赛前一次绑定另一名选手，共生前置目标后来成为自身时原项无效。
 const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
-  targets: { count: 1, allowSelf: false, directed: false, field: 'targetId', onBoundSelf: 'ineffective' },
+  targets: { count: 1, allowSelf: false, directed: true, field: 'targetId', onBoundSelf: 'ineffective' },
   schema: { type: 'object', required: ['targetId'], additionalProperties: false,
     properties: { targetId: { type: 'string', minLength: 1, title: '连锁目标',
       description: '选择另一名本房间选手建立积分平分绑定。', placeholder: '请选择连锁的选手' } } } };
@@ -67,7 +67,7 @@ const uses = [
 ];
 
 // 交互：每位接收者分别处理免疫、反弹和护甲，复制与共生保留独立来源。
-const interactions = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
+const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflection: 'flipScore',
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：沿用真实声明与基础事实命令，不添加新的平分审批。
