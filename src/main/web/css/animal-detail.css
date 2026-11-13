@@ -48,6 +48,8 @@ html[data-theme="dark"] .animal-detail-body::before{background-image:linear-grad
 .detail-execution{display:grid;grid-template-columns:64px minmax(0,1fr);gap:18px;border-left:2px solid var(--detail-accent);padding:2px 0 2px 18px;margin-top:25px}
 .detail-execution>span{font-size:12px;color:var(--detail-accent);line-height:2;padding-top:2px}
 .detail-execution p{font-size:14px;line-height:1.9;color:var(--muted)}
+.detail-policy-tags{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.detail-policy-tag{border:1px solid var(--line);border-radius:20px;padding:5px 11px;font-size:12px;line-height:1.5;color:var(--ink);background:var(--detail-soft)}
 .detail-interactions{list-style:none;padding:26px 30px;margin:0}
 .detail-interactions li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:20px;padding:19px 0;border-bottom:1px solid var(--line)}
 .detail-interactions li:first-child{padding-top:0}

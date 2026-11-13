@@ -105,9 +105,9 @@ test('lark/master1107 privacy and missing evidence: hidden target, no notificati
   assert.ok(result.needs.some(need => need.query.kind === 'placement.final'));
 });
 
-// test-rules-allow: text — task8 requires the complete master7be6c54e public object to stay byte-for-byte in value.
-test('lark master catalog and photo: original public fields remain exact and binary photo retains its SHA-256', async () => {
-  assert.deepEqual(lark.catalog, {
+// test-rules-allow: text — task9 changes only interaction text; all other master7be6c54e fields and the photo remain exact.
+test('lark master catalog and photo: original non-interaction fields remain exact and binary photo retains its SHA-256', async () => {
+  assert.deepEqual({ ...lark.catalog, interactions: undefined }, {
     id: 29, name: '百灵鸟', emoji: '🐦', title: '倾喉而歌', status: '新角色', skill: '吟唱', effect: '这次，为你展喉',
     brief: '赛前偷偷选一人，唱首歌给他听。最后看双方各自是否进入前四，结算加减分。',
     when: '赛前申报',
@@ -116,13 +116,7 @@ test('lark master catalog and photo: original public fields remain exact and bin
       + '都前四，你 +1.5、其 +2；你后四其前四，你 +1、其 −1；都后四，你 −1、其 −1.5；你前四其后四，你 −0.5、其 +0.5。',
     note: '目标在结算前仅本人和裁判可见，无需通知目标；结算按双方最终实际名次自动计分。',
     position: '这次，为你展喉。',
-    interactions: [
-      '吟唱给你和目标的两条积分分别属于各自的动物技能分，按接收者处理熊「巨型」、乌龟「玄甲回响」与臭鼬「反弹」；'
-        + '臭鼬「反弹」按分数取反，施加者获得反转后变化的一半。',
-      '受熊「巨型」保护的选手不能被选为吟唱对象。名次判定按最终实际名次，不受大象「庇护」、鼠鼠「偷梁换柱」等积分调换影响。',
-      '鹦鹉「复制」取得吟唱时，以复制者为技能主体并自选对象；上帝「共生」借用时以共生者的名次判定，'
-        + '首局预先声明的对象后来成为共生者本人时，整项吟唱失效。',
-    ],
+    interactions: undefined,
     changedVersion: '1107',
     photo: {
       id: 29, src: 'assets/animal-photos/lark.webp',

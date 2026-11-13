@@ -8,12 +8,21 @@ const original = JSON.parse(await readFile(new URL('./fixtures/original-public-c
 const originalIds = new Set(original.roles.map(role => role.id));
 const originalAnimals = () => loadAllAnimals().filter(animal => originalIds.has(animal.catalog.id));
 
-test('first generated public roles, badges, ordering, God and common globals exactly equal the original executed catalog', () => {
+test('generated catalog preserves every original field except planned interaction text and explicit policy display fields', () => {
   const photos = new Map(original.photos.map(photo => [photo.id, photo]));
   const animals = originalAnimals().map(animal => ({ ...animal, catalog: {
     ...animal.catalog, photo: { ...animal.catalog.photo, src: photos.get(animal.catalog.id).src },
   } }));
-  assert.deepEqual(publicCatalog({ animals }), original);
+  const generated = publicCatalog({ animals });
+  for (const role of generated.roles) {
+    const definition = animals.find(animal => animal.catalog.id === role.id);
+    assert.deepEqual(role.interactionPolicies, definition.interactions);
+    assert.ok(role.interactions.length >= 6);
+    assert.ok(definition.catalog.interactions.every(text => role.interactions.includes(text)));
+    delete role.interactionPolicies; delete role.interactionTags;
+    role.interactions = original.roles.find(row => row.id === role.id).interactions;
+  }
+  assert.deepEqual(generated, original);
 });
 
 test('current photo paths use animal keys while every other photo field and catalog identity remains unchanged', () => {

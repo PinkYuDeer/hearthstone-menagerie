@@ -29,15 +29,15 @@ test('pufferfish catalog: real death and next-recruit facts replace kill attribu
 
 test('pufferfish catalog: simultaneous natural deaths and protected survivors retain the confirmed interaction boundaries', () => {
   const text = puffer.interactions.join('\n');
-  assert.match(text, /同一回合.*自然死亡.*名次更靠后.*先爆炸/);
-  assert.match(text, /已出局者.*不随反弹翻转.*不会复活/);
-  assert.match(text, /被前一次爆炸淘汰的河豚不会再触发爆炸/);
-  assert.match(text, /先检查熊「巨型」免疫.*免疫者不再处理反弹/);
-  assert.match(text, /作用于本技能主体时.*倒序/);
-  assert.match(text, /作用于其他存活选手时.*幸存/);
+  assert.match(text, /同回合多个本技能主体自然死亡时.*名次更靠后者先爆炸/);
+  assert.match(text, /已出局者保留顺序、不随反弹翻转或复活/);
+  assert.match(text, /被先前爆炸淘汰者不再触发/);
+  assert.match(text, /先免疫后反弹，免疫者直接幸存、不再处理反弹/);
+  assert.match(text, /反弹作用于技能主体时.*倒序/);
+  assert.match(text, /作用于其他存活者时使其幸存/);
   assert.match(text, /多名幸存者继续游戏/);
-  assert.match(text, /奇数层反转、偶数层恢复/);
-  assert.match(text, /首局上帝「共生」.*第 9 回合起/);
+  assert.match(text, /奇数反转、偶数恢复/);
+  assert.match(text, /首局默认从第 9 回合起/);
 });
 
 test('shipped catalog: all animal identities and global reference sections remain complete', () => {
