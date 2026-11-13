@@ -180,7 +180,8 @@ function registrationErrors(registrations, errors) {
     return;
   }
   const ids = new Set();
-  const fields = ['id', 'kind', 'actors', 'phases', 'command', 'factKind', 'metric', 'schema', 'when', 'validate'];
+  const fields = ['id', 'kind', 'actors', 'phases', 'command', 'factKind', 'metric', 'schema', 'when',
+    'validate', 'authorize', 'basis', 'visibility'];
   for (const [index, registration] of registrations.entries()) {
     const path = `registrations[${index}]`;
     if (!record(registration)) {
@@ -206,6 +207,13 @@ function registrationErrors(registrations, errors) {
     if (own(registration, 'validate') && typeof registration.validate !== 'function') {
       errors.push(`${path}.validate must be a function`);
     }
+    for (const slot of ['authorize', 'basis']) if (own(registration, slot)) {
+      if (typeof registration[slot] !== 'function'
+        || Object.prototype.toString.call(registration[slot]) !== '[object Function]')
+        errors.push(`${path}.${slot} must be a synchronous function`);
+    }
+    if (own(registration, 'visibility') && !['public', 'owner_private', 'judge'].includes(registration.visibility))
+      errors.push(`${path}.visibility is invalid`);
     if (own(registration, 'when')) {
       const when = registration.when;
       if (!record(when) || !Object.keys(when).length
@@ -284,6 +292,16 @@ export function animalDefinitionErrors(definition) {
       errors.push('draft must contain supported boolean policies');
     } else for (const [key, value] of Object.entries(definition.draft)) {
       if (typeof value !== 'boolean') errors.push(`draft.${key} must be boolean`);
+    }
+  }
+  if (own(definition, 'selection')) {
+    const selection = definition.selection;
+    if (!record(selection) || Object.keys(selection).some(key => !['count', 'excludeSelf', 'ignoreBans'].includes(key))) {
+      errors.push('selection must contain supported selection policies');
+    } else {
+      if (!Number.isSafeInteger(selection.count) || selection.count < 1) errors.push('selection.count must be a positive safe integer');
+      for (const field of ['excludeSelf', 'ignoreBans'])
+        if (typeof selection[field] !== 'boolean') errors.push(`selection.${field} must be boolean`);
     }
   }
   if (!Array.isArray(definition.uses) || !Array.from(definition.uses).every(factKind)

@@ -277,6 +277,41 @@ test('definition-owned input readers and registration validators are callable me
   reject(definition({ registrations: [{ ...source.registrations[0], validate: null }] }));
 });
 
+test('selection contract preserves a generic positive count and explicit policies without executing or adding defaults', () => {
+  for (const count of [1, 3, 8]) {
+    const selection = { count, excludeSelf: true, ignoreBans: false };
+    const result = defineAnimal(definition({ selection }));
+    assert.deepEqual(result.selection, selection);
+    assert.notEqual(result.selection, selection);
+    assert.equal(Object.isFrozen(result.selection), true);
+  }
+  assert.equal(Object.hasOwn(defineAnimal(definition()), 'selection'), false);
+  for (const selection of [null, [], {}, { count: 0, excludeSelf: true, ignoreBans: true },
+    { count: 1.5, excludeSelf: true, ignoreBans: true },
+    { count: Number.MAX_SAFE_INTEGER + 1, excludeSelf: true, ignoreBans: true },
+    { count: 1, excludeSelf: 1, ignoreBans: true }, { count: 1, excludeSelf: true, ignoreBans: 'yes' },
+    { count: 1, excludeSelf: true, ignoreBans: true, extra: true }]) reject(definition({ selection }));
+});
+
+test('registration input contract retains synchronous authorize and basis callbacks plus explicit visibility without calling them', () => {
+  let calls = 0;
+  const hook = () => { calls++; throw new Error('must not execute during definition'); };
+  const row = { id: 'input', kind: 'fact-record', actors: ['owner', 'judge'], phases: ['postgame'],
+    command: 'record_animal_input', authorize: hook, basis: hook, validate: data => ({ ...data, normalized: true }) };
+  for (const visibility of ['public', 'owner_private', 'judge']) {
+    const saved = defineAnimal(definition({ registrations: [{ ...row, visibility }] })).registrations[0];
+    assert.equal(saved.authorize, hook);
+    assert.equal(saved.basis, hook);
+    assert.equal(saved.validate, row.validate);
+    assert.equal(saved.visibility, visibility);
+  }
+  assert.equal(calls, 0);
+  assert.equal(Object.hasOwn(defineAnimal(definition({ registrations: [row] })).registrations[0], 'visibility'), false);
+  for (const patch of [{ authorize: null }, { basis: {} }, { authorize: async () => true },
+    { basis: function* () { yield 1; } }, { visibility: 'private' }, { visibility: null }])
+    reject(definition({ registrations: [{ ...row, ...patch }] }));
+});
+
 test('demo contract: four slots retain detached pure opening/lesson data and callbacks without executing any function', () => {
   let calls = 0;
   const callback = () => { calls++; throw new Error('must not run during definition'); };
