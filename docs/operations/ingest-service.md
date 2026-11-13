@@ -14,5 +14,3 @@
 - 调试、压测和恢复使用隔离数据库，不修改正式库；运行数据与秘密不提交。
 
 启动使用 `npm run start:ingest`；联启隔离网站使用 `node scripts/dev/start-local.mjs`。协议与恢复边界见 [ingest-v2](../architecture/ingest-v2.md)，正式入口见 [运维约定](formal-beta-v2-operations.md)。
-
-目录整理只静态检查和编译，不执行上述启动入口；真实运行验收按服务阶段 P。

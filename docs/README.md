@@ -1,6 +1,7 @@
 # 文档入口
 
-事实和约定只写现行规则，用短句维护；计划、过程、checklist 和验收证据写 [records/](records/README.md)。beta 当前进度以 [现行计划第 11 节](records/plans/beta-maintainability-20261111/README.md) 为准。
+事实和约定只写现行规则，用短句维护；计划和验收写 [records/](records/README.md)。
+beta 当前进度以 [现行计划第 11 节](records/plans/beta-maintainability-20261111/README.md) 为准。
 
 - [协作与目录](governance/README.md)
 - [架构](architecture/README.md)

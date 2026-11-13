@@ -16,5 +16,5 @@
 - 卡名、种族与效果说明保留固定来源及权利说明；未知 ID 保留原 ID，静态定义不代表效果已触发，见 [数据声明](collector-CARD-DATA-NOTICE.md)。
 - 正式 Windows 构建入口为 `scripts/companion/publish-windows.ps1`；旧 build-local/build-windows 入口已退役并拒绝构建，不生成独立原型包。
 - 构建遵循 [统一约定](../../governance/builds.md)，直接写 `build/`，复用完整匹配构建，不增加 latest 或重复原型包。
-- 旧测试从基点恢复并按待办 T 重写到 src/test/companion/；编译成功不能当作实机采集或安全扫描通过。
+- 测试放 `src/test/companion/`；编译成功不能当作实机采集或安全扫描通过。
 - 用户允许普通未签名绿色软件，不额外进行杀毒扫描；不得关闭防护或伪装程序绕过提示。签名规则见 [SIGNING](collector-SIGNING.md)。

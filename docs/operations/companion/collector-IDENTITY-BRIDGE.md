@@ -22,5 +22,3 @@
 - Core `IdentityBridgeClient.WatchPartyAsync` 逐行校验并回调，取消时结束进程树，无总超时；单次 `ReadPartyAsync` 保留。
 - Agent `PartyRosterMonitor`：采集开启且游戏进程存在时后台保持一个 watch（退出后按 2 秒起、最多 30 秒退避重启；退出即视为无名单）。期望值 = 非空名单及 revision（按槽位排序的 members JSON 的 SHA-256 前 32 位小写十六进制）；与服务器回显的 `partyRevision` 相同则 status 省略 `party`，期望为空而服务器仍有则发 `"party": null`，否则发 `{schema, observedAt, source, revision, members}`。响应缺少 `partyRevision` 不改变回显；回显 null（网站重启、设备离线）会自动补发。期望 revision 变化立即唤醒主循环。
 - 打包：`scripts/companion/publish-windows.ps1` 构建 x64 桥接器，并与依赖目录全部文件一起复制到 `app/IdentityBridge/`；Desktop 发现该目录后向 Agent 传 `--identity-bridge`、`--identity-library-dir`。读取需要与游戏同等权限（本机游戏提权运行时伴侣也须提权）。
-
-旧映射、模拟内存遍历、子进程协议与心跳测试保存在基点 Git 历史，按待办 T 重写；目录整理只编译。

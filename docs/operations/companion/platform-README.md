@@ -20,5 +20,3 @@
 - 构建使用 `scripts/companion/publish-windows.ps1`，所有中间输出归 build/；发布和服务启停分别核验。
 
 详细约定：[网站授权](../../product/companion-web-authorization.md)、[更新](../../product/companion-hot-update-contract.md)、[运维](../runbook.md)、[协议](../../protocol/event-schema.md)。
-
-目录整理只编译，不启动伴侣或打包发布；线上现有 release/companion/ 在服务阶段迁移前保持原位。
