@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Safe candidates for the shared judge form. Evidence and ownership stay private. */
 export function settlementReviewCurrentValue(room, review) {
   const value = review?.currentValue;
@@ -57,7 +58,7 @@ export function settlementRegistrationRecords(room) {
     }];
     if (!saved.automatic || !saved.appliedValue || saved.withdrawn || saved.manual && !saved.reviewedDigest
         || saved.requirement !== 'viper_target') return [];
-    const request = room.current.skills?.find(item => item.id === saved.requestId && item.status === 'approved');
+    const request = declarationUses(room).find(item => item.id === saved.requestId && declarationReview(room, item)?.status === 'approved');
     if (!request) return [];
     const reviewRequired = (room.current.ingestSettlementReviews ?? []).some(item => item.requestId === saved.requestId
       && item.requirement === saved.requirement && item.status === 'pending');

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
@@ -20,8 +21,9 @@ function setup(animal = 'lion', payload = { gameRound: 10, effectiveRound: 11 })
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'playing';
   raw.players.forEach((player, index) => { raw.current.records.draft.picks[player.id] = (index ? 'elephant' : animal); });
-  raw.current.skills = [{ id: 'measurement-use', playerId: raw.players[0].id, animalKey: animal, kind: 'use',
-    payload, status: 'approved', autoAccepted: true, createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [] }];
+  setDeclarations(raw, [submittedUse({ id: 'measurement-use', playerId: raw.players[0].id, animalKey: animal,
+    payload, submittedAt: at, submittedPhase: 'during' })],
+    [{ id: 'measurement-use', status: 'approved', autoAccepted: true, resolvedAt: at, replies: [], judgeUpdates: [] }]);
   engine.restore(saved);
   return { engine, judge, players, room, act, raw: () => engine.getPrivateRoom(room.id), calls: () => calls };
 }

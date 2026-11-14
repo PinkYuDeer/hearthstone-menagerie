@@ -153,10 +153,11 @@ export function describeAnimal(definition, { ruleSet = createRuleSet([definition
     const after = builder.persisted(), result = evaluate(builder, entry);
     expectResult(result, entry.expected, 'withdrawal');
     assert.deepEqual(after.rounds, before.rounds);
-    for (const previous of before.current.skills) assert.ok(after.current.skills.some(row => row.id === previous.id), 'Withdrawal must retain declaration history');
+    for (const previous of before.current.records.declarations.uses) assert.ok(after.current.records.declarations.uses.some(row => row.id === previous.id), 'Withdrawal must retain declaration history');
+    for (const previous of before.current.skills) assert.ok(after.current.skills.some(row => row.id === previous.id), 'Withdrawal must retain review history');
     const afterFacts = new Set(builder.factHistoryIds());
     for (const id of beforeFacts) assert.ok(afterFacts.has(id), 'Withdrawal must retain fact history');
-    assert.deepEqual(after.current.locks, before.current.locks);
+    assert.deepEqual(after.current.records.declarations.diceRolls, before.current.records.declarations.diceRolls);
     assert.deepEqual(animalSemantics(evaluate(builder.replay(), entry)), animalSemantics(result));
     entry.history?.(after, before);
   });

@@ -41,9 +41,11 @@ const fixture = (others = [], matchRound = 2) => {
   };
   const request = (actor, payload, { id = `use-${s.input.current.skills.length}`, stage = 'during', excludeUseId } = {}) => {
     const snapshot = room(), god = actor === 'god', input = derive(rules, snapshot);
-    const envelope = god ? { id, actorType: 'god', ownerId: snapshot.god.id,
-      animalKey: snapshot.current.records.draft.godAnimalKey, payload }
-      : { id, playerId: actor, animalKey: snapshot.current.records.draft.picks[actor], payload };
+    const sourceUseId = input.instances.find(instance => instance.state === 'active'
+      && instance.owner === (god ? snapshot.god.id : actor) && instance.sourceUseId != null)?.sourceUseId;
+    const envelope = { id, kind: 'use', payload, ...(sourceUseId == null ? {} : { sourceUseId }),
+      ...(god ? { actorType: 'god', ownerId: snapshot.god.id, animalKey: snapshot.current.records.draft.godAnimalKey }
+        : { playerId: actor, animalKey: snapshot.current.records.draft.picks[actor] }) };
     const validated = validateDeclaration(rules, snapshot, envelope, { stage, excludeUseId,
       clock: input.facts.get('game.clock', {}), suppression: evaluate().suppression });
     // The correction-only branch is explicitly a pure validator contract, not an accepted write.

@@ -172,7 +172,8 @@ test('archive blocked animal missing evidence → excluded before comparison', (
   const source = archive(), game = source.rounds[0];
   const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'fox')
     .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved', id: 'archived-fox' }).productRoom();
-  game.records.draft.picks.A = authored.current.records.draft.picks.A; game.skills = copy(authored.current.skills);
+  game.records.draft.picks.A = authored.current.records.draft.picks.A;
+  game.records.declarations = copy(authored.current.records.declarations); game.skills = copy(authored.current.skills);
   const found = excluded(source, 'missing-archived-evidence');
   assert.ok(found.needs.length > 0);
 });
@@ -183,7 +184,9 @@ test('archive diagnostics (duplicate accepted declaration identity) → explicit
     .declare('A', { targetId: 'H' }, { status: 'approved', id: 'ambiguous-use' }).productRoom();
   game.records.draft.picks.A = authored.current.records.draft.picks.A;
   // Corrupt persisted identity is intentional at the pure archive input boundary.
-  game.skills = [copy(authored.current.skills[0]), copy(authored.current.skills[0])];
+  game.records.declarations = copy(authored.current.records.declarations);
+  game.records.declarations.uses = [copy(authored.current.records.declarations.uses[0]), copy(authored.current.records.declarations.uses[0])];
+  game.skills = copy(authored.current.skills);
   const found = excluded(source, 'blocked-archived-derivation');
   assert.ok(found.diagnostics.some(row => row.code === 'ambiguous_use_id'));
 });
@@ -291,6 +294,7 @@ test('archive approved weasel original declaration → real engine preserves sco
   const source = archive(), game = source.rounds[0];
   const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('D', 'weasel')
     .declare('D', { targetId: 'H' }, { status: 'approved', id: 'saved-weasel' }).productRoom();
+  game.records.declarations = copy(authored.current.records.declarations);
   game.skills = copy(authored.current.skills);
   for (const [playerId, delta] of [['D', 1], ['H', -1]]) {
     const row = game.results.find(row => row.playerId === playerId);

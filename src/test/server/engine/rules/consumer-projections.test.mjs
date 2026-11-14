@@ -72,7 +72,7 @@ test('consumer account/animal stats: native/copy/symbiosis ownership stays separ
 test('consumer stats: bad copy target or pregrant God protection stays unknown without losing recorded score samples', () => {
   for (const origin of ['copy', 'symbiosis', 'god-copy']) {
     const engine = history(origin), room = archivedRoom(engine), round = room.rounds[0];
-    if (origin === 'copy') round.skills.find(use => use.id === 'saved-copy').payload.targetId = 'D';
+    if (origin === 'copy') round.records.declarations.uses.find(use => use.id === 'saved-copy').payload.targetId = 'D';
     else round.skillTrace[0].effectRound = 8;
     const before = copy(room), account = accountStats(engine, playerName('A'));
     assert.equal(account.summary.totalScore, 9);

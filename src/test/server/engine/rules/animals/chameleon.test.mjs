@@ -1,3 +1,5 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -70,7 +72,7 @@ test('chameleon catalog: unchanged original id34/1107, exact licensed original p
 });
 
 test('chameleon pool: three distinct released forms exclude only self, ignoring BAN and already-selected animals', () => {
-  const pool = [chameleon, deer, mouse, bear], room = { current: { records: { draft: { ...createDraftRecords(),
+  const pool = [chameleon, deer, mouse, bear], room = { current: { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords(),
     bans: { judge: ['deer', 'bear'] }, picks: { B: 'mouse' } } } } };
   assert.deepEqual(drawSelectionOptions(chameleon, pool, () => 0, room), ['deer', 'mouse', 'bear'].toSorted((a, b) =>
     pool.find(row => row.key === a).catalog.id - pool.find(row => row.key === b).catalog.id));
@@ -137,7 +139,7 @@ test('chameleon native selected declaration: actual deer schema/limits and score
   const result = runPipeline(s.build(rules)), scores = result.effects.filter(row => row.kind === 'score' && row.source.animalKey === 'deer');
   assert.deepEqual(scores.map(row => [row.recipient, row.delta]), [['A', 7]]);
   assert.equal(scores[0].source.selectedAnimalKey, 'chameleon'); assert.equal(scores[0].source.origin, 'native');
-  assert.equal(s.input.current.records.draft.picks.A, 'chameleon'); assert.equal(s.input.current.skills[0].animalKey, 'chameleon');
+  assert.equal(s.input.current.records.draft.picks.A, 'chameleon'); assert.equal(declarationUses(s.input)[0].animalKey, 'chameleon');
   assert.equal(result.effects.some(row => row.source.animalKey === 'chameleon'), false);
 });
 
@@ -145,14 +147,14 @@ test('chameleon actual parrot copies confirmed form directly, and neither donor 
   const f = fixture(); f.act('prepare_animal_choice', { ownerId: f.ownerId }, f.players[0]);
   f.act('confirm_animal_form', { ownerId: f.ownerId, animalKey: 'deer' });
   f.act('request_skill', { kind: 'copy', payload: { targetId: f.ownerId } }, f.players[1]);
-  const copy = f.raw().current.skills.find(row => row.kind === 'copy');
+  const copy = declarationUses(f.raw()).find(row => row.kind === 'copy');
   assert.equal(copy.payload.copiedAnimalKey, 'deer');
   assert.throws(() => f.act('confirm_animal_form', { ownerId: f.ownerId, animalKey: 'dog' }), { status: 409 });
   const g = fixture(); g.act('prepare_animal_choice', { ownerId: g.ownerId }, g.players[0]);
   g.act('confirm_animal_form', { ownerId: g.ownerId, animalKey: 'parrot' });
   g.act('request_skill', { kind: 'copy', payload: { targetId: g.raw().players[2].id } }, g.players[0]);
   g.act('request_skill', { kind: 'use', payload: { targetId: g.raw().players[3].id } }, g.players[0]);
-  const uses = g.raw().current.skills.filter(row => row.playerId === g.ownerId);
+  const uses = declarationUses(g.raw()).filter(row => row.playerId === g.ownerId);
   assert.equal(uses[1].payload.copiedAnimalKey, 'mouse'); assert.equal(uses[1].sourceUseId, uses[0].id);
   assert.equal(uses.every(row => row.animalKey === 'chameleon'), true);
 });
@@ -176,7 +178,7 @@ test('chameleon first-game God: may select before binding, confirmed passive for
 test('chameleon rooster achievement: actual positive four virtues qualify only faux for native form and confirmed God form', () => {
   const trace = ['文', '武', '勇', '仁'].map(virtue => ({ animalKey: 'rooster', requestId: 'virtues', playerId: 'A', sourceId: 'A',
     actorType: 'player', label: `五德·${virtue}`, delta: 1 }));
-  const round = { records: { draft: { ...createDraftRecords(), picks: { A: 'chameleon' },
+  const round = { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'chameleon' },
     abilitySelections: { A: confirmed('rooster') } } }, results: [{ playerId: 'A', rank: 1, trace }] };
   const ctx = { room: {}, round, players: new Map([['A', { name: 'Chameleon' }]]), helpers: {
     definition: key => animals.find(row => row.key === key), rawTrace: result => result.trace,

@@ -1,3 +1,5 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+import { abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 /** Pure admission of authenticated companion observations (moved unchanged
  * from ingest-command-records.mjs). It reads declaration grants, so it is kept
  * apart from sealed snapshot admission, which loads no animal definition. */
@@ -13,18 +15,23 @@ const fail = message => { throw Object.assign(new Error(message), { status: 409 
 /** Narrow authenticated companion observations. Rule outcomes are forbidden;
  * unsupported raw shapes must gain their own tested observation mapping first. */
 function observationSource(room, payload) {
-  const use = payload.skillRequestId == null ? null : room.current.skills?.find(use => use.id === payload.skillRequestId);
-  if (payload.skillRequestId != null && (!use || use.status !== 'approved' || use.withdrawn || use.withdrawnAt
-    || (use.kind ?? use.payload?.mode) === 'copy')) fail('伴侣测量关联的声明已失效');
+  const use = payload.skillRequestId == null ? null : declarationUses(room).find(use => use.id === payload.skillRequestId);
+  const review = payload.skillRequestId == null ? null : declarationReview(room, payload.skillRequestId);
+  const instances = payload.skillRequestId == null ? [] : deriveGrants(room);
+  const anchor = !use && review?.abilityRef
+    ? abilityReferenceInputs(room, instances).rows.find(row => row.useId === payload.skillRequestId) : null;
+  if (payload.skillRequestId != null && (review?.status !== 'approved' || !use && !anchor
+    || use && (use.withdrawal.active || use.kind === 'copy'))) fail('伴侣测量关联的声明已失效');
   let playerId = payload.playerId;
-  if (use) {
-    let key; try { key = animalForUse(room, use); } catch { fail('声明授予关系不明确'); }
-    const sourceId = use.actorType === 'god' ? room.current.god?.boundPlayerId : use.playerId;
-    if (playerId != null && playerId !== sourceId || payload.actorType != null && payload.actorType !== (use.actorType ?? 'player')
-      || payload.ownerId != null && payload.ownerId !== (use.actorType === 'god' ? use.ownerId : use.playerId)) fail('测量选手与声明实际主体不符');
-    const grant = deriveGrants(room).find(grant => grant.state === 'active' && grant.subject === sourceId && grant.animalKey === key
-      && (grant.origin === 'symbiosis') === (use.actorType === 'god')
-      && grant.owner === (use.actorType === 'god' ? use.ownerId : use.playerId));
+  if (use || anchor) {
+    let key; try { key = use ? animalForUse(room, use) : anchor.animalKey; } catch { fail('声明授予关系不明确'); }
+    const actorType = use?.actorType ?? anchor.actorType;
+    const sourceId = use ? actorType === 'god' ? room.current.god?.boundPlayerId : use.playerId : anchor.subjectId;
+    const ownerId = use ? actorType === 'god' ? use.ownerId : use.playerId : anchor.ownerId;
+    if (playerId != null && playerId !== sourceId || payload.actorType != null && payload.actorType !== actorType
+      || payload.ownerId != null && payload.ownerId !== ownerId) fail('测量选手与声明实际主体不符');
+    const grant = instances.find(grant => grant.state === 'active' && grant.subject === sourceId && grant.animalKey === key
+      && (grant.origin === 'symbiosis') === (actorType === 'god') && grant.owner === ownerId);
     if (!grant) fail('测量声明没有当前合法授予来源');
     return { playerId: sourceId, animalKey: key };
   }

@@ -7,6 +7,7 @@ import { roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers
 import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { bindExecutionPenalty, reviewExecutionPenalty } from '#server/engine/rules/kernel/execution-penalties.mjs';
 
 const clone = structuredClone;
@@ -32,20 +33,22 @@ function early(room, payload, ctx) {
 function animalDecision(room, payload, ctx, commandType = 'adjudicate_panda') {
   exact(payload, ['requestId', 'playerId', 'instanceId', 'payload', 'note']);
   const supports = definition => definition?.registrations?.find(row => row.command === commandType);
-  let use = null;
+  let use = null, review = null, identity = null;
   if (payload.requestId != null) {
-    use = room.current.skills?.find(use => use.id === payload.requestId);
-    if (!use || use.status !== 'approved' || use.withdrawn || use.withdrawnAt || use.withdrawnWithRequestId
-      || (use.kind ?? use.payload?.mode) === 'copy') fail('请选择当前有效技能来源', 409);
+    use = declarationUses(room).find(use => use.id === payload.requestId);
+    review = declarationReview(room, payload.requestId);
+    identity = use ?? review?.abilityRef;
+    if (!identity || review?.status !== 'approved' || use && (use.withdrawal.active || use.kind === 'copy'))
+      fail('请选择当前有效技能来源', 409);
     let animalKey;
-    try { animalKey = animalForUse(room, use); } catch { fail('技能授予来源不明确', 409); }
+    try { animalKey = use ? animalForUse(room, use) : identity.animalKey; } catch { fail('技能授予来源不明确', 409); }
     if (!supports(RULE_SET.animals.find(row => row.key === animalKey))) fail('当前技能不支持本项裁定', 409);
   }
   const grants = deriveGrants(room).filter(grant => supports(RULE_SET.animals.find(row => row.key === grant.animalKey))
     && grant.state === 'active' && (payload.instanceId == null || grant.instanceId === payload.instanceId)
     && (payload.playerId == null || grant.subject === payload.playerId)
-    && (!use || grant.owner === (use.actorType === 'god' ? use.ownerId : use.playerId)
-      && (grant.origin === 'symbiosis') === (use.actorType === 'god')));
+    && (!identity || grant.owner === (identity.actorType === 'god' ? identity.ownerId : identity.playerId)
+      && (grant.origin === 'symbiosis') === (identity.actorType === 'god')));
   if (grants.length !== 1) fail('请明确选择唯一实际技能来源', 409);
   const grant = grants[0], data = payload.payload;
   if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length) fail('请填写有效裁定');
@@ -54,7 +57,7 @@ function animalDecision(room, payload, ctx, commandType = 'adjudicate_panda') {
     && row.instanceId === grant.instanceId && sameScope(row.scope, ctx.scope));
   const result = registration.validate(data, { selected: { use, playerId: grant.subject }, players: room.players,
     params: definition.params, previous, fail, note });
-  return { use, grant, ...result, note: note(payload.note) };
+  return { use, review, grant, ...result, note: note(payload.note) };
 }
 function penalty(room, payload, ctx) {
   exact(payload, ['penaltyId', 'active', 'note', 'version']);
@@ -97,9 +100,8 @@ function definition(type, authority, recordPaths, check, mutate, allowedPhases =
 function affordability(room, payload) {
   exact(payload, ['requestId', 'playerId', 'gameRound', 'acceptedCannotUpgrade', 'evidenceDigest', 'note']);
   if (typeof payload.acceptedCannotUpgrade !== 'boolean') fail('请选择裁判复核结论');
-  const use = room.current.skills?.find(row => row.id === payload.requestId);
-  if (!use || use.status !== 'approved' || use.withdrawn || use.withdrawnAt || use.withdrawnWithRequestId
-    || (use.kind ?? use.payload?.mode) === 'copy') fail('请选择当前有效的小猫或兔子声明', 409);
+  const use = declarationUses(room).find(row => row.id === payload.requestId);
+  if (!use || declarationReview(room, use)?.status !== 'approved' || use.withdrawal.active || use.kind === 'copy') fail('请选择当前有效的小猫或兔子声明', 409);
   let animalKey; try { animalKey = animalForUse(room, use); } catch { fail('升本技能授予来源不明确', 409); }
   const definition = RULE_SET.animals.find(row => row.key === animalKey);
   if (!definition?.registrations?.some(row => row.command === payload.type)) fail('当前技能不支持升本能力复核', 409);
@@ -151,8 +153,8 @@ const commands = [
         scope: clone(ctx.scope), overrides: value.overrides, simultaneousPlayerIds: value.simultaneousPlayerIds,
         at: ctx.at, actor: actor(ctx), note: value.note };
       const skills = clone(room.current.skills ?? []);
-      if (value.use) {
-        const use = skills.find(use => use.id === value.use.id);
+      if (value.review) {
+        const use = skills.find(use => use.id === value.review.id);
         use.payload = { ...use.payload, overrides: clone(value.overrides), simultaneousPlayerIds: clone(value.simultaneousPlayerIds) };
         use.judgeUpdates = [...(use.judgeUpdates ?? []), { id: saved.id, kind: saved.kind, payload: clone(use.payload),
           createdAt: ctx.at, scope: clone(ctx.scope), actor: actor(ctx), note: value.note }];

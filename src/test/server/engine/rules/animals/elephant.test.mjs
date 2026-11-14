@@ -1,3 +1,4 @@
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import mouse from '#server/engine/rules/animals/mouse.mjs';
 import flamingo from '#server/engine/rules/animals/flamingo.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
@@ -104,7 +105,7 @@ const suite = describeAnimal(elephant, {
   withdrawal: [
     { opponents: [parrot], id: 'copy-grant', baseline: copied, recordId: 'elephant-grant',
       expected: { state: 'ready', results: { A: { skillScore: 0 }, B: { skillScore: 0, finalScore: 1 } } },
-      history: room => assert.equal(room.current.skills.find(row => row.id === 'elephant-grant').withdrawn, true) },
+      history: room => assert.equal(declarationUses(room).find(row => row.id === 'elephant-grant').withdrawal.active, true) },
     { opponents: [parrot], id: 'god-copy-retains-native', baseline: () => doubled(9), recordId: 'god-elephant-grant',
       expected: { state: 'ready', results: { A: { skillScore: 2, finalScore: 3 } } } },
     { id: 'required-timing', baseline: borrowed, recordId: 'death:A',
@@ -171,7 +172,7 @@ for (const [timing, total] of [[8, 2], [9, 4]])
 test('elephant 庇护: native and copied instances → no passive request exists before or after calculation', () => {
   for (const [builder, opponents] of [[native(), []], [copied(), [parrot]], [borrowed(), []], [doubled(9), [parrot]]]) {
     const before = builder.persisted(), built = builder.build(rulesFor(opponents)); runPipeline(built);
-    assert.equal(before.current.skills.every(row => row.kind === 'copy'), true);
+    assert.equal(declarationUses(before).every(row => row.kind === 'copy'), true);
     assert.equal(built.records.declarations.every(row => row.kind === 'copy'), true);
     assert.deepEqual(builder.persisted(), before);
   }

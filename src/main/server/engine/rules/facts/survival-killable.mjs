@@ -1,3 +1,4 @@
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { known, unknown, conflict, mergeRows, selected, effectiveFactEvents, withinProjection, keyObject, uniqueRefs, human,
@@ -133,8 +134,11 @@ function observations(room, context = {}) {
   const reports = (room.current?.battleReports ?? []).filter(row => currentRecord(row)
     && withinProjection(row, context) && (row.metric === 'survival' || row.metric == null && row.killable != null))
     .map(row => {
-      const aliases = (room.current?.skills ?? []).filter(use => use.id === (row.skillRequestId ?? row.requestId));
-      return { ...row, playerId: row.playerId ?? (aliases.length === 1 ? aliases[0].playerId : undefined),
+      const requestId = row.skillRequestId ?? row.requestId;
+      const subjects = declarationUses(room).filter(use => use.id === requestId).map(use => use.playerId);
+      for (const review of room.current?.skills ?? [])
+        if (review.id === requestId && review.abilityRef) subjects.push(review.abilityRef.playerId);
+      return { ...row, playerId: row.playerId ?? (subjects.length === 1 ? subjects[0] : undefined),
         collection: 'battleReports' };
     });
   const physical = effectiveFactEvents(room, context).filter(row => currentRecord(row)

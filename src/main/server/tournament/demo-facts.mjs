@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Only simulated physical observations are registered here. Kills, battle
  * reports and standings are recorded through the ordinary public commands. */
 import { createHash } from 'node:crypto';
@@ -65,12 +66,12 @@ const pureFactPlan = (room, kind, key, value, suffix) => ({ actor: 'judge', payl
 const hasFact = (room, kind, key) => (room.current.ruleFacts ?? []).some(row => row.status !== 'withdrawn'
   && row.kind === kind && Object.entries(key).every(([name, value]) => JSON.stringify(row.key?.[name]) === JSON.stringify(value)));
 function animalIntents(room, purpose, { mode = null, choose = items => items[0], shuffle = items => [...items] } = {}) {
-  return (room.current.skills ?? []).filter(request => activeUse(request) && request.status === 'approved'
+  return declarationUses(room).filter(request => activeUse(room, request) && declarationReview(room, request)?.status === 'approved'
     && kindOf(request) !== 'copy').flatMap(request => {
     const animalKey = animalForUse(room, request), definition = definitionFor(animalKey);
     const source = { animalKey, playerId: request.playerId ?? null, actorType: request.actorType ?? 'player',
       ownerId: request.ownerId ?? request.playerId ?? null };
-    return definition?.demo?.plans?.({ room, source, request, purpose, mode, choose, shuffle,
+    return definition?.demo?.plans?.({ room, source, request, review: declarationReview(room, request), purpose, mode, choose, shuffle,
       helpers: { hasFact: (kind, key) => hasFact(room, kind, key),
         factPlan: (kind, key, value, suffix) => pureFactPlan(room, kind, key, value, suffix) } }) ?? [];
   });
@@ -158,7 +159,7 @@ export function demoAnimalInputPlan(room, judgeToken, { choose = items => items[
     if (row.state !== 'open' || row.kind !== 'fact' || query?.kind !== 'ability.input'
       || typeof query.key?.registrationId !== 'string') continue;
     const root = decodeURIComponent(row.instanceId.split(':')[0]);
-    const use = (room.current.skills ?? []).find(use => use.id === root);
+    const use = declarationUses(room).find(use => use.id === root);
     const candidates = instances.filter(instance => instance.state === 'active' && (instance.instanceId === root
       || use && instance.subject === use.playerId && instance.owner === (use.actorType === 'god' ? use.ownerId : use.playerId)
         && instance.animalKey === animalForUse(room, use)));

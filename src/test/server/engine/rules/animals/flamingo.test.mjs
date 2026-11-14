@@ -1,3 +1,4 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -130,8 +131,10 @@ test('flamingo归档成就：三名实际被目标击杀者均关联有效明细
     victimId, gameRound: 9 + index, lethal: true }));
   const trace = events.map(event => ({ combatEventId: event.id, effectRound: event.gameRound,
     label: `火烈鸟·操纵：第 ${event.gameRound}回合目标真正击杀` }));
-  const context = { results: new Map(ids.map(playerId => [playerId, { playerId }])), skill: { playerId: 'A' },
-    data: { targetId: 'B' }, trace, fromRound: 9, finalRound: 11, ownerName: 'ArchiveFlamingo',
+  const declaration = submittedUse({ id: 'archive-flamingo', playerId: 'A', animalKey: 'flamingo', payload: { targetId: 'B' } });
+  const context = { results: new Map(ids.map(playerId => [playerId, { playerId }])), declaration,
+    instance: { instanceId: 'native-flamingo', subject: 'A', origin: 'native' }, review: { id: declaration.id, status: 'approved' },
+    data: declaration.payload, trace, fromRound: 9, finalRound: 11, ownerName: 'ArchiveFlamingo',
     helpers: { combatEvents: events } };
   assert.deepEqual(flamingo.achievements.forUse(context), [{ name: 'ArchiveFlamingo', id: 'mastermind_flamingo' }]);
   assert.deepEqual(flamingo.achievements.forUse({ ...context, trace: trace.slice(0, 2) }), []);

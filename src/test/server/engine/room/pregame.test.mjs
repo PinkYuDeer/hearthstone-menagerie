@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const at = '2026-11-08T12:00:00.000Z';
 function setup(animal = 'deer', extra = {}) {
@@ -30,9 +31,10 @@ const ids = f => f.raw().players.map(player => player.id);
 test('legal player declaration is automatically approved exactly once without manual review, facts, or synthetic receipts', () => {
   const f = setup(), before = f.raw(), count = f.derives();
   const dto = f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] }, operationId: 'pregame-deer-operation-0001' });
-  const raw = f.raw(), use = raw.current.skills[0];
-  assert.equal(use.status, 'approved'); assert.equal(use.autoAccepted, true); assert.equal(use.payload.targetId, ids(f)[1]);
-  assert.equal(use.judgeUpdates[0].kind, 'automatic_acceptance'); assert.equal(use.judgeUpdates[0].recordedBy.role, 'system');
+  const raw = f.raw(), use = declarationUses(raw)[0];
+  const review = declarationReview(raw, use);
+  assert.equal(review.status, 'approved'); assert.equal(review.autoAccepted, true); assert.equal(use.payload.targetId, ids(f)[1]);
+  assert.equal(review.judgeUpdates[0].kind, 'automatic_acceptance'); assert.equal(review.judgeUpdates[0].recordedBy.role, 'system');
   assert.equal(f.derives() - count, 1); assert.deepEqual(raw.current.ruleFacts, before.current.ruleFacts);
   assert.deepEqual(raw.current.notificationConfirmations, before.current.notificationConfirmations);
   assert.deepEqual(raw.current.executionConfirmations, before.current.executionConfirmations);
@@ -57,8 +59,8 @@ test('God owner submits only chosen ability; prebinding declaration remains orig
   const f = setup(), state = f.engine.serialize();
   state.rooms[f.room.id].current.records.draft.godAnimalKey = 'mouse'; f.engine.restore(state);
   f.act(f.judge, 'request_god_skill', { payload: { targetId: ids(f)[2] } });
-  const use = f.raw().current.skills[0]; assert.equal(use.actorType, 'god'); assert.equal(use.ownerId, f.raw().god.id);
-  assert.equal(use.playerId, null); assert.equal(use.declaredBeforeBinding, true); assert.equal(use.status, 'approved');
+  const use = declarationUses(f.raw())[0]; assert.equal(use.actorType, 'god'); assert.equal(use.ownerId, f.raw().god.id);
+  assert.equal(use.playerId, null); assert.equal(use.beforeBinding, true); assert.equal(declarationReview(f.raw(), use).status, 'approved');
   assert.equal(f.raw().current.god.boundPlayerId, null); assert.deepEqual(f.raw().current.ruleFacts ?? [], []);
 });
 
@@ -66,22 +68,22 @@ test('copy approval grants an independent active use; withdrawing copy retires i
   const f = setup('parrot'), state = f.engine.serialize();
   state.rooms[f.room.id].current.records.draft.picks[ids(f)[1]] = 'deer'; f.engine.restore(state);
   f.act(f.players[0], 'request_skill', { payload: { mode: 'copy', targetId: ids(f)[1] } });
-  const copy = f.raw().current.skills[0]; assert.equal(copy.kind, 'copy'); assert.equal(copy.status, 'approved');
+  const copy = declarationUses(f.raw())[0]; assert.equal(copy.kind, 'copy'); assert.equal(declarationReview(f.raw(), copy).status, 'approved');
   f.act(f.players[0], 'request_skill', { payload: { mode: 'use', copiedAnimalKey: 'deer', targetId: ids(f)[2] } });
-  const dependent = f.raw().current.skills[1]; assert.equal(dependent.sourceUseId, copy.id);
+  const dependent = declarationUses(f.raw())[1]; assert.equal(dependent.sourceUseId, copy.id);
   f.act(f.players[0], 'withdraw_skill', { requestId: copy.id });
-  const uses = f.raw().current.skills;
-  assert.ok(uses.every(use => use.status === 'rejected' && use.withdrawn));
-  assert.equal(uses[1].withdrawnWithRequestId, copy.id); assert.equal(uses[1].withdrawalReason, 'copy_withdrawn');
+  const uses = declarationUses(f.raw());
+  assert.ok(uses.every(use => declarationReview(f.raw(), use).status === 'rejected' && use.withdrawal.active));
+  assert.equal(uses[1].withdrawal.causeUseId, copy.id); assert.equal(uses[1].withdrawal.reason, 'copy_withdrawn');
   assert.equal(uses.length, 2);
 });
 
 test('owner revisions revalidate exact schema and counts, append original audit, reject stale revision without state changes', () => {
   const f = setup(); f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] } });
-  const original = f.raw().current.skills[0];
+  const original = declarationUses(f.raw())[0];
   f.act(f.players[0], 'revise_skill', { requestId: original.id, version: 0, payload: { targetId: ids(f)[2] } });
-  const changed = f.raw().current.skills[0]; assert.equal(changed.revision, 1); assert.equal(changed.payload.targetId, ids(f)[2]);
-  assert.deepEqual(changed.judgeUpdates.at(-1).previousPayload, original.payload);
+  const changed = declarationUses(f.raw())[0]; assert.equal(changed.revision, 1); assert.equal(changed.payload.targetId, ids(f)[2]);
+  assert.deepEqual(declarationReview(f.raw(), changed).judgeUpdates.at(-1).previousPayload, original.payload);
   const before = f.engine.serialize();
   assert.throws(() => f.act(f.players[0], 'revise_skill', { requestId: original.id, version: 0, payload: { targetId: ids(f)[3] } }), { status: 409 });
   assert.throws(() => f.act(f.players[1], 'withdraw_skill', { requestId: original.id }), { status: 403 });
@@ -90,43 +92,45 @@ test('owner revisions revalidate exact schema and counts, append original audit,
 
 test('a real room judge may supplement declarations without becoming a mandatory approval gate', () => {
   const f = setup(); f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] } });
-  const use = f.raw().current.skills[0];
+  const use = declarationUses(f.raw())[0];
   f.act(f.judge, 'resolve_skill', { requestId: use.id, approved: true, payload: { targetId: ids(f)[2] }, note: 'manual supplement' });
-  const after = f.raw().current.skills[0]; assert.equal(after.status, 'approved'); assert.equal(after.payload.targetId, ids(f)[2]);
-  assert.equal(after.judgeUpdates.at(-1).recordedBy.role, 'judge'); assert.equal(after.judgeUpdates.at(-1).source, 'human');
-  assert.deepEqual(after.judgeUpdates.at(-1).previousPayload, use.payload);
+  const after = declarationUses(f.raw())[0]; const review = declarationReview(f.raw(), after); assert.equal(review.status, 'approved'); assert.equal(after.payload.targetId, ids(f)[2]);
+  assert.equal(review.judgeUpdates.at(-1).recordedBy.role, 'judge'); assert.equal(review.judgeUpdates.at(-1).source, 'human');
+  assert.deepEqual(review.judgeUpdates.at(-1).previousPayload, use.payload);
 });
 
 test('manual resolve changes advance both declaration versions; stale client edits are rejected atomically and current edits remain valid', () => {
   const f = setup(); f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] } });
-  const original = f.raw().current.skills[0];
+  const original = declarationUses(f.raw())[0], originalReview = declarationReview(f.raw(), original);
   f.act(f.judge, 'resolve_skill', { requestId: original.id, approved: true, payload: { targetId: ids(f)[2] }, note: 'measured correction' });
-  const corrected = f.raw().current.skills[0];
+  const corrected = declarationUses(f.raw())[0];
   assert.equal(corrected.revision, original.revision + 1);
-  assert.equal(corrected.evidenceRevision, original.evidenceRevision + 1);
-  assert.deepEqual(corrected.judgeUpdates.at(-1).previousPayload, original.payload);
+  assert.equal(declarationReview(f.raw(), corrected).evidenceRevision, originalReview.evidenceRevision + 1);
+  assert.deepEqual(declarationReview(f.raw(), corrected).judgeUpdates.at(-1).previousPayload, original.payload);
   const state = f.engine.serialize();
   assert.throws(() => f.act(f.players[0], 'revise_skill', { requestId: original.id, version: original.revision,
     payload: { targetId: ids(f)[3] } }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), state);
   f.act(f.players[0], 'revise_skill', { requestId: original.id, version: corrected.revision, payload: { targetId: ids(f)[3] } });
-  assert.equal(f.raw().current.skills[0].revision, corrected.revision + 1);
-  assert.equal(f.raw().current.skills[0].payload.targetId, ids(f)[3]);
+  assert.equal(declarationUses(f.raw())[0].revision, corrected.revision + 1);
+  assert.equal(declarationUses(f.raw())[0].payload.targetId, ids(f)[3]);
 });
 
 test('unchanged resolve and automatic acceptance do not advance declaration versions, irrespective of payload property order', () => {
   const f = setup('viper'); f.act(f.players[0], 'request_skill', { payload: { gameRound: 6, targetRank: 2 } });
-  const original = f.raw().current.skills[0];
+  const original = declarationUses(f.raw())[0], originalReview = declarationReview(f.raw(), original);
   f.act(f.judge, 'resolve_skill', { requestId: original.id, approved: true, payload: { targetRank: 2, gameRound: 6 } });
-  const unchanged = f.raw().current.skills[0];
-  assert.equal(unchanged.revision, original.revision); assert.equal(unchanged.evidenceRevision, original.evidenceRevision);
-  assert.deepEqual(unchanged.judgeUpdates.slice(0, original.judgeUpdates.length), original.judgeUpdates);
+  const unchanged = declarationUses(f.raw())[0];
+  assert.equal(unchanged.revision, original.revision); assert.equal(declarationReview(f.raw(), unchanged).evidenceRevision, originalReview.evidenceRevision);
+  assert.deepEqual(declarationReview(f.raw(), unchanged).judgeUpdates.slice(0, originalReview.judgeUpdates.length), originalReview.judgeUpdates);
   const saved = f.engine.serialize(), pending = saved.rooms[f.room.id].current.skills[0]; pending.status = 'pending';
   f.engine.restore(saved);
   assert.equal(f.engine.acceptFormalDeclarations(f.room.id).actions.length, 1);
-  const accepted = f.raw().current.skills[0];
-  assert.equal(accepted.revision, original.revision); assert.equal(accepted.evidenceRevision, original.evidenceRevision);
-  assert.equal(accepted.status, 'approved'); assert.equal(accepted.autoAccepted, true);
+  const accepted = declarationUses(f.raw())[0];
+  assert.equal(accepted.revision, original.revision);
+  const acceptedReview = declarationReview(f.raw(), accepted);
+  assert.equal(acceptedReview.evidenceRevision, originalReview.evidenceRevision);
+  assert.equal(acceptedReview.status, 'approved'); assert.equal(acceptedReview.autoAccepted, true);
 });
 
 test('start_game validates exact missing declarations and audits actual non-use without creating any obligation receipt', () => {
@@ -151,14 +155,15 @@ test('declaration skips never waive real notification acknowledgement obligation
 });
 
 test('pending input can be revalidated by private server method without a human approval prerequisite', () => {
-  const f = setup(), saved = f.engine.serialize();
-  saved.rooms[f.room.id].current.skills.push({ id: 'pending-deer', playerId: ids(f)[0], animalKey: 'deer', kind: 'use',
-    payload: { targetId: ids(f)[1] }, status: 'pending', createdAt: at, replies: [], judgeUpdates: [] });
+  const f = setup();
+  f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] } });
+  const saved = f.engine.serialize();
+  saved.rooms[f.room.id].current.skills[0].status = 'pending';
   f.engine.restore(saved);
   const result = f.engine.acceptFormalDeclarations(f.room.id);
   assert.equal(result.actions.length, 1); assert.deepEqual(result.waiting, []);
-  assert.equal(f.raw().current.skills[0].status, 'approved');
-  assert.equal(f.raw().current.skills[0].autoAccepted, true);
+  assert.equal(declarationReview(f.raw(), declarationUses(f.raw())[0]).status, 'approved');
+  assert.equal(declarationReview(f.raw(), declarationUses(f.raw())[0]).autoAccepted, true);
 });
 
 test('automatic pregame advance is bounded and requires private exact real readiness before waiver', () => {
@@ -181,8 +186,8 @@ test('empty-schema declaration: only the empty payload is accepted; activate and
     assert.deepEqual(f.engine.serialize(), before); assert.equal(f.derives(), count);
   }
   f.act(f.players[0], 'request_skill', { payload: {} });
-  assert.equal(f.raw().current.skills[0].status, 'approved');
-  assert.deepEqual(f.raw().current.skills[0].payload, {});
+  assert.equal(declarationReview(f.raw(), declarationUses(f.raw())[0]).status, 'approved');
+  assert.deepEqual(declarationUses(f.raw())[0].payload, {});
   const deer = setup('deer'), before = deer.engine.serialize();
   assert.throws(() => deer.act(deer.players[0], 'request_skill', { payload: { activate: true, targetId: ids(deer)[1] } }), { status: 400 });
   assert.deepEqual(deer.engine.serialize(), before);
@@ -193,9 +198,11 @@ test('koi activation records one server lock and publishes the same roll without
   const operationId = 'pregame-koi-operation-0001';
   f.act(f.players[0], 'request_skill', { payload: {}, operationId });
   const raw = f.raw(), own = f.engine.getRoom(f.room.id, f.players[0].token), anonymous = f.engine.getRoom(f.room.id);
-  assert.deepEqual(raw.current.locks[operationId], [1, 1]);
-  assert.equal(raw.current.skills[0].operationId, operationId);
-  assert.equal(raw.current.skills[0].koiRoll, undefined); assert.equal(raw.current.skills[0].payload.dice, undefined);
-  assert.deepEqual(own.current.skills[0].koiRoll.dice, raw.current.locks[operationId]);
+  const roll = raw.current.records.declarations.diceRolls[0];
+  assert.equal(roll.useId, declarationUses(raw)[0].id); assert.equal(roll.id, operationId);
+  assert.deepEqual(roll.dice, [1, 1]);
+  assert.equal(declarationReview(raw, declarationUses(raw)[0]).operationId, operationId);
+  assert.equal(declarationUses(raw)[0].koiRoll, undefined); assert.equal(declarationUses(raw)[0].payload.dice, undefined);
+  assert.deepEqual(own.current.skills[0].koiRoll.dice, roll.dice);
   assert.deepEqual(anonymous.current.skills[0].koiRoll, own.current.skills[0].koiRoll);
 });

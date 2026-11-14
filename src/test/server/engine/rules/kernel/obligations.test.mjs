@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defineObligation, obligationKey, reconcileObligations, recordObligationReceipt,
@@ -122,8 +123,8 @@ for (const source of ['native', 'god']) test(`§7 real ${source} pregame declara
     source === 'god' ? s.judge : s.players[0]);
   const room = s.engine.getPrivateRoom(s.room.id);
   const obligations = deriveRecordObligations({ records: roomRecords(room), needs: [], animals: RULE_SET.animals });
-  const request = room.current.skills.findLast(row => source === 'god' ? row.actorType === 'god' : row.playerId === s.id(0));
-  assert.equal(request.status, 'approved');
+  const request = declarationUses(room).findLast(row => source === 'god' ? row.actorType === 'god' : row.playerId === s.id(0));
+  assert.equal(declarationReview(room, request).status, 'approved');
   const review = obligations.find(row => row.kind === 'review' && row.useId === request.id);
   assert.ok(review); assert.equal(review.resolved, true);
   assert.ok(review.blocks.includes('pregame->playing'));

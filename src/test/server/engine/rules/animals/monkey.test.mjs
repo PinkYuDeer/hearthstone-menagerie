@@ -1,3 +1,5 @@
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
@@ -79,7 +81,7 @@ test('monkey 火眼金睛: correct then corrected placements → deterministic k
   assert.equal(original.effects.reduce((sum, row) => sum + row.delta, 0), precise.params.predictionCount * precise.params.hitReward);
   assert.equal(corrected.effects.reduce((sum, row) => sum + row.delta, 0), (precise.params.predictionCount - 2) * precise.params.hitReward);
   assert.deepEqual(corrected.effects.map(row => row.key), original.effects.map(row => row.key));
-  assert.deepEqual(builder.persisted().current.skills[0].payload.predictions, predictions);
+  assert.deepEqual(declarationUses(builder.persisted())[0].payload.predictions, predictions);
 });
 
 test('monkey 火眼金睛: predictions arrive in different order → effect keys and arithmetic remain stable', () => {
@@ -94,7 +96,7 @@ test('monkey achievements: complete archived guesses retain hit outcomes, reject
   const traces = Array.from({ length: 8 }, (_, index) => ({ animalKey: 'monkey', requestId: 'guess',
     playerId: 'A', sourceId: 'A', actorType: 'player', label: `猴子·火眼金睛：竞猜 P 为第 ${index + 1} 名，猜中 +1`, delta: -1 }));
   results[0].trace = traces;
-  const round = { results, records: { draft: { ...createDraftRecords(), picks: { A: 'monkey' } } } };
+  const round = { results, records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'monkey' } } } };
   const players = new Map([['A', { name: ' Monkey#1001 ' }]]);
   const helpers = { nameOf: value => typeof value === 'string' ? value.trim().normalize('NFC') : '',
     rawTrace: result => result.trace, traceEntryAllowed: entry => entry.actorType !== 'god' || !round.automatic,

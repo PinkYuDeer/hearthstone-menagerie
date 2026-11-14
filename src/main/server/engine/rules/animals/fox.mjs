@@ -1,5 +1,6 @@
 /** 狐狸：提前声明魅惑，在生效回合限制真实对手最多上六个随从，窗口闭合不补造事实。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
+import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
   effectiveRound, emitTargets, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';
@@ -108,7 +109,7 @@ const registrations = [
 // 归档读取：旧配对、关闭和反弹记录仅用于解释保存结果，不登记或重算。
 function archivedEffectRound(room, request, { fromRound, data, candidates = [], godStartRound }) {
   const effectRound = Math.max(Number(data.effectiveRound ?? fromRound), fromRound);
-  return !request.foxWindow && candidates.some(skill => skill.actorType === 'god')
+  return !declarationReview(room, request)?.foxWindow && candidates.some(skill => skill.actorType === 'god')
     ? Math.max(effectRound, ...candidates.filter(skill => skill.actorType === 'god').map(skill => godStartRound(room, skill)))
     : effectRound;
 }
@@ -117,7 +118,7 @@ function archivedPrepareEffect(_room, _request, { base, state, originalTargetId,
     effectiveFromRound: effectRound, awaitingTarget: true, immune: false, ineffective: false,
     summary: '狐狸已申报，等待裁判确认下回合实际对手；确认后该对手最多上 6 个随从。' } : null;
 }
-function archivedFinishEffect(_room, request, {
+function archivedFinishEffect(room, request, {
   effect, candidates, name, actualId, reversed, effectRound, fromRound, sourceId, originalTargetId,
 }) {
   let summary = effect.summary;
@@ -126,9 +127,10 @@ function archivedFinishEffect(_room, request, {
     summary = `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：${instruction}${
       effectRound > fromRound ? `第 ${effectRound} 回合前仍按原声明执行。` : ''}`;
   }
-  const foxClosed = !!request.foxWindow?.closedAt;
-  const foxSuspended = request.ingestFoxSuspended === true;
-  if (foxClosed) summary = `第 ${effectRound} 回合狐狸限制已于第 ${request.foxWindow.closeRound} 回合招募开始时结束；开战判定与违规处理记录保留。`;
+  const review = declarationReview(room, request);
+  const foxClosed = !!review?.foxWindow?.closedAt;
+  const foxSuspended = review?.ingestFoxSuspended === true;
+  if (foxClosed) summary = `第 ${effectRound} 回合狐狸限制已于第 ${review.foxWindow.closeRound} 回合招募开始时结束；开战判定与违规处理记录保留。`;
   return { ...effect, activeTargetIds: foxClosed || foxSuspended ? [] : [...effect.targetIds],
     windowClosed: foxClosed, bindingSuspended: foxSuspended, summary };
 }

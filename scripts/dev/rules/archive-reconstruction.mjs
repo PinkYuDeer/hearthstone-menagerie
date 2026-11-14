@@ -6,7 +6,8 @@ import { archivedResultShapeIssues, compareArchivedResults } from '#scripts/dev/
 
 const clone = value => structuredClone(value);
 const digest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
-const REQUIRED = { rankings: ['rankings'], picks: ['records', 'draft', 'picks'], skills: ['skills'],
+const REQUIRED = { rankings: ['rankings'], picks: ['records', 'draft', 'picks'], skills: ['records', 'declarations', 'uses'],
+  diceRolls: ['records', 'declarations', 'diceRolls'],
   combatEvents: ['combatEvents'], battleReports: ['battleReports'], damageReports: ['damageReports'],
   eliminationRounds: ['eliminationRounds'], god: ['god'], results: ['results'] };
 const SCOPED = ['ingestFactPool', 'ingestCombatLedger', 'ingestLionLedger', 'ingestHawkLedger', 'ingestSettlementLedger'];
@@ -149,7 +150,8 @@ export function reconstructArchivedGame(sourceRoom, index) {
   const players = archivedPlayers(sourceRoom, game);
   if (sourceRoom.baseScores.length !== SEATS || sourceRoom.baseScores.some(value => typeof value !== 'number' || !Number.isFinite(value))) invalid(['baseScores']);
   if (!object(game.eliminationRounds) || !object(game.god)
-    || ['skills', 'combatEvents', 'battleReports', 'damageReports'].some(field => !Array.isArray(game[field]))) invalid(['archived-records']);
+    || !Array.isArray(game.records?.declarations?.uses) || !Array.isArray(game.records?.declarations?.diceRolls)
+    || ['combatEvents', 'battleReports', 'damageReports'].some(field => !Array.isArray(game[field]))) invalid(['archived-records']);
   archivedDraft(game, players);
   if (game.obligationRecords != null && !object(game.obligationRecords)) invalid(['obligationRecords']);
   const current = clone(game);

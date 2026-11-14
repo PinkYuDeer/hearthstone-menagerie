@@ -1,3 +1,4 @@
+import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, room, command, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
@@ -6,9 +7,11 @@ const viewers = ['judge', 'player-A', 'player-B', 'player-C', null];
 const secret = { state: 'active', authority: 'human', logicalKey: 'internal-source', evidenceRefs: [{ private: true }] };
 const provenance = () => ({ ingestCombat: structuredClone(secret), coverageBaseline: { privateDigest: 'internal-coverage' },
   ingestPufferfishTrigger: { private: true }, ingestPufferfish: { private: true }, ingestPufferfishManualTrigger: true });
-function use(id, animal, playerId, payload, god = false) {
-  return { id, playerId, ownerId: god ? 'GOD' : playerId, actorType: god ? 'god' : 'player', animalKey: animal,
-    kind: 'use', status: 'approved', resolvedAt: at, createdAt: at, payload, replies: [], evidenceRevision: 0 };
+function use(id, animal, playerId, payload, evidencePayload = {}, god = false) {
+  const identity = { playerId, ownerId: god ? 'GOD' : playerId, actorType: god ? 'god' : 'player', animalKey: animal };
+  return { id, declaration: animal === 'hedgehog' ? null : submittedUse({ id, ...identity, submittedAt: at, payload }),
+    review: { id, status: 'approved', resolvedAt: at, payload: evidencePayload, replies: [], evidenceRevision: 0,
+      ...(animal === 'hedgehog' ? { abilityRef: identity } : {}) } };
 }
 function inputFor(phase = 'playing') {
   const input = room({ phase }); input.god = { id: 'GOD', name: 'Judge' };
@@ -19,17 +22,17 @@ function inputFor(phase = 'playing') {
   input.current.physicalRankings = [...ids];
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `place-${playerId}`);
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
-  const god = use('god-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }, true);
+  const god = use('god-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }, {}, true);
   const own = use('own-use', 'peacock', 'B', { gameRounds: [10, 12, 14], tribes: ['机械'] });
   const armor = use('armor-use', 'hedgehog', 'C', {});
   const reply = (id, playerId, role = 'player') => ({ id, playerId, name: playerId, role, note: `private-note-${id}`,
     evidenceRevision: 0, evidenceForIds: playerId ? [playerId] : ['A'], createdAt: at,
     attachments: [{ id: `attachment-${id}`, requestId: god.id, url: `/attachments/${id}`, mimeType: 'image/png',
       uploadedBy: { role, playerId } }], obligationBindings: [{ private: 'canonical-key' }] });
-  god.replies = [reply('A-reply', 'A'), reply('B-reply', 'B'), reply('judge-reply', null, 'judge')];
-  own.replies = [reply('own-B-reply', 'B'), reply('other-A-reply', 'A')];
-  own.replies.forEach(row => row.attachments.forEach(attachment => { attachment.requestId = own.id; }));
-  input.current.skills = [god, own, armor];
+  god.review.replies = [reply('A-reply', 'A'), reply('B-reply', 'B'), reply('judge-reply', null, 'judge')];
+  own.review.replies = [reply('own-B-reply', 'B'), reply('other-A-reply', 'A')];
+  own.review.replies.forEach(row => row.attachments.forEach(attachment => { attachment.requestId = own.id; }));
+  setDeclarations(input, [god.declaration, own.declaration], [god.review, own.review, armor.review]);
   input.current.battleReports = [
     ...[10, 12, 14].map(gameRound => ({ id: `god-battle-${gameRound}`, skillRequestId: god.id,
       playerId: 'A', ownerId: 'GOD', actorType: 'god', animalKey: 'peacock', gameRound, opponentId: 'B',

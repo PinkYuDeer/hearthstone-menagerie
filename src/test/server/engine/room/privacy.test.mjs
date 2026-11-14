@@ -1,3 +1,5 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { room, setup, command, physicalFact, ids, at } from '#test/server/engine/room/support/fixture.mjs';
@@ -17,11 +19,10 @@ function privateGod(animal, phase) {
   input.current.adjustments = { B: 7 }; input.current.notes = { B: 'private adjudication' };
   input.current.achievementReports = [{ playerId: 'A', coinCap: 101 }, { playerId: 'B', coinCap: 77 }];
   input.current.records.draft.picks.B = 'deer';
-  input.current.skills = [{ id: 'private-deer', playerId: 'B', animalKey: 'deer', kind: 'use',
-    status: 'approved', resolvedAt: at, payload: { targetId: 'A' } }];
-  if (animal === 'skunk') input.current.skills.push({ id: 'private-god', actorType: 'god', ownerId: 'GOD',
-    playerId: 'A', animalKey: animal, kind: 'use', status: 'approved', resolvedAt: at,
-    declarationPhase: 'pre', payload: { targetId: 'B' } });
+  input.current.records.declarations = { ...createDeclarationRecords(), uses: [submittedUse({ id: 'private-deer', playerId: 'B', animalKey: 'deer', kind: 'use', payload: { targetId: 'A' } })] };
+  input.current.skills = [{ id: 'private-deer', status: 'approved', resolvedAt: at }];
+  if (animal === 'skunk') input.current.records.declarations.uses.push(submittedUse({ id: 'private-god', actorType: 'god', ownerId: 'GOD', playerId: 'A', animalKey: animal, kind: 'use', submittedPhase: 'pre', payload: { targetId: 'B' } }));
+  input.current.skills.push({ id: 'private-god', status: 'approved', resolvedAt: at });
   return input;
 }
 const viewers = [['judge', true], ['player-A', false], ['player-C', false], [null, false]];
@@ -73,7 +74,7 @@ for (const phase of ['settlement', 'finished']) for (const animal of ['skunk', '
     const f = setup([command()], {}, privateGod(animal, 'settlement'));
     const saved = f.engine.serialize(), current = saved.rooms.room.current;
     saved.rooms.room.phase = phase;
-    saved.rooms.room.rounds = [{ number: 1, records: { draft: structuredClone(current.records.draft) }, confirmedAt: at,
+    saved.rooms.room.rounds = [{ number: 1, records: structuredClone(current.records), confirmedAt: at,
       rankings: [...ids], results: structuredClone(current.skillResults), skillTrace: structuredClone(current.skillTrace),
       god: structuredClone(current.god), godResult: structuredClone(current.godResult),
       achievementReports: structuredClone(current.achievementReports), pufferfishEndedRound: 13 }];

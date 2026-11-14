@@ -107,12 +107,12 @@ export default defineAnimal({
   achievements: {
     definitions: [{ id: 'deer_spirit_guardian', title: '鹿灵守护',
       description: '小鹿原名次积分为 2 或 3 分，成功采用目标的 7 或 9 分名次积分。', order: 10 }],
-    forUse({ round, results, skill, result, data, ownerName, helpers }) {
+    forUse({ round, results, declaration, instance, result, data, ownerName, helpers }) {
       const target = results.get(data.targetId);
       const trace = Array.isArray(result.trace) && result.trace.length ? result.trace : round.skillTrace ?? [];
-      const adopted = trace.some(entry => entry.requestId === skill.id && entry.animalKey === 'deer' &&
-        entry.playerId === skill.playerId && entry.sourceId === skill.playerId &&
-        (entry.actorType === 'god') === (skill.actorType === 'god') && helpers.positive(entry.delta) && !entry.immune &&
+      const adopted = trace.some(entry => entry.requestId === declaration.id && entry.animalKey === 'deer' &&
+        entry.playerId === instance.subject && entry.sourceId === instance.subject &&
+        (entry.actorType === 'god') === (instance.origin === 'symbiosis') && helpers.positive(entry.delta) && !entry.immune &&
         result.baseScore + entry.delta === target?.baseScore &&
         /^(?:上帝共生 · )?小鹿·联动：采用 /.test(entry.label ?? ''));
       if ([2, 3].includes(result.baseScore) && [7, 9].includes(target?.baseScore) && result.rank !== 8 && adopted) {

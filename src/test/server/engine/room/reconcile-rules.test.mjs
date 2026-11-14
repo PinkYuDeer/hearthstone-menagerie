@@ -1,3 +1,4 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
@@ -17,8 +18,8 @@ function fixture({ rabbit = false, manualClock = null } = {}) {
   input.players.forEach(player => { player.accountId = `account-${player.id}`; });
   if (rabbit) {
     input.current.records.draft.picks.A = 'rabbit';
-    input.current.skills.push({ id: 'rabbit-use', playerId: 'A', animalKey: 'rabbit', kind: 'use', status: 'approved',
-      payload: { gameRound: 3, effectiveRound: 4 }, createdAt: at, judgeUpdates: [], replies: [] });
+    input.current.records.declarations.uses.push(submittedUse({ id: 'rabbit-use', playerId: 'A', animalKey: 'rabbit', kind: 'use', payload: { gameRound: 3, effectiveRound: 4 }, submittedAt: at }));
+  input.current.skills.push({ id: 'rabbit-use', status: 'approved', judgeUpdates: [], replies: [] });
   }
   if (manualClock != null) physicalFact(input, 'game.clock', {}, { gameRound: manualClock, phase: 'recruit' }, 'manual-clock');
   let calls = 0, sequence = 0;

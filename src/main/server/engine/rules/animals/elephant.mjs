@@ -1,3 +1,4 @@
+import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 大象：第 4–8 名按上浮两位的基础名次分结算，前 3 名不变，实际名次不变。
  * 庇护自动生效；晚授予只计算能力窗口内的真实淘汰，不凭缺失的死亡回合补造时点。
  * 依据：图鉴「庇护」、架构 §10、用户 D3；最后确认：2026-11-03。 */
@@ -82,8 +83,8 @@ export default defineAnimal({
   // 原始记录读取：首局共生时点仅按实际授予与淘汰核对，不重算归档分数。
   records: {
     eliminationRound(_room, request, { playerId, integer }) {
-      return request.status === 'approved' && !request.automatic && request.playerId === playerId
-        && (request.kind ?? request.payload?.mode) !== 'copy' && request.payload?.gameRound != null
+      return declarationReview(_room, request)?.status === 'approved' && request.origin !== 'server' && request.playerId === playerId
+        && request.kind !== 'copy' && request.payload?.gameRound != null
         ? integer(request.payload.gameRound, 1, 100, '庇护确认淘汰回合') : undefined;
     },
     skillState(room, _request, { god, subjectId }) {
@@ -103,7 +104,7 @@ export default defineAnimal({
     },
     godEffectState(room, request, { effectStartRound, eliminationRoundFor }) {
       if (room.roundNumber !== 1) return {};
-      const elimination = request.automatic ? eliminationRoundFor(room, request.playerId)
+      const elimination = request.origin === 'server' ? eliminationRoundFor(room, request.playerId)
         : request.payload?.gameRound ?? eliminationRoundFor(room, request.playerId);
       return Number(elimination) < effectStartRound
         ? { ineffectiveReason: `庇护淘汰时机早于第 ${effectStartRound} 回合，本局不产生效果。` } : {};

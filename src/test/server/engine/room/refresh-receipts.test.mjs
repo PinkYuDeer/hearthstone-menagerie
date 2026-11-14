@@ -1,3 +1,4 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
@@ -11,8 +12,8 @@ function fixture() {
   const animals = ['pangolin', 'deer', 'mouse', 'weasel', 'viper', 'flamingo', 'owl', 'peacock'];
   value.current.records.draft.picks = Object.fromEntries(ids.map((id, index) => [id, animals[index]]));
   value.current.records.draft.drawStartedAt = '2026-11-07T10:00:00.000Z';
-  value.current.skills = [{ id: 'entry-use', playerId: 'A', animalKey: 'pangolin', kind: 'use', status: 'approved',
-    automatic: true, automaticReason: 'entry_execution', createdAt: at, resolvedAt: at, payload: {}, replies: [], judgeUpdates: [] }];
+  value.current.records.declarations = { ...createDeclarationRecords(), uses: [] };
+  value.current.skills = [{ id: 'entry-use', status: 'approved', automatic: true, resolvedAt: at, replies: [], judgeUpdates: [], abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'pangolin' } }];
   let calls = 0, rolls = 0, next = 0;
   const delivery = Symbol('refresh-delivery');
   const deliver = { type: 'deliver_refresh_test', authority: ['capability:delivery'], recordPaths: [], receipts: true,

@@ -1,3 +1,4 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POSTGAME_CHECK_COMMANDS } from '#server/engine/room/commands/postgame-checks.mjs';
@@ -12,8 +13,8 @@ function fixture({ animal = 'spider', terminal = true, god = false } = {}) {
   const input = room({ phase: 'postgame' });
   input.current.records.draft.picks.A = animal;
   input.current.physicalRankings = [...ids];
-  if (animal === 'spider') input.current.skills.push({ id: 'spider-use', playerId: 'A', animalKey: 'spider',
-    kind: 'use', status: 'approved', payload: { targetId: 'B' }, createdAt: at, judgeUpdates: [], replies: [] });
+  if (animal === 'spider') { input.current.records.declarations.uses.push(submittedUse({ id: 'spider-use', playerId: 'A', animalKey: 'spider', kind: 'use', payload: { targetId: 'B' }, submittedAt: at }));
+    input.current.skills.push({ id: 'spider-use', status: 'approved', judgeUpdates: [], replies: [] }); }
   if (god) {
     input.god = { id: 'GOD', name: 'Judge' };
     input.current.records.draft.godAnimalKey = 'rooster';
@@ -55,8 +56,8 @@ test('spider delayed symbiosis: target eliminated before activation → no impos
   input.god = { id: 'GOD', name: 'Judge' };
   input.current.records.draft.godAnimalKey = 'spider';
   input.current.god = { manualBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: [...ids] } };
-  input.current.skills.push({ id: 'god-spider-use', actorType: 'god', ownerId: 'GOD', playerId: 'A',
-    animalKey: 'spider', kind: 'use', status: 'approved', payload: { targetId: 'B' }, createdAt: at, judgeUpdates: [], replies: [] });
+  input.current.records.declarations.uses.push(submittedUse({ id: 'god-spider-use', actorType: 'god', ownerId: 'GOD', playerId: 'A', animalKey: 'spider', kind: 'use', payload: { targetId: 'B' }, submittedAt: at }));
+  input.current.skills.push({ id: 'god-spider-use', status: 'approved', judgeUpdates: [], replies: [] });
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 10 }, 'terminal');
   const f = setup([...POSTGAME_CHECK_COMMANDS, ...PLAYING_FACT_COMMANDS], {}, input);
   f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'B' }, value: { gameRound: 8 },

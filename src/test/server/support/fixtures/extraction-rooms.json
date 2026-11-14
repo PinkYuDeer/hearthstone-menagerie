@@ -247,6 +247,10 @@
      "abilitySelections": {},
      "godAnimalKey": "peacock",
      "godChosenAt": "2026-01-01T08:00:56.000Z"
+    },
+    "declarations": {
+     "uses": [],
+     "diceRolls": []
     }
    },
    "physicalRankings": [
@@ -3259,6 +3263,10 @@
       "abilitySelections": {},
       "godAnimalKey": "bear",
       "godChosenAt": "2026-01-01T08:00:21.000Z"
+     },
+     "declarations": {
+      "uses": [],
+      "diceRolls": []
      }
     },
     "physicalRankings": [

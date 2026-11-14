@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 蝮蛇：赛前声明一组回合与当时名次，裁判核定真实目标；毒到别人扣分，命中自己加分。
  * 已确认目标与声明坐标共同决定计分；早于共生生效的命中不追溯。
  * 依据：图鉴「毒液」、D3/清单 2.6，1013/v2；最后确认：2026-11-11（仅整理，不改分）。 */
@@ -100,8 +101,7 @@ const registrations = [
 // 记录读取：原声明与目标来源解析在本定义内，不在评分时重验或补造来源。
 const list = value => Array.isArray(value) ? value : [];
 const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, value[key]]));
-const withdrawn = use => use.withdrawn === true || use.withdrawnAt != null || use.withdrawnWithRequestId != null
-  || list(use.judgeUpdates).some(update => update.kind === 'withdrawal');
+
 const digestHit = hit => createHash('sha256')
   .update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
 const records = {
@@ -114,7 +114,7 @@ const records = {
     function viperResolution(room, use, id, hit, hitIndex, saved, validScope, diagnostics, { readGameClock, readTargetBoard }) {
       const row = { ...id, kind: 'viperTarget', hitIndex, ...select(hit, ['gameRound', 'targetRank']),
         targetId: null, state: 'unknown', authority: saved?.manual || !saved ? 'human' : 'ingest_auto',
-        withdrawn: withdrawn(use) || saved?.withdrawn === true,
+        withdrawn: declarationIsWithdrawn(use) || saved?.withdrawn === true,
         provenance: { recordType: saved ? 'settlementRegistration' : 'skill', recordId: saved?.key ?? `viper:${use.id}:${hitIndex}`,
           ...select(saved, ['status', 'manual', 'automatic', 'withdrawn', 'appliedValue',
             'declarationDigest', 'appliedDigest', 'reviewedDigest']) } };
@@ -123,7 +123,8 @@ const records = {
       row.pastGameEnd = clock?.phase === 'complete' && clock.gameRound < Number(hit.gameRound);
       if (saved && !validScope) return { ...row, reason: 'stale_scope' };
       if (row.withdrawn) return { ...row, reason: 'withdrawn' };
-      const revision = list(use.judgeUpdates).findLast(update => update.kind === 'request_revision' && update.id != null);
+      const revision = list(declarationReview(room, use)?.judgeUpdates)
+        .findLast(update => update.kind === 'request_revision' && update.id != null);
       const revisedHit = revision && viperHits(revision.payload)[hitIndex];
       if (saved?.manual && revisedHit && hit.targetId != null && hit.targetId !== ''
         && ['gameRound', 'targetRank', 'targetId'].every(field => revisedHit[field] === hit[field]))
@@ -147,7 +148,8 @@ const records = {
       if (targetId != null && targetId !== '') return { ...row, targetId, state: 'known',
         authority: saved?.manual || !saved?.automatic ? 'human' : 'ingest_auto' };
       const explicit = Object.hasOwn(hit, 'targetId') || saved?.manual
-        || list(use.judgeUpdates).some(update => update.kind === 'viper_target_confirmation' || update.kind === 'request_revision'
+        || list(declarationReview(room, use)?.judgeUpdates).some(update => update.kind === 'viper_target_confirmation'
+          || update.kind === 'request_revision'
           && (Object.hasOwn(update.payload ?? {}, 'targetId') || update.payload?.hits?.some(value => Object.hasOwn(value, 'targetId'))));
       if (!explicit) {
         const observed = readTargetBoard(room, hit.gameRound);
@@ -163,7 +165,8 @@ const records = {
       }
       return { ...row, reason: 'awaiting_target' };
     }
-    return viperHits(use.payload).map((hit, hitIndex) => viperResolution(room, use, id, hit, hitIndex,
+    return [{ ...select(use.payload, ['gameRound', 'targetRank']),
+      ...select(declarationReview(room, use)?.payload, ['targetId']) }].map((hit, hitIndex) => viperResolution(room, use, id, hit, hitIndex,
       ledger?.registrations?.[`viper:${use.id}:${hitIndex}`], validScope, diagnostic, { readGameClock, readTargetBoard }));
   },
   payloadInput(_room, _use, { payload, pick }) {
@@ -172,7 +175,8 @@ const records = {
     return { hits: hits.map(hit => pick(hit, ['gameRound', 'targetRank', 'targetId'])) };
   },
   decisions(_room, use, { registrations, pick }) {
-    const output = [], hits = Array.isArray(use.payload?.hits) ? use.payload.hits : [use.payload ?? {}];
+    const output = [], declaration = declarationUses(_room).find(row => row.id === use.id);
+    const hits = declaration ? [{ ...pick(declaration.payload, ['gameRound', 'targetRank']), ...pick(use.payload, ['targetId']) }] : [];
     for (const [hitIndex, hit] of hits.entries()) {
       const saved = registrations[`viper:${use.id}:${hitIndex}`];
       if (saved?.manual || saved?.withdrawn || hit.targetId != null && !saved?.automatic) output.push({
@@ -183,7 +187,7 @@ const records = {
     return output;
   },
   preparation(_room, use, { start }) {
-    return (use?.payload?.hits ?? []).some(hit => hit.gameRound >= start);
+    return use?.payload?.gameRound >= start;
   },
   godEffectState(room, request, { effectStartRound }) {
     const payload = request.payload ?? {};
@@ -244,10 +248,11 @@ export default defineAnimal({
         targetRank: choose([1, 2, 3, 4, 5, 6, 7, 8]) }];
     },
     plans({ purpose, room, request, choose }) {
-      if (purpose !== 'target' || !['playing', 'postgame'].includes(room.phase) || request?.status !== 'approved'
-        || request.withdrawn || request.withdrawnAt || request.withdrawnWithRequestId
-        || (request.kind ?? request.payload?.mode) === 'copy'
-        || !(request.payload?.hits ?? [request.payload ?? {}]).every(hit => hit?.targetId == null)) return null;
+      if (purpose !== 'target' || !['playing', 'postgame'].includes(room.phase) || !request
+        || declarationReview(room, request)?.status !== 'approved'
+        || declarationIsWithdrawn(request)
+        || request.kind === 'copy'
+        || declarationReview(room, request)?.payload?.targetId != null) return null;
       return [{ actor: 'judge', lesson: 'viper-target', payload: { type: 'confirm_viper_target', requestId: request.id,
         payload: { targetId: choose(room.players).id } } }];
     },

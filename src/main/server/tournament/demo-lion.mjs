@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 import { demoBoardPlayers } from '#server/tournament/demo-rules.mjs';
 import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
@@ -7,15 +8,14 @@ import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 export function demoBoardPlan(room, judgeToken, requestId = null,
   { mode = null, choose = items => items[0], shuffle = items => [...items] } = {}) {
   if (!['playing', 'postgame'].includes(room.phase) || room.players.length !== 8) return null;
-  for (const request of room.current.skills ?? []) {
-    if (requestId && request.id !== requestId || request.status !== 'approved'
-        || request.withdrawn || request.withdrawnAt || request.withdrawnWithRequestId
-        || (request.kind ?? request.payload?.mode) === 'copy') continue;
+  for (const request of declarationUses(room)) {
+    if (requestId && request.id !== requestId || declarationReview(room, request)?.status !== 'approved'
+        || declarationIsWithdrawn(request) || request.kind === 'copy') continue;
     const animalKey = animalForUse(room, request);
     const definition = animalDefinitionFor(animalKey);
     const source = { animalKey, playerId: request.playerId ?? null,
       actorType: request.actorType ?? 'player', ownerId: request.ownerId ?? request.playerId ?? null };
-    const intents = definition.demo?.plans?.({ room, source, request, purpose: 'board', mode, choose, shuffle,
+    const intents = definition.demo?.plans?.({ room, source, request, review: declarationReview(room, request), purpose: 'board', mode, choose, shuffle,
       helpers: { demoBoardPlayers } }) ?? [];
     for (const intent of intents) {
       if (intent.actor !== 'judge') continue;

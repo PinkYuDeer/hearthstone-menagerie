@@ -1,3 +1,4 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -116,13 +117,14 @@ for (const source of ['native', 'copy', 'god']) {
 
 // 成就最低层：手工构造已冻结结算DTO，只读已保存分/明细，不驱动或重算比赛。
 test('deer归档成就：原2/3分成功采用7/9分才授予，免疫/末位/关联不符不授予', () => {
-  const skill = { id: 'archive-deer', playerId: 'A' };
+  const declaration = submittedUse({ id: 'archive-deer', playerId: 'A', animalKey: 'deer', payload: { targetId: 'B' } });
+  const instance = { instanceId: 'native-deer', subject: 'A', origin: 'native' };
   const target = { playerId: 'B', baseScore: 9 };
-  const entry = { requestId: skill.id, animalKey: 'deer', playerId: 'A', sourceId: 'A',
+  const entry = { requestId: declaration.id, animalKey: 'deer', playerId: 'A', sourceId: 'A',
     delta: 7, label: '小鹿·联动：采用 B 的初始名次积分' };
   const result = { playerId: 'A', rank: 7, baseScore: 2, trace: [entry] };
   const context = { round: { confirmedAt: '2026-11-13T00:00:00.000Z' }, results: new Map([['B', target]]),
-    skill, result, data: { targetId: 'B' }, ownerName: 'ArchiveDeer',
+    declaration, instance, review: { id: declaration.id, status: 'approved' }, result, data: declaration.payload, ownerName: 'ArchiveDeer',
     helpers: { positive: value => typeof value === 'number' && Number.isFinite(value) && value > 0 } };
   const before = structuredClone(context.result);
   assert.deepEqual(deer.achievements.forUse(context), [{ name: 'ArchiveDeer', id: 'deer_spirit_guardian' }]);

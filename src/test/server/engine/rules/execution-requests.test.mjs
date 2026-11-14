@@ -10,7 +10,7 @@ test('execution requests: metadata declares execution work → accepted; copying
   for (const animal of RULE_SET.animals)
     assert.equal(isExecutionRequest(animal, { kind: 'use' }), !!animal.execution, animal.key);
   assert.equal(isExecutionRequest(definition('lion'), { kind: 'copy' }), false);
-  assert.equal(isExecutionRequest(definition('lion'), { payload: { mode: 'copy' } }), false);
+  assert.equal(isExecutionRequest(definition('lion'), { kind: 'copy', payload: {} }), false);
   assert.equal(isExecutionRequest(definition('deer'), { kind: 'use' }), false);
   assert.equal(isExecutionRequest({ key: 'future', execution: { mode: 'two_step' } }, { kind: 'use' }), true);
 });

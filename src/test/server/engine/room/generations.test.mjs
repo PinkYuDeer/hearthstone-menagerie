@@ -4,9 +4,10 @@ import { setup, command, room } from '#test/server/engine/room/support/fixture.m
 
 const currentWork = state => Object.values(state.current.obligations).find(row => row.kind === 'notify'
   && row.useId === 'cat-use' && row.state !== 'withdrawn');
-const edit = command('edit', { recordPaths: ['current.skills'], write: (before, payload) => ({ patch: {
-  'current.skills': payload.remove ? [] : before.current.skills.map(use => ({ ...use,
-    payload: { ...use.payload, gameRound: payload.round - 1, effectiveRound: payload.round } })) } }) });
+const edit = command('edit', { recordPaths: ['current.records.declarations.uses', 'current.skills'], write: (before, payload) => ({ patch: {
+  'current.records.declarations.uses': payload.remove ? [] : before.current.records.declarations.uses.map(use => ({ ...use,
+    payload: { ...use.payload, gameRound: payload.round - 1, effectiveRound: payload.round } })),
+  'current.skills': payload.remove ? [] : before.current.skills } }) });
 const receipt = command('receipt', { recordPaths: [], receipts: true,
   authority: ['judge', 'capability:delivery'], write: (before, payload) => ({ receipts: [payload.binding] }) });
 const binding = row => ({ key: row.key, digest: row.digest, generation: row.generation, kind: row.kind });
@@ -41,8 +42,11 @@ test('executor appends definition generations/history and real receipts, never c
   assert.equal(f.calls.length, 4);
 });
 test('retirement and restoration allocate a fresh generation even when the former digest returns', () => {
-  const restore = command('restore_use', { recordPaths: ['current.skills'],
-    write: () => ({ patch: { 'current.skills': room({ cat: true }).current.skills } }) });
+  const restore = command('restore_use', { recordPaths: ['current.records.declarations.uses', 'current.skills'],
+    write: () => {
+      const current = room({ cat: true }).current;
+      return { patch: { 'current.records.declarations.uses': current.records.declarations.uses, 'current.skills': current.skills } };
+    } });
   const f = setup([edit, restore], {}, room({ cat: true }));
   const first = currentWork(f.engine.getPrivateRoom('room'));
   f.act('edit', { remove: true });

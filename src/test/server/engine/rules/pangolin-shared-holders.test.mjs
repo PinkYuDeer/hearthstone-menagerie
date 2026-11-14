@@ -26,7 +26,8 @@ function runtime(s, subject = 'A') {
   room.current.confirmedAt = '2026-11-08T00:00:00.000Z';
   const actor = subject === 'E' ? { actorType: 'god', ownerId: 'god', animalKey: 'parrot' }
     : { animalKey: (subject === 'B' ? 'parrot' : 'pangolin') };
-  const request = { ...actor, id: 'entry:' + subject, playerId: subject, kind: 'use', status: 'approved', payload: {} };
+  const request = { ...actor, id: 'entry:' + subject, playerId: subject, kind: 'use', status: 'approved', payload: {},
+    ...(subject === 'B' ? { sourceUseId: 'copy:B' } : subject === 'E' ? { sourceUseId: 'copy:god' } : {}) };
   return runtimeSkillEffect(room, request);
 }
 

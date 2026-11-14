@@ -1,3 +1,4 @@
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -108,7 +109,7 @@ test('viper 毒液: declaration predates God entry → no target is required for
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(result.needs, []);
   assert.equal(result.effects.length, 1); assert.equal(result.effects[0].kind, 'note');
   assert.equal(result.effects[0].delta, 0); assert.equal(result.settlement.trace[0].effectRound, 20);
-  assert.equal(builder.persisted().current.skills.find(row => row.id === 'old-poison').payload.gameRound, 8);
+  assert.equal(declarationUses(builder.persisted()).find(row => row.id === 'old-poison').payload.gameRound, 8);
 });
 
 test('viper 毒液: final placements alone precede an unconfirmed hit → do not assume the declared round never happened', () => {
@@ -172,7 +173,7 @@ test('viper 毒液: real pregame declaration then judge confirmation → numbers
   game.rankings();
   const result = deriveScores(ruleSet, game.room()), effect = result.effects.find(row => row.source.useId === requestId);
   assert.equal(effect.recipient, game.ids[2]); assert.equal(effect.delta, viper.params.otherPenalty); assert.equal(effect.round, 10);
-  const saved = game.room().current.skills.find(row => row.id === requestId);
+  const saved = declarationUses(game.room()).find(row => row.id === requestId);
   assert.equal(saved.payload.gameRound, 10); assert.equal(saved.payload.targetRank, 3);
   game.action(game.judge, 'confirm_viper_target', { requestId, payload: { targetId: game.ids[0] } });
   const corrected = deriveScores(ruleSet, game.room()).effects.find(row => row.source.useId === requestId);

@@ -1,3 +1,5 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 /** Explicit synthetic inputs for the opt-in developer command probe.
  * This fixture never reads a real room, starts a service or measures elapsed time. */
 import assert from 'node:assert/strict';
@@ -15,9 +17,7 @@ function fact(room, id, kind, key, value) {
     status: 'accepted', authority: 'human', version: 1, createdAt: AT, history: [] };
 }
 function use(id, playerId, animalKey, payload = {}, extra = {}) {
-  return { id, playerId, ownerId: playerId, actorType: 'player', animalKey,
-    kind: 'use', status: 'approved', createdAt: AT, resolvedAt: AT, payload,
-    replies: [], judgeUpdates: [], ...extra };
+  return submittedUse({ id, playerId, animalKey, submittedAt: AT, payload, ...extra });
 }
 export function commandTimingSpecimen(animalKey, rulesVersion) {
   const rankings = animalKey === 'rooster' ? [...IDS] : animalKey === 'pufferfish'
@@ -37,7 +37,7 @@ export function commandTimingSpecimen(animalKey, rulesVersion) {
     judges: [{ id: 'J', name: 'Synthetic Judge', joinedAt: AT }], formerPlayers: [],
     seatHistory: {}, offlineDepartures: {}, rounds: [], betaGameAttempts: [],
     totals: Object.fromEntries(IDS.map(id => [id, 0])), winnerIds: [],
-    current: { records: { draft: { ...createDraftRecords({ rulesVersion }), picks: { A: animalKey,
+    current: { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion }), picks: { A: animalKey,
         ...Object.fromEntries(IDS.slice(1).map((id, index) => [id, filler[index]])) } } },
       draftTurnId: null, lockedPickIds: [...IDS],
       banOrder: [], pickOrder: [...IDS], physicalRankings: [...rankings], rankings,
@@ -46,12 +46,13 @@ export function commandTimingSpecimen(animalKey, rulesVersion) {
       skills: [], combatEvents: [], combatReports: [], battleReports: [], damageReports: [],
       postgameCombatChecks: [], achievementReports: [], notices: [], skillResults: [], skillTrace: [], godResult: null,
       ruleFacts: [], ruleFactOperations: [], settlementFacts: [], settlementFactOperations: [] } };
-  // Native passives are genuine selected animals. Their approved legacy input
-  // also represents the pre-cutover engine's automatic passive record.
-  room.current.skills.push(use(`main-${animalKey}`, 'A', animalKey,
-    animalKey === 'elephant' ? { gameRound: mainDeath } : animalKey === 'skunk' ? { targetId: 'A' } : {},
-    animalKey === 'skunk' ? { declarationPhase: 'pre' } : { automatic: true, automaticReason: 'passive' }));
-  room.current.skills.push(use('deer-source', 'C', 'deer', { targetId: 'A' }));
+  // Native passives use their real draft grant; an armor report may retain a residual request anchor.
+  if (animalKey === 'skunk') room.current.records.declarations.uses.push(use(`main-${animalKey}`, 'A', animalKey,
+    { targetId: 'A' }, { submittedPhase: 'pre' }));
+  room.current.skills.push({ id: `main-${animalKey}`, status: 'approved', resolvedAt: AT, replies: [], judgeUpdates: [],
+    ...(animalKey === 'skunk' ? {} : { abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey } }) });
+  room.current.records.declarations.uses.push(use('deer-source', 'C', 'deer', { targetId: 'A' }));
+  room.current.skills.push({ id: 'deer-source', status: 'approved', resolvedAt: AT, replies: [], judgeUpdates: [] });
   room.current.combatEvents.push({ id: 'synthetic-kill', killerId: 'B', victimId: 'A',
     gameRound: mainDeath, lethal: true, damage: 5, createdAt: AT });
   if (animalKey === 'rooster') room.current.combatEvents = [{ id: 'synthetic-rooster-kill',

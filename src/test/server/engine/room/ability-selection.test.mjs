@@ -1,3 +1,5 @@
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
+import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
@@ -88,11 +90,11 @@ test('真实生产声明边界：未确认形态不能skip开局，确认后声�
   f.act('confirm_animal_form', { ownerId: f.ownerId, animalKey: 'deer' });
   const targetId = f.raw().players.find(player => player.seat === 3).id;
   f.act('request_skill', { payload: { targetId } }, f.players[0]);
-  const ownUse = f.raw().current.skills.find(use => use.playerId === f.ownerId);
+  const ownUse = declarationUses(f.raw()).find(use => use.playerId === f.ownerId);
   assert.equal(ownUse.animalKey, 'elephant');
   assert.equal(f.raw().current.ruleProjection.diagnostics.length, 0);
   f.act('request_skill', { kind: 'copy', payload: { targetId: f.ownerId } }, f.players[1]);
-  const copy = f.raw().current.skills.find(use => use.kind === 'copy');
+  const copy = declarationUses(f.raw()).find(use => use.kind === 'copy');
   assert.equal(copy.payload.copiedAnimalKey, 'deer');
   assert.throws(() => f.act('confirm_animal_form', { ownerId: f.ownerId, animalKey: 'parrot' }), { status: 409 });
 
@@ -103,7 +105,7 @@ test('真实生产声明边界：未确认形态不能skip开局，确认后声�
   selectedProvider.act('request_skill', { kind: 'copy', payload: { targetId: donorId } }, selectedProvider.players[0]);
   selectedProvider.act('request_skill', { kind: 'use', payload: { targetId: selectedProvider.raw().players[3].id } },
     selectedProvider.players[0]);
-  const uses = selectedProvider.raw().current.skills.filter(use => use.playerId === selectedProvider.ownerId);
+  const uses = declarationUses(selectedProvider.raw()).filter(use => use.playerId === selectedProvider.ownerId);
   assert.equal(uses[0].animalKey, 'elephant');
   assert.equal(uses[1].animalKey, 'elephant');
   assert.equal(uses[1].sourceUseId, uses[0].id);
@@ -114,9 +116,10 @@ function interruptionFixture({ live = true } = {}) {
   const input = suppressionRoom();
   input.current.records.draft.picks = { A: 'deer', B: 'deer', C: 'deer' };
   physicalFact(input, 'game.clock', {}, { gameRound: 4, phase: 'combat' }, 'physical-clock');
-  const use = (id, playerId) => ({ id, playerId, animalKey: 'deer', kind: 'use', status: 'approved',
-    payload: { gameRound: 3 }, declarationPhase: 'during', declaredRound: 3, revision: 0, approvedAt: at });
-  input.current.skills = [use('blocked-use', 'A'), use('suppressing-use', 'B')];
+  const use = (id, playerId) => submittedUse({ id, playerId, animalKey: 'deer', payload: { gameRound: 3 },
+    submittedPhase: 'during', submittedGameRound: 3 });
+  setDeclarations(input, [use('blocked-use', 'A'), use('suppressing-use', 'B')],
+    ['blocked-use', 'suppressing-use'].map(id => ({ id, status: 'approved', approvedAt: at })));
   const definition = { key: 'deer', status: 'released', archetype: 'declaredScore', uses: [], params: {},
     declare: { stages: ['during'], charges: 1, acceptance: 'auto', targets: { count: 0 }, crossGame: {},
       schema: { type: 'object', required: ['gameRound'], properties: { gameRound: { type: 'integer' } }, additionalProperties: false } },
@@ -144,8 +147,8 @@ function interruptionFixture({ live = true } = {}) {
 test('声明提交保存真实declaredRound而非payload回合，旧投影中断须显式确认后才允许撤销来源/目标且不可返次', () => {
   const f = interruptionFixture();
   f.act('request_skill', { payload: { gameRound: 1 } }, 'player-C');
-  const declaration = f.raw().current.skills.find(use => use.playerId === 'C');
-  assert.equal(declaration.declaredRound, 4);
+  const declaration = declarationUses(f.raw()).find(use => use.playerId === 'C');
+  assert.equal(declaration.submittedGameRound, 4);
   assert.equal(declaration.payload.gameRound, 1);
   const saved = f.engine.serialize(), calls = f.calls();
   for (const requestId of ['blocked-use', 'suppressing-use']) {
@@ -163,7 +166,7 @@ test('声明提交保存真实declaredRound而非payload回合，旧投影中断
   f.act('resolve_skill', { requestId: 'suppressing-use', approved: false });
   assert.equal(f.raw().current.ruleProjection.suppression.interruptions.length, 0);
   f.act('resolve_skill', { requestId: 'blocked-use', approved: false });
-  assert.equal(f.raw().current.skills[0].withdrawn, true);
+  assert.equal(declarationUses(f.raw())[0].withdrawal.active, true);
   assert.throws(() => f.act('request_skill', { payload: { gameRound: 5 } }, 'player-A'), { status: 409 });
   const restored = new RoomEngine(f.engine.serialize(), { ruleSet: f.ruleSet });
   assert.equal(restored.getPrivateRoom('room').current.skills[0].interruption.consumesCharge, true);

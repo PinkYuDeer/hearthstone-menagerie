@@ -50,7 +50,7 @@ const scopeOf = room => ({ roomId: room.id, roomRound: room.roundNumber,
 const currentFields = ['records', 'pickReadinessOverride', 'companionAttemptId', 'companionAttemptStartedAt',
   'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports',
   'battleReports', 'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory',
-  'referees', 'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations', 'locks',
+  'referees', 'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations',
   'declarationWaivers', 'notificationConfirmations', 'executionConfirmations', 'combatCoverageLedger',
   'abilityInputs',
   'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
@@ -62,11 +62,11 @@ const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken',
 const godFields = ['manualBinding'];
 const draftFields = ['rulesVersion', 'bans', 'banConfirmations', 'picks', 'pickConfirmations', 'drawStartedAt',
   'drawConfirmations', 'refreshes', 'abilitySelections', 'godAnimalKey', 'godChosenAt'];
-const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kind', 'payload', 'status', 'createdAt',
-  'resolvedAt', 'approvedAt', 'revision', 'operationId', 'sourceUseId', 'declarationPhase', 'declaredBeforeBinding',
-  'withdrawn', 'withdrawnAt', 'withdrawnBy', 'withdrawalReason', 'withdrawnWithRequestId', 'judgeNote',
-  'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'automatic', 'automaticReason',
-  'autoAccepted', 'approvedOrder', 'reusedPregameDeclaration', 'acknowledgedAt', 'declaredRound', 'interruption'];
+const declarationFields = ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kind', 'payload', 'revision',
+  'sourceUseId', 'submittedAt', 'submittedPhase', 'beforeBinding', 'submittedGameRound', 'withdrawal', 'origin', 'originReason'];
+const declarationPaths = ['current.records.declarations.uses', 'current.records.declarations.diceRolls'];
+const skillFields = ['id', 'abilityRef', 'payload', 'status', 'resolvedAt', 'approvedAt', 'operationId', 'judgeNote',
+  'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'autoAccepted', 'approvedOrder', 'acknowledgedAt', 'interruption'];
 const formalRecordFields = ['enabled', 'version', 'roomRound', 'gameUuid', 'ingest', 'gameClock', 'gameClockBinding', 'gameClockRevision',
   'gameNames', 'leaderboards', 'actualBattles', 'battles', 'rosterStatus', 'coinCaps', 'gameOver', 'healthRounds', 'heroRounds', 'roundStartPlaces'];
 const ARCHIVE_PATHS = Object.freeze(['rounds', 'betaGameAttempts']);
@@ -77,7 +77,7 @@ const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'r
 // leaves such as committed dice locks stay write-protected even for a deletion.
 const DELETABLE_PATHS = Object.freeze(['formalCompanion']);
 export const RECORD_PATHS = Object.freeze(['formalCompanion', 'current', ...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
-  ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`), ...godFields.map(key => `current.god.${key}`)]);
+  ...declarationPaths, ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`), ...godFields.map(key => `current.god.${key}`)]);
 const writablePath = (command, path) => RECORD_PATHS.includes(path)
   || command.appendArchives === true && ARCHIVE_PATHS.includes(path);
 const sync = value => {
@@ -184,6 +184,8 @@ const recordShapes = {
   formalCompanion: formalRecordFields,
   'current.god.manualBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
   'current.skills': skillFields,
+  'current.records.declarations.uses': declarationFields,
+  'current.records.declarations.diceRolls': ['useId', 'dice', 'authority', 'id', 'rolledAt', 'source'],
 };
 function checkRecordShape(path, value) {
   if (path === 'current.ingestSettlementLedger' && (!value || Array.isArray(value)
@@ -192,9 +194,11 @@ function checkRecordShape(path, value) {
   const fields = recordShapes[path];
   if (fields) for (const row of Array.isArray(value) ? value : [value])
     if (!row || Object.keys(row).some(key => !fields.includes(key))) throw new TypeError(`Record contains a projected field: ${path}`);
-  if (path === 'current.locks' && (!value || Array.isArray(value) || Object.values(value).some(dice =>
-    !Array.isArray(dice) || dice.length !== 2 || dice.some(die => !Number.isInteger(die) || die < 1 || die > 6))))
-    throw new TypeError('Dice locks must map operationId to two server dice');
+  if (path === 'current.records.declarations.diceRolls' && (!Array.isArray(value) || value.some(row =>
+    typeof row.useId !== 'string' || !row.useId || !['server', 'recorded'].includes(row.authority)
+    || !Array.isArray(row.dice) || row.dice.length !== 2
+    || row.dice.some(die => !Number.isInteger(die) || die < 1 || die > 6))))
+    throw new TypeError('Dice locks must contain an explicit declaration and two recorded dice');
 }
 function patchRecords(work, patch, command) {
   for (const [path, value] of Object.entries(patch ?? {})) {
@@ -207,8 +211,9 @@ function patchRecords(work, patch, command) {
       continue;
     }
     checkRecordShape(path, value);
-    if (path === 'current.locks') for (const [operationId, dice] of Object.entries(work.current.locks ?? {}))
-      if (!isDeepStrictEqual(value[operationId], dice)) throw new TypeError('A committed dice lock cannot be changed or removed');
+    if (path === 'current.records.declarations.diceRolls'
+      && !work.current.records.declarations.diceRolls.every((row, index) => isDeepStrictEqual(value[index], row)))
+      throw new TypeError('A committed dice lock cannot be changed or removed');
     const parts = path.split('.'); let target = work;
     for (const part of parts.slice(0, -1)) target = target[part] ??= {};
     target[parts.at(-1)] = copy(value);
@@ -219,8 +224,8 @@ function patchRecords(work, patch, command) {
     if (Object.keys(patch.current ?? {}).some(key => ![...currentFields, 'god', 'obligationRecords'].includes(key)))
       throw new TypeError('Reset command contains a projected field');
   }
-  if (patch && own(patch, 'current.skills')) for (const row of work.current.skills) {
-    if (Object.keys(row).some(key => !skillFields.includes(key))) throw new TypeError('Skill records contain a projection field');
+  if (patch && own(patch, 'current.records.declarations.uses')) for (const row of work.current.records.declarations.uses) {
+    if (Object.keys(row).some(key => !declarationFields.includes(key))) throw new TypeError('Declaration records contain a projection field');
     // Payload is the declaration's raw input; derived states may not be hidden
     // inside the wrapper to bypass the explicit record leaf boundary.
     if (row.payload && ['executionConfirmed', 'executionStatus', 'effectiveAnimalKey', 'runtimeEffectSignature',

@@ -1,7 +1,9 @@
+import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Real human attestations bind a current grant and physical evidence, not UI state. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
+import { abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { coverageFingerprint, coverageScope, coverageHash } from '#server/engine/rules/adapters/coverage-records.mjs';
 import { whole } from '#server/engine/rules/kernel/windows.mjs';
 import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
@@ -35,11 +37,14 @@ export function readObligationReviews(room, provenance, { facts = createRoomFact
     const matching = sources.filter(row => (row.useId ?? row.instanceId) === check.skillRequestId);
     if (matching.length !== 1) continue;
     const source = matching[0], instance = instances.find(row => row.instanceId === source.instanceId && row.state === 'active');
-    const use = source.useId == null ? null : (room.current?.skills ?? []).find(row => row.id === source.useId
-      && row.status === 'approved' && !row.withdrawn && !row.withdrawnAt && !row.withdrawnWithRequestId
-      && (row.kind ?? row.payload?.mode) !== 'copy');
+    const use = source.useId == null ? null : declarationUses(room).find(row => row.id === source.useId
+      && declarationReview(room, row)?.status === 'approved' && !declarationIsWithdrawn(row) && row.kind !== 'copy');
+    const review = source.useId == null ? null : declarationReview(room, source.useId);
+    const references = !use && review?.status === 'approved' && review.abilityRef ? abilityReferenceInputs(room, instances) : null;
+    const anchor = references && !references.diagnostics.some(row => row.useId === source.useId)
+      && references.rows.some(row => row.useId === source.useId && row.instanceId === source.instanceId);
     const definition = reviewDefinition(source.animalKey);
-    if (!instance || !isPassiveAnimal(definition) && !use || source.useId != null && !use
+    if (!instance || !isPassiveAnimal(definition) && !use || source.useId != null && !use && !anchor
         || check.instanceId != null && check.instanceId !== source.instanceId
         || check.playerId !== source.subjectId || check.ownerId != null && check.ownerId !== source.ownerId
         || check.actorType != null && (check.actorType === 'god') !== (source.actorType === 'god')) continue;

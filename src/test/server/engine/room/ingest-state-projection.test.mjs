@@ -1,3 +1,5 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -15,11 +17,13 @@ const scope = { roomId: 'ingest-state-room', roomRound: 1, attemptId: 'attempt',
 function room(confirmedTargetId = 'B') {
   return { id: scope.roomId, roundNumber: 1, phase: 'playing',
     formalCompanion: { roomRound: 1, gameUuid: 'game' }, players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
-    baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { records: { draft: { ...createDraftRecords(), picks: { A: 'viper' } } },
-      companionAttemptId: 'attempt', physicalRankings: [...ids], god: {}, ruleFacts: [], combatEvents: [],
-      skills: [{ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', status: 'approved',
-        payload: { gameRound: 4, targetRank: 2, targetId: confirmedTargetId },
-        judgeUpdates: [{ id: 'judge-confirmation', kind: 'request_revision',
+    baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { records: { ...{ draft: { ...createDraftRecords(), picks: { A: 'viper' } } }, declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', payload: { gameRound: 4, targetRank: 2 } })] } },
+      companionAttemptId: 'attempt',
+      physicalRankings: [...ids],
+      god: {},
+      ruleFacts: [],
+      combatEvents: [],
+      skills: [{ id: 'viper-use', status: 'approved', payload: { targetId: confirmedTargetId }, judgeUpdates: [{ id: 'judge-confirmation', kind: 'request_revision',
           payload: { gameRound: 4, targetRank: 2, targetId: confirmedTargetId } }] }] } };
 }
 function seal(value, { order = ids, health = 30, sourceId = 'source', gameRound = 4, incomplete = false } = {}) {
@@ -149,9 +153,9 @@ test('05蝮蛇投影：已撤回或未确认目标不标记，重复只读查询
   const d = obtainDerivation(), before = structuredClone(value); calls = 0;
   const first = projectIngestStates(value, d), second = projectIngestStates(value, d);
   assert.deepEqual(first, second); assert.equal(calls, 0); assert.deepEqual(value, before);
-  value.current.skills[0].withdrawn = true;
+  value.current.records.declarations.uses[0].withdrawal.active = true;
   assert.deepEqual(projectIngestStates(value, derive(value)).viperTargetConflicts, []);
-  delete value.current.skills[0].withdrawn;
+  value.current.records.declarations.uses[0].withdrawal.active = false;
   delete value.current.skills[0].payload.targetId;
   assert.deepEqual(projectIngestStates(value, derive(value)).viperTargetConflicts, []);
 });

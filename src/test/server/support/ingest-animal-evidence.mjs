@@ -1,6 +1,7 @@
 /** Synthetic source events through real public first-game actions and reducers.
  * No room mutation, restored business state or fabricated accepted fact pool. */
 import assert from 'node:assert/strict';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
@@ -52,9 +53,9 @@ export function evidenceGame(animalKey, {
     operationId: `evidence-manual-operation-${++operation}` });
   const declare = (payload = {}, index = subjectIndex()) => {
     act(source === 'god' ? judge : actors[index], source === 'god' ? 'request_god_skill' : 'request_skill', { payload });
-    const use = raw().current.skills.at(-1);
-    if (use.status === 'pending') act(judge, 'resolve_skill', { requestId: use.id, approved: true });
-    return raw().current.skills.find(row => row.id === use.id);
+    const use = declarationUses(raw()).at(-1);
+    if (declarationReview(raw(), use).status === 'pending') act(judge, 'resolve_skill', { requestId: use.id, approved: true });
+    return declarationUses(raw()).find(row => row.id === use.id);
   };
   const start = () => {
     {

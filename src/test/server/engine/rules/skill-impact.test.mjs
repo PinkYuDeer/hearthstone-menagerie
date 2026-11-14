@@ -1,3 +1,6 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,14 +11,15 @@ import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 // Source: beta-new-engine-20261107 stage 08 cutover missing interface.
 const players = [{ id: 'p1' }, { id: 'p2' }];
 const room = () => ({ id: 'room', players, formerPlayers: [] });
-const request = { id: 's1', playerId: 'p1', animalKey: 'skunk', status: 'approved', kind: 'use' };
+const request = submittedUse({ id: 's1', playerId: 'p1', animalKey: 'skunk' });
+const savedUses = round => declarationUses({ current: round });
 const results = () => [
   { playerId: 'p1', skillScore: 2, trace: [{ playerId: 'p1', delta: 2, sourceId: 'p1', requestId: 's1' }] },
   { playerId: 'p2', skillScore: 0, trace: [] },
 ];
 const round = (trace, { picks = { p1: 'skunk', p2: 'mouse' }, ...extra } = {}) => ({ number: 2, rankings: ['p1', 'p2'],
-  records: { draft: { ...createDraftRecords(), picks } },
-  skills: [request], skillTrace: trace, results: results(), ...extra });
+  records: { draft: { ...createDraftRecords(), picks }, declarations: { ...createDeclarationRecords(), uses: [request] } },
+  skills: [{ id: request.id, status: 'approved' }], skillTrace: trace, results: results(), ...extra });
 
 test('skill impact: empty impact is all zero samples and null averages', () => {
   const impact = emptySkillImpact();
@@ -77,11 +81,9 @@ function turtleArchive(origin = 'copy') {
   const input = copy(builder.productRoom());
   const current = input.current;
   const god = origin === 'symbiosis' || origin === 'god-copy';
-  if (origin !== 'native') current.skills.push({ id: 'turtle-alias', playerId: 'A',
-    animalKey: (origin === 'symbiosis' ? 'turtle' : 'parrot'), kind: 'use', status: 'approved',
-    ...(god ? { actorType: 'god', ownerId: 'archived-god' } : {}),
-    ...(origin !== 'symbiosis' ? { sourceUseId: 'turtle-grant' } : {}),
-    payload: origin === 'symbiosis' ? {} : { copiedAnimalKey: 'turtle' } });
+  if (origin !== 'native') current.skills.push({ id: 'turtle-alias', status: 'approved',
+    abilityRef: { playerId: 'A', ownerId: god ? 'archived-god' : 'A', actorType: god ? 'god' : 'player',
+      animalKey: origin === 'symbiosis' ? 'turtle' : 'parrot' } });
   const trace = [{ playerId: 'A', sourceId: 'B', requestId: 'weasel-origin', delta: 0, attemptedDelta: -1, turtleAdjusted: true }];
   const archived = { ...current, number: 2, skillTrace: trace,
     results: ids.map(playerId => ({ playerId, skillScore: 0, trace: [] })),
@@ -123,29 +125,29 @@ test('historical passive turtle: copy/symbiosis grants without synthesized use a
 
 test('historical copied turtle: withdrawn/rejected/missing/ambiguous grant or alias identity → unknown, never trust copied payload alone', () => {
   const changes = [
-    round => { round.skills.find(row => row.id === 'turtle-grant').withdrawn = true; },
+    round => { savedUses(round).find(row => row.id === 'turtle-grant').withdrawal.active = true; },
     round => { round.skills.find(row => row.id === 'turtle-grant').status = 'rejected'; },
-    round => { round.skills = round.skills.filter(row => row.id !== 'turtle-grant'); },
-    round => { round.skills.push({ ...copy(round.skills.find(row => row.id === 'turtle-grant')), id: 'ambiguous-grant' }); },
-    round => { round.skills.push(copy(round.skills.find(row => row.id === 'turtle-grant'))); },
-    round => { round.skills.find(row => row.id === 'turtle-alias').withdrawnAt = 'synthetic-withdrawal'; },
+    round => { round.records.declarations.uses = savedUses(round).filter(row => row.id !== 'turtle-grant'); },
+    round => { round.records.declarations.uses.push({ ...copy(savedUses(round).find(row => row.id === 'turtle-grant')), id: 'ambiguous-grant' }); round.skills.push({ id: 'ambiguous-grant', status: 'approved' }); },
+    round => { round.records.declarations.uses.push(copy(savedUses(round).find(row => row.id === 'turtle-grant'))); },
+    round => { round.skills.find(row => row.id === 'turtle-alias').judgeUpdates = [{ kind: 'withdrawal', createdAt: 'synthetic-withdrawal' }]; },
     round => { round.skills.find(row => row.id === 'turtle-alias').status = 'rejected'; },
     round => { round.skills.push({ ...copy(round.skills.find(row => row.id === 'turtle-alias')), id: 'ambiguous-alias' }); },
-    round => { round.skills.find(row => row.id === 'turtle-alias').sourceUseId = 'unrelated'; },
-    round => { round.skills.find(row => row.id === 'turtle-alias').payload.copiedAnimalKey = 'bear'; },
-    round => { round.skills.find(row => row.id === 'turtle-grant').playerId = 'D'; },
+    round => { round.skills.find(row => row.id === 'turtle-alias').abilityRef.sourceUseId = 'unrelated'; },
+    round => { round.skills.find(row => row.id === 'turtle-alias').abilityRef.animalKey = 'bear'; },
+    round => { savedUses(round).find(row => row.id === 'turtle-grant').playerId = 'D'; },
   ];
-  for (const change of changes) {
+  for (const [index, change] of changes.entries()) {
     const fixture = turtleArchive(); change(fixture.round); const before = copy(fixture);
-    assert.equal(impact(fixture), null);
+    assert.equal(impact(fixture), null, `copied turtle mutation ${index}`);
     assert.deepEqual(fixture, before);
   }
 });
 
 test('historical symbiosis turtle: wrong god/subject owner, duplicate identity or trace source → unknown', () => {
   for (const change of [
-    round => { round.skills.find(row => row.id === 'turtle-alias').ownerId = 'wrong-god'; },
-    round => { round.skills.find(row => row.id === 'turtle-alias').playerId = 'D'; },
+    round => { round.skills.find(row => row.id === 'turtle-alias').abilityRef.ownerId = 'wrong-god'; },
+    round => { round.skills.find(row => row.id === 'turtle-alias').abilityRef.playerId = 'D'; },
     round => { round.skills.push(copy(round.skills.find(row => row.id === 'turtle-alias'))); },
     round => { round.skillTrace[0].sourceId = 'D'; },
   ]) {
@@ -180,7 +182,7 @@ for (const origin of ['symbiosis', 'god-copy']) for (const turn of [4, 8, null, 
 }
 for (const target of ['D', 'unknown', 'A']) {
   test(`historical turtle S02-IMPACT-2: copy target ${target} contradicts actual archived turtle choice → unknown`, () => {
-    const fixture = windowArchive('copy', 4); fixture.round.skills.find(use => use.id === 'copy-turtle').payload.targetId = target;
+    const fixture = windowArchive('copy', 4); savedUses(fixture.round).find(use => use.id === 'copy-turtle').payload.targetId = target;
     const before = copy(fixture); assert.equal(protection(fixture), null); assert.deepEqual(fixture, before);
   });
 }
@@ -198,8 +200,8 @@ test('historical turtle copy target: missing choice/parrot choice/mismatched cop
   for (const change of [
     round => { delete round.records.draft.picks.C; },
     round => { round.records.draft.picks.C = 'parrot'; },
-    round => { round.skills.find(use => use.id === 'copy-turtle').payload.copiedAnimalKey = 'bear'; },
-    round => { delete round.skills.find(use => use.id === 'copy-turtle').payload.targetId; },
+    round => { savedUses(round).find(use => use.id === 'copy-turtle').payload.copiedAnimalKey = 'bear'; },
+    round => { delete savedUses(round).find(use => use.id === 'copy-turtle').payload.targetId; },
   ]) {
     const fixture = windowArchive('copy', 4); change(fixture.round); const before = copy(fixture);
     assert.equal(protection(fixture), null); assert.deepEqual(fixture, before);
@@ -209,26 +211,26 @@ test('historical turtle copy target: missing choice/parrot choice/mismatched cop
 test('historical copied turtle: saved use role must belong to the copy grant, not a forged direct turtle declaration', () => {
   for (const origin of ['copy', 'god-copy']) {
     const fixture = turtleArchive(origin);
-    fixture.round.skills.find(use => use.id === 'turtle-alias').animalKey = 'turtle';
+    fixture.round.skills.find(use => use.id === 'turtle-alias').abilityRef.animalKey = 'turtle';
     const before = copy(fixture); assert.equal(protection(fixture), null); assert.deepEqual(fixture, before);
   }
 });
 
 test('historical God-copy turtle: actual target/choice/link remains mandatory inside round-nine window', () => {
   for (const target of ['D', 'unknown', 'A']) {
-    const fixture = windowArchive('god-copy', 9); fixture.round.skills.find(use => use.id === 'copy-turtle').payload.targetId = target;
+    const fixture = windowArchive('god-copy', 9); savedUses(fixture.round).find(use => use.id === 'copy-turtle').payload.targetId = target;
     const before = copy(fixture); assert.equal(protection(fixture), null); assert.deepEqual(fixture, before);
   }
 });
 
 test('historical copied turtle: explicit pregame grant stays known; during/postgame or withdrawn approval cannot prove earlier protection', () => {
   for (const phase of ['pre', 'pregame', 'during', 'post']) {
-    const fixture = windowArchive('copy', 4); fixture.round.skills.find(use => use.id === 'copy-turtle').declarationPhase = phase;
+    const fixture = windowArchive('copy', 4); savedUses(fixture.round).find(use => use.id === 'copy-turtle').submittedPhase = phase;
     const before = copy(fixture), found = protection(fixture);
     if (['pre', 'pregame'].includes(phase)) assert.equal(found?.[1]?.delta, 1); else assert.equal(found, null);
     assert.deepEqual(fixture, before);
   }
-  const retired = windowArchive('god-copy', 9); retired.round.skills.find(use => use.id === 'copy-turtle').withdrawnAt = '2026-11-06T12:01:00.000Z';
+  const retired = windowArchive('god-copy', 9); savedUses(retired.round).find(use => use.id === 'copy-turtle').withdrawal = { active: true, at: '2026-11-06T12:01:00.000Z' };
   assert.equal(protection(retired), null); // a wall timestamp alone cannot date its game-round withdrawal
 });
 
@@ -247,7 +249,7 @@ test('historical God turtle: delayed binding/grant and malformed event rounds ca
 
 function earlyArchive() {
   const fixture = turtleArchive('native');
-  fixture.round.number = 1; fixture.round.skills = []; fixture.round.skillTrace = [];
+  fixture.round.number = 1; fixture.round.skills = []; fixture.round.records.declarations = createDeclarationRecords(); fixture.round.skillTrace = [];
   fixture.round.records.draft.godAnimalKey = 'cat';
   fixture.round.god = { boundPlayerId: null };
   fixture.round.godResult = { playerId: 'archived-god', borrowedAnimalKey: 'cat', boundPlayerId: null };

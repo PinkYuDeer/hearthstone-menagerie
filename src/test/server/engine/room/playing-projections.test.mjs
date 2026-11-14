@@ -1,3 +1,4 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
@@ -20,8 +21,8 @@ function god(input, animal, host = 'D') {
 }
 function declare(input, animal, subject = 'A', payload = {}) {
   input.current.records.draft.picks[subject] = animal;
-  input.current.skills.push({ id: `${animal}-use`, playerId: subject, animalKey: animal, kind: 'use',
-    payload, status: 'approved', createdAt: at, approvedAt: at, autoAccepted: true });
+  input.current.records.declarations.uses.push(submittedUse({ id: `${animal}-use`, playerId: subject, animalKey: animal, kind: 'use', payload: payload, submittedAt: at }));
+  input.current.skills.push({ id: `${animal}-use`, status: 'approved', approvedAt: at, autoAccepted: true });
 }
 
 test('current projector supplies timing lists and a first-game God elephant label from the same known physical death', () => {

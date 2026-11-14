@@ -197,7 +197,7 @@ for (const { key } of scenarioAnimals.filter(animal => animal.key !== 'lion'))
     if (key === 'monkey') assert.equal(own.filter(row => row.kind === 'score' && row.delta === 1).length, 8);
     if (key === 'peacock') assert.equal(sum('D'), 3);
     if (key === 'owl') assert.equal(sum('D'), 0.5);
-    if (key === 'koi') assert.deepEqual(s.input.current.locks[s.input.current.skills.find(row => row.id === request).operationId], [6, 6]);
+    if (key === 'koi') assert.deepEqual(s.input.current.records.declarations.diceRolls.find(row => row.useId === request).dice, [6, 6]);
     if (restriction[key]) assert.ok(own.some(row => row.kind === 'constraint' && row.rule === restriction[key]));
     if (key === 'goshawk') {
       const factId = ledger(s).find(row => row.kind === 'armor.initial').id;

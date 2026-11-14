@@ -174,8 +174,8 @@ export default defineAnimal({
   achievements: {
     definitions: [{ id: 'mastermind_flamingo', title: '幕后凶手',
       description: '火烈鸟操纵的目标在同一局真实击杀至少 3 名选手。', order: 20 }],
-    forUse({ results, skill, data, trace, fromRound, finalRound, ownerName, helpers }) {
-      if (!results.has(data.targetId) || data.targetId === skill.playerId) return [];
+    forUse({ results, instance, data, trace, fromRound, finalRound, ownerName, helpers }) {
+      if (!results.has(data.targetId) || data.targetId === instance.subject) return [];
       const kills = new Set(helpers.combatEvents.filter(event => event.id && event.lethal !== false &&
         event.killerId === data.targetId && event.victimId !== event.killerId && results.has(event.victimId) &&
         event.gameRound >= fromRound && event.gameRound <= finalRound &&

@@ -1,5 +1,6 @@
 /** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
 import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const ownSource = (use, holder) => holder.actorType === 'god'
   ? use.actorType === 'god' && use.ownerId === holder.ownerId
@@ -60,11 +61,10 @@ export function drawSelectionOptions(definition, animals, randomInt, room) {
  * erased by changing form, and changing an unused form never refunds a use. */
 /** @param {DraftRoom} room */
 export function assertSelectionChangeAllowed(room, holder) {
-  const used = (room.current?.skills ?? []).some(use =>
-    ownSource(use, holder) && !(use.automatic === true && ['passive', 'entry'].includes(use.automaticReason)
-      && !use.replies?.length && !use.judgeUpdates?.length)
-    || (use.status !== 'rejected' || use.interruption?.consumesCharge === true)
-      && holder.actorType !== 'god' && (use.kind ?? use.payload?.mode) === 'copy'
+  const used = declarationUses(room).some(use =>
+    ownSource(use, holder)
+    || (declarationReview(room, use)?.status !== 'rejected' || declarationReview(room, use)?.interruption?.consumesCharge === true)
+      && holder.actorType !== 'god' && use.kind === 'copy'
       && use.payload?.targetId === holder.ownerId);
   if (used) throw Object.assign(new Error('已按当前形态提交技能声明或被复制，不能再更改'), { status: 409 });
 }

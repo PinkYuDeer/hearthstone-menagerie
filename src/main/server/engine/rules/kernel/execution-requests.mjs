@@ -1,6 +1,6 @@
 /** Execution queries consume animal metadata and the last projected obligation
  * snapshot. No animal whitelist or persisted collaboration state is authority. */
-const kind = request => request?.kind ?? request?.payload?.mode;
+const kind = request => request?.kind;
 export const isExecutionRequest = (definition, request) => kind(request) !== 'copy' && !!definition?.execution;
 export const isTwoStepRequest = (definition, request) => isExecutionRequest(definition, request)
   && definition.execution.mode === 'two_step';

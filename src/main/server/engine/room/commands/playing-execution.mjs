@@ -2,6 +2,7 @@
  * collaboration diff, cached status, second derivation or fabricated personal ack. */
 import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const clone = structuredClone;
 const phases = ['pregame', 'playing', 'postgame', 'settlement'];
@@ -22,9 +23,10 @@ function rows(room, requestId, kinds = null) {
     && row.slot.startsWith('execution:') && (!kinds || kinds.includes(row.kind)));
 }
 function use(room, requestId) {
-  const found = room.current.skills?.find(item => item.id === requestId);
-  if (found && (found.status !== 'approved' || found.withdrawn || found.withdrawnAt || found.withdrawnWithRequestId)) fail('当前技能声明已退役', 409);
-  return found;
+  const declaration = declarationUses(room).find(item => item.id === requestId);
+  const review = declarationReview(room, requestId);
+  if (review && (review.status !== 'approved' || declaration?.withdrawal.active)) fail('当前技能声明已退役', 409);
+  return review && (declaration || review.abilityRef) ? { declaration, review } : null;
 }
 function instruction(room, payload, kinds) {
   const state = projection(room, payload.requestId), request = use(room, payload.requestId), found = rows(room, payload.requestId, kinds);
@@ -52,7 +54,8 @@ function receiptWindow(state) {
 function owner(room, request, state, ctx) {
   if (ctx.actor.role === 'judge') return;
   if (ctx.actor.role !== 'player') fail('当前身份不能确认通知', 403);
-  const owns = request ? request.actorType !== 'god' && request.playerId === ctx.actor.playerId
+  const identity = request?.declaration ?? request?.review.abilityRef;
+  const owns = identity ? identity.actorType !== 'god' && identity.playerId === ctx.actor.playerId
     : state.origin !== 'symbiosis' && state.ownerId === ctx.actor.playerId;
   if (!owns) fail('只有当前技能所有者或本房间裁判可以确认全员知悉', 403);
 }
@@ -86,7 +89,7 @@ function notify(room, payload) {
   fields(payload, ['requireEvidence']);
   const value = instruction(room, payload, ['notify']);
   if (payload.requireEvidence !== undefined && typeof payload.requireEvidence !== 'boolean') fail('截图要求须为布尔值');
-  if (payload.requireEvidence !== undefined && value.request && payload.requireEvidence !== !!value.request.evidenceRequired)
+  if (payload.requireEvidence !== undefined && value.request && payload.requireEvidence !== !!value.request.review.evidenceRequired)
     fail('请先登记截图要求，再投递其对应的新指令', 409);
   return { patch: {}, deliveries: value.rows.filter(row => row.state !== 'completed').map(row => ({ ...ref(row), kind: 'notify' })) };
 }
@@ -98,9 +101,10 @@ function command(type, authority, operation, options = {}) {
 }
 function reply(room, payload, ctx, validating) {
   fields(payload, ['note', 'attachments', 'evidenceForIds']);
-  const request = use(room, payload.requestId); if (!request) fail('当前自动被动实例没有技能回复载体', 409);
+  const carrier = use(room, payload.requestId); if (!carrier) fail('当前自动被动实例没有技能回复载体', 409);
+  const request = carrier.review, identity = carrier.declaration ?? request.abilityRef;
   const state = projection(room, payload.requestId), evidence = rows(room, payload.requestId, ['evidence']);
-  const isJudge = ctx.actor.role === 'judge', own = ctx.actor.role === 'player' && request.actorType !== 'god' && request.playerId === ctx.actor.playerId;
+  const isJudge = ctx.actor.role === 'judge', own = ctx.actor.role === 'player' && identity.actorType !== 'god' && identity.playerId === ctx.actor.playerId;
   const selected = evidence.filter(row => row.audience.includes(ctx.actor.playerId));
   if (!isJudge && !own && !selected.length) fail('只有申请人、真实证据受众或本房裁判可以回复', 403);
   if ((request.replies ?? []).length >= 30) fail('每项技能最多保存30条回复', 409);
@@ -173,7 +177,8 @@ export const PLAYING_EXECUTION_COMMANDS = [
   }, { receipts: true }),
   command('require_skill_evidence', ['judge'], (room, payload, ctx, validating) => {
     fields(payload, ['requireEvidence']);
-    const request = use(room, payload.requestId); if (!request) fail('被动自动能力不接受伪技能证据字段', 409);
+    const carrier = use(room, payload.requestId); if (!carrier) fail('被动自动能力不接受伪技能证据字段', 409);
+    const request = carrier.review;
     if (typeof payload.requireEvidence !== 'boolean') fail('截图要求须为布尔值');
     projection(room, payload.requestId);
     if (validating || !!request.evidenceRequired === payload.requireEvidence) return { patch: {} };

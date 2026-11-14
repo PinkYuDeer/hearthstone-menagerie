@@ -73,7 +73,7 @@ export async function createRoomAttachments({ root, uuid, queueMutation, session
   function attachmentParticipant(room, actor, skill) {
     if (isJudge(room, actor)) return { name: actor.name, role: 'judge', playerId: null };
     const player = ownedPlayer(room, actor);
-    if (!canSubmitSkillEvidence(skill, viewerFor(room, actor))) {
+    if (!canSubmitSkillEvidence(room, skill, viewerFor(room, actor))) {
       throw new RoomError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以提交截图', 403);
     }
     return { name: player.name, role: 'player', playerId: player.id };

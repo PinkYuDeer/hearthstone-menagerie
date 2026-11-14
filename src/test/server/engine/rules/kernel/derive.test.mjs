@@ -1,3 +1,4 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -5,7 +6,7 @@ import { derive, createCommandDeriver, RULE_SET } from '#server/engine/rules/ind
 
 // Pure kernel input represents persisted choices; no runtime cache is assembled (§N.1.3).
 const input = id => ({ id, revision: 1, roundNumber: 1,
-  players: [{ id: 'A' }], current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: 'bear' } } },
+  players: [{ id: 'A' }], current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: 'bear' } }, declarations: createDeclarationRecords() },
     skills: [], rankings: [], eliminationRounds: {} } });
 
 test('derive §1.7: persisted choices → immutable instances and empty later-stage outputs', () => {

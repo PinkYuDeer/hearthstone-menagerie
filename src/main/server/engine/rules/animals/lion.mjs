@@ -1,3 +1,4 @@
+import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 狮子：第 10 回合起声明一次，下一回合招募开始按仍存活者的真实榜单末位确定裁决对象。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
@@ -106,7 +107,7 @@ export const CURRENT_LION_SELECTION = 'last_survivor_at_recruit_start';
 
 /** Current declarations are recorded without a derived selection field; older
  * frozen archives stored one. Anything else predates the current selection. */
-export const lionSelectionFor = request => request?.lionSelection ?? CURRENT_LION_SELECTION;
+export const lionSelectionFor = (_declaration, review) => review?.lionSelection ?? CURRENT_LION_SELECTION;
 
 /** A fixed eight-player round-start board, never a final-placement or latest-state fallback. */
 function evaluateLionSurvivorBoard({ room, gameRound, players } = {}, { lionEvidenceDigest, lionScope }) {
@@ -134,7 +135,7 @@ function evaluateLionSurvivorBoard({ room, gameRound, players } = {}, { lionEvid
 }
 
 function currentLionBinding(room, request, { sameLionScope }) {
-  if (lionSelectionFor(request) !== CURRENT_LION_SELECTION) return null;
+  if (lionSelectionFor(request, declarationReview(room, request)) !== CURRENT_LION_SELECTION) return null;
   const gameRound = Number(request.payload?.effectiveRound ?? Number(request.payload?.gameRound) + 1);
   const record = room.current?.formalLionTargets?.[gameRound]?.byRequestId?.[request.id];
   return record?.selection === CURRENT_LION_SELECTION && record.status === 'active' && record.requestId === request.id
@@ -165,7 +166,7 @@ function archivedPrepareEffect(room, request, ctx) {
   if (originalTargetId != null) return null;
   const data = request.payload ?? {};
   const effectRound = Number(data.effectiveRound ?? ctx.effectRound + 1);
-  const selection = lionSelectionFor(request);
+  const selection = lionSelectionFor(request, declarationReview(room, request));
   const targetId = selection === CURRENT_LION_SELECTION
     ? currentLionBinding(room, request, ctx)?.targetId ?? null : lionDeferredTarget(room, effectRound, ctx) ?? null;
   if (targetId == null) return { ...base, ...state, originalTargetId: null, targetIds: [], effectRound,
@@ -173,7 +174,7 @@ function archivedPrepareEffect(room, request, ctx) {
     summary: selection === CURRENT_LION_SELECTION
       ? `狮子已发动，等待第 ${effectRound} 回合招募开始的完整真实榜，确定存活末位。`
       : `狮子已发动，等待第 ${effectRound} 回合最后一个真实出局者作为裁决对象。` };
-  return runtimeSkillEffect(room, { ...request, payload: { ...data, targetId, gameRound: effectRound } });
+  return runtimeSkillEffect(room, request, { targetId, effectRound });
 }
 function archivedFinishEffect(_room, _request, { effect, candidates, effectRound, name, actualId, reversed }) {
   if (!candidates.length || effect.ineffective) return effect;
@@ -223,36 +224,36 @@ export default defineAnimal({
         description: '决赛仅剩两人时，狮子完成裁决淘汰第二名，并获得本局第一名。', order: 11 },
       { id: 'fallen_lion_king', title: '王者落幕', description: '狮子的裁决实际淘汰了自己。', order: 18 },
     ],
-    forUse({ snapshot, results, skill, result, data, fromRound, finalRound, ownerName, helpers }) {
+    forUse({ snapshot, results, declaration, instance, review, result, data, fromRound, finalRound, ownerName, helpers }) {
       const awards = [];
       const { runtimeSkillEffect, eliminationRoundFor, currentLionBinding, evaluateLionSurvivorBoard } = helpers.readers;
       if (Number.isInteger(result.rank) && result.rank >= 2 && result.rank <= 8 &&
-          (lionSelectionFor(skill) === CURRENT_LION_SELECTION
-            ? skill.lionTargetState === 'bound' && (skill.executionConfirmed === true || skill.collaboration?.completedAt)
-            : data.targetId == null || skill.executionConfirmed === true || skill.collaboration?.completedAt)) {
+          (lionSelectionFor(declaration, review) === CURRENT_LION_SELECTION
+            ? review?.lionTargetState === 'bound' && (review?.executionConfirmed === true || review?.collaboration?.completedAt)
+            : data.targetId == null || review?.executionConfirmed === true || review?.collaboration?.completedAt)) {
         try {
-          const effect = runtimeSkillEffect(snapshot, skill);
-          if (!effect.immune && !effect.ineffective && !effect.awaitingTarget && effect.targetIds?.[0] === skill.playerId &&
+          const effect = runtimeSkillEffect(snapshot, declaration);
+          if (!effect.immune && !effect.ineffective && !effect.awaitingTarget && effect.targetIds?.[0] === instance.subject &&
               effect.effectRound >= fromRound && effect.effectRound <= finalRound &&
-              eliminationRoundFor(snapshot, skill.playerId) === effect.effectRound) {
+              eliminationRoundFor(snapshot, instance.subject) === effect.effectRound) {
             awards.push({ name: ownerName, id: 'fallen_lion_king' });
           }
         } catch { /* Missing execution facts do not prove self-elimination. */ }
       }
-      if (result.rank === 1 && (skill.executionConfirmed === true || skill.collaboration?.completedAt)) {
+      if (result.rank === 1 && (review?.executionConfirmed === true || review?.collaboration?.completedAt)) {
         if (snapshot.players.length !== 8) return awards;
         let effect;
-        try { effect = runtimeSkillEffect(snapshot, skill); } catch { return awards; }
+        try { effect = runtimeSkillEffect(snapshot, declaration); } catch { return awards; }
         const targetId = effect.targetIds?.[0];
         const effectRound = effect.effectRound;
         if (effect.immune || effect.ineffective || effect.awaitingTarget || results.get(targetId)?.rank !== 2) return awards;
-        if (lionSelectionFor(skill) === CURRENT_LION_SELECTION) {
-          const binding = currentLionBinding(snapshot, skill), board = binding?.board;
-          if (skill.lionTargetState !== 'bound' || board?.gameRound !== effectRound
+        if (lionSelectionFor(declaration, review) === CURRENT_LION_SELECTION) {
+          const binding = currentLionBinding(snapshot, declaration), board = binding?.board;
+          if (review?.lionTargetState !== 'bound' || board?.gameRound !== effectRound
             || board.phase !== 'recruit' || board.boundary !== 'round_start') return awards;
           const proof = evaluateLionSurvivorBoard({ room: snapshot, gameRound: effectRound, players: board.players });
           if (proof.state !== 'satisfied' || proof.boardDigest !== binding.boardDigest || proof.targetId !== binding.targetId
-            || proof.livingPlayerIds.length !== 2 || !proof.livingPlayerIds.includes(skill.playerId)
+            || proof.livingPlayerIds.length !== 2 || !proof.livingPlayerIds.includes(instance.subject)
             || !proof.livingPlayerIds.includes(targetId)) return awards;
         }
         // 已知更晚死亡会否定决赛两人场景；旧归档缺失其他人的时点不补造。

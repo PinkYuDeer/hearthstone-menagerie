@@ -7,6 +7,8 @@ import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 import { selectionHolders, selectionRecord, drawSelectionOptions, assertSelectionChangeAllowed }
   from '#server/engine/rules/shared/ability-selection.mjs';
 
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
+
 const clone = structuredClone;
 const fields = (payload, allowed) => {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', ...allowed].includes(key))) {
@@ -53,7 +55,7 @@ const stamp = (ctx, chosen) => ({ animalKey: chosen, actorRole: ctx.actor.role, 
 
 /** @param {{ animals?: any[] }} [options] */
 export function createAbilitySelectionCommands({ animals } = {}) {
-  const recordPaths = ['current.records.draft.abilitySelections', 'current.skills'];
+  const recordPaths = ['current.records.draft.abilitySelections', 'current.records.declarations.uses', 'current.skills'];
   const prepare = { type: 'prepare_animal_choice', authority: ['judge', 'player'], phases: ['draw', 'pregame'],
     recordPaths, noChange: true,
     /** @param {DraftRoom} room */
@@ -90,15 +92,17 @@ export function createAbilitySelectionCommands({ animals } = {}) {
       /** @type {DraftRecordPatch} */
       const patch = { 'current.records.draft.abilitySelections': { ...clone(room.current.records.draft.abilitySelections ?? {}), [holder.ownerId]: record } };
       if (confirm && previous.status === 'confirmed' && previous.chosenAnimalKey !== chosen) {
-        const skills = clone(room.current.skills ?? []);
-        for (const use of skills) {
+        const uses = clone(declarationUses(room)), skills = clone(room.current.skills ?? []);
+        for (const use of uses) {
           const owns = holder.actorType === 'god' ? use.actorType === 'god' && use.ownerId === holder.ownerId
             : use.actorType !== 'god' && use.playerId === holder.ownerId;
-          if (!owns || use.status === 'rejected') continue;
-          use.status = 'rejected'; use.withdrawn = true; use.withdrawnAt = ctx.at;
-          use.withdrawalReason = 'ability_form_changed';
+          const review = skills.find(row => row.id === use.id);
+          if (!owns || review?.status === 'rejected') continue;
+          review.status = 'rejected';
+          use.withdrawal = { active: true, at: ctx.at, reason: 'ability_form_changed' };
         }
         patch['current.skills'] = skills;
+        patch['current.records.declarations.uses'] = uses;
       }
       return { patch };
     } });

@@ -1,5 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { RoomError } from '#server/engine/room/engine.mjs';
+import { canSubmitSkillEvidence, canViewAttachment } from '#server/engine/room/public-room.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { DemoController, DemoEngine } from './demo.mjs';
 import { DemoGuideController } from './demo-guide.mjs';
 import { DemoObserverController } from './demo-observer.mjs';
@@ -30,26 +32,6 @@ function viewerOf(engine, room, actor) {
     ? (room.players ?? []).find(item => item.sessionToken === actor.token && (item.membership ?? 'active') === 'active'
       && Number.isInteger(item.seat) && item.seat >= 1 && item.seat <= 8) : null;
   return { isJudge, playerId: player?.id ?? null, token: actor?.token ?? null };
-}
-
-const ownsSkill = (request, viewer) => request.actorType !== 'god' && !!viewer.playerId && request.playerId === viewer.playerId;
-const collaborates = (request, viewer) => (request.collaboration?.playerIds ?? []).includes(viewer.playerId);
-function canSubmitSkillEvidence(request, viewer) {
-  if (!request) return false;
-  if (viewer.isJudge || ownsSkill(request, viewer)) return true;
-  if (!collaborates(request, viewer)) return false;
-  return request.collaboration?.evidencePlayerIds == null || request.collaboration.evidencePlayerIds.includes(viewer.playerId);
-}
-function canViewAttachment(room, attachment, viewer) {
-  if (viewer.isJudge) return true;
-  const current = (room.current.skills ?? []).find(request => request.id === attachment.requestId);
-  if (current) {
-    return ownsSkill(current, viewer) || collaborates(current, viewer)
-      && attachment.uploadedBy?.role === 'player' && attachment.uploadedBy.playerId === viewer.playerId;
-  }
-  return (room.rounds ?? []).some(round => !!round.confirmedAt
-    && (round.skills ?? []).some(request => request.id === attachment.requestId
-      && (request.replies ?? []).some(reply => (reply.attachments ?? []).some(item => item.id === attachment.id))));
 }
 
 // Demonstrations are kept outside the live engine and SQLite. Work advances only
@@ -118,7 +100,7 @@ export class DemoRooms {
     const viewer = viewerOf(entry.engine, room, entry.engine.session(entry.observer.actorToken()));
     const skill = room.current.skills.find(item => item.id === requestId);
     if (!skill) throw new RoomError('当前局的技能申请不存在', 404);
-    if (!canSubmitSkillEvidence(skill, viewer)) throw new RoomError('当前观察身份不能提交本次技能截图', 403);
+    if (!canSubmitSkillEvidence(room, skill, viewer)) throw new RoomError('当前观察身份不能提交本次技能截图', 403);
     return { entry, viewer };
   }
 
@@ -476,7 +458,8 @@ export class DemoRooms {
       }
       if (playerAction && guide?.kind === 'player' && guide.step === 'operate' && payload.type === 'request_skill') {
         entry.taught.add(guideLesson(guide, current, entry.mode));
-        const request = entry.engine.storedRoom(id).current.skills.findLast(item => item.actorType !== 'god' && item.playerId === playerId && item.status !== 'rejected');
+        const request = declarationUses(entry.engine.storedRoom(id)).findLast(item => item.actorType !== 'god' && item.playerId === playerId
+          && declarationReview(entry.engine.storedRoom(id), item)?.status !== 'rejected');
         entry.guide.playerSubmitted(id, token, request.id);
       }
       if (guide?.kind === 'settlement' && guide.step === 'adjustment' && payload.type === 'adjust'

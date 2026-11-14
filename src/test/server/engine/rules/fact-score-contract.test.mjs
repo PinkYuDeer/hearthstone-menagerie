@@ -1,3 +1,5 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +9,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // Pure adapter boundary: explicit persisted records test the read-only contract.
 // These fixtures do not claim to exercise or certify a public approval workflow.
 const room = () => ({ id: 'fact-ref-room', roundNumber: 1, players: ['p1', 'p2', 'p3'].map(id => ({ id })),
-  current: { records: { draft: createDraftRecords() }, rankings: [], eliminationRounds: {}, combatEvents: [], battleReports: [], damageReports: [] } });
+  current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, rankings: [], eliminationRounds: {}, combatEvents: [], battleReports: [], damageReports: [] } });
 const report = (id, fields = {}) => ({ id, skillRequestId: `request-${id}`, playerId: 'p1', opponentId: 'p2',
   gameRound: 4, status: 'approved', authority: 'human', ...fields });
 const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
@@ -16,8 +18,8 @@ const identity = row => JSON.stringify(row.identity);
 const historicalDog = () => {
   const value = room();
   value.current.records.draft.picks = { p1: 'dog', p2: 'cat' };
-  value.current.skills = [{ id: 'dog-use', playerId: 'p1', animalKey: 'dog',
-    kind: 'use', status: 'approved', payload: {} }];
+  value.current.skills = [{ id: 'dog-use', status: 'approved',
+    abilityRef: { playerId: 'p1', ownerId: 'p1', actorType: 'player', animalKey: 'dog' } }];
   return value;
 };
 
@@ -210,12 +212,12 @@ test('survival.killable historical boundary: missing or ambiguous owner → unre
   }
   const abilityChanges = [
     value => { value.current.skills[0].status = 'pending'; },
-    value => { value.current.skills[0].withdrawn = true; },
-    value => { value.current.skills[0].withdrawnAt = 'historical'; },
+    value => { value.current.skills[0].judgeUpdates = [{ kind: 'withdrawal', reason: 'owner withdrawal' }]; },
+    value => { value.current.skills[0].judgeUpdates = [{ kind: 'withdrawal', at: 'historical' }]; },
     value => { value.current.skills[0].judgeUpdates = [{ kind: 'withdrawal' }]; },
-    value => { value.current.skills[0].kind = 'copy'; },
+    value => { value.current.skills[0].abilityRef.sourceUseId = 'missing-copy-grant'; },
     value => { value.current.records.draft.picks.p1 = 'cat'; },
-    value => { value.current.skills[0].animalKey = 'cat'; },
+    value => { value.current.skills[0].abilityRef.animalKey = 'cat'; },
     value => { value.players[0].managed = true; },
   ];
   for (const change of abilityChanges) {
@@ -231,18 +233,20 @@ test('survival.killable historical boundary: copied or God source withdrawal →
     const value = historicalDog(), parrot = 'parrot';
     value.current.records.draft.picks.p2 = 'dog';
     const use = value.current.skills[0];
-    use.animalKey = parrot; use.payload.copiedAnimalKey = 'dog';
+    use.abilityRef.animalKey = parrot; use.abilityRef.sourceUseId = 'copy-grant';
     if (god) {
       value.god = { id: 'god-owner' };
       value.current.records.draft.godAnimalKey = parrot;
       value.current.god = { boundPlayerId: 'p1', effectStartRound: 1 };
-      Object.assign(use, { actorType: 'god', ownerId: 'god-owner' });
+      Object.assign(use.abilityRef, { actorType: 'god', ownerId: 'god-owner' });
     } else value.current.records.draft.picks.p1 = parrot;
-    const copy = { ...use, id: 'copy-grant', kind: 'copy', payload: { targetId: 'p2', copiedAnimalKey: 'dog' } };
-    value.current.skills.unshift(copy);
+    const copy = submittedUse({ ...use.abilityRef, id: 'copy-grant', kind: 'copy', payload: { targetId: 'p2', copiedAnimalKey: 'dog' } });
+    delete copy.sourceUseId;
+    value.current.records.declarations.uses.push(copy);
+    value.current.skills.unshift({ id: copy.id, status: 'approved' });
     value.current.battleReports = [report('legacy', { skillRequestId: 'dog-use', playerId: undefined, killable: true, survived: true })];
     assert.equal(createRoomFacts(value).list('survival.killable', at(4), { playerId: 'p1' }).items.length, 1);
-    copy.withdrawn = true;
+    copy.withdrawal.active = true;
     assert.equal(createRoomFacts(value).list('survival.killable', at(4)).items[0].value.playerId, 'p1');
   }
 });

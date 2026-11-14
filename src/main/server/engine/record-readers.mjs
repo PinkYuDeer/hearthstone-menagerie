@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Persisted-record readers kept after the stage 08 cutover.
  *
  * The new room command layer writes records only; the rule pipeline derives new
@@ -88,7 +89,7 @@ export function eliminationRoundFor(room, playerId) {
     .map(event => integer(event.gameRound, 1, GAME_ROUND_LIMIT, '真实淘汰回合'));
   if (lethalRounds.length) return Math.min(...lethalRounds, ...(timing ? [timing.round] : []));
   if (confirmed != null) return integer(confirmed, 1, GAME_ROUND_LIMIT, '确认淘汰回合');
-  for (const skill of room.current?.skills ?? []) {
+  for (const skill of declarationUses(room)) {
     const reader = loadAnimal(roleForSkill(room, skill)).records?.eliminationRound;
     const round = reader?.(room, skill, { playerId, integer });
     if (round !== undefined) return round;
@@ -98,9 +99,12 @@ export function eliminationRoundFor(room, playerId) {
 
 export function finishedGameRoundFor(room) {
   assertArchivedRound(room, 'finishedGameRoundFor');
-  const keys = new Set((room.current?.skills ?? [])
-    .filter(skill => skill.status === 'approved' && (skill.kind ?? skill.payload?.mode) !== 'copy')
+  const keys = new Set((declarationUses(room))
+    .filter(skill => declarationReview(room, skill)?.status === 'approved' && skill.kind !== 'copy')
     .map(skill => roleForSkill(room, skill)));
+  for (const instance of deriveGrants(room)) {
+    if (instance.state === 'active' && isPassiveKey(instance.animalKey)) keys.add(instance.animalKey);
+  }
   const reader = [...keys].map(key => loadAnimal(key).records?.finishedGameRound).find(Boolean);
   return reader ? reader(room, recordContext()) : eliminationRoundFor(room, room.current?.rankings?.[1]);
 }
@@ -118,7 +122,7 @@ function godEffectState(room, request, effectiveAnimalKey) {
   const local = definition.records?.godEffectState?.(room, request,
     { effectStartRound, awaitingBinding, eliminationRoundFor, finishedGameRoundFor, roleNameFor });
   if (local?.ineffectiveReason) ineffectiveReason = local.ineffectiveReason;
-  if (!awaitingBinding && request.declaredBeforeBinding && definition.declare.targets?.onBoundSelf === 'ineffective'
+  if (!awaitingBinding && request.beforeBinding && definition.declare.targets?.onBoundSelf === 'ineffective'
       && request.payload?.targetId === room.current.god.boundPlayerId) {
     ineffectiveReason = '赛前指定的目标后来成为共生者，技能必须指定另一名选手；声明保持，本局不产生效果。';
   }
@@ -137,24 +141,26 @@ export function godSkillEffectState(room, request) {
 
 function approvedCopy(room, playerId, excluded) {
   const owner = excluded ?? { playerId };
-  return (room.current?.skills ?? []).find(skill => !isSameRequest(skill, excluded) && sameSkillOwner(skill, owner)
-    && isGrantProvider(skill.animalKey) && (skill.kind ?? skill.payload?.mode) === 'copy' && skill.status === 'approved');
+  return (declarationUses(room)).find(skill => !isSameRequest(skill, excluded) && sameSkillOwner(skill, owner)
+    && isGrantProvider(skill.animalKey) && skill.kind === 'copy' && declarationReview(room, skill)?.status === 'approved');
 }
 
 /** The role being used, including a parrot's separately approved copied ability. */
 export function roleForSkill(room, skill) {
-  const roleId = animalKeyIn(skill.animalKey ?? room.current?.records?.draft?.picks?.[skill.playerId], '角色');
-  if (!isGrantProvider(roleId) || (skill.kind ?? skill.payload?.mode) === 'copy') return roleId;
+  const roleId = animalKeyIn(skill.animalKey, '角色');
+  if (!isGrantProvider(roleId) || skill.kind === 'copy') return roleId;
   // Canceled declarations remain an audit of the ability originally copied,
   // even after that copy is withdrawn or replaced with a different animal.
-  if (skill.status === 'rejected' && skill.payload?.copiedAnimalKey != null) {
+  if (declarationReview(room, skill)?.status === 'rejected' && skill.payload?.copiedAnimalKey != null) {
     const copiedAnimalKey = animalKeyIn(skill.payload.copiedAnimalKey, '复制角色');
     if (isGrantProvider(copiedAnimalKey)) fail('鹦鹉不能复制鹦鹉');
     return copiedAnimalKey;
   }
-  const copy = approvedCopy(room, skill.playerId, skill);
+  const copy = skill.sourceUseId == null && skill.id == null ? approvedCopy(room, skill.playerId, skill)
+    : declarationUses(room).find(row => row.id === skill.sourceUseId && sameSkillOwner(row, skill)
+      && row.kind === 'copy' && declarationReview(room, row)?.status === 'approved');
   if (!copy) fail('请先由裁判批准鹦鹉复制，再发动复制的技能');
-  const copiedAnimalKey = animalKeyIn(copy.payload?.copiedAnimalKey ?? room.current?.records?.draft?.picks?.[copy.payload?.targetId], '复制角色');
+  const copiedAnimalKey = animalKeyIn(copy.payload?.copiedAnimalKey, '复制角色');
   if (isGrantProvider(copiedAnimalKey)) fail('鹦鹉不能复制鹦鹉');
   if (skill.payload?.copiedAnimalKey != null && skill.payload.copiedAnimalKey !== copiedAnimalKey) fail('复制角色与已批准的复制不一致');
   return copiedAnimalKey;
@@ -162,7 +168,7 @@ export function roleForSkill(room, skill) {
 
 /** Old approved skunks keep their immutable armor declaration after the rework. */
 export function isArmorSkill(room, request) {
-  if ((request.kind ?? request.payload?.mode) === 'copy') return false;
+  if (request.kind === 'copy') return false;
   const roleId = roleForSkill(room, request);
   const definition = loadAnimal(roleId);
   return definition.records?.isArmorSkill?.(room, request)
@@ -194,12 +200,12 @@ export function bearImmunityWindows(room) {
 }
 
 const reflectionPriority = skill => skill.actorType === 'god' ? 2 : isGrantProvider(skill.animalKey) ? 1 : 0;
-const reflectionOrder = (a, b) => reflectionPriority(a) - reflectionPriority(b)
-  || (a.approvedOrder ?? 0) - (b.approvedOrder ?? 0) || String(a.id).localeCompare(String(b.id));
+const reflectionOrder = (room, a, b) => reflectionPriority(a) - reflectionPriority(b)
+  || (declarationReview(room, a)?.approvedOrder ?? 0) - (declarationReview(room, b)?.approvedOrder ?? 0) || String(a.id).localeCompare(String(b.id));
 
 /** Non-score rewards are negated once for each later effective reversal. */
-export function reflectionLayerLedger(reflectors, targetId) {
-  const ordered = [...reflectors].sort(reflectionOrder);
+export function reflectionLayerLedger(reflectors, targetId, room) {
+  const ordered = [...reflectors].sort((a, b) => reflectionOrder(room, a, b));
   return ordered.map((skill, index) => {
     const rewardSign = (ordered.length - index - 1) % 2 ? -1 : 1;
     const selfReflection = skill.playerId === targetId;
@@ -221,14 +227,14 @@ export function reflectionScoreLedger(delta, layers) {
 
 /** Reflection priority is an animal rule, independent of confirmation order. */
 function reflectionSkills(room, uses = null) {
-  return (uses ?? room.current?.skills ?? []).filter(skill => skill.status === 'approved'
-    && (skill.kind ?? skill.payload?.mode) !== 'copy' && loadAnimal(roleForSkill(room, skill)).intercept?.slot === 'reflection'
+  return (uses ?? declarationUses(room)).filter(skill => declarationReview(room, skill)?.status === 'approved'
+    && skill.kind !== 'copy' && loadAnimal(roleForSkill(room, skill)).intercept?.slot === 'reflection'
     && !isArmorSkill(room, skill) && !skill.awaitingBinding && skill.effectStatus !== 'ineffective')
-    .sort(reflectionOrder);
+    .sort((a, b) => reflectionOrder(room, a, b));
 }
 
 export const CURRENT_LION_SELECTION = 'last_survivor_at_recruit_start';
-export const lionSelectionFor = request => request?.lionSelection ?? CURRENT_LION_SELECTION;
+export const lionSelectionFor = (_declaration, review) => review?.lionSelection ?? CURRENT_LION_SELECTION;
 export function evaluateLionSurvivorBoard(input) {
   const reader = loadAllAnimals().find(animal => typeof animal.records?.evaluateBoard === 'function')?.records.evaluateBoard;
   return reader(input, { lionEvidenceDigest, lionScope });
@@ -239,34 +245,34 @@ export function currentLionBinding(room, request) {
 }
 
 function recordContext() {
-  return { effectiveCombatEvents, combatScope, roleForSkill, godStartRound, bearImmunityWindows,
+  return { effectiveCombatEvents, combatScope, roleForSkill, godStartRound, bearImmunityWindows, deriveGrants,
     isArmorSkill, reflectionLayerLedger, eliminationRoundFor, assertArchivedRound, loadAnimal,
     sameLionScope, lionEvidenceDigest, lionScope };
 }
 
 /** Read actual execution from a confirmed archive; animal-specific readers own their original algorithms. */
-export function runtimeSkillEffect(room, request) {
+export function runtimeSkillEffect(room, request, resolvedTarget = null) {
   assertArchivedRound(room, 'runtimeSkillEffect');
   const roleId = roleForSkill(room, request), data = request.payload ?? {};
   const definition = loadAnimal(roleId), records = definition.records ?? {};
   const sourceId = request.actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : request.playerId;
-  const originalTargetId = data.targetId ?? null;
-  const copy = (request.kind ?? data.mode) === 'copy';
+  const originalTargetId = resolvedTarget?.targetId ?? data.targetId ?? declarationReview(room, request)?.payload?.targetId ?? null;
+  const copy = request.kind === 'copy';
   const base = { animalKey: roleId, sourceId, originalTargetId, targetIds: originalTargetId == null ? [] : [originalTargetId],
     reflectionRequestIds: [], reflectionLayers: [], restrictionReversals: [], reflectionCount: 0,
-    reflected: false, immune: false, ineffective: false, summary: request.summary ?? '' };
+    reflected: false, immune: false, ineffective: false, summary: resolvedTarget?.summary ?? declarationReview(room, request)?.summary ?? '' };
   if (copy || !isReflectableKey(roleId)) return base;
   const state = godSkillEffectState(room, request), fromRound = godStartRound(room, request);
-  let effectRound = records.effectRound?.(room, request, { fromRound, data, candidates: [], godStartRound }) ?? fromRound;
+  let effectRound = resolvedTarget?.effectRound ?? records.effectRound?.(room, request, { fromRound, data, candidates: [], godStartRound }) ?? fromRound;
   const players = new Map((room.players ?? []).map(player => [player.id, player]));
   const name = id => playerName(players, id);
-  const prepared = records.prepareEffect?.(room, request, { ...recordContext(), base, state, fromRound, sourceId,
+  const prepared = resolvedTarget ? null : records.prepareEffect?.(room, request, { ...recordContext(), base, state, fromRound, sourceId,
     originalTargetId, effectRound, players, name, roleId, runtimeSkillEffect, reflectionSkills,
     deriveGrants, animalHolderIds, gameRoundLimit: GAME_ROUND_LIMIT });
   if (prepared != null) return prepared;
   let candidates = originalTargetId != null
     ? reflectionSkills(room).filter(skill => skill.payload.targetId === originalTargetId) : [];
-  effectRound = records.effectRound?.(room, request, { fromRound, data, candidates, godStartRound }) ?? effectRound;
+  effectRound = resolvedTarget?.effectRound ?? records.effectRound?.(room, request, { fromRound, data, candidates, godStartRound }) ?? effectRound;
   candidates = candidates.filter(skill => effectRound >= godStartRound(room, skill));
   const protection = bearImmunityWindows(room);
   const protectedAt = id => protection.some(window => window.playerId === id && effectRound >= window.fromRound);
@@ -277,7 +283,7 @@ export function runtimeSkillEffect(room, request) {
   const actualId = reversed ? sourceId : originalTargetId;
   const immune = originalImmune || actualId != null && protectedAt(actualId);
   const ineffective = !!unavailable || immune;
-  const layers = reflectionLayerLedger(candidates, originalTargetId);
+  const layers = reflectionLayerLedger(candidates, originalTargetId, room);
   let summary = base.summary;
   if (immune) summary = `${roleNameFor(roleId)}的实际作用人 ${name(actualId)} 受到巨型保护，本项效果免疫。`;
   if (state.awaitingBinding || state.effectStatus === 'ineffective') {

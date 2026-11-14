@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 雄鸡：夺冠加文分，带甲夺冠再加武分；勇战达标每局奖励一次，首次击杀后的存活者获仁分。
  * 未夺冠时按最终名次扣信分；首次击杀、实际生命伤害、终局护甲均按真实事实核对，不补造完成。
  * 依据：图鉴「五德」、用户 D8；最后确认：2026-11-11（沿用原图鉴与已提交规则，不改计分）。 */
@@ -245,8 +246,8 @@ function archivedForm(round, ownerId, picked, helpers) {
   return form?.animalKey === picked && form.status === 'confirmed' && form.options?.includes(form.chosenAnimalKey)
     && !(definition.selection.excludeSelf && form.chosenAnimalKey === picked) ? form.chosenAnimalKey : null;
 }
-const liveAwardUse = use => use?.status === 'approved' && !use.withdrawn && !use.withdrawnAt
-  && !use.withdrawnWithRequestId && !use.interruption;
+const liveAwardUse = (round, use) => !!use && declarationReview({ current: round }, use)?.status === 'approved'
+  && !declarationIsWithdrawn(use) && !declarationReview({ current: round }, use)?.interruption;
 function dustSource(round, entry, helpers) {
   const god = entry.actorType === 'god', subject = entry.sourceId;
   const owner = god ? round.godResult?.playerId : subject;
@@ -258,15 +259,15 @@ function dustSource(round, entry, helpers) {
   const owns = use => god ? use.actorType === 'god' && use.ownerId === owner && (use.playerId == null || use.playerId === subject)
     : use.actorType !== 'god' && use.playerId === subject;
   if (provider) {
-    const copy = (round.skills ?? []).find(use => owns(use) && (use.kind ?? use.payload?.mode) === 'copy'
-      && use.status === 'approved');
-    if (!liveAwardUse(copy) || copy.animalKey !== picked || copy.payload?.copiedAnimalKey !== 'rooster') return null;
+    const copy = declarationUses({ current: round }).find(use => owns(use) && use.kind === 'copy'
+      && declarationReview({ current: round }, use)?.status === 'approved');
+    if (!liveAwardUse(round, copy) || copy.animalKey !== picked || copy.payload?.copiedAnimalKey !== 'rooster') return null;
   } else if (ability !== 'rooster') return null;
   const origin = god ? 'symbiosis' : provider ? 'copy' : 'native';
   const instanceId = `${origin}:${owner}:rooster`;
-  const use = (round.skills ?? []).find(row => row.id === entry.requestId);
-  if (entry.requestId !== `instance:${instanceId}` && (!liveAwardUse(use) || !owns(use)
-    || (use.kind ?? use.payload?.mode) === 'copy' || use.animalKey !== picked
+  const use = declarationUses({ current: round }).find(row => row.id === entry.requestId);
+  if (entry.requestId !== `instance:${instanceId}` && (!liveAwardUse(round, use) || !owns(use)
+    || use.kind === 'copy' || use.animalKey !== picked
     || provider && use.payload?.copiedAnimalKey !== 'rooster')) return null;
   // 真实结算 trace 已经过授予窗口；归档不重演或猜测共生的历史窗口。
   if (!Number.isSafeInteger(entry.effectRound) || entry.effectRound < 1) return null;

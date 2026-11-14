@@ -1,3 +1,4 @@
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
@@ -46,7 +47,7 @@ class OwnedScenario extends RuleScenario {
   execute(type, data) {
     if (type !== 'withdrawDeclaration') return super.execute(type, data);
     const command = PREGAME_COMMANDS.find(row => row.type === 'withdraw_skill');
-    const use = this.input.current.skills.find(row => row.id === data.id);
+    const use = declarationUses(this.input).find(row => row.id === data.id);
     if (!use) throw new RangeError('Unknown declaration');
     const god = use.actorType === 'god', ownerId = god ? use.ownerId : use.playerId;
     const token = `self-test-owner:${ownerId}`, name = god ? ownerId : this.input.players.find(row => row.id === ownerId).name;
@@ -60,8 +61,10 @@ class OwnedScenario extends RuleScenario {
     const { patch } = command.write(room, payload, ctx);
     for (const [path, value] of Object.entries(patch)) {
       assert.ok(command.recordPaths.includes(path));
-      assert.equal(path, 'current.skills');
-      this.input.current.skills = structuredClone(value);
+      const parts = path.split('.');
+      let target = this.input;
+      for (const part of parts.slice(0, -1)) target = target[part] ??= {};
+      target[parts.at(-1)] = structuredClone(value);
     }
   }
 }
@@ -142,7 +145,7 @@ test('animal-kit architecture §15.6: same operation replay → declarations loc
   const lockedBefore = locked.persisted(); locked.replay();
   assert.deepEqual(locked.persisted(), lockedBefore);
   assert.equal(locked.build(lockedRules).records.locks.length, 1);
-  assert.deepEqual(Object.values(lockedBefore.current.locks), [[1, 2]]);
+  assert.deepEqual(lockedBefore.current.records.declarations.diceRolls.map(row => row.dice), [[1, 2]]);
   assert.throws(() => fixture.request('B', { mode: 'copy', targetId: 'A' }, { id: 'another-copy', stage: 'pre' }));
   assert.throws(() => scenario({ ruleSet: null }).players(roster).pick('A', 'dog').request('A'), TypeError);
   const boundRules = ruleSet(animal(), [parrot]), commandDefinitions = [];

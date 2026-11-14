@@ -1,3 +1,5 @@
+import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -12,9 +14,10 @@ const end = { authority: 'human', scope: factScope, gameRound: 20, evidenceDiges
   decision: 'withdraw', note: 'private judge decision', reviewedAt: at, reviewedBy: { role: 'judge', id: 'J' } };
 const ownUpdate = { id: 'own-update', kind: 'request_revision', createdAt: at,
   payload: { gameRounds: [10, 12, 14], tribes: ['野兽'] }, previousPayload: { tribes: ['机械'] }, note: 'own original audit' };
-function skill(id, animal, playerId, payload, god = false) {
-  return { id, playerId, animalKey: animal, kind: 'use', status: 'approved', resolvedAt: at, createdAt: at,
-    ...(god ? { actorType: 'god', ownerId: 'GOD' } : {}), payload, replies: [], judgeUpdates: [] };
+function skill(id, animal, playerId, payload, evidencePayload = {}, god = false) {
+  return { declaration: submittedUse({ id, playerId, animalKey: animal, payload, submittedAt: at,
+    ...(god ? { actorType: 'god', ownerId: 'GOD' } : {}) }),
+  review: { id, status: 'approved', resolvedAt: at, payload: evidencePayload, replies: [], judgeUpdates: [] } };
 }
 function formalInput() {
   return { enabled: true, version: 2, roomRound: 1, gameUuid: 'private-game-id',
@@ -37,13 +40,14 @@ function input(phase) {
   value.formalCompanion = formalInput();
   value.formerPlayers = [{ id: 'OLD', name: 'Former', gameNameDisplay: { mode: 'game', gameName: 'Old game', evidenceFactId: 'former-choice' } }];
   value.current.records.draft.picks = { A: 'peacock', E: 'cat' };
-  value.current.skills = [skill('own-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }),
-    skill('god-use', 'peacock', 'C', { gameRounds: [10, 12, 14], tribes: ['机械'] }, true),
+  const declarations = [skill('own-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }),
+    skill('god-use', 'peacock', 'C', { gameRounds: [10, 12, 14], tribes: ['机械'] }, {}, true),
     skill('cat-use', 'cat', 'E', { gameRound: 1, effectiveRound: 2 })];
+  setDeclarations(value, declarations.map(row => row.declaration), declarations.map(row => row.review));
   value.current.physicalRankings = [...ids];
   for (const [index, playerId] of ids.entries()) physicalFact(value, 'placement.final', { playerId }, { rank: index + 1 }, `place:${playerId}`);
   physicalFact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
-  value.betaGameAttempts = [{ attemptId: 'old', current: { records: { draft: createDraftRecords() }, manualEarlyGameEnd: structuredClone(end) } }];
+  value.betaGameAttempts = [{ attemptId: 'old', current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, manualEarlyGameEnd: structuredClone(end) } }];
   return value;
 }
 function fixture(phase = 'playing') {

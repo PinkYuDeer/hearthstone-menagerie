@@ -1,3 +1,5 @@
+/** @typedef {import('../records/declaration-record-types.js').DeclarationRoom} DeclarationRoom
+ * @typedef {import('../records/declaration-record-types.js').DeclarationUse} DeclarationUse */
 /** Automatic declarations are record transactions, not notification/execution
  * receipts. Animal legality lives only in kernel/declarations.mjs. */
 import { isDeepStrictEqual } from 'node:util';
@@ -9,11 +11,13 @@ import { approvedCopy, animalForUse } from '#server/engine/rules/kernel/grants.m
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const clone = structuredClone;
 const phases = ['pregame', 'playing', 'postgame'];
-const active = use => ['approved', 'pending'].includes(use.status) && !use.withdrawn && !use.withdrawnAt;
-const kindOf = use => use.kind ?? use.payload?.mode ?? 'use';
+const active = (room, use) => ['approved', 'pending'].includes(declarationReview(room, use)?.status) && !use.withdrawal.active;
+const kindOf = use => use.kind;
+/** @param {DeclarationRoom} room */
 function requirePhase(room, allowed = phases) {
   if (!allowed.includes(room.phase)) fail(`当前阶段不能执行此操作（${room.phase}）`, 409);
 }
@@ -24,17 +28,20 @@ function object(value, label) {
 function exactFields(payload, fields) {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', ...fields].includes(key))) fail('技能命令包含无效字段');
 }
+/** @param {DeclarationRoom} room */
 function player(room, ctx) {
   const own = room.players.find(item => item.sessionToken === ctx.session?.token && (item.membership ?? 'active') === 'active');
   if (ctx.session?.role !== 'player' || !own) fail('请先以选手身份加入本房间', 403);
   return own;
 }
 function server(ctx, kind = 'declaration') { return ctx.actor.role === 'companion' && ctx.actor.capability === kind; }
+/** @param {DeclarationRoom} room */
 function godOwner(room, ctx) {
   if (server(ctx)) return;
   if (ctx.session?.role !== 'judge' || ctx.session.name !== room.god?.name || ctx.actor.role !== 'judge')
     fail('只有当前上帝本人可以提交自己的共生声明', 403);
 }
+/** @param {DeclarationRoom} room */
 function source(room, payload, ctx, god) {
   if (god) {
     godOwner(room, ctx);
@@ -48,35 +55,43 @@ function source(room, payload, ctx, god) {
     kind: payload.kind ?? payload.payload?.mode, payload: clone(payload.payload ?? {}) };
 }
 const ruleSetFor = ctx => ctx.ruleSet;
+/** @param {DeclarationRoom} room */
 function checked(room, envelope, ctx, options = {}) {
   return validateDeclaration(ruleSetFor(ctx), room, envelope, {
     clock: readGameClock(room), suppression: room.current.ruleProjection?.suppression, ...options });
 }
 const randomFor = (value, ctx) => value.kind === 'copy' ? null
   : ruleSetFor(ctx).animals.find(animal => animal.key === value.animalKey)?.random;
+/** @param {DeclarationRoom} room */
 function randomHistory(room, ownerId, animalKey, ctx) {
-  return room.current.skills.some(use => {
+  return declarationUses(room).some(use => {
     if (kindOf(use) === 'copy' || (use.actorType === 'god' ? use.ownerId : use.playerId) !== ownerId) return false;
     try { return animalForUse(room, use, ruleSetFor(ctx)) === animalKey; } catch { return false; }
   });
 }
+/** @param {DeclarationRoom} room */
 function validateRandomRequest(room, payload, value, ctx) {
   if (!randomFor(value, ctx)) return;
   if (typeof payload.operationId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(payload.operationId)) {
     fail('随机技能发动须提供有效操作编号');
   }
   if (randomHistory(room, value.ownerId, value.animalKey, ctx)) fail('本局该技能所有者已经生成锁骰，不能重新掷骰', 409);
-  if (Object.hasOwn(room.current.locks ?? {}, payload.operationId)) fail('该操作编号已存在锁骰，不能关联其他声明', 409);
+  if (room.current.records.declarations.diceRolls.some(row => row.id === payload.operationId)) fail('该操作编号已存在锁骰，不能关联其他声明', 409);
 }
+/** @param {DeclarationRoom} room */
 function requireRandomLock(room, use, value, ctx) {
   const random = randomFor(value, ctx);
   if (!random) return;
-  const dice = use.operationId && Object.hasOwn(room.current.locks ?? {}, use.operationId) ? room.current.locks[use.operationId] : null;
+  const rolls = room.current.records.declarations.diceRolls.filter(row => row.useId === use.id);
+  const dice = rolls.length === 1 ? rolls[0].dice : null;
   if (!Array.isArray(dice) || dice.length !== random.dice
     || dice.some(die => !Number.isSafeInteger(die) || die < random.minimum || die > random.maximum)) {
     fail('随机声明缺少合法服务器锁骰，不能重验时补掷', 409);
   }
 }
+/** @returns {value is import('../records/declaration-record-types.js').Die} */
+function isDie(value) { return Number.isSafeInteger(value) && value >= 1 && value <= 6; }
+/** @returns {[import('../records/declaration-record-types.js').Die, import('../records/declaration-record-types.js').Die]} */
 function lockedDice(ctx, random) {
   const result = [], range = random.maximum - random.minimum + 1;
   for (let index = 0; index < random.dice; index++) {
@@ -84,7 +99,9 @@ function lockedDice(ctx, random) {
     if (!Number.isSafeInteger(value) || value < 0 || value >= range) fail('服务器骰子随机数返回无效结果', 500);
     result.push(value + random.minimum);
   }
-  return result;
+  const [first, second] = result;
+  if (result.length !== 2 || !isDie(first) || !isDie(second)) fail('服务器锁骰定义无效', 500);
+  return [first, second];
 }
 function systemAudit(ctx, kind, fields = {}) {
   return { id: ctx.id(), kind, createdAt: ctx.at, source: 'server', recordedBy: { role: 'system', id: 'declaration-validator' }, ...fields };
@@ -94,61 +111,77 @@ function mutationAudit(ctx, kind, fields = {}) {
     source: server(ctx) ? 'server' : 'human', recordedBy: server(ctx)
       ? { role: 'system', id: 'declaration-validator' } : { role: ctx.session.role, name: ctx.session.name, playerId: ctx.actor.playerId ?? null }, ...fields };
 }
+/** @param {DeclarationRoom} room */
 function requireMutableSuppressionSource(room, use) {
   const unresolved = room.current.ruleProjection?.suppression?.interruptions?.some(row => (row.sourceUseId === use.id
-    || row.useId === use.id) && !room.current.skills.find(target => target.id === row.useId)?.interruption);
+    || row.useId === use.id) && !declarationReview(room, row.useId)?.interruption);
   if (unresolved) fail('请先确认该声明已经造成的真实中断，再更改抑制来源', 409);
 }
+/** @param {DeclarationRoom} room */
 function requireUninterrupted(room, use) {
-  if (use.interruption || room.current.ruleProjection?.suppression?.interruptions?.some(row => row.useId === use.id)) {
+  if (declarationReview(room, use)?.interruption || room.current.ruleProjection?.suppression?.interruptions?.some(row => row.useId === use.id)) {
     fail('已中断声明不能更正或重新接受', 409);
   }
 }
+/** @param {DeclarationRoom} room */
 function acceptedRecord(room, envelope, validated, ctx) {
   const rules = ruleSetFor(ctx), ability = resolveSelectedAbility(room, envelope, rules);
   const copy = ability != null && isGrantProvider(ability, rules) && validated.kind !== 'copy'
     ? approvedCopy(room, envelope, null, rules) : null;
   const clock = readGameClock(room);
-  return { id: ctx.id(), playerId: validated.subjectId, ownerId: validated.ownerId,
-    ...(validated.declarationPhase === 'during' && clock.state === 'known' ? { declaredRound: clock.value.gameRound } : {}),
+  /** @type {DeclarationUse} */
+  const use = { id: ctx.id(), playerId: validated.subjectId, ownerId: validated.ownerId,
+    ...(validated.declarationPhase === 'during' && clock.state === 'known' ? { submittedGameRound: clock.value.gameRound } : {}),
     actorType: envelope.actorType ?? 'player', animalKey: validated.selectedAnimalKey, kind: validated.kind,
-    payload: clone(validated.payload), status: 'approved', autoAccepted: true, createdAt: ctx.at,
-    resolvedAt: ctx.at, approvedAt: ctx.at, declarationPhase: validated.declarationPhase,
-    declaredBeforeBinding: validated.declaredBeforeBinding, revision: 0, evidenceRevision: 0,
-    ...(copy ? { sourceUseId: copy.id } : {}), replies: [], judgeUpdates: [systemAudit(ctx, 'automatic_acceptance')] };
+    payload: clone(validated.payload), submittedAt: ctx.at, submittedPhase: validated.declarationPhase,
+    beforeBinding: validated.declaredBeforeBinding, revision: 0, withdrawal: { active: false },
+    origin: server(ctx) ? 'server' : 'human', ...(copy ? { sourceUseId: copy.id } : {}) };
+  const review = { id: use.id, status: 'approved', autoAccepted: true,
+    resolvedAt: ctx.at, approvedAt: ctx.at, evidenceRevision: 0,
+    replies: [], judgeUpdates: [systemAudit(ctx, 'automatic_acceptance')] };
+  return { use, review };
 }
-function findUse(room, requestId) {
-  const found = room.current.skills.find(use => use.id === requestId);
+/** @param {DeclarationUse[]} uses */
+function findDeclaration(uses, requestId) {
+  const found = uses.find(use => use.id === requestId);
   if (!found) fail('技能声明不存在', 404);
   return found;
 }
+/** @param {DeclarationRoom} room */
+function findUse(room, requestId) { return findDeclaration(declarationUses(room), requestId); }
+/** @param {DeclarationRoom} room */
 function owns(room, use, ctx, allowJudge = false) {
   if (server(ctx)) return;
   if (allowJudge && ctx.actor.role === 'judge' && use.actorType !== 'god') return;
   if (use.actorType === 'god') { godOwner(room, ctx); if (use.ownerId !== room.god?.id) fail('共生声明所有者已变化', 403); }
   else if (player(room, ctx).id !== use.playerId) fail('只能更改自己的技能声明', 403);
 }
-function withdraw(use, ctx, reason, sourceUseId = null) {
-  const previousState = { payload: clone(use.payload), status: use.status,
-    approvedAt: use.approvedAt ?? null, evidenceRevision: use.evidenceRevision ?? 0 };
+function withdraw(use, review, ctx, reason, sourceUseId = null) {
+  const previousState = { payload: { ...clone(use.payload), ...clone(review.payload ?? {}) }, status: review.status,
+    approvedAt: review.approvedAt ?? null, evidenceRevision: review.evidenceRevision ?? 0 };
   const actor = server(ctx) ? { role: 'system', id: 'declaration-validator' }
     : { role: ctx.session.role, name: ctx.session.name, playerId: ctx.actor.playerId ?? null };
-  use.judgeUpdates ??= [];
-  use.judgeUpdates.push({ id: ctx.id(), kind: 'withdrawal', previousStatus: use.status, previousState,
+  review.judgeUpdates ??= [];
+  review.judgeUpdates.push({ id: ctx.id(), kind: 'withdrawal', previousStatus: review.status, previousState,
     withdrawnBy: clone(actor), reason, createdAt: ctx.at });
-  Object.assign(use, { status: 'rejected', withdrawn: true, withdrawnAt: ctx.at,
-    withdrawnBy: actor, withdrawalReason: reason, resolvedAt: ctx.at });
-  if (sourceUseId) use.withdrawnWithRequestId = sourceUseId;
+  Object.assign(review, { status: 'rejected', resolvedAt: ctx.at });
+  use.withdrawal = { active: true, at: ctx.at, actor, reason, ...(sourceUseId ? { causeUseId: sourceUseId } : {}) };
 }
-function withdrawDependents(uses, copy, ctx, reason) {
-  for (const dependent of uses) if (active(dependent) && kindOf(dependent) !== 'copy'
-    && dependent.sourceUseId === copy.id) withdraw(dependent, ctx, reason, copy.id);
+function withdrawDependents(uses, reviews, copy, ctx, reason) {
+  for (const dependent of uses) {
+    const review = reviews.find(row => row.id === dependent.id);
+    if (review && ['approved', 'pending'].includes(review.status) && !dependent.withdrawal.active
+      && kindOf(dependent) !== 'copy' && dependent.sourceUseId === copy.id)
+      withdraw(dependent, review, ctx, reason, copy.id);
+  }
 }
+/** @param {DeclarationRoom} room */
 function missingDeclarations(room, obligations = room.current.obligations ?? {}) {
   return Object.values(obligations).filter(row => ['open', 'completed'].includes(row.state) && row.state !== 'completed'
     && row.kind === 'review' && row.content?.purpose === 'declaration' && row.content.enforced
     && row.blocks.includes('pregame->playing') && !row.content.uses.some(use => use.status === 'pending'));
 }
+/** @param {DeclarationRoom} room */
 function startGate(room, derivation, payload) {
   requirePhase(room, ['pregame']);
   const ids = room.players.map(person => person.id);
@@ -164,8 +197,11 @@ function startGate(room, derivation, payload) {
   const gate = canAdvance(room, derivation, 'pregame', 'playing', payload);
   if (!gate.ok) fail(gate.blockers[0]?.message ?? '当前仍有未完成的赛前义务', 409);
 }
+/** @param {import('../records/room-record-types.js').DraftCommandCallback} validate
+ * @param {import('../records/room-record-types.js').DraftCommandCallback<import('../records/room-record-types.js').DraftCommandResult>} write
+ * @param {import('../records/room-record-types.js').DraftCommandCallback} [advance] */
 function command(type, authority, validate, write, advance, allowedPhases = phases) {
-  return { type, authority, phases: allowedPhases, recordPaths: ['current.skills', 'current.declarationWaivers', 'current.locks'],
+  return { type, authority, phases: allowedPhases, recordPaths: ['current.skills', 'current.declarationWaivers', 'current.records.declarations.uses', 'current.records.declarations.diceRolls'],
     validate, write, ...(advance ? { advance } : {}) };
 }
 const request = god => command(god ? 'request_god_skill' : 'request_skill', god ? ['judge', 'capability:declaration'] : ['player'],
@@ -174,13 +210,18 @@ const request = god => command(god ? 'request_god_skill' : 'request_skill', god 
     validateRandomRequest(room, payload, checked(room, source(room, payload, ctx, god), ctx), ctx);
   }, (room, payload, ctx) => {
     const envelope = source(room, payload, ctx, god), validated = checked(room, envelope, ctx);
-    const use = acceptedRecord(room, envelope, validated, ctx);
-    if (payload.operationId) use.operationId = payload.operationId;
-    const patch = { 'current.skills': [...room.current.skills, use] };
+    const { use, review } = acceptedRecord(room, envelope, validated, ctx);
+    if (payload.operationId) review.operationId = payload.operationId;
+    /** @type {import('../records/room-record-types.js').DraftRecordPatch} */
+    const patch = { 'current.records.declarations.uses': [...declarationUses(room), use],
+      'current.skills': [...room.current.skills, review] };
     const random = randomFor(validated, ctx);
     if (random) {
       validateRandomRequest(room, payload, validated, ctx);
-      patch['current.locks'] = { ...(room.current.locks ?? {}), [payload.operationId]: lockedDice(ctx, random) };
+      /** @type {import('../records/declaration-record-types.js').DiceRoll} */
+      const roll = { useId: use.id, id: payload.operationId, dice: lockedDice(ctx, random),
+        rolledAt: ctx.at, source: 'server', authority: 'server' };
+      patch['current.records.declarations.diceRolls'] = [...room.current.records.declarations.diceRolls, roll];
     }
     return { patch };
   });
@@ -189,57 +230,67 @@ export const PREGAME_COMMANDS = [request(false), request(true),
   command('withdraw_skill', ['player', 'judge', 'capability:declaration'], (room, payload, ctx) => {
     exactFields(payload, ['requestId']); requirePhase(room, ['pregame']);
     const use = findUse(room, payload.requestId); owns(room, use, ctx);
-    if (!active(use)) fail('该声明已经撤回或失效', 409);
+    if (!active(room, use)) fail('该声明已经撤回或失效', 409);
     requireMutableSuppressionSource(room, use);
   }, (room, payload, ctx) => {
-    const skills = clone(room.current.skills), use = skills.find(use => use.id === payload.requestId);
-    if (kindOf(use) === 'copy') withdrawDependents(skills, use, ctx, 'copy_withdrawn');
-    withdraw(use, ctx, 'self'); return { patch: { 'current.skills': skills } };
+    const uses = clone(declarationUses(room)), skills = clone(room.current.skills), use = findDeclaration(uses, payload.requestId);
+    const review = skills.find(row => row.id === use.id);
+    if (kindOf(use) === 'copy') withdrawDependents(uses, skills, use, ctx, 'copy_withdrawn');
+    withdraw(use, review, ctx, 'self');
+    return { patch: { 'current.records.declarations.uses': uses, 'current.skills': skills } };
   }),
   command('revise_skill', ['player', 'judge', 'capability:declaration'], (room, payload, ctx) => {
     exactFields(payload, ['requestId', 'payload', 'version']); requirePhase(room);
     const use = findUse(room, payload.requestId); owns(room, use, ctx, true);
-    if (!active(use)) fail('已撤回声明不能更正', 409);
+    if (!active(room, use)) fail('已撤回声明不能更正', 409);
     requireUninterrupted(room, use); requireMutableSuppressionSource(room, use);
     if (!Number.isSafeInteger(payload.version) || payload.version !== (use.revision ?? 0)) fail('声明已更新，请刷新后重试', 409);
     requireRandomLock(room, use, checked(room, { ...use, payload: clone(object(payload.payload, '技能更正载荷')) }, ctx,
       { excludeUseId: use.id }), ctx);
   }, (room, payload, ctx) => {
-    const skills = clone(room.current.skills), use = skills.find(use => use.id === payload.requestId), previousPayload = clone(use.payload);
+    const uses = clone(declarationUses(room)), skills = clone(room.current.skills), use = findDeclaration(uses, payload.requestId);
+    const review = skills.find(row => row.id === use.id), previousPayload = { ...clone(use.payload), ...clone(review.payload ?? {}) };
     const validated = checked(room, { ...use, payload: payload.payload }, ctx, { excludeUseId: use.id });
     requireRandomLock(room, use, validated, ctx);
-    if (kindOf(use) === 'copy' && JSON.stringify(previousPayload) !== JSON.stringify(validated.payload)) withdrawDependents(skills, use, ctx, 'copy_revised');
-    use.judgeUpdates ??= [];
-    use.judgeUpdates.push(mutationAudit(ctx, 'request_revision', { payload: clone(validated.payload), previousPayload, previousStatus: use.status }));
-    Object.assign(use, { payload: clone(validated.payload), status: 'approved', autoAccepted: true,
-      resolvedAt: ctx.at, revision: (use.revision ?? 0) + 1, evidenceRevision: (use.evidenceRevision ?? 0) + 1 });
-    return { patch: { 'current.skills': skills } };
+    if (kindOf(use) === 'copy' && JSON.stringify(previousPayload) !== JSON.stringify(validated.payload)) withdrawDependents(uses, skills, use, ctx, 'copy_revised');
+    review.judgeUpdates ??= [];
+    review.judgeUpdates.push(mutationAudit(ctx, 'request_revision', { payload: clone(validated.payload), previousPayload, previousStatus: review.status }));
+    Object.assign(use, { payload: clone(validated.payload), revision: use.revision + 1 });
+    delete review.payload;
+    Object.assign(review, { status: 'approved', autoAccepted: true, resolvedAt: ctx.at, evidenceRevision: (review.evidenceRevision ?? 0) + 1 });
+    return { patch: { 'current.records.declarations.uses': uses, 'current.skills': skills } };
   }),
   command('resolve_skill', ['judge', 'capability:declaration'], (room, payload, ctx) => {
     exactFields(payload, ['requestId', 'approved', 'payload', 'note']); const use = findUse(room, payload.requestId);
     owns(room, use, ctx, true);
     if (typeof payload.approved !== 'boolean') fail('请明确接受或撤销声明');
-    if (!active(use)) fail('已撤回声明不能重新处理', 409);
+    if (!active(room, use)) fail('已撤回声明不能重新处理', 409);
     if (payload.approved) requireUninterrupted(room, use);
     requireMutableSuppressionSource(room, use);
     if (payload.note !== undefined && (typeof payload.note !== 'string' || payload.note.length > 500)) fail('说明须为500字以内文字');
     if (payload.approved) requireRandomLock(room, use, checked(room, { ...use, payload: payload.payload === undefined ? use.payload
       : { ...use.payload, ...object(payload.payload, '技能补充载荷') } }, ctx, { excludeUseId: use.id }), ctx);
   }, (room, payload, ctx) => {
-    const skills = clone(room.current.skills), use = skills.find(use => use.id === payload.requestId);
-    if (!payload.approved) { if (kindOf(use) === 'copy') withdrawDependents(skills, use, ctx, 'copy_invalidated'); withdraw(use, ctx, 'declaration_invalidated'); }
-    else {
-      const previousPayload = clone(use.payload), validated = checked(room, { ...use, payload: payload.payload === undefined ? use.payload
+    const uses = clone(declarationUses(room)), skills = clone(room.current.skills), use = findDeclaration(uses, payload.requestId);
+    const review = skills.find(row => row.id === use.id);
+    if (!payload.approved) {
+      if (kindOf(use) === 'copy') withdrawDependents(uses, skills, use, ctx, 'copy_invalidated');
+      withdraw(use, review, ctx, 'declaration_invalidated');
+    } else {
+      const previousPayload = { ...clone(use.payload), ...clone(review.payload ?? {}) };
+      const validated = checked(room, { ...use, payload: payload.payload === undefined ? use.payload
         : { ...use.payload, ...payload.payload } }, ctx, { excludeUseId: use.id });
       requireRandomLock(room, use, validated, ctx);
       const changed = !isDeepStrictEqual(previousPayload, validated.payload);
-      if (kindOf(use) === 'copy' && changed) withdrawDependents(skills, use, ctx, 'copy_revised');
-      Object.assign(use, { payload: clone(validated.payload), status: 'approved', autoAccepted: true, resolvedAt: ctx.at, approvedAt: use.approvedAt ?? ctx.at,
-        ...(changed ? { revision: (use.revision ?? 0) + 1, evidenceRevision: (use.evidenceRevision ?? 0) + 1 } : {}) });
-      use.judgeUpdates ??= []; use.judgeUpdates.push(mutationAudit(ctx, server(ctx) ? 'automatic_acceptance' : 'request_revision',
+      if (kindOf(use) === 'copy' && changed) withdrawDependents(uses, skills, use, ctx, 'copy_revised');
+      Object.assign(use, { payload: clone(validated.payload), ...(changed ? { revision: use.revision + 1 } : {}) });
+      delete review.payload;
+      Object.assign(review, { status: 'approved', autoAccepted: true, resolvedAt: ctx.at, approvedAt: review.approvedAt ?? ctx.at,
+        ...(changed ? { evidenceRevision: (review.evidenceRevision ?? 0) + 1 } : {}) });
+      review.judgeUpdates ??= []; review.judgeUpdates.push(mutationAudit(ctx, server(ctx) ? 'automatic_acceptance' : 'request_revision',
         { previousPayload, payload: clone(validated.payload), note: payload.note ?? '' }));
     }
-    return { patch: { 'current.skills': skills } };
+    return { patch: { 'current.records.declarations.uses': uses, 'current.skills': skills } };
   }),
   command('start_game', ['judge', 'capability:setup'], (room, payload) => {
     exactFields(payload, ['skipPregamePlayerIds']);
@@ -257,10 +308,10 @@ function clientError(error) { return Number.isInteger(error.status) && error.sta
 export function acceptFormalDeclarations(engine, id, options = {}, runServer) {
   const actions = [], waiting = [], initial = engine.storedRoom(id);
   if (!initial.settings?.automaticReferee || !phases.includes(initial.phase)) return { actions, waiting };
-  const pendingIds = initial.current.skills.filter(use => use.status === 'pending').map(use => use.id);
+  const pendingIds = declarationUses(initial).filter(use => declarationReview(initial, use)?.status === 'pending').map(use => use.id);
   for (const requestId of pendingIds) {
-    const room = engine.storedRoom(id), use = room.current.skills.find(use => use.id === requestId);
-    if (!use || use.status !== 'pending') continue;
+    const room = engine.storedRoom(id), use = declarationUses(room).find(use => use.id === requestId);
+    if (!use || declarationReview(room, use)?.status !== 'pending') continue;
     try { runServer(id, { type: 'resolve_skill', requestId, approved: true, revision: room.revision }, 'declaration'); actions.push({ type: 'resolve_skill', requestId }); }
     catch (error) { if (!clientError(error)) throw error; waiting.push({ requestId, code: 'declaration_validation', reason: error.message }); }
   }

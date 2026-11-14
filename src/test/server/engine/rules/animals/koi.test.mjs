@@ -1,3 +1,4 @@
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -61,8 +62,8 @@ test('koi 好运来: every locked pair → signed exact half or double-maximum r
 
 test('koi 好运来: canonical room dice → read adapter supplies the operation-bound server lock for replay', () => {
   const saved = base().request('A', {}, { id: 'recorded-roll', stage: 'post' }).productRoom();
-  const operationId = saved.current.skills[0].operationId;
-  assert.deepEqual(saved.current.locks[operationId], [6, 6]);
+  const roll = saved.current.records.declarations.diceRolls.find(row => row.useId === 'recorded-roll');
+  assert.equal(roll.authority, 'server'); assert.deepEqual(roll.dice, [6, 6]);
   const room = saved;
   const result = deriveScores(ruleSet, room);
   assert.equal(result.effects[0].delta, koi.params.doubleMaximumReward);
@@ -73,8 +74,8 @@ test('koi 好运来: canonical room dice → read adapter supplies the operation
 test('koi 好运来: immutable saved server roll → deriveScores reads the recorded lock and replays exactly', () => {
   // The accepted production request records the lock; score reads must not draw or mutate it.
   const saved = base().request('A', {}, { id: 'saved-roll', stage: 'post' }).productRoom();
-  const operationId = saved.current.skills[0].operationId;
-  assert.deepEqual(saved.current.locks[operationId], [6, 6]);
+  const roll = saved.current.records.declarations.diceRolls.find(row => row.useId === 'saved-roll');
+  assert.equal(roll.authority, 'server'); assert.deepEqual(roll.dice, [6, 6]);
   const room = saved;
   const before = structuredClone(room), first = deriveScores(ruleSet, room), replay = deriveScores(ruleSet, room);
   assert.equal(first.effects[0].delta, koi.params.doubleMaximumReward);
@@ -93,8 +94,8 @@ for (const source of ['native', 'copy', 'god']) {
     const result = deriveScores(rules, s.productRoom());
     assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
     assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 11, `koi/${source} final score`);
-    const use = s.input.current.skills.find(row => row.id === 'use:koi');
-    assert.deepEqual(s.input.current.locks[use.operationId], [6, 6]);
+    const use = declarationUses(s.input).find(row => row.id === 'use:koi');
+    assert.deepEqual(s.input.current.records.declarations.diceRolls.find(row => row.useId === use.id).dice, [6, 6]);
     assert.throws(() => s.request(source === 'god' ? 'god' : 'A', source === 'copy' ? { mode: 'use' } : {},
       { id: 'use:koi-again', stage: 'post' }), { status: 409 });
   });
@@ -103,10 +104,10 @@ for (const source of ['native', 'copy', 'god']) {
 // 成就冻结旧payload与旧标签的交集，不把当前operation锁转换为新增历史获奖。
 test('koi achievement: saved double-six payload and exact legacy jackpot trace are both required', () => {
   const trace = [{ label: '锦鲤·好运来：两颗骰子均为 6，触发隐藏彩蛋，直接 +6 分' }];
-  const context = { data: { dice: [6, 6] }, trace, ownerName: 'Koi#1' };
+  const context = { declaration: { id: 'saved-koi' }, data: {}, diceRolls: [{ useId: 'saved-koi', dice: [6, 6], authority: 'recorded' }], trace, ownerName: 'Koi#1' };
   assert.deepEqual(koi.achievements.forUse(context), [{ name: 'Koi#1', id: 'chosen_one_koi' }]);
-  assert.deepEqual(koi.achievements.forUse({ ...context, data: { dice: [6, 5] } }), []);
-  assert.deepEqual(koi.achievements.forUse({ ...context, data: {} }), []);
+  assert.deepEqual(koi.achievements.forUse({ ...context, diceRolls: [{ useId: 'saved-koi', dice: [6, 5], authority: 'recorded' }] }), []);
+  assert.deepEqual(koi.achievements.forUse({ ...context, diceRolls: [] }), []);
   assert.deepEqual(koi.achievements.forUse({ ...context, trace: [{ label: '好运来：已锁定骰子 6、6，得分 6' }] }), []);
   assert.deepEqual(koi.achievements.forUse({ ...context, trace: [] }), []);
 });

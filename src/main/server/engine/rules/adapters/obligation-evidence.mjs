@@ -1,3 +1,6 @@
+import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
+import { abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
+import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 /** A screenshot proves only the current instruction to which its upload was
  * authenticated and bound. Historical unbound imports live outside runtime. */
 import { sameScope, roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
@@ -7,8 +10,13 @@ export function obligationEvidenceReceipt(room, recorded, { key, digest, generat
   const obligation = recorded?.[key];
   if (!obligation || obligation.kind !== 'evidence' || !['open', 'completed'].includes(obligation.state)
       || obligation.digest !== digest || obligation.generation !== generation) throw new RangeError('Evidence instruction is stale');
-  const request = room.current?.skills?.find(row => row.id === obligation.useId && row.status === 'approved'
-    && !row.withdrawn && !row.withdrawnAt && !row.withdrawnWithRequestId);
+  const declaration = declarationUses(room).find(row => row.id === obligation.useId
+    && declarationReview(room, row)?.status === 'approved' && !declarationIsWithdrawn(row));
+  const review = declarationReview(room, obligation.useId);
+  const references = !declaration && review?.abilityRef ? abilityReferenceInputs(room, deriveGrants(room)) : null;
+  const anchor = references && !references.diagnostics.some(row => row.useId === obligation.useId)
+    && references.rows.find(row => row.useId === obligation.useId && row.instanceId === obligation.instanceId);
+  const request = (declaration || anchor) && review?.status === 'approved' ? review : null;
   const reply = request?.replies?.find(row => row.id === replyId), revision = request?.evidenceRevision ?? 0;
   const bound = reply?.obligationBindings?.some(binding => binding.key === key && binding.digest === digest
     && binding.generation === generation && binding.useId === obligation.useId && binding.instanceId === obligation.instanceId

@@ -123,15 +123,16 @@ export default defineAnimal({
   achievements: {
     definitions: [{ id: 'comeback_dog', title: '逆转乾坤',
       description: '狗连续至少两个回合获得苟活加分，并最终夺冠。', order: 21 }],
-    forUse({ round, skill, result, trace, fromRound, finalRound, ownerName, helpers }) {
+    forUse({ round, declaration, instance, review, result, trace, fromRound, finalRound, ownerName, helpers }) {
       if (result.rank !== 1) return [];
       const { isEffectiveCombatRecord, combatEvents, positive } = helpers;
+      const requestId = declaration?.id ?? review?.id ?? instance.instanceId;
       const reports = (round.battleReports ?? []).filter(isEffectiveCombatRecord)
-        .filter(report => report.status === 'approved' && report.skillRequestId === skill.id);
-      const events = combatEvents.filter(event => event.victimId === skill.playerId);
+        .filter(report => report.status === 'approved' && report.skillRequestId === requestId);
+      const events = combatEvents.filter(event => event.victimId === instance.subject);
       const iceBlockRounds = new Set([...reports, ...events].filter(fact => fact.hasIceBlock === true)
         .map(fact => Number(fact.gameRound)));
-      const approvedSurvival = (report, entry) => report.playerId === skill.playerId && report.gameRound === entry.effectRound
+      const approvedSurvival = (report, entry) => report.playerId === instance.subject && report.gameRound === entry.effectRound
         && report.killable === true && report.survived === true;
       const survivedRounds = new Set(trace.filter(entry => positive(entry.delta) && !entry.immune
         && Number.isInteger(entry.effectRound) && entry.effectRound >= fromRound && entry.effectRound <= finalRound

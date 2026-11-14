@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { RoomError } from '#server/engine/room/engine.mjs';
 import { ANIMAL_REFRESH_REVEAL_MS } from '#server/engine/room/commands/room-roster.mjs';
 import { ANIMAL_KEYS, ANIMAL_NAMES, animalKeyOf, isAnimalKey } from '#server/engine/rules/index.mjs';
@@ -111,15 +112,16 @@ export class DemoObserverController {
   actionLabel(payload, plan = null) {
     const room = this.room();
     const requestId = payload.requestId ?? payload.skillRequestId;
-    const request = requestId == null ? null : room.current.skills?.find(row => row.id === requestId);
+    const request = requestId == null ? null : declarationUses(room).find(row => row.id === requestId);
+    const review = requestId == null ? null : declarationReview(room, requestId);
     const playerId = payload.playerId ?? plan?.playerId;
     const animalKeys = [
-      request ? effectiveRole(room, request) : null,
+      effectiveRole(room, request, review),
       plan?.animalKey,
       payload.actorType === 'god' ? room.current.records.draft.godAnimalKey : room.current.records.draft.picks?.[playerId],
     ];
     for (const animalKey of new Set(animalKeys.filter(Boolean))) {
-      const label = definitionFor(animalKey)?.demo?.lesson?.({ purpose: 'actionLabel', payload, request, room, plan });
+      const label = definitionFor(animalKey)?.demo?.lesson?.({ purpose: 'actionLabel', payload, request, review, room, plan });
       if (typeof label === 'string') return label;
     }
     return null;

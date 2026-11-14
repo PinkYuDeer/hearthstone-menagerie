@@ -1,20 +1,37 @@
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 
 export const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 export const at = '2026-11-07T12:10:00.000Z';
 export function room({ cat = false, phase = 'playing' } = {}) {
-  return { id: 'room', title: 'synthetic executor room', phase, revision: 0, roundNumber: 1,
+  const input = { id: 'room', title: 'synthetic executor room', phase, revision: 0, roundNumber: 1,
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {},
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1, sessionToken: `player-${id}`, membership: 'active' })),
     judges: [{ id: 'J', name: 'Judge' }], rounds: [], betaGameAttempts: [],
-    current: { records: { draft: { ...createDraftRecords(), picks: cat ? { A: 'cat' } : {} } },
-      physicalRankings: [], eliminationRounds: {}, skills: cat ? [{ id: 'cat-use', playerId: 'A',
-        animalKey: 'cat', kind: 'use', status: 'approved', resolvedAt: at,
-        payload: { gameRound: 1, effectiveRound: 2 } }] : [],
+    current: { records: { draft: { ...createDraftRecords(), picks: cat ? { A: 'cat' } : {} },
+      declarations: createDeclarationRecords() },
+      physicalRankings: [], eliminationRounds: {}, skills: [],
       god: {}, ruleFacts: [], adjustments: {}, notes: {}, combatEvents: [], combatReports: [],
       battleReports: [], damageReports: [] } };
+  if (cat) {
+    input.phase = 'playing';
+    const request = PREGAME_COMMANDS.find(row => row.type === 'request_skill');
+    const payload = { type: 'request_skill', payload: { gameRound: 1, effectiveRound: 2 } };
+    const ctx = { at, actor: { id: 'A', role: 'player', name: 'A' },
+      session: sessions()['player-A'], ruleSet: RULE_SET, id: () => 'cat-use' };
+    request.validate(input, payload, ctx);
+    for (const [path, value] of Object.entries(request.write(input, payload, ctx).patch)) {
+      const names = path.split('.'); let target = input;
+      for (const name of names.slice(0, -1)) target = target[name] ??= {};
+      target[names.at(-1)] = structuredClone(value);
+    }
+  }
+  input.phase = phase;
+  return input;
 }
 export const sessions = () => ({ judge: { token: 'judge', id: 'J', name: 'Judge', role: 'judge' },
   judge2: { token: 'judge2', id: 'J2', name: 'OtherJudge', role: 'judge' },

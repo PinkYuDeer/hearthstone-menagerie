@@ -1,3 +1,4 @@
+import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 臭鼬：赛前给一人反弹，逐笔反转技能效果，给他人时按原规则分享收益。
  * 多层按原生、复制、共生固定顺序处理，派生收益不递归反弹。
  * 依据：图鉴「反弹」、用户 D2；最后确认：2026-11-03。 */
@@ -81,7 +82,7 @@ export default defineAnimal({
   draft: { godCanSharePick: true },
   // 只读归档中已经批准的旧无目标护甲记录；不为新声明提供另一种发动方式。
   records: {
-    isArmorSkill(_room, request) { return request.status === 'approved' && !request.payload?.targetId; },
+    isArmorSkill(_room, request) { return declarationReview(_room, request)?.status === 'approved' && !request.payload?.targetId; },
   },
   intercept: { slot: 'reflection', target: activation => activation.use?.payload.targetId, apply: applyReflection },
   // 文案与演示：保留原提示函数与文字，不虚构专属演示数据。

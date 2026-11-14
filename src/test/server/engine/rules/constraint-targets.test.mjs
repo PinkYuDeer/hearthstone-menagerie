@@ -14,7 +14,9 @@ function room(animalKey, gameRound) {
   const s = scenario({ ruleSet: RULE_SET }).players(ids);
   for (const id of ids) s.pick(id, id === 'A' ? animalKey : 'elephant');
   s.declare('A', { gameRound, effectiveRound: gameRound + 1 }, { status: 'approved' });
-  return structuredClone(s.productRoom());
+  const value = structuredClone(s.productRoom());
+  value.current.skills[0].payload = {}; // Explicit obsolete binding input under test, never S.
+  return value;
 }
 function resolve(value, definition) {
   const derived = derive(RULE_SET, value), scoreInputs = readRoomScoreInputs(value, derived);

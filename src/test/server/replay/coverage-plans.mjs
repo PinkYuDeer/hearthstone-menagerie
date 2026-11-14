@@ -1,4 +1,5 @@
 /** Candidate generation only: controlled combat observations and validated declarations through public commands. */
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
@@ -46,7 +47,7 @@ export function timedCoveragePlanner() {
       }
       throw new Error(`No legal combat declaration for the timed coverage owner in game ${key}: ${[...new Set(reasons)].join('; ')}`);
     }
-    const use = room.current.skills.find(row => row.playerId === step.source.playerId && row.kind === 'use');
+    const use = declarationUses(room).find(row => row.playerId === step.source.playerId && row.kind === 'use');
     if (!use) throw new Error('The timed coverage declaration was not persisted by its public command');
     const plan = controller.judgePlan(room, judgeToken, { requestId: use.id });
     if (plan) return plan;

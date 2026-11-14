@@ -7,6 +7,7 @@ import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap
 import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const phases = ['playing', 'postgame', 'settlement'];
 const recordPaths = ['current.ingestFactPool', 'current.ingestEvidence', 'current.ingestSettlementLedger', 'formalCompanion',
@@ -87,7 +88,7 @@ const companion = { type: 'apply_companion_observation', authority: ['capability
   } };
 function confirmedTargetUse(room, payload, commandType = 'confirm_viper_target') {
   exact(payload, ['requestId', 'payload']);
-  const use = room.current.skills.find(row => row.id === payload.requestId && row.status === 'approved' && !row.withdrawn);
+  const use = declarationUses(room).find(row => row.id === payload.requestId && declarationReview(room, row)?.status === 'approved' && !row.withdrawal.active);
   if (!use || use.kind === 'copy') reject('请选择当前已接受的目标声明', 409);
   const definition = animalDefinitionFor(animalForUse(room, use));
   const registration = definition.registrations?.find(row => row.command === commandType);
@@ -95,17 +96,18 @@ function confirmedTargetUse(room, payload, commandType = 'confirm_viper_target')
   return { use, ...registration.validate(payload, { selected: { use }, players: room.players, fail: reject }) };
 }
 const viper = { type: 'confirm_viper_target', authority: ['judge'], phases,
-  recordPaths: ['current.skills'],
+  recordPaths: ['current.skills', 'current.records.declarations.uses'],
   validate(room, payload) { confirmedTargetUse(room, payload); },
   write(room, payload, ctx) {
     const { use, targetId } = confirmedTargetUse(room, payload), skills = structuredClone(room.current.skills);
+    const uses = structuredClone(declarationUses(room)), declaration = uses[declarationUses(room).indexOf(use)];
+    const previousTargetId = declarationReview(room, use)?.payload?.targetId ?? null;
     const next = skills.find(row => row.id === use.id);
-    next.payload = { ...next.payload, targetId,
-      ...(next.payload.hits ? { hits: next.payload.hits.map(hit => ({ ...hit, targetId })) } : {}) };
-    next.revision = (next.revision ?? 0) + 1;
+    next.payload = { ...next.payload, targetId };
+    declaration.revision += 1;
     next.evidenceRevision = (next.evidenceRevision ?? 0) + 1;
     (next.judgeUpdates ??= []).push({ id: ctx.id(), kind: 'viper_target_confirmation', createdAt: ctx.at,
-      payload: { targetId }, actor: { role: 'judge', id: ctx.actor.id }, previousTargetId: use.payload?.targetId ?? null });
-    return { patch: { 'current.skills': skills } };
+      payload: { targetId }, actor: { role: 'judge', id: ctx.actor.id }, previousTargetId });
+    return { patch: { 'current.skills': skills, 'current.records.declarations.uses': uses } };
   } };
 export const INGEST_COMMANDS = [reconcile, companion, viper, ...INGEST_REVIEW_COMMANDS];

@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 兔子：提前声明生效回合，全场包括自己在该回合必须升级酒馆，可靠资金不足例外另核对。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
@@ -143,9 +144,9 @@ export default defineAnimal({
   present: { catalogKey: 'rabbit', formKey: 'timed_constraint', texts: {} },
   demo: {
     opening: { order: 2, skipGuidedLater: true },
-    declarations({ own, start }) {
-      const previous = own.filter(request => (request.kind ?? request.payload?.mode ?? 'use') === 'use'
-        && request.status !== 'rejected')
+    declarations({ own, room, start }) {
+      const previous = own.filter(request => request.kind === 'use'
+        && declarationReview(room, request)?.status !== 'rejected')
         .reduce((latest, request) => Math.max(latest, Number(request.payload?.effectiveRound) || 0), 0);
       const effectiveRound = Math.max(2, start, previous + 1);
       return effectiveRound <= 10 ? [{ effectiveRound, gameRound: effectiveRound - 1 }] : [];
@@ -163,8 +164,8 @@ export default defineAnimal({
       }
       if (!['guide', 'action'].includes(purpose)) return {};
       const playerId = source.playerId ?? guide?.playerId;
-      const uses = (room.current.skills ?? []).filter(use => use.actorType !== 'god' && use.playerId === playerId
-        && use.animalKey === 'rabbit' && use.status !== 'rejected');
+      const uses = declarationUses(room).filter(use => use.actorType !== 'god' && use.playerId === playerId
+        && use.animalKey === 'rabbit' && declarationReview(room, use)?.status !== 'rejected');
       const practice = mode === 'player' && room.roundNumber === 1 && room.phase === 'playing'
         && (source.number ?? guide?.number) === 2;
       if (purpose === 'action') {
@@ -179,9 +180,10 @@ export default defineAnimal({
       const index = guide?.requestId ? uses.findIndex(use => use.id === guide.requestId) : uses.length;
       return { uses,
         ...(practice && index === 1 ? { useNumber: 2, previousEffectiveRound: uses[0].payload.effectiveRound } : {}),
-        receiptOrientation: practice && guide?.kind === 'review' && request?.status === 'approved' && request.collaboration
+        receiptOrientation: practice && guide?.kind === 'review' && request
+          && declarationReview(room, request)?.status === 'approved' && declarationReview(room, request)?.collaboration
           ? { step: 'rabbit-receipts', taughtKey: 'rabbit-receipts' } : null,
-        scheduleReceipts: guide?.skillUseNumber === 2 && request?.status === 'approved',
+        scheduleReceipts: guide?.skillUseNumber === 2 && request && declarationReview(room, request)?.status === 'approved',
       };
     },
   },

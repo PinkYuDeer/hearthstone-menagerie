@@ -1,3 +1,5 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import executionFact from '#server/engine/rules/facts/execution-confirmed.mjs';
@@ -12,14 +14,16 @@ const at = '2026-11-08T12:00:00.000Z';
 const scope = { roomId: 'room', roomRound: 2, attemptId: null, gameUuid: null };
 const judge = { role: 'judge', id: 'J', name: 'Judge' };
 function fixture(kind = 'confirmExecution', audience = ['A', 'B'], range = null) {
-  const definition = defineObligation({ useId: 'use', instanceId: 'native:owner:lion', kind,
+  const definition = defineObligation({ useId: 'use', instanceId: 'native:A:lion', kind,
     slot: 'execution:target', audience, receiptRole: kind === 'notify' ? 'system' : kind === 'acknowledge' ? 'audience'
       : kind === 'evidence' ? 'evidence' : 'judge',
     content: { mode: 'two_step', evidenceRevision: 1, instructions: [{ playerId: 'A', gameRound: 11, rule: 'elimination.adjudicate' }],
       ...(range ? { executionRange: range } : {}) } });
   const obligations = reconcileObligations([definition]), row = obligations[definition.key];
   const room = { id: 'room', roundNumber: 2, judges: [judge], players: ['A', 'B'].map(id => ({ id, sessionToken: `token-${id}` })),
-    current: { obligations: structuredClone(obligations), skills: [{ id: 'use', playerId: 'A', status: 'approved', evidenceRevision: 1, replies: [] }] } };
+    current: { records: { declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'use',
+      playerId: 'A', animalKey: 'lion', payload: { gameRound: 10, effectiveRound: 11 } })] } },
+      obligations: structuredClone(obligations), skills: [{ id: 'use', status: 'approved', evidenceRevision: 1, replies: [] }] } };
   const key = { requestId: row.useId, playerId: 'A', obligationKey: row.key, obligationDigest: row.digest,
     obligationGeneration: row.generation, instanceId: row.instanceId };
   const binding = { key: row.key, digest: row.digest, generation: row.generation, useId: row.useId,

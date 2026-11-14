@@ -1,6 +1,7 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { formalNativeContext, formalNativeRoundEnded } from "#server/engine/room/companion-context.mjs";
 import { ownsIngestSeat } from "./ingest-authority.mjs";
-import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
+import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { catalogAnimalId } from "#server/engine/animal-catalog.mjs";
@@ -36,14 +37,13 @@ export function projectIngestCompanionContext({ rooms, account, resolution, cata
   const ended = formalNativeRoundEnded(room.phase);
   const pick = room.current?.records.draft.picks?.[player.id];
   const assigned = ended ? null : animal(room, pick, catalog);
-  const copy = (room.current?.skills ?? []).find(request => request.playerId === player.id
-    && request.status === 'approved' && (request.kind ?? request.payload?.mode) === 'copy');
+  const copy = declarationUses(room).find(request => request.playerId === player.id
+    && declarationReview(room, request)?.status === 'approved' && !request.withdrawal.active && request.kind === 'copy');
   let effective = assigned;
   if (assigned && isGrantProvider(assigned.key) && copy) {
-    // Resolve a use of the approved ability, not the copy declaration itself.
-    // A declaration's id/kind would exclude it from the approved grant lookup.
-    try { effective = animal(room, animalForUse(room, { playerId: player.id, animalKey: assigned.key, kind: 'use' }), catalog); }
-    catch { effective = null; }
+    const grant = deriveGrants(room).find(instance => instance.origin === 'copy' && instance.state === 'active'
+      && instance.subject === player.id && instance.sourceUseId === copy.id);
+    effective = grant ? animal(room, grant.animalKey, catalog) : null;
   }
   const definition = effective ? animalDefinitionFor(effective.key) : null;
   const passive = !!definition && isPassiveAnimal(definition);

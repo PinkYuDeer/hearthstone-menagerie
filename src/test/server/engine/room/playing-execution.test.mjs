@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 
@@ -18,9 +19,9 @@ function setup(animal = 'cat', options = {}) {
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = animal === 'pangolin' ? 'pregame' : 'playing';
   raw.current.records.draft.picks = { [raw.players[0].id]: animal };
-  if (animal !== 'pangolin') raw.current.skills = [{ id: 'execution-use', playerId: raw.players[0].id,
-    animalKey: animal, kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, status: 'approved',
-    autoAccepted: true, createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [], evidenceRevision: 0 }];
+  if (animal !== 'pangolin') setDeclarations(raw, [submittedUse({ id: 'execution-use', playerId: raw.players[0].id,
+    animalKey: animal, payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at, submittedPhase: 'during', submittedGameRound: 1 })],
+    [{ id: 'execution-use', status: 'approved', autoAccepted: true, resolvedAt: at, replies: [], judgeUpdates: [], evidenceRevision: 0 }]);
   raw.current.ruleFacts = [{ id: 'clock', kind: 'game.clock', key: {}, value: { gameRound: 1, phase: 'recruit' },
     scope: { roomId: room.id, roomRound: 1, attemptId: null }, status: 'accepted', authority: 'human', version: 1, history: [], createdAt: at }];
   engine.restore(saved);

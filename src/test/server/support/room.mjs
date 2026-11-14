@@ -165,7 +165,7 @@ export function audience(s, requestId) {
  * referee may start the game; the judge delivers and confirms every open
  * notification obligation instead of waiting for simulated players. */
 export function confirmOpenNotices(s) {
-  for (const request of s.privateRoom().current.skills
+  for (const request of s.room.current.skills
     .filter(row => row.automaticReason === 'entry_execution' && row.status === 'pending'))
     s.act('resolve_skill', { requestId: request.id, approved: true });
   for (let pass = 0; pass < 5; pass++) {

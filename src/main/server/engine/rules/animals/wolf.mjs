@@ -160,13 +160,13 @@ export default defineAnimal({
   achievements: {
     definitions: [{ id: 'jungle_king_wolf', title: '丛林之王',
       description: '白狼在同一局真正击杀全部 3 个指定目标。', order: 12 }],
-    forUse({ snapshot, results, skill, data, state, ownerName, helpers }) {
+    forUse({ snapshot, results, instance, data, state, ownerName, helpers }) {
       const targets = data.targetIds ?? [];
-      if (targets.length !== 3 || new Set(targets).size !== 3 || targets.includes(skill.playerId)) return [];
+      if (targets.length !== 3 || new Set(targets).size !== 3 || targets.includes(instance.subject)) return [];
       const fromRound = state.effectStartRound ?? 1;
       const finalRound = helpers.readers.finishedGameRoundFor(snapshot) ?? 100;
       const kills = new Set(helpers.combatEvents.filter(event => event.lethal !== false &&
-        event.killerId === skill.playerId && event.gameRound >= fromRound && event.gameRound <= finalRound)
+        event.killerId === instance.subject && event.gameRound >= fromRound && event.gameRound <= finalRound)
         .map(event => event.victimId));
       return targets.every(id => results.has(id) && kills.has(id)) ? [{ name: ownerName, id: 'jungle_king_wolf' }] : [];
     },

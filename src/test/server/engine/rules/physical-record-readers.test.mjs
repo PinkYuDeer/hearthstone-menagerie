@@ -1,3 +1,5 @@
+import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +15,7 @@ const at = '2026-11-08T11:30:00.000Z';
 function room() {
   return { id: 'physical-record-room', roundNumber: 1, phase: 'playing',
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    rounds: [], settings: {}, current: { records: { draft: createDraftRecords({ rulesVersion: '1013' }) }, god: {}, skills: [],
+    rounds: [], settings: {}, current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) }, god: {}, skills: [],
       physicalRankings: [], rankings: [], eliminationRounds: {}, ruleFacts: [], combatEvents: [], battleReports: [],
       adjustments: {}, notes: {} } };
 }
@@ -40,8 +42,7 @@ test('duplicate physical placement is conflict while contradictory public rankin
 
 test('a declaration is not a death: elephant approval cannot become a timeline elimination', () => {
   const input = room(); input.current.records.draft.picks.B = 'elephant';
-  input.current.skills = [{ id: 'elephant-approval', playerId: 'B', animalKey: 'elephant', kind: 'use',
-    status: 'approved', payload: { gameRound: 3 }, createdAt: at }];
+  setDeclarations(input, [], [{ id: 'elephant-approval', status: 'approved', payload: { gameRound: 3 }, abilityRef: { playerId: 'B', ownerId: 'B', actorType: 'player', animalKey: 'elephant' } }]);
   const timeline = buildRoomTimeline(input);
   assert.equal(timeline.eliminationRound('B').state, 'unknown');
   assert.equal(timeline.eliminationRoundFor('B'), undefined);
@@ -105,8 +106,7 @@ test('sealed physical placement and death pool determine terminal without a pers
 
 test('initial armor never derives a physical opening from approved declaration payload, even on an old query coordinate', () => {
   const input = room(); input.current.records.draft.picks.A = 'goshawk';
-  input.current.skills = [{ id: 'hawk', playerId: 'A', animalKey: 'goshawk', kind: 'use', status: 'approved',
-    payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) } }];
+  setDeclarations(input, [submittedUse({ id: 'hawk', playerId: 'A', animalKey: 'goshawk', kind: 'use', payload: {} })], [{ id: 'hawk', status: 'approved', payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) } }]);
   assert.equal(initialArmor.read(input, { requestId: 'hawk', compatibility: true }).state, 'unknown');
   fact(input, 'armor.initial', {}, { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) });
   assert.equal(createRoomFacts(input).get('armor.initial', { playerId: 'B' }).value, 3);

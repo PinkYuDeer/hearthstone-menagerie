@@ -1,3 +1,5 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -149,7 +151,7 @@ test('finished metadata actions leave every archived result byte unchanged and d
   const f = setup(), sessions = fullRoster(f), saved = f.engine.serialize(), room = saved.rooms[f.room.id];
   room.phase = 'finished'; room.current.rankings = room.players.map(player => player.id);
   const results = room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index }));
-  room.rounds = [{ number: 1, records: { draft: createDraftRecords() }, confirmedAt: at, rankings: room.current.rankings, results, skillTrace: [], godResult: null }];
+  room.rounds = [{ number: 1, records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, confirmedAt: at, rankings: room.current.rankings, results, skillTrace: [], godResult: null }];
   const archive = structuredClone(room.rounds); f.engine.restore(saved); const calls = f.calls();
   f.act(f.judge, 'rename_room', { title: 'Finished renamed' });
   f.act(sessions[0], 'rename', { name: 'FinishedPlayer#1' });
@@ -160,7 +162,7 @@ test('finished metadata actions leave every archived result byte unchanged and d
 test('replacement inherits frozen lineage totals, never writes an editable cumulative score', () => {
   const f = setup(), sessions = fullRoster(f), saved = f.engine.serialize(), room = saved.rooms[f.room.id];
   const original = room.players[0]; room.phase = 'ban'; room.roundNumber = 2;
-  room.rounds = [{ number: 1, records: { draft: createDraftRecords() }, confirmedAt: at, rankings: room.players.map(player => player.id),
+  room.rounds = [{ number: 1, records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, confirmedAt: at, rankings: room.players.map(player => player.id),
     results: room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index })),
     skills: [], combatEvents: [], skillTrace: [], godResult: null }];
   f.engine.restore(saved); f.act(sessions[0], 'leave');
@@ -194,8 +196,8 @@ test('synthetic restored draw refresh uses last projection, replays one debit an
   const after = f.engine.getPrivateRoom(f.room.id);
   assert.equal(after.current.records.draft.refreshes.length, 1); assert.equal(after.current.records.draft.refreshes[0].cost, 1);
   const saved = f.engine.serialize(), raw = saved.rooms[f.room.id], other = raw.players[1];
-  raw.current.skills.push({ id: 'deer-link', playerId: other.id, animalKey: 'deer', kind: 'use', status: 'approved',
-    payload: { targetId: own.id }, createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [] });
+  raw.current.records.declarations.uses.push(submittedUse({ id: 'deer-link', playerId: other.id, animalKey: 'deer', kind: 'use', payload: { targetId: own.id }, submittedAt: at }));
+  raw.current.skills.push({ id: 'deer-link', status: 'approved', resolvedAt: at, replies: [], judgeUpdates: [] });
   raw.current.records.draft.picks[other.id] = 'deer';
   f.engine.restore(saved);
   assert.equal(f.engine.animalRefreshAvailability(f.engine.getPrivateRoom(f.room.id), own.id).available, false);

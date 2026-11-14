@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, runPipeline, reconcileObligations } from '#server/engine/rules/index.mjs';
@@ -41,7 +42,8 @@ function fixture({ origin = 'native', animal = 'cat', evidence = false, mechanic
   const input = { ...built, room: sourceRoom, facts: createProductionFacts(sourceRoom) };
   const room = structuredClone(sourceRoom); room.judges = [{ id: 'J', name: 'Judge' }];
   room.players.forEach(row => { row.sessionToken = `token:${row.id}`; });
-  const use = room.current.skills.find(row => row.kind === 'use'), useId = use.id;
+  const declaration = declarationUses(room).find(row => row.kind === 'use'), useId = declaration.id;
+  const use = declarationReview(room, declaration);
   use.evidenceRequired = requireEvidence; use.evidenceRevision = evidenceRevision;
   const run = current => runPipeline({ ...input, recordedObligations: current.current.obligations ?? {},
     scoreInputs: { ...input.scoreInputs, executionInputs: input.scoreInputs.executionInputs.map(row => ({ ...row,

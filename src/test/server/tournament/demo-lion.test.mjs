@@ -1,3 +1,5 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -7,11 +9,11 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // An isolated plan DTO is deliberate here: the module must preserve the independent
 // observation boundary, not re-run scoring or fabricate a live-game command.
 function fixture() {
-  const request = { id: 'independent-board', animalKey: 'lion', playerId: 'A', kind: 'use', status: 'approved',
-    payload: { gameRound: 10, effectiveRound: 11 } };
+  const request = submittedUse({ id: 'independent-board', animalKey: 'lion', playerId: 'A',
+    payload: { gameRound: 10, effectiveRound: 11 } });
   return { id: 'isolated-board-module', revision: 7, roundNumber: 1, phase: 'playing',
     players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { records: { draft: { ...createDraftRecords(), picks: { A: 'lion' } } }, skills: [request], ruleFacts: [],
+    current: { records: { declarations: { ...createDeclarationRecords(), uses: [request] }, draft: { ...createDraftRecords(), picks: { A: 'lion' } } }, skills: [{ id: request.id, status: 'approved' }], ruleFacts: [],
       physicalRankings: [...ids].reverse(), rankings: [...ids].reverse(), eliminationRounds: { B: 10, C: 11 },
       combatEvents: [], ruleProjection: { terminal: { state: 'unknown', value: null },
         executionStates: { [request.id]: { effectiveAnimalKey: 'lion', lionTargetState: 'awaiting_board' } } } } };
@@ -42,8 +44,8 @@ test('demo board: wrong request, closed boundary, withdrawn declaration or non-e
   for (const change of [
     room => { room.phase = 'pregame'; },
     room => { room.players.pop(); },
-    room => { room.current.skills[0].withdrawn = true; },
-    room => { room.current.skills[0].kind = 'copy'; },
+    room => { room.current.records.declarations.uses[0].withdrawal.active = true; },
+    room => { room.current.records.declarations.uses[0].kind = 'copy'; },
     room => { room.current.ruleProjection.executionStates['independent-board'].lionTargetState = 'bound'; },
     room => { room.current.ruleProjection.terminal = { state: 'known', value: 10 }; },
     room => { room.current.eliminationRounds = Object.fromEntries(ids.map(id => [id, 10])); },

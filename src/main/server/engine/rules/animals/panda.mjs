@@ -106,7 +106,7 @@ const registrations = [
 const list = value => Array.isArray(value) ? value : [];
 const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, value[key]]));
 const records = {
-  resolutions(_room, use, { id, ledger, validScope }) {
+  resolutions(_room, _declaration, { id, ledger, validScope, review }) {
     function pandaResolution(use, id, saved, validScope) {
       const common = { ...id, kind: 'pandaRuling', withdrawn: saved?.withdrawn === true };
       if (saved && !validScope) return { ...common, state: 'unknown', reason: 'stale_scope', overrides: [], simultaneousPlayerIds: [] };
@@ -125,7 +125,7 @@ const records = {
         provenance: { recordType: saved ? 'settlementRegistration' : 'skill', recordId: saved?.key ?? `panda:${use.id}`,
           ...select(saved, ['status', 'automatic', 'initialized', 'reviewedDigest']) } };
     }
-    return [pandaResolution(use, id, ledger?.registrations?.[`panda:${use.id}`], validScope)];
+    return [pandaResolution(review ?? { id: id.useId }, id, ledger?.registrations?.[`panda:${id.useId}`], validScope)];
   },
   decisionPayload(_room, _use, { update, payload, pick }) {
     return update.kind === 'panda_adjudication' ? pick(payload, ['simultaneousPlayerIds', 'overrides']) : null;

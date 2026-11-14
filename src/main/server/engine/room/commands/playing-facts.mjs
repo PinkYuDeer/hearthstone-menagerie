@@ -8,6 +8,7 @@ import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity
 import { roomScope, integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const clone = structuredClone;
 const recordPaths = ['current.ruleFacts', 'current.ruleFactOperations', 'current.manualRuleHistory'];
@@ -21,8 +22,9 @@ function note(payload) {
 }
 function actor(ctx) { return { isJudge: ctx.actor.role === 'judge', name: ctx.session?.name ?? ctx.actor.name }; }
 function request(room, id, commandType) {
-  const use = (room.current.skills ?? []).find(row => row.id === id);
-  if (!use || use.status !== 'approved' || use.withdrawn || (use.kind ?? use.payload?.mode) === 'copy') fail('请选择本局有效动物声明', 409);
+  const use = declarationUses(room).find(row => row.id === id);
+  if (!use || declarationReview(room, use)?.status !== 'approved' || use.withdrawal.active || use.kind === 'copy')
+    fail('请选择本局有效动物声明', 409);
   let definition;
   try { definition = animalDefinitionFor(animalForUse(room, use)); }
   catch { fail('动物声明授予关系无效', 409); }

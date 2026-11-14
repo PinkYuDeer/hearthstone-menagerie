@@ -35,7 +35,7 @@ export const needsForUse = (derivation, use, instance) => derivation.needs.filte
 const unique = values => [...new Set(values)];
 const original = effect => effect.originalRecipient ?? effect.recipient;
 const start = effect => effect.window?.fromRound ?? effect.round;
-const kindOf = use => use.kind ?? use.payload?.mode ?? 'use';
+const kindOf = use => use.kind;
 const declaredRound = use => use.payload?.effectiveRound ?? (use.payload?.gameRound == null ? null : use.payload.gameRound + 1);
 const declaredTargets = use => use.payload?.targetIds ?? use.payload?.predictions?.map(row => row.playerId)
   ?? (use.payload?.targetId == null ? [] : [use.payload.targetId]);

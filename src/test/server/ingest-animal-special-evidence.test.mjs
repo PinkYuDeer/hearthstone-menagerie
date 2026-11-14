@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { evidenceGame, placementEvidence, recruitmentBoard } from '#test/server/support/ingest-animal-evidence.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
@@ -14,9 +15,9 @@ const bindOrder = g => [...g.ids.filter(id => id !== g.plannedSubject), g.planne
 const otherIndex = g => g.ids.findIndex(id => id !== g.subject);
 function declareActor(g, index, payload) {
   g.act(g.actors[index], 'request_skill', { payload });
-  const use = g.raw().current.skills.at(-1);
-  if (use.status === 'pending') g.act(g.judge, 'resolve_skill', { requestId: use.id, approved: true });
-  return g.raw().current.skills.find(row => row.id === use.id);
+  const use = declarationUses(g.raw()).at(-1);
+  if (declarationReview(g.raw(), use).status === 'pending') g.act(g.judge, 'resolve_skill', { requestId: use.id, approved: true });
+  return declarationUses(g.raw()).find(row => row.id === use.id);
 }
 
 // Every game starts through the actual first-game draw. Lion and monkey use

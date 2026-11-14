@@ -1,3 +1,4 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import lion from '#server/engine/rules/animals/lion.mjs';
@@ -28,9 +29,11 @@ for (const source of ['native', 'copy', 'god']) {
 // 成就最低层：冻结归档中的执行/榜单证明只读；readers由调用方注入，不载全局规则集。
 test('lion归档成就：实际自裁有窗口与死亡时点证明；决赛需完整两人生效榜', () => {
   const results = new Map(ids.map((playerId, index) => [playerId, { playerId, rank: index + 1 }]));
-  const skill = { id: 'archive-lion', playerId: 'A', lionTargetState: 'bound', executionConfirmed: true };
+  const declaration = submittedUse({ id: 'archive-lion', playerId: 'A', animalKey: 'lion', payload: {} });
+  const instance = { instanceId: 'native-lion', subject: 'A', origin: 'native' };
+  const review = { id: declaration.id, status: 'approved', lionTargetState: 'bound', executionConfirmed: true };
   const snapshot = { players: ids.map(id => ({ id })), current: { confirmedAt: '2026-11-13T00:00:00.000Z' } };
-  const context = { snapshot, results, skill, result: { playerId: 'A', rank: 2 }, data: {},
+  const context = { snapshot, results, declaration, instance, review, result: { playerId: 'A', rank: 2 }, data: {},
     fromRound: 9, finalRound: 15, ownerName: 'ArchiveLion', helpers: { readers: {
       runtimeSkillEffect: () => ({ targetIds: ['A'], effectRound: 11 }),
       eliminationRoundFor: () => 11,
@@ -56,7 +59,7 @@ test('lion归档成就：实际自裁有窗口与死亡时点证明；决赛需�
   assert.deepEqual(lion.achievements.forUse({ ...duel, helpers: { readers: {
     ...duel.helpers.readers, eliminationRoundFor: (_snapshot, id) => id === 'B' ? 11 : 12,
   } } }), []);
-  const oldDuel = { ...duel, skill: { ...skill, lionSelection: 'frozen-old-selection' }, helpers: { readers: {
+  const oldDuel = { ...duel, review: { ...review, lionSelection: 'frozen-old-selection' }, helpers: { readers: {
     ...duel.helpers.readers, currentLionBinding() { assert.fail('old frozen selection must not invent a current board'); },
   } } };
   assert.deepEqual(lion.achievements.forUse(oldDuel), [{ name: 'ArchiveLion', id: 'king_of_forest' }]);

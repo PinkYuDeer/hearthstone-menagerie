@@ -1,9 +1,10 @@
+import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Pure helpers shared by the isolated demonstrations. They read animal metadata
  * and public room projections only; no rule derivation and no room writes. */
-import { RULE_SET, animalKeyOf, isAnimalKey } from '#server/engine/rules/index.mjs';
+import { RULE_SET, animalKeyOf } from '#server/engine/rules/index.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
-import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
-import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
+import { declarationIdentity, abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
+import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 
 export const ANIMALS = new Map(RULE_SET.animals.map(animal => [animal.key, animal]));
 export const definitionFor = animalKey => {
@@ -31,24 +32,19 @@ export function openingGodRole(mode) {
   return RULE_SET.animals.filter(animal => Number.isFinite(animal.demo?.opening?.judgeGodOrder))
     .toSorted((left, right) => left.demo.opening.judgeGodOrder - right.demo.opening.judgeGodOrder)[0]?.key ?? null;
 }
-export const kindOf = request => request?.kind ?? request?.payload?.mode ?? 'use';
-export const activeUse = request => !!request && request.status !== 'rejected'
-  && !request.withdrawn && !request.withdrawnAt && !request.withdrawnWithRequestId;
+export const kindOf = request => request?.kind;
+export const activeUse = (room, request) => !!request && declarationReview(room, request)?.status !== 'rejected'
+  && !declarationIsWithdrawn(request);
 export const stageFor = room => ({ pregame: 'pre', playing: 'during', postgame: 'post' })[room?.phase] ?? null;
 
 /** Effective animal identity of a public skill row: parrot copies borrow their
  * donor's animal, the God borrows the declared round role. */
-export function effectiveRole(room, request) {
-  const stored = request?.effectiveAnimalKey;
-  if (isAnimalKey(stored)) return stored;
-  const animalKey = resolveSelectedAbility(room, request ?? {}, RULE_SET) ?? request?.animalKey;
-  if (kindOf(request) === 'copy') return animalKey;
-  if (isAnimalKey(animalKey) && isGrantProvider(animalKey)) {
-    const copied = request?.payload?.copiedAnimalKey ?? request?.copiedAnimalKey;
-    if (isAnimalKey(copied)) return copied;
-    return animalKey;
-  }
-  return animalKey;
+export function effectiveRole(room, declaration, review = null) {
+  if (declaration) return declarationIdentity(room, declaration, RULE_SET).animalKey;
+  if (!review?.abilityRef) return null;
+  const references = abilityReferenceInputs(room, deriveGrants(room));
+  if (references.diagnostics.some(row => row.useId === review.id)) return null;
+  return references.rows.find(row => row.useId === review.id)?.animalKey ?? null;
 }
 
 export function animalKeyOfUse(room, request) {
@@ -99,10 +95,10 @@ export function pufferBlast(room) {
 
 /** Approved venom declarations whose real target was not confirmed yet. */
 export function awaitingViperTargets(room) {
-  return (room?.current?.skills ?? []).filter(request => activeUse(request) && request.status === 'approved'
+  return declarationUses(room).filter(request => activeUse(room, request) && declarationReview(room, request)?.status === 'approved'
     && kindOf(request) !== 'copy' && definitionFor(effectiveRole(room, request))?.registrations
       ?.some(registration => registration.command === 'confirm_viper_target')
-    && (request.payload?.hits ?? [request.payload ?? {}]).every(hit => hit?.targetId == null));
+    && declarationReview(room, request)?.payload?.targetId == null);
 }
 
 export function declarationAllowed(room, definition) {

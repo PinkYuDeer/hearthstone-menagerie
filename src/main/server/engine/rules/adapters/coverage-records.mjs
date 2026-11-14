@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Physical dependency fingerprints; no prior score, effect or rule-state caches. */
 import { createHash } from 'node:crypto';
 import { canonical, canonicalText } from '#server/engine/rules/shared/immutable.mjs';
@@ -61,9 +62,18 @@ export function coverageFingerprint(room, dependencies) {
     ownership: select(ledger.ownership, ['placements', 'slots', 'eliminations']),
     acceptedFacts: select(ledger.acceptedFacts, ['placements',
       ...(kinds.has('board.recruitStart') ? ['roundStartBoards'] : [])]) } : undefined;
-  const declarations = (current.skills ?? []).map(row => select(row, ['id', 'playerId', 'ownerId', 'actorType', 'animalKey',
-    'kind', 'payload', 'status', 'withdrawn', 'withdrawnAt', 'withdrawnWithRequestId', 'sourceUseId',
-    'createdAt', 'approvedAt', 'declaredBeforeBinding', 'declarationPhase', 'judgeUpdates']));
+  const declarations = declarationUses(room).map(use => {
+    const review = declarationReview(room, use);
+    return { ...select(use, ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kind', 'sourceUseId']),
+      payload: { ...use.payload, ...(use.payload.copiedAnimalKey != null ? { mode: use.kind } : {}), ...review?.payload },
+      ...select(review, ['status', 'approvedAt', 'judgeUpdates']),
+      ...(use.submittedAt != null ? { createdAt: use.submittedAt } : {}),
+      ...(use.beforeBinding != null ? { declaredBeforeBinding: use.beforeBinding } : {}),
+      ...(use.submittedPhase != null ? { declarationPhase: use.submittedPhase } : {}),
+      ...(use.withdrawal?.active ? { withdrawn: true } : {}),
+      ...(use.withdrawal?.at != null ? { withdrawnAt: use.withdrawal.at } : {}),
+      ...(use.withdrawal?.causeUseId != null ? { withdrawnWithRequestId: use.withdrawal.causeUseId } : {}) };
+  });
   return coverageHash({ dependencies, scope: coverageScope(room), picks: current.records?.draft?.picks,
     declarations: rows(declarations.map(row => ({ ...domain(row), createdAt: row.createdAt }))),
     god: { borrowedAnimalKey: current.records?.draft?.godAnimalKey ?? null, manualBinding: current.god?.manualBinding ?? null },

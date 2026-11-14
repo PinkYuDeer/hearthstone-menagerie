@@ -4,6 +4,7 @@
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { activePlayer, validSeat, rosterLocked, roomRecordPatch, animalRefreshAvailability, allowedAnimals } from '#server/engine/room/commands/room-roster.mjs';
 
 export { allowedAnimals };
@@ -74,7 +75,7 @@ function assignFirstRoundDraw(room, payload, ctx) {
   requireFullSeats(room);
   if (refreshEnabled(room, ctx) && ((room.current.records.draft.refreshes ?? []).length
     || Object.keys(room.current.records.draft.drawConfirmations ?? {}).length)) fail('已有选手刷新或确认动物，不能重新抽签', 409);
-  if ((room.current.skills ?? []).some(request => request.actorType === 'god' && request.status !== 'rejected'))
+  if (declarationUses(room).some(request => request.actorType === 'god' && declarationReview(room, request)?.status !== 'rejected'))
     fail('已有上帝技能申请，不能重新抽签以改变技能主体或动物池', 409);
   const numbers = shuffle([1, 2, 3, 4, 5, 6, 7, 8], ctx);
   const available = shuffle(allowedAnimals(room, true), ctx);
@@ -257,7 +258,7 @@ export const DRAFT_COMMANDS = [
     phase(room, ...(room.roundNumber === 1 ? ['draw', 'pregame'] : ['pregame']));
     requireFullSeats(room);
     if (!room.players.every(player => room.current.records.draft.picks[player.id])) fail('请等待 8 位选手完成动物选择', 409);
-    if ((room.current.skills ?? []).some(request => request.actorType === 'god' && request.status !== 'rejected')) fail('已申报的上帝技能不能更换动物能力', 409);
+    if (declarationUses(room).some(request => request.actorType === 'god' && declarationReview(room, request)?.status !== 'rejected')) fail('已申报的上帝技能不能更换动物能力', 409);
     const animalKey = selectedAnimal(room, payload.animalKey);
     if (Object.values(room.current.records.draft.bans).flat().includes(animalKey)) fail('上帝不能选择被禁用的动物能力', 409);
     if (RULE_SET.animals.find(animal => animal.key === animalKey)?.draft.godCanSharePick !== true

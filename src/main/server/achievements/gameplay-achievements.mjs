@@ -3,6 +3,9 @@ import { archivedRuleContext } from '#server/engine/archived-rule-context.mjs';
 import { currentLionBinding, eliminationRoundFor, evaluateLionSurvivorBoard,
   finishedGameRoundFor, godSkillEffectState, roleForSkill, runtimeSkillEffect } from '#server/engine/record-readers.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
+import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
+import { abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const COMMON_DEFINITIONS = [
   { id: 'golden_miner', title: '黄金矿工', description: '本局结束时铸币上限至少 18，伴侣自动核验，缺少记录时由裁判确认。', order: 8 },
@@ -18,18 +21,19 @@ const positive = value => typeof value === 'number' && Number.isFinite(value) &&
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const automaticGod = round => round.godResult?.automatic === true || round.god?.automatic === true;
 const defaultReaders = { finishedGameRoundFor, eliminationRoundFor, runtimeSkillEffect, currentLionBinding,
-  evaluateLionSurvivorBoard, godSkillEffectState, roleForSkill };
+  evaluateLionSurvivorBoard, godSkillEffectState, roleForSkill, deriveGrants };
 
 function recipientTrace(round, result) {
   const trace = Array.isArray(result.trace) && result.trace.length ? result.trace : round.skillTrace;
   if (!Array.isArray(trace)) return Array.isArray(result.trace) ? [] : null;
   return trace.filter(entry => entry?.playerId === result.playerId);
 }
-function skillTrace(round, result, skill, animalKey) {
-  return (recipientTrace(round, result) ?? []).filter(entry => entry.requestId === skill.id &&
-    entry.animalKey === animalKey && entry.sourceId === skill.playerId &&
-    (entry.actorType === 'god') === (skill.actorType === 'god') &&
-    (entry.ownerId == null || skill.ownerId == null || entry.ownerId === skill.ownerId));
+function skillTrace(round, result, { declaration, instance, review }, animalKey) {
+  const requestId = declaration?.id ?? review?.id ?? `instance:${instance.instanceId}`;
+  return (recipientTrace(round, result) ?? []).filter(entry => entry.requestId === requestId &&
+    entry.animalKey === animalKey && entry.sourceId === instance.subject &&
+    (entry.actorType === 'god') === (instance.origin === 'symbiosis') &&
+    (entry.ownerId == null || entry.ownerId === instance.owner));
 }
 
 function publicDefinitions(animals) {
@@ -92,8 +96,8 @@ function npcMatchNames(room, rounds, players) {
     new Set(entries.map(entry => entry.round.number)).size === entries.length && entries.every(zero)).map(([name]) => name);
 }
 
-/** Pure injected reader: definitions identify awards; callbacks only inspect the
- * confirmed archive DTO. No rule pipeline, account store or room command runs. */
+/** Pure injected reader: definitions identify awards; callbacks inspect frozen
+ * results and explicit declarations, reviews and grants from the archive. */
 export function createGameplayAchievementReader({ animals = [], readers = {} } = {}) {
   if (!Array.isArray(animals)) throw new TypeError('Achievement animals must be an array');
   const byKey = new Map();
@@ -144,7 +148,7 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
         nameOf, finite, positive,
         rawTrace: result => Array.isArray(result.trace) && result.trace.length ? result.trace : round.skillTrace ?? [],
         recipientTrace: result => recipientTrace(round, result),
-        skillTrace: (result, skill, key) => skillTrace(round, result, skill, key),
+        skillTrace: (result, carrier, key) => skillTrace(round, result, carrier, key),
         traceEntryAllowed: entry => !(isAutomaticGod && entry.actorType === 'god'),
         definition: key => byKey.get(key),
         get combatEvents() { return savedCombatEvents ??= effectiveCombatEvents(snapshotForRound()); },
@@ -161,10 +165,10 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
       }
       const snapshot = snapshotForRound();
       savedCombatEvents ??= effectiveCombatEvents(snapshot);
-      const owner = skill => skill.actorType === 'god'
-        ? !isAutomaticGod && round.godResult?.boundPlayerId === skill.playerId
-            && (!skill.ownerId || skill.ownerId === round.godResult.playerId) ? nameOf(round.godResult.judgeName) : ''
-        : nameOf(players.get(skill.playerId)?.name);
+      const owner = instance => instance.origin === 'symbiosis'
+        ? !isAutomaticGod && round.godResult?.boundPlayerId === instance.subject
+            && instance.owner === round.godResult.playerId ? nameOf(round.godResult.judgeName) : ''
+        : nameOf(players.get(instance.subject)?.name);
       for (const report of round.achievementReports ?? []) {
         if (report.status === 'approved' && Number.isInteger(report.coinCap) && report.coinCap >= 18 && results.has(report.playerId)) {
           const name = nameOf(players.get(report.playerId)?.name);
@@ -172,34 +176,56 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
           if (report.coinCap >= 99) remember({ name, id: 'million_pounds' }, eventKey, round.confirmedAt);
         }
       }
-      const activeUses = [];
-      for (const skill of round.skills ?? []) {
-        if (skill.status !== 'approved' || (skill.kind ?? skill.payload?.mode) === 'copy') continue;
-        if (isAutomaticGod && skill.actorType === 'god') continue;
-        if (!results.has(skill.playerId)) continue;
-        let animalKey, state;
-        try {
-          animalKey = read.roleForSkill(snapshot, skill);
-          state = read.godSkillEffectState(snapshot, skill);
-        } catch { continue; }
-        if (typeof byKey.get(animalKey)?.achievements?.forUse !== 'function') continue;
-        const picked = skill.actorType === 'god'
-          ? round.godResult?.borrowedAnimalKey ?? round.records.draft.godAnimalKey : round.records.draft.picks?.[skill.playerId];
+      const activeUses = [], instances = read.deriveGrants(snapshot, { animals });
+      const references = abilityReferenceInputs(snapshot, instances).rows;
+      const add = (declaration, instance, review, state) => {
+        const animalKey = instance.animalKey;
+        if (isAutomaticGod && instance.origin === 'symbiosis' || !results.has(instance.subject)) return;
+        if (typeof byKey.get(animalKey)?.achievements?.forUse !== 'function') return;
+        const picked = instance.origin === 'symbiosis'
+          ? round.godResult?.borrowedAnimalKey ?? round.records.draft.godAnimalKey : round.records.draft.picks?.[instance.subject];
         // Frozen eligibility gate: retain the existing numeric-copy bug for a
         // separate behavior change, rather than changing awards during migration.
-        if (picked !== animalKey && picked !== 7) continue;
-        if (skill.effectStatus === 'ineffective' || skill.awaitingBinding) continue;
-        if (state.awaitingBinding || state.effectStatus === 'ineffective') continue;
-        activeUses.push({ skill, animalKey, state });
+        if (picked !== animalKey && picked !== 7) return;
+        if (state.awaitingBinding || state.effectStatus === 'ineffective') return;
+        activeUses.push({ declaration, instance, review, animalKey, state });
+      };
+      for (const declaration of declarationUses(snapshot)) {
+        const review = declarationReview(snapshot, declaration);
+        if (review?.status !== 'approved' || declaration.kind === 'copy') continue;
+        let animalKey, state;
+        try {
+          animalKey = read.roleForSkill(snapshot, declaration);
+          state = read.godSkillEffectState(snapshot, declaration);
+        } catch { continue; }
+        const matches = instances.filter(instance => instance.animalKey === animalKey && instance.subject === declaration.playerId
+          && (instance.origin === 'symbiosis') === (declaration.actorType === 'god')
+          && instance.owner === (declaration.actorType === 'god' ? declaration.ownerId : declaration.playerId));
+        if (matches.length === 1) add(declaration, matches[0], review, state);
       }
-      for (const { skill, animalKey, state } of activeUses) {
-        const result = results.get(skill.playerId), data = skill.payload ?? {};
-        const trace = helpers.skillTrace(result, skill, animalKey), fromRound = state.effectStartRound ?? 1;
+      for (const instance of instances) {
+        if (byKey.get(instance.animalKey)?.declare?.stages?.length !== 0 || instance.state !== 'active') continue;
+        const aliases = references.filter(row => row.instanceId === instance.instanceId);
+        if (aliases.length > 1) continue;
+        const review = aliases.length ? (round.skills ?? []).find(row => row.id === aliases[0].useId) : null;
+        if (review && review.status !== 'approved') continue;
+        const effectStartRound = instance.grantWindow.from;
+        let finalRound;
+        try { finalRound = read.finishedGameRoundFor(snapshot); } catch { continue; }
+        add(null, instance, review, instance.origin === 'symbiosis' ? {
+          effectStartRound, awaitingBinding: instance.subject == null,
+          effectStatus: finalRound != null && finalRound < effectStartRound ? 'ineffective' : 'active',
+        } : {});
+      }
+      for (const carrier of activeUses) {
+        const { declaration, instance, review, animalKey, state } = carrier;
+        const result = results.get(instance.subject), data = declaration?.payload ?? {};
+        const trace = helpers.skillTrace(result, carrier, animalKey), fromRound = state.effectStartRound ?? 1;
         let finalRound;
         try { finalRound = read.finishedGameRoundFor(snapshot) ?? 100; }
         catch { continue; }
-        const context = { ...roundContext, snapshot, skill, animalKey, result, data, state, activeUses, trace, fromRound, finalRound,
-          ownerName: owner(skill) };
+        const context = { ...roundContext, snapshot, declaration, instance, review, animalKey, result, data, state, activeUses,
+          diceRolls: round.records.declarations.diceRolls, trace, fromRound, finalRound, ownerName: owner(instance) };
         const animal = byKey.get(animalKey);
         for (const candidate of candidates(animal, animal.achievements.forUse, context)) {
           remember(candidate, eventKey, round.confirmedAt);

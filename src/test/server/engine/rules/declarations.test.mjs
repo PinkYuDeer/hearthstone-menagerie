@@ -1,3 +1,5 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,10 +11,11 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room(animalKey, phase = 'pregame') {
   return { id: 'declaration-room', phase, revision: 0, roundNumber: 1,
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], players: ids.map(id => ({ id, name: id })), rounds: [], settings: {},
-    current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: animalKey } } }, god: {}, skills: [],
+    current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: animalKey } }, declarations: createDeclarationRecords() }, god: {}, skills: [],
       physicalRankings: [], rankings: [], ruleFacts: [], combatEvents: [], adjustments: {}, notes: {} } };
 }
 const declaration = (animalKey, payload = {}, extra = {}) => ({ playerId: 'A', animalKey: animalKey, kind: 'use', payload, ...extra });
+const save = (room, input, review = {}) => { const use = submittedUse(input); room.current.records.declarations.uses.push(use); room.current.skills.push({ id: use.id, status: 'approved', ...review }); return use; };
 const passive = ['elephant', 'turtle', 'bear', 'pangolin', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog'];
 for (const animal of passive) {
   test(`${animal}: selected passive grant is legal and does not manufacture a declaration record`, () => {
@@ -75,12 +78,12 @@ for (const [animal, sample] of Object.entries(cases)) {
 test('stage and charges come from definitions; pending uses reserve allowance, withdrawal frees it, edits exclude only explicit own use', () => {
   const input = room('cat', 'playing');
   assert.throws(() => validateDeclaration(RULE_SET, input, declaration('cat', { gameRound: 1 }), { stage: 'pre' }), { status: 409 });
-  const first = { ...declaration('cat', { gameRound: 1, effectiveRound: 2 }), id: 'one', status: 'approved' };
-  input.current.skills = [first, { ...declaration('cat', { gameRound: 3, effectiveRound: 4 }), id: 'two', status: 'pending' }];
+  const first = save(input, { ...declaration('cat', { gameRound: 1, effectiveRound: 2 }), id: 'one' });
+  save(input, { ...declaration('cat', { gameRound: 3, effectiveRound: 4 }), id: 'two' }, { status: 'pending' });
   assert.throws(() => validateDeclaration(RULE_SET, input, declaration('cat', { gameRound: 5 })), { status: 409 });
   assert.throws(() => validateDeclaration(RULE_SET, input, { ...first, payload: { gameRound: 5 } }), { status: 409 });
   assert.equal(validateDeclaration(RULE_SET, input, { ...first, payload: { gameRound: 5 } }, { excludeUseId: 'one' }).payload.effectiveRound, 6);
-  input.current.skills[1].status = 'rejected'; input.current.skills[1].withdrawn = true;
+  input.current.skills[1].status = 'rejected'; input.current.records.declarations.uses[1].withdrawal.active = true;
   assert.equal(validateDeclaration(RULE_SET, input, declaration('cat', { gameRound: 5 })).acceptance, 'auto');
 });
 
@@ -89,19 +92,19 @@ test('copy grants are automatic but exact: donor may be bear, forged animal and 
   const copy = validateDeclaration(RULE_SET, input, declaration('parrot', { targetId: 'B' }, { kind: 'copy' }));
   assert.equal(copy.acceptance, 'auto'); assert.equal(copy.payload.copiedAnimalKey, 'bear');
   assert.throws(() => validateDeclaration(RULE_SET, input, declaration('parrot', { targetId: 'B', copiedAnimalKey: 'deer' }, { kind: 'copy' })), { status: 400 });
-  input.current.skills.push({ ...declaration('parrot', copy.payload, { kind: 'copy' }), id: 'copy', status: 'approved' });
+  save(input, { ...declaration('parrot', copy.payload, { kind: 'copy' }), id: 'copy' });
   assert.equal(validatePassiveGrant(RULE_SET, input, { animalKey: 'bear', ownerId: 'A', subjectId: 'A', origin: 'copy' }).record, false);
   assert.throws(() => validateDeclaration(RULE_SET, input, declaration('parrot', { copiedAnimalKey: 'bear' })), { code: 'passive_declaration' });
-  input.current.records.draft.picks.B = 'parrot'; input.current.skills = [];
+  input.current.records.draft.picks.B = 'parrot'; setDeclarations(input);
   assert.throws(() => validateDeclaration(RULE_SET, input, declaration('parrot', { targetId: 'B' }, { kind: 'copy' })), { status: 400 });
 });
 
 test('copied active ability inherits its own stage, payload and charge count rather than copy limit', () => {
   const input = room('parrot', 'playing'); input.current.records.draft.picks.B = 'cat';
-  input.current.skills = [{ ...declaration('parrot', { mode: 'copy', targetId: 'B', copiedAnimalKey: 'cat' }, { kind: 'copy' }), id: 'copy', status: 'approved' }];
+  save(input, { ...declaration('parrot', { targetId: 'B', copiedAnimalKey: 'cat' }, { kind: 'copy' }), id: 'copy' });
   for (const [index, gameRound] of [1, 3].entries()) {
     const use = validateDeclaration(RULE_SET, input, declaration('parrot', { mode: 'use', copiedAnimalKey: 'cat', gameRound }));
-    input.current.skills.push({ ...declaration('parrot', use.payload), id: `cat-${index}`, status: 'approved' });
+    save(input, { ...declaration('parrot', use.payload), id: `cat-${index}`, sourceUseId: 'copy' });
   }
   assert.throws(() => validateDeclaration(RULE_SET, input, declaration('parrot', { gameRound: 5 })), { status: 409 });
   assert.throws(() => validateDeclaration(RULE_SET, room('deer'), declaration('deer', { targetId: 'B', copiedAnimalKey: 'deer' })), { status: 400 });
@@ -109,9 +112,9 @@ test('copied active ability inherits its own stage, payload and charge count rat
 
 test('cross-game target policy follows the same owner and actual animal through native↔copy, only the immediately previous game', () => {
   const input = room('mouse'); input.roundNumber = 3;
-  input.rounds = [{ number: 2, records: { draft: { ...createDraftRecords(), picks: { A: 'parrot', C: 'mouse' } } }, skills: [
-    { ...declaration('parrot', { mode: 'copy', targetId: 'C', copiedAnimalKey: 'mouse' }, { kind: 'copy' }), id: 'old-copy', status: 'approved' },
-    { ...declaration('parrot', { mode: 'use', targetId: 'B', copiedAnimalKey: 'mouse' }), id: 'old-mouse', status: 'approved' }] }];
+  input.rounds = [{ number: 2, records: { draft: { ...createDraftRecords(), picks: { A: 'parrot', C: 'mouse' } }, declarations: { ...createDeclarationRecords(), uses: [
+    submittedUse({ ...declaration('parrot', { targetId: 'C', copiedAnimalKey: 'mouse' }, { kind: 'copy' }), id: 'old-copy' }),
+    submittedUse({ ...declaration('parrot', { targetId: 'B' }), id: 'old-mouse', sourceUseId: 'old-copy' })] } }, skills: [{ id: 'old-copy', status: 'approved' }, { id: 'old-mouse', status: 'approved' }] }];
   assert.throws(() => validateDeclaration(RULE_SET, input, declaration('mouse', { targetId: 'B' })), { status: 409 });
   assert.equal(validateDeclaration(RULE_SET, input, declaration('mouse', { targetId: 'C' })).targetIds[0], 'C');
   input.rounds[0].number = 1;
@@ -135,13 +138,13 @@ test('God prebinding declarations remain original records: matching target cance
     const envelope = { actorType: 'god', ownerId: 'GOD', animalKey: animal, kind: 'use', payload };
     const result = validateDeclaration(RULE_SET, input, envelope);
     assert.equal(result.declaredBeforeBinding, true); assert.equal(result.effectStatus, 'awaiting_binding');
-    input.current.skills.push({ ...envelope, id: 'god-use', status: 'approved', declaredBeforeBinding: true });
+    save(input, { ...envelope, id: 'god-use', playerId: null, beforeBinding: true });
     input.current.god.boundPlayerId = 'B';
     const rebound = validateDeclaration(RULE_SET, input, { ...envelope, id: 'god-use' }, { excludeUseId: 'god-use' });
     assert.deepEqual(rebound.payload, payload);
     if (animal === 'mouse') assert.equal(rebound.effectStatus, 'ineffective');
     else assert.deepEqual(rebound.targetIds, ['C', 'D']);
-    input.current.skills = [];
+    setDeclarations(input);
     assert.throws(() => validateDeclaration(RULE_SET, input, { ...envelope, declaredBeforeBinding: true }), { status: 400 });
   }
 });
@@ -167,7 +170,7 @@ test('publication boundary: native/copy/God passive grants outside the room pool
     let ownerId = 'A';
     if (origin === 'copy') {
       input.current.records.draft.picks.B = 'bear';
-      input.current.skills.push({ ...declaration('parrot', { targetId: 'B', copiedAnimalKey: 'bear' }, { kind: 'copy' }), id: 'copy', status: 'approved' });
+      save(input, { ...declaration('parrot', { targetId: 'B', copiedAnimalKey: 'bear' }, { kind: 'copy' }), id: 'copy' });
     } else if (origin === 'symbiosis') {
       input.god = { id: 'GOD' }; input.current.records.draft.godAnimalKey = 'bear'; input.current.god = { boundPlayerId: 'A' }; ownerId = 'GOD';
     }
@@ -185,7 +188,7 @@ test('definition capabilities support another grant provider and immunity holder
   const input = room('cat'); input.current.records.draft.picks.B = 'deer';
   const copy = validateDeclaration(rules, input, declaration('cat', { targetId: 'B' }, { kind: 'copy' }));
   assert.equal(copy.payload.copiedAnimalKey, 'deer');
-  input.current.skills.push({ ...declaration('cat', copy.payload, { kind: 'copy' }), id: 'generic-copy', status: 'approved' });
+  save(input, { ...declaration('cat', copy.payload, { kind: 'copy' }), id: 'generic-copy' });
   const use = validateDeclaration(rules, input, declaration('cat', { mode: 'use', targetId: 'C' }));
   assert.equal(use.animalKey, 'deer');
   assert.equal(use.selectedAnimalKey, 'cat');

@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 河豚：真实死亡后按下一回合招募榜推导爆炸出局顺序；免疫和反弹保护者继续比赛。
  * 同回合自然死亡按死后榜名次更后者先爆炸，已被前次爆炸淘汰者不再触发。
  * 依据：图鉴「毒液飞溅」、发布计划 R1.5 第二部分第 6 条、用户确认；最后确认：2026-11-06。 */
@@ -81,9 +82,8 @@ function archivedFinishedGameRound(room, ctx) {
         ? event.ingestPufferfish.state === 'active' && (event.ingestPufferfish.authority === 'human'
           || event.ingestPufferfish.scopeKey === JSON.stringify(combatScope(room)))
         : event.ingestPufferfishTrigger || !requiresTrigger && (!event.ingestCombat || event.ingestCombat.authority === 'human')))
-      && (room.current?.skills ?? []).some(skill => skill.status === 'approved' && (skill.kind ?? skill.payload?.mode) !== 'copy'
-        && skill.playerId === event.victimId && roleForSkill(room, skill) === 'pufferfish'
-        && Number(event.gameRound) >= godStartRound(room, skill)));
+      && ctx.deriveGrants(room).some(instance => instance.state === 'active' && instance.animalKey === 'pufferfish'
+        && instance.subject === event.victimId && contains(instance.grantWindow, Number(event.gameRound))));
     const seen = new Set();
     return deaths.sort((a, b) => Number(a.gameRound) - Number(b.gameRound)
       || (a.ingestPufferfishTrigger?.alivePlayerIds.includes(b.victimId) ? -1
@@ -131,12 +131,12 @@ function archivedFinishedGameRound(room, ctx) {
   function pufferfishEffectForEvent(room, event, alivePlayerIds) {
     const endRound = Number(event.gameRound);
     const bears = new Set(bearImmunityWindows(room).filter(window => endRound >= window.fromRound).map(window => window.playerId));
-    const reflectors = (room.current.skills ?? []).filter(skill => skill.status === 'approved'
-      && (skill.kind ?? skill.payload?.mode) !== 'copy'
+    const reflectors = declarationUses(room).filter(skill => declarationReview(room, skill)?.status === 'approved'
+      && skill.kind !== 'copy'
       && loadAnimal(roleForSkill(room, skill)).intercept?.slot === 'reflection' && !isArmorSkill(room, skill)
       && (skill.actorType !== 'god' || room.current.god?.boundPlayerId && skill.playerId === room.current.god.boundPlayerId)
       && endRound >= godStartRound(room, skill));
-    const layersFor = id => bears.has(id) ? [] : reflectionLayerLedger(reflectors.filter(skill => skill.payload.targetId === id), id);
+    const layersFor = id => bears.has(id) ? [] : reflectionLayerLedger(reflectors.filter(skill => skill.payload.targetId === id), id, room);
     const sourceLayers = layersFor(event.victimId);
     const protectionLayers = alivePlayerIds.flatMap(id => layersFor(id).map(layer => ({ ...layer, targetId: id })));
     const protectedPlayerIds = alivePlayerIds.filter(id => bears.has(id)
@@ -416,8 +416,8 @@ export default defineAnimal({
   achievements: {
     definitions: [{ id: 'bomb_defusal_expert', title: '拆弹专家',
       description: '河豚在同一局未引爆并最终夺冠。', order: 17 }],
-    forUse({ skill, result, trace, fromRound, finalRound, ownerName, helpers }) {
-      const exploded = helpers.combatEvents.some(event => event.victimId === skill.playerId
+    forUse({ instance, result, trace, fromRound, finalRound, ownerName, helpers }) {
+      const exploded = helpers.combatEvents.some(event => event.victimId === instance.subject
         && event.killerId !== event.victimId && event.lethal !== false
         && event.gameRound >= fromRound && event.gameRound <= finalRound);
       return result.rank === 1 && !exploded && trace.some(entry => entry.delta === 0

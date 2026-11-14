@@ -1,3 +1,5 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -13,7 +15,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room() {
   return { id: 'sealed-admission-room', roundNumber: 1, revision: 10, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, membership: 'active' })),
-    rounds: [], current: { records: { draft: createDraftRecords() }, god: {}, skills: [], ruleFacts: [], physicalRankings: [], eliminationRounds: {}, combatEvents: [] } };
+    rounds: [], current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, god: {}, skills: [], ruleFacts: [], physicalRankings: [], eliminationRounds: {}, combatEvents: [] } };
 }
 function snapshot(input, captures = [{ sourceId: 'source-A', armor: 2, count: 1 }], revision = input.revision) {
   const sources = captures.map(({ sourceId, armor, count }) => {
@@ -153,7 +155,10 @@ test('authenticated companion rank/death observations remain automatic facts; ma
 function boundRoom(animal = 'owl') {
   const input = room(), result = apply(input, admit(input, snapshot(input)).patch);
   result.current.records.draft.picks.A = animal;
-  result.current.skills.push({ id: 'real-use', playerId: 'A', animalKey: animal, kind: 'use', status: 'approved', payload: {}, replies: [] });
+  if (animal === 'owl') result.current.records.declarations.uses.push(submittedUse({ id: 'real-use', playerId: 'A',
+    animalKey: animal, kind: 'use', payload: { gameRound: 4 } }));
+  result.current.skills.push({ id: 'real-use', status: 'approved', replies: [],
+    ...(animal !== 'owl' ? { abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: animal } } : {}) });
   return result;
 }
 const observe = (input, payload) => apply(input, acceptCompanionObservation(input, payload, { at, id: () => `physical-${payload.type}` }).patch);
@@ -183,6 +188,10 @@ test('direct battle uses the real granted skill subject and retains unknown ghos
   const raw = unknown.current.ingestEvidence.observations.at(-1); assert.equal(raw.partial.outcome, 'win'); assert.equal(Object.hasOwn(raw.partial, 'ghost'), false);
   const known = observe(unknown, { ...payload, ghost: false }), outcome = createRoomFacts(known).get('battle.result', { playerId: 'A', gameRound: 4 });
   assert.equal(outcome.state, 'known'); assert.equal(outcome.value.outcome, 'win'); assert.equal(outcome.value.opponentId, 'B');
+  const unlinkedPayload = { ...payload, playerId: 'A', ghost: false };
+  delete unlinkedPayload.skillRequestId;
+  const unlinked = observe(input, unlinkedPayload);
+  assert.equal(createRoomFacts(unlinked).get('battle.result', { playerId: 'A', gameRound: 4 }).value.outcome, 'win');
   assert.throws(() => observe(input, { ...payload, playerId: 'C' }), { status: 409 });
   assert.throws(() => observe(input, { ...payload, ghost: false, won: false }), { status: 403 });
   assert.deepEqual(input, before); assert.deepEqual(known.current.skills, input.current.skills);
@@ -200,6 +209,8 @@ test('direct skunk loss entries preserve real measurements and empty no-trigger 
   assert.deepEqual(audited.current.ingestEvidence.observations, input.current.ingestEvidence.observations);
   assert.equal(audited.current.ingestEvidence.history.length, input.current.ingestEvidence.history.length + 1);
   assert.deepEqual(audited.current.ingestEvidence.history.at(-1).raw.entries, []);
+  const stale = structuredClone(input); stale.current.records.draft.picks.A = 'cat';
+  assert.throws(() => observe(stale, payload), { status: 409 });
   assert.deepEqual(input, before);
 });
 

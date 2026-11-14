@@ -69,28 +69,10 @@ const registrations = [
   { id: 'god-activation', kind: 'declaration', actors: ['judge'], phases: ['postgame'], command: 'request_god_skill' },
 ];
 
-// 记录读取：按原有三种已保存编码读取锁，不掷骰、不改写点数或补造来源。
-const records = {
-  locks(room, use, { id, pick }) {
-    const current = room.current ?? {}, output = [];
-    const kind = use.kind ?? use.payload?.mode ?? 'use';
-    if (kind !== 'copy' && use.operationId != null) {
-      if (Object.hasOwn(current.locks ?? {}, use.operationId)) output.push({ useId: use.id, instanceId: id.instanceId,
-        kind: 'dice', id: use.operationId, dice: structuredClone(current.locks[use.operationId]), rolledAt: use.createdAt,
-        source: 'server', authority: 'server' });
-    } else if (use.koiRoll) output.push({ useId: use.id, instanceId: id.instanceId, kind: 'dice',
-      ...pick(use.koiRoll, ['id', 'dice', 'rolledAt', 'source']), authority: 'server' });
-    else if (Array.isArray(use.payload?.dice)) output.push({
-      useId: use.id, instanceId: id.instanceId, kind: 'dice', dice: structuredClone(use.payload.dice),
-      source: 'persisted', authority: 'recorded' });
-    return output;
-  },
-};
-
 // 计分：核对锁的一致性，再按原正负与双六规则计算，最后核对终局窗口。
 export default defineAnimal({
   key: 'koi', status: 'released', archetype: 'postgameAction', catalog,
-  params, paramsSchema, declare, uses, interactions, registrations, records,
+  params, paramsSchema, declare, uses, interactions, registrations,
   random: { dice: params.diceCount, minimum: params.minimumDie, maximum: params.maximumDie },
   emit(activation, ctx) {
     const locks = ctx.locks.filter(lock => lock.kind === 'dice');
@@ -113,12 +95,14 @@ export default defineAnimal({
       { round: timing.round, eventTime: timing.eventTime, refs: [...refs, ...timing.refs],
         label: { key: 'roll', args: { dice, delta } } })], needs: [] };
   },
-  // 成就：沿旧归档的双六 payload 与原标签共同证明，不从新锁重算获奖。
+  // 成就：沿原始骰子记录与原标签共同证明，不重掷或重算获奖。
   achievements: {
     definitions: [{ id: 'chosen_one_koi', title: '天选之子',
       description: '锦鲤在同一局掷出双六，触发隐藏彩蛋。', order: 16 }],
-    forUse({ data, trace, ownerName }) {
-      return Array.isArray(data.dice) && data.dice.length === 2 && data.dice.every(die => die === 6)
+    forUse({ declaration, diceRolls, trace, ownerName }) {
+      const rolls = diceRolls.filter(roll => roll.useId === declaration.id);
+      return rolls.length > 0 && rolls.every(roll => Array.isArray(roll.dice) && roll.dice.length === 2
+        && roll.dice.every(die => die === 6))
         && trace.some(entry =>
           /^(?:上帝共生 · )?锦鲤·好运来：两颗骰子均为 6，触发隐藏彩蛋，直接 \+6 分(?:（.*）)?$/.test(entry.label ?? ''))
         && ownerName ? [{ name: ownerName, id: 'chosen_one_koi' }] : [];

@@ -1,3 +1,4 @@
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COMMAND_TIMING_ANIMALS, COMMAND_TIMING_AT, COMMAND_TIMING_TOKEN,
@@ -26,8 +27,8 @@ test('显式命令夹具保持四个原样本的名次、死亡与专属观察�
     assert.equal(sample.judgeSessionToken, COMMAND_TIMING_TOKEN);
     assert.equal(sample.current.records.draft.rulesVersion, 'fixture-rules');
     assert.equal(sample.current.records.draft.picks.A, key);
-    assert.deepEqual(sample.current.skills[1].payload, { targetId: 'A' });
-    assert.equal(sample.current.skills[1].animalKey, 'deer');
+    assert.deepEqual(declarationUses(sample).find(row => row.id === 'deer-source').payload, { targetId: 'A' });
+    assert.equal(declarationUses(sample).find(row => row.id === 'deer-source').animalKey, 'deer');
     const before = structuredClone(sample);
     const another = commandTimingSpecimen(key, 'fixture-rules');
     assert.deepEqual(another, before);
@@ -36,7 +37,7 @@ test('显式命令夹具保持四个原样本的名次、死亡与专属观察�
   }
   assert.deepEqual(samples[0].current.physicalRankings, ['B', 'C', 'D', 'E', 'F', 'A', 'G', 'H']);
   assert.equal(samples[0].current.eliminationRounds.A, 16);
-  assert.deepEqual(samples[0].current.skills[0].payload, { gameRound: 16 });
+  assert.deepEqual(samples[0].current.ruleFacts.find(row => row.kind === 'eliminationRound' && row.key.playerId === 'A').value, { gameRound: 16 });
   assert.deepEqual(samples[1].current.physicalRankings, ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'A']);
   assert.equal(samples[1].current.eliminationRounds.A, 8);
   const board = samples[1].current.ruleFacts.find(fact => fact.kind === 'board.recruitStart');
@@ -47,6 +48,6 @@ test('显式命令夹具保持四个原样本的名次、死亡与专属观察�
   assert.equal(samples[2].current.eliminationRounds.H, 10);
   assert.equal(samples[2].current.battleReports[0].metric, 'armored_win');
   assert.equal(samples[2].current.battleReports[0].armor, 3);
-  assert.deepEqual(samples[3].current.skills[0].payload, { targetId: 'A' });
-  assert.equal(samples[3].current.skills[0].declarationPhase, 'pre');
+  assert.deepEqual(declarationUses(samples[3]).find(row => row.id === 'main-skunk').payload, { targetId: 'A' });
+  assert.equal(declarationUses(samples[3]).find(row => row.id === 'main-skunk').submittedPhase, 'pre');
 });

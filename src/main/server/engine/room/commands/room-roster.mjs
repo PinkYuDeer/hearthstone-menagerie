@@ -3,8 +3,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { validateGameNameChoice } from '#server/tournament/room-game-names.mjs';
-import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 
 export function cleanName(value) {
@@ -24,7 +25,7 @@ export function integer(value, min, max, label) {
 }
 /** @returns {DraftRoom['current']} */
 export function emptyCurrent() {
-  return { records: { draft: createDraftRecords() },
+  return { records: { draft: createDraftRecords(), declarations: createDeclarationRecords() },
     physicalRankings: Array(8).fill(null), eliminationRounds: {}, adjustments: {}, notes: {}, skills: [],
     combatEvents: [], combatReports: [], battleReports: [], achievementReports: [], postgameCombatChecks: [],
     damageReports: [], god: { manualBinding: null } };
@@ -85,11 +86,9 @@ export function departPlayer(room, player, type, at) {
 const playerFields = ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected',
   'pendingSeatRelease', 'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay',
   'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'];
-const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kind', 'payload', 'status', 'createdAt',
-  'resolvedAt', 'approvedAt', 'revision', 'operationId', 'sourceUseId', 'declarationPhase', 'declaredBeforeBinding',
-  'withdrawn', 'withdrawnAt', 'withdrawnBy', 'withdrawalReason', 'withdrawnWithRequestId', 'judgeNote',
-  'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'automatic', 'automaticReason',
-  'autoAccepted', 'approvedOrder', 'reusedPregameDeclaration', 'acknowledgedAt'];
+const declarationPaths = ['current.records.declarations.uses', 'current.records.declarations.diceRolls'];
+const skillFields = ['id', 'abilityRef', 'payload', 'status', 'resolvedAt', 'approvedAt', 'operationId', 'judgeNote',
+  'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'autoAccepted', 'approvedOrder', 'acknowledgedAt', 'interruption'];
 const rootFields = ['title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
   'orderBasis', 'roundNumber', 'createdAt', 'settings', 'players', 'formerPlayers', 'judges',
   'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'betaTest'];
@@ -97,7 +96,7 @@ const currentFields = ['pickReadinessOverride', 'companionAttemptId',
   'companionAttemptStartedAt', 'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills',
   'combatEvents', 'combatReports', 'battleReports', 'damageReports', 'achievementReports', 'postgameCombatChecks',
   'postgameCombatCheckHistory', 'referees', 'ruleFacts', 'ruleFactOperations', 'settlementFacts',
-  'settlementFactOperations', 'locks', 'declarationWaivers', 'notificationConfirmations', 'executionConfirmations',
+  'settlementFactOperations', 'declarationWaivers', 'notificationConfirmations', 'executionConfirmations',
   'combatCoverageLedger', 'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration',
   'earlyGameEndObservations', 'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool'];
 const godFields = ['manualBinding'];
@@ -113,7 +112,7 @@ function recordValue(room, path) {
   if (path === 'current.skills') return value?.map(use => select(use, skillFields));
   return value;
 }
-const recordPaths = [...rootFields, ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
+const recordPaths = [...declarationPaths, ...rootFields, ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
   ...godFields.map(key => `current.god.${key}`)];
 /** Flat record leaves only: no totals, draft metadata, rule caches or God binding. */
 /** @param {DraftRoom} prev
@@ -285,13 +284,10 @@ function hasCurrentActivity(room, request) {
   return false;
 }
 /** @param {DraftRoom} room */
-function untouchedAutomaticAnimalSkill(room, request) {
-  let passive = false;
-  try { passive = !RULE_SET.animals.find(animal => animal.key === animalKeyOf(request.animalKey))?.declare; } catch { return false; }
-  return request.automatic === true && request.kind !== 'copy' && !hasCurrentActivity(room, request)
-    && (request.automaticReason === 'entry_execution' || passive)
-    && !request.acknowledgedAt && !request.evidenceRequired && !(request.replies ?? []).length
-    && (request.judgeUpdates ?? []).every(update => ['automatic_entry_notice', 'automatic_passive'].includes(update.kind));
+function referencedPassiveActivity(room) {
+  return room.current.skills.filter(review => review.abilityRef && (hasCurrentActivity(room, review)
+    || review.acknowledgedAt || review.evidenceRequired || review.replies?.length
+    || !(review.judgeUpdates ?? []).every(update => ['automatic_entry_notice', 'automatic_passive'].includes(update.kind))));
 }
 /** @param {DraftRoom} room */
 export function animalRefreshAvailability(room, playerId, { allowDemo = false } = {}) {
@@ -310,12 +306,22 @@ export function animalRefreshAvailability(room, playerId, { allowDemo = false } 
   if (!expectedAnimalKey || room.players.length !== 8 || !room.players.every(player => room.current.records.draft.picks?.[player.id])) return unavailable('请先等待首局随机动物完成');
   if (confirmed) return unavailable('已准备就绪，等待进入赛前准备');
   if (!remaining) return unavailable('本轮 5 次刷新已用完，已准备就绪');
-  const skills = room.current.skills ?? [], restrictions = room.current.ruleProjection?.refreshRestrictions;
-  if (skills.some(request => request.actorType !== 'god' && request.playerId === playerId
-    && request.withdrawalReason !== 'animal_refresh' && !untouchedAutomaticAnimalSkill(room, request))) return unavailable('已提交赛前技能，本局不能再刷新动物');
-  for (const request of skills) {
-    if (request.status === 'rejected' || request.actorType !== 'god' && request.playerId === playerId || untouchedAutomaticAnimalSkill(room, request)) continue;
-    const data = request.payload ?? {}, copied = (request.kind ?? data.mode) === 'copy';
+  const uses = declarationUses(room), restrictions = room.current.ruleProjection?.refreshRestrictions;
+  const passiveReviews = referencedPassiveActivity(room);
+  if (passiveReviews.some(review => review.abilityRef.actorType !== 'god' && review.abilityRef.playerId === playerId))
+    return unavailable('已提交赛前技能，本局不能再刷新动物');
+  for (const review of passiveReviews) {
+    if (review.status === 'rejected' || review.abilityRef.actorType !== 'god' && review.abilityRef.playerId === playerId) continue;
+    const effect = restrictions?.find(row => row.useId === review.id);
+    if (!effect || effect.unknown) return unavailable('已有技能等待核对，暂时不能刷新动物');
+    if (effect.targetIds.includes(playerId) || effect.originalTargetIds.includes(playerId))
+      return unavailable('当前动物已被其他技能关联，不能再刷新');
+  }
+  if (uses.some(request => request.actorType !== 'god' && request.playerId === playerId
+    && request.withdrawal.reason !== 'animal_refresh')) return unavailable('已提交赛前技能，本局不能再刷新动物');
+  for (const request of uses) {
+    if (declarationReview(room, request)?.status === 'rejected' || request.actorType !== 'god' && request.playerId === playerId) continue;
+    const data = request.payload, copied = request.kind === 'copy';
     if (copied && (data.targetId === playerId || data.copiedAnimalKey === expectedAnimalKey)) return unavailable('当前动物已被其他技能关联，不能再刷新');
     const effect = restrictions?.find(row => row.useId === request.id);
     if (!effect || effect.unknown) return unavailable('已有技能等待核对，暂时不能刷新动物');
@@ -329,14 +335,14 @@ function refreshNow(ctx) {
   return ctx.options.demoAnimalRefreshEnabled ? (ctx.options.demoAnimalRefreshNow?.() ?? Date.parse(ctx.at))
     + (ctx.options.demoAnimalRefreshClockOffset ?? 0) : Date.parse(ctx.at);
 }
-function withdrawForRefresh(request, ctx, playerId) {
+function withdrawForRefresh(use, request, ctx, playerId) {
   const withdrawnBy = { name: ctx.session.name, role: ctx.session.role, playerId };
   request.judgeUpdates ??= [];
   request.judgeUpdates.push({ id: ctx.id(), kind: 'withdrawal', previousStatus: request.status,
     previousState: { evidenceRequired: request.evidenceRequired ?? false }, withdrawnBy,
     reason: 'animal_refresh', createdAt: ctx.at });
-  Object.assign(request, { status: 'rejected', resolvedAt: ctx.at, withdrawnAt: ctx.at, withdrawnBy,
-    withdrawalReason: 'animal_refresh', evidenceRequired: false });
+  Object.assign(request, { status: 'rejected', resolvedAt: ctx.at, evidenceRequired: false });
+  use.withdrawal = { active: true, at: ctx.at, actor: withdrawnBy, reason: 'animal_refresh' };
 }
 const entrants = ['observer', 'player', 'judge'];
 export const ROOM_ROSTER_COMMANDS = [
@@ -428,13 +434,14 @@ export const ROOM_ROSTER_COMMANDS = [
     const candidates = animalRefreshCandidates(room), chosenIndex = typeof ctx.options.chooseAnimalRefreshIndex === 'function'
       ? ctx.options.chooseAnimalRefreshIndex(room, player, candidates) : ctx.randomInt(candidates.length);
     if (!Number.isSafeInteger(chosenIndex) || chosenIndex < 0 || chosenIndex >= candidates.length) fail('服务器随机动物发生器返回无效结果', 500);
-    for (const request of room.current.skills ?? []) if (request.actorType !== 'god' && request.playerId === player.id
-      && request.status !== 'rejected' && untouchedAutomaticAnimalSkill(room, request)) withdrawForRefresh(request, ctx, player.id);
     room.current.records.draft.picks[player.id] = candidates[chosenIndex];
     const godSelectionReset = room.current.records.draft.godAnimalKey === candidates[chosenIndex];
     if (godSelectionReset) {
       room.current.records.draft.godAnimalKey = null; room.current.records.draft.godChosenAt = null; room.current.god.manualBinding = null;
-      for (const request of room.current.skills ?? []) if (request.actorType === 'god' && request.status !== 'rejected') withdrawForRefresh(request, ctx, player.id);
+      for (const use of declarationUses(room)) {
+        const review = declarationReview(room, use);
+        if (use.actorType === 'god' && review?.status !== 'rejected') withdrawForRefresh(use, review, ctx, player.id);
+      }
     }
     room.current.records.draft.refreshes ??= [];
     room.current.records.draft.refreshes.push({ operationId: payload.operationId, playerId: player.id, fromAnimalKey: availability.expectedAnimalKey,

@@ -14,6 +14,7 @@ import { reviewScope } from '#server/engine/rules/shared/postgame-obligations.mj
 import { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
 import { standingStats, compareStanding, standingWinners } from '#server/engine/standings.mjs';
 import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const allowed = new Set(['current.obligations', 'current.notices', 'current.preparation', 'current.postgamePreparation',
   'current.rankings', 'current.skillResults', 'current.skillTrace', 'current.godResult', 'current.ruleProjection',
@@ -55,17 +56,21 @@ function draftProjection(room, totals) {
       ? new Date(Date.parse(room.current.records.draft.drawStartedAt) + 7200).toISOString() : null };
 }
 function refreshRestrictions(room, derivation, notices) {
-  return (room.current.skills ?? []).filter(use => use.status !== 'rejected' && !use.withdrawn).map(use => {
-    const provenance = derivation.scoreInputs.provenance.find(row => row.useId === use.id);
+  const sources = declarationUses(room).filter(use => declarationReview(room, use)?.status !== 'rejected' && !use.withdrawal.active)
+    .map(use => ({ useId: use.id, animalKey: use.animalKey, status: declarationReview(room, use)?.status }));
+  for (const review of room.current.skills) if (review.abilityRef && review.status !== 'rejected')
+    sources.push({ useId: review.id, animalKey: review.abilityRef.animalKey, status: review.status });
+  return sources.map(source => {
+    const provenance = derivation.scoreInputs.provenance.find(row => row.useId === source.useId);
     const instance = provenance && derivation.instances.find(row => row.instanceId === provenance.instanceId);
-    const effects = derivation.effects.filter(row => (row.source.useId ?? row.source.legacyRequestId) === use.id);
-    const notice = notices.find(row => row.requestId === use.id);
+    const effects = derivation.effects.filter(row => (row.source.useId ?? row.source.legacyRequestId) === source.useId);
+    const notice = notices.find(row => row.requestId === source.useId);
     const targetIds = [...new Set([...(notice?.targetIds ?? []), ...effects.map(row => row.recipient).filter(Boolean)])];
     const originalTargetIds = [...new Set([...(notice?.originalTargetIds ?? []), notice?.originalTargetId,
       ...effects.map(row => row.originalRecipient)].filter(Boolean))];
-    return { useId: use.id, animalKey: instance ? instance.animalKey : use.animalKey,
-      targetIds, originalTargetIds, unknown: use.status !== 'approved' || !provenance
-        || derivation.needs.some(row => row.query.key?.requestId === use.id) };
+    return { useId: source.useId, animalKey: instance ? instance.animalKey : source.animalKey,
+      targetIds, originalTargetIds, unknown: source.status !== 'approved' || !provenance
+        || derivation.needs.some(row => row.query.key?.requestId === source.useId) };
   });
 }
 function postgameChecks(room, derivation) {

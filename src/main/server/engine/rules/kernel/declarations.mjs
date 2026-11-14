@@ -1,13 +1,15 @@
-/** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
+/** @typedef {import('../../room/records/declaration-record-types.js').DeclarationRoom} DeclarationRoom */
+/** @typedef {import('../../room/records/declaration-record-types.js').DeclarationUse} DeclarationUse */
 /** One pure declaration boundary: definitions own payloads and policies; records
  * own choices, approvals and history. No synthetic passive use and no derivation. */
 import { animalKeyOf, animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { ANIMAL_ARCHETYPES } from '#server/engine/rules/archetypes.mjs';
 import { deriveGrants, animalForUse, approvedCopy, symbiosisWindow } from '#server/engine/rules/kernel/grants.mjs';
-import { assertDeclarationAllowed, isUseSpent, suppressedRounds } from '#server/engine/rules/kernel/suppression.mjs';
+import { assertDeclarationAllowed, suppressedRounds } from '#server/engine/rules/kernel/suppression.mjs';
 import { contains } from '#server/engine/rules/kernel/windows.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
+import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 
 export class DeclarationError extends Error {
   constructor(message, status = 400, code = 'invalid_declaration') {
@@ -15,8 +17,8 @@ export class DeclarationError extends Error {
   }
 }
 const fail = (message, status = 400, code) => { throw new DeclarationError(message, status, code); };
-const kindOf = use => use.kind ?? use.payload?.mode ?? 'use';
-const active = use => !use.withdrawn && !use.withdrawnAt && !use.withdrawnWithRequestId && use.status !== 'rejected';
+const kindOf = use => use.kind;
+const active = (room, use) => !declarationIsWithdrawn(use) && declarationReview(room, use)?.status !== 'rejected';
 const sameOwner = (use, owner) => owner.actorType === 'god'
   ? use.actorType === 'god' && use.ownerId === owner.ownerId : use.actorType !== 'god' && use.playerId === owner.playerId;
 const plain = value => value && typeof value === 'object' && !Array.isArray(value)
@@ -31,7 +33,7 @@ export function declarationAvailable(definition, { origin, fromRound }) {
   if (typeof available !== 'boolean') throw new TypeError('Declaration availability must return a boolean');
   return available;
 }
-/** @param {DraftRoom} room */
+/** @param {DeclarationRoom} room */
 function definitionFor(ruleSet, animalKey, room, ignorePool = false) {
   const definition = ruleSet.animals.find(animal => animal.key === animalKey);
   if (!definition || definition.status !== 'released') fail('该动物未纳入本次发布规则', 409);
@@ -69,15 +71,15 @@ function schemaValue(value, schema, path = 'payload') {
 }
 export function validateSchemaValue(value, schema, path = 'payload') { return schemaValue(value, schema, path); }
 
-/** @param {DraftRoom} room
- * @param {{payload?: {targetId?: string}} | null} [copy] */
+/** @param {DeclarationRoom} room
+ * @param {{payload?: {targetId?: string | number}} | null} [copy] */
 function ignoresPool(ruleSet, room, selectedKey, copy = null) {
   const selected = animalDefinitionFor(selectedKey, ruleSet);
   const donor = copy?.payload?.targetId == null ? null : room.current?.records?.draft?.picks?.[copy.payload.targetId];
   return !!selected?.selection?.ignoreBans
     || donor != null && !!animalDefinitionFor(donor, ruleSet)?.selection?.ignoreBans;
 }
-/** @param {DraftRoom} room */
+/** @param {DeclarationRoom} room */
 function identity(ruleSet, room, declaration) {
   const god = declaration.actorType === 'god';
   const ownerId = god ? room.god?.id : declaration.playerId;
@@ -95,13 +97,13 @@ function identity(ruleSet, room, declaration) {
   const abilityKey = resolveSelectedAbility(room, selectedSource, ruleSet);
   if (abilityKey == null) fail('能力形态须先由裁判确认', 409);
   const provider = isGrantProvider(abilityKey, ruleSet);
-  const kind = declaration.kind ?? declaration.payload?.mode ?? (provider ? 'copy' : 'use');
+  const kind = declaration.kind ?? (provider ? 'copy' : 'use');
   if (!['use', 'copy'].includes(kind) || kind === 'copy' && !provider) fail('声明类型与本局动物不符');
   const source = { ...declaration, animalKey: selectedKey, kind, ...(god ? { ownerId } : {}) };
   let animalKey = abilityKey, copy = null;
   if (provider && kind === 'use') {
     copy = approvedCopy(room, source, source, ruleSet);
-    if (!copy || !active(copy)) fail('请先完成合法复制，再发动复制的技能', 409);
+    if (!copy || !active(room, copy)) fail('请先完成合法复制，再发动复制的技能', 409);
     try { animalKey = animalForUse(room, source, ruleSet); } catch (error) { fail(error.message, 409); }
   }
   const definition = definitionFor(ruleSet, animalKey, room, ignoresPool(ruleSet, room, selectedKey, copy));
@@ -120,11 +122,11 @@ function declarationTargets(payload, policy) {
   }
   return Array.isArray(payload.targetIds) ? payload.targetIds : payload.targetId == null ? [] : [payload.targetId];
 }
-/** @param {DraftRoom} room */
+/** @param {DeclarationRoom} room */
 function currentWindow(room, ruleSet, id) {
   return id.god ? symbiosisWindow(room, ruleSet.params).from : 1;
 }
-/** @param {DraftRoom} room */
+/** @param {DeclarationRoom} room */
 function checkTargets(ruleSet, room, id, payload, targets, declaredBeforeBinding) {
   const policy = id.definition.declare.targets;
   if (!policy.deferred && targets.length !== policy.count) fail(`本次声明须指定${policy.count}名目标`);
@@ -142,23 +144,24 @@ function checkTargets(ruleSet, room, id, payload, targets, declaredBeforeBinding
   for (const target of targets) if (immunityWindows.some(grant => grant.subject === target && contains(grant.grantWindow, round)))
     fail('目标受到熊的巨型保护，不能成为技能作用目标', 409);
 }
-/** @param {DraftRoom} room */
+/** @param {DeclarationRoom} room */
 function ownedUses(room, id, excludeUseId, definitions, suppression) {
-  return (room.current?.skills ?? []).filter(use => use.id !== excludeUseId
-    && isUseSpent(suppression?.interruptions?.some(row => row.useId === use.id)
-      ? { ...use, interruption: { consumesCharge: true } } : use)
+  return declarationUses(room).filter(use => use.id !== excludeUseId
+    && (suppression?.interruptions?.some(row => row.useId === use.id)
+      || declarationReview(room, use)?.interruption?.consumesCharge === true
+      || !declarationIsWithdrawn(use) && declarationReview(room, use)?.status !== 'rejected')
     && sameOwner(use, id.source) && kindOf(use) === id.kind).filter(use => {
     try { return animalForUse(room, use, definitions) === id.animalKey; } catch { return false; }
   });
 }
-/** @param {DraftRoom} room */
+/** @param {DeclarationRoom} room */
 function checkPreviousTarget(room, id, targets, definitions) {
   if (!id.definition.declare.crossGame.noRepeatTarget || !targets.length) return;
   const previous = (room.rounds ?? []).find(round => (round.number ?? round.roundNumber) === room.roundNumber - 1);
   if (!previous) return;
   const priorRoom = { ...room, current: previous };
-  for (const use of previous.skills ?? []) {
-    if (!sameOwner(use, id.source) || use.status !== 'approved' || !active(use)) continue;
+  for (const use of declarationUses(priorRoom)) {
+    if (!sameOwner(use, id.source) || declarationReview(priorRoom, use)?.status !== 'approved' || !active(priorRoom, use)) continue;
     let key; try { key = animalForUse(priorRoom, use, definitions); } catch { continue; }
     if (key === id.animalKey && declarationTargets(use.payload ?? {}, id.definition.declare.targets).some(target => targets.includes(target)))
       fail('连续两局不能指定同一名目标选手', 409);
@@ -167,7 +170,7 @@ function checkPreviousTarget(room, id, targets, definitions) {
 
 /** Accept only trusted room-owned identity envelopes; the room command remains
  * responsible for authenticating who may submit/approve that identity. */
-/** @param {DraftRoom} room */
+/** @param {DeclarationRoom} room */
 export function validateDeclaration(ruleSet, room, declaration, options = {}) {
   if (!plain(declaration) || !plain(declaration.payload ?? {})) fail('声明与载荷必须是对象');
   const id = identity(ruleSet, room, declaration), policy = id.definition.declare;
@@ -181,7 +184,7 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
   if (!policy.stages.includes(stage)) fail('当前阶段不能发动本动物技能', 409);
   const excludeUseId = options.excludeUseId ?? null;
   if (declaration.id != null && declaration.id !== excludeUseId
-    && (room.current?.skills ?? []).some(use => use.id === declaration.id)) fail('声明 ID 已存在', 409);
+    && declarationUses(room).some(use => use.id === declaration.id)) fail('声明 ID 已存在', 409);
   const previousUses = ownedUses(room, id, excludeUseId, ruleSet, options.suppression);
   if (previousUses.length >= policy.charges) fail('本局技能声明次数已达上限', 409);
   const suppression = options.suppression;
@@ -223,11 +226,11 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
       fail('该能力不能经共生授予', 409, 'symbiosis_forbidden');
     }
     if (copied != null && copiedKey !== key) fail('不能伪造复制动物');
-    payload.copiedAnimalKey = key; payload.mode = 'copy';
-  } else if (id.provider) { payload.copiedAnimalKey = id.animalKey; payload.mode = 'use'; }
-  const prior = excludeUseId == null ? null : (room.current?.skills ?? []).find(use => use.id === excludeUseId);
+    payload.copiedAnimalKey = key;
+  } else if (id.provider) { payload.copiedAnimalKey = id.animalKey; }
+  const prior = excludeUseId == null ? null : declarationUses(room).find(use => use.id === excludeUseId);
   if (prior && !sameOwner(prior, id.source)) fail('不能更正其他所有者的声明', 403);
-  const declaredBeforeBinding = id.god && (prior?.declaredBeforeBinding ?? id.subjectId == null);
+  const declaredBeforeBinding = id.god && (prior?.beforeBinding ?? id.subjectId == null);
   const targets = declarationTargets(payload, policy.targets);
   checkTargets(ruleSet, room, id, payload, targets, declaredBeforeBinding);
   checkPreviousTarget(room, id, targets, ruleSet);
@@ -246,7 +249,7 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
 }
 
 /** Legal automatic grants are observable without manufacturing a skills[] row. */
-/** @param {DraftRoom} room */
+/** @param {DeclarationRoom} room */
 export function validatePassiveGrant(ruleSet, room, request) {
   const source = { playerId: request.subjectId ?? request.ownerId, animalKey: request.animalKey,
     ...(request.origin === 'symbiosis' ? { actorType: 'god', ownerId: request.ownerId } : {}) };
@@ -256,7 +259,7 @@ export function validatePassiveGrant(ruleSet, room, request) {
     && grant.owner === request.ownerId && (request.subjectId === undefined || grant.subject === request.subjectId)
     && (request.origin == null || grant.origin === request.origin) && ['active', 'pendingBinding'].includes(grant.state));
   if (!grant) fail('不存在该动物的合法自动授予', 409);
-  const copy = grant.sourceUseId == null ? null : room.current.skills.find(use => use.id === grant.sourceUseId);
+  const copy = grant.sourceUseId == null ? null : declarationUses(room).find(use => use.id === grant.sourceUseId);
   const definition = definitionFor(ruleSet, key, room, ignoresPool(ruleSet, room, grant.selectedAnimalKey, copy));
   if (!isPassiveAnimal(definition)) fail('该动物需要主动声明', 409);
   return immutable({ record: false, animalKey: grant.animalKey, ownerId: grant.owner, subjectId: grant.subject,

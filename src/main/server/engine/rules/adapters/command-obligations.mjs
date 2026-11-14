@@ -1,3 +1,4 @@
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Pure authenticated event recorder. Callers supply actual command events and
  * the last projected obligations, never before/after collaboration differences. */
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
@@ -70,7 +71,7 @@ export function recordCurrentCommandObligations({ room, events, actor, at, id })
       if (who.role !== 'player' || !row.audience.includes(who.id)) throw new TypeError('Only the actual recipient can acknowledge');
       add({ source: 'commandAcknowledgement' });
     } else if (event.kind === 'notificationConfirmation') {
-      const use = list(room.current?.skills).find(use => use.id === row.useId);
+      const use = declarationUses(room).find(use => use.id === row.useId);
       const nativeOwner = use ? use.actorType !== 'god' && use.playerId === who.playerId
         : row.instanceId?.startsWith(`native:${who.playerId}:`) || row.instanceId?.startsWith(`copy:${who.playerId}:`);
       if (event.allPlayersInformed !== true || who.role !== 'judge' && !(who.role === 'player' && nativeOwner))

@@ -1,3 +1,4 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
@@ -421,7 +422,7 @@ test('rooster records: archived Ren keeps only proven survivors and timing requi
 test('rooster achievements: only a winner with all four positive virtues earns, retaining native copy and old God fallback ownership', () => {
   const entries = ['文', '武', '勇', '仁'].map(virtue => ({ animalKey: 'rooster', requestId: 'virtues',
     playerId: 'A', sourceId: 'A', actorType: 'player', label: `雄鸡·五德·${virtue}`, delta: 1 }));
-  const result = { playerId: 'A', rank: 1, trace: entries }, round = { results: [result], records: { draft: { ...createDraftRecords(), picks: { A: 'rooster' } } } };
+  const result = { playerId: 'A', rank: 1, trace: entries }, round = { results: [result], records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'rooster' } } } };
   const room = { god: { name: 'OldFallback#1001' } };
   const helpers = { nameOf: value => typeof value === 'string' ? value.trim().normalize('NFC') : '',
     positive: value => typeof value === 'number' && Number.isFinite(value) && value > 0,
@@ -449,7 +450,7 @@ test('rooster achievement borrowed form: only the archived confirmed selector fo
     playerId: 'A', sourceId: 'A', actorType: 'god', label: `五德·${virtue}`, delta: 1 }));
   const form = { animalKey: 'invented-selector', status: 'confirmed', options: ['rooster'], chosenAnimalKey: 'rooster' };
   const round = { results: [{ playerId: 'A', rank: 1, trace: entries }],
-    records: { draft: { ...createDraftRecords(), godAnimalKey: 'invented-selector', abilitySelections: { G: form } } },
+    records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), godAnimalKey: 'invented-selector', abilitySelections: { G: form } } },
     godResult: { boundPlayerId: 'A', playerId: 'G', borrowedAnimalKey: 'invented-selector', judgeName: 'God' } };
   const context = { room: {}, round, players: new Map(), helpers: {
     definition: key => key === 'invented-selector' ? { selection: { count: 1 } } : undefined,
@@ -518,7 +519,8 @@ test('八面落尘 uses actual rank and Xin attribution, not modified score, and
   ]) { const f = dustArchive(); mutate(f); assert.deepEqual(f.winners(), []); }
   const god = dustArchive('god'); god.round.results.find(row => row.playerId === 'A').trace[0].ownerId = 'wrong-God';
   assert.deepEqual(god.winners(), []);
-  const copy = dustArchive('copy'); copy.round.skills[0].withdrawn = true; assert.deepEqual(copy.winners(), []);
+  const copy = dustArchive('copy'); copy.round.records.declarations.uses.find(row => row.id === 'dust-copy').withdrawal.active = true;
+  assert.deepEqual(copy.winners(), []);
   const selected = dustArchive('selector'); selected.round.records.draft.abilitySelections.A.status = 'pending'; assert.deepEqual(selected.winners(), []);
 });
 

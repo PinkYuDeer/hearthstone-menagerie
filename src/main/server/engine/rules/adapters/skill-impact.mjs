@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Historical skill-impact attribution for settled rounds. Moved out of the
  * old engine so deleting skills.mjs leaves account and animal statistics
  * intact. Source: beta-new-engine-20261107 stage 08 cutover. */
@@ -16,10 +17,7 @@ const animalKeyIn = value => {
 const sameScore = (left, right) => Math.abs(left - right) <= 1e-8 * Math.max(1, Math.abs(left), Math.abs(right));
 
 const list = value => Array.isArray(value) ? value : [];
-const kindOf = use => use.kind ?? use.payload?.mode ?? 'use';
-const withdrawn = use => use.withdrawn === true || use.withdrawnAt != null || use.withdrawnWithRequestId != null
-  || list(use.judgeUpdates).some(update => update.kind === 'withdrawal');
-const active = use => use.status === 'approved' && !withdrawn(use);
+const kindOf = use => use.kind;
 const sameOwner = (left, right) => right.actorType === 'god'
   ? left.actorType === 'god' && left.ownerId === right.ownerId
   : left.actorType !== 'god' && left.playerId === right.playerId;
@@ -104,8 +102,8 @@ export function attributedEffects(room, round, nativeResults, { includeGod = fal
   const borrowedRole = round.godResult?.borrowedAnimalKey;
   const owners = new Map();
   const ownerFor = value => ({ sourceId: value.playerId, god: value.actorType === 'god', ownerId: value.ownerId });
-  for (const request of round.skills ?? []) {
-    if (request.status !== 'approved' || (request.kind ?? request.payload?.mode) === 'copy') continue;
+  for (const request of declarationUses({ current: round })) {
+    if (declarationReview({ current: round }, request)?.status !== 'approved' || request.kind === 'copy') continue;
     if (strict && !request.id) continue;
     owners.set(request.id, ownerFor(request));
   }
@@ -173,7 +171,7 @@ export function attributedEffects(room, round, nativeResults, { includeGod = fal
       if (keys.length !== 1) return null;
       const armorOwner = loadAnimal(keys[0]).records?.armorOwner;
       const protectionOwner = armorOwner?.(context, entry.playerId, nativeRole, entry.effectRound,
-        { deriveGrants, animalForUse, loadAnimal, isGrantProvider, animalKeyIn, kindOf, active, sameOwner, list, contains, whole, KERNEL_PARAMS });
+        { deriveGrants, animalForUse, loadAnimal, isGrantProvider, animalKeyIn, kindOf, active: use => declarationReview(context, use)?.status === 'approved' && !declarationIsWithdrawn(use), sameOwner, list, contains, whole, KERNEL_PARAMS });
       if (!add(protectionOwner, entry.playerId, entry.delta - delta)) return null;
     }
   }

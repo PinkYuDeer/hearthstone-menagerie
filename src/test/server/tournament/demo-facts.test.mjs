@@ -1,3 +1,5 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -9,14 +11,16 @@ import { DemoEngine, DemoController } from '#server/tournament/demo.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // Pure plan inputs describe an isolated simulated stream, not an executable rule result.
-function room({ picks = {}, skills = [], facts = [], phase = 'playing', current = {} } = {}) {
+function room({ picks = {}, declarations = [], facts = [], phase = 'playing', current = {} } = {}) {
   return { id: 'demo-facts-module', revision: 9, roundNumber: 2, phase,
     players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { records: { draft: { ...createDraftRecords(), picks } }, skills, ruleFacts: facts, physicalRankings: [], eliminationRounds: {},
+    current: { records: { declarations: { ...createDeclarationRecords(), uses: declarations.map(row => row.declaration) }, draft: { ...createDraftRecords(), picks } }, skills: declarations.map(row => row.review), ruleFacts: facts, physicalRankings: [], eliminationRounds: {},
       combatEvents: [], battleReports: [], combatReports: [], damageReports: [], god: {}, ...current } };
 }
-const request = (animalKey, payload = {}, extra = {}) => ({ id: `use-${animalKey}`, animalKey,
-  playerId: 'A', status: 'approved', kind: 'use', payload, ...extra });
+const request = (animalKey, payload = {}, extra = {}) => {
+  const declaration = submittedUse({ id: `use-${animalKey}`, animalKey, playerId: 'A', kind: 'use', payload, ...extra });
+  return { declaration, review: { id: declaration.id, status: 'approved' } };
+};
 
 function metadataMetrics(animalKey) {
   const facts = new Map(FACT_DEFINITIONS.map(fact => [fact.kind, fact]));
@@ -33,7 +37,7 @@ function metadataMetrics(animalKey) {
 }
 
 test('demo fact coverage: uses and inputKinds closure select metadata metrics; approved copies use the actual donor', () => {
-  const input = room({ picks: { A: 'parrot', B: 'goshawk', C: 'turtle' }, skills: [
+  const input = room({ picks: { A: 'parrot', B: 'goshawk', C: 'turtle' }, declarations: [
     request('parrot', { targetId: 'B', copiedAnimalKey: 'goshawk' }, { id: 'copy', kind: 'copy' }),
   ] });
   assert.deepEqual(demoCoverageMetrics(input, 'A').sort(), metadataMetrics('goshawk'));
@@ -48,7 +52,7 @@ test('demo fact coverage: uses and inputKinds closure select metadata metrics; a
 });
 
 test('demo clock: animal intents select latest physical lesson boundary and existing clock is revised, never mutated', () => {
-  const input = room({ picks: { A: 'rabbit', B: 'lion' }, skills: [
+  const input = room({ picks: { A: 'rabbit', B: 'lion' }, declarations: [
     request('rabbit', { gameRound: 3, effectiveRound: 4 }),
     request('lion', { gameRound: 10, effectiveRound: 11 }, { playerId: 'B' }),
   ] });
@@ -73,7 +77,7 @@ test('demo clock: animal intents select latest physical lesson boundary and exis
 });
 
 test('demo fact intent: actual opponent is chosen once, judge identity and revision are added only outside the animal', () => {
-  const input = room({ picks: { A: 'fox' }, skills: [request('fox', { gameRound: 3, effectiveRound: 4 })] });
+  const input = room({ picks: { A: 'fox' }, declarations: [request('fox', { gameRound: 3, effectiveRound: 4 })] });
   const before = structuredClone(input);
   const plan = demoFactPlan(input, 'isolated-judge', { choose: values => values.at(-1), mode: 'player' });
   assert.equal(plan.token, 'isolated-judge');

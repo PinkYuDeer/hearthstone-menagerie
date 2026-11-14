@@ -12,3 +12,10 @@ declare module 'node:crypto' {
   export function randomInt(max: number): number;
   export function createHash(algorithm: string): { update(data: string): { digest(encoding: 'hex'): string } };
 }
+
+/** The physical clock is a later record class; this is its concrete query contract. */
+declare module '#server/engine/rules/facts/game-clock.mjs' {
+  export function readGameClock(room: import('../../src/main/server/engine/room/records/declaration-record-types.js').DeclarationRoom):
+    { state: 'known'; value: { gameRound: number; phase: 'recruit' | 'combat' | 'complete' } }
+    | { state: 'unknown' | 'conflict' };
+}

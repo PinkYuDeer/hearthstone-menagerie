@@ -1,3 +1,4 @@
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import koala from '#server/engine/rules/animals/koala.mjs';
@@ -43,7 +44,7 @@ function fixture({ gameRound = 5, death = null, matchRound = 2, source = 'native
     const payload = { confirmed: true, subjectAlive: registrationId === 'released',
       observedRound: gameRound === 1 ? 1 : gameRound - 1, boundary: gameRound === 1 ? 'game_start' : 'before_combat_3s', ...fields };
     const room = { ...s.productRoom(), phase: 'playing' };
-    const originalUse = room.current.skills.find(row => row.id === 'koala-use');
+    const originalUse = declarationUses(room).find(row => row.id === 'koala-use');
     const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
     const ctx = { room, use: originalUse, fail };
     validateSchemaValue(payload, registration.schema);

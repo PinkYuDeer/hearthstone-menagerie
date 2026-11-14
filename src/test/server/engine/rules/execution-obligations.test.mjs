@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, runPipeline, recordObligationReceipt, deriveScores, reconcileObligations } from '#server/engine/rules/index.mjs';
@@ -138,8 +139,8 @@ test('public native pregame request auto-accepted → derived declaration work c
   // 2026-11-08 约定（K3）：合法赛前声明经服务端校验后自动接受，不再有 pending 审核。
   const s = sourceScenario('goshawk', 'native');
   s.act('request_skill', { payload: {} }, s.players[0]);
-  const request = raw(s).current.skills.findLast(row => row.playerId === s.id(0)), before = structuredClone(raw(s));
-  assert.equal(request.status, 'approved');
+  const request = declarationUses(raw(s)).findLast(row => row.playerId === s.id(0)), before = structuredClone(raw(s));
+  assert.equal(declarationReview(raw(s), request).status, 'approved');
   const first = deriveScores(RULE_SET, raw(s)), review = first.obligations.find(row => row.kind === 'review' && row.useId === request.id);
   assert.equal(first.obligationState[review.key].state, 'completed');
   assert.ok(review.blocks.includes('pregame->playing'));

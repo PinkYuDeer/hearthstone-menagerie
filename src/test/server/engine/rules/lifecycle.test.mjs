@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, deriveScores, canAdvance, canDraft, evaluateLifecycleAction, projectPreparation,
@@ -44,7 +45,7 @@ test('lifecycle G12/G13: current list permits start; stale list is rejected', ()
 test('lifecycle G12: legal goshawk declaration auto-accepted → no pending review work blocks start', () => {
   const s = sourceScenario('goshawk', 'native');
   s.act('request_skill', { payload: {} }, s.players[0]);
-  const q = raw(s).current.skills.find(row => row.playerId === s.id(0)); assert.equal(q.status, 'approved');
+  const q = declarationUses(raw(s)).find(row => row.playerId === s.id(0)); assert.equal(declarationReview(raw(s), q).status, 'approved');
   const projection = derive(s), preparation = projectPreparation(raw(s), projection, 'pre');
   const review = Object.values(projection.obligationState).filter(row => row.kind === 'review'
     && row.content?.purpose === 'declaration' && row.content.ownerId === s.id(0));
@@ -119,7 +120,7 @@ test('preparation privacy: public progress → no private postgame request detai
   rank(rooster, [0, 1, 2, 3, 4, 5, 6, 7]); rooster.act('finish_game');
   const roosterProjection = derive(rooster), armor = projectPreparation(rooster.privateRoom(), roosterProjection, 'post');
   assert.deepEqual(armor.armorChecks, []); assert.equal(armor.armorReady, false);
-  const q = raw(s).current.skills.find(row => row.playerId === s.id(0) && row.actorType !== 'god');
+  const q = declarationUses(raw(s)).find(row => row.playerId === s.id(0) && row.actorType !== 'god');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true }, s.players[0]);
   const pending = projectPreparation(raw(s), derive(s), 'post');
   assert.equal(pending.combatPendingCount, 0);

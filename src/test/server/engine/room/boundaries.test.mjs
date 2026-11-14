@@ -1,3 +1,5 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -53,9 +55,9 @@ test('restore is atomic across rooms and preserves frozen round/attempt bytes, n
 });
 test('cross-game canonical declarations reach the real history reader without reading archived score/puffer caches', () => {
   const input = room(); input.roundNumber = 2;
-  const archive = { number: 1, records: { draft: createDraftRecords() }, confirmedAt: at, god: {}, skills: [],
+  const archive = { number: 1, records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, confirmedAt: at, god: {}, skills: [],
     results: [{ playerId: 'A', finalScore: 12 }], pufferfishEndedRound: 5 };
-  input.rounds = [archive]; input.betaGameAttempts = [{ current: { records: { draft: createDraftRecords() }, pufferfishEndedRound: 4, arbitraryAudit: 'keep' } }];
+  input.rounds = [archive]; input.betaGameAttempts = [{ current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, pufferfishEndedRound: 4, arbitraryAudit: 'keep' } }];
   let previousGame;
   const f = setup([command()], { derive: (set, r) => {
     const result = deriveScores(set, r); previousGame = result.scoreInputs.history.previousGame(); return result;
@@ -75,21 +77,25 @@ test('manual binding record reaches rules once and bound output never becomes th
 });
 test('record schemas reject nested projection fields and dice map replacement of existing locks', () => {
   for (const [path, value] of [['god', { boundPlayerId: 'A' }], ['players', [{ id: 'A', displayName: 'forged' }]],
-    ['current.god.manualBinding', { playerId: 'A', boundPlayerId: 'B' }], ['current.locks', { operation: [0, 7] }]]) {
+    ['current.god.manualBinding', { playerId: 'A', boundPlayerId: 'B' }], ['current.records.declarations.diceRolls', [{ useId: 'operation', dice: [0, 7], authority: 'recorded' }]]]) {
     const f = setup([command('attack', { recordPaths: [path], write: () => ({ patch: { [path]: value } }) })]);
     const before = f.engine.serialize(); assert.throws(() => f.act(), TypeError); assert.deepEqual(f.engine.serialize(), before);
   }
 });
 test('committed locks are append-only and replay does not roll injected randomness again', () => {
   let rolls = 0;
-  const lock = command('lock', { recordPaths: ['current.locks'], write: (r, p, ctx) => ({ patch: {
-    'current.locks': { ...r.current.locks, [p.operationId]: [ctx.randomInt(6) + 1, ctx.randomInt(6) + 1] } } }) });
-  const change = command('change_lock', { recordPaths: ['current.locks'], write: () => ({ patch: {
-    'current.locks': { [operationId]: [6, 6] } } }) });
-  const f = setup([lock, change], { randomInt: () => { rolls++; return 0; } });
+  const lock = command('lock', { recordPaths: ['current.records.declarations.diceRolls'], write: (r, p, ctx) => ({ patch: {
+    'current.records.declarations.diceRolls': [...r.current.records.declarations.diceRolls,
+      { useId: p.operationId, dice: [ctx.randomInt(6) + 1, ctx.randomInt(6) + 1], authority: 'server' }] } }) });
+  const change = command('change_lock', { recordPaths: ['current.records.declarations.diceRolls'], write: () => ({ patch: {
+    'current.records.declarations.diceRolls': [{ useId: operationId, dice: [6, 6], authority: 'server' }] } }) });
+  const input = room(); input.current.records.draft.picks.A = 'koi';
+  input.current.records.declarations.uses = [submittedUse({ id: operationId, playerId: 'A', animalKey: 'koi' })];
+  input.current.skills = [{ id: operationId, status: 'approved' }];
+  const f = setup([lock, change], { randomInt: () => { rolls++; return 0; } }, input);
   const payload = { type: 'lock', revision: 0, operationId };
   f.engine.action('room', 'judge', payload); f.engine.action('room', 'judge', payload);
-  assert.equal(rolls, 2); assert.deepEqual(f.engine.getPrivateRoom('room').current.locks[operationId], [1, 1]);
+  assert.equal(rolls, 2); assert.deepEqual(f.engine.getPrivateRoom('room').current.records.declarations.diceRolls.find(row => row.useId === operationId).dice, [1, 1]);
   const before = f.engine.serialize(); assert.throws(() => f.act('change_lock'), /committed dice lock/);
   assert.deepEqual(f.engine.serialize(), before);
 });

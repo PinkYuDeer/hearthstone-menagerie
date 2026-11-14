@@ -1,3 +1,5 @@
+import type { DeclarationRecords } from './declaration-record-types.js';
+
 export type AnimalKey = string;
 export type PlayerId = string;
 export interface PickConfirmation { roundNumber: number; animalKey: AnimalKey; confirmedAt: string }
@@ -24,13 +26,13 @@ export interface DraftRecords {
 }
 /** Other record classes are migrated in their own commits. */
 export interface DraftRound {
-  records: { draft: DraftRecords };
+  records: { draft: DraftRecords; declarations: DeclarationRecords };
   god: DraftRoom['current']['god'];
   [nonDraftField: string]: any;
 }
 export interface DraftRoom {
   rounds: DraftRound[];
-  current: { records: { draft: DraftRecords };
+  current: { records: { draft: DraftRecords; declarations: DeclarationRecords };
     god: { manualBinding?: any; boundPlayerId?: string | null; boundAtGameRound?: number | null;
       alivePlayerIds?: string[]; rankingsAtBinding?: string[]; effectStartRound?: number; judgeName?: string | null; automatic?: boolean };
     pickReadinessOverride?: any;
@@ -59,7 +61,6 @@ export interface DraftRoom {
     ruleFactOperations?: any;
     settlementFacts?: any;
     settlementFactOperations?: any;
-    locks?: any;
     declarationWaivers?: any;
     notificationConfirmations?: any;
     executionConfirmations?: any;
@@ -71,6 +72,12 @@ export interface DraftRoom {
     manualRuleHistory?: any;
     ingestRuleObservations?: any;
     ingestFactPool?: any;
+    abilityInputs?: any;
+    adjustment?: any;
+    formalExecutionEvidence?: any;
+    ingestSettlementReviews?: any;
+    formalExecutionPenalties?: any;
+    ingestSettlementLedger?: any;
     banOrder?: any;
     pickOrder?: any;
     lockedPickIds?: any;
@@ -90,7 +97,11 @@ type PendingRootPath = 'title' | 'joinCode' | 'judgeName' | 'judgeSessionToken' 
   | 'orderBasis' | 'roundNumber' | 'createdAt' | 'settings' | 'players' | 'formerPlayers' | 'judges' | 'god'
   | 'seatHistory' | 'offlineDepartures' | 'lastMembershipChange' | 'lastJudgeChange' | 'hostPlayerName' | 'betaTest'
   | 'betaGameAttempts' | 'formalCompanion';
-export type DraftRecordPatch = DraftLeafPatch & Partial<Record<PendingCurrentPath | PendingRootPath | 'current.god.manualBinding', unknown>>
+export type DeclarationLeafPatch = {
+  'current.records.declarations.uses'?: DeclarationRecords['uses'];
+  'current.records.declarations.diceRolls'?: DeclarationRecords['diceRolls'];
+};
+export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & Partial<Record<PendingCurrentPath | PendingRootPath | 'current.god.manualBinding', unknown>>
   & { current?: DraftRoom['current']; rounds?: DraftRound[] };
 export interface DraftCommandResult { patch?: DraftRecordPatch; changed?: boolean }
 

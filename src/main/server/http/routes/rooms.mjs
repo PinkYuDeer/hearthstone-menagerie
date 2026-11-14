@@ -131,7 +131,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
         const privateRoom = storedRoom(id);
         const actor = engine.session(bearer(request));
         const skill = privateRoom.current.skills.find(item => item.id === payload.requestId);
-        if (skill && !canSubmitSkillEvidence(skill, viewerFor(privateRoom, actor))) {
+        if (skill && !canSubmitSkillEvidence(privateRoom, skill, viewerFor(privateRoom, actor))) {
           throw new RoomError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
         }
       }

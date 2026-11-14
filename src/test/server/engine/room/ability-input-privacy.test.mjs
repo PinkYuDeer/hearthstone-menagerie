@@ -1,3 +1,4 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -21,7 +22,7 @@ const definitions = [
 const scope = { roomId: 'privacy', roomRound: 2, attemptId: null, gameUuid: null };
 const context = () => ({ id: scope.roomId, roundNumber: 2, phase: 'playing',
   players: [{ id: 'A' }, { id: 'B' }], god: { id: 'J' },
-  current: { records: { draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' },
+  current: { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' },
     godAnimalKey: 'elephant' } }, skills: [], god: { boundPlayerId: 'B', effectStartRound: 1 } }, rounds: [] });
 const input = (registrationId, patch = {}) => ({ id: registrationId,
   instanceId: instanceIdFor('native', 'A', 'elephant'), useId: null, animalKey: 'elephant', registrationId,

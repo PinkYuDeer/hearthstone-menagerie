@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
@@ -37,8 +38,8 @@ function fixture({ invalidUse = false } = {}) {
   input.god = { id: 'G', name: 'Judge' };
   input.plannedRounds = 1;
   input.current.records.draft.picks = { A: 'cat' };
-  input.current.skills = [{ id: 'input-use', playerId: 'A', animalKey: 'cat', kind: 'use', status: invalidUse ? 'pending' : 'approved',
-    payload: {}, declarationPhase: 'pre', approvedAt: at }];
+  setDeclarations(input, [submittedUse({ id: 'input-use', playerId: 'A', animalKey: 'cat', submittedPhase: 'pre' })],
+    [{ id: 'input-use', status: invalidUse ? 'pending' : 'approved', approvedAt: at }]);
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `place:${playerId}`);
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'terminal');
   let sequence = 0;

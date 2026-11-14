@@ -1,3 +1,4 @@
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import dungBeetle from '#server/engine/rules/animals/dung-beetle.mjs';
@@ -164,7 +165,7 @@ test('dung-beetle declaration and interactions: terminal tier bounds are real sc
       .request('A', { tavernTier: tier }, { id: 'tier-use', stage: 'post' });
   };
   for (const tier of [0, 7, 2.5]) assert.throws(() => declaration(tier), { status: 400 });
-  for (const tier of [1, 6]) assert.equal(declaration(tier).persisted().current.skills[0].payload.tavernTier, tier);
+  for (const tier of [1, 6]) assert.equal(declarationUses(declaration(tier).persisted())[0].payload.tavernTier, tier);
   const armored = fixture({ opponents: [turtle], godAnimal: 'turtle' });
   assert.deepEqual(scores(deriveScores(armored.rules, armored.room)), [1, 0.75]);
   const reflected = fixture({ opponents: [skunk], reflection: true });

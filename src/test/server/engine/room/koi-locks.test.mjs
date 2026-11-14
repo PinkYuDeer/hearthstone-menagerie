@@ -4,6 +4,7 @@ import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const at = '2026-11-08T13:00:00.000Z';
 const operationId = 'koi-lock-operation-00001';
@@ -33,9 +34,9 @@ function koiScore(input, useId) {
 
 test('write locks two injected dice by operationId and the real animal derives their signed score without payload dice', () => {
   const f = setup(); f.act(f.players[0], 'request_skill', { payload: {}, operationId });
-  const raw = f.raw(), use = raw.current.skills[0];
-  assert.deepEqual(raw.current.locks[operationId], [1, 6]); assert.equal(f.randomCalls(), 2);
-  assert.equal(use.operationId, operationId); assert.notEqual(use.id, operationId);
+  const raw = f.raw(), use = declarationUses(raw)[0];
+  assert.deepEqual(raw.current.records.declarations.diceRolls.find(row => row.useId === use.id).dice, [1, 6]); assert.equal(f.randomCalls(), 2);
+  assert.equal(declarationReview(raw, use).operationId, operationId); assert.notEqual(use.id, operationId);
   assert.deepEqual(use.payload, {}); assert.equal(use.koiRoll, undefined);
   const lock = roomRecords(raw).locks[0];
   assert.equal(lock.useId, use.id); assert.equal(lock.id, operationId); assert.deepEqual(lock.dice, [1, 6]);
@@ -49,12 +50,12 @@ test('exact operation replay and serialize/restore preserve dice, public result 
   const restored = f.engine.serialize();
   const replay = f.act(f.players[0], 'request_skill', { payload: {}, operationId });
   assert.deepEqual(replay, first); assert.deepEqual(f.engine.serialize(), restored); assert.equal(f.randomCalls(), 2);
-  const use = f.raw().current.skills[0]; assert.equal(koiScore(f.raw(), use.id).delta, 6);
+  const use = declarationUses(f.raw())[0]; assert.equal(koiScore(f.raw(), use.id).delta, 6);
 });
 
 test('one owner/actual koi per game includes invalidated records: new operation after judge withdrawal never rerolls', () => {
   const f = setup(); f.act(f.players[0], 'request_skill', { payload: {}, operationId });
-  const use = f.raw().current.skills[0];
+  const use = declarationUses(f.raw())[0];
   f.act(f.judge, 'resolve_skill', { requestId: use.id, approved: false });
   const state = f.engine.serialize();
   assert.throws(() => f.act(f.players[0], 'request_skill', { payload: {}, operationId: 'koi-lock-operation-00002' }), { status: 409 });
@@ -63,13 +64,14 @@ test('one owner/actual koi per game includes invalidated records: new operation 
 
 test('copy withdrawal and replacement copy of koi do not reset the same owner historical lock', () => {
   const f = setup([2, 3], {}, 'parrot'), saved = f.engine.serialize(), raw = saved.rooms[f.room.id];
-  const owner = raw.players[0].id, donor = raw.players[1].id;
+  const donor = raw.players[1].id;
   raw.current.records.draft.picks[donor] = 'koi';
-  raw.current.skills.push({ id: 'first-copy', playerId: owner, ownerId: owner, actorType: 'player', animalKey: 'parrot', kind: 'copy',
-    payload: { mode: 'copy', targetId: donor, copiedAnimalKey: 'koi' }, status: 'approved', createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [] });
-  f.engine.restore(saved);
+  raw.phase = 'pregame'; f.engine.restore(saved);
+  f.act(f.players[0], 'request_skill', { payload: { mode: 'copy', targetId: donor } });
+  const firstCopy = declarationUses(f.raw()).at(-1);
+  const playing = f.engine.serialize(); playing.rooms[f.room.id].phase = 'postgame'; f.engine.restore(playing);
   f.act(f.players[0], 'request_skill', { kind: 'use', payload: { mode: 'use', copiedAnimalKey: 'koi' }, operationId });
-  f.act(f.judge, 'resolve_skill', { requestId: 'first-copy', approved: false });
+  f.act(f.judge, 'resolve_skill', { requestId: firstCopy.id, approved: false });
   const next = f.engine.serialize(), current = next.rooms[f.room.id]; current.phase = 'pregame';
   f.engine.restore(next);
   f.act(f.players[0], 'request_skill', { kind: 'copy', payload: { mode: 'copy', targetId: donor } });
@@ -86,7 +88,7 @@ test('invalid requests and revalidation never roll: operation required, client d
   assert.throws(() => f.act(f.players[0], 'request_skill', { payload: { dice: [6, 6] }, operationId }), { status: 400 });
   assert.equal(f.randomCalls(), 0); assert.deepEqual(f.engine.serialize(), before);
   f.act(f.players[0], 'request_skill', { payload: {}, operationId });
-  const use = f.raw().current.skills[0];
+  const use = declarationUses(f.raw())[0];
   f.act(f.judge, 'resolve_skill', { requestId: use.id, approved: true });
   assert.equal(f.randomCalls(), 2);
   const state = f.engine.serialize();
@@ -95,12 +97,13 @@ test('invalid requests and revalidation never roll: operation required, client d
 });
 
 test('canonical operation without a lock never falls back to old payload dice or koiRoll', () => {
-  const f = setup(), raw = f.raw(), owner = raw.players[0].id;
-  raw.current.skills.push({ id: 'canonical-koi', playerId: owner, animalKey: 'koi', kind: 'use', payload: { dice: [6, 6] },
-    operationId, koiRoll: { dice: [6, 6] }, status: 'approved', createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [] });
+  const f = setup(); f.act(f.players[0], 'request_skill', { payload: {}, operationId });
+  const raw = f.raw(), use = declarationUses(raw)[0];
+  raw.current.records.declarations.diceRolls = [];
+  Object.assign(declarationReview(raw, use), { payload: { dice: [6, 6] }, koiRoll: { dice: [6, 6] } });
   assert.deepEqual(roomRecords(raw).locks, []);
   const derived = deriveScores(RULE_SET, raw);
-  assert.equal(derived.effects.some(effect => effect.source.useId === 'canonical-koi'), false);
+  assert.equal(derived.effects.some(effect => effect.source.useId === use.id), false);
   assert.ok(derived.needs.some(need => need.query.kind === 'lock.dice'));
 });
 

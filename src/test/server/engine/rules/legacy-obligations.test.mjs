@@ -19,6 +19,8 @@ function fixture() {
   const run = recordedObligations => runPipeline({ ...input, recordedObligations,
     scoreInputs: { ...input.scoreInputs, executionInputs } });
   const result = run(), room = structuredClone(s.productRoom()), request = room.current.skills.find(row => row.id === 'use:A');
+  // This detached old-ledger decoder intentionally receives an authored legacy timing field.
+  request.payload = { gameRound: 1, effectiveRound: 2 };
   request.evidenceRequired = true; request.evidenceRevision = 1;
   request.runtimeEffectSignature = JSON.stringify({ targetIds: ['A'], reflectionRequestIds: ['use:C'],
     commandingPlayerId: 'A', effectRound: 2, immune: false, ineffective: false });

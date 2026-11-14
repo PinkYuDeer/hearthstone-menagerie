@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { createHash } from 'node:crypto';
 import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { known, unknown, integer, roomScope, sameScope, acceptedFact, active, effectiveEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
@@ -64,8 +65,10 @@ export function manualEarlyGameEndCandidate(room) {
     || row.lethal !== false && row.victimId && integer(deaths[row.victimId]) && row.gameRound !== deaths[row.victimId])) return null;
   const evidenceDigest = hash({ scope, rulesVersion: room.current.records?.draft?.rulesVersion, roster: ids, rankings, deaths, ownership,
     generation: room.current.manualEarlyGameEndGeneration ?? 0, knownRound: observed?.knownRound ?? 0,
-    borrowedAnimalKey: room.current.records?.draft?.godAnimalKey, godDeclarations: (room.current.skills ?? []).filter(row => row.actorType === 'god')
-      .map(row => Object.fromEntries(['id', 'status', 'playerId', 'animalKey', 'ownerId', 'kind', 'payload'].map(key => [key, row[key]]))), records });
+    borrowedAnimalKey: room.current.records?.draft?.godAnimalKey, godDeclarations: declarationUses(room).filter(row => row.actorType === 'god')
+      .map(row => ({ id: row.id, status: declarationReview(room, row)?.status, playerId: row.playerId, animalKey: row.animalKey,
+        ownerId: row.ownerId, kind: row.kind, payload: { ...row.payload,
+          ...(row.payload.copiedAnimalKey != null ? { mode: row.kind } : {}), ...declarationReview(room, row)?.payload } })), records });
   return { gameRound, evidenceDigest };
 }
 export function manualEarlyEnd(room) {

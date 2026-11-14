@@ -34,6 +34,12 @@
     "src/main/server/engine/rules/kernel/preparation.mjs",
     "src/main/server/engine/room/commands/room-roster.mjs",
     "src/main/server/engine/room/commands/rooms.mjs",
-    "src/main/server/engine/room/commands/settlement.mjs"
+    "src/main/server/engine/room/commands/settlement.mjs",
+    "src/main/server/engine/room/commands/pregame.mjs",
+    "src/main/server/engine/room/commands/ingest.mjs",
+    "src/main/server/engine/rules/shared/declaration-records.mjs",
+    "src/main/server/engine/rules/kernel/declaration-inputs.mjs",
+    "src/main/server/engine/rules/adapters/room-records.mjs",
+    "src/main/server/engine/rules/adapters/room-score-inputs.mjs"
   ]
 }

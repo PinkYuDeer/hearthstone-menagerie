@@ -232,12 +232,13 @@ for (const source of ['native', 'copy', 'god']) {
 // 归档成就的最低边界：原批准报告与实际正分trace必须连接，冰箱或非连续回合不补奖。
 test(
   'dog achievement: two adjacent approved survival rounds join positive trace; ice block, wrong report, immunity or no win reject', () => {
-  const skill = { id: 'survival', playerId: 'A' };
-  const reports = [10, 11].map(gameRound => ({ id: `report-${gameRound}`, skillRequestId: skill.id,
+  const review = { id: 'survival', status: 'approved' };
+  const instance = { instanceId: 'native-dog', subject: 'A', origin: 'native' };
+  const reports = [10, 11].map(gameRound => ({ id: `report-${gameRound}`, skillRequestId: review.id,
     playerId: 'A', gameRound, status: 'approved', killable: true, survived: true, hasIceBlock: false }));
   const trace = [10, 11].map(effectRound => ({ effectRound, delta: 1, battleReportId: `report-${effectRound}`,
     label: `狗·苟活加分：第 ${effectRound} 回合生还` }));
-  const context = { round: { battleReports: reports }, skill, result: { rank: 1 }, trace, fromRound: 9, finalRound: 20,
+  const context = { round: { battleReports: reports }, declaration: null, instance, review, data: {}, result: { rank: 1 }, trace, fromRound: 9, finalRound: 20,
     ownerName: 'Dog#1', helpers: { combatEvents: [], isEffectiveCombatRecord: () => true,
       positive: value => typeof value === 'number' && Number.isFinite(value) && value > 0 } };
   const award = [{ name: 'Dog#1', id: 'comeback_dog' }];

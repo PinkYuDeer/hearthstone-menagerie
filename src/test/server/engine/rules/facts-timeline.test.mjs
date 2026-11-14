@@ -1,3 +1,5 @@
+import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +11,7 @@ import { FACT_DEFINITIONS, defineFact, createRoomFacts, buildRoomTimeline, KERNE
 const ids = Array.from({ length: 8 }, (_, index) => `p${index + 1}`);
 function room() {
   return { id: 'fact-room', roundNumber: 2, phase: 'postgame', players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }),
+    current: { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: '1013' }),
       picks: Object.fromEntries(ids.map(id => [id, 'deer'])) } },
       physicalRankings: [], eliminationRounds: {}, skills: [], combatEvents: [], battleReports: [], damageReports: [],
       formalExecutionEvidence: [], formalUpgradeAssessments: [] } };
@@ -139,8 +141,8 @@ test('facts D4: earlier death → later kills and ghost survival withheld; withd
 
 test('R1.5 elephant: contradictory declarations do not become physical elimination observations', () => {
   const value = room();
-  value.current.skills = [6, 10].map(gameRound => ({ id: `elephant-${gameRound}`, playerId: 'p1',
-    animalKey: 'elephant', status: 'approved', payload: { gameRound } }));
+  value.current.skills = [6, 10].map(gameRound => ({ id: `elephant-${gameRound}`, status: 'approved', payload: { gameRound },
+    abilityRef: { playerId: 'p1', ownerId: 'p1', actorType: 'player', animalKey: 'elephant' } }));
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').state, 'unknown');
 });
 
@@ -239,8 +241,8 @@ test('facts lion: per-request human board → listable; withdrawing it cannot re
 
 test('04初始护甲：动物申请不代观测；人工完整八人表 → 零值，撤回 → unknown，独立异值 → conflict', () => {
   const value = room(), initialArmorByPlayer = Object.fromEntries(ids.map(id => [id, 0]));
-  value.current.skills.push({ id: 'hawk', status: 'approved', playerId: 'p1', animalKey: 'goshawk',
-    payload: { initialArmorByPlayer } });
+  value.current.records.declarations.uses.push(submittedUse({ id: 'hawk', playerId: 'p1', animalKey: 'goshawk', payload: {} }));
+  value.current.skills.push({ id: 'hawk', status: 'approved', payload: { initialArmorByPlayer } });
   const read = key => createRoomFacts(value).get('armor.initial', key);
   assert.equal(read({}).state, 'unknown');
   const observation = { id: 'armor', kind: 'armor.initial', status: 'accepted', scope: scope(value), version: 1,
@@ -376,7 +378,7 @@ test('04死亡时点：人工登记/最早真实致死可用；已批准大象�
   assert.equal(buildRoomTimeline(value).eliminationRoundFor('p1'), 5);
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').value, 5);
   value.current.combatEvents = []; delete value.current.eliminationRounds.p1;
-  value.current.skills = [{ id: 'elephant', animalKey: 'elephant', playerId: 'p1', status: 'approved', payload: { gameRound: 4 } }];
+  setDeclarations(value, [], [{ id: "elephant", status: 'approved', payload: { gameRound: 4 }, abilityRef: { playerId: 'p1', ownerId: 'p1', actorType: 'player', animalKey: 'elephant' } }]);
   assert.equal(buildRoomTimeline(value).eliminationRoundFor('p1'), undefined);
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').state, 'unknown');
 });

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createGameplayAchievementReader } from '#server/achievements/gameplay-achievements.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 
 const original = JSON.parse(await readFile(new URL('./fixtures/gameplay-achievements.json', import.meta.url), 'utf8'));
@@ -9,17 +11,22 @@ const commonIds = new Set(['golden_miner', 'million_pounds', 'being_targeted', '
 const own = (id, order) => ({ id, title: `Title ${id}`, description: `Description ${id}`, order });
 const readers = {
   roleForSkill: (_snapshot, skill) => skill.effectiveAnimalKey ?? skill.animalKey,
-  godSkillEffectState: () => ({}),
+  godSkillEffectState: snapshot => snapshot.current.probeState ?? {},
+  deriveGrants: snapshot => snapshot.current.probeInstances,
   finishedGameRoundFor: () => 20,
 };
 const result = (extra = {}) => ({ playerId: 'A', rank: 1, baseScore: 9, finalScore: 9, skillScore: 0, trace: [], ...extra });
-const use = (extra = {}) => ({ id: 'use', playerId: 'A', animalKey: 'probe', kind: 'use', status: 'approved', payload: {}, ...extra });
+const use = (extra = {}) => submittedUse({ id: 'use', playerId: 'A', animalKey: 'probe', ...extra });
+const grant = (extra = {}) => ({ instanceId: 'native:A:probe', animalKey: 'probe', selectedAnimalKey: 'probe',
+  owner: 'A', subject: 'A', origin: 'native', state: 'active', grantWindow: { from: 1, until: 100, rounds: null, boundaries: null }, ...extra });
 function archivedRoom(rounds = [{}], extra = {}) {
   return { id: 'achievement-dispatch-probe', phase: 'playing', plannedRounds: rounds.length,
-    players: [{ id: 'A', name: ' Player#1 ' }], rounds: rounds.map((round, index) => ({ number: index + 1,
+    players: [{ id: 'A', name: ' Player#1 ' }], rounds: rounds.map(({ declarations = [use()], reviews, ...round }, index) => ({ number: index + 1,
       confirmedAt: `2026-11-${String(10 + index).padStart(2, '0')}T00:00:00.000Z`,
-      records: { draft: { ...createDraftRecords(), picks: { A: 'probe' } } },
-      results: [result()], skills: [use()], ...round })), ...extra };
+      records: { draft: { ...createDraftRecords(), picks: { A: 'probe' } },
+        declarations: { ...createDeclarationRecords(), uses: declarations } },
+      results: [result()], skills: reviews ?? declarations.map(row => ({ id: row.id, status: 'approved' })),
+      probeInstances: [grant()], ...round })), ...extra };
 }
 
 test('achievement metadata: original 21 public objects and key order are unchanged, order is private assembly data', () => {
@@ -90,12 +97,14 @@ test('achievement use context: eligibility remains frozen, archived God owner an
       assert.equal(ctx.snapshot.current, ctx.round);
       assert.ok(Array.isArray(ctx.helpers.combatEvents));
       assert.equal(ctx.helpers.rawTrace(ctx.result), ctx.round.skillTrace);
-      assert.deepEqual(ctx.trace, ctx.helpers.skillTrace(ctx.result, ctx.skill, 'probe'));
+      assert.deepEqual(ctx.trace, ctx.helpers.skillTrace(ctx.result, ctx, 'probe'));
       return [{ name: ctx.ownerName, id: 'probe-award' }];
     } } };
   const reader = createGameplayAchievementReader({ animals: [animal], readers: { ...readers,
     godSkillEffectState: () => ({ effectStartRound: 9, effectStatus: 'active', awaitingBinding: false }) } });
-  const input = archivedRoom([{ skills: [use({ actorType: 'god', ownerId: 'old-god' })],
+  const input = archivedRoom([{ declarations: [use({ actorType: 'god', ownerId: 'old-god' })],
+    probeInstances: [grant({ instanceId: 'symbiosis:old-god:probe', owner: 'old-god', origin: 'symbiosis',
+      grantWindow: { from: 9, until: 100, rounds: null, boundaries: null } })],
     godResult: { playerId: 'old-god', boundPlayerId: 'A', borrowedAnimalKey: 'probe', judgeName: ' OldJudge#1 ' },
     skillTrace: [{ playerId: 'A', sourceId: 'A', requestId: 'use', animalKey: 'probe', actorType: 'god', ownerId: 'old-god', delta: 1 }],
   }], { god: { id: 'later-god', name: 'LaterJudge#1' } });
@@ -103,7 +112,7 @@ test('achievement use context: eligibility remains frozen, archived God owner an
   assert.equal(reader.events(input)[0].name, 'OldJudge#1');
   assert.equal(seen.length, 1);
   assert.equal(seen[0].snapshot.god.id, 'old-god');
-  assert.equal(seen[0].activeUses[0].skill, input.rounds[0].skills[0]);
+  assert.equal(seen[0].activeUses[0].declaration, input.rounds[0].records.declarations.uses[0]);
   assert.deepEqual(input, before);
   seen.length = 0;
   input.rounds[0].godResult.borrowedAnimalKey = 'parrot';
@@ -123,9 +132,12 @@ test('achievement boundaries: demo/tutorial/beta and unconfirmed games are suppr
   }
   assert.deepEqual(reader.events(archivedRoom([{ confirmedAt: null }])), []);
   assert.equal(rounds, 0);
-  for (const badUse of [use({ status: 'rejected' }), use({ kind: 'copy' }), use({ effectStatus: 'ineffective' }),
-    use({ awaitingBinding: true }), use({ playerId: 'outside' }), use({ actorType: 'god' })]) {
-    const input = archivedRoom([{ skills: [badUse], godResult: { automatic: true } }]);
+  for (const bad of [
+    { reviews: [{ id: 'use', status: 'rejected' }] }, { declarations: [use({ kind: 'copy' })] },
+    { probeState: { effectStatus: 'ineffective' } }, { probeState: { awaitingBinding: true } },
+    { declarations: [use({ playerId: 'outside' })] }, { declarations: [use({ actorType: 'god' })] },
+  ]) {
+    const input = archivedRoom([{ ...bad, godResult: { automatic: true } }]);
     assert.deepEqual(reader.events(input), []);
   }
   assert.equal(uses, 0);
@@ -147,13 +159,13 @@ test('achievement event ledger: each confirmed game repeats once, firstUnlocks k
 
 test('generic achievements: approved coin caps keep thresholds; complete zero-ledger match earns NPC but missing or offsetting evidence does not', () => {
   const reader = createGameplayAchievementReader({ readers });
-  const input = archivedRoom([{ skills: [], achievementReports: [
+  const input = archivedRoom([{ declarations: [], probeInstances: [], achievementReports: [
     { playerId: 'A', status: 'pending', coinCap: 99 }, { playerId: 'A', status: 'approved', coinCap: 17 },
     { playerId: 'A', status: 'approved', coinCap: 99 },
   ] }]);
   assert.deepEqual(reader.events(input).map(event => event.id), ['golden_miner', 'million_pounds']);
-  const zero = archivedRoom([{ skills: [], results: [result({ rank: 8, finalScore: -1 })] },
-    { skills: [], results: [result({ rank: 8, finalScore: -1 })] }], { phase: 'finished' });
+  const zero = archivedRoom([{ declarations: [], probeInstances: [], results: [result({ rank: 8, finalScore: -1 })] },
+    { declarations: [], probeInstances: [], results: [result({ rank: 8, finalScore: -1 })] }], { phase: 'finished' });
   assert.deepEqual(reader.events(zero).map(event => event.id), ['being_targeted', 'hello_npc']);
   zero.rounds[0].results[0].trace = [{ playerId: 'A', delta: 1 }, { playerId: 'A', delta: -1 }];
   assert.deepEqual(reader.events(zero).map(event => event.id), ['being_targeted']);

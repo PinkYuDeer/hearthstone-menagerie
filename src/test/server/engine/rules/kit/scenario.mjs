@@ -10,6 +10,8 @@ import { applyProductionFact, createProductionFacts } from '#test/server/engine/
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { createAbilitySelectionCommands } from '#server/engine/room/commands/ability-selection.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const copy = structuredClone;
 function applyPatch(input, path, value) {
@@ -36,7 +38,7 @@ export class RuleScenario {
     this.commandDefinitions = commandDefinitions;
     this.input = { id, phase: 'playing', roundNumber: matchRound,
       revision: 0, players: [], rounds: [], baseScores: copy(baseScores), judge: { id: 'judge' },
-      current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }) }, physicalRankings: [], rankings: [], skills: [], god: {},
+      current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords() }, physicalRankings: [], rankings: [], skills: [], god: {},
         adjustments: {}, combatEvents: [], battleReports: [], damageReports: [], notices: [] } };
     this.operations = new Map(); this.commands = [];
   }
@@ -61,7 +63,7 @@ export class RuleScenario {
       if (!this.input.players.some(row => row.id === id)) throw new RangeError('Unknown scenario player'); return id;
     };
     const use = id => {
-      const found = current.skills.find(row => row.id === id); if (!found) throw new RangeError('Unknown declaration'); return found;
+      const found = declarationUses(this.input).find(row => row.id === id); if (!found) throw new RangeError('Unknown declaration'); return found;
     };
     if (type === 'players') {
       if (new Set(data.ids).size !== data.ids.length || data.ids.some(id => typeof id !== 'string' || !id)) throw new TypeError('Distinct player identities required');
@@ -77,7 +79,7 @@ export class RuleScenario {
     }
     if (type === 'request') {
       if (!this.ruleSet) throw new TypeError('Scenario request requires an explicitly bound ruleSet');
-      if (current.skills.some(row => row.id === data.id)) throw new TypeError('Declaration identity already exists');
+      if (declarationUses(this.input).some(row => row.id === data.id)) throw new TypeError('Declaration identity already exists');
       const god = data.actor === 'god';
       const phase = data.stage == null ? this.input.phase : { pre: 'pregame', during: 'playing', post: 'postgame' }[data.stage];
       const actorId = god ? this.input.god?.id : player(data.actor);
@@ -168,7 +170,10 @@ export class RuleScenario {
         at: this.at, id: () => `${data.operationId}:audit:${++ids}`, ruleSet: this.ruleSet };
       const payload = { type: command.type, requestId: row.id, approved: false };
       command.validate(room, payload, ctx);
-      current.skills = copy(command.write(room, payload, ctx).patch['current.skills']);
+      for (const [path, value] of Object.entries(command.write(room, payload, ctx).patch)) {
+        if (!command.recordPaths.includes(path)) throw new RangeError(`Command wrote outside its record paths: ${path}`);
+        applyPatch(this.input, path, value);
+      }
       return;
     }
     throw new RangeError('Unknown scenario operation');

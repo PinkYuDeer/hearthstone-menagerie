@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { allowedAnimals } from '#server/engine/room/commands/draft.mjs';
 import { confirmEntryNotices } from '#test/server/engine/rules/support/helpers/unit-flow-entry-notices.mjs';
@@ -97,8 +98,8 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
   }
   const declare = (index, payload, { god = false } = {}) => {
     action(god ? judge : actors[index], god ? 'request_god_skill' : 'request_skill', { payload });
-    const requestId = room().current.skills.at(-1).id;
-    if (room().current.skills.find(request => request.id === requestId).status === 'pending')
+    const requestId = declarationUses(room()).at(-1).id;
+    if (declarationReview(room(), requestId).status === 'pending')
       action(judge, 'resolve_skill', { requestId, approved: true });
     return requestId;
   };

@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Minimal archived declarations for cross-game rules; never recompute results.
  * Source: architecture §3/§5, D3 / facts-contract F9, 1013/v2, 2026-11-03. */
 import { animalKeyOf, animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
@@ -5,9 +6,7 @@ import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 
 const list = value => Array.isArray(value) ? value : [];
-const kindOf = use => use.kind ?? use.payload?.mode ?? 'use';
-const withdrawn = use => use.withdrawn === true || use.withdrawnAt != null || use.withdrawnWithRequestId != null
-  || list(use.judgeUpdates).some(update => update.kind === 'withdrawal');
+const kindOf = use => use.kind;
 const sameOwner = (left, right) => right.actorType === 'god'
   ? left.actorType === 'god' && left.ownerId === right.ownerId
   : left.actorType !== 'god' && left.playerId === right.playerId;
@@ -25,24 +24,22 @@ function previousArchive(room, diagnostics) {
 }
 
 function historyDeclaration(round, use, diagnostics, definitions) {
-  const selectedAnimalKey = animalKeyOf(use.animalKey ?? round.records?.draft?.picks?.[use.playerId]);
+  const selectedAnimalKey = animalKeyOf(use.animalKey);
   const actorType = use.actorType === 'god' ? 'god' : 'player';
   const ownerId = actorType === 'god' ? use.ownerId : use.playerId;
   const subjectId = actorType === 'god' ? round.god?.boundPlayerId ?? use.playerId ?? null : use.playerId;
   let animalKey = selectedAnimalKey, grantUseId = null;
   const kind = kindOf(use), copied = isGrantProvider(selectedAnimalKey, definitions) && kind !== 'copy';
   if (copied) {
-    const explicit = use.sourceUseId ?? use.withdrawnWithRequestId;
-    const candidates = list(round.skills).filter(other => sameOwner(other, use) && kindOf(other) === 'copy'
-      && isGrantProvider(animalKeyOf(other.animalKey ?? round.records?.draft?.picks?.[other.playerId]), definitions)
-      && (explicit != null ? other.id === explicit : other.status === 'approved' && !withdrawn(other))
-      && (!use.createdAt || !other.createdAt || other.createdAt <= use.createdAt));
+    const explicit = use.sourceUseId;
+    const candidates = declarationUses({ current: round }).filter(other => sameOwner(other, use) && kindOf(other) === 'copy'
+      && isGrantProvider(animalKeyOf(other.animalKey), definitions) && explicit != null && other.id === explicit);
     if (candidates.length !== 1) {
       diagnostics.push({ code: candidates.length ? 'ambiguous_history_copy_grant' : 'missing_history_copy_grant', useId: use.id });
       return null;
     }
     const grant = candidates[0];
-    animalKey = animalKeyOf(grant.payload?.copiedAnimalKey ?? round.records?.draft?.picks?.[grant.payload?.targetId]);
+    animalKey = animalKeyOf(grant.payload?.copiedAnimalKey);
     if (animalDefinitionFor(animalKey, definitions)?.interactions.copy === 'forbidden' || use.payload?.copiedAnimalKey != null
       && animalKeyOf(use.payload.copiedAnimalKey) !== animalKey) {
       diagnostics.push({ code: 'history_copy_identity_mismatch', useId: use.id }); return null;
@@ -51,7 +48,7 @@ function historyDeclaration(round, use, diagnostics, definitions) {
   }
   const origin = actorType === 'god' ? 'symbiosis' : copied ? 'copy' : 'native';
   return { useId: use.id, instanceId: instanceIdFor(origin, ownerId, animalKey), selectedAnimalKey, animalKey,
-    ownerId, subjectId, actorType, origin, kind, status: use.status ?? 'pending', withdrawn: withdrawn(use),
+    ownerId, subjectId, actorType, origin, kind, status: declarationReview({ current: round }, use)?.status ?? 'pending', withdrawn: declarationIsWithdrawn(use),
     sourceUseId: grantUseId, grantUseId,
     payload: Object.hasOwn(use.payload ?? {}, 'targetId') ? { targetId: use.payload.targetId } : {},
     provenance: { recordType: 'skill', recordId: use.id, matchRound: round.number ?? round.roundNumber ?? null } };
@@ -65,11 +62,11 @@ export function readRoomHistory(room, definitions = {}) {
     try {
       const choices = Object.entries(round.records?.draft?.picks ?? {}).map(([subjectId, role]) => ({
         ownerId: subjectId, subjectId, origin: 'native', animalKey: animalKeyOf(role) }));
-      const godOwners = [...new Set(list(round.skills).filter(use => use.actorType === 'god').map(use => use.ownerId).filter(id => id != null))];
+      const godOwners = [...new Set(declarationUses({ current: round }).filter(use => use.actorType === 'god').map(use => use.ownerId).filter(id => id != null))];
       if (round.records?.draft?.godAnimalKey != null) choices.push({ ownerId: round.god?.ownerId ?? round.god?.id ?? (godOwners.length === 1 ? godOwners[0] : null),
         subjectId: round.god?.boundPlayerId ?? null, origin: 'symbiosis',
         animalKey: animalKeyOf(round.records?.draft?.godAnimalKey) });
-      const declarations = list(round.skills).filter(use => !use.automatic || use.automaticReason === 'score_only')
+      const declarations = declarationUses({ current: round })
         .map(use => historyDeclaration(round, use, diagnostics, definitions)).filter(Boolean);
       previous = immutable({ number: round.number ?? round.roundNumber ?? null, rulesVersion: round.records?.draft?.rulesVersion,
         confirmedAt: round.confirmedAt, choices, declarations });

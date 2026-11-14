@@ -1,3 +1,4 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ const animals = [
 ];
 const room = () => ({ id: 'selection-gate', phase: 'pregame', roundNumber: 2,
   players: [{ id: 'A', name: 'Owner' }, { id: 'B', name: 'Other' }], god: { id: 'J', name: 'Judge' },
-  current: { records: { draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' }, godAnimalKey: 'deer' } },
+  current: { records: { draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' }, godAnimalKey: 'deer' }, declarations: createDeclarationRecords() },
     skills: [], god: {} } });
 const derivation = () => ({ instances: [], placements: [], obligations: [], obligationState: {}, records: { declarations: [] },
   scoreInputs: { activationInputs: [] } });
@@ -104,10 +105,12 @@ test('动物validate只获得同所有者/实际能力/kind的已用输入，中
       targets: { count: 0 }, crossGame: {}, schema: { type: 'object', properties: {}, additionalProperties: false },
       validate(_payload, context) { inspected = context; } } };
   const input = room(), set = createRuleSet([definition]); input.current.records.draft.picks = { A: 'deer', B: 'deer' };
-  const original = { id: 'own', playerId: 'A', animalKey: 'deer', kind: 'use', status: 'approved', payload: {} };
-  input.current.skills = [original, { ...original, id: 'other-owner', playerId: 'B' },
-    { ...original, id: 'interrupted', status: 'rejected', withdrawn: true, interruption: { consumesCharge: true } },
-    { ...original, id: 'retired', status: 'rejected' }, { ...original, id: 'different-kind', kind: 'copy' }];
+  const original = { id: 'own', playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'deer', kind: 'use', payload: {}, revision: 0, withdrawal: { active: false } };
+  input.current.records.declarations.uses = [original, { ...original, id: 'other-owner', playerId: 'B', ownerId: 'B' },
+    { ...original, id: 'interrupted', withdrawal: { active: true } }, { ...original, id: 'retired' }, { ...original, id: 'different-kind', kind: 'copy' }];
+  input.current.skills = [{ id: 'own', status: 'approved' }, { id: 'other-owner', status: 'approved' },
+    { id: 'interrupted', status: 'rejected', interruption: { consumesCharge: true } },
+    { id: 'retired', status: 'rejected' }, { id: 'different-kind', status: 'approved' }];
   const clock = { state: 'known', value: { gameRound: 6, phase: 'combat' } };
   validateDeclaration(set, input, { ...original, payload: {} }, { excludeUseId: 'own', clock });
   assert.deepEqual(inspected.ownedUses.map(use => use.id), ['interrupted']);
@@ -117,7 +120,8 @@ test('动物validate只获得同所有者/实际能力/kind的已用输入，中
   definition.declare.charges = 1;
   const limited = createRuleSet([definition]);
   assert.throws(() => validateDeclaration(limited, input, { playerId: 'A', payload: {} }), { status: 409 });
-  input.current.skills = [{ ...original, status: 'rejected', withdrawn: true }];
+  input.current.records.declarations.uses = [{ ...original, withdrawal: { active: true } }];
+  input.current.skills = [{ id: original.id, status: 'rejected' }];
   assert.throws(() => validateDeclaration(limited, input, { playerId: 'A', payload: {} },
     { suppression: { interruptions: [{ useId: original.id }] } }), { status: 409 });
 });

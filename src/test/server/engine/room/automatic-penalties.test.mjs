@@ -1,3 +1,4 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
@@ -9,8 +10,8 @@ function fixture({ doubled = false } = {}) {
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 12 }, 'terminal');
   if (doubled) {
     input.current.records.draft.picks.C = 'cat';
-    input.current.skills.push({ id: 'cat-use-2', playerId: 'C', animalKey: 'cat', kind: 'use',
-      status: 'approved', payload: { gameRound: 1, effectiveRound: 2 }, createdAt: at, approvedAt: at });
+    input.current.records.declarations.uses.push(submittedUse({ id: 'cat-use-2', playerId: 'C', animalKey: 'cat', kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at }));
+  input.current.skills.push({ id: 'cat-use-2', status: 'approved', approvedAt: at });
   }
   for (const id of ids) physicalFact(input, 'tavern.upgrade', { playerId: id, gameRound: 2 },
     { upgraded: id === 'B', fromTier: 2, toTier: id === 'B' ? 3 : 2, explicitEvent: id === 'B' }, `upgrade-${id}`);

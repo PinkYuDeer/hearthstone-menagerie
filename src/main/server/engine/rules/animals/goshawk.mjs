@@ -1,3 +1,4 @@
+import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 苍鹰：赛前发动，以完整八人初始护甲筛选受限者，真实黑暗之赐累计次数供上限核对。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
@@ -96,7 +97,7 @@ function archivedEffectRound(room, _request, { fromRound, candidates = [], godSt
 }
 function archivedPrepareEffect(room, request, ctx) {
   const { base, state, fromRound, sourceId, players, name, runtimeSkillEffect, gameRoundLimit: GAME_ROUND_LIMIT } = ctx;
-  const data = request.payload ?? {};
+  const data = declarationReview(room, request)?.payload ?? {};
   if (data.armorBased === true && data.initialArmorByPlayer === undefined) {
     return { ...base, ...state, originalTargetId: null, targetIds: [], awaitingArmor: true, effectRound: fromRound,
       effectiveFromRound: fromRound, ineffective: !!state.awaitingBinding || state.effectStatus === 'ineffective',
@@ -108,10 +109,7 @@ function archivedPrepareEffect(room, request, ctx) {
     const originalTargetIds = ownArmor == null ? [] : [...players.keys()].filter(id => Number(armor[id]) > Number(ownArmor));
     const stateIneffective = !!state.awaitingBinding || state.effectStatus === 'ineffective';
     const executionEffects = originalTargetIds.map(targetId => {
-      const payload = { ...data, targetId };
-      delete payload.armorBased;
-      delete payload.initialArmorByPlayer;
-      return runtimeSkillEffect(room, { ...request, payload, summary: `${name(targetId)} 本局最多使用两次黑暗之赐。` });
+      return runtimeSkillEffect(room, request, { targetId, summary: `${name(targetId)} 本局最多使用两次黑暗之赐。` });
     });
     const activeEffects = executionEffects.filter(effect => !effect.ineffective);
     const immune = !stateIneffective && executionEffects.length > 0 && executionEffects.every(effect => effect.immune);

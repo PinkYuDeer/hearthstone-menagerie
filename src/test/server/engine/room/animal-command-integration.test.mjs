@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import deer from '#server/engine/rules/animals/deer.mjs';
@@ -21,10 +22,10 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
   test('deer 联动: public God declaration targets the future host → bound self link remains valid with zero delta', () => {
     const game = publicCombatGame({ godAnimal: 'deer', godHost: 3 });
     const requestId = game.declare(null, { targetId: game.subject }, { god: true });
-    const beforeBinding = game.room().current.skills.find(use => use.id === requestId);
-    assert.equal(beforeBinding.declaredBeforeBinding, true);
+    const beforeBinding = declarationUses(game.room()).find(use => use.id === requestId);
+    assert.equal(beforeBinding.beforeBinding, true);
     assert.equal(beforeBinding.playerId, null);
-    assert.equal(beforeBinding.status, 'approved');
+    assert.equal(declarationReview(game.room(), beforeBinding).status, 'approved');
     game.start(); game.bind(); game.rankings([game.subject, ...game.ids.filter(id => id !== game.subject)]);
     // The record keeps the declaration unbound; the executor projection carries the
     // effective subject and effect status (table B: playerId/effectStatus are projections).
@@ -53,7 +54,7 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     game.start(); game.bind(); game.rankings();
     const result = deriveScores(ruleSet, game.room());
     const own = effects(result).filter(row => row.source.useId === requestId);
-    assert.equal(game.room().current.skills.find(row => row.id === requestId).declaredBeforeBinding, true);
+    assert.equal(declarationUses(game.room()).find(row => row.id === requestId).beforeBinding, true);
     assert.equal(own[0].kind, 'note');
     assert.equal(delta(result, game.ids[2]), 0);
     assert.equal(result.needs.some(row => row.source.useId === requestId), false);

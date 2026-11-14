@@ -1,3 +1,4 @@
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { ANIMAL_KEYS, RULE_SET } from '#server/engine/rules/index.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { ANIMAL_REFRESH_REVEAL_MS } from '#server/engine/room/commands/room-roster.mjs';
@@ -9,6 +10,8 @@ const PASSIVES = PASSIVE_ROLES;
 const numbered = players => [...players].sort((a, b) => (a.number ?? a.seat ?? 9) - (b.number ?? b.seat ?? 9));
 const roleOf = pick => pick;
 const copy = value => value == null ? null : structuredClone(value);
+const declarationFor = (room, review) => declarationUses(room).find(use => use.id === review?.id) ?? null;
+const referenceFor = (room, review) => declarationFor(room, review) ?? review?.abilityRef ?? null;
 /** A declaration is offered in a phase only when its animal allows that stage. */
 function declarationStageAllowed(room, request) {
   const definition = definitionFor(effectiveRole(room, request));
@@ -63,14 +66,16 @@ export class DemoGuideController {
   }
 
   pendingFor(room, playerId) {
-    return (room.current.skills ?? []).find(request => request.actorType !== 'god' && request.playerId === playerId && request.status === 'pending' && (() => {
-      try { declarationStageAllowed(room, request); return true; } catch { return false; }
-    })()) ?? null;
+    const declaration = declarationUses(room).find(request => request.actorType !== 'god' && request.playerId === playerId
+      && declarationReview(room, request)?.status === 'pending' && (() => {
+        try { declarationStageAllowed(room, request); return true; } catch { return false; }
+      })());
+    return declaration ? declarationReview(room, declaration) : null;
   }
 
   reviewFor(room, playerId) {
-    return this.pendingFor(room, playerId) ?? (room.phase === 'playing' ? (room.current.skills ?? []).find(request => request.actorType !== 'god'
-      && request.playerId === playerId && request.status === 'approved' && request.collaboration?.mode === 'two_step'
+    return this.pendingFor(room, playerId) ?? (room.phase === 'playing' ? (room.current.skills ?? []).find(request => referenceFor(room, request)?.actorType !== 'god'
+      && referenceFor(room, request)?.playerId === playerId && request.status === 'approved' && request.collaboration?.mode === 'two_step'
       && !request.collaboration.completedAt && !['immune', 'ineffective'].includes(request.executionStatus)) : null)
       ?? (room.phase === 'pregame' ? this.entryNoticeFor(room, playerId) : null) ?? null;
   }
@@ -79,7 +84,7 @@ export class DemoGuideController {
   // field at once; the tutorial still stops at the owner to show the notice
   // and its receipts.
   entryNoticeFor(room, playerId) {
-    return (room.current.skills ?? []).find(request => request.actorType !== 'god' && request.playerId === playerId
+    return (room.current.skills ?? []).find(request => referenceFor(room, request)?.actorType !== 'god' && referenceFor(room, request)?.playerId === playerId
       && request.status === 'approved' && request.autoAccepted && !!request?.collaboration && !request.collaboration.completedAt) ?? null;
   }
 
@@ -90,13 +95,14 @@ export class DemoGuideController {
     return copy(payload);
   }
 
-  lesson(room, guide, request = null, purpose = 'guide', payload = null) {
-    const playerId = guide?.playerId ?? request?.playerId ?? null;
+  lesson(room, guide, review = null, purpose = 'guide', payload = null) {
+    const request = declarationFor(room, review);
+    const playerId = guide?.playerId ?? referenceFor(room, review)?.playerId ?? null;
     const player = room.players.find(item => item.id === playerId);
-    const animalKey = request ? effectiveRole(room, request) : guide?.animalKey ?? room.current.records.draft.picks[playerId];
+    const animalKey = request || review?.abilityRef ? effectiveRole(room, request, review) : guide?.animalKey ?? room.current.records.draft.picks[playerId];
     if (!animalKey) return {};
     const state = this.states.get(room.id);
-    return lessonFor(animalKey, { purpose, room, guide, request, mode: this.mode, payload,
+    return lessonFor(animalKey, { purpose, room, guide, request, review, mode: this.mode, payload,
       source: { playerId, number: player?.number ?? guide?.number ?? null,
         atQueueCursor: state?.queue[state.cursor] === playerId, receiptTaught: this.receiptTaught.has(room.id) },
       helpers: { numbered, botToken: id => this.controller.botToken(room, id) } }) ?? {};
@@ -141,7 +147,7 @@ export class DemoGuideController {
     state.scheduledReceipts.add(request.id);
     const acknowledged = request.collaboration.acknowledgedPlayerIds ?? [], startedAt = this.now();
     state.receiptSchedule = { requestId: request.id, entries: (request.collaboration.playerIds ?? [])
-      .filter(id => id !== request.playerId && !acknowledged.includes(id) && this.controller.botToken(room, id))
+      .filter(id => id !== referenceFor(room, request)?.playerId && !acknowledged.includes(id) && this.controller.botToken(room, id))
       .map(playerId => ({ playerId, dueAt: startedAt + 100 + this.random(1701) })).sort((a, b) => a.dueAt - b.dueAt) };
   }
 
@@ -291,7 +297,7 @@ export class DemoGuideController {
         const notice = this.reviewFor(room, playerId);
         if (notice) {
           this.set(state, room, { kind: 'review', step: 'intro', playerId,
-            requestId: notice.id, payload: copy(notice.payload), actionType: 'request_skill', explainAutomatic: true, detailed: true });
+            requestId: notice.id, payload: copy(declarationFor(room, notice)?.payload), actionType: 'request_skill', explainAutomatic: true, detailed: true });
           return;
         }
       }
@@ -359,7 +365,7 @@ export class DemoGuideController {
       if (!request || (request.collaboration?.acknowledgedPlayerIds ?? []).includes(active.playerId)) {
         this.receiptTaught.add(room.id);
         this.set(state, room, { kind: 'review', playerId: active.sourcePlayerId, sourcePlayerId: active.sourcePlayerId, requestId: active.requestId,
-          payload: copy(request?.payload), actionType: 'request_skill' });
+          payload: copy(declarationFor(room, request)?.payload), actionType: 'request_skill' });
         state.active.waiting = !this.reviewReady(room, request);
       }
     } else if (active.kind === 'elimination' && room.current.rankings.includes(active.playerId)) {
@@ -375,13 +381,13 @@ export class DemoGuideController {
       if (orientation && !this.orientationTaught.has(`${room.id}:${orientation.taughtKey}`)) {
         state.receiptOrientation = orientation;
         this.set(state, room, { kind: 'orientation', step: orientation.step, playerId: active.playerId,
-          requestId: request.id, payload: copy(request.payload), detailed: true });
+          requestId: request.id, payload: copy(declarationFor(room, request)?.payload), detailed: true });
         return this.guide(state);
       }
       if (lesson.scheduleReceipts) this.scheduleReceipts(state, room, request);
       if (lesson.recipientId) {
-        this.set(state, room, { kind: 'receipt', step: 'operate', sourcePlayerId: request.playerId,
-          playerId: lesson.recipientId, animalKey: effectiveRole(room, request), requestId: request.id,
+        this.set(state, room, { kind: 'receipt', step: 'operate', sourcePlayerId: referenceFor(room, request)?.playerId,
+          playerId: lesson.recipientId, animalKey: effectiveRole(room, declarationFor(room, request), request), requestId: request.id,
           payload: { requestId: request.id }, actionType: 'acknowledge_skill_collaboration', detailed: true });
         return this.guide(state);
       }
@@ -447,7 +453,7 @@ export class DemoGuideController {
       const plan = this.controller.playerPlan(room, judgeToken, active.playerId);
       const pending = this.reviewFor(room, active.playerId);
       if (plan) this.set(state, room, { kind: 'player', step: 'operate', playerId: active.playerId, plan });
-      else if (pending) this.set(state, room, { kind: 'review', playerId: active.playerId, requestId: pending.id, payload: copy(pending.payload), actionType: 'request_skill' });
+      else if (pending) this.set(state, room, { kind: 'review', playerId: active.playerId, requestId: pending.id, payload: copy(declarationFor(room, pending)?.payload), actionType: 'request_skill' });
       else this.progress(state, room);
       if (state.active.kind === 'review') state.active.waiting = !this.reviewReady(room, pending);
     }
@@ -480,7 +486,7 @@ export class DemoGuideController {
         room = this.controller.room(roomId, judgeToken);
         const request = room.current.skills.find(item => item.id === result.requestId);
         this.set(state, room, { kind: 'review', step: 'automatic', playerId,
-          requestId: request?.id, payload: copy(request?.payload), actionType: 'request_skill',
+          requestId: request?.id, payload: copy(declarationFor(room, request)?.payload), actionType: 'request_skill',
           explainAutomatic: true, detailed: true });
         return { ...result, guide: this.guide(state) };
       }
@@ -519,7 +525,7 @@ export class DemoGuideController {
         const request = room.current.skills.find(item => item.id === active.requestId);
         this.scheduleReceipts(state, room, request);
         this.set(state, room, { kind: 'review', playerId: active.playerId, requestId: active.requestId,
-          payload: copy(request?.payload), actionType: 'request_skill' });
+          payload: copy(declarationFor(room, request)?.payload), actionType: 'request_skill' });
         state.active.waiting = !this.reviewReady(room, request);
         return { changed: false, guide: this.sync(roomId, judgeToken) };
       }
@@ -645,7 +651,7 @@ export class DemoGuideController {
       const plan = this.controller.playerPlan(room, judgeToken, active.playerId);
       const pending = this.reviewFor(room, active.playerId);
       if (pending && !PASSIVES.has(active.animalKey)) {
-        this.set(state, room, { kind: 'review', playerId: active.playerId, requestId: pending.id, payload: copy(pending.payload), actionType: 'request_skill' });
+        this.set(state, room, { kind: 'review', playerId: active.playerId, requestId: pending.id, payload: copy(declarationFor(room, pending)?.payload), actionType: 'request_skill' });
         state.active.waiting = !this.reviewReady(room, pending);
       } else if (plan) this.set(state, room, { kind: 'player', step: 'operate', playerId: active.playerId, plan });
       else this.progress(state, room);
@@ -656,7 +662,7 @@ export class DemoGuideController {
       room = this.controller.room(roomId, judgeToken);
       const request = room.current.skills.find(item => item.id === result.requestId);
       this.set(state, room, { kind: 'review', playerId: active.playerId, requestId: result.requestId,
-        payload: copy(request?.payload ?? active.payload), actionType: active.actionType,
+        payload: copy(declarationFor(room, request)?.payload ?? active.payload), actionType: active.actionType,
         step: this.lesson(room, active, request).reviewStep ?? 'intro',
         explainAutomatic: automaticWithoutNotice(request) });
       return { ...result, guide: this.sync(roomId, judgeToken) };
@@ -669,9 +675,9 @@ export class DemoGuideController {
   playerSubmitted(roomId, judgeToken, requestId) {
     const room = this.controller.room(roomId, judgeToken), state = this.state(room, judgeToken);
     const request = room.current.skills.find(item => item.id === requestId);
-    if (!request || state.active?.playerId !== request.playerId) return;
-    this.set(state, room, { kind: 'review', playerId: request.playerId, requestId,
-      payload: copy(request.payload), actionType: 'request_skill', explainAutomatic: automaticWithoutNotice(request) });
+    if (!request || state.active?.playerId !== referenceFor(room, request)?.playerId) return;
+    this.set(state, room, { kind: 'review', playerId: referenceFor(room, request)?.playerId, requestId,
+      payload: copy(declarationFor(room, request)?.payload), actionType: 'request_skill', explainAutomatic: automaticWithoutNotice(request) });
     state.active.waiting = !this.reviewReady(room, request);
   }
 

@@ -1,3 +1,4 @@
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 乌龟：玄甲回响使动物技能加分减半、扣分免疫，基础名次分与裁判修正不变。
  * 先按原交互顺序处理技能效果，再由护甲算法调整作用于自己的分数。
  * 依据：图鉴「玄甲回响」、架构 §6；最后确认：2026-11-03。 */
@@ -68,10 +69,10 @@ function archivedGodEffectState(room, request, { roleNameFor }) {
 }
 function armorOwner(context, playerId, nativeRole, effectRound, {
   deriveGrants, animalForUse, loadAnimal, isGrantProvider, animalKeyIn, kindOf, active,
-  sameOwner, list, contains, whole, KERNEL_PARAMS,
+  sameOwner, contains, whole, KERNEL_PARAMS,
 }) {
   if (!context) return null;
-  const uses = list(context.current.skills);
+  const uses = declarationUses(context);
   let grants;
   try {
     grants = deriveGrants(context).filter(grant => grant.state === 'active'
@@ -108,7 +109,7 @@ function armorOwner(context, playerId, nativeRole, effectRound, {
       || animalKeyIn(copy.payload?.copiedAnimalKey) !== grant.animalKey) return null;
     // Current copies are pregame declarations. If an archive explicitly records
     // another stage, no round-qualified approval is available to date that grant.
-    if (copy.declarationPhase != null && !['pre', 'pregame'].includes(copy.declarationPhase)) return null;
+    if (copy.submittedPhase != null && !['pre', 'pregame'].includes(copy.submittedPhase)) return null;
   }
   const aliases = uses.filter(use => kindOf(use) !== 'copy' && (use.playerId === playerId || god && use.ownerId === grant.owner)
     && (animalKeyIn(use.animalKey) === grant.animalKey
@@ -120,7 +121,23 @@ function armorOwner(context, playerId, nativeRole, effectRound, {
     || grant.sourceUseId != null && use.sourceUseId != null && use.sourceUseId !== grant.sourceUseId)) return null;
   try { if (aliases.some(use => animalForUse(context, use) !== grant.animalKey)) return null; }
   catch { return null; }
-  // Passive current grants have no use record; a sole saved alias remains valid.
+  const reviews = (context.current.skills ?? []).filter(review => {
+    const ref = review.abilityRef;
+    return ref && (ref.playerId === playerId || god && ref.ownerId === grant.owner)
+      && ((ref.actorType === 'god') === god || animalKeyIn(ref.animalKey) === grant.animalKey
+        || animalKeyIn(ref.animalKey) != null && isGrantProvider(animalKeyIn(ref.animalKey)));
+  });
+  if (aliases.length + reviews.length > 1 || reviews.some(review => {
+    const ref = review.abilityRef;
+    return review.status !== 'approved' || review.interruption
+      || review.judgeUpdates?.some(update => update.kind === 'withdrawal')
+      || (context.current.skills ?? []).filter(other => other.id === review.id).length !== 1
+      || ref.playerId !== playerId || (ref.actorType === 'god') !== god
+      || god && ref.ownerId !== grant.owner || !god && ref.ownerId != null && ref.ownerId !== grant.owner
+      || animalKeyIn(ref.animalKey) !== grant.selectedAnimalKey
+      || (ref.sourceUseId != null && ref.sourceUseId !== grant.sourceUseId);
+  })) return null;
+  // Q references validate an existing grant; passive protection does not create S rows.
   return { sourceId: playerId, god, ...(god ? { ownerId: grant.owner } : {}) };
 }
 
@@ -134,7 +151,7 @@ export default defineAnimal({
   achievements: {
     definitions: [{ id: 'turtle_breath', title: '龟息大法',
       description: '乌龟在同一局累计实际抵消至少 3 分扣分。', order: 15 }],
-    forUse({ skill, data, result, activeUses, fromRound, finalRound, ownerName, helpers }) {
+    forUse({ instance, data, result, activeUses, fromRound, finalRound, ownerName, helpers }) {
       const { finite, recipientTrace } = helpers;
       // 被免疫的分不是护甲抵消；反弹层数决定护甲处理前的真实负值。
       function turtleSavedScore(entry) {
@@ -147,11 +164,11 @@ export default defineAnimal({
         return before < 0 ? -before : 0;
       }
       if (data.targetId != null) return [];
-      const turtles = activeUses.filter(item => item.animalKey === 'turtle' && item.skill.playerId === skill.playerId
-        && item.skill.payload?.targetId == null)
+      const turtles = activeUses.filter(item => item.animalKey === 'turtle' && item.instance.subject === instance.subject
+        && item.declaration?.payload?.targetId == null)
         .sort((a, b) => (a.state.effectStartRound ?? 1) - (b.state.effectStartRound ?? 1)
-          || Number(a.skill.actorType === 'god') - Number(b.skill.actorType === 'god'));
-      if (turtles[0]?.skill !== skill) return [];
+          || Number(a.instance.origin === 'symbiosis') - Number(b.instance.origin === 'symbiosis'));
+      if (turtles[0]?.instance.instanceId !== instance.instanceId) return [];
       const saved = (recipientTrace(result) ?? []).filter(entry =>
         Number.isInteger(entry.effectRound) && entry.effectRound >= fromRound && entry.effectRound <= finalRound)
         .reduce((total, entry) => total + turtleSavedScore(entry), 0);

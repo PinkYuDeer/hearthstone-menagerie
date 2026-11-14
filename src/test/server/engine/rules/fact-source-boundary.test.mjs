@@ -1,3 +1,5 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,14 +14,15 @@ for (const kind of ['armor.initial', 'eliminationRound', 'tavern.affordability']
   const initialArmorByPlayer = Object.fromEntries(players.map(({ id }) => [id, 2]));
   for (const status of ['approved', 'pending', 'withdrawn']) {
     const room = { id: 'source-boundary', roundNumber: 2, players,
-      current: { records: { draft: createDraftRecords({ rulesVersion: '1013' }) }, skills: [
-        { id: 'armor', playerId: 'p0', animalKey: 'goshawk', status, payload: { initialArmorByPlayer } },
-        { id: 'death', playerId: 'p1', animalKey: 'elephant', status, payload: { gameRound: 4 } },
-        { id: 'capacity', playerId: 'p2', animalKey: 'rabbit', status, evidenceRevision: 1,
-          payload: { effectiveRound: 4 }, collaboration: { verifiedCannotUpgradePlayerIds: ['p2'] },
+      current: { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { p0: 'goshawk', p1: 'elephant', p2: 'rabbit' } } }, skills: [
+        { id: 'armor', status, payload: { initialArmorByPlayer } },
+        { id: 'death', status, payload: { gameRound: 4 }, abilityRef: { playerId: 'p1', ownerId: 'p1', actorType: 'player', animalKey: 'elephant' } },
+        { id: 'capacity', status, evidenceRevision: 1, collaboration: { verifiedCannotUpgradePlayerIds: ['p2'] },
           judgeUpdates: [{ kind: 'rabbit_unable_to_upgrade', playerId: 'p2', gameRound: 4, evidenceRevision: 1 }],
           replies: [{ playerId: 'p2', evidenceRevision: 1, attachments: ['proof'] }] },
       ] } };
+    room.current.records.declarations.uses = [submittedUse({ id: 'armor', playerId: 'p0', animalKey: 'goshawk' }),
+      submittedUse({ id: 'capacity', playerId: 'p2', animalKey: 'rabbit', payload: { effectiveRound: 4 } })];
     {
       const key = kind === 'armor.initial' ? {} : { playerId: kind === 'eliminationRound' ? 'p1' : 'p2', gameRound: 4 };
       const facts = createRoomFacts(room);
@@ -68,7 +71,7 @@ test('R1.5 physical facts share coordinates across uses; moving a correction ret
 });
 
 test('R1.5 physical elimination reference cannot depend on the requesting ability', () => {
-  const room = { id: 'death-reference', players: [{ id: 'p' }], current: { records: { draft: createDraftRecords() }, eliminationRounds: { p: 4 } } };
+  const room = { id: 'death-reference', players: [{ id: 'p' }], current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, eliminationRounds: { p: 4 } } };
   const facts = createRoomFacts(room), expected = facts.get('eliminationRound', { playerId: 'p' });
   for (const requestId of ['native-use', 'copied-use', 'symbiosis-use'])
     assert.deepEqual(facts.get('eliminationRound', { playerId: 'p', requestId }), expected);

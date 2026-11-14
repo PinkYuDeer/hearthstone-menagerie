@@ -244,7 +244,7 @@ for (const source of ['native', 'copy', 'god']) {
 
 // 冻结成就旧证明：不改成新自然死亡/招募榜资格，也不重算归档爆炸。
 test('puffer achievement: archived winner needs zero no-kill trace and no actual lethal opponent kill in its window', () => {
-  const context = { skill: { playerId: 'A' }, result: { rank: 1 }, fromRound: 9, finalRound: 20,
+  const context = { declaration: null, instance: { instanceId: 'native-puffer', subject: 'A', origin: 'native' }, review: null, data: {}, result: { rank: 1 }, fromRound: 9, finalRound: 20,
     trace: [{ delta: 0, label: '河豚·毒液飞溅：未记录真正击杀，本项不触发' }], ownerName: 'Puffer#1',
     helpers: { combatEvents: [] } };
   const award = [{ name: 'Puffer#1', id: 'bomb_defusal_expert' }];

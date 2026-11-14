@@ -1,3 +1,4 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
@@ -11,8 +12,8 @@ function fixture({ viper = false } = {}) {
   const input = room();
   if (viper) {
     input.current.records.draft.picks.A = 'viper';
-    input.current.skills.push({ id: 'viper-use', playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'viper',
-      kind: 'use', status: 'approved', payload: { gameRound: 4, targetRank: 2 }, createdAt: at, approvedAt: at });
+    input.current.records.declarations.uses.push(submittedUse({ id: 'viper-use', playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'viper', kind: 'use', payload: { gameRound: 4, targetRank: 2 }, submittedAt: at }));
+  input.current.skills.push({ id: 'viper-use', status: 'approved', payload: { }, approvedAt: at });
   }
   let calls = 0, counter = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, {

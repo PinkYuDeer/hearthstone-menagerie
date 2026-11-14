@@ -122,7 +122,8 @@ test('真实beta机器人只做声明和本人回执，不运行动物模拟战�
     assert.deepEqual(current[field] ?? [], [], `${field} cannot be fabricated by a real beta bot`);
   }
   assert.equal(current.god.boundPlayerId == null, true);
-  assert.equal(current.skills.find(use => use.animalKey === 'goshawk').payload.initialArmorByPlayer, undefined);
+  const goshawk = current.records.declarations.uses.find(use => use.animalKey === 'goshawk');
+  assert.equal(current.skills.find(use => use.id === goshawk.id).payload?.initialArmorByPlayer, undefined);
 });
 
 test('真实beta机器人提出选择形态但等待裁判确认，不替裁判登记事实', () => {

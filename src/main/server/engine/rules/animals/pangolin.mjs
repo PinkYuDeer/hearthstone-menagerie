@@ -1,3 +1,4 @@
+import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 穿山甲：进入对局自动生效，第 1、2 回合除能力持有者外不得上场随从，实际执行另行核对。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
@@ -150,14 +151,16 @@ export default defineAnimal({
       const notificationIntro = mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
         && source.number === 8 && !!request;
       let recipientId = null;
+      const review = request ? declarationReview(room, request) : null;
+      const reference = review?.abilityRef ?? request;
       if (mode === 'player' && room.roundNumber === 1 && room.phase === 'pregame' && !source.receiptTaught
         && guide?.kind === 'review' && (source.number ?? guide.number) === 8 && source.atQueueCursor
-        && request?.playerId === source.playerId && request.actorType !== 'god' && request.status === 'approved'
-        && request.collaboration) {
+        && reference?.playerId === source.playerId && reference.actorType !== 'god' && review?.status === 'approved'
+        && review.collaboration) {
         const affected = new Set(request.runtimeEffect?.targetIds ?? []);
-        recipientId = helpers.numbered(room.players).find(player => player.id !== request.playerId
-          && request.collaboration.playerIds.includes(player.id) && affected.has(player.id)
-          && !request.collaboration.acknowledgedPlayerIds?.includes(player.id) && helpers.botToken(player.id))?.id ?? null;
+        recipientId = helpers.numbered(room.players).find(player => player.id !== reference.playerId
+          && review.collaboration.playerIds.includes(player.id) && affected.has(player.id)
+          && !review.collaboration.acknowledgedPlayerIds?.includes(player.id) && helpers.botToken(player.id))?.id ?? null;
       }
       return { holdReviewIntro, recipientId, notificationIntro };
     },

@@ -1,11 +1,11 @@
+import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 /** Read persisted inputs without promoting legacy effect/obligation caches to facts.
  * Source: refactor checklist 1.6 / architecture §3, 1013/v2, 2026-11-03. */
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
-import { animalForUse, instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
+import { declarationIdentity, declarationInputs, abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
+import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 import { diceReferences } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
-import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
-import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
-import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
+import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
 
 const manualUpdateKinds = new Set(['request_revision', 'panda_adjudication', 'elimination_timing',
   'upgrade_affordability_review', 'rabbit_unable_to_upgrade', 'hawk_armor_declaration',
@@ -16,12 +16,6 @@ const clone = structuredClone;
 const list = value => Array.isArray(value) ? value : [];
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => own(value, key)).map(key => [key, clone(value[key])]));
-const kindOf = use => use.kind ?? use.payload?.mode ?? 'use';
-const sameOwner = (left, right) => right.actorType === 'god'
-  ? left.actorType === 'god' && left.ownerId === right.ownerId
-  : left.actorType !== 'god' && left.playerId === right.playerId;
-const withdrawn = use => use.withdrawn === true || use.withdrawnAt != null || use.withdrawnWithRequestId != null
-  || list(use.judgeUpdates).some(update => update.kind === 'withdrawal');
 function authority(value, fallback = 'human') {
   if (value?.authority) return value.authority;
   if (['companion', 'ingest_auto'].includes(value?.source) || value?.automatic === true) return 'ingest_auto';
@@ -32,38 +26,7 @@ function definitionFor(key, options) {
   if (!definition) throw new RangeError('Animal definition missing from explicit record set');
   return definition;
 }
-function identity(room, use, options) {
-  const selected = animalKeyOf(use.animalKey ?? room.current?.records?.draft?.picks?.[use.playerId]);
-  const ability = resolveSelectedAbility(room, { animalKey: selected,
-    actorType: use.actorType, ownerId: use.ownerId, playerId: use.playerId }, options);
-  if (ability == null) throw new RangeError('Ability form requires judge confirmation');
-  const animalKey = animalForUse(room, use, options), ownerId = use.actorType === 'god' ? use.ownerId : use.playerId;
-  definitionFor(animalKey, options);
-  const origin = use.actorType === 'god' ? 'symbiosis' : isGrantProvider(ability, options) && kindOf(use) !== 'copy' ? 'copy' : 'native';
-  return { useId: use.id, instanceId: instanceIdFor(origin, ownerId, animalKey), animalKey, origin,
-    ownerId, subjectId: use.actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : use.playerId };
-}
-function copySource(room, use, animalKey, options) {
-  const copies = list(room.current?.skills).filter(other => other !== use && sameOwner(other, use)
-    && kindOf(other) === 'copy'
-    && animalKeyOf(other.payload?.copiedAnimalKey ?? resolveSelectedAbility(room, { playerId: other.payload?.targetId }, options)) === animalKey);
-  const explicit = use.sourceUseId ?? use.withdrawnWithRequestId;
-  if (explicit != null) return copies.find(other => other.id === explicit)?.id ?? explicit;
-  // Old rooms have no copy-use foreign key. Retain the latest matching grant
-  // already submitted at declaration time; an unrelated later copy cannot own it.
-  return copies.filter(other => !use.createdAt || !other.createdAt || other.createdAt <= use.createdAt).at(-1)?.id ?? null;
-}
 function payloadInput(use, animalKey, room, payload = use.payload ?? {}, options) {
-  if (kindOf(use) === 'copy') {
-    const result = pick(payload, ['targetId']);
-    const copied = payload.copiedAnimalKey ?? resolveSelectedAbility(room, { playerId: payload.targetId }, options);
-    if (copied != null) {
-      const key = animalKeyOf(copied);
-      definitionFor(key, options);
-      result.copiedAnimalKey = key;
-    }
-    return result;
-  }
   const definition = definitionFor(animalKey, options);
   if (definition.records?.payloadInput) return definition.records.payloadInput(room, use, { payload, pick });
   const schemaInput = (value, schema) => {
@@ -74,30 +37,15 @@ function payloadInput(use, animalKey, room, payload = use.payload ?? {}, options
   };
   return schemaInput(payload, definition.declare?.schema ?? { properties: {} });
 }
-function isDeclaration(use, animalKey, options) {
-  if (kindOf(use) === 'copy') return true;
-  if (isPassiveAnimal(definitionFor(animalKey, options))) return false;
-  // automatic=true also marks real submitted score-only declarations (including
-  // koi). Keep them; only synthesized passive/entry requests have no human input.
-  return !use.automatic || use.automaticReason === 'score_only';
-}
 function approvalIsAutomatic(use) {
   return use.autoAccepted === true || use.automatic === true
     || list(use.judgeUpdates).some(update => ['automatic_confirmation', 'automatic_acceptance', 'automatic_passive', 'automatic_entry_notice'].includes(update.kind));
 }
 
-function declaration(room, use, id, options) {
-  const revisions = list(use.judgeUpdates).filter(update => update.kind === 'request_revision');
-  return { ...id, sourceUseId: id.origin === 'copy' || id.origin === 'symbiosis' && isGrantProvider(resolveSelectedAbility(room, use, options), options) && kindOf(use) !== 'copy'
-    ? copySource(room, use, id.animalKey, options) : null,
-  kind: kindOf(use), payload: payloadInput(use, id.animalKey, room, use.payload ?? {}, options),
-  revision: use.revision ?? revisions.length, status: use.status ?? 'pending',
-  approvedAt: use.approvedAt ?? (use.status === 'approved' ? use.resolvedAt ?? null :
-    list(use.judgeUpdates).find(update => update.kind === 'withdrawal' && update.previousStatus === 'approved')?.previousState?.approvedAt ?? null),
-  withdrawn: withdrawn(use), ...pick(use, ['createdAt', 'declarationPhase', 'declaredRound', 'declaredBeforeBinding',
-    'withdrawnAt', 'withdrawnBy', 'withdrawalReason', 'withdrawnWithRequestId', 'operationId', 'interruption']) };
-}
-
+/** @param {Record<string, unknown>[]} output
+ * @param {{id: string, evidenceRevision?: number}} use
+ * @param {{acknowledgements?: unknown[], completions?: unknown[], judgeNotificationConfirmation?: Record<string, unknown>}} collaboration
+ * @param {{retired?: boolean, historyId?: string | null, evidenceRevision?: number}} [options] */
 function recordAcks(output, use, collaboration, { retired = false, historyId = null, evidenceRevision = use.evidenceRevision ?? 0 } = {}) {
   if (!collaboration) return;
   const context = { useId: use.id, evidenceRevision, retired, historyId };
@@ -113,10 +61,9 @@ function recordAcks(output, use, collaboration, { retired = false, historyId = n
     ...pick(collaboration.judgeNotificationConfirmation, ['confirmedAt', 'confirmedBy', 'missingPlayerIds']) });
 }
 
-function requestDecisions(room, use, id, output, options) {
+function requestDecisions(room, declaration, use, id, output, options) {
   const updates = list(use.judgeUpdates), automatic = approvalIsAutomatic(use);
-  if (['approved', 'rejected'].includes(use.status) && !withdrawn(use)
-    && (!use.automatic || use.automaticReason === 'score_only')) output.push({
+  if (['approved', 'rejected'].includes(use.status) && (!declaration || !declarationIsWithdrawn(declaration))) output.push({
     useId: use.id, instanceId: id.instanceId, kind: 'review', status: use.status,
     authority: automatic ? 'system' : 'human', at: use.resolvedAt ?? null,
     ...pick(use, ['judgeNote']) });
@@ -148,22 +95,31 @@ function penaltyRecord(penalty) {
   return result;
 }
 
-/** Each returned value is detached; reading or editing it never changes room. */
-export function roomRecords(room, { animals } = {}) {
+/** Each returned value is detached; reading or editing it never changes room.
+ * @param {import('../../room/records/declaration-record-types.js').DeclarationRoom} room
+ * @param {{animals?: ReadonlyArray<import('../declaration-types.js').AnimalDefinition>, instances?: ReturnType<typeof deriveGrants>}} [options] */
+export function roomRecords(room, { animals, instances } = {}) {
   const options = { animals };
-  const result = { declarations: [], decisions: [], locks: [], penalties: [], acks: [] };
+  const declarations = declarationInputs(room, options);
   const current = room.current ?? {};
+  const references = list(current.skills).some(review => review.abilityRef)
+    ? abilityReferenceInputs(room, instances ?? deriveGrants(room, options)) : { rows: [], diagnostics: [] };
+  /** @type {{declarations: ReturnType<typeof declarationInputs>['rows'], abilityReferences: ReturnType<typeof abilityReferenceInputs>['rows'], diagnostics: Array<{code: string, useId: string}>, decisions: Record<string, unknown>[], locks: Record<string, unknown>[], penalties: Record<string, unknown>[], acks: Record<string, unknown>[]}} */
+  const result = { declarations: declarations.rows, abilityReferences: references.rows,
+    diagnostics: [...declarations.diagnostics, ...references.diagnostics], decisions: [], locks: [], penalties: [], acks: [] };
   for (const input of list(current.abilityInputs)) result.decisions.push({ kind: 'abilityInput',
     ...pick(input, ['id', 'instanceId', 'useId', 'animalKey', 'registrationId', 'participant', 'scope',
       'basis', 'payload', 'actor', 'recordedAt', 'supersedesId']), authority: 'human' });
   for (const transaction of Object.values(current.declarationWaivers ?? {}))
     result.decisions.push({ kind: 'declarationWaiver', authority: 'human', transaction: clone(transaction) });
-  for (const use of list(current.skills)) {
-    const id = identity(room, use, options);
-    if (isDeclaration(use, id.animalKey, options)) result.declarations.push(declaration(room, use, id, options));
-    requestDecisions(room, use, id, result.decisions, options);
-    const definition = definitionFor(id.animalKey, options);
-    if (definition.random?.dice) result.locks.push(...(definition.records?.locks?.(room, use, { id, pick }) ?? []));
+  const anchors = references.rows;
+  /** @type {Map<string, ReturnType<typeof declarationInputs>['rows'][number] | ReturnType<typeof abilityReferenceInputs>['rows'][number]>} */
+  const identities = new Map(result.declarations.map(use => [use.useId, use]));
+  for (const anchor of anchors) identities.set(anchor.useId, anchor);
+  for (const [useId, id] of identities) {
+    const declaration = declarationUses(room).find(use => use.id === useId);
+    const use = declarationReview(room, useId) ?? { id: useId };
+    requestDecisions(room, declaration, use, id, result.decisions, options);
     recordAcks(result.acks, use, use.collaboration);
     if (use.acknowledgedAt && use.status === 'pending' && !use.collaboration) result.acks.push({
       useId: use.id, kind: 'received', authority: 'human', acknowledgedAt: use.acknowledgedAt });
@@ -202,7 +158,12 @@ export function roomRecords(room, { animals } = {}) {
       metric: record.metric ?? null, gameRound: record.gameRound ?? record.fact?.gameRound ?? null,
       ...(collection === 'settlementFacts' ? { version: record.version, blocks: ['settlement->committed'] } : {}) });
   }
-  result.locks = result.locks.map(lock => ({ ...lock, refs: diceReferences(lock) }));
+  result.locks = list(current.records?.declarations?.diceRolls).map(roll => {
+    const use = declarationUses(room).find(use => use.id === roll.useId);
+    if (!use) throw new TypeError('Dice roll has no declaration');
+    const lock = { ...clone(roll), kind: 'dice', instanceId: declarationIdentity(room, use, options).instanceId };
+    return { ...lock, refs: diceReferences(lock) };
+  });
   return result;
 }
 

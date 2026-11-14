@@ -8,6 +8,7 @@ import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const clone = structuredClone;
 const phases = ['playing', 'postgame', 'settlement'];
@@ -19,8 +20,7 @@ const combatAnimals = animalsFor('record_combat');
 const battleAnimals = animalsFor('record_skill_battle');
 const damageAnimals = animalsFor('report_skunk_damage');
 const live = row => ['pending', 'approved'].includes(row.status) && !row.withdrawn;
-const activeUse = row => row.status === 'approved' && !row.withdrawn && !row.withdrawnAt
-  && !row.withdrawnWithRequestId && (row.kind ?? row.payload?.mode) !== 'copy';
+const activeUse = (room, row) => declarationReview(room, row)?.status === 'approved' && !row.withdrawal.active && row.kind !== 'copy';
 const eventActive = row => !row.withdrawn && !['withdrawn', 'revoked', 'rejected'].includes(row.status)
   && (!row.ingestCombat || row.ingestCombat.state === 'active');
 const actor = ctx => ({ name: ctx.actor.name, role: ctx.actor.role, playerId: ctx.actor.playerId ?? null });
@@ -65,8 +65,8 @@ function source(room, payload, ctx, allowed) {
   if (owner && (payload.actorType === 'god' || payload.ownerId != null && payload.ownerId !== owner.id))
     fail('选手只能登记本人非上帝技能', 403);
   if (payload.playerId != null && owner && payload.playerId !== owner.id) fail('只能登记自己的战斗事实', 403);
-  const explicit = payload.skillRequestId == null ? null : room.current.skills.find(row => row.id === payload.skillRequestId);
-  if (payload.skillRequestId != null && (!explicit || !activeUse(explicit))) fail('请先确认本项有效技能声明', 409);
+  const explicit = payload.skillRequestId == null ? null : declarationUses(room).find(row => row.id === payload.skillRequestId);
+  if (payload.skillRequestId != null && (!explicit || !activeUse(room, explicit))) fail('请先确认本项有效技能声明', 409);
   const subjectId = explicit?.actorType === 'god' ? godSubject : explicit?.playerId ?? owner?.id ?? payload.playerId;
   player(room, subjectId);
   if (payload.playerId != null && payload.playerId !== subjectId) fail('登记主体与技能归属不一致');
@@ -84,17 +84,16 @@ function source(room, payload, ctx, allowed) {
       const selected = resolveSelectedAbility(room, { animalKey: choiceKey, playerId: subjectId, actorType, ownerId }, RULE_SET);
       if (selected == null) return;
       if (!isGrantProvider(selected, RULE_SET)) { add(selected, actorType, ownerId); return; }
-      const copies = room.current.skills.filter(row => row.status === 'approved' && !row.withdrawn && !row.withdrawnAt
-        && !row.withdrawnWithRequestId && (row.kind ?? row.payload?.mode) === 'copy'
+      const copies = declarationUses(room).filter(row => declarationReview(room, row)?.status === 'approved'
+        && !row.withdrawal.active && row.kind === 'copy'
         && (actorType === 'god' ? row.actorType === 'god' && row.ownerId === ownerId
           : row.actorType !== 'god' && row.playerId === ownerId));
       if (copies.length > 1) fail('多个复制授予来源，请先明确有效声明', 409);
-      if (copies.length) add(copies[0].payload?.copiedAnimalKey
-        ?? resolveSelectedAbility(room, { playerId: copies[0].payload?.targetId }, RULE_SET), actorType, ownerId);
+      if (copies.length && copies[0].payload.copiedAnimalKey) add(copies[0].payload.copiedAnimalKey, actorType, ownerId);
     };
     choice(room.current.records.draft.picks[subjectId], 'player', subjectId);
     if (godSubject === subjectId && room.god?.id) choice(room.current.records.draft.godAnimalKey, 'god', room.god.id);
-    for (const use of room.current.skills.filter(row => activeUse(row)
+    for (const use of declarationUses(room).filter(row => activeUse(room, row)
       && (row.actorType === 'god' ? godSubject === subjectId : row.playerId === subjectId))) {
       const animalKey = animalForUse(room, use);
       if (!isPassiveAnimal(definition(animalKey))) add(animalKey, use.actorType === 'god' ? 'god' : 'player',
@@ -182,7 +181,7 @@ function combatSource(room, payload, ctx, fields) {
   if (ctx.actor.role === 'judge' && payload.skillRequestId == null) {
     const supportsSettlement = key => registrationsFor(definition(key), 'record_combat')
       .some(row => row.phases.includes('settlement'));
-    const use = room.current.skills.find(row => activeUse(row) && supportsSettlement(animalForUse(room, row)));
+    const use = declarationUses(room).find(row => activeUse(room, row) && supportsSettlement(animalForUse(room, row)));
     if (use) return { use, animalKey: animalForUse(room, use) };
     const passiveKey = Object.keys(room.current.records.draft.picks).map(playerId => resolveSelectedAbility(room, { playerId }, RULE_SET))
       .find(key => key != null && isPassiveAnimal(definition(key)) && supportsSettlement(key));

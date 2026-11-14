@@ -1,3 +1,4 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
@@ -16,7 +17,7 @@ function archivedRoom() {
   const picks = Object.fromEntries(ids.map((id, index) => [id, keys[index]]));
   const results = ids.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: baseScores[index],
     skillScore: 0, adjustment: 0, penaltyScore: 0, finalScore: baseScores[index], trace: [] }));
-  const game = { records: { draft: { ...createDraftRecords({ rulesVersion: RULES_VERSION }), picks } }, number: 1, rankings: ids, physicalRankings: ids,
+  const game = { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: RULES_VERSION }), picks } }, number: 1, rankings: ids, physicalRankings: ids,
     god: {}, skills: [], combatEvents: [], battleReports: [], damageReports: [],
     eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])),
     results, confirmedAt: '2026-11-06T12:00:00.000Z' };

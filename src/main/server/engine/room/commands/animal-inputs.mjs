@@ -3,12 +3,12 @@ import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { deriveGrants, animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { isPassiveAnimal, validateSchemaValue } from '#server/engine/rules/kernel/declarations.mjs';
 import { immutable, canonicalText } from '#server/engine/rules/shared/immutable.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const clone = structuredClone;
 const plain = value => value && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const active = use => use.status === 'approved' && !use.withdrawn && !use.withdrawnAt && !use.withdrawnWithRequestId
-  && !(use.judgeUpdates ?? []).some(update => update.kind === 'withdrawal');
+const active = (room, use) => declarationReview(room, use)?.status === 'approved' && !use.withdrawal.active;
 const same = (left, right) => canonicalText(left) === canonicalText(right);
 const safeKeys = value => {
   if (Array.isArray(value)) return value.map(safeKeys);
@@ -35,10 +35,10 @@ function selectedSource(room, payload, ruleSet) {
   const instance = grants[0], definition = ruleSet.animals.find(animal => animal.key === instance.animalKey);
   if (!definition || definition.status !== 'released') reject('当前能力未加载或未发布', 409);
   if (instance.sourceUseId != null) {
-    const grants = (room.current.skills ?? []).filter(use => use.id === instance.sourceUseId && active(use));
+    const grants = declarationUses(room).filter(use => use.id === instance.sourceUseId && active(room, use));
     if (grants.length !== 1) reject('能力授予记录不完整或已撤销', 409);
   }
-  const uses = (room.current.skills ?? []).filter(use => active(use) && (use.kind ?? use.payload?.mode) !== 'copy'
+  const uses = declarationUses(room).filter(use => active(room, use) && use.kind !== 'copy'
     && (payload.useId == null || use.id === payload.useId)
     && use.playerId === instance.subject
     && (use.actorType === 'god' ? use.ownerId === instance.owner && instance.origin === 'symbiosis'

@@ -1,3 +1,4 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -257,12 +258,13 @@ for (const source of ['native', 'copy', 'god']) {
 
 // 成就最低层：已确认归档DTO的真击杀集合，不重算规则分数。
 test('wolf归档成就：三名不同指定目标均在有效窗口真击杀才授予', () => {
-  const skill = { id: 'archive-wolf', playerId: 'A' };
+  const declaration = submittedUse({ id: 'archive-wolf', playerId: 'A', animalKey: 'wolf', payload: { targetIds: ['B', 'C', 'D'] } });
   const events = ['B', 'C', 'D'].map((victimId, index) => ({ id: `archive-kill-${index}`, killerId: 'A',
     victimId, gameRound: 9 + index, lethal: true }));
   const context = { snapshot: { current: { confirmedAt: '2026-11-13T00:00:00.000Z' } },
-    results: new Map(roster.map(playerId => [playerId, { playerId }])), skill,
-    data: { targetIds: ['B', 'C', 'D'] }, state: { effectStartRound: 9 }, ownerName: 'ArchiveWolf',
+    results: new Map(roster.map(playerId => [playerId, { playerId }])), declaration,
+    instance: { instanceId: 'native-wolf', subject: 'A', origin: 'native' }, review: { id: declaration.id, status: 'approved' },
+    data: declaration.payload, state: { effectStartRound: 9 }, ownerName: 'ArchiveWolf',
     helpers: { combatEvents: events, readers: { finishedGameRoundFor: () => 11 } } };
   assert.deepEqual(wolf.achievements.forUse(context), [{ name: 'ArchiveWolf', id: 'jungle_king_wolf' }]);
   for (const combatEvents of [events.slice(0, 2), events.map((event, index) => index ? event : { ...event, lethal: false }),

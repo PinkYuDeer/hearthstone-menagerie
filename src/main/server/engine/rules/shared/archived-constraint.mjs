@@ -14,7 +14,7 @@ export function archivedGlobalConstraint(room, context, {
   const reversalTargets = [...targetIds, ...exemptions.filter(id => !protectedAt(id))];
   const restrictionReversals = ineffective ? [] : reversalTargets.map(targetId => {
     const layers = reflectionLayerLedger(reflectionSkills(room).filter(skill => skill.payload.targetId === targetId
-      && effectRound >= godStartRound(room, skill)), targetId);
+      && effectRound >= godStartRound(room, skill)), targetId, room);
     return layers.length ? { targetId, reversed: layers.length % 2 === 1,
       reflectionRequestIds: layers.map(layer => layer.requestId),
       reflectionLayers: layers.map(layer => ({ ...layer, targetId })) } : null;

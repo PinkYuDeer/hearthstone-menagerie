@@ -1,3 +1,5 @@
+import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +26,7 @@ const copier = definition('test-copy-provider', { archetype: 'meta', copyProvide
 const selector = (symbiosis = 'window') => definition('test-selector', { archetype: 'meta', symbiosis,
   selection: { count: 1, excludeSelf: true, ignoreBans: true }, grants: () => [] });
 const room = (key, godKey = key) => ({ phase: 'pregame', roundNumber: 1, players: ['SOURCE', 'TARGET', 'DONOR'].map(id => ({ id })),
-  god: { id: 'GOD' }, current: { records: { draft: { ...createDraftRecords(), picks: { SOURCE: key }, godAnimalKey: godKey } },
+  god: { id: 'GOD' }, current: { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { SOURCE: key }, godAnimalKey: godKey } },
     god: { boundPlayerId: 'TARGET' }, skills: [] } });
 const forbidden = action => assert.throws(action, error => error.status === 409 && error.code === 'symbiosis_forbidden');
 const missingGrant = action => assert.throws(action, error => error.status === 409 && /合法自动授予/.test(error.message));
@@ -33,8 +35,8 @@ const native = { playerId: 'SOURCE', kind: 'use', payload: {} };
 function copiedRoom(target, { divine = false } = {}) {
   const input = room(copier.key), owner = divine ? { actorType: 'god', ownerId: 'GOD' } : { playerId: 'SOURCE' };
   input.current.records.draft.picks.DONOR = target.key;
-  input.current.skills.push({ ...owner, id: 'approved-copy', animalKey: copier.key, kind: 'copy', status: 'approved',
-    payload: { mode: 'copy', targetId: 'DONOR', copiedAnimalKey: target.key } });
+  setDeclarations(input, [submittedUse({ ...owner, playerId: divine ? 'TARGET' : 'SOURCE', id: 'approved-copy', animalKey: copier.key, kind: 'copy',
+    payload: { targetId: 'DONOR', copiedAnimalKey: target.key } })], [{ id: 'approved-copy', status: 'approved' }]);
   return input;
 }
 
@@ -81,7 +83,7 @@ test('God borrowed copy provider cannot create or execute a forbidden symbiotic 
     const input = copiedRoom(target, { divine: true }), grants = deriveGrants(input, rules);
     assert.ok(grants.some(row => row.origin === 'symbiosis' && row.animalKey === copier.key));
     assert.equal(grants.some(row => row.origin === 'symbiosis' && row.animalKey === target.key), false);
-    const unapproved = copiedRoom(target, { divine: true }); unapproved.current.skills = [];
+    const unapproved = copiedRoom(target, { divine: true }); setDeclarations(unapproved);
     forbidden(() => validateDeclaration(rules, unapproved, { ...god, kind: 'copy', payload: { targetId: 'DONOR' } }));
     forbidden(() => validateDeclaration(rules, input, god));
     missingGrant(() => validatePassiveGrant(rules, input, { animalKey: target.key, ownerId: 'GOD', subjectId: 'TARGET', origin: 'symbiosis' }));
@@ -89,7 +91,7 @@ test('God borrowed copy provider cannot create or execute a forbidden symbiotic 
     assert.ok(deriveGrants(ordinary, rules).some(row => row.origin === 'copy' && row.animalKey === target.key));
     if (passive) assert.equal(validatePassiveGrant(rules, ordinary, { animalKey: target.key, ownerId: 'SOURCE', origin: 'copy' }).record, false);
     else assert.equal(validateDeclaration(rules, ordinary, native).animalKey, target.key);
-    const blank = copiedRoom(target); blank.current.skills = [];
+    const blank = copiedRoom(target); setDeclarations(blank);
     assert.equal(validateDeclaration(rules, blank, { ...native, kind: 'copy', payload: { targetId: 'DONOR' } }).payload.copiedAnimalKey, target.key);
   }
 });

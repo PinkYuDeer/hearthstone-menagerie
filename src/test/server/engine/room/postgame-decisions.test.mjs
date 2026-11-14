@@ -1,3 +1,4 @@
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POSTGAME_DECISION_COMMANDS } from '#server/engine/room/commands/postgame-decisions.mjs';
@@ -26,8 +27,7 @@ function pandaRoom(withUse = false) {
   const input = room({ phase: 'postgame' });
   input.current.records.draft.picks.A = 'panda'; input.current.physicalRankings = [...ids];
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
-  if (withUse) input.current.skills.push({ id: 'actual-panda-use', playerId: 'A', animalKey: 'panda',
-    kind: 'use', status: 'approved', payload: {}, resolvedAt: at, createdAt: at });
+  if (withUse) input.current.skills.push({ id: 'actual-panda-use', status: 'approved', resolvedAt: at, abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'panda' } });
   return input;
 }
 function submitted(f) {
@@ -141,15 +141,15 @@ const manual = (input, options = {}) => setup(manualCommands, options, input);
 function rabbitRoom() {
   const input = room({ phase: 'playing' });
   input.current.records.draft.picks.A = 'rabbit';
-  input.current.skills.push({ id: 'rabbit-use', playerId: 'A', animalKey: 'rabbit', kind: 'use',
-    status: 'approved', payload: { gameRound: 1, effectiveRound: 2 }, createdAt: at, judgeUpdates: [], replies: [] });
+  input.current.records.declarations.uses.push(submittedUse({ id: 'rabbit-use', playerId: 'A', animalKey: 'rabbit', kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at }));
+  input.current.skills.push({ id: 'rabbit-use', status: 'approved', judgeUpdates: [], replies: [] });
   return input;
 }
 function foxRoom() {
   const input = room({ phase: 'playing' });
   input.current.records.draft.picks.A = 'fox';
-  input.current.skills.push({ id: 'fox-use', playerId: 'A', animalKey: 'fox', kind: 'use',
-    status: 'approved', payload: { gameRound: 1, effectiveRound: 2 }, createdAt: at, judgeUpdates: [], replies: [] });
+  input.current.records.declarations.uses.push(submittedUse({ id: 'fox-use', playerId: 'A', animalKey: 'fox', kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at }));
+  input.current.skills.push({ id: 'fox-use', status: 'approved', judgeUpdates: [], replies: [] });
   return input;
 }
 function affordabilityFixture() {
@@ -218,12 +218,12 @@ test('the old execution-evidence review decision is expressed by a judge-recorde
 test('the old target-conflict confirmation is expressed by the authoritative target command in a manual-only room', () => {
   const input = room({ phase: 'playing' });
   input.current.records.draft.picks.A = 'viper';
-  input.current.skills.push({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use',
-    status: 'approved', payload: { hits: [{ gameRound: 3, targetRank: 2 }] }, createdAt: at, judgeUpdates: [], replies: [] });
+  input.current.records.declarations.uses.push(submittedUse({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', payload: { gameRound: 3, targetRank: 2 }, submittedAt: at }));
+  input.current.skills.push({ id: 'viper-use', status: 'approved', payload: {}, judgeUpdates: [], replies: [] });
   const f = manual(input), calls = f.calls.length;
   f.act('confirm_viper_target', { requestId: 'viper-use', payload: { targetId: 'B' } });
   const saved = raw(f).current.skills.find(row => row.id === 'viper-use');
-  assert.equal(saved.payload.hits[0].targetId, 'B');
+  assert.equal(saved.payload.targetId, 'B');
   assert.equal(saved.judgeUpdates.at(-1).kind, 'viper_target_confirmation');
   assert.equal(saved.judgeUpdates.at(-1).payload.targetId, 'B');
   assert.ok(f.calls.length > calls);

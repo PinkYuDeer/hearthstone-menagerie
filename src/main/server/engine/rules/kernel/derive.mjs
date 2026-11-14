@@ -1,8 +1,9 @@
-/** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
+/** @typedef {import('../../room/records/declaration-record-types.js').DeclarationRoom} DeclarationRoom */
 /** Pure stage-one derivation. Source: architecture §3/§5, 1013/v2, 2026-11-03. */
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
@@ -11,12 +12,12 @@ import { deriveRecordObligations, derivePreparationObligations, reconcileObligat
 import { readObligationReviews } from '#server/engine/rules/adapters/obligation-reviews.mjs';
 import { readPreparationInputs } from '#server/engine/rules/adapters/preparation-inputs.mjs';
 
-/** @param {DraftRoom} room */
+/** @param {DeclarationRoom} room */
 export function derive(ruleSet, room) {
   const facts = createRoomFacts(room, { catalog: ruleSet.facts });
   const instances = deriveGrants(room, { params: ruleSet.params, animals: ruleSet.animals }).map(grant => ({ ...grant,
     definition: ruleSet.animals.find(definition => definition.key === grant.animalKey) }));
-  return Object.freeze({ records: immutable(roomRecords(room, { animals: ruleSet.animals })),
+  return Object.freeze({ records: immutable(roomRecords(room, { animals: ruleSet.animals, instances })),
     instances: immutable(instances),
     windows: Object.freeze(Object.fromEntries(instances.map(instance => [instance.instanceId, instance.grantWindow]))),
     timeline: buildRoomTimeline(room, { facts }), facts,
@@ -25,7 +26,7 @@ export function derive(ruleSet, room) {
 
 /** Read-only scoring projection while callers migrate from stage-one derivation.
  * Incomplete migrations remain explicit diagnostics, never authoritative totals. */
-/** @param {DraftRoom} room */
+/** @param {DeclarationRoom} room */
 export function deriveScores(ruleSet, room) {
   if (room?.phase === 'lobby' && Array.isArray(room.players) && room.players.length < 8) {
     const ids = room.players.map(player => player?.id);
@@ -34,7 +35,7 @@ export function deriveScores(ruleSet, room) {
     if (!Array.isArray(room.baseScores) || room.baseScores.length !== 8 || room.baseScores.some(score => !Number.isFinite(score)))
       throw new TypeError('Lobby placement score table must contain eight finite scores');
     if (Object.values(room.current?.records?.draft?.picks ?? {}).some(value => value != null)
-        || (room.current?.skills?.length ?? 0) || room.current?.records?.draft?.godAnimalKey != null)
+        || declarationUses(room).length || room.current?.records?.draft?.godAnimalKey != null)
       throw new TypeError('An incomplete lobby cannot contain animal choices or declarations');
     const derivation = derive(ruleSet, room), scoreInputs = readRoomScoreInputs(room, { ...derivation, animals: ruleSet.animals });
     const records = immutable({ ...derivation.records, decisions: [...derivation.records.decisions] });

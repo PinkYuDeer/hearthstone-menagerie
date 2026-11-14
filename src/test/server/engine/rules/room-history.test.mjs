@@ -1,4 +1,5 @@
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readRoomHistory } from '#server/engine/rules/adapters/room-history.mjs';
@@ -7,13 +8,16 @@ import { loadAnimals } from '#server/engine/rules/animal-registry.mjs';
 const [copyDefinition, donor] = loadAnimals(['parrot', 'deer']);
 const provider = { ...copyDefinition, key: 'cat' };
 const definitions = { animals: [provider, donor] };
+const submitted = (id, kind, payload, sourceUseId) => ({ id, playerId: 'A', ownerId: 'A', actorType: 'player',
+  animalKey: 'cat', kind, payload, revision: 0, origin: 'human', withdrawal: { active: false },
+  ...(sourceUseId == null ? {} : { sourceUseId }) });
 function room() {
   return { roundNumber: 2, rounds: [{ number: 1, confirmedAt: '2026-11-11T12:00:00.000Z',
-    records: { draft: { ...createDraftRecords(), picks: { A: 'cat', B: 'deer' } } }, god: {}, skills: [
-      { id: 'grant', playerId: 'A', animalKey: 'cat', kind: 'copy', status: 'approved', payload: { copiedAnimalKey: 'deer' } },
-      { id: 'declaration', playerId: 'A', animalKey: 'cat', kind: 'use', status: 'approved',
-        payload: { copiedAnimalKey: 'deer', targetId: 'C' } },
-    ] }] };
+    records: { draft: { ...createDraftRecords(), picks: { A: 'cat', B: 'deer' } },
+      declarations: { ...createDeclarationRecords(), uses: [
+        submitted('grant', 'copy', { copiedAnimalKey: 'deer' }),
+        submitted('declaration', 'use', { copiedAnimalKey: 'deer', targetId: 'C' }, 'grant'),
+      ] } }, god: {}, skills: [{ id: 'grant', status: 'approved' }, { id: 'declaration', status: 'approved' }] }] };
 }
 
 test('history copy origin uses the supplied provider definition and retains selection without rewriting an archive', () => {
@@ -27,12 +31,14 @@ test('history copy origin uses the supplied provider definition and retains sele
   assert.deepEqual(input, before);
 });
 
-test('history retains ambiguous-copy and forbidden-donor diagnostics rather than inventing a grant', () => {
+test('history rejects missing copy foreign keys and forbidden donors rather than inventing a grant', () => {
   const input = room();
-  input.rounds[0].skills.push({ ...input.rounds[0].skills[0], id: 'second-grant' });
-  const ambiguous = readRoomHistory(input, definitions);
-  assert.equal(ambiguous.previousGame().declarations.some(row => row.useId === 'declaration'), false);
-  assert.ok(ambiguous.diagnostics.some(row => row.code === 'ambiguous_history_copy_grant'));
+  delete input.rounds[0].records.declarations.uses[1].sourceUseId;
+  input.rounds[0].records.declarations.uses.push({ ...input.rounds[0].records.declarations.uses[0], id: 'second-grant' });
+  input.rounds[0].skills.push({ id: 'second-grant', status: 'approved' });
+  const missing = readRoomHistory(input, definitions);
+  assert.equal(missing.previousGame().declarations.some(row => row.useId === 'declaration'), false);
+  assert.ok(missing.diagnostics.some(row => row.code === 'missing_history_copy_grant'));
   const forbidden = { ...donor, interactions: { ...donor.interactions, copy: 'forbidden' } };
   const result = readRoomHistory(room(), { animals: [provider, forbidden] });
   assert.equal(result.previousGame().declarations.some(row => row.useId === 'declaration'), false);

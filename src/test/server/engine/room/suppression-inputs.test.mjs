@@ -1,3 +1,5 @@
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
@@ -11,8 +13,8 @@ import { room, sessions, at } from '#test/server/engine/room/support/fixture.mjs
 function fixture() {
   const input = room();
   input.current.records.draft.picks = { A: 'cat' };
-  input.current.skills = [{ id: 'blocked-use', playerId: 'A', animalKey: 'cat', kind: 'use', status: 'approved',
-    payload: {}, declarationPhase: 'during', declaredRound: 3, approvedAt: at }];
+  input.current.records.declarations = { ...createDeclarationRecords(), uses: [submittedUse({ id: 'blocked-use', playerId: 'A', animalKey: 'cat', kind: 'use', payload: {}, submittedPhase: 'during', submittedGameRound: 3 })] };
+  input.current.skills = [{ id: 'blocked-use', status: 'approved', approvedAt: at }];
   const definition = { key: 'cat', archetype: 'declaredScore', status: 'released', uses: [], params: {},
     declare: { stages: ['during'], charges: 1 },
     interactions: { targeting: 'notDirected', immunity: 'none', reflection: 'none', armor: 'none', copy: 'allowed', symbiosis: 'window' },
