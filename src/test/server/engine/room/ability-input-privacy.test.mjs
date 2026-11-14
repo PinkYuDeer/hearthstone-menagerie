@@ -9,11 +9,13 @@ import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { room as fixtureRoom, sessions } from '#test/server/engine/room/support/fixture.mjs';
 
+const interactions = { targeting: 'notDirected', immunity: 'none', reflection: 'none',
+  armor: 'none', copy: 'allowed', symbiosis: 'window' };
 const definitions = [
-  { key: 'elephant', registrations: [
+  { key: 'elephant', interactions, registrations: [
     { id: 'ballot', visibility: 'public' }, { id: 'secret', visibility: 'owner_private' }, { id: 'audit' },
   ] },
-  { key: 'deer', registrations: [{ id: 'secret', visibility: 'owner_private' }] },
+  { key: 'deer', interactions, registrations: [{ id: 'secret', visibility: 'owner_private' }] },
 ];
 const scope = { roomId: 'privacy', roomRound: 2, attemptId: null, gameUuid: null };
 const context = () => ({ id: scope.roomId, roundNumber: 2, phase: 'playing',

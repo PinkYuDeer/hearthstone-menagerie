@@ -243,7 +243,7 @@ const localSelectionAnimals = () => {
     interactions: { copy: 'allowed' }, declare: { schema: { type: 'object', properties: { targetId: { type: 'string' } } } },
     ...extra });
   return [definition('elephant', { selection: { excludeSelf: true } }), definition('deer'),
-    definition('parrot', { grants() {}, interactions: { copy: 'forbidden' } })];
+    definition('parrot', { copyProvider: true, grants() {}, interactions: { copy: 'forbidden' } })];
 };
 
 test('selection records: confirmed direct form stays native; provider form uses the real copy id and donor confirmed form', () => {

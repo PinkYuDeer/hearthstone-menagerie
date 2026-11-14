@@ -10,7 +10,9 @@ import parrot from '#server/engine/rules/animals/parrot.mjs';
 
 const players = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const rules = createRuleSet([rooster], { facts: FACT_DEFINITIONS });
-const inert = key => ({ key, emit: () => ({ effects: [], needs: [] }), present: { texts: {} } });
+const inert = key => ({ key, emit: () => ({ effects: [], needs: [] }), present: { texts: {} },
+  interactions: { targeting: 'notDirected', immunity: 'none', reflection: 'none',
+    armor: 'none', copy: 'allowed', symbiosis: 'window' } });
 const productRules = createRuleSet([rooster, parrot,
   ...ANIMAL_KEYS.filter(key => !['rooster', 'parrot'].includes(key)).map(inert)], { facts: FACT_DEFINITIONS });
 const authored = () => scenario().players(players).pick('A', 'rooster').rankings(['B', 'A', ...players.slice(2)])

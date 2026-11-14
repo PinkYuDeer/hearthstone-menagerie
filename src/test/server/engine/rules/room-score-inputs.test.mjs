@@ -29,7 +29,7 @@ const selectionInputDefinitions = () => {
     interactions: { copy: 'allowed' }, declare: { schema: { type: 'object', properties: { targetId: { type: 'string' } } } },
     ...extra });
   return [definition('elephant', { selection: { excludeSelf: true } }), definition('deer'),
-    definition('parrot', { interactions: { copy: 'forbidden' }, grants({ choice, state, copies }) {
+    definition('parrot', { copyProvider: true, interactions: { copy: 'forbidden' }, grants({ choice, state, copies }) {
       return copies.map(copy => ({ animalKey: copy.animalKey, owner: choice.owner, subject: choice.subject,
         origin: choice.origin === 'symbiosis' ? 'symbiosis' : 'copy', state: copy.current ? state : 'revoked',
         grantWindow: choice.window, sourceUseId: copy.useId }));
