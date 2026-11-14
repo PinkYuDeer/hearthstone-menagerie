@@ -1,6 +1,7 @@
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 import { GOD, RELEASES, TRIBES, TIMINGS, publicVersion } from '#server/engine/rules/catalog/common.mjs';
 import { publicInteractionDescription } from '#server/engine/rules/catalog/interaction-texts.mjs';
+import { interactionDisplayCatalog } from '#server/engine/rules/catalog/interaction-display.mjs';
 
 const catalogFields = ['id', 'name', 'emoji', 'title', 'status', 'skill', 'effect', 'brief', 'when',
   'rules', 'note', 'position', 'interactions', 'changedVersion'];
@@ -16,9 +17,11 @@ export function publicCatalog({ animals = loadAllAnimals(), constraints, params 
   const releases = [...new Set([...RELEASES, ...ordered.map(animal => animal.catalog.changedVersion).filter(Boolean)])]
     .sort((left, right) => Number(left) - Number(right));
   const recent = new Set(releases.slice(-3));
+  const display = interactionDisplayCatalog(ordered, { constraints, params });
   const roles = ordered.map(animal => {
     const role = { ...publicFields(animal.catalog, catalogFields),
-      ...publicInteractionDescription(animal, { animals: ordered, constraints, params }) };
+      ...publicInteractionDescription(animal, { animals: ordered, constraints, params }),
+      interactionDisplay: display.descriptions.get(animal.catalog.id) };
     if (!recent.has(role.changedVersion)) role.status = '';
     return role;
   }).sort((left, right) => {
@@ -32,5 +35,5 @@ export function publicCatalog({ animals = loadAllAnimals(), constraints, params 
       ? animal.declare?.stages?.includes('pre') : animal.catalog.when === timing.title).map(animal => animal.catalog.id),
     note: timing.note }));
   return { roles, photos, globals: { ZOO_VERSION: publicVersion, ZOO_RELEASES: releases, ZOO_TRIBES: [...TRIBES],
-    ZOO_TIMINGS: timings, ZOO_GOD: structuredClone(GOD) } };
+    ZOO_TIMINGS: timings, ZOO_GOD: structuredClone(GOD), ZOO_INTERACTION_MECHANISMS: display.mechanisms } };
 }

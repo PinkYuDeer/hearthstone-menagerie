@@ -19,9 +19,10 @@ test('generated catalog preserves every original field except planned interactio
     assert.deepEqual(role.interactionPolicies, definition.interactions);
     assert.ok(role.interactions.length >= 6);
     assert.ok(definition.catalog.interactions.every(text => role.interactions.includes(text)));
-    delete role.interactionPolicies; delete role.interactionTags;
+    delete role.interactionPolicies; delete role.interactionTags; delete role.interactionDisplay;
     role.interactions = original.roles.find(row => row.id === role.id).interactions;
   }
+  delete generated.globals.ZOO_INTERACTION_MECHANISMS;
   assert.deepEqual(generated, original);
 });
 

@@ -112,11 +112,13 @@
     return `<div class="detail-skill-heading"><h3 class="detail-skill-name">${escape(role.skill)}</h3><div class="detail-timing"><span>发动时机</span><strong>${escape(role.when)}</strong></div></div><div class="detail-description"><p class="detail-description-label">核心介绍</p><p class="detail-core">${reference(role.brief || role.effect)}</p><div id="animal-skill-full" class="detail-skill-full"><p class="detail-rules">${reference(role.rules)}</p>${role.note ? `<aside class="detail-execution"><span>执行提示</span><p>${reference(role.note)}</p></aside>` : ''}</div></div>`;
   }
   function interactionsHtml(role) {
-    const labels = { immunity: '会被免疫', reflection: '会被反弹', copy: '可被复制', armor: '受护甲影响' };
-    const tags = Object.entries(labels).filter(([key]) => role.interactionTags?.[key] === true)
-      .map(([key, label]) => `<span class="detail-policy-tag" data-interaction-policy="${key}">${label}</span>`).join('');
-    const policyHtml = tags ? `<div class="detail-policy-tags" aria-label="交互策略">${tags}</div>` : '';
-    return policyHtml + ((role.interactions || []).length ? `<ol class="detail-interactions">${role.interactions.map((text, index) => `<li><span class="detail-interaction-index" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><p>${interactionText(text, role.id)}</p></li>`).join('')}</ol>` : '<p class="detail-empty-copy">这只动物暂时没有额外的交互规则。</p>');
+    const display = window.ZooInteractionDisplay, texts = display.texts(role);
+    const entries = texts.map((text, index) => `<li>
+      <span class="detail-interaction-index" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>
+      <p>${interactionText(text, role.id)}</p></li>`).join('');
+    const own = entries ? `<ol class="detail-interactions">${entries}</ol>`
+      : '<p class="detail-empty-copy">这只动物没有额外的专属交互说明，可点标签查看通用机制。</p>';
+    return display.tags(role) + own + display.mechanisms();
   }
   function provenanceHtml(data) {
     const discussionRecords = discussionSources([
@@ -147,6 +149,7 @@
       <section id="performance" class="detail-section" aria-labelledby="stats-title">${sectionHeading('03', 'PERFORMANCE', '对局表现', 'stats-title')}<div class="detail-section-content"><div class="detail-stat-heading"><p>用真实对局，认识一种打法。</p><label for="animal-stat-version">规则版本<select id="animal-stat-version" disabled><option value="${escape(currentVersion)}">${escape(versionLabel(currentVersion))}</option></select></label></div><div id="animal-stats" aria-live="polite" aria-busy="true"><p class="detail-status">正在读取对局数据……</p></div><details class="detail-methodology"><summary>统计口径<span aria-hidden="true">＋</span></summary><ul><li>仅统计本版本已确认的真实对局，教程不计入。选用统计原生动物，复制与借用不另计出场。</li><li>出场率按出场局数 ÷ 本版总局数计算；禁用率按禁用局数 ÷ 有禁用记录的局数计算。同局分别去重。</li><li>名次和总分按有效结算记录分别统计。技能影响只计算该动物产生的积分变化，排除名次基础分与裁判调整；非积分效果不折算。</li><li>自己按技能记录完整的出场样本取均值；对手按实际受影响人次取均值，同场同人去重。记录不足时显示「—」。</li></ul></details></div></section>
       <section id="history" class="detail-section" aria-labelledby="history-title">${sectionHeading('04', 'EVOLUTION', '版本沿革', 'history-title')}<div id="animal-history-content" class="detail-section-content" aria-busy="${!Array.isArray(data.history)}">${Array.isArray(data.history) ? timelineHtml(data.history, role.id) : '<p class="detail-status">正在读取历史资料……</p>'}</div></section>`;
     main.setAttribute('aria-busy', 'false');
+    window.ZooInteractionDisplay.reveal(location.hash);
     if (!Array.isArray(data.history)) historyRequest = loadHistory(role);
     loadRole(role.id);
     loadStats(role.id);
@@ -186,6 +189,7 @@
       if (request !== roleRequest) return;
       mechanics.innerHTML = skillHtml(animal);
       interactions.innerHTML = interactionsHtml(animal);
+      window.ZooInteractionDisplay.reveal(location.hash);
     } catch {
       if (request !== roleRequest) return;
       status.innerHTML = '<p class="detail-status">最新资料暂时无法读取，当前显示已保存的内容。<button id="animal-role-retry" type="button">重新读取</button></p>';

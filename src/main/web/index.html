@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="css/navigation.css">
   <link rel="stylesheet" href="css/theme.css">
   <link rel="stylesheet" href="css/animal-reference-preview.css">
+  <link rel="stylesheet" href="css/interaction-display.css">
   <link rel="stylesheet" href="css/theme-controls.css">
   <noscript><style>html.homepage-loading,html.homepage-loading body{overflow:auto!important;touch-action:auto}html.homepage-loading body>:is(.skip,.topbar,main,footer){opacity:1!important;visibility:visible!important;pointer-events:auto!important}.homepage-loader{display:none!important}</style></noscript>
   <script src="js/theme-assets.js" defer></script>
@@ -38,6 +39,7 @@
   <script src="js/animal-credit-feedback.js" defer></script>
   <script src="js/animal-card-front.js" defer></script>
   <script src="js/animal-reference-preview.js" defer></script>
+  <script src="js/interaction-display.js" defer></script>
   <script src="js/app.js" defer></script>
   <script src="js/animal-photos.js" defer></script>
   <script src="js/scene.js" defer></script>
@@ -153,12 +155,7 @@
       <summary>动物交互 · 补充说明 <span>按动物查阅 <b aria-hidden="true">+</b></span></summary>
       <div class="appendix-inner">
         <p class="appendix-note">角色卡介绍技能本身；复制、共生、免疫、反弹与积分联动的补充口径在此查阅。</p>
-        <div class="interaction-common">
-          <article><h3>复制与借用</h3><p>鹦鹉复制后，以鹦鹉本人为技能主体；上帝借用时，以共生者为主体。发动时机、次数、目标限制与登记要求沿用原技能，各自独立记录。</p></article>
-          <article><h3>首局共生</h3><p>首局上帝的技能从第 9 回合起生效，前 8 回合不追溯；早期限定技能可能无法产生效果。后续每局按动物原时机生效，普通动物与鹦鹉复制不受此延后限制。</p></article>
-          <article><h3>巨型免疫</h3><p>熊免疫动物技能的场内效果与技能加减分，不能被选作有作用效果的技能目标。复制其角色、登记真实战斗与预测名次仍按各动物说明处理。</p></article>
-          <article><h3>反弹与结算</h3><p>基础名次积分与裁判修正不受反弹；动物技能产生的名次积分差额属于技能分。多层反弹的顺序、收益与逐动物效果见<a href="#reflection-rules">臭鼬反弹 · 逐动物规则表</a>。</p></article>
-        </div>
+        <div id="interaction-common-mechanisms"></div>
         <div class="animal-interaction-list" id="animal-interaction-list"></div>
       </div>
     </details>

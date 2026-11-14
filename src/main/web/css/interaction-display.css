@@ -1,0 +1,115 @@
+.interaction-policy-tags {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  padding: 3px 2px 9px;
+  margin: 0 0 12px;
+}
+
+.interaction-policy-tag {
+  flex: none;
+  white-space: nowrap;
+  display: inline-block;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 5px 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--detail-soft, var(--white));
+  text-decoration: none !important;
+}
+
+.interaction-policy-tag:hover {
+  border-color: currentColor;
+}
+
+.interaction-policy-tag:focus-visible,
+.interaction-mechanism:focus-visible {
+  outline: 2px solid var(--detail-accent, var(--ink));
+  outline-offset: 2px;
+}
+
+.interaction-mechanisms {
+  margin-top: 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 18px;
+  min-width: 0;
+}
+
+.interaction-mechanisms > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 16px 0;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.interaction-mechanisms > summary > span {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.interaction-mechanism-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  padding-bottom: 18px;
+}
+
+.interaction-mechanism {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 110px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+
+.interaction-mechanism h3 {
+  font-size: 13px;
+  color: var(--ink);
+  margin: 0 0 7px;
+}
+
+.interaction-mechanism p {
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--muted);
+  margin: 0;
+}
+
+.interaction-mechanism a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.interaction-mechanism:target {
+  box-shadow: 0 0 0 2px var(--detail-accent, var(--ink));
+  border-radius: 4px;
+  padding-inline: 8px;
+}
+
+@media (max-width: 600px) {
+  .interaction-mechanism-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .interaction-mechanisms {
+    padding-inline: 14px;
+  }
+
+  .interaction-policy-tag {
+    font-size: 11px;
+    padding: 5px 8px;
+  }
+}

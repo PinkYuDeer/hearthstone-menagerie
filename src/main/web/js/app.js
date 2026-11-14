@@ -9,13 +9,28 @@ const timings=window.ZOO_TIMINGS||[{title:'开局前指定',ids:[3,4],note:'目�
 const timingList=document.getElementById('timing-list');
 if(timingList)timingList.innerHTML=timings.map((t,i)=>`<article class="timing-row"><div class="timing-heading"><span class="timing-index">${String(i+1).padStart(2,'0')}</span><h3>${escapeHTML(t.title)}</h3></div><div><div class="timing-roles">${t.ids.map(id=>{const r=window.ZOO_ROLES.find(x=>x.id===id);return `<a class="timing-link" href="#role-${id}">${escapeHTML(r.name)} <span>${escapeHTML(r.skill)}</span></a>`;}).join('')}</div>${t.note?`<p class="timing-note">${escapeHTML(t.note)}</p>`:''}</div></article>`).join('');
 
-function animalInteractionMarkup(role){
-  const id=escapeHTML(role.id),name=escapeHTML(role.name);
-  const rules=Array.isArray(role.interactions)?role.interactions:[];
-  return `<details class="animal-interaction-item" id="animal-interaction-${id}"><summary><span class="interaction-identity"><span class="interaction-index">${role.id==='god'?'GOD':String(role.id).padStart(2,'0')}</span><strong>${name}</strong><span class="interaction-skill">${escapeHTML(role.skill)}</span></span><span class="interaction-toggle" aria-hidden="true">+</span></summary><div class="interaction-body"><ul>${rules.map(rule=>`<li>${window.ZooAnimalReferences.render(rule,role.id)}</li>`).join('')}</ul><div class="interaction-links"><a href="${role.id==='god'?'#god-role':`#role-${id}`}">查看${name}技能 ↗</a>${role.key==='skunk'?'<a href="#reflection-rules">臭鼬反弹 · 逐动物规则表 ↗</a>':''}</div></div></details>`;
+function animalInteractionMarkup(role) {
+  const id = escapeHTML(role.id), name = escapeHTML(role.name);
+  const rules = window.ZooInteractionDisplay.texts(role);
+  const index = role.id === 'god' ? 'GOD' : String(role.id).padStart(2, '0');
+  const skillLink = role.id === 'god' ? '#god-role' : `#role-${id}`;
+  const reflectionLink = role.key === 'skunk' ? '<a href="#reflection-rules">臭鼬反弹 · 逐动物规则表 ↗</a>' : '';
+  return `<details class="animal-interaction-item" id="animal-interaction-${id}">
+    <summary><span class="interaction-identity"><span class="interaction-index">${index}</span>
+      <strong>${name}</strong><span class="interaction-skill">${escapeHTML(role.skill)}</span></span>
+      <span class="interaction-toggle" aria-hidden="true">+</span></summary>
+    <div class="interaction-body">${window.ZooInteractionDisplay.tags(role)}
+      <ul>${rules.map(rule => `<li>${window.ZooAnimalReferences.render(rule, role.id)}</li>`).join('')}</ul>
+      <div class="interaction-links"><a href="${skillLink}">查看${name}技能 ↗</a>${reflectionLink}</div>
+    </div></details>`;
 }
-const animalInteractionList=document.getElementById('animal-interaction-list');
-if(animalInteractionList)animalInteractionList.innerHTML=[...window.ZOO_ROLES].sort((a,b)=>a.id-b.id).concat(window.ZOO_GOD||[]).map(animalInteractionMarkup).join('');
+const animalInteractionList = document.getElementById('animal-interaction-list');
+const commonMechanisms = document.getElementById('interaction-common-mechanisms');
+if (commonMechanisms) commonMechanisms.innerHTML = window.ZooInteractionDisplay.mechanisms();
+if (animalInteractionList) {
+  animalInteractionList.innerHTML = [...window.ZOO_ROLES].sort((a, b) => a.id - b.id).concat(window.ZOO_GOD || [])
+    .map(animalInteractionMarkup).join('');
+}
 
 const hoverAvailable=matchMedia('(hover: hover) and (pointer: fine)');
 function updateRoleFace(card){

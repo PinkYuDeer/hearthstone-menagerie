@@ -17,7 +17,7 @@ test('图鉴seed：同一公开目录派生数字身份和key，公开数据而�
   assert.equal(Object.hasOwn(seed.roles[0], 'photo'), false);
   assert.equal(Object.hasOwn(seed.roles[0], 'params'), false);
   assert.deepEqual(Object.keys(seed.globals).sort(),
-    ['ZOO_GOD', 'ZOO_RELEASES', 'ZOO_TIMINGS', 'ZOO_TRIBES', 'ZOO_VERSION']);
+    ['ZOO_GOD', 'ZOO_INTERACTION_MECHANISMS', 'ZOO_RELEASES', 'ZOO_TIMINGS', 'ZOO_TRIBES', 'ZOO_VERSION']);
   const privateChange = { ...elephant, params: { ...elephant.params, promote: 100 }, emit() { throw new Error('not public'); } };
   assert.equal(createAnimalCatalogSeed({ animals: [privateChange] }).sourceHash, seed.sourceHash);
   assert.notEqual(createAnimalCatalogSeed({ animals: [definition({ title: 'Public title changed' })] }).sourceHash, seed.sourceHash);

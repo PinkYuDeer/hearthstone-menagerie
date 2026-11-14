@@ -50,7 +50,7 @@ test('shipped catalog: all animal identities and global reference sections remai
       assert.equal(typeof role[field], 'string');
     assert.ok(role.interactions.length > 0);
   }
-  assert.deepEqual(Object.keys(seed.globals).sort(), ['ZOO_GOD', 'ZOO_RELEASES', 'ZOO_TIMINGS', 'ZOO_TRIBES', 'ZOO_VERSION']);
+  assert.deepEqual(Object.keys(seed.globals).sort(), ['ZOO_GOD', 'ZOO_INTERACTION_MECHANISMS', 'ZOO_RELEASES', 'ZOO_TIMINGS', 'ZOO_TRIBES', 'ZOO_VERSION']);
   assert.equal(seed.globals.ZOO_VERSION, RULES_VERSION);
   assert.equal(seed.globals.ZOO_GOD.id, 'god');
   assert.ok(seed.globals.ZOO_TIMINGS.some(timing => timing.ids.includes(puffer.id)));
