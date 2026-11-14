@@ -88,6 +88,29 @@ test('recipient reflection saves only that living player, makes them champion an
   assert.match(g.room.current.notices.find(item => item.roleId === 26).summary, /幸存/);
 });
 
+test('confirmed settlement uses corrected blast placements for both base points and deer linkage', () => {
+  const g = game([26, 11, 4, 6, 8, 9, 10, 16]);
+  const [, winner, deer, target] = g.ids;
+  g.action(g.actors[2], 'request_skill', { payload: { targetId: target } });
+  g.action(g.judge, 'resolve_skill', { requestId: g.room.current.skills.at(-1).id, approved: true });
+  g.action(g.judge, 'start_game');
+  g.action(g.judge, 'record_combat', { killerId: winner, victimId: g.ids[0], gameRound: 9, lethal: true });
+  const preBlast = [winner, target, deer, ...g.ids.slice(4), g.ids[0]];
+  g.action(g.judge, 'record_pufferfish_order', { rankings: preBlast });
+  assert.deepEqual(g.room.current.rankings.slice(0, 3), [winner, target, deer]);
+  g.action(g.judge, 'rank', { rank: 3, playerId: null });
+  g.action(g.judge, 'rank', { rank: 2, playerId: deer });
+  g.action(g.judge, 'rank', { rank: 3, playerId: target });
+  g.action(g.judge, 'prepare_settlement');
+  g.action(g.judge, 'confirm_settlement');
+  const [round] = g.room.rounds;
+  assert.deepEqual(round.pufferfishPreRankings, preBlast);
+  assert.deepEqual(round.rankings.slice(0, 3), [winner, deer, target]);
+  const { rank, baseScore, skillScore, finalScore, trace } = round.results.find(result => result.playerId === deer);
+  assert.deepEqual({ rank, baseScore, skillScore, finalScore }, { rank: 2, baseScore: 7, skillScore: -1, finalScore: 6 });
+  assert.equal(trace[0].delta, -1);
+});
+
 test('a skunk can save itself without earning a separate non-score reward', () => {
   const g = game([26, 2, 12, 4, 6, 8, 9, 10]);
   const reflection = reflect(g, 2, 2);
