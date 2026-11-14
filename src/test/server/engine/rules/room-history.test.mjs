@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readRoomHistory } from '#server/engine/rules/adapters/room-history.mjs';
@@ -8,7 +9,7 @@ const provider = { ...copyDefinition, key: 'cat' };
 const definitions = { animals: [provider, donor] };
 function room() {
   return { roundNumber: 2, rounds: [{ number: 1, confirmedAt: '2026-11-11T12:00:00.000Z',
-    picks: { A: 'cat', B: 'deer' }, god: {}, skills: [
+    records: { draft: { ...createDraftRecords(), picks: { A: 'cat', B: 'deer' } } }, god: {}, skills: [
       { id: 'grant', playerId: 'A', animalKey: 'cat', kind: 'copy', status: 'approved', payload: { copiedAnimalKey: 'deer' } },
       { id: 'declaration', playerId: 'A', animalKey: 'cat', kind: 'use', status: 'approved',
         payload: { copiedAnimalKey: 'deer', targetId: 'C' } },

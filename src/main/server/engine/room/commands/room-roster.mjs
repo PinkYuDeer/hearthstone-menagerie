@@ -1,8 +1,10 @@
+/** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Room roster blocks moved from tournament.mjs; only detached records are edited. */
 import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { validateGameNameChoice } from '#server/tournament/room-game-names.mjs';
-import { RULES_VERSION, animalKeyOf } from '#server/engine/rules/ruleset.mjs';
+import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 
 export function cleanName(value) {
@@ -20,23 +22,28 @@ export function integer(value, min, max, label) {
   if (!Number.isSafeInteger(value) || value < min || value > max) fail(`${label}须为 ${min}–${max} 的整数`);
   return value;
 }
+/** @returns {DraftRoom['current']} */
 export function emptyCurrent() {
-  return { rulesVersion: RULES_VERSION, bans: {}, banConfirmed: {}, picks: {},
+  return { records: { draft: createDraftRecords() },
     physicalRankings: Array(8).fill(null), eliminationRounds: {}, adjustments: {}, notes: {}, skills: [],
     combatEvents: [], combatReports: [], battleReports: [], achievementReports: [], postgameCombatChecks: [],
-    damageReports: [], god: { borrowedAnimalKey: null, chosenAt: null, manualBinding: null } };
+    damageReports: [], god: { manualBinding: null } };
 }
 export const validSeat = seat => Number.isInteger(seat) && seat >= 1 && seat <= 8;
 export const activePlayer = player => (player.membership ?? 'active') === 'active' && validSeat(player.seat);
+/** @param {DraftRoom} room */
 export function sortSeats(room) { room.players.sort((a, b) => (a.seat ?? 9) - (b.seat ?? 9)); }
 export const rosterLocked = room => (room.rounds ?? []).length > 0 || room.phase !== 'lobby';
 const ensureSeatHistory = room => room.seatHistory ??= {};
 const offlineDeparture = (room, name) => Object.values(room.offlineDepartures ?? {}).find(row => row.name === name);
+/** @param {DraftRoom} room */
 const freshBanForReplacement = room => room.phase === 'lobby' || room.phase === 'ban'
-  && !Object.keys(room.current.bans ?? {}).length && !Object.keys(room.current.picks ?? {}).length;
+  && !Object.keys(room.current.records.draft.bans ?? {}).length && !Object.keys(room.current.records.draft.picks ?? {}).length;
+/** @param {DraftRoom} room */
 function membershipChange(room, type, player, at) {
   room.lastMembershipChange = { type, playerId: player.id, name: player.name, at };
 }
+/** @param {DraftRoom} room */
 export function clearOfflineDeparture(room, player, at) {
   for (const [id, departure] of Object.entries(room.offlineDepartures ?? {})) {
     if (id === player.id || departure.name === player.name) delete room.offlineDepartures[id];
@@ -45,6 +52,7 @@ export function clearOfflineDeparture(room, player, at) {
     if (record.reason === 'disconnect' && (record.playerId === player.id || record.name === player.name)) record.recoveryClearedAt ??= at;
   }
 }
+/** @param {DraftRoom} room */
 function rememberVacantSeat(room, player, reason, at) {
   const seat = validSeat(player?.seat) ? player.seat : validSeat(player?.lastSeat) ? player.lastSeat : null;
   if (!seat || !player?.name) return null;
@@ -57,6 +65,7 @@ function rememberVacantSeat(room, player, reason, at) {
   ensureSeatHistory(room)[String(seat)] = record;
   return record;
 }
+/** @param {DraftRoom} room */
 export function departPlayer(room, player, type, at) {
   membershipChange(room, type, player, at);
   rememberVacantSeat(room, player, type, at);
@@ -84,26 +93,34 @@ const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kin
 const rootFields = ['title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
   'orderBasis', 'roundNumber', 'createdAt', 'settings', 'players', 'formerPlayers', 'judges',
   'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'betaTest'];
-const currentFields = ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickReady',
-  'pickReadinessOverride', 'drawStartedAt', 'animalDrawConfirmed', 'animalRefreshes', 'companionAttemptId',
+const currentFields = ['pickReadinessOverride', 'companionAttemptId',
   'companionAttemptStartedAt', 'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills',
   'combatEvents', 'combatReports', 'battleReports', 'damageReports', 'achievementReports', 'postgameCombatChecks',
   'postgameCombatCheckHistory', 'referees', 'ruleFacts', 'ruleFactOperations', 'settlementFacts',
   'settlementFactOperations', 'locks', 'declarationWaivers', 'notificationConfirmations', 'executionConfirmations',
   'combatCoverageLedger', 'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration',
   'earlyGameEndObservations', 'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool'];
-const godFields = ['borrowedAnimalKey', 'chosenAt', 'manualBinding'];
+const godFields = ['manualBinding'];
+/** @type {readonly (keyof import('../records/room-record-types.js').DraftRecords)[]} */
+const draftFields = ['rulesVersion', 'bans', 'banConfirmations', 'picks', 'pickConfirmations', 'drawStartedAt',
+  'drawConfirmations', 'refreshes', 'abilitySelections', 'godAnimalKey', 'godChosenAt'];
 const select = (object, fields) => Object.fromEntries(fields.filter(key => Object.hasOwn(object ?? {}, key))
   .map(key => [key, structuredClone(object[key])]));
+/** @param {DraftRoom} room */
 function recordValue(room, path) {
   const value = path.split('.').reduce((object, key) => object?.[key], room);
   if (path === 'players' || path === 'formerPlayers') return value?.map(player => select(player, playerFields));
   if (path === 'current.skills') return value?.map(use => select(use, skillFields));
   return value;
 }
-const recordPaths = [...rootFields, ...currentFields.map(key => `current.${key}`), ...godFields.map(key => `current.god.${key}`)];
+const recordPaths = [...rootFields, ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
+  ...godFields.map(key => `current.god.${key}`)];
 /** Flat record leaves only: no totals, draft metadata, rule caches or God binding. */
+/** @param {DraftRoom} prev
+ * @param {DraftRoom} next
+ * @returns {import('../records/room-record-types.js').DraftRecordPatch} */
 export function roomRecordPatch(prev, next) {
+  /** @type {import('../records/room-record-types.js').DraftRecordPatch} */
   const patch = {};
   for (const path of recordPaths) {
     const before = recordValue(prev, path), after = recordValue(next, path);
@@ -111,11 +128,13 @@ export function roomRecordPatch(prev, next) {
   }
   return patch;
 }
+/** @param {DraftRoom} room */
 function playerById(room, id) {
   const player = room.players.find(item => item.id === id);
   if (!player) fail('该选手不在本房间');
   return player;
 }
+/** @param {DraftRoom} room */
 function ownedPlayer(room, ctx) {
   const player = room.players.find(item => item.sessionToken === ctx.session?.token && activePlayer(item));
   if (!player || ctx.session?.role !== 'player') fail('请先以选手身份入座', 403);
@@ -125,9 +144,11 @@ function playerSession(ctx) {
   if (ctx.session?.role !== 'player') fail('请选择选手身份后加入', 403);
   return ctx.session;
 }
+/** @param {DraftRoom} room */
 function requirePhase(room, ...allowed) {
   if (!allowed.includes(room.phase)) fail(`当前阶段不能执行此操作（${room.phase}）`, 409);
 }
+/** @param {DraftRoom} room */
 function join(room, payload, ctx) {
   const actor = playerSession(ctx), token = actor.token;
   if (room.phase === 'finished') fail('赛事已完赛，不能重新入座', 409);
@@ -183,6 +204,7 @@ function join(room, payload, ctx) {
   }
   sortSeats(room);
 }
+/** @param {DraftRoom} room */
 function rejoin(room, payload, ctx) {
   const actor = playerSession(ctx), token = actor.token;
   if (room.phase === 'finished') return;
@@ -212,11 +234,14 @@ function rejoin(room, payload, ctx) {
 }
 const finishedMetadata = new Set(['rejoin', 'join_judge', 'transfer_god', 'rename_room', 'dissolve_room',
   'move_seat', 'leave', 'kick', 'restore_player', 'rename', 'set_game_display_name']);
+/** @param {import('../records/room-record-types.js').DraftCommandCallback<void | import('../records/room-record-types.js').DraftMutationResult>} mutate */
 function command(type, authority, mutate) {
   return { type, authority, recordPaths, allowFinished: finishedMetadata.has(type),
     ...(type === 'dissolve_room' ? { removeRoom: true } : {}),
     write(prev, payload, ctx) {
-      const room = structuredClone(prev), output = mutate(room, payload, ctx) ?? {};
+      const room = structuredClone(prev);
+      /** @type {import('../records/room-record-types.js').DraftMutationResult} */
+      const output = mutate(room, payload, ctx) ?? {};
       if (output.removeRoom) return output;
       return { patch: roomRecordPatch(prev, room), ...output };
     } };
@@ -224,6 +249,8 @@ function command(type, authority, mutate) {
 export const ANIMAL_REFRESH_REVEAL_MS = 2800;
 /** The room's released test pool, shared by server validation and the demo/test-bot planner so a
  * bot never plans a role the server rejects. `firstGameDrawable` narrows it to the first-game draw. */
+/** @param {DraftRoom} room
+ * @returns {string[]} */
 export function allowedAnimals(room, firstGameDrawable = false) {
   const configured = room.settings?.allowedAnimalKeys;
   const eligible = new Set(RULE_SET.animals.filter(animal => animal.status === 'released'
@@ -231,10 +258,12 @@ export function allowedAnimals(room, firstGameDrawable = false) {
   const ordered = configured ?? RULE_SET.animals.map(animal => animal.key);
   return ordered.filter(animalKey => eligible.has(animalKey));
 }
+/** @param {DraftRoom} room */
 export function animalRefreshCandidates(room) {
-  const excluded = new Set([...Object.values(room.current?.picks ?? {}), ...Object.values(room.current?.bans ?? {}).flat()]);
+  const excluded = new Set([...Object.values(room.current?.records.draft.picks ?? {}), ...Object.values(room.current?.records.draft.bans ?? {}).flat()]);
   return allowedAnimals(room, true).filter(animalKey => !excluded.has(animalKey));
 }
+/** @param {DraftRoom} room */
 function hasCurrentActivity(room, request) {
   const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: room.current.companionAttemptId ?? null,
     gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null };
@@ -255,6 +284,7 @@ function hasCurrentActivity(room, request) {
   }
   return false;
 }
+/** @param {DraftRoom} room */
 function untouchedAutomaticAnimalSkill(room, request) {
   let passive = false;
   try { passive = !RULE_SET.animals.find(animal => animal.key === animalKeyOf(request.animalKey))?.declare; } catch { return false; }
@@ -263,20 +293,21 @@ function untouchedAutomaticAnimalSkill(room, request) {
     && !request.acknowledgedAt && !request.evidenceRequired && !(request.replies ?? []).length
     && (request.judgeUpdates ?? []).every(update => ['automatic_entry_notice', 'automatic_passive'].includes(update.kind));
 }
+/** @param {DraftRoom} room */
 export function animalRefreshAvailability(room, playerId, { allowDemo = false } = {}) {
-  const expectedAnimalKey = room?.current?.picks?.[playerId] ?? null;
-  const remaining = Math.max(0, 5 - (room?.current?.animalRefreshes ?? []).filter(item => item.playerId === playerId).length);
-  const confirmed = !!room?.current?.animalDrawConfirmed?.[playerId];
-  const drawOpensAt = room?.current?.animalRefreshOpensAt ?? (room?.current?.drawStartedAt
-    ? new Date(Date.parse(room.current.drawStartedAt) + 7200).toISOString() : null);
-  const refreshOpensAt = Math.max(0, ...(room?.current?.animalRefreshes ?? []).filter(item => item.playerId === playerId)
+  const expectedAnimalKey = room?.current?.records.draft.picks?.[playerId] ?? null;
+  const remaining = Math.max(0, 5 - (room?.current?.records.draft.refreshes ?? []).filter(item => item.playerId === playerId).length);
+  const confirmed = !!room?.current?.records.draft.drawConfirmations?.[playerId];
+  const drawOpensAt = room?.current?.animalRefreshOpensAt ?? (room?.current?.records.draft.drawStartedAt
+    ? new Date(Date.parse(room.current.records.draft.drawStartedAt ?? '') + 7200).toISOString() : null);
+  const refreshOpensAt = Math.max(0, ...(room?.current?.records.draft.refreshes ?? []).filter(item => item.playerId === playerId)
     .map(item => (Date.parse(item.createdAt) || 0) + ANIMAL_REFRESH_REVEAL_MS));
   const deadline = Math.max(Date.parse(drawOpensAt) || 0, refreshOpensAt), opensAt = deadline ? new Date(deadline).toISOString() : null;
   const fields = { expectedAnimalKey, remaining, confirmed, opensAt };
   const unavailable = reason => ({ available: false, reason, ...fields });
   if (!room || room.demo && !allowDemo || room.roundNumber !== 1 || room.phase !== 'draw') return unavailable('仅可在第一局抽签确认前刷新动物');
   if (!room.players.some(player => player.id === playerId && activePlayer(player))) return unavailable('请先以选手身份入座');
-  if (!expectedAnimalKey || room.players.length !== 8 || !room.players.every(player => room.current.picks?.[player.id])) return unavailable('请先等待首局随机动物完成');
+  if (!expectedAnimalKey || room.players.length !== 8 || !room.players.every(player => room.current.records.draft.picks?.[player.id])) return unavailable('请先等待首局随机动物完成');
   if (confirmed) return unavailable('已准备就绪，等待进入赛前准备');
   if (!remaining) return unavailable('本轮 5 次刷新已用完，已准备就绪');
   const skills = room.current.skills ?? [], restrictions = room.current.ruleProjection?.refreshRestrictions;
@@ -391,7 +422,7 @@ export const ROOM_ROSTER_COMMANDS = [
     const player = ownedPlayer(room, ctx);
     const availability = animalRefreshAvailability(room, player.id, { allowDemo: ctx.options.demoAnimalRefreshEnabled });
     if (!availability.available) fail(availability.reason, 409);
-    if (Date.parse(availability.opensAt) > refreshNow(ctx)) fail('请等待动物揭晓动画结束再刷新动物', 409);
+    if (Date.parse(availability.opensAt ?? '') > refreshNow(ctx)) fail('请等待动物揭晓动画结束再刷新动物', 409);
     if (typeof payload.expectedAnimalKey !== 'string' || payload.expectedAnimalKey !== availability.expectedAnimalKey) fail('当前动物已变化，请重新确认刷新', 409);
     if (typeof payload.operationId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(payload.operationId)) fail('请提供有效的刷新操作编号');
     const candidates = animalRefreshCandidates(room), chosenIndex = typeof ctx.options.chooseAnimalRefreshIndex === 'function'
@@ -399,14 +430,14 @@ export const ROOM_ROSTER_COMMANDS = [
     if (!Number.isSafeInteger(chosenIndex) || chosenIndex < 0 || chosenIndex >= candidates.length) fail('服务器随机动物发生器返回无效结果', 500);
     for (const request of room.current.skills ?? []) if (request.actorType !== 'god' && request.playerId === player.id
       && request.status !== 'rejected' && untouchedAutomaticAnimalSkill(room, request)) withdrawForRefresh(request, ctx, player.id);
-    room.current.picks[player.id] = candidates[chosenIndex];
-    const godSelectionReset = room.current.god?.borrowedAnimalKey === candidates[chosenIndex];
+    room.current.records.draft.picks[player.id] = candidates[chosenIndex];
+    const godSelectionReset = room.current.records.draft.godAnimalKey === candidates[chosenIndex];
     if (godSelectionReset) {
-      room.current.god.borrowedAnimalKey = null; room.current.god.chosenAt = null; room.current.god.manualBinding = null;
+      room.current.records.draft.godAnimalKey = null; room.current.records.draft.godChosenAt = null; room.current.god.manualBinding = null;
       for (const request of room.current.skills ?? []) if (request.actorType === 'god' && request.status !== 'rejected') withdrawForRefresh(request, ctx, player.id);
     }
-    room.current.animalRefreshes ??= [];
-    room.current.animalRefreshes.push({ operationId: payload.operationId, playerId: player.id, fromAnimalKey: availability.expectedAnimalKey,
+    room.current.records.draft.refreshes ??= [];
+    room.current.records.draft.refreshes.push({ operationId: payload.operationId, playerId: player.id, fromAnimalKey: availability.expectedAnimalKey,
       toAnimalKey: candidates[chosenIndex], cost: 1, godSelectionReset, createdAt: new Date(refreshNow(ctx)).toISOString() });
   }),
   command('start_beta_test', ['judge'], (room, payload, ctx) => {

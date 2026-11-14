@@ -37,7 +37,7 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
   }
   action(judge, 'begin_ban');
   action(judge, 'advance');
-  assert.deepEqual(ids.map(id => room().current.picks[id]), roles);
+  assert.deepEqual(ids.map(id => room().current.records.draft.picks[id]), roles);
   // The new layer always needs a God ability; a non-declared Lion stays inert.
   const godRole = godAnimal ? godAnimal : 'lion';
   action(judge, 'choose_god_role', { animalKey: godRole });

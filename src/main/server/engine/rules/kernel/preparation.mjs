@@ -1,9 +1,11 @@
+/** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
 /** Preparation projects obligation progress; it carries no animal payload,
  * targets, borrowed identity, private evidence, or instruction text. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { openObligations } from '#server/engine/rules/kernel/obligations.mjs';
 import { hasPostgameObligations } from '#server/engine/rules/kernel/lifecycle.mjs';
 
+/** @param {DraftRoom} room */
 export function projectPreparation(room, derivation, stage, viewer = {}) {
   if (!['pre', 'post'].includes(stage)) throw new TypeError('Invalid preparation stage');
   const all = Object.values(derivation.obligationState).filter(row => ['open', 'completed'].includes(row.state));
@@ -15,7 +17,7 @@ export function projectPreparation(room, derivation, stage, viewer = {}) {
   const checkStatus = check => check.state === 'completed' ? 'approved'
     : metadata(check).pending ? 'pending' : 'waiting';
   const acknowledgements = open.filter(row => row.kind === 'acknowledge' && row.blocks.includes('pregame->playing'));
-  const godMissing = !!room.god && room.current?.god?.borrowedAnimalKey == null;
+  const godMissing = !!room.god && room.current?.records?.draft?.godAnimalKey == null;
   const participants = [...(room.players ?? []), room.god].filter(Boolean).map(person => {
     const kind = person.id === room.god?.id ? 'god' : 'player';
     const declarations = declarationWork.filter(row => row.content.ownerId === person.id);

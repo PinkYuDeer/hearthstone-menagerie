@@ -19,7 +19,7 @@ function setup(animal = 'lion', payload = { gameRound: 10, effectiveRound: 11 })
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session); act(session, 'join', { seat });
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'playing';
-  raw.players.forEach((player, index) => { raw.current.picks[player.id] = (index ? 'elephant' : animal); });
+  raw.players.forEach((player, index) => { raw.current.records.draft.picks[player.id] = (index ? 'elephant' : animal); });
   raw.current.skills = [{ id: 'measurement-use', playerId: raw.players[0].id, animalKey: animal, kind: 'use',
     payload, status: 'approved', autoAccepted: true, createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [] }];
   engine.restore(saved);

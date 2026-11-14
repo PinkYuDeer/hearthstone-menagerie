@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
@@ -13,7 +14,7 @@ import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const physical = () => ({ id: 'physical', roundNumber: 1, phase: 'playing',
-  players: roster.map(id => ({ id })), current: { rulesVersion: '1013', picks: {}, skills: [], ruleFacts: [],
+  players: roster.map(id => ({ id })), current: { records: { draft: createDraftRecords({ rulesVersion: '1013' }) }, skills: [], ruleFacts: [],
     physicalRankings: roster, eliminationRounds: { B: 12 } } });
 
 test('fact facade requires canonical coordinates and never exposes legacy timing queries', () => {
@@ -84,7 +85,7 @@ test('coverage fingerprint: resealing unchanged observations with an unrelated f
 
 function spider(room, noTrigger) {
   room.judges = [{ id: 'J', name: 'Judge' }];
-  room.current.picks.A = 'spider';
+  room.current.records.draft.picks.A = 'spider';
   room.current.skills = [{ id: 'spider-use', animalKey: 'spider', playerId: 'A', kind: 'use', payload: { targetId: 'B' }, status: 'approved' }];
   const instance = deriveGrants(room).find(row => row.animalKey === 'spider');
   const provenance = [{ useId: 'spider-use', instanceId: instance.instanceId, animalKey: 'spider',

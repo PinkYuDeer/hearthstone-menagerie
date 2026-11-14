@@ -22,12 +22,12 @@ export function settledOutcome(room) {
   totals: clone(room.totals), winnerIds: clone(room.winnerIds ?? []) };
 }
 
-/** Full dealt identities and confirmed forms from the existing judge-facing archive DTO. */
+/** Full dealt identities and confirmed forms from frozen draft records. */
 export function animalAssignments(room) {
   return (room.rounds ?? []).map(round => ({ game: round.number,
-    players: round.results.map(({ playerId }) => ({ playerId, animalKey: round.picks[playerId] })),
-    god: { ownerId: room.god.id, animalKey: round.god.borrowedAnimalKey, boundPlayerId: round.god.boundPlayerId ?? null },
-    confirmedForms: Object.entries(round.abilitySelections ?? {}).filter(([, row]) => row.status === 'confirmed')
+    players: round.results.map(({ playerId }) => ({ playerId, animalKey: round.records.draft.picks[playerId] })),
+    god: { ownerId: room.god.id, animalKey: round.records.draft.godAnimalKey, boundPlayerId: round.god.boundPlayerId ?? null },
+    confirmedForms: Object.entries(round.records.draft.abilitySelections).filter(([, row]) => row.status === 'confirmed')
       .map(([ownerId, row]) => ({ ownerId, actorType: row.actorType, animalKey: row.chosenAnimalKey })),
   }));
 }
@@ -140,7 +140,8 @@ export function commandRecorder({ seed, events = null } = {}) {
   }
   const engine = new RecordedRoomEngine({}, options);
   const finalView = () => engine.getRoom(rooms.get('room-01'), [...sessions.values()].find(row => row.role === 'judge').token);
-  return { engine, sessions, rooms, events: recorded, finalView,
+  const finalRecords = () => engine.storedRoom(rooms.get('room-01'));
+  return { engine, sessions, rooms, events: recorded, finalView, finalRecords,
     evidence: () => [...observations.values()], triggers: () => [...triggers.values()],
     finish: () => {
       if (replay) assert.equal(eventIndex, events.length, 'All frozen commands must be consumed');
@@ -165,7 +166,7 @@ export function replaySample(sample) {
   assert.deepEqual(actual, sample.expected, `${sample.name}: every frozen per-game score item and trace`);
   assert.deepEqual(recorder.evidence(), sample.evidence, `${sample.name}: actual effect evidence`);
   if (sample.triggers) assert.deepEqual(recorder.triggers(), sample.triggers, `${sample.name}: actual trigger/layer evidence`);
-  const assignments = animalAssignments(room);
+  const assignments = animalAssignments(recorder.finalRecords());
   if (sample.assignments) assert.deepEqual(assignments, sample.assignments, `${sample.name}: all dealt animals and confirmed forms`);
   return { actual, assignments, evidence: recorder.evidence(), triggers: recorder.triggers(), commands: sample.events.length };
 }

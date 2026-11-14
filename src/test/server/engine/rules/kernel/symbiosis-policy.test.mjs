@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
@@ -23,14 +24,15 @@ const copier = definition('test-copy-provider', { archetype: 'meta', copyProvide
 const selector = (symbiosis = 'window') => definition('test-selector', { archetype: 'meta', symbiosis,
   selection: { count: 1, excludeSelf: true, ignoreBans: true }, grants: () => [] });
 const room = (key, godKey = key) => ({ phase: 'pregame', roundNumber: 1, players: ['SOURCE', 'TARGET', 'DONOR'].map(id => ({ id })),
-  god: { id: 'GOD' }, current: { picks: { SOURCE: key }, god: { borrowedAnimalKey: godKey, boundPlayerId: 'TARGET' }, skills: [] } });
+  god: { id: 'GOD' }, current: { records: { draft: { ...createDraftRecords(), picks: { SOURCE: key }, godAnimalKey: godKey } },
+    god: { boundPlayerId: 'TARGET' }, skills: [] } });
 const forbidden = action => assert.throws(action, error => error.status === 409 && error.code === 'symbiosis_forbidden');
 const missingGrant = action => assert.throws(action, error => error.status === 409 && /合法自动授予/.test(error.message));
 const god = { actorType: 'god', ownerId: 'GOD', kind: 'use', payload: {} };
 const native = { playerId: 'SOURCE', kind: 'use', payload: {} };
 function copiedRoom(target, { divine = false } = {}) {
   const input = room(copier.key), owner = divine ? { actorType: 'god', ownerId: 'GOD' } : { playerId: 'SOURCE' };
-  input.current.picks.DONOR = target.key;
+  input.current.records.draft.picks.DONOR = target.key;
   input.current.skills.push({ ...owner, id: 'approved-copy', animalKey: copier.key, kind: 'copy', status: 'approved',
     payload: { mode: 'copy', targetId: 'DONOR', copiedAnimalKey: target.key } });
   return input;
@@ -61,7 +63,7 @@ test('symbiosis forbidden applies to both selected form and selector without sup
     const form = definition('test-form', { passive, symbiosis: denied === 'form' ? 'forbidden' : 'window' });
     const selecting = selector(denied === 'selector' ? 'forbidden' : 'window'), rules = createRuleSet([selecting, form]);
     const input = room(selecting.key);
-    input.current.abilitySelections = Object.fromEntries(['SOURCE', 'GOD'].map(owner => [owner,
+    input.current.records.draft.abilitySelections = Object.fromEntries(['SOURCE', 'GOD'].map(owner => [owner,
       { animalKey: selecting.key, status: 'confirmed', options: [form.key], chosenAnimalKey: form.key }]));
     const grants = deriveGrants(input, rules);
     assert.equal(grants.some(row => row.origin === 'symbiosis'), false);

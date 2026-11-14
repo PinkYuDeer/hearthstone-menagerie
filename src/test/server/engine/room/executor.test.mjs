@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { runCommand } from '#server/engine/room/command.mjs';
 import { projectRoom } from '#server/engine/room/projection.mjs';
@@ -97,11 +98,11 @@ test('only the settlement, overtime and next-game commands may append one frozen
   assert.throws(() => setup([command('bad', { appendArchives: false, recordPaths: ['rounds'] })]), TypeError);
   const grow = (type, path, row) => command(type, { appendArchives: true, recordPaths: [path],
     write: room => ({ patch: { [path]: [...room[path], row] } }) });
-  const settled = setup([grow('confirm_settlement', 'rounds', { number: 2, results: [] })]);
+  const settled = setup([grow('confirm_settlement', 'rounds', { number: 2, records: { draft: createDraftRecords() }, results: [] })]);
   settled.act(); assert.equal(settled.engine.getPrivateRoom('room').rounds.length, 1);
-  const restarted = setup([grow('restart_beta_game', 'betaGameAttempts', { attemptId: 'attempt-2' })]);
+  const restarted = setup([grow('restart_beta_game', 'betaGameAttempts', { attemptId: 'attempt-2', current: { records: { draft: createDraftRecords() } } })]);
   restarted.act(); assert.equal(restarted.engine.getPrivateRoom('room').betaGameAttempts.at(-1).attemptId, 'attempt-2');
-  const frozen = room(); frozen.rounds.push({ number: 1, results: [] });
+  const frozen = room(); frozen.rounds.push({ number: 1, records: { draft: createDraftRecords() }, results: [] });
   const rewrite = command('confirm_settlement', { appendArchives: true, recordPaths: ['rounds'],
     write: room => ({ patch: { rounds: [{ number: 9 }, ...room.rounds] } }) });
   assert.throws(() => setup([rewrite], {}, frozen).act(), TypeError);
@@ -145,7 +146,7 @@ test('projection is readonly and can return only projected fields; a malicious p
 test('public queries return detached values and execute no derives; restore exactly one per active room and zero per archive', () => {
   const a = room(), b = room(); b.id = 'second'; const frozen = room({ phase: 'finished' }); frozen.id = 'archive';
   frozen.current.rankings = ['old']; frozen.current.pufferfishEndedRound = 4;
-  frozen.rounds = [{ number: 1, results: [{ playerId: 'A', finalScore: 7 }], pufferfishEndedRound: 4 }];
+  frozen.rounds = [{ number: 1, records: { draft: createDraftRecords() }, results: [{ playerId: 'A', finalScore: 7 }], pufferfishEndedRound: 4 }];
   let count = 0;
   const state = { sessions: sessions(), rooms: { room: a, second: b, archive: frozen } }, before = structuredClone(state);
   const engine = new RoomEngine(state, { derive: (set, r) => { count++; return deriveScores(set, r); } });

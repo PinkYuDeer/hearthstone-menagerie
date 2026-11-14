@@ -160,7 +160,7 @@ for (const animal of ['wolf', 'spider', 'flamingo']) test(`采集 ${animal}：�
 test('采集 skunk：伴侣名次支持原生小鹿积分，反弹真实反转并取得一半收益', () => {
   const g = evidenceGame('skunk', { companionAnimals: ['deer'] });
   // Choose the real score source in the authored draft pool, not a room patch.
-  const deer = g.ids.findIndex(id => g.raw().current.picks[id] === 'deer');
+  const deer = g.ids.findIndex(id => g.raw().current.records.draft.picks[id] === 'deer');
   assert.ok(deer >= 0, 'the real draft contains the deer source');
   g.declare({ targetId: g.ids[deer] }); g.declare({ targetId: g.subject }, deer);
   g.start(); terminalSupport(g);

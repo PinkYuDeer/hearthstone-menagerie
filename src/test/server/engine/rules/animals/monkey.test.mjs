@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -93,7 +94,7 @@ test('monkey achievements: complete archived guesses retain hit outcomes, reject
   const traces = Array.from({ length: 8 }, (_, index) => ({ animalKey: 'monkey', requestId: 'guess',
     playerId: 'A', sourceId: 'A', actorType: 'player', label: `猴子·火眼金睛：竞猜 P 为第 ${index + 1} 名，猜中 +1`, delta: -1 }));
   results[0].trace = traces;
-  const round = { results, picks: { A: 'monkey' } };
+  const round = { results, records: { draft: { ...createDraftRecords(), picks: { A: 'monkey' } } } };
   const players = new Map([['A', { name: ' Monkey#1001 ' }]]);
   const helpers = { nameOf: value => typeof value === 'string' ? value.trim().normalize('NFC') : '',
     rawTrace: result => result.trace, traceEntryAllowed: entry => entry.actorType !== 'god' || !round.automatic,
@@ -103,13 +104,14 @@ test('monkey achievements: complete archived guesses retain hit outcomes, reject
   results[0].trace = traces.slice(0, 7);
   assert.deepEqual(read(), []);
   results[0].trace = traces.map(entry => ({ ...entry, actorType: 'god', ownerId: 'old-god' }));
+  round.records.draft.godAnimalKey = 'monkey';
   round.godResult = { boundPlayerId: 'A', playerId: 'old-god', borrowedAnimalKey: 'monkey', judgeName: 'OldJudge#1001' };
   assert.deepEqual(read(), [{ name: 'OldJudge#1001', id: 'great_sage_monkey' }]);
   round.godResult.playerId = 'new-god';
   assert.deepEqual(read(), []);
   round.godResult.playerId = 'old-god'; round.automatic = true;
   assert.deepEqual(read(), []);
-  round.automatic = false; round.picks.A = 'carrier';
+  round.automatic = false; round.records.draft.picks.A = 'carrier';
   results[0].trace = traces.map(entry => ({ ...entry, label: entry.label.replace('猜中 +1', '未猜中') }));
   assert.deepEqual(read(), [{ name: 'Monkey#1001', id: 'stone_monkey' }]);
 });

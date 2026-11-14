@@ -1,20 +1,22 @@
+/** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Settlement confirmation freezes a completed projection as a new record.
  * Historical archives are never interpreted as live scoring inputs or edited.
  * Every command records human input only: scores and phases are projections. */
+import { copyDraftFields } from '#server/engine/room/records/draft.mjs';
 import { reject } from '#server/engine/room/authority.mjs';
 import { emptyCurrent, integer } from '#server/engine/room/commands/room-roster.mjs';
 import { canAdvance, canDraft, hasPostgameObligations } from '#server/engine/rules/kernel/lifecycle.mjs';
 
 const clone = structuredClone;
-const godFields = ['borrowedAnimalKey', 'chosenAt', 'manualBinding'];
+const godFields = ['manualBinding'];
 // Only original current-game inputs are copied alongside the confirmed results.
 // Projections (including cached rankings and skill enums) are not new records.
-const archiveFields = ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickReady',
-  'pickReadinessOverride', 'drawStartedAt', 'animalDrawConfirmed', 'animalRefreshes', 'companionAttemptId', 'companionAttemptStartedAt',
+const archiveFields = ['records',
+  'pickReadinessOverride', 'companionAttemptId', 'companionAttemptStartedAt',
   'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports', 'battleReports',
   'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory', 'referees',
   'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations', 'locks', 'declarationWaivers',
-  'abilityInputs', 'abilitySelections',
+  'abilityInputs',
   'notificationConfirmations', 'executionConfirmations', 'obligationRecords', 'combatCoverageLedger',
   'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
   'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence', 'ingestReviewDecisions',
@@ -28,17 +30,20 @@ function noteText(value = '') {
   if (typeof value !== 'string' || value.length > 1000 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)) reject('备注须为不超过 1000 字符的文字');
   return value.trim();
 }
+/** @param {DraftRoom} room */
 function participant(room, id) {
   const player = room.players.find(item => item.id === id);
   if (!player) reject('该选手不在本房间');
   return player;
 }
 /** The last committed projection is the only gate input; no fresh derivation. */
+/** @param {DraftRoom} room */
 function lastDerivation(room) {
   const state = room.current.ruleProjection?.lifecycle;
   if (!state) reject('请等待当前事实完成投影', 409);
   return { ...state, obligationState: room.current.obligations ?? {} };
 }
+/** @param {DraftRoom} room */
 function settlementArchive(room) {
   const projection = room.current.ruleProjection, lifecycle = projection?.lifecycle, snapshot = projection?.settlementArchive;
   if (!lifecycle || !snapshot) reject('当前结算投影尚未完成，请等待事实重评', 409);
@@ -54,6 +59,7 @@ function settlementArchive(room) {
     || !Number.isFinite(snapshot.godResult.finalScore))) reject('上帝结算结果尚未完整', 409);
   return snapshot;
 }
+/** @param {DraftRoom} room */
 function ready(room, payload) {
   exact(payload);
   if ((room.rounds ?? []).length !== room.roundNumber - 1 || room.rounds?.some(round => round.number === room.roundNumber))
@@ -61,6 +67,7 @@ function ready(room, payload) {
   return settlementArchive(room);
 }
 /** Referees are a role snapshot record. It is the same union the old commit captured. */
+/** @param {DraftRoom} room */
 function roundReferees(room) {
   const referees = [...(room.current.referees ?? [])];
   for (const judge of room.judges ?? []) {
@@ -69,8 +76,10 @@ function roundReferees(room) {
   }
   return referees.map(referee => ({ ...referee, role: referee.name === room.god?.name ? 'god' : 'auxiliary' }));
 }
+/** @param {DraftRoom} room
+ * @returns {import('../records/room-record-types.js').DraftRound} */
 function archivedRound(room, snapshot, referees, ctx) {
-  const record = select(room.current, archiveFields);
+  const record = { ...select(room.current, archiveFields), records: clone(room.current.records) };
   return { ...record, number: room.roundNumber, referees,
     rankings: snapshot.results.toSorted((left, right) => left.rank - right.rank).map(row => row.playerId),
     results: clone(snapshot.results), godResult: clone(snapshot.godResult ?? null), skillTrace: clone(snapshot.skillTrace ?? []),
@@ -81,15 +90,19 @@ function archivedRound(room, snapshot, referees, ctx) {
       scope: clone(ctx.scope), ...(ctx.operationId ? { operationId: ctx.operationId } : {}) } };
 }
 /** A new round starts from pristine records; every displayed result is projected. */
+/** @returns {DraftRoom['current']} */
 const freshCurrent = () => emptyCurrent();
+/** @param {DraftRoom} room */
 function confirmPatch(room, snapshot, referees, ctx) {
   const rounds = [...clone(room.rounds ?? []), archivedRound(room, snapshot, referees, ctx)];
   const next = rounds.length < room.plannedRounds;
-  const current = next ? freshCurrent(room)
+  const current = next ? freshCurrent()
     : { ...select(room.current, archiveFields), god: select(room.current.god, godFields), referees };
   return { rounds, roundNumber: next ? room.roundNumber + 1 : room.roundNumber, current };
 }
 /** Restore a frozen archive's records as the finished room's current snapshot. */
+/** @param {import('../records/room-record-types.js').DraftRound} round
+ * @returns {DraftRoom['current']} */
 function restoredCurrent(round) {
   const current = { ...emptyCurrent(), ...select(round, archiveFields) };
   current.god = { ...emptyCurrent().god, ...select(round.god, godFields) };
@@ -101,7 +114,9 @@ function restoredCurrent(round) {
 const confirm = {
   type: 'confirm_settlement', authority: ['judge'], phases: ['settlement'],
   appendArchives: true, resetCurrent: true, recordPaths: ['rounds', 'roundNumber', 'current'],
+  /** @param {DraftRoom} room */
   validate(room, payload) { ready(room, payload); },
+  /** @param {DraftRoom} room */
   write(room, payload, ctx) {
     const snapshot = ready(room, payload);
     return { patch: confirmPatch(room, snapshot, roundReferees(room), ctx) };
@@ -111,12 +126,14 @@ const confirm = {
 const adjust = {
   type: 'adjust', authority: ['judge'], phases: ['settlement'],
   recordPaths: ['current.adjustments', 'current.notes'],
+  /** @param {DraftRoom} room */
   validate(room, payload) {
     exact(payload, ['playerId', 'value', 'note']);
     participant(room, payload.playerId);
     if (!Number.isSafeInteger(payload.value)) reject('额外积分调整须为整数');
     noteText(payload.note);
   },
+  /** @param {DraftRoom} room */
   write(room, payload) {
     return { patch: {
       'current.adjustments': { ...(room.current.adjustments ?? {}), [payload.playerId]: payload.value },
@@ -127,39 +144,46 @@ const addOvertime = {
   type: 'add_overtime', authority: ['judge'], phases: ['settlement', 'finished'],
   allowFinished: true, reopenFinished: true, appendArchives: true, resetCurrent: true,
   recordPaths: ['rounds', 'roundNumber', 'plannedRounds', 'current'],
+  /** @param {DraftRoom} room */
   validate(room, payload) {
     exact(payload);
     if (room.plannedRounds >= 99) reject('总局数最多为 99 局', 409);
     if (room.phase === 'settlement') ready(room, payload);
   },
+  /** @param {DraftRoom} room */
   write(room, payload, ctx) {
     if (room.phase === 'finished') {
       return { patch: { plannedRounds: room.plannedRounds + 1, roundNumber: (room.rounds ?? []).length + 1,
-        current: freshCurrent(room) } };
+        current: freshCurrent() } };
     }
     const snapshot = ready(room, payload);
     const rounds = [...clone(room.rounds ?? []), archivedRound(room, snapshot, roundReferees(room), ctx)];
     return { patch: { rounds, roundNumber: room.roundNumber + 1,
-      plannedRounds: room.plannedRounds + 1, current: freshCurrent(room) } };
+      plannedRounds: room.plannedRounds + 1, current: freshCurrent() } };
   },
   advance() { return 'ban'; },
 };
+/** @param {DraftRoom} room */
+function lastCompletedRound(room) {
+  const last = (room.rounds ?? []).at(-1);
+  if (room.roundNumber < 2 || !last?.confirmedAt || !Array.isArray(last.results))
+    reject('第二局起才可按上局已结算结果完赛房间', 409);
+  return last;
+}
 const finishMatch = {
   type: 'finish_match', authority: ['judge'],
   phases: ['draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement'],
   resetCurrent: true, recordPaths: ['current', 'roundNumber'],
-  validate(room, payload) {
-    exact(payload);
-    const last = (room.rounds ?? []).at(-1);
-    if (room.roundNumber < 2 || !last?.confirmedAt || !Array.isArray(last.results))
-      reject('第二局起才可按上局已结算结果完赛房间', 409);
-  },
+  /** @param {DraftRoom} room */
+  validate(room, payload) { exact(payload); lastCompletedRound(room); },
+  /** @param {DraftRoom} room */
   write(room) {
-    const last = (room.rounds ?? []).at(-1);
+    const last = lastCompletedRound(room);
     return { patch: { current: restoredCurrent(last), roundNumber: last.number } };
   },
   advance() { return 'finished'; },
 };
+/** @param {DraftRoom} room */
 function transition(room, to, payload, ctx) {
   return { 'current.postgameTransitions': [...(room.current.postgameTransitions ?? []), { id: ctx.id(), at: ctx.at,
     from: room.phase, to, action: payload.type, actor: { role: ctx.actor.role, id: ctx.actor.id }, scope: clone(ctx.scope) }] };
@@ -169,6 +193,7 @@ function missingDeclarations(derivation) {
     && row.content?.purpose === 'declaration' && row.content.stage === 'post' && row.content.enforced
     && !row.content.uses.some(use => use.status === 'pending') && row.blocks.includes('postgame->settlement'));
 }
+/** @param {DraftRoom} room */
 function checkSkip(room, derivation, payload) {
   // The confirmation workflow owns the exact waiver list; other rooms ignore the
   // field exactly like the lifecycle gate's waiveDeclarations.
@@ -181,6 +206,7 @@ function checkSkip(room, derivation, payload) {
 function targetOf(derivation, ctx) {
   return typeof ctx.options.formalSettlementGuard === 'function' || hasPostgameObligations(derivation) ? 'postgame' : 'settlement';
 }
+/** @param {DraftRoom} room */
 function gate(room, derivation, to, payload) {
   if (to === 'settlement' && room.phase === 'postgame') checkSkip(room, derivation, payload);
   const outcome = canAdvance(room, derivation, room.phase, to, payload);
@@ -193,6 +219,7 @@ function gate(room, derivation, to, payload) {
 const settleMatch = {
   type: 'settle_match', authority: ['judge'], phases: ['playing', 'postgame', 'settlement'],
   receipts: true, recordPaths: ['current.postgameTransitions', 'current.declarationWaivers'],
+  /** @param {DraftRoom} room */
   validate(room, payload, ctx) {
     exact(payload, ['skipPostgamePlayerIds']);
     const derivation = lastDerivation(room);
@@ -204,6 +231,7 @@ const settleMatch = {
     }
     gate(room, derivation, room.phase === 'playing' ? targetOf(derivation, ctx) : 'settlement', payload);
   },
+  /** @param {DraftRoom} room */
   write(room, payload, ctx) {
     if (room.phase === 'settlement') return { patch: {} };
     const derivation = lastDerivation(room), to = room.phase === 'playing' ? targetOf(derivation, ctx) : 'settlement',
@@ -232,6 +260,7 @@ const settleMatch = {
     return to;
   },
 };
+/** @param {DraftRoom} room */
 function achievementPhase(room, payload) {
   if ((room.rounds ?? []).some(round => round.number === room.roundNumber && round.confirmedAt))
     reject('本局已经结算，不能再修改成就登记', 409);
@@ -249,6 +278,7 @@ function rememberReport(report, actor, at) {
 const reportAchievement = {
   type: 'report_achievement', authority: ['judge', 'player'], phases: ['postgame', 'settlement'],
   recordPaths: ['current.achievementReports'],
+  /** @param {DraftRoom} room */
   validate(room, payload, ctx) {
     exact(payload, ['playerId', 'coinCap', 'roundNumber']);
     achievementPhase(room, payload);
@@ -259,6 +289,7 @@ const reportAchievement = {
     participant(room, playerId);
     integer(payload.coinCap, 0, 1000, '完赛铸币上限');
   },
+  /** @param {DraftRoom} room */
   write(room, payload, ctx) {
     const own = ctx.actor.role === 'judge' ? null : room.players.find(player => player.id === ctx.actor.playerId);
     const player = participant(room, payload.playerId ?? own?.id);
@@ -284,6 +315,7 @@ const reportAchievement = {
 const resolveAchievement = {
   type: 'resolve_achievement_report', authority: ['judge'], phases: ['postgame', 'settlement'],
   recordPaths: ['current.achievementReports'],
+  /** @param {DraftRoom} room */
   validate(room, payload) {
     exact(payload, ['reportId', 'reportRevision', 'approved', 'note', 'roundNumber']);
     achievementPhase(room, payload);
@@ -294,6 +326,7 @@ const resolveAchievement = {
     if (typeof payload.approved !== 'boolean') reject('请明确确认或退回成就登记');
     noteText(payload.note);
   },
+  /** @param {DraftRoom} room */
   write(room, payload, ctx) {
     const reports = clone(room.current.achievementReports ?? []);
     const report = reports.find(item => item.id === payload.reportId);
@@ -305,6 +338,7 @@ const resolveAchievement = {
     return { patch: { 'current.achievementReports': reports } };
   },
 };
+/** @param {DraftRoom} room */
 function betaPlayers(room) {
   return room.players.map(player => {
     if (!player.testBot) return player;
@@ -320,28 +354,30 @@ const restartBetaGame = {
   type: 'restart_beta_game', authority: ['judge'], phases: ['pregame', 'playing'],
   appendArchives: true, resetCurrent: true,
   recordPaths: ['betaGameAttempts', 'formalCompanion', 'betaTest', 'players', 'current'],
+  /** @param {DraftRoom} room */
   validate(room, payload, ctx) {
     exact(payload);
     if (ctx.options.betaTestRoomsEnabled !== true || room.betaTest?.enabled !== true || room.betaTest.fullCompanionTest !== true)
       reject('仅完整伴侣测试房可以重开当前测试局', 403);
     const seats = canDraft(room);
     if (!seats.ok) reject(seats.blockers[0]?.message ?? '需要 8 位选手才能重开测试局', 409);
-    if (!room.players.every(player => room.current.picks?.[player.id])) reject('请先完成本局动物分配', 409);
+    if (!room.players.every(player => room.current.records.draft.picks?.[player.id])) reject('请先完成本局动物分配', 409);
   },
+  /** @param {DraftRoom} room */
   write(room, payload, ctx) {
     const previous = room.current;
     const attempts = [...clone(room.betaGameAttempts ?? []), { roundNumber: room.roundNumber,
       attemptId: previous.companionAttemptId ?? 'legacy', archivedAt: ctx.at,
       current: { ...select(previous, archiveFields), god: select(previous.god, godFields) } }];
-    const current = freshCurrent(room);
+    const current = freshCurrent();
     // The completed draft is the only part of the discarded attempt that stays.
-    for (const key of ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickReady',
-      'pickReadinessOverride', 'drawStartedAt', 'animalDrawConfirmed', 'animalRefreshes']) {
-      if (previous[key] !== undefined) current[key] = clone(previous[key]);
-    }
+    copyDraftFields(current.records.draft, previous.records.draft,
+      ['rulesVersion', 'bans', 'banConfirmations', 'picks', 'pickConfirmations',
+        'drawStartedAt', 'drawConfirmations', 'refreshes', 'godAnimalKey']);
+    if (previous.pickReadinessOverride !== undefined) current.pickReadinessOverride = clone(previous.pickReadinessOverride);
     current.companionAttemptId = ctx.id();
     current.companionAttemptStartedAt = ctx.at;
-    current.god = { ...emptyCurrent().god, borrowedAnimalKey: previous.god?.borrowedAnimalKey ?? null };
+    current.god = { ...emptyCurrent().god };
     return { patch: { betaGameAttempts: attempts, current, betaTest: { ...room.betaTest, identityRound: null },
       players: betaPlayers(room), formalCompanion: undefined } };
   },

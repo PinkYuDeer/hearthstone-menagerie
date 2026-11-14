@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defineAnimal, INTERACTION_POLICIES } from '#server/engine/rules/define-animal.mjs';
@@ -120,8 +121,8 @@ const copier = animal('test-copier', { copy: 'forbidden' }, { archetype: 'meta',
     subject: choice.subject, origin: choice.origin === 'symbiosis' ? 'symbiosis' : 'copy',
     state: copy.current ? state : 'revoked', grantWindow: choice.window, sourceUseId: copy.useId })) });
 const room = (definition, { copy = false, roundNumber = 1 } = {}) => ({ players, roundNumber, god: { id: 'GOD' }, current: {
-  picks: { SOURCE: copy ? copier.key : definition.key, DONOR: definition.key },
-  god: { borrowedAnimalKey: definition.key, boundPlayerId: 'TARGET' },
+  records: { draft: { ...createDraftRecords(), picks: { SOURCE: copy ? copier.key : definition.key, DONOR: definition.key },
+    godAnimalKey: definition.key } }, god: { boundPlayerId: 'TARGET' },
   skills: copy ? [{ id: 'copy-use', playerId: 'SOURCE', animalKey: copier.key, kind: 'copy', status: 'approved',
     payload: { mode: 'copy', targetId: 'DONOR', copiedAnimalKey: definition.key } }] : [],
 } });

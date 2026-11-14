@@ -33,7 +33,7 @@ function definitionFor(key, options) {
   return definition;
 }
 function identity(room, use, options) {
-  const selected = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId]);
+  const selected = animalKeyOf(use.animalKey ?? room.current?.records?.draft?.picks?.[use.playerId]);
   const ability = resolveSelectedAbility(room, { animalKey: selected,
     actorType: use.actorType, ownerId: use.ownerId, playerId: use.playerId }, options);
   if (ability == null) throw new RangeError('Ability form requires judge confirmation');

@@ -35,14 +35,14 @@ export class DemoGuideController {
   manualDraftPlayer(room) {
     const playerId = room.current.banOrder?.[0];
     return this.mode === 'player' && room.roundNumber === 2 && room.phase === 'ban'
-      && playerId && !room.current.banConfirmed[playerId] ? playerId : null;
+      && playerId && !room.current.records.draft.banConfirmations[playerId] ? playerId : null;
   }
 
   scope(room) {
     const seats = this.mode === 'player' ? room.players.length === 8 ? 'full'
       : this.controller.botToken(room, this.controller.openingPlayerId) ? 'seating' : 'empty'
       : this.mode === 'judge' ? room.players.length === 8 ? 'full' : 'seating' : room.players.length;
-    return `${this.mode ?? ''}:${room.roundNumber}:${room.phase}:${room.phase === 'draw' ? room.current.drawStartedAt ?? '' : room.phase === 'lobby' ? seats : ''}`;
+    return `${this.mode ?? ''}:${room.roundNumber}:${room.phase}:${room.phase === 'draw' ? room.current.records.draft.drawStartedAt ?? '' : room.phase === 'lobby' ? seats : ''}`;
   }
 
   state(room, judgeToken) {
@@ -93,7 +93,7 @@ export class DemoGuideController {
   lesson(room, guide, request = null, purpose = 'guide', payload = null) {
     const playerId = guide?.playerId ?? request?.playerId ?? null;
     const player = room.players.find(item => item.id === playerId);
-    const animalKey = request ? effectiveRole(room, request) : guide?.animalKey ?? room.current.picks[playerId];
+    const animalKey = request ? effectiveRole(room, request) : guide?.animalKey ?? room.current.records.draft.picks[playerId];
     if (!animalKey) return {};
     const state = this.states.get(room.id);
     return lessonFor(animalKey, { purpose, room, guide, request, mode: this.mode, payload,
@@ -108,7 +108,7 @@ export class DemoGuideController {
     state.serial++;
     state.active = {
       key: `${room.id}:${state.scope}:${playerId ?? 'god'}:${kind}:${step}:${state.serial}`,
-      kind, step, playerId, sourcePlayerId, number, animalKey: animalKey ?? ((player ? roleOf(room.current.picks[player.id]) : null) || payload?.animalKey || plan?.payload.animalKey || room.current.god?.borrowedAnimalKey || null),
+      kind, step, playerId, sourcePlayerId, number, animalKey: animalKey ?? ((player ? roleOf(room.current.records.draft.picks[player.id]) : null) || payload?.animalKey || plan?.payload.animalKey || room.current.records.draft.godAnimalKey || null),
       requestId, detailed: detailed ?? (room.roundNumber === 1 && (kind === 'god' || number != null && number <= 4)),
       payload: payload ?? this.publicPayload(plan), actionType: actionType ?? plan?.payload.type ?? null,
       waiting: false, plan, explainAutomatic,
@@ -122,9 +122,9 @@ export class DemoGuideController {
       state.active.manualPick = ['pick', 'confirm_pick_animal'].includes(state.active.actionType) && !!selectionPractice;
       if (state.active.manualDraft || state.active.manualPick) {
         state.active.waiting = ['operate', 'ready'].includes(step);
-        state.active.animalKey = roleOf(room.current.picks[playerId]) || null;
-        state.active.payload = { animalKey: room.current.picks[playerId] || null,
-          ...(state.active.manualDraft ? { roles: copy(room.current.bans[playerId] ?? []) } : {}) };
+        state.active.animalKey = roleOf(room.current.records.draft.picks[playerId]) || null;
+        state.active.payload = { animalKey: room.current.records.draft.picks[playerId] || null,
+          ...(state.active.manualDraft ? { roles: copy(room.current.records.draft.bans[playerId] ?? []) } : {}) };
       } else state.active.observingDraft = true;
     }
     const request = room.current.skills?.find(item => item.id === requestId);
@@ -161,7 +161,7 @@ export class DemoGuideController {
   planValid(room, plan) {
     if (!plan?.payload?.payload || !plan.playerId) return false;
     try {
-      validateDeclaration(RULE_SET, room, { playerId: plan.playerId, animalKey: roleOf(room.current.picks[plan.playerId]),
+      validateDeclaration(RULE_SET, room, { playerId: plan.playerId, animalKey: roleOf(room.current.records.draft.picks[plan.playerId]),
         kind: plan.payload.kind, payload: plan.payload.payload });
       return !this.controller.frozen(room, plan.playerId);
     } catch { return false; }
@@ -244,7 +244,7 @@ export class DemoGuideController {
           preferredPlayerId = room.current.pickOrder[3];
         }
       }
-      const practicedAnimalKey = preferredPlayerId && room.current.picks[preferredPlayerId];
+      const practicedAnimalKey = preferredPlayerId && room.current.records.draft.picks[preferredPlayerId];
       let plan = selectionPractice && practicedAnimalKey ? {
         token: this.controller.botToken(room, preferredPlayerId), playerId: preferredPlayerId, animalKey: practicedAnimalKey,
         payload: { type: 'pick', animalKey: practicedAnimalKey },
@@ -266,19 +266,19 @@ export class DemoGuideController {
       }
       if (this.mode === 'player' && room.roundNumber === 1 && !state.refreshPracticed) {
         const playerId = room.players.find(player => player.number === 1)?.id;
-        const animalKey = room.current.picks[playerId];
+        const animalKey = room.current.records.draft.picks[playerId];
         this.set(state, room, { kind: 'refresh', step: 'refresh', playerId, animalKey,
           payload: { animalKey, balance: 2, remaining: 5, simulated: true }, actionType: 'refresh_animal', detailed: true });
         state.active.waiting = true;
         return;
       }
-      let plan = room.current.god?.borrowedAnimalKey ? null : this.controller.draftPlan(room, judgeToken);
+      let plan = room.current.records.draft.godAnimalKey ? null : this.controller.draftPlan(room, judgeToken);
       if (this.mode === 'judge' && room.roundNumber === 1 && plan) {
         // Opening metadata chooses a stable borrowing example distinct from the draw.
         const animalKey = openingGodRole(this.mode);
         if (animalKey) plan = { ...plan, animalKey, payload: { ...plan.payload, animalKey } };
       }
-      this.set(state, room, { kind: 'god', plan, payload: room.current.god?.borrowedAnimalKey ? { animalKey: room.current.god.borrowedAnimalKey } : null, actionType: 'choose_god_role' });
+      this.set(state, room, { kind: 'god', plan, payload: room.current.records.draft.godAnimalKey ? { animalKey: room.current.records.draft.godAnimalKey } : null, actionType: 'choose_god_role' });
       return;
     }
     if (this.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame') {
@@ -337,9 +337,9 @@ export class DemoGuideController {
     const active = state.active;
     if (!active) return null;
     if (active.kind === 'refresh') {
-      const receipts = (room.current.animalRefreshes ?? []).filter(receipt => receipt.playerId === active.playerId);
+      const receipts = (room.current.records.draft.refreshes ?? []).filter(receipt => receipt.playerId === active.playerId);
       const receipt = receipts.at(-1);
-      if (receipt && room.current.animalDrawConfirmed?.[active.playerId]) {
+      if (receipt && room.current.records.draft.drawConfirmations?.[active.playerId]) {
         state.refreshPracticed = true;
         state.active = null;
         this.begin(state, room, judgeToken);
@@ -365,8 +365,8 @@ export class DemoGuideController {
     } else if (active.kind === 'elimination' && room.current.rankings.includes(active.playerId)) {
       state.eliminationDone = true;
       state.active = null;
-    } else if (active.kind === 'god' && room.current.god?.borrowedAnimalKey && active.animalKey !== room.current.god.borrowedAnimalKey) {
-      this.set(state, room, { kind: 'god', payload: { animalKey: room.current.god.borrowedAnimalKey }, actionType: 'choose_god_role' });
+    } else if (active.kind === 'god' && room.current.records.draft.godAnimalKey && active.animalKey !== room.current.records.draft.godAnimalKey) {
+      this.set(state, room, { kind: 'god', payload: { animalKey: room.current.records.draft.godAnimalKey }, actionType: 'choose_god_role' });
     } else if (active.kind === 'review') {
       const request = room.current.skills.find(item => item.id === active.requestId);
       const lesson = this.lesson(room, active, request);
@@ -389,11 +389,11 @@ export class DemoGuideController {
       active.waiting = !ready;
       if (ready && !active.explainAutomatic) this.progress(state, room);
     } else if (active.kind === 'draft') {
-      const playerId = active.playerId, selected = room.current.picks[playerId];
-      const bans = room.current.bans[playerId] ?? [];
+      const playerId = active.playerId, selected = room.current.records.draft.picks[playerId];
+      const bans = room.current.records.draft.bans[playerId] ?? [];
       if (active.manualPick) {
         const correctSelection = selected && (!active.targetAnimalKey || roleOf(selected) === active.targetAnimalKey);
-        const receipt = room.current.pickReady?.[playerId];
+        const receipt = room.current.records.draft.pickConfirmations?.[playerId];
         const ready = correctSelection && receipt?.roundNumber === room.roundNumber && receipt.animalKey === selected;
         if (ready) {
           if (active.selectionPractice === 'shared-first') {
@@ -416,7 +416,7 @@ export class DemoGuideController {
             active.animalKey = roleOf(selected) || null;
           }
         }
-      } else if (active.actionType === 'pick' && selected || active.actionType === 'stage_draft' && room.current.banConfirmed[playerId]) {
+      } else if (active.actionType === 'pick' && selected || active.actionType === 'stage_draft' && room.current.records.draft.banConfirmations[playerId]) {
         active.payload = { animalKey: selected, ...(active.actionType === 'stage_draft' ? { roles: copy(bans), confirmed: true } : {}) };
         this.progress(state, room);
       } else if (active.manualDraft) {
@@ -431,8 +431,8 @@ export class DemoGuideController {
       } else if (active.actionType === 'stage_draft' && (selected || bans.length)) {
         // Practising with the real left/right-click controls takes precedence
         // over the initial random preview. Complete only its missing choices.
-        const unavailable = new Set([...Object.entries(room.current.picks).filter(([id]) => id !== playerId).map(([, role]) => roleOf(role)),
-          ...Object.entries(room.current.bans).filter(([id]) => id !== playerId).flatMap(([, roles]) => roles)]);
+        const unavailable = new Set([...Object.entries(room.current.records.draft.picks).filter(([id]) => id !== playerId).map(([, role]) => roleOf(role)),
+          ...Object.entries(room.current.records.draft.bans).filter(([id]) => id !== playerId).flatMap(([, roles]) => roles)]);
         const available = ANIMAL_KEYS.filter(key => !unavailable.has(key));
         const previous = active.plan.payload;
         const animalKey = selected || this.controller.randomRolePool(room, [previous.animalKey, ...available])
@@ -620,10 +620,10 @@ export class DemoGuideController {
         return { changed: false, guide: this.guide(state) };
       }
       if (active.waiting) return { changed: false, guide: this.guide(state), waiting: true };
-      const plan = room.current.god?.borrowedAnimalKey ? null : active.plan;
+      const plan = room.current.records.draft.godAnimalKey ? null : active.plan;
       const result = plan?.payload.type === 'choose_god_role' ? this.controller.applyPlan(roomId, judgeToken, plan) : { changed: false };
       room = this.controller.room(roomId, judgeToken);
-      active.animalKey = room.current.god.borrowedAnimalKey;
+      active.animalKey = room.current.records.draft.godAnimalKey;
       active.payload = { animalKey: active.animalKey };
       this.progress(state, room);
       return { ...result, guide: this.guide(state) };

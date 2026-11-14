@@ -1,3 +1,4 @@
+/** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Room/session container definitions moved from the retired old room engine. No rule derivation. */
 import { reject } from '#server/engine/room/authority.mjs';
 import { randomInt } from 'node:crypto';
@@ -18,6 +19,7 @@ function createJoinCode(used, choose) {
   }
   throw new Error('无法分配房间短码，请重试');
 }
+/** @returns {DraftRoom} */
 function privateRoom(state, id) {
   if (!Object.hasOwn(state.rooms, id)) reject('房间不存在', 404);
   return state.rooms[id];
@@ -45,6 +47,8 @@ const deleteSession = {
   },
 };
 const createRoom = {
+  /** @param {any} state
+   * @param {{ token: string, payload?: any }} request */
   write(state, { token, payload = {} }, ctx) {
     const actor = ctx.session(token), options = ctx.options;
     const automaticReferee = typeof options.formalSettlementGuard === 'function';
@@ -85,6 +89,8 @@ const createRoom = {
   },
 };
 const updateSessionIdentity = {
+  /** @param {any} state
+   * @param {{ token: string, payload?: any }} request */
   write(state, { token, payload = {} }, ctx) {
     const actor = ctx.session(token), nextName = cleanBattleTag(payload.name), previousName = actor.name;
     const identityTokens = new Set(Object.values(state.sessions).filter(session => session.name === previousName).map(session => session.token));
@@ -173,8 +179,8 @@ const confirmUnavailableDrawAnimals = {
     const room = privateRoom(state, id), options = ctx.options;
     if (!options.refreshAnimalEnabled || room.demo && !options.demoAnimalRefreshEnabled
       || room.roundNumber !== 1 || room.phase !== 'draw' || room.players.length !== 8
-      || !room.players.every(player => room.current.picks?.[player.id])) return { result: () => false };
-    const confirmations = clone(room.current.animalDrawConfirmed ?? {});
+      || !room.players.every(player => room.current.records.draft.picks?.[player.id])) return { result: () => false };
+    const confirmations = clone(room.current.records.draft.drawConfirmations ?? {});
     let changed = false;
     for (const player of room.players) {
       if (confirmations[player.id]) continue;
@@ -186,7 +192,7 @@ const confirmUnavailableDrawAnimals = {
       confirmations[player.id] = { confirmedAt: ctx.at, confirmedBy: 'automatic', automaticReason: remaining ? 'no_coins' : 'refresh_limit' };
       changed = true;
     }
-    return changed ? { roomPatches: { [id]: { patch: { 'current.animalDrawConfirmed': confirmations } } }, result: () => true }
+    return changed ? { roomPatches: { [id]: { patch: { 'current.records.draft.drawConfirmations': confirmations } } }, result: () => true }
       : { result: () => false };
   },
 };

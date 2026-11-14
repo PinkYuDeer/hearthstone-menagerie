@@ -52,23 +52,23 @@ test('刷新币开启时，余额为 0 的选手自动准备且不能取消准�
   act(judge, 'draw');
   clock += 10_000; // past the 7.2-second draw reveal
   const playerOf = session => raw().players.find(player => player.name === session.name);
-  const confirm = (session, ready) => act(session, 'confirm_draw_animal', { expectedAnimalKey: raw().current.picks[playerOf(session).id],
+  const confirm = (session, ready) => act(session, 'confirm_draw_animal', { expectedAnimalKey: raw().current.records.draft.picks[playerOf(session).id],
     ...(ready === false ? { ready: false } : {}) });
 
   confirm(sessions[1]);
   assert.throws(() => confirm(sessions[1], false), { message: '刷新币或刷新机会已用尽，不能取消准备就绪' });
   confirm(sessions[2]);
   confirm(sessions[2], false);
-  assert.equal(raw().current.animalDrawConfirmed[playerOf(sessions[2]).id], undefined, 'a funded player may cancel readiness');
+  assert.equal(raw().current.records.draft.drawConfirmations[playerOf(sessions[2]).id], undefined, 'a funded player may cancel readiness');
 
   assert.equal(engine.confirmUnavailableDrawAnimals({ id }), true);
-  const confirmed = raw().current.animalDrawConfirmed;
+  const confirmed = raw().current.records.draft.drawConfirmations;
   assert.deepEqual(confirmed[playerOf(sessions[0]).id], { confirmedAt: new Date(clock).toISOString(), confirmedBy: 'automatic', automaticReason: 'no_coins' });
   assert.equal(confirmed[playerOf(sessions[1]).id].confirmedBy, 'player');
   assert.equal(confirmed[playerOf(sessions[2]).id], undefined, 'a funded player is never auto-confirmed');
   assert.throws(() => confirm(sessions[0], false), { message: '本局已自动准备就绪，不能取消' });
   confirm(sessions[2]);
-  assert.ok(raw().players.every(player => raw().current.animalDrawConfirmed[player.id]));
+  assert.ok(raw().players.every(player => raw().current.records.draft.drawConfirmations[player.id]));
 });
 
 test('日志喂入接口：内测开启且令牌正确时可用，令牌错误 401，未开启内测 404', async t => {

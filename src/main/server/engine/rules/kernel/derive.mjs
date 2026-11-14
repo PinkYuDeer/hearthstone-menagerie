@@ -1,3 +1,4 @@
+/** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
 /** Pure stage-one derivation. Source: architecture §3/§5, 1013/v2, 2026-11-03. */
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/adapters/room-timeline.mjs';
@@ -10,6 +11,7 @@ import { deriveRecordObligations, derivePreparationObligations, reconcileObligat
 import { readObligationReviews } from '#server/engine/rules/adapters/obligation-reviews.mjs';
 import { readPreparationInputs } from '#server/engine/rules/adapters/preparation-inputs.mjs';
 
+/** @param {DraftRoom} room */
 export function derive(ruleSet, room) {
   const facts = createRoomFacts(room, { catalog: ruleSet.facts });
   const instances = deriveGrants(room, { params: ruleSet.params, animals: ruleSet.animals }).map(grant => ({ ...grant,
@@ -23,6 +25,7 @@ export function derive(ruleSet, room) {
 
 /** Read-only scoring projection while callers migrate from stage-one derivation.
  * Incomplete migrations remain explicit diagnostics, never authoritative totals. */
+/** @param {DraftRoom} room */
 export function deriveScores(ruleSet, room) {
   if (room?.phase === 'lobby' && Array.isArray(room.players) && room.players.length < 8) {
     const ids = room.players.map(player => player?.id);
@@ -30,8 +33,8 @@ export function deriveScores(ruleSet, room) {
         || new Set(ids).size !== ids.length) throw new TypeError('Lobby players must have unique identities');
     if (!Array.isArray(room.baseScores) || room.baseScores.length !== 8 || room.baseScores.some(score => !Number.isFinite(score)))
       throw new TypeError('Lobby placement score table must contain eight finite scores');
-    if (Object.values(room.current?.picks ?? {}).some(value => value != null)
-        || (room.current?.skills?.length ?? 0) || room.current?.god?.borrowedAnimalKey != null)
+    if (Object.values(room.current?.records?.draft?.picks ?? {}).some(value => value != null)
+        || (room.current?.skills?.length ?? 0) || room.current?.records?.draft?.godAnimalKey != null)
       throw new TypeError('An incomplete lobby cannot contain animal choices or declarations');
     const derivation = derive(ruleSet, room), scoreInputs = readRoomScoreInputs(room, { ...derivation, animals: ruleSet.animals });
     const records = immutable({ ...derivation.records, decisions: [...derivation.records.decisions] });

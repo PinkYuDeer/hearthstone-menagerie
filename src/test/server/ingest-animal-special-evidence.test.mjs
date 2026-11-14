@@ -53,7 +53,7 @@ test('采集 monkey：首局God合法赛前八人竞猜，伴侣真实名次逐�
 
 function finishPublic(g) {
   const order = [...g.ids.filter(id => id !== g.subject), g.subject];
-  if (g.raw().current.god.borrowedAnimalKey != null && !g.raw().current.god.boundPlayerId)
+  if (g.raw().current.records.draft.godAnimalKey != null && !g.raw().current.god.boundPlayerId)
     g.bindGod({ gameRound: 8, rankings: [...order], alivePlayerIds: [...g.ids] });
   g.fact('game.terminal', { kind: 'rules' }, { gameRound: 20 });
   for (const [index, playerId] of order.entries()) {
@@ -90,7 +90,7 @@ test('采集 weasel：真实完赛后亚军死亡证据推导终局，窃取实�
 });
 
 test('采集 parrot：真实复制猫头鹰grant后，伴侣实际战果产生复制来源的双方半分', () => {
-  const g = evidenceGame('parrot'), owlIndex = g.ids.findIndex(id => g.raw().current.picks[id] === 'owl');
+  const g = evidenceGame('parrot'), owlIndex = g.ids.findIndex(id => g.raw().current.records.draft.picks[id] === 'owl');
   assert.ok(owlIndex >= 0);
   const grant = g.declare({ mode: 'copy', targetId: g.ids[owlIndex] });
   assert.equal(grant.kind ?? grant.payload.mode, 'copy');
@@ -112,7 +112,7 @@ test('采集 parrot：真实复制猫头鹰grant后，伴侣实际战果产生�
 
 test('采集自动能力组 bear/turtle/pangolin/koi：真实免疫、护甲、禁怪与服务器锁骰结果', () => {
   for (const animal of ['bear', 'turtle']) {
-    const g = evidenceGame(animal), owlIndex = g.ids.findIndex(id => g.raw().current.picks[id] === 'owl');
+    const g = evidenceGame(animal), owlIndex = g.ids.findIndex(id => g.raw().current.records.draft.picks[id] === 'owl');
     const use = declareActor(g, owlIndex, { gameRound: 6 }); g.start();
     g.fact('game.terminal', { kind: 'rules' }, { gameRound: 8 });
     g.apply([g.combatOpening({ gameRound: 7, localPlayerId: owlIndex + 1, opponentPlayerId: g.localPlayerId, players: [

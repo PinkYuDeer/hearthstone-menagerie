@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -15,8 +16,8 @@ function archivedRoom() {
   const picks = Object.fromEntries(ids.map((id, index) => [id, keys[index]]));
   const results = ids.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: baseScores[index],
     skillScore: 0, adjustment: 0, penaltyScore: 0, finalScore: baseScores[index], trace: [] }));
-  const game = { rulesVersion: RULES_VERSION, number: 1, rankings: ids, physicalRankings: ids,
-    god: {}, picks, skills: [], combatEvents: [], battleReports: [], damageReports: [],
+  const game = { records: { draft: { ...createDraftRecords({ rulesVersion: RULES_VERSION }), picks } }, number: 1, rankings: ids, physicalRankings: ids,
+    god: {}, skills: [], combatEvents: [], battleReports: [], damageReports: [],
     eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])),
     results, confirmedAt: '2026-11-06T12:00:00.000Z' };
   const mismatch = { ...structuredClone(game), number: 2 };
@@ -24,7 +25,8 @@ function archivedRoom() {
   mismatch.results[0].trace.push({ animalKey: 'fox', delta: 1 });
   const missing = { ...structuredClone(game), number: 3 };
   delete missing.physicalRankings;
-  const unsupported = { ...structuredClone(game), number: 4, rulesVersion: 'legacy' };
+  const unsupported = { ...structuredClone(game), number: 4 };
+  unsupported.records.draft.rulesVersion = 'legacy';
   return { id: 'synthetic', phase: 'ban', privateNote: 'not-in-audit-report', players, baseScores,
     rounds: [game, mismatch, missing, unsupported], current: game, betaGameAttempts: [{ current: game }] };
 }

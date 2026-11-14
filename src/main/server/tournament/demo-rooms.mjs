@@ -184,7 +184,7 @@ export class DemoRooms {
     const viewerPlayerId = entry.mode === 'player' || observer ? entry.viewerPlayerId : null;
     const animalRefresh = viewerPlayerId ? entry.engine.animalRefreshAvailability(room, viewerPlayerId) : null;
     if (entry.mode === 'player' && room.roundNumber === 1 && animalRefresh?.available
-        && room.current.animalRefreshes?.some(receipt => receipt.playerId === viewerPlayerId)) {
+        && room.current.records.draft.refreshes?.some(receipt => receipt.playerId === viewerPlayerId)) {
       animalRefresh.available = false;
       animalRefresh.reason = '本次教程仅模拟一次刷新，请前往手动准备教学。';
     }
@@ -415,7 +415,7 @@ export class DemoRooms {
       }
       if (['refresh_animal', 'confirm_draw_animal'].includes(payload.type) && entry.paused) throw new RoomError('请先继续演示', 409);
       if (entry.mode === 'player' && current.roundNumber === 1 && payload.type === 'refresh_animal'
-          && current.current.animalRefreshes?.some(receipt => receipt.playerId === entry.viewerPlayerId && receipt.operationId !== payload.operationId)) {
+          && current.current.records.draft.refreshes?.some(receipt => receipt.playerId === entry.viewerPlayerId && receipt.operationId !== payload.operationId)) {
         throw new RoomError('本次教程仅模拟一次刷新，请前往手动准备教学。', 409);
       }
       if (entry.mode === 'player' && payload.type === 'join') {
@@ -460,7 +460,7 @@ export class DemoRooms {
       if (playerAction && ['pick', 'stage_draft', 'ban', 'request_skill'].includes(payload.type) && payload.playerId && payload.playerId !== playerId) throw new RoomError('请操作当前引导的选手', 403);
       if (playerAction) {
         const policy = entry.guide.lesson(current, { ...guide, playerId,
-          animalKey: current.current.picks[playerId] }, null, 'action', payload);
+          animalKey: current.current.records.draft.picks[playerId] }, null, 'action', payload);
         if (policy.error) throw new RoomError(policy.error);
       }
       const result = entry.engine.action(id, actorToken, { ...payload, revision: current.revision });

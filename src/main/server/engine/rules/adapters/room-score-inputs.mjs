@@ -31,7 +31,7 @@ const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.has
 const diagnostic = (out, code, use, extra = {}) => out.push({ code, useId: use?.id ?? null, ...extra });
 
 function useIdentity(room, use, diagnostics, options) {
-  const selectedAnimalKey = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId]);
+  const selectedAnimalKey = animalKeyOf(use.animalKey ?? room.current?.records?.draft?.picks?.[use.playerId]);
   const actorType = use.actorType === 'god' ? 'god' : 'player', ownerId = actorType === 'god' ? use.ownerId : use.playerId;
   const subjectId = actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : use.playerId;
   const abilityKey = resolveSelectedAbility(room, { animalKey: selectedAnimalKey,

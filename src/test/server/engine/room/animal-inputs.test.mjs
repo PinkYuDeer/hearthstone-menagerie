@@ -36,7 +36,7 @@ function fixture({ invalidUse = false } = {}) {
   const input = room({ phase: 'settlement' });
   input.god = { id: 'G', name: 'Judge' };
   input.plannedRounds = 1;
-  input.current.picks = { A: 'cat' };
+  input.current.records.draft.picks = { A: 'cat' };
   input.current.skills = [{ id: 'input-use', playerId: 'A', animalKey: 'cat', kind: 'use', status: invalidUse ? 'pending' : 'approved',
     payload: {}, declarationPhase: 'pre', approvedAt: at }];
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `place:${playerId}`);

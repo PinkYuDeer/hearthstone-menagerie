@@ -1,3 +1,4 @@
+/** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
 /** One pure declaration boundary: definitions own payloads and policies; records
  * own choices, approvals and history. No synthetic passive use and no derivation. */
 import { animalKeyOf, animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
@@ -30,6 +31,7 @@ export function declarationAvailable(definition, { origin, fromRound }) {
   if (typeof available !== 'boolean') throw new TypeError('Declaration availability must return a boolean');
   return available;
 }
+/** @param {DraftRoom} room */
 function definitionFor(ruleSet, animalKey, room, ignorePool = false) {
   const definition = ruleSet.animals.find(animal => animal.key === animalKey);
   if (!definition || definition.status !== 'released') fail('该动物未纳入本次发布规则', 409);
@@ -67,18 +69,21 @@ function schemaValue(value, schema, path = 'payload') {
 }
 export function validateSchemaValue(value, schema, path = 'payload') { return schemaValue(value, schema, path); }
 
+/** @param {DraftRoom} room
+ * @param {{payload?: {targetId?: string}} | null} [copy] */
 function ignoresPool(ruleSet, room, selectedKey, copy = null) {
   const selected = animalDefinitionFor(selectedKey, ruleSet);
-  const donor = copy?.payload?.targetId == null ? null : room.current?.picks?.[copy.payload.targetId];
+  const donor = copy?.payload?.targetId == null ? null : room.current?.records?.draft?.picks?.[copy.payload.targetId];
   return !!selected?.selection?.ignoreBans
     || donor != null && !!animalDefinitionFor(donor, ruleSet)?.selection?.ignoreBans;
 }
+/** @param {DraftRoom} room */
 function identity(ruleSet, room, declaration) {
   const god = declaration.actorType === 'god';
   const ownerId = god ? room.god?.id : declaration.playerId;
   if (god && (!ownerId || declaration.ownerId != null && declaration.ownerId !== ownerId)) fail('共生声明所有者无效', 403);
   if (!god && !room.players?.some(player => player.id === ownerId)) fail('声明选手不存在', 403);
-  const selected = god ? room.current?.god?.borrowedAnimalKey : room.current?.picks?.[ownerId];
+  const selected = god ? room.current?.records?.draft?.godAnimalKey : room.current?.records?.draft?.picks?.[ownerId];
   let selectedKey;
   try { selectedKey = animalKeyOf(selected, ruleSet); } catch { fail('请先完成本局动物选择', 409); }
   // A declaration always records its holder's original selected ability.
@@ -115,9 +120,11 @@ function declarationTargets(payload, policy) {
   }
   return Array.isArray(payload.targetIds) ? payload.targetIds : payload.targetId == null ? [] : [payload.targetId];
 }
+/** @param {DraftRoom} room */
 function currentWindow(room, ruleSet, id) {
   return id.god ? symbiosisWindow(room, ruleSet.params).from : 1;
 }
+/** @param {DraftRoom} room */
 function checkTargets(ruleSet, room, id, payload, targets, declaredBeforeBinding) {
   const policy = id.definition.declare.targets;
   if (!policy.deferred && targets.length !== policy.count) fail(`本次声明须指定${policy.count}名目标`);
@@ -135,6 +142,7 @@ function checkTargets(ruleSet, room, id, payload, targets, declaredBeforeBinding
   for (const target of targets) if (immunityWindows.some(grant => grant.subject === target && contains(grant.grantWindow, round)))
     fail('目标受到熊的巨型保护，不能成为技能作用目标', 409);
 }
+/** @param {DraftRoom} room */
 function ownedUses(room, id, excludeUseId, definitions, suppression) {
   return (room.current?.skills ?? []).filter(use => use.id !== excludeUseId
     && isUseSpent(suppression?.interruptions?.some(row => row.useId === use.id)
@@ -143,6 +151,7 @@ function ownedUses(room, id, excludeUseId, definitions, suppression) {
     try { return animalForUse(room, use, definitions) === id.animalKey; } catch { return false; }
   });
 }
+/** @param {DraftRoom} room */
 function checkPreviousTarget(room, id, targets, definitions) {
   if (!id.definition.declare.crossGame.noRepeatTarget || !targets.length) return;
   const previous = (room.rounds ?? []).find(round => (round.number ?? round.roundNumber) === room.roundNumber - 1);
@@ -158,6 +167,7 @@ function checkPreviousTarget(room, id, targets, definitions) {
 
 /** Accept only trusted room-owned identity envelopes; the room command remains
  * responsible for authenticating who may submit/approve that identity. */
+/** @param {DraftRoom} room */
 export function validateDeclaration(ruleSet, room, declaration, options = {}) {
   if (!plain(declaration) || !plain(declaration.payload ?? {})) fail('声明与载荷必须是对象');
   const id = identity(ruleSet, room, declaration), policy = id.definition.declare;
@@ -204,7 +214,7 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
     const target = payload.targetId;
     const donor = resolveSelectedAbility(room, { playerId: target }, ruleSet);
     let key; try { key = animalKeyOf(donor, ruleSet); } catch { fail('复制目标尚未选择或确认动物形态', 409); }
-    const selectedDonor = room.current.picks?.[target];
+    const selectedDonor = room.current.records?.draft?.picks?.[target];
     if (definitionFor(ruleSet, key, room,
       !!animalDefinitionFor(selectedDonor, ruleSet)?.selection?.ignoreBans).interactions.copy === 'forbidden') {
       fail('该动物能力不能被复制');
@@ -236,6 +246,7 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
 }
 
 /** Legal automatic grants are observable without manufacturing a skills[] row. */
+/** @param {DraftRoom} room */
 export function validatePassiveGrant(ruleSet, room, request) {
   const source = { playerId: request.subjectId ?? request.ownerId, animalKey: request.animalKey,
     ...(request.origin === 'symbiosis' ? { actorType: 'god', ownerId: request.ownerId } : {}) };

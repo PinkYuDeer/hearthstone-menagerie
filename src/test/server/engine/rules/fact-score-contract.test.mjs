@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, defineFact, at, intersect } from '#server/engine/rules/index.mjs';
@@ -6,7 +7,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // Pure adapter boundary: explicit persisted records test the read-only contract.
 // These fixtures do not claim to exercise or certify a public approval workflow.
 const room = () => ({ id: 'fact-ref-room', roundNumber: 1, players: ['p1', 'p2', 'p3'].map(id => ({ id })),
-  current: { rankings: [], eliminationRounds: {}, combatEvents: [], battleReports: [], damageReports: [] } });
+  current: { records: { draft: createDraftRecords() }, rankings: [], eliminationRounds: {}, combatEvents: [], battleReports: [], damageReports: [] } });
 const report = (id, fields = {}) => ({ id, skillRequestId: `request-${id}`, playerId: 'p1', opponentId: 'p2',
   gameRound: 4, status: 'approved', authority: 'human', ...fields });
 const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
@@ -14,7 +15,7 @@ const identity = row => JSON.stringify(row.identity);
 // Persisted adapter counterexamples intentionally retain historical omitted fields.
 const historicalDog = () => {
   const value = room();
-  value.current.picks = { p1: 'dog', p2: 'cat' };
+  value.current.records.draft.picks = { p1: 'dog', p2: 'cat' };
   value.current.skills = [{ id: 'dog-use', playerId: 'p1', animalKey: 'dog',
     kind: 'use', status: 'approved', payload: {} }];
   return value;
@@ -213,7 +214,7 @@ test('survival.killable historical boundary: missing or ambiguous owner → unre
     value => { value.current.skills[0].withdrawnAt = 'historical'; },
     value => { value.current.skills[0].judgeUpdates = [{ kind: 'withdrawal' }]; },
     value => { value.current.skills[0].kind = 'copy'; },
-    value => { value.current.picks.p1 = 'cat'; },
+    value => { value.current.records.draft.picks.p1 = 'cat'; },
     value => { value.current.skills[0].animalKey = 'cat'; },
     value => { value.players[0].managed = true; },
   ];
@@ -228,14 +229,15 @@ test('survival.killable historical boundary: missing or ambiguous owner → unre
 test('survival.killable historical boundary: copied or God source withdrawal → physical observation retains its subject', () => {
   for (const god of [false, true]) {
     const value = historicalDog(), parrot = 'parrot';
-    value.current.picks.p2 = 'dog';
+    value.current.records.draft.picks.p2 = 'dog';
     const use = value.current.skills[0];
     use.animalKey = parrot; use.payload.copiedAnimalKey = 'dog';
     if (god) {
       value.god = { id: 'god-owner' };
-      value.current.god = { borrowedAnimalKey: parrot, boundPlayerId: 'p1', effectStartRound: 1 };
+      value.current.records.draft.godAnimalKey = parrot;
+      value.current.god = { boundPlayerId: 'p1', effectStartRound: 1 };
       Object.assign(use, { actorType: 'god', ownerId: 'god-owner' });
-    } else value.current.picks.p1 = parrot;
+    } else value.current.records.draft.picks.p1 = parrot;
     const copy = { ...use, id: 'copy-grant', kind: 'copy', payload: { targetId: 'p2', copiedAnimalKey: 'dog' } };
     value.current.skills.unshift(copy);
     value.current.battleReports = [report('legacy', { skillRequestId: 'dog-use', playerId: undefined, killable: true, survived: true })];

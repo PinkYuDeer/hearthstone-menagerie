@@ -8,11 +8,11 @@ import { setup, room, at, physicalFact } from '#test/server/engine/room/support/
 // every registration, approval, correction and withdrawal uses the public action.
 function state(animals = {}, options = {}) {
   const input = room(options);
-  for (const [id, animalKey] of Object.entries(animals)) input.current.picks[id] = animalKey;
+  for (const [id, animalKey] of Object.entries(animals)) input.current.records.draft.picks[id] = animalKey;
   return input;
 }
 function use(input, id, animalKey, payload) {
-  input.current.picks[id] = animalKey;
+  input.current.records.draft.picks[id] = animalKey;
   input.current.skills.push({ id: `${animalKey}-${id}`, playerId: id, kind: 'use', status: 'approved',
     animalKey: animalKey, payload, createdAt: at, approvedAt: at, judgeUpdates: [], replies: [] });
   return `${animalKey}-${id}`;
@@ -185,7 +185,8 @@ test('D6 peacock/owl: reports after terminal remain approved raw evidence → no
 function godPassive(animalKey, native = 'turtle') {
   const input = state({ A: native });
   input.god = { id: 'GOD', name: 'Judge', animalKey: animalKey };
-  input.current.god = { borrowedAnimalKey: animalKey, manualBinding: { playerId: 'A', gameRound: 8,
+  input.current.records.draft.godAnimalKey = animalKey;
+  input.current.god = { manualBinding: { playerId: 'A', gameRound: 8,
     alivePlayerIds: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] } };
   return input;
 }
@@ -217,7 +218,7 @@ test('passive native/copy/God choices: ambiguous eligible grants require explici
   assert.equal(snapshot(f).current.battleReports[1].ownerId, 'A');
   assert.deepEqual(snapshot(f).current.skills, []);
   const copied = godPassive('rooster', 'parrot');
-  copied.current.picks.B = 'dog';
+  copied.current.records.draft.picks.B = 'dog';
   copied.current.skills.push({ id: 'copy-dog', playerId: 'A', animalKey: 'parrot', kind: 'copy',
     status: 'approved', payload: { targetId: 'B', copiedAnimalKey: 'dog' }, judgeUpdates: [] });
   const g = start(copied);
@@ -291,7 +292,7 @@ test('confirmed selection: passive measurements use the effective native form, n
   const fields = { opponentId: 'B', gameRound: 4, killable: false, survived: true, hasIceBlock: true };
   for (const status of ['pending', 'confirmed']) {
     const input = state({ A: 'chameleon' });
-    input.current.abilitySelections = { A: { ...selected, status } };
+    input.current.records.draft.abilitySelections = { A: { ...selected, status } };
     const f = start(input);
     if (status === 'pending') {
       unchanged(f, () => f.act('record_skill_battle', fields, 'player-A'), /本人有效/);
@@ -300,7 +301,7 @@ test('confirmed selection: passive measurements use the effective native form, n
     oneDerive(f, 'record_skill_battle', fields, 'player-A');
     const current = snapshot(f).current;
     assert.equal(current.battleReports[0].animalKey, 'dog');
-    assert.equal(current.picks.A, 'chameleon');
+    assert.equal(current.records.draft.picks.A, 'chameleon');
     assert.equal(current.skills.length, 0);
     unchanged(f, () => f.act('record_skill_battle', { ...fields, gameRound: 5, playerId: 'A' }, 'player-B'), /自己/);
   }
@@ -309,8 +310,9 @@ test('confirmed selection: passive measurements use the effective native form, n
 test('confirmed God selection: only judge may register the bound passive source with its original owner', () => {
   const input = state({ A: 'mouse' });
   input.god = { id: 'J', name: 'Judge' };
-  input.current.god = { borrowedAnimalKey: 'chameleon', manualBinding: { playerId: 'A' } };
-  input.current.abilitySelections = { J: { animalKey: 'chameleon', actorType: 'god', options: ['dog', 'deer', 'parrot'],
+  input.current.records.draft.godAnimalKey = 'chameleon';
+  input.current.god = { manualBinding: { playerId: 'A' } };
+  input.current.records.draft.abilitySelections = { J: { animalKey: 'chameleon', actorType: 'god', options: ['dog', 'deer', 'parrot'],
     chosenAnimalKey: 'dog', status: 'confirmed', history: [] } };
   const f = start(input), fields = { playerId: 'A', actorType: 'god', ownerId: 'J', opponentId: 'B', gameRound: 9,
     killable: true, survived: true, hasIceBlock: false };
@@ -318,6 +320,6 @@ test('confirmed God selection: only judge may register the bound passive source 
   oneDerive(f, 'record_skill_battle', fields);
   const report = snapshot(f).current.battleReports[0];
   assert.equal(report.animalKey, 'dog'); assert.equal(report.actorType, 'god'); assert.equal(report.ownerId, 'J');
-  assert.equal(snapshot(f).current.god.borrowedAnimalKey, 'chameleon');
+  assert.equal(snapshot(f).current.records.draft.godAnimalKey, 'chameleon');
   assert.equal(snapshot(f).current.skills.length, 0);
 });

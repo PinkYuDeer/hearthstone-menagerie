@@ -79,7 +79,7 @@ export class DemoObserverController {
     if (room.phase !== 'draw') return 0;
     const current = room.current;
     return Math.max(Date.parse(current.animalRefreshOpensAt) || 0,
-      ...(current.animalRefreshes ?? []).map(item => (Date.parse(item.createdAt) || 0) + ANIMAL_REFRESH_REVEAL_MS));
+      ...(current.records.draft.refreshes ?? []).map(item => (Date.parse(item.createdAt) || 0) + ANIMAL_REFRESH_REVEAL_MS));
   }
 
   syncReveal(type = null) {
@@ -116,7 +116,7 @@ export class DemoObserverController {
     const animalKeys = [
       request ? effectiveRole(room, request) : null,
       plan?.animalKey,
-      payload.actorType === 'god' ? room.current.god?.borrowedAnimalKey : room.current.picks?.[playerId],
+      payload.actorType === 'god' ? room.current.records.draft.godAnimalKey : room.current.records.draft.picks?.[playerId],
     ];
     for (const animalKey of new Set(animalKeys.filter(Boolean))) {
       const label = definitionFor(animalKey)?.demo?.lesson?.({ purpose: 'actionLabel', payload, request, room, plan });
@@ -318,20 +318,20 @@ export class DemoObserverController {
       // no browser action for it, so the edited record is restored through the
       // state interface; the executor re-derives the projection afterwards.
       const saved = this.entry.engine.serialize(), raw = saved.rooms[this.entry.roomId];
-      const previous = raw.current.picks[playerId];
-      const otherId = Object.keys(raw.current.picks).find(id => id !== playerId && raw.current.picks[id] === animalKey);
-      if (otherId) raw.current.picks[otherId] = previous;
-      raw.current.picks[playerId] = animalKey;
-      if (previous !== animalKey && raw.current.animalDrawConfirmed) {
-        delete raw.current.animalDrawConfirmed[playerId];
-        if (otherId) delete raw.current.animalDrawConfirmed[otherId];
+      const previous = raw.current.records.draft.picks[playerId];
+      const otherId = Object.keys(raw.current.records.draft.picks).find(id => id !== playerId && raw.current.records.draft.picks[id] === animalKey);
+      if (otherId) raw.current.records.draft.picks[otherId] = previous;
+      raw.current.records.draft.picks[playerId] = animalKey;
+      if (previous !== animalKey && raw.current.records.draft.drawConfirmations) {
+        delete raw.current.records.draft.drawConfirmations[playerId];
+        if (otherId) delete raw.current.records.draft.drawConfirmations[otherId];
       }
       raw.revision = (raw.revision ?? 0) + 1;
       this.entry.engine.restore(saved);
       this.entry.controller.invalidated(this.entry.roomId);
       const updated = this.room();
-      if (updated.current.god?.borrowedAnimalKey === animalKey) {
-        const available = ANIMAL_KEYS.filter(key => !Object.values(updated.current.picks).includes(key));
+      if (updated.current.records.draft.godAnimalKey === animalKey) {
+        const available = ANIMAL_KEYS.filter(key => !Object.values(updated.current.records.draft.picks).includes(key));
         this.entry.controller.act(updated.id, this.entry.session.token, { type: 'choose_god_role', animalKey: this.entry.controller.choose(available) });
       }
       this.pendingPlan = null;

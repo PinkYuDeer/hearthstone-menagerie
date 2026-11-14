@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveGrants, animalForUse, instanceIdFor,
@@ -8,14 +9,14 @@ import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/share
 // Pure grant-adapter input tests use persisted choices and decisions directly (§N.1.3).
 const choice = (key, fields = {}) => ({ animalKey: key, ...fields });
 const room = () => ({ players: [{ id: 'A' }, { id: 'B' }], god: { id: 'G' }, roundNumber: 1,
-  current: { picks: { A: 'parrot', B: 'bear' },
-    god: { borrowedAnimalKey: 'parrot', boundPlayerId: null }, skills: [] } });
+  current: { records: { draft: { ...createDraftRecords(), picks: { A: 'parrot', B: 'bear' }, godAnimalKey: 'parrot' } },
+    god: { boundPlayerId: null }, skills: [] } });
 
 test('grant provider comes from the supplied grants capability and preserves the original selected identity', () => {
   const provider = { ...RULE_SET.animals.find(row => row.key === 'parrot'), key: 'cat' };
   const donor = RULE_SET.animals.find(row => row.key === 'deer');
   const animals = [provider, donor];
-  const input = room(); input.current.picks = { A: 'cat', B: 'deer' }; input.current.god = {};
+  const input = room(); input.current.records.draft.picks = { A: 'cat', B: 'deer' }; input.current.god = {}; input.current.records.draft.godAnimalKey = null;
   input.current.skills = [choice('cat', { id: 'generic-copy', playerId: 'A', kind: 'copy', status: 'approved',
     payload: { copiedAnimalKey: 'deer' } })];
   assert.equal(isGrantProvider('cat', { animals }), true);
@@ -32,7 +33,7 @@ test('grant provider comes from the supplied grants capability and preserves the
   const unrelated = { ...provider, copyProvider: undefined };
   assert.equal(isGrantProvider('cat', { animals: [unrelated] }), false);
   const invented = { ...provider, key: 'paper-mimic' }, inventedDonor = { ...donor, key: 'paper-recipient' };
-  const synthetic = room(); synthetic.current.picks = { A: invented.key, B: inventedDonor.key }; synthetic.current.god = {};
+  const synthetic = room(); synthetic.current.records.draft.picks = { A: invented.key, B: inventedDonor.key }; synthetic.current.god = {}; synthetic.current.records.draft.godAnimalKey = null;
   synthetic.current.skills = [choice(invented.key, { id: 'invented-copy', playerId: 'A', kind: 'copy', status: 'approved',
     payload: { copiedAnimalKey: inventedDonor.key } })];
   assert.equal(animalForUse(synthetic, choice(invented.key, { playerId: 'A', kind: 'use' }),
@@ -45,7 +46,7 @@ test('copy prohibition comes from donor interactions rather than a copied animal
   const provider = RULE_SET.animals.find(row => row.key === 'parrot');
   const donor = { ...RULE_SET.animals.find(row => row.key === 'deer'), interactions: {
     ...RULE_SET.animals.find(row => row.key === 'deer').interactions, copy: 'forbidden' } };
-  const input = room(); input.current.picks.B = 'deer'; input.current.god = {};
+  const input = room(); input.current.records.draft.picks.B = 'deer'; input.current.god = {}; input.current.records.draft.godAnimalKey = null;
   input.current.skills = [choice('parrot', { id: 'forbidden-copy', playerId: 'A', kind: 'copy', status: 'approved',
     payload: { copiedAnimalKey: 'deer' } })];
   assert.throws(() => animalForUse(input, choice('parrot', { playerId: 'A', kind: 'use' }), { animals: [provider, donor] }), RangeError);
@@ -127,7 +128,7 @@ test('parrot §5.1: prior rejected or later duplicate copy → only first curren
 
 test('skunk D2: God copy approved before native copy → grants retain native, copy, symbiosis priority', () => {
   const input = room();
-  input.current.picks.B = 'skunk';
+  input.current.records.draft.picks.B = 'skunk';
   input.current.god.boundPlayerId = 'B';
   input.current.skills = [
     choice('parrot', { id: 'god-first', actorType: 'god', ownerId: 'G', playerId: 'B', kind: 'copy', status: 'approved',

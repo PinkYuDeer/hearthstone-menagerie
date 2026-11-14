@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { setup, command, room, at, ids } from '#test/server/engine/room/support/fixture.mjs';
 
@@ -52,9 +53,9 @@ test('restore is atomic across rooms and preserves frozen round/attempt bytes, n
 });
 test('cross-game canonical declarations reach the real history reader without reading archived score/puffer caches', () => {
   const input = room(); input.roundNumber = 2;
-  const archive = { number: 1, rulesVersion: '1013', confirmedAt: at, picks: {}, god: {}, skills: [],
+  const archive = { number: 1, records: { draft: createDraftRecords() }, confirmedAt: at, god: {}, skills: [],
     results: [{ playerId: 'A', finalScore: 12 }], pufferfishEndedRound: 5 };
-  input.rounds = [archive]; input.betaGameAttempts = [{ current: { pufferfishEndedRound: 4, arbitraryAudit: 'keep' } }];
+  input.rounds = [archive]; input.betaGameAttempts = [{ current: { records: { draft: createDraftRecords() }, pufferfishEndedRound: 4, arbitraryAudit: 'keep' } }];
   let previousGame;
   const f = setup([command()], { derive: (set, r) => {
     const result = deriveScores(set, r); previousGame = result.scoreInputs.history.previousGame(); return result;

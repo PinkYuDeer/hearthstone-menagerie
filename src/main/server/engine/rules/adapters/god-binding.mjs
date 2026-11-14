@@ -27,8 +27,8 @@ function completeBoard(room, board) {
  * (later games, no borrowed role, or manual binding owned by the caller). */
 export function deriveGodBinding(room) {
   const god = room.current?.god;
-  if (room.roundNumber !== 1 || room.god?.id == null || god?.borrowedAnimalKey == null
-    || god.manualBinding) return null;
+  if (room.roundNumber !== 1 || room.god?.id == null || room.current?.records?.draft?.godAnimalKey == null
+    || god?.manualBinding) return null;
   const board = createRoomFacts(room).get('board.recruitStart', { gameRound: GOD_BOARD_ROUND });
   const ordered = completeBoard(room, board);
   if (!ordered) return { pending: pending(board?.state === 'known' ? 'unknown' : board?.state ?? 'unknown',
@@ -44,8 +44,8 @@ export function deriveGodBinding(room) {
  * binding exists. Pure metadata; it never writes a record or a conclusion. */
 export function godBindingPendingEvidence(room, derivation) {
   const god = room.current?.god, binding = derivation?.scoreInputs?.bindings?.god;
-  if (room.roundNumber !== 1 || room.god?.id == null || god?.borrowedAnimalKey == null
-    || god.manualBinding || binding?.boundPlayerId
+  if (room.roundNumber !== 1 || room.god?.id == null || room.current?.records?.draft?.godAnimalKey == null
+    || god?.manualBinding || binding?.boundPlayerId
     || derivation?.preparationInputs?.bindingNotRequired === true) return [];
   const board = derivation?.facts?.get('board.recruitStart', { gameRound: GOD_BOARD_ROUND });
   return [pending(board?.state === 'known' ? 'unknown' : board?.state ?? 'unknown',

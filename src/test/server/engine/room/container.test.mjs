@@ -34,13 +34,13 @@ test('lobby command lifecycle: zero through eight players keeps real derive call
 
 test('incomplete lobby guard preserves malformed-identity, score-table and declaration rejection', () => {
   const input = room({ phase: 'lobby' });
-  input.players = []; input.current.picks = {};
+  input.players = []; input.current.records.draft.picks = {};
   assert.equal(deriveScores(RULE_SET, input).settlement.state, 'blocked');
   const badIdentity = structuredClone(input); badIdentity.players = [{ id: 'same' }, { id: 'same' }];
   assert.throws(() => deriveScores(RULE_SET, badIdentity), /unique identities/);
   const badScores = structuredClone(input); badScores.baseScores = [1];
   assert.throws(() => deriveScores(RULE_SET, badScores), /eight finite scores/);
-  const prematureChoice = structuredClone(input); prematureChoice.current.picks = { A: 'cat' };
+  const prematureChoice = structuredClone(input); prematureChoice.current.records.draft.picks = { A: 'cat' };
   assert.throws(() => deriveScores(RULE_SET, prematureChoice), /cannot contain animal choices/);
   const nonLobby = structuredClone(input); nonLobby.phase = 'playing';
   assert.throws(() => deriveScores(RULE_SET, nonLobby), /unique identities/);

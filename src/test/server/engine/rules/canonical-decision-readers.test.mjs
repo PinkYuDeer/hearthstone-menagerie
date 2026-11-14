@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
@@ -12,8 +13,8 @@ const use = (animalKey, extra = {}) => ({ id: animalKey, playerId: 'A', animalKe
   kind: 'use', status: 'approved', payload: {}, judgeUpdates: [], createdAt: at, ...extra });
 function input(skills, current = {}) {
   return { id: scope.roomId, roundNumber: scope.roomRound, phase: 'playing', rounds: [],
-    players: ['A', 'B', 'C', 'D'].map(id => ({ id })), current: { rulesVersion: '1013',
-      picks: Object.fromEntries(skills.map(row => [row.playerId, row.animalKey])), skills, ...current } };
+    players: ['A', 'B', 'C', 'D'].map(id => ({ id })), current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }),
+      picks: Object.fromEntries(skills.map(row => [row.playerId, row.animalKey])) } }, skills, ...current } };
 }
 const ledger = registrations => ({ scope, registrations });
 const viperHit = { gameRound: 10, targetRank: 2, targetId: 'C' };

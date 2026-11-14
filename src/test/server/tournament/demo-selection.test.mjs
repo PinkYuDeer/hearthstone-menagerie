@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
 import { effectiveRole } from '#server/tournament/demo-rules.mjs';
 import { demoAnimalInputPlan, demoBoardNeeded, demoCoverageMetrics } from '#server/tournament/demo-facts.mjs';
@@ -9,9 +10,10 @@ const choice = (status, chosenAnimalKey = null) => ({ animalKey: 'chameleon', st
 function roomFor(actorType, record) {
   const ownerId = actorType === 'god' ? 'god' : 'p1';
   return { phase: 'pregame', roundNumber: 1, players: [{ id: 'p1' }, { id: 'p2' }], god: { id: 'god' },
-    current: { picks: { p1: actorType === 'god' ? 'turtle' : 'chameleon', p2: 'bear' },
-      god: actorType === 'god' ? { borrowedAnimalKey: 'chameleon', boundPlayerId: 'p1' } : {},
-      skills: [], abilitySelections: record ? { [ownerId]: record } : {} } };
+    current: { records: { draft: { ...createDraftRecords(),
+      picks: { p1: actorType === 'god' ? 'turtle' : 'chameleon', p2: 'bear' },
+      godAnimalKey: actorType === 'god' ? 'chameleon' : null, abilitySelections: record ? { [ownerId]: record } : {} } },
+      god: actorType === 'god' ? { boundPlayerId: 'p1' } : {}, skills: [] } };
 }
 const selectionDriver = { internal: room => room, botToken: (_room, id) => `token-${id}`,
   frozen: () => false, choose: options => options[0] };
@@ -53,8 +55,8 @@ test('declaration and fact plans read the confirmed ability but preserve the sel
     const physical = roomFor(actorType, choice('confirmed', 'pufferfish'));
     assert.equal(demoBoardNeeded(physical), true, `${actorType} resolved fact dependencies`);
     const native = structuredClone(physical);
-    if (actorType === 'god') native.current.god.borrowedAnimalKey = 'pufferfish';
-    else native.current.picks.p1 = 'pufferfish';
+    if (actorType === 'god') native.current.records.draft.godAnimalKey = 'pufferfish';
+    else native.current.records.draft.picks.p1 = 'pufferfish';
     assert.deepEqual(demoCoverageMetrics(physical, 'p1'), demoCoverageMetrics(native, 'p1'));
   }
 });
@@ -62,7 +64,7 @@ test('declaration and fact plans read the confirmed ability but preserve the sel
 
 test('owner-only selection passes pending confirmations to find another owner without inventing judge authority', () => {
   const room = roomFor('player', choice('pending', 'rabbit'));
-  room.current.picks.p2 = 'chameleon';
+  room.current.records.draft.picks.p2 = 'chameleon';
   assert.deepEqual(DemoController.prototype.selectionPlan.call(selectionDriver, room, null), {
     token: 'token-p2', playerId: 'p2', animalKey: 'chameleon',
     payload: { type: 'prepare_animal_choice', ownerId: 'p2' },
@@ -70,7 +72,7 @@ test('owner-only selection passes pending confirmations to find another owner wi
 });
 
 test('isolated decision plans read registration schemas and obligation observations through ordinary input commands', () => {
-  const room = roomFor('player', null); room.phase = 'playing'; room.current.picks.p1 = 'koala';
+  const room = roomFor('player', null); room.phase = 'playing'; room.current.records.draft.picks.p1 = 'koala';
   room.current.skills = [{ id: 'sleep-use', playerId: 'p1', ownerId: 'p1', animalKey: 'koala',
     kind: 'use', status: 'approved', payload: { gameRound: 4 } }];
   room.current.obligations = { announcement: { state: 'open', kind: 'decide',
@@ -89,7 +91,7 @@ test('isolated decision plans read registration schemas and obligation observati
 
 
 test('isolated ability-input fact needs resolve their registered participant basis, not a per-animal voter list', () => {
-  const room = roomFor('player', null); room.phase = 'postgame'; room.current.picks.p1 = 'dung-beetle';
+  const room = roomFor('player', null); room.phase = 'postgame'; room.current.records.draft.picks.p1 = 'dung-beetle';
   room.current.skills = [{ id: 'beetle-use', playerId: 'p1', ownerId: 'p1', animalKey: 'dung-beetle',
     kind: 'use', status: 'approved', payload: { tavernTier: 3 } }];
   room.current.obligations = { vote: { state: 'open', kind: 'fact',

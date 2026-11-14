@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -11,9 +12,9 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 const at = '2026-11-03T12:00:00.000Z';
 const use = (animalKey, extra = {}) => ({ id: 'use', animalKey: animalKey, playerId: 'A',
   kind: 'use', status: 'approved', payload: {}, createdAt: at, ...extra });
-const room = (skills = [], current = {}, extra = {}) => ({ id: 'room', roundNumber: 1,
+const room = (skills = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, ...current } = {}, extra = {}) => ({ id: 'room', roundNumber: 1,
   god: { id: 'G' }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), rounds: [],
-  current: { rulesVersion: '1013', picks: { A: 'mouse' }, skills, ...current }, ...extra });
+  current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections, godAnimalKey } }, skills, ...current }, ...extra });
 const scope = { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null };
 const ledger = registrations => ({ scope, registrations, ownership: { eliminations: {} } });
 const hashHit = hit => createHash('sha256').update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
@@ -72,7 +73,7 @@ test('selection score identity: pending or omitted form stays inactive and small
   const pending = readRoomScoreInputs(input, { animals });
   assert.deepEqual(pending.activationInputs, []);
   assert.ok(pending.diagnostics.some(row => row.code === 'invalid_use_identity'));
-  input.current.abilitySelections.A.status = 'confirmed';
+  input.current.records.draft.abilitySelections.A.status = 'confirmed';
   const missing = readRoomScoreInputs(input, { animals: [animals[0]] });
   assert.deepEqual(missing.activationInputs, []);
   assert.deepEqual(missing.provenance, []);
@@ -119,7 +120,7 @@ test('facts-contract F8: existing passive aliases → preserve only a unique rea
   assert.equal(result.activationInputs[0].legacyRequestId, first.id);
   assert.equal(result.activationInputs[0].useId, null);
   assert.equal(result.activationInputs[0].use, null);
-  const ambiguous = readRoomScoreInputs(room([first, { ...first, id: 'duplicate' }], { picks: input.current.picks }));
+  const ambiguous = readRoomScoreInputs(room([first, { ...first, id: 'duplicate' }], { picks: input.current.records.draft.picks }));
   assert.equal(ambiguous.activationInputs[0].legacyRequestId, null);
   assert.equal(ambiguous.diagnostics.some(row => row.code === 'ambiguous_passive_alias'), true);
 });
@@ -133,7 +134,7 @@ test('facts-contract activation: null grant foreign keys → native declaration 
   const godUse = use('parrot', { id: 'god-use', actorType: 'god', ownerId: 'G', playerId: 'A', sourceUseId: godGrant.id,
     payload: { copiedAnimalKey: 'mouse', targetId: 'B' } });
   const input = room([native, grant, copied, godGrant, godUse], { picks: { A: native.animalKey, B: grant.animalKey },
-    god: { borrowedAnimalKey: 'parrot', boundPlayerId: 'A', effectStartRound: 9 } });
+    godAnimalKey: 'parrot', god: { boundPlayerId: 'A', effectStartRound: 9 } });
   const result = readRoomScoreInputs(input), active = result.activationInputs;
   assert.deepEqual(active.map(row => [row.origin, row.useId, row.grantUseId]), [
     ['native', native.id, null], ['copy', copied.id, grant.id], ['symbiosis', godUse.id, godGrant.id],
@@ -326,8 +327,8 @@ test('facts-contract F6 viper: only current accepted complete clock closes a nev
   assert.equal(readRoomScoreInputs(input).resolutions[0].pastGameEnd, false);
 });
 
-const archive = (number, extra = {}) => ({ number, rulesVersion: '1013', confirmedAt: at,
-  picks: { A: 'mouse', B: 'parrot' },
+const archive = (number, extra = {}) => ({ number, records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }),
+  picks: { A: 'mouse', B: 'parrot' } } }, confirmedAt: at,
   skills: [use('mouse', { payload: { targetId: 'C' } })], ...extra });
 
 test('facts-contract F9 history: exact previous confirmed archive → minimal immutable choices and declarations without results', () => {
@@ -440,7 +441,7 @@ test('D5 public corrections: God panda old binding observation → derived entry
   assert.deepEqual(g.room().current.god, original);
 });
 
-const entryRoom = (current = {}) => room([], { god: { borrowedAnimalKey: 'panda', boundPlayerId: 'A',
+const entryRoom = (current = {}) => room([], { godAnimalKey: 'panda', god: { boundPlayerId: 'A',
   boundAtGameRound: 8, effectStartRound: 9, alivePlayerIds: ['A', 'B', 'C'] }, ...current });
 const entry = value => readRoomScoreInputs(value).bindings.god.confirmedAlivePlayerIds;
 const death = (victimId, gameRound, extra = {}) => ({ id: `death:${victimId}:${gameRound}`, killerId: 'A', victimId,

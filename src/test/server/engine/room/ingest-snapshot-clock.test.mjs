@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { readSnapshotClock, snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
@@ -10,7 +11,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], at = '2026-11-08T18:00:00.
 function room() {
   return { id: 'clock-room', phase: 'playing', revision: 100, roundNumber: 1, rounds: [],
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, accountId: `account-${id}` })),
-    current: { skills: [], picks: {}, god: {}, ruleFacts: [] } };
+    current: { records: { draft: createDraftRecords() }, skills: [], god: {}, ruleFacts: [] } };
 }
 const recruit = round => ({ kind: 'player_snapshot', gameRound: round, phase: 'recruit',
   payload: { boundary: 'round_start', quality: 'observed_partial', players: ids.map((_, index) => ({ playerId: index + 1, health: 30, armor: 0 })) } });

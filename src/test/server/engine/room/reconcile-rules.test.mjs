@@ -16,7 +16,7 @@ function fixture({ rabbit = false, manualClock = null } = {}) {
   const input = room(); input.revision = 10;
   input.players.forEach(player => { player.accountId = `account-${player.id}`; });
   if (rabbit) {
-    input.current.picks.A = 'rabbit';
+    input.current.records.draft.picks.A = 'rabbit';
     input.current.skills.push({ id: 'rabbit-use', playerId: 'A', animalKey: 'rabbit', kind: 'use', status: 'approved',
       payload: { gameRound: 3, effectiveRound: 4 }, createdAt: at, judgeUpdates: [], replies: [] });
   }

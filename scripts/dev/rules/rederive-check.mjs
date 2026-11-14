@@ -35,7 +35,7 @@ function inspectGame(room, archiveIndex) {
   const { status, category, differences, fields, issues, needs, diagnostics, terminal, settlementState } =
     inspectArchivedGame(room, archiveIndex);
   const game = room.rounds[archiveIndex];
-  const entry = { roomId: room.id, archiveIndex, matchRound: game?.number ?? null, rulesVersion: game?.rulesVersion ?? null };
+  const entry = { roomId: room.id, archiveIndex, matchRound: game?.number ?? null, rulesVersion: game?.records?.draft?.rulesVersion ?? null };
   if (status === 'matched') return { ...entry, status };
   if (category === 'archived-result-mismatch') return { ...entry, status: 'mismatch', category, differences };
   if (status === 'unsupported') return { ...entry, status, category };

@@ -12,9 +12,10 @@ function use(id, animal, playerId, payload, god = false) {
 }
 function inputFor(phase = 'playing') {
   const input = room({ phase }); input.god = { id: 'GOD', name: 'Judge' };
-  input.current.god = { borrowedAnimalKey: 'peacock', manualBinding: {
+  input.current.records.draft.godAnimalKey = 'peacock';
+  input.current.god = { manualBinding: {
     playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at } };
-  input.current.picks = { B: 'peacock', C: 'hedgehog' };
+  input.current.records.draft.picks = { B: 'peacock', C: 'hedgehog' };
   input.current.physicalRankings = [...ids];
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `place-${playerId}`);
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });

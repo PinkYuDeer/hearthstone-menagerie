@@ -6,8 +6,8 @@ import { room, setup, command, physicalFact, ids, at } from '#test/server/engine
 // public-room boundary. No injected projector or fabricated score output.
 function privateGod(animal, phase) {
   const input = room({ phase }); input.god = { id: 'GOD', name: 'Judge' };
-  input.current.god = { borrowedAnimalKey: animal, chosenAt: at,
-    manualBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at } };
+  input.current.records.draft.godAnimalKey = animal; input.current.records.draft.godChosenAt = at;
+  input.current.god = { manualBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at } };
   input.current.physicalRankings = [...ids];
   for (const [index, id] of ids.entries()) {
     physicalFact(input, 'placement.final', { playerId: id }, { rank: index + 1 }, `rank-${id}`);
@@ -16,7 +16,7 @@ function privateGod(animal, phase) {
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 19 });
   input.current.adjustments = { B: 7 }; input.current.notes = { B: 'private adjudication' };
   input.current.achievementReports = [{ playerId: 'A', coinCap: 101 }, { playerId: 'B', coinCap: 77 }];
-  input.current.picks.B = 'deer';
+  input.current.records.draft.picks.B = 'deer';
   input.current.skills = [{ id: 'private-deer', playerId: 'B', animalKey: 'deer', kind: 'use',
     status: 'approved', resolvedAt: at, payload: { targetId: 'A' } }];
   if (animal === 'skunk') input.current.skills.push({ id: 'private-god', actorType: 'god', ownerId: 'GOD',
@@ -73,7 +73,7 @@ for (const phase of ['settlement', 'finished']) for (const animal of ['skunk', '
     const f = setup([command()], {}, privateGod(animal, 'settlement'));
     const saved = f.engine.serialize(), current = saved.rooms.room.current;
     saved.rooms.room.phase = phase;
-    saved.rooms.room.rounds = [{ number: 1, rulesVersion: '1013', confirmedAt: at,
+    saved.rooms.room.rounds = [{ number: 1, records: { draft: structuredClone(current.records.draft) }, confirmedAt: at,
       rankings: [...ids], results: structuredClone(current.skillResults), skillTrace: structuredClone(current.skillTrace),
       god: structuredClone(current.god), godResult: structuredClone(current.godResult),
       achievementReports: structuredClone(current.achievementReports), pufferfishEndedRound: 13 }];

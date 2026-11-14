@@ -1,5 +1,6 @@
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 
 export const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 export const at = '2026-11-07T12:10:00.000Z';
@@ -8,7 +9,7 @@ export function room({ cat = false, phase = 'playing' } = {}) {
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {},
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1, sessionToken: `player-${id}`, membership: 'active' })),
     judges: [{ id: 'J', name: 'Judge' }], rounds: [], betaGameAttempts: [],
-    current: { rulesVersion: '1013', picks: cat ? { A: 'cat' } : {},
+    current: { records: { draft: { ...createDraftRecords(), picks: cat ? { A: 'cat' } : {} } },
       physicalRankings: [], eliminationRounds: {}, skills: cat ? [{ id: 'cat-use', playerId: 'A',
         animalKey: 'cat', kind: 'use', status: 'approved', resolvedAt: at,
         payload: { gameRound: 1, effectiveRound: 2 } }] : [],

@@ -46,13 +46,13 @@ function draftProjection(room, totals) {
     compareStanding(stats[left.id], stats[right.id]) || (left.number ?? left.seat ?? 0) - (right.number ?? right.seat ?? 0))
     .map(player => player.id) : [];
   const banOrder = order.slice(0, 3);
-  const lockedPickIds = banOrder.filter(id => room.current.banConfirmed?.[id]);
+  const lockedPickIds = banOrder.filter(id => room.current.records.draft.banConfirmations?.[id]);
   return { 'current.pickOrder': order, 'current.banOrder': banOrder,
     'current.lockedPickIds': lockedPickIds,
-    'current.draftTurnId': room.phase === 'ban' ? banOrder.find(id => !room.current.banConfirmed?.[id]) ?? null : null,
-    'current.animalRefreshOpensAt': room.roundNumber === 1 && room.current.drawStartedAt
-      && !Number.isNaN(Date.parse(room.current.drawStartedAt))
-      ? new Date(Date.parse(room.current.drawStartedAt) + 7200).toISOString() : null };
+    'current.draftTurnId': room.phase === 'ban' ? banOrder.find(id => !room.current.records.draft.banConfirmations?.[id]) ?? null : null,
+    'current.animalRefreshOpensAt': room.roundNumber === 1 && room.current.records.draft.drawStartedAt
+      && !Number.isNaN(Date.parse(room.current.records.draft.drawStartedAt))
+      ? new Date(Date.parse(room.current.records.draft.drawStartedAt) + 7200).toISOString() : null };
 }
 function refreshRestrictions(room, derivation, notices) {
   return (room.current.skills ?? []).filter(use => use.status !== 'rejected' && !use.withdrawn).map(use => {
@@ -100,7 +100,7 @@ export function projectRoom(room, derivation) {
   // never taken from the room's previous public God projection.
   const binding = derivation.scoreInputs.bindings?.god;
   const godRoom = { ...room, current: { ...room.current, god: {
-    borrowedAnimalKey: room.current.god?.borrowedAnimalKey ?? null, boundPlayerId: binding?.boundPlayerId ?? null } } };
+    boundPlayerId: binding?.boundPlayerId ?? null } } };
   const written = settlementWriteback(godRoom, derivation);
   const prepared = { ...derivation, obligationState: derivation.obligationState };
   const incompleteLobby = room.phase === 'lobby' && room.players.length < 8;

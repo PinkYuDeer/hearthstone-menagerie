@@ -1,6 +1,7 @@
 /** Explicit synthetic inputs for the opt-in developer command probe.
  * This fixture never reads a real room, starts a service or measures elapsed time. */
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 
 export const COMMAND_TIMING_ANIMALS = Object.freeze(['elephant', 'pufferfish', 'rooster', 'skunk']);
 export const COMMAND_TIMING_AT = '2026-11-07T12:00:00.000Z';
@@ -36,12 +37,12 @@ export function commandTimingSpecimen(animalKey, rulesVersion) {
     judges: [{ id: 'J', name: 'Synthetic Judge', joinedAt: AT }], formerPlayers: [],
     seatHistory: {}, offlineDepartures: {}, rounds: [], betaGameAttempts: [],
     totals: Object.fromEntries(IDS.map(id => [id, 0])), winnerIds: [],
-    current: { rulesVersion, draftTurnId: null,
-      lockedPickIds: [...IDS], bans: {}, banConfirmed: {}, picks: { A: animalKey,
-        ...Object.fromEntries(IDS.slice(1).map((id, index) => [id, filler[index]])) },
+    current: { records: { draft: { ...createDraftRecords({ rulesVersion }), picks: { A: animalKey,
+        ...Object.fromEntries(IDS.slice(1).map((id, index) => [id, filler[index]])) } } },
+      draftTurnId: null, lockedPickIds: [...IDS],
       banOrder: [], pickOrder: [...IDS], physicalRankings: [...rankings], rankings,
       eliminationRounds: deaths, adjustments: {}, notes: {},
-      god: { borrowedAnimalKey: null, boundPlayerId: null, effectStartRound: 1 },
+      god: { boundPlayerId: null, effectStartRound: 1 },
       skills: [], combatEvents: [], combatReports: [], battleReports: [], damageReports: [],
       postgameCombatChecks: [], achievementReports: [], notices: [], skillResults: [], skillTrace: [], godResult: null,
       ruleFacts: [], ruleFactOperations: [], settlementFacts: [], settlementFactOperations: [] } };

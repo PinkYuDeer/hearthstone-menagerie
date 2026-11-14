@@ -12,7 +12,7 @@ function fixture() {
   controller.act(room.id, judge.token, { type: 'draw' });
   const input = engine.getPrivateRoom(room.id);
   const player = input.players[0];
-  const source = { playerId: player.id, animalKey: input.current.picks[player.id], token: player.sessionToken };
+  const source = { playerId: player.id, animalKey: input.current.records.draft.picks[player.id], token: player.sessionToken };
   return { engine, judge, room, controller, input, source };
 }
 
@@ -29,10 +29,10 @@ test('动物demo上下文是无认证信息的只读快照，命令意图的owne
   assert.equal(context.helpers.marked('unwritten'), false);
   assert.equal(Object.isFrozen(context.room.current), true);
   assert.equal(Object.isFrozen(context.request.payload), true);
-  assert.throws(() => { context.room.current.picks[f.source.playerId] = 'changed'; }, TypeError);
+  assert.throws(() => { context.room.current.records.draft.picks[f.source.playerId] = 'changed'; }, TypeError);
   assert.deepEqual(f.engine.serialize(), before);
 
-  const owner = f.input.players.find(player => f.input.current.picks[player.id] === 'wolf');
+  const owner = f.input.players.find(player => f.input.current.records.draft.picks[player.id] === 'wolf');
   const source = { playerId: owner.id, animalKey: 'wolf', token: owner.sessionToken };
   const request = { id: 'intent-preview', playerId: owner.id, animalKey: 'wolf', status: 'approved',
     payload: { targetIds: f.input.players.filter(player => player.id !== owner.id).slice(0, 3).map(player => player.id) } };

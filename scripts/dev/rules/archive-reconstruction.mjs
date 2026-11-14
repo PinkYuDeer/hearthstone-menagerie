@@ -6,7 +6,9 @@ import { archivedResultShapeIssues, compareArchivedResults } from '#scripts/dev/
 
 const clone = value => structuredClone(value);
 const digest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
-const REQUIRED = ['rankings', 'picks', 'skills', 'combatEvents', 'battleReports', 'damageReports', 'eliminationRounds', 'god', 'results'];
+const REQUIRED = { rankings: ['rankings'], picks: ['records', 'draft', 'picks'], skills: ['skills'],
+  combatEvents: ['combatEvents'], battleReports: ['battleReports'], damageReports: ['damageReports'],
+  eliminationRounds: ['eliminationRounds'], god: ['god'], results: ['results'] };
 const SCOPED = ['ingestFactPool', 'ingestCombatLedger', 'ingestLionLedger', 'ingestHawkLedger', 'ingestSettlementLedger'];
 const SCOPE_FIELDS = ['roomId', 'roomRound', 'attemptId', 'gameUuid'];
 const MANUAL_SCOPE_FIELDS = ['roomId', 'roomRound', 'attemptId'];
@@ -97,10 +99,32 @@ function archivedExecutionContext(room, game) {
     conflict(['referees', 'obligationRecords.receipts.actorId']);
 }
 
+function archivedDraft(game, players) {
+  const draft = game.records.draft;
+  if (!object(draft) || !object(draft.picks)) invalid(['archived-records']);
+  const absentPicks = players.filter(player => draft.picks[player.id] == null).map(player => `picks.${player.id}`);
+  if (absentPicks.length) missing(absentPicks);
+  try { players.forEach(player => animalKeyOf(draft.picks[player.id])); }
+  catch (_error) { invalid(['picks']); }
+  if (!Object.hasOwn(draft, 'godAnimalKey')) missing(['god.borrowedAnimalKey']);
+  if (draft.godAnimalKey != null) {
+    try { animalKeyOf(draft.godAnimalKey); } catch (_error) { invalid(['god.borrowedAnimalKey']); }
+  }
+  // Absent optional historical inputs stay absent; do not manufacture evidence.
+  for (const [field, label] of [['bans', 'bans'], ['banConfirmations', 'banConfirmed'],
+    ['pickConfirmations', 'pickReady'], ['drawConfirmations', 'animalDrawConfirmed'], ['abilitySelections', 'abilitySelections']]) {
+    if (Object.hasOwn(draft, field) && !object(draft[field])) invalid([label]);
+  }
+  if (Object.hasOwn(draft, 'refreshes') && !Array.isArray(draft.refreshes)) invalid(['animalRefreshes']);
+  for (const [field, label] of [['drawStartedAt', 'drawStartedAt'], ['godChosenAt', 'god.chosenAt']]) {
+    if (Object.hasOwn(draft, field) && draft[field] !== null && !identity(draft[field])) invalid([label]);
+  }
+}
+
 function archivedGod(game) {
   const saved = game.godResult;
   if (saved?.playerId != null && !identity(saved.playerId)) invalid(['godResult.playerId']);
-  if (game.god?.borrowedAnimalKey != null && !identity(saved?.playerId)) missing(['godResult.playerId']);
+  if (game.records.draft.godAnimalKey != null && !identity(saved?.playerId)) missing(['godResult.playerId']);
   return saved?.playerId == null ? null : { id: saved.playerId, name: saved.judgeName ?? game.god?.judgeName ?? null,
     automatic: saved.automatic === true || game.god?.automatic === true };
 }
@@ -108,8 +132,15 @@ function archivedGod(game) {
 /** Read only fields saved with this game; never borrow the live current or companion. */
 export function reconstructArchivedGame(sourceRoom, index) {
   const game = sourceRoom.rounds?.[index];
-  if (!game || game.rulesVersion !== '1013') throw new ArchivedInputError('unsupported-version', ['rulesVersion']);
-  const absent = REQUIRED.filter(field => !Object.hasOwn(game, field));
+  if (!game || game.records?.draft?.rulesVersion !== '1013') throw new ArchivedInputError('unsupported-version', ['rulesVersion']);
+  const absent = Object.entries(REQUIRED).filter(([, path]) => {
+    let value = game;
+    for (const field of path) {
+      if (!object(value) || !Object.hasOwn(value, field)) return true;
+      value = value[field];
+    }
+    return false;
+  }).map(([label]) => label);
   if (!Number.isSafeInteger(game.number) || game.number < 1) absent.push('number');
   if (!Array.isArray(sourceRoom.players) || !Array.isArray(sourceRoom.baseScores)) absent.push('players/baseScores');
   if (absent.length) missing(absent);
@@ -117,12 +148,9 @@ export function reconstructArchivedGame(sourceRoom, index) {
   if (shapeIssues.length) throw new ArchivedInputError('invalid-archived-input', shapeIssues.map(issue => issue.field), shapeIssues);
   const players = archivedPlayers(sourceRoom, game);
   if (sourceRoom.baseScores.length !== SEATS || sourceRoom.baseScores.some(value => typeof value !== 'number' || !Number.isFinite(value))) invalid(['baseScores']);
-  if (!object(game.picks) || !object(game.eliminationRounds) || !object(game.god)
+  if (!object(game.eliminationRounds) || !object(game.god)
     || ['skills', 'combatEvents', 'battleReports', 'damageReports'].some(field => !Array.isArray(game[field]))) invalid(['archived-records']);
-  const absentPicks = players.filter(player => game.picks[player.id] == null).map(player => `picks.${player.id}`);
-  if (absentPicks.length) missing(absentPicks);
-  try { players.forEach(player => animalKeyOf(game.picks[player.id])); }
-  catch (_error) { invalid(['picks']); }
+  archivedDraft(game, players);
   if (game.obligationRecords != null && !object(game.obligationRecords)) invalid(['obligationRecords']);
   const current = clone(game);
   for (const field of ['results', 'number', 'confirmedAt', 'godResult', 'rankings', 'skillResults', 'skillTrace', 'settings', 'obligations']) delete current[field];
@@ -164,8 +192,8 @@ function derivationIssue(input, derivation) {
 /** An unequal or incomplete archive is diagnostic data, never a golden fixture. */
 export function inspectArchivedGame(sourceRoom, index, { metadata = {} } = {}) {
   const game = sourceRoom.rounds?.[index], identity = { roomId: sourceRoom.id, matchRound: game?.number ?? null };
-  if (game?.rulesVersion !== '1013')
-    return { ...identity, status: 'unsupported', category: 'unsupported-version', rulesVersion: game?.rulesVersion ?? null };
+  if (game?.records?.draft?.rulesVersion !== '1013')
+    return { ...identity, status: 'unsupported', category: 'unsupported-version', rulesVersion: game?.records?.draft?.rulesVersion ?? null };
   let input;
   try { input = reconstructArchivedGame(sourceRoom, index); }
   catch (error) { return { ...identity, status: 'excluded', category: error.category ?? 'reconstruction-error', fields: error.fields ?? [],

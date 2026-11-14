@@ -1,41 +1,46 @@
+/** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
 import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
 
 const ownSource = (use, holder) => holder.actorType === 'god'
   ? use.actorType === 'god' && use.ownerId === holder.ownerId
   : use.actorType !== 'god' && use.playerId === holder.ownerId;
-export const selectionRecord = (room, ownerId) => room.current?.abilitySelections?.[ownerId] ?? null;
+/** @param {DraftRoom} room */
+export const selectionRecord = (room, ownerId) => room.current?.records?.draft?.abilitySelections?.[ownerId] ?? null;
 
 /** The original public choice remains separate from its judge-confirmed ability.
  * Explicit definition sets are authoritative and never filled from the registry. */
+/** @param {DraftRoom} room */
 export function resolveSelectedAbility(room, source, options = {}) {
   const god = source.actorType === 'god';
   const ownerId = god ? source.ownerId ?? room.god?.id : source.playerId;
-  const selected = source.animalKey ?? (god ? room.current?.god?.borrowedAnimalKey : room.current?.picks?.[ownerId]);
+  const selected = source.animalKey ?? (god ? room.current?.records?.draft?.godAnimalKey : room.current?.records?.draft?.picks?.[ownerId]);
   if (selected == null) return null;
   const definition = animalDefinitionFor(selected, options);
   if (!definition) return null;
   if (!definition.selection) return selected;
   const record = selectionRecord(room, ownerId), chosen = record?.chosenAnimalKey;
-  if (record?.status !== 'confirmed' || record.animalKey !== selected || !record.options?.includes(chosen)
+  if (chosen == null || record?.status !== 'confirmed' || record.animalKey !== selected || !record.options?.includes(chosen)
     || definition.selection.excludeSelf && chosen === selected) return null;
   const form = chosen == null ? null : animalDefinitionFor(chosen, options);
   return form?.status === 'released' ? chosen : null;
 }
 
+/** @param {DraftRoom} room */
 export function selectionHolders(room, options = {}) {
-  const choices = (room.players ?? []).filter(player => room.current?.picks?.[player.id] != null)
+  const choices = (room.players ?? []).filter(player => room.current?.records?.draft?.picks?.[player.id] != null)
     .map(player => ({ ownerId: player.id, actorType: 'player', playerId: player.id,
-      selectedAnimalKey: room.current.picks[player.id] }));
-  if (room.god?.id && room.current?.god?.borrowedAnimalKey != null) choices.push({ ownerId: room.god.id,
-    actorType: 'god', playerId: room.current.god.boundPlayerId ?? null,
-    selectedAnimalKey: room.current.god.borrowedAnimalKey });
+      selectedAnimalKey: room.current.records?.draft?.picks[player.id] }));
+  if (room.god?.id && room.current?.records?.draft?.godAnimalKey != null) choices.push({ ownerId: room.god.id,
+    actorType: 'god', playerId: room.current.god?.boundPlayerId ?? null,
+    selectedAnimalKey: room.current.records?.draft?.godAnimalKey });
   return choices.filter(holder => animalDefinitionFor(holder.selectedAnimalKey, options)?.selection);
 }
 
+/** @param {DraftRoom} room */
 export function drawSelectionOptions(definition, animals, randomInt, room) {
   const selected = definition.selection;
   if (!selected) throw new TypeError('Ability has no selection policy');
-  const banned = selected.ignoreBans ? [] : Object.values(room.current?.bans ?? {}).flat();
+  const banned = selected.ignoreBans ? [] : Object.values(room.current?.records?.draft?.bans ?? {}).flat();
   const pool = animals.filter(animal => animal.status === 'released'
     && (!selected.excludeSelf || animal.key !== definition.key) && !banned.includes(animal.key))
     .toSorted((left, right) => left.catalog.id - right.catalog.id).map(animal => animal.key);
@@ -53,6 +58,7 @@ export function drawSelectionOptions(definition, animals, randomInt, room) {
 
 /** A proposal/copy is a real input even before judge approval. It cannot be
  * erased by changing form, and changing an unused form never refunds a use. */
+/** @param {DraftRoom} room */
 export function assertSelectionChangeAllowed(room, holder) {
   const used = (room.current?.skills ?? []).some(use =>
     ownSource(use, holder) && !(use.automatic === true && ['passive', 'entry'].includes(use.automaticReason)

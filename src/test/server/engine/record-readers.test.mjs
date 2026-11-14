@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { finishedGameRoundFor, runtimeSkillEffect, isPassiveKey, stagesFor, isReflectableKey,
   evaluateLionSurvivorBoard } from '#server/engine/record-readers.mjs';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
 
 // Archived achievement readers are frozen-record only. A live room must use the
@@ -10,7 +11,8 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function archivedRoom() {
   return { id: 'archive-readers', roundNumber: 2, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: id, number: index + 1 })),
-    current: { number: 2, confirmedAt: '2026-11-08T00:00:00.000Z', rulesVersion: '1013', picks: {},
+    current: { number: 2, confirmedAt: '2026-11-08T00:00:00.000Z',
+      records: { draft: createDraftRecords({ rulesVersion: '1013' }) },
       rankings: [...ids], skills: [], combatEvents: [], eliminationRounds: { B: 9 }, adjustments: {}, notes: {} } };
 }
 const liveRoom = () => { const room = archivedRoom(); delete room.current.confirmedAt; delete room.current.number; return room; };

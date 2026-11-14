@@ -35,7 +35,7 @@ function history(origin = 'copy') {
     results: ids.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: bases[index], skillScore: 0,
       adjustment: 0, penaltyScore: 0, finalScore: bases[index], trace: playerId === 'A' ? copy(trace) : [] })),
     skillTrace: trace, referees: [{ name: 'God#1234', role: 'god' }, { name: 'Auxiliary#1234', role: 'auxiliary' }],
-    ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', borrowedAnimalKey: authored.current.god.borrowedAnimalKey,
+    ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', borrowedAnimalKey: authored.current.records.draft.godAnimalKey,
       boundPlayerId: 'A', judgeName: 'God#1234', rank: 1, baseScore: 9, skillScore: 0, adjustment: 0, finalScore: 9, trace: copy(trace) } } : {}) };
   const room = { id: authored.id, title: 'synthetic history', phase: 'settlement', roundNumber: 2,
     players: ids.map(id => ({ id, name: playerName(id) })), god: { id: 'god-seat', name: 'God#1234' }, rounds: [round] };
@@ -103,10 +103,10 @@ test('consumer unbound God: archived scoped manual early terminal → known zero
 
 test('consumer unknown role/history: invalid IDs preserve boundary results, missing versions stay unversioned', () => {
   const engine = history('native'), room = archivedRoom(engine), round = room.rounds[0];
-  delete round.rulesVersion;
+  delete round.records.draft.rulesVersion;
   assert.equal(animalStats(engine, 'turtle').unversioned.selections, 1);
   for (const value of [0, 1, 'unknown', 'god']) assert.throws(() => animalStats(engine, value), RangeError);
-  round.picks.A = 'unknown';
+  round.records.draft.picks.A = 'unknown';
   const account = accountStats(engine, playerName('A'));
   assert.equal(account.matches[0].details[0].animalKey, null);
   assert.equal(account.matches[0].details[0].finalScore, 9);

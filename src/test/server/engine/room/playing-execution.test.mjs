@@ -17,7 +17,7 @@ function setup(animal = 'cat', options = {}) {
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session); act(session, 'join', { seat });
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = animal === 'pangolin' ? 'pregame' : 'playing';
-  raw.current.picks = { [raw.players[0].id]: animal };
+  raw.current.records.draft.picks = { [raw.players[0].id]: animal };
   if (animal !== 'pangolin') raw.current.skills = [{ id: 'execution-use', playerId: raw.players[0].id,
     animalKey: animal, kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, status: 'approved',
     autoAccepted: true, createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [], evidenceRevision: 0 }];

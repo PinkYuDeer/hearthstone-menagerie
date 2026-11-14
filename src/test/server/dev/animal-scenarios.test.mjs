@@ -24,8 +24,8 @@ test('显式命令夹具保持四个原样本的名次、死亡与专属观察�
     assert.equal(sample.phase, 'settlement');
     assert.equal(sample.createdAt, COMMAND_TIMING_AT);
     assert.equal(sample.judgeSessionToken, COMMAND_TIMING_TOKEN);
-    assert.equal(sample.current.rulesVersion, 'fixture-rules');
-    assert.equal(sample.current.picks.A, key);
+    assert.equal(sample.current.records.draft.rulesVersion, 'fixture-rules');
+    assert.equal(sample.current.records.draft.picks.A, key);
     assert.deepEqual(sample.current.skills[1].payload, { targetId: 'A' });
     assert.equal(sample.current.skills[1].animalKey, 'deer');
     const before = structuredClone(sample);

@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, accountRoundSkillImpact, attributedEffects, emptySkillImpact } from '#server/engine/rules/index.mjs';
@@ -12,7 +13,8 @@ const results = () => [
   { playerId: 'p1', skillScore: 2, trace: [{ playerId: 'p1', delta: 2, sourceId: 'p1', requestId: 's1' }] },
   { playerId: 'p2', skillScore: 0, trace: [] },
 ];
-const round = (trace, extra = {}) => ({ number: 2, rankings: ['p1', 'p2'], picks: { p1: 'skunk', p2: 'mouse' },
+const round = (trace, { picks = { p1: 'skunk', p2: 'mouse' }, ...extra } = {}) => ({ number: 2, rankings: ['p1', 'p2'],
+  records: { draft: { ...createDraftRecords(), picks } },
   skills: [request], skillTrace: trace, results: results(), ...extra });
 
 test('skill impact: empty impact is all zero samples and null averages', () => {
@@ -83,7 +85,7 @@ function turtleArchive(origin = 'copy') {
   const trace = [{ playerId: 'A', sourceId: 'B', requestId: 'weasel-origin', delta: 0, attemptedDelta: -1, turtleAdjusted: true }];
   const archived = { ...current, number: 2, skillTrace: trace,
     results: ids.map(playerId => ({ playerId, skillScore: 0, trace: [] })),
-    ...(god ? { godResult: { playerId: 'archived-god', boundPlayerId: 'A', borrowedAnimalKey: current.god.borrowedAnimalKey } } : {}) };
+    ...(god ? { godResult: { playerId: 'archived-god', boundPlayerId: 'A', borrowedAnimalKey: current.records.draft.godAnimalKey } } : {}) };
   return { room: { id: input.id, players: input.players, ...(input.god ? { god: input.god } : {}) }, round: archived };
 }
 const nativeRows = round => new Map(round.results.map(row => [row.playerId, row]));
@@ -164,7 +166,7 @@ function windowArchive(origin = 'symbiosis', effectRound = 4) {
     skillTrace: [{ sourceId: 'B', playerId: 'A', actorType: 'player', delta: 0, attemptedDelta: -1, turtleAdjusted: true,
       ...(effectRound == null ? {} : { effectRound }) }],
     results: ids.map(playerId => ({ playerId, skillScore: 0, trace: [] })),
-    ...(origin === 'copy' ? {} : { godResult: { playerId: 'saved-god', boundPlayerId: 'A', borrowedAnimalKey: input.current.god.borrowedAnimalKey } }) };
+    ...(origin === 'copy' ? {} : { godResult: { playerId: 'saved-god', boundPlayerId: 'A', borrowedAnimalKey: input.current.records.draft.godAnimalKey } }) };
   return { room: { id: input.id, players: input.players }, round };
 }
 const protection = fixture => attributedEffects(fixture.room, fixture.round, nativeRows(fixture.round), { includeGod: true, strict: true });
@@ -194,8 +196,8 @@ test('historical turtle grant boundary: valid native and pregame copy remain kno
 
 test('historical turtle copy target: missing choice/parrot choice/mismatched copied animal or missing target → unknown', () => {
   for (const change of [
-    round => { delete round.picks.C; },
-    round => { round.picks.C = 'parrot'; },
+    round => { delete round.records.draft.picks.C; },
+    round => { round.records.draft.picks.C = 'parrot'; },
     round => { round.skills.find(use => use.id === 'copy-turtle').payload.copiedAnimalKey = 'bear'; },
     round => { delete round.skills.find(use => use.id === 'copy-turtle').payload.targetId; },
   ]) {
@@ -246,7 +248,8 @@ test('historical God turtle: delayed binding/grant and malformed event rounds ca
 function earlyArchive() {
   const fixture = turtleArchive('native');
   fixture.round.number = 1; fixture.round.skills = []; fixture.round.skillTrace = [];
-  fixture.round.god = { borrowedAnimalKey: 'cat', boundPlayerId: null };
+  fixture.round.records.draft.godAnimalKey = 'cat';
+  fixture.round.god = { boundPlayerId: null };
   fixture.round.godResult = { playerId: 'archived-god', borrowedAnimalKey: 'cat', boundPlayerId: null };
   fixture.round.eliminationRounds = { B: 10 };
   fixture.round.companionAttemptId = scope.attemptId;

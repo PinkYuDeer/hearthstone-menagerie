@@ -11,9 +11,9 @@ test('G18 targeted God ability settles under automatic binding without a stale t
   for (let steps = 0; steps < 400; steps++) {
     const current = f.raw();
     if (current.phase === 'finished') break;
-    if (current.roundNumber === 2 && current.phase === 'pregame' && !current.current.god.borrowedAnimalKey) {
-      const banned = Object.values(current.current.bans ?? {}).flat();
-      const picked = Object.values(current.current.picks ?? {});
+    if (current.roundNumber === 2 && current.phase === 'pregame' && !current.current.records.draft.godAnimalKey) {
+      const banned = Object.values(current.current.records.draft.bans).flat();
+      const picked = Object.values(current.current.records.draft.picks);
       // All candidates declare a real targetId; only choose an unbanned, unoccupied animal key.
       chosenAnimalKey = ['flamingo', 'mouse', 'deer', 'spider'].find(key => !banned.includes(key) && !picked.includes(key));
       assert.ok(chosenAnimalKey, 'round two has a legal targeted God animal');

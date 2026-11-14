@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -91,7 +92,7 @@ function productionEngine(builder) {
     ...Object.fromEntries(room.players.map(player => [player.sessionToken, { token: player.sessionToken,
       id: player.id, playerId: player.id, role: 'player', name: player.name }])),
   } }, { ruleSet: declarationRules, id: () => `rooster-production-${++sequence}`, now: () => builder.at });
-  if (room.roundNumber === 1 && room.current.god?.borrowedAnimalKey)
+  if (room.roundNumber === 1 && room.current.records.draft.godAnimalKey)
     engine.action(room.id, 'judge', { type: 'bind_god', playerId: 'A', gameRound: 8,
       revision: engine.storedRoom(room.id).revision });
   return engine;
@@ -420,7 +421,7 @@ test('rooster records: archived Ren keeps only proven survivors and timing requi
 test('rooster achievements: only a winner with all four positive virtues earns, retaining native copy and old God fallback ownership', () => {
   const entries = ['文', '武', '勇', '仁'].map(virtue => ({ animalKey: 'rooster', requestId: 'virtues',
     playerId: 'A', sourceId: 'A', actorType: 'player', label: `雄鸡·五德·${virtue}`, delta: 1 }));
-  const result = { playerId: 'A', rank: 1, trace: entries }, round = { results: [result], picks: { A: 'rooster' } };
+  const result = { playerId: 'A', rank: 1, trace: entries }, round = { results: [result], records: { draft: { ...createDraftRecords(), picks: { A: 'rooster' } } } };
   const room = { god: { name: 'OldFallback#1001' } };
   const helpers = { nameOf: value => typeof value === 'string' ? value.trim().normalize('NFC') : '',
     positive: value => typeof value === 'number' && Number.isFinite(value) && value > 0,
@@ -433,9 +434,10 @@ test('rooster achievements: only a winner with all four positive virtues earns, 
   assert.deepEqual(read(), []);
   result.rank = 1; entries.push({ ...entries[0], label: '雄鸡·五德·信', delta: -1 });
   assert.deepEqual(read(), []);
-  entries.pop(); round.picks.A = 'carrier';
+  entries.pop(); round.records.draft.picks.A = 'carrier';
   assert.deepEqual(read(), [{ name: 'Rooster#1001', id: 'faux_five_virtues_rooster' }]);
   result.trace = entries.map(entry => ({ ...entry, actorType: 'god', ownerId: 'not-used-by-original-gate' }));
+  round.records.draft.godAnimalKey = 'rooster';
   round.godResult = { boundPlayerId: 'A', playerId: 'G', borrowedAnimalKey: 'rooster' };
   assert.deepEqual(read(), [{ name: 'OldFallback#1001', id: 'faux_five_virtues_rooster' }]);
   result.trace[0].delta = 0;
@@ -446,7 +448,8 @@ test('rooster achievement borrowed form: only the archived confirmed selector fo
   const entries = ['文', '武', '勇', '仁'].map(virtue => ({ animalKey: 'rooster', requestId: 'virtues',
     playerId: 'A', sourceId: 'A', actorType: 'god', label: `五德·${virtue}`, delta: 1 }));
   const form = { animalKey: 'invented-selector', status: 'confirmed', options: ['rooster'], chosenAnimalKey: 'rooster' };
-  const round = { results: [{ playerId: 'A', rank: 1, trace: entries }], abilitySelections: { G: form },
+  const round = { results: [{ playerId: 'A', rank: 1, trace: entries }],
+    records: { draft: { ...createDraftRecords(), godAnimalKey: 'invented-selector', abilitySelections: { G: form } } },
     godResult: { boundPlayerId: 'A', playerId: 'G', borrowedAnimalKey: 'invented-selector', judgeName: 'God' } };
   const context = { room: {}, round, players: new Map(), helpers: {
     definition: key => key === 'invented-selector' ? { selection: { count: 1 } } : undefined,
@@ -475,7 +478,7 @@ function dustArchive(mode = 'native', opponents = []) {
   const set = dustRules;
   if (mode.includes('selector')) {
     const owner = mode === 'god-selector' ? 'God' : 'A';
-    builder.input.current.abilitySelections = { [owner]: { animalKey: 'chameleon', status: 'confirmed',
+    builder.input.current.records.draft.abilitySelections = { [owner]: { animalKey: 'chameleon', status: 'confirmed',
       options: ['rooster', 'bear', 'turtle'], chosenAnimalKey: 'rooster' } };
   }
   const input = builder.build(set), outcome = runPipeline(input), current = input.room.current;
@@ -484,7 +487,7 @@ function dustArchive(mode = 'native', opponents = []) {
   const round = { ...structuredClone(current), number: input.room.roundNumber, results,
     confirmedAt: '2026-11-13T12:00:00.000Z', skillTrace: outcome.settlement.trace,
     ...(mode.startsWith('god') ? { godResult: { playerId: 'God', boundPlayerId: 'A', judgeName: 'ArchivedGod',
-      borrowedAnimalKey: current.god.borrowedAnimalKey } } : {}) };
+      borrowedAnimalKey: current.records.draft.godAnimalKey } } : {}) };
   const room = { ...input.room, rounds: [round] };
   return { room, round, outcome, winners: () => dustReader.events(room).filter(row => row.id === 'eight_sided_dust').map(row => row.name) };
 }
@@ -508,7 +511,7 @@ test('八面落尘 uses actual rank and Xin attribution, not modified score, and
   assert.deepEqual(immune.winners(), ['ArchivedGod']);
   for (const mutate of [
     f => { f.round.results.find(row => row.playerId === 'A').rank = 7; },
-    f => { f.round.picks.A = 'bear'; },
+    f => { f.round.records.draft.picks.A = 'bear'; },
     f => { f.round.results.find(row => row.playerId === 'A').trace[0].requestId = 'not-a-real-source'; },
     f => { f.round.results.find(row => row.playerId === 'A').trace[0].sourceId = 'B'; },
     f => { f.round.results.find(row => row.playerId === 'A').trace[0].playerId = 'B'; },
@@ -516,7 +519,7 @@ test('八面落尘 uses actual rank and Xin attribution, not modified score, and
   const god = dustArchive('god'); god.round.results.find(row => row.playerId === 'A').trace[0].ownerId = 'wrong-God';
   assert.deepEqual(god.winners(), []);
   const copy = dustArchive('copy'); copy.round.skills[0].withdrawn = true; assert.deepEqual(copy.winners(), []);
-  const selected = dustArchive('selector'); selected.round.abilitySelections.A.status = 'pending'; assert.deepEqual(selected.winners(), []);
+  const selected = dustArchive('selector'); selected.round.records.draft.abilitySelections.A.status = 'pending'; assert.deepEqual(selected.winners(), []);
 });
 
 test('八面落尘 concession is latest judge bool for exact archived source and round/attempt/game scope', () => {

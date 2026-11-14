@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { sourceFiles, sourceName } from './source-files.mjs';
 
-const files = (await sourceFiles()).filter(file => /\.(?:[cm]?js|ts)$/.test(file));
+const files = (await sourceFiles()).filter(file => /\.(?:[cm]?js|ts)$/.test(file) && !/\.d\.[cm]?ts$/.test(file));
 let failures = 0;
 for (const file of files) {
   const result = spawnSync(process.execPath, ['--check', file], { windowsHide: true, encoding: 'utf8' });

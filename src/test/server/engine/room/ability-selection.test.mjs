@@ -23,7 +23,7 @@ function fixture() {
     now: () => new Date(clock).toISOString(), randomInt: random,
     joinCodeRandomInt: max => max - 1, id: () => `selection-event-${++sequence}`,
     assignFirstRoundDraw(room) {
-      room.players.forEach((player, index) => { room.current.picks[player.id] = index === 0 ? 'elephant'
+      room.players.forEach((player, index) => { room.current.records.draft.picks[player.id] = index === 0 ? 'elephant'
         : index === 1 ? 'parrot' : 'mouse'; });
     }, commands: [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...createAbilitySelectionCommands({ animals })] };
   const engine = new RoomEngine({}, options);
@@ -49,7 +49,7 @@ test('真实选择命令：服务端候选只在write锁一次，owner提议不�
   const f = fixture();
   const beforeCalls = f.randomCalls();
   f.act('prepare_animal_choice', { ownerId: f.ownerId }, f.players[0]);
-  const drawn = f.raw().current.abilitySelections[f.ownerId];
+  const drawn = f.raw().current.records.draft.abilitySelections[f.ownerId];
   assert.equal(f.randomCalls() - beforeCalls, 3, 'validate cannot consume randomness');
   assert.equal(new Set(drawn.options).size, 3);
   assert.equal(drawn.options.includes('elephant'), false);
@@ -60,19 +60,19 @@ test('真实选择命令：服务端候选只在write锁一次，owner提议不�
   assert.throws(() => f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: drawn.options[0] }, f.players[1]), { status: 403 });
   assert.throws(() => f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: 'elephant' }, f.players[0]), { status: 409 });
   f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: drawn.options[0] }, f.players[0]);
-  assert.equal(f.raw().current.abilitySelections[f.ownerId].status, 'pending');
+  assert.equal(f.raw().current.records.draft.abilitySelections[f.ownerId].status, 'pending');
   assert.throws(() => f.act('confirm_animal_form', { ownerId: f.ownerId }, f.players[0]), { status: 403 });
   f.act('confirm_animal_form', { ownerId: f.ownerId });
-  const confirmed = f.raw().current.abilitySelections[f.ownerId];
+  const confirmed = f.raw().current.records.draft.abilitySelections[f.ownerId];
   assert.equal(confirmed.status, 'confirmed');
   assert.equal(confirmed.history.length, 2);
-  assert.equal(f.raw().current.picks[f.ownerId], 'elephant');
+  assert.equal(f.raw().current.records.draft.picks[f.ownerId], 'elephant');
   assert.throws(() => f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: drawn.options[1] }, f.players[0]), { status: 409 });
   f.act('confirm_animal_form', { ownerId: f.ownerId, animalKey: drawn.options[1] });
   const saved = f.engine.serialize();
   const restored = new RoomEngine(saved, f.options);
-  assert.deepEqual(restored.storedRoom(f.created.id).current.abilitySelections[f.ownerId],
-    f.raw().current.abilitySelections[f.ownerId]);
+  assert.deepEqual(restored.storedRoom(f.created.id).current.records.draft.abilitySelections[f.ownerId],
+    f.raw().current.records.draft.abilitySelections[f.ownerId]);
 });
 
 test('真实生产声明边界：未确认形态不能skip开局，确认后声明保持原身份，donor复制和所选provider都绑定正确授予', () => {
@@ -82,7 +82,7 @@ test('真实生产声明边界：未确认形态不能skip开局，确认后声�
     skipPregamePlayerIds: f.raw().current.preparation.waitingIds,
   }), { status: 409 });
   f.act('prepare_animal_choice', { ownerId: f.ownerId }, f.players[0]);
-  const options = f.raw().current.abilitySelections[f.ownerId].options;
+  const options = f.raw().current.records.draft.abilitySelections[f.ownerId].options;
   assert.ok(options.includes('deer'));
   assert.ok(options.includes('parrot'));
   f.act('confirm_animal_form', { ownerId: f.ownerId, animalKey: 'deer' });
@@ -112,7 +112,7 @@ test('真实生产声明边界：未确认形态不能skip开局，确认后声�
 
 function interruptionFixture({ live = true } = {}) {
   const input = suppressionRoom();
-  input.current.picks = { A: 'deer', B: 'deer', C: 'deer' };
+  input.current.records.draft.picks = { A: 'deer', B: 'deer', C: 'deer' };
   physicalFact(input, 'game.clock', {}, { gameRound: 4, phase: 'combat' }, 'physical-clock');
   const use = (id, playerId) => ({ id, playerId, animalKey: 'deer', kind: 'use', status: 'approved',
     payload: { gameRound: 3 }, declarationPhase: 'during', declaredRound: 3, revision: 0, approvedAt: at });

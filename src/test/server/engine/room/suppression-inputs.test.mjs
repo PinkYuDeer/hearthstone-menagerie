@@ -10,7 +10,7 @@ import { room, sessions, at } from '#test/server/engine/room/support/fixture.mjs
 // tested in the kernel; this fixture only supplies that immutable prior DTO.
 function fixture() {
   const input = room();
-  input.current.picks = { A: 'cat' };
+  input.current.records.draft.picks = { A: 'cat' };
   input.current.skills = [{ id: 'blocked-use', playerId: 'A', animalKey: 'cat', kind: 'use', status: 'approved',
     payload: {}, declarationPhase: 'during', declaredRound: 3, approvedAt: at }];
   const definition = { key: 'cat', archetype: 'declaredScore', status: 'released', uses: [], params: {},

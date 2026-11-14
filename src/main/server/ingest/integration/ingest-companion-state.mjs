@@ -18,7 +18,7 @@ const REPORTS = {
 const activeSeat = player => player && (player.membership ?? 'active') === 'active'
   && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8;
 const owns = (player, account) => activeSeat(player) && ownsIngestSeat(player, account);
-const rulesVersion = room => String(room.current?.rulesVersion ?? '1013');
+const rulesVersion = room => String(room.current?.records.draft.rulesVersion ?? '1013');
 
 // The catalog keeps its numeric entry id; the room stores the animalKey.
 function animal(room, key, catalog) {
@@ -34,7 +34,7 @@ export function projectIngestCompanionContext({ rooms, account, resolution, cata
   const player = room?.players?.find(person => person.id === resolution.webState.playerId);
   if (!room || room.phase === 'finished' || !owns(player, account)) return null;
   const ended = formalNativeRoundEnded(room.phase);
-  const pick = room.current?.picks?.[player.id];
+  const pick = room.current?.records.draft.picks?.[player.id];
   const assigned = ended ? null : animal(room, pick, catalog);
   const copy = (room.current?.skills ?? []).find(request => request.playerId === player.id
     && request.status === 'approved' && (request.kind ?? request.payload?.mode) === 'copy');

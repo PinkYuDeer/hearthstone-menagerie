@@ -14,18 +14,19 @@ function create(input) {
 }
 function god(input, animal, host = 'D') {
   input.god = { id: 'GOD', name: 'Judge' };
-  input.current.god = { borrowedAnimalKey: animal, manualBinding: {
+  input.current.records.draft.godAnimalKey = animal;
+  input.current.god = { manualBinding: {
     playerId: host, gameRound: 8, alivePlayerIds: [...ids], rankings: [...ids] } };
 }
 function declare(input, animal, subject = 'A', payload = {}) {
-  input.current.picks[subject] = animal;
+  input.current.records.draft.picks[subject] = animal;
   input.current.skills.push({ id: `${animal}-use`, playerId: subject, animalKey: animal, kind: 'use',
     payload, status: 'approved', createdAt: at, approvedAt: at, autoAccepted: true });
 }
 
 test('current projector supplies timing lists and a first-game God elephant label from the same known physical death', () => {
   const input = room(); god(input, 'elephant'); input.current.physicalRankings = [...ids];
-  input.current.eliminationRounds.D = 12; input.current.picks.D = 'elephant';
+  input.current.eliminationRounds.D = 12; input.current.records.draft.picks.D = 'elephant';
   const f = create(input), dto = f.engine.getRoom('room', 'judge');
   assert.ok(Array.isArray(dto.current.timingRequiredPlayerIds));
   assert.ok(Array.isArray(dto.current.timingMissingPlayerIds));
@@ -36,7 +37,7 @@ test('current projector supplies timing lists and a first-game God elephant labe
 });
 
 test('unknown God bear window does not erase known native protection or expose God ownership to observers', () => {
-  const input = room(); god(input, 'bear'); input.current.picks.A = 'bear';
+  const input = room(); god(input, 'bear'); input.current.records.draft.picks.A = 'bear';
   const f = create(input), judge = f.engine.getRoom('room', 'judge'), observer = f.engine.getRoom('room');
   assert.deepEqual(judge.current.skillTargetImmunity, [{ playerId: 'A', fromRound: 1 }]);
   assert.equal(judge.current.skillTargetImmunityState, 'unknown');
@@ -97,7 +98,7 @@ test('coverage confirmation requires the exact current physical scope, fingerpri
 
 test('true early terminal projects binding waiver while an old saved conclusion cannot provide it', () => {
   const input = room(); god(input, 'bear', null); input.current.god.manualBinding = null;
-  input.current.picks.A = 'turtle';
+  input.current.records.draft.picks.A = 'turtle';
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 8 });
   const f = create(input);
   assert.equal(f.engine.getRoom('room', 'judge').current.god.bindingNotRequired, true);

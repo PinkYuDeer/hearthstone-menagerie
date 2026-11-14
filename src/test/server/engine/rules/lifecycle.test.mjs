@@ -111,13 +111,13 @@ test('preparation privacy: public progress → no private postgame request detai
   assert.equal(JSON.stringify(safe).includes('targetId'), false);
   assert.equal(JSON.stringify(safe).includes('animalKey'), false);
   const god = sourceScenario('panda', 'god'); god.start(); rank(god); god.act('finish_game');
-  const godProjection = derive(god), hidden = projectPreparation(god.room, godProjection, 'post');
+  const godProjection = derive(god), hidden = projectPreparation(god.privateRoom(), godProjection, 'post');
   assert.deepEqual(hidden.pandaReviews, []);
   assert.equal(hidden.pandaReviewCount, 0);
-  assert.ok(projectPreparation(god.room, godProjection, 'post', { isJudge: true }).pandaReviewCount > 0);
+  assert.ok(projectPreparation(god.privateRoom(), godProjection, 'post', { isJudge: true }).pandaReviewCount > 0);
   const rooster = sourceScenario('rooster', 'god'); rooster.start();
   rank(rooster, [0, 1, 2, 3, 4, 5, 6, 7]); rooster.act('finish_game');
-  const roosterProjection = derive(rooster), armor = projectPreparation(rooster.room, roosterProjection, 'post');
+  const roosterProjection = derive(rooster), armor = projectPreparation(rooster.privateRoom(), roosterProjection, 'post');
   assert.deepEqual(armor.armorChecks, []); assert.equal(armor.armorReady, false);
   const q = raw(s).current.skills.find(row => row.playerId === s.id(0) && row.actorType !== 'god');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true }, s.players[0]);

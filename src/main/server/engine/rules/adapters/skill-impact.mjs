@@ -47,7 +47,7 @@ function archivedRuleContext(room, round) {
   const current = { ...round, companionAttemptId: attemptId };
   const godId = round.godResult?.playerId;
   return { id: room.id, roundNumber: round.number, current,
-    players: [...new Set(Object.keys(round.picks ?? {}))].map(id => ({ id })),
+    players: [...new Set(Object.keys(round.records?.draft?.picks ?? {}))].map(id => ({ id })),
     god: godId == null ? null : { id: godId },
     formalCompanion: full.length ? { roomRound: round.number, gameUuid: full[0].gameUuid } : undefined };
 }
@@ -65,7 +65,7 @@ function traceFor(room, round, nativeResults, strict) {
       // participant's result has gone missing. Current room rosters can change,
       // so use the round's own picks and rankings as the coverage evidence.
       const participants = new Set([
-        ...Object.entries(round.picks ?? {}).filter(([, pick]) => animalKeyIn(pick) != null).map(([id]) => id),
+        ...Object.entries(round.records?.draft?.picks ?? {}).filter(([, pick]) => animalKeyIn(pick) != null).map(([id]) => id),
         ...(Array.isArray(round.rankings) ? round.rankings.filter(Boolean) : []),
       ]);
       if (!participants.size) {
@@ -101,7 +101,7 @@ export function attributedEffects(room, round, nativeResults, { includeGod = fal
   if (trace == null) return null;
   const godId = round.godResult?.playerId;
   const boundId = round.godResult?.boundPlayerId ?? round.god?.boundPlayerId;
-  const borrowedRole = round.godResult?.borrowedAnimalKey ?? round.god?.borrowedAnimalKey;
+  const borrowedRole = round.godResult?.borrowedAnimalKey;
   const owners = new Map();
   const ownerFor = value => ({ sourceId: value.playerId, god: value.actorType === 'god', ownerId: value.ownerId });
   for (const request of round.skills ?? []) {
@@ -163,7 +163,7 @@ export function attributedEffects(room, round, nativeResults, { includeGod = fal
     }
     if (delta !== entry.delta) {
       if (!entry.turtleAdjusted) return null;
-      const nativeRole = animalKeyIn(round.picks?.[entry.playerId] ?? nativeResults.get(entry.playerId)?.animalKey);
+      const nativeRole = animalKeyIn(round.records?.draft?.picks?.[entry.playerId]);
       const context = archivedRuleContext(room, round);
       let protectionGrants;
       try { protectionGrants = context && deriveGrants(context).filter(grant => grant.state === 'active'
@@ -227,7 +227,7 @@ export function accountRoundSkillImpact(room, round, result, god = false) {
       } catch { /* Incomplete timing records cannot establish a zero sample. */ }
     }
     const unbound = Object.hasOwn(round.godResult, 'boundPlayerId') && round.godResult.boundPlayerId === null
-      && ((round.godResult.borrowedAnimalKey ?? round.god?.borrowedAnimalKey) == null || endedBeforeBinding);
+      && (round.godResult.borrowedAnimalKey == null || endedBeforeBinding);
     if (!unbound || effects.some(effect => effect.actorType === 'god' || effect.playerId === result.playerId)) return null;
   }
   const recipients = new Set(god ? [result.playerId, boundId] : [result.playerId]);

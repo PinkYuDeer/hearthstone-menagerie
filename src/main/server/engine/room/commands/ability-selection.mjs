@@ -1,3 +1,7 @@
+/** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom
+ * @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch
+ * @typedef {import('../records/room-record-types.js').DraftCommandResult} DraftCommandResult
+ * @typedef {import('../records/room-record-types.js').AbilitySelection} AbilitySelection */
 import { reject } from '#server/engine/room/authority.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 import { selectionHolders, selectionRecord, drawSelectionOptions, assertSelectionChangeAllowed }
@@ -9,6 +13,7 @@ const fields = (payload, allowed) => {
     reject('能力形态选择包含无效字段');
   }
 };
+/** @param {DraftRoom} room */
 function context(room, payload, ctx, supplied) {
   const animals = supplied ?? ctx.options.ruleSet?.animals ?? loadAllAnimals();
   const owned = ctx.actor.role === 'player' ? room.players.find(player => player.id === ctx.actor.playerId) : null;
@@ -24,13 +29,14 @@ function context(room, payload, ctx, supplied) {
     }
   } else {
     if (room.phase !== 'pregame') reject('当前阶段不能选择能力形态', 409);
-    if (room.players.length !== 8 || room.players.some(player => room.current.picks?.[player.id] == null)) {
+    if (room.players.length !== 8 || room.players.some(player => room.current.records.draft.picks?.[player.id] == null)) {
       reject('请先完成全部选手的动物选择', 409);
     }
   }
   return { animals, holder, record: selectionRecord(room, ownerId),
     definition: animals.find(animal => animal.key === holder.selectedAnimalKey) };
 }
+/** @param {DraftRoom} room */
 function choice(room, payload, ctx, supplied, confirm) {
   fields(payload, ['ownerId', 'animalKey']);
   const found = context(room, payload, ctx, supplied);
@@ -45,32 +51,44 @@ function choice(room, payload, ctx, supplied, confirm) {
 }
 const stamp = (ctx, chosen) => ({ animalKey: chosen, actorRole: ctx.actor.role, actorId: ctx.actor.id, at: ctx.at });
 
+/** @param {{ animals?: any[] }} [options] */
 export function createAbilitySelectionCommands({ animals } = {}) {
-  const recordPaths = ['current.abilitySelections', 'current.skills'];
+  const recordPaths = ['current.records.draft.abilitySelections', 'current.skills'];
   const prepare = { type: 'prepare_animal_choice', authority: ['judge', 'player'], phases: ['draw', 'pregame'],
     recordPaths, noChange: true,
+    /** @param {DraftRoom} room */
     validate(room, payload, ctx) {
       fields(payload, ['ownerId']);
       context(room, payload, ctx, animals);
     },
+    /** @param {DraftRoom} room
+     * @returns {DraftCommandResult} */
     write(room, payload, ctx) {
       const found = context(room, payload, ctx, animals);
       if (found.record?.animalKey === found.holder.selectedAnimalKey) return { changed: false };
       const options = drawSelectionOptions(found.definition, found.animals, ctx.randomInt, room);
+      /** @type {AbilitySelection} */
       const record = { animalKey: found.holder.selectedAnimalKey, actorType: found.holder.actorType,
         options, chosenAnimalKey: null, status: 'drawn', drawnAt: ctx.at, history: [] };
-      return { patch: { 'current.abilitySelections': { ...clone(room.current.abilitySelections ?? {}),
-        [found.holder.ownerId]: record } } };
+      /** @type {DraftRecordPatch} */
+      const patch = { 'current.records.draft.abilitySelections': { ...clone(room.current.records.draft.abilitySelections ?? {}),
+        [found.holder.ownerId]: record } };
+      return { patch };
     } };
   const select = confirm => ({ type: confirm ? 'confirm_animal_form' : 'choose_animal_form',
     authority: confirm ? ['judge'] : ['player'], phases: ['draw', 'pregame'], recordPaths,
+    /** @param {DraftRoom} room */
     validate(room, payload, ctx) { choice(room, payload, ctx, animals, confirm); },
+    /** @param {DraftRoom} room
+     * @returns {DraftCommandResult} */
     write(room, payload, ctx) {
       const { holder, record: previous, chosen } = choice(room, payload, ctx, animals, confirm);
+      /** @type {AbilitySelection} */
       const record = { ...clone(previous), chosenAnimalKey: chosen, status: confirm ? 'confirmed' : 'pending',
         history: [...clone(previous.history ?? []), stamp(ctx, chosen)],
         ...(confirm ? { confirmedAt: ctx.at, confirmedBy: ctx.actor.id } : { chosenAt: ctx.at }) };
-      const patch = { 'current.abilitySelections': { ...clone(room.current.abilitySelections ?? {}), [holder.ownerId]: record } };
+      /** @type {DraftRecordPatch} */
+      const patch = { 'current.records.draft.abilitySelections': { ...clone(room.current.records.draft.abilitySelections ?? {}), [holder.ownerId]: record } };
       if (confirm && previous.status === 'confirmed' && previous.chosenAnimalKey !== chosen) {
         const skills = clone(room.current.skills ?? []);
         for (const use of skills) {

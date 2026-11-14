@@ -1,3 +1,4 @@
+/** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
 /** Pure game transitions and public-safe blockers. No command or score writes.
  * Source: architecture §4.2 / checklist 4.5, confirmed 2026-11-05. */
 import { createHash } from 'node:crypto';
@@ -15,6 +16,7 @@ const messages = { phase: '当前阶段不能执行此转换', roster: '请先�
   acknowledge: '请等待相关选手确认收到通知', confirmExecution: '请先完成实际执行核对',
   evidence: '请先完成所需证据提交', fact: '请先补齐或核对所需事实', postgameCheck: '请先完成局后核对',
   settlement: '请先完成当前规则推导', archive: '第二局起才可按上局已确认结果完赛', overtime: '当前不能增加加赛' };
+/** @param {{key: string, digest: string} | null} [row] */
 const blocker = (category, code, row = null) => ({ category, code, message: messages[code] ?? messages[category],
   ...(row ? { id: createHash('sha256').update(`${row.key}:${row.digest}`).digest('hex') } : {}) });
 const result = blockers => immutable({ ok: blockers.length === 0, blockers });
@@ -24,6 +26,7 @@ const hasPostgame = derivation => openObligations(derivation.obligationState ?? 
 
 /** A waiver is valid only for the exact current missing-owner set. Pending
  * declarations and unrelated evidence work can never be waived this way. */
+/** @param {DraftRoom} room */
 function waiveDeclarations(room, rows, edge, payload) {
   const missing = rows.filter(row => declaration(row) && row.content.enforced
     && row.blocks.includes(edge) && !row.content.uses.some(use => use.status === 'pending'));
@@ -36,6 +39,7 @@ function waiveDeclarations(room, rows, edge, payload) {
     invalid: supplied !== undefined && !matches };
 }
 
+/** @param {DraftRoom} room */
 export function canAdvance(room, derivation, from, to, payload = {}) {
   const edge = `${from}->${to}`, blockers = [];
   if (normalize(room.phase) !== from || !transitions.includes(edge)) return result([blocker('phase', 'phase')]);
@@ -43,9 +47,9 @@ export function canAdvance(room, derivation, from, to, payload = {}) {
   const open = openObligations(derivation.obligationState ?? {});
   const ids = (room.players ?? []).map(row => row.id);
   if (to === 'pregame' && (ids.length !== 8 || new Set(ids).size !== 8
-    || ids.some(id => room.current?.picks?.[id] == null))) blockers.push(blocker('invariant', 'roster'));
+    || ids.some(id => room.current?.records?.draft?.picks?.[id] == null))) blockers.push(blocker('invariant', 'roster'));
   if (to === 'playing' && !room.god?.automatic
-    && room.current?.god?.borrowedAnimalKey == null) blockers.push(blocker('invariant', 'god_choice'));
+    && room.current?.records?.draft?.godAnimalKey == null) blockers.push(blocker('invariant', 'god_choice'));
   if (to === 'playing' && derivation.preparationInputs?.selections?.some(row => !row.confirmed)) {
     blockers.push(blocker('invariant', 'ability_selection'));
   }
@@ -57,7 +61,7 @@ export function canAdvance(room, derivation, from, to, payload = {}) {
       || placements.some(row => !ids.includes(row.playerId) || row.outcome?.state !== 'known'
         || !Number.isInteger(row.outcome.value) || row.outcome.value < 1 || row.outcome.value > ids.length)
       || new Set(placements.map(row => row.outcome?.value)).size !== ids.length) blockers.push(blocker('invariant', 'rankings'));
-    if (room.current?.god?.borrowedAnimalKey != null && !room.current.god.boundPlayerId
+    if (room.current?.records?.draft?.godAnimalKey != null && !room.current.god?.boundPlayerId
       && !derivation.preparationInputs?.bindingNotRequired) blockers.push(blocker('invariant', 'god_binding'));
     if (from === 'playing') for (const timing of derivation.preparationInputs?.requiredTimings ?? [])
       if (timing.outcome.state !== 'known') blockers.push(blocker('fact', 'timing'));
@@ -84,6 +88,7 @@ export function canAdvance(room, derivation, from, to, payload = {}) {
 
 /** Persist both returned fields in the authenticated transaction. The separate
  * operation ledger includes empty waivers, which have no obligation receipt. */
+/** @param {DraftRoom} room */
 export function recordDeclarationWaivers(room, derivation, from, to, payload, transaction) {
   if (!transaction?.id || !transaction.at || transaction.actorRole !== 'judge') throw new TypeError('Declaration waiver requires a judge transaction');
   const edge = `${from}->${to}`;
@@ -116,6 +121,7 @@ export function recordDeclarationWaivers(room, derivation, from, to, payload, tr
 
 /** Command routing is data-only here; authenticated action handlers perform
  * their ordinary writes after this result succeeds at authority cutover. */
+/** @param {DraftRoom} room */
 export function evaluateLifecycleAction(room, derivation, action, payload = {}, { forcePostgame = false } = {}) {
   const from = normalize(room.phase);
   if (action === 'finish_match') {
@@ -154,6 +160,7 @@ const rosterLocked = room => (room.rounds?.length ?? 0) > 0
 
 /** Draft actions (draw/ban/pick) need a full active roster until an event
  * locks its eight-player roster. Replaces tournament.requireFullSeats. */
+/** @param {DraftRoom} room */
 export function canDraft(room) {
   const players = room.players ?? [];
   if (rosterLocked(room) && players.length === 8) return result([]);

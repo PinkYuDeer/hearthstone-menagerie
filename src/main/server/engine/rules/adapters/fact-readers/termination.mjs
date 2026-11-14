@@ -37,7 +37,7 @@ export function manualEarlyGameEndCandidate(room) {
   const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room), data = room.current?.ingestSettlementLedger;
   const ids = roster(room), rankings = room.current?.physicalRankings;
   if (room.roundNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
-    || !room.current?.god?.borrowedAnimalKey || room.current.god.boundPlayerId || !scope.gameUuid
+    || !room.current?.records?.draft?.godAnimalKey || room.current.god?.boundPlayerId || !scope.gameUuid
     || !sameScope(data?.scope, scope) || ids.length !== 8 || rankings?.length !== 8
     || new Set(rankings).size !== 8 || rankings.some(id => !ids.includes(id))) return null;
   const ownership = data.ownership ?? {}, deaths = room.current.eliminationRounds ?? {};
@@ -62,9 +62,9 @@ export function manualEarlyGameEndCandidate(room) {
     .filter(row => active(row) && !['withdrawn', 'rejected'].includes(row.status ?? row.verdict));
   if (records.some(row => Number(row.gameRound) > gameRound || row.lethal !== false && row.victimId === rankings[0]
     || row.lethal !== false && row.victimId && integer(deaths[row.victimId]) && row.gameRound !== deaths[row.victimId])) return null;
-  const evidenceDigest = hash({ scope, rulesVersion: room.current.rulesVersion, roster: ids, rankings, deaths, ownership,
+  const evidenceDigest = hash({ scope, rulesVersion: room.current.records?.draft?.rulesVersion, roster: ids, rankings, deaths, ownership,
     generation: room.current.manualEarlyGameEndGeneration ?? 0, knownRound: observed?.knownRound ?? 0,
-    borrowedAnimalKey: room.current.god.borrowedAnimalKey, godDeclarations: (room.current.skills ?? []).filter(row => row.actorType === 'god')
+    borrowedAnimalKey: room.current.records?.draft?.godAnimalKey, godDeclarations: (room.current.skills ?? []).filter(row => row.actorType === 'god')
       .map(row => Object.fromEntries(['id', 'status', 'playerId', 'animalKey', 'ownerId', 'kind', 'payload'].map(key => [key, row[key]]))), records });
   return { gameRound, evidenceDigest };
 }

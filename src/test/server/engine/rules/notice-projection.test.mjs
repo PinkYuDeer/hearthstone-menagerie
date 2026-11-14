@@ -29,16 +29,16 @@ test('fox generic actions: recruit opponent supplies a private preview; actual p
   const key = { playerId: s.id(0), gameRound: 4 };
   s.act('record_rule_fact', { kind: 'opponent.next', key, value: { opponentId: s.id(1), ghost: false },
     operationId: 'fox-next-preview-fact' });
-  let result = deriveScores(RULE_SET, s.room);
-  let notice = projectSkillNotices(s.room, result, { isJudge: true }).find(row => row.requestId === use.id);
+  let result = deriveScores(RULE_SET, s.privateRoom());
+  let notice = projectSkillNotices(s.privateRoom(), result, { isJudge: true }).find(row => row.requestId === use.id);
   assert.deepEqual(notice.targetIds, [s.id(1)]);
   assert.equal(notice.awaitingActualOpponent, true);
   assert.equal(result.effects.some(row => row.kind === 'constraint' && row.source.useId === use.id), false);
-  assert.equal(projectSkillNotices(s.room, result, { playerId: s.id(2) }).some(row => row.requestId === use.id), false);
+  assert.equal(projectSkillNotices(s.privateRoom(), result, { playerId: s.id(2) }).some(row => row.requestId === use.id), false);
   s.act('record_rule_fact', { kind: 'opponent.actual', key, value: { opponentId: s.id(1), ghost: false },
     operationId: 'fox-actual-preview-fact' });
-  result = deriveScores(RULE_SET, s.room);
-  notice = projectSkillNotices(s.room, result, { isJudge: true }).find(row => row.requestId === use.id);
+  result = deriveScores(RULE_SET, s.privateRoom());
+  notice = projectSkillNotices(s.privateRoom(), result, { isJudge: true }).find(row => row.requestId === use.id);
   assert.equal(notice.awaitingActualOpponent, undefined);
   assert.ok(result.effects.some(row => row.kind === 'constraint' && row.source.useId === use.id));
 });
@@ -138,7 +138,7 @@ test('pufferfish notice: confirmed real death before ranking entry → pending b
 
 test('rabbit notice: actual declaration → receipt window and private viewer field contract', () => {
   const s = sourceScenario('rabbit', 'native'); s.start();
-  const use = declare(s, { gameRound: 3, effectiveRound: 4 }), room = s.room;
+  const use = declare(s, { gameRound: 3, effectiveRound: 4 }), room = s.privateRoom();
   const derived = deriveScores(RULE_SET, room), judge = projectSkillNotices(room, derived, { isJudge: true });
   const notice = judge.find(row => row.requestId === use.id);
   assert.equal(notice.receiptWindow.firstRound, use.payload.gameRound);

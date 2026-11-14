@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
 
 // Stage 09 task 5 (auto seed 26): a passive grant such as a God-borrowed rooster has no
 // declaration, so its championship-armor report names the subject (and for the God the owner),
 // the same shape the animal-source fixtures record; a request id of null was rejected.
 const room = check => ({ id: 'room', phase: 'postgame', roundNumber: 2, players: [{ id: 'P5' }],
-  current: { picks: { P5: 'elephant' }, god: { borrowedAnimalKey: 'rooster' },
+  current: { records: { draft: { ...createDraftRecords(), picks: { P5: 'elephant' }, godAnimalKey: 'rooster' } }, god: {},
     battleReports: [], combatEvents: [], eliminationRounds: {},
     postgamePreparation: { combatReady: true, armorChecks: [{ required: true, status: 'waiting',
       animalKey: 'rooster', gameRound: 18, ...check }] } } });

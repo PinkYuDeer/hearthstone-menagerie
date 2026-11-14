@@ -32,7 +32,7 @@ class BetaTestController extends DemoController {
     // god sources, whose owner exists only in the isolated demo engine.
     return room.players.filter(player => active(player) && player.testBot && this.botToken(room, player.id)
       && !this.frozen(room, player.id)).map(player => ({ playerId: player.id,
-      animalKey: room.current.picks[player.id],
+      animalKey: room.current.records.draft.picks[player.id],
       token: this.botToken(room, player.id) }));
   }
 }
@@ -99,10 +99,10 @@ export function tickBetaTestBots(engine, room, projections = []) {
     let plans = [];
     if (room.phase === 'draw') {
       plans = room.players.filter(player => active(player) && player.testBot && controller.botToken(room, player.id)
-        && room.current.picks[player.id] && !room.current.animalDrawConfirmed?.[player.id]
+        && room.current.records.draft.picks[player.id] && !room.current.records.draft.drawConfirmations?.[player.id]
         && !(Date.parse(engine.animalRefreshAvailability(room, player.id).opensAt) > engine.animalRefreshNow()))
         .map(player => ({ token: controller.botToken(room, player.id), playerId: player.id,
-          payload: { type: 'confirm_draw_animal', expectedAnimalKey: room.current.picks[player.id] } }));
+          payload: { type: 'confirm_draw_animal', expectedAnimalKey: room.current.records.draft.picks[player.id] } }));
     } else if (['ban', 'pick'].includes(room.phase)) {
       const plan = controller.draftPlan(room, null);
       if (plan) plans.push(plan);

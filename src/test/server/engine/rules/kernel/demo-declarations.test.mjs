@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demoDeclarationCandidates } from '#server/engine/rules/shared/demo-declarations.mjs';
@@ -66,7 +67,7 @@ test('demo fallback: injected choices are deterministic and caller validation al
   assert.deepEqual(demoDeclarationCandidates(def, ctx), generated);
   assert.ok(generated.some(row => row.low >= row.high));
   const room = { id: 'demo', phase: 'pregame', roundNumber: 2, players: ctx.room.players,
-    current: { picks: { A: 'deer' }, skills: [], god: {} } };
+    current: { records: { draft: { ...createDraftRecords(), picks: { A: 'deer' } } }, skills: [], god: {} } };
   const rules = createRuleSet([def]);
   const rejected = [];
   const accepted = generated.filter(payload => {

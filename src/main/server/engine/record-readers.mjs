@@ -143,7 +143,7 @@ function approvedCopy(room, playerId, excluded) {
 
 /** The role being used, including a parrot's separately approved copied ability. */
 export function roleForSkill(room, skill) {
-  const roleId = animalKeyIn(skill.animalKey ?? room.current?.picks?.[skill.playerId], '角色');
+  const roleId = animalKeyIn(skill.animalKey ?? room.current?.records?.draft?.picks?.[skill.playerId], '角色');
   if (!isGrantProvider(roleId) || (skill.kind ?? skill.payload?.mode) === 'copy') return roleId;
   // Canceled declarations remain an audit of the ability originally copied,
   // even after that copy is withdrawn or replaced with a different animal.
@@ -154,7 +154,7 @@ export function roleForSkill(room, skill) {
   }
   const copy = approvedCopy(room, skill.playerId, skill);
   if (!copy) fail('请先由裁判批准鹦鹉复制，再发动复制的技能');
-  const copiedAnimalKey = animalKeyIn(copy.payload?.copiedAnimalKey ?? room.current?.picks?.[copy.payload?.targetId], '复制角色');
+  const copiedAnimalKey = animalKeyIn(copy.payload?.copiedAnimalKey ?? room.current?.records?.draft?.picks?.[copy.payload?.targetId], '复制角色');
   if (isGrantProvider(copiedAnimalKey)) fail('鹦鹉不能复制鹦鹉');
   if (skill.payload?.copiedAnimalKey != null && skill.payload.copiedAnimalKey !== copiedAnimalKey) fail('复制角色与已批准的复制不一致');
   return copiedAnimalKey;
@@ -180,10 +180,10 @@ export function bearImmunityWindows(room) {
     catch { return null; }
   };
   for (const player of room.players ?? []) {
-    if (hasImmunity(effectiveRole({ playerId: player.id, animalKey: room.current?.picks?.[player.id] }))) windows.push({ playerId: player.id, fromRound: 1, actorType: 'player' });
+    if (hasImmunity(effectiveRole({ playerId: player.id, animalKey: room.current?.records?.draft?.picks?.[player.id] }))) windows.push({ playerId: player.id, fromRound: 1, actorType: 'player' });
   }
   const god = room.current?.god;
-  if (room.god?.id && god?.boundPlayerId && hasImmunity(effectiveRole({ actorType: 'god', ownerId: room.god.id, playerId: god.boundPlayerId, animalKey: god.borrowedAnimalKey }))) {
+  if (room.god?.id && god?.boundPlayerId && hasImmunity(effectiveRole({ actorType: 'god', ownerId: room.god.id, playerId: god.boundPlayerId, animalKey: room.current?.records?.draft?.godAnimalKey }))) {
     const fromRound = Number(god.effectStartRound ?? (room.roundNumber === 1 ? GOD_FIRST_EFFECT_ROUND : 1));
     // Do not call finishedGameRoundFor here: explosions derive their protected
     // survivors from these same immunity windows.

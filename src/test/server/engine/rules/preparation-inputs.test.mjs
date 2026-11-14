@@ -142,5 +142,5 @@ test('current declarations: unknown unimplemented definition never falls back to
   const instances = derived.instances.map(instance => ({ ...instance, definition: { key: instance.animalKey } }));
   const value = readPreparationInputs(room, { ...derived, instances, obligations: [], facts: createRoomFacts(room) });
   assert.deepEqual(value.declarations, []);
-  assert.equal(room.current.god.borrowedAnimalKey, 'mouse');
+  assert.equal(room.current.records.draft.godAnimalKey, 'mouse');
 });

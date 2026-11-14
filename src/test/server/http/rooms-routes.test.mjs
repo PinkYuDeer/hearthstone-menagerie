@@ -244,12 +244,12 @@ test('房间HTTP：刷新账户门禁先于transaction，withOperationTime包裹
   h = await fixture(t, { authenticated: true, engine, refreshCoins });
   const player = await h.register(players[0]);
   const raw = engine.storedRoom(room.id), playerId = raw.players.find(row => row.sessionToken === players[0].token).id;
-  const payload = { expectedAnimalKey: raw.current.picks[playerId], operationId: 'http-refresh-operation-0001' };
+  const payload = { expectedAnimalKey: raw.current.records.draft.picks[playerId], operationId: 'http-refresh-operation-0001' };
   now = Date.parse(engine.animalRefreshAvailability(raw, playerId).opensAt);
   const result = await h.action(room, players[0], 'refresh_animal', payload, player);
   assert.equal(result.status, 200, JSON.stringify(result.data));
   assert.deepEqual(order, ['enter', 'consume', 'wallet', 'exit']);
-  const receipt = engine.storedRoom(room.id).current.animalRefreshes[0];
+  const receipt = engine.storedRoom(room.id).current.records.draft.refreshes[0];
   assert.deepEqual(debit, [{ accountId: player.account.id, amount: 1, idempotencyKey: `${room.id}:${receipt.operationId}`,
     reason: '首局动物刷新', metadata: { roomId: room.id, roundNumber: 1, playerId,
       fromAnimalKey: receipt.fromAnimalKey, toAnimalKey: receipt.toAnimalKey } }]);

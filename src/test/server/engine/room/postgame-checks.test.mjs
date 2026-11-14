@@ -10,15 +10,16 @@ import { setup, room, at, ids, physicalFact } from '#test/server/engine/room/sup
 // are produced by the actual single derivation, never fabricated test verdicts.
 function fixture({ animal = 'spider', terminal = true, god = false } = {}) {
   const input = room({ phase: 'postgame' });
-  input.current.picks.A = animal;
+  input.current.records.draft.picks.A = animal;
   input.current.physicalRankings = [...ids];
   if (animal === 'spider') input.current.skills.push({ id: 'spider-use', playerId: 'A', animalKey: 'spider',
     kind: 'use', status: 'approved', payload: { targetId: 'B' }, createdAt: at, judgeUpdates: [], replies: [] });
   if (god) {
     input.god = { id: 'GOD', name: 'Judge' };
-    input.current.god = { borrowedAnimalKey: 'rooster', manualBinding: { playerId: 'A', gameRound: 8,
+    input.current.records.draft.godAnimalKey = 'rooster';
+    input.current.god = { manualBinding: { playerId: 'A', gameRound: 8,
       alivePlayerIds: [...ids] } };
-    input.current.picks.A = 'turtle';
+    input.current.records.draft.picks.A = 'turtle';
   }
   if (terminal) physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 10 }, 'terminal');
   return setup([...POSTGAME_CHECK_COMMANDS, ...PLAYING_FACT_COMMANDS, ...PLAYING_COMBAT_COMMANDS], {}, input);
@@ -52,7 +53,8 @@ test('spider delayed symbiosis: target eliminated before activation → no impos
   const input = room({ phase: 'postgame' });
   input.current.physicalRankings = [...ids];
   input.god = { id: 'GOD', name: 'Judge' };
-  input.current.god = { borrowedAnimalKey: 'spider', manualBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: [...ids] } };
+  input.current.records.draft.godAnimalKey = 'spider';
+  input.current.god = { manualBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: [...ids] } };
   input.current.skills.push({ id: 'god-spider-use', actorType: 'god', ownerId: 'GOD', playerId: 'A',
     animalKey: 'spider', kind: 'use', status: 'approved', payload: { targetId: 'B' }, createdAt: at, judgeUpdates: [], replies: [] });
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 10 }, 'terminal');

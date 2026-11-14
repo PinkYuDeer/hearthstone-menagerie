@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { DemoEngine, DemoController } from '#server/tournament/demo.mjs';
 import { demoClockPlan, demoFactPlan, demoOpeningFactPlan } from '#server/tournament/demo-facts.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
@@ -96,19 +97,19 @@ test('the first-round teaching example and the deer refresh hook stay isolated t
   f.engine.demoOpeningPlayerId = opening.id;
   f.act('draw');
   f.advance(8000);
-  const drawn = f.engine.getPrivateRoom(f.room.id).current.picks;
+  const drawn = f.engine.getPrivateRoom(f.room.id).current.records.draft.picks;
   // The fixed example hands the visitor the elephant before the refresh lesson.
   assert.equal(drawn[opening.id], 'elephant');
   assert.equal(f.view().players.find(player => player.id === opening.id).number, 1);
   const token = f.controller.state(f.room.id).bots.get(opening.id);
   f.act('refresh_animal', { expectedAnimalKey: drawn[opening.id], operationId: 'demo-refresh-operation-0001' }, token);
-  assert.equal(f.engine.getPrivateRoom(f.room.id).current.picks[opening.id], 'deer');
+  assert.equal(f.engine.getPrivateRoom(f.room.id).current.records.draft.picks[opening.id], 'deer');
 });
 
 test('demo-facts registers simulated physical facts only, once per coordinate', () => {
   const players = ['a', 'b', 'c'].map(id => ({ id }));
   const room = (overrides = {}) => ({ phase: 'playing', roundNumber: 1, players,
-    current: { picks: {}, skills: [], ruleFacts: [], combatEvents: [], battleReports: [], combatReports: [],
+    current: { records: { draft: createDraftRecords() }, skills: [], ruleFacts: [], combatEvents: [], battleReports: [], combatReports: [],
       damageReports: [], eliminationRounds: {}, physicalRankings: [null, 'b', null], ...overrides } });
   assert.equal(demoOpeningFactPlan(room(), 'judge-token').payload.kind, 'armor.initial');
   assert.equal(demoOpeningFactPlan(room({ ruleFacts: [{ kind: 'armor.initial', status: 'accepted' }] }), 'judge-token'), null);
@@ -133,7 +134,7 @@ test('the recorded game clock opens the rabbit receipt window for a real acknowl
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id];
   raw.phase = 'playing';
-  raw.current.picks = Object.fromEntries(raw.players.map((player, index) => [player.id, index === 0 ? 'rabbit' : 'turtle']));
+  raw.current.records.draft.picks = Object.fromEntries(raw.players.map((player, index) => [player.id, index === 0 ? 'rabbit' : 'turtle']));
   raw.current.skills = [{ id: 'rabbit-use', playerId: raw.players[0].id, animalKey: 'rabbit', kind: 'use',
     payload: { gameRound: 3, effectiveRound: 4 }, status: 'approved', autoAccepted: true, createdAt: at, resolvedAt: at,
     replies: [], judgeUpdates: [], evidenceRevision: 0 }];

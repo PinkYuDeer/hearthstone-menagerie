@@ -8,7 +8,7 @@ function fixture({ doubled = false } = {}) {
   input.current.physicalRankings = [...ids];
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 12 }, 'terminal');
   if (doubled) {
-    input.current.picks.C = 'cat';
+    input.current.records.draft.picks.C = 'cat';
     input.current.skills.push({ id: 'cat-use-2', playerId: 'C', animalKey: 'cat', kind: 'use',
       status: 'approved', payload: { gameRound: 1, effectiveRound: 2 }, createdAt: at, approvedAt: at });
   }

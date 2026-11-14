@@ -31,10 +31,10 @@ function effectiveDefinition(room, animalKey, source) {
   catch { return own; }
 }
 function playerAnimal(room, playerId) {
-  return effectiveDefinition(room, room.current.picks?.[playerId], { playerId });
+  return effectiveDefinition(room, room.current.records.draft.picks?.[playerId], { playerId });
 }
 function borrowedAnimal(room) {
-  return effectiveDefinition(room, room.current.god?.borrowedAnimalKey,
+  return effectiveDefinition(room, room.current.records.draft.godAnimalKey,
     { actorType: 'god', ownerId: room.god?.id, playerId: room.current.god?.boundPlayerId });
 }
 function activeDefinitions(room) {

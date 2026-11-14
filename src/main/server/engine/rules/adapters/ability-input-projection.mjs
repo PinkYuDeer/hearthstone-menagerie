@@ -9,9 +9,6 @@ const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.has
 const recordFields = ['id', 'instanceId', 'useId', 'animalKey', 'registrationId', 'participant',
   'payload', 'recordedAt', 'supersedesId'];
 const actorFields = ['role', 'id', 'playerId', 'name'];
-const selectionFields = ['animalKey', 'actorType', 'options', 'chosenAnimalKey', 'status',
-  'drawnAt', 'chosenAt', 'confirmedAt', 'confirmedBy'];
-const historyFields = ['animalKey', 'actorRole', 'actorId', 'at'];
 function sourceRoom(room, section) {
   return { ...room, roundNumber: section.number ?? room.roundNumber, current: section };
 }
@@ -41,14 +38,4 @@ export function projectAbilityInputs(room, section, viewer = {}, options = {}) {
     if (!viewer.isJudge && visibility !== 'public' && !(visibility === 'owner_private' && owner)) return [];
     return [{ ...select(record, recordFields), actor: select(record.actor, actorFields) }];
   });
-}
-
-export function projectAbilitySelections(room, section, viewer = {}) {
-  const entries = Object.entries(section?.abilitySelections ?? {});
-  const revealed = !!section?.confirmedAt || section === room.current && ['settlement', 'finished'].includes(room.phase);
-  return Object.fromEntries(entries.filter(([ownerId, record]) => viewer.isJudge || revealed
-    || record.actorType !== 'god' && viewer.playerId === ownerId).map(([ownerId, record]) => [ownerId, {
-    ...select(record, selectionFields),
-    history: (record.history ?? []).map(row => select(row, historyFields)),
-  }]));
 }

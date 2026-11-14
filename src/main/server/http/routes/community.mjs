@@ -39,12 +39,12 @@ export function createCommunityHttp({ discussionStore, discussionDb, engine, can
       if (room.betaTest?.enabled) continue;
       for (const round of room.rounds ?? []) {
         const confirmed = Date.parse(round.confirmedAt || '');
-        if (Number.isFinite(confirmed) && confirmed >= since && confirmed < next) countDraft(round);
+        if (Number.isFinite(confirmed) && confirmed >= since && confirmed < next) countDraft(round.records.draft);
       }
       // Include an in-progress draft when its draw timestamp is available;
       // settled rounds above remain the authoritative historical record.
-      const currentAt = Date.parse(room.current?.drawStartedAt || room.createdAt || '');
-      if (room.phase !== 'lobby' && Number.isFinite(currentAt) && currentAt >= since && currentAt < next) countDraft(room.current);
+      const currentAt = Date.parse(room.current?.records.draft.drawStartedAt || room.createdAt || '');
+      if (room.phase !== 'lobby' && Number.isFinite(currentAt) && currentAt >= since && currentAt < next) countDraft(room.current.records.draft);
     }
     return { roleId, selectedCount, bannedCount, since: sinceValue };
   };

@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readPreparationInputs } from '#server/engine/rules/adapters/preparation-inputs.mjs';
@@ -12,7 +13,8 @@ const animals = [
 ];
 const room = () => ({ id: 'selection-gate', phase: 'pregame', roundNumber: 2,
   players: [{ id: 'A', name: 'Owner' }, { id: 'B', name: 'Other' }], god: { id: 'J', name: 'Judge' },
-  current: { picks: { A: 'elephant', B: 'deer' }, skills: [], god: { borrowedAnimalKey: 'deer' } } });
+  current: { records: { draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' }, godAnimalKey: 'deer' } },
+    skills: [], god: {} } });
 const derivation = () => ({ instances: [], placements: [], obligations: [], obligationState: {}, records: { declarations: [] },
   scoreInputs: { activationInputs: [] } });
 
@@ -28,11 +30,11 @@ test('an unconfirmed ability choice is a non-waivable start gate and reveals no 
   const blocked = canAdvance(input, state, 'pregame', 'playing', { skipPregamePlayerIds: [] });
   assert.equal(blocked.ok, false);
   assert.ok(blocked.blockers.some(row => row.code === 'ability_selection'));
-  input.current.abilitySelections = { A: { animalKey: 'elephant', options: ['deer'],
+  input.current.records.draft.abilitySelections = { A: { animalKey: 'elephant', options: ['deer'],
     chosenAnimalKey: 'deer', status: 'pending' } };
   state.preparationInputs = prepare();
   assert.equal(canAdvance(input, state, 'pregame', 'playing').ok, false);
-  input.current.abilitySelections.A.status = 'confirmed';
+  input.current.records.draft.abilitySelections.A.status = 'confirmed';
   state.preparationInputs = prepare();
   assert.equal(canAdvance(input, state, 'pregame', 'playing').ok, true);
   assert.equal(projectPreparation(input, state, 'pre').ready, true);
@@ -46,9 +48,10 @@ test('explicit grant declaration availability is shared by validation and prepar
     interactions: { copy: 'allowed' }, declare: { stages: ['pre'], charges: 1, acceptance: 'auto', available,
       targets: { count: 0 }, crossGame: {}, schema: { type: 'object', properties: {}, additionalProperties: false } } };
   const input = room();
-  input.current.picks = { A: 'deer', B: 'deer' };
+  input.current.records.draft.picks = { A: 'deer', B: 'deer' };
   input.roundNumber = 1;
-  input.current.god = { borrowedAnimalKey: 'deer', boundPlayerId: null };
+  input.current.records.draft.godAnimalKey = 'deer';
+  input.current.god = { boundPlayerId: null };
   const state = derivation();
   const instance = { instanceId: 'symbiosis:J:deer', animalKey: 'deer', definition,
     origin: 'symbiosis', owner: 'J', subject: null, state: 'pendingBinding', grantWindow: { from: 9, until: 100 } };
@@ -77,7 +80,7 @@ test('声明抑制只读实际时钟与同scope当前回合，payload不能伪�
   const definition = { key: 'deer', status: 'released', archetype: 'declaredScore', params: {},
     interactions: { copy: 'allowed' }, declare: { stages: ['during'], charges: 1, acceptance: 'auto',
       targets: { count: 0 }, crossGame: {}, schema: { type: 'object', properties: { gameRound: { type: 'integer' } }, additionalProperties: false } } };
-  const input = room(), set = createRuleSet([definition]); input.phase = 'playing'; input.current.picks.A = 'deer';
+  const input = room(), set = createRuleSet([definition]); input.phase = 'playing'; input.current.records.draft.picks.A = 'deer';
   input.current.god.boundPlayerId = 'A';
   const scope = { roomId: input.id, roomRound: 2, attemptId: null, gameUuid: null };
   const suppression = { scope, windows: [{ scope, targetId: 'A', gameRound: 4 }] };
@@ -100,7 +103,7 @@ test('动物validate只获得同所有者/实际能力/kind的已用输入，中
     interactions: { copy: 'allowed' }, declare: { stages: ['pre'], charges: 3, acceptance: 'auto',
       targets: { count: 0 }, crossGame: {}, schema: { type: 'object', properties: {}, additionalProperties: false },
       validate(_payload, context) { inspected = context; } } };
-  const input = room(), set = createRuleSet([definition]); input.current.picks = { A: 'deer', B: 'deer' };
+  const input = room(), set = createRuleSet([definition]); input.current.records.draft.picks = { A: 'deer', B: 'deer' };
   const original = { id: 'own', playerId: 'A', animalKey: 'deer', kind: 'use', status: 'approved', payload: {} };
   input.current.skills = [original, { ...original, id: 'other-owner', playerId: 'B' },
     { ...original, id: 'interrupted', status: 'rejected', withdrawn: true, interruption: { consumesCharge: true } },

@@ -41,10 +41,10 @@ function source(room, payload, ctx, god) {
     if (room.current.god?.boundPlayerId == null && !(room.roundNumber === 1 && room.phase === 'pregame'))
       fail('请先确认本局共生对象', 409);
     return { actorType: 'god', ownerId: room.god?.id, playerId: room.current.god?.boundPlayerId ?? null,
-      animalKey: room.current.god?.borrowedAnimalKey, kind: payload.kind ?? payload.payload?.mode, payload: clone(payload.payload ?? {}) };
+      animalKey: room.current.records.draft.godAnimalKey, kind: payload.kind ?? payload.payload?.mode, payload: clone(payload.payload ?? {}) };
   }
   const own = player(room, ctx);
-  return { playerId: own.id, actorType: 'player', ownerId: own.id, animalKey: room.current.picks[own.id],
+  return { playerId: own.id, actorType: 'player', ownerId: own.id, animalKey: room.current.records.draft.picks[own.id],
     kind: payload.kind ?? payload.payload?.mode, payload: clone(payload.payload ?? {}) };
 }
 const ruleSetFor = ctx => ctx.ruleSet;
@@ -152,7 +152,7 @@ function missingDeclarations(room, obligations = room.current.obligations ?? {})
 function startGate(room, derivation, payload) {
   requirePhase(room, ['pregame']);
   const ids = room.players.map(person => person.id);
-  if (ids.length !== 8 || new Set(ids).size !== 8 || ids.some(id => room.current.picks[id] == null)) fail('请先完成八位选手的本局选择', 409);
+  if (ids.length !== 8 || new Set(ids).size !== 8 || ids.some(id => room.current.records.draft.picks[id] == null)) fail('请先完成八位选手的本局选择', 409);
   // Only the confirmation workflow consumes an exact waiver list; other rooms
   // ignore the field exactly like the lifecycle gate's waiveDeclarations.
   if (payload.skipPregamePlayerIds !== undefined) {
@@ -281,13 +281,13 @@ export function advanceFormalRoom(engine, id, options = {}, runServer) {
     let payload;
     if (room.phase === 'lobby') payload = { type: 'begin_ban' };
     else if (room.phase === 'draw') {
-      const waiting = actual.filter(person => !room.current.animalDrawConfirmed?.[person.id]);
+      const waiting = actual.filter(person => !room.current.records.draft.drawConfirmations?.[person.id]);
       if (waiting.length) return result({ code: 'draw_ready', playerIds: waiting.map(person => person.id), reason: '等待选手确认抽签动物' });
       payload = { type: 'advance' };
     } else if (room.phase === 'ban') return result({ code: 'draft_choices', playerIds: [room.current.draftTurnId].filter(Boolean), reason: '等待选手依次确认选择与禁用' });
     else if (room.phase === 'pick') {
-      const waiting = actual.filter(person => !room.current.picks[person.id] || !(room.current.lockedPickIds ?? []).includes(person.id)
-        && !(room.current.pickReady?.[person.id]?.roundNumber === room.roundNumber && room.current.pickReady[person.id].animalKey === room.current.picks[person.id]));
+      const waiting = actual.filter(person => !room.current.records.draft.picks[person.id] || !(room.current.lockedPickIds ?? []).includes(person.id)
+        && !(room.current.records.draft.pickConfirmations?.[person.id]?.roundNumber === room.roundNumber && room.current.records.draft.pickConfirmations[person.id].animalKey === room.current.records.draft.picks[person.id]));
       if (waiting.length) return result({ code: 'pick_ready', playerIds: waiting.map(person => person.id), reason: '等待选手选择动物并确认准备' });
       payload = { type: 'advance' };
     } else if (room.phase === 'pregame') {

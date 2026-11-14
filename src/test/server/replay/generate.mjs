@@ -47,7 +47,7 @@ export function generateSample({ seed, mode, plannedRounds = 3, timedCoverage = 
     origin: { seeds: 'src/test/server/demo-seeds/', engine: 'RoomEngine',
       planning: 'DemoController; isolated synthetic judge facts, not Hearthstone observations',
       opening: 'ordinary draw, no teaching snapshot hook', randomness: 'separate engine and planner streams; engine entropy recorded' },
-    events: recorder.events, expected: settledOutcome(view), assignments: animalAssignments(view),
+    events: recorder.events, expected: settledOutcome(view), assignments: animalAssignments(recorder.finalRecords()),
     evidence: recorder.evidence(), triggers: recorder.triggers() };
   replaySample(sample);
   return describeCoverage(sample);

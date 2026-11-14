@@ -36,13 +36,13 @@ room().joinCode = '98N74R';
 const action = (actor, type, payload = {}) => engine.action(id, actor.token, {type, ...payload, revision: room().revision});
 actors.forEach((actor, index) => action(actor, 'join', {seat: index + 1}));
 action(judge, 'draw');
-room().current.drawStartedAt = new Date(Date.now() - 15000).toISOString();
+room().current.records.draft.drawStartedAt = new Date(Date.now() - 15000).toISOString();
 room().current.animalRefreshOpensAt = new Date(Date.now() - 5000).toISOString();
 // A fixed preview pool makes the first refresh also exercise God's reset.
-room().current.picks = Object.fromEntries(room().players.map((entry, index) => [entry.id, index + 2]));
+room().current.records.draft.picks = Object.fromEntries(room().players.map((entry, index) => [entry.id, index + 2]));
 action(judge, 'choose_god_role', {animalKey: refreshPreviewGodAnimal});
 actors.slice(1).forEach(actor => action(actor, 'confirm_draw_animal', {
-  expectedAnimalKey: room().current.picks[engine.ownedPlayer(room(), actor).id],
+  expectedAnimalKey: room().current.records.draft.picks[engine.ownedPlayer(room(), actor).id],
 }));
 // A separate, disposable later-round fixture exercises simultaneous selection
 // without advancing the first-round refresh preview that the user is reviewing.
@@ -56,7 +56,8 @@ actors.forEach((actor, index) => pickAction(actor, 'join', {seat: index + 1}));
 pickAction(judge, 'draw');
 const pickIds = pickRoom().players.map(entry => entry.id);
 Object.assign(pickRoom(), {roundNumber: 2, phase: 'ban'});
-Object.assign(pickRoom().current, {picks: {}, bans: {}, banConfirmed: {}, lockedPickIds: [],
+Object.assign(pickRoom().current.records.draft, {picks: {}, bans: {}, banConfirmations: {}});
+Object.assign(pickRoom().current, {lockedPickIds: [],
   pickOrder: [...pickIds].reverse(), banOrder: pickIds.slice(5).reverse(), draftTurnId: pickIds[7]});
 pickAction(actors[7], 'stage_draft', {animalKey: 21, roles: [1], confirmed: true});
 pickAction(actors[6], 'stage_draft', {animalKey: 20, roles: [2, 3], confirmed: true});

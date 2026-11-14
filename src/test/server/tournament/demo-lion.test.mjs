@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { demoBoardPlan } from '#server/tournament/demo-lion.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -10,7 +11,7 @@ function fixture() {
     payload: { gameRound: 10, effectiveRound: 11 } };
   return { id: 'isolated-board-module', revision: 7, roundNumber: 1, phase: 'playing',
     players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { picks: { A: 'lion' }, skills: [request], ruleFacts: [],
+    current: { records: { draft: { ...createDraftRecords(), picks: { A: 'lion' } } }, skills: [request], ruleFacts: [],
       physicalRankings: [...ids].reverse(), rankings: [...ids].reverse(), eliminationRounds: { B: 10, C: 11 },
       combatEvents: [], ruleProjection: { terminal: { state: 'unknown', value: null },
         executionStates: { [request.id]: { effectiveAnimalKey: 'lion', lionTargetState: 'awaiting_board' } } } } };

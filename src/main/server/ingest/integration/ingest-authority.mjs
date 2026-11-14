@@ -62,7 +62,7 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
   };
   // The lobby already needs a boundary: a status heartbeat can bind a retained
   // capture before the draw exists, without uploading any new game events.
-  const roundStartedAt = room.current?.companionAttemptStartedAt ?? room.current?.drawStartedAt ?? room.createdAt ?? null;
+  const roundStartedAt = room.current?.companionAttemptStartedAt ?? room.current?.records.draft.drawStartedAt ?? room.createdAt ?? null;
   // Read the command layer's result, never retired animal display caches.
   // Unknown/conflicting terminals or incomplete placements still need evidence;
   // a later judge correction automatically permits uploads again.

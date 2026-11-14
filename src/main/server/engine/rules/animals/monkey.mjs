@@ -156,13 +156,13 @@ export default defineAnimal({
         if (!id) continue;
         let name;
         if (entry.actorType === 'god') {
-          const borrowed = round.godResult?.borrowedAnimalKey ?? round.god?.borrowedAnimalKey;
+          const borrowed = round.records?.draft?.godAnimalKey;
           if (round.godResult?.boundPlayerId !== entry.sourceId
             || entry.ownerId && entry.ownerId !== round.godResult.playerId
             || borrowed !== 'monkey' && typeof helpers.definition(borrowed)?.grants !== 'function') continue;
           name = helpers.nameOf(round.godResult.judgeName);
         } else {
-          const picked = round.picks?.[entry.sourceId];
+          const picked = round.records?.draft?.picks?.[entry.sourceId];
           if (picked !== 'monkey' && typeof helpers.definition(picked)?.grants !== 'function') continue;
           name = helpers.nameOf(players.get(entry.sourceId)?.name);
         }

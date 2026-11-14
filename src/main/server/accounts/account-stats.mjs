@@ -55,8 +55,8 @@ function ownSkillDetails(result) {
 
 function detailFor(room, round, result, god = false) {
   const animalKey = god
-    ? roleNumber(result.borrowedAnimalKey ?? round.god?.borrowedAnimalKey) ?? GOD_KEY
-    : roleNumber(round.picks?.[result.playerId] ?? result.animalKey);
+    ? roleNumber(result.borrowedAnimalKey) ?? GOD_KEY
+    : roleNumber(round.records.draft.picks[result.playerId]);
   const detail = {
     round: round.number,
     animalKey,

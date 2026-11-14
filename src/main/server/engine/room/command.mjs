@@ -47,20 +47,21 @@ const encoded = value => canonicalText(value);
 const scopeOf = room => ({ roomId: room.id, roomRound: room.roundNumber,
   attemptId: room.current?.companionAttemptId ?? null,
   gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null });
-const currentFields = ['rulesVersion', 'bans', 'banConfirmed', 'picks', 'pickReady', 'pickReadinessOverride',
-  'drawStartedAt', 'animalDrawConfirmed', 'animalRefreshes', 'companionAttemptId', 'companionAttemptStartedAt',
+const currentFields = ['records', 'pickReadinessOverride', 'companionAttemptId', 'companionAttemptStartedAt',
   'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports',
   'battleReports', 'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory',
   'referees', 'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations', 'locks',
   'declarationWaivers', 'notificationConfirmations', 'executionConfirmations', 'combatCoverageLedger',
-  'abilityInputs', 'abilitySelections',
+  'abilityInputs',
   'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
   'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence', 'ingestReviewDecisions', 'ingestCoinCapLedger', 'postgameTransitions', 'formalExecutionPenalties'];
 const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
   'orderBasis', 'revision', 'roundNumber', 'phase', 'createdAt', 'players', 'formerPlayers', 'judges', 'god',
   'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'settings',
   'betaTest', 'liveTest', 'demo', 'tutorial', 'formalCompanion'];
-const godFields = ['borrowedAnimalKey', 'chosenAt', 'manualBinding'];
+const godFields = ['manualBinding'];
+const draftFields = ['rulesVersion', 'bans', 'banConfirmations', 'picks', 'pickConfirmations', 'drawStartedAt',
+  'drawConfirmations', 'refreshes', 'abilitySelections', 'godAnimalKey', 'godChosenAt'];
 const skillFields = ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kind', 'payload', 'status', 'createdAt',
   'resolvedAt', 'approvedAt', 'revision', 'operationId', 'sourceUseId', 'declarationPhase', 'declaredBeforeBinding',
   'withdrawn', 'withdrawnAt', 'withdrawnBy', 'withdrawalReason', 'withdrawnWithRequestId', 'judgeNote',
@@ -76,7 +77,7 @@ const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'r
 // leaves such as committed dice locks stay write-protected even for a deletion.
 const DELETABLE_PATHS = Object.freeze(['formalCompanion']);
 export const RECORD_PATHS = Object.freeze(['formalCompanion', 'current', ...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
-  ...currentFields.map(key => `current.${key}`), ...godFields.map(key => `current.god.${key}`)]);
+  ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`), ...godFields.map(key => `current.god.${key}`)]);
 const writablePath = (command, path) => RECORD_PATHS.includes(path)
   || command.appendArchives === true && ARCHIVE_PATHS.includes(path);
 const sync = value => {
@@ -114,7 +115,7 @@ function ruleInput(work) {
       boundAtGameRound: archived.boundAtGameRound ?? 1, effectStartRound: archived.effectStartRound ?? 1,
       bindingSource: archived.bindingSource ?? 'total-score' });
   } else if (work.roundNumber === 1 && ['playing', 'postgame', 'settlement'].includes(work.phase)
-      && god.borrowedAnimalKey) {
+      && input.current.records.draft.godAnimalKey) {
     // First-game symbiosis host: the complete round-eight recruit board's last
     // place. Recomputed from facts every command so a corrected board moves the
     // automatic binding; a recorded manualBinding (above) always wins.
@@ -136,8 +137,8 @@ function ruleInput(work) {
   // Cross-game target policy reads frozen declarations, never archived scores or
   // old rule caches. Keep only the exact history adapter's canonical metadata.
   input.rounds = (work.rounds ?? []).map(round => ({ ...select(round,
-    ['number', 'roundNumber', 'rulesVersion', 'confirmedAt', 'picks', 'abilitySelections']),
-  god: select(round.god, ['id', 'ownerId', 'borrowedAnimalKey', 'boundPlayerId']),
+    ['number', 'roundNumber', 'records', 'confirmedAt']),
+  god: select(round.god, ['id', 'ownerId', 'boundPlayerId']),
   skills: (round.skills ?? []).map(use => select(use, skillFields)) }));
   // The rules boundary clones its own immutable projection; this detached input
   // is never retained or written back, so cloning it again would only cost time.

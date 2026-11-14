@@ -10,7 +10,7 @@ import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
 function fixture({ viper = false } = {}) {
   const input = room();
   if (viper) {
-    input.current.picks.A = 'viper';
+    input.current.records.draft.picks.A = 'viper';
     input.current.skills.push({ id: 'viper-use', playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'viper',
       kind: 'use', status: 'approved', payload: { gameRound: 4, targetRank: 2 }, createdAt: at, approvedAt: at });
   }

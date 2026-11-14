@@ -33,7 +33,7 @@ function confirmedRounds(engine, room) {
 }
 
 function versionOf(round) {
-  const version = round.rulesVersion;
+  const version = round.records.draft.rulesVersion;
   if (typeof version === 'string' && version.trim()) return version.trim();
   if (Number.isSafeInteger(version) && version > 0) return String(version);
   return null;
@@ -96,7 +96,7 @@ export function animalStats(engine, animalKey) {
       const bucket = version == null ? unversioned : versions.get(version) ?? empty();
       if (version != null) versions.set(version, bucket);
       bucket.rounds++;
-      const bans = new Set(Object.values(round.bans ?? {}).flat().map(roleNumber).filter(id => id != null));
+      const bans = new Set(Object.values(round.records.draft.bans ?? {}).flat().map(roleNumber).filter(id => id != null));
       // Archives do not reliably preserve draft-mode metadata. A nonempty
       // valid ban record is evidence of a ban stage; an empty record is not.
       if (bans.size) bucket.banRounds++;
@@ -116,15 +116,11 @@ export function animalStats(engine, animalKey) {
       // The pick is authoritative for the native animal. Copies and borrowed
       // skills never create another selection or score sample for that animal.
       const selectedIds = new Set();
-      for (const [playerId, pick] of Object.entries(round.picks ?? {})) {
+      for (const [playerId, pick] of Object.entries(round.records.draft.picks ?? {})) {
         if (playerId === room.god?.id || godResultIds.has(playerId) || (playerIds.size && !playerIds.has(playerId))) continue;
         const result = nativeResults.get(playerId);
         if (!playerIds.size && !result) continue;
         if (roleNumber(pick) === requestedRole) selectedIds.add(playerId);
-      }
-      // Some legacy archives contain result roles but no saved picks.
-      for (const [playerId, result] of nativeResults) {
-        if (!Object.hasOwn(round.picks ?? {}, playerId) && roleNumber(result.animalKey) === requestedRole) selectedIds.add(playerId);
       }
       bucket.selections += selectedIds.size;
       if (selectedIds.size) bucket.selectedRounds++;

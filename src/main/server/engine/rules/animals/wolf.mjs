@@ -195,7 +195,7 @@ export default defineAnimal({
       if (ctx.purpose !== 'report') return null;
       const { room, request, start, others, choose, helpers } = ctx;
       if (helpers.endedRound != null || helpers.unresolvedSkills
-        || room.current.god?.borrowedAnimalKey && !room.current.god.boundPlayerId
+        || room.current.records?.draft?.godAnimalKey && !room.current.god?.boundPlayerId
         || (room.current.combatReports ?? []).some(report => report.skillRequestId === request.id)
         || helpers.marked(`combat:${request.id}`)) return null;
       // 待确认的致死报告已占用同一死亡；只狩猎尚未被占用的声明目标。

@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
@@ -7,7 +8,7 @@ import { until, whole } from '#server/engine/rules/kernel/windows.mjs';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const known = value => ({ state: 'known', value, source: 'placement_projection', refs: [] });
 const room = () => ({ id: 'projected-facts', roundNumber: 2, players: ids.map(id => ({ id })),
-  current: { physicalRankings: [...ids], eliminationRounds: { B: 12 }, picks: {}, skills: [],
+  current: { physicalRankings: [...ids], eliminationRounds: { B: 12 }, records: { draft: createDraftRecords() }, skills: [],
     combatEvents: [{ id: 'late-kill', killerId: 'C', victimId: 'D', gameRound: 11, lethal: true }],
     battleReports: [{ id: 'armor', playerId: 'A', gameRound: 12, metric: 'armored_win', armor: 4,
       armorContext: JSON.stringify(['A', 'B', 12]), status: 'approved' }], damageReports: [] } });

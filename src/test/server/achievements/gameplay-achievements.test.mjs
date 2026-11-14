@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createGameplayAchievementReader } from '#server/achievements/gameplay-achievements.mjs';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 
 const original = JSON.parse(await readFile(new URL('./fixtures/gameplay-achievements.json', import.meta.url), 'utf8'));
 const commonIds = new Set(['golden_miner', 'million_pounds', 'being_targeted', 'hello_npc']);
@@ -17,7 +18,8 @@ function archivedRoom(rounds = [{}], extra = {}) {
   return { id: 'achievement-dispatch-probe', phase: 'playing', plannedRounds: rounds.length,
     players: [{ id: 'A', name: ' Player#1 ' }], rounds: rounds.map((round, index) => ({ number: index + 1,
       confirmedAt: `2026-11-${String(10 + index).padStart(2, '0')}T00:00:00.000Z`,
-      picks: { A: 'probe' }, results: [result()], skills: [use()], ...round })), ...extra };
+      records: { draft: { ...createDraftRecords(), picks: { A: 'probe' } } },
+      results: [result()], skills: [use()], ...round })), ...extra };
 }
 
 test('achievement metadata: original 21 public objects and key order are unchanged, order is private assembly data', () => {

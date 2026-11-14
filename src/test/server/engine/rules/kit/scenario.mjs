@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { applyProductionFact, createProductionFacts } from '#test/server/engine/rules/kit/production-facts.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { createAbilitySelectionCommands } from '#server/engine/room/commands/ability-selection.mjs';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 
 const copy = structuredClone;
 function applyPatch(input, path, value) {
@@ -35,7 +36,7 @@ export class RuleScenario {
     this.commandDefinitions = commandDefinitions;
     this.input = { id, phase: 'playing', roundNumber: matchRound,
       revision: 0, players: [], rounds: [], baseScores: copy(baseScores), judge: { id: 'judge' },
-      current: { rulesVersion: RULES_VERSION, picks: {}, physicalRankings: [], rankings: [], skills: [], god: {},
+      current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }) }, physicalRankings: [], rankings: [], skills: [], god: {},
         adjustments: {}, combatEvents: [], battleReports: [], damageReports: [], notices: [] } };
     this.operations = new Map(); this.commands = [];
   }
@@ -66,10 +67,11 @@ export class RuleScenario {
       if (new Set(data.ids).size !== data.ids.length || data.ids.some(id => typeof id !== 'string' || !id)) throw new TypeError('Distinct player identities required');
       this.input.players = data.ids.map(id => ({ id, name: id })); return;
     }
-    if (type === 'pick') { current.picks[player(data.actor)] = data.animalKey; return; }
+    if (type === 'pick') { current.records.draft.picks[player(data.actor)] = data.animalKey; return; }
     if (type === 'god') {
       this.input.god = { id: data.owner };
-      current.god = { borrowedAnimalKey: data.animalKey, boundPlayerId: data.bind == null ? null : player(data.bind),
+      current.records.draft.godAnimalKey = data.animalKey;
+      current.god = { boundPlayerId: data.bind == null ? null : player(data.bind),
         effectStartRound: data.fromRound, boundAtGameRound: data.fromRound - (this.input.roundNumber === 1 ? 1 : 0),
         alivePlayerIds: this.input.players.map(row => row.id) }; return;
     }
@@ -125,7 +127,7 @@ export class RuleScenario {
         const payload = { type: command.type, ...fields };
         command.validate(room, payload, ctx);
         const { patch } = command.write(room, payload, ctx);
-        current.abilitySelections = copy(patch['current.abilitySelections']);
+        for (const [path, value] of Object.entries(patch)) applyPatch(this.input, path, value);
       }
       return;
     }
@@ -189,8 +191,8 @@ export class RuleScenario {
   declare(actor, payload = {}, { id = `use:${actor}`, operationId = id, status = 'approved', record } = {}) {
     if (status !== 'approved' || record != null) throw new TypeError('Scenario declarations cannot override production acceptance');
     const god = actor === 'god', source = god ? { actorType: 'god', ownerId: this.input.god?.id,
-      playerId: this.input.current.god?.boundPlayerId, animalKey: this.input.current.god?.borrowedAnimalKey }
-      : { playerId: actor, animalKey: this.input.current.picks[actor] };
+      playerId: this.input.current.god?.boundPlayerId, animalKey: this.input.current.records.draft.godAnimalKey }
+      : { playerId: actor, animalKey: this.input.current.records.draft.picks[actor] };
     const grant = approvedCopy(this.input, source, null, this.ruleSet ?? {});
     const key = payload.mode === 'use' && grant ? grant.payload.copiedAnimalKey : source.animalKey;
     const definition = this.ruleSet?.animals.find(row => row.key === animalKeyOf(key));

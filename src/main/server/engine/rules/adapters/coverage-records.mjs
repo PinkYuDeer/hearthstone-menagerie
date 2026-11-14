@@ -64,9 +64,9 @@ export function coverageFingerprint(room, dependencies) {
   const declarations = (current.skills ?? []).map(row => select(row, ['id', 'playerId', 'ownerId', 'actorType', 'animalKey',
     'kind', 'payload', 'status', 'withdrawn', 'withdrawnAt', 'withdrawnWithRequestId', 'sourceUseId',
     'createdAt', 'approvedAt', 'declaredBeforeBinding', 'declarationPhase', 'judgeUpdates']));
-  return coverageHash({ dependencies, scope: coverageScope(room), picks: current.picks,
+  return coverageHash({ dependencies, scope: coverageScope(room), picks: current.records?.draft?.picks,
     declarations: rows(declarations.map(row => ({ ...domain(row), createdAt: row.createdAt }))),
-    god: { borrowedAnimalKey: current.god?.borrowedAnimalKey ?? null, manualBinding: current.god?.manualBinding ?? null },
+    god: { borrowedAnimalKey: current.records?.draft?.godAnimalKey ?? null, manualBinding: current.god?.manualBinding ?? null },
     roster: rows((room.players ?? []).map(row => ({ id: row.id }))), physicalRankings: current.physicalRankings,
     eliminationRounds: current.eliminationRounds, ruleFacts: factRows(current.ruleFacts),
     settlement: domain(settlement),

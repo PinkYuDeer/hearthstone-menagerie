@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { demoCoverageMetrics, demoBoardNeeded, demoClockRound, demoClockPlan, demoFactPlan,
   demoOpeningFactPlan, demoTerminalPlan } from '#server/tournament/demo-facts.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
@@ -11,7 +12,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room({ picks = {}, skills = [], facts = [], phase = 'playing', current = {} } = {}) {
   return { id: 'demo-facts-module', revision: 9, roundNumber: 2, phase,
     players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { picks, skills, ruleFacts: facts, physicalRankings: [], eliminationRounds: {},
+    current: { records: { draft: { ...createDraftRecords(), picks } }, skills, ruleFacts: facts, physicalRankings: [], eliminationRounds: {},
       combatEvents: [], battleReports: [], combatReports: [], damageReports: [], god: {}, ...current } };
 }
 const request = (animalKey, payload = {}, extra = {}) => ({ id: `use-${animalKey}`, animalKey,
@@ -38,9 +39,9 @@ test('demo fact coverage: uses and inputKinds closure select metadata metrics; a
   assert.deepEqual(demoCoverageMetrics(input, 'A').sort(), metadataMetrics('goshawk'));
   assert.deepEqual(demoCoverageMetrics(input, 'C'), []);
   assert.equal(demoBoardNeeded(input), false);
-  input.current.picks.D = 'spider';
+  input.current.records.draft.picks.D = 'spider';
   assert.ok(demoCoverageMetrics(input, 'C').includes('kills'), 'derived kill.cause/kill inputs require real table-wide proof');
-  input.current.picks.D = 'pufferfish';
+  input.current.records.draft.picks.D = 'pufferfish';
   assert.equal(demoBoardNeeded(input), true);
   input.current.skills[0].status = 'rejected';
   assert.deepEqual(demoCoverageMetrics(input, 'A'), []);

@@ -124,7 +124,7 @@ test('R1.5 courage coverage: old request verdict cannot certify a physical range
   const s = sourceScenario('deer', 'native'), playerId = s.id(0);
   s.act('record_rule_fact', { kind: 'kill.coverage', key: { playerId, metric: 'courage', fromRound: 1, throughRound: 20 },
     value: { closed: true, complete: true, noTrigger: true }, operationId: 'courage-physical-range' });
-  const facts = createRoomFacts(s.room);
+  const facts = createRoomFacts(s.privateRoom());
   assert.equal(facts.coverage('battle.courage', at(10), { playerId }).state, 'known');
   assert.deepEqual(facts.list('battle.courage', at(10), { playerId }).value, []);
 });

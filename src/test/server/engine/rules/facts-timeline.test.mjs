@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -8,7 +9,8 @@ import { FACT_DEFINITIONS, defineFact, createRoomFacts, buildRoomTimeline, KERNE
 const ids = Array.from({ length: 8 }, (_, index) => `p${index + 1}`);
 function room() {
   return { id: 'fact-room', roundNumber: 2, phase: 'postgame', players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { rulesVersion: '1013', picks: Object.fromEntries(ids.map(id => [id, 'deer'])),
+    current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }),
+      picks: Object.fromEntries(ids.map(id => [id, 'deer'])) } },
       physicalRankings: [], eliminationRounds: {}, skills: [], combatEvents: [], battleReports: [], damageReports: [],
       formalExecutionEvidence: [], formalUpgradeAssessments: [] } };
 }
@@ -406,7 +408,7 @@ test('timeline game.clock: bound complete clock → separate timing fact; rule t
 
 test('timeline early end: saved flag alone → unknown; matching current human evidence → known; corrected timing → unknown', () => {
   const value = room(); value.roundNumber = 1; value.phase = 'playing';
-  value.current.god = { borrowedAnimalKey: 'deer' };
+  value.current.records.draft.godAnimalKey = 'deer'; value.current.god = {};
   value.formalCompanion = { roomRound: 1, gameUuid: 'game' };
   value.current.physicalRankings = [...ids];
   const currentScope = { ...scope(value), gameUuid: 'game' };

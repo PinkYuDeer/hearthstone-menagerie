@@ -241,7 +241,7 @@ function renEffects(activation, ctx, terminal) {
 function archivedForm(round, ownerId, picked, helpers) {
   const definition = helpers.definition(picked);
   if (!definition?.selection) return picked;
-  const form = round.abilitySelections?.[ownerId];
+  const form = round.records?.draft?.abilitySelections?.[ownerId];
   return form?.animalKey === picked && form.status === 'confirmed' && form.options?.includes(form.chosenAnimalKey)
     && !(definition.selection.excludeSelf && form.chosenAnimalKey === picked) ? form.chosenAnimalKey : null;
 }
@@ -252,7 +252,7 @@ function dustSource(round, entry, helpers) {
   const owner = god ? round.godResult?.playerId : subject;
   if (!owner || god && (round.godResult?.boundPlayerId !== subject || entry.ownerId !== owner)
     || !god && entry.ownerId != null && entry.ownerId !== owner) return null;
-  const picked = god ? round.godResult?.borrowedAnimalKey ?? round.god?.borrowedAnimalKey : round.picks?.[subject];
+  const picked = god ? round.records?.draft?.godAnimalKey : round.records?.draft?.picks?.[subject];
   const ability = archivedForm(round, owner, picked, helpers);
   const provider = typeof helpers.definition(ability)?.grants === 'function';
   const owns = use => god ? use.actorType === 'god' && use.ownerId === owner && (use.playerId == null || use.playerId === subject)
@@ -424,8 +424,8 @@ export default defineAnimal({
           if (entries.some(entry => entry.label?.includes('五德·信') && entry.delta < 0)) continue;
           let name, id;
           if (kind === 'god') {
-            const borrowed = round.godResult?.borrowedAnimalKey ?? round.god?.borrowedAnimalKey;
-            const form = round.abilitySelections?.[round.godResult?.playerId];
+            const borrowed = round.records?.draft?.godAnimalKey;
+            const form = round.records?.draft?.abilitySelections?.[round.godResult?.playerId];
             const confirmedForm = helpers.definition(borrowed)?.selection && form?.animalKey === borrowed
               && form.status === 'confirmed' && form.options?.includes(form.chosenAnimalKey) ? form.chosenAnimalKey : null;
             if (round.godResult?.boundPlayerId !== result.playerId
@@ -434,7 +434,7 @@ export default defineAnimal({
             name = helpers.nameOf(round.godResult.judgeName ?? room.god?.name ?? room.judgeName);
             id = 'faux_five_virtues_rooster';
           } else {
-            const picked = round.picks?.[result.playerId];
+            const picked = round.records?.draft?.picks?.[result.playerId];
             if (picked !== 'rooster' && typeof helpers.definition(picked)?.grants !== 'function') continue;
             name = helpers.nameOf(players.get(result.playerId)?.name);
             id = picked === 'rooster' ? 'true_five_virtues_rooster' : 'faux_five_virtues_rooster';

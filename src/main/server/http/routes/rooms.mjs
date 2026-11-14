@@ -158,7 +158,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
           }
         }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
           if (payload.type === 'refresh_animal') {
-            const receipt = storedRoom(id).current.animalRefreshes.find(item => item.operationId === payload.operationId);
+            const receipt = storedRoom(id).current.records.draft.refreshes.find(item => item.operationId === payload.operationId);
             if (!receipt) throw new RoomError('刷新记录未保存', 409);
             refreshCoins.consume(request.account.id, { amount: 1, idempotencyKey: `${id}:${receipt.operationId}`,
               reason: '首局动物刷新', metadata: { roomId: id, roundNumber: 1, playerId: receipt.playerId,

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { buildIngestFactPool } from '#server/engine/rules/adapters/ingest-facts.mjs';
@@ -14,8 +15,8 @@ const scope = { roomId: 'ingest-state-room', roomRound: 1, attemptId: 'attempt',
 function room(confirmedTargetId = 'B') {
   return { id: scope.roomId, roundNumber: 1, phase: 'playing',
     formalCompanion: { roomRound: 1, gameUuid: 'game' }, players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
-    baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { rulesVersion: '1013', companionAttemptId: 'attempt',
-      picks: { A: 'viper' }, physicalRankings: [...ids], god: {}, ruleFacts: [], combatEvents: [],
+    baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { records: { draft: { ...createDraftRecords(), picks: { A: 'viper' } } },
+      companionAttemptId: 'attempt', physicalRankings: [...ids], god: {}, ruleFacts: [], combatEvents: [],
       skills: [{ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', status: 'approved',
         payload: { gameRound: 4, targetRank: 2, targetId: confirmedTargetId },
         judgeUpdates: [{ id: 'judge-confirmation', kind: 'request_revision',

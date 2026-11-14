@@ -172,7 +172,7 @@ test('archive blocked animal missing evidence → excluded before comparison', (
   const source = archive(), game = source.rounds[0];
   const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'fox')
     .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved', id: 'archived-fox' }).productRoom();
-  game.picks.A = authored.current.picks.A; game.skills = copy(authored.current.skills);
+  game.records.draft.picks.A = authored.current.records.draft.picks.A; game.skills = copy(authored.current.skills);
   const found = excluded(source, 'missing-archived-evidence');
   assert.ok(found.needs.length > 0);
 });
@@ -181,7 +181,7 @@ test('archive diagnostics (duplicate accepted declaration identity) → explicit
   const source = archive(), game = source.rounds[0];
   const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'weasel')
     .declare('A', { targetId: 'H' }, { status: 'approved', id: 'ambiguous-use' }).productRoom();
-  game.picks.A = authored.current.picks.A;
+  game.records.draft.picks.A = authored.current.records.draft.picks.A;
   // Corrupt persisted identity is intentional at the pure archive input boundary.
   game.skills = [copy(authored.current.skills[0]), copy(authored.current.skills[0])];
   const found = excluded(source, 'blocked-archived-derivation');
@@ -260,6 +260,7 @@ test('archive god grant → identity comes only from saved god result, missing i
   const source = archive(), game = source.rounds[0];
   const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).god('cat', { bind: 'A' }).productRoom();
   game.god = copy(authored.current.god);
+  game.records.draft.godAnimalKey = authored.current.records.draft.godAnimalKey;
   source.god = { id: 'LIVE' };
   excluded(source, 'missing-archived-input');
   game.godResult = { kind: 'god', playerId: 'archived-judge', judgeName: 'archived judge', automatic: false };
@@ -269,7 +270,7 @@ test('archive god grant → identity comes only from saved god result, missing i
 });
 
 test('archive unsupported versions → unsupported; malformed IDs/physical/result ranks → invalid input', () => {
-  const other = archive(); other.rounds[0].rulesVersion = 'other';
+  const other = archive(); other.rounds[0].records.draft.rulesVersion = 'other';
   assert.equal(inspectArchivedGame(other, 0).status, 'unsupported');
   for (const corrupt of [
     game => { game.rankings[1] = game.rankings[0]; },
@@ -294,7 +295,7 @@ test('archive approved weasel original declaration → real engine preserves sco
   for (const [playerId, delta] of [['D', 1], ['H', -1]]) {
     const row = game.results.find(row => row.playerId === playerId);
     row.skillScore = delta; row.finalScore += delta;
-    row.trace = [{ playerId, sourceId: 'D', requestId: 'saved-weasel', animalKey: game.picks.D, delta, effectRound: 20 }];
+    row.trace = [{ playerId, sourceId: 'D', requestId: 'saved-weasel', animalKey: game.records.draft.picks.D, delta, effectRound: 20 }];
   }
   const found = inspectArchivedGame(source, 0);
   assert.equal(found.status, 'matched');
@@ -308,9 +309,9 @@ test('archive approved weasel original declaration → real engine preserves sco
 });
 
 test('archive missing animal choice or malformed archived scope values → excluded rather than no-skill success', () => {
-  const missingPick = archive(); delete missingPick.rounds[0].picks.A;
+  const missingPick = archive(); delete missingPick.rounds[0].records.draft.picks.A;
   excluded(missingPick, 'missing-archived-input');
-  const invalidPick = archive(); invalidPick.rounds[0].picks.A = 'not-an-animal';
+  const invalidPick = archive(); invalidPick.rounds[0].records.draft.picks.A = 'not-an-animal';
   excluded(invalidPick, 'invalid-archived-input');
   for (const value of [undefined, {}, false]) {
     const source = archive(); source.rounds[0].ingestFactPool = pool({ gameUuid: value });
@@ -336,7 +337,7 @@ test('synthetic export copy → only matched archive emitted, blocked/unsupporte
     const database = join(backups, 'pre-start-synthetic.sqlite'), db = new DatabaseSync(database);
     const source = archive(), blocked = copy(source.rounds[0]), unsupported = copy(source.rounds[0]);
     blocked.number = 2; delete blocked.physicalRankings;
-    unsupported.number = 3; unsupported.rulesVersion = 'unsupported';
+    unsupported.number = 3; unsupported.records.draft.rulesVersion = 'unsupported';
     source.rounds.push(blocked, unsupported);
     const badShapes = [
       game => { game.results[0] = null; }, game => { game.results[0] = false; },

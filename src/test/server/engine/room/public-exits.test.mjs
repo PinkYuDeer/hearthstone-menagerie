@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { setup, room, command, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
@@ -31,18 +32,18 @@ function formalInput() {
 }
 function input(phase) {
   const value = room({ phase }); value.god = { id: 'GOD', name: 'Judge' };
-  value.current.god = { borrowedAnimalKey: 'peacock', chosenAt: at,
-    manualBinding: { playerId: 'C', gameRound: 8, alivePlayerIds: ids, actor: 'J', at, operationId: 'private-bind-operation' } };
+  value.current.records.draft.godAnimalKey = 'peacock'; value.current.records.draft.godChosenAt = at;
+  value.current.god = { manualBinding: { playerId: 'C', gameRound: 8, alivePlayerIds: ids, actor: 'J', at, operationId: 'private-bind-operation' } };
   value.formalCompanion = formalInput();
   value.formerPlayers = [{ id: 'OLD', name: 'Former', gameNameDisplay: { mode: 'game', gameName: 'Old game', evidenceFactId: 'former-choice' } }];
-  value.current.picks = { A: 'peacock', E: 'cat' };
+  value.current.records.draft.picks = { A: 'peacock', E: 'cat' };
   value.current.skills = [skill('own-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }),
     skill('god-use', 'peacock', 'C', { gameRounds: [10, 12, 14], tribes: ['机械'] }, true),
     skill('cat-use', 'cat', 'E', { gameRound: 1, effectiveRound: 2 })];
   value.current.physicalRankings = [...ids];
   for (const [index, playerId] of ids.entries()) physicalFact(value, 'placement.final', { playerId }, { rank: index + 1 }, `place:${playerId}`);
   physicalFact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
-  value.betaGameAttempts = [{ attemptId: 'old', current: { manualEarlyGameEnd: structuredClone(end) } }];
+  value.betaGameAttempts = [{ attemptId: 'old', current: { records: { draft: createDraftRecords() }, manualEarlyGameEnd: structuredClone(end) } }];
   return value;
 }
 function fixture(phase = 'playing') {

@@ -6,6 +6,7 @@ import { createIngestGateway } from '#server/ingest/service/gateway.mjs';
 import { createIngestStore } from '#server/ingest/service/store.mjs';
 import { loadIngestConfig } from '#server/ingest/service/config.mjs';
 import { createSourceReducer, SOURCE_REDUCER_VERSION } from '#server/ingest/service/source-reducer.mjs';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { secondRound, declare } from '#test/server/support/room.mjs';
 
 // Retired display caches are not authoritative. Only the command layer's current
@@ -13,7 +14,7 @@ import { secondRound, declare } from '#test/server/support/room.mjs';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const room = { id: 'live-capture-room', roundNumber: 2, phase: 'playing',
   players: [{ id: 'p1', name: 'Live#1234', seat: 1, membership: 'active', accountId: 'account-live' }],
-  current: { pufferfishPreRankings: [...ids], pufferfishAutomaticEliminations: { p2: 1 },
+  current: { records: { draft: createDraftRecords() }, pufferfishPreRankings: [...ids], pufferfishAutomaticEliminations: { p2: 1 },
     rankings: [...ids], companionAttemptId: 'attempt-live' } };
 const account = { id: 'account-live', name: 'Live#1234' };
 const capture = { captureId: 'capture-live', context: { gameUuid: 'game-live', localRole: 'player',

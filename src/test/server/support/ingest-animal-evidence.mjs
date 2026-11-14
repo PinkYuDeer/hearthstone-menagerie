@@ -37,13 +37,13 @@ export function evidenceGame(animalKey, {
   }
   act(judge, 'draw'); act(judge, 'advance');
   const ids = raw().players.map(player => player.id);
-  const plannedSubjectIndex = ids.findIndex(id => raw().current.picks[id] === hostAnimal);
+  const plannedSubjectIndex = ids.findIndex(id => raw().current.records.draft.picks[id] === hostAnimal);
   assert.ok(plannedSubjectIndex >= 0, `${animalKey}: deterministic real draw must select the requested host`);
   if (source === 'god') act(judge, 'choose_god_role', { animalKey: animalKey });
   else {
     // The new lifecycle always requires a real God choice. An undeclared
     // non-passive monkey grant does not introduce another ability's effects.
-    assert.equal(Object.values(raw().current.picks).includes('monkey'), false);
+    assert.equal(Object.values(raw().current.records.draft.picks).includes('monkey'), false);
     act(judge, 'choose_god_role', { animalKey: 'monkey' });
   }
   const subject = () => source === 'god' ? raw().current.god.boundPlayerId ?? ids[plannedSubjectIndex] : ids[plannedSubjectIndex];

@@ -1,3 +1,4 @@
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { roomRecords, readRoomRecords, instanceIdFor } from '#server/engine/rules/index.mjs';
@@ -9,9 +10,9 @@ function savedUse(animalKey, input = {}) {
   return { id: 'use', playerId: 'player', animalKey: animalKey, kind: 'use',
     payload: {}, status: 'pending', createdAt: at, ...input };
 }
-function savedRoom(skills = [], current = {}) {
+function savedRoom(skills = [], { picks = {}, abilitySelections = {}, ...current } = {}) {
   return { id: 'room', roundNumber: 1,
-    current: { rulesVersion: '1013', picks: {}, skills, ...current } };
+    current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections } }, skills, ...current } };
 }
 function freeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -278,7 +279,7 @@ test('selection records: pending or missing explicit form is rejected without re
     picks: { A: 'elephant' }, abilitySelections: { A: { ...selectedRecord('deer'), status: 'pending' } },
   });
   assert.throws(() => roomRecords(input, { animals }), /judge confirmation/);
-  input.current.abilitySelections.A.status = 'confirmed';
+  input.current.records.draft.abilitySelections.A.status = 'confirmed';
   assert.throws(() => roomRecords(input, { animals: [animals[0]] }), /judge confirmation/);
   assert.throws(() => roomRecords(savedRoom([savedUse('mouse')]), { animals: [] }), /judge confirmation/);
 });

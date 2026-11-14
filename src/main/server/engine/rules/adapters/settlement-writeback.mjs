@@ -18,7 +18,7 @@ function godRow(room, results) {
     ...(source ?? { rank: null, baseScore: 0, skillScore: 0, skillDelta: 0, adjustment: 0, penaltyScore: 0,
       finalScore: 0, note: '本局未确认共生，不计积分', trace: [] }),
     kind: 'god', playerId: god.id, judgeName: god.name ?? null,
-    borrowedAnimalKey: current.borrowedAnimalKey ?? null, boundPlayerId: current.boundPlayerId ?? null,
+    borrowedAnimalKey: room.current?.records?.draft?.godAnimalKey ?? null, boundPlayerId: current.boundPlayerId ?? null,
     ...(god.automatic ? { automatic: true } : {}),
   });
 }

@@ -9,8 +9,8 @@ function fixture() {
   const value = room({ phase: 'draw' });
  
   const animals = ['pangolin', 'deer', 'mouse', 'weasel', 'viper', 'flamingo', 'owl', 'peacock'];
-  value.current.picks = Object.fromEntries(ids.map((id, index) => [id, animals[index]]));
-  value.current.drawStartedAt = '2026-11-07T10:00:00.000Z';
+  value.current.records.draft.picks = Object.fromEntries(ids.map((id, index) => [id, animals[index]]));
+  value.current.records.draft.drawStartedAt = '2026-11-07T10:00:00.000Z';
   value.current.skills = [{ id: 'entry-use', playerId: 'A', animalKey: 'pangolin', kind: 'use', status: 'approved',
     automatic: true, automaticReason: 'entry_execution', createdAt: at, resolvedAt: at, payload: {}, replies: [], judgeUpdates: [] }];
   let calls = 0, rolls = 0, next = 0;
@@ -38,7 +38,7 @@ test('real notification receipts make an automatic entry declaration ineligible 
   assert.equal(f.engine.animalRefreshAvailability(raw(), 'A').available, false);
   assert.equal(f.calls(), calls);
   assert.throws(() => f.engine.action('room', 'player-A', { type: 'refresh_animal', revision: raw().revision,
-    expectedAnimalKey: raw().current.picks.A, operationId: 'refresh-after-delivery-0001' }), { status: 409 });
+    expectedAnimalKey: raw().current.records.draft.picks.A, operationId: 'refresh-after-delivery-0001' }), { status: 409 });
   assert.equal(f.calls(), calls); assert.equal(f.rolls(), rolls);
   assert.deepEqual(f.engine.serialize(), before);
 });

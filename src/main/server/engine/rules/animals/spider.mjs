@@ -189,7 +189,7 @@ export default defineAnimal({
       if (ctx.purpose !== 'report') return null;
       const { room, request, start, others, choose, helpers } = ctx;
       if (helpers.endedRound != null || helpers.unresolvedSkills
-        || room.current.god?.borrowedAnimalKey && !room.current.god.boundPlayerId
+        || room.current.records?.draft?.godAnimalKey && !room.current.god?.boundPlayerId
         || (room.current.combatReports ?? []).some(report => report.skillRequestId === request.id)
         || helpers.marked(`combat:${request.id}`)) return null;
       // 可以见证已有的同一死亡，但不得为同一目标另造击杀归属。

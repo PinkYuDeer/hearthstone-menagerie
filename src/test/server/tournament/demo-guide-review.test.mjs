@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { DemoGuideController } from '#server/tournament/demo-guide.mjs';
 import { guideLesson, demoAutomation } from '#server/tournament/demo-lessons.mjs';
 
@@ -23,7 +24,7 @@ test('demo review lesson: execution the referee can confirm now, or missing rece
 test('demo lesson strategies keep second-use data, manual notification review and declaration timing without room writes', () => {
   const room = { id: 'lesson-room', revision: 1, roundNumber: 1, phase: 'playing', players: [
     { id: 'owner', number: 2 }, { id: 'recipient', number: 3 },
-  ], current: { picks: { owner: 'rabbit' }, skills: [
+  ], current: { records: { draft: { ...createDraftRecords(), picks: { owner: 'rabbit' } } }, skills: [
     { id: 'first', animalKey: 'rabbit', playerId: 'owner', status: 'approved', payload: { effectiveRound: 4 } },
   ] } };
   const controller = { botToken: () => 'bot-token' };

@@ -182,35 +182,72 @@
    ]
   },
   "current": {
-   "rulesVersion": "1013",
-   "bans": {
-    "fixture-000002": [
-     "lion"
-    ],
-    "fixture-000003": [
-     "elephant",
-     "turtle"
-    ],
-    "fixture-000004": [
-     "parrot",
-     "cat",
-     "rabbit"
-    ]
-   },
-   "banConfirmed": {
-    "fixture-000002": true,
-    "fixture-000003": true,
-    "fixture-000004": true
-   },
-   "picks": {
-    "fixture-000002": "deer",
-    "fixture-000003": "weasel",
-    "fixture-000004": "mouse",
-    "fixture-000005": "monkey",
-    "fixture-000006": "spider",
-    "fixture-000007": "mandarin-duck",
-    "fixture-000008": "flamingo",
-    "fixture-000009": "fox"
+   "records": {
+    "draft": {
+     "rulesVersion": "1013",
+     "bans": {
+      "fixture-000002": [
+       "lion"
+      ],
+      "fixture-000003": [
+       "elephant",
+       "turtle"
+      ],
+      "fixture-000004": [
+       "parrot",
+       "cat",
+       "rabbit"
+      ]
+     },
+     "banConfirmations": {
+      "fixture-000002": true,
+      "fixture-000003": true,
+      "fixture-000004": true
+     },
+     "picks": {
+      "fixture-000002": "deer",
+      "fixture-000003": "weasel",
+      "fixture-000004": "mouse",
+      "fixture-000005": "monkey",
+      "fixture-000006": "spider",
+      "fixture-000007": "mandarin-duck",
+      "fixture-000008": "flamingo",
+      "fixture-000009": "fox"
+     },
+     "pickConfirmations": {
+      "fixture-000005": {
+       "roundNumber": 2,
+       "animalKey": "monkey",
+       "confirmedAt": "2026-01-01T08:00:50.000Z"
+      },
+      "fixture-000006": {
+       "roundNumber": 2,
+       "animalKey": "spider",
+       "confirmedAt": "2026-01-01T08:00:51.000Z"
+      },
+      "fixture-000007": {
+       "roundNumber": 2,
+       "animalKey": "mandarin-duck",
+       "confirmedAt": "2026-01-01T08:00:52.000Z"
+      },
+      "fixture-000008": {
+       "roundNumber": 2,
+       "animalKey": "flamingo",
+       "confirmedAt": "2026-01-01T08:00:53.000Z"
+      },
+      "fixture-000009": {
+       "roundNumber": 2,
+       "animalKey": "fox",
+       "confirmedAt": "2026-01-01T08:00:54.000Z"
+      }
+     },
+     "drawStartedAt": null,
+     "drawConfirmations": {},
+     "refreshes": [],
+     "abilitySelections": {},
+     "godAnimalKey": "peacock",
+     "godChosenAt": "2026-01-01T08:00:56.000Z"
+    }
    },
    "physicalRankings": [
     null,
@@ -233,8 +270,6 @@
    "postgameCombatChecks": [],
    "damageReports": [],
    "god": {
-    "borrowedAnimalKey": "peacock",
-    "chosenAt": "2026-01-01T08:00:56.000Z",
     "manualBinding": null,
     "bindingNotRequired": false,
     "boundPlayerId": "fixture-000002",
@@ -3137,33 +3172,6 @@
      }
     }
    },
-   "pickReady": {
-    "fixture-000005": {
-     "roundNumber": 2,
-     "animalKey": "monkey",
-     "confirmedAt": "2026-01-01T08:00:50.000Z"
-    },
-    "fixture-000006": {
-     "roundNumber": 2,
-     "animalKey": "spider",
-     "confirmedAt": "2026-01-01T08:00:51.000Z"
-    },
-    "fixture-000007": {
-     "roundNumber": 2,
-     "animalKey": "mandarin-duck",
-     "confirmedAt": "2026-01-01T08:00:52.000Z"
-    },
-    "fixture-000008": {
-     "roundNumber": 2,
-     "animalKey": "flamingo",
-     "confirmedAt": "2026-01-01T08:00:53.000Z"
-    },
-    "fixture-000009": {
-     "roundNumber": 2,
-     "animalKey": "fox",
-     "confirmedAt": "2026-01-01T08:00:54.000Z"
-    }
-   },
    "declarationWaivers": {
     "fixture-000078": {
      "id": "fixture-000078",
@@ -3229,20 +3237,30 @@
   },
   "rounds": [
    {
-    "rulesVersion": "1013",
-    "bans": {},
-    "banConfirmed": {},
-    "picks": {
-     "fixture-000002": "deer",
-     "fixture-000003": "weasel",
-     "fixture-000004": "mouse",
-     "fixture-000005": "fox",
-     "fixture-000006": "cat",
-     "fixture-000007": "rabbit",
-     "fixture-000008": "spider",
-     "fixture-000009": "mandarin-duck"
+    "records": {
+     "draft": {
+      "rulesVersion": "1013",
+      "bans": {},
+      "banConfirmations": {},
+      "picks": {
+       "fixture-000002": "deer",
+       "fixture-000003": "weasel",
+       "fixture-000004": "mouse",
+       "fixture-000005": "fox",
+       "fixture-000006": "cat",
+       "fixture-000007": "rabbit",
+       "fixture-000008": "spider",
+       "fixture-000009": "mandarin-duck"
+      },
+      "pickConfirmations": {},
+      "drawStartedAt": "2026-01-01T08:00:19.000Z",
+      "drawConfirmations": {},
+      "refreshes": [],
+      "abilitySelections": {},
+      "godAnimalKey": "bear",
+      "godChosenAt": "2026-01-01T08:00:21.000Z"
+     }
     },
-    "drawStartedAt": "2026-01-01T08:00:19.000Z",
     "physicalRankings": [
      "fixture-000009",
      "fixture-000008",
@@ -4993,8 +5011,6 @@
      }
     ],
     "god": {
-     "borrowedAnimalKey": "bear",
-     "chosenAt": "2026-01-01T08:00:21.000Z",
      "manualBinding": {
       "playerId": "fixture-000002",
       "gameRound": 8,

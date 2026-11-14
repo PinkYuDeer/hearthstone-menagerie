@@ -18,8 +18,8 @@ function setup() {
     act('join', { seat }, session);
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'playing';
-  raw.players.forEach(player => { raw.current.picks[player.id] = 'turtle'; });
-  raw.current.god.borrowedAnimalKey = 'bear'; engine.restore(saved);
+  raw.players.forEach(player => { raw.current.records.draft.picks[player.id] = 'turtle'; });
+  raw.current.records.draft.godAnimalKey = 'bear'; engine.restore(saved);
   return { engine, room, judge, players, act, count: () => derives, raw: () => engine.getPrivateRoom(room.id),
     ids: () => engine.getPrivateRoom(room.id).players.map(player => player.id) };
 }

@@ -52,7 +52,7 @@ function eventKey(value) {
 
 function noDuplicate(records, room, ownerId, value, exceptId, fail) {
   const previous = records.find(record => record.id !== exceptId && record.submitter.playerId === ownerId
-    && record.roundNumber === room.roundNumber && record.rulesVersion === (room.current.rulesVersion ?? room.rulesVersion ?? null)
+    && record.roundNumber === room.roundNumber && record.rulesVersion === (room.current.records.draft.rulesVersion)
     && record.status !== 'withdrawn' && eventKey(record.fact) === eventKey(value));
   if (previous) fail('这条事实已经提交，请更正原记录；同轮不同损失请使用不同次序', 409);
 }
@@ -113,7 +113,7 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
     const fact = factValue(room, payload.fact, fail);
     noDuplicate(records, room, context.playerId, fact, null, fail);
     record = { id: id(), schema: 1, source: 'player_supplement', roundNumber: room.roundNumber,
-      rulesVersion: room.current.rulesVersion ?? room.rulesVersion ?? null,
+      rulesVersion: room.current.records.draft.rulesVersion,
       submitter: actor, fact, status: 'pending', version: 1, createdAt: at, updatedAt: at, history: [] };
     audit(record, 'submitted', actor, at, '', id);
     records.push(record);

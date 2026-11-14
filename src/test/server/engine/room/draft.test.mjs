@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
@@ -26,14 +27,14 @@ function laterRound(f) {
   const saved = f.engine.serialize(), room = saved.rooms[f.room.id];
   room.phase = 'ban'; room.roundNumber = 2;
   room.players.forEach((player, index) => { player.number = index + 1; });
-  room.rounds = [{ number: 1, confirmedAt: initial, rankings: room.players.map(player => player.id),
+  room.rounds = [{ number: 1, records: { draft: createDraftRecords() }, confirmedAt: initial, rankings: room.players.map(player => player.id),
     results: room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index })),
     skills: [], combatEvents: [], skillTrace: [], godResult: null }];
   f.engine.restore(saved); return f.raw();
 }
 function sessionFor(f, id) { return f.players.find(session => f.raw().players.find(player => player.id === id)?.sessionToken === session.token); }
 function available(f) {
-  const room = f.raw(), excluded = new Set([...Object.values(room.current.picks), ...Object.values(room.current.bans).flat()]);
+  const room = f.raw(), excluded = new Set([...Object.values(room.current.records.draft.picks), ...Object.values(room.current.records.draft.bans).flat()]);
   return RULE_SET.animals.filter(animal => animal.status === 'released').map(animal => animal.key).filter(id => !excluded.has(id));
 }
 function finishStages(f) {
@@ -59,8 +60,8 @@ test('first-game draw commits real random number/animal records once and transit
   const pre = f.act(f.judge, 'advance'); assert.equal(pre.phase, 'pregame');
   const unused = available(f)[0], rawBeforeChoice = f.raw(), counts = f.calls();
   f.act(f.judge, 'choose_god_role', { animalKey: unused });
-  const after = f.raw(); assert.equal(after.current.god.borrowedAnimalKey, unused);
-  assert.equal(after.current.god.chosenAt, initial); assert.deepEqual(after.current.skills, []);
+  const after = f.raw(); assert.equal(after.current.records.draft.godAnimalKey, unused);
+  assert.equal(after.current.records.draft.godChosenAt, initial); assert.deepEqual(after.current.skills, []);
   assert.equal(f.calls() - counts, 1); assert.deepEqual(after.rounds, rawBeforeChoice.rounds);
 });
 
@@ -69,18 +70,18 @@ test('configured release-pool order stays the deterministic draw input rather th
   const ordered = [...first, ...RULE_SET.animals.map(animal => animal.key).filter(key => !first.includes(key))];
   const f = setup({ randomInt: maximum => maximum - 1, allowedAnimalKeys: ordered.map(key => key) });
   f.act(f.judge, 'draw');
-  assert.deepEqual(f.raw().players.map(player => animalKeyOf(f.raw().current.picks[player.id])), first);
+  assert.deepEqual(f.raw().players.map(player => animalKeyOf(f.raw().current.records.draft.picks[player.id])), first);
 });
 
 test('first draw readiness enforces shared reveal deadline, real owner confirmation and judge offline-only delegation', () => {
   const f = setup({ refreshAnimalEnabled: true }); f.act(f.judge, 'draw');
   const first = f.raw().players[0];
-  assert.throws(() => f.act(f.players[0], 'confirm_draw_animal', { expectedAnimalKey: f.raw().current.picks[first.id] }), { status: 409 });
+  assert.throws(() => f.act(f.players[0], 'confirm_draw_animal', { expectedAnimalKey: f.raw().current.records.draft.picks[first.id] }), { status: 409 });
   f.advanceClock(8000);
-  assert.throws(() => f.act(f.judge, 'confirm_draw_animal', { playerId: first.id, expectedAnimalKey: f.raw().current.picks[first.id] }), { status: 409 });
+  assert.throws(() => f.act(f.judge, 'confirm_draw_animal', { playerId: first.id, expectedAnimalKey: f.raw().current.records.draft.picks[first.id] }), { status: 409 });
   for (const session of f.players) {
     const player = f.raw().players.find(player => player.sessionToken === session.token);
-    f.act(session, 'confirm_draw_animal', { expectedAnimalKey: f.raw().current.picks[player.id] });
+    f.act(session, 'confirm_draw_animal', { expectedAnimalKey: f.raw().current.records.draft.picks[player.id] });
   }
   assert.throws(() => f.act(f.judge, 'draw'), { status: 409 });
   assert.equal(f.act(f.judge, 'advance').phase, 'pregame');
@@ -113,10 +114,10 @@ test('crowd picks preserve staged locks, priority takeover clears stale ready, e
   f.act(sessionFor(f, low), 'pick', { animalKey: chosen });
   f.act(sessionFor(f, low), 'confirm_pick_animal', { expectedAnimalKey: chosen, draftRound: 2 });
   f.act(sessionFor(f, high), 'pick', { animalKey: chosen });
-  assert.equal(f.raw().current.picks[low], undefined); assert.equal(f.raw().current.pickReady[low], undefined);
+  assert.equal(f.raw().current.records.draft.picks[low], undefined); assert.equal(f.raw().current.records.draft.pickConfirmations[low], undefined);
   const locked = f.raw().current.lockedPickIds[0];
-  assert.throws(() => f.act(sessionFor(f, low), 'pick', { animalKey: f.raw().current.picks[locked] }), { status: 409 });
-  for (const id of f.raw().current.pickOrder.slice(3)) if (!f.raw().current.picks[id]) f.act(sessionFor(f, id), 'pick', { animalKey: available(f)[0] });
+  assert.throws(() => f.act(sessionFor(f, low), 'pick', { animalKey: f.raw().current.records.draft.picks[locked] }), { status: 409 });
+  for (const id of f.raw().current.pickOrder.slice(3)) if (!f.raw().current.records.draft.picks[id]) f.act(sessionFor(f, id), 'pick', { animalKey: available(f)[0] });
   const waiting = f.raw().current.pickOrder.slice(3), before = f.engine.serialize();
   assert.throws(() => f.act(f.judge, 'advance', { skipPickReadyPlayerIds: waiting.slice(1) }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), before);
@@ -134,13 +135,13 @@ test('locked eight-player roster survives a released seat through judge advance 
   assert.equal(f.act(f.judge, 'advance', { skipPickReadyPlayerIds: waiting }).phase, 'pregame');
   const chosen = available(f)[0];
   f.act(f.judge, 'choose_god_role', { animalKey: chosen });
-  assert.equal(f.raw().current.god.borrowedAnimalKey, chosen);
+  assert.equal(f.raw().current.records.draft.godAnimalKey, chosen);
   assert.deepEqual(f.raw().rounds, archived);
 });
 
 test('God choice is an authenticated input only; ordinary animals cannot duplicate picked/banned roles except skunk', () => {
   const f = setup(); f.act(f.judge, 'draw');
-  const player = f.raw().players[0], roleId = f.raw().current.picks[player.id];
+  const player = f.raw().players[0], roleId = f.raw().current.records.draft.picks[player.id];
   assert.throws(() => f.act(f.players[0], 'choose_god_role', { animalKey: available(f)[0] }), { status: 403 });
   if (animalKeyOf(roleId) !== 'skunk') assert.throws(() => f.act(f.judge, 'choose_god_role', { animalKey: roleId }), { status: 409 });
   const state = f.engine.serialize();

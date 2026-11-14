@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectAbilityInputs, projectAbilitySelections } from '#server/engine/rules/adapters/ability-input-projection.mjs';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { projectAbilityInputs } from '#server/engine/rules/adapters/ability-input-projection.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
@@ -20,8 +21,8 @@ const definitions = [
 const scope = { roomId: 'privacy', roomRound: 2, attemptId: null, gameUuid: null };
 const context = () => ({ id: scope.roomId, roundNumber: 2, phase: 'playing',
   players: [{ id: 'A' }, { id: 'B' }], god: { id: 'J' },
-  current: { picks: { A: 'elephant', B: 'deer' }, skills: [],
-    god: { borrowedAnimalKey: 'elephant', boundPlayerId: 'B', effectStartRound: 1 } }, rounds: [] });
+  current: { records: { draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' },
+    godAnimalKey: 'elephant' } }, skills: [], god: { boundPlayerId: 'B', effectStartRound: 1 } }, rounds: [] });
 const input = (registrationId, patch = {}) => ({ id: registrationId,
   instanceId: instanceIdFor('native', 'A', 'elephant'), useId: null, animalKey: 'elephant', registrationId,
   scope, participant: { id: 'B', kind: 'player' }, basis: { privateCoordinate: 'judge only' },
@@ -51,22 +52,33 @@ test('registered input privacy is default-private, definition-owned and source-o
 });
 
 test('locked animal choices are visible only to their actual owner and judges, and become public in a confirmed archive', () => {
-  const room = context();
-  room.current.abilitySelections = {
+  const room = fixtureRoom(); room.roundNumber = 2; room.god = { id: 'J', name: 'Judge' };
+  room.current.records.draft.picks = { A: 'elephant', B: 'deer' };
+  room.current.records.draft.godAnimalKey = 'elephant';
+  room.current.god = { manualBinding: { playerId: 'B', gameRound: 1 } };
+  room.current.records.draft.abilitySelections = {
     A: { ownerId: 'A', animalKey: 'elephant', actorType: 'player', options: ['deer'],
       chosenAnimalKey: 'deer', status: 'confirmed', history: [] },
     J: { ownerId: 'J', animalKey: 'elephant', actorType: 'god', options: ['deer'],
       chosenAnimalKey: 'deer', status: 'pending', history: [] },
   };
-  const before = structuredClone(room);
-  assert.deepEqual(Object.keys(projectAbilitySelections(room, room.current, {})), []);
-  assert.deepEqual(Object.keys(projectAbilitySelections(room, room.current, { playerId: 'A' })), ['A']);
-  assert.deepEqual(Object.keys(projectAbilitySelections(room, room.current, { playerId: 'B' })), []);
-  assert.deepEqual(Object.keys(projectAbilitySelections(room, room.current, { isJudge: true })), ['A', 'J']);
-  const archive = { ...room.current, number: 2, confirmedAt: '2026-11-13T00:00:00Z' };
-  assert.deepEqual(Object.keys(projectAbilitySelections(room, archive, {})), ['A', 'J']);
-  assert.deepEqual(Object.keys(projectAbilitySelections({ ...room, phase: 'settlement' }, room.current, {})), ['A', 'J']);
-  assert.deepEqual(room, before);
+  const chooser = { ...loadAnimal('elephant'), selection: { count: 1, excludeSelf: true, ignoreBans: true } };
+  const ruleSet = createRuleSet([chooser, loadAnimal('deer')], { facts: FACT_DEFINITIONS });
+  const engine = new RoomEngine({ sessions: sessions(), rooms: { room } }, { ruleSet });
+  const before = engine.serialize();
+  const choices = token => engine.getRoom('room', token).current.abilitySelections;
+  assert.deepEqual(Object.keys(choices('observer')), []);
+  assert.deepEqual(Object.keys(choices('player-A')), ['A']);
+  assert.deepEqual(Object.keys(choices('player-B')), []);
+  assert.deepEqual(Object.keys(choices('judge')), ['A', 'J']);
+  assert.deepEqual(engine.serialize(), before);
+  const archivedState = engine.serialize(), saved = archivedState.rooms.room;
+  saved.rounds = [{ ...structuredClone(saved.current), number: 2, confirmedAt: '2026-11-13T00:00:00Z' }];
+  engine.restore(archivedState);
+  assert.deepEqual(Object.keys(engine.getRoom('room', 'observer').rounds[0].abilitySelections), ['A', 'J']);
+  const revealedState = engine.serialize(); revealedState.rooms.room.phase = 'settlement';
+  engine.restore(revealedState);
+  assert.deepEqual(Object.keys(engine.getRoom('room', 'observer').current.abilitySelections), ['A', 'J']);
 });
 
 function selectedForm(form, phase, { god = false } = {}) {
@@ -74,12 +86,13 @@ function selectedForm(form, phase, { god = false } = {}) {
   const forms = ['bear', 'deer', 'koi', 'turtle'];
   const ruleSet = createRuleSet([chooser, ...forms.map(loadAnimal)], { facts: FACT_DEFINITIONS });
   const value = fixtureRoom({ phase }), ownerId = god ? 'J' : 'A';
-  value.current.picks = god ? { A: 'bear' } : { A: 'elephant' };
+  value.current.records.draft.picks = god ? { A: 'bear' } : { A: 'elephant' };
   if (god) {
     value.god = { id: 'J', name: 'Judge' };
-    value.current.god = { borrowedAnimalKey: 'elephant', manualBinding: { playerId: 'A', gameRound: 1 } };
+    value.current.records.draft.godAnimalKey = 'elephant';
+    value.current.god = { manualBinding: { playerId: 'A', gameRound: 1 } };
   }
-  value.current.abilitySelections = { [ownerId]: { animalKey: 'elephant', actorType: god ? 'god' : 'player',
+  value.current.records.draft.abilitySelections = { [ownerId]: { animalKey: 'elephant', actorType: god ? 'god' : 'player',
     options: forms, chosenAnimalKey: form, status: 'confirmed', history: [] } };
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: value } }, { ruleSet });
   const preparation = view => phase === 'pregame' ? view.current.preparation : view.current.postgamePreparation;

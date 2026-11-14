@@ -78,7 +78,7 @@ test('confirmation before the planned last round resets only live inputs and ent
   assert.equal(f.raw().phase, 'ban'); assert.equal(f.raw().roundNumber, 2); assert.equal(f.raw().rounds.length, 1);
   const archive = JSON.stringify(f.raw().rounds);
   assert.deepEqual(f.raw().current.skills, []); assert.deepEqual(f.raw().current.ruleFacts ?? [], []);
-  assert.deepEqual(f.raw().current.picks, {}); assert.equal(f.raw().current.god.manualBinding, null);
+  assert.deepEqual(f.raw().current.records.draft.picks, {}); assert.equal(f.raw().current.god.manualBinding, null);
   assert.equal(Object.keys(f.raw().current.obligationRecords ?? {}).length, 0);
   const playerId = f.raw().current.draftTurnId;
   assert.ok(playerId && f.ids.includes(playerId));
@@ -208,7 +208,7 @@ test('add_overtime in settlement freezes the played round, extends the plan and 
   assert.equal(after.phase, 'ban'); assert.equal(after.plannedRounds, 2);
   assert.equal(after.roundNumber, 2); assert.equal(after.rounds.length, 1);
   assert.deepEqual(after.rounds[0].results, results);
-  assert.equal(after.current.skills.length, 0); assert.equal(after.current.picks && Object.keys(after.current.picks).length, 0);
+  assert.equal(after.current.skills.length, 0); assert.equal(after.current.records.draft.picks && Object.keys(after.current.records.draft.picks).length, 0);
   unchanged(f, () => f.act('add_overtime', {}, f.players[0]), 403);
   const g = game();
   unchanged(g, () => g.act('add_overtime'));
@@ -235,10 +235,10 @@ test('restart_beta_game archives the discarded attempt as records only and start
   const attempt = after.betaGameAttempts[0];
   assert.equal(attempt.roundNumber, 1); assert.equal(attempt.attemptId, 'legacy'); assert.equal(attempt.archivedAt, at);
   for (const key of projectedFields) assert.equal(key in attempt.current, false, key);
-  assert.deepEqual(attempt.current.picks, before.current.picks);
+  assert.deepEqual(attempt.current.records.draft.picks, before.current.records.draft.picks);
   assert.deepEqual(attempt.current.physicalRankings, before.current.physicalRankings);
   assert.deepEqual(attempt.current.skills, before.current.skills);
-  assert.deepEqual(after.current.picks, before.current.picks);
+  assert.deepEqual(after.current.records.draft.picks, before.current.records.draft.picks);
   assert.equal(after.current.companionAttemptId == null, false);
   assert.equal(typeof after.current.companionAttemptId, 'string');
   assert.notEqual(after.current.companionAttemptId, 'legacy');
@@ -261,7 +261,7 @@ test('restart_beta_game rejects non-test rooms, other phases, incomplete drafts 
   unchanged(h, () => h.act('restart_beta_game'));
   const i = game({ beta: true }); markBeta(i);
   const state = i.engine.serialize(), room = state.rooms[i.roomId], removed = room.players.at(-1).id;
-  delete room.current.picks[removed]; i.engine.restore(state);
+  delete room.current.records.draft.picks[removed]; i.engine.restore(state);
   unchanged(i, () => i.act('restart_beta_game'));
   const j = game({ beta: true }); markBeta(j);
   unchanged(j, () => j.act('restart_beta_game', {}, j.players[0]), 403);

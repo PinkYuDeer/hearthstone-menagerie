@@ -92,8 +92,8 @@ function source(room, payload, ctx, allowed) {
       if (copies.length) add(copies[0].payload?.copiedAnimalKey
         ?? resolveSelectedAbility(room, { playerId: copies[0].payload?.targetId }, RULE_SET), actorType, ownerId);
     };
-    choice(room.current.picks[subjectId], 'player', subjectId);
-    if (godSubject === subjectId && room.god?.id) choice(room.current.god?.borrowedAnimalKey, 'god', room.god.id);
+    choice(room.current.records.draft.picks[subjectId], 'player', subjectId);
+    if (godSubject === subjectId && room.god?.id) choice(room.current.records.draft.godAnimalKey, 'god', room.god.id);
     for (const use of room.current.skills.filter(row => activeUse(row)
       && (row.actorType === 'god' ? godSubject === subjectId : row.playerId === subjectId))) {
       const animalKey = animalForUse(room, use);
@@ -184,7 +184,7 @@ function combatSource(room, payload, ctx, fields) {
       .some(row => row.phases.includes('settlement'));
     const use = room.current.skills.find(row => activeUse(row) && supportsSettlement(animalForUse(room, row)));
     if (use) return { use, animalKey: animalForUse(room, use) };
-    const passiveKey = Object.keys(room.current.picks).map(playerId => resolveSelectedAbility(room, { playerId }, RULE_SET))
+    const passiveKey = Object.keys(room.current.records.draft.picks).map(playerId => resolveSelectedAbility(room, { playerId }, RULE_SET))
       .find(key => key != null && isPassiveAnimal(definition(key)) && supportsSettlement(key));
     return passiveKey ? { animalKey: passiveKey } : null;
   }

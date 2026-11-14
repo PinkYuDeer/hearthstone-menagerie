@@ -6,7 +6,7 @@ import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/
 
 function fixture({ forcePostgame = false, weasel = false, incomplete = false } = {}) {
   const input = room(); input.current.physicalRankings = incomplete ? [null, ...ids.slice(1, 7)] : [...ids];
-  if (weasel) input.current.picks.A = 'weasel';
+  if (weasel) input.current.records.draft.picks.A = 'weasel';
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   let calls = 0, counter = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { now: () => at,

@@ -100,7 +100,7 @@ function armorOwner(context, playerId, nativeRole, effectRound, {
       && kindOf(use) === 'copy' && active(use));
     if (copies.length !== 1 || copies[0].id !== grant.sourceUseId || uses.filter(use => use.id === copies[0].id).length !== 1
       || copies[0].playerId !== playerId) return null;
-    const copy = copies[0], targetId = copy.payload?.targetId, choices = context.current.picks ?? {};
+    const copy = copies[0], targetId = copy.payload?.targetId, choices = context.current.records?.draft?.picks ?? {};
     // Stored copiedAnimalKey is a claim. Its saved target's real choice must agree;
     // neither a missing target nor a self/parrot target can certify protection.
     if (targetId === playerId || !context.players.some(player => player.id === targetId)

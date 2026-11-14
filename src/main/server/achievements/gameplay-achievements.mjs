@@ -184,7 +184,7 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
         } catch { continue; }
         if (typeof byKey.get(animalKey)?.achievements?.forUse !== 'function') continue;
         const picked = skill.actorType === 'god'
-          ? round.godResult?.borrowedAnimalKey ?? round.god?.borrowedAnimalKey : round.picks?.[skill.playerId];
+          ? round.godResult?.borrowedAnimalKey ?? round.records.draft.godAnimalKey : round.records.draft.picks?.[skill.playerId];
         // Frozen eligibility gate: retain the existing numeric-copy bug for a
         // separate behavior change, rather than changing awards during migration.
         if (picked !== animalKey && picked !== 7) continue;

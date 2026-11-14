@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { acceptIngestSnapshot, validateIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import { acceptCompanionObservation } from '#server/ingest/integration/ingest-companion-observation.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
@@ -12,7 +13,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room() {
   return { id: 'sealed-admission-room', roundNumber: 1, revision: 10, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, membership: 'active' })),
-    rounds: [], current: { picks: {}, god: {}, skills: [], ruleFacts: [], physicalRankings: [], eliminationRounds: {}, combatEvents: [] } };
+    rounds: [], current: { records: { draft: createDraftRecords() }, god: {}, skills: [], ruleFacts: [], physicalRankings: [], eliminationRounds: {}, combatEvents: [] } };
 }
 function snapshot(input, captures = [{ sourceId: 'source-A', armor: 2, count: 1 }], revision = input.revision) {
   const sources = captures.map(({ sourceId, armor, count }) => {
@@ -151,7 +152,7 @@ test('authenticated companion rank/death observations remain automatic facts; ma
 
 function boundRoom(animal = 'owl') {
   const input = room(), result = apply(input, admit(input, snapshot(input)).patch);
-  result.current.picks.A = animal;
+  result.current.records.draft.picks.A = animal;
   result.current.skills.push({ id: 'real-use', playerId: 'A', animalKey: animal, kind: 'use', status: 'approved', payload: {}, replies: [] });
   return result;
 }

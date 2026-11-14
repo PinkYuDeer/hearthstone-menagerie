@@ -1,3 +1,5 @@
+/** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
+/** @typedef {{params?: typeof KERNEL_PARAMS, animals?: readonly import('../declaration-types.js').AnimalDefinition[]}} GrantOptions */
 /** Grants are projections of choices and accepted copies, never synthetic uses.
  * Source: architecture §5.1 / D2, 1013/v2, confirmed 2026-11-03. */
 import { animalKeyOf, GRANT_PRIORITY, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
@@ -22,6 +24,8 @@ const copyAllowed = (key, options) => {
   return key;
 };
 
+/** @param {DraftRoom} room
+ * @param {GrantOptions} [options] */
 export function approvedCopy(room, owner, excludedUse = null, options = {}) {
   const copy = (room.current?.skills ?? []).find(use => !excluded(use, excludedUse)
     && sameOwner(use, owner) && grantProvider(room, use, options)
@@ -33,8 +37,10 @@ export function approvedCopy(room, owner, excludedUse = null, options = {}) {
 }
 
 /** Resolve the declared ability, retaining a withdrawn use's historical animal. */
+/** @param {DraftRoom} room
+ * @param {GrantOptions} [options] */
 export function animalForUse(room, use, options = {}) {
-  const original = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId], options);
+  const original = animalKeyOf(use.animalKey ?? room.current?.records?.draft?.picks?.[use.playerId], options);
   const selected = resolveSelectedAbility(room, { animalKey: original,
     actorType: use.actorType, ownerId: use.ownerId, playerId: use.playerId }, options);
   if (selected == null) throw new RangeError('Ability form requires judge confirmation');
@@ -53,12 +59,16 @@ export function animalForUse(room, use, options = {}) {
   return copied;
 }
 
+/** @param {DraftRoom} room
+ * @param {typeof KERNEL_PARAMS} [params] */
 export function symbiosisWindow(room, params = KERNEL_PARAMS) {
   const raw = room.current?.god?.effectStartRound ?? (room.roundNumber === 1 ? params.symbiosisFirstRound : 1);
   const start = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
   return from(start);
 }
 
+/** @param {DraftRoom} room
+ * @param {GrantOptions} [options] */
 export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
   const instances = new Map();
   function add(animalKey, owner, subject, origin, state, grantWindow, sourceUseId, selectedAnimalKey) {
@@ -67,12 +77,12 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
     instances.set(instanceId, { instanceId, animalKey, selectedAnimalKey, owner, subject, origin,
       priority: GRANT_PRIORITY[origin], grantWindow, state, sourceUseId });
   }
-  const choices = (room.players ?? []).filter(player => room.current?.picks?.[player.id] != null)
+  const choices = (room.players ?? []).filter(player => room.current?.records?.draft?.picks?.[player.id] != null)
     .map(player => ({ owner: player.id, subject: player.id,
-      animalKey: animalKeyOf(room.current.picks[player.id], { animals }), origin: 'native', window: whole() }));
+      animalKey: animalKeyOf(room.current.records?.draft?.picks[player.id], { animals }), origin: 'native', window: whole() }));
   const god = room.current?.god;
-  if (room.god?.id != null && god?.borrowedAnimalKey != null) choices.push({ owner: room.god.id,
-    subject: god.boundPlayerId ?? null, animalKey: animalKeyOf(god.borrowedAnimalKey, { animals }),
+  if (room.god?.id != null && room.current?.records?.draft?.godAnimalKey != null) choices.push({ owner: room.god.id,
+    subject: god?.boundPlayerId ?? null, animalKey: animalKeyOf(room.current.records?.draft?.godAnimalKey, { animals }),
     origin: 'symbiosis', window: symbiosisWindow(room, params) });
   for (const originalChoice of choices) {
     const selectedAnimalKey = originalChoice.animalKey;

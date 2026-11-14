@@ -20,7 +20,7 @@ function setup(sequence = [0, 5], extra = {}, animal = 'koi') {
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session); act(session, 'join', { seat });
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'postgame';
-  raw.current.picks[raw.players[0].id] = animal;
+  raw.current.records.draft.picks[raw.players[0].id] = animal;
   const scope = { roomId: room.id, roomRound: 1, attemptId: null };
   raw.current.ruleFacts = [{ id: 'real-terminal', kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 20 },
     scope, status: 'accepted', authority: 'human', version: 1, createdAt: at, history: [] }];
@@ -64,7 +64,7 @@ test('one owner/actual koi per game includes invalidated records: new operation 
 test('copy withdrawal and replacement copy of koi do not reset the same owner historical lock', () => {
   const f = setup([2, 3], {}, 'parrot'), saved = f.engine.serialize(), raw = saved.rooms[f.room.id];
   const owner = raw.players[0].id, donor = raw.players[1].id;
-  raw.current.picks[donor] = 'koi';
+  raw.current.records.draft.picks[donor] = 'koi';
   raw.current.skills.push({ id: 'first-copy', playerId: owner, ownerId: owner, actorType: 'player', animalKey: 'parrot', kind: 'copy',
     payload: { mode: 'copy', targetId: donor, copiedAnimalKey: 'koi' }, status: 'approved', createdAt: at, resolvedAt: at, replies: [], judgeUpdates: [] });
   f.engine.restore(saved);
