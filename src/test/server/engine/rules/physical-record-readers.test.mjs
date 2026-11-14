@@ -5,6 +5,7 @@ import { effectiveEvents, effectiveFactEvents } from '#server/engine/rules/adapt
 import { terminal } from '#server/engine/rules/facts/game-terminal.mjs';
 import initialArmor from '#server/engine/rules/facts/armor-initial.mjs';
 import terminalArmor from '#server/engine/rules/facts/armor-terminal.mjs';
+import { applyProductionFact } from '#test/server/engine/rules/kit/production-facts.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-08T11:30:00.000Z';
@@ -16,8 +17,8 @@ function room() {
       adjustments: {}, notes: {} } };
 }
 function fact(input, kind, key, value, id = kind) {
-  input.current.ruleFacts.push({ id, kind, key, value, scope: { roomId: input.id, roomRound: 1, attemptId: null },
-    status: 'accepted', authority: 'human', version: 1, createdAt: at, history: [] });
+  applyProductionFact(input, { type: 'record_rule_fact', operationId: `physical-record-${input.current.ruleFacts.length}`,
+    kind, key, value }, { isJudge: true, name: 'Judge' }, { id: () => id, now: () => at });
 }
 const event = (id, killerId, victimId, gameRound, extra = {}) => ({ id, killerId, victimId, gameRound,
   lethal: true, createdAt: at, ...extra });

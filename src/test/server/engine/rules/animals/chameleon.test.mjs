@@ -54,7 +54,7 @@ function fixture({ native = 'chameleon' } = {}) {
 }
 const selectedScenario = (chosen = 'deer', matchRound = 2) => {
   const s = scenario({ ruleSet: rules, matchRound }).players().rankings(['B', 'C', 'D', 'E', 'F', 'G', 'A', 'H'])
-    .pick('A', 'chameleon').fact('game.terminal', { kind: 'rules' }, 12, { id: 'end' });
+    .pick('A', 'chameleon').record('game.terminal', { kind: 'rules' }, { gameRound: 12 }, { id: 'end' });
   s.input.current.abilitySelections = { A: confirmed(chosen) }; return s;
 };
 
@@ -159,10 +159,11 @@ test('chameleon first-game God: may select before binding, confirmed passive for
   const s = selectedScenario('deer', 1).god('chameleon', { bind: 'C' });
   s.input.current.abilitySelections.god = confirmed('dog', 'god');
   s.request('A', { targetId: 'B' }, { stage: 'pre' });
-  for (const gameRound of [8, 9]) s.fact('survival.killable', { playerId: 'C', gameRound },
-    { playerId: 'C', gameRound, killable: true, survived: true, hasIceBlock: false }, { id: `surv:${gameRound}` });
-  s.fact('eliminationRound', { playerId: 'C' }, 12, { id: 'death:C' })
-    .fact('survival.killable', { playerId: 'C' }, { closed: true, complete: true, fromRound: 1, throughRound: 12 }, { id: 'coverage:C', op: 'coverage' });
+  for (const gameRound of [8, 9]) s.record('survival.killable', { playerId: 'C', gameRound },
+    { opponentId: 'D', killable: true, survived: true, hasIceBlock: false }, { id: `surv:${gameRound}` });
+  s.record('eliminationRound', { playerId: 'C' }, { gameRound: 12 }, { id: 'death:C' })
+    .record('kill.coverage', { playerId: 'C', metric: 'survival', fromRound: 1, throughRound: 12 },
+      { closed: true, complete: true, noTrigger: false }, { id: 'coverage:C' });
   const result = runPipeline(s.build(rules));
   const scores = result.effects.filter(row => row.source.animalKey === 'dog' && row.kind === 'score');
   assert.deepEqual(scores.map(row => row.round), [9]); assert.equal(scores[0].source.origin, 'symbiosis');

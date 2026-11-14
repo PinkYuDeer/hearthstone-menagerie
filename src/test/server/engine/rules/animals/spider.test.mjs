@@ -2,10 +2,10 @@ import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
+import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import spider from '#server/engine/rules/animals/spider.mjs';
-import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
@@ -14,28 +14,29 @@ import { sourceScoreFixture, ids } from '#test/server/engine/rules/support/sourc
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
-// Qualified facts isolate scoring; public-command lifecycle contracts live in the room partition.
+// Declarations, judge facts and combat registrations all use production validation.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const ruleSet = scoringRuleSet(spider, {
-  facts: FACT_DEFINITIONS.map(row => row.kind === 'kill.cause' ? { ...row, derived: false } : row) });
+const ruleSet = scoringRuleSet(spider);
+const declarationRules = scoringRuleSet(spider, { opponents: [parrot, bear] });
 const rulesFor = (opponents = []) => scoringRuleSet(spider, { opponents, facts: ruleSet.facts });
-const base = (matchRound = 2) => scenario({ id: 'spider-score', matchRound }).players(roster).rankings(roster);
+const base = (matchRound = 2) => scenario({ id: 'spider-score', matchRound,
+  ruleSet: declarationRules, commandDefinitions: PLAYING_COMBAT_COMMANDS }).players(roster).rankings(roster);
 const poison = (targetId = 'B') => base().pick('A', 'spider')
-  .declare('A', { targetId }, { id: 'poison', status: 'approved' });
-const terminal = (builder, value = 20) => builder.fact('game.terminal', { kind: 'rules' }, value, { id: 'terminal' });
-const death = (builder, { id = 'death:B', killerId = 'C', victimId = 'B', gameRound = 10,
-  state = 'known' } = {}) =>
-  builder.fact('kill.cause', { id, victimId, gameRound }, { id, killerId, victimId, gameRound }, { id, state, op: 'list' });
+  .request('A', { targetId }, { id: 'poison', stage: 'pre' });
+const terminal = (builder, value = 20) => builder.record('game.terminal', { kind: 'rules' }, { gameRound: value }, { id: 'terminal' });
+const death = (builder, { id = 'death:B', killerId = 'C', victimId = 'B', gameRound = 10 } = {}) =>
+  builder.record('kill', { victimId, gameRound }, { killerId, lethal: true }, { id });
 const closure = (builder, { requestId = 'poison', playerId = 'B', fromRound = 1, throughRound = 20,
-  complete = true, state = 'known' } = {}) => builder.fact('kill', { playerId, metric: 'kills' },
-  { closed: true, complete, fromRound, throughRound }, { id: `closure:${requestId}`, state, op: 'coverage' });
+  complete = true } = {}) => builder.record('kill.coverage', { playerId, metric: 'kills', fromRound, throughRound },
+  { closed: true, complete, noTrigger: false }, { id: `closure:${requestId}` });
 const noKills = () => closure(terminal(poison()));
 const native = () => death(terminal(poison()));
 const borrowed = (gameRound, matchRound = 1) => closure(death(terminal(base(matchRound).god('spider', { bind: 'D' })
-  .declare('god', { targetId: 'B' }, { id: 'god-poison', status: 'approved' })), { gameRound }),
+  .request('god', { targetId: 'B' }, { id: 'god-poison', stage: 'pre' })), { gameRound }),
 { requestId: 'god-poison', fromRound: matchRound === 1 ? 9 : 1 });
-const copied = () => native().pick('D', 'parrot').copy('D', 'A', { id: 'copy', status: 'approved' })
-  .declare('D', { targetId: 'B' }, { id: 'copy-poison', status: 'approved' });
+const copied = () => native().pick('D', 'parrot')
+  .request('D', { mode: 'copy', targetId: 'A' }, { id: 'copy', stage: 'pre' })
+  .request('D', { mode: 'use', targetId: 'B' }, { id: 'copy-poison', stage: 'pre' });
 const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const own = result => result.effects.filter(row => row.source.animalKey === 'spider');
 const delta = (result, recipient, origin) => own(result).filter(row => row.recipient === recipient
@@ -45,11 +46,11 @@ const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk
 
 describeAnimal(spider, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { C: { skillScore: spider.params.otherKillerPenalty } } },
-  dependencies: [{ kind: 'kill.cause', expected: result => assert.ok(result.needs.length) },
-    { kind: 'kill', baseline: noKills }, { kind: 'game.terminal', baseline: noKills },
+  dependencies: [{ kind: 'kill.cause', evidenceKinds: ['kill'], expected: result => assert.ok(result.needs.length) },
+    { kind: 'kill', evidenceKinds: ['kill.coverage'], baseline: noKills }, { kind: 'game.terminal', baseline: noKills },
     { kind: 'eliminationRound', baseline: () => terminal(base(1).god('spider', { bind: 'D' })
-      .declare('god', { targetId: 'B' }, { id: 'god-poison', status: 'approved' }))
-      .fact('eliminationRound', { playerId: 'B' }, 8, { id: 'early-death' }),
+      .request('god', { targetId: 'B' }, { id: 'god-poison', stage: 'pre' }))
+      .record('eliminationRound', { playerId: 'B' }, { gameRound: 8 }, { id: 'early-death' }),
     baselineExpected: { state: 'ready' }, expected: result => {
       assert.equal(result.settlement.state, 'blocked');
       assert.ok(result.needs.some(row => row.query.kind === 'kill' && row.query.op === 'coverage'));
@@ -62,11 +63,13 @@ describeAnimal(spider, { ruleSet, baseline: native,
     god8: { status: 'enabled', baseline: () => borrowed(8), expected: result => {
       assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'C'), 0);
     } },
-    god9: { status: 'enabled', baseline: () => borrowed(9), expected: result => assert.equal(delta(result, 'C'), spider.params.otherKillerPenalty) },
-    godLater: { status: 'enabled', baseline: () => borrowed(3, 2), expected: result => assert.equal(delta(result, 'C'), spider.params.otherKillerPenalty) },
+    god9: { status: 'enabled', baseline: () => borrowed(9),
+      expected: result => assert.equal(delta(result, 'C'), spider.params.otherKillerPenalty) },
+    godLater: { status: 'enabled', baseline: () => borrowed(3, 2),
+      expected: result => assert.equal(delta(result, 'C'), spider.params.otherKillerPenalty) },
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
-    baseline: () => base().pick('A', 'spider').declare('A', { targetId: 'B' }, { id: 'private-poison' }),
+    baseline: () => base().pick('A', 'spider').request('A', { targetId: 'B' }, { id: 'private-poison', stage: 'pre' }),
     forbiddenPaths: ['current.skills.*.payload.targetId'] }],
   withdrawal: [{ opponents: [parrot], baseline: copied, recordId: 'copy',
     expected: result => assert.equal(delta(result, 'C'), spider.params.otherKillerPenalty) },
@@ -77,8 +80,8 @@ describeAnimal(spider, { ruleSet, baseline: native,
 
 test('spider 投毒: exactly one actual player including self → invalid targets reject without imposing a self-target ban', () => {
   assert.equal(spider.declare.targets.count, spider.params.targetCount); assert.equal(spider.declare.targets.allowSelf, true);
-  for (const targetId of [undefined, null, '', 'outside', ['B']]) assert.throws(() => evaluate(base().pick('A', 'spider')
-    .declare('A', { targetId }, { status: 'approved' })), TypeError);
+  for (const targetId of [undefined, null, '', 'outside', ['B']]) assert.throws(() => base().pick('A', 'spider')
+    .request('A', { targetId }, { stage: 'pre' }), error => error.status === 400);
   const self = evaluate(death(terminal(poison('A')), { victimId: 'A', killerId: 'C' }));
   assert.equal(delta(self, 'C'), spider.params.otherKillerPenalty); assert.equal(delta(self, 'A'), 0);
 });
@@ -86,7 +89,7 @@ test('spider 投毒: exactly one actual player including self → invalid target
 test('spider 投毒: subject personally kills target → only its positive reward at the actual round', () => {
   const result = evaluate(death(terminal(poison()), { killerId: 'A' })), effect = own(result)[0];
   assert.equal(delta(result, 'A'), spider.params.selfKillReward); assert.equal(effect.round, 10);
-  assert.equal(effect.source.useId, 'poison'); assert.equal(effect.key.includes(JSON.stringify('death:B')), true);
+  assert.equal(effect.source.useId, 'poison'); assert.equal(effect.key.includes(JSON.stringify(JSON.stringify(['kill', 'B', 10]))), true);
   const trace = result.settlement.trace.find(row => row.animalKey === 'spider');
   assert.equal(Object.hasOwn(trace, 'combatEventId'), false); assert.equal(Object.hasOwn(trace, 'battleReportId'), false);
 });
@@ -99,9 +102,9 @@ test('spider 投毒: unrelated death, absent cause or another request closure �
   }
 });
 
-test('spider 投毒: complete own-window coverage → zero note; partial, open or disputed proof remains unresolved', () => {
+test('spider 投毒: complete own-window coverage → zero note; partial or incomplete proof remains unresolved', () => {
   const result = evaluate(noKills()); assert.equal(result.settlement.state, 'ready'); assert.equal(own(result)[0].kind, 'note');
-  for (const fields of [{ throughRound: 19 }, { fromRound: 2 }, { state: 'conflict' }]) {
+  for (const fields of [{ throughRound: 19 }, { fromRound: 2 }, { complete: false }]) {
     const missing = evaluate(closure(terminal(poison()), fields)); assert.equal(missing.settlement.state, 'blocked');
     assert.deepEqual(own(missing), []); assert.ok(missing.needs.some(row => row.query.op === 'coverage'));
   }
@@ -119,20 +122,32 @@ test('spider 投毒: true target kill after the corrected terminal → no score 
   assert.equal(clipped.settlement.state, 'ready'); assert.equal(delta(clipped, 'C'), 0);
   assert.equal(own(clipped)[0].kind, 'note'); assert.deepEqual(builder.persisted(), before);
   const extended = evaluate(builder.withoutFacts('game.terminal')
-    .fact('game.terminal', { kind: 'rules' }, 20, { id: 'corrected-terminal' }));
+    .record('game.terminal', { kind: 'rules' }, { gameRound: 20 }, { id: 'corrected-terminal' }));
   assert.equal(delta(extended, 'C'), spider.params.otherKillerPenalty);
   assert.equal(own(extended)[0].round, 10);
 });
 
-test('spider 投毒: real target protection at the kill round → no poison score, while earlier kills and other recipients remain independent', () => {
+test('spider 投毒: real target protection at the kill round → no poison score; earlier kills and other recipients remain independent', () => {
   const protectedTarget = evaluate(native().pick('B', 'bear'), [bear]);
   assert.equal(protectedTarget.settlement.state, 'ready'); assert.equal(delta(protectedTarget, 'C'), 0);
   assert.equal(own(protectedTarget)[0].kind, 'note');
-  const firstGame = () => base(1).pick('A', 'spider').declare('A', { targetId: 'B' }, { id: 'poison', status: 'approved' })
+  const firstGame = () => base(1).pick('A', 'spider').request('A', { targetId: 'B' }, { id: 'poison', stage: 'pre' })
     .god('bear', { bind: 'B' });
   const early = evaluate(death(terminal(firstGame()), { gameRound: 8 }), [bear]);
   const late = evaluate(death(terminal(firstGame()), { gameRound: 9 }), [bear]);
   assert.equal(delta(early, 'C'), spider.params.otherKillerPenalty); assert.equal(delta(late, 'C'), 0);
+});
+
+test('spider production registrations: two independent approved kill sources → conflicting attribution retains both references', () => {
+  const builder = terminal(poison());
+  for (const killerId of ['C', 'D']) builder.command('record_combat', { killerId, victimId: 'B', gameRound: 10, lethal: true });
+  const room = builder.productRoom(), before = structuredClone(room), result = deriveScores(ruleSet, room);
+  assert.equal(result.settlement.state, 'blocked'); assert.deepEqual(own(result), []);
+  const disputed = result.needs.find(row => row.state === 'conflict' && row.query.kind === 'kill.cause');
+  assert.ok(disputed);
+  assert.deepEqual(new Set(disputed.refs.map(ref => ref.identity.eventId)), new Set(room.current.combatEvents.map(row => row.id)));
+  assert.equal(disputed.refs.length, 2);
+  assert.deepEqual(room, before);
 });
 
 test('spider review inputs: current declared victim and projected obligation target remain separate read-only coordinates', () => {

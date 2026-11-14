@@ -2,6 +2,10 @@ import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
+import mouse from '#server/engine/rules/animals/mouse.mjs';
+import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
+import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import dog from '#server/engine/rules/animals/dog.mjs';
@@ -16,28 +20,45 @@ import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
-// Qualified facts isolate scoring and closure; real evidence is tested in facts/.
+// Declarations, judge facts and combat registrations all use production validation.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(dog);
+const declarationRules = scoringRuleSet(dog, { opponents: [parrot, mouse] });
 const rulesFor = (opponents = []) => scoringRuleSet(dog, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2, { terminal = 20, death = 12 } = {}) => {
-  const builder = scenario({ id: 'dog-score', matchRound }).players(roster).rankings(['B', 'D', 'C', 'A', 'E', 'F', 'G', 'H'])
-    .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
-  for (const playerId of ['A', 'C', 'D']) builder.fact('eliminationRound', { playerId }, death, { id: `death:${playerId}` });
+  const builder = scenario({ id: 'dog-score', matchRound, ruleSet: declarationRules, commandDefinitions: PLAYING_COMBAT_COMMANDS })
+    .players(roster).rankings(['B', 'D', 'C', 'A', 'E', 'F', 'G', 'H'])
+    .record('game.terminal', { kind: 'rules' }, { gameRound: terminal }, { id: 'terminal' });
+  for (const playerId of ['A', 'C', 'D']) builder.record('eliminationRound',
+    { playerId }, { gameRound: death }, { id: `death:${playerId}` });
   return builder;
 };
-const survival = (builder, { id = 'survived', subject = 'A', gameRound = 4, triggered = true, state = 'known' } = {}) => builder
-  .fact('survival.killable', { id, playerId: subject, gameRound }, { playerId: subject, gameRound,
-    killable: triggered, survived: triggered, hasIceBlock: false }, { id, state });
+const survival = (builder, { id = 'survived', subject = 'A', gameRound = 4, triggered = true } = {}) => builder
+  .record('survival.killable', { playerId: subject, gameRound },
+    { opponentId: 'B', killable: triggered, survived: triggered, hasIceBlock: false }, { id });
 const close = (builder, { subject = 'A', first = 1, last = 12, complete = true } = {}) => builder
-  .fact('survival.killable', { playerId: subject }, { closed: true, complete, fromRound: first, throughRound: last },
-    { id: `closed:${subject}`, op: 'coverage' });
+  .record('kill.coverage', { playerId: subject, metric: 'survival', fromRound: first, throughRound: last },
+    { closed: true, complete, noTrigger: false }, { id: `closed:${subject}` });
 const native = () => close(survival(base().pick('A', 'dog')));
-const copied = () => close(survival(native().pick('D', 'parrot').copy('D', 'A', { id: 'grant', status: 'approved' }),
+const copied = () => close(survival(native().pick('D', 'parrot')
+  .request('D', { mode: 'copy', targetId: 'A' }, { id: 'grant', stage: 'pre' }),
   { subject: 'D', id: 'copy-survived', gameRound: 6 }), { subject: 'D' });
 const borrowed = (gameRound = 9, matchRound = 1) => close(survival(base(matchRound).god('dog', { bind: 'C' }),
   { subject: 'C', gameRound }), { subject: 'C', first: matchRound === 1 ? 9 : 1 });
 const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
+function companionObservations(builder, observations) {
+  const room = structuredClone(builder.productRoom()); let sequence = 0;
+  room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active' }));
+  const engine = new RoomEngine({ rooms: { [room.id]: room } }, {
+    ruleSet: declarationRules, id: () => `dog-companion-${++sequence}`, now: () => builder.at,
+  });
+  // Admit a real empty seal to bind the game, then submit raw measured values.
+  engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
+    roomRound: room.roundNumber, revision: room.revision, gameUuid: 'dog-observed-game',
+    players: room.players }, sources: [] }));
+  for (const observation of observations) engine.applyCompanionAction(room.id, observation);
+  return engine.storedRoom(room.id);
+}
 const own = result => result.effects.filter(row => row.source.animalKey === 'dog');
 const scored = result => own(result).filter(row => row.kind === 'score');
 const total = (result, subject = 'A') => scored(result).filter(row => row.recipient === subject).reduce((sum, row) => sum + row.delta, 0);
@@ -46,7 +67,7 @@ const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk
 
 describeAnimal(dog, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: dog.params.reward } } },
-  dependencies: [{ kind: 'survival.killable' },
+  dependencies: [{ kind: 'survival.killable', evidenceKinds: ['survival.killable', 'kill.coverage'] },
     { kind: 'game.terminal', expected: { state: 'ready', results: { A: { skillScore: dog.params.reward } } } },
     { kind: 'eliminationRound', expected: result => {
       assert.equal(result.settlement.state, 'blocked');
@@ -56,25 +77,39 @@ describeAnimal(dog, { ruleSet, baseline: native,
     copy: { opponents: [parrot], status: 'enabled', baseline: copied, expected: { state: 'ready', results: {
       A: { skillScore: dog.params.reward }, D: { skillScore: dog.params.reward } } } },
     god8: { status: 'enabled', baseline: () => borrowed(8), expected: { state: 'ready', results: { C: { skillScore: 0 } } } },
-    god9: { status: 'enabled', baseline: () => borrowed(9), expected: { state: 'ready', results: { C: { skillScore: dog.params.reward } } } },
-    godLater: { status: 'enabled', baseline: () => borrowed(1, 2), expected: { state: 'ready', results: { C: { skillScore: dog.params.reward } } } },
+    god9: { status: 'enabled', baseline: () => borrowed(9),
+      expected: { state: 'ready', results: { C: { skillScore: dog.params.reward } } } },
+    godLater: { status: 'enabled', baseline: () => borrowed(1, 2),
+      expected: { state: 'ready', results: { C: { skillScore: dog.params.reward } } } },
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
-    baseline: () => native().pick('B', 'mouse').declare('B', { targetId: 'E' }, { id: 'private-choice' }),
+    baseline: () => native().pick('B', 'mouse').request('B', { targetId: 'E' }, { id: 'private-choice', stage: 'pre' }),
     forbiddenPaths: ['current.skills.*.payload.targetId'] }],
   withdrawal: [{ recordId: 'survived', expected: { state: 'ready', results: { A: { skillScore: 0 } } } },
-    { opponents: [parrot], baseline: copied, recordId: 'grant', expected: { state: 'ready', results: { A: { skillScore: dog.params.reward }, D: { skillScore: 0 } } } }],
+    { opponents: [parrot], baseline: copied, recordId: 'grant',
+      expected: { state: 'ready', results: { A: { skillScore: dog.params.reward }, D: { skillScore: 0 } } } }],
 });
 
-test('dog 图鉴苟活加分: duplicate observations and distinct real rounds → one configured reward per round', () => {
-  const builder = survival(survival(native(), { id: 'same-round' }), { id: 'next-round', gameRound: 5 });
+test('dog production registrations: corroborating sources and distinct real rounds → one configured reward per round', () => {
+  const builder = survival(close(base().pick('A', 'dog')), { id: 'round:5', gameRound: 5 })
+    .command('record_skill_battle', { playerId: 'A', gameRound: 4, opponentId: 'B',
+      killable: true, survived: true, hasIceBlock: false })
+    .command('record_combat', { killerId: 'B', victimId: 'A', gameRound: 4, lethal: false,
+      killable: true, hasIceBlock: false });
   const precise = defineAnimal({ ...dog, params: { reward: 0.125 } });
   const definitions = createRuleSet([precise], { facts: FACT_DEFINITIONS });
-  const result = runPipeline(builder.build(definitions));
+  const room = builder.productRoom(), before = structuredClone(room), result = deriveScores(definitions, room);
   assert.equal(total(result), precise.params.reward * 2);
   assert.deepEqual(scored(result).map(row => row.round).sort((a, b) => a - b), [4, 5]);
   assert.equal(scored(result).find(row => row.round === 4).refs.filter(ref => ref.kind === 'survival.killable').length, 2);
   assert.equal(own(result).every(row => row.source.useId === null), true);
+  assert.deepEqual(room, before);
+});
+
+test('dog production fact command: duplicate survival coordinates reject atomically rather than adding another observation', () => {
+  const builder = native(), before = builder.persisted();
+  assert.throws(() => survival(builder, { id: 'same-round' }), error => error.status === 409);
+  assert.deepEqual(builder.persisted(), before);
 });
 
 test('dog 覆盖闭合: no observations or only negative observations → zero requires an explicit complete window', () => {
@@ -89,8 +124,8 @@ test('dog 覆盖闭合: no observations or only negative observations → zero r
 });
 
 test('dog 现行v2资格：幽灵原始生还事实可审计，但不产生苟活得分', () => {
-  const builder = close(base().pick('A', 'dog').fact('survival.killable',
-    { playerId: 'A', gameRound: 4 }, { playerId: 'A', gameRound: 4, opponentId: 'B', ghost: true,
+  const builder = close(base().pick('A', 'dog').record('survival.killable',
+    { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: true,
       killable: true, survived: true, hasIceBlock: false }, { id: 'ghost-survival' }));
   const result = evaluate(builder);
   assert.equal(total(result), 0);
@@ -110,13 +145,15 @@ test('dog 覆盖闭合: one positive or partial window → show proven preview w
 
 test('dog 时间线: terminal and actual subject death → earliest endpoint; corrections preserve raw facts for replay', () => {
   const builder = survival(native(), { id: 'later', gameRound: 7 });
-  const ended = builder.withoutFacts('game.terminal').fact('game.terminal', { kind: 'rules' }, 5, { id: 'corrected-terminal' });
+  const ended = builder.withoutFacts('game.terminal')
+    .record('game.terminal', { kind: 'rules' }, { gameRound: 5 }, { id: 'corrected-terminal' });
   const result = evaluate(ended);
   assert.equal(result.settlement.state, 'ready'); assert.equal(total(result), dog.params.reward);
   const restored = evaluate(builder);
   assert.equal(total(restored), dog.params.reward * 2);
-  assert.equal(ended.persisted().current.scenarioFacts.some(row => row.id === 'later'), true);
-  const earlyDeath = builder.withoutFacts('eliminationRound').fact('eliminationRound', { playerId: 'A' }, 5, { id: 'early-death' });
+  assert.equal(ended.activeFactRecords('survival.killable').some(row => row.id === 'later'), true);
+  const earlyDeath = builder.withoutFacts('eliminationRound')
+    .record('eliminationRound', { playerId: 'A' }, { gameRound: 5 }, { id: 'early-death' });
   assert.equal(total(evaluate(earlyDeath)), dog.params.reward);
 });
 
@@ -127,11 +164,44 @@ test('dog 时间线: missing game terminal with known subject death → finite c
   assert.ok(result.needs.some(row => ['game.terminal', 'eliminationRound'].includes(row.query.kind)));
 });
 
-for (const kind of ['game.terminal', 'eliminationRound']) test(`dog 时间线: ${kind} conflict → keep provenance and withhold uncertain scoring`, () => {
-  const key = kind === 'game.terminal' ? { kind: 'rules' } : { playerId: 'A' };
-  const result = evaluate(native().withoutFacts(kind).fact(kind, key, null, { id: 'disputed-end', state: 'conflict' }));
+for (const kind of ['game.terminal', 'eliminationRound']) test(
+  `dog production fact command: ${kind} fabricated conflict rejects atomically`, () => {
+  const builder = native(), key = kind === 'game.terminal' ? { kind: 'rules' } : { playerId: 'A' };
+  const before = builder.persisted();
+  assert.throws(() => builder.record(kind, key, { gameRound: null, state: 'conflict' }, { id: 'disputed-end' }),
+    error => error.status === 400);
+  assert.deepEqual(builder.persisted(), before);
+  assert.equal(total(evaluate(builder)), dog.params.reward);
+});
+
+for (const kind of ['game.terminal', 'eliminationRound']) test(
+  `dog production companion observations: disputed ${kind} source blocks endpoint`, () => {
+  const builder = native().withoutFacts(kind);
+  if (kind === 'game.terminal') builder.withdraw('death:D');
+  const playerId = kind === 'game.terminal' ? 'D' : 'A';
+  const room = companionObservations(builder, [12, 13].map(gameRound => ({
+    type: 'set_elimination_round', playerId, gameRound,
+  })));
+  const before = structuredClone(room), result = deriveScores(ruleSet, room);
   assert.equal(result.settlement.state, 'blocked'); assert.equal(scored(result).length, 0);
-  assert.ok(result.needs.some(row => row.query.kind === kind && row.state === 'conflict'));
+  const disputed = result.needs.find(row => row.query.kind === kind && row.state === 'conflict');
+  assert.ok(disputed); assert.equal(new Set(disputed.refs.map(ref => ref.identity.recordId)).size, 2);
+  assert.deepEqual(room, before);
+});
+
+test('dog production registrations: independent approved survival sources disagree → retain provenance and withhold uncertain scoring', () => {
+  const builder = close(base().pick('A', 'dog'))
+    .command('record_skill_battle', { playerId: 'A', gameRound: 4, opponentId: 'B',
+      killable: true, survived: true, hasIceBlock: false })
+    .command('record_combat', { killerId: 'B', victimId: 'A', gameRound: 4, lethal: false,
+      killable: false, hasIceBlock: false });
+  const room = builder.productRoom(), before = structuredClone(room), result = deriveScores(ruleSet, room);
+  assert.equal(result.settlement.state, 'blocked'); assert.equal(scored(result).length, 0);
+  const conflict = result.needs.find(row => row.query.kind === 'survival.killable' && row.state === 'conflict');
+  assert.ok(conflict); assert.equal(conflict.refs.length, 2);
+  assert.equal(conflict.refs.some(ref => ref.identity.reportId === room.current.battleReports[0].id), true);
+  assert.equal(conflict.refs.some(ref => ref.identity.eventId === room.current.combatEvents[0].id), true);
+  assert.deepEqual(room, before);
 });
 
 test('dog 共生窗口: actual death before activation or game ending at eight → no fabricated survival obligation', () => {
@@ -160,7 +230,8 @@ for (const source of ['native', 'copy', 'god']) {
 }
 
 // 归档成就的最低边界：原批准报告与实际正分trace必须连接，冰箱或非连续回合不补奖。
-test('dog achievement: two adjacent approved survival rounds join positive trace; ice block, wrong report, immunity or no win reject', () => {
+test(
+  'dog achievement: two adjacent approved survival rounds join positive trace; ice block, wrong report, immunity or no win reject', () => {
   const skill = { id: 'survival', playerId: 'A' };
   const reports = [10, 11].map(gameRound => ({ id: `report-${gameRound}`, skillRequestId: skill.id,
     playerId: 'A', gameRound, status: 'approved', killable: true, survived: true, hasIceBlock: false }));

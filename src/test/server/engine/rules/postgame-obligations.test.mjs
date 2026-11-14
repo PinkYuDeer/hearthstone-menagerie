@@ -16,7 +16,7 @@ const work = (s, animalKey, slot) => {
 };
 
 test('passive postgame checks without declaration aliases → each instance retains its owner and private DTO', () => {
-  const s = scenario().players().pick('A', 'rooster').pick('B', 'parrot')
+  const s = scenario({ ruleSet: RULE_SET }).players().pick('A', 'rooster').pick('B', 'parrot')
     .copy('B', 'A', { status: 'approved' }).god('rooster', { bind: 'D' });
   const room = s.productRoom(), derived = deriveScores(RULE_SET, room);
   const checks = projectPreparation(room, derived, 'post', { isJudge: true }).combatChecks;

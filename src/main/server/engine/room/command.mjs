@@ -419,6 +419,7 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   const at = rt.now(), ctx = Object.freeze({ actor, at, id: rt.id, token: rt.token, randomInt: rt.randomInt,
     session: suppliedToken == null ? null : readonly(copy(lookup(rt.state.sessions, suppliedToken))),
     sessions: readonly(copy(rt.state.sessions)), options: rt.admissionOptions ? Object.freeze({ ...rt.options, ...rt.admissionOptions }) : rt.options,
+    ruleSet: rt.options.ruleSet ?? RULE_SET,
     scope: readonly(scopeOf(before)), projection: previous.current.ruleProjection,
     obligations: previous.current.obligations });
   sync(command.validate?.(previous, frozenPayload, ctx));

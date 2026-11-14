@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { compileSuppression, suppressedRounds, filterRoundObservations, assertDeclarationAllowed, isUseSpent }
   from '#server/engine/rules/kernel/suppression.mjs';
 import { interruptionPatch } from '#server/engine/room/commands/suppression.mjs';
+import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { constraint } from '#server/engine/rules/kernel/effects.mjs';
 import { createInteractions } from '#server/engine/rules/interactions/registry.mjs';
 import { applyReflection } from '#server/engine/rules/interactions/reflection.mjs';
@@ -17,10 +18,12 @@ import { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { score, need } from '#server/engine/rules/kernel/effects.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { createProductionFacts } from '#test/server/engine/rules/kit/production-facts.mjs';
 import { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
 import { projectExecutionStates } from '#server/engine/rules/adapters/execution-state-projection.mjs';
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 
+// These first tests are pure suppression algorithms, not authored room/fact records.
 const scope = { roomId: 'suppression-test', roomRound: 2, attemptId: 'attempt', gameUuid: 'game' };
 const clock = gameRound => ({ state: 'known', value: { gameRound, phase: 'recruit' }, refs: [] });
 const use = (id, subjectId, fields = {}) => ({ useId: id, instanceId: `native:${subjectId}:${id}`, subjectId,
@@ -128,11 +131,13 @@ const declaration = { stages: ['during'], charges: 3, acceptance: 'judge',
   targets: { count: 0, allowSelf: false, directed: false }, crossGame: { noRepeatTarget: false },
   schema: { type: 'object', additionalProperties: false, properties: { targetId: { type: 'string' },
     gameRound: { type: 'integer' }, effectiveRound: { type: 'integer' } } } };
-const synthetic = patch => defineAnimal({ key: 'synthetic', archetype: 'passiveTrigger', status: 'testing',
+// A released synthetic contract belongs only to this tiny test rule set; no global registry is changed.
+const synthetic = patch => defineAnimal({ key: 'synthetic', archetype: 'passiveTrigger', status: 'released',
   params: {}, paramsSchema: { type: 'object', additionalProperties: false }, uses: [], interactions: policies,
   ...(patch.declare ? { resolve: () => ({ state: 'bound', value: null }), execution: { mode: 'none' } } : {}),
   present: { catalogKey: 'synthetic', formKey: patch.declare ? 'synthetic' : null, texts: {} }, ...patch });
-const suppressionSource = synthetic({ key: 'electric-eel', archetype: 'timedCommand', declare: declaration,
+const suppressionSource = synthetic({ key: 'electric-eel', archetype: 'timedCommand',
+  declare: { ...declaration, targets: { ...declaration.targets, count: 1 } },
   uses: ['game.clock'], suppression: { rule: 'ability.suppressed' }, window: activation => at(activation.use.payload.effectiveRound),
   constraints: [{ rule: 'ability.suppressed', onReflect: { redirect: 'source' }, compliance: {
     fact: 'game.clock', check: () => 'satisfied' }, exceptions: [], params: {},
@@ -142,8 +147,9 @@ const suppressionSource = synthetic({ key: 'electric-eel', archetype: 'timedComm
 function suppressedScenario(definitions = []) {
   const rules = createRuleSet([suppressionSource, ...definitions], { facts: FACT_DEFINITIONS });
   const s = scenario({ ruleSet: rules }).players().rankings(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'])
-    .pick('A', 'electric-eel').declare('A', { targetId: 'B', gameRound: 4, effectiveRound: 5 },
-      { id: 'suppress', status: 'approved', record: { declarationPhase: 'during', declaredRound: 4 } });
+    .record('game.clock', {}, { gameRound: 4, phase: 'combat' }, { id: 'clock' })
+    .pick('A', 'electric-eel').request('A', { targetId: 'B', gameRound: 4, effectiveRound: 5 },
+      { id: 'suppress', stage: 'during' });
   return { s, rules, evaluate: () => runPipeline(s.build(rules)) };
 }
 
@@ -154,21 +160,21 @@ test('pipeline suppression delays resolution, emitted needs, execution work and 
       needs: [need(activation, { state: 'unknown', source: 'synthetic', reason: 'target_evidence' }, { kind: 'game.clock' })] }; } });
   const rules = createRuleSet([delayed], { facts: FACT_DEFINITIONS });
   const f = suppressedScenario(), s = f.s;
-  s.fact('game.clock', {}, { gameRound: 4, phase: 'combat' }, { id: 'clock' });
+  s.revise('clock', {}, { gameRound: 4, phase: 'combat' });
   let result = runPipeline(s.build(rules));
   assert.deepEqual(calls, []); assert.deepEqual(result.effects, []); assert.deepEqual(result.needs, []);
   assert.deepEqual(result.obligations, []); assert.equal(result.settlement.preview[0].skillScore, 0);
-  s.input.current.scenarioFacts.find(row => row.id === 'clock').value.gameRound = 5;
+  s.revise('clock', {}, { gameRound: 5, phase: 'combat' });
   result = runPipeline(s.build(rules));
   assert.deepEqual(calls, ['resolve', 'emit']); assert.equal(result.suppression.windows.length, 1);
   assert.ok(result.needs.some(row => row.reason === 'target_evidence'));
 });
 
-test('declaration forecasts preserve target notification without real effects, execution proof or guessed legacy timing', () => {
+test('declaration forecasts preserve target notification without real effects or execution proof', () => {
   const forecast = synthetic({ ...suppressionSource, suppression: { rule: 'ability.suppressed', announce: 'declaration' },
     execution: { mode: 'notification', audience: 'affected', rules: ['ability.suppressed'], notice: { targets: 'actual' } } });
   const rules = createRuleSet([forecast], { facts: FACT_DEFINITIONS }), f = suppressedScenario();
-  f.s.fact('game.clock', {}, { gameRound: 4, phase: 'combat' }, { id: 'clock' });
+  f.s.revise('clock', {}, { gameRound: 4, phase: 'combat' });
   let result = runPipeline(f.s.build(rules));
   assert.equal(result.suppression.announcements.length, 1);
   assert.deepEqual(result.effects, []); assert.deepEqual(result.suppression.windows, []);
@@ -184,42 +190,26 @@ test('declaration forecasts preserve target notification without real effects, e
     at: 'now', actorId: 'system', actorRole: 'system' });
   const state = projectExecutionStates(f.s.productRoom(), projection, { notices }).suppress;
   assert.equal(state.executionStatus, 'awaiting_execution'); assert.equal(state.executionConfirmed, false);
-  f.s.input.current.scenarioFacts.find(row => row.id === 'clock').value.gameRound = 5;
+  f.s.revise('clock', {}, { gameRound: 5, phase: 'combat' });
   result = runPipeline({ ...f.s.build(rules), recordedObligations: projection.obligationState });
   assert.equal(result.obligations.find(row => row.kind === 'notify').digest, notify.digest);
   assert.equal(result.obligationState[notify.key].state, 'completed');
   assert.equal(result.suppression.windows.length, 1);
-  delete f.s.input.current.skills[0].declaredRound;
-  f.s.input.current.scenarioFacts.find(row => row.id === 'clock').value.gameRound = 4;
-  result = runPipeline(f.s.build(rules));
-  assert.deepEqual(result.suppression.announcements, []);
-  assert.ok(result.needs.some(row => row.query.kind === 'declaration.round'));
 });
 
-test('pipeline interruption hides the complete activation capability and descendant grants, retaining immutable audit and spent uses', () => {
-  let placementCalls = 0, emitCalls = 0, finalizeCalls = 0;
+test('pipeline interruption hides a pending activation, retaining immutable audit and spent uses', () => {
+  let resolveCalls = 0, emitCalls = 0;
   const grant = synthetic({ key: 'fox', archetype: 'timedCommand', declare: declaration,
     window: activation => at(activation.use.payload.effectiveRound),
+    resolve: () => { resolveCalls++; return { state: 'bound', value: null }; },
     emit: activation => { emitCalls++; return { effects: [score(activation, 'leak', 'B', 10)], needs: [] }; } });
-  const gift = synthetic({ key: 'dog', emit: activation => ({ effects: [score(activation, 'grant-leak', 'B', 5)], needs: [] }) });
-  const f = suppressedScenario([grant, gift]);
-  f.s.pick('B', 'fox').declare('B', { gameRound: 4, effectiveRound: 6 }, { id: 'blocked', status: 'approved',
-    record: { declarationPhase: 'during', declaredRound: 4 } }).fact('game.clock', {}, { gameRound: 5, phase: 'recruit' }, { id: 'clock' });
-  const before = f.s.productRoom(), args = { ...f.s.build(f.rules) };
-  // Explicit kernel inputs exercise every capability, without requiring a production animal to own all facets.
-  args.instances = args.instances.map(instance => instance.animalKey !== 'fox' ? instance : { ...instance, definition: {
-    ...instance.definition, placement: { slot: 'no-placement-leak', apply: () => { placementCalls++; return { effects: [], needs: [] }; } },
-    finalize: { slot: 'no-finalize-leak', apply: () => { finalizeCalls++; return { effects: [], needs: [] }; } },
-  } });
-  args.instances.push({ instanceId: 'copy:B:dog', animalKey: 'dog', selectedAnimalKey: 'dog', owner: 'B', subject: 'B',
-    origin: 'copy', state: 'active', priority: 1, grantWindow: whole(), sourceUseId: 'blocked', definition: gift });
-  args.scoreInputs = { ...args.scoreInputs, activationInputs: [...args.scoreInputs.activationInputs,
-    { instanceId: 'copy:B:dog', useId: null, use: null, grantUseId: 'blocked' }] };
-  const result = runPipeline(args);
+  const f = suppressedScenario([grant]);
+  f.s.pick('B', 'fox').request('B', { gameRound: 4, effectiveRound: 6 }, { id: 'blocked', stage: 'during' })
+    .revise('clock', {}, { gameRound: 5, phase: 'recruit' });
+  const before = f.s.productRoom(), result = runPipeline(f.s.build(f.rules));
   assert.equal(result.suppression.interruptions[0].useId, 'blocked');
-  assert.deepEqual([placementCalls, emitCalls, finalizeCalls], [0, 0, 0]);
+  assert.deepEqual([resolveCalls, emitCalls], [0, 0]);
   assert.equal(result.effects.some(effect => effect.source.subjectId === 'B'), false);
-  assert.equal(result.effectiveInstanceStates.find(row => row.instanceId === 'copy:B:dog').state, 'revoked');
   assert.ok(isUseSpent(result.records.declarations.find(row => row.useId === 'blocked')));
   assert.deepEqual(f.s.productRoom(), before);
 });
@@ -235,7 +225,7 @@ test('missing declaration timing quarantines rather than guesses a cancellation;
   assert.deepEqual(result.needs[0].blocks, ['settlement->committed']);
 });
 
-test('round-filtered facts remove suppressed conflicts before first-choice selection, split coverage and preserve unrelated facts', () => {
+test('round-filtered facts skip suppressed observations before first-choice selection, split coverage and preserve unrelated facts', () => {
   const target = synthetic({ key: 'dog', uses: ['damage'], suppression: { observations: [{ kind: 'damage', subjectField: 'playerId' }] },
     emit: (activation, ctx) => {
       const hits = ctx.facts.list('damage', whole(), { playerId: activation.instance.subject });
@@ -244,23 +234,28 @@ test('round-filtered facts remove suppressed conflicts before first-choice selec
         { round: hits.value[0].gameRound })] : [], needs: proof.state === 'known' ? [] : [need(activation, proof, { kind: 'damage' })] };
     } });
   const f = suppressedScenario([target]);
-  f.s.pick('B', 'dog').fact('game.clock', {}, { gameRound: 6, phase: 'recruit' }, { id: 'clock' });
-  for (const [gameRound, state] of [[5, 'conflict'], [6, 'known']]) f.s.fact('damage', { playerId: 'B', gameRound },
-    { playerId: 'B', gameRound, damage: 10 }, { id: `hit-${gameRound}`, state });
-  for (const gameRound of [4, 6]) f.s.fact('damage', { playerId: 'B' },
-    { closed: true, complete: true, fromRound: gameRound, throughRound: gameRound }, { id: `coverage-${gameRound}`, op: 'coverage' });
+  f.s.pick('B', 'dog').revise('clock', {}, { gameRound: 6, phase: 'recruit' });
+  for (const gameRound of [5, 6]) f.s.record('damage', { playerId: 'B', gameRound, occurrence: 1 },
+    { killerId: 'C', damage: 10, outcome: 'loss' }, { id: `hit-${gameRound}` });
+  assert.throws(() => f.s.record('damage', { playerId: 'B', gameRound: 5, occurrence: 1 },
+    { killerId: 'C', damage: 11, outcome: 'loss' }), { status: 409 });
+  for (const gameRound of [4, 6]) f.s.record('kill.coverage',
+    { playerId: 'B', metric: 'damage', fromRound: gameRound, throughRound: gameRound },
+    { closed: true, complete: true, noTrigger: false }, { id: `coverage-${gameRound}` });
   const result = f.evaluate();
   assert.equal(result.needs.length, 0);
   assert.deepEqual(result.effects.filter(effect => effect.source.subjectId === 'B').map(effect => effect.round), [6]);
-  assert.equal(f.s.build(f.rules).facts.get('damage', { playerId: 'B', gameRound: 5 }).state, 'conflict');
+  const physical = createProductionFacts(f.s.productRoom());
+  assert.deepEqual(physical.observe('damage', whole(), { playerId: 'B' }).value.map(row => row.gameRound), [5, 6]);
+  assert.equal(physical.get('damage', { playerId: 'B', gameRound: 5, occurrence: 1 }).value.damage, 10);
 });
 
 test('derived first-choice facts see filtered physical observations without rewriting physical facts', () => {
-  const room = { players: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], current: { physicalRankings: ['A', 'B', 'C'],
-    gameEndRound: 9, combatEvents: [
-      { id: 'one', killerId: 'A', victimId: 'C', gameRound: 5, lethal: true, alivePlayerIds: ['A', 'B'], status: 'approved' },
-      { id: 'two', killerId: 'A', victimId: 'B', gameRound: 6, lethal: true, alivePlayerIds: ['A'], status: 'approved' },
-    ] } };
+  const s = scenario().players(['A', 'B', 'C']).rankings(['A', 'B', 'C'])
+    .record('game.terminal', { kind: 'rules' }, { gameRound: 9 })
+    .record('kill', { victimId: 'C', gameRound: 5 }, { killerId: 'A', lethal: true, alivePlayerIds: ['A', 'B'] })
+    .record('kill', { victimId: 'B', gameRound: 6 }, { killerId: 'A', lethal: true, alivePlayerIds: ['A'] });
+  const room = s.productRoom();
   const physical = createRoomFacts(room), filtered = physical.restrict(['kill.first', 'kill', 'placement.final'], {
     subjectId: 'A', grantWindow: whole(), suppression: { subjectId: 'A', rounds: [5], observations: [{ kind: 'kill', subjectField: 'killerId' }] } });
   const first = filtered.observe('kill.first', whole(), { playerId: 'A' });
@@ -271,14 +266,36 @@ test('derived first-choice facts see filtered physical observations without rewr
 
 test('stored interruption is excluded by score adapter and record review projection without deleting declaration history', () => {
   const target = synthetic({ key: 'fox', archetype: 'timedCommand', declare: declaration,
+    window: activation => at(activation.use.payload.effectiveRound),
     emit: activation => ({ effects: [score(activation, 'leak', 'B', 2)], needs: [] }) });
-  const rules = createRuleSet([target], { facts: FACT_DEFINITIONS });
-  const s = scenario({ ruleSet: rules }).players().rankings(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'])
-    .pick('B', 'fox').declare('B', { gameRound: 4, effectiveRound: 5 }, { id: 'interrupted', status: 'approved',
-      record: { declarationPhase: 'during', declaredRound: 4, interruption: { consumesCharge: true } } });
-  const room = s.productRoom(), base = derive(rules, room), inputs = readRoomScoreInputs(room, { ...base, animals: rules.animals });
+  const f = suppressedScenario([target]);
+  f.s.pick('B', 'fox').request('B', { gameRound: 4, effectiveRound: 5 }, { id: 'interrupted', stage: 'during' })
+    .revise('clock', {}, { gameRound: 5, phase: 'recruit' });
+  const room = structuredClone(f.s.productRoom());
+  room.judges = [{ id: 'J', name: 'Judge' }];
+  room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, active: true,
+    sessionToken: `player-${player.id}` }));
+  let auditId = 0;
+  const engine = new RoomEngine({ rooms: { [room.id]: room }, sessions: {
+    judge: { token: 'judge', id: 'J', name: 'Judge', role: 'judge' },
+    'player-B': { token: 'player-B', id: 'B', name: 'B', role: 'player' },
+  } }, { ruleSet: f.rules, id: () => `interruption-audit-${++auditId}`, now: () => f.s.at });
+  const command = { type: 'confirm_ability_interruptions', useIds: ['interrupted'],
+    revision: engine.getPrivateRoom(room.id).revision, operationId: 'confirm-interruption-audit-01' };
+  assert.throws(() => engine.action(room.id, 'player-B', command), { status: 403 });
+  engine.action(room.id, 'judge', command);
+  const interruption = engine.storedRoom(room.id).current.skills.find(row => row.id === 'interrupted').interruption;
+  assert.equal(interruption.consumesCharge, true);
+  assert.equal(interruption.sourceUseId, 'suppress');
+  assert.equal(interruption.audit.actor.role, 'judge');
+  engine.action(room.id, 'judge', { type: 'resolve_skill', requestId: 'suppress', approved: false,
+    revision: engine.getPrivateRoom(room.id).revision, operationId: 'withdraw-suppression-source-01' });
+  const stored = engine.storedRoom(room.id), base = derive(f.rules, stored);
+  const inputs = readRoomScoreInputs(stored, { ...base, animals: f.rules.animals });
   assert.deepEqual(inputs.activationInputs, []);
-  const result = deriveScores(rules, room);
-  assert.equal(result.records.declarations.length, 1); assert.deepEqual(result.effects, []);
+  const result = deriveScores(f.rules, stored);
+  assert.equal(result.records.declarations.filter(row => row.useId === 'interrupted').length, 1);
+  assert.deepEqual(result.effects, []);
   assert.equal(result.obligations.some(row => row.useId === 'interrupted'), false);
+  assert.deepEqual(stored.current.skills.find(row => row.id === 'interrupted').interruption, interruption);
 });

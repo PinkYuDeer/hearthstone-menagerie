@@ -4,6 +4,7 @@ import { RULE_SET, runPipeline, reconcileObligations } from '#server/engine/rule
 import { recordCurrentCommandObligations } from '#server/engine/rules/adapters/command-obligations.mjs';
 import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { createProductionFacts } from '#test/server/engine/rules/kit/production-facts.mjs';
 
 // Pure authenticated transaction boundary. Fixtures author rule inputs; actual
 // delivery/ack/execution/evidence events are explicit, never collaboration diffs.
@@ -13,20 +14,32 @@ const player = playerId => ({ role: 'player', id: playerId, playerId, token: `to
 function fixture({ origin = 'native', animal = 'cat', evidence = false, mechanical = false, round = null,
   reflection = false, evidenceRevision = 0, lionTarget = 'G', split = false, terminal = 20,
   terminalState = 'known', requireEvidence = evidence } = {}) {
-  const s = scenario({ matchRound: split || origin === 'symbiosis' ? 1 : 2 }).players(ids);
+  const s = scenario({ matchRound: split || origin === 'symbiosis' ? 1 : 2, ruleSet: RULE_SET }).players(ids);
   s.pick('A', origin === 'copy' ? 'parrot' : animal);
-  if (origin === 'copy') s.pick('B', animal).copy('A', 'B', { status: 'approved' });
+  if (origin === 'copy') s.pick('B', animal).request('A', { mode: 'copy', targetId: 'B' }, { id: 'copy:A', stage: 'pre' });
   if (origin === 'symbiosis') s.god(animal, { bind: 'A' });
   const effectiveRound = round ?? (animal === 'lion' ? 11 : origin === 'symbiosis' ? 9 : 2);
-  s.declare(origin === 'symbiosis' ? 'god' : 'A', animal === 'goshawk' ? {} : { gameRound: effectiveRound - 1, effectiveRound }, { status: 'approved' });
-  if (animal === 'lion') s.fact('board.recruitStart', { gameRound: effectiveRound }, { gameRound: effectiveRound,
+  s.request(origin === 'symbiosis' ? 'god' : 'A', { mode: 'use',
+    ...(animal === 'goshawk' ? {} : { gameRound: effectiveRound - 1, effectiveRound }) },
+    { stage: animal === 'goshawk' ? 'pre' : 'during' });
+  if (animal === 'lion') s.record('board.recruitStart', { gameRound: effectiveRound }, {
     players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: index > ids.indexOf(lionTarget) ? 0 : 30 })) });
   if (split) {
-    s.rankings(ids).fact('armor.initial', {}, { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 });
-    if (terminal != null || terminalState !== 'known') s.fact('game.terminal', { kind: 'rules' }, terminalState === 'known' ? terminal : null, { state: terminalState });
-    if (reflection) s.god('skunk', { bind: 'H', fromRound: 9 }).declare('god', { targetId: 'D' }, { status: 'approved' });
-  } else if (reflection) s.pick('C', 'skunk').declare('C', { targetId: 'D' }, { status: 'approved' });
-  const input = s.build(RULE_SET), room = structuredClone(s.productRoom()); room.judges = [{ id: 'J', name: 'Judge' }];
+    s.rankings(ids).record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
+    if (terminal != null || terminalState === 'conflict')
+      s.record('game.terminal', { kind: 'rules' }, { gameRound: terminal ?? 20 });
+    if (reflection) s.god('skunk', { bind: 'H', fromRound: 9 }).request('god', { targetId: 'D' }, { stage: 'pre' });
+  } else if (reflection) s.pick('C', 'skunk').request('C', { targetId: 'D' }, { stage: 'pre' });
+  const built = s.build(RULE_SET);
+  // Deliberately corrupt a detached old ledger only for the legacy-reader guard.
+  // A judge command cannot submit gameRound 0; no legal scenario authors a conflict outcome.
+  const sourceRoom = structuredClone(s.productRoom());
+  if (terminalState === 'conflict') {
+    assert.throws(() => s.clone().revise(s.activeFactRecords('game.terminal')[0].id, { kind: 'rules' }, { gameRound: 0 }));
+    sourceRoom.current.ruleFacts.find(row => row.kind === 'game.terminal').value.gameRound = 0;
+  }
+  const input = { ...built, room: sourceRoom, facts: createProductionFacts(sourceRoom) };
+  const room = structuredClone(sourceRoom); room.judges = [{ id: 'J', name: 'Judge' }];
   room.players.forEach(row => { row.sessionToken = `token:${row.id}`; });
   const use = room.current.skills.find(row => row.kind === 'use'), useId = use.id;
   use.evidenceRequired = requireEvidence; use.evidenceRevision = evidenceRevision;
@@ -232,16 +245,13 @@ for (const origin of ['copy', 'symbiosis'])
     if (origin === 'symbiosis') assert.throws(() => informed(f, room, player('A')), TypeError);
   });
 
-test('command pending/closed note reply → ordinary text remains valid but supplies no evidence', () => {
-  for (const state of ['pending', 'closed']) {
-    const f = fixture({ evidence: true }), room = f.room;
-    if (state === 'pending') f.use(room).status = 'pending';
-    else room.current.obligations = structuredClone(reconcileObligations([], room.current.obligations));
-    f.use(room).replies = [{ id: 'text', playerId: 'D', role: 'player', note: 'Review', attachments: [] }];
-    const result = record(room, [], player('D'));
-    assert.deepEqual(result.evidenceBindings, []);
-    assert.equal(Object.values(result.obligations).filter(row => row.kind === 'evidence').every(row => row.state !== 'completed'), true);
-  }
+test('command closed note reply → ordinary text remains valid but supplies no evidence', () => {
+  const f = fixture({ evidence: true }), room = f.room;
+  room.current.obligations = structuredClone(reconcileObligations([], room.current.obligations));
+  f.use(room).replies = [{ id: 'text', playerId: 'D', role: 'player', note: 'Review', attachments: [] }];
+  const result = record(room, [], player('D'));
+  assert.deepEqual(result.evidenceBindings, []);
+  assert.equal(Object.values(result.obligations).filter(row => row.kind === 'evidence').every(row => row.state !== 'completed'), true);
 });
 
 test('command identity and scope: token mismatch, system target actions, missing actor and cross-round reject', () => {

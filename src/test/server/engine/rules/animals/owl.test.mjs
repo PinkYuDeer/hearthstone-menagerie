@@ -11,6 +11,9 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { DeclarationError } from '#server/engine/rules/kernel/declarations.mjs';
+import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal, ANIMAL_CONTRACTS } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -21,29 +24,42 @@ import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/ru
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], boundary = owl.params.minBoundaryRound;
 const ruleSet = scoringRuleSet(owl);
 const rulesFor = (opponents = []) => scoringRuleSet(owl, { opponents, facts: ruleSet.facts });
-const base = (matchRound = 2) => scenario({ id: 'owl-score', matchRound }).players(roster).rankings(roster);
-function observation(builder, { requestId = 'dream', playerId = 'A', opponentId = 'C', gameRound = boundary + 1,
-  outcome = 'win', id = `battle:${gameRound}`, state = 'known', ghost } = {}) {
-  return builder.fact('battle.result', { id, requestId, playerId, gameRound },
-    { id, playerId, opponentId, gameRound, outcome, ...(ghost === undefined ? {} : { ghost }) }, { id, state, op: 'list' });
+const base = (matchRound = 2) => scenario({ id: 'owl-score', matchRound,
+  ruleSet: rulesFor([bear, turtle, skunk, parrot]) }).players(roster).rankings(roster);
+function observation(builder, { playerId = 'A', opponentId = 'C', gameRound = boundary + 1,
+  outcome = 'win', id = `battle:${gameRound}`, ghost = false } = {}) {
+  return builder.record('battle.result', { playerId, gameRound }, { opponentId, outcome, ghost, lethal: false }, { id });
 }
 function native(options = {}) {
-  return observation(base().pick('A', 'owl').declare('A', { gameRound: boundary }, { id: 'dream', status: 'approved' })
-    .fact('game.terminal', { kind: 'rules' }, options.terminal ?? boundary + 1, { id: 'terminal' }), options);
+  return observation(base().pick('A', 'owl').request('A', { gameRound: boundary }, { id: 'dream', stage: 'pre' })
+    .record('game.terminal', { kind: 'rules' }, { gameRound: options.terminal ?? boundary + 1 }, { id: 'terminal' }), options);
 }
 const god = (gameRound, matchRound = 1) => {
   const builder = observation(base(matchRound).god('owl', { bind: 'A' })
-    .declare('god', { gameRound: boundary }, { id: 'god-dream', status: 'approved' })
-    .fact('game.terminal', { kind: 'rules' }, matchRound === 1 && gameRound === 8 ? 9 : gameRound, { id: 'terminal' }),
-  { gameRound, requestId: 'god-dream' });
+    .request('god', { gameRound: boundary }, { id: 'god-dream', stage: 'pre' })
+    .record('game.terminal', { kind: 'rules' },
+      { gameRound: matchRound === 1 && gameRound === 8 ? 9 : gameRound }, { id: 'terminal' }), { gameRound });
   return matchRound === 1 && gameRound === 8
-    ? observation(builder, { gameRound: 9, outcome: 'tie', requestId: 'god-dream', id: 'god-tie:9' }) : builder;
+    ? observation(builder, { gameRound: 9, outcome: 'tie', id: 'god-tie:9' }) : builder;
 };
-const copy = () => observation(native().pick('B', 'parrot').copy('B', 'A', { id: 'copy-dream', status: 'approved' })
-  .declare('B', { gameRound: boundary }, { id: 'copied-dream', status: 'approved' }),
-{ requestId: 'copied-dream', playerId: 'B', opponentId: 'D', id: 'copy-battle' });
+const copy = () => observation(native().pick('B', 'parrot')
+  .request('B', { mode: 'copy', targetId: 'A' }, { id: 'copy-dream', stage: 'pre' })
+  .request('B', { mode: 'use', gameRound: boundary }, { id: 'copied-dream', stage: 'pre' }),
+{ playerId: 'B', opponentId: 'D', id: 'copy-battle' });
 const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const effects = result => result.effects.filter(row => row.source.animalKey === 'owl');
+function companionObservations(builder, observations) {
+  const room = structuredClone(builder.productRoom()); let sequence = 0;
+  room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active' }));
+  const engine = new RoomEngine({ rooms: { [room.id]: room } }, {
+    ruleSet: rulesFor([bear, turtle, skunk, parrot]), id: () => `owl-companion-${++sequence}`, now: () => builder.at,
+  });
+  engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
+    roomRound: room.roundNumber, revision: room.revision, gameUuid: 'owl-observed-game',
+    players: room.players }, sources: [] }));
+  for (const observation of observations) engine.applyCompanionAction(room.id, observation);
+  return engine.storedRoom(room.id);
+}
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'owl', baseline: native,
   recipient: 'A', deltas: [owl.params.nightReward], others: { C: [owl.params.nightReward] } });
 const reward = owl.params.nightReward, penalty = owl.params.dayPenalty;
@@ -64,12 +80,16 @@ const suite = describeAnimal(owl, { ruleSet, baseline: native,
   matrix: { ...interactions,
     copy: { opponents: [parrot], status: 'enabled', baseline: copy, expected: { state: 'ready', results: { A: { skillScore: reward },
       B: { skillScore: reward }, C: { skillScore: reward }, D: { skillScore: reward } } } },
-    god8: { status: 'enabled', baseline: () => god(8), expected: { state: 'ready', results: { A: { skillScore: 0 }, C: { skillScore: 0 } } } },
-    god9: { status: 'enabled', baseline: () => god(9), expected: { state: 'ready', results: { A: { skillScore: reward }, C: { skillScore: reward } } } },
-    godLater: { status: 'enabled', baseline: () => god(8, 2), expected: { state: 'ready', results: { A: { skillScore: reward }, C: { skillScore: reward } } } },
+    god8: { status: 'enabled', baseline: () => god(8),
+      expected: { state: 'ready', results: { A: { skillScore: 0 }, C: { skillScore: 0 } } } },
+    god9: { status: 'enabled', baseline: () => god(9),
+      expected: { state: 'ready', results: { A: { skillScore: reward }, C: { skillScore: reward } } } },
+    godLater: { status: 'enabled', baseline: () => god(8, 2),
+      expected: { state: 'ready', results: { A: { skillScore: reward }, C: { skillScore: reward } } } },
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'B' },
-    baseline: () => base().pick('A', 'owl').declare('A', { gameRound: boundary }, { id: 'pending-dream' }),
+    baseline: () => base().pick('A', 'owl').request('A', { gameRound: boundary }, { id: 'private-dream', stage: 'pre' }),
+    assert: projection => assert.equal(projection.current.skills.length, 1),
     forbiddenPaths: ['current.skills.*.payload.gameRound'] }],
   withdrawal: [{ recordId: 'dream', expected: { state: 'ready', results: { A: { skillScore: 0 }, C: { skillScore: 0 } } } },
     { recordId: `battle:${boundary + 1}`, expected: result => {
@@ -98,7 +118,7 @@ test('owl 梦呓: twilight audit plus a known non-triggering battle → every ze
   const before = builder.persisted(), result = evaluate(builder);
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(effects(result), []); assert.deepEqual(result.settlement.trace, []);
   assert.deepEqual(builder.persisted(), before);
-  assert.ok(before.current.scenarioFacts.some(row => row.id === 'twilight-audit'));
+  assert.ok(before.current.ruleFacts.some(row => row.id === 'twilight-audit' && row.status === 'accepted'));
 });
 
 test('owl 梦呓: nonzero and known zero battles coexist → zero provenance stays until the entire use is zero', () => {
@@ -134,28 +154,44 @@ test('owl 梦呓: copied use and God share no action identity → withdrawing a 
 });
 
 test('owl 梦呓: missing/conflicting battles → evidence need; only a closed empty window proves no trigger', () => {
-  for (const state of ['unknown', 'conflict']) {
-    const result = evaluate(native({ state }));
-    assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
-    assert.deepEqual(effects(result), []); assert.ok(result.needs.some(row => row.query.kind === 'battle.result' && row.state === state));
-  }
   const absent = native().withoutFacts('battle.result');
-  assert.equal(evaluate(absent).settlement.state, 'blocked');
-  absent.fact('battle.result', { requestId: 'dream', playerId: 'A' },
-    { closed: true, complete: true, fromRound: 1, throughRound: boundary + 1 }, { id: 'closed-battles', op: 'coverage' });
+  const conflicted = companionObservations(absent, ['win', 'loss'].map(outcome => ({
+    type: 'record_skill_battle', skillRequestId: 'dream', playerId: 'A', opponentId: 'C',
+    gameRound: boundary + 1, outcome, ghost: false, lethal: false,
+  })));
+  for (const [room, state] of [[absent.productRoom(), 'unknown'], [conflicted, 'conflict']]) {
+    const before = structuredClone(room), result = deriveScores(ruleSet, room);
+    assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
+    assert.deepEqual(effects(result), []);
+    const unresolved = result.needs.find(row => row.query.kind === 'battle.result' && row.state === state);
+    assert.ok(unresolved);
+    if (state === 'conflict') assert.equal(new Set(unresolved.refs.map(ref => ref.identity.recordId)).size, 2);
+    assert.deepEqual(room, before);
+  }
+  absent.record('kill.coverage', { playerId: 'A', metric: 'battles', fromRound: 1, throughRound: boundary + 1 },
+    { closed: true, complete: true, noTrigger: true }, { id: 'closed-battles' });
   const closed = evaluate(absent);
-  assert.equal(closed.settlement.state, 'ready'); assert.deepEqual(effects(closed), []); assert.deepEqual(closed.needs, []);
+  assert.equal(closed.settlement.state, 'ready');
+  assert.deepEqual(effects(closed), []);
+  assert.deepEqual(closed.needs, []);
 });
 
 test('owl D6: unknown or conflicting terminal blocks a nonzero outcome → known all-zero battles need no irrelevant endpoint', () => {
-  for (const state of ['unknown', 'conflict']) {
-    const builder = native().withoutFacts('game.terminal').fact('game.terminal', { kind: 'rules' }, null, { id: `terminal:${state}`, state });
-    const result = evaluate(builder);
-    assert.equal(result.settlement.state, 'blocked'); assert.deepEqual(effects(result), []);
+  const absent = native().withoutFacts('game.terminal');
+  const conflicted = companionObservations(absent, [boundary + 1, boundary + 2].map(gameRound => ({
+    type: 'set_elimination_round', playerId: 'B', gameRound,
+  })));
+  for (const [room, state] of [[absent.productRoom(), 'unknown'], [conflicted, 'conflict']]) {
+    const before = structuredClone(room), result = deriveScores(ruleSet, room);
+    assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
+    assert.deepEqual(effects(result), []);
     assert.ok(result.needs.some(row => row.query.kind === 'game.terminal' && row.state === state));
+    assert.deepEqual(room, before);
   }
   const noEvent = evaluate(native({ outcome: 'tie' }).withoutFacts('game.terminal'));
-  assert.equal(noEvent.settlement.state, 'ready'); assert.deepEqual(noEvent.needs, []); assert.deepEqual(effects(noEvent), []);
+  assert.equal(noEvent.settlement.state, 'ready');
+  assert.deepEqual(noEvent.needs, []);
+  assert.deepEqual(effects(noEvent), []);
 });
 
 test('owl 梦呓: custom fractional amounts → full precision and declaration boundaries stay structural', () => {
@@ -165,11 +201,19 @@ test('owl 梦呓: custom fractional amounts → full precision and declaration b
   assert.deepEqual(owl.declare.schema.required, ['gameRound']); assert.equal(owl.declare.schema.additionalProperties, false);
   assert.ok(owl.declare.stages.includes('pre')); assert.equal(owl.declare.charges, 1);
   for (const gameRound of [boundary - 1, 0, 6.5, null])
-    assert.throws(() => evaluate(base().pick('A', 'owl').declare('A', { gameRound }, { status: 'approved' })), TypeError);
+    assert.throws(() => base().pick('A', 'owl').request('A', { gameRound }, { stage: 'pre' }), DeclarationError);
   assert.equal(owl.present.catalogKey, owl.key); assert.ok(owl.present.formKey); assert.equal(Object.keys(owl.interactions).length, 6);
   assert.deepEqual(new Set(suite.checks.map(row => row.category)), new Set(ANIMAL_CONTRACTS));
   assert.deepEqual(suite.pending, []);
   assert.equal(suite.checks.filter(row => row.category === 'interactions').length, 9);
+});
+
+test('owl judge facts: invalid battle and terminal corrections leave stored evidence untouched', () => {
+  const builder = native(), before = builder.persisted();
+  const record = before.current.ruleFacts.find(row => row.id === `battle:${boundary + 1}`);
+  assert.throws(() => builder.revise(record.id, record.key, { ...record.value, outcome: 'broken' }), /请核对/);
+  assert.throws(() => builder.revise('terminal', { kind: 'rules' }, { gameRound: null }), /请核对/);
+  assert.deepEqual(builder.persisted(), before);
 });
 
 // 原公共来源表三种来源归位，保留标题、物理事实与实际分数断言。

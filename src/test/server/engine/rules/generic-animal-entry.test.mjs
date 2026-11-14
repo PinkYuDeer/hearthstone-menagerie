@@ -183,7 +183,6 @@ for (const { key } of scenarioAnimals.filter(animal => animal.key !== 'lion'))
     if (key === 'viper') s.command('confirm_viper_target', { requestId: request, payload: { targetId: 'D' } });
     if (['weasel', 'koi'].includes(key)) {
       request = `${key}-use`; s.request('A', payload(key), { id: request, stage: 'post' });
-      if (key === 'koi') s.dice(request, [6, 6]);
     }
     physicalFacts(s, key);
     const before = s.persisted(), derived = derive(s), subject = 'A';
@@ -229,6 +228,6 @@ for (const { key } of scenarioAnimals.filter(animal => animal.key !== 'lion'))
       .map(row => row.instanceId)].filter(Boolean).map(encodeURIComponent);
     assert.deepEqual(derived.needs.filter(row => roots.some(root => row.key.startsWith(root + ':'))), []);
     // Every observation came through the judge fact ledger; none from the kit's own fact adapter.
-    assert.deepEqual(s.input.current.scenarioFacts, []);
+    assert.equal(Object.hasOwn(s.input.current, 'scenarioFacts'), false);
     correction(s, key);
   });

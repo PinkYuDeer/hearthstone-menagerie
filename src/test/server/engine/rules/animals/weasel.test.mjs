@@ -16,15 +16,18 @@ import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fix
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
-// Pure scoring/adapter boundary: cross-game legality belongs to declaration
-// validation. These fixtures prove arithmetic and grant identity, not approval.
+// Production fact/declaration handlers on an explicit scoring fixture, not a public room lifecycle.
+// Deliberately malformed and private records remain separate reader/kernel contracts below.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(weasel);
-const base = (matchRound = 2) => scenario({ id: 'weasel-score', matchRound }).players(roster).pick('A', 'weasel').rankings(roster);
-const native = () => base().declare('A', { targetId: 'B' }, { id: 'steal', status: 'approved' });
-const god = (terminal, matchRound = 1) => base(matchRound).god('weasel', { bind: 'C' })
-  .declare('god', { targetId: 'B' }, { id: 'god-steal', status: 'approved' })
-  .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
+const declarationRules = scoringRuleSet(weasel, { opponents: [parrot] });
+const setup = (matchRound = 2) =>
+  scenario({ id: 'weasel-score', matchRound, ruleSet: declarationRules }).players(roster).rankings(roster);
+const base = matchRound => setup(matchRound).pick('A', 'weasel');
+const native = () => base().request('A', { targetId: 'B' }, { id: 'steal', stage: 'post' });
+const god = (terminal, matchRound = 1) => setup(matchRound).god('weasel', { bind: 'C' })
+  .request('god', { targetId: 'B' }, { id: 'god-steal', stage: 'post' })
+  .record('game.terminal', { kind: 'rules' }, { gameRound: terminal }, { id: 'terminal' });
 const amount = weasel.params.amount;
 const byOrigin = (result, origin) => result.effects.filter(row => row.source.animalKey === 'weasel' && row.source.origin === origin);
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'weasel', baseline: () => terminalForMatrix(native()),
@@ -34,8 +37,9 @@ describeAnimal(weasel, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: amount }, B: { skillScore: -amount } } },
   dependencies: [{ kind: 'game.terminal', baseline: () => god(9) }],
   matrix: { ...interactions,
-    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
-      .declare('D', { targetId: 'C' }, { id: 'copied-steal', status: 'approved' }),
+    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot')
+      .request('D', { mode: 'copy', targetId: 'A' }, { id: 'copy:D', stage: 'pre' })
+      .request('D', { mode: 'use', targetId: 'C' }, { id: 'copied-steal', stage: 'post' }),
     expected: { state: 'ready', results: { A: { skillScore: amount }, B: { skillScore: -amount },
       C: { skillScore: -amount }, D: { skillScore: amount } } } },
     god8: { status: 'enabled', baseline: () => god(8), expected: result => assert.ok(byOrigin(result, 'symbiosis').every(row => row.delta === 0)) },
@@ -76,11 +80,9 @@ test('weasel 窃取: declaration metadata → postgame schema and previous-game 
 });
 
 test('weasel 窃取: authored self target → native and God postgame uses reject', () => {
-  const invalidNative = base().declare('A', { targetId: 'A' }, { id: 'self-steal', status: 'approved' });
-  const invalidGod = base(1).god('weasel', { bind: 'C' })
-    .declare('god', { targetId: 'C' }, { id: 'self-god-steal', status: 'approved' });
-  assert.throws(() => runPipeline(invalidNative.build(ruleSet)), /Invalid weasel target/);
-  assert.throws(() => runPipeline(invalidGod.build(ruleSet)), /Invalid weasel target/);
+  assert.throws(() => base().request('A', { targetId: 'A' }, { id: 'self-steal', stage: 'post' }), { status: 400 });
+  assert.throws(() => setup(1).god('weasel', { bind: 'C' })
+    .request('god', { targetId: 'C' }, { id: 'self-god-steal', stage: 'post' }), { status: 400 });
 });
 
 test('weasel 窃取: current persisted use and target withdrawal → deriveScores recomputes without rewriting history', () => {

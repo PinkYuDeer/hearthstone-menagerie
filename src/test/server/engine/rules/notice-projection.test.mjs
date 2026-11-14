@@ -5,14 +5,14 @@ import { sourceScenario, declare } from '#test/server/support/room.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
-// Public pure-pipeline inputs isolate DTO projection from the old command authority.
+// Production declarations and fact handlers author the module inputs; DTO projection stays pure.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 test('fox actual fact: stale closed/conflicted legacy binding cannot hide a corrected real target notice', () => {
   for (const state of ['closed', 'conflict']) {
-    const s = scenario().players(ids).pick('A', 'fox').rankings(ids)
-      .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' })
-      .fact('opponent.actual', { requestId: 'use:A', playerId: 'A', gameRound: 2 }, { opponentId: 'D' });
+    const s = scenario({ ruleSet: RULE_SET }).players(ids).pick('A', 'fox').rankings(ids)
+      .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
+      .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
     const input = s.build(RULE_SET);
     const scoreInputs = { ...input.scoreInputs, resolutions: [{ kind: 'foxTarget', useId: 'use:A',
       state: state === 'conflict' ? 'conflict' : 'known', closed: state === 'closed', targetId: 'E' }] };
@@ -44,25 +44,21 @@ test('fox generic actions: recruit opponent supplies a private preview; actual p
 });
 for (const animalKey of ['lion', 'cat', 'rabbit', 'fox', 'goshawk'])
   test(`${animalKey} notice: qualified immunity/reflection → actual recipient and reversal fields`, () => {
-    const s = scenario().players(ids);
+    const s = scenario({ ruleSet: RULE_SET }).players(ids);
     [animalKey, 'bear', 'skunk', 'turtle', 'weasel', 'monkey', 'deer', 'koi']
       .forEach((key, index) => s.pick(ids[index], key));
-    s.rankings(ids).fact('game.terminal', { kind: 'rules' }, 12)
-      .declare('C', { targetId: 'D' }, { status: 'approved' });
+    s.rankings(ids).record('game.terminal', { kind: 'rules' }, { gameRound: 12 })
+      .request('C', { targetId: 'D' }, { stage: 'pre' });
     const effectiveRound = animalKey === 'lion' ? 11 : 2;
     if (['lion', 'cat', 'rabbit', 'fox'].includes(animalKey))
-      s.declare('A', { gameRound: effectiveRound - 1, effectiveRound }, { status: 'approved' });
-    if (animalKey === 'goshawk') s.declare('A', {}, { status: 'approved' })
-      .fact('armor.initial', { requestId: 'use:A' }, { A: 2, B: 9, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 });
-    if (animalKey === 'fox') s.fact('opponent.actual', { requestId: 'use:A', playerId: 'A', gameRound: 2 }, { opponentId: 'D' });
-    if (animalKey === 'lion') s.fact('board.recruitStart', { requestId: 'use:A', gameRound: 11 }, {
-      gameRound: 11, phase: 'recruit', boundary: 'round_start',
+      s.request('A', { gameRound: effectiveRound - 1, effectiveRound }, { stage: 'during' });
+    if (animalKey === 'goshawk') s.request('A', {}, { stage: 'pre' })
+      .record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 9, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
+    if (animalKey === 'fox') s.record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
+    if (animalKey === 'lion') s.record('board.recruitStart', { gameRound: 11 }, {
       players: [...ids.filter(id => id !== 'D'), 'D'].map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) });
     const input = s.build(RULE_SET);
-    const scoreInputs = animalKey === 'lion' ? { ...input.scoreInputs,
-      resolutions: [...input.scoreInputs.resolutions.filter(row => row.kind !== 'lionTarget'),
-        { kind: 'lionTarget', state: 'known', useId: 'use:A', gameRound: 11, targetId: 'D' }] } : input.scoreInputs;
-    const derived = { ...input, ...runPipeline({ ...input, scoreInputs }), scoreInputs };
+    const derived = { ...input, ...runPipeline(input) };
     if (animalKey === 'fox') assert.equal(projectSkillNotices(input.room, derived, { isJudge: true })
       .some(row => row.animalKey === 'fox'), false);
     const notice = projectSkillNotices(input.room, derived, { isJudge: true, includeClosed: animalKey === 'fox' })
@@ -88,13 +84,13 @@ test('pangolin notice: approved opening notice and reflection → affected recip
 });
 
 test('goshawk notice: later symbiotic immunity → earlier valid restriction stays visible with both time segments', () => {
-  const s = scenario({ matchRound: 1 }).players(ids);
+  const s = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids);
   ['goshawk', 'turtle', 'weasel', 'deer', 'monkey', 'koi', 'elephant', 'panda']
     .forEach((key, index) => s.pick(ids[index], key));
   s.god('bear', { bind: 'D', fromRound: 9 }).rankings(ids)
-    .declare('A', {}, { status: 'approved' })
-    .fact('game.terminal', { kind: 'rules' }, 20)
-    .fact('armor.initial', { requestId: 'use:A' }, { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 });
+    .request('A', {}, { stage: 'pre' })
+    .record('game.terminal', { kind: 'rules' }, { gameRound: 20 })
+    .record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
   const input = s.build(RULE_SET), derived = { ...input, ...runPipeline(input) };
   const notice = projectSkillNotices(input.room, derived, { isJudge: true }).find(row => row.requestId === 'use:A');
   assert.deepEqual(notice.targetIds, ['D']);

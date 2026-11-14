@@ -11,6 +11,7 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { createProductionFacts } from '#test/server/engine/rules/kit/production-facts.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const photoSha = 'e992930e3dc557458d8d32e5655b961e978750edcf13b227c2c689927c00555c';
@@ -30,17 +31,28 @@ function fixture({ source = 'native', matchRound = 2, terminal = 12, opponents =
     s.pick('B', 'rhino').pick('A', 'parrot')
       .request('A', { mode: 'copy', targetId: 'B' }, { id: 'copy-rhino', stage: 'pre' });
   } else s.pick('A', 'rhino');
-  if (terminal != null) s.fact('game.terminal', { kind: 'rules' }, terminal);
-  const evaluate = recordedObligations => runPipeline({ ...s.build(rules), ...(recordedObligations ? { recordedObligations } : {}) });
-  return { s, rules, evaluate };
+  if (terminal != null) s.record('game.terminal', { kind: 'rules' }, { gameRound: terminal });
+  let recorded = {};
+  // Real derived obligation state and the receipt writer feed the real fact reader.
+  const evaluate = (recordedObligations = recorded) => {
+    const input = s.build(rules), room = structuredClone(s.productRoom());
+    room.judges = [{ id: 'judge' }]; room.current.obligations = recordedObligations;
+    return runPipeline({ ...input, facts: createProductionFacts(room), recordedObligations });
+  };
+  const receipt = (work, { digest = work.digest, actorId = 'judge', actorRole = 'judge' } = {}) => {
+    const result = evaluate(), state = result.obligationState, current = state[work.key];
+    recorded = recordObligationReceipt(state, { id: `receipt:${work.key}:${actorId}`, key: work.key, digest,
+      generation: current.generation, kind: work.kind, actorId, actorRole, at: '2026-11-13T00:00:00.000Z',
+      useId: work.useId, instanceId: work.instanceId, scope: s.build(rules).scoreInputs.scope, audience: work.audience,
+      ...(work.content.executionRange ? { executionRange: work.content.executionRange } : {}) });
+  };
+  return { s, rules, evaluate, receipt };
 }
 
-function confirm(f, works = execution(f.evaluate()), { digest, value = { confirmed: true }, state = 'known' } = {}) {
-  for (const work of works) for (const playerId of work.audience) {
-    f.s.fact('execution.confirmed', { requestId: work.useId, obligationKey: work.key,
-      obligationDigest: digest ?? work.digest, playerId }, value,
-    { id: `manual:${work.key}:${playerId}:${digest ?? work.digest}`, state });
-  }
+function confirm(f, works = execution(f.evaluate())) {
+  for (const work of f.evaluate().obligations.filter(row => row.kind === 'notify'))
+    f.receipt(work, { actorId: 'delivery-system', actorRole: 'system' });
+  for (const work of works) f.receipt(work);
 }
 
 function reflect(f, targetId, { copy = false, god = false } = {}) {
@@ -124,9 +136,9 @@ test('rhino odd reflection: restricted player becomes exempt, never must gain ar
     && work.audience.includes('B')), false);
   assert.equal(groupFor(result, 'B').completed, false);
   assert.equal(result.effects.some(effect => effect.reflectionReward), false);
-  f.s.fact('game.clock', {}, { gameRound: 11, phase: 'recruit' }, { id: 'clock11' });
+  f.s.record('game.clock', {}, { gameRound: 11, phase: 'recruit' }, { id: 'clock' });
   assert.equal(f.evaluate().effects.some(effect => effect.reflectionReward), false);
-  f.s.withdraw('clock11').fact('game.clock', {}, { gameRound: 12, phase: 'recruit' }, { id: 'clock12' });
+  f.s.revise('clock', {}, { gameRound: 12, phase: 'recruit' });
   result = f.evaluate();
   assert.deepEqual(result.effects.filter(effect => effect.reflectionReward).map(effect => [effect.recipient, effect.delta]), [['D', 0.5]]);
   assert.equal(restrictions(result).some(effect => /mustGain|gainRequired/.test(effect.rule)), false);
@@ -160,7 +172,7 @@ test('rhino even/three reflection: restore restriction or exemption, per-layer s
   assert.equal(restrictions(holder.evaluate()).some(effect => effect.recipient === 'A'), false);
   const three = fixture({ opponents: [skunk, parrot] });
   reflect(three, 'B', { copy: true, god: true });
-  three.s.fact('game.clock', {}, { gameRound: 12, phase: 'recruit' });
+  three.s.record('game.clock', {}, { gameRound: 12, phase: 'recruit' });
   result = three.evaluate();
   assert.ok(restrictions(result).filter(effect => effect.originalRecipient === 'B').every(effect => effect.rule === 'armor.gainExempt'));
   assert.deepEqual(result.effects.filter(effect => effect.reflectionReward).map(effect => [effect.recipient, effect.delta]).sort(),
@@ -189,17 +201,19 @@ test('rhino missing proof: all notifications acknowledged, initial armor and sta
         at: '2026-11-13T00:00:00.000Z' });
     }
   }
-  f.s.fact('armor.initial', { playerId: 'B' }, 30);
+  f.s.record('armor.initial', {}, { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, id === 'B' ? 30 : 0])) });
   let result = f.evaluate(recorded);
   assert.ok(result.executionGroups.every(group => !group.completed && !group.notification));
   assert.equal(result.effects.some(effect => effect.kind === 'score'), false);
   const b = execution(result).filter(work => work.audience.includes('B'));
-  confirm(f, b, { digest: 'stale-digest' });
+  assert.throws(() => f.receipt(b[0], { digest: 'stale-digest' }), /Obligation receipt is stale/);
   assert.equal(groupFor(f.evaluate(recorded), 'B').completed, false);
-  confirm(f, b, { value: { confirmed: false } });
+  assert.throws(() => f.s.record('execution.confirmed', { playerId: 'B' }, { confirmed: false }));
   assert.equal(groupFor(f.evaluate(recorded), 'B').completed, false);
   const conflict = fixture();
-  confirm(conflict, execution(conflict.evaluate()), { state: 'conflict' });
+  // An unbound historical receipt is rejected; no fabricated conflict fact can substitute for it.
+  assert.throws(() => conflict.receipt(execution(conflict.evaluate())[0], { actorRole: 'player' }),
+    /Receipt cannot complete this obligation/);
   result = conflict.evaluate();
   assert.ok(result.executionGroups.every(group => !group.completed));
   assert.equal(result.effects.some(effect => effect.kind === 'score'), false);
@@ -209,7 +223,7 @@ test('rhino unknown terminal: unbounded manual receipt cannot pre-complete a who
   const f = fixture({ terminal: null });
   const before = f.evaluate();
   assert.ok(execution(before).every(work => work.receiptRole === null && work.content.executionRange.throughRound === null));
-  confirm(f);
+  assert.throws(() => confirm(f), /Receipt cannot complete this obligation/);
   const after = f.evaluate();
   assert.ok(after.executionGroups.every(group => !group.completed));
   assert.equal(after.effects.some(effect => effect.kind === 'score'), false);

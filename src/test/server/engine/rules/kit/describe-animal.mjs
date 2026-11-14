@@ -100,12 +100,14 @@ export function describeAnimal(definition, { ruleSet = createRuleSet([definition
   for (const dependency of dependencies) add(`missing:${dependency.kind}`, 'missingEvidence', () => {
     assert.ok(definition.uses.includes(dependency.kind), 'Dependency contracts must belong to uses');
     const builder = builderFor(dependency), known = evaluate(builder, dependency);
-    assert.ok(builder.persisted().current.scenarioFacts.some(row => row.kind === dependency.kind && row.state === 'known' && !row.withdrawn),
+    // A derived fact or an empty-but-closed list is proved by different ledger kinds.
+    const evidenceKinds = dependency.evidenceKinds ?? [dependency.kind];
+    assert.ok(evidenceKinds.length && evidenceKinds.every(kind => builder.activeFactRecords(kind).length),
       'Each dependency needs a baseline with actual observations or closure, not an already-missing branch');
     if (dependency.baselineExpected) expectResult(known, dependency.baselineExpected, dependency.kind);
-    const missing = evaluate(builder.withoutFacts(dependency.kind), dependency);
-    assert.equal(builder.withoutFacts(dependency.kind).persisted().current.scenarioFacts
-      .some(row => row.kind === dependency.kind), false);
+    const without = evidenceKinds.reduce((fixture, kind) => fixture.withoutFacts(kind), builder);
+    const missing = evaluate(without, dependency);
+    for (const kind of evidenceKinds) assert.equal(without.activeFactRecords(kind).length, 0);
     if (dependency.expected) expectResult(missing, dependency.expected, dependency.kind);
     else assert.ok(missing.needs?.some(row => row.query?.kind === dependency.kind)
       || missing.notApplicable?.some(row => row.kind === dependency.kind), 'Missing evidence must be need or justified notApplicable');
@@ -144,15 +146,17 @@ export function describeAnimal(definition, { ruleSet = createRuleSet([definition
     entry.assert?.(projection); assert.deepEqual(builder.persisted(), before);
   });
   for (const [index, entry] of withdrawal.entries()) add(`withdrawal:${entry.id ?? index}`, 'withdrawal', () => {
-    const builder = builderFor(entry), before = builder.persisted(); evaluate(builder, entry);
+    const builder = builderFor(entry), before = builder.persisted(), beforeFacts = builder.factHistoryIds();
+    evaluate(builder, entry);
     if (typeof entry.apply === 'function') entry.apply(builder);
     else { assert.equal(typeof entry.recordId, 'string'); builder.withdraw(entry.recordId); }
     const after = builder.persisted(), result = evaluate(builder, entry);
     expectResult(result, entry.expected, 'withdrawal');
     assert.deepEqual(after.rounds, before.rounds);
     for (const previous of before.current.skills) assert.ok(after.current.skills.some(row => row.id === previous.id), 'Withdrawal must retain declaration history');
-    for (const previous of before.current.scenarioFacts) assert.ok(after.current.scenarioFacts.some(row => row.id === previous.id), 'Withdrawal must retain fact history');
-    assert.deepEqual(after.current.scenarioLocks, before.current.scenarioLocks);
+    const afterFacts = new Set(builder.factHistoryIds());
+    for (const id of beforeFacts) assert.ok(afterFacts.has(id), 'Withdrawal must retain fact history');
+    assert.deepEqual(after.current.locks, before.current.locks);
     assert.deepEqual(animalSemantics(evaluate(builder.replay(), entry)), animalSemantics(result));
     entry.history?.(after, before);
   });

@@ -22,14 +22,16 @@ const restrictions = result => result.effects.filter(effect => effect.kind === '
 
 // 模块边界：真实声明验证、动物登记钩子与规范化输入坐标；命令鉴权与HTTP隐私由房间测试负责。
 function fixture({ gameRound = 5, death = null, matchRound = 2, source = 'native', opponents = [] } = {}) {
-  const rules = rulesFor(...opponents), s = scenario({ ruleSet: rules, matchRound }).players().rankings(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
+  const order = death == null ? ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] : ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'A'];
+  const rules = rulesFor(...opponents), s = scenario({ ruleSet: rules, matchRound })
+    .players().rankings(order);
   if (source === 'god') s.god('koala', { bind: 'A' });
   else if (source === 'copy') {
     s.pick('B', 'koala').pick('A', 'parrot').request('A', { mode: 'copy', targetId: 'B' }, { id: 'grant', stage: 'pre' });
   } else s.pick('A', 'koala');
   s.request(source === 'god' ? 'god' : 'A', { gameRound, ...(source === 'copy' ? { mode: 'use' } : {}) },
     { id: 'koala-use', stage: 'pre' });
-  if (death != null) s.fact('eliminationRound', { playerId: 'A' }, death, { id: 'subject-death' });
+  if (death != null) s.record('eliminationRound', { playerId: 'A' }, { gameRound: death }, { id: 'subject-death' });
   const inputs = [];
   const evaluate = () => {
     const input = s.build(rules);
@@ -124,7 +126,7 @@ test('koala reflection and immunity: odd layers exempt sleep without demanding p
   assert.equal(result.obligations.some(work => ['notify', 'acknowledge', 'evidence'].includes(work.kind)
     && work.audience.includes('B')), false);
   assert.equal(result.effects.filter(effect => effect.reflectionReward).length, 0, 'unknown current clock cannot award a future reversal');
-  f.s.fact('game.clock', {}, { gameRound: 5, phase: 'recruit' }, { id: 'actual-clock' });
+  f.s.record('game.clock', {}, { gameRound: 5, phase: 'recruit' }, { id: 'actual-clock' });
   result = f.evaluate();
   assert.deepEqual(result.effects.filter(effect => effect.reflectionReward).map(effect => [effect.recipient, effect.delta]), [['D', 0.5]]);
   f.s.pick('E', 'parrot').request('E', { mode: 'copy', targetId: 'D' }, { id: 'copy-reflect', stage: 'pre' })

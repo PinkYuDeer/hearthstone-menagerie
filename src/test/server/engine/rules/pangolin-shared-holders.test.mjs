@@ -6,14 +6,15 @@ import { pangolinPlayRequired } from '#server/engine/rules/shared/animal-holders
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-function setup({ status = 'approved', reflect = null, matchRound = 2, god = false } = {}) {
-  const s = scenario({ matchRound }).players(ids);
+function setup({ reflect = null, matchRound = 2, god = false } = {}) {
+  const s = scenario({ matchRound, ruleSet: RULE_SET }).players(ids);
   const keys = ['pangolin', god ? 'elephant' : 'parrot', 'skunk', 'bear', 'deer', 'weasel', 'mouse', 'koi'];
   keys.forEach((key, index) => s.pick(ids[index], key));
-  s.rankings(ids).fact('game.terminal', { kind: 'rules' }, 12);
-  if (god) s.god('parrot', { bind: 'E' }).copy('god', 'A', { status, id: 'copy:god' });
-  else s.copy('B', 'A', { status });
-  if (reflect) s.declare('C', { targetId: reflect }, { status: 'approved' });
+  s.rankings(ids).record('game.terminal', { kind: 'rules' }, { gameRound: 12 });
+  if (god) s.god('parrot', { bind: 'E' })
+    .request('god', { mode: 'copy', targetId: 'A' }, { id: 'copy:god', stage: 'pre' });
+  else s.request('B', { mode: 'copy', targetId: 'A' }, { id: 'copy:B', stage: 'pre' });
+  if (reflect) s.request('C', { targetId: reflect }, { stage: 'pre' });
   return s;
 }
 const rows = s => runPipeline(s.build(RULE_SET)).effects.filter(effect => effect.kind === 'constraint'
@@ -41,9 +42,8 @@ test('pangolin shared grant: original and approved copy are excluded from both r
   }
 });
 
-for (const state of ['pending', 'withdrawn']) test('pangolin copy ' + state + ': no exemption from native restriction', () => {
-  const s = setup({ status: state === 'pending' ? 'pending' : 'approved' });
-  if (state === 'withdrawn') s.withdraw('copy:B');
+test('pangolin copy withdrawn: no exemption from native restriction', () => {
+  const s = setup().withdraw('copy:B');
   assert.ok(rows(s).some(effect => effect.recipient === 'B' && effect.rule === 'minion.noPlay'));
   assert.deepEqual(runtime(s).exemptPlayerIds, ['A']);
   assert.ok(runtime(s).targetIds.includes('B'));

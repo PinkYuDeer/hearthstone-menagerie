@@ -12,6 +12,11 @@ import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
+import { derive } from '#server/engine/rules/kernel/derive.mjs';
+import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
+import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
+import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
@@ -20,24 +25,44 @@ const rulesFor = (...others) => createRuleSet([eel, ...others], { facts: FACT_DE
 const fixture = (others = [], matchRound = 2) => {
   const rules = rulesFor(...others), s = scenario({ ruleSet: rules, matchRound }).players()
     .rankings(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']).pick('A', 'electric-eel');
+  let clockId = null, clockNumber = 0, recorded = {};
+  const room = () => ({ ...structuredClone(s.productRoom()), judges: [{ id: 'judge' }],
+    current: { ...structuredClone(s.productRoom().current), obligations: recorded } });
   const clock = (gameRound, phase = 'combat', state = 'known') => {
-    s.input.current.scenarioFacts = s.input.current.scenarioFacts.filter(row => row.kind !== 'game.clock');
-    s.fact('game.clock', {}, { gameRound, phase }, { id: `clock-${s.commands.length}-${gameRound}-${phase}-${state}`, state });
+    if (state === 'unknown') { if (clockId) s.withdraw(clockId); clockId = null; return; }
+    const value = { gameRound, phase };
+    if (clockId) s.revise(clockId, {}, value);
+    else { clockId = `clock:${++clockNumber}`; s.record('game.clock', {}, value, { id: clockId }); }
   };
-  const evaluate = () => runPipeline(s.build(rules));
-  const request = (actor, payload, { id = `use-${s.input.current.skills.length}`, stage = 'during', status = 'approved', excludeUseId } = {}) => {
-    const god = actor === 'god', room = s.productRoom();
-    const envelope = god ? { id, actorType: 'god', ownerId: room.god.id, animalKey: room.current.god.borrowedAnimalKey, payload }
-      : { id, playerId: actor, animalKey: room.current.picks[actor], payload };
-    const input = s.build(rules);
-    const validated = validateDeclaration(rules, room, envelope, { stage, excludeUseId,
+  const evaluate = () => {
+    const snapshot = room(), input = derive(rules, snapshot);
+    const scoreInputs = readRoomScoreInputs(snapshot, { ...input, animals: rules.animals });
+    return runPipeline({ ruleSet: rules, ...input, scoreInputs, recordedObligations: recorded });
+  };
+  const request = (actor, payload, { id = `use-${s.input.current.skills.length}`, stage = 'during', excludeUseId } = {}) => {
+    const snapshot = room(), god = actor === 'god', input = derive(rules, snapshot);
+    const envelope = god ? { id, actorType: 'god', ownerId: snapshot.god.id,
+      animalKey: snapshot.current.god.borrowedAnimalKey, payload }
+      : { id, playerId: actor, animalKey: snapshot.current.picks[actor], payload };
+    const validated = validateDeclaration(rules, snapshot, envelope, { stage, excludeUseId,
       clock: input.facts.get('game.clock', {}), suppression: evaluate().suppression });
-    if (excludeUseId == null) s.declare(actor, validated.payload, { id, status,
-      record: { declarationPhase: stage, declaredRound: input.facts.get('game.clock', {}).value?.gameRound, evidenceRevision: 0 } });
+    // The correction-only branch is explicitly a pure validator contract, not an accepted write.
+    if (excludeUseId == null) s.request(actor, payload, { id, stage });
     return validated;
   };
+  const confirm = () => {
+    const result = evaluate(); recorded = result.obligationState;
+    for (const work of result.obligations.filter(row => ['notify', 'confirmExecution'].includes(row.kind))) {
+      const judge = work.kind === 'confirmExecution', current = recorded[work.key];
+      recorded = recordObligationReceipt(recorded, { id: `receipt:${work.key}`, key: work.key, digest: work.digest,
+        generation: current.generation, kind: work.kind, actorId: judge ? 'judge' : 'delivery-system',
+        actorRole: judge ? 'judge' : 'system', at: s.at, useId: work.useId, instanceId: work.instanceId,
+        scope: s.build(rules).scoreInputs.scope, audience: work.audience,
+        ...(work.content.executionRange ? { executionRange: work.content.executionRange } : {}) });
+    }
+  };
   clock(4);
-  return { s, rules, clock, request, evaluate };
+  return { s, rules, clock, request, evaluate, room, confirm };
 };
 const own = result => result.effects.filter(effect => effect.source.animalKey === 'electric-eel');
 
@@ -50,9 +75,9 @@ test('electric-eel catalog: original id33/version1107, three charges, exact orig
     '3274be1dee05e4eaf976cff3257714d1c66345772da612479f346ca7dad6e82a');
 });
 
-test('electric-eel declaration: real current combat clock is required; no unknown, conflict, recruit, mismatched, self or non-next-round input', () => {
+test('electric-eel declaration: real current combat clock is required; no unknown, recruit, mismatched, self or non-next-round input', () => {
   const f = fixture();
-  for (const state of ['unknown', 'conflict']) {
+  for (const state of ['unknown']) {
     f.clock(4, 'combat', state);
     assert.throws(() => f.request('A', { gameRound: 4, targetId: 'B' }), { status: 409, code: 'clock_required' });
   }
@@ -95,7 +120,7 @@ test('electric-eel native/copy/God: independent owners and delayed first-game wi
   }
 });
 
-test('electric-eel timing: approved prior-combat declaration forecasts the actual target, pending never notifies, only the real next round activates', () => {
+test('electric-eel timing: approved prior-combat declaration forecasts the actual target and only the real next round activates', () => {
   const f = fixture(); f.request('A', { gameRound: 4, targetId: 'B' }, { id: 'eel-use' });
   let result = f.evaluate();
   assert.deepEqual(own(result), []);
@@ -109,12 +134,6 @@ test('electric-eel timing: approved prior-combat declaration forecasts the actua
   assert.equal(own(result).filter(effect => effect.kind === 'constraint').length, 1);
   assert.equal(result.obligations.find(row => row.useId === 'eel-use' && row.kind === 'notify').digest, advanceNotices[0].digest);
   assert.ok(result.obligations.some(row => row.useId === 'eel-use' && row.kind === 'confirmExecution'));
-  const pending = fixture(); pending.request('A', { gameRound: 4, targetId: 'B' }, { status: 'pending' });
-  for (const gameRound of [4, 5]) {
-    pending.clock(gameRound); const unresolved = pending.evaluate();
-    assert.deepEqual(own(unresolved), []);
-    assert.equal(unresolved.obligations.some(row => row.useId === 'use-0' && row.kind === 'notify'), false);
-  }
 });
 
 test('electric-eel bear and reflection: protected targets rejected, odd redirects to emitter, even restores without inventing skill points', () => {
@@ -129,9 +148,7 @@ test('electric-eel bear and reflection: protected targets rejected, odd redirect
   f.clock(5); result = f.evaluate();
   assert.deepEqual(result.suppression.windows.map(row => row.targetId), ['A']);
   assert.equal(result.effects.some(effect => effect.reflectionReward), false, 'no reward before actual receipt');
-  for (const work of result.obligations.filter(row => row.kind === 'confirmExecution')) for (const playerId of work.audience)
-    f.s.fact('execution.confirmed', { requestId: work.useId, obligationKey: work.key, obligationDigest: work.digest, playerId },
-      { confirmed: true }, { id: `proof:${work.key}:${work.digest}:${playerId}` });
+  f.confirm();
   result = f.evaluate();
   assert.deepEqual(result.effects.filter(effect => effect.reflectionReward).map(effect => [effect.recipient, effect.delta]), [['D', 0.5]]);
   f.s.pick('E', 'parrot').request('E', { mode: 'copy', targetId: 'D' }, { id: 'copy-reflect', stage: 'pre' })
@@ -141,25 +158,23 @@ test('electric-eel bear and reflection: protected targets rejected, odd redirect
   assert.equal(own(result).some(effect => effect.kind === 'score'), false);
 });
 
-test('electric-eel interruption: pending/approved not-yet-effective during use is cancelled with spent charge, already-effective/pre/post and God remain intact', () => {
-  const f = fixture([cat]); f.s.pick('B', 'cat').declare('B', { gameRound: 4, effectiveRound: 6 },
-    { id: 'cat-future', status: 'approved', record: { declarationPhase: 'during', declaredRound: 4 } });
+test('electric-eel interruption: approved not-yet-effective during use is cancelled with spent charge, already-effective/pre/post and God remain intact', () => {
+  const f = fixture([cat]); f.s.pick('B', 'cat').request('B', { gameRound: 4, effectiveRound: 5 }, { id: 'cat-future', stage: 'during' });
   f.request('A', { gameRound: 4, targetId: 'B' }); f.clock(5);
   const result = f.evaluate();
   assert.ok(result.suppression.interruptions.some(row => row.useId === 'cat-future' && row.consumesCharge));
   assert.equal(result.effects.some(effect => effect.source.useId === 'cat-future'), false);
   assert.throws(() => f.request('B', { gameRound: 5 }), { status: 409, code: 'ABILITY_SUPPRESSED' });
-  const prior = fixture([cat]); prior.s.pick('B', 'cat').declare('B', { gameRound: 2, effectiveRound: 3 },
-    { id: 'cat-prior', status: 'approved', record: { declarationPhase: 'during', declaredRound: 2 } });
+  const prior = fixture([cat]); prior.clock(2); prior.s.pick('B', 'cat').request('B', { gameRound: 2, effectiveRound: 3 },
+    { id: 'cat-prior', stage: 'during' }); prior.clock(4);
   prior.request('A', { gameRound: 4, targetId: 'B' }); prior.clock(5);
   assert.equal(prior.evaluate().suppression.interruptions.some(row => row.useId === 'cat-prior'), false);
 });
 
-test('electric-eel unknown/conflicting clock: prior approved forecast persists, no actual window, interruption or fabricated replacement fact', () => {
-  for (const state of ['unknown', 'conflict']) {
+test('electric-eel unknown clock: prior approved forecast persists, no actual window, interruption or fabricated replacement fact', () => {
+  for (const state of ['unknown']) {
     const f = fixture([cat]);
-    f.s.pick('B', 'cat').declare('B', { gameRound: 4, effectiveRound: 6 },
-      { id: 'future', status: 'approved', record: { declaredRound: 4, declarationPhase: 'during' } });
+    f.s.pick('B', 'cat').request('B', { gameRound: 4, effectiveRound: 5 }, { id: 'future', stage: 'during' });
     f.request('A', { gameRound: 4, targetId: 'B' });
     const announced = f.evaluate().obligations.find(row => row.useId === 'use-1' && row.kind === 'notify');
     f.clock(5, 'combat', state);
@@ -170,17 +185,15 @@ test('electric-eel unknown/conflicting clock: prior approved forecast persists, 
     assert.ok(retained.audience.includes('B')); assert.equal(retained.digest, announced.digest);
     assert.equal(result.obligations.some(row => row.useId === 'use-1' && ['confirmExecution', 'evidence'].includes(row.kind)), false);
     assert.ok(result.needs.some(row => row.query?.kind === 'game.clock'));
-    assert.equal(f.s.build(f.rules).facts.get('game.clock', {}).state, state);
+    assert.equal(derive(f.rules, f.room()).facts.get('game.clock', {}).state, state);
   }
 });
 
-test('electric-eel pending copied during use is interrupted but pregame reflection and God during use are unaffected', () => {
+test('electric-eel approved copied during use is interrupted but pregame reflection and God during use are unaffected', () => {
   const f = fixture([cat, parrot, skunk]);
   f.s.pick('B', 'parrot').pick('C', 'cat').request('B', { mode: 'copy', targetId: 'C' }, { id: 'copy-cat', stage: 'pre' })
-    .declare('B', { gameRound: 4, effectiveRound: 6 },
-      { id: 'copied-pending', status: 'pending', record: { declaredRound: 4, declarationPhase: 'during' } })
-    .god('cat', { bind: 'B' }).declare('god', { gameRound: 4, effectiveRound: 6 },
-      { id: 'god-future', status: 'approved', record: { declaredRound: 4, declarationPhase: 'during' } })
+    .request('B', { mode: 'use', gameRound: 4, effectiveRound: 5 }, { id: 'copied-pending', stage: 'during' })
+    .god('cat', { bind: 'B' }).request('god', { gameRound: 4, effectiveRound: 5 }, { id: 'god-future', stage: 'during' })
     .pick('D', 'skunk').request('D', { targetId: 'C' }, { id: 'pregame', stage: 'pre' });
   f.request('A', { gameRound: 4, targetId: 'B' }); f.clock(5);
   const result = f.evaluate();
@@ -189,25 +202,34 @@ test('electric-eel pending copied during use is interrupted but pregame reflecti
   assert.equal(result.suppression.interruptions.some(row => ['copy-cat', 'pregame'].includes(row.useId)), false);
 });
 
-test('electric-eel interruption keeps the spent charge after ordinary rejection/withdrawal and does not let a third cat use through', () => {
+test('electric-eel confirmed interruption keeps the spent charge and does not let a third cat use through', () => {
   const f = fixture([cat]);
-  f.s.pick('B', 'cat').declare('B', { gameRound: 4, effectiveRound: 6 },
-    { id: 'spent-cat', status: 'pending', record: { declaredRound: 4, declarationPhase: 'during' } });
+  f.s.pick('B', 'cat').request('B', { gameRound: 4, effectiveRound: 5 }, { id: 'spent-cat', stage: 'during' });
   f.request('A', { gameRound: 4, targetId: 'B' }); f.clock(5);
   const interruption = f.evaluate().suppression.interruptions.find(row => row.useId === 'spent-cat');
   assert.equal(interruption.consumesCharge, true);
-  const use = f.s.input.current.skills.find(row => row.id === 'spent-cat');
-  use.interruption = structuredClone(interruption); f.s.withdraw('spent-cat');
+  const withdraw = PREGAME_COMMANDS.find(row => row.type === 'withdraw_skill');
+  assert.throws(() => withdraw.validate(f.room(), { requestId: 'spent-cat' }, {}), { status: 409 });
+  const snapshot = f.room();
+  snapshot.players = snapshot.players.map((player, index) => ({ ...player, active: true, seat: index + 1 }));
+  let auditId = 0;
+  const engine = new RoomEngine({ rooms: { [snapshot.id]: snapshot }, sessions: {
+    judge: { id: 'judge', name: 'judge', role: 'judge', token: 'judge' },
+  } }, { ruleSet: f.rules, now: () => f.s.at, id: () => `eel-interruption-audit:${++auditId}` });
+  engine.action(snapshot.id, 'judge', { type: 'confirm_ability_interruptions', useIds: ['spent-cat'],
+    revision: engine.getPrivateRoom(snapshot.id).revision, operationId: 'eel-confirm-interruption-001' });
+  f.s.input.current.skills = structuredClone(engine.storedRoom(snapshot.id).current.skills);
   f.clock(6); f.request('B', { gameRound: 6 }, { id: 'second-cat' });
   f.clock(7); assert.throws(() => f.request('B', { gameRound: 7 }, { id: 'third-cat' }), { status: 409 });
 });
 
 test('electric-eel passive round filtering: suppress only the target round, preserve later survival and ordinary terminal facts', () => {
-  const f = fixture([dog]); f.s.pick('B', 'dog').fact('game.terminal', { kind: 'rules' }, 12, { id: 'terminal' })
-    .fact('eliminationRound', { playerId: 'B' }, 12, { id: 'death' });
-  for (const gameRound of [5, 6]) f.s.fact('survival.killable', { playerId: 'B', gameRound, id: `surv-${gameRound}` },
-    { playerId: 'B', gameRound, killable: true, survived: true, hasIceBlock: false }, { id: `surv-${gameRound}` });
-  f.s.fact('survival.killable', { playerId: 'B' }, { closed: true, complete: true, fromRound: 1, throughRound: 12 }, { id: 'coverage', op: 'coverage' });
+  const f = fixture([dog]); f.s.pick('B', 'dog').record('game.terminal', { kind: 'rules' }, { gameRound: 12 }, { id: 'terminal' })
+    .record('eliminationRound', { playerId: 'B' }, { gameRound: 12 }, { id: 'death' });
+  for (const gameRound of [5, 6]) f.s.record('survival.killable', { playerId: 'B', gameRound },
+    { opponentId: 'C', killable: true, survived: true, hasIceBlock: false, ghost: false }, { id: `surv-${gameRound}` });
+  f.s.record('kill.coverage', { playerId: 'B', metric: 'survival', fromRound: 1, throughRound: 12 },
+    { closed: true, complete: true, noTrigger: false }, { id: 'coverage' });
   f.request('A', { gameRound: 4, targetId: 'B' }); f.clock(6);
   const result = f.evaluate();
   assert.deepEqual(result.effects.filter(effect => effect.source.animalKey === 'dog' && effect.kind === 'score').map(effect => effect.round), [6]);

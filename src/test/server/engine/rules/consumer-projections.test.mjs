@@ -6,7 +6,7 @@ import { animalStats } from '#server/engine/animal-stats.mjs';
 import { createAnimalCatalogSeed, AnimalCatalogStore } from '#server/engine/animal-catalog.mjs';
 import { godServiceEvents, godBureauParticipation } from '#server/achievements/god-bureau.mjs';
 import { DiscussionStore } from '#server/community/discussions.mjs';
-import { ANIMAL_KEYS, ANIMAL_NAMES } from '#server/engine/rules/bootstrap.mjs';
+import { ANIMAL_KEYS, ANIMAL_NAMES, RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { RULES_VERSION } from '#server/engine/rules/ruleset.mjs';
 import { catalogAnimalId, CATALOG_ANIMAL_COUNT as ANIMAL_ROLE_COUNT } from '#server/engine/animal-catalog.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -24,7 +24,7 @@ function history(origin = 'copy') {
     : origin === 'symbiosis' ? ['cat', 'hedgehog', 'parrot', 'rabbit', 'fox', 'peacock', 'goshawk', 'weasel']
       : origin === 'god-copy' ? ['cat', 'hedgehog', 'turtle', 'rabbit', 'fox', 'peacock', 'goshawk', 'weasel']
         : ['parrot', 'hedgehog', 'turtle', 'cat', 'rabbit', 'fox', 'peacock', 'goshawk'];
-  const b = scenario({ id: 'consumer-history', matchRound: 1 }).players(ids).rankings(ids);
+  const b = scenario({ id: 'consumer-history', matchRound: 1, ruleSet: RULE_SET }).players(ids).rankings(ids);
   choices.forEach((key, i) => b.pick(ids[i], key));
   if (origin === 'copy') b.copy('A', 'C', { id: 'saved-copy', status: 'approved' });
   if (origin === 'symbiosis' || origin === 'god-copy') b.god(origin === 'symbiosis' ? 'turtle' : 'parrot', { owner: 'god-seat', bind: 'A' });

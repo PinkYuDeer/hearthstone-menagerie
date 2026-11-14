@@ -5,22 +5,57 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 import { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
 import { projectExecutionStates } from '#server/engine/rules/adapters/execution-state-projection.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { applyProductionFact } from '#test/server/engine/rules/kit/production-facts.mjs';
+import { opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
+import { tier } from '#test/server/support/ingest-cases/ingest-upgrade.mjs';
+import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
+import { PLAYING_EXECUTION_COMMANDS } from '#server/engine/room/commands/playing-execution.mjs';
 
-// Pure projection/kernel boundary: synthetic canonical records go through the real
-// deriveScores pipeline. No mocked Effects, needs or obligation completion outcomes.
+// Projection/kernel boundary over production-authored declarations and facts.
+// Exact kernel receipts below exercise the projector, not delivery/authentication lifecycle.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-08T12:00:00.000Z';
-function room(animal = 'cat', payload = { gameRound: 3, effectiveRound: 4 }) {
-  return { id: 'execution-projection', roundNumber: 2, phase: 'playing',
-    players: ids.map(id => ({ id, name: id, seat: ids.indexOf(id) + 1 })), judges: [{ id: 'judge' }],
-    baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { rulesVersion: '1013',
-      picks: { A: animal }, physicalRankings: [], god: {}, ruleFacts: [],
-      skills: [{ id: 'use:A', playerId: 'A', animalKey: animal, kind: 'use',
-        status: 'approved', payload, createdAt: at }], combatEvents: [], battleReports: [] } };
+const builders = new WeakMap();
+function room(animal = 'cat', payload = { gameRound: 3, effectiveRound: 4 }, picks = {}) {
+  const builder = scenario({ id: 'execution-projection', ruleSet: RULE_SET, at }).players(ids).pick('A', animal);
+  for (const [playerId, key] of Object.entries(picks)) builder.pick(playerId, key);
+  if (animal !== 'pangolin') builder.declare('A', payload);
+  const value = builder.input;
+  value.players.forEach((player, index) => { player.seat = index + 1; });
+  value.judges = [{ id: 'judge' }]; builders.set(value, builder);
+  return value;
 }
 function fact(value, kind, key, data) {
-  value.current.ruleFacts.push({ id: `fact:${value.current.ruleFacts.length}`, kind, key, value: data, status: 'accepted', version: 1,
-    scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null } });
+  const id = 'fact:' + (value.current.ruleFacts?.length ?? 0);
+  applyProductionFact(value, { type: 'record_rule_fact', operationId: 'execution-projection-record-' + id.replace(':', '-'),
+    kind, key, value: data }, { isJudge: true, name: 'judge' }, { now: () => at, id: () => id });
+  return id;
+}
+function revise(value, id, data) {
+  const row = value.current.ruleFacts.find(entry => entry.id === id);
+  applyProductionFact(value, { type: 'revise_rule_fact', operationId: 'execution-projection-revise-' + id.replace(':', '-') + '-' + row.version,
+    factId: row.id, version: row.version, key: row.key, value: data, note: 'correct physical observation' },
+  { isJudge: true, name: 'judge' }, { now: () => at, id: () => id });
+}
+function evidence(value, captures) {
+  // Raw source observations -> fixed server seal -> production admission. No accepted pool or verdict is authored here.
+  const snapshot = opponentFactSnapshot({ room: value }, { captures });
+  let sequence = 0;
+  const accepted = acceptIngestSnapshot(value, snapshot, { at, id: () => 'projection-admission-' + ++sequence });
+  assert.equal(accepted.changed, true);
+  for (const [path, item] of Object.entries(accepted.patch)) {
+    if (path.startsWith('current.')) value.current[path.slice(8)] = structuredClone(item);
+    else value[path] = structuredClone(item);
+  }
+  return snapshot;
+}
+function requireEvidence(value) {
+  const command = PLAYING_EXECUTION_COMMANDS.find(row => row.type === 'require_skill_evidence');
+  const input = { ...value, current: { ...value.current, ruleProjection: { executionStates: states(value) } } };
+  const payload = { type: command.type, requestId: 'use:A', requireEvidence: true }, ctx = { actor: { role: 'judge', id: 'judge' } };
+  command.validate(input, payload, ctx);
+  value.current.skills = command.write(input, payload, ctx).patch['current.skills'];
 }
 const derive = value => deriveScores(RULE_SET, value);
 const states = value => projectExecutionStates(value, derive(value));
@@ -74,7 +109,7 @@ test('04执行投影：真实违规测量闭合机械执行，保留violation而
 });
 
 test('04执行投影：已投递但待截图的真实义务不被执行完成掩盖', () => {
-  const value = room(); value.current.skills[0].evidenceRequired = true;
+  const value = room(); requireEvidence(value);
   receipts(value, ['notify', 'acknowledge', 'confirmExecution']);
   assert.equal(states(value)['use:A'].executionStatus, 'pending_evidence');
   receipts(value, ['evidence']);
@@ -85,10 +120,11 @@ test('04执行投影：机械执行原测量冲突为conflict，缺测量仅pend
   const value = room(); value.formalCompanion = { enabled: true };
   receipts(value, ['notify']);
   assert.equal(states(value)['use:A'].executionStatus, 'pending_evidence');
-  fact(value, 'tavern.upgrade', { playerId: 'B', gameRound: 4 },
-    { upgraded: false, fromTier: 2, toTier: 2, explicitEvent: false });
-  fact(value, 'tavern.upgrade', { playerId: 'B', gameRound: 4 },
-    { upgraded: true, fromTier: 2, toTier: 3, explicitEvent: false });
+  const snapshot = evidence(value, [2, 3].map(currentTier => ({ next: false, actual: false,
+    events: [tier(1, 3, 2), tier(2, 4, currentTier)] })));
+  const observed = derive(value).facts.get('tavern.upgrade', { playerId: 'A', gameRound: 4 });
+  assert.equal(observed.source, 'ingest_auto');
+  assert.ok(observed.refs.every(ref => ref.evidenceRefs.some(proof => proof.snapshotDigest === snapshot.digest)));
   const d = derive(value);
   assert.ok(d.executionGroups.some(row => row.observations.some(observation => observation.state === 'conflict')));
   assert.equal(projectExecutionStates(value, d)['use:A'].executionStatus, 'conflict');
@@ -106,10 +142,10 @@ test('04执行投影：已闭合狐狸窗口无伪造closedAt，旧notify收条�
 
 test('04执行投影：目标真实更正退休旧投递，重新通知而非继承完成', () => {
   const value = room('fox', { gameRound: 3, effectiveRound: 4 });
-  fact(value, 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: false });
+  const observed = fact(value, 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: false });
   receipts(value, ['notify', 'acknowledge']);
   assert.equal(states(value)['use:A'].executionStatus, 'confirmed');
-  value.current.ruleFacts[0].value.opponentId = 'C';
+  revise(value, observed, { opponentId: 'C', ghost: false });
   const before = structuredClone(value), state = states(value)['use:A'];
   assert.deepEqual(state.targetIds, ['C']);
   assert.equal(state.executionStatus, 'awaiting_notification');
@@ -122,17 +158,19 @@ test('04执行投影：目标缺证与冲突分别来自同次needs，不借旧�
   let state = states(value)['use:A'];
   assert.equal(state.executionStatus, 'awaiting_target');
   assert.equal(state.lionTargetState, 'awaiting_board');
-  fact(value, 'board.recruitStart', { gameRound: 11 }, { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) });
-  fact(value, 'board.recruitStart', { gameRound: 11 }, { players: [...ids].reverse().map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) });
+  evidence(value, [ids, [...ids].reverse()].map(order => ({ next: false, actual: false,
+    frames: [{ seq: 1, kind: 'player_snapshot', gameRound: 11, phase: 'recruit', observedAt: at,
+      payload: { boundary: 'round_start', quality: 'observed_partial', players: order.map((playerId, index) => ({
+        playerId: ids.indexOf(playerId) + 1, placement: index + 1, health: 30 })) } }] })));
+  assert.equal(derive(value).facts.get('board.recruitStart', { gameRound: 11 }).source, 'ingest_auto');
   state = states(value)['use:A'];
   assert.equal(state.executionStatus, 'conflict');
   assert.equal(state.lionTargetState, 'conflict');
 });
 
 test('04执行投影：完整真实狮子榜给原目标，反弹给实际target，不回填旧lion字段', () => {
-  const value = room('lion', { gameRound: 10 });
-  value.current.picks.C = 'skunk';
-  value.current.skills.push({ id: 'use:C', playerId: 'C', animalKey: 'skunk', kind: 'use', status: 'approved', payload: { targetId: 'H' } });
+  const value = room('lion', { gameRound: 10 }, { C: 'skunk' });
+  builders.get(value).declare('C', { targetId: 'H' });
   fact(value, 'board.recruitStart', { gameRound: 11 }, { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) });
   const state = states(value)['use:A'];
   assert.equal(state.lionTargetState, 'bound');
@@ -147,10 +185,15 @@ test('04执行投影：苍鹰初甲缺失awaiting_armor，实际完整初甲后�
   assert.equal(states(value)['use:A'].executionStatus, 'no_effect');
 });
 
-test('04执行投影：God未绑定来自instance，真实终局早于共生窗口只投影ineffective', () => {
-  const value = room('cat'); value.roundNumber = 1;
-  value.god = { id: 'god' }; value.current.god = { borrowedAnimalKey: 'cat' };
-  value.current.skills[0] = { ...value.current.skills[0], id: 'use:god', actorType: 'god', ownerId: 'god', playerId: null };
+test('04执行投影：God未绑定合法赛前声明来自instance，真实终局早于共生窗口只投影ineffective', () => {
+  // An unbound first-game Cat cannot be requested: during requires binding; pre is outside Cat's declaration stages.
+  for (const [stage, message] of [['during', /请先确认本局共生对象/], ['pre', /当前阶段不能发动本动物技能/]]) {
+    const rejected = scenario({ id: 'unbound-cat', matchRound: 1, ruleSet: RULE_SET, at }).players(ids).god('cat');
+    assert.throws(() => rejected.request('god', { gameRound: 3, effectiveRound: 4 }, { stage }), message);
+  }
+  const builder = scenario({ id: 'unbound-god', matchRound: 1, ruleSet: RULE_SET, at }).players(ids).god('skunk')
+    .request('god', { targetId: 'B' }, { stage: 'pre' });
+  const value = builder.input;
   let state = states(value)['use:god'];
   assert.equal(state.awaitingBinding, true);
   assert.equal(state.effectStatus, 'awaiting_binding');
@@ -161,7 +204,7 @@ test('04执行投影：God未绑定来自instance，真实终局早于共生窗�
 });
 
 test('04执行投影：免疫无须执行，不伪造通知/执行回执', () => {
-  const value = room('fox', { gameRound: 3, effectiveRound: 4 }); value.current.picks.B = 'bear';
+  const value = room('fox', { gameRound: 3, effectiveRound: 4 }, { B: 'bear' });
   fact(value, 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: false });
   const state = states(value)['use:A'];
   assert.equal(state.immune, true);
@@ -172,22 +215,22 @@ test('04执行投影：免疫无须执行，不伪造通知/执行回执', () =>
 test('04执行投影：兔窗读同次人工clock，unknown/active/expired保持记录不变', () => {
   const value = room('rabbit');
   assert.equal(states(value)['use:A'].receiptWindow.state, 'unknown');
-  clock(value, 3);
+  const observed = clock(value, 3);
   assert.equal(states(value)['use:A'].receiptWindow.state, 'active');
-  value.current.ruleFacts[0].value.gameRound = 5;
+  revise(value, observed, { gameRound: 5, phase: 'recruit' });
   assert.equal(states(value)['use:A'].receiptWindow.state, 'expired');
 });
 
 test('04执行投影：无skills穿山甲grant通知使用instance根，狐狸预告不证明实际对位且只读旧derivation', () => {
-  const passive = room('pangolin'); passive.current.skills = [];
+  const passive = room('pangolin');
   const d = derive(passive), notices = projectSkillNotices(passive, d, { isJudge: true });
   assert.equal(notices[0].requestId, 'native:A:pangolin');
   assert.equal(projectExecutionStates(passive, d)['native:A:pangolin'].executionStatus, 'awaiting_notification');
   assert.equal(passive.current.skills.length, 0);
   const value = room('fox', { gameRound: 3, effectiveRound: 4 });
-  fact(value, 'opponent.next', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: false });
+  const forecast = fact(value, 'opponent.next', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: false });
   const before = derive(value);
-  fact(value, 'opponent.next', { playerId: 'A', gameRound: 4 }, { opponentId: 'C', ghost: false });
+  revise(value, forecast, { opponentId: 'C', ghost: false });
   const preview = projectSkillNotices(value, before, { isJudge: true })[0];
   assert.deepEqual(preview.targetIds, ['B']);
   assert.equal(preview.awaitingActualOpponent, true);

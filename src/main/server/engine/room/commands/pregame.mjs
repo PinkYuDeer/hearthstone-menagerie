@@ -2,7 +2,6 @@
  * receipts. Animal legality lives only in kernel/declarations.mjs. */
 import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
@@ -48,7 +47,7 @@ function source(room, payload, ctx, god) {
   return { playerId: own.id, actorType: 'player', ownerId: own.id, animalKey: room.current.picks[own.id],
     kind: payload.kind ?? payload.payload?.mode, payload: clone(payload.payload ?? {}) };
 }
-const ruleSetFor = ctx => ctx.options.ruleSet ?? RULE_SET;
+const ruleSetFor = ctx => ctx.ruleSet;
 function checked(room, envelope, ctx, options = {}) {
   return validateDeclaration(ruleSetFor(ctx), room, envelope, {
     clock: readGameClock(room), suppression: room.current.ruleProjection?.suppression, ...options });

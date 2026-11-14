@@ -37,8 +37,16 @@ for (const [animal, kind, value] of [
   [hedgehog, 'damage', { playerId: 'A', killerId: 'B', gameRound: 10, thresholdMet: true }],
 ]) test(`${animal.key} requires real measurements instead of a legacy trigger flag`, () => {
   const rules = createRuleSet([animal], { facts: FACT_DEFINITIONS });
-  const input = scenario().players(roster).pick('A', animal.key).rankings(roster)
-    .fact('game.terminal', { kind: 'rules' }, 12).fact(kind, { playerId: 'A', gameRound: 10 }, value, { op: 'list' }).build(rules);
+  const builder = scenario({ ruleSet: rules }).players(roster).pick('A', animal.key).rankings(roster)
+    .record('game.terminal', { kind: 'rules' }, { gameRound: 12 });
+  assert.throws(() => builder.record(kind, { playerId: 'A', gameRound: 10 }, value), /请核对/);
+  // Restored legacy source corruption is a defensive reader boundary, not a legal room write.
+  const room = structuredClone(builder.productRoom());
+  if (kind === 'damage') room.current.damageReports = [{ id: 'legacy', playerId: 'A', gameRound: 10,
+    status: 'approved', ...value }];
+  else room.current.battleReports = [{ id: 'legacy', playerId: 'A', gameRound: 10, metric: 'survival',
+    status: 'approved', ...value }];
+  const input = { ...builder.build(rules), room, facts: createRoomFacts(room) };
   const result = runPipeline(input);
   assert.equal(result.effects.some(effect => effect.delta !== undefined), false);
   assert.ok(result.needs.some(need => need.query.kind === kind));

@@ -13,17 +13,19 @@ import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fix
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
-// Pure scoring/adapter boundary: authored facts certify arithmetic and grants,
-// not public approval reachability or command permission enforcement.
+// Production fact/declaration handlers on an explicit scoring fixture, not a public room lifecycle.
+// Deliberately malformed and private records remain separate reader/kernel contracts below.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(deer);
+const declarationRules = scoringRuleSet(deer, { opponents: [parrot] });
 const rulesFor = (opponents = []) => scoringRuleSet(deer, { opponents, facts: ruleSet.facts });
-const base = (matchRound = 2, order = ['B', 'C', 'D', 'A', 'E', 'F', 'G', 'H']) =>
-  scenario({ id: 'deer-score', matchRound }).players(roster).pick('A', 'deer').rankings(order);
-const native = () => base().declare('A', { targetId: 'B' }, { id: 'link', status: 'approved' });
-const god = (terminal, matchRound = 1) => base(matchRound).god('deer', { bind: 'C' })
-  .declare('god', { targetId: 'B' }, { id: 'god-link', status: 'approved' })
-  .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
+const setup = (matchRound = 2, order = ['B', 'C', 'D', 'A', 'E', 'F', 'G', 'H']) =>
+  scenario({ id: 'deer-score', matchRound, ruleSet: declarationRules }).players(roster).rankings(order);
+const base = (matchRound, order) => setup(matchRound, order).pick('A', 'deer');
+const native = () => base().request('A', { targetId: 'B' }, { id: 'link', stage: 'pre' });
+const god = (terminal, matchRound = 1) => setup(matchRound).god('deer', { bind: 'C' })
+  .request('god', { targetId: 'B' }, { id: 'god-link', stage: 'pre' })
+  .record('game.terminal', { kind: 'rules' }, { gameRound: terminal }, { id: 'terminal' });
 const scoreFor = (result, playerId, origin) => result.effects.filter(row => row.source.animalKey === 'deer'
   && row.recipient === playerId && (!origin || row.source.origin === origin)).reduce((sum, row) => sum + row.delta, 0);
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'deer', baseline: () => terminalForMatrix(native()),
@@ -33,8 +35,9 @@ describeAnimal(deer, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: 4 }, B: { skillScore: 0 } } },
   dependencies: [{ kind: 'placement.final' }, { kind: 'game.terminal', baseline: () => god(9) }],
   matrix: { ...interactions,
-    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
-      .declare('D', { targetId: 'B' }, { id: 'copied-link', status: 'approved' }),
+    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot')
+      .request('D', { mode: 'copy', targetId: 'A' }, { id: 'copy:D', stage: 'pre' })
+      .request('D', { mode: 'use', targetId: 'B' }, { id: 'copied-link', stage: 'pre' }),
     expected: { state: 'ready', results: { A: { skillScore: 4 }, D: { skillScore: 3 } } } },
     god8: { status: 'enabled', baseline: () => god(8), expected: result => assert.equal(scoreFor(result, 'C', 'symbiosis'), 0) },
     god9: { status: 'enabled', baseline: () => god(9), expected: result => assert.equal(scoreFor(result, 'C', 'symbiosis'), 2) },
@@ -48,18 +51,18 @@ describeAnimal(deer, { ruleSet, baseline: native,
 
 test('deer 联动: skill subject reaches disabled rank → target rank never grants a copied bonus', () => {
   const builder = base(2, ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'A'])
-    .declare('A', { targetId: 'B' }, { id: 'last-link', status: 'approved' });
+    .request('A', { targetId: 'B' }, { id: 'last-link', stage: 'pre' });
   const result = runPipeline(builder.build(ruleSet));
   assert.equal(scoreFor(result, 'A'), 0);
   assert.equal(result.effects.find(row => row.source.animalKey === 'deer').kind, 'note');
-  assert.equal(builder.persisted().current.rankings.at(-1), 'A');
+  assert.equal(builder.build(ruleSet).facts.get('placement.final', { playerId: 'A' }).value, 8);
 });
 
 test('deer 联动: fractional placement table and immutable base → full precision difference survives', () => {
   const scores = [9.75, 7.1, 6.3, 5.125, 4, 3, 2, 1];
-  const builder = scenario({ baseScores: scores }).players(roster).pick('A', 'deer')
+  const builder = scenario({ baseScores: scores, ruleSet: declarationRules }).players(roster).pick('A', 'deer')
     .rankings(['B', 'C', 'D', 'A', 'E', 'F', 'G', 'H'])
-    .declare('A', { targetId: 'B' }, { id: 'fractional-link', status: 'approved' });
+    .request('A', { targetId: 'B' }, { id: 'fractional-link', stage: 'pre' });
   const result = runPipeline(builder.build(ruleSet));
   assert.equal(scoreFor(result, 'A'), scores[0] - scores[3]);
   assert.deepEqual(builder.persisted().baseScores, scores);
@@ -76,7 +79,8 @@ test('deer 联动: whole-game terminal unknown → no unrelated gate; delayed Go
 
 test('deer 联动: copied subject keeps its own placement → copied target cannot disable the parrot subject', () => {
   const builder = base(2, ['B', 'D', 'C', 'E', 'F', 'G', 'H', 'A']).pick('D', 'parrot')
-    .copy('D', 'A', { status: 'approved' }).declare('D', { targetId: 'B' }, { id: 'copy-link', status: 'approved' });
+    .request('D', { mode: 'copy', targetId: 'A' }, { id: 'copy:D', stage: 'pre' })
+    .request('D', { mode: 'use', targetId: 'B' }, { id: 'copy-link', stage: 'pre' });
   const result = runPipeline(builder.build(rulesFor([parrot])));
   assert.equal(scoreFor(result, 'D', 'copy'), 2);
   assert.equal(result.effects[0].source.grantUseId, 'copy:D');
@@ -91,11 +95,9 @@ test('deer 联动: production read adapter receives a saved declaration → deri
 });
 
 test('deer 联动: authored self target lacks a prebinding God provenance → invalid native and already-bound uses reject', () => {
-  const invalidNative = base().declare('A', { targetId: 'A' }, { id: 'self-link', status: 'approved' });
-  const invalidGod = base(1).god('deer', { bind: 'C' })
-    .declare('god', { targetId: 'C' }, { id: 'self-god-link', status: 'approved' });
-  assert.throws(() => runPipeline(invalidNative.build(ruleSet)), /Invalid deer target/);
-  assert.throws(() => runPipeline(invalidGod.build(ruleSet)), /Invalid deer target/);
+  assert.throws(() => base().request('A', { targetId: 'A' }, { id: 'self-link', stage: 'pre' }), { status: 400 });
+  assert.throws(() => setup(1).god('deer', { bind: 'C' })
+    .request('god', { targetId: 'C' }, { id: 'self-god-link', stage: 'pre' }), { status: 400 });
 });
 
 // 原公共来源表的三种来源：保留原标题、真实声明与该动物实际积分断言。

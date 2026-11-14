@@ -67,7 +67,7 @@ test('real Node loader evaluates only elephant across pure constructor, scenario
     const { projectPublicRoom } = await import('#test/server/engine/rules/kit/public-projection.mjs');
     const rules = createRuleSet([elephant], {facts: FACT_DEFINITIONS});
     const game = scenario({ruleSet: rules}).players(['A','B','C','D','E','F','G','H']).pick('A','elephant')
-      .rankings(['B','C','D','E','F','G','H','A']).fact('eliminationRound', {playerId:'A'}, 12);
+      .rankings(['B','C','D','E','F','G','H','A']).record('eliminationRound', {playerId:'A'}, {gameRound:12});
     const result = runPipeline(game.build(rules));
     deriveGrants(game.persisted(), {animals: rules.animals});
     projectPublicRoom(game.productRoom(), {playerId:'A'});

@@ -9,16 +9,16 @@ import { constraint } from '#server/engine/rules/kernel/effects.mjs';
 import { applyReflection, reflectionLayerLedger } from '#server/engine/rules/interactions/reflection.mjs';
 import { whole } from '#server/engine/rules/kernel/windows.mjs';
 
-// Pure pipeline scenarios isolate execution from HTTP. The public declaration
-// test below additionally drives persisted records through deriveScores.
+// Authored rule-module setups use production declaration/fact commands and real
+// readers; the public test below additionally drives the room through deriveScores.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // Persisted records behind the redacted public DTO.
 const raw = s => s.engine.getPrivateRoom(s.room.id);
 function base(animal = 'cat', matchRound = 2) {
-  const s = scenario({ matchRound }).players(ids);
+  const s = scenario({ matchRound, ruleSet: RULE_SET }).players(ids);
   [animal, 'bear', 'skunk', 'turtle', 'parrot', 'monkey', 'weasel', 'deer']
     .forEach((key, index) => s.pick(ids[index], key));
-  return s.rankings(ids).fact('game.terminal', { kind: 'rules' }, 12);
+  return s.rankings(ids).record('game.terminal', { kind: 'rules' }, { gameRound: 12 });
 }
 const run = (s, recordedObligations = {}, mechanical = false, notificationConfirmations = []) => {
   const input = s.build(RULE_SET);
@@ -35,8 +35,8 @@ function receipt(result, row, actorId, actorRole) {
 const rewards = result => result.effects.filter(row => row.nonScoreReflection);
 
 test('cat execution: notification alone → no reward; actual acknowledgement → corresponding execution and one reward', () => {
-  const s = base().declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' })
-    .declare('C', { targetId: 'D' }, { status: 'approved' });
+  const s = base().request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
+    .request('C', { targetId: 'D' }, { stage: 'pre' });
   const first = run(s), notify = work(first, 'notify', 'D');
   assert.deepEqual(rewards(first), []);
   const delivered = run(s, receipt(first, notify, 'delivery-system', 'system'));
@@ -49,14 +49,15 @@ test('cat execution: notification alone → no reward; actual acknowledgement �
 });
 
 test('fox mechanical execution: acknowledgement → no reward; exact judge execution → reward; changed chain → old receipt unusable', () => {
-  const s = base('fox').declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' })
-    .declare('C', { targetId: 'D' }, { status: 'approved' })
-    .fact('opponent.actual', { requestId: 'use:A', playerId: 'A', gameRound: 2 }, { opponentId: 'D' });
+  const s = base('fox').request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
+    .request('C', { targetId: 'D' }, { stage: 'pre' })
+    .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
   const first = run(s, {}, true), ack = run(s, receipt(first, work(first, 'acknowledge', 'D'), 'A', 'player'), true);
   assert.deepEqual(rewards(ack), []);
   const complete = run(s, receipt(ack, work(ack, 'confirmExecution', 'D'), 'judge', 'judge'), true);
   assert.equal(rewards(complete).length, 1);
-  const changed = s.clone().copy('E', 'C', { status: 'approved' }).declare('E', { targetId: 'D' }, { status: 'approved' });
+  const changed = s.clone().request('E', { mode: 'copy', targetId: 'C' }, { id: 'copy:E', stage: 'pre' })
+    .request('E', { mode: 'use', targetId: 'D' }, { stage: 'pre' });
   const revised = run(changed, complete.obligationState, true);
   assert.deepEqual(rewards(revised), []);
   const current = work(revised, 'confirmExecution', 'D'), old = work(complete, 'confirmExecution', 'D');
@@ -65,24 +66,24 @@ test('fox mechanical execution: acknowledgement → no reward; exact judge execu
 });
 
 test('cat three-layer reflection: completed actual instruction → native/copy/God signed shares once, self-layer receives none', () => {
-  const s = base('cat', 1).declare('A', { gameRound: 8, effectiveRound: 9 }, { status: 'approved' })
-    .declare('C', { targetId: 'D' }, { status: 'approved' }).copy('E', 'C', { status: 'approved' })
-    .declare('E', { targetId: 'D' }, { status: 'approved' }).god('skunk', { bind: 'H' })
-    .declare('god', { targetId: 'D' }, { status: 'approved' });
+  const s = base('cat', 1).request('A', { gameRound: 8, effectiveRound: 9 }, { stage: 'during' })
+    .request('C', { targetId: 'D' }, { stage: 'pre' }).request('E', { mode: 'copy', targetId: 'C' }, { id: 'copy:E', stage: 'pre' })
+    .request('E', { mode: 'use', targetId: 'D' }, { stage: 'pre' }).god('skunk', { bind: 'H' })
+    .request('god', { targetId: 'D' }, { stage: 'pre' });
   const first = run(s), complete = run(s, receipt(first, work(first, 'confirmExecution', 'D'), 'judge', 'judge'));
   const reward = RULE_SET.animals.find(row => row.key === 'skunk').params.nonScoreReward;
   assert.deepEqual(Object.fromEntries(rewards(complete).map(row => [row.source.origin, row.delta])),
     { native: reward, copy: -reward, symbiosis: reward });
-  const self = base().declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' })
-    .declare('C', { targetId: 'C' }, { status: 'approved' });
+  const self = base().request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
+    .request('C', { targetId: 'C' }, { stage: 'pre' });
   const selfFirst = run(self), selfDone = run(self, receipt(selfFirst, work(selfFirst, 'confirmExecution', 'C'), 'judge', 'judge'));
   assert.deepEqual(rewards(selfDone), []);
 });
 
 test('goshawk continuous restriction: unrelated round-nine boundary → same logical work and one reward', () => {
-  const s = base('goshawk', 1).declare('A', {}, { status: 'approved' })
-    .declare('C', { targetId: 'D' }, { status: 'approved' })
-    .fact('armor.initial', { requestId: 'use:A' }, { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 });
+  const s = base('goshawk', 1).request('A', {}, { stage: 'pre' })
+    .request('C', { targetId: 'D' }, { stage: 'pre' })
+    .record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
   const first = run(s), finished = run(s, receipt(first, work(first, 'confirmExecution', 'D'), 'judge', 'judge'));
   assert.equal(rewards(finished).length, 1);
   const split = run(s.clone().god('bear', { bind: 'H' }), finished.obligationState);
@@ -92,19 +93,20 @@ test('goshawk continuous restriction: unrelated round-nine boundary → same log
 });
 
 test('qualified mechanical execution: closed actual fact → reward; withdrawal of proof → completion and reward disappear', () => {
-  const s = base('cat').declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' })
-    .declare('C', { targetId: 'D' }, { status: 'approved' });
-  const proven = s.clone().fact('tavern.upgrade', { requestId: 'use:A', playerId: 'D', gameRound: 2 },
-    { upgraded: true }, { id: 'upgraded' });
+  const s = base('cat').request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
+    .request('C', { targetId: 'D' }, { stage: 'pre' });
+  const proven = s.clone().record('tavern.upgrade', { playerId: 'D', gameRound: 2 },
+    { upgraded: true, fromTier: null, toTier: null, explicitEvent: true }, { id: 'upgraded' });
   const complete = run(proven);
   assert.equal(rewards(complete).length, 1);
+  // This ID is a real ledger fact: withdraw dispatches withdraw_rule_fact, not a skill mutation.
   const withdrawn = run(proven.clone().withdraw('upgraded'), complete.obligationState);
   assert.equal(withdrawn.obligationState[work(withdrawn, 'confirmExecution', 'D').key].state, 'open');
   assert.deepEqual(rewards(withdrawn), []);
 });
 
 test('pangolin two opening rounds → one logical execution and one non-score reflection share', () => {
-  const s = base('pangolin').declare('C', { targetId: 'D' }, { status: 'approved' });
+  const s = base('pangolin').request('C', { targetId: 'D' }, { stage: 'pre' });
   const first = run(s), row = first.obligations.find(row => row.kind === 'acknowledge' && row.content.originalRecipient === 'D');
   const done = run(s, receipt(first, row, 'D', 'player'));
   assert.equal(done.effects.filter(row => row.kind === 'constraint' && row.recipient === 'D').length, 2);
@@ -112,9 +114,10 @@ test('pangolin two opening rounds → one logical execution and one non-score re
 });
 
 test('goshawk two original targets redirect to source → independent execution receipts and reward shares', () => {
-  const s = base('goshawk').declare('A', {}, { status: 'approved' }).declare('C', { targetId: 'D' }, { status: 'approved' })
-    .copy('E', 'C', { status: 'approved' }).declare('E', { targetId: 'G' }, { status: 'approved' })
-    .fact('armor.initial', { requestId: 'use:A' }, { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 9, H: 0 });
+  const s = base('goshawk').request('A', {}, { stage: 'pre' }).request('C', { targetId: 'D' }, { stage: 'pre' })
+    .request('E', { mode: 'copy', targetId: 'C' }, { id: 'copy:E', stage: 'pre' })
+    .request('E', { mode: 'use', targetId: 'G' }, { stage: 'pre' })
+    .record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 9, H: 0 } });
   const first = run(s), one = run(s, receipt(first, work(first, 'confirmExecution', 'D'), 'judge', 'judge'));
   assert.equal(rewards(one).length, 1); assert.equal(rewards(one)[0].recipient, 'C');
   assert.equal(one.obligationState[work(one, 'confirmExecution', 'G').key].state, 'open');
@@ -123,9 +126,9 @@ test('goshawk two original targets redirect to source → independent execution 
 });
 
 test('non-score reflection share is derived → a second protection on its recipient cannot reflect the share again', () => {
-  const s = base().declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' })
-    .declare('C', { targetId: 'D' }, { status: 'approved' }).copy('E', 'C', { status: 'approved' })
-    .declare('E', { targetId: 'C' }, { status: 'approved' });
+  const s = base().request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
+    .request('C', { targetId: 'D' }, { stage: 'pre' }).request('E', { mode: 'copy', targetId: 'C' }, { id: 'copy:E', stage: 'pre' })
+    .request('E', { mode: 'use', targetId: 'C' }, { stage: 'pre' });
   const first = run(s), done = run(s, receipt(first, work(first, 'confirmExecution', 'D'), 'judge', 'judge'));
   assert.equal(rewards(done).length, 1); assert.equal(rewards(done)[0].recipient, 'C');
   assert.equal(rewards(done)[0].reflected, undefined); assert.ok(rewards(done)[0].delta > 0);
@@ -152,7 +155,7 @@ function informed(first, originalRecipient, actor = { role: 'player', id: 'A', p
 }
 
 test('G08 canonical all-informed: exact current owner declaration → notification work completes without fabricated personal receipts', () => {
-  const s = base().declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+  const s = base().request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' });
   const first = run(s), decision = informed(first, 'D'), next = run(s, first.obligationState, false, [decision]);
   const ack = next.obligationState[decision.key];
   assert.equal(ack.state, 'completed'); assert.deepEqual(ack.receipts, []);
@@ -162,7 +165,7 @@ test('G08 canonical all-informed: exact current owner declaration → notificati
 
 for (const change of ['digest', 'generation', 'audience', 'scope', 'owner', 'role'])
   test(`G08 canonical all-informed ${change} mismatch → no completion`, () => {
-    const s = base().declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+    const s = base().request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' });
     const first = run(s), decision = informed(first, 'D');
     if (change === 'digest') decision.digest = 'wrong';
     if (change === 'generation') decision.generation++;
@@ -175,7 +178,7 @@ for (const change of ['digest', 'generation', 'audience', 'scope', 'owner', 'rol
   });
 
 test('G08 canonical all-informed is not mechanical execution; unresolved execution blocks postgame settlement too', () => {
-  const s = base().declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+  const s = base().request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' });
   const first = run(s, {}, true), decision = informed(first, 'D'), next = run(s, first.obligationState, true, [decision]);
   assert.equal(next.obligationState[decision.key].state, 'completed');
   const execution = work(next, 'confirmExecution', 'D');
@@ -184,17 +187,17 @@ test('G08 canonical all-informed is not mechanical execution; unresolved executi
 });
 
 test('G08 receipt-only rabbit → postgame execution is not made mandatory without mechanical or screenshot requirements', () => {
-  const s = base('rabbit').declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+  const s = base('rabbit').request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' });
   const first = run(s);
   assert.deepEqual(work(first, 'confirmExecution', 'D').blocks, []);
 });
 
 function continuous({ terminal = null, reflected = false, evidence = false, evidenceRevision = 0 } = {}) {
-  const s = scenario({ matchRound: 1 }).players(ids).pick('A', 'goshawk').rankings(ids)
-    .declare('A', {}, { status: 'approved' })
-    .fact('armor.initial', {}, { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 });
-  if (terminal != null) s.fact('game.terminal', { kind: 'rules' }, terminal);
-  if (reflected) s.god('skunk', { bind: 'H' }).declare('god', { targetId: 'D' }, { status: 'approved' });
+  const s = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'goshawk').rankings(ids)
+    .request('A', {}, { stage: 'pre' })
+    .record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
+  if (terminal != null) s.record('game.terminal', { kind: 'rules' }, { gameRound: terminal });
+  if (reflected) s.god('skunk', { bind: 'H' }).request('god', { targetId: 'D' }, { stage: 'pre' });
   const evaluate = (state = {}, notificationConfirmations = []) => {
     const input = s.build(RULE_SET);
     return runPipeline({ ...input, recordedObligations: state, scoreInputs: { ...input.scoreInputs,
@@ -264,8 +267,9 @@ for (const change of ['reflection', 'evidenceRevision', 'evidencePolicy'])
 
 test('until-game-end changed target or grant start → previous notification is not rebound to the new declaration', () => {
   const build = ({ target = 'D', fromRound = 9 } = {}) => {
-    const s = scenario({ matchRound: 1 }).players(ids).god('goshawk', { bind: 'A', fromRound }).declare('god', {}, { status: 'approved' })
-      .fact('armor.initial', {}, Object.fromEntries(ids.map(id => [id, id === 'A' ? 2 : id === target ? 10 : 0])));
+    const s = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids)
+      .god('goshawk', { bind: 'A', fromRound }).request('god', {}, { stage: 'pre' })
+      .record('armor.initial', {}, { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, id === 'A' ? 2 : id === target ? 10 : 0])) });
     return recorded => runPipeline({ ...s.build(RULE_SET), recordedObligations: recorded ?? {} });
   };
   const initial = build()(), old = initial.obligations.find(row => row.kind === 'acknowledge');
@@ -280,8 +284,8 @@ test('until-game-end changed target or grant start → previous notification is 
 test('until-game-end complete current physical counts → finite execution completes without fabricating judge receipts', () => {
   const make = complete => {
     const s = continuous({ terminal: 3 }).s;
-    for (const gameRound of complete ? [1, 2, 3] : [1, 2]) s.fact('darkGift.count', { playerId: 'D', gameRound },
-      { playerId: 'D', gameRound, used: 0 }, { id: `count:${gameRound}`, op: 'list' });
+    for (const gameRound of complete ? [1, 2, 3] : [1, 2]) s.record('darkGift.count', { playerId: 'D', gameRound },
+      { used: 0 }, { id: `count:${gameRound}` });
     return s;
   };
   const complete = run(make(true)), execution = work(complete, 'confirmExecution', 'D');
@@ -294,13 +298,14 @@ test('until-game-end complete current physical counts → finite execution compl
 test('until-game-end native/copy/symbiosis: first finite endpoint keeps each actual grant notification, never transfers ownership', () => {
   for (const origin of ['native', 'copy', 'symbiosis']) {
     const build = terminal => {
-      const s = scenario({ matchRound: 1 }).players(ids);
+      const s = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids);
       if (origin === 'native') s.pick('A', 'goshawk');
-      if (origin === 'copy') s.pick('B', 'goshawk').pick('A', 'parrot').copy('A', 'B', { status: 'approved' });
+      if (origin === 'copy') s.pick('B', 'goshawk').pick('A', 'parrot')
+        .request('A', { mode: 'copy', targetId: 'B' }, { id: 'copy:A', stage: 'pre' });
       if (origin === 'symbiosis') s.god('goshawk', { bind: 'A' });
-      s.declare(origin === 'symbiosis' ? 'god' : 'A', {}, { status: 'approved' })
-        .fact('armor.initial', {}, { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 });
-      if (terminal != null) s.fact('game.terminal', { kind: 'rules' }, terminal);
+      s.request(origin === 'symbiosis' ? 'god' : 'A', { ...(origin === 'copy' ? { mode: 'use' } : {}) }, { stage: 'pre' })
+        .record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
+      if (terminal != null) s.record('game.terminal', { kind: 'rules' }, { gameRound: terminal });
       return s;
     };
     const initial = run(build(null)), ack = initial.obligations.find(row => row.kind === 'acknowledge'
@@ -313,9 +318,9 @@ test('until-game-end native/copy/symbiosis: first finite endpoint keeps each act
 });
 
 test('single-key reconciliation micro-optimization: unrelated full-map retirement does not change selected receipt/generation/history', () => {
-  const s = base().declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' }), first = run(s);
+  const s = base().request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' }), first = run(s);
   const ack = work(first, 'acknowledge', 'D'), state = receipt(first, ack, 'D', 'player');
-  const changed = run(base().declare('A', { gameRound: 2, effectiveRound: 3 }, { status: 'approved' }), state);
+  const changed = run(base().request('A', { gameRound: 2, effectiveRound: 3 }, { stage: 'during' }), state);
   const nextAck = work(changed, 'acknowledge', 'D'), nextState = receipt(changed, nextAck, 'D', 'player');
   for (const [row, recorded] of [[ack, state], [nextAck, nextState]]) {
     const full = reconcileObligations([row], recorded)[row.key];
@@ -326,6 +331,7 @@ test('single-key reconciliation micro-optimization: unrelated full-map retiremen
   assert.equal(nextState[nextAck.key].history.length, 1);
 });
 
+// Pure constraint/reflection algorithm input, not an authored room or fact ledger.
 function exemptExecution({ layerCount = 1, gameRound = 5, self = false, satisfied = false, noEffects = false } = {}) {
   const pair = (rule, inverse, exempt = false) => defineConstraint({ rule, exempt, onReflect: { inverse },
     compliance: { fact: 'execution.confirmed', check: value => value.confirmed ? 'satisfied' : 'unknown' },

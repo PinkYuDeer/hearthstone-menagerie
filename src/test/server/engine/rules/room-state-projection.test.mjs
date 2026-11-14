@@ -2,30 +2,50 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
+import { acceptCompanionObservation } from '#server/ingest/integration/ingest-companion-observation.mjs';
+import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { projectRoomStates } from '#server/engine/rules/adapters/room-state-projection.mjs';
 
-// Pure current-derivation DTO contract, using real canonical facts and pipeline.
+// Pure DTO projection over declarations and facts authored by production commands.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const room = () => ({ id: 'room-states', roundNumber: 2, phase: 'playing',
-  players: ids.map((id, index) => ({ id, seat: index + 1 })), judges: [{ id: 'judge' }],
-  baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { rulesVersion: '1013', picks: {}, physicalRankings: [],
-    god: {}, skills: [], ruleFacts: [], combatEvents: [], battleReports: [] } });
-const fact = (value, kind, key, data) => value.current.ruleFacts.push({ id: `fact:${value.current.ruleFacts.length}`,
-  kind, key, value: data, status: 'accepted', version: 1,
-  scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null } });
+const at = '2026-11-08T12:00:00.000Z';
+function room(matchRound = 2) {
+  const value = scenario({ id: 'room-states', matchRound, at, ruleSet: RULE_SET }).players(ids).input;
+  value.players.forEach((player, index) => { player.seat = index + 1; });
+  value.judges = [{ id: 'judge' }];
+  return value;
+}
+function author(value) {
+  const builder = scenario({ at, ruleSet: RULE_SET }); builder.input = value; return builder;
+}
+const fact = (value, kind, key, data) => author(value).record(kind, key, data,
+  { id: 'fact:' + (value.current.ruleFacts?.length ?? 0) });
+const revise = (value, data) => {
+  const row = value.current.ruleFacts[0]; author(value).revise(row.id, row.key, data);
+};
 const derive = value => deriveScores(RULE_SET, value);
 const read = value => projectRoomStates(value, derive(value));
-const use = (value, playerId, animal, targetId) => {
-  value.current.picks[playerId] = animal;
-  value.current.skills.push({ id: `use:${playerId}`, playerId, animalKey: animal, kind: 'use',
-    status: 'approved', payload: { targetId }, createdAt: '2026-11-08T12:00:00.000Z' });
-};
-
-function firstGod() {
-  const value = room(); value.roundNumber = 1; value.god = { id: 'god' };
-  value.current.god = { borrowedAnimalKey: 'bear', boundPlayerId: 'A', effectStartRound: 9,
-    boundAtGameRound: 8, alivePlayerIds: ids };
-  return value;
+const use = (value, playerId, animal, targetId) => author(value).pick(playerId, animal)
+  .request(playerId, { targetId }, { id: 'use:' + playerId, stage: 'pre' });
+function firstGod(animal = 'bear') {
+  const value = room(1); author(value).god(animal, { bind: 'A' }); return value;
+}
+function applyPatch(value, patch) {
+  for (const [path, data] of Object.entries(patch)) {
+    const keys = path.split('.'); let target = value;
+    for (const key of keys.slice(0, -1)) target = target[key] ??= {};
+    target[keys.at(-1)] = structuredClone(data);
+  }
+}
+function terminalConflict(value) {
+  author(value).rankings(ids);
+  const snapshot = createRuleSnapshot({ context: { roomId: value.id, roomRound: value.roundNumber,
+    revision: value.revision, gameUuid: 'projection-game', players: value.players }, sources: [] });
+  applyPatch(value, acceptIngestSnapshot(value, snapshot, { at, id: () => 'seal' }).patch);
+  for (const gameRound of [11, 12]) applyPatch(value, acceptCompanionObservation(value,
+    { type: 'set_elimination_round', playerId: 'B', gameRound }, { at, id: () => 'observed:' + gameRound }).patch);
 }
 
 test('04房间投影：无相关记录时输出已知空集合，不读取旧公开cache', () => {
@@ -41,7 +61,7 @@ test('04房间投影：无相关记录时输出已知空集合，不读取旧公
 });
 
 test('04房间投影：时点名单只转同次preparation真实需要，unknown与conflict都未齐', () => {
-  const value = firstGod(); value.current.physicalRankings = [...ids];
+  const value = firstGod(); author(value).rankings(ids);
   let d = derive(value), result = projectRoomStates(value, d);
   assert.deepEqual(result.timingRequiredPlayerIds, d.preparationInputs.requiredTimings.map(row => row.playerId));
   assert.deepEqual(result.timingMissingPlayerIds, ['B']);
@@ -52,17 +72,19 @@ test('04房间投影：时点名单只转同次preparation真实需要，unknown
 });
 
 test('04房间投影：真实早终局免God绑定，公开旧免除flag不能覆盖更正', () => {
-  const value = room(); value.roundNumber = 1;
+  const value = room(1);
   fact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 8 });
   assert.equal(read(value).god.bindingNotRequired, true);
   value.current.god.bindingNotRequired = true;
-  value.current.ruleFacts[0].value.gameRound = 9;
+  revise(value, { gameRound: 9 });
   assert.equal(read(value).god.bindingNotRequired, false);
 });
 
 test('04房间投影：鸭真实finalize边去重保source，公开原技能不产生第二次规则计算', () => {
-  const value = room(); value.current.physicalRankings = [...ids];
-  use(value, 'A', 'mandarin-duck', 'B'); use(value, 'B', 'mandarin-duck', 'A');
+  const value = room(); author(value).rankings(ids);
+  use(value, 'A', 'mandarin-duck', 'B');
+  author(value).pick('B', 'parrot').copy('B', 'A', { id: 'grant:B' })
+    .request('B', { mode: 'use', targetId: 'A' }, { id: 'use:B', stage: 'pre' });
   fact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 12 });
   const before = structuredClone(value), d = derive(value), result = projectRoomStates(value, d);
   assert.equal(result.duckBindingsState, 'known');
@@ -73,19 +95,15 @@ test('04房间投影：鸭真实finalize边去重保source，公开原技能不�
 });
 
 test('04房间投影：鸭缺终局保unknown，独立终局冲突保conflict不伪已知无边', () => {
-  const value = firstGod(); value.current.god.borrowedAnimalKey = 'mandarin-duck';
-  value.current.skills.push({ id: 'use:god', actorType: 'god', ownerId: 'god', playerId: 'A',
-    animalKey: 'mandarin-duck', kind: 'use', status: 'approved', payload: { targetId: 'B' } });
+  const value = firstGod('mandarin-duck');
+  author(value).request('god', { targetId: 'B' }, { id: 'use:god', stage: 'pre' });
   assert.equal(read(value).duckBindingsState, 'unknown');
-  fact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 11 });
-  fact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 12 });
+  terminalConflict(value);
   assert.equal(read(value).duckBindingsState, 'conflict');
 });
 
 test('04房间投影：原生与复制熊按各自grant来源给真实窗口，不造被动skills', () => {
-  const value = room(); value.current.picks.A = 'bear'; value.current.picks.B = 'parrot';
-  value.current.skills.push({ id: 'copy:B', playerId: 'B', animalKey: 'parrot', kind: 'copy', status: 'approved',
-    payload: { targetId: 'A', copiedAnimalKey: 'bear' } });
+  const value = room(); author(value).pick('A', 'bear').pick('B', 'parrot').copy('B', 'A');
   const result = read(value);
   assert.equal(result.skillTargetImmunityState, 'known');
   assert.deepEqual(result.skillTargetImmunity.map(row => [row.playerId, row.fromRound, row.origin]), [['A', 1, 'native'], ['B', 1, 'copy']]);
@@ -95,7 +113,7 @@ test('04房间投影：原生与复制熊按各自grant来源给真实窗口，�
 test('04房间投影：God熊早物理终局不生效，晚终局窗口起点9且保God归属', () => {
   const value = firstGod(); fact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 8 });
   assert.deepEqual(read(value).skillTargetImmunity, []);
-  value.current.ruleFacts[0].value.gameRound = 12;
+  revise(value, { gameRound: 12 });
   const result = read(value);
   assert.equal(result.skillTargetImmunityState, 'known');
   assert.deepEqual(result.skillTargetImmunity.map(row => [row.playerId, row.fromRound, row.actorType, row.ownerId]), [['A', 9, 'god', 'god']]);

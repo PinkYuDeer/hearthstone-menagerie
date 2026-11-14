@@ -5,6 +5,7 @@ import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import panda from '#server/engine/rules/animals/panda.mjs';
+import mouse from '#server/engine/rules/animals/mouse.mjs';
 import { runPipeline, SETTLEMENT_PARAMS } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
@@ -20,20 +21,24 @@ const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const order = ['B', 'C', 'D', 'A', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(panda);
 const rulesFor = (opponents = []) => scoringRuleSet(panda, { opponents, facts: ruleSet.facts });
-const native = () => scenario({ id: 'panda-score' }).players(roster).pick('A', 'panda').rankings(order);
+const native = (opponents = []) => scenario({ id: 'panda-score', ruleSet: rulesFor(opponents) })
+  .players(roster).pick('A', 'panda').rankings(order);
 const borrowed = (terminal = 9, matchRound = 1, deaths = {}) => {
-  const builder = scenario({ id: 'panda-god', matchRound }).players(roster).god('panda', { bind: 'A' }).rankings(order)
-    .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
-  for (const playerId of roster.filter(id => id !== order[0])) builder.fact('eliminationRound', { playerId }, deaths[playerId] ?? terminal,
+  const builder = scenario({ id: 'panda-god', matchRound, ruleSet }).players(roster).god('panda', { bind: 'A' }).rankings(order)
+    .record('game.terminal', { kind: 'rules' }, { gameRound: terminal }, { id: 'terminal' });
+  for (const playerId of roster.filter(id => id !== order[0])) builder.record('eliminationRound', { playerId }, { gameRound: deaths[playerId] ?? terminal },
     { id: `death:${playerId}` });
   return builder;
 };
-const copy = () => native().pick('D', 'parrot').copy('D', 'A', { id: 'panda-grant', status: 'approved' });
+const copy = () => native([parrot]).pick('D', 'parrot')
+  .request('D', { mode: 'copy', targetId: 'A' }, { id: 'panda-grant', stage: 'pre' });
 const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const delta = (result, id, origin = null) => result.effects.filter(row => row.recipient === id
   && (!origin || row.source.origin === origin)).reduce((sum, row) => sum + row.delta, 0);
-const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'panda', baseline: () => terminalForMatrix(native()).fact('eliminationRound', { playerId: 'E' }, 12, { id: 'matrix:death:E' }),
+const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'panda', baseline: () => terminalForMatrix(native())
+    .record('eliminationRound', { playerId: 'E' }, { gameRound: 12 }, { id: 'matrix:death:E' }),
   recipient: 'E', deltas: [panda.params.reward], others: { A: [0], B: [-1], C: [-1], D: [-1], F: [1], G: [1], H: [1] } });
+// Kernel resolution boundary: stale or conflicting rulings are not fact-command outputs.
 const rulingInput = (builder, ruling) => {
   const input = builder.build(ruleSet), instanceId = instanceIdFor('native', 'A', 'panda');
   return { ...input, scoreInputs: { ...input.scoreInputs, resolutions: [{ kind: 'pandaRuling', instanceId,
@@ -45,7 +50,12 @@ const rulingInput = (builder, ruling) => {
 describeAnimal(panda, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: 0 }, B: { skillScore: -1 }, E: { skillScore: 1 } } },
   dependencies: [{ kind: 'placement.final' }, { kind: 'eliminationRound', baseline: () => borrowed() },
-    { kind: 'game.terminal', baseline: () => borrowed() }],
+    { kind: 'game.terminal', opponents: [skunk], baseline: () => scenario({
+       ruleSet: rulesFor([skunk]), matchRound: 1 }).players(roster)
+       .pick('A', 'panda').rankings(order).god('skunk', { bind: 'C' })
+       .request('god', { targetId: order[0] }, { id: 'terminal-skunk', stage: 'pre' })
+       .record('game.terminal', { kind: 'rules' }, { gameRound: 12 }, { id: 'terminal' }),
+       baselineExpected: { state: 'ready', results: { B: { skillScore: 1 } } } }],
   matrix: { ...interactions,
     copy: { opponents: [parrot], status: 'enabled', baseline: copy,
       expected: { state: 'ready', results: { A: { skillScore: 1 }, B: { skillScore: -2 }, D: { skillScore: -1 }, E: { skillScore: 2 } } } },
@@ -58,7 +68,7 @@ describeAnimal(panda, { ruleSet, baseline: native,
     godLater: { status: 'enabled', baseline: () => borrowed(3, 2), expected: result => assert.equal(delta(result, 'E'), panda.params.reward) },
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
-    baseline: () => native().pick('B', 'mouse').declare('B', { targetId: 'E' }, { id: 'private-other' }),
+    baseline: () => native([mouse]).pick('B', 'mouse').request('B', { targetId: 'E' }, { id: 'private-other', stage: 'pre' }),
     forbiddenPaths: ['current.skills.*.payload.targetId'] }],
   withdrawal: [{ opponents: [parrot], baseline: copy, recordId: 'panda-grant',
     expected: { state: 'ready', results: { A: { skillScore: 0 }, B: { skillScore: -1 }, E: { skillScore: 1 } } } },
@@ -69,8 +79,8 @@ describeAnimal(panda, { ruleSet, baseline: native,
 });
 
 test('panda 图鉴: same actual death round without a human simultaneous ruling → placement order determines both scores', () => {
-  const builder = native().fact('eliminationRound', { playerId: 'A' }, 10)
-    .fact('eliminationRound', { playerId: 'E' }, 10).fact('eliminationRound', { playerId: 'D' }, 10);
+  const builder = native().record('eliminationRound', { playerId: 'A' }, { gameRound: 10 })
+    .record('eliminationRound', { playerId: 'E' }, { gameRound: 10 }).record('eliminationRound', { playerId: 'D' }, { gameRound: 10 });
   const result = evaluate(builder);
   assert.equal(delta(result, 'D'), panda.params.penalty); assert.equal(delta(result, 'E'), panda.params.reward);
 });
@@ -109,7 +119,8 @@ test('panda 图鉴: active conflicting ruling → preserve conflict instead of c
 });
 
 test('panda 图鉴: champion subject → only its own fixed winner reward and lower-ranked participants gain', () => {
-  const builder = scenario().players(roster).pick('A', 'panda').rankings(roster), result = evaluate(builder);
+  const builder = scenario({ ruleSet }).players(roster).pick('A', 'panda').rankings(roster);
+  const result = evaluate(builder);
   assert.equal(delta(result, 'A'), panda.params.reward);
   assert.equal(result.effects.every(row => row.delta === panda.params.reward), true);
 });
@@ -125,17 +136,18 @@ test('panda 图鉴: native score without death timings → complete result needs
 });
 
 test('panda 图鉴: explicit early death after a borrowed entry snapshot → pre-window recipient receives only an inactive note', () => {
-  const result = evaluate(borrowed(9, 1, { F: 8 }));
+  const result = evaluate(borrowed(9, 1, { F: 8, G: 8, H: 8 }));
   assert.equal(delta(result, 'F'), 0); assert.equal(result.effects.find(row => row.recipient === 'F').kind, 'note');
 });
 
 // The winner is never eliminated, so its placement is timed at the game end. A reflection that
 // only covers the winner from round 9 (first-game God skunk) must not leave that time undecidable.
 test('panda 图鉴: winner under a God reflection from round 9 → placement timed at the game end, no interceptor-time need', () => {
-  const builder = scenario({ id: 'panda-winner-reflection', matchRound: 1 }).players(roster).pick('A', 'panda').rankings(order)
-    .god('skunk', { bind: 'C' }).declare('god', { targetId: order[0] }, { id: 'skunk-god', status: 'approved' })
-    .fact('game.terminal', { kind: 'rules' }, 12, { id: 'terminal' });
-  for (const playerId of order.slice(1)) builder.fact('eliminationRound', { playerId }, 12, { id: `death:${playerId}` });
+  const builder = scenario({ id: 'panda-winner-reflection', matchRound: 1, ruleSet: rulesFor([skunk]) })
+    .players(roster).pick('A', 'panda').rankings(order)
+    .god('skunk', { bind: 'C' }).request('god', { targetId: order[0] }, { id: 'skunk-god', stage: 'pre' })
+    .record('game.terminal', { kind: 'rules' }, { gameRound: 12 }, { id: 'terminal' });
+  for (const playerId of order.slice(1)) builder.record('eliminationRound', { playerId }, { gameRound: 12 }, { id: `death:${playerId}` });
   const result = runPipeline(builder.build(rulesFor([skunk])));
   assert.deepEqual(result.needs.filter(row => row.reason === 'interceptor_time_unknown'), []);
   const winner = result.effects.find(row => row.recipient === order[0] && row.source.animalKey === 'panda' && row.key.includes(':placement:'));

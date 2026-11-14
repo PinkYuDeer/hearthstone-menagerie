@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { deriveGodBinding, godBindingPendingEvidence, GOD_BOARD_ROUND } from '#server/engine/rules/adapters/god-binding.mjs';
+import { applyProductionFact } from '#test/server/engine/rules/kit/production-facts.mjs';
 
 // The physical board.recruitStart fact at round eight is the only binding
 // source after the cutover; the retired rosterStatus projection is gone.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const health = index => index < 5 ? 20 : 0;
 const boardPlayers = (order = ids) => order.map((playerId, index) => ({ playerId, place: index + 1, health: health(index) }));
-const scope = { roomId: 'god-binding', roomRound: 1, attemptId: null, gameUuid: null };
 function room() {
   return { id: 'god-binding', roundNumber: 1, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
@@ -18,9 +18,10 @@ function room() {
       ruleFacts: [], skills: [], combatEvents: [], battleReports: [] } };
 }
 function fact(value, key = { gameRound: GOD_BOARD_ROUND }, players = boardPlayers()) {
-  value.current.ruleFacts.push({ id: `board:${value.current.ruleFacts.length}`, kind: 'board.recruitStart', key,
-    value: { players }, status: 'accepted', authority: 'human', version: 1,
-    scope, createdAt: '2026-11-08T12:00:00.000Z', history: [] });
+  const id = `board:${value.current.ruleFacts.length}`;
+  applyProductionFact(value, { type: 'record_rule_fact', operationId: `god-binding-board-${value.current.ruleFacts.length}`,
+    kind: 'board.recruitStart', key, value: { players } }, { isJudge: true, name: 'Judge' },
+  { id: () => id, now: () => '2026-11-08T12:00:00.000Z' });
   return value;
 }
 

@@ -16,16 +16,19 @@ import { sourceScoreFixture, ids, order } from '#test/server/engine/rules/suppor
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
-// Pure scoring/adapter boundary (D3): eight-player authored predictions only;
-// legacy winner/last input has no new scoring branch or fabricated translation.
+// Production fact/declaration handlers on an explicit scoring fixture, not a public room lifecycle.
+// Deliberately malformed and private records remain separate reader/kernel contracts below.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const predictions = roster.map((playerId, index) => ({ playerId, rank: index + 1 }));
 const ruleSet = scoringRuleSet(monkey);
-const base = (matchRound = 2) => scenario({ id: 'monkey-score', matchRound }).players(roster).pick('A', 'monkey').rankings(roster);
-const native = () => base().declare('A', { predictions }, { id: 'predict', status: 'approved' });
-const god = (terminal, matchRound = 1) => base(matchRound).god('monkey', { bind: 'C' })
-  .declare('god', { predictions }, { id: 'god-predict', status: 'approved' })
-  .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
+const declarationRules = scoringRuleSet(monkey, { opponents: [parrot] });
+const setup = (matchRound = 2) =>
+  scenario({ id: 'monkey-score', matchRound, ruleSet: declarationRules }).players(roster).rankings(roster);
+const base = matchRound => setup(matchRound).pick('A', 'monkey');
+const native = () => base().request('A', { predictions }, { id: 'predict', stage: 'pre' });
+const god = (terminal, matchRound = 1) => setup(matchRound).god('monkey', { bind: 'C' })
+  .request('god', { predictions }, { id: 'god-predict', stage: 'pre' })
+  .record('game.terminal', { kind: 'rules' }, { gameRound: terminal }, { id: 'terminal' });
 const fullReward = monkey.params.predictionCount * monkey.params.hitReward;
 const byOrigin = (result, origin) => result.effects.filter(row => row.source.animalKey === 'monkey' && row.source.origin === origin);
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'monkey', baseline: () => terminalForMatrix(native()),
@@ -35,8 +38,9 @@ describeAnimal(monkey, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: fullReward } } },
   dependencies: [{ kind: 'placement.final' }, { kind: 'game.terminal', baseline: () => god(9) }],
   matrix: { ...interactions,
-    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
-      .declare('D', { predictions }, { id: 'copy-predict', status: 'approved' }),
+    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot')
+      .request('D', { mode: 'copy', targetId: 'A' }, { id: 'copy:D', stage: 'pre' })
+      .request('D', { mode: 'use', predictions }, { id: 'copy-predict', stage: 'pre' }),
     expected: { state: 'ready', results: { A: { skillScore: fullReward }, D: { skillScore: fullReward } } } },
     god8: { status: 'enabled', baseline: () => god(8), expected: result => assert.ok(byOrigin(result, 'symbiosis').every(row => row.delta === 0)) },
     god9: { status: 'enabled', baseline: () => god(9), expected: result => assert.equal(byOrigin(result, 'symbiosis').reduce((sum, row) => sum + row.delta, 0), fullReward) },
@@ -53,13 +57,13 @@ test('monkey 火眼金睛 D3: missing duplicated foreign or legacy predictions �
     { predictions: predictions.map(row => ({ ...row, rank: 1 })) },
     { predictions: predictions.map((row, index) => index === 0 ? { ...row, playerId: 'foreign' } : row) }]) {
     assert.throws(() => monkey.declare.validate(payload, { players: roster.map(id => ({ id })), params: monkey.params }), TypeError);
-    assert.throws(() => runPipeline(base().declare('A', payload, { id: 'invalid', status: 'approved' }).build(ruleSet)), TypeError);
+    assert.throws(() => base().request('A', payload, { id: 'invalid', stage: 'pre' }), { status: 400 });
   }
 });
 
 test('monkey 火眼金睛: zero correct ranks → eight identified zero effects, not missing evidence', () => {
   const guesses = predictions.map(row => ({ ...row, rank: row.rank % monkey.params.predictionCount + 1 }));
-  const result = runPipeline(base().declare('A', { predictions: guesses }, { id: 'missed', status: 'approved' }).build(ruleSet));
+  const result = runPipeline(base().request('A', { predictions: guesses }, { id: 'missed', stage: 'pre' }).build(ruleSet));
   assert.equal(result.needs.length, 0);
   assert.equal(result.effects.length, monkey.params.predictionCount);
   assert.ok(result.effects.every(row => row.kind === 'score' && row.delta === 0));
@@ -79,7 +83,7 @@ test('monkey 火眼金睛: correct then corrected placements → deterministic k
 
 test('monkey 火眼金睛: predictions arrive in different order → effect keys and arithmetic remain stable', () => {
   const left = runPipeline(native().build(ruleSet));
-  const right = runPipeline(base().declare('A', { predictions: [...predictions].reverse() }, { id: 'predict', status: 'approved' }).build(ruleSet));
+  const right = runPipeline(base().request('A', { predictions: [...predictions].reverse() }, { id: 'predict', stage: 'pre' }).build(ruleSet));
   assert.deepEqual(right.effects, left.effects);
   assert.equal(left.effects[0].round, null);
 });

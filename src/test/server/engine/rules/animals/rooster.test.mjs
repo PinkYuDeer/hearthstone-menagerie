@@ -2,6 +2,12 @@ import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
+import mouse from '#server/engine/rules/animals/mouse.mjs';
+import { PLAYING_COMMANDS } from '#server/engine/room/commands/playing.mjs';
+import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
+import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
+import { combatOpening, combatResult } from '#test/server/support/ingest-animal-evidence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import rooster from '#server/engine/rules/animals/rooster.mjs';
@@ -16,12 +22,14 @@ import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mj
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 import { sourceScoreFixture, ids, order } from '#test/server/engine/rules/support/source-fixture.mjs';
 import chameleon from '#server/engine/rules/animals/chameleon.mjs';
+import pufferfish from '#server/engine/rules/animals/pufferfish.mjs';
 import { createGameplayAchievementReader } from '#server/achievements/gameplay-achievements.mjs';
 
 // Five-virtue arithmetic and architecture matrix. Evidence qualification and
 // public D8 corrections live in first-kill-facts.test.mjs.
 const players = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(rooster);
+const declarationRules = scoringRuleSet(rooster, { opponents: [parrot, mouse] });
 const rulesFor = (opponents = []) => scoringRuleSet(rooster, { opponents, facts: ruleSet.facts });
 const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 // Exercise the facet with the real public pipeline context, replacing only its effect consumer.
@@ -43,33 +51,59 @@ const scores = (result, slot) => result.effects.filter(row => row.kind === 'scor
 const total = (result, playerId, origin = null) => result.effects.filter(row => row.recipient === playerId
   && (!origin || row.source.origin === origin)).reduce((sum, row) => sum + row.delta, 0);
 const key = playerId => ({ playerId });
-const closed = (builder, kind, playerId = 'A', throughRound = 20, metric = null) => builder.fact(kind,
-  { playerId, ...(metric ? { metric } : {}) }, { closed: true, complete: true, noTrigger: true,
-    fromRound: 1, throughRound }, { id: `closed:${kind}:${playerId}:${throughRound}`, op: 'coverage' });
+const closed = (builder, kind, playerId = 'A', throughRound = 20, metric = null) => builder.record('kill.coverage',
+  { playerId, metric: metric ?? (kind === 'battle.courage' ? 'courage' : 'kills'), fromRound: 1, throughRound },
+  { closed: true, complete: true, noTrigger: true }, { id: `closed:${kind}:${playerId}:${throughRound}` });
 const base = ({ winner = false, matchRound = 2, terminal = 20, god = false } = {}) => {
-  const builder = scenario({ id: 'rooster-five-virtues', matchRound }).players(players)
-    .rankings(winner ? players : ['B', 'A', ...players.slice(2)])
-    .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
+  const builder = scenario({ id: 'rooster-five-virtues', matchRound, ruleSet: declarationRules, commandDefinitions: PLAYING_COMMANDS })
+    .players(players).rankings(winner ? players : ['B', 'A', ...players.slice(2)])
+    .record('game.terminal', { kind: 'rules' }, { gameRound: terminal }, { id: 'terminal' });
   if (god) builder.god('rooster', { bind: 'A' }); else builder.pick('A', 'rooster');
   return builder;
 };
 // R1.5：首次击杀与普通击杀使用同一种物理范围，不再登记动物专用ren类别。
 const peaceful = options => closed(closed(base(options), 'battle.courage'), 'kill.coverage', 'A', 20, 'kills');
-const kill = (builder, victimId, gameRound, alivePlayerIds, id = `kill:${victimId}`, extra = {}) => builder.fact('kill',
-  { id, killerId: 'A', victimId, gameRound }, { id, killerId: 'A', victimId, gameRound, lethal: true,
-    alivePlayerIds, ...extra }, { id, op: 'list' });
-const courage = (builder, gameRound, extra = {}, id = `courage:${gameRound}`) => builder.fact('battle.courage',
-  { id, playerId: 'A', gameRound }, { playerId: 'A', opponentId: 'B', gameRound,
-    selfHealth: 10, opponentHealth: 20, damage: rooster.params.minCourageDamage,
-    ...extra }, { id, op: 'list' });
-const armed = () => peaceful({ winner: true }).fact('armor.terminal', { playerId: 'A', gameRound: 20 },
-  { playerId: 'A', gameRound: 20, armor: rooster.params.minArmor + 1 }, { id: 'armor' });
+const triggeredCoverage = (builder, metric) => {
+  for (const row of builder.activeFactRecords('kill.coverage').filter(row => row.key.playerId === 'A' && row.key.metric === metric))
+    builder.revise(row.id, row.key, { ...row.value, noTrigger: false });
+  return builder;
+};
+const kill = (builder, victimId, gameRound, alivePlayerIds, id = `kill:${victimId}`) => triggeredCoverage(builder.record('kill',
+  { victimId, gameRound }, { killerId: 'A', lethal: true, alivePlayerIds }, { id }), 'kills');
+const courage = (builder, gameRound, extra = {}, id = `courage:${gameRound}`) => triggeredCoverage(builder.record('battle.courage',
+  { playerId: 'A', gameRound }, { opponentId: 'B', selfHealth: 10, opponentHealth: 20,
+    damage: rooster.params.minCourageDamage, ...extra }, { id }), 'courage');
+const armed = () => peaceful({ winner: true }).record('armor.terminal', { playerId: 'A', gameRound: 20 },
+  { armor: rooster.params.minArmor + 1 }, { id: 'armor' });
 const baseline = () => courage(kill(armed(), 'H', 7, ['A', 'B', 'C']), 5)
-  .fact('eliminationRound', key('H'), 7, { id: 'death:H' });
+  .record('eliminationRound', key('H'), { gameRound: 7 }, { id: 'death:H' });
 const copied = () => closed(closed(peaceful().pick('D', 'parrot')
-  .copy('D', 'A', { id: 'copy-rooster', status: 'approved' })
-  .fact('eliminationRound', key('D'), 20, { id: 'death:D' }), 'battle.courage', 'D'), 'kill.coverage', 'D', 20, 'kills');
+  .request('D', { mode: 'copy', targetId: 'A' }, { id: 'copy-rooster', stage: 'pre' })
+  .record('eliminationRound', key('D'), { gameRound: 20 }, { id: 'death:D' }),
+'battle.courage', 'D'), 'kill.coverage', 'D', 20, 'kills');
 const borrowed = (terminal, matchRound = 1) => peaceful({ god: true, terminal, matchRound });
+function productionEngine(builder) {
+  const room = structuredClone(builder.productRoom()); let sequence = 0;
+  room.judges = [{ id: 'judge', name: 'judge' }];
+  room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active', sessionToken: `player-${player.id}` }));
+  const engine = new RoomEngine({ rooms: { [room.id]: room }, sessions: {
+    judge: { token: 'judge', id: 'judge', role: 'judge', name: 'judge' },
+    ...Object.fromEntries(room.players.map(player => [player.sessionToken, { token: player.sessionToken,
+      id: player.id, playerId: player.id, role: 'player', name: player.name }])),
+  } }, { ruleSet: declarationRules, id: () => `rooster-production-${++sequence}`, now: () => builder.at });
+  if (room.roundNumber === 1 && room.current.god?.borrowedAnimalKey)
+    engine.action(room.id, 'judge', { type: 'bind_god', playerId: 'A', gameRound: 8,
+      revision: engine.storedRoom(room.id).revision });
+  return engine;
+}
+function companionObservations(builder, observations) {
+  const engine = productionEngine(builder), room = engine.storedRoom(builder.input.id);
+  engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
+    roomRound: room.roundNumber, revision: room.revision, gameUuid: 'rooster-observed-game',
+    players: room.players }, sources: [] }));
+  for (const observation of observations) engine.applyCompanionAction(room.id, observation);
+  return engine.storedRoom(room.id);
+}
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'rooster', baseline: baseline,
   recipient: 'A', deltas: [rooster.params.wenReward, rooster.params.wuReward, rooster.params.courageReward, rooster.params.renReward], others: { B: [rooster.params.renReward], C: [rooster.params.renReward] } });
 
@@ -78,13 +112,14 @@ describeAnimal(rooster, { ruleSet, baseline,
     assert.equal(total(result, 'A'), rooster.params.wenReward + rooster.params.wuReward
       + rooster.params.courageReward + rooster.params.renReward); },
   dependencies: [{ kind: 'placement.final' }, { kind: 'game.terminal', baseline: () => borrowed(20) },
-    { kind: 'eliminationRound', baseline: () => baseline().fact('eliminationRound', key('B'), 7, { id: 'death:B' }),
+    { kind: 'eliminationRound', baseline: () => baseline().rankings(['A', 'C', 'D', 'E', 'F', 'G', 'B', 'H'],
+      { operationId: 'same-round-finishing-order' })
+      .record('eliminationRound', key('B'), { gameRound: 7 }, { id: 'death:B' }),
       expected: result => assert.equal(scores(result, 'ren').some(row => row.recipient === 'B'), true) },
-    { kind: 'armor.terminal' }, { kind: 'battle.courage' }, { kind: 'kill',
+    { kind: 'armor.terminal' }, { kind: 'battle.courage', evidenceKinds: ['battle.courage', 'kill.coverage'] }, { kind: 'kill',
       expected: result => { assert.equal(scores(result, 'ren').length, 0); assert.equal(result.settlement.state, 'ready'); } },
     { kind: 'kill.coverage', baseline: () => peaceful(), expected: result => assert.ok(result.needs.some(row => row.query.kind === 'kill.first')) },
-    { kind: 'kill.first', baseline: () => peaceful().fact('kill.first', key('A'),
-      { id: 'first', playerId: 'A', gameRound: 7, alivePlayerIds: ['A'] }),
+    { kind: 'kill.first', evidenceKinds: ['kill'], baseline: () => kill(peaceful(), 'H', 7, ['A']),
       expected: result => assert.equal(scores(result, 'ren').length, 0) }],
   matrix: { ...interactions,
     copy: { opponents: [parrot], status: 'enabled', baseline: copied, expected: result => {
@@ -94,14 +129,15 @@ describeAnimal(rooster, { ruleSet, baseline,
       assert.deepEqual(coverageRequests(copied()).map(request => request.subjectId).sort(), ['A', 'D']);
     } },
     god8: { status: 'enabled', baseline: () => base({ god: true, matchRound: 1 })
-      .fact('eliminationRound', key('A'), 8), expected: result => {
+      .rankings(['B', 'C', 'A', ...players.slice(3)], { operationId: 'entry-eight-finishing-order' })
+      .record('eliminationRound', key('A'), { gameRound: 8 }), expected: result => {
       assert.equal(total(result, 'A'), 0);
       assert.equal(result.effects.some(row => row.key.includes(':xin:')), false);
       assert.deepEqual(result.settlement.trace, []);
       assert.equal(result.settlement.state, 'blocked');
       assert.equal(total(evaluate(borrowed(8)), 'A'), 0);
     } },
-    god9: { status: 'enabled', baseline: () => borrowed(20).fact('eliminationRound', key('A'), 9), expected: result => {
+    god9: { status: 'enabled', baseline: () => borrowed(9).record('eliminationRound', key('A'), { gameRound: 9 }), expected: result => {
       assert.equal(total(result, 'A'), 2 * rooster.params.xinRankMultiplier);
       assert.equal(scores(result, 'xin')[0].round, 9);
       assert.equal(total(evaluate(borrowed(9)), 'A'), 2 * rooster.params.xinRankMultiplier);
@@ -109,7 +145,7 @@ describeAnimal(rooster, { ruleSet, baseline,
     godLater: { status: 'enabled', baseline: () => borrowed(3, 2), expected: result => assert.equal(total(result, 'A'), 2 * rooster.params.xinRankMultiplier) },
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
-    baseline: () => baseline().pick('B', 'mouse').declare('B', { targetId: 'E' }, { id: 'private-other' }),
+    baseline: () => baseline().pick('B', 'mouse').request('B', { targetId: 'E' }, { id: 'private-other', stage: 'pre' }),
     forbiddenPaths: ['current.skills.*.payload.targetId'] }],
   withdrawal: [{ opponents: [parrot], baseline: copied, recordId: 'copy-rooster', expected: result => {
     assert.equal(result.effects.some(row => row.source.origin === 'copy'), false);
@@ -129,9 +165,62 @@ test('rooster 图鉴: courage thresholds and multiple qualifying battles → ear
   assert.equal(effects[0].delta, rooster.params.courageReward);
 });
 
+test('rooster 图鉴: known courage beside an earlier unresolved battle → preview rewards once while its source still needs review', () => {
+  for (const state of ['unknown', 'conflict']) {
+    const builder = courage(peaceful({ matchRound: 1 }), 5);
+    const engine = productionEngine(builder), roomId = builder.input.id;
+    const report = { type: 'record_skill_battle', playerId: 'A', gameRound: 4, metric: 'courage',
+      opponentId: 'B', selfHealth: 10, opponentHealth: 20, damage: rooster.params.minCourageDamage };
+    if (state === 'unknown') engine.action(roomId, 'player-A', { ...report, revision: engine.storedRoom(roomId).revision });
+    else {
+      const room = engine.storedRoom(roomId), gameUuid = 'rooster-courage-game';
+      const sources = [10, 11].map((selfHealth, index) => {
+        const sourceId = `courage-source-${index}`, reducer = createSourceReducer({ captureId: sourceId, verify: true,
+          sourceContext: { gameUuid, gameType: 'friendly', localRole: 'player', localPlayerId: 1,
+            perspectiveOwner: 1, intervalId: `courage-interval-${index}` } });
+        const events = [combatOpening({ gameRound: 4, localPlayerId: 1, opponentPlayerId: 2, ghost: false,
+          players: [{ playerId: 1, health: selfHealth, armor: 0 }, { playerId: 2, health: 20, armor: 0 }] })];
+        if (index === 0) events.push(combatResult({ gameRound: 4, localPlayerId: 1, opponentPlayerId: 2,
+          outcome: 'win', ghost: false, healthLost: 10, armorLost: 0, damageApplied: 10, lethal: false }));
+        reducer.applyBatch(events.map((event, seq) => ({ ...event, seq: seq + 1, observedAt: builder.at,
+          evidence: { ...event.evidence, eventId: `${sourceId}-event-${seq + 1}` } })));
+        return { sourceId, accountId: 'courage-account-A', summary: structuredClone(reducer.getSummary()) };
+      });
+      engine.reconcileRules(roomId, createRuleSnapshot({ context: { roomId, roomRound: room.roundNumber,
+        revision: room.revision, gameUuid, players: room.players.map(player => ({ ...player, accountId: `courage-account-${player.id}` })),
+        bindings: Object.fromEntries(sources.map(source => [source.sourceId,
+          Object.fromEntries(players.map((playerId, index) => [index + 1, playerId]))])) }, sources }));
+    }
+    const room = engine.storedRoom(roomId), before = structuredClone(room), result = deriveScores(ruleSet, room);
+    const rewards = scores(result, 'yong');
+    assert.equal(rewards.length, 1); assert.equal(rewards[0].round, 5);
+    assert.equal(rewards[0].delta, rooster.params.courageReward);
+    assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
+    const unresolved = result.needs.find(row => row.query.kind === 'battle.courage' && row.state === state);
+    assert.ok(unresolved); assert.ok(unresolved.refs.length >= 1);
+    assert.deepEqual(room, before);
+  }
+});
+
+test('rooster 勇: participation conflict → sub-threshold battle stays irrelevant; qualifying battle retains the conflict', () => {
+  for (const damage of [rooster.params.minCourageDamage - 1, rooster.params.minCourageDamage]) {
+    const builder = courage(peaceful(), 5, { damage });
+    const room = companionObservations(builder, [5, 6].map(gameRound => ({
+      type: 'set_elimination_round', playerId: 'B', gameRound,
+    })));
+    const before = structuredClone(room), result = deriveScores(ruleSet, room);
+    assert.equal(scores(result, 'yong').length, 0);
+    const disputed = result.needs.find(row => row.query.kind === 'eliminationRound' && row.state === 'conflict');
+    if (damage < rooster.params.minCourageDamage) {
+      assert.equal(disputed, undefined); assert.equal(result.settlement.state, 'ready');
+    } else { assert.ok(disputed); assert.equal(result.settlement.state, 'blocked'); }
+    assert.deepEqual(room, before);
+  }
+});
+
 test('rooster 图鉴: champion with explicit zero armor → Wen remains and Wu is known zero', () => {
-  const result = evaluate(peaceful({ winner: true }).fact('armor.terminal', { playerId: 'A', gameRound: 20 },
-    { playerId: 'A', gameRound: 20, armor: rooster.params.minArmor }));
+  const result = evaluate(peaceful({ winner: true }).record('armor.terminal', { playerId: 'A', gameRound: 20 },
+    { armor: rooster.params.minArmor }));
   assert.equal(scores(result, 'wen')[0].delta, rooster.params.wenReward);
   assert.equal(scores(result, 'wu').length, 0); assert.equal(result.settlement.state, 'ready');
 });
@@ -143,32 +232,6 @@ test('rooster 图鉴: champion lacks terminal armor evidence → Wen previews wh
   assert.equal(result.settlement.state, 'blocked');
 });
 
-test('rooster 图鉴: known courage beside an earlier unresolved battle → preview rewards once while its source still needs review', () => {
-  for (const state of ['unknown', 'conflict']) {
-    const builder = courage(peaceful(), 5).fact('battle.courage', { id: 'disputed', playerId: 'A', gameRound: 4 },
-      null, { id: 'disputed', state, op: 'list' });
-    const result = evaluate(builder), yong = scores(result, 'yong');
-    assert.equal(yong.length, rooster.params.courageLimit);
-    assert.equal(yong[0].round, 5); assert.equal(yong[0].delta, rooster.params.courageReward);
-    const unresolved = result.needs.filter(row => row.query.kind === 'battle.courage');
-    assert.equal(unresolved.length, 1); assert.equal(unresolved[0].state, state);
-    assert.ok(unresolved[0].refs.some(ref => ref.identity.recordId === 'disputed'));
-    assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
-  }
-});
-
-test('rooster 勇: participation conflict → sub-threshold battle stays irrelevant; qualifying battle retains the conflict', () => {
-  for (const damage of [rooster.params.minCourageDamage - 1, rooster.params.minCourageDamage]) {
-    const builder = courage(peaceful(), 7, { damage }).fact('eliminationRound', { playerId: 'B' }, null,
-      { id: 'physical-death-conflict', state: 'conflict' });
-    const result = evaluate(builder);
-    assert.equal(scores(result, 'yong').length, 0);
-    const conflict = result.needs.find(row => row.query.kind === 'eliminationRound');
-    if (damage < rooster.params.minCourageDamage) { assert.equal(conflict, undefined); assert.equal(result.settlement.state, 'ready'); }
-    else { assert.equal(conflict.state, 'conflict'); assert.equal(result.settlement.state, 'blocked'); }
-  }
-});
-
 test('rooster 图鉴: first actual kill before God entry and a later kill after entry → later kill never substitutes for Ren', () => {
   const builder = kill(kill(borrowed(20), 'H', 8, ['A', 'B']), 'G', 10, ['A', 'B']), result = evaluate(builder);
   assert.equal(scores(result, 'ren').length, 0);
@@ -176,19 +239,68 @@ test('rooster 图鉴: first actual kill before God entry and a later kill after 
   assert.equal(request.window.from, 1); assert.equal(request.window.until, 8);
 });
 
+test('rooster Ren production proof: only the complete prefix through the actual first kill closes its provenance', () => {
+  const builder = kill(peaceful(), 'H', 7, ['A', 'B', 'C']).withdraw('closed:kill.coverage:A:20')
+    .record('kill.coverage', { playerId: 'A', metric: 'kills', fromRound: 1, throughRound: 6 },
+      { closed: true, complete: true, noTrigger: false }, { id: 'ren-prefix' });
+  let result = evaluate(builder);
+  assert.equal(scores(result, 'ren').length, 0); assert.ok(result.needs.some(row => row.query.kind === 'kill.first'));
+  builder.revise('ren-prefix', { playerId: 'A', metric: 'kills', fromRound: 1, throughRound: 7 },
+    { closed: true, complete: true, noTrigger: false });
+  result = evaluate(builder);
+  assert.deepEqual(scores(result, 'ren').map(row => row.recipient).sort(), ['A', 'B', 'C']);
+  assert.ok(scores(result, 'ren').every(row => row.round === 7 && row.delta === rooster.params.renReward));
+  const first = builder.build(ruleSet).facts.get('kill.first', { playerId: 'A' });
+  assert.equal(first.state, 'known'); assert.equal(first.value.id, JSON.stringify(['kill', 'H', 7]));
+  assert.ok(first.refs.some(ref => ref.identity.factId === 'ren-prefix' && ref.identity.version === 2));
+});
+
+test('rooster production fact command: a caller cannot hand-author the derived first-kill result', () => {
+  const builder = baseline(), before = builder.persisted();
+  assert.throws(() => builder.record('kill.first', { playerId: 'A' },
+    { id: 'forged-first', playerId: 'A', gameRound: 7, alivePlayerIds: ['A'] }), error => error.status === 400);
+  assert.deepEqual(builder.persisted(), before);
+  assert.equal(evaluate(builder).settlement.state, 'ready');
+});
+
+// Only the actual puffer definition is added; no global animal registry or synthetic projection is used.
+for (const armorRound of [10, 20]) test(
+  `rooster with real puffer terminal: armor at ${armorRound} → Wu follows the projected actual end at ten`, () => {
+  const rules = scoringRuleSet(rooster, { opponents: [pufferfish] });
+  const builder = scenario({ id: 'rooster-puffer-end', ruleSet: rules }).players(players)
+    .pick('A', 'rooster').pick('H', 'pufferfish')
+    .record('eliminationRound', { playerId: 'H' }, { gameRound: 10 })
+    .record('board.recruitStart', { gameRound: 11 }, { players: players.map((playerId, index) => ({
+      playerId, place: index + 1, health: playerId === 'H' ? 0 : 20,
+    })) })
+    .record('armor.terminal', { playerId: 'A', gameRound: armorRound }, { armor: rooster.params.minArmor + 1 });
+  closed(closed(builder, 'battle.courage', 'A', 10), 'kill.coverage', 'A', 10, 'kills');
+  const before = builder.persisted(), result = deriveScores(rules, builder.productRoom());
+  assert.equal(result.terminal.value, 10); assert.equal(result.placements.find(row => row.playerId === 'A').outcome.value, 1);
+  assert.equal(scores(result, 'wen')[0].delta, rooster.params.wenReward); assert.equal(scores(result, 'wen')[0].round, 10);
+  assert.equal(scores(result, 'wu').length, armorRound === 10 ? 1 : 0);
+  const work = armorWork(result);
+  assert.equal(work.content.terminal, 10); assert.equal(work.state, armorRound === 10 ? 'completed' : 'open');
+  if (armorRound === 10) {
+    assert.equal(scores(result, 'wu')[0].round, 10); assert.equal(result.settlement.state, 'ready');
+  } else assert.ok(result.needs.some(row => row.query.kind === 'armor.terminal' && row.query.key.gameRound === 10));
+  assert.deepEqual(builder.persisted(), before);
+});
+
 // Guard-list 10: Wu and its postgame work refer to the actual terminal turn.
 // These are authored rule-boundary scenarios, not fabricated public game phases.
 function armorGame(origin = 'native', terminal = 20) {
-  const builder = scenario({ matchRound: origin === 'symbiosis' ? 1 : 2 }).players(players).rankings(players)
-    .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'armor-end' });
+  const builder = scenario({ matchRound: origin === 'symbiosis' ? 1 : 2, ruleSet: declarationRules })
+    .players(players).rankings(players)
+    .record('game.terminal', { kind: 'rules' }, { gameRound: terminal }, { id: 'armor-end' });
   if (origin === 'native') builder.pick('A', 'rooster');
   else if (origin === 'copy') builder.pick('B', 'rooster').pick('A', 'parrot')
-    .copy('A', 'B', { id: 'armor-copy', status: 'approved' });
+    .request('A', { mode: 'copy', targetId: 'B' }, { id: 'armor-copy', stage: 'pre' });
   else builder.god('rooster', { bind: 'A' });
   return builder;
 }
 const terminalArmor = (builder, gameRound, { armor = rooster.params.minArmor + 1, id = `armor:${gameRound}` } = {}) =>
-  builder.fact('armor.terminal', { playerId: 'A', gameRound }, { playerId: 'A', gameRound, armor }, { id });
+  builder.record('armor.terminal', { playerId: 'A', gameRound }, { armor }, { id });
 const armorWork = (result, origin = 'native') => Object.values(result.obligationState).find(row => row.slot === 'armor'
   && row.content.subjectId === 'A' && row.instanceId.startsWith(`${origin}:`));
 
@@ -212,13 +324,28 @@ for (const origin of ['native', 'copy', 'symbiosis'])
     }
   });
 
-for (const origin of ['native', 'copy', 'symbiosis']) for (const state of ['unknown', 'conflict'])
-  test(`rooster guard10 ${origin} terminal ${state}: a known turn's armor never completes unknown terminal work`, () => {
-    const builder = armorGame(origin).withdraw('armor-end')
-      .fact('game.terminal', { kind: 'rules' }, null, { id: 'unresolved-end', state });
-    const result = evaluate(terminalArmor(builder, 20), origin === 'copy' ? [parrot] : []);
+for (const origin of ['native', 'copy', 'symbiosis'])
+  test(`rooster production facts ${origin} terminal unknown: unrelated armor cannot complete unresolved terminal work`, () => {
+    const builder = terminalArmor(armorGame(origin).withdraw('armor-end'), 20);
+    const room = builder.productRoom();
+    const before = structuredClone(room), result = deriveScores(rulesFor(origin === 'copy' ? [parrot] : []), room);
     assert.equal(armorWork(result, origin).state, 'open'); assert.equal(armorWork(result, origin).resolution, null);
     assert.equal(scores(result, 'wu').length, 0);
+    assert.equal(createRoomFacts(room).get('game.terminal', { kind: 'rules' }).state, 'unknown');
+    assert.deepEqual(room, before);
+  });
+
+for (const origin of ['native', 'copy', 'symbiosis'])
+  test(`rooster guard10 ${origin} terminal conflict: a known turn's armor never completes unknown terminal work`, () => {
+    const builder = terminalArmor(armorGame(origin).withdraw('armor-end'), 20);
+    const room = companionObservations(builder, [20, 21].map(gameRound => ({
+      type: 'set_elimination_round', playerId: 'B', gameRound,
+    })));
+    const before = structuredClone(room), result = deriveScores(rulesFor(origin === 'copy' ? [parrot] : []), room);
+    assert.equal(armorWork(result, origin).state, 'open'); assert.equal(armorWork(result, origin).resolution, null);
+    assert.equal(scores(result, 'wu').length, 0);
+    assert.equal(createRoomFacts(room).get('game.terminal', { kind: 'rules' }).state, 'conflict');
+    assert.deepEqual(room, before);
   });
 
 for (const origin of ['native', 'copy', 'symbiosis'])
@@ -226,7 +353,7 @@ for (const origin of ['native', 'copy', 'symbiosis'])
     const builder = terminalArmor(armorGame(origin), 20);
     const initial = evaluate(builder, origin === 'copy' ? [parrot] : []), previous = armorWork(initial, origin);
     assert.equal(previous.state, 'completed');
-    builder.withdraw('armor-end').fact('game.terminal', { kind: 'rules' }, 22, { id: 'new-end' });
+    builder.withdraw('armor-end').record('game.terminal', { kind: 'rules' }, { gameRound: 22 }, { id: 'new-end' });
     let result = runPipeline({ ...builder.build(rulesFor(origin === 'copy' ? [parrot] : [])), recordedObligations: initial.obligationState });
     const reopened = armorWork(result, origin);
     assert.equal(reopened.key, previous.key); assert.notEqual(reopened.digest, previous.digest);
@@ -254,7 +381,7 @@ for (const origin of ['native', 'copy', 'symbiosis'])
     const work = armorWork(result, origin);
     assert.equal(work.state, 'open'); assert.equal(work.resolution, null); assert.equal(work.generation, previous.generation);
     assert.equal(scores(result, 'wu').some(row => row.source.subjectId === 'A'), false);
-    assert.ok(builder.persisted().current.scenarioFacts.find(row => row.id === 'armor:20').withdrawn);
+    assert.equal(builder.persisted().current.ruleFacts.find(row => row.id === 'armor:20').status, 'withdrawn');
   });
 
 test('rooster guard10 copied ability withdrawal → completed armor work retires rather than transferring completion', () => {
@@ -333,16 +460,19 @@ test('rooster achievement borrowed form: only the archived confirmed selector fo
   round.godResult.boundPlayerId = 'A'; entries[0].delta = 0; assert.deepEqual(read(), []);
 });
 
-const dustReader = createGameplayAchievementReader({ animals: [rooster, parrot, chameleon, bear, turtle, skunk] });
-function dustGame(mode = 'native', opponents = []) {
-  const builder = scenario({ id: 'dust', matchRound: mode === 'god' ? 1 : 2 }).players(players)
-    .rankings([...players.slice(1), 'A']).fact('game.terminal', { kind: 'rules' }, 20)
-    .fact('eliminationRound', { playerId: 'A' }, 10);
-  if (mode === 'copy') builder.pick('B', 'rooster').pick('A', 'parrot').copy('A', 'B', { id: 'dust-copy', status: 'approved' });
+const dustRules = createRuleSet([rooster, parrot, chameleon, bear, turtle, skunk], { facts: FACT_DEFINITIONS });
+const dustReader = createGameplayAchievementReader({ animals: dustRules.animals });
+// Detached archive-reader boundary: confirmed selector records and subsequent corruption are archived inputs, not command setup.
+function dustArchive(mode = 'native', opponents = []) {
+  const builder = scenario({ id: 'dust', matchRound: mode === 'god' ? 1 : 2, ruleSet: dustRules })
+    .players(players).rankings([...players.slice(1), 'A'])
+    .record('game.terminal', { kind: 'rules' }, { gameRound: 20 })
+    .record('eliminationRound', { playerId: 'A' }, { gameRound: 10 });
+  if (mode === 'copy') builder.pick('B', 'rooster').pick('A', 'parrot').request('A', { mode: 'copy', targetId: 'B' }, { id: 'dust-copy', stage: 'pre' });
   else if (mode === 'god' || mode === 'god-selector') builder.god(mode === 'god' ? 'rooster' : 'chameleon', { bind: 'A', owner: 'God' });
   else builder.pick('A', mode === 'selector' ? 'chameleon' : 'rooster');
   for (const opponent of opponents) opponent(builder);
-  const set = createRuleSet([rooster, parrot, chameleon, bear, turtle, skunk], { facts: FACT_DEFINITIONS });
+  const set = dustRules;
   if (mode.includes('selector')) {
     const owner = mode === 'god-selector' ? 'God' : 'A';
     builder.input.current.abilitySelections = { [owner]: { animalKey: 'chameleon', status: 'confirmed',
@@ -364,16 +494,16 @@ test('八面落尘 metadata is appended at order22; actual native copy selector 
     description: '持有雄鸡「五德」并以第 8 名出局，投降出局不算。' });
   assert.equal(rooster.achievements.definitions.find(row => row.id === 'eight_sided_dust').order, 22);
   for (const mode of ['native', 'copy', 'selector', 'god', 'god-selector']) {
-    const f = dustGame(mode);
+    const f = dustArchive(mode);
     assert.deepEqual(f.winners(), [mode.startsWith('god') ? 'ArchivedGod' : 'A'], mode);
   }
 });
 
 test('八面落尘 uses actual rank and Xin attribution, not modified score, and excludes missing or forged sources', () => {
-  const reflected = dustGame('native', [builder => builder.pick('B', 'skunk').declare('B', { targetId: 'A' }, { status: 'approved' })]);
+  const reflected = dustArchive('native', [builder => builder.pick('B', 'skunk').request('B', { targetId: 'A' }, { stage: 'pre' })]);
   assert.equal(reflected.outcome.settlement.trace.find(row => row.sourceId === 'A').delta, 8);
   assert.deepEqual(reflected.winners(), ['A']);
-  const immune = dustGame('god', [builder => builder.pick('A', 'bear')]);
+  const immune = dustArchive('god', [builder => builder.pick('A', 'bear')]);
   assert.equal(immune.outcome.settlement.trace.find(row => row.animalKey === 'rooster').delta, 0);
   assert.deepEqual(immune.winners(), ['ArchivedGod']);
   for (const mutate of [
@@ -382,15 +512,15 @@ test('八面落尘 uses actual rank and Xin attribution, not modified score, and
     f => { f.round.results.find(row => row.playerId === 'A').trace[0].requestId = 'not-a-real-source'; },
     f => { f.round.results.find(row => row.playerId === 'A').trace[0].sourceId = 'B'; },
     f => { f.round.results.find(row => row.playerId === 'A').trace[0].playerId = 'B'; },
-  ]) { const f = dustGame(); mutate(f); assert.deepEqual(f.winners(), []); }
-  const god = dustGame('god'); god.round.results.find(row => row.playerId === 'A').trace[0].ownerId = 'wrong-God';
+  ]) { const f = dustArchive(); mutate(f); assert.deepEqual(f.winners(), []); }
+  const god = dustArchive('god'); god.round.results.find(row => row.playerId === 'A').trace[0].ownerId = 'wrong-God';
   assert.deepEqual(god.winners(), []);
-  const copy = dustGame('copy'); copy.round.skills[0].withdrawn = true; assert.deepEqual(copy.winners(), []);
-  const selected = dustGame('selector'); selected.round.abilitySelections.A.status = 'pending'; assert.deepEqual(selected.winners(), []);
+  const copy = dustArchive('copy'); copy.round.skills[0].withdrawn = true; assert.deepEqual(copy.winners(), []);
+  const selected = dustArchive('selector'); selected.round.abilitySelections.A.status = 'pending'; assert.deepEqual(selected.winners(), []);
 });
 
 test('八面落尘 concession is latest judge bool for exact archived source and round/attempt/game scope', () => {
-  const f = dustGame(), scope = { roomId: f.room.id, roomRound: f.round.number, attemptId: 'attempt', gameUuid: 'game' };
+  const f = dustArchive(), scope = { roomId: f.room.id, roomRound: f.round.number, attemptId: 'attempt', gameUuid: 'game' };
   f.round.companionAttemptId = 'attempt'; f.round.confirmation = { scope };
   const row = { instanceId: 'native:A:rooster', useId: null, animalKey: 'rooster', registrationId: 'concession',
     participant: null, actor: { role: 'judge' }, scope, payload: { conceded: true } };

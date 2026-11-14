@@ -8,43 +8,65 @@ import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
+import { ANIMAL_INPUT_COMMANDS } from '#server/engine/room/commands/animal-inputs.mjs';
+import { projectRoom } from '#server/engine/room/projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const registration = dungBeetle.registrations.find(row => row.id === 'ballot');
-function fixture({ source = 'native', tier = 3, yes = 3, matchRound = 2, death = 20, ranks = ids,
-  opponents = [], withVotes = true } = {}) {
+function fixture({ source = 'native', tier = 3, yes = 3, matchRound = 2, death = null, ranks = ids,
+  opponents = [], withVotes = true, godAnimal = null, reflection = false } = {}) {
   const rules = createRuleSet([dungBeetle, ...(source === 'copy' ? [parrot] : []), ...opponents], { facts: FACT_DEFINITIONS });
-  const builder = scenario({ id: 'beetle-case', matchRound, ruleSet: rules }).players(ids).rankings(ranks)
-    .record('game.terminal', { kind: 'rules' }, { gameRound: 20 });
+  const builder = scenario({ id: 'beetle-case', matchRound, ruleSet: rules }).players(ids)
+    .rankings(ranks).record('game.terminal', { kind: 'rules' }, { gameRound: 20 });
   if (source === 'native') builder.pick('A', 'dung-beetle');
   else if (source === 'copy') builder.pick('B', 'dung-beetle').pick('A', 'parrot')
-    .copy('A', 'B', { id: 'grant', status: 'approved' });
+    .request('A', { mode: 'copy', targetId: 'B' }, { id: 'grant', stage: 'pre' });
   else builder.god('dung-beetle', { bind: 'A' });
-  builder.declare(source === 'god' ? 'god' : 'A', { tavernTier: tier }, { id: 'beetle-use', status: 'approved' });
-  for (const [index, playerId] of ranks.entries()) builder.record('placement.final', { playerId }, { rank: index + 1 });
+  if (godAnimal) builder.god(godAnimal, { bind: 'A', fromRound: 1 });
+  if (reflection) builder.pick('C', 'skunk').request('C', { targetId: 'A' }, { id: 'reflection', stage: 'pre' });
+  builder.request(source === 'god' ? 'god' : 'A', { tavernTier: tier, ...(source === 'copy' ? { mode: 'use' } : {}) },
+    { id: 'beetle-use', stage: 'post' });
+  // A champion has no elimination; terminal time is its endpoint. Death cases use non-champion rankings.
   if (death !== null) builder.record('eliminationRound', { playerId: 'A' }, { gameRound: death });
-  const room = structuredClone(builder.productRoom());
-  room.god ??= { id: 'God' };
-  if (source === 'god') room.god.id = 'god';
   const origin = source === 'god' ? 'symbiosis' : source;
   const instanceId = instanceIdFor(origin, source === 'god' ? 'god' : 'A', 'dung-beetle');
+  const room = structuredClone(builder.productRoom());
+  room.phase = 'postgame';
+  room.god ??= { id: 'God' };
   const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null };
-  const voters = [{ kind: 'god', id: room.god.id }, ...ranks.slice(0, 4).map(id => ({ kind: 'player', id }))];
-  const vote = (participant, value, index, supersedesId = null) => ({ id: `vote-${index}`, instanceId, useId: 'beetle-use',
-    animalKey: 'dung-beetle', registrationId: 'ballot', participant,
-    scope, basis: { voterKind: participant.kind, voterId: participant.id }, payload: { vote: value },
-    actor: { role: 'judge', id: 'judge', name: 'Judge' }, recordedAt: '2026-11-13T00:00:00.000Z', supersedesId });
-  room.current.abilityInputs = withVotes ? voters.map((participant, index) => vote(participant, index < yes, index)) : [];
-  return { room, rules, instanceId, scope, voters, vote, builder };
+  const f = { room, rules, instanceId, scope, builder };
+  // The registration consumes the executor's projected rankings, never a hand-authored authority list.
+  room.current.rankings = projectRoom(room, deriveScores(rules, room))['current.rankings'];
+  f.voters = [{ kind: 'god', id: room.god.id }, ...ranks.slice(0, 4).map(id => ({ kind: 'player', id }))];
+  if (withVotes) for (const [index, participant] of f.voters.entries()) recordVote(f, participant, index < yes);
+  return f;
 }
 const ownEffects = value => value.effects.filter(effect => effect.kind === 'score' && effect.source.animalKey === 'dung-beetle');
 const scores = value => ['vote', 'tier'].map(slot => ownEffects(value).find(effect => effect.key.includes(`:${slot}:`))?.delta);
-function correctRankings(room, ranks) {
-  room.current.physicalRankings = [...ranks];
-  room.current.rankings = [...ranks];
-  room.current.ruleFacts = room.current.ruleFacts.filter(row => row.kind !== 'placement.final' || ranks.includes(row.key.playerId));
-  for (const row of room.current.ruleFacts.filter(row => row.kind === 'placement.final')) row.value = { rank: ranks.indexOf(row.key.playerId) + 1 };
+function recordVote(f, participant, vote) {
+  const command = ANIMAL_INPUT_COMMANDS.find(row => row.type === 'record_animal_input');
+  const index = f.room.current.abilityInputs?.length ?? 0;
+  const ctx = { options: { ruleSet: f.rules }, scope: f.scope, at: '2026-11-13T00:00:00.000Z',
+    actor: { role: 'judge', id: 'judge', name: 'Judge' }, id: () => `vote-${index}` };
+  const payload = { type: command.type, instanceId: f.instanceId, useId: 'beetle-use', registrationId: 'ballot',
+    participant, payload: { vote } };
+  command.validate(f.room, payload, ctx);
+  const { patch } = command.write(f.room, payload, ctx);
+  f.room.current.abilityInputs = patch['current.abilityInputs'];
+  return f.room.current.abilityInputs.at(-1);
+}
+function correctRankings(f, ranks) {
+  // Corrections go through the real ledger and keep original records/history.
+  for (const record of f.builder.activeFactRecords('placement.final')) {
+    if (ranks.includes(record.key.playerId)) f.builder.revise(record.id, record.key,
+      { rank: ranks.indexOf(record.key.playerId) + 1 });
+    else f.builder.withdraw(record.id);
+  }
+  const recorded = f.builder.productRoom();
+  f.room.current.ruleFacts = structuredClone(recorded.current.ruleFacts);
+  f.room.current.ruleFactOperations = structuredClone(recorded.current.ruleFactOperations);
+  f.room.current.rankings = projectRoom(f.room, deriveScores(f.rules, f.room))['current.rankings'];
 }
 
 test('dung-beetle native/copy/symbiosis: five named votes plus terminal tier emit two independent original score values', () => {
@@ -66,11 +88,15 @@ test('dung-beetle missing votes and incomplete rankings remain needs, never a ze
   assert.notEqual(result.settlement.state, 'ready');
   assert.equal(ownEffects(result).length, 0);
   assert.equal(result.needs.filter(row => row.query.kind === 'ability.input').length, 5);
-  f.room.current.abilityInputs = f.voters.map((participant, index) => f.vote(participant, true, index));
-  f.room.current.abilityInputs[4].payload.vote = null;
-  result = deriveScores(f.rules, f.room);
+  for (const participant of f.voters.slice(0, 4)) recordVote(f, participant, true);
+  // Detached corrupt-reader input: the production schema correctly refuses a non-boolean vote.
+  assert.throws(() => recordVote(f, f.voters[4], null), { status: 400 });
+  const damaged = structuredClone(f.room);
+  damaged.current.abilityInputs.push({ ...damaged.current.abilityInputs[0], participant: f.voters[4],
+    basis: { voterKind: f.voters[4].kind, voterId: f.voters[4].id }, payload: { vote: null } });
+  result = deriveScores(f.rules, damaged);
   assert.equal(result.needs.filter(row => row.query.kind === 'ability.input').length, 1);
-  correctRankings(f.room, ids.slice(0, 7));
+  correctRankings(f, ids.slice(0, 7));
   result = deriveScores(f.rules, f.room);
   assert.notEqual(result.settlement.state, 'ready');
   assert.equal(ownEffects(result).length, 0);
@@ -79,21 +105,24 @@ test('dung-beetle missing votes and incomplete rankings remain needs, never a ze
 test('dung-beetle audit: latest changed vote wins; top-four swaps keep eligibility and a replacement loses only the former voter slot', () => {
   const f = fixture({ yes: 2 });
   const first = f.room.current.abilityInputs[4];
-  f.room.current.abilityInputs.push(f.vote(first.participant, true, 'changed', first.id));
+  const changed = recordVote(f, first.participant, true);
+  assert.equal(changed.supersedesId, first.id);
   let result = deriveScores(f.rules, f.room);
   assert.equal(scores(result)[0], 2);
   assert.equal(f.room.current.abilityInputs[4].payload.vote, false);
-  correctRankings(f.room, ['D', 'B', 'C', 'A', 'E', 'F', 'G', 'H']);
+  correctRankings(f, ['D', 'B', 'C', 'A', 'E', 'F', 'G', 'H']);
   result = deriveScores(f.rules, f.room);
   assert.equal(scores(result)[0], 2);
-  correctRankings(f.room, ['E', 'B', 'C', 'A', 'D', 'F', 'G', 'H']);
+  correctRankings(f, ['E', 'B', 'C', 'A', 'D', 'F', 'G', 'H']);
   result = deriveScores(f.rules, f.room);
   assert.equal(result.needs.filter(row => row.query.kind === 'ability.input').length, 1);
-  f.room.current.abilityInputs.push(f.vote({ kind: 'player', id: 'E' }, true, 'replacement'));
+  recordVote(f, { kind: 'player', id: 'E' }, true);
   result = deriveScores(f.rules, f.room);
   assert.equal(result.settlement.state, 'ready');
-  f.room.god.id = 'new-god';
-  result = deriveScores(f.rules, f.room);
+  // Detached identity-reader input: an unrelated God cannot inherit the previous participant's vote.
+  const replaced = structuredClone(f.room);
+  replaced.god.id = 'new-god';
+  result = deriveScores(f.rules, replaced);
   assert.equal(result.needs.filter(row => row.query.kind === 'ability.input').length, 1);
 });
 
@@ -113,17 +142,18 @@ test('dung-beetle authority: current finalists self-vote while judges can record
 });
 
 test('dung-beetle delayed God: pre-entry death disables the entire ability without votes, but round-nine death still requires them', () => {
-  const early = fixture({ source: 'god', matchRound: 1, death: 8, withVotes: false });
-  correctRankings(early.room, []);
+  const early = fixture({ source: 'god', matchRound: 1, death: 8, ranks: ['B', 'A', ...ids.slice(2)], withVotes: false });
+  correctRankings(early, []);
   const result = deriveScores(early.rules, early.room);
   assert.equal(ownEffects(result).length, 0);
   assert.equal(result.needs.filter(row => row.source?.animalKey === 'dung-beetle').length, 0);
-  const boundary = fixture({ source: 'god', matchRound: 1, death: 9, withVotes: false });
+  const boundary = fixture({ source: 'god', matchRound: 1, death: 9, ranks: ['B', 'A', ...ids.slice(2)], withVotes: false });
   assert.equal(deriveScores(boundary.rules, boundary.room).needs.filter(row => row.query.kind === 'ability.input').length, 5);
   const missingDeath = fixture({ source: 'god', matchRound: 1, death: null, ranks: ['B', 'A', ...ids.slice(2)] });
   assert.ok(deriveScores(missingDeath.rules, missingDeath.room).needs.some(row => row.query.kind === 'eliminationRound'));
   const missingEndpoint = fixture({ death: null });
-  missingEndpoint.room.current.ruleFacts = missingEndpoint.room.current.ruleFacts.filter(row => row.kind !== 'game.terminal');
+  for (const row of missingEndpoint.builder.activeFactRecords('game.terminal')) missingEndpoint.builder.withdraw(row.id);
+  missingEndpoint.room.current.ruleFacts = structuredClone(missingEndpoint.builder.productRoom().current.ruleFacts);
   assert.ok(deriveScores(missingEndpoint.rules, missingEndpoint.room).needs.some(row => row.query.kind === 'game.terminal'));
 });
 
@@ -135,13 +165,8 @@ test('dung-beetle declaration and interactions: terminal tier bounds are real sc
   };
   for (const tier of [0, 7, 2.5]) assert.throws(() => declaration(tier), { status: 400 });
   for (const tier of [1, 6]) assert.equal(declaration(tier).persisted().current.skills[0].payload.tavernTier, tier);
-  const armored = fixture({ opponents: [turtle] });
-  armored.room.god = { id: 'God' };
-  armored.room.current.god = { borrowedAnimalKey: 'turtle', boundPlayerId: 'A', effectStartRound: 1 };
+  const armored = fixture({ opponents: [turtle], godAnimal: 'turtle' });
   assert.deepEqual(scores(deriveScores(armored.rules, armored.room)), [1, 0.75]);
-  const reflected = fixture({ opponents: [skunk] });
-  reflected.room.current.picks.C = 'skunk';
-  reflected.room.current.skills.push({ id: 'reflection', animalKey: 'skunk', playerId: 'C', kind: 'use', status: 'approved',
-    payload: { targetId: 'A' } });
+  const reflected = fixture({ opponents: [skunk], reflection: true });
   assert.deepEqual(scores(deriveScores(reflected.rules, reflected.room)), [-2, -1.5]);
 });

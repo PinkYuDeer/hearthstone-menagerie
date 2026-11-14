@@ -117,3 +117,21 @@
 | `s.interruption` | 裁判中断 | J.interruptions | 留源/目标声明、回合、范围、是否耗次数及审核 |
 | 数组之外：`rounds`、`betaGameAttempts` | 实际归档 | `games[].{records,results}`／`meta.discardedAttempts` | 冻结原记录、比分、名次、轨迹、上帝、裁判参与与确认来源；废弃尝试仅留原记录，不生成结算、不计累计。 |
 | 数组之外：`current.obligationRecords`、旧审计与投影 | 真实历史／回执及内存结果 | Q.obligationReceipts／J／F／O／不保存 | 留实际回执、范围、代次、生成与退休历史；盘点 `formalExecutionEvidence`、`ingestSettlementReviews` 等旧原证据并按来源迁移，`current.adjustment` 并入改分；分数、义务、待办等投影不入库。开发期只有 [public-room](../../../src/main/server/engine/room/public-room.mjs) 给旧页面回映。 |
+
+## 任务 2 接手归因（2026-11-14）
+
+原基线与库副本保持只读，SHA256、大小、修改时间前后相同；修复后报告另存共享 zoo-work 的 beta-stage03-rederive-fix-20261114-1423。
+臭鼬原始执行证据齐全：四条义务均有本局裁判、同 scope / digest / generation 的执行事件和收条；问题在重推漏恢复上下文，并把展示标签纳入了义务身份，不是奖励公式漏算。
+修复恢复当局裁判和经摘要验证的义务历史，仅从当前有效定义恢复一致的机械执行策略；反弹来源身份不包含展示标签，不增加旧摘要回退。每局结论如下。
+
+| 房间（第 1 局） | 原差异与原因 | 修复后 |
+| --- | --- | --- |
+| 46589d46-7b64-459e-a0f7-c7bbc10f0dc4 | 臭鼬保存 4、重推 3；反弹兔子第 2、3 回合各 +0.5 的真实裁判执行未闭合。重推漏裁判与义务历史，机械策略和展示标签改变了内容摘要。 | 重推 4，逐人比分和明细均相同。 |
+| 509142b4-5016-47a8-8a6c-7c057c40d29c | 臭鼬保存 3.5、重推 2.5；同因漏反弹猫第 2、3 回合各 +0.5，第 21 回合原本保留；另有鸳鸯来源展示标签差异。 | 重推 3.5，逐人比分和明细均相同。 |
+| 187cb5aa-5fee-4b36-a6cc-b40179f5bc8c | 分数相同；鸳鸯 duckBindings[0].sources[0].selectedAnimalKey 在保存值不存在、重推值为 mandarin-duck。仅比较来源语义身份，仍核对 owner / subject / use / grant / origin 和全部得分。 | 无差异。 |
+| 18fc1004-aecb-449d-a52e-a0597de1abba | 第 1 局同上，只有鸳鸯来源的 selectedAnimalKey 展示标签不同；第 2 局原本相同。 | 两局均无差异。 |
+| 84c6cd2b-0c93-48c3-bb48-998df27c783d | 同上，只有鸳鸯来源的 selectedAnimalKey 展示标签不同。 | 无差异。 |
+
+真实对局一次完整重推：19 房 22 局，16 相同、0 不同、6 缺证、0 不支持；6 条缺证对象与原基线逐字段相同，不作为安全网。后续形状迁移与这份修复后基线逐局比较。
+
+任务 2 收口完整全量：2715/2715，250 文件，127553 ms，0 失败、0 取消、0 跳过；六项静态检查通过，test:affected 依赖记录已由本次全绿运行更新。整局样本期望值未改。

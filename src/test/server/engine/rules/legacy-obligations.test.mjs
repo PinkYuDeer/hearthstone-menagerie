@@ -5,14 +5,15 @@ import { RULE_SET, runPipeline, defineObligation, projectCollaboration,
   obligationEvidenceReceipt, recordObligationReceipt, reconcileObligations } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
-// Authored storage-boundary inputs exercise only the one-time adapter. They are
-// not claimed as a room lifecycle, upload authorization or real-game fixture.
+// Production commands/readers build the normal instruction. Only the detached
+// legacy ledgers below are authored storage inputs for the one-time adapter;
+// they are not a room lifecycle, upload authorization or real-game fixture.
 function fixture() {
   const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  const s = scenario().players(ids).pick('A', 'fox').pick('C', 'skunk').rankings(ids)
-    .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' })
-    .declare('C', { targetId: 'D' }, { status: 'approved' })
-    .fact('opponent.actual', { requestId: 'use:A', playerId: 'A', gameRound: 2 }, { opponentId: 'D' });
+  const s = scenario({ ruleSet: RULE_SET }).players(ids).pick('A', 'fox').pick('C', 'skunk').rankings(ids)
+    .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
+    .request('C', { targetId: 'D' }, { stage: 'pre' })
+    .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
   const input = s.build(RULE_SET), executionInputs = input.scoreInputs.executionInputs.map(row => row.useId === 'use:A'
     ? { ...row, requireEvidence: true, evidenceRevision: 1 } : row);
   const run = recordedObligations => runPipeline({ ...input, recordedObligations,
@@ -46,8 +47,8 @@ test('§7 current matching legacy ledgers → import exact receipts and screensh
 });
 
 test('§7 undelivered obligation → no collaboration; actual acknowledgement → preserve its completion time', () => {
-  const s = scenario().players().pick('A', 'cat')
-    .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+  const s = scenario({ ruleSet: RULE_SET }).players().pick('A', 'cat')
+    .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' });
   const input = s.build(RULE_SET), first = runPipeline(input);
   assert.equal(projectCollaboration(first.obligationState, 'use:A'), null);
   let recorded = first.obligationState;
@@ -70,9 +71,10 @@ test('§7 undelivered obligation → no collaboration; actual acknowledgement �
 
 test('§7 factual completion without an observed transaction time → project completed state without inventing a timestamp', () => {
   const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  const s = scenario().players(ids).pick('A', 'cat')
-    .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
-  for (const playerId of ids) s.fact('tavern.upgrade', { requestId: 'use:A', playerId, gameRound: 2 }, { upgraded: false });
+  const s = scenario({ ruleSet: RULE_SET }).players(ids).pick('A', 'cat')
+    .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' });
+  for (const playerId of ids) s.record('tavern.upgrade', { playerId, gameRound: 2 },
+    { upgraded: false, fromTier: 2, toTier: 2, explicitEvent: false });
   const first = runPipeline(s.build(RULE_SET));
   let state = first.obligationState;
   for (const row of first.obligations.filter(row => row.kind === 'notify'))
@@ -88,8 +90,8 @@ test('§7 factual completion without an observed transaction time → project co
 });
 
 test('§7 partial notification → collaboration contains only delivered recipients', () => {
-  const s = scenario().players().pick('A', 'cat')
-    .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+  const s = scenario({ ruleSet: RULE_SET }).players().pick('A', 'cat')
+    .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' });
   const result = runPipeline(s.build(RULE_SET));
   const row = result.obligations.find(row => row.kind === 'notify' && row.audience.includes('B'));
   const state = recordObligationReceipt(result.obligationState, { id: 'notify-B', key: row.key,
@@ -202,9 +204,9 @@ test('§7 changed instruction with unchanged evidence revision → old screensho
 
 test('§7 legacy field-wide reflection has no per-player digest → preserve audit without promoting ambiguous receipts', () => {
   const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  const s = scenario().players(ids).pick('A', 'cat').pick('C', 'skunk').rankings(ids)
-    .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' })
-    .declare('C', { targetId: 'E' }, { status: 'approved' });
+  const s = scenario({ ruleSet: RULE_SET }).players(ids).pick('A', 'cat').pick('C', 'skunk').rankings(ids)
+    .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
+    .request('C', { targetId: 'E' }, { stage: 'pre' });
   const result = runPipeline(s.build(RULE_SET)), room = structuredClone(s.productRoom()), request = room.current.skills[0];
   // This old signature is identical whether C previously protected D or E;
   // neither the aggregate target set nor the reflector ID identifies the swap.

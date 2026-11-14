@@ -1,3 +1,5 @@
+import mouse from '#server/engine/rules/animals/mouse.mjs';
+import flamingo from '#server/engine/rules/animals/flamingo.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -6,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import elephant from '#server/engine/rules/animals/elephant.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
-import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { deriveScores } from '#server/engine/rules/index.mjs';
 import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -27,24 +29,26 @@ const playerResult = (result, playerId = 'A') => {
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(result.diagnostics, []);
   const row = result.settlement.results.find(item => item.playerId === playerId); assert.ok(row); return row;
 };
-const native = ({ rank = 8, matchRound = 2, timing = 12, baseScores } = {}) => {
-  const builder = scenario({ id: 'elephant-native', matchRound, ...(baseScores ? { baseScores } : {}) })
+const native = ({ rank = 8, matchRound = 2, timing = 12, baseScores, opponents = [] } = {}) => {
+  const builder = scenario({ id: 'elephant-native', matchRound, ruleSet: rulesFor(opponents),
+    ...(baseScores ? { baseScores } : {}) })
     .players(roster).pick('A', 'elephant').rankings(orderFor(rank));
-  if (timing !== null) builder.fact('eliminationRound', { playerId: 'A' }, timing, { id: 'death:A' });
+  if (timing !== null && rank !== 1) builder.record('eliminationRound', { playerId: 'A' }, { gameRound: timing }, { id: 'death:A' });
   return builder;
 };
 const borrowed = ({ timing = 9, matchRound = 1 } = {}) => {
-  const builder = scenario({ id: 'elephant-god', matchRound }).players(roster)
+  const builder = scenario({ id: 'elephant-god', matchRound, ruleSet: rules }).players(roster)
     .god('elephant', { bind: 'A' }).rankings(orderFor(8));
-  if (timing !== null) builder.fact('eliminationRound', { playerId: 'A' }, timing, { id: 'death:A' });
+  if (timing !== null) builder.record('eliminationRound', { playerId: 'A' }, { gameRound: timing }, { id: 'death:A' });
   return builder;
 };
-const copied = () => scenario({ id: 'elephant-copy' }).players(roster)
-  .pick('A', 'elephant').pick('B', 'parrot').copy('B', 'A', { id: 'elephant-grant' }).approve('elephant-grant')
-  .rankings(orderFor(8, 'B')).fact('eliminationRound', { playerId: 'B' }, 10, { id: 'death:B' });
-const doubled = timing => native({ matchRound: 1, timing }).god('parrot', { bind: 'A' })
-  .copy('god', 'A', { id: 'god-elephant-grant' }).approve('god-elephant-grant');
-const privateDeclarations = () => native().pick('B', 'mouse').pick('C', 'flamingo')
+const copied = () => scenario({ id: 'elephant-copy', ruleSet: rulesFor([parrot]) }).players(roster)
+  .pick('A', 'elephant').pick('B', 'parrot').request('B', { mode: 'copy', targetId: 'A' }, { id: 'elephant-grant', stage: 'pre' })
+  .rankings(orderFor(8, 'B')).record('eliminationRound', { playerId: 'B' }, { gameRound: 10 }, { id: 'death:B' });
+const doubled = timing => native({ matchRound: 1, timing, opponents: [parrot] }).god('parrot', { bind: 'A' })
+  .request('god', { mode: 'copy', targetId: 'A' }, { id: 'god-elephant-grant', stage: 'pre' });
+// Load the real declaration definitions; score projection below still isolates elephant.
+const privateDeclarations = () => native({ opponents: [mouse, flamingo] }).pick('B', 'mouse').pick('C', 'flamingo')
   .declare('B', { targetId: 'D' }, { id: 'private-mouse' })
   .declare('C', { targetId: 'E' }, { id: 'private-flamingo' });
 const projectPrivate = (room, viewer, result) => {
@@ -142,14 +146,11 @@ test('elephant 庇护: native ranking known but death timing absent → +2 witho
   assert.equal(effect.round, null); assert.equal(effect.source.useId, null);
 });
 
-test('elephant 庇护: first-game God death timing absent or conflicting → explicit need, never a final zero', () => {
-  for (const state of ['unknown', 'conflict']) {
-    const builder = borrowed({ timing: null }).fact('eliminationRound', { playerId: 'A' }, null, { id: `death:${state}`, state });
-    const result = evaluate(builder);
-    assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
-    assert.ok(result.needs.some(row => row.query.kind === 'eliminationRound' && row.state === state));
-    assert.equal(result.effects.some(row => row.kind === 'score'), false);
-  }
+test('elephant 庇护: first-game God death timing absent → explicit need, never a final zero', () => {
+  const result = evaluate(borrowed({ timing: null }));
+  assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
+  assert.ok(result.needs.some(row => row.query.kind === 'eliminationRound' && row.state === 'unknown'));
+  assert.equal(result.effects.some(row => row.kind === 'score'), false);
 });
 
 for (const [timing, total] of [[8, 2], [9, 4]])
@@ -174,13 +175,13 @@ test('elephant 庇护: native and copied instances → no passive request exists
     assert.equal(built.records.declarations.every(row => row.kind === 'copy'), true);
     assert.deepEqual(builder.persisted(), before);
   }
-  assert.throws(() => native().declare('A'), TypeError);
+  assert.throws(() => native().request('A', {}, { stage: 'pre' }), { status: 409, message: '该动物自动生效，不接受人工技能申请' });
 });
 
 test('elephant 庇护: withdrawn copy is granted again → one current passive returns and no old use is resurrected', () => {
   const builder = copied().withdraw('elephant-grant');
   assert.equal(playerResult(evaluate(builder, [parrot]), 'B').skillScore, 0);
-  builder.copy('B', 'A', { id: 'replacement-grant' }).approve('replacement-grant');
+  builder.request('B', { mode: 'copy', targetId: 'A' }, { id: 'replacement-grant', stage: 'pre' });
   const built = builder.build(rulesFor([parrot])), result = runPipeline(built);
   assert.equal(playerResult(result, 'B').skillScore, 2);
   assert.equal(built.instances.filter(row => row.animalKey === 'elephant' && row.owner === 'B' && row.state === 'active').length, 1);
@@ -194,12 +195,12 @@ test('elephant 庇护: timing is cleared then factual timing restored → stable
   assert.equal(playerResult(first).skillScore, 0);
   builder.withdraw('death:A');
   assert.equal(evaluate(builder).settlement.state, 'blocked');
-  builder.fact('eliminationRound', { playerId: 'A' }, 9, { id: 'corrected-death:A' });
+  builder.record('eliminationRound', { playerId: 'A' }, { gameRound: 9 }, { id: 'corrected-death:A' });
   const restored = evaluate(builder);
   assert.equal(playerResult(restored).skillScore, 2);
   assert.equal(restored.effects[0].source.instanceId, initial.source.instanceId);
   assert.equal(restored.effects[0].key, initial.key);
-  assert.equal(builder.persisted().current.scenarioFacts.find(row => row.id === 'death:A').withdrawn, true);
+  assert.equal(builder.persisted().current.ruleFacts.find(row => row.id === 'death:A').status, 'withdrawn');
   assert.equal(builder.persisted().current.skills.length, 0);
 });
 

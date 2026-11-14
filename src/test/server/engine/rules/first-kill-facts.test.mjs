@@ -15,17 +15,23 @@ const inert = key => ({ key, emit: () => ({ effects: [], needs: [] }), present: 
     armor: 'none', copy: 'allowed', symbiosis: 'window' } });
 const productRules = createRuleSet([rooster, parrot,
   ...ANIMAL_KEYS.filter(key => !['rooster', 'parrot'].includes(key)).map(inert)], { facts: FACT_DEFINITIONS });
-const authored = () => scenario().players(players).pick('A', 'rooster').rankings(['B', 'A', ...players.slice(2)])
-  .fact('game.terminal', { kind: 'rules' }, 20, { id: 'terminal' });
-// R1.5：人工和自动都需要1..首次候选回合的通用范围；单次击杀及旧annotation不是覆盖。
-const prefix = builder => builder.fact('kill.coverage', { playerId: 'A', metric: 'kills' },
-  { closed: true, complete: true, fromRound: 1, throughRound: 7 }, { id: 'prefix', op: 'coverage' });
-const kill = (builder, victimId, alivePlayerIds, extra = {}) => builder.fact('kill',
-  { id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7 },
-  { id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7, lethal: true, alivePlayerIds, ...extra },
-  { id: `kill:${victimId}`, op: 'list' });
+const authored = () => scenario({ ruleSet: rules }).players(players).pick('A', 'rooster')
+  .rankings(['B', 'A', ...players.slice(2)]).record('game.terminal', { kind: 'rules' }, { gameRound: 20 }, { id: 'terminal' });
+// A lone kill or a historical annotation does not close the 1..first-candidate range.
+const prefix = builder => builder.record('kill.coverage', { playerId: 'A', metric: 'kills', fromRound: 1, throughRound: 7 },
+  { closed: true, complete: true, noTrigger: false }, { id: 'prefix' });
+const kill = (builder, victimId, alivePlayerIds) => builder.record('kill', { victimId, gameRound: 7 },
+  { killerId: 'A', lethal: true, ...(alivePlayerIds ? { alivePlayerIds } : {}) }, { id: `kill:${victimId}` });
+// Historical accepted ingest rows are the reader's input, not an alternate manual write path.
+function savedIngestKill(builder, victimId, alivePlayerIds, coverageThrough = undefined) {
+  const room = builder.input;
+  room.current.combatEvents.push({ id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7,
+    lethal: true, alivePlayerIds, ingestEvidenceVersion: 2, authority: 'ingest_auto',
+    ...(coverageThrough === undefined ? {} : { ingestKillCoverageThroughRound: coverageThrough }) });
+  return builder;
+}
 const first = (builder, mode = 'get') => {
-  const input = builder.build(rules), facts = input.facts.restrict(rooster.uses, { subjectId: 'A', grantWindow: whole() });
+  const facts = createRoomFacts(builder.persisted()).restrict(rooster.uses, { subjectId: 'A', grantWindow: whole() });
   return mode === 'observe' ? facts.observe('kill.first', whole(), { playerId: 'A' }).items[0]
     : facts.get('kill.first', { playerId: 'A' });
 };
@@ -43,41 +49,41 @@ test('kill.first: conflicting first-round witnesses → retain both sources; kno
   for (const builder of [disputed, disputed.permuteFacts()]) {
     const result = first(builder); assert.equal(result.state, 'conflict');
     assert.equal(result.reason, 'rooster_first_kill_roster_conflict');
-    assert.deepEqual(result.refs.filter(ref => ref.kind === 'kill').map(ref => ref.identity.recordId).sort(), ['kill:G', 'kill:H']);
+    assert.deepEqual(result.refs.filter(ref => ref.kind === 'kill').map(ref => ref.identity.factId).sort(), ['kill:G', 'kill:H']);
   }
   const reconciled = first(prefix(kill(kill(authored(), 'H', ['A', 'B', 'G']), 'G', ['A', 'B'])));
   assert.equal(reconciled.state, 'known'); assert.deepEqual(reconciled.value.alivePlayerIds, ['A', 'B']);
-  assert.deepEqual(reconciled.refs.filter(ref => ref.kind === 'kill.first').map(ref => ref.identity.eventId), ['kill:G']);
+  assert.deepEqual(reconciled.refs.filter(ref => ref.kind === 'kill.first').map(ref => ref.identity.eventId), [JSON.stringify(['kill', 'G', 7])]);
   const mutual = kill(authored(), 'H', ['A', 'B', 'C'])
-    .fact('eliminationRound', { playerId: 'A' }, 7).fact('eliminationRound', { playerId: 'B' }, 7);
+    .record('eliminationRound', { playerId: 'A' }, { gameRound: 7 })
+    .record('eliminationRound', { playerId: 'B' }, { gameRound: 7 });
   assert.deepEqual(first(prefix(mutual)).value.alivePlayerIds, ['C']);
 });
 
 test('kill.first: automatic prefix and roster proof → closure belongs only to Ren; ordinary kill stays usable', () => {
-  const builder = kill(authored(), 'H', ['A', 'B'], { ingestEvidenceVersion: 2 });
+  const builder = savedIngestKill(authored(), 'H', ['A', 'B']);
   const missing = first(builder), candidate = first(builder, 'observe');
   assert.equal(missing.state, 'unknown'); assert.equal(candidate.state, 'known');
   assert.equal(candidate.candidate.ready, true); assert.deepEqual(candidate.candidate.window, until(7));
   assert.deepEqual(candidate.candidate.endpoint, { factKind: 'kill', key: { killerId: 'A' }, gameRound: 7 });
   const closed = prefix(builder);
   assert.deepEqual(first(closed).value.alivePlayerIds, ['A', 'B']);
-  const absent = kill(authored(), 'H', null, { ingestEvidenceVersion: 2, ingestKillCoverageThroughRound: 7 });
+  const absent = savedIngestKill(authored(), 'H', null, 7);
   assert.equal(first(absent).reason, 'rooster_first_kill_roster_missing');
   const facts = absent.build(rules).facts.restrict(rooster.uses, { subjectId: 'A', grantWindow: whole() });
   assert.equal(facts.get('kill', { id: 'kill:H' }).state, 'known');
-  const embedded = kill(kill(authored(), 'H', ['A', 'B'],
-    { ingestEvidenceVersion: 2, ingestKillCoverageThroughRound: 7 }), 'G', null, { ingestEvidenceVersion: 2 });
+  const embedded = savedIngestKill(savedIngestKill(authored(), 'H', ['A', 'B'], 7), 'G', null);
   assert.equal(first(embedded).state, 'unknown');
   assert.deepEqual(first(prefix(embedded)).value.alivePlayerIds, ['A', 'B']);
 });
 
 test('kill.first: manual round-end inference → one shared boundary; actual later death overrides placement inference', () => {
   const builder = prefix(kill(kill(authored(), 'H', null), 'F', null)
-    .fact('eliminationRound', { playerId: 'G' }, 9, { id: 'later:G' }));
+    .record('eliminationRound', { playerId: 'G' }, { gameRound: 9 }, { id: 'later:G' }));
   for (const input of [builder, builder.permuteFacts()]) {
     const result = first(input); assert.equal(result.state, 'known');
     assert.deepEqual(result.value.alivePlayerIds, ['A', 'B', 'C', 'D', 'E', 'G']);
-    assert.ok(result.refs.some(ref => ref.identity.recordId === 'later:G'));
+    assert.ok(result.refs.some(ref => ref.identity.factId === 'later:G'));
   }
 });
 

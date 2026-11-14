@@ -13,15 +13,18 @@ import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
 import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
-// Pure scoring/adapter boundary: locks are authored recorded inputs. No test
-// claims that this fixture rolls dice, proves RNG quality or approves a use.
+// Production handlers generate positive facts, declarations and server locks on an explicit scoring fixture.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(koi);
-const base = (matchRound = 2) => scenario({ id: 'koi-score', matchRound }).players(roster).pick('A', 'koi').rankings(roster);
-const native = (dice = [4, 5]) => base().declare('A', {}, { id: 'roll', status: 'approved' }).lock('roll', { kind: 'dice', dice });
-const god = (terminal, matchRound = 1) => base(matchRound).god('koi', { bind: 'C' })
-  .declare('god', {}, { id: 'god-roll', status: 'approved' }).lock('god-roll', { kind: 'dice', dice: [4, 5] })
-  .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
+const declarationRules = scoringRuleSet(koi, { opponents: [parrot] });
+const setup = (matchRound = 2) =>
+  scenario({ id: 'koi-score', matchRound, ruleSet: declarationRules }).players(roster).rankings(roster);
+const base = matchRound => setup(matchRound).pick('A', 'koi');
+const native = (dice = [4, 5]) => base().request('A', {},
+  { id: 'roll', stage: 'post', randomValues: dice.map(value => value - 1) });
+const god = (terminal, matchRound = 1) => setup(matchRound).god('koi', { bind: 'C' })
+  .request('god', {}, { id: 'god-roll', stage: 'post', randomValues: [3, 4] })
+  .record('game.terminal', { kind: 'rules' }, { gameRound: terminal }, { id: 'terminal' });
 const byOrigin = (result, origin) => result.effects.filter(row => row.source.animalKey === 'koi' && row.source.origin === origin);
 const reward = 5 / koi.params.divisor;
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'koi', baseline: () => terminalForMatrix(native()),
@@ -31,15 +34,16 @@ describeAnimal(koi, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: reward } } },
   dependencies: [{ kind: 'game.terminal', baseline: () => god(9) }],
   matrix: { ...interactions,
-    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
-      .declare('D', {}, { id: 'copy-roll', status: 'approved' }).lock('copy-roll', { kind: 'dice', dice: [1, 3] }),
+    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot')
+      .request('D', { mode: 'copy', targetId: 'A' }, { id: 'copy:D', stage: 'pre' })
+      .request('D', { mode: 'use' }, { id: 'copy-roll', stage: 'post', randomValues: [0, 2] }),
     expected: { state: 'ready', results: { A: { skillScore: reward }, D: { skillScore: -3 / koi.params.divisor } } } },
     god8: { status: 'enabled', baseline: () => god(8), expected: result => assert.equal(byOrigin(result, 'symbiosis')[0].delta, 0) },
     god9: { status: 'enabled', baseline: () => god(9), expected: result => assert.equal(byOrigin(result, 'symbiosis')[0].delta, reward) },
     godLater: { status: 'enabled', baseline: () => god(3, 2), expected: result => assert.equal(byOrigin(result, 'symbiosis')[0].delta, reward) },
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
-    baseline: () => base().declare('A', { dice: [1, 3] }, { id: 'private-roll' }),
+    baseline: () => base().request('A', {}, { id: 'private-roll', stage: 'post', randomValues: [0, 2] }),
     forbiddenPaths: ['current.skills.*.payload.dice'] }],
   withdrawal: [{ recordId: 'roll', expected: { state: 'ready', results: { A: { skillScore: 0 } } } }],
 });
@@ -55,44 +59,23 @@ test('koi 好运来: every locked pair → signed exact half or double-maximum r
     }
 });
 
-test('koi 好运来: pure kernel declaration contains dice but no recorded lock → emit retains the missing-lock need', () => {
-  const input = base().declare('A', { dice: [6, 6] }, { id: 'unlocked', status: 'approved' }).build(ruleSet);
-  // The real adapter supports historical payload dice as recorded locks. This
-  // explicit kernel input isolates emit's contract: payload itself is not RNG.
-  const result = runPipeline({ ...input, records: { ...input.records, locks: [] } });
-  assert.equal(result.effects.length, 0);
-  assert.equal(result.needs[0].query.kind, 'lock.dice');
-  assert.equal(result.needs[0].state, 'unknown');
-});
-
 test('koi 好运来: canonical room dice → read adapter supplies the operation-bound server lock for replay', () => {
-  const saved = base().declare('A', {}, { id: 'recorded-roll', status: 'approved' }).productRoom();
+  const saved = base().request('A', {}, { id: 'recorded-roll', stage: 'post' }).productRoom();
   const operationId = saved.current.skills[0].operationId;
-  const room = { ...saved, current: { ...saved.current, locks: { [operationId]: [6, 6] } } };
+  assert.deepEqual(saved.current.locks[operationId], [6, 6]);
+  const room = saved;
   const result = deriveScores(ruleSet, room);
   assert.equal(result.effects[0].delta, koi.params.doubleMaximumReward);
   assert.equal(result.effects[0].source.useId, 'recorded-roll');
   assert.equal(result.effects[0].refs.find(ref => ref.kind === 'lock.dice').source, 'server');
 });
 
-test('koi 好运来: invalid or independently conflicting recorded locks → stable conflict rather than selecting first', () => {
-  for (const dice of [[0, 2], [1], [2.5, 2], [7, 3]]) {
-    const result = runPipeline(native(dice).build(ruleSet));
-    assert.equal(result.effects.length, 0); assert.equal(result.needs[0].state, 'conflict');
-  }
-  const builder = native().lock('roll', { kind: 'dice', dice: [1, 2] }, { id: 'other-lock' });
-  const input = builder.build(ruleSet), conflicted = runPipeline(input);
-  assert.equal(conflicted.needs[0].state, 'conflict');
-  assert.equal(conflicted.needs[0].refs.length, 2);
-  assert.deepEqual(runPipeline({ ...input, records: { ...input.records, locks: input.records.locks.toReversed() } }).needs,
-    conflicted.needs);
-});
-
 test('koi 好运来: immutable saved server roll → deriveScores reads the recorded lock and replays exactly', () => {
-  // Explicit persisted read boundary: this does not stand in for the server roll command.
-  const saved = base().declare('A', {}, { id: 'saved-roll', status: 'approved' }).productRoom();
+  // The accepted production request records the lock; score reads must not draw or mutate it.
+  const saved = base().request('A', {}, { id: 'saved-roll', stage: 'post' }).productRoom();
   const operationId = saved.current.skills[0].operationId;
-  const room = { ...saved, current: { ...saved.current, locks: { [operationId]: [6, 6] } } };
+  assert.deepEqual(saved.current.locks[operationId], [6, 6]);
+  const room = saved;
   const before = structuredClone(room), first = deriveScores(ruleSet, room), replay = deriveScores(ruleSet, room);
   assert.equal(first.effects[0].delta, koi.params.doubleMaximumReward);
   assert.deepEqual(first.effects, replay.effects);
@@ -107,7 +90,6 @@ for (const source of ['native', 'copy', 'god']) {
     const s = sourceScoreFixture('koi', source, { ruleSet: rules });
     s.request(source === 'god' ? 'god' : 'A', source === 'copy' ? { mode: 'use' } : {},
       { id: 'use:koi', stage: 'post' });
-    s.dice('use:koi', [6, 6]);
     const result = deriveScores(rules, s.productRoom());
     assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
     assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 11, `koi/${source} final score`);

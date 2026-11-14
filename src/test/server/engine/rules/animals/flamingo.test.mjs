@@ -13,48 +13,53 @@ import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mj
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
-// Pure authored adapter boundary; public-command coverage lives in the room partition.
+// Production fact/declaration handlers on explicit scoring fixtures, not a public-room lifecycle.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(flamingo);
 const rulesFor = (opponents = []) => scoringRuleSet(flamingo, { opponents, facts: ruleSet.facts });
-const base = (matchRound = 2) => scenario({ matchRound }).players(ids).rankings(ids);
-const declaration = () => base().pick('A', 'flamingo').declare('A', { targetId: 'B' }, { id: 'flame', status: 'approved' });
-const terminal = builder => builder.fact('game.terminal', { kind: 'rules' }, 20, { id: 'terminal' });
-const kill = (builder, victimId = 'C', gameRound = 10, killerId = 'B') => builder.fact('kill',
-  { id: `kill:${victimId}`, killerId, victimId, gameRound },
-  { id: `kill:${victimId}`, killerId, victimId, gameRound, lethal: true }, { id: `kill:${victimId}`, op: 'list' });
-const coverage = builder => builder.fact('kill', { playerId: 'B', metric: 'kills' },
-  { closed: true, complete: true, fromRound: 1, throughRound: 20 }, { id: 'closed', op: 'coverage' });
+const declarationRules = scoringRuleSet(flamingo, { opponents: [parrot] });
+const base = (matchRound = 2) => scenario({ matchRound, ruleSet: declarationRules })
+  .players(ids).rankings(ids);
+const declaration = () => base().pick('A', 'flamingo').request('A', { targetId: 'B' }, { id: 'flame', stage: 'pre' });
+const terminal = builder => builder.record('game.terminal', { kind: 'rules' }, { gameRound: 20 }, { id: 'terminal' });
+const eventId = (victimId, gameRound) => JSON.stringify(['kill', victimId, gameRound]);
+const kill = (builder, victimId = 'C', gameRound = 10, killerId = 'B') => builder.record('kill',
+  { victimId, gameRound }, { killerId, lethal: true }, { id: `kill:${victimId}` });
+const coverage = (builder, first = 1, last = 20, id = 'closed') => builder.record('kill.coverage',
+  { playerId: 'B', metric: 'kills', fromRound: first, throughRound: last },
+  { closed: true, complete: true, noTrigger: false }, { id });
 const native = () => kill(terminal(declaration()));
 const zero = () => coverage(terminal(declaration()));
 const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const effects = result => result.effects.filter(row => row.source.animalKey === 'flamingo');
 const delta = (result, id) => effects(result).filter(row => row.recipient === id).reduce((sum, row) => sum + row.delta, 0);
-const borrowed = (gameRound, matchRound = 1) => kill(terminal(base(matchRound).god('flamingo', { bind: 'D' })
-  .declare('god', { targetId: 'B' }, { id: 'god-flame', status: 'approved' })), 'C', gameRound)
-  .fact('kill', { playerId: 'B', metric: 'kills' }, { closed: true, complete: true,
-    fromRound: matchRound === 1 ? 9 : 1, throughRound: 20 }, { id: 'god-closed', op: 'coverage' });
+const borrowed = (gameRound, matchRound = 1) => coverage(kill(terminal(base(matchRound).god('flamingo', { bind: 'D' })
+  .request('god', { targetId: 'B' }, { id: 'god-flame', stage: 'pre' })), 'C', gameRound),
+matchRound === 1 ? 9 : 1, 20, 'god-closed');
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'flamingo', baseline: native,
   recipient: 'A', deltas: [flamingo.params.killReward] });
 
 describeAnimal(flamingo, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: flamingo.params.killReward } } },
   dependencies: [{ kind: 'kill' }, { kind: 'game.terminal', baseline: zero },
-    { kind: 'eliminationRound', baseline: () => coverage(declaration()).fact('eliminationRound', { playerId: 'B' }, 10,
+    { kind: 'eliminationRound', baseline: () => coverage(declaration()).record('eliminationRound', { playerId: 'B' }, { gameRound: 10 },
       { id: 'target-death' }), expected: result => {
       assert.equal(delta(result, 'A'), 0);
       assert.ok(result.needs.some(row => row.query.kind === 'game.terminal'));
     } }],
   matrix: { ...interactions,
-    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { id: 'copy', status: 'approved' })
-      .declare('D', { targetId: 'B' }, { id: 'copied-flame', status: 'approved' }), expected: result => {
+    copy: { opponents: [parrot], status: 'enabled', baseline: () => native().pick('D', 'parrot')
+      .request('D', { mode: 'copy', targetId: 'A' }, { id: 'copy', stage: 'pre' })
+      .request('D', { mode: 'use', targetId: 'B' }, { id: 'copied-flame', stage: 'pre' }), expected: result => {
       assert.equal(delta(result, 'A'), flamingo.params.killReward); assert.equal(delta(result, 'D'), flamingo.params.killReward);
     } },
     god8: { status: 'enabled', baseline: () => borrowed(8), expected: result => {
       assert.equal(delta(result, 'D'), flamingo.params.zeroKillPenalty);
     } },
-    god9: { status: 'enabled', baseline: () => borrowed(9), expected: result => assert.equal(delta(result, 'D'), flamingo.params.killReward) },
-    godLater: { status: 'enabled', baseline: () => borrowed(3, 2), expected: result => assert.equal(delta(result, 'D'), flamingo.params.killReward) },
+    god9: { status: 'enabled', baseline: () => borrowed(9),
+      expected: result => assert.equal(delta(result, 'D'), flamingo.params.killReward) },
+    godLater: { status: 'enabled', baseline: () => borrowed(3, 2),
+      expected: result => assert.equal(delta(result, 'D'), flamingo.params.killReward) },
   }, privacy: [{ project: projectRoom, viewer: { playerId: 'C' }, assert: value => {
     assert.equal(JSON.stringify(value).includes('"targetId":"B"'), false);
   } }], withdrawal: [{ recordId: 'flame', expected: result => assert.equal(effects(result).length, 0) }],
@@ -69,15 +74,14 @@ test('flamingo D7: rankings without complete kill evidence → no penalty and an
 });
 
 test('flamingo 无战斗回合：招募阶段死亡由本局记录淘汰，不生成战斗类事实；登记通用击杀范围后得出结果', () => {
-  const builder = declaration().fact('eliminationRound', { playerId: 'B' }, 7, { id: 'death:B' });
+  const builder = declaration().record('eliminationRound', { playerId: 'B' }, { gameRound: 7 }, { id: 'death:B' });
   const blocked = evaluate(builder);
   assert.equal(blocked.settlement.state, 'blocked');
   assert.ok(blocked.needs.some(row => row.query.kind === 'kill' && row.query.op === 'coverage'));
-  const kinds = new Set(builder.persisted().current.scenarioFacts.map(row => row.kind));
+  const kinds = new Set(builder.persisted().current.ruleFacts.filter(row => row.status === 'accepted').map(row => row.kind));
   for (const kind of ['kill', 'damage', 'battle.result']) assert.equal(kinds.has(kind), false, kind);
   assert.equal(kinds.has('eliminationRound'), true);
-  const covered = builder.fact('kill', { playerId: 'B', metric: 'kills' },
-    { closed: true, complete: true, fromRound: 1, throughRound: 7 }, { id: 'closed:7', op: 'coverage' });
+  const covered = coverage(builder, 1, 7, 'closed:7');
   const result = evaluate(covered);
   assert.equal(result.settlement.state, 'ready');
   assert.equal(delta(result, 'A'), flamingo.params.zeroKillPenalty);
@@ -89,7 +93,8 @@ test('flamingo 图鉴: target kills the manipulator → all eligible kill reward
   const share = 3 * flamingo.params.killReward / flamingo.params.shareDivisor;
   assert.equal(delta(result, 'A'), share); assert.equal(delta(result, 'B'), share);
   assert.equal(effects(result).length, 6); assert.equal(effects(result).every(row => row.flamingoShared), true);
-  assert.deepEqual(new Set(result.settlement.trace.map(row => row.combatEventId)), new Set(['kill:C', 'kill:A', 'kill:E']));
+  assert.deepEqual(new Set(result.settlement.trace.map(row => row.combatEventId)),
+    new Set([eventId('C', 10), eventId('A', 12), eventId('E', 15)]));
   assert.equal(result.settlement.trace.every(row => row.flamingoShared === true), true);
 });
 

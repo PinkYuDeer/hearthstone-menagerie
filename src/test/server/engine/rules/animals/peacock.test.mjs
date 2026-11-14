@@ -11,6 +11,10 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { DeclarationError } from '#server/engine/rules/kernel/declarations.mjs';
+import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { PLAYING_COMMANDS } from '#server/engine/room/commands/playing.mjs';
+import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { describeAnimal, ANIMAL_CONTRACTS } from '#test/server/engine/rules/kit/describe-animal.mjs';
@@ -22,26 +26,42 @@ const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(peacock);
 const rulesFor = (opponents = []) => scoringRuleSet(peacock, { opponents, facts: ruleSet.facts });
 const payload = gameRound => ({ gameRounds: [gameRound, gameRound + 1, gameRound + 2], tribes: peacock.params.tribes.slice(0, 2) });
-const base = (matchRound = 2) => scenario({ id: 'peacock-score', matchRound }).players(roster).rankings(roster);
-function battle(builder, { requestId = 'screen', playerId = 'A', opponentId = 'D', gameRound = 7,
-  selfCount = peacock.params.minCount, opponentCount = peacock.params.minCount, id = 'report:7', state = 'known' } = {}) {
-  return builder.fact('tribe.count', { id, requestId, playerId, gameRound, tribes: payload(gameRound).tribes.toSorted() },
-    { id, playerId, opponentId, gameRound, selfCount, opponentCount }, { id, state });
+const base = (matchRound = 2) => scenario({ id: 'peacock-score', matchRound,
+  ruleSet: rulesFor([bear, turtle, skunk, parrot]), commandDefinitions: PLAYING_COMMANDS })
+  .players(roster).rankings(roster);
+function battle(builder, { playerId = 'A', opponentId = 'D', gameRound = 7,
+  selfCount = peacock.params.minCount, opponentCount = peacock.params.minCount, id = 'report:7' } = {}) {
+  return builder.record('tribe.count', { playerId, gameRound, tribes: payload(gameRound).tribes.toSorted() },
+    { opponentId, selfCount, opponentCount }, { id });
 }
 function native(options = {}) {
-  const builder = base().pick('A', 'peacock').declare('A', payload(7), { id: 'screen', status: 'approved' })
-    .fact('game.terminal', { kind: 'rules' }, options.terminal ?? 7, { id: 'terminal' });
+  const builder = base().pick('A', 'peacock').request('A', payload(7), { id: 'screen', stage: 'pre' })
+    .record('game.terminal', { kind: 'rules' }, { gameRound: options.terminal ?? 7 }, { id: 'terminal' });
   return battle(builder, options);
 }
 const god = (gameRound, matchRound = 1) => battle(base(matchRound).god('peacock', { bind: 'A' })
-  .declare('god', { ...payload(gameRound), gameRounds: [gameRound, gameRound + 2, gameRound + 3] }, { id: 'god-screen', status: 'approved' })
-  .fact('game.terminal', { kind: 'rules' }, matchRound === 1 && gameRound === 8 ? 9 : gameRound, { id: 'terminal' }),
-{ gameRound, requestId: 'god-screen' });
-const copied = () => battle(native().pick('B', 'parrot').copy('B', 'A', { id: 'copy-screen', status: 'approved' })
-  .declare('B', payload(7), { id: 'copied-screen', status: 'approved' }),
-{ requestId: 'copied-screen', playerId: 'B', opponentId: 'C', id: 'copy-report:7' });
+  .request('god', { ...payload(gameRound), gameRounds: [gameRound, gameRound + 2, gameRound + 3] },
+    { id: 'god-screen', stage: 'pre' })
+  .record('game.terminal', { kind: 'rules' },
+    { gameRound: matchRound === 1 && gameRound === 8 ? 9 : gameRound }, { id: 'terminal' }), { gameRound });
+const copied = () => battle(native().pick('B', 'parrot')
+  .request('B', { mode: 'copy', targetId: 'A' }, { id: 'copy-screen', stage: 'pre' })
+  .request('B', { mode: 'use', ...payload(7) }, { id: 'copied-screen', stage: 'pre' }),
+{ playerId: 'B', opponentId: 'C', id: 'copy-report:7' });
 const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 const effects = result => result.effects.filter(effect => effect.source.animalKey === 'peacock');
+function companionObservations(builder, observations) {
+  const room = structuredClone(builder.productRoom()); let sequence = 0;
+  room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active' }));
+  const engine = new RoomEngine({ rooms: { [room.id]: room } }, {
+    ruleSet: rulesFor([bear, turtle, skunk, parrot]), id: () => `peacock-companion-${++sequence}`, now: () => builder.at,
+  });
+  engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
+    roomRound: room.roundNumber, revision: room.revision, gameUuid: 'peacock-observed-game',
+    players: room.players }, sources: [] }));
+  for (const observation of observations) engine.applyCompanionAction(room.id, observation);
+  return engine.storedRoom(room.id);
+}
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'peacock', baseline: native,
   recipient: 'A', deltas: [peacock.params.reward], others: { D: [peacock.params.reward] } });
 const reward = peacock.params.reward, penalty = peacock.params.penalty;
@@ -51,12 +71,16 @@ const suite = describeAnimal(peacock, { ruleSet, baseline: native,
   matrix: { ...interactions,
     copy: { opponents: [parrot], status: 'enabled', baseline: copied, expected: { state: 'ready', results: {
       A: { skillScore: reward }, B: { skillScore: reward }, C: { skillScore: reward }, D: { skillScore: reward } } } },
-    god8: { status: 'enabled', baseline: () => god(8), expected: { state: 'ready', results: { A: { skillScore: 0 }, D: { skillScore: 0 } } } },
-    god9: { status: 'enabled', baseline: () => god(9), expected: { state: 'ready', results: { A: { skillScore: reward }, D: { skillScore: reward } } } },
-    godLater: { status: 'enabled', baseline: () => god(8, 2), expected: { state: 'ready', results: { A: { skillScore: reward }, D: { skillScore: reward } } } },
+    god8: { status: 'enabled', baseline: () => god(8),
+      expected: { state: 'ready', results: { A: { skillScore: 0 }, D: { skillScore: 0 } } } },
+    god9: { status: 'enabled', baseline: () => god(9),
+      expected: { state: 'ready', results: { A: { skillScore: reward }, D: { skillScore: reward } } } },
+    godLater: { status: 'enabled', baseline: () => god(8, 2),
+      expected: { state: 'ready', results: { A: { skillScore: reward }, D: { skillScore: reward } } } },
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'B' },
-    baseline: () => base().pick('A', 'peacock').declare('A', payload(7), { id: 'pending-screen' }),
+    baseline: () => base().pick('A', 'peacock').request('A', payload(7), { id: 'private-screen', stage: 'pre' }),
+    assert: projection => assert.equal(projection.current.skills.length, 1),
     forbiddenPaths: ['current.skills.*.payload.tribes', 'current.skills.*.payload.gameRounds'] }],
   withdrawal: [{ recordId: 'screen', expected: { state: 'ready', results: { A: { skillScore: 0 }, D: { skillScore: 0 } } } },
     { recordId: 'report:7', expected: result => {
@@ -78,7 +102,7 @@ for (const [selfCount, opponentCount, own, other] of [[peacock.params.minCount, 
       assert.equal(row.requestId, 'screen'); assert.equal(row.sourceId, 'A');
       assert.equal(row.effectRound, 7);
     }
-    assert.ok(effects(result).every(row => row.refs.some(ref => ref.kind === 'tribe.count' && ref.key.id === 'report:7')));
+    assert.ok(effects(result).every(row => row.refs.some(ref => ref.kind === 'tribe.count' && ref.identity.factId === 'report:7')));
   });
 
 test('peacock 开屏: custom threshold/rewards → emitted changes use the immutable definition params', () => {
@@ -119,32 +143,53 @@ test('peacock 开屏: copy and delayed God declarations → active-use, grant an
 });
 
 test('peacock 开屏: unknown/conflicting counts → no final zero or partial pair', () => {
-  for (const state of ['unknown', 'conflict']) {
-    const result = evaluate(native({ state }));
+  const absent = native().withoutFacts('tribe.count');
+  // Two accepted sources may measure one physical battle independently.
+  const conflicting = base(1).pick('A', 'peacock').god('peacock')
+    .command('bind_god', { playerId: 'A', gameRound: 8 })
+    .request('A', payload(9), { id: 'screen', stage: 'pre' })
+    .request('god', payload(9), { id: 'independent-screen', stage: 'pre' })
+    .record('game.terminal', { kind: 'rules' }, { gameRound: 9 }, { id: 'terminal' });
+  for (const [skillRequestId, selfCount] of [['screen', peacock.params.minCount], ['independent-screen', 0]])
+    conflicting.command('record_skill_battle', { skillRequestId, playerId: 'A', opponentId: 'D',
+      gameRound: 9, tribes: payload(9).tribes, selfCount, opponentCount: peacock.params.minCount });
+  for (const [builder, state] of [[absent, 'unknown'], [conflicting, 'conflict']]) {
+    const before = builder.persisted(), result = evaluate(builder);
     assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
-    assert.deepEqual(effects(result), []); assert.ok(result.needs.some(row => row.query.kind === 'tribe.count' && row.state === state));
+    assert.deepEqual(effects(result), []);
+    assert.ok(result.needs.some(row => row.query.kind === 'tribe.count' && row.state === state));
+    assert.deepEqual(builder.persisted(), before);
   }
 });
 
-test('peacock D6: terminal correction excludes a retained report → restoring terminal restores stable effects', () => {
+test('peacock D6: terminal correction excludes a retained report; restoration recovers stable effects and audit history', () => {
   const builder = native(), before = builder.persisted(), original = evaluate(builder);
-  builder.withdraw('terminal').fact('game.terminal', { kind: 'rules' }, 5, { id: 'corrected-terminal' });
+  builder.revise('terminal', { kind: 'rules' }, { gameRound: 5 });
   const late = evaluate(builder);
-  assert.equal(late.settlement.state, 'ready'); assert.ok(effects(late).every(row => row.delta === 0));
-  assert.deepEqual(builder.persisted().current.scenarioFacts.find(row => row.id === 'report:7'), before.current.scenarioFacts.find(row => row.id === 'report:7'));
-  builder.withdraw('corrected-terminal').fact('game.terminal', { kind: 'rules' }, 7, { id: 'restored-terminal' });
-  const restored = evaluate(builder);
-  assert.deepEqual(effects(restored).map(row => [row.key, row.delta, row.round]), effects(original).map(row => [row.key, row.delta, row.round]));
-  assert.ok(effects(restored).every(row => row.refs.some(ref => ref.kind === 'tribe.count' && ref.key.id === 'report:7')));
+  assert.equal(late.settlement.state, 'ready');
+  assert.ok(effects(late).every(row => row.delta === 0));
+  assert.deepEqual(builder.persisted().current.ruleFacts.find(row => row.id === 'report:7'),
+    before.current.ruleFacts.find(row => row.id === 'report:7'));
+  builder.revise('terminal', { kind: 'rules' }, { gameRound: 7 });
+  const restored = evaluate(builder), terminal = builder.persisted().current.ruleFacts.find(row => row.id === 'terminal');
+  assert.deepEqual(effects(restored).map(row => [row.key, row.delta, row.round]),
+    effects(original).map(row => [row.key, row.delta, row.round]));
+  assert.ok(effects(restored).every(row => row.refs.some(ref => ref.kind === 'tribe.count' && ref.identity.factId === 'report:7')));
+  assert.equal(terminal.version, 3);
+  assert.deepEqual(terminal.history.map(row => row.value.gameRound), [7, 5, 7]);
 });
 
 test('peacock D6: nonzero report with unknown or conflicting terminal → explicit endpoint need without guessed scoring', () => {
-  for (const state of ['unknown', 'conflict']) {
-    const builder = native().withoutFacts('game.terminal').fact('game.terminal', { kind: 'rules' }, null,
-      { id: `terminal:${state}`, state });
-    const result = evaluate(builder);
-    assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null); assert.deepEqual(effects(result), []);
+  const absent = native().withoutFacts('game.terminal');
+  const conflicted = companionObservations(absent, [7, 8].map(gameRound => ({
+    type: 'set_elimination_round', playerId: 'B', gameRound,
+  })));
+  for (const [room, state] of [[absent.productRoom(), 'unknown'], [conflicted, 'conflict']]) {
+    const before = structuredClone(room), result = deriveScores(ruleSet, room);
+    assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
+    assert.deepEqual(effects(result), []);
     assert.ok(result.needs.some(row => row.query.kind === 'game.terminal' && row.state === state));
+    assert.deepEqual(room, before);
   }
 });
 
@@ -155,7 +200,7 @@ test('peacock 开屏: declaration shape → three distinct rounds and one or two
   for (const data of [{ ...payload(7), gameRounds: [7, 7, 9] }, { ...payload(7), gameRounds: [7, 8] },
     { ...payload(7), tribes: [] }, { ...payload(7), tribes: ['unsupported'] },
     { ...payload(7), tribes: [peacock.params.tribes[0], peacock.params.tribes[0]] }])
-    assert.throws(() => evaluate(base().pick('A', 'peacock').declare('A', data, { status: 'approved' })), TypeError);
+    assert.throws(() => base().pick('A', 'peacock').request('A', data, { stage: 'pre' }), DeclarationError);
   assert.equal(peacock.present.catalogKey, peacock.key); assert.ok(peacock.present.formKey);
   assert.equal(Object.keys(peacock.interactions).length, 6);
   assert.deepEqual(new Set(suite.checks.map(row => row.category)), new Set(ANIMAL_CONTRACTS));
@@ -175,6 +220,14 @@ test('peacock records: preparation and God inactivity read only the declared rou
   assert.deepEqual(peacock.records.godEffectState({ roundNumber: 2 }, { payload: { gameRounds: [3, 6, 8] } },
     { effectStartRound: 9 }), {});
   assert.deepEqual({ room, use }, before);
+});
+
+test('peacock judge facts: invalid count and terminal corrections leave stored evidence untouched', () => {
+  const builder = native(), before = builder.persisted();
+  const record = before.current.ruleFacts.find(row => row.id === 'report:7');
+  assert.throws(() => builder.revise(record.id, record.key, { ...record.value, selfCount: -1 }), /请核对/);
+  assert.throws(() => builder.revise('terminal', { kind: 'rules' }, { gameRound: null }), /请核对/);
+  assert.deepEqual(builder.persisted(), before);
 });
 
 // 原公共来源表三种来源归位，保留标题、物理事实与实际分数断言。

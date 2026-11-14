@@ -10,6 +10,7 @@ import { constraint as constraintEffect } from '#server/engine/rules/kernel/effe
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import executionConfirmed from '#server/engine/rules/facts/execution-confirmed.mjs';
 import { bindExecutionPenalty } from '#server/engine/rules/kernel/execution-penalties.mjs';
 
 const check = value => value.confirmed === true ? 'satisfied' : 'unknown';
@@ -22,11 +23,9 @@ const animal = (constraints, extra = {}) => defineAnimal({ key: 'synthetic', sta
     armor: 'none', copy: 'allowed', symbiosis: 'window' },
   present: { catalogKey: 'synthetic', formKey: null, texts: {} }, emit: () => ({ effects: [], needs: [] }),
   execution: { rules: constraints.map(row => row.rule) }, constraints, ...extra });
-const fact = { kind: 'execution.confirmed', scope: 'turnPlayer', shape: { confirmed: 'boolean' }, boundary: 'effectWindow',
-  coverage: null, visibility: 'judge', sources: { manual: { formKey: 'manual-execution' } }, merge: 'humanOverAuto',
-  read: () => ({ state: 'unknown', value: null, source: 'manual' }), keys: () => [] };
-const sourceCatalog = createSourceCatalog({ manual: [{ formKey: 'manual-execution', readers: [fact.read],
-  validate() {} }] });
+const fact = executionConfirmed;
+const sourceCatalog = createSourceCatalog({ manual: [{ formKey: fact.sources.manual.formKey, readers: [fact.read],
+  form: fact.receipt.form }] });
 const errors = rules => registryErrors(rules, { sourceCatalog });
 
 test('supplied animals register their own constraints after the explicit base, without loading absent animals', () => {
@@ -71,9 +70,12 @@ test('actual pipeline and notice projection retain the supplied constraint notic
     emit(activation) { return { effects: [constraintEffect(activation, 'manual', 'B', custom.rule, { round: 2 })], needs: [] }; } });
   const rules = createRuleSet([definition], { facts: FACT_DEFINITIONS });
   const game = scenario({ ruleSet: rules }).players(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']).pick('A', 'elephant')
-    .rankings(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'])
-    .fact('execution.confirmed', { playerId: 'B', gameRound: 2 }, { confirmed: false });
+    .rankings(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
   const input = game.build(rules), first = runPipeline(input);
+  // A pure penalty-binding fixture: no pretend execution receipt or unknown→violation fact.
+  // Only the explicit manual decision is supplied to the low-level penalty stage.
+  assert.equal(input.facts.get('execution.confirmed', { playerId: 'B', gameRound: 2 }).state, 'unknown');
+  assert.equal(first.penalties.length, 0);
   const record = bindExecutionPenalty({ id: 'manual-penalty', playerId: 'B', gameRound: 2,
     requirement: 'manual_execution', delta: -3, active: true,
     sourceRequestIds: [input.instances[0].instanceId] }, first.obligationState, rules.constraints);

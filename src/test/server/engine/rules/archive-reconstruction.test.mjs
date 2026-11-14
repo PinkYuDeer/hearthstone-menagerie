@@ -12,6 +12,8 @@ import { createRoomFacts, deriveScores, RULE_SET } from '#server/engine/rules/in
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
 import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { secondRound, declare, complete, settle } from '#test/server/support/room.mjs';
+import { defineObligation } from '#server/engine/rules/kernel/obligations.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const baseScores = [9, 7, 6, 5, 4, 3, 2, 1];
@@ -26,7 +28,7 @@ const scores = (order = ids) => order.map((playerId, index) => ({ playerId, rank
 // fixture. Scenario produces the roster/choices. Authored archive DTOs let this
 // boundary test missing/corrupted historical fields without forging room actions.
 function archive() {
-  const builder = scenario({ id: 'archive-only', matchRound: 1 }).players(ids).rankings(ids);
+  const builder = scenario({ id: 'archive-only', matchRound: 1, ruleSet: RULE_SET }).players(ids);
   keys.forEach((key, index) => builder.pick(ids[index], key));
   const room = copy(builder.productRoom());
   const current = { ...room.current, eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])) };
@@ -168,7 +170,7 @@ test('archive two players temporarily corrected to one rank → conflict classif
 
 test('archive blocked animal missing evidence → excluded before comparison', () => {
   const source = archive(), game = source.rounds[0];
-  const authored = scenario({ matchRound: 1 }).players(ids).pick('A', 'fox')
+  const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'fox')
     .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved', id: 'archived-fox' }).productRoom();
   game.picks.A = authored.current.picks.A; game.skills = copy(authored.current.skills);
   const found = excluded(source, 'missing-archived-evidence');
@@ -177,7 +179,7 @@ test('archive blocked animal missing evidence → excluded before comparison', (
 
 test('archive diagnostics (duplicate accepted declaration identity) → explicit blocked derivation', () => {
   const source = archive(), game = source.rounds[0];
-  const authored = scenario({ matchRound: 1 }).players(ids).pick('A', 'weasel')
+  const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'weasel')
     .declare('A', { targetId: 'H' }, { status: 'approved', id: 'ambiguous-use' }).productRoom();
   game.picks.A = authored.current.picks.A;
   // Corrupt persisted identity is intentional at the pure archive input boundary.
@@ -256,7 +258,7 @@ test('archive missing archived facts → cannot borrow source current facts, god
 
 test('archive god grant → identity comes only from saved god result, missing identity is excluded', () => {
   const source = archive(), game = source.rounds[0];
-  const authored = scenario({ matchRound: 1 }).players(ids).god('cat', { bind: 'A' }).productRoom();
+  const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).god('cat', { bind: 'A' }).productRoom();
   game.god = copy(authored.current.god);
   source.god = { id: 'LIVE' };
   excluded(source, 'missing-archived-input');
@@ -286,7 +288,7 @@ test('archive unsupported versions → unsupported; malformed IDs/physical/resul
 
 test('archive approved weasel original declaration → real engine preserves scored numeric and trace structure', () => {
   const source = archive(), game = source.rounds[0];
-  const authored = scenario({ matchRound: 1 }).players(ids).pick('D', 'weasel')
+  const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('D', 'weasel')
     .declare('D', { targetId: 'H' }, { status: 'approved', id: 'saved-weasel' }).productRoom();
   game.skills = copy(authored.current.skills);
   for (const [playerId, delta] of [['D', 1], ['H', -1]]) {
@@ -380,4 +382,68 @@ test('archive ready with numeric/trace change → mismatch; only labels/notes/tr
   assert.deepEqual(compareArchivedResults(before, after), []);
   after[0].trace[0].delta += 1;
   assert.ok(compareArchivedResults(before, after).some(row => row.category === 'trace'));
+});
+
+// This positive receipt/archive fixture is produced through real authenticated
+// room commands, including the settlement writer that omits derived obligations.
+function executionArchive() {
+  const s = secondRound(['cat', 'skunk', 'mouse', 'deer', 'weasel', 'spider', 'mandarin-duck', 'flamingo'], 'peacock');
+  declare(s, { targetId: s.id(3) }, 'native', 1); s.start();
+  const cat = declare(s, { gameRound: 1, effectiveRound: 2 }); complete(s, cat.id);
+  settle(s); s.act('confirm_settlement');
+  return { source: copy(s.privateRoom()), skunk: s.id(1) };
+}
+
+test('real archived reflection receipt → replay uses archived referees/policy only and preserves half-point reward', () => {
+  const { source, skunk } = executionArchive(), game = source.rounds[1];
+  assert.equal(Object.hasOwn(game, 'obligations'), false);
+  assert.equal(game.results.find(row => row.playerId === skunk).skillScore, 0.5);
+  // Root facts now belong to another game and must have no say over this archive.
+  source.judges = [{ id: 'unrelated-live-judge' }]; source.betaTest = { fullCompanionTest: true };
+  source.formalCompanion = { enabled: true, gameUuid: 'live-game', roomRound: 99 }; source.current = {};
+  const before = copy(source), found = inspectArchivedGame(source, 1);
+  assert.equal(found.status, 'matched'); assert.deepEqual(source, before);
+  assert.equal(found.record.input.formalCompanion.enabled, false);
+  assert.deepEqual(found.record.input.judges, game.referees.map(({ id }) => ({ id })));
+  assert.equal(found.record.output.results.find(row => row.playerId === skunk).skillScore, 0.5);
+  const without = copy(source); delete without.rounds[1].obligationRecords;
+  without.rounds[1].obligations = found.record.input.current.obligations;
+  assert.deepEqual(reconstructArchivedGame(without, 1).current.obligations, {});
+});
+
+test('archive ledger context rejects missing referees, mixed policy, altered definition/generation and conflicting scope', () => {
+  const { source } = executionArchive();
+  const rowKey = Object.keys(source.rounds[1].obligationRecords).find(key =>
+    source.rounds[1].obligationRecords[key].history.at(-1).definition?.kind === 'confirmExecution');
+  assert.ok(rowKey);
+  const cases = [
+    [room => { delete room.rounds[1].referees; }, 'missing-archived-input', 'referees'],
+    [room => { room.rounds[1].obligationRecords[rowKey].generation++; }, 'invalid-archived-input', 'obligationRecords'],
+    [room => { room.rounds[1].obligationRecords[rowKey].history.at(-1).scope.roomRound = 99; }, 'conflicting-archived-scope', null],
+    [room => { room.rounds[1].obligationRecords[rowKey].history.at(-1).definition.content.mechanical = true; },
+      'invalid-archived-input', 'obligationRecords'],
+    [room => { const row = room.rounds[1].obligationRecords[rowKey].history.at(-1);
+      row.definition = defineObligation({ ...row.definition, content: { ...row.definition.content, mechanical: true } }); },
+      'conflicting-archived-scope', 'obligationRecords.content.mechanical'],
+  ];
+  for (const [change, category, field] of cases) {
+    const input = copy(source); change(input); const before = copy(input), found = inspectArchivedGame(input, 1);
+    assert.equal(found.status, 'excluded'); assert.equal(found.category, category);
+    if (field) assert.ok(found.fields.includes(field)); assert.deepEqual(input, before);
+  }
+});
+
+test('duck trace selection annotation is excluded precisely; source ownership, endpoints and score remain contractual', () => {
+  const saved = scores(), computed = scores();
+  saved[0].trace = [{ playerId: 'A', requestId: 'duck', animalKey: 'mandarin-duck', delta: 1, effectRound: 24,
+    duckBindings: [{ source: 'A', target: 'B', sources: [{ instanceId: 'native:A:mandarin-duck',
+      animalKey: 'mandarin-duck', ownerId: 'A', subjectId: 'A', useId: 'duck', grantUseId: null }] }] }];
+  computed[0].trace = copy(saved[0].trace);
+  computed[0].trace[0].duckBindings[0].sources[0].selectedAnimalKey = 'mandarin-duck';
+  assert.deepEqual(compareArchivedResults(saved, computed), []);
+  for (const change of [row => { row.delta = 2; }, row => { row.duckBindings[0].target = 'C'; },
+    row => { row.duckBindings[0].sources[0].ownerId = 'C'; }, row => { row.duckBindings[0].sources[0].grantUseId = 'grant'; }]) {
+    const changed = copy(computed); change(changed[0].trace[0]);
+    assert.ok(compareArchivedResults(saved, changed).some(row => row.category === 'trace'));
+  }
 });

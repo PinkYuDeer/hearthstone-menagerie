@@ -11,7 +11,7 @@ import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 // consumes physical facts; old target bindings cannot become a second authority.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room(animalKey, gameRound) {
-  const s = scenario().players(ids);
+  const s = scenario({ ruleSet: RULE_SET }).players(ids);
   for (const id of ids) s.pick(id, id === 'A' ? animalKey : 'elephant');
   s.declare('A', { gameRound, effectiveRound: gameRound + 1 }, { status: 'approved' });
   return structuredClone(s.productRoom());
