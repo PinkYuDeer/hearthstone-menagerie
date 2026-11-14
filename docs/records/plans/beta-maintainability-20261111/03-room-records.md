@@ -44,6 +44,8 @@ room
 
 ## 任务
 
+进场条件：全量 0 失败（阶段 02 的“核验补做”第 1 项）。任务 2 的回放基线、任务 3“测试不该失败”的判断都要建在全绿上。
+
 - [ ] **任务 1. 逐字段定去向**
   - 范围：只读；记录 `docs/records/testing/room-records-20261111.md`（不超过 120 行）。
   - `engine/room/command.mjs` 里的 `rootFields`、`currentFields`、`godFields`、`skillFields` 列出了现在全部的保存字段。逐个一行：`旧字段 | 是输入还是算出来的 | 新位置（meta / roster / records 的哪一类） | 新名字`。算出来的写“不保存”；没有读取方的写“删除”。
