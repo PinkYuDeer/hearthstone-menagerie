@@ -46,12 +46,13 @@ room
 
 进场条件：全量 0 失败（阶段 02 的“核验补做”第 1 项）。任务 2 的回放基线、任务 3“测试不该失败”的判断都要建在全绿上。
 
-- [ ] **任务 1. 逐字段定去向**
+- [x] **任务 1. 逐字段定去向**
   - 范围：只读；记录 `docs/records/testing/room-records-20261111.md`（不超过 120 行）。
   - `engine/room/command.mjs` 里的 `rootFields`、`currentFields`、`godFields`、`skillFields` 列出了现在全部的保存字段。逐个一行：`旧字段 | 是输入还是算出来的 | 新位置（meta / roster / records 的哪一类） | 新名字`。算出来的写“不保存”；没有读取方的写“删除”。
   - 混合账本（一个字段里既有原始证据又有自动结论的）按叶子拆：原始证据和来源归属是记录，自动结论不保存。
   - 采集相关的字段（`ingestFactPool`、`ingestRuleObservations`、各 `ingest…Ledger`）在这里只定“房间里留什么”：留观察的引用和裁判对采集结果的决定；采集内容本身怎么组织是阶段 05 的事。
   - 提交：`docs(records): 房间记录逐字段去向`。
+  - 结果：本提交逐项核对四份命令字段表的 112 个字段，另列两组非白名单持久化内容，共 119 行；未更改记录形状。
 
 - [ ] **任务 2. 测试先脱离内部形状，建立回放安全网**
   - 范围：`src/test/server/engine/rules/kit/`、用旧 `fact()` 通道的测试文件、`src/test/server/support/`（含 `animal-cases.mjs`）；新增 `src/test/server/replay/`、`scripts/dev/rules/rederive-check.mjs`；`src/test/server/demo-seeds/`。

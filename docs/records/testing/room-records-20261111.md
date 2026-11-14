@@ -1,0 +1,119 @@
+# 阶段 03 任务 1：房间记录逐字段去向
+[命令白名单](../../../src/main/server/engine/room/command.mjs#L49-L69)共 112 项：根 27、本局 48、上帝 3、声明 34。M/R 为 `meta/roster`，D/S/F/O/J/Q 为 `current.records` 的 `draft/declarations/facts/observations/decisions/receipts`。`s.` 指 `current.skills[]`，按原 `useId` 关联各类叶子。
+
+| 旧字段 | 性质 | 新位置／名字 | 保留口径 |
+| --- | --- | --- | --- |
+| `id` | 房间输入 | M.id | 稳定主键 |
+| `title` | 房间输入 | M.title | 原标题 |
+| `joinCode` | 分配结果 | M.joinCode | 保留已分配值 |
+| `judgeName` | 创建者归属 | R.creator.name | 不与可更替的上帝席混用 |
+| `judgeSessionToken` | 权限记录 | R.creator.sessionToken | 私有 |
+| `plannedRounds` | 赛制输入 | M.plannedGames | 含加赛变更 |
+| `baseScores` | 赛制输入 | M.baseScores | 保留八项原分表 |
+| `orderBasis` | 旧配置输入 | M.settings.orderBasis | 保留创建及回显输入，实际选禁按积分排名 |
+| `revision` | 生命周期记录 | M.revision | 保留并发与采集上下文版本 |
+| `roundNumber` | 生命周期记录 | M.gameNumber | 房间局序，不是游戏内回合 |
+| `phase` | 生命周期记录 | M.phase | 命令阶段，不是游戏内阶段 |
+| `createdAt` | 房间记录 | M.createdAt | 原创建时间 |
+| `players` | 名册、席位、权限 | R.players | 留 id、席位、血缘、显示设置、离线状态；令牌私有 |
+| `formerPlayers` | 名册历史 | R.formerPlayers | 留历史身份与血缘 |
+| `judges` | 裁判名册 | R.judges | 留 id、姓名、加入时间 |
+| `god` | 上帝席归属 | R.god | 留身份及自动席标记，不含本局选择或效果 |
+| `seatHistory` | 离席时点记录 | R.seatHistory | 留当时席位及分数，不按当前累计重算 |
+| `offlineDepartures` | 离线与恢复记录 | R.offlineDepartures | 留时间、身份和当时分数；不含令牌 |
+| `lastMembershipChange` | 最近成员变动 | R.lastMembershipChange | 旧页面仍消费 |
+| `lastJudgeChange` | 无业务读取方的摘要 | 删除 | 实际状态已在裁判名册 |
+| `hostPlayerName` | 房主归属 | R.hostName | 不等于裁判创建者 |
+| `settings` | 房间设置 | M.settings | 留裁决开关及实际准入动物池 |
+| `betaTest` | 测试房运行输入 | M.testRoom | 留模式、开局、身份分配局序与人数 |
+| `liveTest` | 测试分类 | M.testMode.live | 隔离统计 |
+| `demo` | 演示分类 | M.testMode.demo | 隔离统计 |
+| `tutorial` | 教程分类 | M.testMode.tutorial | 成就排除仍读 |
+| `formalCompanion` | 绑定、准入证据及派生副本 | O.binding、O.identityEvidenceRefs、O.clockEvidence；其余不保存 | 留能力、来源格式、局/游戏坐标、准入水位、时钟范围与封印证据、私有游戏名证据；时钟、排行榜、战斗、血量、英雄、铸币和终局等派生副本只在能重推后移除，独有原始样本先无损外移 |
+| `current.rulesVersion` | 规则版本记录 | D.rulesVersion | 原局解释版本 |
+| `current.bans` | 选禁输入 | D.bans | 留选手和禁用动物 |
+| `current.banConfirmed` | 确认记录 | D.banConfirmations | 原选禁确认 |
+| `current.picks` | 实际选择结果 | D.picks | 不以有效能力覆盖原选择 |
+| `current.pickReady` | 准备确认 | D.pickConfirmations | 原准备确认 |
+| `current.pickReadinessOverride` | 裁判决定 | J.pickReadinessOverride | 留略过名单、裁判、时间 |
+| `current.drawStartedAt` | 抽选时点 | D.drawStartedAt | 刷新开放时间另推导 |
+| `current.animalDrawConfirmed` | 抽选确认 | D.drawConfirmations | 留人、时间及已采纳的自动原因 |
+| `current.animalRefreshes` | 实际刷新记录 | D.refreshes | 留抽样前后、操作、选手和时间 |
+| `current.companionAttemptId` | 尝试坐标 | O.attemptId | 隔离重开前后证据 |
+| `current.companionAttemptStartedAt` | 尝试时点 | O.attemptStartedAt | 关联采集准入时间 |
+| `current.physicalRankings` | 人工事实与自动副本 | F.physicalPlacements／O.sourceReferences | 人工名次、空槽撤销和归属保留；自动值不保存 |
+| `current.eliminationRounds` | 人工事实与自动副本 | F.eliminationRounds／O.sourceReferences | 留人工时点、清空与归属；自动值不保存，未知不是零 |
+| `current.adjustments` | 改分输入 | J.scoreAdjustments[].value | 正负和零都保留 |
+| `current.notes` | 裁判原备注 | J.scoreAdjustments[].note | 只有备注也保留 |
+| `current.skills` | 声明、审核及回执 | S.uses／J／Q | 见下方 `s.` 叶子 |
+| `current.combatEvents` | 物理原记录与来源 | F.combatEvents／O.sourceReferences | 留人工值、申报链接与撤销；纯采集留引用 |
+| `current.combatReports` | 人工申报与裁决 | F.combatClaims／J.combatReviews | 留原申报、批准、撤销、关联事件快照 |
+| `current.battleReports` | 申报、裁决与自动观察 | F.battleClaims／J.battleReviews／O.sourceReferences | 留人工值、接管历史及范围；纯采集留引用 |
+| `current.damageReports` | 申报、裁决与自动观察 | F.damageClaims／J.damageReviews／O.sourceReferences | 保留实测损失、明确未触发、审核、来源 |
+| `current.achievementReports` | 申报、审核、自动采纳 | F.achievementClaims／J.achievementReviews／O.coinCapEvidence | 保留人工版本及原证据、接管、已采纳身份；纯自动状态重推 |
+| `current.postgameCombatChecks` | 送审及判定 | F.coverageClaims／J.coverageReviews | 留范围、指纹、依据、提交人；不存未送审候选 |
+| `current.postgameCombatCheckHistory` | 人工审核历史 | J.coverageReviewHistory | 含替换与撤回 |
+| `current.referees` | 裁判参与记录 | J.referees | 随当局冻结，不用当前名册重算 |
+| `current.ruleFacts` | 人工事实账本 | F.entries | 留坐标、值、范围、归属、版本、状态、更正历史 |
+| `current.ruleFactOperations` | 幂等凭证 | Q.factOperations | 跨局查询，不等于 RAM 缓存 |
+| `current.settlementFacts` | 补充申报与审核 | F.settlementClaims／J.settlementReviews | 留版本、原范围、结论与历史 |
+| `current.settlementFactOperations` | 幂等凭证 | Q.settlementOperations | 跨局查询 |
+| `current.locks` | 已提交随机值 | S.diceRolls | 按 operationId 留原骰点、关联回执，不重掷 |
+| `current.declarationWaivers` | 裁判豁免 | J.declarationWaivers | 留范围、声明和当时依据 |
+| `current.notificationConfirmations` | 真实收悉 | Q.noticeAcknowledgements | 通知身份、代次、接收人和时间 |
+| `current.executionConfirmations` | 执行实收 | Q.executionConfirmations | 留执行人、证据或否定结果、范围与代次 |
+| `current.combatCoverageLedger` | 人工裁决与候选 | J.coverageDecisions；未签候选不保存 | 签发记录连同前驱、撤回、签名范围、窗口、摘要、依赖、可确认性、原因及原依据保留 |
+| `current.abilityInputs` | 能力登记原输入 | F.abilityInputs | 留实例、声明、参与者、范围、登记类型、依据、内容、替换来源及时间 |
+| `current.abilitySelections` | 实际抽选及确认 | D.abilitySelections | 留已抽候选、状态与历史，不重抽 |
+| `current.manualEarlyGameEnd` | 人为提前完赛决定 | J.earlyEndDecision | 保留范围、时点、摘要与审核者 |
+| `current.manualEarlyGameEndHistory` | 人工决定历史 | J.earlyEndHistory | 含确认、撤回 |
+| `current.manualEarlyGameEndGeneration` | 撤回代次 | J.earlyEndGeneration | 非可清零缓存 |
+| `current.earlyGameEndObservations` | 原观察与候选 | O.earlyEndEvidenceRefs | 留实际已知回合的范围和证据，预测候选不保存 |
+| `current.manualRuleHistory` | 人工更正与审核 | J.ruleHistory | 留旧新值、操作、范围、依据、人员与时间 |
+| `current.ingestRuleObservations` | 无语义读写的旧容器 | 删除 | 转换前盘点独有原观察，有则无损外移并留引用 |
+| `current.ingestFactPool` | 采集来源与解析缓存 | O.sourceReferences；自动结论不保存 | 留原范围、水位、摘要、上下文版本、事实坐标与证据；人工裁断另在 J |
+| `current.ingestSettlementLedger` | 物理归属、证据与自动结论 | F.settlementOwnership／J.acceptedManualFacts／O.settlementEvidenceRefs | 留人工值、归属、空值墓碑、范围、前史、证明与证据坐标；自动结果重推，移除 proof 前须验证提前完赛可复现 |
+| `current.ingestEvidence` | 真实接纳记录 | O.evidence | 留范围、摘要、水位、上下文版本、事件/封印坐标及历史；直接观察未必有封印，原值可验证取回前不外移 |
+| `current.ingestReviewDecisions` | 人工采集裁决 | J.observationReviews | 留类别、坐标、范围、原摘要、决定及历史 |
+| `current.ingestCoinCapLedger` | 采集接纳幂等 | O.coinCapAdmission | 留范围和已处理摘要，评估不保存 |
+| `current.postgameTransitions` | 阶段决定 | J.phaseTransitions | 留实际转换、人物、时间和原因，自动略过重推 |
+| `current.formalExecutionPenalties` | 人工审核及自动评估 | J.executionPenaltyReviews／O.executionEvidenceRefs | 留义务、原范围和依据、版本、人工裁断及历史；自动罚分评估不保存 |
+| `current.god.borrowedAnimalKey` | 实际借用选择 | D.godAnimalKey | 原选择身份 |
+| `current.god.chosenAt` | 实际选择时点 | D.godChosenAt | 原选择时间 |
+| `current.god.manualBinding` | 人工共生决定 | J.godBinding | 留对象、时点、当时真实名次和存活名单、人员/时间/操作；自动共生推导不保存 |
+| `s.id` | 声明身份 | S.uses[].id | 不重发 |
+| `s.playerId` | 效果主体坐标 | S.playerId | 不与 owner 合并 |
+| `s.ownerId` | 权限归属 | S.ownerId | 保留上帝与选手差异 |
+| `s.actorType` | 声明者类别 | S.actorType | 原类别 |
+| `s.animalKey` | 原声明身份 | S.animalKey | 不替换为推导身份 |
+| `s.kind` | 原申请类型 | S.kind | 区分使用与复制 |
+| `s.payload` | 原输入与审核更正 | S.payload／J.declarationReviewHistory | 留实际提交坐标含复制目标和动物；审核前后值保留 |
+| `s.status` | 实际受理结果 | J.declarationStatus | 含待审、拒绝，不是预测能力可用性 |
+| `s.createdAt` | 提交时点 | S.submittedAt | 原时间 |
+| `s.resolvedAt` | 裁决时点 | J.resolvedAt | 原时间 |
+| `s.approvedAt` | 批准时点 | J.approvedAt | 留先后语义 |
+| `s.revision` | 声明版本 | S.revision | 留更正版 |
+| `s.operationId` | 声明操作凭证 | Q.declarationOperationId | 幂等、关联锁骰 |
+| `s.sourceUseId` | 原声明引用 | S.sourceUseId | 复制及后续声明关联 |
+| `s.declarationPhase` | 提交阶段 | S.submittedPhase | 原阶段 |
+| `s.declaredBeforeBinding` | 提交时归属条件 | S.beforeBinding | 不按现有上帝状态重算 |
+| `s.withdrawn` | 撤回状态 | S.withdrawal.active | 不得因去缓存恢复有效 |
+| `s.withdrawnAt` | 撤回时点 | S.withdrawal.at | 原时间 |
+| `s.withdrawnBy` | 撤回人员 | S.withdrawal.actor | 原归属 |
+| `s.withdrawalReason` | 撤回缘由 | S.withdrawal.reason | 原原因 |
+| `s.withdrawnWithRequestId` | 撤回传播来源 | S.withdrawal.causeUseId | 保留原依赖 |
+| `s.judgeNote` | 审核备注 | J.declarationReview.note | 原备注 |
+| `s.judgeUpdates` | 审核与回执历史 | J.declarationReviewHistory／Q | 留审核前后值及人员时间；真协作回执另存 |
+| `s.replies` | 真人响应与附件 | Q.declarationReplies | 留原文、附件、原证据、版本、作者、时间 |
+| `s.evidenceRequired` | 实际补证要求 | J.evidenceRequest.required | 不存推导缺项 |
+| `s.evidenceRevision` | 补证代次 | J.evidenceRequest.revision | 回执绑定原代次 |
+| `s.automatic` | 实际系统来源与旧合成行 | S.origin／不保存 | 留真实提交或已被审核/回执引用的身份；纯合成重推 |
+| `s.automaticReason` | 系统缘由或合成原因 | S.originReason／不保存 | 真实来源保留，不把 score_only 与 entry_execution 混同 |
+| `s.autoAccepted` | 实际自动受理 | J.acceptanceMode | 非可批准预测 |
+| `s.approvedOrder` | 实际批准先后 | J.approvalOrder | 留反射排序原依据 |
+| `s.reusedPregameDeclaration` | 无消费者的旧标志 | 删除 | 实际引用由 sourceUseId 保留 |
+| `s.acknowledgedAt` | 旧版真实收悉 | Q.declarationReceived[].at | 留原声明、人员和时间 |
+| `s.declaredRound` | 提交当时已知回合 | S.submittedGameRound | 不从当前时钟补填 |
+| `s.interruption` | 裁判中断 | J.interruptions | 留源/目标声明、回合、范围、是否耗次数及审核 |
+| 数组之外：`rounds`、`betaGameAttempts` | 实际归档 | `games[].{records,results}`／`meta.discardedAttempts` | 冻结原记录、比分、名次、轨迹、上帝、裁判参与与确认来源；废弃尝试仅留原记录，不生成结算、不计累计。 |
+| 数组之外：`current.obligationRecords`、旧审计与投影 | 真实历史／回执及内存结果 | Q.obligationReceipts／J／F／O／不保存 | 留实际回执、范围、代次、生成与退休历史；盘点 `formalExecutionEvidence`、`ingestSettlementReviews` 等旧原证据并按来源迁移，`current.adjustment` 并入改分；分数、义务、待办等投影不入库。开发期只有 [public-room](../../../src/main/server/engine/room/public-room.mjs) 给旧页面回映。 |
