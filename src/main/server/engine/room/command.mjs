@@ -5,7 +5,8 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { canonicalText, isImmutable } from '#server/engine/rules/shared/immutable.mjs';
 import { deriveGodBinding } from '#server/engine/rules/adapters/god-binding.mjs';
-import { reconcileObligations, recordObligationReceipt, verifiedStoredObligation } from '#server/engine/rules/kernel/obligations.mjs';
+import { reconcileObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
+import { recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
 import { authenticate, authorize, reject, INGEST_CAPABILITY_COMMANDS, authorizeIngestEntry } from '#server/engine/room/authority.mjs';
 import { projectRoom, assertProjectionPatch, cumulativeTotals } from '#server/engine/room/projection.mjs';
 import { publicRoom } from '#server/engine/room/public-room.mjs';
@@ -97,30 +98,6 @@ function records(room) {
 function lastDefinition(record) {
   const last = record?.history?.at(-1);
   return last?.kind === 'defined' ? last : null;
-}
-function recordedObligations(recordMap = {}, scope = null) {
-  const entries = Object.entries(recordMap), wanted = [], recorded = {}, withdrawn = new Set();
-  for (const [key, record] of entries) {
-    const last = record.history?.at(-1), defined = [...(record.history ?? [])].reverse().find(row => row.kind === 'defined');
-    if (!defined) throw new TypeError('Obligation generation has no definition history');
-    const matchingScope = scope == null || isDeepStrictEqual(defined.scope, scope);
-    // A previous derived resolution is not a persistent receipt. Feed only the
-    // immutable instruction and authentic events back into the rules boundary.
-    // The stored definition was validated when it was recorded, so registering it
-    // as frozen lets reconciliation skip canonicalizing and hashing it again.
-    const definition = verifiedStoredObligation(defined.definition);
-    wanted.push(definition);
-    recorded[key] = { ...definition, generation: record.generation,
-      receipts: matchingScope ? record.receipts.filter(row => row.generation === record.generation) : [],
-      history: [], state: 'open' };
-    if (last?.kind === 'retired' || !matchingScope) withdrawn.add(key);
-  }
-  // One reconciliation pass for the whole ledger: replaying each record alone
-  // would re-run the kernel work (and digest validation) once per obligation.
-  const reconciled = wanted.length ? reconcileObligations(wanted, recorded) : {};
-  const output = {};
-  for (const [key] of entries) output[key] = withdrawn.has(key) ? { ...reconciled[key], state: 'withdrawn' } : reconciled[key];
-  return output;
 }
 /** Detached coordinates for the existing rules readers; no output is read back. */
 function ruleInput(work) {

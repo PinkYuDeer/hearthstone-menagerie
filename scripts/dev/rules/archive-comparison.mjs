@@ -26,6 +26,15 @@ export function archivedResultShapeIssues(results) {
   return issues;
 }
 
+// Source selection labels explain a resolved binding; its identities, endpoint
+// and effect remain part of the comparison. Do not discard other nested fields.
+function bindingSemantics(bindings) {
+  if (!Array.isArray(bindings)) return bindings;
+  return bindings.map(binding => !record(binding) || !Array.isArray(binding.sources) ? binding : { ...binding,
+    sources: binding.sources.map(source => !record(source) ? source : Object.fromEntries(Object.entries(source)
+      .filter(([field]) => field !== 'selectedAnimalKey'))) });
+}
+
 /** Compare migration contract fields; explanation text and trace order are not rules. */
 export function compareArchivedResults(saved, computed) {
   const differences = [];
@@ -51,7 +60,8 @@ export function compareArchivedResults(saved, computed) {
       differences.push({ category: 'missing-trace', playerId }); continue;
     }
     const normalized = entries => entries.map(entry => JSON.stringify(canonical({
-      ...Object.fromEntries(TRACE_FIELDS.map(field => [field, field === 'playerId' ? entry[field] ?? playerId : entry[field] ?? null])),
+      ...Object.fromEntries(TRACE_FIELDS.map(field => [field, field === 'playerId' ? entry[field] ?? playerId
+        : field === 'duckBindings' ? bindingSemantics(entry[field]) ?? null : entry[field] ?? null])),
       ...Object.fromEntries(TRACE_FLAGS.map(field => [field, entry[field] === true])),
     }))).sort();
     const savedTrace = normalized(before.trace), computedTrace = normalized(after.trace);

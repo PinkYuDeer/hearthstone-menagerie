@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { animalKeyOf, deriveScores, RULE_SET, settlementWriteback } from '#server/engine/rules/index.mjs';
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
+import { recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
 import { archivedResultShapeIssues, compareArchivedResults } from '#scripts/dev/rules/archive-comparison.mjs';
 
 const clone = value => structuredClone(value);
@@ -46,6 +47,10 @@ function archivedPlayers(sourceRoom, game) {
 
 function archivedScope(room, game) {
   const entries = SCOPED.filter(field => game[field] != null).map(field => [field, game[field].scope]);
+  for (const [key, record] of Object.entries(game.obligationRecords ?? {})) {
+    const defined = record?.history?.at(-1);
+    if (defined?.kind === 'defined') entries.push([`obligationRecords.${key}.history.scope`, defined.scope]);
+  }
   for (const [field, scope] of entries) {
     if (!object(scope) || !SCOPE_FIELDS.every(name => Object.hasOwn(scope, name))) missing([`${field}.scope`]);
     if (!validScope(scope, SCOPE_FIELDS)) invalid([`${field}.scope`]);
@@ -68,6 +73,28 @@ function archivedScope(room, game) {
     if (!validScope(row.scope, MANUAL_SCOPE_FIELDS)) invalid([`ruleFacts[${index}].scope`]);
     if (MANUAL_SCOPE_FIELDS.some(name => row.scope[name] !== expected[name])) conflict([`ruleFacts[${index}].scope`]);
   }
+}
+
+function archivedExecutionContext(room, game) {
+  if (game.referees != null && (!Array.isArray(game.referees) || game.referees.some(row => !identity(row?.id))
+    || new Set(game.referees.map(row => row.id)).size !== game.referees.length)) invalid(['referees']);
+  room.judges = (game.referees ?? []).map(({ id }) => ({ id }));
+  const scope = { roomId: room.id, roomRound: game.number, attemptId: room.current.companionAttemptId ?? null,
+    gameUuid: room.formalCompanion?.gameUuid ?? null };
+  try { room.current.obligations = recordedObligations(game.obligationRecords, scope); }
+  catch (_error) { invalid(['obligationRecords']); }
+  const active = Object.values(room.current.obligations).filter(row => row.state !== 'withdrawn');
+  const executions = active.filter(row => row.kind === 'confirmExecution');
+  if (executions.some(row => typeof row.content.mechanical !== 'boolean')) missing(['obligationRecords.content.mechanical']);
+  const modes = new Set(executions.map(row => row.content.mechanical));
+  if (modes.size > 1) conflict(['obligationRecords.content.mechanical']);
+  // The archive did not save the root mode flags. Its verified execution
+  // definitions retain the policy actually in force; never read live flags.
+  if (modes.size) room.formalCompanion = { ...room.formalCompanion, enabled: modes.has(true) };
+  const receipts = active.flatMap(row => row.receipts).filter(row => row.actorRole === 'judge');
+  if (receipts.length && !game.referees?.length) missing(['referees']);
+  if (receipts.some(row => !room.judges.some(judge => judge.id === row.actorId)))
+    conflict(['referees', 'obligationRecords.receipts.actorId']);
 }
 
 function archivedGod(game) {
@@ -96,8 +123,9 @@ export function reconstructArchivedGame(sourceRoom, index) {
   if (absentPicks.length) missing(absentPicks);
   try { players.forEach(player => animalKeyOf(game.picks[player.id])); }
   catch (_error) { invalid(['picks']); }
+  if (game.obligationRecords != null && !object(game.obligationRecords)) invalid(['obligationRecords']);
   const current = clone(game);
-  for (const field of ['results', 'number', 'confirmedAt', 'godResult', 'rankings', 'skillResults', 'skillTrace', 'settings']) delete current[field];
+  for (const field of ['results', 'number', 'confirmedAt', 'godResult', 'rankings', 'skillResults', 'skillTrace', 'settings', 'obligations']) delete current[field];
   // rankings/results are saved rule projections, not physical placement evidence.
   // Archives without a physical board need saved ruleFacts, the fact pool or ledgers.
   current.physicalRankings = clone(game.physicalRankings ?? []);
@@ -115,6 +143,7 @@ export function reconstructArchivedGame(sourceRoom, index) {
     roundNumber: game.number, baseScores: clone(sourceRoom.baseScores), players: clone(players),
     settings: clone(game.settings ?? {}), god: archivedGod(game), rounds: clone(sourceRoom.rounds.slice(0, index)), current };
   archivedScope(room, game);
+  archivedExecutionContext(room, game);
   return room;
 }
 
@@ -153,7 +182,7 @@ export function inspectArchivedGame(sourceRoom, index, { metadata = {} } = {}) {
   return { ...identity, status: 'matched', record: {
     format: 'zoo-rules-golden-v1', kind: 'calcSettlement', input,
     metadata: { ...metadata, source: 'archive', ...identity,
-      reconstruction: { companion: input.formalCompanion ? 'archived-ledger-scope-only' : 'not-archived-not-read', adjustments: 'saved-results', notes: 'D1-excluded' } },
+      reconstruction: { companion: input.formalCompanion ? 'archived-scope-and-execution-policy' : 'not-archived-not-read', adjustments: 'saved-results', notes: 'D1-excluded' } },
     output, inputDigest: digest({ kind: 'calcSettlement', input }),
   } };
 }

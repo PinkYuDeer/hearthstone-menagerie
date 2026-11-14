@@ -10,6 +10,12 @@ const exits = ['playing->postgame', 'playing->settlement', 'postgame->settlement
 const sourceMatches = (activation, source) => activation.instance.instanceId === source.instanceId
   && (activation.use?.useId ?? activation.source?.legacyRequestId ?? null) === (source.useId ?? source.legacyRequestId ?? null);
 
+const sourceFields = ['instanceId', 'animalKey', 'origin', 'ownerId', 'subjectId', 'useId', 'grantUseId', 'legacyRequestId'];
+// The resolved identity changes execution; the originally selected animal is
+// presentation metadata and must not invalidate an otherwise identical receipt.
+const executionSource = source => Object.fromEntries(sourceFields.filter(field => Object.hasOwn(source, field))
+  .map(field => [field, source[field]]));
+
 function instructionsFor(effects) {
   const rows = new Map();
   for (const effect of effects) {
@@ -17,7 +23,7 @@ function instructionsFor(effects) {
     for (let gameRound = from; gameRound <= until; gameRound++) {
       const row = { playerId: effect.recipient, rule: effect.rule, gameRound,
         layers: (effect.reflectionLayers ?? []).map(layer => ({ key: layer.key, nonScoreReward: layer.nonScoreReward,
-          selfReflection: layer.selfReflection, source: layer.source })) };
+          selfReflection: layer.selfReflection, source: executionSource(layer.source) })) };
       rows.set(encoded(row), row);
     }
   }
@@ -33,7 +39,7 @@ function notificationInstructions(effects, instructions) {
   for (const effect of ordered) {
     const row = { playerId: effect.recipient, rule: effect.rule, ...effect.notificationWindow,
       layers: (effect.reflectionLayers ?? []).map(layer => ({ key: layer.key, nonScoreReward: layer.nonScoreReward,
-        selfReflection: layer.selfReflection, source: layer.source })) };
+        selfReflection: layer.selfReflection, source: executionSource(layer.source) })) };
     const previous = output.at(-1);
     if (previous && previous.throughRound === row.fromRound - 1 && previous.playerId === row.playerId
       && previous.rule === row.rule && encoded(previous.layers) === encoded(row.layers)) previous.throughRound = row.throughRound;
