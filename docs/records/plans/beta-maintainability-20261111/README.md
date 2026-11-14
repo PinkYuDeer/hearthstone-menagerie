@@ -283,7 +283,7 @@
 - 真实采集数据：`data/raw/`（不进 Git）；证据和日志：`logs/`（不进 Git）。
 - 运维：`docs/operations/runbook.md`。
 
-## 11. 当前位置（2026-11-14 任务 3 前补做）
+## 11. 当前位置（2026-11-14 任务 3 draft）
 
 接手从这里读起；本节不超过 20 行，停手前更新。
 
@@ -298,7 +298,7 @@
 - 两局臭鼬执行证据齐全，重推漏恢复裁判与义务历史，且展示标签影响摘要；修复后分别为 4、3.5 分，五局归因已写入记录。
 
 **接下来**
-- 提交网页鸳鸯反弹文案后，按 draft → declarations → facts → decisions → receipts → observations 迁移任务 3，每类一个提交。
+- 两项用户裁定补做已完成：矛盾日志与即时提示、鸳鸯反弹文案分别提交。现在按 draft → declarations → facts → decisions → receipts → observations 迁移任务 3，每类一个提交。
 - 迟到采集按用户答复在阶段 05 任务 2 做；蜘蛛首局共生窗口前出局不扣分、不核对，保持当前实现。
 - beta 仍停着；不碰主站、生产库和 D:/zoo-backups/。GitHub Actions 额度不可用，以本机结果为准，不修 CI。
 - 第 7 节裁定用户已全部答复，无待确认事项；用户测试第 1、2 轮和 Codex ea60 清理仍待用户安排。
