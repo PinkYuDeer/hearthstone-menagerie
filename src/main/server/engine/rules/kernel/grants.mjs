@@ -35,7 +35,8 @@ export function approvedCopy(room, owner, excludedUse = null, options = {}) {
 /** Resolve the declared ability, retaining a withdrawn use's historical animal. */
 export function animalForUse(room, use, options = {}) {
   const original = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId], options);
-  const selected = resolveSelectedAbility(room, { ...use, animalKey: original }, options);
+  const selected = resolveSelectedAbility(room, { animalKey: original,
+    actorType: use.actorType, ownerId: use.ownerId, playerId: use.playerId }, options);
   if (selected == null) throw new RangeError('Ability form requires judge confirmation');
   if (!isGrantProvider(selected, options) || kindOf(use) === 'copy') return selected;
   if ((use.status === 'rejected' || use.interruption) && use.payload?.copiedAnimalKey != null) {

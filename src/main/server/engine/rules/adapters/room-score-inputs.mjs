@@ -34,7 +34,8 @@ function useIdentity(room, use, diagnostics, options) {
   const selectedAnimalKey = animalKeyOf(use.animalKey ?? room.current?.picks?.[use.playerId]);
   const actorType = use.actorType === 'god' ? 'god' : 'player', ownerId = actorType === 'god' ? use.ownerId : use.playerId;
   const subjectId = actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : use.playerId;
-  const abilityKey = resolveSelectedAbility(room, { ...use, animalKey: selectedAnimalKey }, options);
+  const abilityKey = resolveSelectedAbility(room, { animalKey: selectedAnimalKey,
+    actorType: use.actorType, ownerId: use.ownerId, playerId: use.playerId }, options);
   if (abilityKey == null) throw new RangeError('Ability form requires judge confirmation');
   let animalKey = abilityKey, grantUseId = null;
   const copied = isGrantProvider(abilityKey, options) && kindOf(use) !== 'copy';
