@@ -5,6 +5,7 @@ import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { physicalResultConflicts } from '#server/engine/rules/kernel/physical-results.mjs';
 import { deriveRecordObligations, derivePreparationObligations, reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
 import { readObligationReviews } from '#server/engine/rules/adapters/obligation-reviews.mjs';
 import { readPreparationInputs } from '#server/engine/rules/adapters/preparation-inputs.mjs';
@@ -46,6 +47,8 @@ export function deriveScores(ruleSet, room) {
   const scoreInputs = readRoomScoreInputs(room, { ...derivation, animals: ruleSet.animals });
   const records = immutable({ ...derivation.records,
     decisions: [...derivation.records.decisions, ...readObligationReviews(room, scoreInputs.provenance, derivation)] });
+  // Keep this live admission check separate from historic score comparison: archives retain their original results.
+  const physicalConflicts = immutable(physicalResultConflicts(derivation.facts, scoreInputs.players));
   const scores = runPipeline({ ruleSet, ...derivation, records, scoreInputs, recordedObligations: room.current?.obligations ?? {} });
   const facts = derivation.facts.withProjection({ placements: scores.placements,
     eliminations: scores.eliminations, terminal: scores.terminal });
@@ -63,7 +66,7 @@ export function deriveScores(ruleSet, room) {
     ...derivePreparationObligations(preparationInputs)];
   const obligationState = reconcileObligations(obligations, room.current?.obligations ?? {});
   return Object.freeze({ ...derivation, ...scores, instances: immutable(instances), records: effectiveRecords, facts, timeline: buildRoomTimeline(room, { facts }),
-    scoreInputs: effectiveInputs, obligations, obligationState, preparationInputs });
+    scoreInputs: effectiveInputs, obligations, obligationState, preparationInputs, physicalConflicts });
 }
 
 /** Create a new scope for each command; no cache survives a command boundary.

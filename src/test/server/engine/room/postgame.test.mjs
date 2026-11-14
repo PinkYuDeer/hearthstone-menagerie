@@ -64,3 +64,40 @@ test('prepare refuses missing skill evidence even when eight placements exist, a
   f.act('rank', { rank: 3, playerId: 'C' }); f.act('prepare_settlement');
   assert.equal(f.raw().current.skillResults.length, 8);
 });
+
+
+test('physical finish conflict preserves contradictory rank and timing records, exposes details only to the judge, and is correctable', () => {
+  const f = fixture({ forcePostgame: true });
+  f.act('set_elimination_round', { playerId: 'B', gameRound: 12 });
+  f.act('set_elimination_round', { playerId: 'C', gameRound: 20 });
+  const conflict = { code: 'elimination_order_disagrees', earlier: { playerId: 'B', rank: 2, gameRound: 12 },
+    later: { playerId: 'C', rank: 3, gameRound: 20 } };
+  assert.deepEqual(f.engine.getRoom('room', 'judge').current.physicalConflicts, [conflict]);
+  assert.equal(f.engine.getRoom('room', 'player-A').current.physicalConflicts, undefined);
+  assert.equal(f.engine.getRoom('room').current.physicalConflicts, undefined);
+  assert.deepEqual(f.raw().current.eliminationRounds, { B: 12, C: 20 });
+  unchanged(f, () => f.act('finish_game'));
+  f.act('set_elimination_round', { playerId: 'C', gameRound: 12 });
+  assert.equal(f.engine.getRoom('room', 'judge').current.physicalConflicts, undefined);
+  f.act('finish_game');
+  assert.equal(f.raw().phase, 'postgame');
+});
+
+test('canonical manual facts cannot bypass the physical finish or archive gate', () => {
+  const f = fixture({ forcePostgame: true });
+  f.act('finish_game');
+  f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'A' },
+    value: { gameRound: 14 }, operationId: 'winner-recorded-dead-001' });
+  const fact = f.raw().current.ruleFacts.find(row => row.kind === 'eliminationRound');
+  assert.deepEqual(f.engine.getRoom('room', 'judge').current.physicalConflicts,
+    [{ code: 'winner_eliminated', playerId: 'A', rank: 1, gameRound: 14 }]);
+  unchanged(f, () => f.act('prepare_settlement'));
+  f.act('withdraw_rule_fact', { factId: fact.id, version: fact.version, note: '误录冠军为出局', operationId: 'winner-withdrawal-001' });
+  f.act('prepare_settlement');
+  f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'C' },
+    value: { gameRound: 21 }, operationId: 'death-after-game-end-001' });
+  assert.deepEqual(f.engine.getRoom('room', 'judge').current.physicalConflicts,
+    [{ code: 'elimination_after_terminal', playerId: 'C', rank: 3, gameRound: 21, terminalRound: 20 }]);
+  unchanged(f, () => f.act('confirm_settlement'));
+  assert.deepEqual(f.raw().rounds, []);
+});

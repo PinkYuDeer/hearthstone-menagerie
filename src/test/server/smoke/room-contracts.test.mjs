@@ -184,7 +184,10 @@ test('G17 true kill player report → pending cannot score, approval is deduplic
   assert.throws(() => s.act('resolve_combat_report', { reportId: r.id, approved: true }, s.players[0]), { status: 403 });
   s.act('resolve_combat_report', { reportId: r.id, approved: true });
   assert.equal(s.room.current.combatEvents.length, 1);
-  settle(s, { eliminationRounds: { 3: 12 }, afterFinish: () => s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: false }) }); assert.equal(score(s, 0).finalScore, 6);
+  // The defeated target is last; the spider's fourth-place base score and actual kill are unchanged.
+  settle(s, { order: [1, 2, 4, 0, 5, 6, 7, 3], eliminationRounds: { 3: 12 },
+    afterFinish: () => s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: false }) });
+  assert.equal(score(s, 0).finalScore, 6);
 });
 
 test('G18 demo controller uses isolated public room actions without changing another real room', () => {

@@ -86,7 +86,9 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
       g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound, opponentId: g.ids[2], outcome });
       g.action(g.judge, 'resolve_skill_battle', { reportId: g.room().current.battleReports.at(-1).id, approved: true });
     }
-    const correct = gameRound => g.action(g.judge, 'set_elimination_round', { playerId: g.ids[1], gameRound });
+    const correct = gameRound => {
+      for (const id of g.ids.slice(1)) g.action(g.judge, 'set_elimination_round', { playerId: id, gameRound });
+    };
     const projected = room => deriveScores(ruleSet, room), audit = structuredClone(g.room().current.battleReports);
     correct(7); const original = projected(g.room());
     assert.equal(effects(original).filter(row => row.delta !== 0).length, 2);
@@ -164,7 +166,9 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
       selfCount: peacock.params.minCount, opponentCount: peacock.params.minCount });
     const reportId = g.room().current.battleReports.at(-1).id;
     g.action(g.judge, 'resolve_skill_battle', { reportId, approved: true });
-    const correct = gameRound => g.action(g.judge, 'set_elimination_round', { playerId: g.ids[1], gameRound });
+    const correct = gameRound => {
+      for (const id of g.ids.slice(1)) g.action(g.judge, 'set_elimination_round', { playerId: id, gameRound });
+    };
     const projected = room => deriveScores(ruleSet, room), audit = structuredClone(g.room().current.battleReports);
     correct(7); const original = projected(g.room());
     assert.deepEqual(effects(original).map(row => row.delta), [reward, reward]);

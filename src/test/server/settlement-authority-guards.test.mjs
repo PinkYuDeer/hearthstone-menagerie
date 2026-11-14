@@ -129,6 +129,9 @@ test('G16/G24 terminal armor withdrawal removes Wu and blocks every archive path
 function correctedPlacements(s) {
   if (s.room.phase === 'settlement') s.act('back_to_results');
   const physical = structuredClone(s.room.current.rankings);
+  // The corrected champion had a recorded death as runner-up; clear it and record the actual runner-up's death.
+  s.act('set_elimination_round', { playerId: s.id(3), gameRound: null });
+  s.act('set_elimination_round', { playerId: s.id(1), gameRound: 20 });
   record(s, 'placement.final', { playerId: s.id(1) }, { rank: 2 }, `placement-second-${s.room.roundNumber}`);
   record(s, 'placement.final', { playerId: s.id(3) }, { rank: 1 }, `placement-first-${s.room.roundNumber}`);
   record(s, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, `terminal-corrected-${s.room.roundNumber}`);

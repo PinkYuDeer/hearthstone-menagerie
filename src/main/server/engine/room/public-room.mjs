@@ -488,6 +488,9 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   // 待补证: the derivation's unmet needs, judges only (stage 09 task 4).
   if (viewer.isJudge) result.current.evidenceNeeds = evidenceNeeds(room);
   else delete result.current.evidenceNeeds;
+  const physicalConflicts = room.current.ruleProjection?.lifecycle?.physicalConflicts;
+  if (viewer.isJudge && physicalConflicts?.length) result.current.physicalConflicts = clone(physicalConflicts);
+  else delete result.current.physicalConflicts;
   if (viewer.isJudge && (room.current.ingestEvidence || room.current.ingestFactPool)) {
     result.current.viperTargetConflicts = clone(room.current.ruleProjection?.viperTargetConflicts ?? []);
     result.current.ingestReviews = clone(room.current.ruleProjection?.ingestReviews ?? []);
