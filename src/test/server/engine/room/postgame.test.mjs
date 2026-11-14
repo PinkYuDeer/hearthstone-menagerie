@@ -72,7 +72,14 @@ test('physical finish conflict preserves contradictory rank and timing records, 
   f.act('set_elimination_round', { playerId: 'C', gameRound: 20 });
   const conflict = { code: 'elimination_order_disagrees', earlier: { playerId: 'B', rank: 2, gameRound: 12 },
     later: { playerId: 'C', rank: 3, gameRound: 20 } };
-  assert.deepEqual(f.engine.getRoom('room', 'judge').current.physicalConflicts, [conflict]);
+  const details = f.engine.getRoom('room', 'judge').current.physicalConflicts;
+  assert.deepEqual(details.map(({ registrations, ...value }) => value), [conflict]);
+  assert.deepEqual(details[0].registrations.map(({ kind, key, value, source }) => ({ kind, key, value, source })), [
+    { kind: 'placement.final', key: { playerId: 'B' }, value: 2, source: 'physicalRankings' },
+    { kind: 'eliminationRound', key: { playerId: 'B' }, value: 12, source: 'human' },
+    { kind: 'placement.final', key: { playerId: 'C' }, value: 3, source: 'physicalRankings' },
+    { kind: 'eliminationRound', key: { playerId: 'C' }, value: 20, source: 'human' },
+  ]);
   assert.equal(f.engine.getRoom('room', 'player-A').current.physicalConflicts, undefined);
   assert.equal(f.engine.getRoom('room').current.physicalConflicts, undefined);
   assert.deepEqual(f.raw().current.eliminationRounds, { B: 12, C: 20 });
@@ -89,14 +96,16 @@ test('canonical manual facts cannot bypass the physical finish or archive gate',
   f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'A' },
     value: { gameRound: 14 }, operationId: 'winner-recorded-dead-001' });
   const fact = f.raw().current.ruleFacts.find(row => row.kind === 'eliminationRound');
-  assert.deepEqual(f.engine.getRoom('room', 'judge').current.physicalConflicts,
+  assert.deepEqual(f.engine.getRoom('room', 'judge').current.physicalConflicts.map(({ registrations, ...value }) => value),
     [{ code: 'winner_eliminated', playerId: 'A', rank: 1, gameRound: 14 }]);
+  const sources = f.engine.getRoom('room', 'judge').current.physicalConflicts[0].registrations;
+  assert.deepEqual(sources.find(row => row.kind === 'eliminationRound').refs[0].identity, { factId: fact.id, version: fact.version });
   unchanged(f, () => f.act('prepare_settlement'));
   f.act('withdraw_rule_fact', { factId: fact.id, version: fact.version, note: '误录冠军为出局', operationId: 'winner-withdrawal-001' });
   f.act('prepare_settlement');
   f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'C' },
     value: { gameRound: 21 }, operationId: 'death-after-game-end-001' });
-  assert.deepEqual(f.engine.getRoom('room', 'judge').current.physicalConflicts,
+  assert.deepEqual(f.engine.getRoom('room', 'judge').current.physicalConflicts.map(({ registrations, ...value }) => value),
     [{ code: 'elimination_after_terminal', playerId: 'C', rank: 3, gameRound: 21, terminalRound: 20 }]);
   unchanged(f, () => f.act('confirm_settlement'));
   assert.deepEqual(f.raw().rounds, []);

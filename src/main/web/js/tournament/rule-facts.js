@@ -1,5 +1,6 @@
 /* 同一控件供正式房间、教程、自动演示和测试视角使用。字段来自服务端事实定义。 */
 import { ui as state, actions } from './runtime.js';
+import { physicalConflictText } from './physical-conflicts.js';
 
 const esc = value => actions.escapeHTML(value ?? '');
 let registered = false;
@@ -123,13 +124,24 @@ export async function submitFoxOpponent(form, data) {
   if (await actions.act('bind_formal_fox_opponent', payload, '实际对手已登记')) document.getElementById('skill-dialog').close();
 }
 
+export function physicalConflictsMarkup() {
+  if (!state.room || !actions.isJudge()) return '';
+  const conflicts = state.room.current?.physicalConflicts ?? [];
+  if (!conflicts.length) return '';
+  return `<section class="panel" data-physical-conflicts aria-label="事实登记矛盾"><div class="panel-heading"><h2>事实登记存在矛盾</h2><span class="tag">${conflicts.length} 项</span></div>
+    <p class="panel-description">请核对名次、淘汰回合和终局回合，按实际对局更正登记。更正后，相应提示会自动消失。</p>
+    <div class="skill-review-grid">${conflicts.map(conflict => `<article class="notice-card" data-physical-conflict="${esc(conflict.code)}"><p>${esc(physicalConflictText(conflict, players()))}</p></article>`).join('')}</div></section>`;
+}
+
 export function ruleFactsMarkup() {
   const room = state.room;
-  if (!room || !actions.isJudge() || !['pregame', 'playing', 'postgame', 'settlement'].includes(room.phase)) return '';
+  if (!room || !actions.isJudge()) return '';
+  const conflicts = physicalConflictsMarkup();
+  if (!['pregame', 'playing', 'postgame', 'settlement'].includes(room.phase)) return conflicts;
   const definitions = room.ruleFactForms ?? [], records = room.current?.ruleFacts ?? [];
-  if (!definitions.length) return evidenceNeedsMarkup();
+  if (!definitions.length) return conflicts + evidenceNeedsMarkup();
   const active = records.filter(record => record.status === 'accepted');
-  return `${evidenceNeedsMarkup()}<section class="panel" data-rule-facts><div class="panel-heading"><h2>裁判事实登记</h2><span class="tag">${active.length} 条当前事实</span></div>
+  return `${conflicts}${evidenceNeedsMarkup()}<section class="panel" data-rule-facts><div class="panel-heading"><h2>裁判事实登记</h2><span class="tag">${active.length} 条当前事实</span></div>
     <p class="panel-description">按实际游戏时点填写，仅裁判可见；可以更正或撤回。</p>
     <div class="skill-review-grid">${definitions.map(definition => `<details class="notice-card"><summary>${esc(definition.title)}</summary>
       ${formMarkup(definition)}${active.filter(record => record.kind === definition.kind).map(record =>

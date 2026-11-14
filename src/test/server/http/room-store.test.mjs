@@ -4,7 +4,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { temporaryRoot } from '#server/paths.mjs';
+import { room as physicalRoom, sessions as physicalSessions } from '#test/server/engine/room/support/fixture.mjs';
 import { loadState, openRoomStore, persistFullState, createRoomTransactions } from '#server/http/room-store.mjs';
 
 async function fixture(t) {
@@ -191,4 +193,88 @@ test('the instance NO_MUTATION skips persistence and callbacks, and the function
   persistFullState(f.store, f.engine.serialize());
   assert.equal(f.session(f.player.token), undefined);
   assert.equal(JSON.parse(f.row(created.id)).id, created.id);
+});
+
+async function conflictFixture(t) {
+  const f = await fixture(t), input = physicalRoom(), state = f.engine.serialize();
+  f.engine.restore({ ...state, rooms: { ...state.rooms, [input.id]: input },
+    sessions: { ...state.sessions, ...physicalSessions() } });
+  persistFullState(f.store, f.engine.serialize());
+  const action = (type, payload = {}) => f.engine.action(input.id, 'judge',
+    { type, revision: f.engine.storedRoom(input.id).revision, ...payload });
+  const transact = (type, payload = {}, options = {}) => f.transaction(input.id, () => action(type, payload), () => {}, options);
+  for (const [index, playerId] of ['A', 'B', 'C'].entries()) await transact('rank', { rank: index + 1, playerId });
+  await transact('record_rule_fact', { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 30 },
+    operationId: 'store-terminal-rule-fact' });
+  await transact('set_elimination_round', { playerId: 'B', gameRound: 12 });
+  return { ...f, action, transact, physicalId: input.id };
+}
+
+test('physical conflict logging follows committed facts, deduplicates unchanged values, and logs recurrence after correction', async t => {
+  const f = await conflictFixture(t), logs = [];
+  t.mock.method(console, 'error', (...args) => {
+    const stored = JSON.parse(f.row(f.physicalId));
+    assert.equal(stored.current.ruleProjection.lifecycle.physicalConflicts.length, 1, 'log sees a committed row');
+    logs.push([args[0], JSON.parse(args[1])]);
+  });
+  await f.transact('set_elimination_round', { playerId: 'C', gameRound: 20 });
+  assert.equal(logs.length, 1);
+  const [tag, entry] = logs[0];
+  assert.equal(tag, '[room.physical_conflict]');
+  assert.equal(entry.roomId, f.physicalId);
+  assert.equal(entry.roomRound, 1);
+  assert.equal(entry.code, 'elimination_order_disagrees');
+  assert.deepEqual(entry.registrations.map(row => [row.kind, row.key.playerId, row.value, row.source]), [
+    ['placement.final', 'B', 2, 'human'], ['eliminationRound', 'B', 12, 'human'],
+    ['placement.final', 'C', 3, 'human'], ['eliminationRound', 'C', 20, 'human'],
+  ]);
+  await f.transact('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'C' }, value: { gameRound: 20 },
+    operationId: 'store-manual-death-same-value' });
+  assert.equal(logs.length, 1, 'source identity changes without a new contradiction do not repeat the error');
+  const fact = f.engine.storedRoom(f.physicalId).current.ruleFacts.find(row => row.kind === 'eliminationRound');
+  const revise = gameRound => f.transact('revise_rule_fact', { factId: fact.id,
+    version: f.engine.storedRoom(f.physicalId).current.ruleFacts.find(row => row.id === fact.id).version,
+    key: fact.key, value: { gameRound }, note: '核对实际淘汰回合', operationId: 'store-death-revision-' + gameRound });
+  await revise(12);
+  assert.equal(logs.length, 1);
+  await revise(20);
+  assert.equal(logs.length, 2);
+  const source = logs[1][1].registrations.find(row => row.kind === 'eliminationRound' && row.key.playerId === 'C');
+  assert.equal(source.source, 'human');
+  assert.deepEqual(source.refs[0].identity, { factId: fact.id, version: 3 });
+});
+
+test('failed room persistence emits no physical conflict error; the successful retry emits it once', async t => {
+  const f = await conflictFixture(t), logs = [];
+  t.mock.method(console, 'error', (tag, entry) => logs.push([tag, JSON.parse(entry)]));
+  const before = f.engine.roomState(f.physicalId), storedBefore = f.row(f.physicalId);
+  const failure = new Error('conflict persistence failed');
+  await assert.rejects(f.transact('set_elimination_round', { playerId: 'C', gameRound: 20 },
+    { persistExtra() { throw failure; } }), error => error === failure);
+  assert.equal(logs.length, 0);
+  assert.deepEqual(f.engine.roomState(f.physicalId), before);
+  assert.equal(f.row(f.physicalId), storedBefore);
+  await f.transact('set_elimination_round', { playerId: 'C', gameRound: 20 });
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0][1].registrations.length, 4);
+});
+
+
+test('physical conflict error retains the measured companion source alongside manual registration sources', async t => {
+  const f = await conflictFixture(t), logs = [];
+  t.mock.method(console, 'error', (tag, entry) => logs.push([tag, JSON.parse(entry)]));
+  const current = f.engine.storedRoom(f.physicalId);
+  await f.transaction(f.physicalId, () => f.engine.reconcileRules(f.physicalId, createRuleSnapshot({
+    context: { roomId: current.id, roomRound: current.roundNumber, revision: current.revision,
+      gameUuid: 'physical-conflict-measured-game', players: current.players }, sources: [],
+  })));
+  await f.transaction(f.physicalId, () => f.engine.applyCompanionAction(f.physicalId,
+    { type: 'set_elimination_round', playerId: 'C', gameRound: 20 }));
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0][1].gameUuid, 'physical-conflict-measured-game');
+  const registrations = logs[0][1].registrations;
+  assert.equal(registrations.find(row => row.kind === 'eliminationRound' && row.key.playerId === 'B').source, 'human');
+  const measured = registrations.find(row => row.kind === 'eliminationRound' && row.key.playerId === 'C');
+  assert.equal(measured.source, 'ingest_auto');
+  assert.ok(measured.refs.length + measured.evidenceRefs.length > 0);
 });

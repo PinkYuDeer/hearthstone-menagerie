@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { snapshotBeforeStartup } from '#server/http/database-snapshot.mjs';
+import { logNewPhysicalConflicts } from '#server/http/room-conflicts.mjs';
 
 export async function loadState(dataFile) {
   try {
@@ -159,6 +160,7 @@ export function createRoomTransactions({ engine, store }) {
             ...(trackSessions ? { sessions: engine.sessionStates() } : {}) }
           : sessionOnly ? { version: 1, rooms: {}, sessions: engine.sessionStates() } : engine.serialize();
         persistRoomTransition(store, roomId, before, after, () => persistExtra?.(result));
+        logNewPhysicalConflicts(before.rooms, after.rooms);
         committed(result);
         return result;
       } catch (error) {

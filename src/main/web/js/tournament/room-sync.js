@@ -1,5 +1,11 @@
 /* Tournament feature: room-sync. Composed by main.js; production and demo use these same functions. */
 import { ui as viewState, actions as viewActions } from './runtime.js';
+import { newPhysicalConflicts, physicalConflictText } from './physical-conflicts.js';
+
+function notifyPhysicalConflicts(before, next) {
+  if (!viewActions.isJudge()) return;
+  for (const conflict of newPhysicalConflicts(before, next)) viewActions.toast(physicalConflictText(conflict, next.players), true);
+}
 
 // @tournament-source {"order":157,"kind":"declaration","name":"api"}
 
@@ -90,7 +96,7 @@ export function acceptRoom(next,force=false){
   if(typeof viewActions.refreshTutorialAccount==='function')void viewActions.refreshTutorialAccount(next);
   const player=viewActions.myPlayer()||(viewState.session?.role==='player'?viewState.room.players.find(p=>p.id===viewState.ownedPlayerId||(!viewState.ownedPlayerId&&p.name===viewState.session.name)):null);
   if(player&&!viewState.room.demo){viewState.ownedPlayerId=player.id;if(viewState.session.name!==player.name){viewState.session.name=player.name;viewActions.saveIdentitySession(viewState.session);viewActions.saveNameCookie(player.name);}}
-  viewActions.notifySkills(before,next);viewActions.notifyWorkflowEvents(before,next);viewActions.render();viewActions.animateDraftChanges(before,next);viewActions.refreshEvidenceDialog();
+  notifyPhysicalConflicts(before,next);viewActions.notifySkills(before,next);viewActions.notifyWorkflowEvents(before,next);viewActions.render();viewActions.animateDraftChanges(before,next);viewActions.refreshEvidenceDialog();
   if(viewActions.animalRefreshState())void viewActions.loadRefreshCoinWallet();
   if(lostSeat)void viewState.stream?.recoverMembership?.();
   if((!before||before.phase!==next.phase||before.roundNumber!==next.roundNumber)&&!next.demo)window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
