@@ -56,7 +56,7 @@ function harness(names = owners, { demo = false, plainDemoLinks = true, deferred
   fixtures.forEach((item, index) => { for (const link of Object.values(item.links)) Object.assign(link.dataset, identities[index] || {}); });
   const server = new Map(owners.map(name => [name, 'starry-god']));
   const requests = [], responders = [], listeners = new Map(), timers = new Set();
-  let now = 100000, fail = false, malformed = false, hidden = false, demoMode = demo;
+  let now = 100000, fail = false, malformed = false, hidden = false, demoMode = demo, viewportWidth = 390;
   const on = (surface, name, callback) => listeners.set(surface + ':' + name, callback);
   const championSurfaces = champion.querySelectorAll.bind(champion);
   champion.querySelectorAll = selector => selector === '.champion-name .profile-name-link'
@@ -78,7 +78,7 @@ function harness(names = owners, { demo = false, plainDemoLinks = true, deferred
   };
   let rerender;
   const context = vm.createContext({
-    document: { body, get hidden() { return hidden; }, getElementById: () => app, addEventListener:(...args) => on('document', ...args) },
+    document: { body, documentElement: { get clientWidth() { return viewportWidth; } }, get hidden() { return hidden; }, getElementById: () => app, addEventListener:(...args) => on('document', ...args) },
     window: { addEventListener:(...args) => on('window', ...args) },
     MutationObserver: class { constructor(callback) { rerender = callback; } observe() {} disconnect() {} },
     Date: class extends Date { static now() { return now; } },
@@ -101,6 +101,7 @@ function harness(names = owners, { demo = false, plainDemoLinks = true, deferred
     fixtures, champion, body, rerender, requests, responders, timers, server,
     flush: () => new Promise(resolve => setImmediate(resolve)),
     event: (name, event = {}) => listeners.get('window:' + name)?.(event),
+    resize(width = viewportWidth) { viewportWidth = width; listeners.get('window:resize')?.(); },
     visibility(value) { hidden = value; listeners.get('document:visibilitychange')?.(); },
     advance(value) { now += value; },
     failNext() { fail = true; },
@@ -108,6 +109,21 @@ function harness(names = owners, { demo = false, plainDemoLinks = true, deferred
     setDemo(value) { demoMode = value; rerender(); },
   };
 }
+
+test('mobile toolbar resize keeps the current skin layout until the viewport width changes', async () => {
+  const h = harness([owners[0]]);
+  await h.flush();
+  const { seat } = h.fixtures[0];
+  const [ornament] = liveSurfaces(seat);
+  let measurements = 0;
+  seat.getBoundingClientRect = () => { measurements++; return { width:240 }; };
+  h.resize();
+  h.resize();
+  assert.equal(measurements, 0);
+  h.resize(800);
+  assert.equal(measurements, 1);
+  assert.equal(liveSurfaces(seat)[0], ornament);
+});
 function assertActive(item, active) {
   for (const link of Object.values(item.links)) {
     assert.equal(link.textContent, item.name);

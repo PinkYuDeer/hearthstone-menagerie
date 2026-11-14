@@ -31,7 +31,9 @@
         <g class="dimensional-orbiter-path"><circle class="dimensional-orbiter-halo" cx="${320 - radius}" cy="200" r="3"/><circle class="dimensional-orbiter-core" cx="${320 - radius}" cy="200" r="1.1"/></g>
       </g>`;
     }).join('');
-    return `<span class="dimensional-ornament${compact ? ' is-compact' : ''}" aria-hidden="true">
+    // A rebuilt room continues on the same mobile animation timeline.
+    const phase = Math.round(document.timeline?.currentTime ?? 0);
+    return `<span class="dimensional-ornament${compact ? ' is-compact' : ''}" style="--dimension-phase:-${phase}ms" aria-hidden="true">
       <span class="dimensional-nebula"></span><span class="dimensional-mist"></span><span class="dimensional-satin"></span><span class="dimensional-stardust"></span>
       <svg class="dimensional-space" viewBox="0 0 320 200" preserveAspectRatio="xMaxYMax slice" fill="none" focusable="false">
         <defs><radialGradient id="${glowId}" class="dimensional-glow-gradient" gradientUnits="userSpaceOnUse" cx="320" cy="200" r="225">

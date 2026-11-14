@@ -51,6 +51,14 @@ test('orbiters begin at different angles and obey the outer-orbit slowdown', () 
   assert.ok(factors.every((item,index) => index === 0 || item.factor > factors[index - 1].factor));
 });
 
+test('replacement ornaments carry the elapsed page time for the mobile orbit animation', () => {
+  const h = harness();
+  h.context.document.timeline = { currentTime:740.6 };
+  assert.match(h.effect.ornamentMarkup('seat'), /--dimension-phase:-741ms/);
+  h.context.document.timeline.currentTime = 1840;
+  assert.match(h.effect.ornamentMarkup('seat'), /--dimension-phase:-1840ms/);
+});
+
 test('tester preview decorates the seat and both scoreboards with no extra identity title', () => {
   const h = harness();
   const seat = h.get('preview-seats').innerHTML;

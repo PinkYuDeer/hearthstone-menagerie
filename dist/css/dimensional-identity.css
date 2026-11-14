@@ -141,6 +141,31 @@ html .champion-panel.dimensional-identity .champion-name { color:var(--dimension
 @keyframes dimension-name-orbit { 0%,100% { left:0; opacity:0; } 12%,85% { opacity:.9; } 92% { left:calc(100% - 3px); opacity:0; } }
 @keyframes dimension-liquid-a { 0%,100% { transform:translate(-10%,-8%) rotate(-12deg) scale(.92,1.06); } 33% { transform:translate(9%,5%) rotate(17deg) scale(1.1,.9); } 66% { transform:translate(-3%,10%) rotate(-3deg) scale(.94,1.15); } }
 @keyframes dimension-liquid-b { 0%,100% { transform:translate(8%,4%) rotate(15deg) scale(1.05,.92); } 35% { transform:translate(-11%,7%) rotate(-11deg) scale(.9,1.13); } 70% { transform:translate(2%,-10%) rotate(4deg) scale(1.13,.94); } }
+/* Avoid repainting blend, mask and clipped text layers during touch scrolling.
+   The stars and Kepler orbits still animate within the clipped ornament. */
+@media (hover:none) and (pointer:coarse) {
+  .dimensional-nebula {
+    mix-blend-mode:normal;
+    transform:none;
+    transition:none;
+  }
+  html[data-theme="dark"] .dimensional-nebula { mix-blend-mode:normal; }
+  .dimensional-mist, .dimensional-stardust { animation:none; transform:none; transition:none; }
+  .dimensional-satin { display:none; }
+  .dimensional-light-field { animation:none; }
+  .dimensional-orbiter-halo { filter:none; }
+  .dimensional-stars, .dimensional-orbiter-path { animation-delay:var(--dimension-phase, 0ms); }
+  .dimensional-hem {
+    animation:none;
+    background:none;
+    border-color:var(--dimension-border);
+    mask:none;
+    -webkit-mask:none;
+  }
+  .dimensional-name-text { animation:none; background:none; color:inherit; }
+  .dimensional-name-orbit::after { animation:none; }
+}
+
 @media (prefers-reduced-motion:reduce) {
   .dimensional-identity *, .dimensional-identity *::after { animation:none !important; }
   .dimensional-sponsor-material > span { animation:none; }

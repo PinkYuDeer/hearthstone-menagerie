@@ -131,7 +131,13 @@
     refreshVisible();
   });
   window.addEventListener('focus', refreshVisible);
-  window.addEventListener('resize', decorate);
+  let layoutWidth = document.documentElement.clientWidth;
+  window.addEventListener('resize', () => {
+    const width = document.documentElement.clientWidth;
+    if (width === layoutWidth) return;
+    layoutWidth = width;
+    decorate();
+  });
   window.addEventListener('pagehide', () => {
     suspended = true;
     clearInterval(timer);
