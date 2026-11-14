@@ -108,9 +108,10 @@ export function animalCase(key, source) {
     // the post-death leaderboard from the physical next-recruit board alone.
     assert.equal(s.room.current.rankings.at(-1), s.id(0));
   } else {
-    // D5: explicit death facts must agree with this scenario's real kill.
-    // A contradictory manual round deliberately suppresses that kill.
-    const deaths = ['wolf', 'spider'].includes(key) ? { 3: 12 } : key === 'flamingo' ? { 4: 12 } : {};
+    // Everyone ranked below the victim must have been eliminated by the same
+    // round; the higher-ranked killer remains alive for the accepted kill.
+    const victimSeat = ['wolf', 'spider'].includes(key) ? 3 : key === 'flamingo' ? 4 : null;
+    const deaths = victimSeat == null ? {} : Object.fromEntries(order.slice(order.indexOf(victimSeat)).map(seat => [seat, 12]));
     rank(s, undefined, deaths);
   }
   if (key === 'hedgehog' && source === 'copy') coverage(1, 'damage');
