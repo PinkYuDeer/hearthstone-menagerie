@@ -9,7 +9,7 @@ import { createDeclarationRecords } from '#server/engine/room/records/declaratio
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
 import { effectiveEvents, effectiveFactEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { terminal } from '#server/engine/rules/facts/game-terminal.mjs';
 import initialArmor from '#server/engine/rules/facts/armor-initial.mjs';

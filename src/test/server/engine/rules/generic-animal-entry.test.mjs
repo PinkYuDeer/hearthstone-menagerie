@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';

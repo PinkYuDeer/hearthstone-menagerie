@@ -1,5 +1,5 @@
 import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 狮子：第 10 回合起声明一次，下一回合招募开始按仍存活者的真实榜单末位确定裁决对象。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */

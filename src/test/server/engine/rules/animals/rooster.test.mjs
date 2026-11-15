@@ -15,7 +15,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import rooster from '#server/engine/rules/animals/rooster.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';

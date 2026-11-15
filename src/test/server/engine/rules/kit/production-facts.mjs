@@ -1,7 +1,7 @@
 import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
 import { reject } from '#server/engine/room/authority.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 
 /** The real fact-command handler, not a room lifecycle/authentication substitute.
  * Callers supply the command's actor context, operation identity, version and note.

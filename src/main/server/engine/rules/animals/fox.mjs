@@ -1,6 +1,6 @@
 /** 狐狸：提前声明魅惑，在生效回合限制真实对手最多上六个随从，窗口闭合不补造事实。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
   effectiveRound, emitTargets, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';

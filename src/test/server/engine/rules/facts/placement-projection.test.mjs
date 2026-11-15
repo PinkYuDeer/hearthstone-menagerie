@@ -6,7 +6,7 @@ import { createDeclarationRecords } from '#server/engine/room/records/declaratio
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { until, whole } from '#server/engine/rules/kernel/windows.mjs';
 
 // Read-only adapter contract inputs isolate projection propagation from room commands.

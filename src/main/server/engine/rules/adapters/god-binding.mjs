@@ -4,7 +4,7 @@ import { decisionRecords } from '#server/engine/rules/shared/decision-records.mj
  * rosterStatus display cache. Manual judge binding is decided by the caller and
  * always wins; after it is recorded nothing here may replace it. */
 import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 
 export const GOD_BOARD_ROUND = KERNEL_PARAMS.symbiosisFirstRound - 1;
 const integer = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;

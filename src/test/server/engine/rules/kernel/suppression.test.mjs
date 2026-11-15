@@ -16,7 +16,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { score, need } from '#server/engine/rules/kernel/effects.mjs';

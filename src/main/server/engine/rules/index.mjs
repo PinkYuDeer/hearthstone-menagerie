@@ -9,7 +9,7 @@ export { createSourceCatalog } from '#server/engine/rules/source-catalog.mjs';
 export { BETA_SOURCE_CATALOG } from '#server/engine/rules/adapters/source-catalog.mjs';
 export { defineFact, FACT_DEFINITIONS, createFactCatalog } from '#server/engine/rules/facts/catalog.mjs';
 export { FACT_TIMEPOINTS, factTimepoint } from '#server/engine/rules/fact-timepoints.mjs';
-export { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/adapters/room-timeline.mjs';
+export { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
 export { createTimeline } from '#server/engine/rules/kernel/timeline.mjs';
 export { loadRuleSet, RULE_SET, ANIMAL_KEYS, ANIMAL_NAMES, registryErrors, assertRegistry } from '#server/engine/rules/bootstrap.mjs';
 export { roomRecords, readRoomRecords } from '#server/engine/rules/adapters/room-records.mjs';

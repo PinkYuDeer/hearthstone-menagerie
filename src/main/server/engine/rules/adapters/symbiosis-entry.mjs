@@ -2,7 +2,7 @@ import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs'
 /** Re-evaluate a recorded entry observation from physical facts, never score
  * projections. Source: user D4/D5, first-game symbiosis begins in round nine. */
 import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { canonicalOwner } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 
 export function symbiosisEntryAlivePlayerIds(room, facts = createRoomFacts(room)) {

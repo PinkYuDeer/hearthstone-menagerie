@@ -7,7 +7,7 @@ import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-
 import { projectRoom } from '#server/engine/room/projection.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { setup, room, at, ids, physicalFact, sessions } from '#test/server/engine/room/support/fixture.mjs';
 

@@ -4,7 +4,7 @@ import { observationScope } from '#server/engine/rules/shared/observation-inputs
  * old engine so deleting skills.mjs leaves account and animal statistics
  * intact. Source: beta-new-engine-20261107 stage 08 cutover. */
 import { isAnimalKey, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
-import { buildRoomTimeline } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { contains, whole } from '#server/engine/rules/kernel/windows.mjs';
 import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';

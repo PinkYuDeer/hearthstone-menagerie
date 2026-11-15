@@ -2,7 +2,7 @@ import { factRecordRows, factInput, factReviewState } from '#server/engine/rules
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { FIXTURE_FILE, REGENERATE, fixtureText, generateExtractionRooms } from '#test/server/support/fixtures/extraction-rooms.mjs';
 import { extractionScenario } from '#test/server/support/extraction.mjs';
 import { opponentFactSnapshot, applyEvidence } from '#test/server/support/opponent-facts.mjs';

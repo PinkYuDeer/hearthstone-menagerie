@@ -12,7 +12,7 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 import { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { readRoomRecords } from '#server/engine/rules/adapters/room-records.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { runPipeline, SETTLEMENT_PARAMS, SCORE_PIPELINE_STAGES } from '#server/engine/rules/kernel/pipeline.mjs';
 import { score, note, constraint, need } from '#server/engine/rules/kernel/effects.mjs';

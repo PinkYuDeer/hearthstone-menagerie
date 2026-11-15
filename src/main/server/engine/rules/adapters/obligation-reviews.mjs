@@ -2,7 +2,7 @@ import { factRecordRows, factInput, factReview, factReviewState } from '#server/
 import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Real human attestations bind a current grant and physical evidence, not UI state. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { coverageFingerprint, coverageScope, coverageHash } from '#server/engine/rules/adapters/coverage-records.mjs';

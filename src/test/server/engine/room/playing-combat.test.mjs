@@ -4,7 +4,7 @@ import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { setup, room, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
 // Executor integration boundary: authored existing declarations are inputs;

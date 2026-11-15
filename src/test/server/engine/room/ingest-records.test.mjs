@@ -13,7 +13,7 @@ import { acceptCompanionObservation } from '#server/ingest/integration/ingest-co
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { ruleSnapshotContentHash } from '#server/ingest/service/rule-snapshot-storage.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 
 const at = '2026-11-08T16:00:00.000Z';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];

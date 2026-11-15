@@ -1,7 +1,7 @@
 /** @typedef {import('../../room/records/declaration-record-types.js').DeclarationRoom} DeclarationRoom */
 /** Pure stage-one derivation. Source: architecture §3/§5, 1013/v2, 2026-11-03. */
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
 import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';

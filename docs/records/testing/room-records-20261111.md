@@ -305,3 +305,9 @@ Lead 冻结后定向 199/199（15 文件，9874.7037 ms），0 失败、取消�
 新专测 58/58 保留原 45 例，覆盖转换幂等、重复原引用顺序、失效尾部、原始字节不变、真实 seal 和实际 reader 的拒绝及不可变性。Lead 冻结全部代码后完整全量 2910/2910（259 文件，120176.9194 ms），0 失败、取消、跳过；独立 dev 24/24（6 文件，9513.368 ms），六项静态全部通过（740 模块、4509 导入、866 语法文件、611 边界文件）。首次全量两个归档自造 ObservationInputs 未显式写 penalties 导致失败，只补夹具的空数组后重新完整运行；失败不计通过，六份整局期望不变。日志为 handoff 的 3c-06-frozen-full.log、3c-06-final-dev.log、3c-06-final-static.log。
 
 原始保护副本经仓库 CLI 重新生成 website-3c-06.sqlite；整份重推报告仍等于修复基线：19 房、22 局、16 相同、0 不同、6 缺证、0 不支持。独立核对 33 行、23 个保存结算载体、汇总、26 个 attempt、其余 43 张表及原始文件和 sidecar 签名不变；证据为 latest 的 conversion-3c-06.json、rederive-3c-06.json、independent-parity-3c-06.json。事实查询归属迁移与本次同工作区验证，下一段单独提交；3c 尚未完成，没有新增玩家规则裁定。
+
+### 3c 第 7 段：事实三态查询归内核
+
+createRoomFacts/buildRoomTimeline 的三态、覆盖范围、快照、投影、缓存和限权算法原字节迁到 kernel/fact-query.mjs，旧 adapters/room-timeline.mjs 删除且不留 wrapper；另 35 个源文件和脚本仅换一处导入/导出路径。Lead 独立机械核对正文 189 行、13154 字节、SHA256 8b94275c6a54825facd1f098a729ff213be49e60c4a5e212449234b202b9d3b1，逐文件验证除精确路径外无改动；src/scripts 旧路径引用均为 0。它是真实事实查询语义，不是把 room-records/room-score-inputs 翻译层换名；physical fact-readers 与 manual-facts 按计划留阶段 05。
+
+Lead 当前定向 317/317（28 文件，11101.2296 ms），0 失败、取消、跳过，覆盖所有直接事实查询测试、五个 facts 分区及完整 dev；六项静态全部通过（740 模块、4509 导入、866 语法文件、611 边界文件）。本段与第六段同冻结代码全量 2910/2910、原始副本重推 16 相同/0 不同/6 缺证适用，没有另改规则或整局期望。证据为 handoff 的 3c-07-modules.log、3c-07-static.log、3c-07-ownership-proof.json。两个平铺输入适配、实际 reader 与剩余动态规范化仍在清单中，未宣称 3c 完成。

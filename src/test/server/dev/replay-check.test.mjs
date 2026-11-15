@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseReplayArguments, scanPowerGames, summarizeFacts, canonicalSummary, summarizeRoundCoverage }
   from '#scripts/dev/rules/replay-check.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { lobby } from '#test/server/support/room.mjs';
 import * as replay from '#scripts/dev/rules/replay-check.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';

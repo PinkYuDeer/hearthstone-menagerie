@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { POSTGAME_CHECK_COMMANDS } from '#server/engine/room/commands/postgame-checks.mjs';
 import { PLAYING_FACT_COMMANDS } from '#server/engine/room/commands/playing-facts.mjs';
 import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { setup, room, at, ids, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
 // Real executor actions over canonical existing game records. Candidate gates

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { sourceScenario, declare } from '#test/server/support/room.mjs';
 
 const at = '2026-11-08T13:00:00.000Z';

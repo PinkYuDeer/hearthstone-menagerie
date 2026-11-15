@@ -13,7 +13,7 @@ import { canonicalJson } from '#server/ingest/service/store.mjs';
 import { startIngest } from '#server/ingest/service/main.mjs';
 import { loadIngestConfig } from '#server/ingest/service/config.mjs';
 import { createServer } from '#server/server.mjs';
-import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
