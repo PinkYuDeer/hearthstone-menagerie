@@ -157,6 +157,7 @@ room
     - 事实文件对 `adapters/fact-readers/` 的 100 多处导入不在这里处理，那是阶段 05 任务 4。
     - 做不到的部分不要悄悄留下：在清单里写明是哪一段、为什么，汇报时单独列出。
     - 提交：`refactor(kernel): <哪一段> 改为写入时规整`（每段一个）、`refactor(kernel): 内核直接读记录，删除翻译文件`。
+    - **3c 最后一段的状态（2026-11-15 下午）**：上一个会话在 14:16 停下，最后一段（内核直接读记录、删除四个翻译文件）留在工作区里没有提交，共 246 个文件。独立核验（在副本里跑）：全量 3715/3715、冒烟 17/17、五项静态检查通过，从原始副本转换再重推与基线逐字节相同。接手后自己跑一遍检查就提交，不再往这一段里加东西；`ingest_` 前缀剩下的 14 处单独一个提交。
     - **核验与收口（2026-11-15 上午独立核验后加）。**
       - 核验对象是本地提交 `a084b778`（3c 第 11 段）和当时未提交的工作区。属实：全量 3147/3147、冒烟 17/17，五项静态检查通过（`check:source` 在导出副本里跑不了，没有核）；六份整局样本的期望值自 `07905ea3` 起没有改过；用 `a084b778` 仓库里的命令从原始副本重新转换再重推，报告与基线逐字节相同（16 相同、0 不同、6 缺证）。主站目录当天没有文件被改动。
       - 完成标准在已提交的代码里还没达成（`derive.mjs` 仍导入四个适配模块），在未提交的工作区里达成了大半：`derive.mjs` 不再导入 `adapters/`，点名的四个文件都已删除，`adapters/` 剩 2320 行。还差两项：`'ingest_auto'` 等带前缀的值还有 43 处；内核还有 6 个文件、9 处导入 `adapters/`。
@@ -167,6 +168,18 @@ room
       - **调整 4：记录写短。** `room-records-20261111.md` 已经 348 行，3c 每段三段话。从现在起，每个提交在记录里不超过 3 行：删了什么、搬到哪、跑了什么和结果。失败过几次、日志文件名、散列值不写（日志在 handoff 目录里）。README 第 11 节用完整的中文句子写，不堆内部名词。已经写的不用返工。
       - 测试在 3c 里多了 420 多条。README 第 4.1 节第 7 条和第 4.2 节第 5 条照旧：一种拒绝写成表格里的一行，不为玩家和裁判碰不到的输入铺用例矩阵（例如名叫 `__proto__` 的选手编号）。已经写的不用删，阶段 06 统一核对。
       - 用时：整局回放单独跑，`c5d594e8` 是 98–113 秒，`a084b778` 是 104–138 秒（当时机器忙，误差大，不能下结论）。阶段验收时在空闲的机器上两个提交各跑一次。慢了两成以上，先看 `command.mjs` 的 `observationRoom`：它在每条命令里重新解析并校验当前局和每个已归档局的采集输入，而已归档的局是冻结的，不需要每条命令重做。
+
+  - **3d. 动物专属的内容回到动物文件（2026-11-15 下午独立核验后加）。** 3c 的工作区提交之后做，在内核性质测试之前。
+    - 为什么：阶段 02 做到了“一只动物的键只出现在它自己的文件里”。阶段 03 把它弄坏了：阶段开始时（`07905ea3`）在 `src/main/server` 和 `scripts` 里搜任何一只动物的键，动物文件之外搜不到；现在搜得到。新增一只动物又要改房间记录的类型。
+    - 现在动物文件之外的动物专属内容：
+      - `engine/room/records/declaration-record-types.d.ts` 的 `DeclarationPayloadByAnimal`：34 只动物各一行声明内容的类型（`1c7f72ae` 加的），`decision-record-types.d.ts` 的 `DeclarationReviewPayloadByAnimal`、`PandaOverride`、`ViperTargetProof`、`ingestPufferfish*`，`observation-input-types.d.ts` 的 `PandaRegistration*`、`ViperRegistration*`；
+      - `engine/room/records/registration-inputs.mjs`、`animal-review-proofs.mjs`：熊猫和蝮蛇专用的校验与登记；
+      - `rules/shared/fact-records.mjs` 里考拉专用的一处；
+      - 以上三个文件用 `animalKeyForModule(import.meta.resolve('…/<动物>.mjs'))` 取键，绕过了“不许写动物键”的检查。
+    - 做法：每只动物的声明内容已经由它自己的 `declare.schema` 定义；记录的类型只写通用的形状（哪只动物、哪一次声明、内容），内容的类型从动物定义推出来，或者在写入时由动物自己的 schema 校验。熊猫、蝮蛇、河豚、考拉专用的类型和函数搬进各自的动物文件，房间和内核只调用动物定义上的通用入口。做不到通用入口的，说明这是一种还没有名字的通用机制：给它起名，放进动物定义的字段里（阶段 02 的做法）。
+    - 检查补上：`check-rules-boundaries.mjs` 把 `.d.ts` 纳入动物键检查；动物目录之外出现 `animalKeyForModule(`、或者 `import.meta.resolve` 指向具体动物文件，算错。一次性的转换工具（`scripts/maintenance/room-record-conversion/`）可以例外，它在阶段 08 之后删除。
+    - 完成的标准：任取三只动物的键（一只有声明的、熊猫、蝮蛇），在 `src/main/server` 里除了它自己的文件之外搜不到；上面那条检查通过；全量 0 失败；整局样本期望值不变；真实对局重推仍与基线相同。
+    - 提交：`refactor(animals): 动物专属的类型和登记回到动物文件`（可以按动物拆成几个）。
 
 - [ ] **任务 4. 投影不保存**
   - 范围：`engine/room/command.mjs`、`projection.mjs`、`engine.mjs`；`http/room-store.mjs`（阶段 01 任务 6 拆出的持久化）与启动恢复；它们的测试。
@@ -199,6 +212,17 @@ room
 - [ ] **任务 7. 清点剩余的适配层**
   - 范围：`engine/rules/adapters/`。
   - 本阶段之后 `adapters/` 里应当只剩两种东西：给页面用的投影（通知、执行状态、待补证、局后准备等，阶段 04 任务 1 会并成登记清单）；采集相关的（阶段 05 处理）。列一张表：`文件 | 属于哪种 | 哪个阶段处理`，写进记录。两种都不是的，现在就处理掉。
+
+  当前待处理项先归入任务 7；采集相关的部分不再扩大 3c，阶段 05 重定协议时处理。
+
+  | 文件或现存部分 | 属于哪种 | 哪个阶段处理 |
+  | --- | --- | --- |
+  | `adapters/fact-readers/`、`manual-facts.mjs` 及事实文件中剩余的来源翻译 | 采集相关 | 阶段 05 任务 4；内核导入列为明确例外。 |
+  | `scripts/maintenance/room-record-conversion/source-input-decoder.mjs`、`source-input-rows.mjs` 及旧来源译码 | 采集相关 | 阶段 05；本阶段只收口已经写好的代码，不再扩展。 |
+  | `source_inputs`、`registration_inputs`、`penalty_inputs` 的来源文档与闭包校验 | 采集相关 | 阶段 05 任务 2；重新规定协议与存储，不迁旧采集数据。 |
+  | `automatic-observations.mjs`、`automatic-coin-cap.mjs`、`kernel/execution-penalties.mjs` 的历史签名域旧来源字面值 | 采集相关；只用于维持旧证明，不参与业务来源判断 | 阶段 05；保留的具体位置在 3c 结果中单列。 |
+  | `adapters/symbiosis-entry.mjs`、`adapters/coverage-records.mjs` | 非采集的内核运行算法 | 本阶段任务 7 搬入内核，不加入采集例外。 |
+
   - 在 `check-rules-boundaries.mjs` 加一条检查：`rules/kernel/` 和 `rules/animals/` 不导入 `rules/adapters/`。阶段 05 才处理的采集文件写成例外名单（见 3c 的调整 2），名单以外的导入一律算错。
   - 表里另加一栏行数。结果行写三个数与阶段开始时（`07905ea3`：`.mjs` 44546 行、`adapters/` 2850 行、转换工具 1875 行）的对比，净增的部分各属于什么。任务 4、5 是删东西的任务，做完后运行代码应当比 3c 结束时少；没有少，在结果里说明原因。
   - 提交：`chore(rules): 清点适配层`。
@@ -208,6 +232,7 @@ room
 - [ ] 数据库里的房间只有 `meta`、`roster`、`games`、`current.records`；没有算出来的字段，没有带历史前缀的字段名。
 - [ ] 规则测试的旧 `fact()` 通道已删除；夹具里没有不可能的状态。
 - [ ] 规则内核直接读 `records`；任务 3 点名的翻译文件已删除；内核和动物不导入 `adapters/`。
+- [ ] 动物的键在 `src/main/server` 里只出现在它自己的文件（3d）；检查覆盖 `.d.ts` 和间接取键。
 - [ ] 转换逻辑在仓库里并有测试；按记录里的命令从原始库副本转换再重推，任何人都能得到与基线相同的结果。
 - [ ] 重启后投影与重启前相同。
 - [ ] 机器人整局样本自任务 2 建立后期望值没有改过（裁定除外）；真实对局重推与基线逐局相同。
