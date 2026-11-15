@@ -283,3 +283,9 @@ node scripts/dev/rules/rederive-check.mjs --db ../zoo-work/beta-stage03-latest-2
 冻结工作区后 Lead 跑完 engine、replay、achievements、demo 的完整定向分区：2347/2347（187 文件，130848.153 ms），0 失败、取消、跳过；转换加 dev 为 70/70（10 文件，10671.5292 ms），0 失败、取消、跳过。提交前六项静态全部通过：736 模块、4470 导入、862 语法文件、610 边界文件，0 findings / failures。日志为 handoff 的 `3c-03-engine-demo-replay.log`、`3c-03-conversion-dev.log`、`3c-03-static-final.log`；未改变外部规则，没有另跑全量。
 
 从原始保护副本用仓库 CLI 重新转换为 latest 目录的 `website-3c-03.sqlite`，再运行仓库重推，整份 22 局报告与修复基线相等：19 房、16 相同、0 不同、6 缺证、0 不支持。独立核对 33 行、23 个保存结算载体、汇总、26 个 attempt 与其余 43 张表不变，原始文件及 sidecar 的散列、尺寸、修改时间不变；证据为该目录 `conversion-3c-03.json`、`rederive-3c-03.json`、`independent-parity-3c-03.json`。这仍不是 3c 完成：审计镜像、调整规整、罚项规整、平铺内核输入和实际 reader 消费者尚待逐段处理。
+
+### 3c 第 4 段：删除没有消费者的审计与回执镜像
+
+删除 room-records 对裁定更新的筛选/重塑副本、Q 的 acks/退役回执/附件镜像和 executionRuling、manualRuleHistory、settlementReview 三组副本，189 行降至 106 行。原始 J/Q、当前声明、真实动物决定、罚项和 pending review 均保留；测试直接用生产 reader 验证原始审计、历史代次、附件、演员身份和深层不可变性，不再只证明无消费者镜像。
+
+Lead 当前独立定向 110/110（7 文件，1003.2837 ms），0 失败、取消、跳过；六项静态全部完成且通过（738 模块、4484 导入、864 语法文件、611 边界文件）。日志为 handoff 的 3c-04-modules.log、3c-04-static-final.log；首次静态因并行未提交的罚项类型两项窄化错误失败，修复后完整重跑六项，失败未计通过。此段不改变规则行为，未新增全量。罚项侧输入和调整规范仍在独立工作区变更中，后续各自审核、测试和提交。

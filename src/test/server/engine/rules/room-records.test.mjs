@@ -7,6 +7,9 @@ import { createDeclarationRecords } from '#server/engine/room/records/declaratio
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { roomRecords, readRoomRecords, instanceIdFor } from '#server/engine/rules/index.mjs';
+import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+import { decisionRecords, executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
+import { declarationReceipt } from '#server/engine/rules/shared/receipt-records.mjs';
 
 // Pure boundary-adapter units use persisted records, not a fabricated running
 // engine. Stale saved projections below prove that caches are never inputs.
@@ -37,8 +40,8 @@ function freeze(value) {
   return value;
 }
 
-test('checklist 1.6: no persisted records → five empty record collections', () => {
-  assert.deepEqual(roomRecords({}), { declarations: [], decisions: [], locks: [], penalties: [], acks: [], abilityReferences: [], diagnostics: [], penaltyReviews: [] });
+test('checklist 1.6: no persisted records → empty derived record collections', () => {
+  assert.deepEqual(roomRecords({}), { declarations: [], decisions: [], locks: [], penalties: [], abilityReferences: [], diagnostics: [], penaltyReviews: [] });
   assert.deepEqual(readRoomRecords(savedRoom()), roomRecords(savedRoom()));
 });
 
@@ -119,13 +122,14 @@ test('panda/checklist 1.6: an automatic passive has human rulings → preserve m
   const room = savedRoom([request], { picks: { player: 'panda' }, automatic: { ingestSettlementLedger: { registrations: {
     'panda:use': { initialized: true, manualOverrides: [], manualSimultaneous: ['target'], withdrawn: false },
   } } } });
-  const records = roomRecords(room);
+  const before = structuredClone(room), records = roomRecords(room);
   assert.deepEqual(records.declarations, []);
   const ruling = records.decisions.find(item => item.kind === 'pandaRuling');
   assert.equal(ruling.authority, 'human');
   assert.deepEqual(ruling.manualOverrides, []);
   assert.deepEqual(ruling.manualSimultaneous, ['target']);
-  assert.deepEqual(records.decisions.find(item => item.kind === 'panda_adjudication').payload.overrides, []);
+  assert.deepEqual(declarationReview(room, request.review.id), before.current.records.decisions.declarationReviews[0]);
+  assert.deepEqual(room, before);
 });
 
 test('parrot/checklist 1.6: withdrawn copied use plus a later copy → preserve historical source use and animal identity', () => {
@@ -177,14 +181,15 @@ test('mouse/checklist 1.6: judge revises a submission → revision number and in
   const use = savedUse('mouse', { revision: 1, payload: { targetId: 'new' } }, { status: 'approved', reviewAuthority: 'human', approvedAt: at, resolvedAt: at, judgeUpdates: [{ id: 'revision', kind: 'request_revision', createdAt: at,
       previousPayload: { targetId: 'old', targetIds: ['cached'] },
       payload: { targetId: 'new', reflected: true } }] }, null, { payload: { targetId: 'new', targetIds: ['derived'], reflected: true }, targetIds: ['derived'], runtimeEffectSignature: 'cached', summary: 'cached' });
-  const records = roomRecords(savedRoom([use]));
+  const room = savedRoom([use]), before = structuredClone(room), records = roomRecords(room);
   assert.equal(records.declarations[0].revision, 1);
   assert.deepEqual(records.declarations[0].payload, { targetId: 'new' });
   assert.equal(Object.hasOwn(records.declarations[0], 'targetIds'), false);
   assert.equal(Object.hasOwn(records.declarations[0], 'runtimeEffectSignature'), false);
-  const revision = records.decisions.find(item => item.kind === 'request_revision');
-  assert.deepEqual(revision.previousPayload, { targetId: 'old' });
-  assert.deepEqual(revision.payload, { targetId: 'new' });
+  const [revision] = declarationReview(room, use.review.id).judgeUpdates;
+  assert.deepEqual(revision.previousPayload, { targetId: 'old', targetIds: ['cached'] });
+  assert.deepEqual(revision.payload, { targetId: 'new', reflected: true });
+  assert.deepEqual(room, before);
 });
 
 test('rabbit/checklist 1.6: persisted receipts, completions and judge notification → retain actor ownership, never synthesize missing receipts', () => {
@@ -193,25 +198,32 @@ test('rabbit/checklist 1.6: persisted receipts, completions and judge notificati
       completions: [{ playerId: 'target', completedAt: at, completedBy: { role: 'judge', name: 'Judge' } }],
       judgeNotificationConfirmation: { confirmedAt: at, confirmedBy: { role: 'player', playerId: 'player' }, missingPlayerIds: ['other'] } } }, { collaboration: { acknowledgedPlayerIds: ['player', 'missing'], completedPlayerIds: ['target', 'missing'],
       acknowledgedAt: at, completedAt: at, receiptWindow: { state: 'active' } } });
-  const records = roomRecords(savedRoom([use]));
-  assert.deepEqual(records.acks.map(item => [item.kind, item.authority]), [
-    ['acknowledge', 'system'], ['acknowledge', 'human'], ['complete', 'human'], ['notificationConfirmation', 'human'],
-  ]);
-  assert.equal(records.acks.some(item => item.playerId === 'missing'), false);
-  assert.equal(records.acks[2].completedBy.role, 'judge');
-  assert.equal(records.acks[3].confirmedBy.role, 'player');
-  assert.ok(records.acks.every(item => !Object.hasOwn(item, 'receiptWindow')));
+  const room = savedRoom([use]), before = structuredClone(room);
+  const records = roomRecords(room), receipt = declarationReceipt(room, use.review.id);
+  assert.equal(Object.hasOwn(records, 'acks'), false);
+  assert.deepEqual(receipt, before.current.records.receipts.declarationReceipts[0]);
+  const collaboration = receipt.collaboration;
+  assert.deepEqual(collaboration.acknowledgements.map(row => [row.playerId, row.automatic]), [['player', true], ['target', undefined]]);
+  assert.equal(collaboration.completions[0].completedBy.role, 'judge');
+  assert.equal(collaboration.judgeNotificationConfirmation.confirmedBy.role, 'player');
+  assert.equal(Object.hasOwn(collaboration, 'receiptWindow'), false);
+  assert.deepEqual(room, before);
 });
 
 test('rabbit/checklist 1.6: previous collaboration retired by revision → preserve receipt history under its original evidence revision', () => {
   const use = savedUse('rabbit', {  }, { evidenceRevision: 3, judgeUpdates: [{ id: 'retarget', kind: 'reflection_retarget', previousState: { evidenceRevision: 1,
       collaboration: { acknowledgements: [{ playerId: 'old-target', acknowledgedAt: at }] } } }] }, { replies: [{ id: 'evidence', role: 'player', playerId: 'old-target', attachments: [{ id: 'attachment' }],
       evidenceRevision: 1, createdAt: at }] });
-  const records = roomRecords(savedRoom([use]));
-  assert.deepEqual(records.acks[0], { useId: use.review.id, evidenceRevision: 1, retired: true,
-    historyId: 'retarget', kind: 'acknowledge', authority: 'human', playerId: 'old-target', acknowledgedAt: at });
-  assert.equal(records.acks[1].kind, 'evidence');
-  assert.equal(records.acks[1].evidenceRevision, 1);
+  const room = savedRoom([use]), before = structuredClone(room);
+  roomRecords(room);
+  const review = declarationReview(room, use.review.id), receipt = declarationReceipt(room, use.review.id);
+  assert.equal(review.evidenceRevision, 3);
+  assert.deepEqual(review.judgeUpdates, [{ id: 'retarget', kind: 'reflection_retarget', previousState: { evidenceRevision: 1,
+    collaboration: { acknowledgements: [{ playerId: 'old-target', acknowledgedAt: at }] } } }]);
+  assert.deepEqual(receipt.replies, before.current.records.receipts.declarationReceipts[0].replies);
+  assert.equal(receipt.replies[0].evidenceRevision, 1);
+  assert.equal(Object.hasOwn(receipt, 'collaboration'), false);
+  assert.deepEqual(room, before);
 });
 
 test('checklist 1.6: penalty reviewed inactive and zero adjustment → preserve explicit human decisions and source identities', () => {
@@ -231,7 +243,7 @@ test('checklist 1.6: penalty reviewed inactive and zero adjustment → preserve 
   assert.deepEqual(records.decisions[0], { kind: 'adjustment', playerId: 'player', value: 0, authority: 'human' });
 });
 
-test('checklist 1.6: manual execution ruling shares the ledger with companion conclusions → only human rulings enter decisions', () => {
+test('checklist 1.6: human rulings and companion conclusions remain readable in their original sources', () => {
   const room = savedRoom([], {
     automatic: { formalExecutionEvidence: [{ requestId: 'automatic', source: 'companion', verdict: 'violation' }], ingestSettlementReviews: [{ id: 'pending', status: 'pending', currentValue: { targetId: 'derived' } }] },
 
@@ -239,19 +251,24 @@ test('checklist 1.6: manual execution ruling shares the ledger with companion co
       details: { upgraded: true }, reviewedAt: at, reviewedBy: { role: 'judge' } }],
     },
   });
-  const records = roomRecords(room);
-  assert.deepEqual(records.decisions.map(item => item.kind), ['executionRuling', 'manualRuleHistory', 'settlementReview']);
-  assert.ok(records.decisions.every(item => item.authority === 'human'));
-  assert.equal(records.decisions[2].decision, 'withdraw');
-  assert.equal(records.decisions.some(item => item.requestId === 'automatic'), false);
+  const before = structuredClone(room), records = roomRecords(room), decisions = decisionRecords(room);
+  const original = before.current.records.decisions;
+  assert.deepEqual(records.decisions, []);
+  assert.deepEqual(decisions.ruleHistory, original.ruleHistory);
+  assert.deepEqual(decisions.observationReviews, original.observationReviews);
+  assert.deepEqual(executionEvidenceRows(room), [original.observationReviews.formalExecutionEvidence[0],
+    { requestId: 'automatic', source: 'companion', verdict: 'violation' }]);
+  assert.deepEqual(room, before);
 });
 
 test('checklist 1.6: frozen persisted records → deterministic detached projections without room mutation', () => {
-  const room = freeze(savedRoom([savedUse('wolf', { payload: { targetIds: ['a', 'b', 'c'] } }, {  }, { collaboration: { acknowledgements: [{ playerId: 'a', acknowledgedAt: at }] } })]));
+  const room = freeze(savedRoom([savedUse('wolf', { payload: { targetIds: ['a', 'b', 'c'] } }, {  }, { collaboration: { acknowledgements: [{ playerId: 'a', acknowledgedAt: at }] } })], {
+    decisionInputs: { executionPenaltyReviews: [{ id: 'review', active: false, reviews: [{ active: false }] }] },
+  }));
   const before = structuredClone(room), records = roomRecords(room);
   assert.deepEqual(roomRecords(room), records);
   records.declarations[0].payload.targetIds.push('new');
-  records.acks[0].playerId = 'edited';
+  records.penaltyReviews[0].reviews[0].active = true;
   assert.deepEqual(room, before);
 });
 

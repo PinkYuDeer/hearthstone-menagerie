@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
+import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 // Pure persisted-input adapter units: the stage-04 table B boundary, not gameplay
 // fixtures. Poisoned caches prove that only original records affect the output.
@@ -66,16 +67,19 @@ test('stage04 viper: current source registration → automatic status cache cann
 
 test('stage04 viper: manual revision and explicit withdrawal → preserve exact targets and retirement audit', () => {
   const payload = { ...viperHit, gameRound: 11 };
+  const update = { id: 'revision', kind: 'request_revision', payload };
   const request = use('viper', { payload: { gameRound: payload.gameRound, targetRank: payload.targetRank } },
-    { payload: { targetId: payload.targetId }, judgeUpdates: [{ id: 'revision', kind: 'request_revision', payload }] });
+    { payload: { targetId: payload.targetId }, judgeUpdates: [update] });
   const saved = { manual: true, appliedValue: { ...viperHit } };
   const value = input([request], { automatic: { ingestSettlementLedger: ledger({ 'viper:viper:0': saved }) } });
+  const before = structuredClone(value);
   const revised = resolution(value);
   assert.equal(revised.state, 'known');
   assert.equal(revised.gameRound, payload.gameRound);
   assert.equal(revised.provenance.recordId, 'revision');
-  assert.deepEqual(roomRecords(value).decisions.find(row => row.kind === 'request_revision').payload,
-    { hits: [{ gameRound: payload.gameRound, targetRank: payload.targetRank, targetId: payload.targetId }] });
+  assert.deepEqual(declarationReview(value, request.declaration).judgeUpdates,
+    [{ id: 'revision', kind: 'request_revision', payload: { gameRound: 11, targetRank: 2, targetId: 'C' } }]);
+  assert.deepEqual(value, before);
   value.observationInputs.automatic.ingestSettlementLedger.registrations['viper:viper:0'].withdrawn = true;
   assert.equal(resolution(value).reason, 'withdrawn');
   assert.equal(resolution(value).targetId, null);
@@ -106,10 +110,10 @@ test('stage04 fox: raw judge binding review → audit retained without legacy ma
     source: 'judge', scope, createdAt: at };
   const request = use('fox', { payload: { gameRound: 3, effectiveRound: 4 } }, { judgeUpdates: [update] });
   request.execution = { id: request.declaration.id }; poison(request.execution, ['ingestFoxManualTarget']);
-  const result = roomRecords(input([request]));
+  const value = input([request]), expected = structuredClone(update);
+  const result = roomRecords(value);
   assert.equal(result.decisions.some(row => row.kind === 'foxOpponent'), false);
-  assert.equal(result.decisions.find(row => row.kind === update.kind).targetId, 'C');
-  assert.deepEqual(result.decisions.find(row => row.kind === update.kind).scope, scope);
+  assert.deepEqual(declarationReview(value, request.declaration).judgeUpdates, [expected]);
 });
 
 test('stage04 penalty: original value and judge review → suppression projections are never copied as inputs', () => {
