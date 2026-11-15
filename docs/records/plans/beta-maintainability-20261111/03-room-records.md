@@ -131,9 +131,35 @@ room
   - receipts 结果：六项回执叶进入 records.receipts，真实代际分配、确认和投递直接写新位置，现代签名凭证与旧事件、未决审计分别分型。一次统一命令、规则、回放和改动模块运行 2406/2406，201 文件、99635 ms，0 失败、取消、跳过；六项静态通过，原断言与六份整局期望值未改，未删用例。
   - 新回执副本的完整 22 局报告逐字段等于修复基线（16 相同、0 不同、6 缺证），16 局比分和明细独立复核无差异；56 个当前或归档区段逆向核对相同。26 个旧 attempt 快照整体原样保护，未把混合旧字段提升为凭证，任务 6 再统一转换。
 
+- [ ] **任务 3 的三项收尾（2026-11-15 独立核验后加）**。observations 提交之后、内核性质测试之前做，按 3a → 3b → 3c 的顺序。
+  - 核验时的状态（已推送的 `c5d594e8`，draft、declarations、facts、decisions、receipts 五类已迁）：
+    - 属实：全量 2723/2724、冒烟 17/17；六份整局样本的期望值没有改过；用上一个会话转换好的库副本重推，22 局里 16 相同、0 不同、6 缺证；五类记录的类型已进入 `check:types`。
+    - 不属实：第 11 节写“内核直接读写”。`kernel/derive.mjs` 仍然经 `roomRecords()`、`readRoomScoreInputs()` 等五个适配模块读房间。任务 3 点名要清空的四个文件几乎没变：`room-records.mjs` 209 → 192 行，`room-score-inputs.mjs` 161 → 166，`engine/record-readers.mjs` 292 → 320，`settlement-writeback.mjs` 39 → 39；`adapters/` 合计 2850 → 3061 行，服务端代码净增约 2400 行。五类记录是搬到了 `current.records` 下并加了类型，翻译没有删。
+  - **3a. 转换代码进仓库。**
+    - 现状：每迁一类，就在 `C:/Users/pinky/Documents/ChatGPT/zoo-work/beta-stage03-<类别>-<时间>/` 里写一份 `convert-<类别>-copy.mjs`（六份，约 1500 行），转换一份库副本后再重推。这些脚本不在 Git 里，没有测试；在已推送的提交上拿原始库副本直接跑 `rederive-check`，22 局全部报“不支持的版本”，别人无法复现“16 相同”。
+    - 做法：把六份脚本并进 `scripts/maintenance/convert-rooms-latest.mjs`（任务 6 要的就是它，现在提前落地转换逻辑；`--apply`、快照、事务这些外壳留给任务 6）。每一类的转换配一条测试：一个旧形状的最小房间进去，新形状出来，再跑一遍为 0 改动。
+    - 记录里写一条可以照抄的命令：从原始副本 `beta-stage03-20261114/website-baseline.sqlite` 复制一份 → 转换 → `rederive-check`，结果 16 相同、0 不同、6 缺证。自己照这条命令从头跑一遍。
+    - 跑通之后删掉 `zoo-work` 里各类的中间副本（现在七份，共约 2.5 GB），只留原始基线目录和最新一份。
+    - 提交：`feat(maintenance): 六类记录的转换逻辑进入转换工具`。
+  - **3b. 修类型检查的测试。** `src/test/server/dev/declaration-types.test.mjs` 的“all current declarations type-check”从 `1afd602a`（decisions）起是红的：声明视图里找不到 `room-record-types.js`。每类提交前跑的 201 个文件不包含 `src/test/server/dev/`。修掉；以后改了类型声明或 `check:types` 范围的提交，把这个文件加进要跑的测试。
+  - **3c. 把翻译删掉：内核读的就是保存的记录。**
+    - 原则：一条记录怎么规整，只在两个时候做：命令写入时，和一次性转换时。不在每次推导时做。现在的适配层每次推导都在做这些事，例如：三种写法判断“是不是自动通过”（`autoAccepted`、`automatic`、`judgeUpdates` 里的某几种 kind）；按 `source` 猜 `authority`；从松散的更新行里按三十个字段名挑字段；按十五个带 `formal_`、`ingest_` 前缀的 kind 过滤。
+    - 第一步，列清单（写进 `room-records-20261111.md`，每行一句）：`room-records.mjs`、`room-score-inputs.mjs`、`engine/record-readers.mjs`、`settlement-writeback.mjs` 里每一段规整做了什么，去向是三选一：写入时做（改命令）、转换时做（改 3a 的转换逻辑）、不需要（删）。
+    - 第二步，按清单逐段搬走，每搬一段一个提交：命令写出规整后的行，转换逻辑把旧行转成同样的行，内核直接读，适配函数里对应的一段删除。保存的 kind 值同时改掉历史前缀（`formal_target_conflict_review` 这一类），转换逻辑负责改旧数据。
+    - 完成的标准，全部可以用命令检查：
+      - `kernel/derive.mjs` 不导入 `rules/adapters/`；`roomRecords`、`readRoomScoreInputs` 这两个函数不存在；
+      - `room-records.mjs`、`room-score-inputs.mjs`、`settlement-writeback.mjs` 已删除，`engine/record-readers.mjs` 已删除或只剩与翻译无关的函数；
+      - `src/main/server` 里搜不到 `'formal_`、`'ingest_` 开头的 kind 值（`ingest_auto` 这个来源标记改名为不带前缀的名字）；
+      - `adapters/` 的总行数写进结果行，要比 2850 行少；
+      - 整局样本期望值不变；用 3a 的命令从原始副本重新转换再重推，仍是 16 相同、0 不同、6 缺证。
+    - 事实文件对 `adapters/fact-readers/` 的 100 多处导入不在这里处理，那是阶段 05 任务 4。
+    - 做不到的部分不要悄悄留下：在清单里写明是哪一段、为什么，汇报时单独列出。
+    - 提交：`refactor(kernel): <哪一段> 改为写入时规整`（每段一个）、`refactor(kernel): 内核直接读记录，删除翻译文件`。
+
 - [ ] **任务 4. 投影不保存**
   - 范围：`engine/room/command.mjs`、`projection.mjs`、`engine.mjs`；`http/room-store.mjs`（阶段 01 任务 6 拆出的持久化）与启动恢复；它们的测试。
   - 执行器把投影放在内存里（按房间），提交到数据库的只有 `meta`、`roster`、`games`、`current.records`。
+  - 房间根上的字段也在这个任务里归位（2026-11-15 补：原来没有任务负责这件事）：按任务 1 的表，标题、加入码、局数、基础分表、设置、创建时间进 `meta`；选手、裁判、上帝、座位历史、离线与换人记录进 `roster`；`rounds` 改名 `games`。3a 的转换逻辑同步加上这一步。
   - 启动和 `restore` 时，对每个进行中的房间推导一次、重建投影。
   - 测试：保存后重启，投影与重启前逐字段相同；数据库里的房间行不含任何算出来的字段。
   - 命令执行器的性质测试（随机生成命令序列，用机器人的合法命令混入非法命令）：被拒绝的命令不改变房间；任意序列之后，重启重建的投影与内存里的相同；同一个 `operationId` 重发不产生第二次效果。
@@ -148,6 +174,7 @@ room
 
 - [ ] **任务 6. 一次性转换已保存的数据**
   - 范围：`scripts/maintenance/convert-rooms-latest.mjs` 及其测试；记录 `docs/records/testing/room-records-20261111.md` 加一节。
+  - 转换逻辑已在任务 3 的 3a 进入本工具；这个任务补齐外壳（dry-run、快照、事务、报告）和下面的规则，然后真的转换 beta 库。
   - 把 beta 库里的房间转换成新形状：
     - 已结束的局：按任务 1 的表把记录搬到新位置；**`results` 里的分数原样保留，不重算**；任务 5 新增的统计数字，从旧归档里已有的结算明细搬过来，搬不出来的留空并在报告里计数；
     - 进行中的房间：关闭并归档为“未完成”（beta 可以随意测试，不为进行中的旧房间保留兼容）；
@@ -168,6 +195,7 @@ room
 - [ ] 数据库里的房间只有 `meta`、`roster`、`games`、`current.records`；没有算出来的字段，没有带历史前缀的字段名。
 - [ ] 规则测试的旧 `fact()` 通道已删除；夹具里没有不可能的状态。
 - [ ] 规则内核直接读 `records`；任务 3 点名的翻译文件已删除；内核和动物不导入 `adapters/`。
+- [ ] 转换逻辑在仓库里并有测试；按记录里的命令从原始库副本转换再重推，任何人都能得到与基线相同的结果。
 - [ ] 重启后投影与重启前相同。
 - [ ] 机器人整局样本自任务 2 建立后期望值没有改过（裁定除外）；真实对局重推与基线逐局相同。
 - [ ] 房间记录的类型已进入 `check:types`；内核和命令执行器各有性质测试。
