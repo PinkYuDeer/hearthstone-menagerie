@@ -225,3 +225,47 @@ node scripts/dev/rules/rederive-check.mjs --db ../zoo-work/beta-stage03-latest-2
 声明测试的内存 TypeScript 主机补入声明视图实际引用的房间记录声明和观察仓库声明，不再丢失 `room-record-types.js`；仍把行为函数替换为不参与检查的实现，原来的 12 个负例均保留。仅修改测试装载，不改变生产行为。
 
 本次完整 `src/test/server/dev/` 分区 24/24（6 文件，11686 ms），0 失败、取消、跳过；六项静态检查全部通过。日志为 handoff 目录的 `3b-dev.log`、`3b-static.log`；没有重跑全量，最近一次完整全量仍是 3a 的 2804/2804。
+
+## 任务 3c：翻译清单（2026-11-15，动手前）
+
+起点为 `7ebd42bd`，工作区干净；直接适配文件 30 个、2591 物理行，四个目标文件分别为 193、166、320、39 行。下表的“删除”只删每次推导中的翻译或无消费者副本，不删六类原始记录、历史审计和真实规则计算；真正的运行语义归入现有内核或动物模块，不得把整份旧适配器改名搬家。
+
+| 段落 | 规整做什么与明确去向 |
+| --- | --- |
+| room-records：manualUpdateKinds、auditPayloadInput | 从审计按白名单挑字段拼输入但没有生产消费者，删除翻译并保留原审计。 |
+| room-records：authority、approvalIsAutomatic | 根据 source 和三种审批痕迹猜权限与自动批准，命令写入及一次性转换落定明确 authority、审批方式，删除运行时猜测。 |
+| room-records：review、pendingReview | 拷贝审批状态并混入猜出的自动来源，命令与转换直接保存规范裁定字段，内核读对应 J。 |
+| room-records：animalDecisions | 再从 J 和 O 拼毒蛇、熊猫决议，删除统一镜像；显式裁定由写者和转换保存，实时证据判读仍由动物规则负责。 |
+| room-records：recordAcks、retiredAcks、replies | 把 Q 的签收和回执扁平化成无消费者数组，删除这些副本并保留 Q 原凭证。 |
+| room-records：penaltyRecord | 挑字段、规范动物名、从 source 猜 authority，写入及转换时做，推导只计算已保存罚项的适用性。 |
+| room-records：abilityInput、waiver | 为已规范 S/J 建立第二份薄输入，删除这层副本，内核直接选对应声明与裁定。 |
+| room-records：adjustments | 将任意 value 再包装为调整项，命令与转换保存确定数值和说明，删除运行时 value/delta/amount/adjustment 多形状读取。 |
+| room-records：executionRuling、manualRuleHistory、settlementReview | 复制无生产消费者的执行与结算审计，删除副本但保留 J 中原记录。 |
+| room-records：pendingRecordReview | 把待补 F 生成另一份输入，删除统一镜像；待补事实的运行状态由现有事实查询与义务内核计算。 |
+| room-records：dice | 重建声明身份、目标和审核引用，写入及转换规范外键，骰子实例和资格仍由内核实时计算。 |
+| room-score-inputs：useIdentity | 每次按复制审批猜所属动物、能力和来源声明，写入及转换保存唯一外键及身份，删除猜测，能力授予仍用 grants。 |
+| room-score-inputs：activations | 从扁平镜像恢复激活条件，删除镜像；原有授予、禁止、窗口、冲突、资格与实例计算归入现有激活内核。 |
+| room-score-inputs：declarations、provenance、resolutions | 再拼声明、来源引用和修订表，删除第二模型，context 和 pipeline 直接读取 S/J/F/O。 |
+| room-score-inputs：Panda/Viper ledger | 从旧账本和更新猜裁定，明确人工裁定在命令及转换落定，动物规则保留空裁定、冲突和未知语义，旧解析删除。 |
+| room-score-inputs：clock、mechanical、execution、binding、history | 汇总 O、Q 和上一局形成平铺输入，删除结构翻译，时钟、有效凭证及上一局选择由各自内核直接查询六类及对应历史区段。 |
+| record-readers：integer、playerMap | 数字字符串由写入及转换规范，删除读取时解析；无消费者 playerMap 删除。 |
+| record-readers：roleForSkill | 猜复制声明或回退到另一条批准记录，写入及转换落定唯一外键，内核与消费者经 grants 读取，不保留候选回退。 |
+| record-readers：isReflectableKey、isArmorSkill、常量与技能阶段 | 删除全局寻动物包装和重复常量；纯能力分类归入共享定义语义，保留已批准旧臭鼬护甲的明确裁定。 |
+| record-readers：eliminationRoundFor | 删除二次事实翻译，以统一真实出局查询取代；不能把规则投影出局冒充物理出局，保留人工优先与最早致死语义。 |
+| record-readers：reflectionScoreLedger、狮子两个包装 | 删除重复反射记分算法及全局狮子包装，真实算法留在现有反射模块和狮子模块。 |
+| record-readers：bearImmunityWindows、reflectionLayerLedger | 删除房间形状翻译，真实免疫和反射算法与既有 interactions 合流，不生成保存的缓存。 |
+| record-readers：archivedExecutionConfirmed | 删除对旧回执形状的翻译，公共 Q 查询仍逐 audience 校验 key、digest、generation、instance，缺证不能由审计补造。 |
+| record-readers：finishedGameRoundFor、godSkillEffectState、runtimeSkillEffect | 3c 只允许暂留无翻译的归档专用规则语义及归档保护，任务 5 结果化后删除，不整份搬到新 archived-readers。 |
+| settlement-writeback：settlementWriteback | 只把已推导结果映射为房间输出，不需要适配器；输出归房间 projection，两个真实消费者和测试改用该出口，然后删文件与 barrel。 |
+| coverage-requests：combatCoverageCandidates | 无消费者的旁路重复建立翻译上下文，删除；保留真实 projectCombatCoverageCandidates 出口及其投影断言。 |
+| preparation-inputs：readRoomScoreInputs fallback | 推导总会传 scoreInputs，这条回退不需要，删除；准备资格仍是实时内核运算，后续与内核模型一起归位。 |
+| derive、context、room-timeline、obligation-reviews、room-history | 删除五个 adapter 导入与扁平上下文，事实查询、义务、准备和上一局规则各自直接读规范记录；fact-readers 的阶段 05 边界本次不动。 |
+| 服务端历史 kind 和来源前缀 | 命令、一次性转换和类型一起换成无 formal_/ingest_ 前缀的规范值，内核不保留旧值分支。 |
+
+实施按依赖分段提交：先删死旁路与输出适配，再规范写者/转换/类型，随后改 context、pipeline 与真实内核查询，最后分拆实际 reader 消费者并跑机械验收。每段运行所改模块和六项静态，类型变更加 dev；改变外部引擎行为才加全量，最后从原始副本重做 3a 与整局对比。测试入口覆盖真实命令、归档、重推、成就和页面/伴侣投影，不能只换旧适配器单测 import。未完成段仍留在本表并在结果中明确，不以新文件同等搬家宣称完成。
+
+### 3c 第 1 段：删除死推导旁路
+
+删除没有消费者的 `combatCoverageCandidates` 及其六项导入，保留真实 `projectCombatCoverageCandidates` 和端点判断原代码；准备输入删除评分上下文回退，仅使用调用者传入的激活输入。准备测试显式提供上下文，原断言保留，新增“空输入不重算、缺上下文报错且房间不变”的契约测试。
+
+正式内测目录的 6 个 focused 文件 46/46（1191.513 ms），0 失败、取消、跳过；覆盖准备资格、能力选择、真实 playing/postgame 投影及两类覆盖。Lead 对当前工作区独立跑完六项静态：0 findings / failures，736 模块、4467 导入、862 语法文件、610 边界文件；未改变对外规则，无需新增全量。下一段已迁移的结算输出 mapper 仍单独提交，四目标文件的其余三份尚未删除。

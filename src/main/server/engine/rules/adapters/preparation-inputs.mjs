@@ -3,7 +3,6 @@
 import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { readPreparationChecks } from '#server/engine/rules/adapters/preparation-checks.mjs';
-import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { selectionHolders, resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
@@ -12,7 +11,7 @@ import { declarationAvailable } from '#server/engine/rules/kernel/declarations.m
 function requiredTimings(room, derivation) {
   const host = room.current?.god?.boundPlayerId;
   if (room.roundNumber !== 1 || !host) return [];
-  const inputs = derivation.scoreInputs ?? readRoomScoreInputs(room, derivation);
+  const inputs = derivation.scoreInputs;
   const instances = new Map(derivation.instances.map(instance => [instance.instanceId, instance]));
   const active = inputs.activationInputs.map(input => ({ ...input, instance: instances.get(input.instanceId) }))
     .filter(input => input.instance?.state === 'active');
