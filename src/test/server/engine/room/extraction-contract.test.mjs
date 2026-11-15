@@ -1,4 +1,4 @@
-import { factRecordRows, factInput, factReview } from '#server/engine/rules/shared/fact-records.mjs';
+import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -61,7 +61,7 @@ test('抽取路径契约：同一组上传经真实引擎 reconcile_rules 与经
     compare(label);
     last = [snapshot, options];
   }
-  assert.deepEqual(reports(room.privateRoom()).map(row => ({ coinCap: factInput(row).coinCap, status: factReview(row)?.status, authority: factInput(row).authority })),
+  assert.deepEqual(reports(room.privateRoom()).map(row => ({ coinCap: factInput(row).coinCap, status: factReviewState(row), authority: factInput(row).authority })),
     [{ coinCap: 25, status: 'approved', authority: 'ingest_auto' }], 'the coin-cap upload produced a report on both paths');
   // An exact replay of the last seal changes neither path.
   assert.deepEqual(applyEvidence(extraction, ...last), { changed: false });

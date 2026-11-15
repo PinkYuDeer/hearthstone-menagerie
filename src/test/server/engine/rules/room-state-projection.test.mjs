@@ -107,7 +107,7 @@ test('04房间投影：原生与复制熊按各自grant来源给真实窗口，�
   const result = read(value);
   assert.equal(result.skillTargetImmunityState, 'known');
   assert.deepEqual(result.skillTargetImmunity.map(row => [row.playerId, row.fromRound, row.origin]), [['A', 1, 'native'], ['B', 1, 'copy']]);
-  assert.equal(value.current.skills.length, 1);
+  assert.equal(value.current.records.decisions.declarationReviews.length, 1);
 });
 
 test('04房间投影：God熊早物理终局不生效，晚终局窗口起点9且保God归属', () => {

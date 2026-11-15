@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -15,7 +16,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room({ picks = {}, declarations = [], facts = [], phase = 'playing', factInputs = {}, current = {} } = {}) {
   return { id: 'demo-facts-module', revision: 9, roundNumber: 2, phase,
     players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { records: { declarations: { ...createDeclarationRecords(), uses: declarations.map(row => row.declaration) }, draft: { ...createDraftRecords(), picks } , facts: { ...createFactRecords(), entries: facts, physicalPlacements: [], eliminationRounds: {}, ...factInputs }}, skills: declarations.map(row => row.review),
+    current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: declarations.map(row => row.review) }, declarations: { ...createDeclarationRecords(), uses: declarations.map(row => row.declaration) }, draft: { ...createDraftRecords(), picks } , facts: { ...createFactRecords(), entries: facts, physicalPlacements: [], eliminationRounds: {}, ...factInputs }}, skills: [],
       combatEvents: [], battleReports: [], combatReports: [], damageReports: [], god: {}, ...current } };
 }
 const request = (animalKey, payload = {}, extra = {}) => {
@@ -48,7 +49,7 @@ test('demo fact coverage: uses and inputKinds closure select metadata metrics; a
   assert.ok(demoCoverageMetrics(input, 'C').includes('kills'), 'derived kill.cause/kill inputs require real table-wide proof');
   input.current.records.draft.picks.D = 'pufferfish';
   assert.equal(demoBoardNeeded(input), true);
-  input.current.skills[0].status = 'rejected';
+  input.current.records.decisions.declarationReviews[0].status = 'rejected';
   assert.deepEqual(demoCoverageMetrics(input, 'A'), []);
 });
 
@@ -103,9 +104,9 @@ test('demo physical closure: no real terminal observation means no fabricated ze
   assert.equal(plan.payload.key.throughRound, 12);
   assert.equal(plan.payload.value.noTrigger, false);
   input.current.records.facts.combatClaims.push({ id: 'pending-combat', playerId: 'A', gameRound: 12, targetId: 'B' });
-  input.current.combatReports.push({ id: 'pending-combat', status: 'pending' });
+  input.current.records.decisions.reportReviews.combatClaims.push({ id: 'pending-combat', status: 'pending' });
   assert.equal(demoFactPlan(input, 'isolated-judge'), null);
-  input.current.combatReports = []; input.current.records.facts.combatClaims = [];
+  input.current.records.decisions.reportReviews.combatClaims = []; input.current.records.facts.combatClaims = [];
   const terminal = demoTerminalPlan(input, 'isolated-judge');
   assert.equal(terminal.payload.kind, 'game.terminal');
   assert.equal(terminal.payload.value.gameRound, 12);

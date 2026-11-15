@@ -15,7 +15,7 @@ function state(animals = {}, options = {}) {
 function use(input, id, animalKey, payload) {
   input.current.records.draft.picks[id] = animalKey;
   input.current.records.declarations.uses.push(submittedUse({ id: `${animalKey}-${id}`, playerId: id, kind: 'use', animalKey: animalKey, payload: payload, submittedAt: at }));
-  input.current.skills.push({ id: `${animalKey}-${id}`, status: 'approved', approvedAt: at, judgeUpdates: [], replies: [] });
+  input.current.records.decisions.declarationReviews.push({ id: `${animalKey}-${id}`, status: 'approved', approvedAt: at, judgeUpdates: [] });
   return `${animalKey}-${id}`;
 }
 const start = input => setup(PLAYING_COMBAT_COMMANDS, {}, input);
@@ -130,7 +130,7 @@ test('dog passive: physical survival report → no pseudo use, false observation
   const f = start(state({ A: 'dog' }));
   oneDerive(f, 'record_skill_battle', { opponentId: 'B', gameRound: 4, killable: false, survived: true, hasIceBlock: true }, 'player-A');
   const report = view(f).current.battleReports[0];
-  assert.equal(report.skillRequestId, null); assert.equal(snapshot(f).current.skills.length, 0);
+  assert.equal(report.skillRequestId, null); assert.equal(snapshot(f).current.records.decisions.declarationReviews.length, 0);
   oneDerive(f, 'resolve_skill_battle', { reportId: report.id, approved: true });
   const fact = createRoomFacts(snapshot(f)).get('survival.killable', { playerId: 'A', gameRound: 4 });
   assert.equal(fact.state, 'known'); assert.equal(fact.value.killable, false); assert.equal(fact.value.hasIceBlock, true);
@@ -196,8 +196,8 @@ function godPassive(animalKey, native = 'turtle') {
   const input = state({ A: native });
   input.god = { id: 'GOD', name: 'Judge', animalKey: animalKey };
   input.current.records.draft.godAnimalKey = animalKey;
-  input.current.god = { manualBinding: { playerId: 'A', gameRound: 8,
-    alivePlayerIds: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] } };
+  input.current.records.decisions.godBinding = { playerId: 'A', gameRound: 8,
+    alivePlayerIds: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] };
   return input;
 }
 
@@ -226,17 +226,17 @@ test('passive native/copy/God choices: ambiguous eligible grants require explici
   assert.equal(view(f).current.battleReports[0].ownerId, 'GOD');
   oneDerive(f, 'record_skill_battle', { ...fields, actorType: 'player', ownerId: 'A' }, 'player-A');
   assert.equal(view(f).current.battleReports[1].ownerId, 'A');
-  assert.deepEqual(snapshot(f).current.skills, []);
+  assert.deepEqual(snapshot(f).current.records.decisions.declarationReviews, []);
   const copied = godPassive('rooster', 'parrot');
   copied.current.records.draft.picks.B = 'dog';
   copied.current.records.declarations.uses.push(submittedUse({ id: 'copy-dog', playerId: 'A', animalKey: 'parrot', kind: 'copy', payload: { targetId: 'B', copiedAnimalKey: 'dog' } }));
-  copied.current.skills.push({ id: 'copy-dog', status: 'approved', judgeUpdates: [] });
+  copied.current.records.decisions.declarationReviews.push({ id: 'copy-dog', status: 'approved', judgeUpdates: [] });
   const g = start(copied);
   unchanged(g, () => g.act('record_skill_battle', fields), /明确|多个|歧义/);
   oneDerive(g, 'record_skill_battle', { ...fields, actorType: 'player', ownerId: 'A' }, 'player-A');
   assert.equal(view(g).current.battleReports[0].ownerId, 'A');
   assert.equal(view(g).current.battleReports[0].skillRequestId, null);
-  assert.equal(snapshot(g).current.skills.length, 1);
+  assert.equal(snapshot(g).current.records.decisions.declarationReviews.length, 1);
 });
 
 test('registration combat hooks: declared subject/target relations and original settlement phase gates stay authoritative', () => {
@@ -321,7 +321,7 @@ test('confirmed God selection: only judge may register the bound passive source 
   const input = state({ A: 'mouse' });
   input.god = { id: 'J', name: 'Judge' };
   input.current.records.draft.godAnimalKey = 'chameleon';
-  input.current.god = { manualBinding: { playerId: 'A' } };
+  input.current.records.decisions.godBinding = { playerId: 'A' };
   input.current.records.draft.abilitySelections = { J: { animalKey: 'chameleon', actorType: 'god', options: ['dog', 'deer', 'parrot'],
     chosenAnimalKey: 'dog', status: 'confirmed', history: [] } };
   const f = start(input), fields = { playerId: 'A', actorType: 'god', ownerId: 'J', opponentId: 'B', gameRound: 9,
@@ -331,5 +331,5 @@ test('confirmed God selection: only judge may register the bound passive source 
   const report = view(f).current.battleReports[0];
   assert.equal(report.animalKey, 'dog'); assert.equal(report.actorType, 'god'); assert.equal(report.ownerId, 'J');
   assert.equal(snapshot(f).current.records.draft.godAnimalKey, 'chameleon');
-  assert.equal(snapshot(f).current.skills.length, 0);
+  assert.equal(snapshot(f).current.records.decisions.declarationReviews.length, 0);
 });

@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -11,15 +12,15 @@ import { pendingReviewBlockers } from '#server/engine/rules/adapters/review-queu
 // fixtures. Poisoned caches prove that only original records affect the output.
 const at = '2026-11-08T12:00:00.000Z';
 const scope = { roomId: 'room', roomRound: 2, attemptId: null, gameUuid: null };
-const use = (animalKey, extra = {}, review = {}) => {
+const use = (animalKey, extra = {}, review = {}, execution = null) => {
   const declaration = submittedUse({ id: animalKey, playerId: 'A', animalKey, submittedAt: at, ...extra });
-  return { declaration, review: { id: declaration.id, status: 'approved', judgeUpdates: [], ...review } };
+  return { declaration, review: { id: declaration.id, status: 'approved', judgeUpdates: [], ...review }, execution: execution ? { id: declaration.id, ...execution } : null };
 };
 function input(submissions, current = {}) {
   return { id: scope.roomId, roundNumber: scope.roomRound, phase: 'playing', rounds: [],
-    players: ['A', 'B', 'C', 'D'].map(id => ({ id })), current: { records: { declarations: { ...createDeclarationRecords(), uses: submissions.map(row => row.declaration) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }),
+    players: ['A', 'B', 'C', 'D'].map(id => ({ id })), current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: submissions.map(row => row.review) }, declarations: { ...createDeclarationRecords(), uses: submissions.map(row => row.declaration) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }),
       picks: Object.fromEntries(submissions.map(row => [row.declaration.playerId, row.declaration.animalKey])) } },
-      skills: submissions.map(row => row.review), ...current } };
+      skills: submissions.flatMap(row => row.execution ? [row.execution] : []), ...current } };
 }
 const ledger = registrations => ({ scope, registrations });
 const viperHit = { gameRound: 10, targetRank: 2, targetId: 'C' };
@@ -31,8 +32,8 @@ const poison = (object, fields) => fields.forEach(field => Object.defineProperty
 test('stage04 lion/fox: saved binding caches → no second target authority beside animal facts', () => {
   const lion = use('lion', { payload: { gameRound: 10, effectiveRound: 11 } });
   const fox = use('fox', { id: 'fox', playerId: 'B', payload: { gameRound: 3, effectiveRound: 4 } });
-  poison(lion.review, ['lionSelection', 'lionTargetState']);
-  poison(fox.review, ['foxWindow', 'ingestFoxSuspended', 'ingestFoxManualTarget']);
+  lion.execution = { id: lion.declaration.id }; poison(lion.execution, ['lionSelection', 'lionTargetState']);
+  fox.execution = { id: fox.declaration.id }; poison(fox.execution, ['foxWindow', 'ingestFoxSuspended', 'ingestFoxManualTarget']);
   const result = readRoomScoreInputs(input([lion, fox]));
   assert.deepEqual(result.resolutions, []);
   assert.deepEqual(result.diagnostics, []);
@@ -42,7 +43,7 @@ test('stage04 lion/fox: saved binding caches → no second target authority besi
 test('stage04 viper: actual target record → stale execution/suspension caches cannot alter it', () => {
   const request = use('viper', { payload: { gameRound: viperHit.gameRound, targetRank: viperHit.targetRank } },
     { payload: { targetId: viperHit.targetId } });
-  poison(request.review, ['ingestViperSuspendedHits', 'executionStatus']);
+  request.execution = { id: request.declaration.id }; poison(request.execution, ['ingestViperSuspendedHits', 'executionStatus']);
   const result = resolution(input([request]));
   assert.equal(result.state, 'known');
   assert.equal(result.targetId, viperHit.targetId);
@@ -103,7 +104,7 @@ test('stage04 fox: raw judge binding review → audit retained without legacy ma
   const update = { id: 'binding-review', kind: 'formal_fox_opponent_binding', gameRound: 4, targetId: 'C',
     source: 'judge', scope, createdAt: at };
   const request = use('fox', { payload: { gameRound: 3, effectiveRound: 4 } }, { judgeUpdates: [update] });
-  poison(request.review, ['ingestFoxManualTarget']);
+  request.execution = { id: request.declaration.id }; poison(request.execution, ['ingestFoxManualTarget']);
   const result = roomRecords(input([request]));
   assert.equal(result.decisions.some(row => row.kind === 'foxOpponent'), false);
   assert.equal(result.decisions.find(row => row.kind === update.kind).targetId, 'C');
@@ -113,14 +114,17 @@ test('stage04 fox: raw judge binding review → audit retained without legacy ma
 test('stage04 penalty: original value and judge review → suppression projections are never copied as inputs', () => {
   const review = { id: 'review', at, actorRole: 'judge', active: true, note: 'reviewed', sources: [] };
   const penalty = { id: 'penalty', playerId: 'B', gameRound: 4, requirement: 'upgrade_tavern', delta: -2,
-    active: true, sourceRequestIds: ['rabbit'], source: 'judge', reviewedAt: at,
-    reviews: [{ active: true, reviewedAt: at }], obligationReview: review, obligationBindings: [] };
+    active: true, sourceRequestIds: ['rabbit'], source: 'judge', obligationBindings: [] };
   poison(penalty, ['suppressedByAssessment', 'suppressedByConflict', 'suppressedByTargetConflict', 'suppressedByLionTarget']);
-  const result = roomRecords(input([], { formalExecutionPenalties: [penalty] })).penalties[0];
+  const value = input([], { formalExecutionPenalties: [penalty] });
+  value.current.records.decisions.executionPenaltyReviews = [{ id: penalty.id, active: true, reviewedAt: at,
+    reviews: [{ active: true, reviewedAt: at }], obligationReview: review }];
+  const records = roomRecords(value), result = records.penalties[0], adjudication = records.penaltyReviews[0];
   assert.equal(result.delta, penalty.delta);
   assert.equal(result.active, true);
-  assert.deepEqual(result.obligationReview, review);
-  assert.notEqual(result.obligationReview, review);
+  assert.deepEqual(adjudication.obligationReview, review);
+  assert.notEqual(adjudication.obligationReview, review);
+  assert.equal(Object.hasOwn(result, 'obligationReview'), false);
   assert.equal(Object.keys(result).some(key => key.startsWith('suppressedBy')), false);
 });
 

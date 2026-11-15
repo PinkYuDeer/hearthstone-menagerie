@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
@@ -14,7 +15,7 @@ const animals = [
 ];
 const room = () => ({ id: 'selection-gate', phase: 'pregame', roundNumber: 2,
   players: [{ id: 'A', name: 'Owner' }, { id: 'B', name: 'Other' }], god: { id: 'J', name: 'Judge' },
-  current: { records: { draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' }, godAnimalKey: 'deer' }, declarations: createDeclarationRecords() },
+  current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' }, godAnimalKey: 'deer' }, declarations: createDeclarationRecords() },
     skills: [], god: {} } });
 const derivation = () => ({ instances: [], placements: [], obligations: [], obligationState: {}, records: { declarations: [] },
   scoreInputs: { activationInputs: [] } });
@@ -108,7 +109,7 @@ test('动物validate只获得同所有者/实际能力/kind的已用输入，中
   const original = { id: 'own', playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'deer', kind: 'use', payload: {}, revision: 0, withdrawal: { active: false } };
   input.current.records.declarations.uses = [original, { ...original, id: 'other-owner', playerId: 'B', ownerId: 'B' },
     { ...original, id: 'interrupted', withdrawal: { active: true } }, { ...original, id: 'retired' }, { ...original, id: 'different-kind', kind: 'copy' }];
-  input.current.skills = [{ id: 'own', status: 'approved' }, { id: 'other-owner', status: 'approved' },
+  input.current.records.decisions.declarationReviews = [{ id: 'own', status: 'approved' }, { id: 'other-owner', status: 'approved' },
     { id: 'interrupted', status: 'rejected', interruption: { consumesCharge: true } },
     { id: 'retired', status: 'rejected' }, { id: 'different-kind', status: 'approved' }];
   const clock = { state: 'known', value: { gameRound: 6, phase: 'combat' } };
@@ -121,7 +122,7 @@ test('动物validate只获得同所有者/实际能力/kind的已用输入，中
   const limited = createRuleSet([definition]);
   assert.throws(() => validateDeclaration(limited, input, { playerId: 'A', payload: {} }), { status: 409 });
   input.current.records.declarations.uses = [{ ...original, withdrawal: { active: true } }];
-  input.current.skills = [{ id: original.id, status: 'rejected' }];
+  input.current.records.decisions.declarationReviews = [{ id: original.id, status: 'rejected' }];
   assert.throws(() => validateDeclaration(limited, input, { playerId: 'A', payload: {} },
     { suppression: { interruptions: [{ useId: original.id }] } }), { status: 409 });
 });

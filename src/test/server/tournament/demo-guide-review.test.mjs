@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -10,23 +11,24 @@ import { guideLesson, demoAutomation } from '#server/tournament/demo-lessons.mjs
 // restriction runs until the game end, so its execution stays pending_evidence and the referee
 // cannot confirm it during play; the review lesson waited for that confirmation forever.
 const guide = new DemoGuideController(null);
-const request = (executionStatus, acknowledged = ['a', 'b']) => ({ status: 'approved', executionStatus,
-  collaboration: { mode: 'two_step', playerIds: ['a', 'b'], acknowledgedPlayerIds: acknowledged, completedAt: null } });
-const playing = { phase: 'playing' };
+const request = { id: 'review', status: 'approved' };
+const playing = (executionStatus, acknowledged = ['a', 'b']) => ({ phase: 'playing', current: { ruleProjection: {
+  executionStates: { review: { executionStatus, collaboration: { mode: 'two_step', playerIds: ['a', 'b'],
+    acknowledgedPlayerIds: acknowledged, completedAt: null } } } } } });
 
 test('demo review lesson: acknowledged mechanical restriction pending until its range closes → ready', () => {
-  assert.equal(guide.reviewReady(playing, request('pending_evidence')), true);
+  assert.equal(guide.reviewReady(playing('pending_evidence'), request), true);
 });
 
 test('demo review lesson: execution the referee can confirm now, or missing receipts → still waits', () => {
-  assert.equal(guide.reviewReady(playing, request('awaiting_execution')), false);
-  assert.equal(guide.reviewReady(playing, request('pending_evidence', ['a'])), false);
+  assert.equal(guide.reviewReady(playing('awaiting_execution'), request), false);
+  assert.equal(guide.reviewReady(playing('pending_evidence', ['a']), request), false);
 });
 
 test('demo lesson strategies keep second-use data, manual notification review and declaration timing without room writes', () => {
   const room = { id: 'lesson-room', revision: 1, roundNumber: 1, phase: 'playing', players: [
     { id: 'owner', number: 2 }, { id: 'recipient', number: 3 },
-  ], current: { records: { declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'first', animalKey: 'rabbit', playerId: 'owner', payload: { effectiveRound: 4 } })] }, draft: { ...createDraftRecords(), picks: { owner: 'rabbit' } } }, skills: [{ id: 'first', status: 'approved' }] } };
+  ], current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'first', status: 'approved' }] }, declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'first', animalKey: 'rabbit', playerId: 'owner', payload: { effectiveRound: 4 } })] }, draft: { ...createDraftRecords(), picks: { owner: 'rabbit' } } }, skills: [] } };
   const controller = { botToken: () => 'bot-token' };
   const driver = new DemoGuideController(controller);
   driver.mode = 'player';
@@ -52,9 +54,11 @@ test('demo lesson strategies keep second-use data, manual notification review an
 test('demo receipt schedule issues real acknowledgement plans only when due and never completes the record itself', () => {
   let now = 1000;
   const room = { id: 'receipt-room', players: [{ id: 'owner', number: 2 }, { id: 'recipient', number: 3 }], current: {
-    skills: [{ id: 'notice', playerId: 'owner', status: 'approved', collaboration: {
+    records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'notice', status: 'approved' }] },
+      declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'notice', playerId: 'owner', animalKey: 'cat' })] } },
+    ruleProjection: { executionStates: { notice: { collaboration: {
       playerIds: ['owner', 'recipient'], acknowledgedPlayerIds: ['owner'], completedAt: null,
-    } }],
+    } } } },
   } };
   const plans = [];
   const controller = { room: () => room, botToken: (_room, id) => `token:${id}`,
@@ -64,7 +68,7 @@ test('demo receipt schedule issues real acknowledgement plans only when due and 
   driver.states.set(room.id, state);
   driver.sync = () => ({ kind: 'review', requestId: 'notice' });
   const before = structuredClone(room);
-  driver.scheduleReceipts(state, room, room.current.skills[0]);
+  driver.scheduleReceipts(state, room, room.current.records.decisions.declarationReviews[0]);
   driver.tick(room.id, 'judge-token');
   assert.deepEqual(plans, []);
   now += driver.nextReceiptDelay(room.id);

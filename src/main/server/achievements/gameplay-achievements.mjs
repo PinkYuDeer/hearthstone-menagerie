@@ -1,7 +1,7 @@
 import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 import { isEffectiveCombatRecord, effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { archivedRuleContext } from '#server/engine/archived-rule-context.mjs';
-import { currentLionBinding, eliminationRoundFor, evaluateLionSurvivorBoard,
+import { archivedExecutionConfirmed, currentLionBinding, eliminationRoundFor, evaluateLionSurvivorBoard,
   finishedGameRoundFor, godSkillEffectState, roleForSkill, runtimeSkillEffect } from '#server/engine/record-readers.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
@@ -21,7 +21,7 @@ const nameOf = value => typeof value === 'string' ? value.trim().normalize('NFC'
 const positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const automaticGod = round => round.godResult?.automatic === true || round.god?.automatic === true;
-const defaultReaders = { finishedGameRoundFor, eliminationRoundFor, runtimeSkillEffect, currentLionBinding,
+const defaultReaders = { archivedExecutionConfirmed, finishedGameRoundFor, eliminationRoundFor, runtimeSkillEffect, currentLionBinding,
   evaluateLionSurvivorBoard, godSkillEffectState, roleForSkill, deriveGrants };
 
 function recipientTrace(round, result) {
@@ -209,7 +209,7 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
         if (byKey.get(instance.animalKey)?.declare?.stages?.length !== 0 || instance.state !== 'active') continue;
         const aliases = references.filter(row => row.instanceId === instance.instanceId);
         if (aliases.length > 1) continue;
-        const review = aliases.length ? (round.skills ?? []).find(row => row.id === aliases[0].useId) : null;
+        const review = aliases.length ? declarationReview(snapshot, aliases[0].useId) : null;
         if (review && review.status !== 'approved') continue;
         const effectStartRound = instance.grantWindow.from;
         let finalRound;

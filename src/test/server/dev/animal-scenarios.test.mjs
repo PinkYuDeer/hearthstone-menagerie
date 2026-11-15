@@ -32,7 +32,7 @@ test('显式命令夹具保持四个原样本的名次、死亡与专属观察�
     const before = structuredClone(sample);
     const another = commandTimingSpecimen(key, 'fixture-rules');
     assert.deepEqual(another, before);
-    another.current.notes.A = 'isolated mutation';
+    another.current.records.decisions.scoreNotes.A = 'isolated mutation';
     assert.deepEqual(sample, before);
   }
   assert.deepEqual(samples[0].current.records.facts.physicalPlacements, ['B', 'C', 'D', 'E', 'F', 'A', 'G', 'H']);

@@ -16,8 +16,9 @@ export function obligationEvidenceReceipt(room, recorded, { key, digest, generat
   const references = !declaration && review?.abilityRef ? abilityReferenceInputs(room, deriveGrants(room)) : null;
   const anchor = references && !references.diagnostics.some(row => row.useId === obligation.useId)
     && references.rows.find(row => row.useId === obligation.useId && row.instanceId === obligation.instanceId);
-  const request = (declaration || anchor) && review?.status === 'approved' ? review : null;
-  const reply = request?.replies?.find(row => row.id === replyId), revision = request?.evidenceRevision ?? 0;
+  const carrier = (declaration || anchor) && review?.status === 'approved'
+    ? (room.current?.skills ?? []).find(row => row.id === obligation.useId) : null;
+  const reply = carrier?.replies?.find(row => row.id === replyId), revision = review?.evidenceRevision ?? 0;
   const bound = reply?.obligationBindings?.some(binding => binding.key === key && binding.digest === digest
     && binding.generation === generation && binding.useId === obligation.useId && binding.instanceId === obligation.instanceId
     && sameScope(binding.scope, roomScope(room)) && same(binding.audience, obligation.audience));

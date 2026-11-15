@@ -1,16 +1,17 @@
 /** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
+/** @typedef {import('./declaration-records.mjs').DeclarationReadRoom} DeclarationReadRoom */
 import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const ownSource = (use, holder) => holder.actorType === 'god'
   ? use.actorType === 'god' && use.ownerId === holder.ownerId
   : use.actorType !== 'god' && use.playerId === holder.ownerId;
-/** @param {DraftRoom} room */
+/** @param {DeclarationReadRoom} room */
 export const selectionRecord = (room, ownerId) => room.current?.records?.draft?.abilitySelections?.[ownerId] ?? null;
 
 /** The original public choice remains separate from its judge-confirmed ability.
  * Explicit definition sets are authoritative and never filled from the registry. */
-/** @param {DraftRoom} room */
+/** @param {DeclarationReadRoom} room */
 export function resolveSelectedAbility(room, source, options = {}) {
   const god = source.actorType === 'god';
   const ownerId = god ? source.ownerId ?? room.god?.id : source.playerId;

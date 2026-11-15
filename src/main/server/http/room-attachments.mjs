@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { RoomError } from '#server/engine/room/engine.mjs';
 import { canSubmitSkillEvidence } from '#server/engine/room/public-room.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { MAX_ATTACHMENT_SIZE, IMAGE_EXTENSIONS } from '#server/http/request-images.mjs';
 
 async function loadAttachments(root, uuid) {
@@ -83,7 +84,7 @@ export async function createRoomAttachments({ root, uuid, queueMutation, session
     const actor = session(token);
     const room = storedRoom(roomId);
     if (!uuid.test(room.id) || !uuid.test(requestId ?? '')) throw new RoomError('房间或技能申请编号无效');
-    const skill = room.current.skills.find(item => item.id === requestId);
+    const skill = declarationUses(room).find(item => item.id === requestId) ?? declarationReview(room, requestId);
     if (!skill) throw new RoomError('当前局的技能申请不存在', 404);
     const uploadedBy = attachmentParticipant(room, actor, skill);
     return { room, skill, uploadedBy };

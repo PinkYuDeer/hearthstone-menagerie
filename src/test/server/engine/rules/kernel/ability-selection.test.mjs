@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
@@ -27,10 +28,10 @@ const rules = createRuleSet([chooser, donor, another, copier]);
 const record = chosen => ({ animalKey: 'elephant', actorType: 'player', options: ['deer', 'mouse', 'parrot'],
   chosenAnimalKey: chosen, status: 'confirmed' });
 const input = () => ({ phase: 'pregame', roundNumber: 1, players: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], god: { id: 'G' },
-  current: { records: { draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'parrot', C: 'deer' },
+  current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'parrot', C: 'deer' },
     bans: { A: ['deer'] }, abilitySelections: { A: record('deer') } }, declarations: createDeclarationRecords() }, god: {}, skills: [] } });
 const submitted = input => ({ ownerId: input.playerId, actorType: 'player', kind: 'use', payload: {}, revision: 0, withdrawal: { active: false }, origin: 'human', ...input });
-const setUses = (room, uses, reviews) => { room.current.records.declarations.uses = uses; room.current.skills = reviews; };
+const setUses = (room, uses, reviews) => { room.current.records.declarations.uses = uses; room.current.records.decisions.declarationReviews = reviews; };
 
 test('selection确认形态授予native能力且保留原选择身份，未确认不能声明或借候选能力', () => {
   const room = input(), before = structuredClone(room);
@@ -68,7 +69,7 @@ test('复制读取donor确认形态；selection选择复制provider时仍沿同o
   assert.equal(copied.payload.copiedAnimalKey, 'deer');
   room.current.records.draft.abilitySelections.A = record('parrot');
   room.current.records.declarations.uses.push(submitted({ id: 'selected-copy', animalKey: 'elephant', playerId: 'A', kind: 'copy', payload: { targetId: 'C', copiedAnimalKey: 'deer' } }));
-  room.current.skills.push({ id: 'selected-copy', status: 'approved' });
+  room.current.records.decisions.declarationReviews.push({ id: 'selected-copy', status: 'approved' });
   assert.equal(animalForUse(room, { animalKey: 'elephant', playerId: 'A', kind: 'use' }, rules), 'deer');
   const grant = deriveGrants(room, rules).find(row => row.sourceUseId === 'selected-copy');
   assert.equal(grant.origin, 'copy');
@@ -88,7 +89,7 @@ test('候选来源不按BAN/其他pick缩小，换形态受本人有效use和pen
   assert.throws(() => assertSelectionChangeAllowed(room, holder), { status: 409 });
   setUses(room, [submitted({ id: 'pending-copy', animalKey: 'parrot', playerId: 'B', kind: 'copy', payload: { targetId: 'A', copiedAnimalKey: 'deer' } })], [{ id: 'pending-copy', status: 'pending' }]);
   assert.throws(() => assertSelectionChangeAllowed(room, holder), { status: 409 });
-  room.current.skills[0].status = 'rejected';
+  room.current.records.decisions.declarationReviews[0].status = 'rejected';
   assert.doesNotThrow(() => assertSelectionChangeAllowed(room, holder));
   setUses(room, [submitted({ id: 'retired-use', animalKey: 'elephant', playerId: 'A', withdrawal: { active: true } })], [{ id: 'retired-use', status: 'rejected' }]);
   assert.throws(() => assertSelectionChangeAllowed(room, holder), { status: 409 }, 'withdrawal cannot reset a used form');
@@ -101,7 +102,7 @@ test('复制已确认出池形态的主动/被动能力沿用候选池豁免，�
     room.settings = { allowedAnimalKeys: ['elephant', 'parrot', 'mouse'] };
     const checked = validateDeclaration(set, room, { playerId: 'B', payload: { targetId: 'A' } });
     room.current.records.declarations.uses.push(submitted({ id: 'copy-form', playerId: 'B', animalKey: 'parrot', kind: 'copy', payload: checked.payload }));
-    room.current.skills.push({ id: 'copy-form', status: 'approved' });
+    room.current.records.decisions.declarationReviews.push({ id: 'copy-form', status: 'approved' });
     if (passive) assert.equal(validatePassiveGrant(set, room,
       { animalKey: 'deer', ownerId: 'B', subjectId: 'B', origin: 'copy' }).record, false);
     else assert.equal(validateDeclaration(set, room, { playerId: 'B', kind: 'use', payload: {} }).animalKey, 'deer');
@@ -129,9 +130,9 @@ test('跨局不重复目标按上一局确认形态而非公开原始选择身�
     targets: { count: 1, field: 'targetId', allowSelf: false }, schema: copier.declare.schema } };
   const set = createRuleSet([chooser, targeted, another, copier]), room = input();
   room.roundNumber = 2;
-  room.rounds = [{ number: 1, records: { draft: { ...createDraftRecords(), picks: { A: 'elephant' },
+  room.rounds = [{ number: 1, records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'archived-use', status: 'approved' }] },  draft: { ...createDraftRecords(), picks: { A: 'elephant' },
     abilitySelections: { A: record('deer') } }, declarations: { ...createDeclarationRecords(), uses: [submitted({ id: 'archived-use', playerId: 'A', animalKey: 'elephant', payload: { targetId: 'C' } })] } },
-    skills: [{ id: 'archived-use', status: 'approved' }] }];
+    skills: [] }];
   assert.throws(() => validateDeclaration(set, room, { playerId: 'A', payload: { targetId: 'C' } }), { status: 409 });
   assert.equal(validateDeclaration(set, room, { playerId: 'A', payload: { targetId: 'B' } }).animalKey, 'deer');
 });

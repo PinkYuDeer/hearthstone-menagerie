@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases, appendReportCase } from '#test/server/support/fact-fixtures.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
@@ -7,11 +8,11 @@ import { sourceScenario } from '#test/server/support/room.mjs';
 
 // Explicit persisted adapter boundary; public approval workflows are covered by rooster-skills.
 const room = () => ({ id: 'courage-facts', roundNumber: 1, players: [{ id: 'self' }, { id: 'opponent' }],
-  current: { records: { facts: { ...createFactRecords(), eliminationRounds: {} } }, battleReports: [], combatEvents: [], rankings: []} });
+  current: { records: { decisions: createDecisionRecords(),  facts: { ...createFactRecords(), eliminationRounds: {} } }, battleReports: [], combatEvents: [], rankings: []} });
 const report = (id, { claim = {}, review = {}, observation = null } = {}) => ({
   claim: claim === null ? null : { id, skillRequestId: 'rooster-use', playerId: 'self', opponentId: 'opponent',
     metric: 'courage', gameRound: 10, selfHealth: 10, opponentHealth: 20, damage: 10, ...claim },
-  review: { id, status: 'approved', ...review }, observation: observation ? { id, ...observation } : null });
+  review: review === null ? null : { id, status: 'approved', ...review }, observation: observation ? { id, ...observation } : null });
 const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
 const read = (value, key = {}) => createRoomFacts(value).get('battle.courage', key);
 
@@ -82,7 +83,8 @@ for (const [status, expected] of [['pending', 'unknown'], ['conflict', 'conflict
 for (const retired of [{ review: { status: 'rejected' } }, { review: { status: 'withdrawn' } }, { observation: { withdrawn: true } },
   { observation: { ingestCombat: { state: 'suspended', authority: 'ingest_auto' } } }])
   test(`courage retired ${JSON.stringify({ ...retired.review, ...retired.observation })} is absent without removing the saved audit`, () => {
-    const value = room(); setReportCases(value, 'battleClaims', [report('old', retired), report('replacement')]);
+    const value = room(); setReportCases(value, 'battleClaims', [report('old', retired.observation ? { claim: null, review: null, observation: { skillRequestId: 'rooster-use', playerId: 'self', opponentId: 'opponent',
+      metric: 'courage', gameRound: 10, selfHealth: 10, opponentHealth: 20, damage: 10, status: 'approved', authority: 'ingest_auto', ...retired.observation } } : retired), report('replacement')]);
     const before = structuredClone(value), facts = createRoomFacts(value);
     assert.equal(facts.get('battle.courage', { id: 'old' }).state, 'unknown');
     assert.deepEqual(facts.list('battle.courage', at(10)).items.map(item => item.refs[0].identity.reportId), ['replacement']);

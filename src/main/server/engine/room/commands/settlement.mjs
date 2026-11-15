@@ -1,3 +1,4 @@
+/** @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch */
 /** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Settlement confirmation freezes a completed projection as a new record.
  * Historical archives are never interpreted as live scoring inputs or edited.
@@ -9,18 +10,18 @@ import { emptyCurrent, integer } from '#server/engine/room/commands/room-roster.
 import { canAdvance, canDraft, hasPostgameObligations } from '#server/engine/rules/kernel/lifecycle.mjs';
 
 const clone = structuredClone;
-const godFields = ['manualBinding'];
+const godFields = [];
 // Only original current-game inputs are copied alongside the confirmed results.
 // Projections (including cached rankings and skill enums) are not new records.
 const archiveFields = ['records',
-  'pickReadinessOverride', 'companionAttemptId', 'companionAttemptStartedAt',
-  'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports', 'battleReports',
-  'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory', 'referees',
-  'ruleFactOperations', 'settlementFacts', 'settlementFactOperations', 'declarationWaivers',
-  'notificationConfirmations', 'executionConfirmations', 'obligationRecords', 'combatCoverageLedger',
-  'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
-  'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence', 'ingestReviewDecisions',
-  'ingestCoinCapLedger', 'formalExecutionPenalties', 'postgameTransitions'];
+  'companionAttemptId', 'companionAttemptStartedAt',
+  'skills', 'combatEvents', 'combatReports', 'battleReports',
+  'damageReports', 'achievementReports',
+  'ruleFactOperations', 'settlementFactOperations',
+  'notificationConfirmations', 'executionConfirmations', 'obligationRecords',
+  'earlyGameEndObservations',
+  'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence',
+  'ingestCoinCapLedger', 'formalExecutionPenalties', ];
 const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, clone(value[key])]));
 function exact(payload, allowed = []) {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', ...allowed].includes(key))) reject('结算动作包含无效字段');
@@ -69,9 +70,10 @@ function ready(room, payload) {
 /** Referees are a role snapshot record. It is the same union the old commit captured. */
 /** @param {DraftRoom} room */
 function roundReferees(room) {
-  const referees = [...(room.current.referees ?? [])];
+  const referees = [...(room.current.records.decisions.referees ?? [])];
   for (const judge of room.judges ?? []) {
     if (!referees.some(referee => referee.name === judge.name)) referees.push({ id: judge.id, name: judge.name,
+      role: judge.name === room.god?.name ? 'god' : 'auxiliary',
       ...(judge.joinedAt ? { joinedAt: judge.joinedAt } : {}) });
   }
   return referees.map(referee => ({ ...referee, role: referee.name === room.god?.name ? 'god' : 'auxiliary' }));
@@ -80,7 +82,8 @@ function roundReferees(room) {
  * @returns {import('../records/room-record-types.js').DraftRound} */
 function archivedRound(room, snapshot, referees, ctx) {
   const record = { ...select(room.current, archiveFields), records: clone(room.current.records) };
-  return { ...record, number: room.roundNumber, referees,
+  record.records.decisions.referees = clone(referees);
+  return { ...record, number: room.roundNumber,
     rankings: snapshot.results.toSorted((left, right) => left.rank - right.rank).map(row => row.playerId),
     results: clone(snapshot.results), godResult: clone(snapshot.godResult ?? null), skillTrace: clone(snapshot.skillTrace ?? []),
     god: { ...select(room.current.god, godFields),
@@ -97,7 +100,8 @@ function confirmPatch(room, snapshot, referees, ctx) {
   const rounds = [...clone(room.rounds ?? []), archivedRound(room, snapshot, referees, ctx)];
   const next = rounds.length < room.plannedRounds;
   const current = next ? freshCurrent()
-    : { ...select(room.current, archiveFields), god: select(room.current.god, godFields), referees };
+    : { ...select(room.current, archiveFields), records: clone(room.current.records), god: select(room.current.god, godFields) };
+  if (!next) current.records.decisions.referees = clone(referees);
   return { rounds, roundNumber: next ? room.roundNumber + 1 : room.roundNumber, current };
 }
 /** Restore a frozen archive's records as the finished room's current snapshot. */
@@ -106,8 +110,8 @@ function confirmPatch(room, snapshot, referees, ctx) {
 function restoredCurrent(round) {
   const current = { ...emptyCurrent(), ...select(round, archiveFields) };
   current.god = { ...emptyCurrent().god, ...select(round.god, godFields) };
-  current.adjustments = Object.fromEntries((round.results ?? []).map(row => [row.playerId, row.adjustment ?? 0]));
-  current.notes = Object.fromEntries((round.results ?? []).map(row => [row.playerId, row.note ?? '']));
+  current.records.decisions.scoreAdjustments = Object.fromEntries((round.results ?? []).map(row => [row.playerId, row.adjustment ?? 0]));
+  current.records.decisions.scoreNotes = Object.fromEntries((round.results ?? []).map(row => [row.playerId, row.note ?? '']));
   delete current.obligationRecords;
   return current;
 }
@@ -125,7 +129,7 @@ const confirm = {
 };
 const adjust = {
   type: 'adjust', authority: ['judge'], phases: ['settlement'],
-  recordPaths: ['current.adjustments', 'current.notes'],
+  recordPaths: ['current.records.decisions.scoreAdjustments', 'current.records.decisions.scoreNotes'],
   /** @param {DraftRoom} room */
   validate(room, payload) {
     exact(payload, ['playerId', 'value', 'note']);
@@ -135,9 +139,13 @@ const adjust = {
   },
   /** @param {DraftRoom} room */
   write(room, payload) {
-    return { patch: {
-      'current.adjustments': { ...(room.current.adjustments ?? {}), [payload.playerId]: payload.value },
-      'current.notes': { ...(room.current.notes ?? {}), [payload.playerId]: noteText(payload.note) } } };
+    return { patch: /** @satisfies {DraftRecordPatch} */ (
+{
+      'current.records.decisions.scoreAdjustments': { ...(room.current.records.decisions.scoreAdjustments ?? {}),
+         [payload.playerId]: payload.value },
+      'current.records.decisions.scoreNotes': { ...(room.current.records.decisions.scoreNotes ?? {}),
+         [payload.playerId]: noteText(payload.note) } }
+) };
   },
 };
 const addOvertime = {
@@ -185,8 +193,11 @@ const finishMatch = {
 };
 /** @param {DraftRoom} room */
 function transition(room, to, payload, ctx) {
-  return { 'current.postgameTransitions': [...(room.current.postgameTransitions ?? []), { id: ctx.id(), at: ctx.at,
-    from: room.phase, to, action: payload.type, actor: { role: ctx.actor.role, id: ctx.actor.id }, scope: clone(ctx.scope) }] };
+  return /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.decisions.phaseTransitions': [...(room.current.records.decisions.phaseTransitions ?? []), { id: ctx.id(),
+     at: ctx.at,
+    from: room.phase, to, action: payload.type, actor: { role: ctx.actor.role, id: ctx.actor.id }, scope: clone(ctx.scope) }] }
+);
 }
 function missingDeclarations(derivation) {
   return Object.values(derivation.obligationState ?? {}).filter(row => row.state === 'open' && row.kind === 'review'
@@ -218,7 +229,7 @@ function gate(room, derivation, to, payload) {
 }
 const settleMatch = {
   type: 'settle_match', authority: ['judge'], phases: ['playing', 'postgame', 'settlement'],
-  receipts: true, recordPaths: ['current.postgameTransitions', 'current.declarationWaivers'],
+  receipts: true, recordPaths: ['current.records.decisions.phaseTransitions', 'current.records.decisions.declarationWaivers'],
   /** @param {DraftRoom} room */
   validate(room, payload, ctx) {
     exact(payload, ['skipPostgamePlayerIds']);
@@ -242,7 +253,8 @@ const settleMatch = {
       const waiver = { id: ctx.id(), at: ctx.at, actorRole: 'judge', actorId: ctx.actor.id,
         edge: 'postgame->settlement', playerIds: [...payload.skipPostgamePlayerIds].sort(),
         scope: waived.map(row => ({ key: row.key, digest: row.digest, generation: row.generation, active: true })) };
-      patch['current.declarationWaivers'] = { ...(room.current.declarationWaivers ?? {}), [waiver.id]: waiver };
+      patch['current.records.decisions.declarationWaivers'] = { ...(room.current.records.decisions.declarationWaivers ?? {}),
+         [waiver.id]: waiver };
     }
     return { patch, receipts: waived.map(row => ({ key: row.key, digest: row.digest, generation: row.generation, kind: row.kind })) };
   },
@@ -272,18 +284,25 @@ const reportActor = ctx => ({ name: ctx.session?.name ?? ctx.actor.name, role: c
 function achievementRows(room) { return factRecordRows(room, 'achievementClaims'); }
 function rememberReport(claim, decision, previous, actor, at) {
   const input = factInput(previous), review = factReview(previous);
+  if (previous.observation && !previous.claim) {
+    const observation = previous.observation;
+    (observation.revisions ??= []).push({ coinCap: input.coinCap, authority: input.authority, source: input.source,
+      evidenceDigest: input.evidenceDigest, submittedBy: clone(input.submittedBy), updatedAt: input.updatedAt ?? input.createdAt,
+      replacedAt: at, replacedBy: clone(actor) });
+  }
   (claim.revisions ??= []).push(previous.claim ? { coinCap: input.coinCap, authority: input.authority,
     submittedBy: clone(input.submittedBy), updatedAt: input.updatedAt ?? input.createdAt,
     replacedAt: at, replacedBy: clone(actor) } : null);
-  (decision.revisions ??= []).push({ ...(previous.observation ? { coinCap: input.coinCap,
-    authority: input.authority, source: input.source, evidenceDigest: input.evidenceDigest,
-    submittedBy: clone(input.submittedBy), updatedAt: input.updatedAt ?? input.createdAt,
-    replacedAt: at, replacedBy: clone(actor) } : {}), status: factReviewState(previous),
-    resolvedBy: clone(review?.resolvedBy ?? null), judgeNote: review?.judgeNote ?? '' });
+  (decision.revisions ??= []).push(review ? { status: review.status,
+    resolvedBy: clone(review.resolvedBy ?? null), judgeNote: review.judgeNote ?? '' } : null);
 }
-const achievementPaths = ['current.records.facts.achievementClaims', 'current.achievementReports'];
-function achievementPatch(claims, reviews) { return { patch: {
-  'current.records.facts.achievementClaims': claims, 'current.achievementReports': reviews } }; }
+const achievementPaths = ['current.records.facts.achievementClaims', 'current.records.decisions.reportReviews',
+   'current.achievementReports'];
+function achievementPatch(claims, reviews, parent, observations) { return { patch: /** @satisfies {DraftRecordPatch} */ (
+{
+  'current.records.facts.achievementClaims': claims, 'current.records.decisions.reportReviews': { ...parent, achievementClaims: reviews },
+  'current.achievementReports': observations ?? [] }
+) }; }
 const reportAchievement = {
   type: 'report_achievement', authority: ['judge', 'player'], phases: ['postgame', 'settlement'], recordPaths: achievementPaths,
   /** @param {DraftRoom} room */
@@ -300,20 +319,23 @@ const reportAchievement = {
     const own = ctx.actor.role === 'judge' ? null : room.players.find(player => player.id === ctx.actor.playerId);
     const player = participant(room, payload.playerId ?? own?.id), coinCap = integer(payload.coinCap, 0, 1000, '完赛铸币上限');
     const previous = achievementRows(room).find(row => factInput(row).playerId === player.id), input = previous && factInput(previous);
-    const claims = clone(room.current.records.facts.achievementClaims), reviews = clone(room.current.achievementReports ?? []);
+    const claims = clone(room.current.records.facts.achievementClaims),
+       reviews = clone(room.current.records.decisions.reportReviews.achievementClaims ?? []);
     const oldReview = previous && factReview(previous);
     /** @type {import('../records/fact-record-types.js').AchievementClaim|undefined} */
     const claim = input && { id: input.id, playerId: input.playerId, playerName: input.playerName,
       coinCap: input.coinCap, revision: input.revision, createdAt: input.createdAt, updatedAt: input.updatedAt,
       submittedBy: clone(input.submittedBy), authority: 'human', revisions: clone(previous?.claim?.revisions ?? Array.from({ length: oldReview?.revisions?.length ?? 0 }, () => null)) };
-    const decision = input ? { id: input.id, status: factReviewState(previous),
+    const decision = input && oldReview ? { id: input.id, status: oldReview.status,
       resolvedAt: oldReview?.resolvedAt, resolvedBy: clone(oldReview?.resolvedBy), judgeNote: oldReview?.judgeNote,
       revisions: clone(oldReview?.revisions ?? []) } : null;
     if (own && previous && input && claim && factReviewState(previous) === 'approved' && input.coinCap === coinCap) {
       const index = claims.findIndex(row => row.id === claim.id); if (index < 0) claims.push(claim); else claims[index] = claim;
-      const stateIndex = reviews.findIndex(row => row.id === claim.id);
-      if (stateIndex < 0) reviews.push(decision); else reviews[stateIndex] = decision;
-      return achievementPatch(claims, reviews);
+      if (decision) {
+        const stateIndex = reviews.findIndex(row => row.id === claim.id);
+        if (stateIndex < 0) reviews.push(decision); else reviews[stateIndex] = decision;
+      }
+      return achievementPatch(claims, reviews, room.current.records.decisions.reportReviews, room.current.achievementReports);
     }
     const submittedBy = reportActor(ctx);
     /** @type {import('../records/fact-record-types.js').AchievementClaim} */
@@ -326,7 +348,7 @@ const reportAchievement = {
       resolvedBy: own ? null : clone(submittedBy), judgeNote: '' });
     const index = claims.findIndex(row => row.id === next.id); if (index < 0) claims.push(next); else claims[index] = next;
     const stateIndex = reviews.findIndex(row => row.id === next.id); if (stateIndex < 0) reviews.push(nextReview); else reviews[stateIndex] = nextReview;
-    return achievementPatch(claims, reviews);
+    return achievementPatch(claims, reviews, room.current.records.decisions.reportReviews, room.current.achievementReports);
   },
 };
 const resolveAchievement = {
@@ -345,21 +367,22 @@ const resolveAchievement = {
     const previous = achievementRows(room).find(row => factInput(row).id === payload.reportId);
     if (!previous) reject('没有待确认的成就登记', 409);
     const input = factInput(previous);
-    const claims = clone(room.current.records.facts.achievementClaims), reviews = clone(room.current.achievementReports ?? []);
+    const claims = clone(room.current.records.facts.achievementClaims),
+       reviews = clone(room.current.records.decisions.reportReviews.achievementClaims ?? []);
     let report = claims.find(row => row.id === input.id), decision = reviews.find(row => row.id === input.id);
     if (!report) { report = { id: input.id, playerId: input.playerId, playerName: input.playerName, coinCap: input.coinCap,
       revision: input.revision, createdAt: input.createdAt, updatedAt: input.updatedAt,
       submittedBy: clone(input.submittedBy),
        revisions: Array.from({ length: factReview(previous)?.revisions?.length ?? 0 }, () => null), authority: 'human' }; claims.push(report); }
-    if (previous.observation) {
-      const at = reviews.indexOf(decision); decision = { id: input.id, revisions: clone(input.revisions ?? []) };
-      if (at < 0) reviews.push(decision); else reviews[at] = decision;
+    if (!decision) {
+      decision = { id: input.id, revisions: [] };
+      reviews.push(decision);
     }
     const resolvedBy = reportActor(ctx), judgeNote = noteText(payload.note);
     rememberReport(report, decision, previous, resolvedBy, ctx.at);
     Object.assign(report, { revision: (input.revision ?? 0) + 1, updatedAt: ctx.at, authority: 'human' });
     Object.assign(decision, { status: payload.approved ? 'approved' : 'rejected', resolvedAt: ctx.at, resolvedBy, judgeNote });
-    return achievementPatch(claims, reviews);
+    return achievementPatch(claims, reviews, room.current.records.decisions.reportReviews, room.current.achievementReports);
   },
 };
 /** @param {DraftRoom} room */
@@ -398,7 +421,7 @@ const restartBetaGame = {
     copyDraftFields(current.records.draft, previous.records.draft,
       ['rulesVersion', 'bans', 'banConfirmations', 'picks', 'pickConfirmations',
         'drawStartedAt', 'drawConfirmations', 'refreshes', 'godAnimalKey']);
-    if (previous.pickReadinessOverride !== undefined) current.pickReadinessOverride = clone(previous.pickReadinessOverride);
+    if (previous.records.decisions.pickReadinessOverride !== undefined) current.records.decisions.pickReadinessOverride = clone(previous.records.decisions.pickReadinessOverride);
     current.companionAttemptId = ctx.id();
     current.companionAttemptStartedAt = ctx.at;
     current.god = { ...emptyCurrent().god };

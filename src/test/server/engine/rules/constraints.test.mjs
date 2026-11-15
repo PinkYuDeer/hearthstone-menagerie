@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -81,11 +82,13 @@ test('rabbit catalog: failed upgrade with missing capacity → unknown; proven i
 test('R1.5 capacity: legacy screenshot receipts cannot replace a physical assessment', () => {
   // Persisted-input adapter boundary: screenshot workflow is not a fact source.
   const key = { requestId: 'use', playerId: 'p', gameRound: 2 };
-  const request = { id: 'use', status: 'approved', evidenceRevision: 1, payload: { effectiveRound: 2 },
+  const review = { id: 'use', status: 'approved', evidenceRevision: 1,
+    judgeUpdates: [{ kind: 'rabbit_unable_to_upgrade', playerId: 'p', evidenceRevision: 1, gameRound: 2 }] };
+  const execution = { id: 'use', payload: { effectiveRound: 2 },
     collaboration: { verifiedCannotUpgradePlayerIds: ['p'] },
-    judgeUpdates: [{ kind: 'rabbit_unable_to_upgrade', playerId: 'p', evidenceRevision: 1, gameRound: 2 }],
     replies: [{ id: 'reply', playerId: 'p', evidenceRevision: 1, attachments: ['attachment'] }] };
-  const room = { current: { skills: [request] } };
+  const room = { current: { records: { facts: createFactRecords(),
+    decisions: { ...createDecisionRecords(), declarationReviews: [review] } }, skills: [execution] } };
   const read = value => createRoomFacts(value).get('tavern.affordability', key);
   assert.equal(read(room).state, 'unknown');
   const assessment = { ...key, canUpgrade: false, acceptedCannotUpgrade: true, reviewedAt: 'reviewed',
@@ -94,9 +97,13 @@ test('R1.5 capacity: legacy screenshot receipts cannot replace a physical assess
   assert.equal(read({ current: { ...room.current, formalUpgradeAssessments: [assessment] } }).state, 'known');
   assert.equal(read({ current: { ...room.current, formalUpgradeAssessments: [{ ...assessment, availableCoins: assessment.upgradeCost, shortfall: 0 }] } })
     .value.exceptionAccepted, false);
-  for (const replacement of [{ ...request, replies: [] }, { ...request, evidenceRevision: 2 },
-    { ...request, collaboration: {} }, { ...request, withdrawn: true }])
-    assert.equal(read({ current: { skills: [replacement] } }).state, 'unknown');
+  for (const replacement of [
+    { review, execution: { ...execution, replies: [] } },
+    { review: { ...review, evidenceRevision: 2 }, execution },
+    { review, execution: { ...execution, collaboration: {} } },
+    { review: { ...review, status: 'withdrawn' }, execution },
+  ]) assert.equal(read({ current: { records: { facts: createFactRecords(), decisions: { ...createDecisionRecords(),
+    declarationReviews: [replacement.review] } }, skills: [replacement.execution] } }).state, 'unknown');
 });
 
 test('pangolin inverse: proven inability to play → exempt; open board/gift window → unknown', () => {
@@ -108,8 +115,8 @@ test('pangolin inverse: proven inability to play → exempt; open board/gift win
 
 test('lion catalog: natural elimination or aggregate completion flag → no actual adjudication proof', () => {
   assert.equal(verdict('elimination.adjudicate', known({ gameRound: 11 })), 'unknown');
-  const room = { current: {  skills: [{ id: 'use', status: 'approved',
-    executionConfirmed: true, collaboration: { playerIds: ['p'], completedAt: 'recorded' } }] , records: { facts: { ...createFactRecords(), eliminationRounds: { p: 11 } } }} };
+  const room = { current: { skills: [{ id: 'use',
+    executionConfirmed: true, collaboration: { playerIds: ['p'], completedAt: 'recorded' } }], records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'use', status: 'approved' }] },  facts: { ...createFactRecords(), eliminationRounds: { p: 11 } } }} };
   assert.equal(createRoomFacts(room).get('execution.confirmed', { requestId: 'use', playerId: 'p' }).state, 'unknown');
 });
 

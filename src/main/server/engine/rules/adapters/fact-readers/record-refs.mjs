@@ -1,4 +1,4 @@
-import { factInput, factReview, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
+import { factInput, factObservation, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 import { canonicalFactKey, human, uniqueRefs, roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 
 /** Canonical references for records already qualified by their read boundary. */
@@ -18,7 +18,7 @@ export function resolutionReferences(row) {
 const damageIdentity = entry => canonicalFactKey(Object.fromEntries(['killerId', 'gameRound', 'damage', 'outcome']
   .map(name => [name, entry[name] ?? null])));
 export function sourceRefs(room, record, collection) {
-  const row = factInput(record), review = factReview(record);
+  const row = factInput(record), observation = factObservation(record);
   const requestId = row.skillRequestId ?? row.requestId;
   const identity = { ...(collection === 'combatEvents' ? { eventId: row.id } : { reportId: row.reportId ?? row.id }),
     ...(requestId != null ? { requestId } : {}) };
@@ -39,8 +39,8 @@ export function sourceRefs(room, record, collection) {
   }
   const ledger = room.current?.ingestCombatLedger;
   const registrations = sameScope(ledger?.scope, roomScope(room)) ? Object.values(ledger.registrations ?? {})
-    .filter(saved => saved.recordId === row.id && saved.logicalKey === review?.ingestCombat?.logicalKey) : [];
-  const evidenceRefs = uniqueRefs([...(review?.evidenceRefs ?? []), ...(review?.ingestCombat?.evidenceRefs ?? []),
+    .filter(saved => saved.recordId === row.id && saved.logicalKey === observation?.ingestCombat?.logicalKey) : [];
+  const evidenceRefs = uniqueRefs([...(observation?.evidenceRefs ?? []), ...(observation?.ingestCombat?.evidenceRefs ?? []),
     ...registrations.flatMap(saved => saved.appliedPlan?.evidenceRefs ?? [])]);
   return [{ identity: canonicalFactKey(identity), key: canonicalFactKey(key), source: human(record) ? 'human' : collection,
     ...(evidenceRefs.length ? { evidenceRefs } : {}),

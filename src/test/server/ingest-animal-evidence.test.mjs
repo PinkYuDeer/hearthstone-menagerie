@@ -201,7 +201,7 @@ test('采集 viper 裁判优先：可信榜单第二名为A，裁判确认第三
   assert.equal(effects.length, 1);
   assert.equal(effects[0].recipient, g.ids[victim]); assert.equal(effects[0].delta, -2);
   assert.equal(effects.some(effect => effect.recipient === observedTarget), false);
-  assert.equal(g.raw().current.skills.find(row => row.id === use.id).payload.targetId, g.ids[victim]);
+  assert.equal(g.raw().current.records.decisions.declarationReviews.find(row => row.id === use.id).payload.targetId, g.ids[victim]);
   assert.deepEqual(companionFact(g, 'board.recruitStart', { gameRound: 4 }), board);
 });
 

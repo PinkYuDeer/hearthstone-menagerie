@@ -198,7 +198,7 @@ test('puffer 用户确认2026-11-06：同回合死亡按下一招募榜名次更
     assert.equal(result.terminal.value, 10);
     assert.deepEqual(points(result, 'skunk').map(row => row.delta), [0.5]);
     const reversed = structuredClone(g.room());
-    reversed.current.records.facts.entries.reverse(); reversed.current.skills.reverse();
+    reversed.current.records.facts.entries.reverse(); reversed.current.records.decisions.declarationReviews.reverse();
     const replay = deriveScores(g.rules, reversed);
     assert.deepEqual(replay.placements, result.placements);
     assert.deepEqual(replay.blasts, result.blasts);

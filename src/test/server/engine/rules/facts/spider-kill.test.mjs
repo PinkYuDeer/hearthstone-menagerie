@@ -23,14 +23,14 @@ const scores = g => effects(g).filter(row => row.kind === 'score');
 test('kill cause qualification: pending real report → unresolved source; actual approval yields a stable shared cause', () => {
   const g = game();
   g.action(g.actors[0], 'record_combat', { skillRequestId: g.requestId, killerId: g.ids[3], victimId: g.ids[2], gameRound: 10 });
-  const pending = g.room().current.combatReports.at(-1), before = structuredClone(g.room());
+  const pending = g.room().current.records.decisions.reportReviews.combatClaims.at(-1), before = structuredClone(g.room());
   assert.equal(read(g).items[0].state, 'unknown');
   assert.ok(read(g).refs.some(ref => ref.identity.reportId === pending.id)); assert.deepEqual(g.room(), before);
   assert.deepEqual(scores(g), []); assert.ok(derive(g).needs.some(row => row.state === 'unknown'));
   g.action(g.judge, 'resolve_combat_report', { reportId: pending.id, approved: true });
   const fact = read(g).items[0]; assert.equal(fact.state, 'known');
   assert.equal(fact.value.killerId, g.ids[3]);
-  assert.equal(fact.value.id, g.room().current.combatReports.find(row => row.id === pending.id).eventId);
+  assert.equal(fact.value.id, g.room().current.records.decisions.reportReviews.combatClaims.find(row => row.id === pending.id).eventId);
   const [effect] = scores(g); assert.equal(scores(g).length, 1);
   assert.equal(effect.recipient, g.ids[3]); assert.equal(effect.delta, spider.params.otherKillerPenalty);
   assert.ok(effect.refs.some(ref => ref.identity.eventId === fact.value.id));
@@ -39,23 +39,23 @@ test('kill cause qualification: pending real report → unresolved source; actua
 test('kill cause qualification: two approved killers → retain both sources and conflict; withdrawing wrong event restores one cause', () => {
   const g = game(), reports = [3, 4].map(killer => {
     g.action(g.actors[0], 'record_combat', { skillRequestId: g.requestId, killerId: g.ids[killer], victimId: g.ids[2], gameRound: 10 });
-    const reportId = g.room().current.combatReports.at(-1).id;
+    const reportId = g.room().current.records.decisions.reportReviews.combatClaims.at(-1).id;
     g.action(g.judge, 'resolve_combat_report', { reportId, approved: true });
     return { claim: structuredClone(g.room().current.records.facts.combatClaims.find(row => row.id === reportId)),
-      review: structuredClone(g.room().current.combatReports.find(row => row.id === reportId)) };
+      review: structuredClone(g.room().current.records.decisions.reportReviews.combatClaims.find(row => row.id === reportId)) };
   });
   g.rankings(); const [first, second] = reports.map(row => row.review.eventId), before = structuredClone(g.room());
   const disputed = read(g).items[0]; assert.equal(disputed.state, 'conflict'); assert.equal(disputed.reason, 'kill_attribution_conflict');
   assert.deepEqual(new Set(disputed.refs.map(ref => ref.identity.eventId)), new Set([first, second]));
   assert.deepEqual(scores(g), []); assert.ok(derive(g).needs.some(row => row.reason === 'kill_attribution_conflict'));
-  const reversedConflict = structuredClone(g.room()); reversedConflict.current.records.facts.combatEvents.reverse(); reversedConflict.current.combatReports.reverse();
+  const reversedConflict = structuredClone(g.room()); reversedConflict.current.records.facts.combatEvents.reverse(); reversedConflict.current.records.decisions.reportReviews.combatClaims.reverse();
   assert.deepEqual(read({ ...g, room: () => reversedConflict }).items, read(g).items);
   assert.deepEqual(g.room(), before); g.action(g.judge, 'remove_combat', { eventId: first });
   assert.equal(read(g).items[0].value.id, second); assert.equal(read(g).items[0].value.killerId, g.ids[4]);
   assert.equal(scores(g).length, 1); assert.equal(scores(g)[0].recipient, g.ids[4]);
   assert.equal(scores(g)[0].delta, spider.params.otherKillerPenalty);
   assert.deepEqual(g.room().current.records.facts.combatClaims.map(row => ({ id: row.id, killerId: row.killerId, victimId: row.victimId,
-    gameRound: row.gameRound, status: g.room().current.combatReports.find(review => review.id === row.id).status })), reports.map(({ claim }, index) => ({ id: claim.id, killerId: claim.killerId,
+    gameRound: row.gameRound, status: g.room().current.records.decisions.reportReviews.combatClaims.find(review => review.id === row.id).status })), reports.map(({ claim }, index) => ({ id: claim.id, killerId: claim.killerId,
     victimId: claim.victimId, gameRound: claim.gameRound, status: index ? 'approved' : 'revoked' })));
   assert.deepEqual(g.room().current.records.facts.combatEvents.map(row => row.id), [second]);
   // Current duplicate sources are a read-boundary input, rather than a second public write.
@@ -65,7 +65,7 @@ test('kill cause qualification: two approved killers → retain both sources and
   assert.equal(result[0].delta, spider.params.otherKillerPenalty);
   assert.deepEqual(new Set(result[0].refs.filter(ref => ref.identity.eventId != null).map(ref => ref.identity.eventId)),
     new Set([second, 'duplicate-current']));
-  const reversed = structuredClone(room); reversed.current.records.facts.combatEvents.reverse(); reversed.current.combatReports.reverse();
+  const reversed = structuredClone(room); reversed.current.records.facts.combatEvents.reverse(); reversed.current.records.decisions.reportReviews.combatClaims.reverse();
   assert.deepEqual(scores({ ...g, room: () => reversed }), result); assert.deepEqual(room, immutable);
 });
 

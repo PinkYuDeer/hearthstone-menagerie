@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -13,11 +14,11 @@ const submitted = (id, kind, payload, sourceUseId) => ({ id, playerId: 'A', owne
   ...(sourceUseId == null ? {} : { sourceUseId }) });
 function room() {
   return { roundNumber: 2, rounds: [{ number: 1, confirmedAt: '2026-11-11T12:00:00.000Z',
-    records: { draft: { ...createDraftRecords(), picks: { A: 'cat', B: 'deer' } },
+    records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'grant', status: 'approved' }, { id: 'declaration', status: 'approved' }] },  draft: { ...createDraftRecords(), picks: { A: 'cat', B: 'deer' } },
       declarations: { ...createDeclarationRecords(), uses: [
         submitted('grant', 'copy', { copiedAnimalKey: 'deer' }),
         submitted('declaration', 'use', { copiedAnimalKey: 'deer', targetId: 'C' }, 'grant'),
-      ] } }, god: {}, skills: [{ id: 'grant', status: 'approved' }, { id: 'declaration', status: 'approved' }] }] };
+      ] } }, god: {}, skills: [] }] };
 }
 
 test('history copy origin uses the supplied provider definition and retains selection without rewriting an archive', () => {
@@ -35,7 +36,7 @@ test('history rejects missing copy foreign keys and forbidden donors rather than
   const input = room();
   delete input.rounds[0].records.declarations.uses[1].sourceUseId;
   input.rounds[0].records.declarations.uses.push({ ...input.rounds[0].records.declarations.uses[0], id: 'second-grant' });
-  input.rounds[0].skills.push({ id: 'second-grant', status: 'approved' });
+  input.rounds[0].records.decisions.declarationReviews.push({ id: 'second-grant', status: 'approved' });
   const missing = readRoomHistory(input, definitions);
   assert.equal(missing.previousGame().declarations.some(row => row.useId === 'declaration'), false);
   assert.ok(missing.diagnostics.some(row => row.code === 'missing_history_copy_grant'));

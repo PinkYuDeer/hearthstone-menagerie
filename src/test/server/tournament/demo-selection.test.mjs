@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -12,7 +13,7 @@ const choice = (status, chosenAnimalKey = null) => ({ animalKey: 'chameleon', st
 function roomFor(actorType, record) {
   const ownerId = actorType === 'god' ? 'god' : 'p1';
   return { phase: 'pregame', roundNumber: 1, players: [{ id: 'p1' }, { id: 'p2' }], god: { id: 'god' },
-    current: { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords(),
+    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(),
       picks: { p1: actorType === 'god' ? 'turtle' : 'chameleon', p2: 'bear' },
       godAnimalKey: actorType === 'god' ? 'chameleon' : null, abilitySelections: record ? { [ownerId]: record } : {} } },
       god: actorType === 'god' ? { boundPlayerId: 'p1' } : {}, skills: [] } };
@@ -75,8 +76,7 @@ test('owner-only selection passes pending confirmations to find another owner wi
 
 test('isolated decision plans read registration schemas and obligation observations through ordinary input commands', () => {
   const room = roomFor('player', null); room.phase = 'playing'; room.current.records.draft.picks.p1 = 'koala';
-  setDeclarations(room, [submittedUse({ id: 'sleep-use', playerId: 'p1', animalKey: 'koala', payload: { gameRound: 4 } })],
-    [{ id: 'sleep-use', status: 'approved' }]);
+  setDeclarations(room, { uses: [submittedUse({ id: 'sleep-use', playerId: 'p1', animalKey: 'koala', payload: { gameRound: 4 } })], reviews: [{ id: 'sleep-use', status: 'approved' }] });
   room.current.obligations = { announcement: { state: 'open', kind: 'decide',
     instanceId: 'native:p1:koala', useId: 'sleep-use', content: { gameRound: 4,
       boundary: { observedRound: 3, boundary: 'before_combat_3s' }, reason: 'awaitingAnnouncement' } } };
@@ -94,8 +94,7 @@ test('isolated decision plans read registration schemas and obligation observati
 
 test('isolated ability-input fact needs resolve their registered participant basis, not a per-animal voter list', () => {
   const room = roomFor('player', null); room.phase = 'postgame'; room.current.records.draft.picks.p1 = 'dung-beetle';
-  setDeclarations(room, [submittedUse({ id: 'beetle-use', playerId: 'p1', animalKey: 'dung-beetle', payload: { tavernTier: 3 } })],
-    [{ id: 'beetle-use', status: 'approved' }]);
+  setDeclarations(room, { uses: [submittedUse({ id: 'beetle-use', playerId: 'p1', animalKey: 'dung-beetle', payload: { tavernTier: 3 } })], reviews: [{ id: 'beetle-use', status: 'approved' }] });
   room.current.obligations = { vote: { state: 'open', kind: 'fact',
     instanceId: 'beetle-use:need.ability.input:encoded-query', content: { query: { kind: 'ability.input', op: 'get',
       key: { registrationId: 'ballot', voterKind: 'player', voterId: 'p2' } } } } };

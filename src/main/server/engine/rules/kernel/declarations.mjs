@@ -157,7 +157,7 @@ function ownedUses(room, id, excludeUseId, definitions, suppression) {
 /** @param {DeclarationRoom} room */
 function checkPreviousTarget(room, id, targets, definitions) {
   if (!id.definition.declare.crossGame.noRepeatTarget || !targets.length) return;
-  const previous = (room.rounds ?? []).find(round => (round.number ?? round.roundNumber) === room.roundNumber - 1);
+  const previous = (room.rounds ?? []).find(round => round.number === room.roundNumber - 1);
   if (!previous) return;
   const priorRoom = { ...room, current: previous };
   for (const use of declarationUses(priorRoom)) {

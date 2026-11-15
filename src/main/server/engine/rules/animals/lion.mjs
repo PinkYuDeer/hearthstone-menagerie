@@ -225,13 +225,11 @@ export default defineAnimal({
         description: '决赛仅剩两人时，狮子完成裁决淘汰第二名，并获得本局第一名。', order: 11 },
       { id: 'fallen_lion_king', title: '王者落幕', description: '狮子的裁决实际淘汰了自己。', order: 18 },
     ],
-    forUse({ snapshot, results, declaration, instance, review, result, data, fromRound, finalRound, ownerName, helpers }) {
+    forUse({ snapshot, results, declaration, instance, review, result, fromRound, finalRound, ownerName, helpers }) {
       const awards = [];
       const { runtimeSkillEffect, eliminationRoundFor, currentLionBinding, evaluateLionSurvivorBoard } = helpers.readers;
-      if (Number.isInteger(result.rank) && result.rank >= 2 && result.rank <= 8 &&
-          (lionSelectionFor(declaration, review) === CURRENT_LION_SELECTION
-            ? review?.lionTargetState === 'bound' && (review?.executionConfirmed === true || review?.collaboration?.completedAt)
-            : data.targetId == null || review?.executionConfirmed === true || review?.collaboration?.completedAt)) {
+      const confirmed = helpers.readers.archivedExecutionConfirmed(snapshot, declaration);
+      if (Number.isInteger(result.rank) && result.rank >= 2 && result.rank <= 8 && confirmed) {
         try {
           const effect = runtimeSkillEffect(snapshot, declaration);
           if (!effect.immune && !effect.ineffective && !effect.awaitingTarget && effect.targetIds?.[0] === instance.subject &&
@@ -241,7 +239,7 @@ export default defineAnimal({
           }
         } catch { /* Missing execution facts do not prove self-elimination. */ }
       }
-      if (result.rank === 1 && (review?.executionConfirmed === true || review?.collaboration?.completedAt)) {
+      if (result.rank === 1 && confirmed) {
         if (snapshot.players.length !== 8) return awards;
         let effect;
         try { effect = runtimeSkillEffect(snapshot, declaration); } catch { return awards; }
@@ -250,7 +248,7 @@ export default defineAnimal({
         if (effect.immune || effect.ineffective || effect.awaitingTarget || results.get(targetId)?.rank !== 2) return awards;
         if (lionSelectionFor(declaration, review) === CURRENT_LION_SELECTION) {
           const binding = currentLionBinding(snapshot, declaration), board = binding?.board;
-          if (review?.lionTargetState !== 'bound' || board?.gameRound !== effectRound
+          if (board?.gameRound !== effectRound
             || board.phase !== 'recruit' || board.boundary !== 'round_start') return awards;
           const proof = evaluateLionSurvivorBoard({ room: snapshot, gameRound: effectRound, players: board.players });
           if (proof.state !== 'satisfied' || proof.boardDigest !== binding.boardDigest || proof.targetId !== binding.targetId

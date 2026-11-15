@@ -1,4 +1,5 @@
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 
 const residualFields = { combatEvents: 'combatEvents', combatClaims: 'combatReports', battleClaims: 'battleReports',
   damageClaims: 'damageReports', achievementClaims: 'achievementReports', coverageClaims: 'postgameCombatChecks',
@@ -21,13 +22,16 @@ export function appendReportCase(room, collection, { claim = null, review = null
   if (rows.some(row => typeof row.id !== 'string' || row.id !== rows[0].id))
     throw new TypeError('Fact report carriers require the same explicit id');
   if (claim) room.current.records.facts[collection].push(claim);
-  // J and O still share this residual carrier until their own migration stages.
-  if (review || observation) (room.current[field] ??= []).push({ ...review, ...observation });
+  room.current.records.decisions ??= createDecisionRecords();
+  if (review) room.current.records.decisions.reportReviews[collection].push(review);
+  if (observation) (room.current[field] ??= []).push(observation);
   return room;
 }
 
 export function setReportCases(room, collection, cases) {
   room.current.records.facts[collection] = [];
+  room.current.records.decisions ??= createDecisionRecords();
+  room.current.records.decisions.reportReviews[collection] = [];
   room.current[residualFields[collection]] = [];
   for (const record of cases) appendReportCase(room, collection, record);
   return room;

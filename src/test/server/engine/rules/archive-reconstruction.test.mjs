@@ -100,7 +100,7 @@ test('archive saved nonzero results.adjustment → independent human input resto
   row.adjustment = 2.5; row.finalScore += row.adjustment;
   const before = copy(source), found = inspectArchivedGame(source, 0);
   assert.equal(found.status, 'matched');
-  assert.equal(found.record.input.current.adjustments.C, 2.5);
+  assert.equal(found.record.input.current.records.decisions.scoreAdjustments.C, 2.5);
   assert.equal(found.record.output.results.find(row => row.playerId === 'C').finalScore, row.finalScore);
   assert.deepEqual(source, before);
   assert.deepEqual(found.record.input, reconstructArchivedGame(source, 0));
@@ -174,7 +174,7 @@ test('archive blocked animal missing evidence → excluded before comparison', (
   const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'fox')
     .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved', id: 'archived-fox' }).productRoom();
   game.records.draft.picks.A = authored.current.records.draft.picks.A;
-  game.records.declarations = copy(authored.current.records.declarations); game.skills = copy(authored.current.skills);
+  game.records.declarations = copy(authored.current.records.declarations); game.records.decisions = copy(authored.current.records.decisions); game.skills = copy(authored.current.skills);
   const found = excluded(source, 'missing-archived-evidence');
   assert.ok(found.needs.length > 0);
 });
@@ -187,7 +187,7 @@ test('archive diagnostics (duplicate accepted declaration identity) → explicit
   // Corrupt persisted identity is intentional at the pure archive input boundary.
   game.records.declarations = copy(authored.current.records.declarations);
   game.records.declarations.uses = [copy(authored.current.records.declarations.uses[0]), copy(authored.current.records.declarations.uses[0])];
-  game.skills = copy(authored.current.skills);
+  game.records.decisions = copy(authored.current.records.decisions); game.skills = copy(authored.current.skills);
   const found = excluded(source, 'blocked-archived-derivation');
   assert.ok(found.diagnostics.some(row => row.code === 'ambiguous_use_id'));
 });
@@ -296,7 +296,7 @@ test('archive approved weasel original declaration → real engine preserves sco
   const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('D', 'weasel')
     .declare('D', { targetId: 'H' }, { status: 'approved', id: 'saved-weasel' }).productRoom();
   game.records.declarations = copy(authored.current.records.declarations);
-  game.skills = copy(authored.current.skills);
+  game.records.decisions = copy(authored.current.records.decisions); game.skills = copy(authored.current.skills);
   for (const [playerId, delta] of [['D', 1], ['H', -1]]) {
     const row = game.results.find(row => row.playerId === playerId);
     row.skillScore = delta; row.finalScore += delta;
@@ -410,7 +410,7 @@ test('real archived reflection receipt → replay uses archived referees/policy 
   const before = copy(source), found = inspectArchivedGame(source, 1);
   assert.equal(found.status, 'matched'); assert.deepEqual(source, before);
   assert.equal(found.record.input.formalCompanion.enabled, false);
-  assert.deepEqual(found.record.input.judges, game.referees.map(({ id }) => ({ id })));
+  assert.deepEqual(found.record.input.judges, game.records.decisions.referees.map(({ id }) => ({ id })));
   assert.equal(found.record.output.results.find(row => row.playerId === skunk).skillScore, 0.5);
   const without = copy(source); delete without.rounds[1].obligationRecords;
   without.rounds[1].obligations = found.record.input.current.obligations;
@@ -423,7 +423,7 @@ test('archive ledger context rejects missing referees, mixed policy, altered def
     source.rounds[1].obligationRecords[key].history.at(-1).definition?.kind === 'confirmExecution');
   assert.ok(rowKey);
   const cases = [
-    [room => { delete room.rounds[1].referees; }, 'missing-archived-input', 'referees'],
+    [room => { delete room.rounds[1].records.decisions.referees; }, 'missing-archived-input', 'referees'],
     [room => { room.rounds[1].obligationRecords[rowKey].generation++; }, 'invalid-archived-input', 'obligationRecords'],
     [room => { room.rounds[1].obligationRecords[rowKey].history.at(-1).scope.roomRound = 99; }, 'conflicting-archived-scope', null],
     [room => { room.rounds[1].obligationRecords[rowKey].history.at(-1).definition.content.mechanical = true; },

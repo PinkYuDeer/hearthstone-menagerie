@@ -7,5 +7,5 @@ export default defineFact({
   kind: 'execution.confirmed', scope: 'turnPlayer', shape: { confirmed: 'boolean' },
   boundary: 'effectWindow', coverage: null, visibility: 'judge', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'execution-confirmation', authority: 'judge' } },
-  read: executionConfirmation, keys: executionConfirmationKeys, sourceModule: import.meta.url,
+  read: (room, key) => executionConfirmation(room, key), keys: executionConfirmationKeys, sourceModule: import.meta.url,
 });

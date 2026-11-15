@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
@@ -18,7 +19,7 @@ const at = '2026-11-08T11:30:00.000Z';
 function room() {
   return { id: 'physical-record-room', roundNumber: 1, phase: 'playing',
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    rounds: [], settings: {}, current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) , facts: { ...createFactRecords(), physicalPlacements: [], eliminationRounds: {}, entries: [] }}, god: {}, skills: [],
+    rounds: [], settings: {}, current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) , facts: { ...createFactRecords(), physicalPlacements: [], eliminationRounds: {}, entries: [] }}, god: {}, skills: [],
        rankings: [],   combatEvents: [], battleReports: [],
       adjustments: {}, notes: {} } };
 }
@@ -45,7 +46,7 @@ test('duplicate physical placement is conflict while contradictory public rankin
 
 test('a declaration is not a death: elephant approval cannot become a timeline elimination', () => {
   const input = room(); input.current.records.draft.picks.B = 'elephant';
-  setDeclarations(input, [], [{ id: 'elephant-approval', status: 'approved', payload: { gameRound: 3 }, abilityRef: { playerId: 'B', ownerId: 'B', actorType: 'player', animalKey: 'elephant' } }]);
+  setDeclarations(input, { uses: [], reviews: [{ id: 'elephant-approval', status: 'approved', abilityRef: { playerId: 'B', ownerId: 'B', actorType: 'player', animalKey: 'elephant' } }] });
   const timeline = buildRoomTimeline(input);
   assert.equal(timeline.eliminationRound('B').state, 'unknown');
   assert.equal(timeline.eliminationRoundFor('B'), undefined);
@@ -63,8 +64,7 @@ test('human scalar correction has priority over incompatible actual deaths and o
 
 test('source-active real deaths choose the earliest round, but later ghost battles cannot create another physical death', () => {
   const input = room(); setReportCases(input, 'combatEvents', [{ claim: event('late', 'A', 'B', 8) }, { claim: event('early', 'C', 'B', 4) },
-    { claim: event('ghost', 'B', 'D', 6) }, { claim: event('inactive', 'A', 'E', 2),
-      observation: { id: 'inactive', ingestCombat: { state: 'withdrawn' } } }]);
+    { claim: event('ghost', 'B', 'D', 6) }, { observation: { ...event('inactive', 'A', 'E', 2), ingestCombat: { state: 'withdrawn', authority: 'ingest_auto' } } }]);
   const facts = createRoomFacts(input);
   assert.equal(facts.get('eliminationRound', { playerId: 'B' }).value, 4);
   assert.equal(facts.get('eliminationRound', { playerId: 'D' }).state, 'unknown');
@@ -111,7 +111,7 @@ test('sealed physical placement and death pool determine terminal without a pers
 
 test('initial armor never derives a physical opening from approved declaration payload, even on an old query coordinate', () => {
   const input = room(); input.current.records.draft.picks.A = 'goshawk';
-  setDeclarations(input, [submittedUse({ id: 'hawk', playerId: 'A', animalKey: 'goshawk', kind: 'use', payload: {} })], [{ id: 'hawk', status: 'approved', payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) } }]);
+  setDeclarations(input, { uses: [submittedUse({ id: 'hawk', playerId: 'A', animalKey: 'goshawk', kind: 'use', payload: {} })], reviews: [{ id: 'hawk', status: 'approved' }], executions: [{ id: 'hawk', payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) } }] });
   assert.equal(initialArmor.read(input, { requestId: 'hawk', compatibility: true }).state, 'unknown');
   fact(input, 'armor.initial', {}, { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) });
   assert.equal(createRoomFacts(input).get('armor.initial', { playerId: 'B' }).value, 3);

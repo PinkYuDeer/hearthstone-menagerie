@@ -1,4 +1,8 @@
-import { factRecords, factRecordRows, factCollectionFor, factInput, factReview, factReviewState, factWithdrawn, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
+import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
+import {
+  factRecords, factRecordRows, factCollectionFor, factInput, factObservation, factReviewState, factWithdrawn,
+  eliminationValues,
+} from '#server/engine/rules/shared/fact-records.mjs';
 /** Read-only room facts. A missing observation is never a zero. */
 import { isImmutable } from '#server/engine/rules/shared/immutable.mjs';
 
@@ -14,7 +18,8 @@ export const requestedBounds = window => {
   return { from: selected ? Math.min(...selected) : window.from, until: selected ? Math.max(...selected) : window.until };
 };
 export const keyObject = key => key && typeof key === 'object' ? key : { playerId: key };
-export const active = row => !!row && (!factReview(row)?.ingestCombat || factReview(row).ingestCombat.state === 'active');
+export const active = row => !!row && ((row.record ?? row).claim != null
+  || !factObservation(row)?.ingestCombat || factObservation(row).ingestCombat.state === 'active');
 export const approved = row => active(row) && factReviewState(row) === 'approved';
 export const human = row => {
   const record = row?.record ?? row;
@@ -35,7 +40,8 @@ export const lionScope = room => ({ ...roomScope(room), gameUuid: room.formalCom
 export const rosterKeys = room => (room.players ?? []).map(({ id }) => ({ playerId: id }));
 export const recordKeys = (field, predicate = () => true) => room => {
   const collection = factCollectionFor(field);
-  const records = collection ? factRecordRows(room, collection) : room.current?.[field] ?? [];
+  const records = collection ? factRecordRows(room, collection)
+    : field === 'formalExecutionEvidence' ? executionEvidenceRows(room) : room.current?.[field] ?? [];
   return records.filter(predicate).map(record => {
     const row = collection ? factInput(record) : record;
     return { id: row.id, requestId: row.skillRequestId ?? row.requestId, playerId: row.playerId,

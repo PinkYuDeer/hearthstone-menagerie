@@ -40,7 +40,7 @@ test('legal player declaration is automatically approved exactly once without ma
   assert.deepEqual(raw.current.executionConfirmations, before.current.executionConfirmations);
   assert.equal(Object.hasOwn(use, 'targetIds'), false); assert.equal(Object.hasOwn(use, 'summary'), false);
   f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] }, operationId: 'pregame-deer-operation-0001' });
-  assert.equal(f.raw().current.skills.length, 1); assert.equal(f.derives() - count, 1);
+  assert.equal(f.raw().current.records.decisions.declarationReviews.length, 1); assert.equal(f.derives() - count, 1);
   assert.equal(dto.current.skills[0].id, use.id);
 });
 
@@ -123,7 +123,7 @@ test('unchanged resolve and automatic acceptance do not advance declaration vers
   const unchanged = declarationUses(f.raw())[0];
   assert.equal(unchanged.revision, original.revision); assert.equal(declarationReview(f.raw(), unchanged).evidenceRevision, originalReview.evidenceRevision);
   assert.deepEqual(declarationReview(f.raw(), unchanged).judgeUpdates.slice(0, originalReview.judgeUpdates.length), originalReview.judgeUpdates);
-  const saved = f.engine.serialize(), pending = saved.rooms[f.room.id].current.skills[0]; pending.status = 'pending';
+  const saved = f.engine.serialize(), pending = saved.rooms[f.room.id].current.records.decisions.declarationReviews[0]; pending.status = 'pending';
   f.engine.restore(saved);
   assert.equal(f.engine.acceptFormalDeclarations(f.room.id).actions.length, 1);
   const accepted = declarationUses(f.raw())[0];
@@ -139,8 +139,8 @@ test('start_game validates exact missing declarations and audits actual non-use 
   assert.deepEqual(f.engine.serialize(), before);
   const count = f.derives(), dto = f.act(f.judge, 'start_game', { skipPregamePlayerIds: [ids(f)[0]] });
   assert.equal(dto.phase, 'playing'); assert.equal(f.derives() - count, 2);
-  assert.deepEqual(f.raw().current.skills, []);
-  const audits = Object.values(f.raw().current.declarationWaivers); assert.equal(audits.length, 1);
+  assert.deepEqual(f.raw().current.records.decisions.declarationReviews, []);
+  const audits = Object.values(f.raw().current.records.decisions.declarationWaivers); assert.equal(audits.length, 1);
   assert.deepEqual(audits[0].playerIds, [ids(f)[0]]);
   assert.ok(Object.values(f.raw().current.obligations).every(row => row.receipts.length === 0));
 });
@@ -151,14 +151,14 @@ test('declaration skips never waive real notification acknowledgement obligation
     && row.blocks.includes('pregame->playing') && row.state === 'open');
   assert.ok(acknowledgement.length > 0, 'the real passive rule generated pregame recipient work');
   assert.throws(() => f.act(f.judge, 'start_game', { skipPregamePlayerIds: [] }), { status: 409 });
-  assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(f.raw().current.skills, []);
+  assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(f.raw().current.records.decisions.declarationReviews, []);
 });
 
 test('pending input can be revalidated by private server method without a human approval prerequisite', () => {
   const f = setup();
   f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] } });
   const saved = f.engine.serialize();
-  saved.rooms[f.room.id].current.skills[0].status = 'pending';
+  saved.rooms[f.room.id].current.records.decisions.declarationReviews[0].status = 'pending';
   f.engine.restore(saved);
   const result = f.engine.acceptFormalDeclarations(f.room.id);
   assert.equal(result.actions.length, 1); assert.deepEqual(result.waiting, []);
@@ -201,7 +201,7 @@ test('koi activation records one server lock and publishes the same roll without
   const roll = raw.current.records.declarations.diceRolls[0];
   assert.equal(roll.useId, declarationUses(raw)[0].id); assert.equal(roll.id, operationId);
   assert.deepEqual(roll.dice, [1, 1]);
-  assert.equal(declarationReview(raw, declarationUses(raw)[0]).operationId, operationId);
+  assert.equal(raw.current.skills.find(row => row.id === declarationUses(raw)[0].id).operationId, operationId);
   assert.equal(declarationUses(raw)[0].koiRoll, undefined); assert.equal(declarationUses(raw)[0].payload.dice, undefined);
   assert.deepEqual(own.current.skills[0].koiRoll.dice, roll.dice);
   assert.deepEqual(anonymous.current.skills[0].koiRoll, own.current.skills[0].koiRoll);

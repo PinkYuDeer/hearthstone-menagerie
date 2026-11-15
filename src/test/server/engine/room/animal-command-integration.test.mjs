@@ -85,12 +85,12 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     // A real earlier tie proves the observed list is known after the late victory is excluded.
     for (const [gameRound, outcome] of [[boundary - 2, 'tie'], [boundary + 1, 'win']]) {
       g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound, opponentId: g.ids[2], outcome });
-      g.action(g.judge, 'resolve_skill_battle', { reportId: g.room().current.battleReports.at(-1).id, approved: true });
+      g.action(g.judge, 'resolve_skill_battle', { reportId: g.room().current.records.decisions.reportReviews.battleClaims.at(-1).id, approved: true });
     }
     const correct = gameRound => {
       for (const id of g.ids.slice(1)) g.action(g.judge, 'set_elimination_round', { playerId: id, gameRound });
     };
-    const projected = room => deriveScores(ruleSet, room), audit = structuredClone(g.room().current.battleReports);
+    const projected = room => deriveScores(ruleSet, room), audit = structuredClone(g.room().current.records.decisions.reportReviews.battleClaims);
     const claims = structuredClone(g.room().current.records.facts.battleClaims);
     correct(7); const original = projected(g.room());
     assert.equal(effects(original).filter(row => row.delta !== 0).length, 2);
@@ -98,16 +98,16 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     assert.deepEqual(original.needs, []);
     correct(5); const excluded = projected(g.room());
     assert.deepEqual(effects(excluded), []); assert.deepEqual(excluded.needs, []);
-    assert.deepEqual(g.room().current.battleReports, audit);
+    assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims, audit);
     assert.deepEqual(g.room().current.records.facts.battleClaims, claims);
     correct(7); const restored = projected(g.room());
-    assert.deepEqual(effects(restored), effects(original)); assert.deepEqual(g.room().current.battleReports, audit);
+    assert.deepEqual(effects(restored), effects(original)); assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims, audit);
     assert.deepEqual(g.room().current.records.facts.battleClaims, claims);
     assert.equal(restored.settlement.state, 'partial'); assert.equal(restored.settlement.results, null);
     assert.ok(restored.diagnostics.every(row => row.kind === 'unmigratedAnimal'));
     const reloaded = createTestEngine(g.engine.serialize());
     assert.deepEqual(effects(projected(reloaded.getPrivateRoom(g.room().id))), effects(original));
-    assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.battleReports, audit);
+    assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.records.decisions.reportReviews.battleClaims, audit);
     assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.records.facts.battleClaims, claims);
     const victoryId = claims.find(row => row.outcome === 'win').id;
     g.action(g.judge, 'remove_skill_battle', { reportId: victoryId });
@@ -115,7 +115,7 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     const record = () => {
       g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound: boundary + 1,
         opponentId: g.ids[2], outcome: 'win' });
-      return g.room().current.battleReports.at(-1).id;
+      return g.room().current.records.decisions.reportReviews.battleClaims.at(-1).id;
     };
     const rejectedId = record();
     assert.ok(projected(g.room()).needs.some(row => row.query.kind === 'battle.result'));
@@ -127,7 +127,7 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     assert.deepEqual(effects(replacement).filter(row => row.delta !== 0).map(row => row.delta), [reward, reward]);
     assert.ok(effects(replacement).filter(row => row.delta !== 0)
       .every(row => row.refs.some(ref => ref.kind === 'battle.result' && ref.key.id === replacementId)));
-    assert.deepEqual(g.room().current.battleReports.map(row => row.status), ['approved', 'withdrawn', 'rejected', 'approved']);
+    assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims.map(row => row.status), ['approved', 'withdrawn', 'rejected', 'approved']);
     const replacementReload = createTestEngine(g.engine.serialize());
     assert.deepEqual(effects(projected(replacementReload.getPrivateRoom(g.room().id))), effects(replacement));
   });
@@ -169,36 +169,36 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound: 7,
       opponentId: g.ids[2], tribes: peacock.params.tribes.slice(0, 1),
       selfCount: peacock.params.minCount, opponentCount: peacock.params.minCount });
-    const reportId = g.room().current.battleReports.at(-1).id;
+    const reportId = g.room().current.records.decisions.reportReviews.battleClaims.at(-1).id;
     g.action(g.judge, 'resolve_skill_battle', { reportId, approved: true });
     const correct = gameRound => {
       for (const id of g.ids.slice(1)) g.action(g.judge, 'set_elimination_round', { playerId: id, gameRound });
     };
-    const projected = room => deriveScores(ruleSet, room), audit = structuredClone(g.room().current.battleReports);
+    const projected = room => deriveScores(ruleSet, room), audit = structuredClone(g.room().current.records.decisions.reportReviews.battleClaims);
     const claims = structuredClone(g.room().current.records.facts.battleClaims);
     correct(7); const original = projected(g.room());
     assert.deepEqual(effects(original).map(row => row.delta), [reward, reward]);
     assert.deepEqual(original.needs, []);
     correct(5); const excluded = projected(g.room());
     assert.ok(effects(excluded).every(row => row.delta === 0)); assert.deepEqual(excluded.needs, []);
-    assert.deepEqual(g.room().current.battleReports, audit);
+    assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims, audit);
     assert.deepEqual(g.room().current.records.facts.battleClaims, claims);
     correct(7); const restored = projected(g.room());
-    assert.deepEqual(effects(restored), effects(original)); assert.deepEqual(g.room().current.battleReports, audit);
+    assert.deepEqual(effects(restored), effects(original)); assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims, audit);
     assert.deepEqual(g.room().current.records.facts.battleClaims, claims);
     // Other public picks remain explicitly unmigrated in this isolated rule set.
     assert.equal(restored.settlement.state, 'partial'); assert.equal(restored.settlement.results, null);
     assert.ok(restored.diagnostics.every(row => row.kind === 'unmigratedAnimal'));
     const reloaded = createTestEngine(g.engine.serialize());
     assert.deepEqual(effects(projected(reloaded.getPrivateRoom(g.room().id))), effects(original));
-    assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.battleReports, audit);
+    assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.records.decisions.reportReviews.battleClaims, audit);
     assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.records.facts.battleClaims, claims);
     g.action(g.judge, 'remove_skill_battle', { reportId });
     assert.deepEqual(effects(projected(g.room())), []);
     const record = () => {
       g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound: 7,
         opponentId: g.ids[2], tribes: peacock.params.tribes.slice(0, 1), selfCount: 0, opponentCount: 0 });
-      return g.room().current.battleReports.at(-1).id;
+      return g.room().current.records.decisions.reportReviews.battleClaims.at(-1).id;
     };
     const rejectedId = record();
     assert.ok(projected(g.room()).needs.some(row => row.query.kind === 'tribe.count'));
@@ -209,11 +209,11 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     assert.deepEqual(replacement.needs, []);
     assert.deepEqual(effects(replacement).map(row => row.delta), [penalty, penalty]);
     assert.ok(effects(replacement).every(row => row.refs.some(ref => ref.kind === 'tribe.count' && ref.key.id === replacementId)));
-    assert.deepEqual(g.room().current.battleReports.map(row => row.status), ['withdrawn', 'rejected', 'approved']);
+    assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims.map(row => row.status), ['withdrawn', 'rejected', 'approved']);
     for (const field of ['id', 'skillRequestId', 'gameRound', 'selfCount', 'opponentCount'])
       assert.deepEqual(g.room().current.records.facts.battleClaims[0][field], claims[0][field]);
     for (const field of ['id', 'approvedAt'])
-      assert.deepEqual(g.room().current.battleReports[0][field], audit[0][field]);
+      assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims[0][field], audit[0][field]);
     const replacementReload = createTestEngine(g.engine.serialize());
     assert.deepEqual(effects(projected(replacementReload.getPrivateRoom(g.room().id))), effects(replacement));
   });

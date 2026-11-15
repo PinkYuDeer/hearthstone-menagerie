@@ -1,3 +1,4 @@
+/** @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch */
 /** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Physical placement, death and first-game binding inputs. Never rule rankings. */
 import { reject as fail } from '#server/engine/room/authority.mjs';
@@ -32,7 +33,7 @@ function orderedEliminations(room, ids) {
   return order;
 }
 function audit(room, payload, ctx, previous, next) {
-  return [...(room.current.manualRuleHistory ?? []), { id: ctx.id(), type: payload.type, at: ctx.at,
+  return [...(room.current.records.decisions.ruleHistory ?? []), { id: ctx.id(), type: payload.type, at: ctx.at,
     actor: { role: ctx.actor.role, id: ctx.actor.id, name: ctx.actor.name ?? null },
     ...(payload.operationId ? { operationId: payload.operationId } : {}), previous, next }];
 }
@@ -41,7 +42,8 @@ function audit(room, payload, ctx, previous, next) {
 function command(type, authority, validate, write, recordPaths) {
   return { type, authority, phases, recordPaths, validate, write };
 }
-const placementPaths = ['current.records.facts.physicalPlacements', 'current.records.facts.eliminationRounds', 'current.manualRuleHistory',
+const placementPaths = ['current.records.facts.physicalPlacements', 'current.records.facts.eliminationRounds',
+   'current.records.decisions.ruleHistory',
   'current.records.facts.entries', 'current.records.facts.settlementOwnership'];
 /** @param {DraftRoom} room
  * @param {import('../records/room-record-types.js').DraftRecordPatch} patch
@@ -94,8 +96,10 @@ const commands = [
       fail('该选手已登记其他名次，请先清除原名次', 409);
   }, (room, payload, ctx) => {
     const order = orderOf(room), previous = [...order]; order[payload.rank - 1] = payload.playerId;
-    return physicalPatch(room, payload, ctx, { 'current.records.facts.physicalPlacements': order,
-      'current.manualRuleHistory': audit(room, payload, ctx, { physicalRankings: previous }, { physicalRankings: order }) });
+    return physicalPatch(room, payload, ctx, /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.facts.physicalPlacements': order,
+      'current.records.decisions.ruleHistory': audit(room, payload, ctx, { physicalRankings: previous }, { physicalRankings: order }) }
+));
   }, placementPaths),
   command('record_elimination', ['judge', 'player'], (room, payload, ctx) => {
     exact(payload, ['playerId']); registrar(room, ctx); participant(room, payload.playerId);
@@ -104,8 +108,10 @@ const commands = [
   }, (room, payload, ctx) => {
     const order = orderOf(room), previous = [...order];
     for (let index = 7; index >= 1; index--) if (order[index] == null) { order[index] = payload.playerId; break; }
-    return physicalPatch(room, payload, ctx, { 'current.records.facts.physicalPlacements': order,
-      'current.manualRuleHistory': audit(room, payload, ctx, { physicalRankings: previous }, { physicalRankings: order }) });
+    return physicalPatch(room, payload, ctx, /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.facts.physicalPlacements': order,
+      'current.records.decisions.ruleHistory': audit(room, payload, ctx, { physicalRankings: previous }, { physicalRankings: order }) }
+));
   }, placementPaths),
   command('undo_elimination', ['judge', 'player'], (room, payload, ctx) => {
     exact(payload, ['playerId']); registrar(room, ctx); participant(room, payload.playerId);
@@ -113,9 +119,11 @@ const commands = [
   }, (room, payload, ctx) => {
     const order = orderedEliminations(room, eliminated(room).filter(id => id !== payload.playerId));
     const deaths = { ...room.current.records.facts.eliminationRounds }; delete deaths[payload.playerId];
-    return physicalPatch(room, payload, ctx, { 'current.records.facts.physicalPlacements': order, 'current.records.facts.eliminationRounds': deaths,
-      'current.manualRuleHistory': audit(room, payload, ctx,
-        { physicalRankings: orderOf(room), eliminationRounds: room.current.records.facts.eliminationRounds }, { physicalRankings: order, eliminationRounds: deaths }) });
+    return physicalPatch(room, payload, ctx, /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.facts.physicalPlacements': order, 'current.records.facts.eliminationRounds': deaths,
+      'current.records.decisions.ruleHistory': audit(room, payload, ctx,
+        { physicalRankings: orderOf(room), eliminationRounds: room.current.records.facts.eliminationRounds }, { physicalRankings: order, eliminationRounds: deaths }) }
+));
   }, placementPaths),
   command('move_elimination', ['judge', 'player'], (room, payload, ctx) => {
     exact(payload, ['playerId', 'rank']); registrar(room, ctx); participant(room, payload.playerId);
@@ -124,8 +132,11 @@ const commands = [
   }, (room, payload, ctx) => {
     const ids = eliminated(room).filter(id => id !== payload.playerId); ids.splice(8 - payload.rank, 0, payload.playerId);
     const order = orderedEliminations(room, ids);
-    return physicalPatch(room, payload, ctx, { 'current.records.facts.physicalPlacements': order,
-      'current.manualRuleHistory': audit(room, payload, ctx, { physicalRankings: orderOf(room) }, { physicalRankings: order }) });
+    return physicalPatch(room, payload, ctx, /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.facts.physicalPlacements': order,
+      'current.records.decisions.ruleHistory': audit(room, payload, ctx, { physicalRankings: orderOf(room) },
+         { physicalRankings: order }) }
+));
   }, placementPaths),
   command('set_elimination_round', ['judge'], (room, payload) => {
     exact(payload, ['playerId', 'gameRound']); participant(room, payload.playerId);
@@ -133,14 +144,17 @@ const commands = [
   }, (room, payload, ctx) => {
     const deaths = { ...room.current.records.facts.eliminationRounds };
     if (payload.gameRound === null) delete deaths[payload.playerId]; else deaths[payload.playerId] = payload.gameRound;
-    return physicalPatch(room, payload, ctx, { 'current.records.facts.eliminationRounds': deaths,
-      'current.manualRuleHistory': audit(room, payload, ctx, { eliminationRounds: room.current.records.facts.eliminationRounds }, { eliminationRounds: deaths }) });
+    return physicalPatch(room, payload, ctx, /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.facts.eliminationRounds': deaths,
+      'current.records.decisions.ruleHistory': audit(room, payload, ctx,
+         { eliminationRounds: room.current.records.facts.eliminationRounds }, { eliminationRounds: deaths }) }
+));
   }, placementPaths),
-  { type: 'bind_god', authority: ['judge'], phases: ['playing'], recordPaths: ['current.god.manualBinding'],
+  { type: 'bind_god', authority: ['judge'], phases: ['playing'], recordPaths: ['current.records.decisions.godBinding'],
     validate(room, payload) {
       exact(payload, ['playerId', 'gameRound', 'rankings', 'alivePlayerIds']);
       if (room.roundNumber !== 1) fail('后续局按累计总积分自动确定共生对象', 409);
-      if (room.current.god?.manualBinding || room.current.god?.boundPlayerId) fail('本局共生对象已经确认，不能更改', 409);
+      if (room.current.records.decisions.godBinding || room.current.god?.boundPlayerId) fail('本局共生对象已经确认，不能更改', 409);
       if (payload.gameRound !== 8) fail('首局共生只能在第 8 回合开始时确认', 409);
       const order = payload.rankings ?? (payload.playerId == null ? payload.alivePlayerIds : undefined);
       if (order != null) {
@@ -159,9 +173,11 @@ const commands = [
         const death = actual.find(row => row.playerId === player.id)?.outcome;
         return death?.state !== 'known' || death.value >= payload.gameRound;
       }).map(player => player.id);
-      return { patch: { 'current.god.manualBinding': { playerId: rankings?.at(-1) ?? payload.playerId,
+      return { patch: /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.decisions.godBinding': { playerId: rankings?.at(-1) ?? payload.playerId,
         gameRound: payload.gameRound, alivePlayerIds: [...alivePlayerIds], ...(rankings ? { rankings: [...rankings] } : {}),
-        actor: { role: ctx.actor.role, id: ctx.actor.id }, at: ctx.at, ...(payload.operationId ? { operationId: payload.operationId } : {}) } } };
+        actor: { role: ctx.actor.role, id: ctx.actor.id }, at: ctx.at, ...(payload.operationId ? { operationId: payload.operationId } : {}) } }
+) };
     } },
 ];
 export const PLAYING_COMMANDS = [...commands, ...PLAYING_COMBAT_COMMANDS, ...PLAYING_FACT_COMMANDS, ...PLAYING_EXECUTION_COMMANDS];

@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -123,10 +124,10 @@ const copier = animal('test-copier', { copy: 'forbidden' }, { archetype: 'meta',
     subject: choice.subject, origin: choice.origin === 'symbiosis' ? 'symbiosis' : 'copy',
     state: copy.current ? state : 'revoked', grantWindow: choice.window, sourceUseId: copy.useId })) });
 const room = (definition, { copy = false, roundNumber = 1 } = {}) => ({ players, roundNumber, god: { id: 'GOD' }, current: {
-  records: { declarations: { ...createDeclarationRecords(), uses: copy ? [submittedUse({ id: 'copy-use', playerId: 'SOURCE', animalKey: copier.key, kind: 'copy',
+  records: { decisions: { ...createDecisionRecords(), declarationReviews: copy ? [{ id: 'copy-use', status: 'approved' }] : [] },  declarations: { ...createDeclarationRecords(), uses: copy ? [submittedUse({ id: 'copy-use', playerId: 'SOURCE', animalKey: copier.key, kind: 'copy',
     payload: { targetId: 'DONOR', copiedAnimalKey: definition.key } })] : [] }, draft: { ...createDraftRecords(), picks: { SOURCE: copy ? copier.key : definition.key, DONOR: definition.key },
     godAnimalKey: definition.key } }, god: { boundPlayerId: 'TARGET' },
-  skills: copy ? [{ id: 'copy-use', status: 'approved' }] : [],
+  skills: [],
 } });
 for (const value of INTERACTION_POLICIES.copy) test(`generated copy.${value}: text agrees with actual copied grant eligibility`, () => {
   const definition = animal('test-signal', { copy: value });

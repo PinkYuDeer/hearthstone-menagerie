@@ -1,3 +1,4 @@
+/** @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch */
 /** Private companion capabilities admit observations, never rule conclusions. */
 import { reject } from '#server/engine/room/authority.mjs';
 import { acceptIngestSnapshot, validateIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
@@ -98,10 +99,11 @@ function confirmedTargetUse(room, payload, commandType = 'confirm_viper_target')
   return { use, ...registration.validate(payload, { selected: { use }, players: room.players, fail: reject }) };
 }
 const viper = { type: 'confirm_viper_target', authority: ['judge'], phases,
-  recordPaths: ['current.skills', 'current.records.declarations.uses'],
+  recordPaths: ['current.records.decisions.declarationReviews', 'current.records.declarations.uses'],
   validate(room, payload) { confirmedTargetUse(room, payload); },
   write(room, payload, ctx) {
-    const { use, targetId } = confirmedTargetUse(room, payload), skills = structuredClone(room.current.skills);
+    const { use, targetId } = confirmedTargetUse(room, payload),
+       skills = structuredClone(room.current.records.decisions.declarationReviews);
     const uses = structuredClone(declarationUses(room)), declaration = uses[declarationUses(room).indexOf(use)];
     const previousTargetId = declarationReview(room, use)?.payload?.targetId ?? null;
     const next = skills.find(row => row.id === use.id);
@@ -110,6 +112,8 @@ const viper = { type: 'confirm_viper_target', authority: ['judge'], phases,
     next.evidenceRevision = (next.evidenceRevision ?? 0) + 1;
     (next.judgeUpdates ??= []).push({ id: ctx.id(), kind: 'viper_target_confirmation', createdAt: ctx.at,
       payload: { targetId }, actor: { role: 'judge', id: ctx.actor.id }, previousTargetId });
-    return { patch: { 'current.skills': skills, 'current.records.declarations.uses': uses } };
+    return { patch: /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.decisions.declarationReviews': skills, 'current.records.declarations.uses': uses }
+) };
   } };
 export const INGEST_COMMANDS = [reconcile, companion, viper, ...INGEST_REVIEW_COMMANDS];

@@ -11,7 +11,8 @@ import { factRecordRows, factInput, factReviewState } from '#server/engine/rules
 /** @typedef {import('../records/fact-record-types.js').CoverageClaim} CoverageClaim */
 const clone = structuredClone;
 const phases = ['postgame', 'settlement'];
-const recordPaths = ['current.records.facts.coverageClaims', 'current.postgameCombatChecks', 'current.postgameCombatCheckHistory', 'current.combatCoverageLedger'];
+const recordPaths = ['current.records.facts.coverageClaims', 'current.records.decisions.reportReviews',
+   'current.records.decisions.coverageReviewHistory', 'current.records.decisions.coverageDecisions'];
 const finite = row => Number.isSafeInteger(row.fromRound) && Number.isSafeInteger(row.throughRound)
   && row.fromRound >= 1 && row.throughRound >= row.fromRound && row.throughRound <= 100;
 const by = ctx => ({ role: ctx.actor.role, id: ctx.actor.id, name: ctx.session?.name ?? ctx.actor.name,
@@ -65,7 +66,7 @@ function coverageCandidate(room, payload) {
 }
 /** @param {DraftRoom} work */
 function writeCoverage(work, row, decision, ctx, text, sourceCheckId = null) {
-  const ledger = work.current.combatCoverageLedger ??= { current: {}, history: [] };
+  const ledger = work.current.records.decisions.coverageDecisions ??= { current: {}, history: [] };
   const identity = JSON.stringify([row.requestId, row.slot]), previous = ledger.current[identity];
   const record = { ...clone(row), id: ctx.id(), decision, coverageVersion: row.coverageVersion ?? 2,
     previousConfirmationId: previous?.id ?? null, note: text, reviewedAt: ctx.at, reviewedBy: by(ctx),
@@ -96,14 +97,15 @@ function mutate(work, payload, ctx) {
       fingerprint: row.fingerprint, fromRound: row.fromRound, throughRound: row.throughRound,
       createdAt: ctx.at, submittedBy: by(ctx),
       coverageBaseline: { checkId: id, requestId: row.useId, scope: clone(row.scope), fingerprint: row.fingerprint } };
+    /** @type {import('../records/decision-record-types.js').CoverageClaimReview} */
     const decision = { id, status: ctx.actor.role === 'judge' ? 'approved' : 'pending',
       resolvedAt: ctx.actor.role === 'judge' ? ctx.at : null, judgeNote: '',
       ...(ctx.actor.role === 'judge' ? { resolvedBy: by(ctx) } : {}) };
-    const checks = work.current.postgameCombatChecks ??= [];
+    const checks = work.current.records.decisions.reportReviews.coverageClaims ??= [];
     if (previous) {
       const previousDecision = previous.review;
       if (previousDecision) {
-        (work.current.postgameCombatCheckHistory ??= []).push({ ...clone(previousDecision), replacedAt: ctx.at });
+        (work.current.records.decisions.coverageReviewHistory ??= []).push({ ...clone(previousDecision), replacedAt: ctx.at });
         checks.splice(checks.indexOf(previousDecision), 1, decision);
       } else checks.push(decision);
       if (previous.claim) {
@@ -130,7 +132,8 @@ function mutate(work, payload, ctx) {
     fields(payload, ['requestId', 'slot', 'digest', 'decision', 'confirmedComplete', 'noTrigger', 'note']);
     if (ctx.actor.role !== 'judge') fail('只有裁判可以核对完整范围', 403);
     if (!['confirm', 'withdraw'].includes(payload.decision)) fail('请选择确认或撤回');
-    const key = JSON.stringify([payload.requestId, payload.slot]), previous = work.current.combatCoverageLedger?.current?.[key];
+    const key = JSON.stringify([payload.requestId, payload.slot]),
+       previous = work.current.records.decisions.coverageDecisions?.current?.[key];
     const row = payload.decision === 'withdraw' && previous?.digest === payload.digest ? previous : coverageCandidate(work, payload);
     if (coverageHash(row.scope) !== coverageHash(coverageScope(work))) fail('核对属于其他对局', 409);
     if (payload.decision === 'confirm' && (!row.canConfirm || payload.confirmedComplete !== true
@@ -140,7 +143,7 @@ function mutate(work, payload, ctx) {
       const check = record.review;
       if (check && factInput(record).skillRequestId === payload.requestId && !check.invalidatedAt) {
         check.invalidatedAt = ctx.at; check.invalidatedReason = 'coverage_withdrawn';
-        (work.current.postgameCombatCheckHistory ??= []).push(clone(check));
+        (work.current.records.decisions.coverageReviewHistory ??= []).push(clone(check));
       }
     }
   }
@@ -153,7 +156,7 @@ function command(type, authority, allowedPhases = phases) {
     write(room, payload, ctx) {
       const work = clone(room); mutate(work, payload, ctx);
       return { patch: Object.fromEntries(recordPaths.map(path => [path, path.split('.').reduce((value, key) => value?.[key], work)
-        ?? (path.endsWith('combatCoverageLedger') ? { current: {}, history: [] } : [])])) };
+        ?? (path.endsWith('coverageDecisions') ? { current: {}, history: [] } : [])])) };
     } };
 }
 export const POSTGAME_CHECK_COMMANDS = [command('submit_postgame_combat_check', ['player', 'judge']),

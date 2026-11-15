@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ const at = '2026-11-14T17:45:00.000Z';
 function fixture() {
   let nextFact = 0, nextOperation = 0;
   const room = { id: 'fact-command-fixture', phase: 'playing', roundNumber: 2,
-    players: players.map(id => ({ id })), rounds: [], current: { records: { facts: createFactRecords() } } };
+    players: players.map(id => ({ id })), rounds: [], current: { records: { decisions: createDecisionRecords(),  facts: createFactRecords() } } };
   const judge = { isJudge: true, name: 'Fact command judge' };
   const write = (payload, actor = judge) => applyProductionFact(room,
     { operationId: `production-fact-operation-${++nextOperation}`, ...payload }, actor,

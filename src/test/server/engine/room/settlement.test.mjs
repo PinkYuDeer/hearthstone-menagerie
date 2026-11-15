@@ -78,7 +78,7 @@ test('confirmation before the planned last round resets only live inputs and ent
   assert.equal(f.raw().phase, 'ban'); assert.equal(f.raw().roundNumber, 2); assert.equal(f.raw().rounds.length, 1);
   const archive = JSON.stringify(f.raw().rounds);
   assert.deepEqual(f.raw().current.skills, []); assert.deepEqual(f.raw().current.records.facts.entries ?? [], []);
-  assert.deepEqual(f.raw().current.records.draft.picks, {}); assert.equal(f.raw().current.god.manualBinding, null);
+  assert.deepEqual(f.raw().current.records.draft.picks, {}); assert.equal(f.raw().current.records.decisions.godBinding, null);
   assert.equal(Object.keys(f.raw().current.obligationRecords ?? {}).length, 0);
   const playerId = f.raw().current.draftTurnId;
   assert.ok(playerId && f.ids.includes(playerId));
@@ -113,8 +113,8 @@ test('judge adjustment records only its two input leaves and the settlement proj
   const records = { facts: before.current.records.facts, skills: before.current.skills };
   f.act('adjust', { playerId, value: 5, note: '裁判补分' });
   const after = f.raw();
-  assert.equal(after.current.adjustments[playerId], 5);
-  assert.equal(after.current.notes[playerId], '裁判补分');
+  assert.equal(after.current.records.decisions.scoreAdjustments[playerId], 5);
+  assert.equal(after.current.records.decisions.scoreNotes[playerId], '裁判补分');
   assert.equal(after.current.skillResults.find(item => item.playerId === playerId).finalScore, row.finalScore + 5);
   assert.equal(f.calls() - count, 1);
   for (const [key, value] of Object.entries(records)) assert.deepEqual(key === 'facts' ? after.current.records.facts : after.current[key], value, key);
@@ -141,7 +141,7 @@ test('achievement report and judge resolution keep one human record with revisio
   // An unchanged confirmed value needs no second review and no new revision.
   f.act('report_achievement', { playerId, coinCap: 7, roundNumber: 1 }, f.players[2]);
   assert.equal(f.raw().current.records.facts.achievementClaims[0].revision, 2);
-  assert.equal(f.raw().current.achievementReports[0].status, 'approved');
+  assert.equal(f.raw().current.records.decisions.reportReviews.achievementClaims[0].status, 'approved');
   unchanged(f, () => f.act('report_achievement', { playerId: f.ids[3], coinCap: 1 }, f.players[2]), 403);
   unchanged(f, () => f.act('report_achievement', { playerId, coinCap: 1001 }), 400);
   unchanged(f, () => f.act('report_achievement', { playerId, coinCap: 1, status: 'approved' }), 400);
@@ -152,12 +152,12 @@ test('achievement report and judge resolution keep one human record with revisio
 test('an already resolved achievement report cannot be re-resolved or silently revised', () => {
   const f = game(); f.settle(); const playerId = f.ids[4];
   f.act('report_achievement', { playerId, coinCap: 3 }, f.players[4]);
-  const reportId = f.raw().current.achievementReports[0].id;
+  const reportId = f.raw().current.records.decisions.reportReviews.achievementClaims[0].id;
   unchanged(f, () => f.act('resolve_achievement_report', { reportId, reportRevision: 2, approved: true }), 409);
   unchanged(f, () => f.act('resolve_achievement_report', { reportId, reportRevision: 1, approved: 'yes' }), 400);
   unchanged(f, () => f.act('resolve_achievement_report', { reportId, reportRevision: 1, approved: true }, f.players[4]), 403);
   f.act('resolve_achievement_report', { reportId, reportRevision: 1, approved: false, note: '请重新登记' });
-  assert.equal(f.raw().current.achievementReports[0].status, 'rejected');
+  assert.equal(f.raw().current.records.decisions.reportReviews.achievementClaims[0].status, 'rejected');
   unchanged(f, () => f.act('resolve_achievement_report', { reportId, reportRevision: 2, approved: true }), 409);
   unchanged(f, () => f.act('resolve_achievement_report', { reportId: 'missing', reportRevision: 0, approved: true }), 409);
 });
@@ -165,7 +165,7 @@ test('an already resolved achievement report cannot be re-resolved or silently r
 test('settle_match is the judge header shortcut: playing follows the finish gates, postgame goes to settlement, settlement only revalidates', () => {
   const f = game(); const count = f.calls();
   f.act('settle_match'); assert.equal(f.raw().phase, 'postgame');
-  assert.equal(f.calls() - count, 2); assert.equal(f.raw().current.postgameTransitions[0].action, 'settle_match');
+  assert.equal(f.calls() - count, 2); assert.equal(f.raw().current.records.decisions.phaseTransitions[0].action, 'settle_match');
   const countPostgame = f.calls();
   assert.throws(() => f.act('settle_match'), { status: 409 });
   assert.equal(f.calls(), countPostgame);
@@ -190,7 +190,7 @@ test('finish_match restores the last frozen archive as the finished current with
   assert.equal(JSON.stringify(after.rounds), archive);
   assert.deepEqual(after.totals, totals);
   assert.deepEqual(after.current.records.facts.physicalPlacements, before.rounds.at(-1).records.facts.physicalPlacements);
-  assert.deepEqual(after.current.adjustments, Object.fromEntries(before.rounds.at(-1).results.map(row => [row.playerId, row.adjustment ?? 0])));
+  assert.deepEqual(after.current.records.decisions.scoreAdjustments, Object.fromEntries(before.rounds.at(-1).results.map(row => [row.playerId, row.adjustment ?? 0])));
   assert.deepEqual(after.current.skillResults, before.rounds.at(-1).results);
   assert.ok(after.winnerIds.length > 0);
   assert.equal(f.calls() - count, 2);

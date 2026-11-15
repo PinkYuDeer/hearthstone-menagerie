@@ -1,3 +1,4 @@
+import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import { factInput, factRecordRows, factRecords, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 /** Read persisted inputs without promoting legacy effect/obligation caches to facts.
@@ -19,7 +20,7 @@ const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => own(value, key)).map(key => [key, clone(value[key])]));
 function authority(value, fallback = 'human') {
   if (value?.authority) return value.authority;
-  if (['companion', 'ingest_auto'].includes(value?.source) || value?.automatic === true) return 'ingest_auto';
+  if (['companion', 'ingest_auto'].includes(value?.source)) return 'ingest_auto';
   return fallback;
 }
 function definitionFor(key, options) {
@@ -27,7 +28,8 @@ function definitionFor(key, options) {
   if (!definition) throw new RangeError('Animal definition missing from explicit record set');
   return definition;
 }
-function payloadInput(use, animalKey, room, payload = use.payload ?? {}, options) {
+// Detached audit projection only: never rewrites persisted J or supplies current S/J payloads.
+function auditPayloadInput(use, animalKey, room, payload, options) {
   const definition = definitionFor(animalKey, options);
   if (definition.records?.payloadInput) return definition.records.payloadInput(room, use, { payload, pick });
   const schemaInput = (value, schema) => {
@@ -45,21 +47,26 @@ function approvalIsAutomatic(use) {
 
 /** @param {Record<string, unknown>[]} output
  * @param {{id: string, evidenceRevision?: number}} use
- * @param {{acknowledgements?: unknown[], completions?: unknown[], judgeNotificationConfirmation?: Record<string, unknown>}} collaboration
+ * @param {{acknowledgements?: unknown[], completions?: unknown[], events?: unknown[],
+ * judgeNotificationConfirmation?: Record<string, unknown>}} collaboration
  * @param {{retired?: boolean, historyId?: string | null, evidenceRevision?: number}} [options] */
 function recordAcks(output, use, collaboration, { retired = false, historyId = null, evidenceRevision = use.evidenceRevision ?? 0 } = {}) {
   if (!collaboration) return;
   const context = { useId: use.id, evidenceRevision, retired, historyId };
   for (const receipt of list(collaboration.acknowledgements)) output.push({ ...context, kind: 'acknowledge',
     authority: receipt.automatic ? 'system' : authority(receipt),
-    ...pick(receipt, ['playerId', 'acknowledgedAt', 'automatic', 'reason']) });
+    ...pick(receipt, ['id', 'playerId', 'acknowledgedAt', 'automatic', 'reason', 'scope', 'key', 'digest', 'generation',
+       'evidenceRevision', 'obligationBindings']) });
   for (const completion of list(collaboration.completions)) {
     const automatic = completion.automatic === true || ['notification_acknowledged', 'own_declaration'].includes(completion.reason);
     output.push({ ...context, kind: 'complete', authority: automatic ? 'system' : authority(completion),
-      ...pick(completion, ['playerId', 'completedAt', 'completedBy', 'reason', 'automatic']) });
+      ...pick(completion, ['id', 'playerId', 'completedAt', 'completedBy', 'reason', 'automatic', 'scope', 'key',
+         'digest', 'generation', 'evidenceRevision', 'obligationBindings']) });
   }
+  for (const event of list(collaboration.events)) output.push({ ...context, kind: 'collaborationEvent', event: clone(event) });
   if (collaboration.judgeNotificationConfirmation) output.push({ ...context, kind: 'notificationConfirmation', authority: 'human',
-    ...pick(collaboration.judgeNotificationConfirmation, ['confirmedAt', 'confirmedBy', 'missingPlayerIds']) });
+    ...pick(collaboration.judgeNotificationConfirmation, ['id', 'confirmedAt', 'confirmedBy', 'missingPlayerIds',
+       'scope', 'key', 'digest', 'generation', 'evidenceRevision', 'obligationBindings']) });
 }
 
 function requestDecisions(room, declaration, use, id, output, options) {
@@ -78,7 +85,7 @@ function requestDecisions(room, declaration, use, id, output, options) {
         'evidenceDigest', 'digest', 'scope', 'verdict', 'selection']) };
     for (const key of ['payload', 'previousPayload']) if (own(update, key)) {
       value[key] = definitionFor(id.animalKey, options).records?.decisionPayload?.(room, use, { update, payload: update[key], pick })
-        ?? payloadInput(use, id.animalKey, room, update[key], options);
+        ?? auditPayloadInput(use, id.animalKey, room, update[key], options);
     }
     output.push(value);
   }
@@ -88,11 +95,11 @@ function requestDecisions(room, declaration, use, id, output, options) {
 
 function penaltyRecord(penalty) {
   const result = pick(penalty, ['id', 'identity', 'playerId', 'gameRound', 'requirement', 'delta', 'active',
-    'source', 'sourceRequestIds', 'createdAt', 'reviewedAt', 'reviews',
-    'obligationBindings', 'obligationReview', 'obligationReviewHistory', 'observationDigest', 'evidenceRefs']);
+    'source', 'sourceRequestIds', 'createdAt',
+    'obligationBindings', 'observationDigest', 'evidenceRefs']);
   if (penalty.animalKey != null) result.animalKey = animalKeyOf(penalty.animalKey);
   if (penalty.sourceAnimalKeys) result.sourceAnimalKeys = penalty.sourceAnimalKeys.map(id => animalKeyOf(id));
-  result.authority = penalty.reviewedAt ? 'human' : authority(penalty, 'ingest_auto');
+  result.authority = authority(penalty, 'ingest_auto');
   return result;
 }
 
@@ -102,16 +109,22 @@ function penaltyRecord(penalty) {
 export function roomRecords(room, { animals, instances } = {}) {
   const options = { animals };
   const declarations = declarationInputs(room, options);
-  const current = room.current ?? {};
-  const references = list(current.skills).some(review => review.abilityRef)
+  const current = room.current ?? {}, decisions = decisionRecords(room);
+  const references = list(decisions?.declarationReviews).some(review => review.abilityRef)
     ? abilityReferenceInputs(room, instances ?? deriveGrants(room, options)) : { rows: [], diagnostics: [] };
-  /** @type {{declarations: ReturnType<typeof declarationInputs>['rows'], abilityReferences: ReturnType<typeof abilityReferenceInputs>['rows'], diagnostics: Array<{code: string, useId: string}>, decisions: Record<string, unknown>[], locks: Record<string, unknown>[], penalties: Record<string, unknown>[], acks: Record<string, unknown>[]}} */
+  /** @type {{declarations: ReturnType<typeof declarationInputs>['rows'],
+   * abilityReferences: ReturnType<typeof abilityReferenceInputs>['rows'],
+   * diagnostics: Array<{code: string, useId: string}>, decisions: Record<string, unknown>[],
+   * locks: Record<string, unknown>[], penalties: Record<string, unknown>[],
+   * penaltyReviews: NonNullable<import('../../room/records/decision-record-types.js').DecisionRecords['executionPenaltyReviews']>,
+   * acks: Record<string, unknown>[]}} */
   const result = { declarations: declarations.rows, abilityReferences: references.rows,
-    diagnostics: [...declarations.diagnostics, ...references.diagnostics], decisions: [], locks: [], penalties: [], acks: [] };
+    diagnostics: [...declarations.diagnostics, ...references.diagnostics], decisions: [], locks: [], penalties: [],
+    penaltyReviews: clone(decisions?.executionPenaltyReviews ?? []), acks: [] };
   for (const input of list(factRecords(room)?.abilityInputs)) result.decisions.push({ kind: 'abilityInput',
     ...pick(input, ['id', 'instanceId', 'useId', 'animalKey', 'registrationId', 'participant', 'scope',
       'basis', 'payload', 'actor', 'recordedAt', 'supersedesId']), authority: 'human' });
-  for (const transaction of Object.values(current.declarationWaivers ?? {}))
+  for (const transaction of Object.values(decisions?.declarationWaivers ?? {}))
     result.decisions.push({ kind: 'declarationWaiver', authority: 'human', transaction: clone(transaction) });
   const anchors = references.rows;
   /** @type {Map<string, ReturnType<typeof declarationInputs>['rows'][number] | ReturnType<typeof abilityReferenceInputs>['rows'][number]>} */
@@ -121,34 +134,34 @@ export function roomRecords(room, { animals, instances } = {}) {
     const declaration = declarationUses(room).find(use => use.id === useId);
     const use = declarationReview(room, useId) ?? { id: useId };
     requestDecisions(room, declaration, use, id, result.decisions, options);
-    recordAcks(result.acks, use, use.collaboration);
-    if (use.acknowledgedAt && use.status === 'pending' && !use.collaboration) result.acks.push({
-      useId: use.id, kind: 'received', authority: 'human', acknowledgedAt: use.acknowledgedAt });
-    for (const [index, update] of list(use.judgeUpdates).entries()) recordAcks(result.acks, use,
-      update.previousState?.collaboration, { retired: true, historyId: update.id ?? `judgeUpdate:${index}`,
-        evidenceRevision: update.previousState?.evidenceRevision ?? use.evidenceRevision ?? 0 });
-    for (const [index, history] of list(use.lionExecutionHistory).entries()) recordAcks(result.acks, use,
-      history.collaboration, { retired: true, historyId: `lionExecution:${index}` });
-    for (const reply of list(use.replies)) if (list(reply.attachments).length) result.acks.push({
-      useId: use.id, kind: 'evidence', authority: 'human',
-      ...pick(reply, ['id', 'playerId', 'name', 'role', 'attachments', 'evidenceForIds', 'evidenceRevision', 'createdAt']) });
+    const carrier = list(current.skills).find(row => row.id === useId);
+    if (carrier) recordAcks(result.acks, { id: useId, evidenceRevision: use.evidenceRevision }, carrier.collaboration);
+    if (carrier?.acknowledgedAt && use.status === 'pending' && !carrier.collaboration) result.acks.push({
+      useId, kind: 'received', authority: 'human', acknowledgedAt: carrier.acknowledgedAt });
+    // Audit-only retired rows: never passed to current Q or recordedObligations.
+    for (const update of list(use.judgeUpdates)) {
+      const previous = update.previousState;
+      if (previous?.collaboration) recordAcks(result.acks, { id: useId, evidenceRevision: previous.evidenceRevision }, {
+        acknowledgements: previous.collaboration.acknowledgements, completions: previous.collaboration.completions,
+      }, { retired: true, historyId: update.id ?? null, evidenceRevision: previous.evidenceRevision });
+    }
+    for (const reply of list(carrier?.replies)) if (list(reply.attachments).length) result.acks.push({
+      useId, kind: 'evidence', authority: 'human',
+      ...pick(reply, ['id', 'playerId', 'name', 'role', 'attachments', 'evidenceForIds', 'evidenceRevision',
+        'createdAt', 'scope', 'digest', 'generation', 'obligationBindings']) });
   }
-  // Both persisted encodings are accepted by the public settlement contract.
-  // Array indexes identify storage positions, never players or score sources.
-  const adjustments = current.adjustments ?? current.adjustment ?? {};
-  if (typeof adjustments !== 'object') throw new TypeError('Adjustments must be a map or record array');
-  const rows = Array.isArray(adjustments) ? adjustments.map(row => [row.playerId, row]) : Object.entries(adjustments);
-  for (const [playerId, value] of rows) result.decisions.push({
-    kind: 'adjustment', playerId, value: clone(value), authority: 'human',
-    ...(own(current.notes, playerId) ? { note: clone(current.notes[playerId]) } : {}) });
-  for (const record of list(current.formalExecutionEvidence).filter(item => item.source === 'judge')) result.decisions.push({
+  const adjustments = decisions?.scoreAdjustments ?? {}, notes = decisions?.scoreNotes ?? {};
+  for (const playerId of new Set([...Object.keys(adjustments), ...Object.keys(notes)])) result.decisions.push({
+    kind: 'adjustment', playerId, value: adjustments[playerId] ?? 0, authority: 'human',
+    ...(own(notes, playerId) ? { note: clone(notes[playerId]) } : {}) });
+  for (const record of list(decisions?.observationReviews?.formalExecutionEvidence)) result.decisions.push({
     kind: 'executionRuling', authority: 'human', ...pick(record, ['identity', 'requestId', 'playerId',
       'gameRound', 'requirement', 'verdict', 'details', 'source', 'reviewedAt', 'reviewedBy',
       'reviewNote', 'reviewedConflictDigest']) });
-  for (const record of list(current.manualRuleHistory)) result.decisions.push({ kind: 'manualRuleHistory', authority: 'human',
+  for (const record of list(decisions?.ruleHistory)) result.decisions.push({ kind: 'manualRuleHistory', authority: 'human',
     ...pick(record, ['type', 'revision', 'requestId', 'playerId', 'gameRound', 'requirement',
       'conflictDigest', 'verdict', 'details', 'note', 'reviewedAt', 'reviewedBy', 'source']) });
-  for (const record of list(current.ingestSettlementReviews).filter(item => item.reviewedBy)) result.decisions.push({
+  for (const record of list(decisions?.observationReviews?.ingestSettlementReviews)) result.decisions.push({
     kind: 'settlementReview', authority: 'human', ...pick(record, ['id', 'key', 'requestId', 'playerId',
       'requirement', 'hitIndex', 'gameRound', 'digest', 'status', 'decision', 'note', 'reviewedAt', 'reviewedBy']) });
   result.penalties = list(current.formalExecutionPenalties).map(penaltyRecord);

@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -23,7 +24,7 @@ const definitions = [
 const scope = { roomId: 'privacy', roomRound: 2, attemptId: null, gameUuid: null };
 const context = () => ({ id: scope.roomId, roundNumber: 2, phase: 'playing',
   players: [{ id: 'A' }, { id: 'B' }], god: { id: 'J' },
-  current: { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' },
+  current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' },
     godAnimalKey: 'elephant' } , facts: createFactRecords()}, skills: [], god: { boundPlayerId: 'B', effectStartRound: 1 } }, rounds: [] });
 const input = (registrationId, patch = {}) => ({ id: registrationId,
   instanceId: instanceIdFor('native', 'A', 'elephant'), useId: null, animalKey: 'elephant', registrationId,
@@ -57,7 +58,7 @@ test('locked animal choices are visible only to their actual owner and judges, a
   const room = fixtureRoom(); room.roundNumber = 2; room.god = { id: 'J', name: 'Judge' };
   room.current.records.draft.picks = { A: 'elephant', B: 'deer' };
   room.current.records.draft.godAnimalKey = 'elephant';
-  room.current.god = { manualBinding: { playerId: 'B', gameRound: 1 } };
+  room.current.records.decisions.godBinding = { playerId: 'B', gameRound: 1 };
   room.current.records.draft.abilitySelections = {
     A: { ownerId: 'A', animalKey: 'elephant', actorType: 'player', options: ['deer'],
       chosenAnimalKey: 'deer', status: 'confirmed', history: [] },
@@ -92,7 +93,7 @@ function selectedForm(form, phase, { god = false } = {}) {
   if (god) {
     value.god = { id: 'J', name: 'Judge' };
     value.current.records.draft.godAnimalKey = 'elephant';
-    value.current.god = { manualBinding: { playerId: 'A', gameRound: 1 } };
+    value.current.records.decisions.godBinding = { playerId: 'A', gameRound: 1 };
   }
   value.current.records.draft.abilitySelections = { [ownerId]: { animalKey: 'elephant', actorType: god ? 'god' : 'player',
     options: forms, chosenAnimalKey: form, status: 'confirmed', history: [] } };

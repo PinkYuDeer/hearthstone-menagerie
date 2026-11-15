@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
@@ -12,11 +13,11 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room(animalKey, phase = 'pregame') {
   return { id: 'declaration-room', phase, revision: 0, roundNumber: 1,
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], players: ids.map(id => ({ id, name: id })), rounds: [], settings: {},
-    current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: animalKey } }, declarations: createDeclarationRecords() , facts: { ...createFactRecords(), physicalPlacements: [], entries: [] }}, god: {}, skills: [],
+    current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: animalKey } }, declarations: createDeclarationRecords() , facts: { ...createFactRecords(), physicalPlacements: [], entries: [] }}, god: {}, skills: [],
        rankings: [],  combatEvents: [], adjustments: {}, notes: {} } };
 }
 const declaration = (animalKey, payload = {}, extra = {}) => ({ playerId: 'A', animalKey: animalKey, kind: 'use', payload, ...extra });
-const save = (room, input, review = {}) => { const use = submittedUse(input); room.current.records.declarations.uses.push(use); room.current.skills.push({ id: use.id, status: 'approved', ...review }); return use; };
+const save = (room, input, review = {}) => { const use = submittedUse(input); room.current.records.declarations.uses.push(use); room.current.records.decisions.declarationReviews.push({ id: use.id, status: 'approved', ...review }); return use; };
 const passive = ['elephant', 'turtle', 'bear', 'pangolin', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog'];
 for (const animal of passive) {
   test(`${animal}: selected passive grant is legal and does not manufacture a declaration record`, () => {
@@ -24,7 +25,7 @@ for (const animal of passive) {
     const grant = validatePassiveGrant(RULE_SET, input, { animalKey: animal, ownerId: 'A', subjectId: 'A', origin: 'native' });
     assert.equal(grant.record, false); assert.equal(grant.state, 'active');
     assert.equal(isPassiveAnimal(RULE_SET.animals.find(row => row.key === animal)), true);
-    assert.deepEqual(input.current.skills, []); assert.deepEqual(input, before);
+    assert.deepEqual(input.current.records.decisions.declarationReviews, []); assert.deepEqual(input, before);
     const derived = deriveScores(RULE_SET, input);
     assert.ok(derived.scoreInputs.activationInputs.some(row => row.animalKey === animal && row.useId === null));
   });
@@ -66,7 +67,7 @@ for (const [animal, sample] of Object.entries(cases)) {
     assert.equal(result.record, true); assert.equal(result.animalKey, animal);
     assert.equal(result.acceptance, animal === 'wolf' ? 'selfRegistered' : 'auto');
     if (['lion', 'cat', 'rabbit', 'fox'].includes(animal)) assert.equal(result.payload.effectiveRound, result.payload.gameRound + 1);
-    assert.deepEqual(input, before); assert.deepEqual(input.current.skills, []);
+    assert.deepEqual(input, before); assert.deepEqual(input.current.records.decisions.declarationReviews, []);
   });
   test(`${animal}: invalid current declaration is rejected without mutating room records`, () => {
     const input = room(animal, sample.phase); if (animal === 'parrot') input.current.records.draft.picks.B = 'bear';
@@ -84,7 +85,7 @@ test('stage and charges come from definitions; pending uses reserve allowance, w
   assert.throws(() => validateDeclaration(RULE_SET, input, declaration('cat', { gameRound: 5 })), { status: 409 });
   assert.throws(() => validateDeclaration(RULE_SET, input, { ...first, payload: { gameRound: 5 } }), { status: 409 });
   assert.equal(validateDeclaration(RULE_SET, input, { ...first, payload: { gameRound: 5 } }, { excludeUseId: 'one' }).payload.effectiveRound, 6);
-  input.current.skills[1].status = 'rejected'; input.current.records.declarations.uses[1].withdrawal.active = true;
+  input.current.records.decisions.declarationReviews[1].status = 'rejected'; input.current.records.declarations.uses[1].withdrawal.active = true;
   assert.equal(validateDeclaration(RULE_SET, input, declaration('cat', { gameRound: 5 })).acceptance, 'auto');
 });
 
@@ -113,9 +114,9 @@ test('copied active ability inherits its own stage, payload and charge count rat
 
 test('cross-game target policy follows the same owner and actual animal through native↔copy, only the immediately previous game', () => {
   const input = room('mouse'); input.roundNumber = 3;
-  input.rounds = [{ number: 2, records: { draft: { ...createDraftRecords(), picks: { A: 'parrot', C: 'mouse' } }, declarations: { ...createDeclarationRecords(), uses: [
+  input.rounds = [{ number: 2, records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'old-copy', status: 'approved' }, { id: 'old-mouse', status: 'approved' }] },  draft: { ...createDraftRecords(), picks: { A: 'parrot', C: 'mouse' } }, declarations: { ...createDeclarationRecords(), uses: [
     submittedUse({ ...declaration('parrot', { targetId: 'C', copiedAnimalKey: 'mouse' }, { kind: 'copy' }), id: 'old-copy' }),
-    submittedUse({ ...declaration('parrot', { targetId: 'B' }), id: 'old-mouse', sourceUseId: 'old-copy' })] } }, skills: [{ id: 'old-copy', status: 'approved' }, { id: 'old-mouse', status: 'approved' }] }];
+    submittedUse({ ...declaration('parrot', { targetId: 'B' }), id: 'old-mouse', sourceUseId: 'old-copy' })] } }, skills: [] }];
   assert.throws(() => validateDeclaration(RULE_SET, input, declaration('mouse', { targetId: 'B' })), { status: 409 });
   assert.equal(validateDeclaration(RULE_SET, input, declaration('mouse', { targetId: 'C' })).targetIds[0], 'C');
   input.rounds[0].number = 1;
@@ -153,7 +154,7 @@ test('God prebinding declarations remain original records: matching target cance
 test('God passive and copied passive grants need no artificial approved skills, missing bound subject remains explicit', () => {
   const input = room('deer'); input.god = { id: 'GOD' }; input.current.records.draft.godAnimalKey = 'bear'; input.current.god = {};
   const grant = validatePassiveGrant(RULE_SET, input, { animalKey: 'bear', ownerId: 'GOD', origin: 'symbiosis' });
-  assert.equal(grant.state, 'pendingBinding'); assert.equal(grant.subjectId, null); assert.deepEqual(input.current.skills, []);
+  assert.equal(grant.state, 'pendingBinding'); assert.equal(grant.subjectId, null); assert.deepEqual(input.current.records.decisions.declarationReviews, []);
 });
 
 for (const status of ['testing', 'retired']) test(`publication boundary: copy donor ${status} is rejected without changing its selected input`, () => {

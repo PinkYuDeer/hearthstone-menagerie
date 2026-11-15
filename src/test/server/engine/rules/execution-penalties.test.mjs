@@ -11,20 +11,20 @@ const initial = () => scenario({ matchRound: 2, ruleSet: RULE_SET }).players(ids
   .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' });
 const penalty = () => ({ id: 'penalty:D', playerId: 'D', gameRound: 2,
   requirement: 'do_not_upgrade_tavern', delta: -3, active: true, sourceRequestIds: ['use:A'] });
-const run = (builder, penalties = [], recordedObligations = {}) => {
+const run = (builder, penalties = [], recordedObligations = {}, penaltyReviews = []) => {
   const input = builder.build(RULE_SET);
-  return runPipeline({ ...input, records: { ...input.records, penalties }, recordedObligations });
+  return runPipeline({ ...input, records: { ...input.records, penalties, penaltyReviews }, recordedObligations });
 };
 const row = result => result.settlement.preview.find(row => row.playerId === 'D');
-function legacyWithdrawn(builder, penalties, recordedObligations) {
+function legacyWithdrawn(builder, penalties, recordedObligations, penaltyReviews = []) {
   // During-play declarations cannot be withdrawn through withdraw_skill. This is
   // explicit old-storage corruption for the reader/retirement guard, not a command.
   const room = structuredClone(builder.productRoom());
-  Object.assign(room.current.skills.find(use => use.id === 'use:A'),
-    { withdrawn: true, withdrawnAt: 'old-storage', status: 'rejected' });
+  room.current.records.declarations.uses.find(use => use.id === 'use:A').withdrawal = { active: true, at: 'old-storage' };
+  room.current.records.decisions.declarationReviews.find(use => use.id === 'use:A').status = 'rejected';
   const input = derive(RULE_SET, room);
   return runPipeline({ ruleSet: RULE_SET, room, ...input, scoreInputs: readRoomScoreInputs(room, input),
-    records: { ...input.records, penalties }, recordedObligations });
+    records: { ...input.records, penalties, penaltyReviews }, recordedObligations });
 }
 
 test('checklist4.4: bound current execution penalty → after sharing, separate from animal skill score', () => {
@@ -66,11 +66,11 @@ test('checklist4.4: judge explicitly reviews current retired source → penalty 
   const changed = run(reflected, [bound], first.obligationState);
   const review = { id: 'review', at: 'review-time', actorRole: 'judge', active: true, note: 'confirmed violation' };
   const reviewed = reviewExecutionPenalty(bound, changed.obligationState, review);
-  assert.deepEqual(reviewExecutionPenalty(reviewed, changed.obligationState, review), reviewed);
-  assert.equal(row(run(reflected, [reviewed], changed.obligationState)).penaltyScore, penalty().delta);
-  const further = legacyWithdrawn(s, [reviewed], changed.obligationState);
+  assert.deepEqual(reviewExecutionPenalty(bound, changed.obligationState, review, reviewed), reviewed);
+  assert.equal(row(run(reflected, [bound], changed.obligationState, [reviewed])).penaltyScore, penalty().delta);
+  const further = legacyWithdrawn(s, [bound], changed.obligationState, [reviewed]);
   assert.equal(row(further).penaltyScore, 0);
-  assert.throws(() => reviewExecutionPenalty(reviewed, further.obligationState, review), /replay conflicts/);
+  assert.throws(() => reviewExecutionPenalty(bound, further.obligationState, review, reviewed), /replay conflicts/);
   assert.throws(() => reviewExecutionPenalty(bound, changed.obligationState, { ...review, actorRole: 'player' }), TypeError);
 });
 
@@ -93,7 +93,7 @@ test('fox checklist4.4: redirect changes audience key → retirement review expi
   const redirected = run(reflected, [bound], first.obligationState);
   const reviewed = reviewExecutionPenalty(bound, redirected.obligationState,
     { id: 'redirect-review', at: 'review-time', actorRole: 'judge', active: true, note: 'retained after redirect' });
-  assert.equal(row(run(reflected, [reviewed], redirected.obligationState)).penaltyScore, record.delta);
-  const withdrawn = legacyWithdrawn(reflected, [reviewed], redirected.obligationState);
+  assert.equal(row(run(reflected, [bound], redirected.obligationState, [reviewed])).penaltyScore, record.delta);
+  const withdrawn = legacyWithdrawn(reflected, [bound], redirected.obligationState, [reviewed]);
   assert.equal(row(withdrawn).penaltyScore, 0);
 });

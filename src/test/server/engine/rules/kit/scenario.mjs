@@ -12,6 +12,7 @@ import { createAbilitySelectionCommands } from '#server/engine/room/commands/abi
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const copy = structuredClone;
@@ -39,8 +40,8 @@ export class RuleScenario {
     this.commandDefinitions = commandDefinitions;
     this.input = { id, phase: 'playing', roundNumber: matchRound,
       revision: 0, players: [], rounds: [], baseScores: copy(baseScores), judge: { id: 'judge' },
-      current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords(), facts: createFactRecords() }, rankings: [], skills: [], god: {},
-        adjustments: {}, battleReports: [], damageReports: [], notices: [] } };
+      current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords() }, rankings: [], skills: [], god: {},
+        battleReports: [], damageReports: [], notices: [] } };
     this.operations = new Map(); this.commands = [];
   }
 

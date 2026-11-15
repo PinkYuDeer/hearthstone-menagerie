@@ -1,3 +1,4 @@
+/** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Judge review records qualify source observations; they never write automatic
  * verdicts, animal targets, skill status, penalties or execution receipts. */
 import { isDeepStrictEqual } from 'node:util';
@@ -11,9 +12,11 @@ import { roomScope, sameScope, canonicalFactKey } from '#server/engine/rules/ada
 const clone = structuredClone;
 const same = (left, right) => isDeepStrictEqual(canonicalFactKey(left), canonicalFactKey(right));
 const phases = ['playing', 'postgame', 'settlement'];
-const recordPaths = ['current.records.facts.entries', 'current.ruleFactOperations', 'current.manualRuleHistory', 'current.ingestReviewDecisions'];
+const recordPaths = ['current.records.facts.entries', 'current.ruleFactOperations', 'current.records.decisions.ruleHistory',
+   'current.records.decisions.observationReviews'];
 const categories = ['rule', 'combat', 'battle', 'settlement', 'board', 'combat_evidence'];
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
+/** @param {DraftRoom} room */
 function checked(room, payload, ctx, category) {
   if (ctx.actor.role !== 'judge') fail('只有本房间裁判可以复核采集证据', 403);
   const digestField = ['board', 'combat_evidence'].includes(category) ? 'evidenceDigest' : 'digest';
@@ -26,7 +29,7 @@ function checked(room, payload, ctx, category) {
   const structured = payload.decision !== undefined;
   if (structured ? !['keep', 'withdraw', 'use_current'].includes(payload.decision) || payload.approved !== undefined
     : !boolean || typeof payload.approved !== 'boolean') fail('请明确选择采用当前、保留或撤回');
-  if (!phases.includes(room.phase) || room.rounds?.some(round => (round.number ?? round.roundNumber) === room.roundNumber && round.confirmedAt))
+  if (!phases.includes(room.phase) || room.rounds?.some(round => round.number === room.roundNumber && round.confirmedAt))
     fail('已归档的对局不能复核', 409);
   const scope = roomScope(room), pool = room.current.ingestFactPool;
   if (!pool || !sameScope(pool.scope, scope) || !/^[a-f0-9]{64}$/.test(pool.snapshotDigest ?? '')) fail('当前采集证据范围已变化', 409);
@@ -59,6 +62,7 @@ function checked(room, payload, ctx, category) {
   return { candidate, existing, decision, data, scope, snapshotDigest: pool.snapshotDigest,
     observationDigest: ingestObservationDigest(raw[0]), note: (payload.note ?? '').trim() };
 }
+/** @param {DraftRoom} work */
 function mutate(work, payload, ctx, category) {
   const { candidate, existing, decision, data, scope, snapshotDigest, observationDigest, note } = checked(work, payload, ctx, category);
   let factId = existing?.id ?? null;
@@ -75,12 +79,15 @@ function mutate(work, payload, ctx, category) {
     decision, actor: { role: 'judge', id: ctx.actor.id, name: ctx.session?.name ?? ctx.actor.name }, note,
     factId, refs: clone(candidate.refs ?? []), ...(decision === 'use_current' ? { value: clone(data.value) }
       : decision === 'keep' ? { value: clone(existing.value) } : {}) };
-  work.current.ingestReviewDecisions = [...(work.current.ingestReviewDecisions ?? []), recorded];
-  work.current.manualRuleHistory = [...(work.current.manualRuleHistory ?? []), { ...clone(recorded), source: 'judge' }];
+  work.current.records.decisions.observationReviews.ingestReviewDecisions = [...(work.current.records.decisions.observationReviews.ingestReviewDecisions ?? []), recorded];
+  work.current.records.decisions.ruleHistory = [...(work.current.records.decisions.ruleHistory ?? []), { ...clone(recorded),
+     source: 'judge' }];
 }
 function command(category) {
   return { type: category === 'board' ? 'review_ingest_lion' : `review_ingest_${category}`, authority: ['judge'], phases, recordPaths,
+/** @param {DraftRoom} room */
     validate(room, payload, ctx) { checked(room, payload, ctx, category); },
+/** @param {DraftRoom} room */
     write(room, payload, ctx) {
       const work = clone(room); mutate(work, payload, ctx, category);
       return { patch: Object.fromEntries(recordPaths.map(path => [path, path.split('.').reduce((value, key) => value?.[key], work) ?? []])) };

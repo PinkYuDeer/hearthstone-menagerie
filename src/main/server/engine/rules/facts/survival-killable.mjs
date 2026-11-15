@@ -1,5 +1,5 @@
 import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
-import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
+import { declarationUses, declarationReviews } from '#server/engine/rules/shared/declaration-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { known, unknown, conflict, mergeRows, selected, effectiveFactEvents, withinProjection, keyObject, uniqueRefs, human,
@@ -138,7 +138,7 @@ function observations(room, context = {}) {
       const input = factInput(record);
       const requestId = input.skillRequestId ?? input.requestId;
       const subjects = declarationUses(room).filter(use => use.id === requestId).map(use => use.playerId);
-      for (const review of room.current?.skills ?? [])
+      for (const review of declarationReviews(room))
         if (review.id === requestId && review.abilityRef) subjects.push(review.abilityRef.playerId);
       return { record, collection: 'battleReports', value: { ...input,
         playerId: input.playerId ?? (subjects.length === 1 ? subjects[0] : undefined) } };

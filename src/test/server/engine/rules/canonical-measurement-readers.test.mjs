@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
@@ -9,7 +10,7 @@ import { createRoomFacts } from '#server/engine/rules/index.mjs';
 // only the public fact API, not command construction or animal verdict rules.
 const key = { playerId: 'p1', gameRound: 4 };
 const room = () => ({ id: 'measurement-room', roundNumber: 2, players: Array.from({ length: 8 }, (_, index) => ({ id: `p${index + 1}` })),
-  current: { records: { facts: createFactRecords() }, skills: [], battleReports: [], formalExecutionEvidence: [], formalUpgradeAssessments: [] } });
+  current: { records: { decisions: createDecisionRecords(),  facts: createFactRecords() }, skills: [], battleReports: [], formalExecutionEvidence: [], formalUpgradeAssessments: [] } });
 const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
 const get = (value, kind, query = key) => createRoomFacts(value).get(kind, query);
 const raw = (details, requirement) => ({ id: 'measurement', ...key, requirement, source: 'judge', details });
@@ -20,7 +21,7 @@ for (const [kind, requirement, details, expected] of [
   ['tavern.upgrade', 'upgrade_tavern', { fromTier: 2, toTier: 3, windowClosed: true }, true],
 ]) test(`04记录读取：${kind}原测量不随旧verdict/Hawk.state改变，独立撤回仍有效`, () => {
   const value = room(), row = raw(details, requirement);
-  value.current.formalExecutionEvidence = [row];
+  value.current.records.decisions.observationReviews.formalExecutionEvidence = [row];
   for (const verdict of ['satisfied', 'violation', 'conflict']) {
     Object.assign(row, { verdict, ingestHawk: { state: 'suspended', authority: 'human' },
       currentIngestEvidence: { state: 'conflict' }, scope: scope(value), evidenceRefs: [{ eventId: 'physical-proof' }] });
@@ -43,23 +44,23 @@ for (const [kind, requirement, details] of [
   ['tavern.upgrade', 'upgrade_tavern', { upgraded: false, windowClosed: true, judgeVerdict: true }],
 ]) test(`04记录读取：${kind}只有批准/违规结论或不完整测量仍unknown`, () => {
   const value = room();
-  value.current.formalExecutionEvidence = [{ ...raw(details, requirement), verdict: 'satisfied', status: 'approved' }];
+  value.current.records.decisions.observationReviews.formalExecutionEvidence = [{ ...raw(details, requirement), verdict: 'satisfied', status: 'approved' }];
   assert.equal(get(value, kind).state, 'unknown');
 });
 
 test('04记录读取：黑赐跨回合总数不拆造逐轮数，原始测量异值仍冲突', () => {
   const value = room(), row = raw({ used: 2, windowClosed: true, effectFromRound: 3, observedThroughRound: 5 }, 'maximum_two_dark_gifts');
-  value.current.formalExecutionEvidence = [row];
+  value.current.records.decisions.observationReviews.formalExecutionEvidence = [row];
   assert.equal(get(value, 'darkGift.count').state, 'unknown');
   assert.equal(createRoomFacts(value).observe('darkGift.count').items.length, 0);
   Object.assign(row.details, { effectFromRound: 4, observedThroughRound: 4 });
-  value.current.formalExecutionEvidence.push({ ...row, id: 'other', details: { ...row.details, used: 1 } });
+  value.current.records.decisions.observationReviews.formalExecutionEvidence.push({ ...row, id: 'other', details: { ...row.details, used: 1 } });
   assert.equal(get(value, 'darkGift.count').state, 'conflict');
 });
 
 test('04记录读取：升本只由实际等级变化或明确事件成立，不借cannotUpgrade决定是否升级', () => {
   const value = room(), row = raw({ fromTier: 3, toTier: 3, windowClosed: true, cannotUpgrade: true }, 'upgrade_tavern');
-  value.current.formalExecutionEvidence = [row];
+  value.current.records.decisions.observationReviews.formalExecutionEvidence = [row];
   assert.equal(get(value, 'tavern.upgrade').value.upgraded, false);
   row.details = { upgraded: true, explicitEvent: true };
   assert.equal(get(value, 'tavern.upgrade').value.upgraded, true);
@@ -69,7 +70,8 @@ test('04记录读取：升本只由实际等级变化或明确事件成立，不
 
 test('04记录读取：种族测量必须自带种族/回合/对手，后改声明不补测量坐标', () => {
   const value = room(), report = { id: 'tribes', ...key, opponentId: 'p2', skillRequestId: 'use', selfCount: 2, opponentCount: 0 };
-  value.current.skills = [{ id: 'use', status: 'approved', payload: { tribes: ['野兽'] } }];
+  value.current.records.decisions.declarationReviews = [{ id: 'use', status: 'approved' }];
+  value.current.skills = [{ id: 'use', payload: { tribes: ['野兽'] } }];
   setReportCases(value, 'battleClaims', [{ claim: report, review: { id: report.id, status: 'approved' },
     observation: { id: report.id, source: 'judge' } }]);
   assert.equal(get(value, 'tribe.count', { ...key, tribes: ['野兽'] }).state, 'unknown');

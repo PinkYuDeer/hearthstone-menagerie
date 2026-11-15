@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -112,7 +113,7 @@ test('the first-round teaching example and the deer refresh hook stay isolated t
 test('demo-facts registers simulated physical facts only, once per coordinate', () => {
   const players = ['a', 'b', 'c'].map(id => ({ id }));
   const room = (factInputs = {}) => ({ phase: 'playing', roundNumber: 1, players,
-    current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: { ...createFactRecords(), physicalPlacements: [null, 'b', null], ...factInputs } }, skills: [], combatEvents: [], battleReports: [], combatReports: [],
+    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: { ...createFactRecords(), physicalPlacements: [null, 'b', null], ...factInputs } }, skills: [], combatEvents: [], battleReports: [], combatReports: [],
       damageReports: [] } });
   assert.equal(demoOpeningFactPlan(room(), 'judge-token').payload.kind, 'armor.initial');
   assert.equal(demoOpeningFactPlan(room({ entries: [{ kind: 'armor.initial', status: 'accepted' }] }), 'judge-token'), null);
@@ -138,7 +139,7 @@ test('the recorded game clock opens the rabbit receipt window for a real acknowl
   const saved = engine.serialize(), raw = saved.rooms[room.id];
   raw.phase = 'playing';
   raw.current.records.draft.picks = Object.fromEntries(raw.players.map((player, index) => [player.id, index === 0 ? 'rabbit' : 'turtle']));
-  setDeclarations(raw, [submittedUse({ id: 'rabbit-use', playerId: raw.players[0].id, animalKey: 'rabbit', kind: 'use', payload: { gameRound: 3, effectiveRound: 4 }, submittedAt: at })], [{ id: 'rabbit-use', status: 'approved', autoAccepted: true, resolvedAt: at, replies: [], judgeUpdates: [], evidenceRevision: 0 }]);
+  setDeclarations(raw, { uses: [submittedUse({ id: 'rabbit-use', playerId: raw.players[0].id, animalKey: 'rabbit', kind: 'use', payload: { gameRound: 3, effectiveRound: 4 }, submittedAt: at })], reviews: [{ id: 'rabbit-use', status: 'approved', autoAccepted: true, resolvedAt: at, judgeUpdates: [], evidenceRevision: 0 }] });
   engine.restore(saved);
   const act = (session, type, payload = {}) => engine.action(room.id, session.token,
     { type, revision: engine.getPrivateRoom(room.id).revision, ...payload });

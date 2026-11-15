@@ -1,5 +1,6 @@
 /** @typedef {import('../../room/records/declaration-record-types.js').DeclarationRoom} DeclarationRoom */
 /** @typedef {import('../../room/records/declaration-record-types.js').DeclarationUse} DeclarationUse */
+/** @typedef {import('../shared/declaration-records.mjs').DeclarationReadRoom} DeclarationReadRoom */
 /** @typedef {{params?: typeof KERNEL_PARAMS, animals?: readonly import('../declaration-types.js').AnimalDefinition[]}} GrantOptions */
 /** Grants are projections of choices and accepted copies, never synthetic uses.
  * Source: architecture §5.1 / D2, 1013/v2, confirmed 2026-11-03. */
@@ -26,7 +27,7 @@ const copyAllowed = (key, options) => {
   return key;
 };
 
-/** @param {DeclarationRoom} room
+/** @param {DeclarationReadRoom} room
  * @param {GrantOptions} [options] */
 export function approvedCopy(room, owner, excludedUse = null, options = {}) {
   const copy = declarationUses(room).find(use => !excluded(use, excludedUse)
@@ -39,7 +40,7 @@ export function approvedCopy(room, owner, excludedUse = null, options = {}) {
 }
 
 /** Resolve the declared ability, retaining a withdrawn use's historical animal. */
-/** @param {DeclarationRoom} room
+/** @param {DeclarationReadRoom} room
  * @param {GrantOptions} [options] */
 export function animalForUse(room, use, options = {}) {
   const original = animalKeyOf(use.animalKey, options);
@@ -108,7 +109,8 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
     const copies = [];
     for (const use of declarationUses(room)) {
       if (!sameOwner(use, owner) || kindOf(use) !== 'copy' || !grantProvider(room, use, { animals })) continue;
-      if (!['approved', 'rejected'].includes(declarationReview(room, use)?.status)) continue;
+      const status = declarationReview(room, use)?.status;
+      if (status !== 'approved' && status !== 'rejected') continue;
       const donor = use.payload?.copiedAnimalKey;
       const copied = copyAllowed(animalKeyOf(donor, { animals }), { animals });
       copies.push({ animalKey: copied, useId: use.id ?? null, current: use === accepted });

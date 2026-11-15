@@ -19,9 +19,8 @@ function setup(animal = 'cat', options = {}) {
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = animal === 'pangolin' ? 'pregame' : 'playing';
   raw.current.records.draft.picks = { [raw.players[0].id]: animal };
-  if (animal !== 'pangolin') setDeclarations(raw, [submittedUse({ id: 'execution-use', playerId: raw.players[0].id,
-    animalKey: animal, payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at, submittedPhase: 'during', submittedGameRound: 1 })],
-    [{ id: 'execution-use', status: 'approved', autoAccepted: true, resolvedAt: at, replies: [], judgeUpdates: [], evidenceRevision: 0 }]);
+  if (animal !== 'pangolin') setDeclarations(raw, { uses: [submittedUse({ id: 'execution-use', playerId: raw.players[0].id,
+    animalKey: animal, payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at, submittedPhase: 'during', submittedGameRound: 1 })], reviews: [{ id: 'execution-use', status: 'approved', autoAccepted: true, resolvedAt: at, judgeUpdates: [], evidenceRevision: 0 }] });
   raw.current.records.facts.entries = [{ id: 'clock', kind: 'game.clock', key: {}, value: { gameRound: 1, phase: 'recruit' },
     scope: { roomId: room.id, roomRound: 1, attemptId: null }, status: 'accepted', authority: 'human', version: 1, history: [], createdAt: at }];
   engine.restore(saved);
@@ -92,8 +91,8 @@ test('old acknowledgement bindings cannot complete a replacement evidence genera
   const state = f.engine.serialize();
   assert.throws(() => f.act(owned(f, old), 'acknowledge_skill_collaboration', { requestId: f.requestId, obligationBindings: [binding(old)] }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), state);
-  assert.equal(f.raw().current.skills[0].evidenceRequired, true); assert.equal(f.raw().current.skills[0].evidenceRevision, 1);
-  assert.equal(f.raw().current.skills[0].executionStatus, undefined);
+  assert.equal(f.raw().current.records.decisions.declarationReviews[0].evidenceRequired, true); assert.equal(f.raw().current.records.decisions.declarationReviews[0].evidenceRevision, 1);
+  assert.equal(f.raw().current.skills[0]?.executionStatus, undefined);
 });
 
 test('reply evidence is resolved by trusted upload service and binds exact current instruction, never arbitrary attachment refs', () => {

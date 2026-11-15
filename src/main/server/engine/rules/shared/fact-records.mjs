@@ -1,12 +1,14 @@
 /** Human inputs, judge state and automatic observations remain separate records. */
 /** @typedef {import('../../room/records/room-record-types.js').DraftRoom} FactRoom */
 /** @typedef {import('../../room/records/fact-record-types.js').FactRecords} FactRecords */
+/** @typedef {import('../../room/records/decision-record-types.js').ReportReviews} ReportReviews */
+/** @typedef {import('../../room/records/decision-record-types.js').ReportReview} FactReview */
 /** @typedef {'combatEvents'|'combatClaims'|'battleClaims'|'damageClaims'|'achievementClaims'|'coverageClaims'|'settlementClaims'} FactCollection */
 /** @typedef {{ id?:string,status?:string,withdrawn?:boolean,authority?:string,source?:string,
  * ingestCombat?:{authority?:string,state?:string,refs?:unknown[]},evidenceRefs?:unknown[],
- * resolvedAt?:string,resolvedBy?:{role?:string,id?:string,playerId?:string},judgeNote?:string,
- * invalidatedAt?:string,invalidatedReason?:string,reviewedAt?:string,manualHistory?:unknown[],manualRevisionHistory?:unknown[] }} FactReview */
-/** @template T @typedef {{claim:T,review:FactReview|null,observation:null}|{claim:null,review:null,observation:T & FactReview}} FactRecord */
+ * resolvedAt?:string,reviewedAt?:string,manualHistory?:unknown[],manualRevisionHistory?:unknown[] }} FactObservation */
+/** @template T @template [J=FactReview]
+ * @typedef {{claim:T|null,review:J|null,observation:(T & FactObservation)|null}} FactRecord */
 const residualFields = /** @type {const} */ ({ combatEvents: 'combatEvents', combatClaims: 'combatReports', battleClaims: 'battleReports',
   damageClaims: 'damageReports', achievementClaims: 'achievementReports', coverageClaims: 'postgameCombatChecks',
   settlementClaims: 'settlementFacts' });
@@ -18,15 +20,22 @@ export function isAutomaticFactRecord(row) {
     || row?.source === 'companion' || row?.source === 'ingest_auto';
 }
 /** @template {FactCollection} K @param {FactRoom} room @param {K} collection
- * @returns {FactRecord<FactRecords[K][number]>[]} */
+ * @returns {FactRecord<FactRecords[K][number],NonNullable<ReportReviews[K]>[number]>[]} */
 export function factRecordRows(room, collection) {
   const claims = factRecords(room)?.[collection] ?? [];
-  const residual = /** @type {FactReview[]} */ (room.current?.[residualFields[collection]] ?? []);
+  const reviews = room.current?.records?.decisions?.reportReviews?.[collection] ?? [];
+  // Coverage and settlement claims have no current automatic observation collection.
+  const source = collection === 'combatEvents' ? room.current?.combatEvents
+    : collection === 'combatClaims' ? room.current?.combatReports
+      : collection === 'battleClaims' ? room.current?.battleReports
+        : collection === 'damageClaims' ? room.current?.damageReports
+          : collection === 'achievementClaims' ? room.current?.achievementReports : [];
+  const observations = (source ?? []).filter(isAutomaticFactRecord);
   const ids = new Set(claims.map(claim => claim.id));
-  return [...claims.map(claim => ({ claim, review: residual.find(row => row.id === claim.id) ?? null, observation: null })),
-    ...residual.filter(row => !ids.has(row.id) && isAutomaticFactRecord(row))
-      // Explicit O provenance is this input boundary; orphan J rows never enter it.
-      .map(row => ({ claim: null, review: null, observation: /** @type {FactRecords[K][number] & FactReview} */ (row) }))];
+  return [...claims.map(claim => ({ claim, review: reviews.find(row => row.id === claim.id) ?? null,
+    observation: observations.find(row => row.id === claim.id) ?? null })),
+  ...observations.filter(row => !ids.has(row.id)).map(observation => ({ claim: null,
+    review: reviews.find(row => row.id === observation.id) ?? null, observation }))];
 }
 /** @template {FactCollection} K @param {FactRoom} room @param {K} collection @param {string} id */
 export function factRecordFor(room, collection, id) {
@@ -39,10 +48,11 @@ export function factInput(record) { if (record && 'record' in record && record.r
     || !Object.hasOwn(record, 'claim') || !Object.hasOwn(record, 'observation'))
     throw new TypeError('Expected an explicit fact record');
   return /** @type {T} */ (record.claim ?? record.observation); }
-export function factReview(record) { const source = record?.record ?? record;
-  return source?.review ?? source?.observation ?? null; }
-export function factReviewState(record) { return factReview(record)?.status; }
-export function factWithdrawn(record) { return factReview(record)?.withdrawn === true; }
+export function factReview(record) { return (record?.record ?? record)?.review ?? null; }
+export function factObservation(record) { return (record?.record ?? record)?.observation ?? null; }
+export function factReviewState(record) { return factReview(record)?.status ?? factObservation(record)?.status; }
+export function factWithdrawn(record) { const review = factReview(record);
+  return review?.status != null ? review.status === 'withdrawn' : factObservation(record)?.withdrawn === true; }
 /** @returns {FactCollection|null} */
 export function factCollectionFor(field) {
   return (/** @type {FactCollection[]} */ (Object.keys(residualFields))).find(key => residualFields[key] === field) ?? null;

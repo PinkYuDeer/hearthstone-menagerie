@@ -48,7 +48,7 @@ test('physical elimination order, move and undo retain raw combat, clear only ow
   assert.equal(f.raw().current.records.facts.eliminationRounds[f.ids()[7]], undefined);
   assert.equal(f.raw().current.rankings[0], null);
   assert.deepEqual(f.raw().current.records.facts.combatEvents, []);
-  assert.ok(f.raw().current.manualRuleHistory.length >= 10);
+  assert.ok(f.raw().current.records.decisions.ruleHistory.length >= 10);
 });
 
 test('death timing requires current judge, preserves zero-vs-missing validation and never mutates declaration inputs', () => {
@@ -58,7 +58,7 @@ test('death timing requires current judge, preserves zero-vs-missing validation 
   assert.deepEqual(f.engine.serialize(), before);
   f.act('set_elimination_round', { playerId: f.ids()[2], gameRound: 8 });
   const row = f.raw().current.ruleProjection.physicalEliminations.find(row => row.playerId === f.ids()[2]);
-  assert.equal(row.outcome.value, 8); assert.equal(f.raw().current.skills.length, 0);
+  assert.equal(row.outcome.value, 8); assert.equal(f.raw().current.records.decisions.declarationReviews.length, 0);
   f.act('set_elimination_round', { playerId: f.ids()[2], gameRound: null });
   assert.equal(f.raw().current.records.facts.eliminationRounds[f.ids()[2]], undefined);
 });
@@ -97,8 +97,8 @@ test('first-game binding writes only the manual observation, validates full rost
   const operationId = 'playing-bind-operation-0001', count = f.count();
   const result = f.act('bind_god', { gameRound: 8, rankings: order, operationId });
   const raw = f.raw();
-  assert.equal(raw.current.god.manualBinding.playerId, order.at(-1));
-  assert.deepEqual(raw.current.god.manualBinding.rankings, order);
+  assert.equal(raw.current.records.decisions.godBinding.playerId, order.at(-1));
+  assert.deepEqual(raw.current.records.decisions.godBinding.rankings, order);
   assert.equal(result.current.god.boundPlayerId, order.at(-1));
   assert.equal(f.count() - count, 1);
   f.act('bind_god', { gameRound: 8, rankings: order, operationId });

@@ -137,6 +137,8 @@ export interface AnimalExecution {
   obligations?: RuleCallback;
 }
 export interface AnimalRecords {
+  archiveEffectInput?: (room: { current: import('#server/engine/room/records/room-record-types.js').DraftRound },
+    request: { id: string }) => { targetId?: string | null; summary?: string };
   payloadInput?: RuleCallback;
   decisionPayload?: RuleCallback;
   decisions?: RuleCallback;

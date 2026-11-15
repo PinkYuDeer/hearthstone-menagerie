@@ -45,7 +45,7 @@ function describeSpecimen(animal) {
   const effects = derivation.effects.filter(effect => instanceIds.has(effect.source?.instanceId));
   assert.ok(effects.length || derivation.blasts.length, `${animal}: fixture must exercise a real animal effect or blast`);
   emit({ type: 'specimen', animal, phase: input.phase, physicalRankings: input.current.physicalRankings,
-    eliminationRounds: input.current.eliminationRounds, declaredAnimals: input.current.skills.map(use => animalKeyOf(use.animalKey)),
+    eliminationRounds: input.current.records.facts.eliminationRounds, declaredAnimals: input.current.records.declarations.uses.map(use => animalKeyOf(use.animalKey)),
     animalInstances: instances.length, animalEffects: effects.length, blasts: derivation.blasts.length,
     needs: derivation.needs.map(row => ({ kind: row.query.kind, reason: row.reason })),
     diagnostics: derivation.diagnostics.map(row => row.code), settlementState: derivation.settlement.state,
@@ -55,8 +55,8 @@ function describeSpecimen(animal) {
 function roomEngine(animal, probe, wrappedDerive) {
   const room = specimen(animal);
   const commands = probe ? [{ type: PROBE, authority: ['judge'], phases: ['settlement'],
-    recordPaths: ['current.notes'], write: (previous, payload) => ({ patch: {
-      'current.notes': { ...previous.current.notes, A: payload.note } } }) }] : [];
+    recordPaths: ['current.records.decisions.scoreNotes'], write: (previous, payload) => ({ patch: {
+      'current.records.decisions.scoreNotes': { ...previous.current.records.decisions.scoreNotes, A: payload.note } } }) }] : [];
   return new RoomEngine({ sessions: sessions(), rooms: { [room.id]: room } },
     { ...options(), commands, ...(wrappedDerive ? { derive: wrappedDerive } : {}) });
 }

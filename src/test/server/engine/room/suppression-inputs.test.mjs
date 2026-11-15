@@ -14,7 +14,7 @@ function fixture() {
   const input = room();
   input.current.records.draft.picks = { A: 'cat' };
   input.current.records.declarations = { ...createDeclarationRecords(), uses: [submittedUse({ id: 'blocked-use', playerId: 'A', animalKey: 'cat', kind: 'use', payload: {}, submittedPhase: 'during', submittedGameRound: 3 })] };
-  input.current.skills = [{ id: 'blocked-use', status: 'approved', approvedAt: at }];
+  input.current.records.decisions.declarationReviews = [{ id: 'blocked-use', status: 'approved', approvedAt: at }];
   const definition = { key: 'cat', archetype: 'declaredScore', status: 'released', uses: [], params: {},
     declare: { stages: ['during'], charges: 1 },
     interactions: { targeting: 'notDirected', immunity: 'none', reflection: 'none', armor: 'none', copy: 'allowed', symbiosis: 'window' },
@@ -46,7 +46,7 @@ test('real interruption confirmation: judge authority, prior-list identity, one 
   assert.equal(f.calls(), 0);
   f.action({ operationId: 'confirm-interruption-01' });
   assert.equal(f.calls(), 1);
-  const use = f.engine.getPrivateRoom('room').current.skills[0];
+  const use = f.engine.getPrivateRoom('room').current.records.decisions.declarationReviews[0];
   assert.equal(use.status, 'approved');
   assert.equal(use.interruption.consumesCharge, true);
   assert.equal(use.interruption.sourceUseId, 'suppressing-use');
@@ -55,5 +55,5 @@ test('real interruption confirmation: judge authority, prior-list identity, one 
   f.action({ operationId: 'confirm-interruption-01', revision: revision - 1 });
   assert.equal(f.engine.getPrivateRoom('room').revision, revision);
   assert.equal(f.calls(), 1);
-  assert.deepEqual(f.engine.getPrivateRoom('room').current.skills[0], use);
+  assert.deepEqual(f.engine.getPrivateRoom('room').current.records.decisions.declarationReviews[0], use);
 });

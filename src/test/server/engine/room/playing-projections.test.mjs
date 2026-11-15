@@ -1,4 +1,3 @@
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,13 +16,13 @@ function create(input) {
 function god(input, animal, host = 'D') {
   input.god = { id: 'GOD', name: 'Judge' };
   input.current.records.draft.godAnimalKey = animal;
-  input.current.god = { manualBinding: {
-    playerId: host, gameRound: 8, alivePlayerIds: [...ids], rankings: [...ids] } };
+  input.current.records.decisions.godBinding = {
+    playerId: host, gameRound: 8, alivePlayerIds: [...ids], rankings: [...ids] };
 }
 function declare(input, animal, subject = 'A', payload = {}) {
   input.current.records.draft.picks[subject] = animal;
   input.current.records.declarations.uses.push(submittedUse({ id: `${animal}-use`, playerId: subject, animalKey: animal, kind: 'use', payload: payload, submittedAt: at }));
-  input.current.skills.push({ id: `${animal}-use`, status: 'approved', approvedAt: at, autoAccepted: true });
+  input.current.records.decisions.declarationReviews.push({ id: `${animal}-use`, status: 'approved', approvedAt: at, autoAccepted: true });
 }
 
 test('current projector supplies timing lists and a first-game God elephant label from the same known physical death', () => {
@@ -86,20 +85,20 @@ test('coverage confirmation requires the exact current physical scope, fingerpri
   input.current.records.facts.physicalPlacements = [...ids]; input.current.records.facts.eliminationRounds.B = 12;
   const f = create(input), candidate = f.raw().current.combatCoverageRequirements[0];
   const saved = f.engine.serialize(), current = saved.rooms.room.current;
-  current.combatCoverageLedger = { current: { records: { facts: { ...createFactRecords() } }, [JSON.stringify([candidate.requestId, candidate.slot])]: {
+  current.records.decisions.coverageDecisions = { current: { [JSON.stringify([candidate.requestId, candidate.slot])]: {
     ...candidate, id: 'coverage-confirmation', decision: 'confirm', reviewedBy: { role: 'judge', id: 'J' } } }, history: [] };
   f.engine.restore(saved);
   assert.equal(f.engine.getRoom('room', 'player-A').current.combatCoverageRequirements[0].confirmed, true);
   for (const [field, value] of [['fingerprint', 'stale'], ['throughRound', 11], ['scope', { ...candidate.scope, attemptId: 'old' }]]) {
     const modified = structuredClone(saved);
-    modified.rooms.room.current.combatCoverageLedger.current[JSON.stringify([candidate.requestId, candidate.slot])][field] = value;
+    modified.rooms.room.current.records.decisions.coverageDecisions.current[JSON.stringify([candidate.requestId, candidate.slot])][field] = value;
     f.engine.restore(modified);
     assert.equal(f.engine.getRoom('room', 'judge').current.combatCoverageRequirements[0].confirmed, false);
   }
 });
 
 test('true early terminal projects binding waiver while an old saved conclusion cannot provide it', () => {
-  const input = room(); god(input, 'bear', null); input.current.god.manualBinding = null;
+  const input = room(); god(input, 'bear', null); input.current.records.decisions.godBinding = null;
   input.current.records.draft.picks.A = 'turtle';
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 8 });
   const f = create(input);

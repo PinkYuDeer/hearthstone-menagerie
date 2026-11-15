@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -29,7 +30,7 @@ function laterRound(f) {
   const saved = f.engine.serialize(), room = saved.rooms[f.room.id];
   room.phase = 'ban'; room.roundNumber = 2;
   room.players.forEach((player, index) => { player.number = index + 1; });
-  room.rounds = [{ number: 1, records: { declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: initial, rankings: room.players.map(player => player.id),
+  room.rounds = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: initial, rankings: room.players.map(player => player.id),
     results: room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index })),
     skills: [], combatEvents: [], skillTrace: [], godResult: null }];
   f.engine.restore(saved); return f.raw();
@@ -124,7 +125,7 @@ test('crowd picks preserve staged locks, priority takeover clears stale ready, e
   assert.throws(() => f.act(f.judge, 'advance', { skipPickReadyPlayerIds: waiting.slice(1) }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), before);
   assert.equal(f.act(f.judge, 'advance', { skipPickReadyPlayerIds: waiting }).phase, 'pregame');
-  assert.deepEqual(f.raw().current.pickReadinessOverride.playerIds, waiting);
+  assert.deepEqual(f.raw().current.records.decisions.pickReadinessOverride.playerIds, waiting);
 });
 
 test('locked eight-player roster survives a released seat through judge advance and God choice', () => {

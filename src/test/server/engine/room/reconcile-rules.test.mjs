@@ -19,7 +19,7 @@ function fixture({ rabbit = false, manualClock = null } = {}) {
   if (rabbit) {
     input.current.records.draft.picks.A = 'rabbit';
     input.current.records.declarations.uses.push(submittedUse({ id: 'rabbit-use', playerId: 'A', animalKey: 'rabbit', kind: 'use', payload: { gameRound: 3, effectiveRound: 4 }, submittedAt: at }));
-  input.current.skills.push({ id: 'rabbit-use', status: 'approved', judgeUpdates: [], replies: [] });
+  input.current.records.decisions.declarationReviews.push({ id: 'rabbit-use', status: 'approved', judgeUpdates: [] });
   }
   if (manualClock != null) physicalFact(input, 'game.clock', {}, { gameRound: manualClock, phase: 'recruit' }, 'manual-clock');
   let calls = 0, sequence = 0;
@@ -87,7 +87,7 @@ test('reconcileRules trusted clock: rabbit declaration3/effect4 → active then 
   assert.equal(f.calls() - calls, 1); assert.equal(window(f).state, 'active'); assert.equal(window(f).gameRound, 4);
   events.push(recruit(5)); const count = f.calls(); f.engine.reconcileRules('room', seal(f.input, events));
   assert.equal(f.calls() - count, 1); assert.equal(window(f).state, 'expired'); assert.equal(window(f).receiptRequired, false);
-  assert.equal(f.raw().current.skills[0].collaboration, undefined);
+  assert.equal(f.raw().current.skills.find(row => row.id === 'rabbit-use')?.collaboration, undefined);
 });
 
 test('reconcileRules clock gap and manual priority: absent automatic boundary does not invent time or override judge clock', () => {

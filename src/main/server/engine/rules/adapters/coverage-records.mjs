@@ -1,4 +1,7 @@
-import { factRecords, factRecordRows, factInput, factReview, placementValues, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
+import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
+import {
+  factRecords, factRecordRows, factInput, factReview, factObservation, placementValues, eliminationValues,
+} from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Physical dependency fingerprints; no prior score, effect or rule-state caches. */
 import { createHash } from 'node:crypto';
@@ -9,7 +12,7 @@ export const coverageHash = value => createHash('sha256').update(canonicalText(v
 export const coverageScope = roomScope;
 export function currentCoverageConfirmation(room, candidate) {
   const identity = JSON.stringify([candidate.requestId, candidate.slot]);
-  const saved = room.current?.combatCoverageLedger?.current?.[identity];
+  const saved = decisionRecords(room)?.coverageDecisions?.current?.[identity];
   return coverageActive(room) && candidate.canConfirm === true && !!saved && saved.decision === 'confirm' && !saved.invalidatedAt
     && saved.reviewedBy?.role === 'judge' && (room.judges ?? []).some(judge => saved.reviewedBy.id != null
       ? judge.id === saved.reviewedBy.id : judge.name === saved.reviewedBy.name)
@@ -24,7 +27,7 @@ export function currentCoverageConfirmation(room, candidate) {
  * candidate regeneration or animal runtime is permitted at this fact boundary. */
 export function recordedCoverage(room, bounds, { playerId, metric }) {
   if (!coverageActive(room)) return null;
-  const candidates = Object.values(room.current?.combatCoverageLedger?.current ?? {}).filter(row => {
+  const candidates = Object.values(decisionRecords(room)?.coverageDecisions?.current ?? {}).filter(row => {
     if (row.subjectId !== playerId || row.metric !== metric || row.decision !== 'confirm' || row.invalidatedAt
       || row.canConfirm !== true || !Number.isSafeInteger(row.fromRound) || !Number.isSafeInteger(row.throughRound)
       || row.fromRound < 1 || row.throughRound > 100 || row.fromRound > bounds.from || row.throughRound < bounds.until
@@ -56,7 +59,7 @@ const domain = value => Array.isArray(value) ? value.map(domain) : value && type
 /** Exact legacy semantic hash domain only. This material never becomes a room record or reader input. */
 const digestRecords = (room, collection) => factRecordRows(room, collection).map(record => {
   const input = factInput(record), review = factReview(record);
-  const material = { ...input, ...review };
+  const material = { ...factObservation(record), ...input, ...review };
   for (const key of ['manualHistory', 'manualRevisionHistory', 'history']) {
     if (!input[key] || !review?.[key]) continue;
     material[key] = input[key].map((entry, index) => ({ ...entry, ...review[key][index],
@@ -92,7 +95,7 @@ export function coverageFingerprint(room, dependencies) {
   });
   return coverageHash({ dependencies, scope: coverageScope(room), picks: current.records?.draft?.picks,
     declarations: rows(declarations.map(row => ({ ...domain(row), createdAt: row.createdAt }))),
-    god: { borrowedAnimalKey: current.records?.draft?.godAnimalKey ?? null, manualBinding: current.god?.manualBinding ?? null },
+    god: { borrowedAnimalKey: current.records?.draft?.godAnimalKey ?? null, manualBinding: decisionRecords(room)?.godBinding ?? null },
     roster: rows((room.players ?? []).map(row => ({ id: row.id }))), physicalRankings: placementValues(room),
     eliminationRounds: eliminationValues(room), ruleFacts: factRows(facts?.entries),
     settlement: domain(settlement),
@@ -102,5 +105,9 @@ export function coverageFingerprint(room, dependencies) {
     claims: rows(domain(digestRecords(room, 'combatClaims'))),
     battles: kinds.has('battle.result') || kinds.has('survival.killable') || kinds.has('battle.courage') ? rows(domain(digestRecords(room, 'battleClaims'))) : [],
     damage: kinds.has('damage') ? rows(domain(digestRecords(room, 'damageClaims'))) : [],
-    earlyEnd: select(current, ['manualEarlyGameEnd', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations']) });
+    earlyEnd: { ...select(current, ['earlyGameEndObservations']),
+      ...(Object.hasOwn(decisionRecords(room) ?? {}, 'earlyEndDecision')
+        ? { manualEarlyGameEnd: decisionRecords(room).earlyEndDecision } : {}),
+      ...(Object.hasOwn(decisionRecords(room) ?? {}, 'earlyEndGeneration')
+        ? { manualEarlyGameEndGeneration: decisionRecords(room).earlyEndGeneration } : {}) } });
 }

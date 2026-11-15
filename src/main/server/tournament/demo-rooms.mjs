@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { RoomError } from '#server/engine/room/engine.mjs';
 import { canSubmitSkillEvidence, canViewAttachment } from '#server/engine/room/public-room.mjs';
-import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+import { declarationUses, declarationReview, declarationReviews } from '#server/engine/rules/shared/declaration-records.mjs';
 import { DemoController, DemoEngine } from './demo.mjs';
 import { DemoGuideController } from './demo-guide.mjs';
 import { DemoObserverController } from './demo-observer.mjs';
@@ -98,7 +98,7 @@ export class DemoRooms {
     if (entry.mode !== 'test') throw new RoomError('截图上传仅供测试视角使用', 403);
     const room = entry.engine.storedRoom(id);
     const viewer = viewerOf(entry.engine, room, entry.engine.session(entry.observer.actorToken()));
-    const skill = room.current.skills.find(item => item.id === requestId);
+    const skill = declarationReviews(room).find(item => item.id === requestId);
     if (!skill) throw new RoomError('当前局的技能申请不存在', 404);
     if (!canSubmitSkillEvidence(room, skill, viewer)) throw new RoomError('当前观察身份不能提交本次技能截图', 403);
     return { entry, viewer };

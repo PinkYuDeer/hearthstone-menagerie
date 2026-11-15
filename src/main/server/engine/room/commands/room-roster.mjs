@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { validateGameNameChoice } from '#server/tournament/room-game-names.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
@@ -26,10 +27,11 @@ export function integer(value, min, max, label) {
 }
 /** @returns {DraftRoom['current']} */
 export function emptyCurrent() {
-  return { records: { draft: createDraftRecords(), declarations: createDeclarationRecords(), facts: createFactRecords() },
-    adjustments: {}, notes: {}, skills: [],
-    combatEvents: [], combatReports: [], battleReports: [], achievementReports: [], postgameCombatChecks: [],
-    damageReports: [], god: { manualBinding: null } };
+  return { records: { draft: createDraftRecords(), declarations: createDeclarationRecords(), facts: createFactRecords(),
+     decisions: createDecisionRecords() },
+    skills: [],
+    combatEvents: [], combatReports: [], battleReports: [], achievementReports: [],
+    damageReports: [], god: {} };
 }
 export const validSeat = seat => Number.isInteger(seat) && seat >= 1 && seat <= 8;
 export const activePlayer = player => (player.membership ?? 'active') === 'active' && validSeat(player.seat);
@@ -89,20 +91,22 @@ const playerFields = ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'members
   'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'];
 const factFields = ['physicalPlacements', 'eliminationRounds', 'settlementOwnership', 'combatEvents', 'combatClaims',
   'battleClaims', 'damageClaims', 'achievementClaims', 'coverageClaims', 'entries', 'settlementClaims', 'abilityInputs', 'abilityArmorInputs'];
+const decisionFields = ['declarationReviews','reportReviews','coverageReviewHistory','scoreAdjustments','scoreNotes',
+  'pickReadinessOverride','godBinding','referees','declarationWaivers','earlyEndDecision','earlyEndHistory','earlyEndGeneration',
+  'coverageDecisions','ruleHistory','observationReviews','phaseTransitions','executionPenaltyReviews'];
 const declarationPaths = ['current.records.declarations.uses', 'current.records.declarations.diceRolls'];
-const skillFields = ['id', 'abilityRef', 'payload', 'status', 'resolvedAt', 'approvedAt', 'operationId', 'judgeNote',
-  'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'autoAccepted', 'approvedOrder', 'acknowledgedAt', 'interruption'];
+const skillFields = ['id', 'operationId', 'replies', 'acknowledgedAt', 'obligationBindings', 'collaboration'];
 const rootFields = ['title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
   'orderBasis', 'roundNumber', 'createdAt', 'settings', 'players', 'formerPlayers', 'judges',
   'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'betaTest'];
-const currentFields = ['pickReadinessOverride', 'companionAttemptId',
-  'companionAttemptStartedAt', 'adjustments', 'notes', 'skills',
-  'combatEvents', 'combatReports', 'battleReports', 'damageReports', 'achievementReports', 'postgameCombatChecks',
-  'postgameCombatCheckHistory', 'referees', 'ruleFactOperations', 'settlementFacts',
-  'settlementFactOperations', 'declarationWaivers', 'notificationConfirmations', 'executionConfirmations',
-  'combatCoverageLedger', 'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration',
-  'earlyGameEndObservations', 'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool'];
-const godFields = ['manualBinding'];
+const currentFields = ['companionAttemptId',
+  'companionAttemptStartedAt', 'skills',
+  'combatEvents', 'combatReports', 'battleReports', 'damageReports', 'achievementReports',
+  'ruleFactOperations',
+  'settlementFactOperations', 'notificationConfirmations', 'executionConfirmations',
+
+  'earlyGameEndObservations', 'formalExecutionEvidence', 'ingestSettlementReviews', 'ingestRuleObservations', 'ingestFactPool'];
+const godFields = [];
 /** @type {readonly (keyof import('../records/room-record-types.js').DraftRecords)[]} */
 const draftFields = ['rulesVersion', 'bans', 'banConfirmations', 'picks', 'pickConfirmations', 'drawStartedAt',
   'drawConfirmations', 'refreshes', 'abilitySelections', 'godAnimalKey', 'godChosenAt'];
@@ -115,7 +119,9 @@ function recordValue(room, path) {
   if (path === 'current.skills') return value?.map(use => select(use, skillFields));
   return value;
 }
-const recordPaths = [...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields, ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
+const recordPaths = [...decisionFields.map(key => `current.records.decisions.${key}`),
+   ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields,
+   ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
   ...godFields.map(key => `current.god.${key}`)];
 /** Flat record leaves only: no totals, draft metadata, rule caches or God binding. */
 /** @param {DraftRoom} prev
@@ -288,9 +294,12 @@ function hasCurrentActivity(room, request) {
 }
 /** @param {DraftRoom} room */
 function referencedPassiveActivity(room) {
-  return room.current.skills.filter(review => review.abilityRef && (hasCurrentActivity(room, review)
-    || review.acknowledgedAt || review.evidenceRequired || review.replies?.length
-    || !(review.judgeUpdates ?? []).every(update => ['automatic_entry_notice', 'automatic_passive'].includes(update.kind))));
+  return room.current.records.decisions.declarationReviews.filter(review => {
+    const execution = room.current.skills.find(row => row.id === review.id);
+    return review.abilityRef && (hasCurrentActivity(room, review) || execution?.acknowledgedAt
+      || review.evidenceRequired || execution?.replies?.length
+      || !(review.judgeUpdates ?? []).every(update => ['automatic_entry_notice', 'automatic_passive'].includes(update.kind ?? '')));
+  });
 }
 /** @param {DraftRoom} room */
 export function animalRefreshAvailability(room, playerId, { allowDemo = false } = {}) {
@@ -311,10 +320,10 @@ export function animalRefreshAvailability(room, playerId, { allowDemo = false } 
   if (!remaining) return unavailable('本轮 5 次刷新已用完，已准备就绪');
   const uses = declarationUses(room), restrictions = room.current.ruleProjection?.refreshRestrictions;
   const passiveReviews = referencedPassiveActivity(room);
-  if (passiveReviews.some(review => review.abilityRef.actorType !== 'god' && review.abilityRef.playerId === playerId))
+  if (passiveReviews.some(review => review.abilityRef?.actorType !== 'god' && review.abilityRef?.playerId === playerId))
     return unavailable('已提交赛前技能，本局不能再刷新动物');
   for (const review of passiveReviews) {
-    if (review.status === 'rejected' || review.abilityRef.actorType !== 'god' && review.abilityRef.playerId === playerId) continue;
+    if (review.status === 'rejected' || review.abilityRef?.actorType !== 'god' && review.abilityRef?.playerId === playerId) continue;
     const effect = restrictions?.find(row => row.useId === review.id);
     if (!effect || effect.unknown) return unavailable('已有技能等待核对，暂时不能刷新动物');
     if (effect.targetIds.includes(playerId) || effect.originalTargetIds.includes(playerId))
@@ -440,7 +449,7 @@ export const ROOM_ROSTER_COMMANDS = [
     room.current.records.draft.picks[player.id] = candidates[chosenIndex];
     const godSelectionReset = room.current.records.draft.godAnimalKey === candidates[chosenIndex];
     if (godSelectionReset) {
-      room.current.records.draft.godAnimalKey = null; room.current.records.draft.godChosenAt = null; room.current.god.manualBinding = null;
+      room.current.records.draft.godAnimalKey = null; room.current.records.draft.godChosenAt = null; room.current.records.decisions.godBinding = null;
       for (const use of declarationUses(room)) {
         const review = declarationReview(room, use);
         if (use.actorType === 'god' && review?.status !== 'rejected') withdrawForRefresh(use, review, ctx, player.id);

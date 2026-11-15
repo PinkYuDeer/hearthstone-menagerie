@@ -47,27 +47,30 @@ const encoded = value => canonicalText(value);
 const scopeOf = room => ({ roomId: room.id, roomRound: room.roundNumber,
   attemptId: room.current?.companionAttemptId ?? null,
   gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null });
-const currentFields = ['records', 'pickReadinessOverride', 'companionAttemptId', 'companionAttemptStartedAt',
-  'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports',
-  'battleReports', 'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory',
-  'referees', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations',
-  'declarationWaivers', 'notificationConfirmations', 'executionConfirmations', 'combatCoverageLedger',
-  'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
-  'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence', 'ingestReviewDecisions', 'ingestCoinCapLedger', 'postgameTransitions', 'formalExecutionPenalties'];
+const currentFields = ['records', 'companionAttemptId', 'companionAttemptStartedAt',
+  'skills', 'combatEvents', 'combatReports',
+  'battleReports', 'damageReports', 'achievementReports',
+  'ruleFactOperations', 'settlementFactOperations',
+  'notificationConfirmations', 'executionConfirmations',
+  'earlyGameEndObservations',
+  'formalExecutionEvidence', 'ingestSettlementReviews', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger',
+     'ingestEvidence', 'ingestCoinCapLedger', 'formalExecutionPenalties'];
 const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
   'orderBasis', 'revision', 'roundNumber', 'phase', 'createdAt', 'players', 'formerPlayers', 'judges', 'god',
   'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'settings',
   'betaTest', 'liveTest', 'demo', 'tutorial', 'formalCompanion'];
-const godFields = ['manualBinding'];
+const godFields = [];
 const draftFields = ['rulesVersion', 'bans', 'banConfirmations', 'picks', 'pickConfirmations', 'drawStartedAt',
   'drawConfirmations', 'refreshes', 'abilitySelections', 'godAnimalKey', 'godChosenAt'];
 const declarationFields = ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kind', 'payload', 'revision',
   'sourceUseId', 'submittedAt', 'submittedPhase', 'beforeBinding', 'submittedGameRound', 'withdrawal', 'origin', 'originReason'];
 const factFields = ['physicalPlacements', 'eliminationRounds', 'settlementOwnership', 'combatEvents', 'combatClaims',
   'battleClaims', 'damageClaims', 'achievementClaims', 'coverageClaims', 'entries', 'settlementClaims', 'abilityInputs', 'abilityArmorInputs'];
+const decisionFields = ['declarationReviews','reportReviews','coverageReviewHistory','scoreAdjustments','scoreNotes',
+  'pickReadinessOverride','godBinding','referees','declarationWaivers','earlyEndDecision','earlyEndHistory','earlyEndGeneration',
+  'coverageDecisions','ruleHistory','observationReviews','phaseTransitions','executionPenaltyReviews'];
 const declarationPaths = ['current.records.declarations.uses', 'current.records.declarations.diceRolls'];
-const skillFields = ['id', 'abilityRef', 'payload', 'status', 'resolvedAt', 'approvedAt', 'operationId', 'judgeNote',
-  'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'autoAccepted', 'approvedOrder', 'acknowledgedAt', 'interruption'];
+const skillFields = ['id', 'operationId', 'replies', 'acknowledgedAt', 'obligationBindings', 'collaboration'];
 const formalRecordFields = ['enabled', 'version', 'roomRound', 'gameUuid', 'ingest', 'gameClock', 'gameClockBinding', 'gameClockRevision',
   'gameNames', 'leaderboards', 'actualBattles', 'battles', 'rosterStatus', 'coinCaps', 'gameOver', 'healthRounds', 'heroRounds', 'roundStartPlaces'];
 const ARCHIVE_PATHS = Object.freeze(['rounds', 'betaGameAttempts']);
@@ -78,7 +81,9 @@ const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'r
 // leaves such as committed dice locks stay write-protected even for a deletion.
 const DELETABLE_PATHS = Object.freeze(['formalCompanion']);
 export const RECORD_PATHS = Object.freeze(['formalCompanion', 'current', ...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
-  ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`), ...godFields.map(key => `current.god.${key}`)]);
+  ...decisionFields.map(key => `current.records.decisions.${key}`), ...factFields.map(key => `current.records.facts.${key}`),
+     ...declarationPaths, ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
+     ...godFields.map(key => `current.god.${key}`)]);
 const writablePath = (command, path) => RECORD_PATHS.includes(path)
   || command.appendArchives === true && ARCHIVE_PATHS.includes(path);
 const sync = value => {
@@ -104,8 +109,8 @@ function lastDefinition(record) {
 /** Detached coordinates for the existing rules readers; no output is read back. */
 function ruleInput(work) {
   const input = records(work), god = input.current.god;
-  if (god.manualBinding) {
-    const { playerId, gameRound, alivePlayerIds, rankings } = god.manualBinding;
+  if (input.current.records.decisions.godBinding) {
+    const { playerId, gameRound, alivePlayerIds, rankings } = input.current.records.decisions.godBinding;
     Object.assign(god, { boundPlayerId: playerId, boundAtGameRound: gameRound,
       ...(alivePlayerIds ? { alivePlayerIds } : {}), ...(rankings ? { rankingsAtBinding: rankings } : {}) });
   } else if (work.phase === 'finished') {
@@ -183,12 +188,15 @@ const recordShapes = {
     'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
   god: ['id', 'name', 'automatic'],
   formalCompanion: formalRecordFields,
-  'current.god.manualBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
+  'current.records.decisions.godBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
   'current.skills': skillFields,
+  'current.records.decisions.declarationReviews': ['id', 'abilityRef', 'payload', 'status', 'resolvedAt', 'approvedAt',
+    'judgeNote', 'judgeUpdates', 'evidenceRequired', 'evidenceRevision', 'autoAccepted', 'approvedOrder', 'interruption'],
   'current.records.declarations.uses': declarationFields,
   'current.records.declarations.diceRolls': ['useId', 'dice', 'authority', 'id', 'rolledAt', 'source'],
 };
 function checkRecordShape(path, value) {
+  if (path === 'current.records.decisions.godBinding' && value === null) return;
   if (path === 'current.ingestSettlementLedger' && (!value || Array.isArray(value)
       || Object.keys(value).some(key => !['scope', 'ownership', 'acceptedFacts', 'automaticPlacements', 'automaticEliminationRounds'].includes(key))))
     throw new TypeError('Settlement ledger can only contain physical source records');

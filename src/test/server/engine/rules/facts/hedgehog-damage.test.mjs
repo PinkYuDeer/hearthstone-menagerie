@@ -20,7 +20,7 @@ const report = (g, entries, actor = g.judge, grant = use(g)) => {
   // and owner instead of a fabricated skill request id.
   g.action(actor, 'report_skunk_damage', { playerId: grant.subjectId, actorType: grant.origin === 'symbiosis' ? 'god' : 'player',
     ownerId: grant.ownerId, entries });
-  return g.room().current.damageReports.at(-1);
+  return g.room().current.records.facts.damageClaims.at(-1);
 };
 const read = (g, requestId = use(g).useId) => createRoomFacts(g.room()).restrict(['damage'],
   { requestId, subjectId: use(g).subjectId }).observe('damage', until(20), { playerId: use(g).subjectId });

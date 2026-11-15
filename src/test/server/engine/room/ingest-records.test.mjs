@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -16,7 +17,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room() {
   return { id: 'sealed-admission-room', roundNumber: 1, revision: 10, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, membership: 'active' })),
-    rounds: [], current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), entries: [], physicalPlacements: [], eliminationRounds: {} }}, god: {}, skills: [],    combatEvents: [] } };
+    rounds: [], current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), entries: [], physicalPlacements: [], eliminationRounds: {} }}, god: {}, skills: [],    combatEvents: [] } };
 }
 function snapshot(input, captures = [{ sourceId: 'source-A', armor: 2, count: 1 }], revision = input.revision) {
   const sources = captures.map(({ sourceId, armor, count }) => {
@@ -161,7 +162,7 @@ function boundRoom(animal = 'owl') {
   result.current.records.draft.picks.A = animal;
   if (animal === 'owl') result.current.records.declarations.uses.push(submittedUse({ id: 'real-use', playerId: 'A',
     animalKey: animal, kind: 'use', payload: { gameRound: 4 } }));
-  result.current.skills.push({ id: 'real-use', status: 'approved', replies: [],
+  result.current.records.decisions.declarationReviews.push({ id: 'real-use', status: 'approved',
     ...(animal !== 'owl' ? { abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: animal } } : {}) });
   return result;
 }

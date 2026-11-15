@@ -25,7 +25,7 @@ test('finish without postgame work: previous gate and fresh derivation both allo
   const f = fixture(), before = f.calls();
   f.act('finish_game'); assert.equal(f.raw().phase, 'settlement'); assert.equal(f.calls() - before, 2);
   assert.equal(f.raw().current.skillResults.length, 8); assert.equal(f.raw().current.postgameSkipped, true);
-  assert.equal(f.raw().current.postgameTransitions[0].action, 'finish_game');
+  assert.equal(f.raw().current.records.decisions.phaseTransitions[0].action, 'finish_game');
   const count = f.calls(), state = f.engine.serialize(); f.engine.getRoom('room', 'judge'); f.engine.getRoom('room');
   assert.equal(f.calls(), count); assert.deepEqual(f.engine.serialize(), state);
 });

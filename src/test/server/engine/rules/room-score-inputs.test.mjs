@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -13,21 +14,21 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // They validate boundary semantics and do not claim fabricated running states
 // are reachable through gameplay. The final tests use real public actions.
 const at = '2026-11-03T12:00:00.000Z';
-const use = (animalKey, input = {}, review = {}) => {
+const use = (animalKey, input = {}, review = {}, execution = null) => {
   const declaration = { id: 'use', animalKey, playerId: 'A', ownerId: input.ownerId ?? input.playerId ?? 'A',
     actorType: 'player', kind: 'use', payload: {}, submittedAt: at, submittedPhase: 'pre',
     origin: 'human', revision: 0, withdrawal: { active: false }, ...input };
-  return { declaration, review: { id: declaration.id, status: 'approved', ...review } };
+  return { declaration, review: { id: declaration.id, status: 'approved', ...review }, execution: execution ? { id: declaration.id, ...execution } : null };
 };
 const anchor = (animalKey, input = {}, review = {}) => ({ declaration: null, review: {
   id: input.id ?? 'use', status: 'approved', abilityRef: { playerId: input.playerId ?? 'A',
     ownerId: input.ownerId ?? input.playerId ?? 'A', actorType: input.actorType ?? 'player', animalKey }, ...review } });
-const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, ...current } = {}, extra = {}) => ({ id: 'room', roundNumber: 1,
+const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, decisionInputs = {}, ...current } = {}, extra = {}) => ({ id: 'room', roundNumber: 1,
   god: { id: 'G' }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), rounds: [],
-  current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections, godAnimalKey },
+  current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections, godAnimalKey },
     declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []) },
     facts: { ...createFactRecords(), ...facts } },
-    skills: submissions.map(row => row.review), ...current }, ...extra });
+    skills: submissions.flatMap(row => row.execution ? [row.execution] : []), ...current }, ...extra });
 const scope = { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null };
 const ledger = registrations => ({ scope, registrations, ownership: { eliminations: {} } });
 const hashHit = hit => createHash('sha256').update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
@@ -126,7 +127,7 @@ test('architecture §5 passiveTrigger metadata without an existing passive anima
 });
 
 test('facts-contract F8: existing passive aliases → preserve only a unique real request ID while use stays null', () => {
-  const first = anchor('elephant', { id: 'passive' }, { replies: [{ id: 'receipt', role: 'judge', actorId: 'G', body: 'registered observation' }] });
+  const first = anchor('elephant', { id: 'passive' }, {  }, { replies: [{ id: 'receipt', role: 'judge', actorId: 'G', body: 'registered observation' }] });
   const input = room([first], { picks: { A: first.review.abilityRef.animalKey } });
   const result = readRoomScoreInputs(input);
   assert.equal(result.provenance[0].useId, first.review.id);
@@ -193,7 +194,7 @@ test('facts-contract activation: explicit foreign key selects the accepted copy 
   assert.equal(result.activationInputs[0].grantUseId, current.declaration.id);
   assert.equal(result.activationInputs[0].useId, copied.declaration.id);
   assert.deepEqual(input, before);
-  const reordered = readRoomScoreInputs({ ...input, current: { ...input.current, skills: [current.review, old.review, copied.review] } });
+  const reordered = readRoomScoreInputs({ ...input, current: { ...input.current, records: { ...input.current.records, decisions: { ...input.current.records.decisions, declarationReviews: [current.review, old.review, copied.review] } } } });
   assert.deepEqual(reordered.activationInputs, result.activationInputs);
   assert.deepEqual(reordered.diagnostics, result.diagnostics);
   assert.deepEqual(reordered.provenance.find(row => row.useId === copied.declaration.id), result.provenance.find(row => row.useId === copied.declaration.id));
@@ -340,10 +341,10 @@ test('facts-contract F6 viper: only current accepted complete clock closes a nev
   assert.equal(readRoomScoreInputs(input).resolutions[0].pastGameEnd, false);
 });
 
-const archive = (number, { submissions = [use('mouse', { payload: { targetId: 'C' } })], ...extra } = {}) => ({
-  number, records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: 'mouse', B: 'parrot' } },
+const archive = (number, { submissions = [use('mouse', { payload: { targetId: 'C' } })], decisionInputs = {}, ...extra } = {}) => ({
+  number, records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: 'mouse', B: 'parrot' } },
     declarations: { ...createDeclarationRecords(), uses: submissions.map(row => row.declaration) }, facts: createFactRecords() }, confirmedAt: at,
-  skills: submissions.map(row => row.review), ...extra });
+  skills: submissions.flatMap(row => row.execution ? [row.execution] : []), ...extra });
 
 test('facts-contract F9 history: exact previous confirmed archive → minimal immutable choices and declarations without results', () => {
   const saved = archive(2, { results: [{ playerId: 'A', finalScore: 999 }] });
@@ -436,12 +437,12 @@ test('architecture §5 public actions: God parrot copies mouse → copied animal
 
 test('D5 public corrections: God panda old binding observation → derived entry follows current human correction without rewriting snapshot', () => {
   const g = publicCombatGame({ godAnimal: 'panda' }); g.start(); g.combat(1, 6, 6); g.bind();
-  const original = structuredClone(g.room().current.god);
+  const original = structuredClone(g.room().current.records.decisions.godBinding);
   // The executor merges the recorded manualBinding into the detached rule input
   // (command.mjs ruleInput): tests must read that merged view of the CURRENT room,
   // including corrections written after the binding snapshot.
   const merged = snapshot => {
-    const value = structuredClone(snapshot), binding = value.current.god?.manualBinding;
+    const value = structuredClone(snapshot), binding = value.current.records.decisions.godBinding;
     if (binding) Object.assign(value.current.god, { boundPlayerId: binding.playerId, boundAtGameRound: binding.gameRound,
       ...(binding.alivePlayerIds ? { alivePlayerIds: binding.alivePlayerIds } : {}),
       ...(binding.rankings ? { rankingsAtBinding: binding.rankings } : {}) });
@@ -449,10 +450,10 @@ test('D5 public corrections: God panda old binding observation → derived entry
   };
   g.action(g.judge, 'set_elimination_round', { playerId: g.ids[6], gameRound: 12 });
   const result = readRoomScoreInputs(merged(g.room()));
-  assert.deepEqual(result.bindings.god.alivePlayerIds, original.manualBinding.alivePlayerIds);
+  assert.deepEqual(result.bindings.god.alivePlayerIds, original.alivePlayerIds);
   assert.equal(result.bindings.god.alivePlayerIds.includes(g.ids[6]), false);
   assert.equal(result.bindings.god.confirmedAlivePlayerIds.includes(g.ids[6]), true);
-  assert.deepEqual(g.room().current.god, original);
+  assert.deepEqual(g.room().current.records.decisions.godBinding, original);
 });
 
 const entryRoom = (current = {}) => room([], { godAnimalKey: 'panda', god: { boundPlayerId: 'A',
@@ -487,7 +488,7 @@ test('D4 entry observation: earlier valid death suppresses ghost killer; inactiv
   const value = entryRoom();
   setReportCases(value, 'combatEvents', [
     { claim: death('B', 6) }, { claim: death('D', 7, { killerId: 'B' }) },
-    { claim: death('C', 6), observation: { id: death('C', 6).id, ingestCombat: { state: 'suspended' } } },
+    { observation: death('C', 6, { ingestCombat: { state: 'suspended', authority: 'ingest_auto' } }) },
   ]);
   setReportCases(value, 'combatClaims', [{ claim: death('D', 9), review: { id: death('D', 9).id, status: 'pending' } }]);
   assert.deepEqual(entry(value), ['A', 'C']);

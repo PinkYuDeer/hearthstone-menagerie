@@ -280,19 +280,110 @@
      "settlementClaims": [],
      "abilityInputs": [],
      "abilityArmorInputs": []
+    },
+    "decisions": {
+     "declarationReviews": [],
+     "reportReviews": {
+      "combatEvents": [],
+      "combatClaims": [],
+      "battleClaims": [],
+      "damageClaims": [],
+      "achievementClaims": [],
+      "coverageClaims": [],
+      "settlementClaims": []
+     },
+     "coverageReviewHistory": [],
+     "scoreAdjustments": {},
+     "scoreNotes": {},
+     "pickReadinessOverride": null,
+     "godBinding": null,
+     "referees": [],
+     "declarationWaivers": {
+      "fixture-000078": {
+       "id": "fixture-000078",
+       "at": "2026-01-01T08:00:57.000Z",
+       "actorRole": "judge",
+       "actorId": "judge-fixture-000001",
+       "edge": "pregame->playing",
+       "playerIds": [
+        "fixture-000002",
+        "fixture-000004",
+        "fixture-000005",
+        "fixture-000006",
+        "fixture-000007",
+        "fixture-000008",
+        "god-fixture-000001"
+       ],
+       "scope": [
+        {
+         "key": "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]",
+         "digest": "1636c140c3c2427985f8888c3196927680ce43269b6cb2ee76f27e8eb49f52a9",
+         "generation": 1,
+         "active": true
+        },
+        {
+         "key": "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]",
+         "digest": "99e1f34cf2df02d8ca25ee851445c15f87b157af93413302c61fefc8e401dfe5",
+         "generation": 1,
+         "active": true
+        },
+        {
+         "key": "[\"native:fixture-000005:monkey\",\"review\",[\"fixture-000005\"],\"declaration:pre\"]",
+         "digest": "1f4fa28b25f95286605c32bb84532645da979a2ac5d70767be188ded6d8821f0",
+         "generation": 1,
+         "active": true
+        },
+        {
+         "key": "[\"native:fixture-000006:spider\",\"review\",[\"fixture-000006\"],\"declaration:pre\"]",
+         "digest": "142e4f3001e2943e7f6bf91ec5ce7e136ec1b7891995fd33bed38f40103c9a19",
+         "generation": 1,
+         "active": true
+        },
+        {
+         "key": "[\"native:fixture-000007:mandarin-duck\",\"review\",[\"fixture-000007\"],\"declaration:pre\"]",
+         "digest": "a2c2ddc532a6ec1eb66a6f344262e5617a33ec18b1fc132f136b25b57dd7f75f",
+         "generation": 1,
+         "active": true
+        },
+        {
+         "key": "[\"native:fixture-000008:flamingo\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]",
+         "digest": "789800cb1d0352246d3bef81baa4600c91f3d363bd3ec8a3f368db790768d0e1",
+         "generation": 1,
+         "active": true
+        },
+        {
+         "key": "[\"symbiosis:god-fixture-000001:peacock\",\"review\",[\"god-fixture-000001\"],\"declaration:pre\"]",
+         "digest": "157068143a2786a73dd6ed4d7338e30286a567507d06af9b68f6377cb9df070d",
+         "generation": 1,
+         "active": true
+        }
+       ]
+      }
+     },
+     "earlyEndDecision": null,
+     "earlyEndHistory": [],
+     "earlyEndGeneration": 0,
+     "coverageDecisions": {
+      "current": {},
+      "history": []
+     },
+     "ruleHistory": [],
+     "observationReviews": {
+      "ingestReviewDecisions": [],
+      "formalExecutionEvidence": [],
+      "ingestSettlementReviews": []
+     },
+     "phaseTransitions": [],
+     "executionPenaltyReviews": []
     }
    },
-   "adjustments": {},
-   "notes": {},
    "skills": [],
    "combatEvents": [],
    "combatReports": [],
    "battleReports": [],
    "achievementReports": [],
-   "postgameCombatChecks": [],
    "damageReports": [],
    "god": {
-    "manualBinding": null,
     "bindingNotRequired": false,
     "boundPlayerId": "fixture-000002",
     "effectStartRound": 1
@@ -3193,68 +3284,6 @@
       "history": []
      }
     }
-   },
-   "declarationWaivers": {
-    "fixture-000078": {
-     "id": "fixture-000078",
-     "at": "2026-01-01T08:00:57.000Z",
-     "actorRole": "judge",
-     "actorId": "judge-fixture-000001",
-     "edge": "pregame->playing",
-     "playerIds": [
-      "fixture-000002",
-      "fixture-000004",
-      "fixture-000005",
-      "fixture-000006",
-      "fixture-000007",
-      "fixture-000008",
-      "god-fixture-000001"
-     ],
-     "scope": [
-      {
-       "key": "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]",
-       "digest": "1636c140c3c2427985f8888c3196927680ce43269b6cb2ee76f27e8eb49f52a9",
-       "generation": 1,
-       "active": true
-      },
-      {
-       "key": "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]",
-       "digest": "99e1f34cf2df02d8ca25ee851445c15f87b157af93413302c61fefc8e401dfe5",
-       "generation": 1,
-       "active": true
-      },
-      {
-       "key": "[\"native:fixture-000005:monkey\",\"review\",[\"fixture-000005\"],\"declaration:pre\"]",
-       "digest": "1f4fa28b25f95286605c32bb84532645da979a2ac5d70767be188ded6d8821f0",
-       "generation": 1,
-       "active": true
-      },
-      {
-       "key": "[\"native:fixture-000006:spider\",\"review\",[\"fixture-000006\"],\"declaration:pre\"]",
-       "digest": "142e4f3001e2943e7f6bf91ec5ce7e136ec1b7891995fd33bed38f40103c9a19",
-       "generation": 1,
-       "active": true
-      },
-      {
-       "key": "[\"native:fixture-000007:mandarin-duck\",\"review\",[\"fixture-000007\"],\"declaration:pre\"]",
-       "digest": "a2c2ddc532a6ec1eb66a6f344262e5617a33ec18b1fc132f136b25b57dd7f75f",
-       "generation": 1,
-       "active": true
-      },
-      {
-       "key": "[\"native:fixture-000008:flamingo\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]",
-       "digest": "789800cb1d0352246d3bef81baa4600c91f3d363bd3ec8a3f368db790768d0e1",
-       "generation": 1,
-       "active": true
-      },
-      {
-       "key": "[\"symbiosis:god-fixture-000001:peacock\",\"review\",[\"god-fixture-000001\"],\"declaration:pre\"]",
-       "digest": "157068143a2786a73dd6ed4d7338e30286a567507d06af9b68f6377cb9df070d",
-       "generation": 1,
-       "active": true
-      }
-     ]
-    }
    }
   },
   "rounds": [
@@ -3537,76 +3566,623 @@
       "settlementClaims": [],
       "abilityInputs": [],
       "abilityArmorInputs": []
+     },
+     "decisions": {
+      "declarationReviews": [],
+      "reportReviews": {
+       "combatEvents": [],
+       "combatClaims": [],
+       "battleClaims": [],
+       "damageClaims": [],
+       "achievementClaims": [],
+       "coverageClaims": [],
+       "settlementClaims": []
+      },
+      "coverageReviewHistory": [],
+      "scoreAdjustments": {},
+      "scoreNotes": {},
+      "pickReadinessOverride": null,
+      "godBinding": {
+       "playerId": "fixture-000002",
+       "gameRound": 8,
+       "alivePlayerIds": [
+        "fixture-000002",
+        "fixture-000003",
+        "fixture-000004",
+        "fixture-000005",
+        "fixture-000006",
+        "fixture-000007",
+        "fixture-000008",
+        "fixture-000009"
+       ],
+       "rankings": [
+        "fixture-000009",
+        "fixture-000008",
+        "fixture-000007",
+        "fixture-000006",
+        "fixture-000005",
+        "fixture-000004",
+        "fixture-000003",
+        "fixture-000002"
+       ],
+       "actor": {
+        "role": "judge",
+        "id": "judge-fixture-000001"
+       },
+       "at": "2026-01-01T08:00:23.000Z"
+      },
+      "referees": [
+       {
+        "id": "judge-fixture-000001",
+        "name": "GuardJudge#1001",
+        "role": "god",
+        "joinedAt": "2026-01-01T08:00:02.000Z"
+       }
+      ],
+      "declarationWaivers": {
+       "fixture-000024": {
+        "id": "fixture-000024",
+        "at": "2026-01-01T08:00:22.000Z",
+        "actorRole": "judge",
+        "actorId": "judge-fixture-000001",
+        "edge": "pregame->playing",
+        "playerIds": [
+         "fixture-000002",
+         "fixture-000004",
+         "fixture-000008",
+         "fixture-000009"
+        ],
+        "scope": [
+         {
+          "key": "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]",
+          "digest": "1636c140c3c2427985f8888c3196927680ce43269b6cb2ee76f27e8eb49f52a9",
+          "generation": 1,
+          "active": true
+         },
+         {
+          "key": "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]",
+          "digest": "99e1f34cf2df02d8ca25ee851445c15f87b157af93413302c61fefc8e401dfe5",
+          "generation": 1,
+          "active": true
+         },
+         {
+          "key": "[\"native:fixture-000008:spider\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]",
+          "digest": "907aff8ff8b593e913773476dc3990c78ce17c5d15c9dfe4d0687b5ab273013c",
+          "generation": 1,
+          "active": true
+         },
+         {
+          "key": "[\"native:fixture-000009:mandarin-duck\",\"review\",[\"fixture-000009\"],\"declaration:pre\"]",
+          "digest": "75a6fc3e1a9021ac8088c6523d722874e6929256ab897a3448f1ba28505480bb",
+          "generation": 1,
+          "active": true
+         }
+        ]
+       },
+       "fixture-000051": {
+        "id": "fixture-000051",
+        "at": "2026-01-01T08:00:40.000Z",
+        "actorRole": "judge",
+        "actorId": "judge-fixture-000001",
+        "edge": "postgame->settlement",
+        "playerIds": [
+         "fixture-000003"
+        ],
+        "scope": [
+         {
+          "key": "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]",
+          "digest": "ac6a34a63ed2c1b341230f2b880246b25103f16ffb310d898427ace750013dcf",
+          "generation": 1,
+          "active": true
+         }
+        ]
+       }
+      },
+      "earlyEndDecision": null,
+      "earlyEndHistory": [],
+      "earlyEndGeneration": 0,
+      "coverageDecisions": {
+       "current": {},
+       "history": []
+      },
+      "ruleHistory": [
+       {
+        "id": "fixture-000026",
+        "type": "rank",
+        "at": "2026-01-01T08:00:24.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "physicalRankings": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "next": {
+         "physicalRankings": [
+          "fixture-000009",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        }
+       },
+       {
+        "id": "fixture-000028",
+        "type": "rank",
+        "at": "2026-01-01T08:00:25.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "physicalRankings": [
+          "fixture-000009",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "next": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        }
+       },
+       {
+        "id": "fixture-000030",
+        "type": "rank",
+        "at": "2026-01-01T08:00:26.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "next": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          "fixture-000007",
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        }
+       },
+       {
+        "id": "fixture-000032",
+        "type": "rank",
+        "at": "2026-01-01T08:00:27.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          "fixture-000007",
+          null,
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "next": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          "fixture-000007",
+          "fixture-000006",
+          null,
+          null,
+          null,
+          null
+         ]
+        }
+       },
+       {
+        "id": "fixture-000034",
+        "type": "rank",
+        "at": "2026-01-01T08:00:28.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          "fixture-000007",
+          "fixture-000006",
+          null,
+          null,
+          null,
+          null
+         ]
+        },
+        "next": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          "fixture-000007",
+          "fixture-000006",
+          "fixture-000005",
+          null,
+          null,
+          null
+         ]
+        }
+       },
+       {
+        "id": "fixture-000036",
+        "type": "rank",
+        "at": "2026-01-01T08:00:29.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          "fixture-000007",
+          "fixture-000006",
+          "fixture-000005",
+          null,
+          null,
+          null
+         ]
+        },
+        "next": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          "fixture-000007",
+          "fixture-000006",
+          "fixture-000005",
+          "fixture-000004",
+          null,
+          null
+         ]
+        }
+       },
+       {
+        "id": "fixture-000038",
+        "type": "rank",
+        "at": "2026-01-01T08:00:30.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          "fixture-000007",
+          "fixture-000006",
+          "fixture-000005",
+          "fixture-000004",
+          null,
+          null
+         ]
+        },
+        "next": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          "fixture-000007",
+          "fixture-000006",
+          "fixture-000005",
+          "fixture-000004",
+          "fixture-000003",
+          null
+         ]
+        }
+       },
+       {
+        "id": "fixture-000040",
+        "type": "rank",
+        "at": "2026-01-01T08:00:31.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          "fixture-000007",
+          "fixture-000006",
+          "fixture-000005",
+          "fixture-000004",
+          "fixture-000003",
+          null
+         ]
+        },
+        "next": {
+         "physicalRankings": [
+          "fixture-000009",
+          "fixture-000008",
+          "fixture-000007",
+          "fixture-000006",
+          "fixture-000005",
+          "fixture-000004",
+          "fixture-000003",
+          "fixture-000002"
+         ]
+        }
+       },
+       {
+        "id": "fixture-000042",
+        "type": "set_elimination_round",
+        "at": "2026-01-01T08:00:32.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "eliminationRounds": {}
+        },
+        "next": {
+         "eliminationRounds": {
+          "fixture-000008": 20
+         }
+        }
+       },
+       {
+        "id": "fixture-000043",
+        "type": "set_elimination_round",
+        "at": "2026-01-01T08:00:33.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "eliminationRounds": {
+          "fixture-000008": 20
+         }
+        },
+        "next": {
+         "eliminationRounds": {
+          "fixture-000008": 20,
+          "fixture-000007": 20
+         }
+        }
+       },
+       {
+        "id": "fixture-000044",
+        "type": "set_elimination_round",
+        "at": "2026-01-01T08:00:34.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "eliminationRounds": {
+          "fixture-000008": 20,
+          "fixture-000007": 20
+         }
+        },
+        "next": {
+         "eliminationRounds": {
+          "fixture-000008": 20,
+          "fixture-000007": 20,
+          "fixture-000006": 20
+         }
+        }
+       },
+       {
+        "id": "fixture-000045",
+        "type": "set_elimination_round",
+        "at": "2026-01-01T08:00:35.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "eliminationRounds": {
+          "fixture-000008": 20,
+          "fixture-000007": 20,
+          "fixture-000006": 20
+         }
+        },
+        "next": {
+         "eliminationRounds": {
+          "fixture-000008": 20,
+          "fixture-000007": 20,
+          "fixture-000006": 20,
+          "fixture-000005": 20
+         }
+        }
+       },
+       {
+        "id": "fixture-000046",
+        "type": "set_elimination_round",
+        "at": "2026-01-01T08:00:36.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "eliminationRounds": {
+          "fixture-000008": 20,
+          "fixture-000007": 20,
+          "fixture-000006": 20,
+          "fixture-000005": 20
+         }
+        },
+        "next": {
+         "eliminationRounds": {
+          "fixture-000008": 20,
+          "fixture-000007": 20,
+          "fixture-000006": 20,
+          "fixture-000005": 20,
+          "fixture-000004": 20
+         }
+        }
+       },
+       {
+        "id": "fixture-000047",
+        "type": "set_elimination_round",
+        "at": "2026-01-01T08:00:37.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "eliminationRounds": {
+          "fixture-000008": 20,
+          "fixture-000007": 20,
+          "fixture-000006": 20,
+          "fixture-000005": 20,
+          "fixture-000004": 20
+         }
+        },
+        "next": {
+         "eliminationRounds": {
+          "fixture-000008": 20,
+          "fixture-000007": 20,
+          "fixture-000006": 20,
+          "fixture-000005": 20,
+          "fixture-000004": 20,
+          "fixture-000003": 20
+         }
+        }
+       },
+       {
+        "id": "fixture-000048",
+        "type": "set_elimination_round",
+        "at": "2026-01-01T08:00:38.000Z",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001",
+         "name": "GuardJudge#1001"
+        },
+        "previous": {
+         "eliminationRounds": {
+          "fixture-000008": 20,
+          "fixture-000007": 20,
+          "fixture-000006": 20,
+          "fixture-000005": 20,
+          "fixture-000004": 20,
+          "fixture-000003": 20
+         }
+        },
+        "next": {
+         "eliminationRounds": {
+          "fixture-000008": 20,
+          "fixture-000007": 20,
+          "fixture-000006": 20,
+          "fixture-000005": 20,
+          "fixture-000004": 20,
+          "fixture-000003": 20,
+          "fixture-000002": 20
+         }
+        }
+       }
+      ],
+      "observationReviews": {
+       "ingestReviewDecisions": [],
+       "formalExecutionEvidence": [],
+       "ingestSettlementReviews": []
+      },
+      "phaseTransitions": [
+       {
+        "id": "fixture-000049",
+        "at": "2026-01-01T08:00:39.000Z",
+        "from": "playing",
+        "to": "postgame",
+        "action": "finish_game",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        },
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        }
+       },
+       {
+        "id": "fixture-000050",
+        "at": "2026-01-01T08:00:40.000Z",
+        "from": "postgame",
+        "to": "settlement",
+        "action": "prepare_settlement",
+        "actor": {
+         "role": "judge",
+         "id": "judge-fixture-000001"
+        },
+        "scope": {
+         "roomId": "fixture-000001",
+         "roomRound": 1,
+         "attemptId": null,
+         "gameUuid": null
+        }
+       }
+      ],
+      "executionPenaltyReviews": []
      }
     },
-    "adjustments": {},
-    "notes": {},
     "skills": [],
     "combatEvents": [],
     "combatReports": [],
     "battleReports": [],
     "damageReports": [],
     "achievementReports": [],
-    "postgameCombatChecks": [],
-    "declarationWaivers": {
-     "fixture-000024": {
-      "id": "fixture-000024",
-      "at": "2026-01-01T08:00:22.000Z",
-      "actorRole": "judge",
-      "actorId": "judge-fixture-000001",
-      "edge": "pregame->playing",
-      "playerIds": [
-       "fixture-000002",
-       "fixture-000004",
-       "fixture-000008",
-       "fixture-000009"
-      ],
-      "scope": [
-       {
-        "key": "[\"native:fixture-000002:deer\",\"review\",[\"fixture-000002\"],\"declaration:pre\"]",
-        "digest": "1636c140c3c2427985f8888c3196927680ce43269b6cb2ee76f27e8eb49f52a9",
-        "generation": 1,
-        "active": true
-       },
-       {
-        "key": "[\"native:fixture-000004:mouse\",\"review\",[\"fixture-000004\"],\"declaration:pre\"]",
-        "digest": "99e1f34cf2df02d8ca25ee851445c15f87b157af93413302c61fefc8e401dfe5",
-        "generation": 1,
-        "active": true
-       },
-       {
-        "key": "[\"native:fixture-000008:spider\",\"review\",[\"fixture-000008\"],\"declaration:pre\"]",
-        "digest": "907aff8ff8b593e913773476dc3990c78ce17c5d15c9dfe4d0687b5ab273013c",
-        "generation": 1,
-        "active": true
-       },
-       {
-        "key": "[\"native:fixture-000009:mandarin-duck\",\"review\",[\"fixture-000009\"],\"declaration:pre\"]",
-        "digest": "75a6fc3e1a9021ac8088c6523d722874e6929256ab897a3448f1ba28505480bb",
-        "generation": 1,
-        "active": true
-       }
-      ]
-     },
-     "fixture-000051": {
-      "id": "fixture-000051",
-      "at": "2026-01-01T08:00:40.000Z",
-      "actorRole": "judge",
-      "actorId": "judge-fixture-000001",
-      "edge": "postgame->settlement",
-      "playerIds": [
-       "fixture-000003"
-      ],
-      "scope": [
-       {
-        "key": "[\"native:fixture-000003:weasel\",\"review\",[\"fixture-000003\"],\"declaration:post\"]",
-        "digest": "ac6a34a63ed2c1b341230f2b880246b25103f16ffb310d898427ace750013dcf",
-        "generation": 1,
-        "active": true
-       }
-      ]
-     }
-    },
     "obligationRecords": {
      "[\"kernel%3Aplacement:need.placement.final:{\\\"key\\\":{\\\"playerId\\\":\\\"fixture-000002\\\"},\\\"kind\\\":\\\"placement.final\\\",\\\"op\\\":\\\"get\\\"}\",\"fact\",[\"judge\"],\"\"]": {
       "generation": 1,
@@ -4391,499 +4967,7 @@
       ]
      }
     },
-    "manualRuleHistory": [
-     {
-      "id": "fixture-000026",
-      "type": "rank",
-      "at": "2026-01-01T08:00:24.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "physicalRankings": [
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null
-       ]
-      },
-      "next": {
-       "physicalRankings": [
-        "fixture-000009",
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null
-       ]
-      }
-     },
-     {
-      "id": "fixture-000028",
-      "type": "rank",
-      "at": "2026-01-01T08:00:25.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "physicalRankings": [
-        "fixture-000009",
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null
-       ]
-      },
-      "next": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        null,
-        null,
-        null,
-        null,
-        null,
-        null
-       ]
-      }
-     },
-     {
-      "id": "fixture-000030",
-      "type": "rank",
-      "at": "2026-01-01T08:00:26.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        null,
-        null,
-        null,
-        null,
-        null,
-        null
-       ]
-      },
-      "next": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        "fixture-000007",
-        null,
-        null,
-        null,
-        null,
-        null
-       ]
-      }
-     },
-     {
-      "id": "fixture-000032",
-      "type": "rank",
-      "at": "2026-01-01T08:00:27.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        "fixture-000007",
-        null,
-        null,
-        null,
-        null,
-        null
-       ]
-      },
-      "next": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        "fixture-000007",
-        "fixture-000006",
-        null,
-        null,
-        null,
-        null
-       ]
-      }
-     },
-     {
-      "id": "fixture-000034",
-      "type": "rank",
-      "at": "2026-01-01T08:00:28.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        "fixture-000007",
-        "fixture-000006",
-        null,
-        null,
-        null,
-        null
-       ]
-      },
-      "next": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        "fixture-000007",
-        "fixture-000006",
-        "fixture-000005",
-        null,
-        null,
-        null
-       ]
-      }
-     },
-     {
-      "id": "fixture-000036",
-      "type": "rank",
-      "at": "2026-01-01T08:00:29.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        "fixture-000007",
-        "fixture-000006",
-        "fixture-000005",
-        null,
-        null,
-        null
-       ]
-      },
-      "next": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        "fixture-000007",
-        "fixture-000006",
-        "fixture-000005",
-        "fixture-000004",
-        null,
-        null
-       ]
-      }
-     },
-     {
-      "id": "fixture-000038",
-      "type": "rank",
-      "at": "2026-01-01T08:00:30.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        "fixture-000007",
-        "fixture-000006",
-        "fixture-000005",
-        "fixture-000004",
-        null,
-        null
-       ]
-      },
-      "next": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        "fixture-000007",
-        "fixture-000006",
-        "fixture-000005",
-        "fixture-000004",
-        "fixture-000003",
-        null
-       ]
-      }
-     },
-     {
-      "id": "fixture-000040",
-      "type": "rank",
-      "at": "2026-01-01T08:00:31.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        "fixture-000007",
-        "fixture-000006",
-        "fixture-000005",
-        "fixture-000004",
-        "fixture-000003",
-        null
-       ]
-      },
-      "next": {
-       "physicalRankings": [
-        "fixture-000009",
-        "fixture-000008",
-        "fixture-000007",
-        "fixture-000006",
-        "fixture-000005",
-        "fixture-000004",
-        "fixture-000003",
-        "fixture-000002"
-       ]
-      }
-     },
-     {
-      "id": "fixture-000042",
-      "type": "set_elimination_round",
-      "at": "2026-01-01T08:00:32.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "eliminationRounds": {}
-      },
-      "next": {
-       "eliminationRounds": {
-        "fixture-000008": 20
-       }
-      }
-     },
-     {
-      "id": "fixture-000043",
-      "type": "set_elimination_round",
-      "at": "2026-01-01T08:00:33.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "eliminationRounds": {
-        "fixture-000008": 20
-       }
-      },
-      "next": {
-       "eliminationRounds": {
-        "fixture-000008": 20,
-        "fixture-000007": 20
-       }
-      }
-     },
-     {
-      "id": "fixture-000044",
-      "type": "set_elimination_round",
-      "at": "2026-01-01T08:00:34.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "eliminationRounds": {
-        "fixture-000008": 20,
-        "fixture-000007": 20
-       }
-      },
-      "next": {
-       "eliminationRounds": {
-        "fixture-000008": 20,
-        "fixture-000007": 20,
-        "fixture-000006": 20
-       }
-      }
-     },
-     {
-      "id": "fixture-000045",
-      "type": "set_elimination_round",
-      "at": "2026-01-01T08:00:35.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "eliminationRounds": {
-        "fixture-000008": 20,
-        "fixture-000007": 20,
-        "fixture-000006": 20
-       }
-      },
-      "next": {
-       "eliminationRounds": {
-        "fixture-000008": 20,
-        "fixture-000007": 20,
-        "fixture-000006": 20,
-        "fixture-000005": 20
-       }
-      }
-     },
-     {
-      "id": "fixture-000046",
-      "type": "set_elimination_round",
-      "at": "2026-01-01T08:00:36.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "eliminationRounds": {
-        "fixture-000008": 20,
-        "fixture-000007": 20,
-        "fixture-000006": 20,
-        "fixture-000005": 20
-       }
-      },
-      "next": {
-       "eliminationRounds": {
-        "fixture-000008": 20,
-        "fixture-000007": 20,
-        "fixture-000006": 20,
-        "fixture-000005": 20,
-        "fixture-000004": 20
-       }
-      }
-     },
-     {
-      "id": "fixture-000047",
-      "type": "set_elimination_round",
-      "at": "2026-01-01T08:00:37.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "eliminationRounds": {
-        "fixture-000008": 20,
-        "fixture-000007": 20,
-        "fixture-000006": 20,
-        "fixture-000005": 20,
-        "fixture-000004": 20
-       }
-      },
-      "next": {
-       "eliminationRounds": {
-        "fixture-000008": 20,
-        "fixture-000007": 20,
-        "fixture-000006": 20,
-        "fixture-000005": 20,
-        "fixture-000004": 20,
-        "fixture-000003": 20
-       }
-      }
-     },
-     {
-      "id": "fixture-000048",
-      "type": "set_elimination_round",
-      "at": "2026-01-01T08:00:38.000Z",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001",
-       "name": "GuardJudge#1001"
-      },
-      "previous": {
-       "eliminationRounds": {
-        "fixture-000008": 20,
-        "fixture-000007": 20,
-        "fixture-000006": 20,
-        "fixture-000005": 20,
-        "fixture-000004": 20,
-        "fixture-000003": 20
-       }
-      },
-      "next": {
-       "eliminationRounds": {
-        "fixture-000008": 20,
-        "fixture-000007": 20,
-        "fixture-000006": 20,
-        "fixture-000005": 20,
-        "fixture-000004": 20,
-        "fixture-000003": 20,
-        "fixture-000002": 20
-       }
-      }
-     }
-    ],
-    "postgameTransitions": [
-     {
-      "id": "fixture-000049",
-      "at": "2026-01-01T08:00:39.000Z",
-      "from": "playing",
-      "to": "postgame",
-      "action": "finish_game",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001"
-      },
-      "scope": {
-       "roomId": "fixture-000001",
-       "roomRound": 1,
-       "attemptId": null,
-       "gameUuid": null
-      }
-     },
-     {
-      "id": "fixture-000050",
-      "at": "2026-01-01T08:00:40.000Z",
-      "from": "postgame",
-      "to": "settlement",
-      "action": "prepare_settlement",
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001"
-      },
-      "scope": {
-       "roomId": "fixture-000001",
-       "roomRound": 1,
-       "attemptId": null,
-       "gameUuid": null
-      }
-     }
-    ],
     "number": 1,
-    "referees": [
-     {
-      "id": "judge-fixture-000001",
-      "name": "GuardJudge#1001",
-      "joinedAt": "2026-01-01T08:00:02.000Z",
-      "role": "god"
-     }
-    ],
     "rankings": [
      "fixture-000009",
      "fixture-000008",
@@ -5046,35 +5130,6 @@
      }
     ],
     "god": {
-     "manualBinding": {
-      "playerId": "fixture-000002",
-      "gameRound": 8,
-      "alivePlayerIds": [
-       "fixture-000002",
-       "fixture-000003",
-       "fixture-000004",
-       "fixture-000005",
-       "fixture-000006",
-       "fixture-000007",
-       "fixture-000008",
-       "fixture-000009"
-      ],
-      "rankings": [
-       "fixture-000009",
-       "fixture-000008",
-       "fixture-000007",
-       "fixture-000006",
-       "fixture-000005",
-       "fixture-000004",
-       "fixture-000003",
-       "fixture-000002"
-      ],
-      "actor": {
-       "role": "judge",
-       "id": "judge-fixture-000001"
-      },
-      "at": "2026-01-01T08:00:23.000Z"
-     },
      "boundPlayerId": "fixture-000002",
      "judgeName": "GuardJudge#1001"
     },

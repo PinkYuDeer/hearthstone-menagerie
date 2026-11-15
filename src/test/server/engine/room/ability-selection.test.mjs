@@ -118,8 +118,7 @@ function interruptionFixture({ live = true } = {}) {
   physicalFact(input, 'game.clock', {}, { gameRound: 4, phase: 'combat' }, 'physical-clock');
   const use = (id, playerId) => submittedUse({ id, playerId, animalKey: 'deer', payload: { gameRound: 3 },
     submittedPhase: 'during', submittedGameRound: 3 });
-  setDeclarations(input, [use('blocked-use', 'A'), use('suppressing-use', 'B')],
-    ['blocked-use', 'suppressing-use'].map(id => ({ id, status: 'approved', approvedAt: at })));
+  setDeclarations(input, { uses: [use('blocked-use', 'A'), use('suppressing-use', 'B')], reviews: ['blocked-use', 'suppressing-use'].map(id => ({ id, status: 'approved', approvedAt: at })) });
   const definition = { key: 'deer', status: 'released', archetype: 'declaredScore', uses: [], params: {},
     declare: { stages: ['during'], charges: 1, acceptance: 'auto', targets: { count: 0 }, crossGame: {},
       schema: { type: 'object', required: ['gameRound'], properties: { gameRound: { type: 'integer' } }, additionalProperties: false } },
@@ -131,8 +130,8 @@ function interruptionFixture({ live = true } = {}) {
     derive(set, value) {
       calls++;
       const scope = { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null };
-      const activeSource = live && value.current.skills.some(row => row.id === 'suppressing-use' && row.status === 'approved');
-      const interrupted = value.current.skills.find(row => row.id === 'blocked-use')?.interruption;
+      const activeSource = live && value.current.records.decisions.declarationReviews.some(row => row.id === 'suppressing-use' && row.status === 'approved');
+      const interrupted = value.current.records.decisions.declarationReviews.find(row => row.id === 'blocked-use')?.interruption;
       return { ...deriveScores(set, value), suppression: { scope, windows: [], needs: [], interruptions: activeSource && !interrupted ? [{
         useId: 'blocked-use', instanceId: 'native:A:deer', sourceUseId: 'suppressing-use',
         sourceInstanceId: 'native:B:deer', targetId: 'A', gameRound: 4, scope, consumesCharge: true,
@@ -161,7 +160,7 @@ test('声明提交保存真实declaredRound而非payload回合，旧投影中断
   assert.throws(() => f.act('confirm_ability_interruptions', { useIds: ['blocked-use'] }, 'player-A'), { status: 403 });
   f.act('confirm_ability_interruptions', { useIds: ['blocked-use'], operationId: 'selection-interruption-confirm-01' });
   assert.equal(f.calls(), calls + 1, 'one explicit confirmation is one record write and derivation');
-  assert.equal(f.raw().current.skills[0].interruption.consumesCharge, true);
+  assert.equal(f.raw().current.records.decisions.declarationReviews[0].interruption.consumesCharge, true);
   assert.throws(() => f.act('resolve_skill', { requestId: 'blocked-use', approved: true }), { status: 409 });
   f.act('resolve_skill', { requestId: 'suppressing-use', approved: false });
   assert.equal(f.raw().current.ruleProjection.suppression.interruptions.length, 0);
@@ -169,12 +168,12 @@ test('声明提交保存真实declaredRound而非payload回合，旧投影中断
   assert.equal(declarationUses(f.raw())[0].withdrawal.active, true);
   assert.throws(() => f.act('request_skill', { payload: { gameRound: 5 } }, 'player-A'), { status: 409 });
   const restored = new RoomEngine(f.engine.serialize(), { ruleSet: f.ruleSet });
-  assert.equal(restored.getPrivateRoom('room').current.skills[0].interruption.consumesCharge, true);
+  assert.equal(restored.getPrivateRoom('room').current.records.decisions.declarationReviews[0].interruption.consumesCharge, true);
 });
 
 test('没有真实中断的普通撤销仍释放次数，不把所有declaredRound或投影历史都当作扣次依据', () => {
   const f = interruptionFixture({ live: false });
   f.act('resolve_skill', { requestId: 'blocked-use', approved: false });
-  assert.equal(f.raw().current.skills[0].interruption, undefined);
+  assert.equal(f.raw().current.records.decisions.declarationReviews[0].interruption, undefined);
   assert.doesNotThrow(() => f.act('request_skill', { payload: { gameRound: 4 } }, 'player-A'));
 });

@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -96,7 +97,7 @@ test('monkey achievements: complete archived guesses retain hit outcomes, reject
   const traces = Array.from({ length: 8 }, (_, index) => ({ animalKey: 'monkey', requestId: 'guess',
     playerId: 'A', sourceId: 'A', actorType: 'player', label: `猴子·火眼金睛：竞猜 P 为第 ${index + 1} 名，猜中 +1`, delta: -1 }));
   results[0].trace = traces;
-  const round = { results, records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'monkey' } } } };
+  const round = { results, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'monkey' } } } };
   const players = new Map([['A', { name: ' Monkey#1001 ' }]]);
   const helpers = { nameOf: value => typeof value === 'string' ? value.trim().normalize('NFC') : '',
     rawTrace: result => result.trace, traceEntryAllowed: entry => entry.actorType !== 'god' || !round.automatic,

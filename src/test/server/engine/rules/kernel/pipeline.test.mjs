@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -28,9 +29,9 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // Pure kernel/adapter contract inputs: explicit persisted data exercises the
 // boundary, not fabricated reachability. Public action coverage is named below.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const saved = ({ picks = { A: 'elephant' }, godAnimalKey = null, uses = [], physicalPlacements = [...ids], eliminationRounds = {}, ...current } = {}, extra = {}) => ({ id: 'pipeline-room', roundNumber: 1,
+const saved = ({ picks = { A: 'elephant' }, godAnimalKey = null, uses = [], physicalPlacements = [...ids], eliminationRounds = {}, decisions = {}, ...current } = {}, extra = {}) => ({ id: 'pipeline-room', roundNumber: 1,
   players: ids.map(id => ({ id })), god: { id: 'GOD' }, rounds: [],
-  current: { records: { declarations: { ...createDeclarationRecords(), uses }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, godAnimalKey },
+  current: { records: { decisions: { ...createDecisionRecords(), ...decisions },  declarations: { ...createDeclarationRecords(), uses }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, godAnimalKey },
     facts: { ...createFactRecords(), physicalPlacements, eliminationRounds } }, skills: [], ...current }, ...extra });
 const freeze = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -116,7 +117,7 @@ test('pipeline precision contract: fractional effects, base and adjustment → r
   const portions = [1 / 3, 1 / 7], adjustment = 1 / 11;
   const animal = definition({ emit: activation => ({ effects: portions.map((delta, index) =>
     rules.score(activation, `portion-${index}`, 'A', delta)), needs: [] }) });
-  const result = pipeline(saved({ adjustments: { A: adjustment } }, { baseScores: ids.map((_id, index) => 1 / (index + 2)) }), [animal]);
+  const result = pipeline(saved({ decisions: { scoreAdjustments: { A: adjustment } } }, { baseScores: ids.map((_id, index) => 1 / (index + 2)) }), [animal]);
   const row = person(result), sum = portions.reduce((value, portion) => value + portion, 0);
   assert.equal(row.skillScore, sum); assert.equal(row.skillDelta, sum); assert.equal(row.adjustment, adjustment);
   assert.equal(row.finalScore, row.baseScore + sum + adjustment);
@@ -131,15 +132,15 @@ for (const [name, current, expected] of [
   ['record array', { adjustments: [{ playerId: 'A', delta: 1.25 }, { playerId: 'A', amount: -0.5 }] }, 0.75],
   ['legacy singular fallback', { adjustment: { A: 1.25 } }, 1.25],
   ['explicit zero', { adjustments: { A: 0 }, adjustment: { A: 9 } }, 0],
-]) test(`legacy adjustment contract: ${name} → preserve accepted scoring shape`, () => {
-  const row = person(pipeline(saved(current), [definition()]));
+]) test(`canonical J adjustment: ${name} cache → explicit numeric ruling has priority`, () => {
+  const row = person(pipeline(saved({ ...current, decisions: { scoreAdjustments: { A: expected } } }), [definition()]));
   assert.equal(row.adjustment, expected);
   assert.equal(row.finalScore, row.baseScore + expected);
 });
 
-test('legacy adjustment contract: unknown player or nonfinite amount → reject instead of silently dropping a ruling', () => {
+test('canonical J adjustment: unknown player or nonfinite amount → reject instead of silently dropping a ruling', () => {
   for (const adjustments of [{ absent: 1 }, [{ playerId: 'absent', delta: 1 }], { A: Infinity }])
-    assert.throws(() => pipeline(saved({ adjustments }), [definition()]), TypeError);
+    assert.throws(() => pipeline(saved({ decisions: { scoreAdjustments: adjustments } }), [definition()]), TypeError);
 });
 
 test('pipeline Penalty contract: exact supported active penalty with request source → added after skill and adjustment, never into skillScore', () => {
@@ -150,7 +151,7 @@ test('pipeline Penalty contract: exact supported active penalty with request sou
     { ...valid, id: 'wrong-amount', delta: params.penalty / 2 }, { ...valid, id: 'no-source', sourceRequestIds: [] },
     { ...valid, id: 'different-player', playerId: 'B' }];
   const animal = definition({ emit: activation => ({ effects: [rules.score(activation, 'reward', 'A', 1 / 3)], needs: [] }) });
-  const result = pipeline(saved({ formalExecutionPenalties: penalties, adjustments: { A: 1 / 7 } }), [animal]);
+  const result = pipeline(saved({ formalExecutionPenalties: penalties, decisions: { scoreAdjustments: { A: 1 / 7 } } }), [animal]);
   const row = person(result);
   assert.equal(row.skillScore, 1 / 3); assert.equal(row.penaltyScore, params.penalty);
   assert.equal(row.finalScore, row.baseScore + row.skillScore + row.adjustment + params.penalty);
@@ -235,7 +236,7 @@ test('pipeline refs/trace contract: FactRefs and external trace fields → retai
         round: 9, displayRound: null, ...Object.fromEntries(Object.entries(external).filter(([key]) => key !== 'battleReportId')) })], needs: [] };
   } });
   const passive = { id: 'legacy-passive', status: 'approved', abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'elephant' } };
-  const result = pipeline(saved({ skills: [passive] }), [animal]), effect = result.effects[0], trace = person(result).trace[0];
+  const result = pipeline(saved({ decisions: { declarationReviews: [passive] } }), [animal]), effect = result.effects[0], trace = person(result).trace[0];
   assert.equal(effect.refs[0].kind, 'placement.final'); assert.deepEqual(effect.refs[0].identity, { playerId: 'A' });
   assert.equal(effect.source.useId, null); assert.equal(effect.source.legacyRequestId, passive.id);
   assert.equal(trace.requestId, passive.id); assert.equal(trace.animalKey, animal.key);
@@ -252,8 +253,7 @@ test('pipeline window evidence: judge-approved untimed hit belongs to this reque
   const ref = { kind: 'damage', source: 'human', visibility: 'judge',
     identity: { reportId: 'hit', requestId: 'god-passive' }, key: { reportId: 'hit' },
     qualification: { judgeApproved: true, timing: 'request_window', damageProvided: false } };
-  const input = saved({ picks: {}, eliminationRounds: { B: 20 }, godAnimalKey: 'elephant', god: { boundPlayerId: 'A', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound },
-  skills: [{ id: 'god-passive', status: 'approved', abilityRef: { playerId: 'A', actorType: 'god', ownerId: 'GOD', animalKey: 'elephant' } }] });
+  const input = saved({ picks: {}, eliminationRounds: { B: 20 }, godAnimalKey: 'elephant', god: { boundPlayerId: 'A', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound }, decisions: { declarationReviews: [{ id: 'god-passive', status: 'approved', abilityRef: { playerId: 'A', actorType: 'god', ownerId: 'GOD', animalKey: 'elephant' } }] } });
   const animal = proof => definition({ emit(activation) {
     return { effects: [rules.score(activation, 'qualified-hit', 'C', -1,
       { timing: 'request_window', refs: [proof] })], needs: [] };
@@ -299,7 +299,7 @@ test('animal context immutability: declarations, binding and nested decisions �
     assert.equal(ctx.decisions.some(row => row.kind === 'adjustment'), false);
     return { effects: [], needs: [] };
   } });
-  const input = saved({ skills: [target], adjustments: { B: 1 } }), before = structuredClone(input);
+  const input = saved({ decisions: { declarationReviews: [target], scoreAdjustments: { B: 1 } } }), before = structuredClone(input);
   const first = pipeline(input, [animal]), second = pipeline(input, [animal]);
   assert.deepEqual(first, second); assert.deepEqual(input, before);
 });
@@ -327,8 +327,7 @@ test('pipeline lifecycle contracts: window and resolution callbacks → immutabl
     assert.throws(() => { activation.source.useId = 'fake'; }, TypeError);
     return { state: 'notApplicable', reason: 'kernel-test', refs: [] };
   }, emit() { assert.fail('notApplicable resolution cannot emit effects'); } });
-  const input = saved({ picks: { A: 'mouse' }, uses: [submittedUse({ id: 'active', playerId: 'A', animalKey: 'mouse', payload: { targetId: 'B' } })],
-    skills: [{ id: 'active', status: 'approved' }] });
+  const input = saved({ picks: { A: 'mouse' }, uses: [submittedUse({ id: 'active', playerId: 'A', animalKey: 'mouse', payload: { targetId: 'B' } })], decisions: { declarationReviews: [{ id: 'active', status: 'approved' }] } });
   const result = pipeline(input, [animal]);
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(result.effects, []);
 });
@@ -342,8 +341,7 @@ test('passive context provenance: own Panda ruling alias → available to its in
       assert.deepEqual(ctx.decisions.filter(row => row.kind === 'pandaRuling').map(row => row.useId), [`passive-${activation.instance.subject}`]);
       return { effects: [], needs: [] };
     } });
-  const result = pipeline(saved({ picks: { A: 'panda', B: 'panda' },
-    skills: [passive('A'), passive('B')] }), [animal]);
+  const result = pipeline(saved({ picks: { A: 'panda', B: 'panda' }, decisions: { declarationReviews: [passive('A'), passive('B')] } }), [animal]);
   assert.equal(result.settlement.state, 'ready');
 });
 
@@ -391,9 +389,7 @@ test('interceptor pipeline causal timing: primary query inherited by bounded ref
   emit: activation => ({ effects: [rules.score(activation, 'timed-share', 'A', 2, { round: null,
     eventTime: { possibleWindow: rules.whole(), query: { kind: 'eliminationRound', key: { playerId: 'A' } } } })], needs: [] }) });
   const input = saved({ eliminationRounds: { A: 10 }, godAnimalKey: 'skunk', god: {
-    boundPlayerId: 'B', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound },
-  uses: [submittedUse({ id: 'god-reflection', actorType: 'god', ownerId: 'GOD', playerId: 'B', animalKey: 'skunk', payload: { targetId: 'A' } })],
-  skills: [{ id: 'god-reflection', status: 'approved' }] });
+    boundPlayerId: 'B', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound }, uses: [submittedUse({ id: 'god-reflection', actorType: 'god', ownerId: 'GOD', playerId: 'B', animalKey: 'skunk', payload: { targetId: 'A' } })], decisions: { declarationReviews: [{ id: 'god-reflection', status: 'approved' }] } });
   const result = pipeline(input, [animal, rules.skunk]);
   assert.equal(result.settlement.state, 'ready'); assert.equal(person(result).skillScore, -2);
   assert.equal(person(result, 'B').skillScore, -1);

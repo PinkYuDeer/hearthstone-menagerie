@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import { RoomError } from '#server/engine/room/engine.mjs';
 import { cleanBattleTag, requireBattleTag } from '#server/accounts/battletag.mjs';
 import { canSubmitSkillEvidence, canViewAttachment, projectAttachment } from '#server/engine/room/public-room.mjs';
+import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { startJudgeTestBots } from '#server/tournament/test-bot-room.mjs';
 import { IMAGE_EXTENSIONS, imageBody, attachmentName, imageType } from '#server/http/request-images.mjs';
 import { hasSameSiteRequestSource } from '#server/http/request-source.mjs';
@@ -130,7 +131,8 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
       if (payload.type === 'reply_skill') {
         const privateRoom = storedRoom(id);
         const actor = engine.session(bearer(request));
-        const skill = privateRoom.current.skills.find(item => item.id === payload.requestId);
+        const skill = declarationUses(privateRoom).find(item => item.id === payload.requestId)
+           ?? declarationReview(privateRoom, payload.requestId);
         if (skill && !canSubmitSkillEvidence(privateRoom, skill, viewerFor(privateRoom, actor))) {
           throw new RoomError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
         }

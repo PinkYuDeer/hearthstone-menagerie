@@ -1,3 +1,4 @@
+import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import { createHash } from 'node:crypto';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { known, unknown, conflict, roomScope, sameScope, canonicalFactKey, uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
@@ -21,7 +22,7 @@ const withdrawnObservation = (room, fact, key) => {
   const observed = currentPool(room)?.facts.find(row => row.kind === fact.kind && stable(row.key) === stable(key));
   if (!observed) return false;
   const digest = ingestObservationDigest(observed);
-  const decision = (room.current?.ingestReviewDecisions ?? []).findLast(row => row.kind === fact.kind
+  const decision = (decisionRecords(room)?.observationReviews?.ingestReviewDecisions ?? []).findLast(row => row.kind === fact.kind
     && sameScope(row.scope, roomScope(room)) && stable(row.key) === stable(key)
     && row.observationDigest === digest);
   return decision?.decision === 'withdraw';

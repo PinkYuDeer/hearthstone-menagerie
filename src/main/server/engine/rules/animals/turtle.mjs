@@ -1,4 +1,4 @@
-import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
+import { declarationUses, declarationReviews } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 乌龟：玄甲回响使动物技能加分减半、扣分免疫，基础名次分与裁判修正不变。
  * 先按原交互顺序处理技能效果，再由护甲算法调整作用于自己的分数。
  * 依据：图鉴「玄甲回响」、架构 §6；最后确认：2026-11-03。 */
@@ -121,7 +121,7 @@ function armorOwner(context, playerId, nativeRole, effectRound, {
     || grant.sourceUseId != null && use.sourceUseId != null && use.sourceUseId !== grant.sourceUseId)) return null;
   try { if (aliases.some(use => animalForUse(context, use) !== grant.animalKey)) return null; }
   catch { return null; }
-  const reviews = (context.current.skills ?? []).filter(review => {
+  const reviews = (declarationReviews(context)).filter(review => {
     const ref = review.abilityRef;
     return ref && (ref.playerId === playerId || god && ref.ownerId === grant.owner)
       && ((ref.actorType === 'god') === god || animalKeyIn(ref.animalKey) === grant.animalKey
@@ -131,7 +131,7 @@ function armorOwner(context, playerId, nativeRole, effectRound, {
     const ref = review.abilityRef;
     return review.status !== 'approved' || review.interruption
       || review.judgeUpdates?.some(update => update.kind === 'withdrawal')
-      || (context.current.skills ?? []).filter(other => other.id === review.id).length !== 1
+      || (declarationReviews(context)).filter(other => other.id === review.id).length !== 1
       || ref.playerId !== playerId || (ref.actorType === 'god') !== god
       || god && ref.ownerId !== grant.owner || !god && ref.ownerId != null && ref.ownerId !== grant.owner
       || animalKeyIn(ref.animalKey) !== grant.selectedAnimalKey

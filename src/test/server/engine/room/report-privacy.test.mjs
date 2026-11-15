@@ -11,14 +11,15 @@ const provenance = () => ({ ingestCombat: structuredClone(secret), coverageBasel
 function use(id, animal, playerId, payload, evidencePayload = {}, god = false) {
   const identity = { playerId, ownerId: god ? 'GOD' : playerId, actorType: god ? 'god' : 'player', animalKey: animal };
   return { id, declaration: animal === 'hedgehog' ? null : submittedUse({ id, ...identity, submittedAt: at, payload }),
-    review: { id, status: 'approved', resolvedAt: at, payload: evidencePayload, replies: [], evidenceRevision: 0,
-      ...(animal === 'hedgehog' ? { abilityRef: identity } : {}) } };
+    review: { id, status: 'approved', resolvedAt: at, evidenceRevision: 0,
+      ...(animal === 'hedgehog' ? { abilityRef: identity } : {}) },
+    execution: { id, payload: evidencePayload, replies: [] } };
 }
 function inputFor(phase = 'playing') {
   const input = room({ phase }); input.god = { id: 'GOD', name: 'Judge' };
   input.current.records.draft.godAnimalKey = 'peacock';
-  input.current.god = { manualBinding: {
-    playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at } };
+  input.current.records.decisions.godBinding = {
+    playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at };
   input.current.records.draft.picks = { B: 'peacock', C: 'hedgehog' };
   input.current.records.facts.physicalPlacements = [...ids];
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `place-${playerId}`);
@@ -30,10 +31,10 @@ function inputFor(phase = 'playing') {
     evidenceRevision: 0, evidenceForIds: playerId ? [playerId] : ['A'], createdAt: at,
     attachments: [{ id: `attachment-${id}`, requestId: god.id, url: `/attachments/${id}`, mimeType: 'image/png',
       uploadedBy: { role, playerId } }], obligationBindings: [{ private: 'canonical-key' }] });
-  god.review.replies = [reply('A-reply', 'A'), reply('B-reply', 'B'), reply('judge-reply', null, 'judge')];
-  own.review.replies = [reply('own-B-reply', 'B'), reply('other-A-reply', 'A')];
-  own.review.replies.forEach(row => row.attachments.forEach(attachment => { attachment.requestId = own.id; }));
-  setDeclarations(input, [god.declaration, own.declaration], [god.review, own.review, armor.review]);
+  god.execution.replies = [reply('A-reply', 'A'), reply('B-reply', 'B'), reply('judge-reply', null, 'judge')];
+  own.execution.replies = [reply('own-B-reply', 'B'), reply('other-A-reply', 'A')];
+  own.execution.replies.forEach(row => row.attachments.forEach(attachment => { attachment.requestId = own.id; }));
+  setDeclarations(input, { uses: [god.declaration, own.declaration], reviews: [god.review, own.review, armor.review], executions: [god.execution, own.execution, armor.execution] });
   setReportCases(input, 'battleClaims', [
     ...[10, 12, 14].map(gameRound => ({
       claim: { id: `god-battle-${gameRound}`, skillRequestId: god.id,
@@ -94,11 +95,11 @@ for (const phase of ['pregame', 'playing', 'postgame']) test(`report privacy ${p
   const f = setup([command()], {}, inputFor(phase)), before = f.engine.serialize();
   const full = f.engine.getPrivateRoom('room');
   assert.ok(full.current.skillTrace.some(row => row.animalKey === 'peacock' && row.actorType === 'god'), 'real God peacock scored');
-  assert.equal(full.current.battleReports.length, 5);
+  assert.equal(full.current.records.facts.battleClaims.length, 5);
   for (const token of viewers) {
     const dto = f.engine.getRoom('room', token), judge = token === 'judge';
     const owner = token?.slice('player-'.length);
-    assert.deepEqual(dto.current.battleReports.map(row => row.id), judge ? full.current.battleReports.map(row => row.id)
+    assert.deepEqual(dto.current.battleReports.map(row => row.id), judge ? full.current.records.facts.battleClaims.map(row => row.id)
       : owner === 'B' ? ['own-battle'] : []);
     assert.deepEqual(dto.current.combatReports.map(row => row.id), judge ? ['claim-A', 'claim-B']
       : owner === 'A' ? ['claim-A'] : owner === 'B' ? ['claim-B'] : []);
@@ -109,7 +110,7 @@ for (const phase of ['pregame', 'playing', 'postgame']) test(`report privacy ${p
       assert.equal(find(dto.current.damageReports, 'god-damage').playerId, undefined);
       assert.equal(find(dto.current.damageReports, 'god-damage').entries, undefined);
       assert.deepEqual(find(dto.current.damageReports, 'own-damage').manualRevisionHistory, owner === 'C'
-        ? full.current.damageReports[0].manualRevisionHistory : undefined);
+        ? full.current.records.decisions.reportReviews.damageClaims[0].manualRevisionHistory : undefined);
       assert.deepEqual(dto.current.combatEvents.map(row => row.id), owner === 'C' ? ['direct-event', 'event-own-damage'] : ['direct-event']);
       for (const row of dto.current.combatEvents) assert.deepEqual(Object.keys(row).sort(),
         ['id', 'killerId', 'victimId', 'gameRound', 'damage', 'lethal', 'createdAt'].sort());
@@ -131,7 +132,8 @@ for (const phase of ['pregame', 'playing', 'postgame', 'settlement']) test(`skil
 });
 test('real delivered notification grants collaborators only their own uploaded evidence, not judge evidenceForIds attachments', () => {
   const input = room({ cat: true, phase: 'playing' });
-  const cat = input.current.skills[0];
+  const cat = { id: input.current.records.declarations.uses[0].id, replies: [] };
+  input.current.skills.push(cat);
   cat.replies = ['B', 'C', null].map(playerId => ({ id: `${playerId ?? 'judge'}-proof`, playerId,
     role: playerId ? 'player' : 'judge', note: 'private proof', evidenceRevision: 0, evidenceForIds: ['B'],
     attachments: [{ id: `${playerId ?? 'judge'}-image`, requestId: cat.id,

@@ -116,7 +116,7 @@ test('hedgehog production fact command: actual attacker death correction exclude
   builder.command('set_elimination_round', { playerId: 'B', gameRound: 7 });
   assert.equal(delta(deriveScores(ruleSet, builder.productRoom()), 'B'), hedgehog.params.penalty);
   assert.deepEqual(builder.persisted().current.records.facts.combatEvents[0], event);
-  assert.equal(builder.persisted().current.manualRuleHistory.length, 2);
+  assert.equal(builder.persisted().current.records.decisions.ruleHistory.length, 2);
 });
 
 // 原公共来源表三种来源归位，保留标题、物理事实与实际分数断言。

@@ -315,7 +315,7 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
     defaultRound: terminal.state === 'known' ? terminal.value : params.untimedLegacyRound,
     untimedRound: params.untimedLegacyRound });
   const penalties = deriveExecutionPenalties(execution.groups, execution.obligationState,
-    ruleSet.constraints ?? [], records.penalties, scoreInputs.scope);
+    ruleSet.constraints ?? [], records.penalties, scoreInputs.scope, records.penaltyReviews);
   const preview = totals().map(row => {
     const playerTrace = trace.filter(entry => entry.playerId === row.playerId), adjustment = adjustmentFor(adjustmentRecords, row.playerId);
     const penaltyScore = penalties.filter(record => record.playerId === row.playerId && record.active === true)

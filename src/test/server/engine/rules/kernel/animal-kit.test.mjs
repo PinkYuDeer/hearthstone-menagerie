@@ -137,7 +137,7 @@ test('animal-kit architecture §15.6: same operation replay → declarations loc
   assert.equal(built.records.declarations.length, 1);
   assert.equal(built.instances.filter(row => row.animalKey === 'dog').length, 2);
   assert.equal(built.scoreInputs.activationInputs.filter(row => row.animalKey === 'dog').every(row => row.use === null), true);
-  assert.equal(before.current.skills.length, 1);
+  assert.equal(before.current.records.decisions.declarationReviews.length, 1);
   // A copied passive grant cannot own dice. Only an actual random declaration creates this lock.
   const lockedRules = ruleSet(koi);
   const locked = scenario({ ruleSet: lockedRules }).players(roster).pick('A', 'koi')
@@ -154,9 +154,9 @@ test('animal-kit architecture §15.6: same operation replay → declarations loc
   assert.equal(cloned.ruleSet, boundRules);
   assert.equal(cloned.commandDefinitions, commandDefinitions);
   cloned.request('B', { mode: 'copy', targetId: 'A' }, { id: 'bound-copy', stage: 'pre' });
-  assert.equal(cloned.persisted().current.skills[0].status, 'approved');
-  assert.equal(cloned.persisted().current.skills[0].autoAccepted, true);
-  assert.deepEqual(bound.persisted().current.skills, []);
+  assert.equal(cloned.persisted().current.records.decisions.declarationReviews[0].status, 'approved');
+  assert.equal(cloned.persisted().current.records.decisions.declarationReviews[0].autoAccepted, true);
+  assert.deepEqual(bound.persisted().current.records.decisions.declarationReviews, []);
   assert.throws(() => cloned.command('not-injected', {}), RangeError);
 });
 

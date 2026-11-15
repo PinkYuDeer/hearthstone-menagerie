@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -110,7 +111,7 @@ test('kill.first public correction: Ren scores resume for actual survivors while
   assert.deepEqual(g.room(), before); assert.deepEqual(g.room().current.records.facts.combatEvents.map(row => row.id).sort(), ids);
   g.action(g.actors[0], 'record_combat', { killerId: a,
     victimId: g.ids[5], gameRound: 6, lethal: true });
-  const report = g.room().current.combatReports.at(-1);
+  const report = g.room().current.records.decisions.reportReviews.combatClaims.at(-1);
   const pending = bound(g).get('kill.first', { playerId: a }); assert.equal(pending.state, 'unknown');
   assert.ok(pending.refs.some(ref => ref.identity.reportId === report.id));
   assert.deepEqual(scores(deriveScores(productRules, g.room()), 'ren'), []);
@@ -140,7 +141,7 @@ test('bound courage public scoring: native report stays isolated from its parrot
   const record = (actor, gameRound) => {
     g.action(actor, 'record_skill_battle', { playerId: g.ids[0], metric: 'courage', gameRound,
       opponentId: g.ids[1], selfHealth: 10, opponentHealth: 20, damage: 10 });
-    return g.room().current.battleReports.at(-1).id;
+    return g.room().current.records.facts.battleClaims.at(-1).id;
   };
   const known = record(g.judge, 10), pending = [8, 9].map(round => record(g.actors[0], round));
   const read = () => deriveScores(productRules, g.room());
@@ -166,9 +167,9 @@ test('bound courage public scoring: native report stays isolated from its parrot
 
 test('round armor: recorded round remains readable independently of endpoint and request identity', () => {
   const room = { id: 'armor-boundary', roundNumber: 2, players: players.map(id => ({ id })), current: {
-    records: { facts: { ...createFactRecords(), eliminationRounds: { B: 20 }, battleClaims: [
+    records: { decisions: { ...createDecisionRecords(), reportReviews: { ...createDecisionRecords().reportReviews, battleClaims: [{ id: 'armor', status: 'approved' }] } }, facts: { ...createFactRecords(), eliminationRounds: { B: 20 }, battleClaims: [
       { id: 'armor', skillRequestId: 'own', playerId: 'A', metric: 'armored_win', gameRound: 18, armor: 1 }] } },
-    battleReports: [{ id: 'armor', status: 'approved' }], rankings: players } };
+    rankings: players } };
   const read = () => createRoomFacts(room).restrict(rooster.uses, { subjectId: 'A', requestId: 'own' })
     .get('armor.terminal', { playerId: 'A' });
   assert.equal(read().state, 'known');

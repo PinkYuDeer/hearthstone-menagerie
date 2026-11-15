@@ -3,6 +3,7 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 
@@ -14,8 +15,8 @@ export function room({ cat = false, phase = 'playing' } = {}) {
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1, sessionToken: `player-${id}`, membership: 'active' })),
     judges: [{ id: 'J', name: 'Judge' }], rounds: [], betaGameAttempts: [],
     current: { records: { draft: { ...createDraftRecords(), picks: cat ? { A: 'cat' } : {} },
-      declarations: createDeclarationRecords(), facts: createFactRecords() },
-      skills: [], god: {}, adjustments: {}, notes: {}, combatReports: [],
+      declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords() },
+      skills: [], god: {}, combatReports: [],
       battleReports: [], damageReports: [] } };
   if (cat) {
     input.phase = 'playing';
@@ -38,8 +39,8 @@ export const sessions = () => ({ judge: { token: 'judge', id: 'J', name: 'Judge'
   ...Object.fromEntries(ids.map(id => [`player-${id}`, { token: `player-${id}`, name: id, role: 'player' }])),
   observer: { token: 'observer', name: 'Spectator', role: 'player' } });
 export const command = (type = 'record_note', extra = {}) => ({ type, authority: ['judge'],
-  recordPaths: ['current.notes'], write: (previous, payload) => ({ patch: {
-    'current.notes': { ...previous.current.notes, A: payload.note ?? 'true record' } } }), ...extra });
+  recordPaths: ['current.records.decisions.scoreNotes'], write: (previous, payload) => ({ patch: {
+    'current.records.decisions.scoreNotes': { ...previous.current.records.decisions.scoreNotes, A: payload.note ?? 'true record' } } }), ...extra });
 export function setup(commands = [command()], options = {}, input = room()) {
   const calls = [], seen = [];
   const real = (set, value) => { calls.push({ phase: value.phase }); seen.push(value); return deriveScores(set, value); };

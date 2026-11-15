@@ -55,7 +55,8 @@ const stamp = (ctx, chosen) => ({ animalKey: chosen, actorRole: ctx.actor.role, 
 
 /** @param {{ animals?: any[] }} [options] */
 export function createAbilitySelectionCommands({ animals } = {}) {
-  const recordPaths = ['current.records.draft.abilitySelections', 'current.records.declarations.uses', 'current.skills'];
+  const recordPaths = ['current.records.draft.abilitySelections', 'current.records.declarations.uses',
+     'current.records.decisions.declarationReviews'];
   const prepare = { type: 'prepare_animal_choice', authority: ['judge', 'player'], phases: ['draw', 'pregame'],
     recordPaths, noChange: true,
     /** @param {DraftRoom} room */
@@ -92,16 +93,17 @@ export function createAbilitySelectionCommands({ animals } = {}) {
       /** @type {DraftRecordPatch} */
       const patch = { 'current.records.draft.abilitySelections': { ...clone(room.current.records.draft.abilitySelections ?? {}), [holder.ownerId]: record } };
       if (confirm && previous.status === 'confirmed' && previous.chosenAnimalKey !== chosen) {
-        const uses = clone(declarationUses(room)), skills = clone(room.current.skills ?? []);
+        const uses = clone(declarationUses(room)), skills = clone(room.current.records.decisions.declarationReviews ?? []);
         for (const use of uses) {
           const owns = holder.actorType === 'god' ? use.actorType === 'god' && use.ownerId === holder.ownerId
             : use.actorType !== 'god' && use.playerId === holder.ownerId;
-          const review = skills.find(row => row.id === use.id);
+          const review = /** @type {import('../records/decision-record-types.js').DeclarationReview} */
+      (skills.find(row => row.id === use.id));
           if (!owns || review?.status === 'rejected') continue;
           review.status = 'rejected';
           use.withdrawal = { active: true, at: ctx.at, reason: 'ability_form_changed' };
         }
-        patch['current.skills'] = skills;
+        patch['current.records.decisions.declarationReviews'] = skills;
         patch['current.records.declarations.uses'] = uses;
       }
       return { patch };

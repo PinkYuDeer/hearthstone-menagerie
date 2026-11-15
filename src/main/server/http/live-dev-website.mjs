@@ -32,19 +32,23 @@ export function websiteRecordsForDev(room, governance = []) {
     }, n, status);
     add('ranking', 'site_rankings', `ranks:${n}`, { rankings: snapshot.rankings ?? [],
       eliminationRounds: eliminationValues({ current: snapshot }), confirmedAt: snapshot.confirmedAt ?? null }, n, status);
-    for (const skill of snapshot.skills ?? []) {
-      add('skills', 'animal_skill', skill.id, skill, n, skill.status);
-      if (skill.payload && Object.keys(skill.payload).some(key => /predict|guess|roll|random|dice|winnerId|lastId/i.test(key)))
-        add('random', 'skill_declaration', skill.id, skill, n, skill.status);
-      for (const reply of skill.replies ?? []) add('review', 'skill_evidence', reply.id ?? `${skill.id}:${records.review.length}`, reply, n, skill.status);
+    for (const declaration of snapshot.records.declarations.uses) {
+      const review = snapshot.records.decisions.declarationReviews?.find(row => row.id === declaration.id);
+      const execution = (snapshot.skills ?? []).find(row => row.id === declaration.id);
+      const record = { declaration, review, execution };
+      add('skills', 'animal_skill', declaration.id, record, n, review?.status);
+      if (Object.keys(declaration.payload).some(key => /predict|guess|roll|random|dice|winnerId|lastId/i.test(key)))
+        add('random', 'skill_declaration', declaration.id, record, n, review?.status);
+      for (const reply of execution?.replies ?? [])
+        add('review', 'skill_evidence', reply.id ?? `${declaration.id}:${records.review.length}`, reply, n, review?.status);
     }
     if (snapshot.god && (snapshot.records.draft.godAnimalKey != null || snapshot.god.boundPlayerId != null))
       add('random', 'god_choices', `god:${n}`, { animalKey: snapshot.records.draft.godAnimalKey,
         chosenAt: snapshot.records.draft.godChosenAt, ...snapshot.god }, n, status);
     for (const [field, type] of [['skillTrace', 'score_event'], ['skillResults', 'skill_score'], ['results', 'settled_score']])
       for (const [i, row] of (snapshot[field] ?? []).entries()) add('scoring', type, `${field}:${n}:${i}`, row, n, snapshot.confirmed ? 'confirmed' : 'preview');
-    if (snapshot.adjustments && Object.keys(snapshot.adjustments).length)
-      add('scoring', 'judge_adjustments', `adjustments:${n}`, snapshot.adjustments, n, status);
+    if (snapshot.records.decisions.scoreAdjustments && Object.keys(snapshot.records.decisions.scoreAdjustments).length)
+      add('scoring', 'judge_adjustments', `adjustments:${n}`, snapshot.records.decisions.scoreAdjustments, n, status);
     if (snapshot.godResult) add('scoring', 'god_score', `god-score:${n}`, snapshot.godResult, n, status);
     for (const collection of ['combatEvents', 'combatClaims', 'battleClaims', 'achievementClaims', 'coverageClaims', 'damageClaims'])
       for (const row of factRecordRows({ current: snapshot }, collection))

@@ -1,3 +1,6 @@
+import { recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
+import { executionConfirmation } from '#server/engine/rules/adapters/fact-readers/execution-confirmation.mjs';
+import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { eliminationValues, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { effectiveEvents, physicalEliminationTiming } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
@@ -258,11 +261,14 @@ export function runtimeSkillEffect(room, request, resolvedTarget = null) {
   const roleId = roleForSkill(room, request), data = request.payload ?? {};
   const definition = loadAnimal(roleId), records = definition.records ?? {};
   const sourceId = request.actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : request.playerId;
-  const originalTargetId = resolvedTarget?.targetId ?? data.targetId ?? declarationReview(room, request)?.payload?.targetId ?? null;
+  const archiveInput = records.archiveEffectInput ? records.archiveEffectInput(room, request)
+    : { targetId: declarationReview(room, request)?.payload?.targetId };
+  const target = archiveInput?.targetId;
+  const originalTargetId = resolvedTarget?.targetId ?? data.targetId ?? target ?? null;
   const copy = request.kind === 'copy';
   const base = { animalKey: roleId, sourceId, originalTargetId, targetIds: originalTargetId == null ? [] : [originalTargetId],
     reflectionRequestIds: [], reflectionLayers: [], restrictionReversals: [], reflectionCount: 0,
-    reflected: false, immune: false, ineffective: false, summary: resolvedTarget?.summary ?? declarationReview(room, request)?.summary ?? '' };
+    reflected: false, immune: false, ineffective: false, summary: resolvedTarget?.summary ?? archiveInput?.summary ?? '' };
   if (copy || !isReflectableKey(roleId)) return base;
   const state = godSkillEffectState(room, request), fromRound = godStartRound(room, request);
   let effectRound = resolvedTarget?.effectRound ?? records.effectRound?.(room, request, { fromRound, data, candidates: [], godStartRound }) ?? fromRound;
@@ -297,4 +303,23 @@ export function runtimeSkillEffect(room, request, resolvedTarget = null) {
     reversalChanged: originalTargetId !== sourceId, immune, ineffective, summary };
   return records.finishEffect?.(room, request,
     { effect, base, state, fromRound, sourceId, originalTargetId, effectRound, actualId, reversed, name, candidates }) ?? effect;
+}
+
+/** A saved completion event is Q; an aggregate flag or a J audit is not. */
+export function archivedExecutionConfirmed(room, request) {
+  assertArchivedRound(room, 'archivedExecutionConfirmed');
+  const judges = new Set((room.judges ?? []).map(judge => judge.id));
+  const collaboration = room.current.skills?.find(row => row.id === request.id)?.collaboration;
+  const completed = collaboration?.completions ?? [], audience = collaboration?.playerIds ?? [];
+  if (audience.length && new Set(audience).size === audience.length && audience.every(playerId =>
+    room.players.some(player => player.id === playerId) && completed.some(event => event.playerId === playerId
+      && typeof event.completedAt === 'string' && event.completedAt
+      && event.completedBy?.role === 'judge' && judges.has(event.completedBy.id)))) return true;
+  try {
+    const ledger = recordedObligations(room.current.obligationRecords ?? {}, roomScope(room));
+    return Object.values(ledger).some(row => row.useId === request.id && row.kind === 'confirmExecution'
+      && row.audience.length && row.audience.every(playerId => executionConfirmation(room, {
+        requestId: request.id, playerId, obligationKey: row.key, obligationDigest: row.digest,
+        obligationGeneration: row.generation, instanceId: row.instanceId }, ledger).state === 'known'));
+  } catch { return false; }
 }

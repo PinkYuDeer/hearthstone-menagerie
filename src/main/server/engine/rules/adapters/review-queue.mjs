@@ -3,6 +3,7 @@
  * Source: beta-new-engine-20261107 stage 08 cutover
  * (settlementEvidenceBlockers / combatEvidenceBlockers / lionEvidenceBlockers). */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 
 const clone = value => value === undefined ? undefined : structuredClone(value);
 const pick = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, clone(row[key])]));
@@ -15,8 +16,10 @@ const combatReview = item => item?.version === 1 && item?.kind === 'combat_evide
 /** Settlement, combat and lion review queues split so callers can classify. */
 export function pendingReviewBlockers(room) {
   const current = room?.current ?? {};
+  const resolvedSettlement = new Set((decisionRecords(room ?? {})?.observationReviews?.ingestSettlementReviews ?? [])
+    .filter(review => review.status === 'resolved').map(review => review.id));
   const settlement = (current.ingestSettlementReviews ?? [])
-    .filter(item => item.status === 'pending' && item.requirement !== 'panda_order')
+    .filter(item => item.status === 'pending' && !resolvedSettlement.has(item.id) && item.requirement !== 'panda_order')
     .map(item => pick(item, settlementFields));
   const combat = (current.ingestCombatReviews ?? [])
     .filter(item => combatReview(item) && item.status === 'pending').map(clone);

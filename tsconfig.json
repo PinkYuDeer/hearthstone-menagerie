@@ -14,11 +14,17 @@
       "#server/engine/rules/*": [
         "./run/typechecks/rules/*"
       ],
+      "#server/engine/room/records/room-record-types.js": [
+        "./src/main/server/engine/room/records/room-record-types.d.ts"
+      ],
       "#server/engine/rules/adapters/fact-readers/common.mjs": [
         "./src/main/server/engine/rules/adapters/fact-readers/common.mjs"
       ],
       "#server/engine/rules/shared/fact-records.mjs": [
         "./src/main/server/engine/rules/shared/fact-records.mjs"
+      ],
+      "#server/engine/rules/shared/declaration-records.mjs": [
+        "./src/main/server/engine/rules/shared/declaration-records.mjs"
       ]
     }
   },
@@ -56,6 +62,12 @@
     "src/main/server/engine/settlement-facts.mjs",
     "src/main/server/engine/rules/shared/fact-records.mjs",
     "src/main/server/engine/rules/adapters/manual-facts.mjs",
-    "src/main/server/engine/rules/adapters/fact-readers/common.mjs"
+    "src/main/server/engine/rules/adapters/fact-readers/common.mjs",
+    "src/main/server/engine/room/commands/playing-execution.mjs",
+    "src/main/server/engine/room/commands/suppression.mjs",
+    "src/main/server/engine/room/commands/postgame.mjs",
+    "src/main/server/engine/room/commands/postgame-decisions.mjs",
+    "src/main/server/engine/room/commands/ingest-reviews.mjs",
+    "src/main/server/engine/rules/kernel/execution-penalties.mjs"
   ]
 }

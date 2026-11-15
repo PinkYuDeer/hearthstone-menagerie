@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
@@ -19,8 +20,8 @@ const results = () => [
   { playerId: 'p2', skillScore: 0, trace: [] },
 ];
 const round = (trace, { picks = { p1: 'skunk', p2: 'mouse' }, ...extra } = {}) => ({ number: 2, rankings: ['p1', 'p2'],
-  records: { draft: { ...createDraftRecords(), picks }, declarations: { ...createDeclarationRecords(), uses: [request] }, facts: createFactRecords() },
-  skills: [{ id: request.id, status: 'approved' }], skillTrace: trace, results: results(), ...extra });
+  records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: request.id, status: 'approved' }] },  draft: { ...createDraftRecords(), picks }, declarations: { ...createDeclarationRecords(), uses: [request] }, facts: createFactRecords() },
+  skills: [], skillTrace: trace, results: results(), ...extra });
 
 test('skill impact: empty impact is all zero samples and null averages', () => {
   const impact = emptySkillImpact();
@@ -82,7 +83,7 @@ function turtleArchive(origin = 'copy') {
   const input = copy(builder.productRoom());
   const current = input.current;
   const god = origin === 'symbiosis' || origin === 'god-copy';
-  if (origin !== 'native') current.skills.push({ id: 'turtle-alias', status: 'approved',
+  if (origin !== 'native') current.records.decisions.declarationReviews.push({ id: 'turtle-alias', status: 'approved',
     abilityRef: { playerId: 'A', ownerId: god ? 'archived-god' : 'A', actorType: god ? 'god' : 'player',
       animalKey: origin === 'symbiosis' ? 'turtle' : 'parrot' } });
   const trace = [{ playerId: 'A', sourceId: 'B', requestId: 'weasel-origin', delta: 0, attemptedDelta: -1, turtleAdjusted: true }];
@@ -115,7 +116,7 @@ test('historical turtle: native/copy/symbiosis/copied symbiosis protection → o
 test('historical passive turtle: copy/symbiosis grants without synthesized use aliases retain auditable ownership', () => {
   for (const origin of ['copy', 'symbiosis', 'god-copy']) {
     const fixture = turtleArchive(origin);
-    fixture.round.skills = fixture.round.skills.filter(use => use.id !== 'turtle-alias');
+    fixture.round.records.decisions.declarationReviews = fixture.round.records.decisions.declarationReviews.filter(use => use.id !== 'turtle-alias');
     const before = copy(fixture), god = origin !== 'copy';
     const found = attributedEffects(fixture.room, fixture.round, nativeRows(fixture.round), { includeGod: true, strict: true });
     assert.equal(found[1].delta, 1); assert.equal(found[1].sourceId, 'A');
@@ -127,15 +128,15 @@ test('historical passive turtle: copy/symbiosis grants without synthesized use a
 test('historical copied turtle: withdrawn/rejected/missing/ambiguous grant or alias identity → unknown, never trust copied payload alone', () => {
   const changes = [
     round => { savedUses(round).find(row => row.id === 'turtle-grant').withdrawal.active = true; },
-    round => { round.skills.find(row => row.id === 'turtle-grant').status = 'rejected'; },
+    round => { round.records.decisions.declarationReviews.find(row => row.id === 'turtle-grant').status = 'rejected'; },
     round => { round.records.declarations.uses = savedUses(round).filter(row => row.id !== 'turtle-grant'); },
-    round => { round.records.declarations.uses.push({ ...copy(savedUses(round).find(row => row.id === 'turtle-grant')), id: 'ambiguous-grant' }); round.skills.push({ id: 'ambiguous-grant', status: 'approved' }); },
+    round => { round.records.declarations.uses.push({ ...copy(savedUses(round).find(row => row.id === 'turtle-grant')), id: 'ambiguous-grant' }); round.records.decisions.declarationReviews.push({ id: 'ambiguous-grant', status: 'approved' }); },
     round => { round.records.declarations.uses.push(copy(savedUses(round).find(row => row.id === 'turtle-grant'))); },
-    round => { round.skills.find(row => row.id === 'turtle-alias').judgeUpdates = [{ kind: 'withdrawal', createdAt: 'synthetic-withdrawal' }]; },
-    round => { round.skills.find(row => row.id === 'turtle-alias').status = 'rejected'; },
-    round => { round.skills.push({ ...copy(round.skills.find(row => row.id === 'turtle-alias')), id: 'ambiguous-alias' }); },
-    round => { round.skills.find(row => row.id === 'turtle-alias').abilityRef.sourceUseId = 'unrelated'; },
-    round => { round.skills.find(row => row.id === 'turtle-alias').abilityRef.animalKey = 'bear'; },
+    round => { round.records.decisions.declarationReviews.find(row => row.id === 'turtle-alias').judgeUpdates = [{ kind: 'withdrawal', createdAt: 'synthetic-withdrawal' }]; },
+    round => { round.records.decisions.declarationReviews.find(row => row.id === 'turtle-alias').status = 'rejected'; },
+    round => { round.records.decisions.declarationReviews.push({ ...copy(round.records.decisions.declarationReviews.find(row => row.id === 'turtle-alias')), id: 'ambiguous-alias' }); },
+    round => { round.records.decisions.declarationReviews.find(row => row.id === 'turtle-alias').abilityRef.sourceUseId = 'unrelated'; },
+    round => { round.records.decisions.declarationReviews.find(row => row.id === 'turtle-alias').abilityRef.animalKey = 'bear'; },
     round => { savedUses(round).find(row => row.id === 'turtle-grant').playerId = 'D'; },
   ];
   for (const [index, change] of changes.entries()) {
@@ -147,9 +148,9 @@ test('historical copied turtle: withdrawn/rejected/missing/ambiguous grant or al
 
 test('historical symbiosis turtle: wrong god/subject owner, duplicate identity or trace source → unknown', () => {
   for (const change of [
-    round => { round.skills.find(row => row.id === 'turtle-alias').abilityRef.ownerId = 'wrong-god'; },
-    round => { round.skills.find(row => row.id === 'turtle-alias').abilityRef.playerId = 'D'; },
-    round => { round.skills.push(copy(round.skills.find(row => row.id === 'turtle-alias'))); },
+    round => { round.records.decisions.declarationReviews.find(row => row.id === 'turtle-alias').abilityRef.ownerId = 'wrong-god'; },
+    round => { round.records.decisions.declarationReviews.find(row => row.id === 'turtle-alias').abilityRef.playerId = 'D'; },
+    round => { round.records.decisions.declarationReviews.push(copy(round.records.decisions.declarationReviews.find(row => row.id === 'turtle-alias'))); },
     round => { round.skillTrace[0].sourceId = 'D'; },
   ]) {
     const fixture = turtleArchive('symbiosis'); change(fixture.round);
@@ -212,7 +213,7 @@ test('historical turtle copy target: missing choice/parrot choice/mismatched cop
 test('historical copied turtle: saved use role must belong to the copy grant, not a forged direct turtle declaration', () => {
   for (const origin of ['copy', 'god-copy']) {
     const fixture = turtleArchive(origin);
-    fixture.round.skills.find(use => use.id === 'turtle-alias').abilityRef.animalKey = 'turtle';
+    fixture.round.records.decisions.declarationReviews.find(use => use.id === 'turtle-alias').abilityRef.animalKey = 'turtle';
     const before = copy(fixture); assert.equal(protection(fixture), null); assert.deepEqual(fixture, before);
   }
 });
@@ -250,7 +251,7 @@ test('historical God turtle: delayed binding/grant and malformed event rounds ca
 
 function earlyArchive() {
   const fixture = turtleArchive('native');
-  fixture.round.number = 1; fixture.round.skills = []; fixture.round.records.declarations = createDeclarationRecords(); fixture.round.skillTrace = [];
+  fixture.round.number = 1; fixture.round.records.decisions.declarationReviews = []; fixture.round.records.declarations = createDeclarationRecords(); fixture.round.skillTrace = [];
   fixture.round.records.draft.godAnimalKey = 'cat';
   fixture.round.god = { boundPlayerId: null };
   fixture.round.godResult = { playerId: 'archived-god', borrowedAnimalKey: 'cat', boundPlayerId: null };
@@ -273,7 +274,7 @@ test('historical unbound God: scoped archived manual terminal overrides later sc
 test('historical unbound God: fact pool supplies archived scope, manual terminal remains authoritative over automatic placement', () => {
   const fixture = earlyArchive(); delete fixture.round.companionAttemptId;
   fixture.round.ingestFactPool = { scope: copy(scope), facts: [], sourceWatermarks: {} };
-  fixture.room.current = { companionAttemptId: 'LIVE', records: { facts: { ...createFactRecords(), entries: copy(fixture.round.records.facts.entries) } } };
+  fixture.room.current = { companionAttemptId: 'LIVE', records: { decisions: createDecisionRecords(),  facts: { ...createFactRecords(), entries: copy(fixture.round.records.facts.entries) } } };
   fixture.room.formalCompanion = { roomRound: 1, gameUuid: 'LIVE' };
   const before = copy(fixture);
   assert.equal(godImpact(fixture).selfPositive, 0);

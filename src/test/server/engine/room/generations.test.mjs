@@ -4,10 +4,10 @@ import { setup, command, room } from '#test/server/engine/room/support/fixture.m
 
 const currentWork = state => Object.values(state.current.obligations).find(row => row.kind === 'notify'
   && row.useId === 'cat-use' && row.state !== 'withdrawn');
-const edit = command('edit', { recordPaths: ['current.records.declarations.uses', 'current.skills'], write: (before, payload) => ({ patch: {
+const edit = command('edit', { recordPaths: ['current.records.declarations.uses', 'current.records.decisions.declarationReviews'], write: (before, payload) => ({ patch: {
   'current.records.declarations.uses': payload.remove ? [] : before.current.records.declarations.uses.map(use => ({ ...use,
     payload: { ...use.payload, gameRound: payload.round - 1, effectiveRound: payload.round } })),
-  'current.skills': payload.remove ? [] : before.current.skills } }) });
+  'current.records.decisions.declarationReviews': payload.remove ? [] : before.current.records.decisions.declarationReviews } }) });
 const receipt = command('receipt', { recordPaths: [], receipts: true,
   authority: ['judge', 'capability:delivery'], write: (before, payload) => ({ receipts: [payload.binding] }) });
 const binding = row => ({ key: row.key, digest: row.digest, generation: row.generation, kind: row.kind });
@@ -42,10 +42,10 @@ test('executor appends definition generations/history and real receipts, never c
   assert.equal(f.calls.length, 4);
 });
 test('retirement and restoration allocate a fresh generation even when the former digest returns', () => {
-  const restore = command('restore_use', { recordPaths: ['current.records.declarations.uses', 'current.skills'],
+  const restore = command('restore_use', { recordPaths: ['current.records.declarations.uses', 'current.records.decisions.declarationReviews'],
     write: () => {
       const current = room({ cat: true }).current;
-      return { patch: { 'current.records.declarations.uses': current.records.declarations.uses, 'current.skills': current.skills } };
+      return { patch: { 'current.records.declarations.uses': current.records.declarations.uses, 'current.records.decisions.declarationReviews': current.records.decisions.declarationReviews } };
     } });
   const f = setup([edit, restore], {}, room({ cat: true }));
   const first = currentWork(f.engine.getPrivateRoom('room'));
@@ -78,8 +78,8 @@ test('restore rebuilds current definitions once without editing existing generat
   assert.deepEqual(f.engine.serialize().rooms.room.current.obligationRecords, saved.rooms.room.current.obligationRecords);
 });
 test('receipt actor and policy cannot be forged; command cannot rewrite generation, history or earlier receipts', () => {
-  const attacks = [command('bad', { recordPaths: ['current.notes'], receipts: true, write: (r, p) => ({ receipts: [p.binding] }) }),
-    command('bad_record', { recordPaths: ['current.notes'], write: () => ({ patch: { 'current.obligationRecords': {} } }) })];
+  const attacks = [command('bad', { recordPaths: ['current.records.decisions.scoreNotes'], receipts: true, write: (r, p) => ({ receipts: [p.binding] }) }),
+    command('bad_record', { recordPaths: ['current.records.decisions.scoreNotes'], write: () => ({ patch: { 'current.obligationRecords': {} } }) })];
   const f = setup(attacks, {}, room({ cat: true })), row = currentWork(f.engine.getPrivateRoom('room'));
   const before = f.engine.serialize();
   assert.throws(() => f.act('bad', { binding: binding(row) }), TypeError); // A judge cannot impersonate system delivery.

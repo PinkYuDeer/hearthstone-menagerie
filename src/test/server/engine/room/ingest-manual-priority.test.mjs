@@ -165,7 +165,7 @@ test('R1.5 旧战报与通用阵容并存：人工审批优先，物理列表只
   apply(s, [combatBoardCapture({ friendly: [boardUnit('DUAL', 1)] })], catalog);
   s.act('record_skill_battle', { skillRequestId: use.id, gameRound: 4, opponentId: s.id(3),
     tribes: ['野兽'], selfCount: 2, opponentCount: 2 }, s.players[0]);
-  const report = privateRoom(s).current.battleReports.at(-1);
+  const report = privateRoom(s).current.records.decisions.reportReviews.battleClaims.at(-1);
   assert.equal(roomFacts(s).get('tribe.count', key).state, 'unknown');
   s.act('resolve_skill_battle', { reportId: report.id, approved: true });
   const facts = roomFacts(s), observed = facts.observe('tribe.count', at(4), key);

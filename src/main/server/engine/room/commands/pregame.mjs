@@ -1,3 +1,4 @@
+/** @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch */
 /** @typedef {import('../records/declaration-record-types.js').DeclarationRoom} DeclarationRoom
  * @typedef {import('../records/declaration-record-types.js').DeclarationUse} DeclarationUse */
 /** Automatic declarations are record transactions, not notification/execution
@@ -15,7 +16,7 @@ import { declarationUses, declarationReview } from '#server/engine/rules/shared/
 
 const clone = structuredClone;
 const phases = ['pregame', 'playing', 'postgame'];
-const active = (room, use) => ['approved', 'pending'].includes(declarationReview(room, use)?.status) && !use.withdrawal.active;
+const active = (room, use) => ['approved', 'pending'].includes(declarationReview(room, use)?.status ?? '') && !use.withdrawal.active;
 const kindOf = use => use.kind;
 /** @param {DeclarationRoom} room */
 function requirePhase(room, allowed = phases) {
@@ -136,9 +137,10 @@ function acceptedRecord(room, envelope, validated, ctx) {
     payload: clone(validated.payload), submittedAt: ctx.at, submittedPhase: validated.declarationPhase,
     beforeBinding: validated.declaredBeforeBinding, revision: 0, withdrawal: { active: false },
     origin: server(ctx) ? 'server' : 'human', ...(copy ? { sourceUseId: copy.id } : {}) };
+  /** @type {import('../records/decision-record-types.js').DeclarationReview} */
   const review = { id: use.id, status: 'approved', autoAccepted: true,
     resolvedAt: ctx.at, approvedAt: ctx.at, evidenceRevision: 0,
-    replies: [], judgeUpdates: [systemAudit(ctx, 'automatic_acceptance')] };
+    judgeUpdates: [systemAudit(ctx, 'automatic_acceptance')] };
   return { use, review };
 }
 /** @param {DeclarationUse[]} uses */
@@ -201,7 +203,8 @@ function startGate(room, derivation, payload) {
  * @param {import('../records/room-record-types.js').DraftCommandCallback<import('../records/room-record-types.js').DraftCommandResult>} write
  * @param {import('../records/room-record-types.js').DraftCommandCallback} [advance] */
 function command(type, authority, validate, write, advance, allowedPhases = phases) {
-  return { type, authority, phases: allowedPhases, recordPaths: ['current.skills', 'current.declarationWaivers', 'current.records.declarations.uses', 'current.records.declarations.diceRolls'],
+  return { type, authority, phases: allowedPhases, recordPaths: ['current.skills', 'current.records.decisions.declarationReviews',
+     'current.records.decisions.declarationWaivers', 'current.records.declarations.uses', 'current.records.declarations.diceRolls'],
     validate, write, ...(advance ? { advance } : {}) };
 }
 const request = god => command(god ? 'request_god_skill' : 'request_skill', god ? ['judge', 'capability:declaration'] : ['player'],
@@ -211,10 +214,12 @@ const request = god => command(god ? 'request_god_skill' : 'request_skill', god 
   }, (room, payload, ctx) => {
     const envelope = source(room, payload, ctx, god), validated = checked(room, envelope, ctx);
     const { use, review } = acceptedRecord(room, envelope, validated, ctx);
-    if (payload.operationId) review.operationId = payload.operationId;
     /** @type {import('../records/room-record-types.js').DraftRecordPatch} */
-    const patch = { 'current.records.declarations.uses': [...declarationUses(room), use],
-      'current.skills': [...room.current.skills, review] };
+    const patch = /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.declarations.uses': [...declarationUses(room), use],
+      'current.records.decisions.declarationReviews': [...(room.current.records.decisions.declarationReviews ?? []), review] }
+);
+    if (payload.operationId) patch['current.skills'] = [...room.current.skills, { id: use.id, operationId: payload.operationId }];
     const random = randomFor(validated, ctx);
     if (random) {
       validateRandomRequest(room, payload, validated, ctx);
@@ -233,11 +238,15 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     if (!active(room, use)) fail('该声明已经撤回或失效', 409);
     requireMutableSuppressionSource(room, use);
   }, (room, payload, ctx) => {
-    const uses = clone(declarationUses(room)), skills = clone(room.current.skills), use = findDeclaration(uses, payload.requestId);
-    const review = skills.find(row => row.id === use.id);
+    const uses = clone(declarationUses(room)), skills = clone(room.current.records.decisions.declarationReviews),
+       use = findDeclaration(uses, payload.requestId);
+    const review = /** @type {import('../records/decision-record-types.js').DeclarationReview} */
+      (skills.find(row => row.id === use.id));
     if (kindOf(use) === 'copy') withdrawDependents(uses, skills, use, ctx, 'copy_withdrawn');
     withdraw(use, review, ctx, 'self');
-    return { patch: { 'current.records.declarations.uses': uses, 'current.skills': skills } };
+    return { patch: /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.declarations.uses': uses, 'current.records.decisions.declarationReviews': skills }
+) };
   }),
   command('revise_skill', ['player', 'judge', 'capability:declaration'], (room, payload, ctx) => {
     exactFields(payload, ['requestId', 'payload', 'version']); requirePhase(room);
@@ -248,8 +257,11 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     requireRandomLock(room, use, checked(room, { ...use, payload: clone(object(payload.payload, '技能更正载荷')) }, ctx,
       { excludeUseId: use.id }), ctx);
   }, (room, payload, ctx) => {
-    const uses = clone(declarationUses(room)), skills = clone(room.current.skills), use = findDeclaration(uses, payload.requestId);
-    const review = skills.find(row => row.id === use.id), previousPayload = { ...clone(use.payload), ...clone(review.payload ?? {}) };
+    const uses = clone(declarationUses(room)), skills = clone(room.current.records.decisions.declarationReviews),
+       use = findDeclaration(uses, payload.requestId);
+    const review = /** @type {import('../records/decision-record-types.js').DeclarationReview} */
+      (skills.find(row => row.id === use.id));
+    const previousPayload = { ...clone(use.payload), ...clone(review.payload ?? {}) };
     const validated = checked(room, { ...use, payload: payload.payload }, ctx, { excludeUseId: use.id });
     requireRandomLock(room, use, validated, ctx);
     if (kindOf(use) === 'copy' && JSON.stringify(previousPayload) !== JSON.stringify(validated.payload)) withdrawDependents(uses, skills, use, ctx, 'copy_revised');
@@ -258,7 +270,9 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     Object.assign(use, { payload: clone(validated.payload), revision: use.revision + 1 });
     delete review.payload;
     Object.assign(review, { status: 'approved', autoAccepted: true, resolvedAt: ctx.at, evidenceRevision: (review.evidenceRevision ?? 0) + 1 });
-    return { patch: { 'current.records.declarations.uses': uses, 'current.skills': skills } };
+    return { patch: /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.declarations.uses': uses, 'current.records.decisions.declarationReviews': skills }
+) };
   }),
   command('resolve_skill', ['judge', 'capability:declaration'], (room, payload, ctx) => {
     exactFields(payload, ['requestId', 'approved', 'payload', 'note']); const use = findUse(room, payload.requestId);
@@ -271,8 +285,10 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     if (payload.approved) requireRandomLock(room, use, checked(room, { ...use, payload: payload.payload === undefined ? use.payload
       : { ...use.payload, ...object(payload.payload, '技能补充载荷') } }, ctx, { excludeUseId: use.id }), ctx);
   }, (room, payload, ctx) => {
-    const uses = clone(declarationUses(room)), skills = clone(room.current.skills), use = findDeclaration(uses, payload.requestId);
-    const review = skills.find(row => row.id === use.id);
+    const uses = clone(declarationUses(room)), skills = clone(room.current.records.decisions.declarationReviews),
+       use = findDeclaration(uses, payload.requestId);
+    const review = /** @type {import('../records/decision-record-types.js').DeclarationReview} */
+      (skills.find(row => row.id === use.id));
     if (!payload.approved) {
       if (kindOf(use) === 'copy') withdrawDependents(uses, skills, use, ctx, 'copy_invalidated');
       withdraw(use, review, ctx, 'declaration_invalidated');
@@ -290,7 +306,9 @@ export const PREGAME_COMMANDS = [request(false), request(true),
       review.judgeUpdates ??= []; review.judgeUpdates.push(mutationAudit(ctx, server(ctx) ? 'automatic_acceptance' : 'request_revision',
         { previousPayload, payload: clone(validated.payload), note: payload.note ?? '' }));
     }
-    return { patch: { 'current.records.declarations.uses': uses, 'current.skills': skills } };
+    return { patch: /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.declarations.uses': uses, 'current.records.decisions.declarationReviews': skills }
+) };
   }),
   command('start_game', ['judge', 'capability:setup'], (room, payload) => {
     exactFields(payload, ['skipPregamePlayerIds']);
@@ -300,7 +318,10 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     const scope = missingDeclarations(room).map(({ key, digest, generation }) => ({ key, digest, generation, active: true }));
     const audit = { id: ctx.id(), at: ctx.at, actorRole: server(ctx, 'setup') ? 'system' : 'judge',
       actorId: ctx.actor.id, edge: 'pregame->playing', playerIds: [...payload.skipPregamePlayerIds].sort(), scope };
-    return { patch: { 'current.declarationWaivers': { ...(room.current.declarationWaivers ?? {}), [audit.id]: audit } } };
+    return { patch: /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.decisions.declarationWaivers': { ...(room.current.records.decisions.declarationWaivers ?? {}),
+       [audit.id]: audit } }
+) };
   }, (room, payload, ctx) => { startGate(room, ctx.derivation, payload); return 'playing'; }, ['pregame']),
 ];
 

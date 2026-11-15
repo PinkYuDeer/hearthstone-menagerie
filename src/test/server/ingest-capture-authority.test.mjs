@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +16,7 @@ import { secondRound, declare } from '#test/server/support/room.mjs';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const room = { id: 'live-capture-room', roundNumber: 2, phase: 'playing',
   players: [{ id: 'p1', name: 'Live#1234', seat: 1, membership: 'active', accountId: 'account-live' }],
-  current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, pufferfishPreRankings: [...ids], pufferfishAutomaticEliminations: { p2: 1 },
+  current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() }, pufferfishPreRankings: [...ids], pufferfishAutomaticEliminations: { p2: 1 },
     rankings: [...ids], companionAttemptId: 'attempt-live' } };
 const account = { id: 'account-live', name: 'Live#1234' };
 const capture = { captureId: 'capture-live', context: { gameUuid: 'game-live', localRole: 'player',

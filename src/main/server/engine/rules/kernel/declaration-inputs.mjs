@@ -5,7 +5,9 @@ import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
-import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
+import {
+  declarationUses, declarationReview, declarationReviews, declarationIsWithdrawn,
+} from '#server/engine/rules/shared/declaration-records.mjs';
 
 /** @param {DeclarationRoom} room
  * @param {DeclarationUse} use */
@@ -48,7 +50,8 @@ export function declarationInputs(room, options = {}) {
       ...(use.withdrawal?.actor != null ? { withdrawnBy: use.withdrawal.actor } : {}),
       ...(use.withdrawal?.reason != null ? { withdrawalReason: use.withdrawal.reason } : {}),
       ...(use.withdrawal?.causeUseId != null ? { withdrawnWithRequestId: use.withdrawal.causeUseId } : {}),
-      ...(review?.operationId != null ? { operationId: review.operationId } : {}),
+      ...(room.current?.skills?.find(row => row.id === use.id)?.operationId != null
+         ? { operationId: room.current.skills.find(row => row.id === use.id).operationId } : {}),
       ...(review?.interruption != null ? { interruption: structuredClone(review.interruption) } : {}) }];
     } catch {
       diagnostics.push({ code: 'invalid_declaration_identity', useId: use.id });
@@ -63,7 +66,7 @@ export function declarationInputs(room, options = {}) {
  * @param {DeclarationRoom} room */
 export function abilityReferenceInputs(room, instances) {
   const rows = [], diagnostics = [];
-  for (const review of room.current?.skills ?? []) {
+  for (const review of declarationReviews(room)) {
     const ref = review.abilityRef;
     if (!ref || !review.id || declarationUses(room).some(use => use.id === review.id)) continue;
     const matches = instances.filter(instance => instance.selectedAnimalKey === ref.animalKey

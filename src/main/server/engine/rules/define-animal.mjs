@@ -16,7 +16,7 @@ export const INTERACTION_POLICIES = immutable({
 const FACETS = ['declare', 'window', 'resolve', 'emit', 'placement', 'intercept', 'finalize', 'grants', 'execution', 'random', 'coverageRequests'];
 const FUNCTION_FACETS = ['window', 'resolve', 'emit', 'grants', 'coverageRequests'];
 const RECORD_READERS = ['payloadInput', 'decisionPayload', 'decisions', 'resolutions', 'instanceResolutions', 'locks',
-  'preparation', 'requiredTimings', 'godEffectState', 'effectRound', 'prepareEffect', 'finishEffect',
+  'preparation', 'requiredTimings', 'godEffectState', 'archiveEffectInput', 'effectRound', 'prepareEffect', 'finishEffect',
   'finishedGameRound', 'evaluateBoard', 'binding', 'armorOwner', 'renSurvivorIds', 'skillState', 'eliminationRound', 'isArmorSkill',
   'reviewInputs', 'executionState'];
 const TYPES = ['null', 'boolean', 'object', 'array', 'number', 'integer', 'string'];

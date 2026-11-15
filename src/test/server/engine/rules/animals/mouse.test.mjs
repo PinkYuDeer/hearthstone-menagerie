@@ -106,7 +106,7 @@ test('mouse 图鉴: fractional custom placement scores → exchange retains full
   const command = SETTLEMENT_COMMANDS.find(row => row.type === 'adjust');
   const payload = { playerId: 'A', value: 2, note: 'judge-adjustment' };
   command.validate(room, payload);
-  builder.input.current.adjustments = command.write(room, payload).patch['current.adjustments'];
+  builder.input.current.records.decisions.scoreAdjustments = command.write(room, payload).patch['current.records.decisions.scoreAdjustments'];
   const result = evaluate(builder), own = result.settlement.results.find(row => row.playerId === 'A');
   assert.equal(own.skillScore, scores[4] - scores[3]); assert.equal(own.finalScore, scores[4] + 2);
   assert.deepEqual(builder.persisted().baseScores, scores);

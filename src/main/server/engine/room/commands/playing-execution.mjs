@@ -1,3 +1,5 @@
+/** @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch */
+/** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Authenticated execution events bind only the instruction last shown. No
  * collaboration diff, cached status, second derivation or fabricated personal ack. */
 import { isDeepStrictEqual } from 'node:util';
@@ -13,21 +15,27 @@ function fields(payload, allowed) {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', 'requestId', 'obligationBindings', ...allowed].includes(key)))
     fail('协作事件包含无效字段');
 }
+/** @param {DraftRoom} room */
 function projection(room, requestId) {
   const value = room.current.ruleProjection?.executionStates?.[requestId];
   if (!value || value.executionStatus == null) fail('技能执行投影尚未完整，不能猜测当前状态', 409);
   return value;
 }
+/** @param {DraftRoom} room
+ * @param {string[] | null} [kinds] */
 function rows(room, requestId, kinds = null) {
   return Object.values(room.current.obligations ?? {}).filter(row => current(row) && root(row) === requestId
     && row.slot.startsWith('execution:') && (!kinds || kinds.includes(row.kind)));
 }
+/** @param {DraftRoom} room */
 function use(room, requestId) {
   const declaration = declarationUses(room).find(item => item.id === requestId);
   const review = declarationReview(room, requestId);
   if (review && (review.status !== 'approved' || declaration?.withdrawal.active)) fail('当前技能声明已退役', 409);
-  return review && (declaration || review.abilityRef) ? { declaration, review } : null;
+  const identity = declaration ?? review?.abilityRef;
+  return review && identity ? { declaration, review, identity } : null;
 }
+/** @param {DraftRoom} room */
 function instruction(room, payload, kinds) {
   const state = projection(room, payload.requestId), request = use(room, payload.requestId), found = rows(room, payload.requestId, kinds);
   if (!found.length) fail('当前没有对应的协作义务', 409);
@@ -39,11 +47,13 @@ function instruction(room, payload, kinds) {
   }
   return { state, request, rows: supplied ? found.filter(row => supplied.some(binding => binding.key === row.key)) : found };
 }
+/** @param {DraftRoom} room */
 function delivered(room, row) {
   return Object.values(room.current.obligations ?? {}).some(notice => current(notice) && notice.kind === 'notify'
     && root(notice) === root(row) && notice.instanceId === row.instanceId && notice.slot === row.slot
     && notice.state === 'completed' && notice.receipts.some(receipt => receipt.actorRole === 'system' && receipt.kind === 'notify'));
 }
+/** @param {DraftRoom} room */
 function requireDelivered(room, found) {
   if (found.some(row => !delivered(room, row))) fail('本次要求尚未真实投递，不能确认收到或执行', 409);
 }
@@ -51,10 +61,11 @@ function receiptWindow(state) {
   if (state.receiptWindow?.kind === 'rabbit_upgrade' && state.receiptWindow.receiptRequired !== true)
     fail('兔子回执窗口当前不要求确认，不能补造过期或未来回执', 409);
 }
+/** @param {DraftRoom} room */
 function owner(room, request, state, ctx) {
   if (ctx.actor.role === 'judge') return;
   if (ctx.actor.role !== 'player') fail('当前身份不能确认通知', 403);
-  const identity = request?.declaration ?? request?.review.abilityRef;
+  const identity = request?.identity;
   const owns = identity ? identity.actorType !== 'god' && identity.playerId === ctx.actor.playerId
     : state.origin !== 'symbiosis' && state.ownerId === ctx.actor.playerId;
   if (!owns) fail('只有当前技能所有者或本房间裁判可以确认全员知悉', 403);
@@ -75,6 +86,7 @@ function sameInstruction(event, row, ctx, room) {
     && Array.isArray(event.playerIds) && event.playerIds.length && new Set(event.playerIds).size === event.playerIds.length
     && event.playerIds.every(id => row.audience.includes(id)) && event.source === 'complete_skill_collaboration';
 }
+/** @param {DraftRoom} room */
 function acknowledge(room, payload, ctx, complete = false) {
   fields(payload, ['playerId']);
   if (ctx.actor.role !== 'player' || payload.playerId != null && payload.playerId !== ctx.actor.playerId) fail('只有真实被通知选手本人可以确认知晓', 403);
@@ -85,6 +97,7 @@ function acknowledge(room, payload, ctx, complete = false) {
   requireDelivered(room, selected);
   return { patch: {}, receipts: selected.map(ref) };
 }
+/** @param {DraftRoom} room */
 function notify(room, payload) {
   fields(payload, ['requireEvidence']);
   const value = instruction(room, payload, ['notify']);
@@ -94,20 +107,25 @@ function notify(room, payload) {
   return { patch: {}, deliveries: value.rows.filter(row => row.state !== 'completed').map(row => ({ ...ref(row), kind: 'notify' })) };
 }
 function command(type, authority, operation, options = {}) {
-  return { type, authority, phases, recordPaths: ['current.skills', 'current.notificationConfirmations', 'current.executionConfirmations'],
+  return { type, authority, phases, recordPaths: ['current.records.decisions.declarationReviews', 'current.skills',
+     'current.notificationConfirmations', 'current.executionConfirmations'],
     ...options,
+/** @param {DraftRoom} room */
     validate(room, payload, ctx) { operation(room, payload, { ...ctx, id: () => 'validate-execution-event' }, true); },
+/** @param {DraftRoom} room */
     write(room, payload, ctx) { return operation(room, payload, ctx, false); } };
 }
+/** @param {DraftRoom} room */
 function reply(room, payload, ctx, validating) {
   fields(payload, ['note', 'attachments', 'evidenceForIds']);
   const carrier = use(room, payload.requestId); if (!carrier) fail('当前自动被动实例没有技能回复载体', 409);
-  const request = carrier.review, identity = carrier.declaration ?? request.abilityRef;
+  const request = carrier.review, identity = carrier.identity;
+  const execution = room.current.skills.find(row => row.id === request.id);
   const state = projection(room, payload.requestId), evidence = rows(room, payload.requestId, ['evidence']);
   const isJudge = ctx.actor.role === 'judge', own = ctx.actor.role === 'player' && identity.actorType !== 'god' && identity.playerId === ctx.actor.playerId;
   const selected = evidence.filter(row => row.audience.includes(ctx.actor.playerId));
   if (!isJudge && !own && !selected.length) fail('只有申请人、真实证据受众或本房裁判可以回复', 403);
-  if ((request.replies ?? []).length >= 30) fail('每项技能最多保存30条回复', 409);
+  if ((execution?.replies ?? []).length >= 30) fail('每项技能最多保存30条回复', 409);
   const text = payload.note ?? '';
   if (typeof text !== 'string' || text.length > 1000 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) fail('回复说明无效');
   const ids = payload.attachments ?? [], evidenceForIds = payload.evidenceForIds ?? [];
@@ -138,7 +156,10 @@ function reply(room, payload, ctx, validating) {
     evidenceRevision: request.evidenceRevision ?? 0, createdAt: ctx.at,
     obligationBindings: bindings.map(({ key, digest, generation, useId, instanceId, audience }) => ({ key, digest, generation,
       useId, instanceId, scope: clone(ctx.scope), audience: clone(audience) })) };
-  const skills = clone(room.current.skills); skills.find(use => use.id === request.id).replies = [...(request.replies ?? []), item];
+  const skills = clone(room.current.skills);
+  let target = skills.find(use => use.id === request.id);
+  if (!target) { target = { id: request.id }; skills.push(target); }
+  target.replies = [...(execution?.replies ?? []), item];
   return { patch: { 'current.skills': skills }, receipts: bindings.map(row => ({ ...ref(row), evidence: {
     replyId: item.id, evidenceRevision: item.evidenceRevision, attachmentRefs: attachments.map(item => item.id) } })) };
 }
@@ -182,9 +203,11 @@ export const PLAYING_EXECUTION_COMMANDS = [
     if (typeof payload.requireEvidence !== 'boolean') fail('截图要求须为布尔值');
     projection(room, payload.requestId);
     if (validating || !!request.evidenceRequired === payload.requireEvidence) return { patch: {} };
-    const skills = clone(room.current.skills), target = skills.find(use => use.id === request.id);
+    const reviews = clone(room.current.records.decisions.declarationReviews ?? []), target = reviews.find(use => use.id === request.id);
     target.evidenceRequired = payload.requireEvidence; target.evidenceRevision = (target.evidenceRevision ?? 0) + 1;
-    return { patch: { 'current.skills': skills } };
+    return { patch: /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.decisions.declarationReviews': reviews }
+) };
   }),
   command('reply_skill', ['player', 'judge'], reply, { receipts: true }),
 ];

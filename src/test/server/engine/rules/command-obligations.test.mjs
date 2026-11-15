@@ -45,6 +45,7 @@ function fixture({ origin = 'native', animal = 'cat', evidence = false, mechanic
   const declaration = declarationUses(room).find(row => row.kind === 'use'), useId = declaration.id;
   const use = declarationReview(room, declaration);
   use.evidenceRequired = requireEvidence; use.evidenceRevision = evidenceRevision;
+  room.current.skills.push({ id: useId, replies: [] });
   const run = current => runPipeline({ ...input, recordedObligations: current.current.obligations ?? {},
     scoreInputs: { ...input.scoreInputs, executionInputs: input.scoreInputs.executionInputs.map(row => ({ ...row,
       requireEvidence, mechanical, evidenceRevision, judgeIds: current.judges.map(judge => judge.id),

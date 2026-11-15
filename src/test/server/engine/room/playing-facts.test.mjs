@@ -21,9 +21,8 @@ function setup(animal = 'lion', payload = { gameRound: 10, effectiveRound: 11 })
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'playing';
   raw.players.forEach((player, index) => { raw.current.records.draft.picks[player.id] = (index ? 'elephant' : animal); });
-  setDeclarations(raw, [submittedUse({ id: 'measurement-use', playerId: raw.players[0].id, animalKey: animal,
-    payload, submittedAt: at, submittedPhase: 'during' })],
-    [{ id: 'measurement-use', status: 'approved', autoAccepted: true, resolvedAt: at, replies: [], judgeUpdates: [] }]);
+  setDeclarations(raw, { uses: [submittedUse({ id: 'measurement-use', playerId: raw.players[0].id, animalKey: animal,
+    payload, submittedAt: at, submittedPhase: 'during' })], reviews: [{ id: 'measurement-use', status: 'approved', autoAccepted: true, resolvedAt: at, judgeUpdates: [] }] });
   engine.restore(saved);
   return { engine, judge, players, room, act, raw: () => engine.getPrivateRoom(room.id), calls: () => calls };
 }
@@ -72,12 +71,12 @@ test('manual facts reject client role forgery and stale game scope with no input
 });
 
 test('lion original full recruitment board is a shared physical fact and never rewrites skill target/status fields', () => {
-  const f = setup(), skills = f.raw().current.skills, count = f.calls(), players = board(f);
+  const f = setup(), skills = f.raw().current.records.decisions.declarationReviews, count = f.calls(), players = board(f);
   f.act(f.judge, 'record_lion_survivor_board', { requestId: 'measurement-use', gameRound: 11, players, confirmed: true, note: 'actual recruit board' });
-  assert.deepEqual(f.raw().current.skills, skills); assert.equal(f.calls() - count, 1);
+  assert.deepEqual(f.raw().current.records.decisions.declarationReviews, skills); assert.equal(f.calls() - count, 1);
   assert.equal(facts(f).get('board.recruitStart', { gameRound: 11 }).state, 'known');
   assert.deepEqual(f.raw().current.records.facts.entries[0].value.players, players);
-  assert.equal(f.raw().current.manualRuleHistory[0].scope.roomId, f.room.id);
+  assert.equal(f.raw().current.records.decisions.ruleHistory[0].scope.roomId, f.room.id);
   assert.equal(f.raw().current.lionSurvivorBoards, undefined);
 });
 
@@ -95,13 +94,13 @@ test('lion partial/wrong-turn boards and future clock are rejected before commit
 });
 
 test('fox manual actual pairing writes physical coordinates, supports real correction and never binds declaration payload', () => {
-  const f = setup('fox', { gameRound: 10, effectiveRound: 11 }), skills = f.raw().current.skills;
+  const f = setup('fox', { gameRound: 10, effectiveRound: 11 }), skills = f.raw().current.records.decisions.declarationReviews;
   f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[1], gameRound: 11, source: 'manual' });
   assert.equal(facts(f).get('opponent.actual', { playerId: ids(f)[0], gameRound: 11 }).value.opponentId, ids(f)[1]);
   assert.equal(facts(f).get('opponent.next', { playerId: ids(f)[0], gameRound: 11 }).state, 'unknown');
   f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[2], gameRound: 11, ghost: true, version: 1 });
   assert.equal(facts(f).get('opponent.actual', { playerId: ids(f)[0], gameRound: 11 }).value.ghost, true);
-  assert.equal(f.raw().current.records.facts.entries[0].history.length, 2); assert.deepEqual(f.raw().current.skills, skills);
+  assert.equal(f.raw().current.records.facts.entries[0].history.length, 2); assert.deepEqual(f.raw().current.records.decisions.declarationReviews, skills);
 });
 
 test('fox self/incorrect-round and forged companion origin are rejected atomically', () => {
@@ -113,9 +112,9 @@ test('fox self/incorrect-round and forged companion origin are rejected atomical
 });
 
 test('hawk initial armor uses complete eight-player physical map and retains original approved declaration unchanged', () => {
-  const f = setup('goshawk', {}), before = f.raw().current.skills, values = Object.fromEntries(ids(f).map((id, index) => [id, index]));
+  const f = setup('goshawk', {}), before = f.raw().current.records.decisions.declarationReviews, values = Object.fromEntries(ids(f).map((id, index) => [id, index]));
   f.act(f.judge, 'declare_hawk_armor', { requestId: 'measurement-use', payload: { initialArmorByPlayer: values } });
-  assert.deepEqual(facts(f).get('armor.initial').value, values); assert.deepEqual(f.raw().current.skills, before);
+  assert.deepEqual(facts(f).get('armor.initial').value, values); assert.deepEqual(f.raw().current.records.decisions.declarationReviews, before);
   const state = f.engine.serialize(); delete values[ids(f)[7]];
   assert.throws(() => f.act(f.judge, 'declare_hawk_armor', { requestId: 'measurement-use', payload: { initialArmorByPlayer: values }, version: 1 }), { status: 400 });
   assert.deepEqual(f.engine.serialize(), state);
@@ -141,7 +140,7 @@ test('hawk window observation stores cumulative audit without inventing per-turn
   const payload = { requestId: 'measurement-use', playerId: ids(f)[1], fromRound: 1, throughRound: 4, used: 3,
     digest: 'a'.repeat(64), terminalKind: 'none', windowClosed: false, thirdChoiceRound: 4, note: 'three measured selections' };
   f.act(f.judge, 'record_hawk_manual_evidence', payload);
-  assert.equal(f.raw().current.records.facts.entries.length, 0); assert.equal(f.raw().current.manualRuleHistory[0].observation.used, 3);
+  assert.equal(f.raw().current.records.facts.entries.length, 0); assert.equal(f.raw().current.records.decisions.ruleHistory[0].observation.used, 3);
   assert.equal(f.raw().current.executionConfirmations, undefined);
   f.act(f.judge, 'record_hawk_manual_evidence', { ...payload, fromRound: 4, throughRound: 4 });
   assert.equal(facts(f).get('darkGift.count', { playerId: ids(f)[1], gameRound: 4 }).value.used, 3);
@@ -156,7 +155,7 @@ test('manual affordability retains actual resources and independent cannot-upgra
     assessment, acceptedCannotUpgrade: true, note: 'verified actual resources' });
   const value = facts(f).get('tavern.affordability', { playerId, gameRound: 10 }).value;
   assert.equal(value.canUpgrade, false); assert.equal(value.exceptionAccepted, true); assert.equal(value.shortfall, 7);
-  assert.deepEqual(f.raw().current.manualRuleHistory[0].observation.resources, assessment);
+  assert.deepEqual(f.raw().current.records.decisions.ruleHistory[0].observation.resources, assessment);
   assert.equal(f.raw().current.formalExecutionEvidence, undefined);
   const before = f.engine.serialize(), calls = f.calls(); f.engine.getRoom(f.room.id); f.engine.serialize();
   assert.equal(f.calls(), calls); assert.deepEqual(f.engine.serialize(), before);

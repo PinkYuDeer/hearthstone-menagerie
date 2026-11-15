@@ -1,3 +1,4 @@
+import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 /** First-game symbiosis binding comes from the complete, conflict-free recruit
  * board at the start of round eight (`board.recruitStart`), never from the old
  * rosterStatus display cache. Manual judge binding is decided by the caller and
@@ -26,9 +27,8 @@ function completeBoard(room, board) {
  * is missing/incomplete/conflicting, or null when this rule does not apply
  * (later games, no borrowed role, or manual binding owned by the caller). */
 export function deriveGodBinding(room) {
-  const god = room.current?.god;
   if (room.roundNumber !== 1 || room.god?.id == null || room.current?.records?.draft?.godAnimalKey == null
-    || god?.manualBinding) return null;
+    || decisionRecords(room)?.godBinding) return null;
   const board = createRoomFacts(room).get('board.recruitStart', { gameRound: GOD_BOARD_ROUND });
   const ordered = completeBoard(room, board);
   if (!ordered) return { pending: pending(board?.state === 'known' ? 'unknown' : board?.state ?? 'unknown',
@@ -43,9 +43,9 @@ export function deriveGodBinding(room) {
 /** Pending-evidence row for the stage-09 list when neither manual nor board
  * binding exists. Pure metadata; it never writes a record or a conclusion. */
 export function godBindingPendingEvidence(room, derivation) {
-  const god = room.current?.god, binding = derivation?.scoreInputs?.bindings?.god;
+  const binding = derivation?.scoreInputs?.bindings?.god;
   if (room.roundNumber !== 1 || room.god?.id == null || room.current?.records?.draft?.godAnimalKey == null
-    || god?.manualBinding || binding?.boundPlayerId
+    || decisionRecords(room)?.godBinding || binding?.boundPlayerId
     || derivation?.preparationInputs?.bindingNotRequired === true) return [];
   const board = derivation?.facts?.get('board.recruitStart', { gameRound: GOD_BOARD_ROUND });
   return [pending(board?.state === 'known' ? 'unknown' : board?.state ?? 'unknown',

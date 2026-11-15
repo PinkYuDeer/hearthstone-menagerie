@@ -103,7 +103,7 @@ function accountMatches(engine, name) {
     const ownedGodRounds = rounds.filter(round => round.godResult && normalizedName(round.godResult.judgeName ?? room.god?.name ?? room.judgeName) === accountName);
     const isGod = normalizedName(room.god?.name) === accountName || ownedGodRounds.length > 0;
     const isJudge = (room.judges ?? []).some(judge => normalizedName(judge.name) === accountName) || normalizedName(room.judgeName) === accountName
-      || rounds.some(round => (round.referees ?? []).some(referee => normalizedName(referee.name) === accountName));
+      || rounds.some(round => (round.records?.decisions?.referees ?? []).some(referee => normalizedName(referee.name) === accountName));
     if (!players.length && !isGod && !isJudge) continue;
     const details = [];
     const roleDetails = { player: [], god: [] };

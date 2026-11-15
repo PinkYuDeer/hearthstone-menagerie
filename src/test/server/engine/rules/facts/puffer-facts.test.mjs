@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -37,7 +38,7 @@ test('R1.5 pending death: unapproved or conflicting observations never certify a
   g.action(g.actors[0], 'record_combat', { killerId: g.ids[0], victimId: g.ids[1], gameRound: 10 });
   const pending = createRoomFacts(g.room()).get('eliminationRound', { playerId: g.ids[1] });
   assert.equal(pending.state, 'unknown'); assert.ok(pending.refs.some(ref => ref.identity.reportId));
-  const copy = structuredClone(g.room()); copy.current.combatReports[0].status = 'conflict';
+  const copy = structuredClone(g.room()); copy.current.records.decisions.reportReviews.combatClaims[0].status = 'conflict';
   assert.equal(createRoomFacts(copy).get('eliminationRound', { playerId: g.ids[1] }).state, 'conflict');
 });
 
@@ -62,7 +63,7 @@ test('R1.5 retired blast metadata: pollution cannot create death or terminal, ac
   // Pure persisted-reader input: no old engine action is used to assert migration.
   const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   const copy = { id: 'physical-puffer-cache', roundNumber: 1, players: ids.map(id => ({ id })),
-    current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) , facts: { ...createFactRecords(), physicalPlacements: [...ids], eliminationRounds: {}, entries: [] }}, skills: [],  rankings: [...ids].reverse(),
+    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) , facts: { ...createFactRecords(), physicalPlacements: [...ids], eliminationRounds: {}, entries: [] }}, skills: [],  rankings: [...ids].reverse(),
        combatEvents: [],  pufferfishAutomaticEliminations: { B: 10 },
       pufferfishEndedRound: 10, pufferfishEventId: 'missing-source' } };
   const before = structuredClone(copy), facts = createRoomFacts(copy);

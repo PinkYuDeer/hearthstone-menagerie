@@ -1,3 +1,4 @@
+import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 /** 熊猫：名次低于主体者加分，高于主体者扣分，自己夺冠时额外加分。
  * 同时出局与逐人修正仅采用当前裁判裁定，默认不等待额外裁定。
  * 依据：图鉴「团宠」、用户 D5 与清单 2.6；最后确认：2026-11-03。 */
@@ -138,7 +139,7 @@ const records = {
       withdrawn: saved?.withdrawn === true, ...value }] : [];
   },
   instanceResolutions(room, instance, { scope, provenance, sameScope }) {
-    const ruling = list(room.current?.manualRuleHistory).findLast(row => row.kind === 'panda_adjudication'
+    const ruling = list(decisionRecords(room)?.ruleHistory).findLast(row => row.kind === 'panda_adjudication'
       && row.instanceId === instance.instanceId && row.actor?.role === 'judge' && sameScope(row.scope, scope));
     if (!ruling) return [];
     return [{ kind: 'pandaRuling', state: 'known', authority: 'human', instanceId: instance.instanceId,

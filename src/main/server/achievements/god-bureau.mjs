@@ -42,7 +42,8 @@ export function godServiceEvents(history) {
       if (!earnedAt) continue;
       const automaticGod = round.godResult?.automatic === true || round.god?.automatic === true;
       const primaryName = round.godResult.judgeName ?? round.god?.judgeName ?? room.god?.name ?? room.judgeName;
-      const participants = Array.isArray(round.referees) ? round.referees : [
+      const referees = round.records?.decisions?.referees;
+      const participants = Array.isArray(referees) ? referees : [
         { name: primaryName, role: 'god' },
         ...(Array.isArray(room.judges) ? room.judges : []).filter(judge => {
           const joinedAt = timestamp(judge?.joinedAt);

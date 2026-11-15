@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,7 +36,8 @@ function history(origin = 'copy') {
   const round = { ...authored.current, number: 1, confirmedAt: at,
     results: ids.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: bases[index], skillScore: 0,
       adjustment: 0, penaltyScore: 0, finalScore: bases[index], trace: playerId === 'A' ? copy(trace) : [] })),
-    skillTrace: trace, referees: [{ name: 'God#1234', role: 'god' }, { name: 'Auxiliary#1234', role: 'auxiliary' }],
+    skillTrace: trace, records: { ...authored.current.records, decisions: { ...authored.current.records.decisions,
+      referees: [{ name: 'God#1234', role: 'god' }, { name: 'Auxiliary#1234', role: 'auxiliary' }] } },
     ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', borrowedAnimalKey: authored.current.records.draft.godAnimalKey,
       boundPlayerId: 'A', judgeName: 'God#1234', rank: 1, baseScore: 9, skillScore: 0, adjustment: 0, finalScore: 9, trace: copy(trace) } } : {}) };
   const room = { id: authored.id, title: 'synthetic history', phase: 'settlement', roundNumber: 2,
@@ -93,7 +95,7 @@ test('consumer unbound God: archived scoped manual early terminal → known zero
   round.records.facts.eliminationRounds = { B: 10 }; round.companionAttemptId = 'saved-attempt';
   round.records.facts.entries = [{ id: 'saved-terminal', kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 5 }, status: 'accepted',
     scope: { roomId: room.id, roomRound: 1, attemptId: 'saved-attempt', gameUuid: null }, history: [] }];
-  room.current = { records: { facts: createFactRecords() }, companionAttemptId: 'LIVE' }; room.formalCompanion = { roomRound: 1, gameUuid: 'LIVE' };
+  room.current = { records: { decisions: createDecisionRecords(),  facts: createFactRecords() }, companionAttemptId: 'LIVE' }; room.formalCompanion = { roomRound: 1, gameUuid: 'LIVE' };
   const before = copy(room), known = accountStats(engine, 'God#1234');
   assert.equal(known.roleSummaries.god.skillImpact.samples, 1);
   assert.equal(known.roleSummaries.god.skillImpact.averageSelfPositive, 0);

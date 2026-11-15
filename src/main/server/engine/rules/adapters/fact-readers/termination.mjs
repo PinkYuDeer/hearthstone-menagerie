@@ -1,8 +1,14 @@
-import { factRecords, factRecordRows, factInput, factReview, factReviewState, observedFact, placementValues, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
+import { decisionRecords, executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
+import {
+  factRecords, factRecordRows, factInput, factReview, factObservation, factReviewState, observedFact, placementValues,
+  eliminationValues,
+} from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { createHash } from 'node:crypto';
 import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
-import { known, unknown, integer, roomScope, sameScope, acceptedFact, active, effectiveEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import {
+  known, unknown, integer, roomScope, sameScope, acceptedFact, active, effectiveEvents,
+} from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
 const hash = value => createHash('sha256').update(canonicalText(value)).digest('hex');
@@ -61,7 +67,7 @@ export function manualEarlyGameEndCandidate(room) {
     if (fact && (fact.dispute || fact.status === 'conflict' || fact.status === 'accepted' && fact.value !== expected)) return null;
   }
   const records = [...effectiveEvents(room), ...['battleClaims', 'damageClaims'].flatMap(collection => factRecordRows(room, collection)),
-    ...(room.current.formalExecutionEvidence ?? []).map(observedFact)]
+    ...executionEvidenceRows(room).map(observedFact)]
     .filter(row => active(row) && !['withdrawn', 'rejected'].includes(factReviewState(row) ?? factInput(row).verdict));
   if (records.some(record => { const row = factInput(record);
     return Number(row.gameRound) > gameRound || row.lethal !== false && row.victimId === rankings[0]
@@ -70,16 +76,16 @@ export function manualEarlyGameEndCandidate(room) {
   const ownership = Object.fromEntries(['placements', 'slots', 'eliminations'].map(group =>
     [group, { ...data?.ownership?.[group], ...manual[group] }]));
   const evidenceDigest = hash({ scope, rulesVersion: room.current.records?.draft?.rulesVersion, roster: ids, rankings, deaths, ownership,
-    generation: room.current.manualEarlyGameEndGeneration ?? 0, knownRound: observed?.knownRound ?? 0,
+    generation: decisionRecords(room)?.earlyEndGeneration ?? 0, knownRound: observed?.knownRound ?? 0,
     borrowedAnimalKey: room.current.records?.draft?.godAnimalKey, godDeclarations: declarationUses(room).filter(row => row.actorType === 'god')
       .map(row => ({ id: row.id, status: declarationReview(room, row)?.status, playerId: row.playerId, animalKey: row.animalKey,
         ownerId: row.ownerId, kind: row.kind, payload: { ...row.payload,
           ...(row.payload.copiedAnimalKey != null ? { mode: row.kind } : {}), ...declarationReview(room, row)?.payload } })),
-    records: records.map(record => ({ ...factInput(record), ...factReview(record) })) });
+    records: records.map(record => ({ ...factObservation(record), ...factInput(record), ...factReview(record) })) });
   return { gameRound, evidenceDigest };
 }
 export function manualEarlyEnd(room) {
-  const saved = room.current?.manualEarlyGameEnd, current = manualEarlyGameEndCandidate(room);
+  const saved = decisionRecords(room)?.earlyEndDecision, current = manualEarlyGameEndCandidate(room);
   return saved?.decision === 'confirm' && !saved.invalidatedAt && current && sameScope(saved.scope, roomScope(room))
     && saved.evidenceDigest === current.evidenceDigest ? known(current, 'human') : unknown('manual_early_end_unproven');
 }

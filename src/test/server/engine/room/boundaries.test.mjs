@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -56,9 +57,9 @@ test('restore is atomic across rooms and preserves frozen round/attempt bytes, n
 });
 test('cross-game canonical declarations reach the real history reader without reading archived score/puffer caches', () => {
   const input = room(); input.roundNumber = 2;
-  const archive = { number: 1, records: { declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: at, god: {}, skills: [],
+  const archive = { number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: at, god: {}, skills: [],
     results: [{ playerId: 'A', finalScore: 12 }], pufferfishEndedRound: 5 };
-  input.rounds = [archive]; input.betaGameAttempts = [{ current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, pufferfishEndedRound: 4, arbitraryAudit: 'keep' } }];
+  input.rounds = [archive]; input.betaGameAttempts = [{ current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, pufferfishEndedRound: 4, arbitraryAudit: 'keep' } }];
   let previousGame;
   const f = setup([command()], { derive: (set, r) => {
     const result = deriveScores(set, r); previousGame = result.scoreInputs.history.previousGame(); return result;
@@ -69,16 +70,16 @@ test('cross-game canonical declarations reach the real history reader without re
 });
 test('manual binding record reaches rules once and bound output never becomes the next input', () => {
   const input = room(); input.god = { id: 'G', name: 'Judge' };
-  input.current.god = { manualBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at } };
+  input.current.records.decisions.godBinding = { playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at };
   Object.defineProperty(input.current.god, 'boundPlayerId', { enumerable: true, get() { throw new Error('old bound output read'); } });
   const f = setup([command()], {}, input); f.act();
   assert.equal(f.engine.getPrivateRoom('room').current.god.boundPlayerId, 'A');
-  assert.deepEqual(f.engine.getPrivateRoom('room').current.god.manualBinding, input.current.god.manualBinding);
+  assert.deepEqual(f.engine.getPrivateRoom('room').current.records.decisions.godBinding, input.current.records.decisions.godBinding);
   assert.equal(f.calls.length, 1);
 });
 test('record schemas reject nested projection fields and dice map replacement of existing locks', () => {
   for (const [path, value] of [['god', { boundPlayerId: 'A' }], ['players', [{ id: 'A', displayName: 'forged' }]],
-    ['current.god.manualBinding', { playerId: 'A', boundPlayerId: 'B' }], ['current.records.declarations.diceRolls', [{ useId: 'operation', dice: [0, 7], authority: 'recorded' }]]]) {
+    ['current.records.decisions.godBinding', { playerId: 'A', boundPlayerId: 'B' }], ['current.records.declarations.diceRolls', [{ useId: 'operation', dice: [0, 7], authority: 'recorded' }]]]) {
     const f = setup([command('attack', { recordPaths: [path], write: () => ({ patch: { [path]: value } }) })]);
     const before = f.engine.serialize(); assert.throws(() => f.act(), TypeError); assert.deepEqual(f.engine.serialize(), before);
   }
@@ -92,7 +93,7 @@ test('committed locks are append-only and replay does not roll injected randomne
     'current.records.declarations.diceRolls': [{ useId: operationId, dice: [6, 6], authority: 'server' }] } }) });
   const input = room(); input.current.records.draft.picks.A = 'koi';
   input.current.records.declarations.uses = [submittedUse({ id: operationId, playerId: 'A', animalKey: 'koi' })];
-  input.current.skills = [{ id: operationId, status: 'approved' }];
+  input.current.records.decisions.declarationReviews = [{ id: operationId, status: 'approved' }];
   const f = setup([lock, change], { randomInt: () => { rolls++; return 0; } }, input);
   const payload = { type: 'lock', revision: 0, operationId };
   f.engine.action('room', 'judge', payload); f.engine.action('room', 'judge', payload);

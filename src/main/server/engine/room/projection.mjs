@@ -58,7 +58,7 @@ function draftProjection(room, totals) {
 function refreshRestrictions(room, derivation, notices) {
   const sources = declarationUses(room).filter(use => declarationReview(room, use)?.status !== 'rejected' && !use.withdrawal.active)
     .map(use => ({ useId: use.id, animalKey: use.animalKey, status: declarationReview(room, use)?.status }));
-  for (const review of room.current.skills) if (review.abilityRef && review.status !== 'rejected')
+  for (const review of room.current.records.decisions.declarationReviews) if (review.abilityRef && review.status !== 'rejected')
     sources.push({ useId: review.id, animalKey: review.abilityRef.animalKey, status: review.status });
   return sources.map(source => {
     const provenance = derivation.scoreInputs.provenance.find(row => row.useId === source.useId);
@@ -138,8 +138,8 @@ export function projectRoom(room, derivation) {
     winnerIds: room.phase === 'finished' ? standingWinners({ ...room, totals }) : [],
     'current.obligations': derivation.obligationState,
     'current.notices': notices,
-    'current.postgameSkipped': room.phase === 'settlement' && room.current.postgameTransitions?.at(-1)?.to === 'settlement'
-      && room.current.postgameTransitions.at(-1).from === 'playing',
+    'current.postgameSkipped': room.phase === 'settlement' && room.current.records.decisions.phaseTransitions?.at(-1)?.to === 'settlement'
+      && room.current.records.decisions.phaseTransitions.at(-1).from === 'playing',
     'current.preparation': pre, 'current.postgamePreparation': post,
     'current.rankings': rankings, 'current.skillResults': written.skillResults,
     'current.skillTrace': written.skillTrace, 'current.godResult': written.godResult,

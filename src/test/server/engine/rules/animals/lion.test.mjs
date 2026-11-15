@@ -1,6 +1,7 @@
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { archivedExecutionConfirmed } from '#server/engine/record-readers.mjs';
 import lion from '#server/engine/rules/animals/lion.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
@@ -31,10 +32,13 @@ test('lion归档成就：实际自裁有窗口与死亡时点证明；决赛需�
   const results = new Map(ids.map((playerId, index) => [playerId, { playerId, rank: index + 1 }]));
   const declaration = submittedUse({ id: 'archive-lion', playerId: 'A', animalKey: 'lion', payload: {} });
   const instance = { instanceId: 'native-lion', subject: 'A', origin: 'native' };
-  const review = { id: declaration.id, status: 'approved', lionTargetState: 'bound', executionConfirmed: true };
-  const snapshot = { players: ids.map(id => ({ id })), current: { confirmedAt: '2026-11-13T00:00:00.000Z' } };
+  const review = { id: declaration.id, status: 'approved', lionTargetState: 'bound' };
+  const snapshot = { players: ids.map(id => ({ id })), judges: [{ id: 'archive-judge' }], current: {
+    confirmedAt: '2026-11-13T00:00:00.000Z', skills: [{ id: declaration.id, collaboration: { playerIds: ['A', 'B'],
+      completions: ['A', 'B'].map(playerId => ({ playerId, completedAt: '2026-11-13T00:00:00.000Z',
+        completedBy: { role: 'judge', id: 'archive-judge' } })) } }] } };
   const context = { snapshot, results, declaration, instance, review, result: { playerId: 'A', rank: 2 }, data: {},
-    fromRound: 9, finalRound: 15, ownerName: 'ArchiveLion', helpers: { readers: {
+    fromRound: 9, finalRound: 15, ownerName: 'ArchiveLion', helpers: { readers: { archivedExecutionConfirmed,
       runtimeSkillEffect: () => ({ targetIds: ['A'], effectRound: 11 }),
       eliminationRoundFor: () => 11,
     } } };
@@ -47,7 +51,7 @@ test('lion归档成就：实际自裁有窗口与死亡时点证明；决赛需�
   const board = { gameRound: 11, phase: 'recruit', boundary: 'round_start', players: [] };
   const binding = { board, boardDigest: 'frozen-board', targetId: 'B' };
   const proof = { state: 'satisfied', boardDigest: 'frozen-board', targetId: 'B', livingPlayerIds: ['A', 'B'] };
-  const duel = { ...context, result: results.get('A'), helpers: { readers: {
+  const duel = { ...context, result: results.get('A'), helpers: { readers: { archivedExecutionConfirmed,
     runtimeSkillEffect: () => ({ targetIds: ['B'], effectRound: 11 }),
     eliminationRoundFor: (_snapshot, id) => id === 'B' ? 11 : 10,
     currentLionBinding: () => binding, evaluateLionSurvivorBoard: () => proof,

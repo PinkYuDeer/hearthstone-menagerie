@@ -59,7 +59,7 @@ test('ingest review use_current: complete source board → schema-validated huma
   assert.equal(row.canUseCurrent, true); assert.equal(row.manualFactId, original.id);
   const payload = body(row), before = f.calls.length;
   f.act('review_ingest_lion', payload);
-  const value = current(f), record = value.current.records.facts.entries[0], decision = value.current.ingestReviewDecisions[0];
+  const value = current(f), record = value.current.records.facts.entries[0], decision = value.current.records.decisions.observationReviews.ingestReviewDecisions[0];
   assert.equal(f.calls.length - before, 1); assert.equal(record.id, original.id); assert.equal(record.version, 2);
   assert.equal(record.authority, 'human'); assert.equal(record.value.players.find(player => player.place === 2).playerId, 'A');
   assert.equal(original.value.players.find(player => player.place === 2).playerId, 'B');
@@ -78,8 +78,8 @@ test('ingest review keep: explicit current human observation → no value/versio
   const value = current(f);
   assert.deepEqual(value.current.records.facts.entries, original); assert.deepEqual(value.current.ruleFactOperations ?? [], []);
   assert.equal(createRoomFacts(value).get('board.recruitStart', { gameRound: 4 }).value.players.find(player => player.place === 2).playerId, 'B');
-  assert.equal(value.current.ingestReviewDecisions[0].decision, 'keep');
-  assert.equal(value.current.manualRuleHistory[0].candidateDigest, row.digest);
+  assert.equal(value.current.records.decisions.observationReviews.ingestReviewDecisions[0].decision, 'keep');
+  assert.equal(value.current.records.decisions.ruleHistory[0].candidateDigest, row.digest);
   assert.deepEqual(value.current.skills, []); assert.deepEqual(value.current.executionConfirmations ?? [], []);
 });
 
@@ -88,7 +88,7 @@ test('ingest review withdraw: current manual observation is retired with history
   f.act('review_ingest_lion', body(row, 'withdraw'));
   assert.equal(current(f).current.records.facts.entries[0].status, 'withdrawn');
   assert.equal(current(f).current.records.facts.entries[0].version, 2);
-  assert.equal(current(f).current.ingestReviewDecisions[0].factId, 'manual-board');
+  assert.equal(current(f).current.records.decisions.observationReviews.ingestReviewDecisions[0].factId, 'manual-board');
   const withdrawn = createRoomFacts(current(f)).get('board.recruitStart', { gameRound: 4 });
   assert.equal(withdrawn.state, 'unknown'); assert.equal(withdrawn.reason, 'automatic_observation_withdrawn');
   const saved = f.engine.serialize(); f.engine.restore(saved);
@@ -96,7 +96,7 @@ test('ingest review withdraw: current manual observation is retired with history
   const g = fixture({ manual: false, incomplete: true }), pending = candidate(g);
   g.act('review_ingest_lion', body(pending, 'withdraw'));
   assert.deepEqual(current(g).current.records.facts.entries, []);
-  const decision = current(g).current.ingestReviewDecisions[0];
+  const decision = current(g).current.records.decisions.observationReviews.ingestReviewDecisions[0];
   assert.deepEqual(decision.scope, pending.scope); assert.deepEqual(decision.key, { gameRound: 4 });
   assert.equal(decision.kind, 'board.recruitStart'); assert.equal(decision.decision, 'withdraw');
   assert.equal(Object.hasOwn(decision, 'value'), false);
@@ -151,11 +151,11 @@ test('withdrawn coordinate survives an unrelated sealed turn update; a genuine n
   const candidate = raw().current.ruleProjection.ingestReviews.find(row => row.kind === 'board.recruitStart' && row.key.gameRound === 4);
   engine.action('room', 'judge', { type: 'review_ingest_lion', revision: raw().revision, ...body(candidate, 'withdraw') });
   assert.equal(createRoomFacts(raw()).get('board.recruitStart', { gameRound: 4 }).reason, 'automatic_observation_withdrawn');
-  const decisions = structuredClone(raw().current.ingestReviewDecisions);
+  const decisions = structuredClone(raw().current.records.decisions.observationReviews.ingestReviewDecisions);
   engine.reconcileRules('room', seal({ unrelated: true }));
   const held = createRoomFacts(raw()).get('board.recruitStart', { gameRound: 4 });
   assert.equal(held.state, 'unknown'); assert.equal(held.reason, 'automatic_observation_withdrawn');
-  assert.deepEqual(raw().current.ingestReviewDecisions, decisions);
+  assert.deepEqual(raw().current.records.decisions.observationReviews.ingestReviewDecisions, decisions);
   assert.equal(raw().current.ruleProjection.ingestReviews.some(row => row.kind === 'board.recruitStart' && row.key.gameRound === 4), false);
   engine.reconcileRules('room', seal({ unrelated: true, replaced: true }));
   const updated = createRoomFacts(raw()).get('board.recruitStart', { gameRound: 4 });
@@ -185,7 +185,7 @@ test('ingest review HTTP-shaped actions: judge-only, exact digest convention and
       ...(type === 'review_ingest_combat' ? { digest: row.digest, approved: false }
         : { evidenceDigest: row.digest, decision: 'withdraw' }) };
     g.act(type, payload);
-    const decision = current(g).current.ingestReviewDecisions[0];
+    const decision = current(g).current.records.decisions.observationReviews.ingestReviewDecisions[0];
     assert.equal(decision.decision, 'withdraw'); assert.equal(decision.kind, row.kind);
     assert.equal(decision.candidateDigest, row.digest); assert.deepEqual(current(g).current.records.facts.entries, []);
   }

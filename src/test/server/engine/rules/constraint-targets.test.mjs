@@ -15,7 +15,7 @@ function room(animalKey, gameRound) {
   for (const id of ids) s.pick(id, id === 'A' ? animalKey : 'elephant');
   s.declare('A', { gameRound, effectiveRound: gameRound + 1 }, { status: 'approved' });
   const value = structuredClone(s.productRoom());
-  value.current.skills[0].payload = {}; // Explicit obsolete binding input under test, never S.
+  value.current.skills = [{ id: value.current.records.declarations.uses[0].id, payload: {} }]; // Explicit obsolete binding input under test, never S.
   return value;
 }
 function resolve(value, definition) {

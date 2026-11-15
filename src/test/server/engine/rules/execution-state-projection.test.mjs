@@ -23,6 +23,7 @@ function room(animal = 'cat', payload = { gameRound: 3, effectiveRound: 4 }, pic
   if (animal !== 'pangolin') builder.declare('A', payload);
   const value = builder.input;
   value.players.forEach((player, index) => { player.seat = index + 1; });
+  value.current.skills = value.current.records.declarations.uses.map(use => ({ id: use.id }));
   value.judges = [{ id: 'judge' }]; builders.set(value, builder);
   return value;
 }
@@ -45,8 +46,9 @@ function evidence(value, captures) {
   const accepted = acceptIngestSnapshot(value, snapshot, { at, id: () => 'projection-admission-' + ++sequence });
   assert.equal(accepted.changed, true);
   for (const [path, item] of Object.entries(accepted.patch)) {
-    if (path.startsWith('current.')) value.current[path.slice(8)] = structuredClone(item);
-    else value[path] = structuredClone(item);
+    const keys = path.split('.'); let target = value;
+    for (const key of keys.slice(0, -1)) target = target[key] ??= {};
+    target[keys.at(-1)] = structuredClone(item);
   }
   return snapshot;
 }
@@ -55,7 +57,11 @@ function requireEvidence(value) {
   const input = { ...value, current: { ...value.current, ruleProjection: { executionStates: states(value) } } };
   const payload = { type: command.type, requestId: 'use:A', requireEvidence: true }, ctx = { actor: { role: 'judge', id: 'judge' } };
   command.validate(input, payload, ctx);
-  value.current.skills = command.write(input, payload, ctx).patch['current.skills'];
+  for (const [path, item] of Object.entries(command.write(input, payload, ctx).patch)) {
+    const keys = path.split('.'); let target = value;
+    for (const key of keys.slice(0, -1)) target = target[key] ??= {};
+    target[keys.at(-1)] = structuredClone(item);
+  }
 }
 const derive = value => deriveScores(RULE_SET, value);
 const states = value => projectExecutionStates(value, derive(value));

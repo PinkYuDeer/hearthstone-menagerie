@@ -1,3 +1,4 @@
+import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import { factRecords } from '#server/engine/rules/shared/fact-records.mjs';
 /** Private ingest diagnostics never choose targets, rewrite facts or alter scores.
  * Source: user agreement 2026-11-08, judge confirmation retains priority. */
@@ -61,7 +62,7 @@ function reviewCandidates(room, scope) {
       refs: uniqueRefs([...automaticRefs, ...manual.map(row => ({ kind: fact.kind, source: 'human', key,
         identity: { factId: row.id, version: row.version }, authority: 'human' }))]) });
   }
-  return result.filter(candidate => !(room.current?.ingestReviewDecisions ?? []).some(decision =>
+  return result.filter(candidate => !(decisionRecords(room)?.observationReviews?.ingestReviewDecisions ?? []).some(decision =>
     sameScope(decision.scope, scope) && decision.kind === candidate.kind && stable(decision.key) === stable(candidate.key)
       && decision.observationDigest === candidate.observationDigest
       && (decision.decision === 'withdraw' || decision.candidateDigest === candidate.digest)))

@@ -1,15 +1,19 @@
+/** @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch */
+/** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Audit patch for an explicitly requested, already authorized cancellation.
  * This helper is not an executor hook: a derivation must never call it to write
  * its own interruption conclusions and trigger a second derivation. */
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
+/** @type {(message: string) => never} */
 const fail = message => { throw Object.assign(new Error(message), { status: 409 }); };
 const identity = row => canonicalText({ useId: row.useId, instanceId: row.instanceId ?? null,
   sourceUseId: row.sourceUseId, sourceInstanceId: row.sourceInstanceId,
   targetId: row.targetId, gameRound: row.gameRound, scope: row.scope, consumesCharge: true });
 
-export function interruptionPatch({ skills, cancellations, at, id, actor }) {
-  const changed = structuredClone(skills), seen = new Set();
+/** @param {{ reviews: import('../records/decision-record-types.js').DeclarationReview[], cancellations: any[], at: string, id: () => string, actor: any }} input */
+export function interruptionPatch({ reviews, cancellations, at, id, actor }) {
+  const changed = structuredClone(reviews), seen = new Set();
   for (const cancellation of cancellations) {
     if (typeof cancellation.useId !== 'string' || typeof cancellation.sourceUseId !== 'string'
         || typeof cancellation.sourceInstanceId !== 'string' || cancellation.targetId == null
@@ -29,9 +33,12 @@ export function interruptionPatch({ skills, cancellations, at, id, actor }) {
       scope: structuredClone(cancellation.scope), consumesCharge: true,
       audit: { id: id(), at, actor: { id: actor.id, role: actor.role } } };
   }
-  return { 'current.skills': changed };
+  return /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.decisions.declarationReviews': changed }
+);
 }
 
+/** @param {DraftRoom} room */
 function cancellationsFor(room, payload, ctx) {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', 'useIds'].includes(key))
     || !Array.isArray(payload.useIds) || !payload.useIds.length || payload.useIds.length > 100
@@ -51,10 +58,13 @@ function cancellationsFor(room, payload, ctx) {
 // freshly derived output, and withdrawing its source later cannot refund it.
 export const SUPPRESSION_COMMANDS = [{
   type: 'confirm_ability_interruptions', authority: ['judge'], phases: ['playing', 'postgame', 'settlement'],
-  recordPaths: ['current.skills'],
+  recordPaths: ['current.records.decisions.declarationReviews'],
+/** @param {DraftRoom} room */
   validate(room, payload, ctx) { cancellationsFor(room, payload, ctx); },
+/** @param {DraftRoom} room */
   write(room, payload, ctx) {
-    return { patch: interruptionPatch({ skills: room.current.skills, cancellations: cancellationsFor(room, payload, ctx),
+    return { patch: interruptionPatch({ reviews: room.current.records.decisions.declarationReviews ?? [],
+       cancellations: cancellationsFor(room, payload, ctx),
       at: ctx.at, id: ctx.id, actor: ctx.actor }) };
   },
 }];

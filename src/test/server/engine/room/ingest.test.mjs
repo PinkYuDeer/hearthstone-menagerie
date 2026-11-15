@@ -13,7 +13,7 @@ function fixture({ viper = false } = {}) {
   if (viper) {
     input.current.records.draft.picks.A = 'viper';
     input.current.records.declarations.uses.push(submittedUse({ id: 'viper-use', playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'viper', kind: 'use', payload: { gameRound: 4, targetRank: 2 }, submittedAt: at }));
-  input.current.skills.push({ id: 'viper-use', status: 'approved', payload: { }, approvedAt: at });
+  input.current.records.decisions.declarationReviews.push({ id: 'viper-use', status: 'approved', payload: { }, approvedAt: at });
   }
   let calls = 0, counter = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, {
@@ -62,7 +62,7 @@ test('reconcile entry: the ingest capability only admits the fixed raw snapshot,
   const admitted = fixture(), sealed = boardSnapshot(admitted), before = admitted.calls();
   assert.deepEqual(ingestFacts(admitted, sealed), { changed: true });
   assert.equal(admitted.calls() - before, 1);
-  assert.deepEqual(admitted.raw().current.skills, []); assert.deepEqual(admitted.raw().current.executionConfirmations ?? [], []);
+  assert.deepEqual(admitted.raw().current.records.decisions.declarationReviews, []); assert.deepEqual(admitted.raw().current.executionConfirmations ?? [], []);
   assert.equal(admitted.raw().current.ingestEvidence.snapshot.digest, sealed.digest);
   const f = fixture(), snapshot = boardSnapshot(f);
   unchanged(f, () => runIngestCommand(f.engine, 'room', { type: 'reconcile_rules', snapshot, verdict: 'satisfied' }, 'ingest_reconcile'), 400);
@@ -87,14 +87,14 @@ test('manual physical facts survive new source evidence and direct companion obs
 test('viper pending target: complete physical source board resolves transiently, human board and explicit clearing retain priority', () => {
   const f = fixture({ viper: true });
   ingestFacts(f);
-  assert.equal(f.raw().current.skills[0].payload.targetId, undefined);
+  assert.equal(f.raw().current.records.decisions.declarationReviews[0].payload.targetId, undefined);
   assert.equal(f.raw().current.skillResults.find(row => row.playerId === 'B').skillScore, -2);
   f.act('record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 4 }, value: {
     players: ['A', 'C', 'B', 'D', 'E', 'F', 'G', 'H'].map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) },
   operationId: 'ingest-manual-board-priority-0001' });
   assert.equal(f.raw().current.skillResults.find(row => row.playerId === 'C').skillScore, -2);
   assert.equal(f.raw().current.skillResults.find(row => row.playerId === 'B').skillScore, 0);
-  const saved = f.engine.serialize(); saved.rooms.room.current.skills[0].payload.targetId = null;
+  const saved = f.engine.serialize(); saved.rooms.room.current.records.decisions.declarationReviews[0].payload.targetId = null;
   f.engine.restore(saved);
   assert.equal(f.raw().current.ruleProjection.needs.some(row => row.kind === 'viper.target'), true);
 });

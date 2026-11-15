@@ -38,8 +38,7 @@ function fixture({ invalidUse = false } = {}) {
   input.god = { id: 'G', name: 'Judge' };
   input.plannedRounds = 1;
   input.current.records.draft.picks = { A: 'cat' };
-  setDeclarations(input, [submittedUse({ id: 'input-use', playerId: 'A', animalKey: 'cat', submittedPhase: 'pre' })],
-    [{ id: 'input-use', status: invalidUse ? 'pending' : 'approved', approvedAt: at }]);
+  setDeclarations(input, { uses: [submittedUse({ id: 'input-use', playerId: 'A', animalKey: 'cat', submittedPhase: 'pre' })], reviews: [{ id: 'input-use', status: invalidUse ? 'pending' : 'approved', approvedAt: at }] });
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `place:${playerId}`);
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'terminal');
   let sequence = 0;

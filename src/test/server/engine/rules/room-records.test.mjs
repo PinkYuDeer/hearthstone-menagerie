@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -8,22 +9,23 @@ import { roomRecords, readRoomRecords, instanceIdFor } from '#server/engine/rule
 // Pure boundary-adapter units use persisted records, not a fabricated running
 // engine. Stale saved projections below prove that caches are never inputs.
 const at = '2026-11-03T12:00:00.000Z';
-function savedUse(animalKey, input = {}, review = {}) {
+function savedUse(animalKey, input = {}, review = {}, execution = null) {
   const declaration = { id: 'use', playerId: 'player', ownerId: input.ownerId ?? input.playerId ?? 'player',
     actorType: 'player', animalKey, kind: 'use', payload: {}, revision: 0, submittedAt: at,
     submittedPhase: 'pre', withdrawal: { active: false }, origin: 'human', ...input };
-  return { declaration, review: { id: declaration.id, status: 'pending', ...review } };
+  return { declaration, review: { id: declaration.id, status: 'pending', ...review },
+    execution: execution ? { id: declaration.id, ...execution } : null };
 }
-function savedAnchor(animalKey, review = {}) {
+function savedAnchor(animalKey, review = {}, execution = null) {
   return { declaration: null, review: { id: 'use', status: 'approved',
-    abilityRef: { playerId: 'player', ownerId: 'player', actorType: 'player', animalKey }, ...review } };
+    abilityRef: { playerId: 'player', ownerId: 'player', actorType: 'player', animalKey }, ...review }, execution: execution ? { id: review.id ?? 'use', ...execution } : null };
 }
-function savedRoom(submissions = [], { picks = {}, abilitySelections = {}, diceRolls = [], factInputs = {}, ...current } = {}) {
+function savedRoom(submissions = [], { picks = {}, abilitySelections = {}, diceRolls = [], factInputs = {}, decisionInputs = {}, ...current } = {}) {
   return { id: 'room', roundNumber: 1, players: ['player', 'target', 'other'].map(id => ({ id })),
-    current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections },
+    current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections },
       declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []), diceRolls },
       facts: { ...createFactRecords(), ...factInputs } },
-      skills: submissions.map(row => row.review), ...current } };
+      skills: submissions.flatMap(row => row.execution ? [row.execution] : []), ...current } };
 }
 function freeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -34,7 +36,7 @@ function freeze(value) {
 }
 
 test('checklist 1.6: no persisted records → five empty record collections', () => {
-  assert.deepEqual(roomRecords({}), { declarations: [], decisions: [], locks: [], penalties: [], acks: [], abilityReferences: [], diagnostics: [] });
+  assert.deepEqual(roomRecords({}), { declarations: [], decisions: [], locks: [], penalties: [], acks: [], abilityReferences: [], diagnostics: [], penaltyReviews: [] });
   assert.deepEqual(readRoomRecords(savedRoom()), roomRecords(savedRoom()));
 });
 
@@ -56,19 +58,19 @@ test('mouse/checklist 1.6: pending, rejected and withdrawn submissions → all d
 });
 
 test('koi/checklist 1.6: automatic score-only acceptance of a real submission → declaration and server dice preserved', () => {
-  const request = savedUse('koi', { revision: 2, payload: {} }, { status: 'approved', autoAccepted: true, resolvedAt: at, operationId: 'operation' });
-  const records = roomRecords(savedRoom([request], { diceRolls: [{ useId: request.review.id, id: request.review.operationId, dice: [2, 5],
+  const request = savedUse('koi', { revision: 2, payload: {} }, { status: 'approved', autoAccepted: true, resolvedAt: at }, { operationId: 'operation' });
+  const records = roomRecords(savedRoom([request], { diceRolls: [{ useId: request.review.id, id: request.execution.operationId, dice: [2, 5],
     authority: 'server', rolledAt: at, source: 'server' }] }));
   assert.equal(records.declarations.length, 1);
   assert.deepEqual(records.declarations[0].payload, {});
   assert.equal(records.declarations[0].approvedAt, at);
   assert.equal(records.declarations[0].revision, request.declaration.revision);
-  assert.equal(records.declarations[0].operationId, request.review.operationId);
+  assert.equal(records.declarations[0].operationId, request.execution.operationId);
   assert.equal(records.decisions[0].authority, 'system');
   assert.deepEqual(records.locks, [{ useId: request.review.id,
     instanceId: instanceIdFor('native', request.declaration.playerId, 'koi'), kind: 'dice',
-    id: request.review.operationId, dice: [2, 5], rolledAt: at, source: 'server', authority: 'server', refs: [{ kind: 'lock.dice',
-      identity: { useId: request.review.id, id: request.review.operationId }, key: { useId: request.review.id }, source: 'server', visibility: 'public' }] }]);
+    id: request.execution.operationId, dice: [2, 5], rolledAt: at, source: 'server', authority: 'server', refs: [{ kind: 'lock.dice',
+      identity: { useId: request.review.id, id: request.execution.operationId }, key: { useId: request.review.id }, source: 'server', visibility: 'public' }] }]);
 });
 
 test('koi/checklist 1.6: saved dice predates server metadata → preserved as recorded lock without invented server provenance', () => {
@@ -148,9 +150,9 @@ test('viper/checklist 1.6: target came from automatic evidence → no fabricated
 });
 
 test('mouse/checklist 1.6: judge revises a submission → revision number and input audit survive without derived targeting caches', () => {
-  const use = savedUse('mouse', { revision: 1, payload: { targetId: 'new' } }, { payload: { targetId: 'new', targetIds: ['derived'], reflected: true }, status: 'approved', resolvedAt: at, targetIds: ['derived'], runtimeEffectSignature: 'cached', summary: 'cached', judgeUpdates: [{ id: 'revision', kind: 'request_revision', createdAt: at,
+  const use = savedUse('mouse', { revision: 1, payload: { targetId: 'new' } }, { status: 'approved', resolvedAt: at, judgeUpdates: [{ id: 'revision', kind: 'request_revision', createdAt: at,
       previousPayload: { targetId: 'old', targetIds: ['cached'] },
-      payload: { targetId: 'new', reflected: true } }] });
+      payload: { targetId: 'new', reflected: true } }] }, { payload: { targetId: 'new', targetIds: ['derived'], reflected: true }, targetIds: ['derived'], runtimeEffectSignature: 'cached', summary: 'cached' });
   const records = roomRecords(savedRoom([use]));
   assert.equal(records.declarations[0].revision, 1);
   assert.deepEqual(records.declarations[0].payload, { targetId: 'new' });
@@ -162,7 +164,7 @@ test('mouse/checklist 1.6: judge revises a submission → revision number and in
 });
 
 test('rabbit/checklist 1.6: persisted receipts, completions and judge notification → retain actor ownership, never synthesize missing receipts', () => {
-  const use = savedUse('rabbit', { payload: { gameRound: 3, effectiveRound: 4 } }, { evidenceRevision: 2, collaboration: { acknowledgedPlayerIds: ['player', 'missing'], completedPlayerIds: ['target', 'missing'],
+  const use = savedUse('rabbit', { payload: { gameRound: 3, effectiveRound: 4 } }, { evidenceRevision: 2 }, { collaboration: { acknowledgedPlayerIds: ['player', 'missing'], completedPlayerIds: ['target', 'missing'],
       acknowledgedAt: at, completedAt: at, receiptWindow: { state: 'active' },
       acknowledgements: [{ playerId: 'player', acknowledgedAt: at, automatic: true, reason: 'own_declaration' },
         { playerId: 'target', acknowledgedAt: at }],
@@ -180,7 +182,7 @@ test('rabbit/checklist 1.6: persisted receipts, completions and judge notificati
 
 test('rabbit/checklist 1.6: previous collaboration retired by revision → preserve receipt history under its original evidence revision', () => {
   const use = savedUse('rabbit', {  }, { evidenceRevision: 3, judgeUpdates: [{ id: 'retarget', kind: 'reflection_retarget', previousState: { evidenceRevision: 1,
-      collaboration: { acknowledgements: [{ playerId: 'old-target', acknowledgedAt: at }] } } }], replies: [{ id: 'evidence', role: 'player', playerId: 'old-target', attachments: [{ id: 'attachment' }],
+      collaboration: { acknowledgements: [{ playerId: 'old-target', acknowledgedAt: at }] } } }] }, { replies: [{ id: 'evidence', role: 'player', playerId: 'old-target', attachments: [{ id: 'attachment' }],
       evidenceRevision: 1, createdAt: at }] });
   const records = roomRecords(savedRoom([use]));
   assert.deepEqual(records.acks[0], { useId: use.review.id, evidenceRevision: 1, retired: true,
@@ -190,29 +192,29 @@ test('rabbit/checklist 1.6: previous collaboration retired by revision → prese
 });
 
 test('checklist 1.6: penalty reviewed inactive and zero adjustment → preserve explicit human decisions and source identities', () => {
+  const reviews = [{ id: 'review', active: false, reviewedAt: at, reviewedBy: { role: 'judge' } }];
   const penalty = { id: 'penalty', playerId: 'target', animalKey: 'rabbit',
     sourceAnimalKeys: ['rabbit', 'cat'], sourceRequestIds: ['use'],
-    source: 'companion', delta: -3, active: false, reviewedAt: at,
-    reviews: [{ id: 'review', active: false, reviewedAt: at, reviewedBy: { role: 'judge' } }] };
-  const records = roomRecords(savedRoom([], { formalExecutionPenalties: [penalty], adjustments: { player: 0 } }));
-  assert.equal(records.penalties[0].authority, 'human');
+    source: 'companion', delta: -3, active: false };
+  const records = roomRecords(savedRoom([], { formalExecutionPenalties: [penalty], decisionInputs: {
+    scoreAdjustments: { player: 0 }, executionPenaltyReviews: [{ id: penalty.id, active: false, reviewedAt: at, reviews }] } }));
+  assert.equal(records.penaltyReviews[0].reviews[0].reviewedBy.role, 'judge');
+  assert.equal(records.penalties[0].source, 'companion');
+  assert.equal(records.penalties[0].authority, 'ingest_auto');
   assert.equal(records.penalties[0].active, false);
   assert.deepEqual(records.penalties[0].sourceAnimalKeys, ['rabbit', 'cat']);
-  assert.deepEqual(records.penalties[0].reviews, penalty.reviews);
+  assert.deepEqual(records.penaltyReviews[0].reviews, reviews);
+  assert.equal(Object.hasOwn(records.penalties[0], 'reviews'), false);
   assert.deepEqual(records.decisions[0], { kind: 'adjustment', playerId: 'player', value: 0, authority: 'human' });
 });
 
 test('checklist 1.6: manual execution ruling shares the ledger with companion conclusions → only human rulings enter decisions', () => {
   const room = savedRoom([], {
-    formalExecutionEvidence: [
-      { requestId: 'human', source: 'judge', playerId: 'player', verdict: 'satisfied', details: { upgraded: true } },
-      { requestId: 'automatic', source: 'companion', verdict: 'violation' },
-    ],
-    manualRuleHistory: [{ requestId: 'human', source: 'judge', verdict: 'satisfied',
+    formalExecutionEvidence: [{ requestId: 'automatic', source: 'companion', verdict: 'violation' }],
+    ingestSettlementReviews: [{ id: 'pending', status: 'pending', currentValue: { targetId: 'derived' } }],
+    decisionInputs: { observationReviews: { ...createDecisionRecords().observationReviews, formalExecutionEvidence: [{ requestId: 'human', source: 'judge', playerId: 'player', verdict: 'satisfied', details: { upgraded: true } }], ingestSettlementReviews: [{ id: 'resolved', requestId: 'human', decision: 'withdraw', status: 'resolved', reviewedAt: at, reviewedBy: { role: 'judge' } }] }, ruleHistory: [{ requestId: 'human', source: 'judge', verdict: 'satisfied',
       details: { upgraded: true }, reviewedAt: at, reviewedBy: { role: 'judge' } }],
-    ingestSettlementReviews: [{ id: 'resolved', requestId: 'human', decision: 'withdraw',
-      status: 'resolved', reviewedAt: at, reviewedBy: { role: 'judge' } },
-    { id: 'pending', status: 'pending', currentValue: { targetId: 'derived' } }],
+    },
   });
   const records = roomRecords(room);
   assert.deepEqual(records.decisions.map(item => item.kind), ['executionRuling', 'manualRuleHistory', 'settlementReview']);
@@ -222,7 +224,7 @@ test('checklist 1.6: manual execution ruling shares the ledger with companion co
 });
 
 test('checklist 1.6: frozen persisted records → deterministic detached projections without room mutation', () => {
-  const room = freeze(savedRoom([savedUse('wolf', { payload: { targetIds: ['a', 'b', 'c'] } }, { collaboration: { acknowledgements: [{ playerId: 'a', acknowledgedAt: at }] } })]));
+  const room = freeze(savedRoom([savedUse('wolf', { payload: { targetIds: ['a', 'b', 'c'] } }, {  }, { collaboration: { acknowledgements: [{ playerId: 'a', acknowledgedAt: at }] } })]));
   const before = structuredClone(room), records = roomRecords(room);
   assert.deepEqual(roomRecords(room), records);
   records.declarations[0].payload.targetIds.push('new');

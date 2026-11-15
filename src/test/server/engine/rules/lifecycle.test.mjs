@@ -12,8 +12,9 @@ const raw = s => s.engine.getPrivateRoom(s.room.id);
 
 const derive = (s, state = null) => deriveScores(RULE_SET, state
   ? { ...raw(s), current: { ...raw(s).current, obligations: state.obligationState ?? state.obligations ?? state,
-    declarationWaivers: state.declarationWaivers ?? Object.fromEntries((state.records?.decisions ?? [])
-      .filter(row => row.kind === 'declarationWaiver').map(row => [row.transaction.id, row.transaction])) } } : raw(s));
+    records: { ...raw(s).current.records, decisions: { ...raw(s).current.records.decisions,
+      declarationWaivers: state.declarationWaivers ?? Object.fromEntries((state.records?.decisions ?? [])
+        .filter(row => row.kind === 'declarationWaiver').map(row => [row.transaction.id, row.transaction])) } } } } : raw(s));
 const progressFields = ['participants', 'requiredCount', 'submittedCount', 'confirmedCount', 'waitingIds', 'pendingCount'];
 const compareProgress = (actual, expected) => {
   for (const key of progressFields) assert.deepEqual(actual[key], expected[key], key);
@@ -160,7 +161,7 @@ test('rabbit optional receipts: absent digital acknowledgements → progression 
   // Storage-boundary variants express independent requirements, not fabricated receipts.
   for (const extra of ['evidence', 'mechanical']) {
     const room = structuredClone(raw(s));
-    if (extra === 'evidence') room.current.skills.find(row => row.id === q.id).evidenceRequired = true;
+    if (extra === 'evidence') room.current.records.decisions.declarationReviews.find(row => row.id === q.id).evidenceRequired = true;
     else room.formalCompanion = { enabled: true };
     const blocked = evaluateLifecycleAction(room, deriveScores(RULE_SET, room), 'finish_game');
     assert.equal(blocked.ok, false, extra);

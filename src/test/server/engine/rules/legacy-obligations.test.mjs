@@ -18,7 +18,12 @@ function fixture() {
     ? { ...row, requireEvidence: true, evidenceRevision: 1 } : row);
   const run = recordedObligations => runPipeline({ ...input, recordedObligations,
     scoreInputs: { ...input.scoreInputs, executionInputs } });
-  const result = run(), room = structuredClone(s.productRoom()), request = room.current.skills.find(row => row.id === 'use:A');
+  const result = run(), room = structuredClone(s.productRoom());
+  const declaration = room.current.records.declarations.uses.find(row => row.id === 'use:A');
+  const review = room.current.records.decisions.declarationReviews.find(row => row.id === declaration.id);
+  review.evidenceRequired = true; review.evidenceRevision = 1;
+  const request = { ...declaration, ...review };
+  room.current.skills = [...room.current.skills.filter(row => row.id !== request.id), request];
   // This detached old-ledger decoder intentionally receives an authored legacy timing field.
   request.payload = { gameRound: 1, effectiveRound: 2 };
   request.evidenceRequired = true; request.evidenceRevision = 1;
@@ -177,7 +182,7 @@ test('§7 evidence must match revision and covered player; judge may attach an a
   assert.equal(obligationEvidenceReceipt(f.room, f.result.obligationState, reference).actorId, 'A');
   for (const change of [reply => { reply.evidenceRevision = 0; }, reply => { reply.playerId = 'D'; },
     reply => { reply.attachments = []; }, reply => { reply.attachments = [{}]; }]) {
-    const room = structuredClone(f.room); change(room.current.skills[0].replies[0]);
+    const room = structuredClone(f.room); change(room.current.skills.find(carrier => carrier.id === f.request.id).replies[0]);
     assert.throws(() => obligationEvidenceReceipt(room, f.result.obligationState, reference), TypeError);
   }
   reply.role = 'judge'; reply.actorId = 'J'; reply.playerId = null; reply.evidenceForIds = ['A'];
@@ -209,7 +214,10 @@ test('§7 legacy field-wide reflection has no per-player digest → preserve aud
   const s = scenario({ ruleSet: RULE_SET }).players(ids).pick('A', 'cat').pick('C', 'skunk').rankings(ids)
     .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
     .request('C', { targetId: 'E' }, { stage: 'pre' });
-  const result = runPipeline(s.build(RULE_SET)), room = structuredClone(s.productRoom()), request = room.current.skills[0];
+  const result = runPipeline(s.build(RULE_SET)), room = structuredClone(s.productRoom());
+  const declaration = room.current.records.declarations.uses[0];
+  const request = { ...declaration, ...room.current.records.decisions.declarationReviews.find(row => row.id === declaration.id) };
+  room.current.skills = [...room.current.skills.filter(row => row.id !== request.id), request];
   // This old signature is identical whether C previously protected D or E;
   // neither the aggregate target set nor the reflector ID identifies the swap.
   request.runtimeEffectSignature = JSON.stringify({ targetIds: ids, reflectionRequestIds: ['use:C'],

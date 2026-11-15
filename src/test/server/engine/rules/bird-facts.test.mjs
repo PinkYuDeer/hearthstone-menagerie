@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
@@ -6,11 +7,11 @@ import { createRoomFacts, at } from '#server/engine/rules/index.mjs';
 
 // Fact-reader boundary: persisted report eligibility is resolved before animal arithmetic.
 const room = () => ({ id: 'bird-facts', roundNumber: 2, players: ['A', 'B', 'C'].map(id => ({ id })),
-  current: { records: { facts: createFactRecords() }, battleReports: [] } });
+  current: { records: { decisions: createDecisionRecords(),  facts: createFactRecords() }, battleReports: [] } });
 const report = (id, { claim = {}, review = {}, observation = null } = {}) => ({
   claim: claim === null ? null : { id, skillRequestId: 'use-A', playerId: 'A', opponentId: 'B',
     gameRound: 7, authority: 'human', ...claim },
-  review: { id, status: 'approved', ...review }, observation: observation ? { id, ...observation } : null });
+  review: review === null ? null : { id, status: 'approved', ...review }, observation: observation ? { id, ...observation } : null });
 const binding = { requestId: 'use-A', subjectId: 'A' };
 const cases = [['battle.result', { outcome: 'win' }], ['tribe.count', { tribes: ['野兽'], selfCount: 2, opponentCount: 2 }]];
 
@@ -55,7 +56,8 @@ for (const [kind, fields] of cases) {
   test(`${kind} qualification: retired duplicate → current replacement restores the same physical battle identity`, () => {
     for (const retirement of [{ review: { status: 'withdrawn' } }, { review: { status: 'rejected' } }, { review: { status: 'superseded' } },
       { review: { status: 'suspended' } }, { review: { status: 'revoked' } }, { observation: { withdrawn: true } }, { observation: { ingestCombat: { state: 'inactive' } } }]) {
-      const value = room(); setReportCases(value, 'battleClaims', [report('old', { claim: { ...fields }, ...retirement }), report('replacement', { claim: fields })]);
+      const value = room(); setReportCases(value, 'battleClaims', [report('old', retirement.observation ? { claim: null, review: null, observation: { skillRequestId: 'use-A', playerId: 'A', opponentId: 'B',
+        gameRound: 7, ...fields, status: 'approved', authority: 'ingest_auto', ...retirement.observation } } : { claim: { ...fields }, ...retirement }), report('replacement', { claim: fields })]);
       const result = factsFor(value).list(kind, at(7));
       assert.equal(result.state, 'known'); assert.equal(result.items.length, 1);
       assert.equal(result.items[0].value.id, JSON.stringify(['A', 'B', 7, ...(fields.tribes ? [fields.tribes] : [])]));

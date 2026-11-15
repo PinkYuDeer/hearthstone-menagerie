@@ -2,6 +2,8 @@
  * Source: checklist 4.4 / suppressedByLionTarget semantics, 2026-11-05. */
 import { createHash } from 'node:crypto';
 import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
+/** @typedef {import('../../room/records/decision-record-types.js').ExecutionPenaltyReview} ExecutionPenaltyReview */
+/** @typedef {{allowUnbound?:boolean,reviews?:ExecutionPenaltyReview[]}} PenaltyAssessmentOptions */
 
 const encoded = value => JSON.stringify(canonical(value));
 const current = row => row && ['open', 'completed'].includes(row.state);
@@ -38,25 +40,27 @@ export function bindExecutionPenalty(record, obligations, constraints) {
 }
 
 /** Authentication is performed by the command. An explicit judge review may
- * retain an old penalty, but only for the retirement state actually reviewed. */
-export function reviewExecutionPenalty(record, obligations, review) {
+ * retain an old penalty, but only for the retirement state actually reviewed.
+ * @param {import('../../room/records/decision-record-types.js').ExecutionPenaltyReview|null} [decision] */
+export function reviewExecutionPenalty(record, obligations, review, decision = null) {
   if (!Array.isArray(record.obligationBindings) || !record.obligationBindings.length
     || review.actorRole !== 'judge' || typeof review.active !== 'boolean'
     || !review.id || !review.at || typeof review.note !== 'string') throw new TypeError('Invalid execution penalty review');
   const candidate = { ...review, sources: snapshots(record, obligations) };
-  const history = record.obligationReviewHistory ?? [];
-  const previous = [record.obligationReview, ...history].find(row => row?.id === review.id);
+  const history = decision?.obligationReviewHistory ?? [];
+  const previous = [decision?.obligationReview, ...history].find(row => row?.id === review.id);
   if (previous) {
     if (encoded(previous) !== encoded(candidate)) throw new TypeError('Penalty review replay conflicts with its original scope');
-    return immutable(record);
+    return immutable(decision);
   }
-  return immutable({ ...record, active: review.active, obligationReview: candidate,
-    obligationReviewHistory: [...history, ...(record.obligationReview ? [record.obligationReview] : [])] });
+  return immutable({ ...decision, id: record.id, active: review.active, obligationReview: candidate,
+    obligationReviewHistory: [...history, ...(decision?.obligationReview ? [decision.obligationReview] : [])] });
 }
 
 /** The existing penalty stage consumes observations already computed for the
- * exact execution instructions. No second fact evaluation or rule pass occurs. */
-export function deriveExecutionPenalties(groups, obligations, constraints, records = [], scope = {}) {
+ * exact execution instructions. No second fact evaluation or rule pass occurs.
+ * @param {ExecutionPenaltyReview[]} [reviews] */
+export function deriveExecutionPenalties(groups, obligations, constraints, records = [], scope = {}, reviews = []) {
   const candidates = new Map();
   for (const group of groups) {
     const source = obligations[group.executionKey];
@@ -89,7 +93,7 @@ export function deriveExecutionPenalties(groups, obligations, constraints, recor
     candidate.id = `derived-penalty:${createHash('sha256').update(encoded({ scope, identity: candidate.identity,
       bindings: candidate.obligationBindings, observationDigest: candidate.observationDigest })).digest('hex')}`;
   }
-  const assessed = assessExecutionPenalties(records, obligations, constraints, { allowUnbound: true }).map(row => {
+  const assessed = assessExecutionPenalties(records, obligations, constraints, { allowUnbound: true, reviews }).map(row => {
     if (row.source !== 'rules') return row;
     const candidate = candidates.get(row.identity);
     const unchanged = candidate?.observationDigest === row.observationDigest;
@@ -107,13 +111,16 @@ export function deriveExecutionPenalties(groups, obligations, constraints, recor
       }));
     return !currentDecision;
   });
-  return immutable([...assessed, ...automatic]);
+  return immutable([...assessed, ...assessExecutionPenalties(automatic, obligations, constraints, { reviews })]);
 }
 
 /** Unbound rows are temporarily readable for stage-four shadow parity. The
- * migration must bind them before authority switches; no binding is inferred. */
-export function assessExecutionPenalties(records, obligations, constraints, { allowUnbound = false } = {}) {
+ * migration must bind them before authority switches; no binding is inferred.
+ * @param {PenaltyAssessmentOptions} [options] */
+export function assessExecutionPenalties(records, obligations, constraints, options = {}) {
+  const { allowUnbound = false, reviews = [] } = options;
   return immutable(records.map(record => {
+    const decision = reviews.find(row => row.id === record.id);
     const definition = specification(record, constraints);
     const valid = definition && Array.isArray(record.sourceRequestIds) && record.sourceRequestIds.length > 0;
     const bindings = record.obligationBindings;
@@ -124,12 +131,13 @@ export function assessExecutionPenalties(records, obligations, constraints, { al
         return current(row) && row.digest === binding.digest && row.generation === binding.generation
           && instructionMatches(record, row, definition);
       });
-      const review = record.obligationReview;
+      const review = decision?.obligationReview;
       sourceCurrent ||= review?.actorRole === 'judge' && review.active === true
         && encoded(review.sources) === encoded(snapshots(record, obligations));
     } else if (bindings == null && allowUnbound) sourceCurrent = true;
-    const active = record.active === true && !!valid && sourceCurrent;
-    return { ...record, active, suppression: active || record.active !== true ? null
+    const recordedActive = decision?.active ?? record.active;
+    const active = recordedActive === true && !!valid && sourceCurrent;
+    return { ...record, active, suppression: active || recordedActive !== true ? null
       : !valid ? 'unsupported_penalty' : 'source_obligation_changed' };
   }));
 }

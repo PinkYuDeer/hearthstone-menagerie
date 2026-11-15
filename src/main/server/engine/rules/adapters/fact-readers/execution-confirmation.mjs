@@ -46,10 +46,10 @@ export function executionConfirmationKeys(room) {
   return executionRows(room).flatMap(row => row.audience.map(playerId => ({ requestId: row.useId ?? row.instanceId,
     playerId, obligationKey: row.key, obligationDigest: row.digest, obligationGeneration: row.generation, instanceId: row.instanceId })));
 }
-export function executionConfirmation(room, key = {}) {
+export function executionConfirmation(room, key = {}, obligations = room.current?.obligations ?? {}) {
   if (key.requestId == null || key.playerId == null || !text(key.obligationKey) || !text(key.obligationDigest))
     return unknown('execution_identity_missing', 'human');
-  const row = room.current?.obligations?.[key.obligationKey];
+  const row = obligations[key.obligationKey];
   if (!currentExecution(row) || (row.useId ?? row.instanceId) !== key.requestId || row.digest !== key.obligationDigest
       || !row.audience.includes(key.playerId) || key.obligationGeneration != null && key.obligationGeneration !== row.generation
       || key.instanceId != null && key.instanceId !== row.instanceId) return unknown('execution_obligation_mismatch', 'human');

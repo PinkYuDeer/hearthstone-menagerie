@@ -45,7 +45,7 @@ test('spider G15: no kill → mandatory postgame check; player submission → op
   s.act('resolve_postgame_combat_check', { skillRequestId: q.id, approved: true });
   const approved = work(s, 'spider', 'combat');
   assert.equal(approved.state, 'completed'); assert.deepEqual(approved.receipts, []);
-  assert.equal(approved.resolution.checkId, raw(s).current.postgameCombatChecks[0].id);
+  assert.equal(approved.resolution.checkId, raw(s).current.records.facts.coverageClaims[0].id);
 });
 
 test('spider G15: new combat after an approved no-trigger check → obsolete approval cannot complete current work', () => {
@@ -79,9 +79,9 @@ test('rooster G16: champion zero armor → separate required work, pending repor
   s.act('record_skill_battle', { playerId: s.id(0), metric: 'armored_win', gameRound: 20, armor: 0 }, s.players[0]);
   const pending = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).armorChecks[0];
   assert.equal(pending.status, 'pending'); assert.equal(pending.armor, 0); assert.equal(pending.stale, false);
-  assert.equal(pending.reportId, raw(s).current.battleReports[0].id);
+  assert.equal(pending.reportId, raw(s).current.records.facts.battleClaims[0].id);
   assert.equal(work(s, 'rooster', 'armor').state, 'open');
-  s.act('resolve_skill_battle', { reportId: raw(s).current.battleReports[0].id, approved: true });
+  s.act('resolve_skill_battle', { reportId: raw(s).current.records.facts.battleClaims[0].id, approved: true });
   const approved = work(s, 'rooster', 'armor');
   assert.equal(approved.state, 'completed'); assert.equal(approved.resolution.value.armor, 0);
   s.act('set_elimination_round', { playerId: s.id(1), gameRound: 21 });
@@ -113,7 +113,12 @@ test('postgame adapter qualification: current automatic check → no fabricated 
   for (const source of [{ submittedBy: { role: 'system' } },
     { ingestCombat: { authority: 'ingest_auto', state: 'active' } }]) {
     const automatic = structuredClone(real);
-    Object.assign(source.submittedBy ? automatic.current.records.facts.coverageClaims[0] : automatic.current.postgameCombatChecks[0], source);
+    if (source.submittedBy) Object.assign(automatic.current.records.facts.coverageClaims[0], source);
+    else {
+      automatic.current.postgameCombatChecks = [{ ...automatic.current.records.facts.coverageClaims[0], status: 'approved', ...source }];
+      automatic.current.records.facts.coverageClaims = [];
+      automatic.current.records.decisions.reportReviews.coverageClaims = [];
+    }
     assert.deepEqual(readObligationReviews(automatic, provenance), []);
   }
 });

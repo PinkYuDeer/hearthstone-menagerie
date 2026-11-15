@@ -33,7 +33,7 @@ test('survival qualification: incomplete or malformed current records → explic
   const g = publicCombatGame({ picks: { 0: 'dog' } }); g.start(); const saved = report(g, 4);
   const get = ({ claim = {}, review = {} }) => {
     const room = structuredClone(g.room()); Object.assign(room.current.records.facts.battleClaims[0], claim);
-    Object.assign(room.current.battleReports[0], review);
+    Object.assign(room.current.records.decisions.reportReviews.battleClaims[0], review);
     return createRoomFacts(room).restrict(['survival.killable'], { requestId: use(g).useId, subjectId: g.ids[0] })
       .get('survival.killable', { id: saved.id });
   };
@@ -78,9 +78,9 @@ test('survival qualification: current player report → private pending evidence
   // Current duplicate/retired records test only the read boundary; current commands reject duplicate writes.
   const saved = structuredClone(g.room());
   appendReportCase(saved, 'battleClaims', { claim: { ...saved.current.records.facts.battleClaims[0], id: 'duplicate-current' },
-    review: { id: 'duplicate-current', status: saved.current.battleReports[0].status } });
-  appendReportCase(saved, 'battleClaims', { claim: { ...saved.current.records.facts.battleClaims[0], id: 'retired-pending' },
-    review: { id: 'retired-pending', status: 'pending' }, observation: { id: 'retired-pending', withdrawn: true } });
+    review: { id: 'duplicate-current', status: saved.current.records.decisions.reportReviews.battleClaims[0].status } });
+  appendReportCase(saved, 'battleClaims', { observation: { ...saved.current.records.facts.battleClaims[0], id: 'retired-pending',
+    status: 'pending', authority: 'ingest_auto', withdrawn: true } });
   saved.current.records.facts.combatEvents.push({ id: 'physical-current', killerId: g.ids[7], victimId: g.ids[0],
     gameRound: 4, lethal: false, killable: true, hasIceBlock: false });
   const input = { ...g, room: () => saved }, immutable = structuredClone(saved), result = effects(input);
@@ -88,7 +88,7 @@ test('survival qualification: current player report → private pending evidence
   const proof = result.find(row => row.round === 4).refs.filter(ref => ref.kind === 'survival.killable');
   assert.deepEqual(new Set(proof.map(ref => ref.identity.reportId ?? ref.identity.eventId)),
     new Set([pending.id, 'duplicate-current', 'physical-current']));
-  const reversed = structuredClone(saved); reversed.current.records.facts.battleClaims.reverse(); reversed.current.battleReports.reverse(); reversed.current.records.facts.combatEvents.reverse();
+  const reversed = structuredClone(saved); reversed.current.records.facts.battleClaims.reverse(); reversed.current.records.decisions.reportReviews.battleClaims.reverse(); reversed.current.records.facts.combatEvents.reverse();
   assert.deepEqual(effects({ ...g, room: () => reversed }), result); assert.deepEqual(saved, immutable);
 });
 
@@ -121,13 +121,13 @@ test('survival qualification: pending same-round report plus known Ice Block →
     g.action(g.judge, 'record_combat', { killerId: g.ids[7], victimId: g.ids[0], gameRound: 6,
       lethal: false, killable: true, hasIceBlock: protectedRound });
     // Conflict is a persisted current evidence state; public commands create the pending claim.
-    const room = structuredClone(g.room()); room.current.battleReports.find(row => row.id === pending.id).status = status;
+    const room = structuredClone(g.room()); room.current.records.decisions.reportReviews.battleClaims.find(row => row.id === pending.id).status = status;
     const input = { ...g, room: () => room }, before = structuredClone(room), result = derive(input);
     const state = status === 'pending' ? 'unknown' : 'conflict', uncertain = read(input).items.filter(row => row.state === state);
     assert.ok(uncertain.length > 0); assert.ok(uncertain.every(row => row.refs.some(ref => ref.identity.reportId === pending.id)));
     assert.equal(points(input), dog.params.reward); assert.deepEqual(effects(input).map(row => row.round), [4]);
     assert.ok(result.needs.some(row => row.state === state)); assert.equal(result.settlement.state, 'blocked');
-    const reversed = structuredClone(room); reversed.current.records.facts.battleClaims.reverse(); reversed.current.battleReports.reverse(); reversed.current.records.facts.combatEvents.reverse();
+    const reversed = structuredClone(room); reversed.current.records.facts.battleClaims.reverse(); reversed.current.records.decisions.reportReviews.battleClaims.reverse(); reversed.current.records.facts.combatEvents.reverse();
     assert.deepEqual(derive({ ...g, room: () => reversed }).effects, result.effects); assert.deepEqual(room, before);
   }
 });
@@ -170,7 +170,7 @@ test('survival qualification: lethal Ice Block and approved same-round report �
   assert.ok(round.refs.some(ref => ref.identity.eventId === event.id));
   assert.ok(round.refs.some(ref => ref.identity.reportId === protectedReport.id));
   assert.deepEqual(effects(g).map(row => row.round), [4]);
-  const reversed = structuredClone(g.room()); reversed.current.records.facts.battleClaims.reverse(); reversed.current.battleReports.reverse(); reversed.current.records.facts.combatEvents.reverse();
+  const reversed = structuredClone(g.room()); reversed.current.records.facts.battleClaims.reverse(); reversed.current.records.decisions.reportReviews.battleClaims.reverse(); reversed.current.records.facts.combatEvents.reverse();
   assert.deepEqual(effects({ ...g, room: () => reversed }), effects(g));
   assert.deepEqual(g.room(), before);
 });

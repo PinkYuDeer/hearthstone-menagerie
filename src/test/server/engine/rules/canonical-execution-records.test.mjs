@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
@@ -21,9 +22,9 @@ function fixture(kind = 'confirmExecution', audience = ['A', 'B'], range = null)
       ...(range ? { executionRange: range } : {}) } });
   const obligations = reconcileObligations([definition]), row = obligations[definition.key];
   const room = { id: 'room', roundNumber: 2, judges: [judge], players: ['A', 'B'].map(id => ({ id, sessionToken: `token-${id}` })),
-    current: { records: { declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'use',
+    current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'use', status: 'approved', evidenceRevision: 1 }] },  declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'use',
       playerId: 'A', animalKey: 'lion', payload: { gameRound: 10, effectiveRound: 11 } })] } },
-      obligations: structuredClone(obligations), skills: [{ id: 'use', status: 'approved', evidenceRevision: 1, replies: [] }] } };
+      obligations: structuredClone(obligations), skills: [{ id: 'use', replies: [] }] } };
   const key = { requestId: row.useId, playerId: 'A', obligationKey: row.key, obligationDigest: row.digest,
     obligationGeneration: row.generation, instanceId: row.instanceId };
   const binding = { key: row.key, digest: row.digest, generation: row.generation, useId: row.useId,

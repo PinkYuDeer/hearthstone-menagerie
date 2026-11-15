@@ -1,5 +1,5 @@
 import { factRecords, factRecordRows, factInput, factReview, factReviewState, factCollectionFor, placementValues, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
-import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+import { declarationUses, declarationReview, declarationReviews } from '#server/engine/rules/shared/declaration-records.mjs';
 import { randomInt } from 'node:crypto';
 import { RoomEngine, RoomError } from '#server/engine/room/engine.mjs';
 import { allowedAnimals } from '#server/engine/room/commands/draft.mjs';
@@ -551,7 +551,7 @@ export class DemoController {
 
   stagePlan(input, judgeToken) {
     const room = this.internal(input);
-    const pending = (room.current.skills ?? []).some(request => request.status === 'pending')
+    const pending = declarationReviews(room).some(request => request.status === 'pending')
       || ['damageClaims', 'combatClaims', 'battleClaims'].some(key => factRecordRows(room, key).some(report => factReviewState(report) === 'pending'));
     const executing = this.executionRows(room).some(row => (row.blocks ?? []).some(edge => edge.startsWith(`${room.phase}->`)));
     let type = null;
@@ -587,8 +587,9 @@ export class DemoController {
         physicalRankings: () => this.physicalRankings(room),
         boardPlayers: (gameRound, order) => demoBoardPlayers(room, gameRound, order),
         endedRound: deathRounds(room).length ? Math.max(...deathRounds(room)) : null,
-        unresolvedSkills: (room.current.skills ?? []).some(use => use.status === 'pending'
-          || use.status !== 'rejected' && use.collaboration && !use.collaboration.completedAt),
+        unresolvedSkills: declarationReviews(room).some(use => use.status === 'pending'
+          || use.status !== 'rejected' && room.current.ruleProjection?.executionStates?.[use.id]?.collaboration
+             && !room.current.ruleProjection.executionStates[use.id].collaboration.completedAt),
         tutorialMode: this.mode,
       },
     };
@@ -708,7 +709,7 @@ export class DemoController {
     if (room.phase === 'settlement') return '等待手动确认结算';
     if (room.phase === 'draw' || room.phase === 'pick') return '等待手动确认进入赛前准备';
     if (room.phase === 'lobby') return '等待手动开始抽签';
-    if ((room.current.skills ?? []).some(request => request.status === 'pending')) return '等待裁判确认技能';
+    if (declarationReviews(room).some(request => request.status === 'pending')) return '等待裁判确认技能';
     if (room.phase === 'playing' && room.current.records.draft.godAnimalKey && !room.current.god.boundPlayerId) return '等待补录第 8 回合完整八人排名末位（含已淘汰选手）';
     if (room.phase === 'playing' && awaitingViperTargets(room).length) return '等待裁判确认毒液目标';
     const states = Object.values(room.current.ruleProjection?.executionStates ?? {});
@@ -726,7 +727,7 @@ export class DemoController {
     // The first-game symbiosis host is fixed at round 8, before any simulated death (round 10+);
     // a God-borrowed pufferfish's blast is only derivable once it is bound.
     if (room.current.records.draft.godAnimalKey && !room.current.god.boundPlayerId) return null;
-    if ((room.current.skills ?? []).some(request => request.status === 'pending')) return null;
+    if (declarationReviews(room).some(request => request.status === 'pending')) return null;
     if (['damageClaims', 'combatClaims', 'battleClaims'].some(key => factRecordRows(room, key).some(report => factReviewState(report) === 'pending'))) return null;
     const blocking = this.executionRows(room).filter(row => row.kind !== 'confirmExecution'
       && (row.blocks ?? []).some(edge => edge.startsWith('playing->')));

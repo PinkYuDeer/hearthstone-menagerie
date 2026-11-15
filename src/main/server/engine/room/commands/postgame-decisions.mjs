@@ -1,3 +1,5 @@
+/** @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch */
+/** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Human postgame decisions and supplemental claims. These commands never
  * calculate scores, infer a receipt or approve a rule from a cached verdict. */
 import { reject as fail } from '#server/engine/room/authority.mjs';
@@ -21,6 +23,7 @@ function note(value = '', required = false, max = 500) {
 }
 const actor = ctx => ({ role: ctx.actor.role, id: ctx.actor.id, name: ctx.session?.name ?? ctx.actor.name ?? null,
   ...(ctx.actor.playerId ? { playerId: ctx.actor.playerId } : {}) });
+/** @param {DraftRoom} room */
 function early(room, payload, ctx) {
   exact(payload, ['decision', 'gameRound', 'evidenceDigest', 'confirmedComplete', 'note']);
   if (!['confirm', 'withdraw'].includes(payload.decision)) fail('请选择确认或撤回提前终局');
@@ -30,6 +33,7 @@ function early(room, payload, ctx) {
   if (payload.decision === 'confirm' && payload.confirmedComplete !== true) fail('请明确确认完整八人终局及淘汰时点');
   return { candidate, note: note(payload.note) };
 }
+/** @param {DraftRoom} room */
 function animalDecision(room, payload, ctx, commandType = 'adjudicate_panda') {
   exact(payload, ['requestId', 'playerId', 'instanceId', 'payload', 'note']);
   const supports = definition => definition?.registrations?.find(row => row.command === commandType);
@@ -53,18 +57,20 @@ function animalDecision(room, payload, ctx, commandType = 'adjudicate_panda') {
   const grant = grants[0], data = payload.payload;
   if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length) fail('请填写有效裁定');
   const definition = RULE_SET.animals.find(row => row.key === grant.animalKey), registration = supports(definition);
-  const previous = (room.current.manualRuleHistory ?? []).findLast(row => row.kind === 'panda_adjudication'
+  const previous = (room.current.records.decisions.ruleHistory ?? []).findLast(row => row.kind === 'panda_adjudication'
     && row.instanceId === grant.instanceId && sameScope(row.scope, ctx.scope));
   const result = registration.validate(data, { selected: { use, playerId: grant.subject }, players: room.players,
     params: definition.params, previous, fail, note });
   return { use, review, grant, ...result, note: note(payload.note) };
 }
+/** @param {DraftRoom} room */
 function penalty(room, payload, ctx) {
   exact(payload, ['penaltyId', 'active', 'note', 'version']);
   const record = room.current.formalExecutionPenalties?.find(row => row.id === payload.penaltyId)
     ?? room.current.ruleProjection?.executionPenalties?.find(row => row.id === payload.penaltyId && row.source === 'rules');
   if (!record || !sameScope(record.scope, ctx.scope) || !record.obligationBindings?.length) fail('罚分来源或范围已变化，不能补造义务绑定', 409);
-  if (payload.version !== undefined && payload.version !== (record.version ?? 1)) fail('罚分决定已变化，请刷新后复核', 409);
+  const previousReview = room.current.records.decisions.executionPenaltyReviews.find(row => row.id === record.id);
+  if (payload.version !== undefined && payload.version !== (previousReview?.version ?? record.version ?? 1)) fail('罚分决定已变化，请刷新后复核', 409);
   if (typeof payload.active !== 'boolean') fail('请明确保留或撤回罚分');
   const definition = RULE_SET.constraints.find(row => row.penalty.requirement === record.requirement && row.penalty.delta === record.delta);
   if (!definition) fail('罚分种类不受当前规则支持');
@@ -87,16 +93,20 @@ function penalty(room, payload, ctx) {
     if (expected.obligationBindings.some(binding => !record.obligationBindings.some(original => original.key === binding.key
       && original.digest === binding.digest && original.generation === binding.generation))) fail('罚分义务来源已变化，请明确复核旧代', 409);
   }
-  return { record, note: note(payload.note, true), obligations };
+  return { record, previousReview, note: note(payload.note, true), obligations };
 }
+/** @param {(room: DraftRoom, payload: any, ctx: any, checked: any) => import('../records/room-record-types.js').DraftRecordPatch} mutate */
 function definition(type, authority, recordPaths, check, mutate, allowedPhases = phases) {
   return { type, authority, phases: allowedPhases, recordPaths,
+/** @param {DraftRoom} room */
     validate(room, payload, ctx) { check(room, payload, ctx); },
+/** @param {DraftRoom} room */
     write(room, payload, ctx) { return { patch: mutate(room, payload, ctx, check(room, payload, ctx)) }; } };
 }
 /** The old review confirmed a companion-computed cannot-upgrade assessment. The
  * new layer's only source for that decision is the judge's own tavern.affordability
  * rule fact; review keeps one fact with complete version history, never a cache. */
+/** @param {DraftRoom} room */
 function affordability(room, payload) {
   exact(payload, ['requestId', 'playerId', 'gameRound', 'acceptedCannotUpgrade', 'evidenceDigest', 'note']);
   if (typeof payload.acceptedCannotUpgrade !== 'boolean') fail('请选择裁判复核结论');
@@ -116,13 +126,13 @@ function affordability(room, payload) {
     && row.key?.playerId === payload.playerId && row.key?.gameRound === payload.gameRound);
   if (rows.length !== 1) fail('没有当前回合的升本能力事实', 409);
   const record = rows[0];
-  if (record.value?.canUpgrade !== false) fail('当前升本能力事实不是无法升本', 409);
+  if (record.kind !== 'tavern.affordability' || record.value.canUpgrade !== false) fail('当前升本能力事实不是无法升本', 409);
   return { record, note: note(payload.note), reviewedValue: { canUpgrade: false,
     exceptionAccepted: payload.acceptedCannotUpgrade, shortfall: record.value.shortfall ?? null } };
 }
 const commands = [
   definition('review_formal_upgrade_affordability', ['judge'],
-    ['current.records.facts.entries', 'current.ruleFactOperations', 'current.manualRuleHistory'], affordability,
+    ['current.records.facts.entries', 'current.ruleFactOperations', 'current.records.decisions.ruleHistory'], affordability,
     (room, payload, ctx, value) => {
       const work = clone(room);
       const result = applyRuleFactAction(work, { type: 'revise_rule_fact', factId: value.record.id,
@@ -134,58 +144,82 @@ const commands = [
         acceptedCannotUpgrade: payload.acceptedCannotUpgrade, factId: result.factId,
         fromVersion: value.record.version, note: value.note, at: ctx.at, actor: actor(ctx),
         scope: clone(ctx.scope) };
-      work.current.manualRuleHistory = [...(work.current.manualRuleHistory ?? []), review];
-      return { 'current.records.facts.entries': work.current.records.facts.entries ?? [],
+      work.current.records.decisions.ruleHistory = [...(work.current.records.decisions.ruleHistory ?? []), review];
+      return /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.facts.entries': work.current.records.facts.entries ?? [],
         'current.ruleFactOperations': work.current.ruleFactOperations ?? [],
-        'current.manualRuleHistory': work.current.manualRuleHistory };
+        'current.records.decisions.ruleHistory': work.current.records.decisions.ruleHistory }
+);
     }),
-  definition('review_early_game_end', ['judge'], ['current.manualEarlyGameEnd', 'current.manualEarlyGameEndHistory', 'current.manualEarlyGameEndGeneration'], early,
+  definition('review_early_game_end', ['judge'], ['current.records.decisions.earlyEndDecision',
+     'current.records.decisions.earlyEndHistory', 'current.records.decisions.earlyEndGeneration'], early,
     (room, payload, ctx, value) => {
+      /** @type {import('../records/decision-record-types.js').EarlyEndDecision} */
       const saved = { id: ctx.id(), authority: 'human', scope: clone(ctx.scope), gameRound: value.candidate.gameRound,
         evidenceDigest: value.candidate.evidenceDigest, decision: payload.decision, note: value.note,
         reviewedAt: ctx.at, reviewedBy: actor(ctx) };
-      return { 'current.manualEarlyGameEnd': saved, 'current.manualEarlyGameEndHistory': [...(room.current.manualEarlyGameEndHistory ?? []), clone(saved)],
-        'current.manualEarlyGameEndGeneration': (room.current.manualEarlyGameEndGeneration ?? 0) + (payload.decision === 'withdraw' ? 1 : 0) };
+      return /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.decisions.earlyEndDecision': saved,
+         'current.records.decisions.earlyEndHistory': [...(room.current.records.decisions.earlyEndHistory ?? []), clone(saved)],
+        'current.records.decisions.earlyEndGeneration': (room.current.records.decisions.earlyEndGeneration ?? 0) + (payload.decision === 'withdraw' ? 1 : 0) }
+);
     }),
-  definition('adjudicate_panda', ['judge'], ['current.skills', 'current.manualRuleHistory'], animalDecision,
+  definition('adjudicate_panda', ['judge'], ['current.records.decisions.declarationReviews', 'current.records.decisions.ruleHistory'],
+     animalDecision,
     (room, payload, ctx, value) => {
       const saved = { id: ctx.id(), kind: 'panda_adjudication', type: payload.type, instanceId: value.grant.instanceId,
         scope: clone(ctx.scope), overrides: value.overrides, simultaneousPlayerIds: value.simultaneousPlayerIds,
         at: ctx.at, actor: actor(ctx), note: value.note };
-      const skills = clone(room.current.skills ?? []);
+      const reviews = clone(room.current.records.decisions.declarationReviews);
       if (value.review) {
-        const use = skills.find(use => use.id === value.review.id);
+        const use = /** @type {import('../records/decision-record-types.js').DeclarationReview} */
+          (reviews.find(use => use.id === value.review.id));
         use.payload = { ...use.payload, overrides: clone(value.overrides), simultaneousPlayerIds: clone(value.simultaneousPlayerIds) };
         use.judgeUpdates = [...(use.judgeUpdates ?? []), { id: saved.id, kind: saved.kind, payload: clone(use.payload),
           createdAt: ctx.at, scope: clone(ctx.scope), actor: actor(ctx), note: value.note }];
       }
-      return { 'current.skills': skills, 'current.manualRuleHistory': [...(room.current.manualRuleHistory ?? []), saved] };
+      return /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.decisions.declarationReviews': reviews,
+         'current.records.decisions.ruleHistory': [...(room.current.records.decisions.ruleHistory ?? []), saved] }
+);
     }),
-  definition('review_formal_execution_penalty', ['judge'], ['current.formalExecutionPenalties'], penalty,
+  definition('review_formal_execution_penalty', ['judge'], ['current.records.decisions.executionPenaltyReviews'], penalty,
     (room, payload, ctx, value) => {
       const review = { id: ctx.id(), at: ctx.at, actorRole: 'judge', actorId: ctx.actor.id,
         active: payload.active, note: value.note, scope: clone(ctx.scope) };
-      const next = reviewExecutionPenalty(value.record, value.obligations, review);
-      const records = clone(room.current.formalExecutionPenalties ?? []);
+      const next = reviewExecutionPenalty(value.record, value.obligations, review, value.previousReview);
+      const records = clone(room.current.records.decisions.executionPenaltyReviews);
       const previous = records.findIndex(row => row.id === value.record.id);
-      const saved = { ...clone(next), version: (value.record.version ?? 0) + 1, reviewedAt: ctx.at };
+      const saved = { ...clone(next), version: (value.previousReview?.version ?? value.record.version ?? 0) + 1, reviewedAt: ctx.at };
       if (previous < 0) records.push(saved); else records[previous] = saved;
-      return { 'current.formalExecutionPenalties': records };
+      return /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.decisions.executionPenaltyReviews': records }
+);
     }),
 ];
 for (const type of SETTLEMENT_FACT_ACTIONS) commands.push({ type,
   authority: type === 'review_settlement_fact' ? ['judge'] : type === 'submit_settlement_fact' ? ['player'] : ['player', 'judge'],
-  phases: ['postgame', 'settlement'], recordPaths: ['current.records.facts.settlementClaims', 'current.settlementFacts', 'current.settlementFactOperations'],
+  phases: ['postgame', 'settlement'], recordPaths: ['current.records.facts.settlementClaims', 'current.records.decisions.reportReviews',
+     'current.settlementFactOperations'],
+/** @param {DraftRoom} room */
   validate(room, payload, ctx) { settlement(room, payload, { ...ctx, id: () => 'validate-settlement-fact' }); },
+/** @param {DraftRoom} room */
   write(room, payload, ctx) { return settlement(room, payload, ctx); } });
+/** @param {DraftRoom} room */
 function settlement(room, payload, ctx) {
   const work = clone(room), context = { isJudge: ctx.actor.role === 'judge', name: ctx.session?.name ?? ctx.actor.name, playerId: ctx.actor.playerId ?? null };
   const existing = work.current.records.facts.settlementClaims.find(row => row.id === payload.factId);
   if (existing?.scope && !sameScope(existing.scope, ctx.scope)) fail('结算补充事实范围已变化', 409);
   const result = applySettlementFactAction(work, payload, context, fail, { now: () => ctx.at, id: ctx.id });
-  if (result.changed) work.current.records.facts.settlementClaims.find(row => row.id === result.factId).scope = clone(ctx.scope);
-  return { patch: { 'current.records.facts.settlementClaims': work.current.records.facts.settlementClaims,
-    'current.settlementFacts': work.current.settlementFacts ?? [],
-    'current.settlementFactOperations': work.current.settlementFactOperations ?? [] } };
+  if (result.changed) {
+    const saved = /** @type {import('../records/fact-record-types.js').SettlementClaim} */
+      (work.current.records.facts.settlementClaims.find(row => row.id === result.factId));
+    saved.scope = clone(ctx.scope);
+  }
+  return { patch: /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.facts.settlementClaims': work.current.records.facts.settlementClaims,
+    'current.records.decisions.reportReviews': work.current.records.decisions.reportReviews,
+    'current.settlementFactOperations': work.current.settlementFactOperations ?? [] }
+) };
 }
 export const POSTGAME_DECISION_COMMANDS = commands;

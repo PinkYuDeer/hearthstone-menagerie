@@ -1,3 +1,4 @@
+import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import { observedFact, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
@@ -17,7 +18,7 @@ const minionKeys = recordKeys('formalExecutionEvidence', row =>
   ['maximum_six_minions', 'play_minion', 'do_not_play_minion'].includes(row.requirement));
 
 function executionRows(room, key, requirements) {
-  return (room.current?.formalExecutionEvidence ?? []).filter(row => selected(observedFact(row), key) && integer(row.gameRound)
+  return (executionEvidenceRows(room)).filter(row => selected(observedFact(row), key) && integer(row.gameRound)
     && row.playerId != null && requirements.includes(row.requirement)
     && (row.scope == null || sameScope(row.scope, roomScope(room))))
     .map(({ verdict, ...row }) => observedFact({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));

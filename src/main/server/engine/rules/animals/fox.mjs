@@ -1,6 +1,9 @@
 /** 狐狸：提前声明魅惑，在生效回合限制真实对手最多上六个随从，窗口闭合不补造事实。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
-import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+function archivedFoxReview(room, request) {
+  if (!room.current?.confirmedAt) throw new TypeError('Fox cache reads confirmed archive rounds only');
+  return room.current.skills?.find(row => row.id === request.id) ?? null;
+}
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
   effectiveRound, emitTargets, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';
@@ -107,9 +110,13 @@ const registrations = [
 ];
 
 // 归档读取：旧配对、关闭和反弹记录仅用于解释保存结果，不登记或重算。
+function archivedEffectInput(room, request) {
+  const cache = archivedFoxReview(room, request);
+  return { targetId: cache?.payload?.targetId, summary: cache?.summary };
+}
 function archivedEffectRound(room, request, { fromRound, data, candidates = [], godStartRound }) {
   const effectRound = Math.max(Number(data.effectiveRound ?? fromRound), fromRound);
-  return !declarationReview(room, request)?.foxWindow && candidates.some(skill => skill.actorType === 'god')
+  return !archivedFoxReview(room, request)?.foxWindow && candidates.some(skill => skill.actorType === 'god')
     ? Math.max(effectRound, ...candidates.filter(skill => skill.actorType === 'god').map(skill => godStartRound(room, skill)))
     : effectRound;
 }
@@ -127,7 +134,7 @@ function archivedFinishEffect(room, request, {
     summary = `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：${instruction}${
       effectRound > fromRound ? `第 ${effectRound} 回合前仍按原声明执行。` : ''}`;
   }
-  const review = declarationReview(room, request);
+  const review = archivedFoxReview(room, request);
   const foxClosed = !!review?.foxWindow?.closedAt;
   const foxSuspended = review?.ingestFoxSuspended === true;
   if (foxClosed) summary = `第 ${effectRound} 回合狐狸限制已于第 ${review.foxWindow.closeRound} 回合招募开始时结束；开战判定与违规处理记录保留。`;
@@ -151,7 +158,8 @@ export default defineAnimal({
   status: 'released',
   archetype: 'timedCommand', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
-  records: { effectRound: archivedEffectRound, prepareEffect: archivedPrepareEffect, finishEffect: archivedFinishEffect,
+  records: { archiveEffectInput: archivedEffectInput, effectRound: archivedEffectRound,
+    prepareEffect: archivedPrepareEffect, finishEffect: archivedFinishEffect,
     executionState(state, { use, notice }) {
       return { foxWindow: { closed: state.windowClosed,
         state: state.windowClosed ? 'closed' : state.awaitingTarget ? 'awaiting_target' : 'active',

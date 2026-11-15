@@ -58,7 +58,8 @@ function eventKey(value) {
 function noDuplicate(records, room, ownerId, value, exceptId, fail) {
   const previous = records.find(record => record.id !== exceptId && record.submitter.playerId === ownerId
     && record.roundNumber === room.roundNumber && record.rulesVersion === (room.current.records.draft.rulesVersion)
-    && room.current.settlementFacts?.find(row => row.id === record.id)?.status !== 'withdrawn' && eventKey(record.fact) === eventKey(value));
+    && room.current.records.decisions.reportReviews.settlementClaims?.find(row => row.id === record.id)?.status !== 'withdrawn' &&
+       eventKey(record.fact) === eventKey(value));
   if (previous) fail('这条事实已经提交，请更正原记录；同轮不同损失请使用不同次序', 409);
 }
 
@@ -113,9 +114,10 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
   const operations = room.current.settlementFactOperations ?? [];
   if (!['postgame', 'settlement'].includes(room.phase)) fail('请在局后或结算时补充事实', 409);
   const records = room.current.records.facts.settlementClaims;
-  const decisions = room.current.settlementFacts ?? [];
+  const decisions = room.current.records.decisions.reportReviews.settlementClaims ?? [];
   /** @type {SettlementClaim|undefined} */
   let record;
+  /** @type {import('./room/records/decision-record-types.js').SettlementClaimReview | undefined} */
   let decision;
   const at = now();
   if (payload.type === 'submit_settlement_fact') {
@@ -159,7 +161,7 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
   }
   operations.push({ id: payload.operationId, actorKey, digest: fingerprint, factId: record.id });
   room.current.records.facts.settlementClaims = records;
-  room.current.settlementFacts = decisions;
+  room.current.records.decisions.reportReviews.settlementClaims = decisions;
   room.current.settlementFactOperations = operations;
   return { changed: true, factId: record.id };
 }
@@ -167,5 +169,5 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
 /** @param {DraftRoom} room */
 export function pendingSettlementFacts(room) {
   return room.current.records.facts.settlementClaims.filter(record =>
-    room.current.settlementFacts?.find(row => row.id === record.id)?.status === 'pending');
+    room.current.records.decisions.reportReviews.settlementClaims?.find(row => row.id === record.id)?.status === 'pending');
 }

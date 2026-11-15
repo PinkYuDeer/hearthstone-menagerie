@@ -1,3 +1,4 @@
+import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import { observedFact, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
@@ -16,7 +17,7 @@ const upgradeKeys = recordKeys('formalExecutionEvidence', row =>
   ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(row.requirement));
 
 function tavernUpgrade(room, key) {
-  const rows = (room.current?.formalExecutionEvidence ?? []).filter(row => selected(observedFact(row), key) && integer(row.gameRound)
+  const rows = (executionEvidenceRows(room)).filter(row => selected(observedFact(row), key) && integer(row.gameRound)
     && row.playerId != null && ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(row.requirement)
     && (row.scope == null || sameScope(row.scope, roomScope(room))))
     .map(({ verdict, ...row }) => observedFact({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));

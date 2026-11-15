@@ -82,9 +82,10 @@ function archivedScope(room, game) {
 }
 
 function archivedExecutionContext(room, game) {
-  if (game.referees != null && (!Array.isArray(game.referees) || game.referees.some(row => !identity(row?.id))
-    || new Set(game.referees.map(row => row.id)).size !== game.referees.length)) invalid(['referees']);
-  room.judges = (game.referees ?? []).map(({ id }) => ({ id }));
+  const referees = game.records?.decisions?.referees;
+  if (referees != null && (!Array.isArray(referees) || referees.some(row => !identity(row?.id))
+    || new Set(referees.map(row => row.id)).size !== referees.length)) invalid(['referees']);
+  room.judges = (referees ?? []).map(({ id }) => ({ id }));
   const scope = { roomId: room.id, roomRound: game.number, attemptId: room.current.companionAttemptId ?? null,
     gameUuid: room.formalCompanion?.gameUuid ?? null };
   try { room.current.obligations = recordedObligations(game.obligationRecords, scope); }
@@ -98,7 +99,7 @@ function archivedExecutionContext(room, game) {
   // definitions retain the policy actually in force; never read live flags.
   if (modes.size) room.formalCompanion = { ...room.formalCompanion, enabled: modes.has(true) };
   const receipts = active.flatMap(row => row.receipts).filter(row => row.actorRole === 'judge');
-  if (receipts.length && !game.referees?.length) missing(['referees']);
+  if (receipts.length && !referees?.length) missing(['referees']);
   if (receipts.some(row => !room.judges.some(judge => judge.id === row.actorId)))
     conflict(['referees', 'obligationRecords.receipts.actorId']);
 }
@@ -161,16 +162,17 @@ export function reconstructArchivedGame(sourceRoom, index) {
   for (const field of ['results', 'number', 'confirmedAt', 'godResult', 'rankings', 'skillResults', 'skillTrace', 'settings', 'obligations']) delete current[field];
   // rankings/results are saved rule projections, not physical placement evidence.
   // Archives without a saved F board need F.entries, the fact pool or ledgers.
-  current.adjustments = {};
+  const decisions = current.records.decisions ??= {};
+  decisions.scoreAdjustments = {};
   // The saved result row is the archive's explicit storage contract for this
   // independent human input only; never infer it from score totals or ranks.
   for (const result of game.results) {
     if (!Object.hasOwn(result, 'adjustment')) missing(['results.adjustment']);
     if (typeof result.adjustment !== 'number' || !Number.isFinite(result.adjustment)) invalid(['results.adjustment']);
-    current.adjustments[result.playerId] = result.adjustment;
+    decisions.scoreAdjustments[result.playerId] = result.adjustment;
   }
   // The archive does not save notes separately; notes affect explanation text only (D1).
-  current.notes = {};
+  decisions.scoreNotes = {};
   const room = { id: sourceRoom.id, phase: 'settlement',
     roundNumber: game.number, baseScores: clone(sourceRoom.baseScores), players: clone(players),
     settings: clone(game.settings ?? {}), god: archivedGod(game), rounds: clone(sourceRoom.rounds.slice(0, index)), current };

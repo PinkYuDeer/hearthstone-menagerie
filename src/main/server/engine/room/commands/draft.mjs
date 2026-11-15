@@ -10,8 +10,9 @@ import { activePlayer, validSeat, rosterLocked, roomRecordPatch, animalRefreshAv
 export { allowedAnimals };
 
 const recordPaths = ['players', 'current.records.draft.picks', 'current.records.draft.bans', 'current.records.draft.banConfirmations', 'current.records.draft.pickConfirmations',
-  'current.pickReadinessOverride', 'current.records.draft.drawStartedAt', 'current.records.draft.drawConfirmations', 'current.records.draft.refreshes',
-  'current.records.draft.godAnimalKey', 'current.records.draft.godChosenAt', 'current.god.manualBinding'];
+  'current.records.decisions.pickReadinessOverride', 'current.records.draft.drawStartedAt', 'current.records.draft.drawConfirmations',
+     'current.records.draft.refreshes',
+  'current.records.draft.godAnimalKey', 'current.records.draft.godChosenAt', 'current.records.decisions.godBinding'];
 /** @param {DraftRoom} room */
 function requireFullSeats(room) {
   if (rosterLocked(room) && room.players.length === 8) return;
@@ -82,7 +83,7 @@ function assignFirstRoundDraw(room, payload, ctx) {
   if (available.length < 8) fail('未禁用的动物不足 8 个，无法抽签', 409);
   room.current.records.draft.bans = {}; room.current.records.draft.banConfirmations = {}; room.current.records.draft.picks = {};
   room.players.forEach((player, index) => { player.number = numbers[index]; room.current.records.draft.picks[player.id] = available[index]; });
-  room.current.records.draft.godAnimalKey = null; room.current.records.draft.godChosenAt = null; room.current.god.manualBinding = null;
+  room.current.records.draft.godAnimalKey = null; room.current.records.draft.godChosenAt = null; room.current.records.decisions.godBinding = null;
   const previous = Date.parse(room.current.records.draft.drawStartedAt ?? '');
   room.current.records.draft.drawStartedAt = new Date(Math.max(now(ctx), Number.isFinite(previous) ? previous + 1 : -Infinity)).toISOString();
   if (refreshEnabled(room, ctx)) { room.current.records.draft.drawConfirmations = {}; room.current.records.draft.refreshes = []; }
@@ -251,7 +252,7 @@ export const DRAFT_COMMANDS = [
     }
   }, (room, payload, ctx) => {
     if (room.phase === 'draw' && refreshEnabled(room, ctx)) room.current.records.draft.drawConfirmations = automaticDrawConfirmations(room, ctx);
-    if (room.phase === 'pick' && payload.skipPickReadyPlayerIds?.length) room.current.pickReadinessOverride = {
+    if (room.phase === 'pick' && payload.skipPickReadyPlayerIds?.length) room.current.records.decisions.pickReadinessOverride = {
       playerIds: [...payload.skipPickReadyPlayerIds], forcedAt: ctx.at, judgeName: ctx.session.name };
   }, () => 'pregame'),
   command('choose_god_role', ['judge'], (room, payload) => {

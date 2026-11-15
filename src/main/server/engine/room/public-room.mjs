@@ -23,23 +23,29 @@ import { factRecordRows, eliminationValues } from '#server/engine/rules/shared/f
 const clone = structuredClone;
 /** This is the only translation from persisted record classes to the existing page DTO. */
 function pageFactRecord({ claim, review, observation }) {
-  const result = { ...clone(claim ?? observation), ...clone(review ?? {}) };
-  for (const field of ['history', 'manualHistory', 'manualRevisionHistory', 'revisions']) {
-    if (!claim?.[field] && !review?.[field]) continue;
-    const inputs = claim?.[field] ?? [], states = review?.[field] ?? [];
-    const usedStates = new Set();
-    result[field] = inputs.map((input, index) => {
-      const stateIndex = input?.id != null ? states.findIndex(row => row?.id === input.id) : index;
-      const state = states[stateIndex];
-      if (state !== undefined) usedStates.add(stateIndex);
-      const merged = { ...clone(input ?? {}), ...clone(state ?? {}) };
-      if (input?.previous || state?.previous)
-        merged.previous = { ...clone(input?.previous ?? {}), ...clone(state?.previous ?? {}) };
+  const result = { ...clone(observation ?? {}), ...clone(claim ?? {}), ...clone(review ?? {}) };
+  for (const field of ['history', 'revisions', 'manualHistory', 'manualRevisionHistory']) {
+    const observations = observation?.[field] ?? [], inputs = claim?.[field] ?? [], states = review?.[field] ?? [];
+    if (!inputs.length && !states.length && !observations.length) continue;
+    const primary = inputs.length ? inputs : observations.length ? observations : states;
+    const usedObservations = new Set(), usedStates = new Set();
+    result[field] = primary.map((input, index) => {
+      const oi = input?.id ? observations.findIndex(row => row?.id === input.id) : index;
+      const ji = input?.id ? states.findIndex(row => row?.id === input.id) : index;
+      const source = oi >= 0 ? observations[oi] : undefined, state = ji >= 0 ? states[ji] : undefined;
+      if (source) usedObservations.add(oi);
+      if (state) usedStates.add(ji);
+      const merged = { ...clone(source ?? {}), ...clone(input ?? {}), ...clone(state ?? {}) };
+      if (source?.previous || input?.previous || state?.previous)
+        merged.previous = { ...clone(source?.previous ?? {}), ...clone(input?.previous ?? {}), ...clone(state?.previous ?? {}) };
       return merged;
     });
-    for (const [index, state] of states.entries()) if (!usedStates.has(index)) result[field].push(clone(state));
+    if (primary !== observations) for (const [index, source] of observations.entries())
+      if (source && !usedObservations.has(index)) result[field].push(clone(source));
+    if (primary !== states) for (const [index, state] of states.entries())
+      if (state && !usedStates.has(index)) result[field].push(clone(state));
   }
-  const snapshot = (review ?? observation)?.eventSnapshot;
+  const snapshot = review?.eventSnapshot ?? observation?.eventSnapshot;
   if (claim?.eventSnapshot || snapshot) result.eventSnapshot = { ...clone(claim?.eventSnapshot ?? {}),
     ...clone(snapshot?.observation ?? {}), ...clone(snapshot?.review ?? {}) };
   return result;
@@ -198,7 +204,7 @@ export function canCollaborate(request, viewer) {
 }
 
 export function canSubmitSkillEvidence(room, request, viewer) {
-  const review = declarationReview(room, request.id), source = abilitySource(room, request);
+  const review = pageSkills(room).find(row => row.id === request.id), source = abilitySource(room, request);
   if (viewer.isJudge || source && ownsSkill(source, viewer)) return true;
   if (!review || !canCollaborate(review, viewer)) return false;
   // Some recipients only give instructions and acknowledge knowledge. They
@@ -557,6 +563,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
       postgameCombatChecks: 'coverageClaims' })) section[field] = pageFacts(source, collection);
     section.eliminationRounds = clone(eliminationValues({ current: source }));
     section.ruleFacts = projectRuleFacts(source, viewer);
+    pageDecisions(section, source);
     const draft = source.records.draft;
     Object.assign(section, { rulesVersion: draft.rulesVersion, bans: clone(draft.bans), banConfirmed: clone(draft.banConfirmations),
       picks: clone(draft.picks), pickReady: clone(draft.pickConfirmations), drawStartedAt: draft.drawStartedAt,
@@ -689,8 +696,12 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     result.current.timingRequiredPlayerIds = [];
     result.current.timingMissingPlayerIds = [];
     result.current.god = { effectStartRound: room.current.god?.effectStartRound, bindingStatus: room.current.god?.boundPlayerId ? 'bound' : 'unbound' };
-    const visibleReportIds = new Set(result.current.damageReports.filter(report => report.visibility === 'full').map(report => report.id));
-    result.current.combatEvents = (result.current.combatEvents ?? []).filter(isEffectiveCombatRecord).filter(event => !event.reportId || visibleReportIds.has(event.reportId)).map(event => selected(event, ['id', 'killerId', 'victimId', 'gameRound', 'damage', 'lethal', 'createdAt']));
+    const visibleReportIds = new Set([...result.current.damageReports.filter(report => report.visibility === 'full'),
+      ...result.current.combatReports].map(report => report.id));
+    result.current.combatEvents = (result.current.combatEvents ?? []).filter(isEffectiveCombatRecord).filter(event => {
+      const reportIds = [...(event.reportIds ?? []), ...(event.reportId ? [event.reportId] : [])];
+      return event.directRecorded || !reportIds.length || reportIds.some(id => visibleReportIds.has(id));
+    }).map(event => selected(event, ['id', 'killerId', 'victimId', 'gameRound', 'damage', 'lethal', 'createdAt']));
   }
   if (!viewer.isJudge) {
     const fields = ['id', 'killerId', 'victimId', 'gameRound', 'damage', 'lethal', 'createdAt'];
@@ -765,7 +776,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   // Inactive coverage with no retired ledger entries returns before the old
   // candidate reader touches deleted fields. Preserve that safe empty branch.
   const inactiveEmptyCoverage = !coverageActive(room)
-    && Object.keys(room.current.combatCoverageLedger?.current ?? {}).length === 0;
+    && Object.keys(room.current.records.decisions.coverageDecisions.current ?? {}).length === 0;
   result.current.combatCoverageRequirements = inactiveEmptyCoverage ? []
     : (room.current.combatCoverageRequirements ?? []).filter(item => viewer.isJudge
       || item.actorType !== 'god' && !!viewer.playerId && item.ownerId === viewer.playerId).map(item => ({
@@ -827,6 +838,32 @@ const deletedSkill = new Set(['effectiveAnimalKey', 'executionConfirmed', 'execu
 // record-shaped top-level view, so untouched field values can be shared.
 const without = (value, omitted) => Object.fromEntries(Object.keys(value ?? {}).filter(key => !omitted.has(key))
   .map(key => [key, value[key]]));
+/** Only this page boundary assembles the retired decision DTO. */
+function pageDecisions(target, source) {
+  const decisions = source.records.decisions;
+  for (const [output, key] of Object.entries({ adjustments: 'scoreAdjustments', notes: 'scoreNotes',
+    pickReadinessOverride: 'pickReadinessOverride', referees: 'referees', declarationWaivers: 'declarationWaivers',
+    combatCoverageLedger: 'coverageDecisions', postgameCombatCheckHistory: 'coverageReviewHistory',
+    manualEarlyGameEnd: 'earlyEndDecision', manualEarlyGameEndHistory: 'earlyEndHistory',
+    manualEarlyGameEndGeneration: 'earlyEndGeneration', manualRuleHistory: 'ruleHistory', postgameTransitions: 'phaseTransitions' }))
+    if (decisions[key] != null) target[output] = clone(decisions[key]);
+  target.god = { ...target.god, manualBinding: clone(decisions.godBinding ?? null) };
+  const observations = decisions.observationReviews ?? {};
+  target.ingestReviewDecisions = clone(observations.ingestReviewDecisions ?? []);
+  for (const key of ['formalExecutionEvidence', 'ingestSettlementReviews']) {
+    const rows = clone(source[key] ?? []);
+    for (const review of observations[key] ?? []) {
+      const index = rows.findIndex(row => row.id === review.id);
+      if (index < 0) rows.push(clone(review)); else rows[index] = { ...rows[index], ...clone(review) };
+    }
+    if (rows.length || source[key] !== undefined) target[key] = rows;
+  }
+  const penaltyReviews = decisions.executionPenaltyReviews ?? [];
+  if (source.formalExecutionPenalties || penaltyReviews.length) {
+    target.formalExecutionPenalties = (source.formalExecutionPenalties ?? []).map(record => ({
+      ...clone(record), ...clone(penaltyReviews.find(review => review.id === record.id) ?? {}) }));
+  }
+}
 function recordSnapshot(room) {
   const result = without(room, new Set(['current', 'formalCompanion']));
   if (room.formalCompanion) result.formalCompanion = without(room.formalCompanion, new Set(['foxBindingsRejected', 'godBindingRejected']));
@@ -850,10 +887,12 @@ function pageRole(room, request) {
 }
 /** This module alone translates declaration and review records to the page DTO. */
 function pageSkills(room, options = {}) {
-  const uses = declarationUses(room), reviews = room.current.skills ?? [];
+  const uses = declarationUses(room), reviews = room.current.records.decisions.declarationReviews ?? [];
+  const executions = room.current.skills ?? [];
   const requests = uses.map(use => {
     const review = declarationReview(room, use) ?? {};
-    const request = { ...clone(without(review, new Set([...deletedSkill, 'abilityRef']))),
+    const execution = executions.find(row => row.id === use.id);
+    const request = { replies: [], ...clone(execution ?? {}), ...clone(without(review, new Set([...deletedSkill, 'abilityRef']))),
       ...selected(use, ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kind', 'revision', 'sourceUseId']),
       payload: { ...clone(use.payload), ...clone(review.payload ?? {}) } };
     for (const [input, output] of [['submittedAt', 'createdAt'], ['submittedPhase', 'declarationPhase'],
@@ -869,7 +908,8 @@ function pageSkills(room, options = {}) {
     return request;
   });
   for (const review of reviews) if (review.abilityRef && !uses.some(use => use.id === review.id))
-    requests.push({ ...clone(without(review, new Set([...deletedSkill, 'abilityRef']))), ...clone(review.abilityRef) });
+    requests.push({ replies: [], ...clone(executions.find(row => row.id === review.id) ?? {}),
+      ...clone(without(review, new Set([...deletedSkill, 'abilityRef']))), ...clone(review.abilityRef) });
   for (const request of requests) {
     const rolls = room.current.records.declarations.diceRolls.filter(row => row.useId === request.id);
     if (request.kind !== 'copy' && rolls.length === 1) {
@@ -918,7 +958,7 @@ export function publicRoom(room, actor = { role: 'observer' }, options = {}) {
  * confirmed archive reference is public history. */
 export function canViewAttachment(room, attachment, viewer) {
   if (viewer.isJudge) return true;
-  const current = declarationReview(room, attachment.requestId);
+  const current = pageSkills(room).find(row => row.id === attachment.requestId);
   if (current && !isConfirmed(room)) {
     const source = abilitySource(room, current);
     return ownsSkill(source, viewer) || (canCollaborate(current, viewer)

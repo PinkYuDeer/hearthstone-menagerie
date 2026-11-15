@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -9,7 +10,7 @@ import { DemoController } from '#server/tournament/demo.mjs';
 // declaration, so its championship-armor report names the subject (and for the God the owner),
 // the same shape the animal-source fixtures record; a request id of null was rejected.
 const room = check => ({ id: 'room', phase: 'postgame', roundNumber: 2, players: [{ id: 'P5' }],
-  current: { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { P5: 'elephant' }, godAnimalKey: 'rooster' } , facts: { ...createFactRecords(), eliminationRounds: {} }}, god: {},
+  current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { P5: 'elephant' }, godAnimalKey: 'rooster' } , facts: { ...createFactRecords(), eliminationRounds: {} }}, god: {},
     battleReports: [], combatEvents: [],
     postgamePreparation: { combatReady: true, armorChecks: [{ required: true, status: 'waiting',
       animalKey: 'rooster', gameRound: 18, ...check }] } } });

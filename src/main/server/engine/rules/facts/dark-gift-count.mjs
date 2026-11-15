@@ -1,3 +1,4 @@
+import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import { observedFact, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
@@ -190,12 +191,12 @@ function automaticDarkGiftCounts(room, snapshot) {
 
 const singleRound = row => integer(row.details?.effectFromRound)
   && row.details.effectFromRound === row.details.observedThroughRound;
-const darkGiftKeys = room => (room.current?.formalExecutionEvidence ?? [])
+const darkGiftKeys = room => (executionEvidenceRows(room))
   .filter(row => row.requirement === 'maximum_two_dark_gifts' && singleRound(row))
   .map(row => ({ playerId: row.playerId, gameRound: row.details.effectFromRound }));
 
 function executionRows(room, key, requirements) {
-  return (room.current?.formalExecutionEvidence ?? []).filter(row => selected(observedFact({ ...row,
+  return (executionEvidenceRows(room)).filter(row => selected(observedFact({ ...row,
     gameRound: singleRound(row) ? row.details.effectFromRound : null }), key) && row.playerId != null
     && singleRound(row) && requirements.includes(row.requirement)
     && (row.scope == null || sameScope(row.scope, roomScope(room))))

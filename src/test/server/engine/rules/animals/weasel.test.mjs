@@ -92,7 +92,7 @@ test('weasel 窃取: current persisted use and target withdrawal → deriveScore
   builder.withdraw('steal');
   const corrected = deriveScores(ruleSet, builder.productRoom());
   assert.equal(corrected.effects.length, 0);
-  assert.equal(before.current.skills[0].status, 'approved');
+  assert.equal(before.current.records.decisions.declarationReviews[0].status, 'approved');
 });
 
 // 原公共来源表的三种来源：保留原标题、真实声明与该动物实际积分断言。

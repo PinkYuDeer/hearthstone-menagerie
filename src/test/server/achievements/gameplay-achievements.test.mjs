@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import test from 'node:test';
@@ -25,9 +26,9 @@ function archivedRoom(rounds = [{}], extra = {}) {
   return { id: 'achievement-dispatch-probe', phase: 'playing', plannedRounds: rounds.length,
     players: [{ id: 'A', name: ' Player#1 ' }], rounds: rounds.map(({ declarations = [use()], reviews, ...round }, index) => ({ number: index + 1,
       confirmedAt: `2026-11-${String(10 + index).padStart(2, '0')}T00:00:00.000Z`,
-      records: { draft: { ...createDraftRecords(), picks: { A: 'probe' } },
+      records: { decisions: { ...createDecisionRecords(), declarationReviews: reviews ?? declarations.map(row => ({ id: row.id, status: 'approved' })) }, draft: { ...createDraftRecords(), picks: { A: 'probe' } },
         declarations: { ...createDeclarationRecords(), uses: declarations }, facts: createFactRecords() },
-      results: [result()], skills: reviews ?? declarations.map(row => ({ id: row.id, status: 'approved' })),
+      results: [result()], skills: [],
       probeInstances: [grant()], ...round })), ...extra };
 }
 

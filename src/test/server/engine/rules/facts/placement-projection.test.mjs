@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -11,10 +12,10 @@ import { until, whole } from '#server/engine/rules/kernel/windows.mjs';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const known = value => ({ state: 'known', value, source: 'placement_projection', refs: [] });
 const room = () => ({ id: 'projected-facts', roundNumber: 2, players: ids.map(id => ({ id })),
-  current: {   records: { declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), physicalPlacements: [...ids], eliminationRounds: { B: 12 },
+  current: {   records: { decisions: { ...createDecisionRecords(), reportReviews: { ...createDecisionRecords().reportReviews, battleClaims: [{ id: 'armor', armorContext: JSON.stringify(['A', 'B', 12]), status: 'approved' }] } }, declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), physicalPlacements: [...ids], eliminationRounds: { B: 12 },
       combatEvents: [{ id: 'late-kill', killerId: 'C', victimId: 'D', gameRound: 11, lethal: true }],
       battleClaims: [{ id: 'armor', playerId: 'A', gameRound: 12, metric: 'armored_win', armor: 4 }] }}, skills: [],
-    combatEvents: [], battleReports: [{ id: 'armor', armorContext: JSON.stringify(['A', 'B', 12]), status: 'approved' }], damageReports: [] } });
+    combatEvents: [], battleReports: [], damageReports: [] } });
 const projected = (facts, patch = {}) => facts.withProjection({
   placements: ids.map((playerId, index) => ({ playerId, outcome: known(index + 1) })),
   eliminations: [{ playerId: 'C', outcome: known(10) }], terminal: known(12), ...patch });

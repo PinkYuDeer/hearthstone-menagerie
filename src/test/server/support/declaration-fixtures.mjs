@@ -1,4 +1,5 @@
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 
 /** Explicit S inputs for pure record-reader and kernel unit fixtures. */
 export const submittedUse = input => ({
@@ -6,9 +7,11 @@ export const submittedUse = input => ({
   origin: 'human', withdrawal: { active: false }, ...input,
 });
 
-/** S and J remain separate collections; callers author each layer directly. */
-export function setDeclarations(room, uses = [], reviews = [], diceRolls = []) {
+/** Each author supplies independent S declarations, J reviews and Q executions. */
+export function setDeclarations(room, { uses = [], reviews = [], diceRolls = [], executions = [] } = {}) {
   room.current.records.declarations = { ...createDeclarationRecords(), uses, diceRolls };
-  room.current.skills = reviews;
+  room.current.records.decisions ??= createDecisionRecords();
+  room.current.records.decisions.declarationReviews = reviews;
+  room.current.skills = executions;
   return room;
 }

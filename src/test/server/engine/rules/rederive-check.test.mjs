@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -18,7 +19,7 @@ function archivedRoom() {
   const picks = Object.fromEntries(ids.map((id, index) => [id, keys[index]]));
   const results = ids.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: baseScores[index],
     skillScore: 0, adjustment: 0, penaltyScore: 0, finalScore: baseScores[index], trace: [] }));
-  const game = { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: RULES_VERSION }), picks },
+  const game = { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: RULES_VERSION }), picks },
     facts: { ...createFactRecords(), physicalPlacements: ids,
       eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])) } }, number: 1, rankings: ids,
     god: {}, skills: [], combatEvents: [], battleReports: [], damageReports: [],

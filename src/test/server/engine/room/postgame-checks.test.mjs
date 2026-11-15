@@ -14,12 +14,12 @@ function fixture({ animal = 'spider', terminal = true, god = false } = {}) {
   input.current.records.draft.picks.A = animal;
   input.current.records.facts.physicalPlacements = [...ids];
   if (animal === 'spider') { input.current.records.declarations.uses.push(submittedUse({ id: 'spider-use', playerId: 'A', animalKey: 'spider', kind: 'use', payload: { targetId: 'B' }, submittedAt: at }));
-    input.current.skills.push({ id: 'spider-use', status: 'approved', judgeUpdates: [], replies: [] }); }
+    input.current.records.decisions.declarationReviews.push({ id: 'spider-use', status: 'approved', judgeUpdates: [] }); }
   if (god) {
     input.god = { id: 'GOD', name: 'Judge' };
     input.current.records.draft.godAnimalKey = 'rooster';
-    input.current.god = { manualBinding: { playerId: 'A', gameRound: 8,
-      alivePlayerIds: [...ids] } };
+    input.current.records.decisions.godBinding = { playerId: 'A', gameRound: 8,
+      alivePlayerIds: [...ids] };
     input.current.records.draft.picks.A = 'turtle';
   }
   if (terminal) physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 10 }, 'terminal');
@@ -28,7 +28,7 @@ function fixture({ animal = 'spider', terminal = true, god = false } = {}) {
 const raw = f => f.engine.getPrivateRoom('room');
 const candidate = f => raw(f).current.ruleProjection.postgameChecks[0];
 const root = f => candidate(f).useId;
-const check = f => raw(f).current.postgameCombatChecks[0];
+const check = f => raw(f).current.records.decisions.reportReviews.coverageClaims[0];
 const claim = f => raw(f).current.records.facts.coverageClaims.find(row => row.id === check(f).id);
 const submit = (f, who = 'player-A', noTrigger = true, extra = {}) => f.act('submit_postgame_combat_check', {
   skillRequestId: root(f), noTrigger, ...extra }, who);
@@ -56,16 +56,16 @@ test('spider delayed symbiosis: target eliminated before activation → no impos
   input.current.records.facts.physicalPlacements = [...ids];
   input.god = { id: 'GOD', name: 'Judge' };
   input.current.records.draft.godAnimalKey = 'spider';
-  input.current.god = { manualBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: [...ids] } };
+  input.current.records.decisions.godBinding = { playerId: 'A', gameRound: 8, alivePlayerIds: [...ids] };
   input.current.records.declarations.uses.push(submittedUse({ id: 'god-spider-use', actorType: 'god', ownerId: 'GOD', playerId: 'A', animalKey: 'spider', kind: 'use', payload: { targetId: 'B' }, submittedAt: at }));
-  input.current.skills.push({ id: 'god-spider-use', status: 'approved', judgeUpdates: [], replies: [] });
+  input.current.records.decisions.declarationReviews.push({ id: 'god-spider-use', status: 'approved', judgeUpdates: [] });
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 10 }, 'terminal');
   const f = setup([...POSTGAME_CHECK_COMMANDS, ...PLAYING_FACT_COMMANDS], {}, input);
   f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'B' }, value: { gameRound: 8 },
     operationId: 'spider-before-activation-0001' });
   assert.notEqual(work(f)?.state, 'open');
   assert.equal(raw(f).current.postgamePreparation.settlementReady, true);
-  assert.deepEqual(raw(f).current.postgameCombatChecks ?? [], []);
+  assert.deepEqual(raw(f).current.records.decisions.reportReviews.coverageClaims ?? [], []);
   const fact = raw(f).current.records.facts.entries.find(row => row.kind === 'eliminationRound');
   f.act('revise_rule_fact', { factId: fact.id, version: fact.version, key: fact.key, value: { gameRound: 9 },
     note: '更正为能力生效当回合出局', operationId: 'spider-at-activation-00001' });
@@ -76,7 +76,7 @@ test('spider delayed symbiosis: target eliminated before activation → no impos
 
 test('postgame judge direct attestation: explicit no-trigger confirmation → approved original check and source-bound finite coverage history', () => {
   const f = fixture(); submit(f, 'judge');
-  const saved = check(f), ledger = raw(f).current.combatCoverageLedger;
+  const saved = check(f), ledger = raw(f).current.records.decisions.coverageDecisions;
   assert.equal(saved.status, 'approved'); assert.equal(claim(f).submittedBy.role, 'judge'); assert.equal(saved.resolvedBy.id, 'J');
   assert.equal(claim(f).coverageBaseline.checkId, saved.id); assert.equal(work(f).state, 'completed');
   assert.equal(ledger.history.length, 1); assert.equal(ledger.history[0].sourceCheckId, saved.id);
@@ -85,8 +85,8 @@ test('postgame judge direct attestation: explicit no-trigger confirmation → ap
   const originalClaim = structuredClone(raw(f).current.records.facts.coverageClaims[0]);
   f.act('review_combat_coverage', { requestId: selected.requestId, slot: selected.slot, digest: selected.digest,
     decision: 'withdraw', note: '撤回真实已提交范围' });
-  assert.equal(raw(f).current.postgameCombatChecks[0].invalidatedReason, 'coverage_withdrawn');
-  assert.ok(raw(f).current.postgameCombatChecks[0].invalidatedAt);
+  assert.equal(raw(f).current.records.decisions.reportReviews.coverageClaims[0].invalidatedReason, 'coverage_withdrawn');
+  assert.ok(raw(f).current.records.decisions.reportReviews.coverageClaims[0].invalidatedAt);
   assert.deepEqual(raw(f).current.records.facts.coverageClaims[0], originalClaim);
 });
 
@@ -105,7 +105,7 @@ test('postgame changed evidence: pending check cannot approve stale fingerprint;
     operationId: 'postgame-real-correction-0001' });
   unchanged(f, () => resolve(f));
   submit(f); assert.notEqual(check(f).id, original.id);
-  assert.equal(raw(f).current.postgameCombatCheckHistory[0].id, original.id);
+  assert.equal(raw(f).current.records.decisions.coverageReviewHistory[0].id, original.id);
   resolve(f); assert.equal(work(f).state, 'completed');
 });
 
@@ -165,7 +165,7 @@ test('combat coverage explicit finite confirmation: strict identity/scope/digest
   const before = f.engine.serialize(); f.act('review_combat_coverage', payload);
   assert.deepEqual(f.engine.serialize(), before); assert.equal(f.calls.length - count, 1);
   const identity = JSON.stringify([selected.requestId, selected.slot]);
-  assert.equal(raw(f).current.combatCoverageLedger.current[identity].reviewedBy.id, 'J');
+  assert.equal(raw(f).current.records.decisions.coverageDecisions.current[identity].reviewedBy.id, 'J');
   const proof = createRoomFacts(raw(f)).coverage('kill', { from: selected.fromRound, until: selected.throughRound,
     rounds: null, boundaries: null }, { playerId: selected.subjectId, metric: 'kills' });
   assert.equal(proof.state, 'known'); assert.equal(proof.value.complete, true); assert.equal(proof.value.noTrigger, true);
@@ -176,17 +176,17 @@ test('combat coverage explicit finite confirmation: strict identity/scope/digest
   'new real kill cannot be hidden by the previous no-trigger confirmation');
   f.act('review_combat_coverage', { requestId: selected.requestId, slot: selected.slot, digest: selected.digest,
     decision: 'withdraw', note: '撤回范围确认' });
-  assert.deepEqual(raw(f).current.combatCoverageLedger.history.map(row => row.decision), ['confirm', 'withdraw']);
-  assert.equal(raw(f).current.combatCoverageLedger.current[identity].decision, 'withdraw');
+  assert.deepEqual(raw(f).current.records.decisions.coverageDecisions.history.map(row => row.decision), ['confirm', 'withdraw']);
+  assert.equal(raw(f).current.records.decisions.coverageDecisions.current[identity].decision, 'withdraw');
   assert.notEqual(createRoomFacts(raw(f)).coverage('kill', { from: selected.fromRound, until: selected.throughRound,
     rounds: null, boundaries: null }, { playerId: selected.subjectId, metric: 'kills' }).state, 'known');
 });
 
 test('postgame passive rooster: instance root accepts genuine personal submit/judge review → no synthetic use or stored public cache', () => {
   const f = fixture({ animal: 'rooster' });
-  assert.match(root(f), /^native:A:rooster$/); assert.deepEqual(raw(f).current.skills, []);
+  assert.match(root(f), /^native:A:rooster$/); assert.deepEqual(raw(f).current.records.decisions.declarationReviews, []);
   submit(f); assert.equal(work(f).state, 'open'); resolve(f);
-  assert.equal(work(f).state, 'completed'); assert.deepEqual(raw(f).current.skills, []);
+  assert.equal(work(f).state, 'completed'); assert.deepEqual(raw(f).current.records.decisions.declarationReviews, []);
   assert.equal(claim(f).instanceId, 'native:A:rooster');
 });
 

@@ -153,14 +153,15 @@ export default defineAnimal({
       let recipientId = null;
       const review = request ? declarationReview(room, request) : null;
       const reference = review?.abilityRef ?? request;
+      const collaboration = room.current.ruleProjection?.executionStates?.[request?.id]?.collaboration;
       if (mode === 'player' && room.roundNumber === 1 && room.phase === 'pregame' && !source.receiptTaught
         && guide?.kind === 'review' && (source.number ?? guide.number) === 8 && source.atQueueCursor
         && reference?.playerId === source.playerId && reference.actorType !== 'god' && review?.status === 'approved'
-        && review.collaboration) {
-        const affected = new Set(request.runtimeEffect?.targetIds ?? []);
+        && collaboration) {
+        const affected = new Set(room.current.ruleProjection?.executionStates?.[request.id]?.targetIds ?? []);
         recipientId = helpers.numbered(room.players).find(player => player.id !== reference.playerId
-          && review.collaboration.playerIds.includes(player.id) && affected.has(player.id)
-          && !review.collaboration.acknowledgedPlayerIds?.includes(player.id) && helpers.botToken(player.id))?.id ?? null;
+          && collaboration.playerIds.includes(player.id) && affected.has(player.id)
+          && !collaboration.acknowledgedPlayerIds?.includes(player.id) && helpers.botToken(player.id))?.id ?? null;
       }
       return { holdReviewIntro, recipientId, notificationIntro };
     },

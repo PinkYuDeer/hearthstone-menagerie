@@ -39,7 +39,7 @@ const fixture = (others = [], matchRound = 2) => {
     const scoreInputs = readRoomScoreInputs(snapshot, { ...input, animals: rules.animals });
     return runPipeline({ ruleSet: rules, ...input, scoreInputs, recordedObligations: recorded });
   };
-  const request = (actor, payload, { id = `use-${s.input.current.skills.length}`, stage = 'during', excludeUseId } = {}) => {
+  const request = (actor, payload, { id = `use-${s.input.current.records.declarations.uses.length}`, stage = 'during', excludeUseId } = {}) => {
     const snapshot = room(), god = actor === 'god', input = derive(rules, snapshot);
     const sourceUseId = input.instances.find(instance => instance.state === 'active'
       && instance.owner === (god ? snapshot.god.id : actor) && instance.sourceUseId != null)?.sourceUseId;
@@ -220,6 +220,7 @@ test('electric-eel confirmed interruption keeps the spent charge and does not le
   } }, { ruleSet: f.rules, now: () => f.s.at, id: () => `eel-interruption-audit:${++auditId}` });
   engine.action(snapshot.id, 'judge', { type: 'confirm_ability_interruptions', useIds: ['spent-cat'],
     revision: engine.getPrivateRoom(snapshot.id).revision, operationId: 'eel-confirm-interruption-001' });
+  f.s.input.current.records.decisions = structuredClone(engine.storedRoom(snapshot.id).current.records.decisions);
   f.s.input.current.skills = structuredClone(engine.storedRoom(snapshot.id).current.skills);
   f.clock(6); f.request('B', { gameRound: 6 }, { id: 'second-cat' });
   f.clock(7); assert.throws(() => f.request('B', { gameRound: 7 }, { id: 'third-cat' }), { status: 409 });

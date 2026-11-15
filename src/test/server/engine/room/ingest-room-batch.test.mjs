@@ -1,3 +1,4 @@
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ const event = (eventId, { roomId = 'room', roomRound = 2, contextRevision = 10, 
   eventId, roomId, roomRound, cursor, roomRev: 1, contextRevision, sealId: `seal-${eventId}`, key: key(roomId, roomRound) });
 const snapshot = gameUuid => ({ digest, gameUuid, roomRound: 2 });
 const prepared = (eventId, value) => new Map([[eventId, { snapshot: value }]]);
-const room = (formalCompanion = null) => ({ id: 'room', roundNumber: 2, revision: 10, players: [], formalCompanion, current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords() } } });
+const room = (formalCompanion = null) => ({ id: 'room', roundNumber: 2, revision: 10, players: [], formalCompanion, current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() } } });
 
 test('a stale room-round batch is skipped without cursor writes, derivations or errors', () => {
   const value = room(), stale = event('evt-stale', { roomRound: 1 }), before = JSON.stringify(value);

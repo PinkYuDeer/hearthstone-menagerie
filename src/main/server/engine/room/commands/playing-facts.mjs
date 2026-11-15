@@ -1,3 +1,4 @@
+/** @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch */
 /** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Manual observations enter canonical fact coordinates; declarations and
  * execution/notification conclusions are never rewritten by these commands. */
@@ -13,7 +14,7 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const clone = structuredClone;
-const recordPaths = ['current.records.facts.entries', 'current.ruleFactOperations', 'current.manualRuleHistory'];
+const recordPaths = ['current.records.facts.entries', 'current.ruleFactOperations', 'current.records.decisions.ruleHistory'];
 const phases = ['pregame', 'playing', 'postgame', 'settlement'];
 function fields(payload, allowed) {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', 'expectedScope', 'version', ...allowed].includes(key))) fail('登记命令包含无效字段');
@@ -57,8 +58,9 @@ function checkObservedRound(room, gameRound) {
 }
 /** @param {DraftRoom} work */
 function audit(work, payload, ctx, facts = [], detail = {}) {
-  work.current.manualRuleHistory ??= [];
-  work.current.manualRuleHistory.push({ id: ctx.id(), type: payload.type, at: ctx.at, source: ctx.session?.role ?? ctx.actor.role,
+  work.current.records.decisions.ruleHistory ??= [];
+  work.current.records.decisions.ruleHistory.push({ id: ctx.id(), type: payload.type, at: ctx.at,
+     source: ctx.session?.role ?? ctx.actor.role,
     scope: clone(roomScope(work)), actor: { role: ctx.session?.role ?? ctx.actor.role, name: ctx.session?.name ?? ctx.actor.name,
       ...(ctx.actor.playerId ? { playerId: ctx.actor.playerId } : {}) },
     note: note(payload), requestId: payload.requestId ?? null, factIds: facts.map(row => row.factId),
@@ -96,8 +98,11 @@ function pendingArmor(work, payload, ctx, value) {
   work.current.ruleFactOperations = [...(work.current.ruleFactOperations ?? []), { id: operationId, actor: by, factId: record.id }];
   return { factId: record.id };
 }
-function patch(work) { return { patch: { 'current.records.facts.entries': work.current.records.facts.entries ?? [],
-  'current.ruleFactOperations': work.current.ruleFactOperations ?? [], 'current.manualRuleHistory': work.current.manualRuleHistory ?? [] } }; }
+function patch(work) { return { patch: /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.facts.entries': work.current.records.facts.entries ?? [],
+  'current.ruleFactOperations': work.current.ruleFactOperations ?? [],
+     'current.records.decisions.ruleHistory': work.current.records.decisions.ruleHistory ?? [] }
+) }; }
 /** @param {import('../records/room-record-types.js').DraftCommandCallback} mutate */
 function command(type, mutate, authority = ['judge'], allowedPhases = phases) {
   return { type, authority, phases: allowedPhases, recordPaths,
