@@ -327,3 +327,12 @@ Lead 在全部写入冻结后完整全量 2957/2957（261 文件，146539.1406 m
 精确查询入口 declarationIdentity 比旧独立实现额外拒绝自指复制、无定义或仍为 provider 的 donor；暴露在 roomRecords、历史/归档及 demo 查询。它是对原关联缺证的明确拒绝，不是玩家新规则裁定，不能绕过完整测试门禁。新的 8 组专测保留被拒绝/撤回旧 copy、同动物新 copy、乱序、重复 id、God subject、虚构定义、原对象和诊断；旧整局期望不变。
 
 Lead 在第八段提交后重新完整运行：2957/2957（261 文件，153918.7693 ms），独立 dev 24/24（6 文件，13934.6401 ms），0 失败、取消、跳过；六项静态全部通过（744 模块、4538 导入、870 语法文件、613 边界文件）。同冻结代码从原始保护副本经仓库 CLI 转换到 website-3c-09.sqlite，整份报告与修复基线相等：19 房、22 局、16 相同、0 不同、6 缺证、0 不支持；33 行、23 个保存结算载体、汇总、26 个 attempt、43 张其余表和原始文件签名不变。日志为 handoff 的 3c-09-full.log、3c-09-dev.log、3c-09-static.log；真实证明为 latest 的 conversion-3c-09.json、rederive-3c-09.json、independent-parity-3c-09.json。两个平铺适配、历史 J 引用和 typed O/J proof 后续仍待逐段处理，3c 未完成。
+
+
+### 3c 第 10 段：历史 J 关联与原 S 共用关系查询
+
+resolveAbilityReferenceIdentity 直接解释原 abilityRef 的选角、主人、被作用者和 sourceUseId，返回 reviewId 而不是伪造 useId；与原 S 查询共用唯一关系解析。被拒绝、撤回、打断的旧 copy 仍以原外键解释，不借后来同动物申请或当前 grants 改绑；缺失外键也不能碰巧匹配缺失 id 的 donor。原 God 引用保留原被作用者，不借当前绑定补齐。新专测保留原对象、缺证与冲突诊断，运行期 abilityReferenceInputs 尚未改为历史查询，不能把两种语义混同。
+
+Lead 对全部冻结工作区完整全量 3147/3147（264 文件，136791.5126 ms），独立 dev 24/24（6 文件，9512.1339 ms），0 失败、取消、跳过；六项静态全部通过（747 模块、4579 导入、873 语法文件、613 边界文件）。本次工作区还包含下一段 typed O/J proof，分别提交，不把它算作本段已完成。此前全量失败均未计通过；六份整局样本期望未改。日志为 handoff 的 3c-proofs-frozen-full.log、3c-proofs-frozen-dev.log、3c-proofs-frozen-static.log。
+
+原始保护副本再次由仓库 CLI 转换到 website-3c-proofs-final.sqlite，独立证明整份重推报告等于修复基线：19 房、22 局、16 相同、0 不同、6 缺证、0 不支持；33 行、23 个保存结算载体、汇总、26 个 attempt、43 张其余表与原始文件签名不变。证据为 latest 的 conversion-3c-proofs-final.json、rederive-3c-proofs-final.json、independent-parity-3c-proofs-final.json。历史查询的缺失外键明确拒绝仍会暴露在声明、归档和 demo 的精确查询，不是玩家新规则裁定；两个平铺适配与总 reader 尚未删除，3c 未完成。

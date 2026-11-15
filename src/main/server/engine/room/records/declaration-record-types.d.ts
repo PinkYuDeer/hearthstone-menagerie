@@ -74,13 +74,19 @@ export interface DeclarationRecords { uses: DeclarationUse[]; diceRolls: DiceRol
 export type DeclarationRoom = DraftRoom;
 
 /** Derived coordinates only: S input and J ruling remain separate original records. */
-export interface DeclarationIdentity {
-  useId: string; instanceId: string | null; selectedAnimalKey: AnimalKey; animalKey: AnimalKey | null;
+export interface AbilityRelationIdentity {
+  instanceId: string | null; selectedAnimalKey: AnimalKey; animalKey: AnimalKey | null;
   origin: 'native' | 'copy' | 'symbiosis'; actorType: 'player' | 'god'; ownerId: string | null;
   subjectId: PlayerId | null; grantUseId: string | null; relationState?: 'unknown' | 'conflict';
 }
+export interface DeclarationIdentity extends AbilityRelationIdentity { useId: string }
+/** A historical J reference is not a declaration and never acquires a useId. */
+export interface AbilityReferenceIdentity extends AbilityRelationIdentity { reviewId: string }
 export interface DeclarationIdentityDiagnostic {
   code: string; useId: string | null; candidateUseIds?: string[];
+}
+export interface AbilityReferenceIdentityDiagnostic {
+  code: string; reviewId: string | null; candidateUseIds?: string[];
 }
 /** References, not copies or normalized declarations. Linking never adjudicates activity. */
 export interface DeclarationLink {

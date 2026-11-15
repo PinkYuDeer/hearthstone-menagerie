@@ -35,6 +35,8 @@ export type DeclarationReviewPayload<K extends ReviewAnimal> =
   K extends keyof DeclarationReviewPayloadByAnimal ? DeclarationReviewPayloadByAnimal[K] : never;
 export interface AbilityReviewReference {
   animalKey: string; playerId: string; ownerId?: string; actorType?: 'player' | 'god';
+  /** Original historical copy FK only; absence is never inferred from current grants. */
+  sourceUseId?: string;
 }
 export interface AbilityInterruption {
   useId: string; instanceId: string | null; sourceUseId: string; sourceInstanceId: string;
