@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { loadState, openRoomStore, persistRoomTransition, persistFullState, createRoomTransactions }
   from '#server/http/room-store.mjs';
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { RoomEngine } from "#server/engine/room/engine.mjs";
 import { validateAllowedAnimalKeys } from "#server/engine/room/commands/draft.mjs";
 import { createSessionHttp } from '#server/http/routes/sessions.mjs';
@@ -109,6 +110,7 @@ export async function createServer(options = {}) {
     }
   }
   const savedState = store.state;
+  const observationRepository = createObservationRepository({ db: store.db });
   const refreshCoinsEnabled = options.refreshCoinsEnabled === true;
   const betaTestRoomsEnabled = options.betaTestRooms === true;
   if (refreshCoinsEnabled && options.authEnabled === false) throw new Error('刷新币须启用账户认证');
@@ -121,7 +123,9 @@ export async function createServer(options = {}) {
     refreshCoinBalance: (player, room) => refreshCoinBalances?.balance(player, room),
     refreshCoinBalanceAfterSpend: (player, room, cost) => refreshCoinBalances?.afterSpend(player, room, cost),
   } : {};
-  const engine = new RoomEngine(savedState, { ...options.engineOptions, ...refreshCoinOptions, attachmentResolver,
+  const engine = new RoomEngine(savedState, { ...options.engineOptions, ...refreshCoinOptions, attachmentResolver, observationRepository,
+    getVerifiedCardCatalog: options.engineOptions?.getVerifiedCardCatalog ?? options.getVerifiedCardCatalog
+      ?? cardCatalogRegistry.getVerifiedCardCatalog,
     refreshAnimalEnabled: refreshCoinsEnabled, fullCompanionTestOnly: false, betaTestRoomsEnabled });
   const { queueMutation, transaction, NO_MUTATION, mutationQueues } = createRoomTransactions({ engine, store });
   // Read-only paths use the frozen stored record instead of a full private copy.
@@ -224,7 +228,7 @@ export async function createServer(options = {}) {
   const projectLiveStage = createIngestLiveStageProjector({ now: options.ingestCompanionNow });
   const { actorForToken, viewerFor, viewRoom, refreshRoomProjection } = createRoomView({ storedRoom,
     session: token => engine.session(token), isJudge: (room, actor) => engine.isJudge(room, actor),
-    getRoom: (id, token) => engine.getRoom(id, token),
+    getRoom: (id, token) => engine.getRoom(id, token), getPrivateRoom: id => engine.getPrivateRoom(id),
     companionSelections: id => ingestCompanionPresence.selections(id),
     companionConnections: id => ingestCompanionPresence.connections(id),
     companionParty: id => ingestCompanionPresence.party(id),

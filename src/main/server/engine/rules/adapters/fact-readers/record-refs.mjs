@@ -1,3 +1,4 @@
+import { automaticObservationField, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { factInput, factObservation, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 import { canonicalFactKey, human, uniqueRefs, roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 
@@ -37,7 +38,7 @@ export function sourceRefs(room, record, collection) {
     delete key.entry;
     Object.assign(key, row.entryData.id != null ? { entryId: row.entryData.id } : { entryIdentity: identity.entry });
   }
-  const ledger = room.current?.ingestCombatLedger;
+  const ledger = automaticObservationField(room, observationScope(room), 'ingestCombatLedger').value;
   const registrations = sameScope(ledger?.scope, roomScope(room)) ? Object.values(ledger.registrations ?? {})
     .filter(saved => saved.recordId === row.id && saved.logicalKey === observation?.ingestCombat?.logicalKey) : [];
   const evidenceRefs = uniqueRefs([...(observation?.evidenceRefs ?? []), ...(observation?.ingestCombat?.evidenceRefs ?? []),

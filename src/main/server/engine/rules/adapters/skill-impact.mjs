@@ -1,4 +1,5 @@
 import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
+import { observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 /** Historical skill-impact attribution for settled rounds. Moved out of the
  * old engine so deleting skills.mjs leaves account and animal statistics
  * intact. Source: beta-new-engine-20261107 stage 08 cutover. */
@@ -33,21 +34,24 @@ const completeScope = (scope, fields) => !!scope && fields.every(field => Object
  * conflicting coordinates cannot certify an early terminal; no live state is
  * borrowed and no saved score is evaluated again. */
 function archivedRuleContext(room, round) {
-  const full = ['ingestFactPool', 'ingestCombatLedger', 'ingestLionLedger', 'ingestHawkLedger', 'ingestSettlementLedger']
-    .filter(field => round[field] != null).map(field => round[field].scope);
+  const current = round;
+  const selected = { id: room.id, roundNumber: round.number, current, observationInputs: round.observationInputs };
+  const scope = observationScope(selected);
+  const inputs = selected.observationInputs;
+  const full = [round.records?.observations?.scope, inputs?.scope, inputs?.factPool?.scope,
+    ...['ingestCombatLedger', 'ingestLionLedger', 'ingestHawkLedger', 'ingestSettlementLedger']
+      .map(field => inputs?.automatic[field]?.scope)].filter(value => value != null);
   const manual = list(round.records?.facts?.entries).map(row => row.scope);
   if (full.some(scope => !completeScope(scope, scopeFields)) || manual.some(scope => !completeScope(scope, manualScopeFields))) return null;
   const scopes = [...full, ...manual];
   if (scopes.some(scope => scope.roomId !== room.id || scope.roomRound !== round.number)) return null;
-  const attemptId = Object.hasOwn(round, 'companionAttemptId') ? round.companionAttemptId : scopes[0]?.attemptId ?? null;
+  const attemptId = scope.attemptId;
   if (!identifier(attemptId) || scopes.some(scope => scope.attemptId !== attemptId)
     || full.some(scope => scope.gameUuid !== full[0].gameUuid)) return null;
-  const current = { ...round, companionAttemptId: attemptId };
   const godId = round.godResult?.playerId;
-  return { id: room.id, roundNumber: round.number, current,
+  return { ...selected,
     players: [...new Set(Object.keys(round.records?.draft?.picks ?? {}))].map(id => ({ id })),
-    god: godId == null ? null : { id: godId },
-    formalCompanion: full.length ? { roomRound: round.number, gameUuid: full[0].gameUuid } : undefined };
+    god: godId == null ? null : { id: godId } };
 }
 
 /** Current grant semantics identify protection; a payload alone is not proof of

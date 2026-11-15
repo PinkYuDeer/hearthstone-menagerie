@@ -4,6 +4,8 @@
 /** @typedef {import('./records/receipt-record-types.js').DeliveryReceiptInput} DeliveryReceiptInput */
 /** The sole derivation boundary. Commands return record patches, never results. */
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { obligationExecutionRange } from '#server/engine/rules/shared/receipt-records.mjs';
@@ -53,18 +55,13 @@ const select = (object, keys) => /** @type {Partial<T>} */ (
   Object.fromEntries(keys.filter(key => own(object, key)).map(key => [key, copy(object[key])])));
 const encoded = value => canonicalText(value);
 const scopeOf = room => ({ roomId: room.id, roomRound: room.roundNumber,
-  attemptId: room.current?.companionAttemptId ?? null,
-  gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null });
-const currentFields = ['records', 'companionAttemptId', 'companionAttemptStartedAt',
-  'combatEvents', 'combatReports',
-  'battleReports', 'damageReports', 'achievementReports',
-  'earlyGameEndObservations',
-  'formalExecutionEvidence', 'ingestSettlementReviews', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger',
-     'ingestEvidence', 'ingestCoinCapLedger', 'formalExecutionPenalties'];
+  attemptId: room.current?.records.observations.attempt?.id ?? room.current?.records.observations.scope?.attemptId ?? null,
+  gameUuid: room.current?.records.observations.scope?.gameUuid ?? null });
+const currentFields = ['records'];
 const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
   'orderBasis', 'revision', 'roundNumber', 'phase', 'createdAt', 'players', 'formerPlayers', 'judges', 'god',
   'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'settings',
-  'betaTest', 'liveTest', 'demo', 'tutorial', 'formalCompanion'];
+  'betaTest', 'liveTest', 'demo', 'tutorial'];
 const godFields = [];
 const draftFields = ['rulesVersion', 'bans', 'banConfirmations', 'picks', 'pickConfirmations', 'drawStartedAt',
   'drawConfirmations', 'refreshes', 'abilitySelections', 'godAnimalKey', 'godChosenAt'];
@@ -77,18 +74,19 @@ const decisionFields = ['declarationReviews','reportReviews','coverageReviewHist
   'coverageDecisions','ruleHistory','observationReviews','phaseTransitions','executionPenaltyReviews'];
 const declarationPaths = ['current.records.declarations.uses', 'current.records.declarations.diceRolls'];
 const declarationReceiptFields = ['id', 'operationId', 'replies', 'acknowledgedAt', 'obligationBindings', 'collaboration'];
+const observationFields = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'];
 const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementFactOperations',
   'notificationConfirmations', 'executionConfirmations', 'obligations'];
-const formalRecordFields = ['enabled', 'version', 'roomRound', 'gameUuid', 'ingest', 'gameClock', 'gameClockBinding', 'gameClockRevision',
-  'gameNames', 'leaderboards', 'actualBattles', 'battles', 'rosterStatus', 'coinCaps', 'gameOver', 'healthRounds', 'heroRounds', 'roundStartPlaces'];
 const ARCHIVE_PATHS = Object.freeze(['rounds', 'betaGameAttempts']);
 // Frozen game archives may only grow by the two real archive transitions: the
 // settlement commit (including the overtime shortcut) and the next-game reset.
 const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'restart_beta_game']);
 // Only whole root records that lifecycle transitions replace may be deleted;
 // leaves such as committed dice locks stay write-protected even for a deletion.
-const DELETABLE_PATHS = Object.freeze(['formalCompanion']);
-export const RECORD_PATHS = Object.freeze(['formalCompanion', 'current', ...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
+/** @type {readonly string[]} */
+const DELETABLE_PATHS = Object.freeze([]);
+export const RECORD_PATHS = Object.freeze(['current', ...rootFields.filter(key => !['id', 'revision', 'phase'].includes(key)),
+  ...observationFields.map(key => `current.records.observations.${key}`),
   ...receiptFields.map(key => `current.records.receipts.${key}`),
   ...decisionFields.map(key => `current.records.decisions.${key}`), ...factFields.map(key => `current.records.facts.${key}`),
      ...declarationPaths, ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
@@ -104,11 +102,9 @@ const runtime = engine => {
 };
 /** @param {DraftRoom} room */
 function records(room) {
-  /** @type {Partial<DraftRoom> & { current: DraftRoom['current'] }} */
-  const result = { ...select(room, rootFields.filter(key => key !== 'formalCompanion')),
+  /** @type {Partial<DraftRoom> & Pick<DraftRoom, 'id'|'roundNumber'> & { current: DraftRoom['current'] }} */
+  const result = { id: room.id, roundNumber: room.roundNumber, ...select(room, rootFields),
     current: /** @type {DraftRoom['current']} */ (select(room.current, currentFields)) };
-  if (room.formalCompanion) result.formalCompanion = select(room.formalCompanion, formalRecordFields);
-  if (room.current?.ingestSettlementLedger) result.current.ingestSettlementLedger = select(room.current.ingestSettlementLedger, ['scope', 'ownership', 'acceptedFacts', 'automaticPlacements', 'automaticEliminationRounds']);
   result.current.god = select(room.current.god, godFields);
   if (own(room.current.records.receipts, 'declarationReceipts'))
     result.current.records.receipts.declarationReceipts = room.current.records.receipts.declarationReceipts.map(row =>
@@ -123,7 +119,7 @@ function lastDefinition(record) {
 /** Detached coordinates for the existing rules readers; no output is read back. */
 /** @param {DraftRoom} work */
 function ruleInput(work) {
-  const input = { ...records(work), rounds: /** @type {DraftRoom['rounds']} */ ([]) }, god = input.current.god;
+  const input = { ...records(work), observationInputs: work.observationInputs, rounds: /** @type {DraftRoom['rounds']} */ ([]) }, god = input.current.god;
   if (input.current.records.decisions.godBinding) {
     const { playerId, gameRound, alivePlayerIds, rankings } = input.current.records.decisions.godBinding;
     Object.assign(god, { boundPlayerId: playerId, boundAtGameRound: gameRound,
@@ -158,13 +154,30 @@ function ruleInput(work) {
   // Cross-game target policy reads frozen declarations, never archived scores or
   // old rule caches. Keep only the exact history adapter's canonical metadata.
   input.rounds = (work.rounds ?? []).map(round => ({ ...select(round,
-    ['number', 'roundNumber', 'records', 'confirmedAt']), records: copy(round.records),
+    ['number', 'roundNumber', 'records', 'confirmedAt', 'observationInputs']), records: copy(round.records),
   god: select(round.god, ['id', 'ownerId', 'boundPlayerId']) }));
   // The rules boundary clones its own immutable projection; this detached input
   // is never retained or written back, so cloning it again would only cost time.
   return input;
 }
-function derive(runtime, work) { return readonly(sync(runtime.derive(runtime.options.ruleSet ?? RULE_SET, ruleInput(work)))); }
+function observationOptions(runtime, section, current = false) {
+  const digest = section.records.observations?.watermarks?.digest;
+  const getVerifiedCardCatalog = (current ? runtime.admissionOptions?.getVerifiedCardCatalog : undefined)
+    ?? runtime.catalogProviders.get(digest) ?? runtime.options.getVerifiedCardCatalog;
+  return { ...runtime.options, getVerifiedCardCatalog };
+}
+/** Resolve exact references into a detached RAM carrier. Persisted state never receives source bodies. */
+function observationRoom(runtime, work) {
+  const sources = runtime.observationTransaction ?? runtime.observationRepository;
+  return { ...work, observationInputs: resolveObservationInputs(work, work.current, work.roundNumber, sources,
+    observationOptions(runtime, work.current, true)),
+  rounds: (work.rounds ?? []).map(round => round.records.observations ? { ...round,
+    observationInputs: resolveObservationInputs(work, round, round.number ?? round.roundNumber, sources,
+      observationOptions(runtime, round)) } : round) };
+}
+function derive(runtime, work) {
+  return readonly(sync(runtime.derive(runtime.options.ruleSet ?? RULE_SET, ruleInput(observationRoom(runtime, work)))));
+}
 
 /** Only the final definition of a transaction receives a generation. */
 /** @param {DraftRoom} work
@@ -205,7 +218,6 @@ const recordShapes = {
   players: ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
     'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
   god: ['id', 'name', 'automatic'],
-  formalCompanion: formalRecordFields,
   'current.records.decisions.godBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
   'current.records.receipts.declarationReceipts': declarationReceiptFields,
   'current.records.decisions.declarationReviews': ['id', 'abilityRef', 'payload', 'status', 'resolvedAt', 'approvedAt',
@@ -215,9 +227,6 @@ const recordShapes = {
 };
 function checkRecordShape(path, value) {
   if (path === 'current.records.decisions.godBinding' && value === null) return;
-  if (path === 'current.ingestSettlementLedger' && (!value || Array.isArray(value)
-      || Object.keys(value).some(key => !['scope', 'ownership', 'acceptedFacts', 'automaticPlacements', 'automaticEliminationRounds'].includes(key))))
-    throw new TypeError('Settlement ledger can only contain physical source records');
   const fields = recordShapes[path];
   if (fields) for (const row of Array.isArray(value) ? value : [value])
     if (!row || Object.keys(row).some(key => !fields.includes(key))) throw new TypeError(`Record contains a projected field: ${path}`);
@@ -247,7 +256,7 @@ function patchRecords(work, patch, command) {
   }
   // Whole-collection writes may not smuggle projected skill fields.
   if (command.resetCurrent && patch && own(patch, 'current')) {
-    if (Object.keys(patch).some(path => !['current', 'rounds', 'roundNumber', 'betaGameAttempts', 'plannedRounds', 'formalCompanion', 'betaTest', 'players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
+    if (Object.keys(patch).some(path => !['current', 'rounds', 'roundNumber', 'betaGameAttempts', 'plannedRounds', 'betaTest', 'players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
     if (Object.keys(patch.current ?? {}).some(key => ![...currentFields, 'god'].includes(key)))
       throw new TypeError('Reset command contains a projected field');
   }
@@ -315,7 +324,8 @@ function project(runtime, work, derivation, at) {
   const final = Object.freeze({ ...derivation, obligationState: obligations });
   // Frozen archives are read-only for the projector and can be shared; only the
   // detached record view needs its own top-level containers.
-  const projectionInput = { ...records(work), rounds: work.rounds ?? [] };
+  const observed = observationRoom(runtime, work);
+  const projectionInput = { ...records(work), observationInputs: observed.observationInputs, rounds: observed.rounds };
   const patch = sync(runtime.project(readonly(projectionInput), final));
   assertProjectionPatch(patch);
   if (!isDeepStrictEqual(patch['current.obligations'], obligations))
@@ -341,6 +351,7 @@ function operationIdentity(room, actor, payload) {
     .filter(([key]) => !['revision', 'operationId'].includes(key))) });
 }
 export function initializeEngine(engine, options = {}) {
+  const observationRepository = options.observationRepository ?? createObservationRepository();
   const privateCapabilities = ['setup', 'declaration', ...Object.keys(INGEST_CAPABILITY_COMMANDS)];
   if (Object.keys(options.capabilities ?? {}).some(key => privateCapabilities.includes(key)))
     throw new TypeError('Setup, declaration and ingest capabilities are private');
@@ -365,7 +376,8 @@ export function initializeEngine(engine, options = {}) {
       { animals: (options.ruleSet ?? RULE_SET).animals, params: (options.ruleSet ?? RULE_SET).params })),
     now: options.now ?? (() => new Date().toISOString()),
     id: options.id ?? randomUUID, randomInt: options.randomInt ?? randomInt,
-    token: options.token ?? (() => randomBytes(24).toString('base64url')), options: Object.freeze({ ...options }) });
+    token: options.token ?? (() => randomBytes(24).toString('base64url')), observationRepository, catalogProviders: new Map(),
+    options: Object.freeze({ ...options, observationRepository }) });
 }
 function rebuildEngine(engine, state = {}) {
   const rt = runtime(engine), next = { sessions: copy(state.sessions ?? {}), rooms: {}, operations: { ...(state.operations ?? {}) } };
@@ -397,12 +409,13 @@ function patchSessions(previous, changes = {}) {
 /** @param {string | { token?: string } | null} [supplied] */
 function readRoom(engine, roomId, supplied = null, privateView = false) {
   const rt = runtime(engine), room = lookup(rt.state.rooms, roomId); if (!room) reject('房间不存在', 404);
-  if (privateView) return copy(room);
+  const observed = observationRoom(rt, room);
+  if (privateView) return copy(observed);
   const actor = authenticate(rt.state.sessions, room, supplied, null, rt.capabilities);
   // Stored rooms are only ever replaced, never edited in place (every write path
   // copies first), so the record itself is frozen and projected without a copy.
   // The projection's single clone is the caller's own mutable output.
-  return sync(rt.publicRoom(readonly(room), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null }));
+  return sync(rt.publicRoom(readonly(observed), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null }));
 }
 export function querySession(engine, token) {
   const session = lookup(runtime(engine).state.sessions, token); if (!session) reject('请先选择身份登录', 403); return copy(session);
@@ -461,9 +474,10 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   revision(before, payload);
   if (command.phases && !command.phases.includes(before.phase)) reject(`当前阶段不能执行此操作（${before.phase}）`, 409);
   if (before.phase === 'finished' && !command.allowFinished) reject('已归档的对局不能修改', 409);
-  const previous = readonly(before), work = copyRoom(before), frozenPayload = readonly(copy(payload));
+  const previous = readonly(observationRoom(rt, before)), work = copyRoom(before), frozenPayload = readonly(copy(payload));
   const suppliedToken = typeof supplied === 'string' ? supplied : supplied?.token;
   const at = rt.now(), ctx = Object.freeze({ actor, at, id: rt.id, token: rt.token, randomInt: rt.randomInt,
+    observationSources: rt.observationTransaction,
     session: suppliedToken == null ? null : readonly(copy(lookup(rt.state.sessions, suppliedToken))),
     sessions: readonly(copy(rt.state.sessions)), options: rt.admissionOptions ? Object.freeze({ ...rt.options, ...rt.admissionOptions }) : rt.options,
     ruleSet: rt.options.ruleSet ?? RULE_SET,
@@ -493,7 +507,7 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   appendDeliveries(work, previous, output.deliveries, command, ctx);
   let derivation = before.phase === 'finished' ? null : derive(rt, work);
   if (command.advance) {
-    const nextPhase = sync(command.advance(readonly(copy(work)), frozenPayload, Object.freeze({ ...ctx, derivation })));
+    const nextPhase = sync(command.advance(readonly(observationRoom(rt, copy(work))), frozenPayload, Object.freeze({ ...ctx, derivation })));
     if (nextPhase != null && !['lobby', 'draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement', 'finished'].includes(nextPhase))
       throw new TypeError('Advance can only return a valid phase');
     if (nextPhase != null && nextPhase !== work.phase) { work.phase = nextPhase; derivation = derive(rt, work); }
@@ -505,7 +519,7 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   immutableArchives(before, work, command);
   work.revision = before.revision + 1;
   // Rendering and replay-result cloning must also succeed before either commit.
-  const rendered = sync(rt.publicRoom(readonly(work), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null }));
+  const rendered = sync(rt.publicRoom(readonly(observationRoom(rt, work)), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null }));
   const result = output.result === undefined ? rendered : copy(output.result);
   const operation = operationId ? { identity, result: copy(result) } : null;
   // Operation results are immutable values: a shallow copy is enough because the
@@ -523,8 +537,9 @@ function containerTransaction(engine, definition, payload) {
   if (!definition || typeof definition.write !== 'function') throw new TypeError('Invalid container operation');
   const before = readonly(copy(rt.state));
   const ctx = Object.freeze({ at: rt.now(), id: rt.id, token: rt.token, randomInt: rt.randomInt, options: rt.options,
+    observationSources: rt.observationTransaction,
     session(token) { const found = lookup(before.sessions, token); if (!found) reject('请先选择身份登录', 403); return found; },
-    publicRoom(room, actor = { role: 'observer' }) { return copy(sync(rt.publicRoom(readonly(copy(room)), actor))); } });
+    publicRoom(room, actor = { role: 'observer' }) { return copy(sync(rt.publicRoom(readonly(observationRoom(rt, copy(room))), actor))); } });
   const output = sync(definition.write(before, readonly(copy(payload)), ctx)) ?? {};
   if (Object.keys(output).some(key => !['sessions', 'createRooms', 'removeRooms', 'roomPatches', 'result'].includes(key)))
     throw new TypeError('Invalid container transaction output');
@@ -578,8 +593,14 @@ export function runContainer(engine, definition, payload = {}) {
 function exclusive(engine, operation) {
   const rt = runtime(engine);
   if (rt.busy) throw new TypeError('Nested room transactions are not allowed');
+  const sources = rt.observationRepository.begin();
   rt.busy = true;
-  try { return operation(); } finally { rt.busy = false; }
+  rt.observationTransaction = sources;
+  try {
+    const result = operation();
+    sources.commit();
+    return result;
+  } finally { delete rt.observationTransaction; rt.busy = false; }
 }
 export function runCommand(engine, roomId, supplied, payload = {}, capability = null) {
   return exclusive(engine, () => executeCommand(engine, roomId, supplied, payload, capability));
@@ -599,8 +620,12 @@ export function runIngestCommand(engine, roomId, payload, capability, options = 
     const rt = runtime(engine), room = lookup(rt.state.rooms, roomId);
     if (!room) reject('房间不存在', 404);
     rt.admissionOptions = options;
-    try { return executeCommand(engine, roomId, null, { ...payload, revision: room.revision }, rt.capabilities[capability]); }
-    finally { delete rt.admissionOptions; }
+    try {
+      const result = executeCommand(engine, roomId, null, { ...payload, revision: room.revision }, rt.capabilities[capability]);
+      if (result?.changed === true && payload.snapshot?.digest && options.getVerifiedCardCatalog)
+        rt.catalogProviders.set(payload.snapshot.digest, options.getVerifiedCardCatalog);
+      return result;
+    } finally { delete rt.admissionOptions; }
   });
 }
 export function restoreEngine(engine, state = {}) {

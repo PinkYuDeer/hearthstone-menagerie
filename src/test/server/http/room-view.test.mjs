@@ -10,10 +10,12 @@ function fixture(extra = {}) {
     { id: 'departed', seat: 2, membership: 'left', sessionToken: 'departed-token' },
     { id: 'unseated', seat: null, sessionToken: 'unseated-token' },
   ] };
+  const canonicalRoom = structuredClone(privateRoom);
   const sessions = new Map(privateRoom.players.map(player => [player.sessionToken,
     { role: 'player', token: player.sessionToken }]));
   sessions.set('judge-token', { role: 'judge', token: 'judge-token' });
   const inputs = {
+    getPrivateRoom: id => { calls.push(['canonical', id]); return canonicalRoom; },
     storedRoom: id => { calls.push(['stored', id]); return privateRoom; },
     session: token => { calls.push(['session', token]); return sessions.get(token); },
     isJudge: (_room, actor) => actor.role === 'judge',
@@ -30,7 +32,7 @@ function fixture(extra = {}) {
     betaTestRoomsEnabled: true, refreshCoinsEnabled: false, ...extra,
   };
   const view = createRoomView(inputs);
-  return { view, calls, privateRoom, inputs };
+  return { view, calls, privateRoom, canonicalRoom, inputs };
 }
 
 test('view construction does not call injected dependencies; only an active claimed seat gets a player viewer', () => {
@@ -65,11 +67,11 @@ test('HTTP view overlays the public projection only; retry keys remain owner-onl
   assert.deepEqual(observer.current.animalRefreshes, [{ playerId: 'owner' }, { playerId: 'other' }]);
   assert.deepEqual(f.privateRoom, before);
   const liveRooms = f.calls.filter(call => call[0] === 'live').map(call => call[1]);
-  assert.deepEqual(liveRooms, [owner, judge, observer]);
+  assert.deepEqual(liveRooms, [f.canonicalRoom, f.canonicalRoom, f.canonicalRoom]);
   assert.ok(liveRooms.every(room => room !== f.privateRoom));
   assert.deepEqual(f.calls.filter(call => call[0] !== 'live'), [
-    ['stored', 'room'], ['session', 'owner-token'], ['project', 'room', 'owner-token'],
-    ['stored', 'room'], ['session', 'judge-token'], ['project', 'room', 'judge-token'],
-    ['stored', 'room'], ['project', 'room', null],
+    ['stored', 'room'], ['session', 'owner-token'], ['project', 'room', 'owner-token'], ['canonical', 'room'],
+    ['stored', 'room'], ['session', 'judge-token'], ['project', 'room', 'judge-token'], ['canonical', 'room'],
+    ['stored', 'room'], ['project', 'room', null], ['canonical', 'room'],
   ]);
 });

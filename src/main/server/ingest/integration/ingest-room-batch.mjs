@@ -27,7 +27,7 @@ export function ingestRoomEventRound(event) {
 export function planIngestRoomAdmission({ room, events, snapshot, prepared }) {
   if (!room) return { admitted: [], skipped: events.map(event => ({ event, reason: 'missing_room' })) };
   const admitted = [], skipped = [];
-  const bound = room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null;
+  const bound = room.current?.records.observations.scope?.gameUuid ?? null;
   for (const event of events) {
     if (event.roomId !== room.id || ingestRoomEventRound(event) !== (room.roundNumber ?? 0)) {
       skipped.push({ event, reason: 'stale_room_round' }); continue;

@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { factInput } from '#server/engine/rules/shared/fact-records.mjs';
@@ -18,10 +19,10 @@ import { applyProductionFact } from '#test/server/engine/rules/kit/production-fa
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-08T11:30:00.000Z';
 function room() {
-  return { id: 'physical-record-room', roundNumber: 1, phase: 'playing',
+  return observationInputRoom({ id: 'physical-record-room', roundNumber: 1, phase: 'playing',
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], players: ids.map((id, index) => ({ id, seat: index + 1 })),
     rounds: [], settings: {}, current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) , facts: { ...createFactRecords(), physicalPlacements: [], eliminationRounds: {}, entries: [] }}, god: {},        rankings: [],   combatEvents: [], battleReports: [],
-      adjustments: {}, notes: {} } };
+      adjustments: {}, notes: {} } }, { scope: { roomId: 'physical-record-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } });
 }
 function fact(input, kind, key, value, id = kind) {
   applyProductionFact(input, { type: 'record_rule_fact', operationId: `physical-record-${input.current.records.facts.entries.length}`,
@@ -73,9 +74,9 @@ test('source-active real deaths choose the earliest round, but later ghost battl
 
 test('record combat filtering never reads a retired blast cache, including when manual scalar exists', () => {
   const input = room(); input.current.records.facts.eliminationRounds.B = 7;
+  setReportCases(input, 'combatEvents', [{ claim: event('wrong', 'A', 'B', 3) }, { claim: event('correct', 'A', 'B', 7) }]);
   Object.defineProperty(input.current, 'pufferfishAutomaticEliminations', { enumerable: true,
     get() { throw new Error('retired blast cache was read'); } });
-  setReportCases(input, 'combatEvents', [{ claim: event('wrong', 'A', 'B', 3) }, { claim: event('correct', 'A', 'B', 7) }]);
   assert.doesNotThrow(() => effectiveEvents(input));
   assert.deepEqual(effectiveFactEvents(input).map(row => factInput(row).id), ['correct']);
 });
@@ -99,7 +100,7 @@ test('explicit terminal fact is authoritative for exported and default readers w
 
 test('sealed physical placement and death pool determine terminal without a persisted ranking projection', () => {
   const input = room();
-  input.current.ingestFactPool = { scope: { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: null },
+  input.observationInputs.factPool = { scope: { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: null },
     facts: [{ kind: 'placement.final', key: { playerId: 'B' }, state: 'known', value: { rank: 2 }, source: 'ingest_auto', refs: [] },
       { kind: 'eliminationRound', key: { playerId: 'B' }, state: 'known', value: { gameRound: 20 }, source: 'ingest_auto', refs: [] }] };
   const before = structuredClone(input), facts = createRoomFacts(input);

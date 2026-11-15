@@ -2,6 +2,7 @@ import { createCardCatalogHttp, ruleSnapshotCardBuilds } from '#server/engine/ve
 import { createIngestRuleEvidenceStore } from '#server/ingest/integration/ingest-rule-evidence.mjs';
 import { createIngestRoomEventConsumer, createIngestRoomEventReader } from '#server/ingest/integration/ingest-room-events.mjs';
 import { planIngestRoomAdmission, ingestRoomEventMetadata } from '#server/ingest/integration/ingest-room-batch.mjs';
+import { observationReferences } from '#server/engine/room/records/observation-sources.mjs';
 import { persistRoomTransition } from '#server/http/room-store.mjs';
 
 /** Assembly only: callers provide the server's shared mutation queue, transaction
@@ -13,6 +14,7 @@ export function createIngestRuntime({ engine, store, queueMutation, transaction,
   pollMs ??= 250;
   fetchImpl ??= fetch;
   const db = store.db;
+  const observationRepository = engine.options.observationRepository;
   const cardCatalogHttp = createCardCatalogHttp({ service: cardCatalogService });
   const captureCardCatalogs = () => {
     if (getVerifiedCardCatalog) return getVerifiedCardCatalog;
@@ -87,6 +89,7 @@ export function createIngestRuntime({ engine, store, queueMutation, transaction,
       initialCursor: cursorRow?.cursor ?? 0,
       batchSize,
       transaction: (operation, batch) => queueMutation(async () => {
+        const sourceCheckpoint = observationRepository.checkpoint();
         const roomIds = [...new Set(batch.events.map(event => event.roomId))];
         const before = { version: 1, rooms: Object.fromEntries(roomIds.filter(id => engine.roomState(id))
           .map(id => [id, engine.roomState(id)])) };
@@ -102,10 +105,12 @@ export function createIngestRuntime({ engine, store, queueMutation, transaction,
             for (const event of stagedEvents) saveEvent.run(event.eventId, event.roomId, event.roomRev, appliedAt);
             saveCursor.run(consumerName, stagedCursor, appliedAt);
             stagedRuleEvidence?.persist();
+            observationRepository.persistReferences(Object.values(after.rooms).flatMap(observationReferences));
           });
           for (const room of stagedRooms) publish(room);
           return result;
         } catch (error) {
+          observationRepository.rollback(sourceCheckpoint);
           for (const id of roomIds) engine.rollbackRoom(id, before.rooms[id] ?? null);
           throw error;
         } finally { stagedCursor = null; stagedRooms = []; stagedEvents = []; stagedRuleEvidence = null; }

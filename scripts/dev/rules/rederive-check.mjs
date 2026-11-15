@@ -1,7 +1,7 @@
 import { lstat, realpath } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readSnapshotRooms } from '#scripts/dev/rules/export-archived-games.mjs';
+import { fileURLToPath } from 'node:url';
 import { backupsRoot, isWithin, legacyBetaDataRoot, legacyBetaV2DataRoot, liveRoot, sharedBackupsRoot } from '#server/paths.mjs';
 import { inspectArchivedGame } from '#scripts/dev/rules/archive-reconstruction.mjs';
 
@@ -58,25 +58,14 @@ export async function rederiveCheck(database) {
   const before = await copyInfo(path);
   const counts = { rooms: 0, archived: 0, matched: 0, mismatch: 0, 'not-comparable': 0, unsupported: 0 };
   const games = [];
-  const url = pathToFileURL(path);
-  url.searchParams.set('immutable', '1');
-  const db = new DatabaseSync(url.href, { readOnly: true });
-  try {
-    db.exec('PRAGMA query_only = ON; PRAGMA temp_store = MEMORY');
-    for (const row of db.prepare('SELECT id, state FROM rooms ORDER BY id').iterate()) {
-      const room = JSON.parse(row.state);
-      if (room?.id !== row.id) throw new Error('Snapshot room ID differs from its stored key');
-      if (room.rounds != null && !Array.isArray(room.rounds)) throw new Error('Invalid archive collection in SQLite copy');
-      counts.rooms++;
-      for (let index = 0; index < (room.rounds?.length ?? 0); index++) {
-        const game = inspectGame(room, index);
-        counts.archived++;
-        counts[game.status]++;
-        games.push(game);
-      }
+  for (const room of readSnapshotRooms(path)) {
+    counts.rooms++;
+    for (let index = 0; index < (room.rounds?.length ?? 0); index++) {
+      const game = inspectGame(room, index);
+      counts.archived++;
+      counts[game.status]++;
+      games.push(game);
     }
-  } finally {
-    db.close();
   }
   const after = await copyInfo(path);
   if (before.ino !== after.ino || before.size !== after.size || before.mtimeNs !== after.mtimeNs) {

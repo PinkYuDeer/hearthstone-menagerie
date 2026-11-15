@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
@@ -6,8 +7,8 @@ import assert from 'node:assert/strict';
 import { createRoomFacts, at } from '#server/engine/rules/index.mjs';
 
 // Fact-reader boundary: persisted report eligibility is resolved before animal arithmetic.
-const room = () => ({ id: 'bird-facts', roundNumber: 2, players: ['A', 'B', 'C'].map(id => ({ id })),
-  current: { records: { decisions: createDecisionRecords(),  facts: createFactRecords() }, battleReports: [] } });
+const room = () => (observationInputRoom({ id: 'bird-facts', roundNumber: 2, players: ['A', 'B', 'C'].map(id => ({ id })),
+  current: { records: { decisions: createDecisionRecords(),  facts: createFactRecords() }, battleReports: [] } }, { scope: { roomId: 'bird-facts', roomRound: 2, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));
 const report = (id, { claim = {}, review = {}, observation = null } = {}) => ({
   claim: claim === null ? null : { id, skillRequestId: 'use-A', playerId: 'A', opponentId: 'B',
     gameRound: 7, authority: 'human', ...claim },

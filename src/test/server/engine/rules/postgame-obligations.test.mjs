@@ -115,10 +115,13 @@ test('postgame adapter qualification: current automatic check → no fabricated 
     const automatic = structuredClone(real);
     if (source.submittedBy) Object.assign(automatic.current.records.facts.coverageClaims[0], source);
     else {
+      // Obsolete automatic coverage cache has no producer and is deliberately ignored.
       automatic.current.postgameCombatChecks = [{ ...automatic.current.records.facts.coverageClaims[0], status: 'approved', ...source }];
       automatic.current.records.facts.coverageClaims = [];
       automatic.current.records.decisions.reportReviews.coverageClaims = [];
     }
+    const before = structuredClone(automatic);
     assert.deepEqual(readObligationReviews(automatic, provenance), []);
+    assert.deepEqual(automatic, before);
   }
 });

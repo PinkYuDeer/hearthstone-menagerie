@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
-import { ingestObservationDigest } from '#server/engine/rules/adapters/ingest-facts.mjs';
+import { ingestObservationDigest } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
 import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
 import { roomScope, sameScope, canonicalFactKey } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 
@@ -31,7 +31,7 @@ function checked(room, payload, ctx, category) {
     : !boolean || typeof payload.approved !== 'boolean') fail('请明确选择采用当前、保留或撤回');
   if (!phases.includes(room.phase) || room.rounds?.some(round => round.number === room.roundNumber && round.confirmedAt))
     fail('已归档的对局不能复核', 409);
-  const scope = roomScope(room), pool = room.current.ingestFactPool;
+  const scope = roomScope(room), pool = room.observationInputs?.factPool;
   if (!pool || !sameScope(pool.scope, scope) || !/^[a-f0-9]{64}$/.test(pool.snapshotDigest ?? '')) fail('当前采集证据范围已变化', 409);
   const candidateCategory = category === 'combat_evidence' ? 'combat' : category;
   const found = (ctx.projection?.ingestReviews ?? []).filter(row => row.id === payload.reviewId && row.category === candidateCategory);

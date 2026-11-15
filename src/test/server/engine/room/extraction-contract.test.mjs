@@ -45,12 +45,12 @@ test('抽取路径契约：同一组上传经真实引擎 reconcile_rules 与经
   ];
   const compare = label => {
     const engineRoom = room.privateRoom(), extracted = extraction.privateRoom();
-    assert.deepEqual(extracted.current.ingestFactPool, engineRoom.current.ingestFactPool, `${label}: fact pool`);
-    assert.deepEqual(extracted.formalCompanion, engineRoom.formalCompanion, `${label}: companion record`);
-    assert.deepEqual(extracted.current.ingestCoinCapLedger, engineRoom.current.ingestCoinCapLedger, `${label}: coin-cap ledger`);
+    assert.deepEqual(extracted.observationInputs.factPool, engineRoom.observationInputs.factPool, `${label}: fact pool`);
+    assert.deepEqual(extracted.observationInputs.formal, engineRoom.observationInputs.formal, `${label}: companion record`);
+    assert.deepEqual(extracted.current.records.observations.watermarks.coinCap, engineRoom.current.records.observations.watermarks.coinCap, `${label}: coin-cap ledger`);
     assert.deepEqual(reports(extracted), reports(engineRoom), `${label}: achievement reports`);
     const engineFacts = createRoomFacts(engineRoom), extractedFacts = createRoomFacts(extracted);
-    for (const row of engineRoom.current.ingestFactPool.facts)
+    for (const row of engineRoom.observationInputs.factPool.facts)
       assert.deepEqual(extractedFacts.get(row.kind, row.key), engineFacts.get(row.kind, row.key), `${label}: ${row.kind} ${JSON.stringify(row.key)}`);
   };
   let last = null;

@@ -151,18 +151,17 @@ export function projectFormalSelectionPreviews(room, projections = [], { viewer 
   const scoped = projection => projection?.roomId === room.id && projection?.roundNumber === room.roundNumber;
   // Shared captures require the game UUID pinned by the formal authority. A
   // UUID-less capture cannot enter this route merely because the IDs coincide.
-  const expectedUuid = room.current?.formalCompanion?.gameUuid;
+  const expectedUuid = room.current?.records?.observations?.scope?.gameUuid;
   const shared = expectedUuid ? formalPlayerEvidenceStreams(room,
     projections.filter(projection => scoped(projection) && projection.gameUuid === expectedUuid), { allowObservationGaps: true }) : [];
   const sharedStage = Math.max(-1, ...shared.flatMap(stream => stream.journal.map(stage)));
   const streams = shared.filter(stream => viewer.isJudge === true || stream.projection.ownerPlayerId === viewer.playerId);
   if (viewer.authenticated === true && (viewer.isJudge === true || ids.has(viewer.playerId))) {
-    const ownRoom = { ...room, current: { ...room.current, formalCompanion: {} } };
     for (const projection of ownObservations) {
       if (!scoped(projection) || projection.gameUuid || !ids.has(projection.ownerPlayerId)
           || viewer.isJudge !== true && projection.ownerPlayerId !== viewer.playerId
           || Object.keys(projection.bindings ?? {}).length !== 1) continue;
-      for (const stream of formalPlayerEvidenceStreams(ownRoom, [projection], { allowObservationGaps: true }))
+      for (const stream of formalPlayerEvidenceStreams(room, [projection], { allowObservationGaps: true, expectedGameUuid: null }))
         if (!stream.gameUuid) streams.push(stream);
     }
   }

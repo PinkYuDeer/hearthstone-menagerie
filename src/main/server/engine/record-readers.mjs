@@ -246,7 +246,7 @@ export function evaluateLionSurvivorBoard(input) {
 }
 export function currentLionBinding(room, request) {
   const reader = loadAllAnimals().find(animal => typeof animal.records?.binding === 'function')?.records.binding;
-  return reader(room, request, { sameLionScope });
+  return reader(room, request, { lionEvidenceDigest, lionScope });
 }
 
 function recordContext() {

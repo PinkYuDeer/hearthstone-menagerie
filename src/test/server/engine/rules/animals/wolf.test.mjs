@@ -58,7 +58,7 @@ function companionObservations(builder, observations) {
     roomRound: room.roundNumber, revision: room.revision, gameUuid: 'wolf-observed-game',
     players: room.players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
-  return engine.storedRoom(room.id);
+  return engine.getPrivateRoom(room.id);
 }
 const sourceEvidenceId = effect => {
   const identity = effect.refs.find(ref => ref.kind === 'kill')?.identity;

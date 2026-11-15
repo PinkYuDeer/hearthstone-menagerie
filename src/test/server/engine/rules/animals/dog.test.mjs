@@ -59,7 +59,7 @@ function companionObservations(builder, observations) {
     roomRound: room.roundNumber, revision: room.revision, gameUuid: 'dog-observed-game',
     players: room.players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
-  return engine.storedRoom(room.id);
+  return engine.getPrivateRoom(room.id);
 }
 const own = result => result.effects.filter(row => row.source.animalKey === 'dog');
 const scored = result => own(result).filter(row => row.kind === 'score');

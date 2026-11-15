@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
@@ -94,8 +95,10 @@ test('R1.5 capacity: legacy screenshot receipts cannot replace a physical assess
   const assessment = { ...key, canUpgrade: false, acceptedCannotUpgrade: true, reviewedAt: 'reviewed',
     availableCoins: 0, upgradeCost: 6, boardMinionCount: 0, handMinionCount: 0,
     coinSpellCount: 0, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 0, shortfall: 6 };
-  assert.equal(read({ current: { ...room.current, formalUpgradeAssessments: [assessment] } }).state, 'known');
-  assert.equal(read({ current: { ...room.current, formalUpgradeAssessments: [{ ...assessment, availableCoins: assessment.upgradeCost, shortfall: 0 }] } })
+  const withAssessment = assessment => observationInputRoom({ ...room, id: 'capacity', roundNumber: 1 }, {
+    scope: { roomId: 'capacity', roomRound: 1, attemptId: null, gameUuid: null }, formal: { upgradeAssessments: [assessment] } });
+  assert.equal(read(withAssessment(assessment)).state, 'known');
+  assert.equal(read(withAssessment({ ...assessment, availableCoins: assessment.upgradeCost, shortfall: 0 }))
     .value.exceptionAccepted, false);
   for (const replacement of [
     { review, execution: { ...execution, replies: [] } },

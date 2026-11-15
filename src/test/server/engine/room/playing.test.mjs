@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
@@ -78,11 +79,13 @@ test('specific rank/death corrections supersede older generic facts and explicit
   assert.equal(createRoomFacts(f.raw()).get('eliminationRound', { playerId: deadId }).value, 12);
   f.act('set_elimination_round', { playerId: deadId, gameRound: null });
   const saved = f.engine.serialize(), raw = saved.rooms[f.room.id];
-  raw.current.ingestSettlementLedger = { scope: structuredClone(raw.current.records.facts.settlementOwnership.scope),
-    acceptedFacts: { placements: { [playerId]: { scope: structuredClone(raw.current.records.facts.settlementOwnership.scope),
-    status: 'accepted', authority: 'ingest_auto', value: 5, eventId: 'old', sealId: 'seal', cursor: 1, roomRev: 1, contextRevision: 1 } } } };
-  (raw.current.combatEvents ??= []).push({ id: 'auto-death', killerId: f.ids()[2], victimId: deadId, gameRound: 10,
-    authority: 'ingest_auto', ingestCombat: { state: 'active', authority: 'ingest_auto' } });
+  const scope = { ...raw.current.records.facts.settlementOwnership.scope, gameUuid: null };
+  Object.assign(raw, observationInputRoom(raw, { scope, automatic: {
+    ingestSettlementLedger: { scope: structuredClone(scope), acceptedFacts: { placements: { [playerId]: { scope: structuredClone(scope),
+      status: 'accepted', authority: 'ingest_auto', value: 5, eventId: 'old', sealId: 'seal', cursor: 1, roomRev: 1, contextRevision: 1 } } } },
+    combatEvents: [{ id: 'auto-death', killerId: f.ids()[2], victimId: deadId, gameRound: 10,
+      authority: 'ingest_auto', ingestCombat: { state: 'active', authority: 'ingest_auto' } }],
+  } }, f.engine.options.observationRepository));
   f.engine.restore(saved);
   assert.equal(createRoomFacts(f.raw()).get('placement.final', { playerId }).state, 'unknown');
   assert.equal(createRoomFacts(f.raw()).get('eliminationRound', { playerId: deadId }).state, 'unknown');

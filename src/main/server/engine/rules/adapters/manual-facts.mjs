@@ -1,4 +1,5 @@
 import { factRecords } from '#server/engine/rules/shared/fact-records.mjs';
+import { readIngestFact } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
 import { known, unknown, conflict, roomScope, canonicalFactKey, requestedBounds } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 
 const stable = value => value === undefined ? undefined : JSON.stringify(canonicalFactKey(value));
@@ -42,8 +43,21 @@ export function readManualFact(room, fact, key = {}) {
       if (matches(row.key ?? {}, query, fact)) return conflict('manual_fact_invalid', 'human');
     }
   }
-  if (!rows.length) return hasManualCoordinates(room, fact, query)
-    ? unknown('manual_coordinates_corrected', 'human') : null;
+  if (!rows.length) {
+    const accepted = rowsFor(room, fact);
+    const withdrawnBoard = fact.kind === 'board.recruitStart'
+      && !accepted.some(row => replacedKeys(row).some(previous => sameCoordinates(fact, previous, query)))
+      && (factRecords(room)?.entries ?? []).some(row => row.kind === fact.kind && row.status === 'withdrawn'
+        && sameRuleFactScope(row.scope, roomScope(room))
+        && replacedKeys(row).some(previous => sameCoordinates(fact, previous, query)));
+    if (withdrawnBoard) {
+      const automatic = readIngestFact(room, fact, query);
+      if (automatic && (automatic.state === 'known' || automatic.state === 'conflict'
+        || 'reason' in automatic && automatic.reason === 'automatic_observation_withdrawn')) return automatic;
+      return unknown('human_board_withdrawn', 'human');
+    }
+    return hasManualCoordinates(room, fact, query) ? unknown('manual_coordinates_corrected', 'human') : null;
+  }
   const refs = rows.map(row => ({ kind: fact.kind, source: 'human', key: { ...row.key, factId: row.id },
     identity: { factId: row.id, version: row.version }, authority: 'human' }));
   const values = rows.map(row => fact.manual.project(row.value, row.key, key));

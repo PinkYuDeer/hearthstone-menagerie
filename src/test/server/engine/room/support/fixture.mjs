@@ -1,3 +1,4 @@
+import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -16,7 +17,7 @@ export function room({ cat = false, phase = 'playing' } = {}) {
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1, sessionToken: `player-${id}`, membership: 'active' })),
     judges: [{ id: 'J', name: 'Judge' }], rounds: [], betaGameAttempts: [],
     current: { records: { draft: { ...createDraftRecords(), picks: cat ? { A: 'cat' } : {} },
-      declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords() },
+      declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() },
       god: {}, combatReports: [],
       battleReports: [], damageReports: [] } };
   if (cat) {

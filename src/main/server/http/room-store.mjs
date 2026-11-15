@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { snapshotBeforeStartup } from '#server/http/database-snapshot.mjs';
+import { observationReferences } from '#server/engine/room/records/observation-sources.mjs';
 import { logNewPhysicalConflicts } from '#server/http/room-conflicts.mjs';
 
 export async function loadState(dataFile) {
@@ -122,6 +123,7 @@ export function persistFullState(store, state) {
 /** One instance per assembled server. All domains share this queue and sentinel;
  * callers retain their existing lifecycle checks inside their operations. */
 export function createRoomTransactions({ engine, store }) {
+  const observationRepository = engine.options.observationRepository;
   const NO_MUTATION = Symbol('no-mutation');
   const mutationQueues = new Map();
 
@@ -148,22 +150,27 @@ export function createRoomTransactions({ engine, store }) {
     const key = lockKeys ?? roomId ?? 'global';
     const sessionOnly = !roomId && scope === 'sessions';
     return queueMutation(async () => {
+      const sourceCheckpoint = observationRepository.checkpoint();
       const before = roomId
         ? { version: 1, rooms: engine.roomState(roomId) ? { [roomId]: engine.roomState(roomId) } : {},
           ...(trackSessions ? { sessions: engine.sessionStates() } : {}) }
         : sessionOnly ? { version: 1, rooms: {}, sessions: engine.sessionStates() } : engine.serialize();
       try {
         const result = operation();
-        if (result === NO_MUTATION) return null;
+        if (result === NO_MUTATION) { observationRepository.rollback(sourceCheckpoint); return null; }
         const after = roomId
           ? { version: 1, rooms: engine.roomState(roomId) ? { [roomId]: engine.roomState(roomId) } : {},
             ...(trackSessions ? { sessions: engine.sessionStates() } : {}) }
           : sessionOnly ? { version: 1, rooms: {}, sessions: engine.sessionStates() } : engine.serialize();
-        persistRoomTransition(store, roomId, before, after, () => persistExtra?.(result));
+        persistRoomTransition(store, roomId, before, after, () => {
+          observationRepository.persistReferences(Object.values(after.rooms).flatMap(observationReferences));
+          persistExtra?.(result);
+        });
         logNewPhysicalConflicts(before.rooms, after.rooms);
         committed(result);
         return result;
       } catch (error) {
+        observationRepository.rollback(sourceCheckpoint);
         if (roomId) engine.rollbackRoom(roomId, before.rooms[roomId] ?? null, trackSessions ? before.sessions : undefined);
         else if (sessionOnly) engine.rollbackSessions(before.sessions);
         else engine.restore(before);

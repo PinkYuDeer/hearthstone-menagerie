@@ -30,7 +30,7 @@ async function fixture(t, { authenticated = false, engine = new RoomEngine(), re
   const { transaction, queueMutation } = createRoomTransactions({ engine, store: { db } });
   const calls = [], options = [], events = [];
   const view = createRoomView({ storedRoom: id => engine.storedRoom(id), session: token => engine.session(token),
-    isJudge: (room, actor) => engine.isJudge(room, actor), getRoom: (id, token) => engine.getRoom(id, token),
+    isJudge: (room, actor) => engine.isJudge(room, actor), getPrivateRoom: id => engine.getPrivateRoom(id), getRoom: (id, token) => engine.getRoom(id, token),
     companionSelections: () => [], companionConnections: () => [], companionParty: () => null, companionMatchmaking: () => [],
     projectLiveStage: () => null, betaTestRoomsEnabled: false, refreshCoinsEnabled: false });
   const attachments = await createRoomAttachments({ root, uuid, queueMutation, session: token => engine.session(token),
@@ -310,10 +310,11 @@ test('房间HTTP装配：证据prepare在action前，重载匹配后reconcile，
   const calls = [];
   const id = '11111111-1111-4111-8111-111111111111';
   const snapshot = { roomRound: 1, gameUuid: 'boundary-game' };
-  const room = { id, formalCompanion: { version: 2, enabled: true, ...snapshot } };
+  const room = { id, observationInputs: { scope: { roomId: id, roomRound: 1, attemptId: null, gameUuid: snapshot.gameUuid },
+    formal: { version: 2, enabled: true, ...snapshot } } };
   const actor = { name: 'Boundary#1', token: 'boundary-token' };
   const catalog = () => null;
-  const engine = { storedRoom: () => room, resolveRoomId: reference => { assert.equal(reference, id); return id; },
+  const engine = { storedRoom: () => room, getPrivateRoom: () => room, resolveRoomId: reference => { assert.equal(reference, id); return id; },
     session: () => actor, action: () => { calls.push('action'); return {}; },
     reconcileRules: (roomId, evidence, options) => {
       assert.equal(roomId, id);

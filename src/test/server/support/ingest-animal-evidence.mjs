@@ -100,7 +100,7 @@ export function evidenceGame(animalKey, {
       selected.map((_, index) => index + 1), 'snapshot events must have contiguous real source sequences');
     reducer.applyBatch(selected);
     const context = { roomId, roomRound: 1, gameUuid, revision: raw().revision,
-      attemptId: raw().current.companionAttemptId ?? null,
+      attemptId: raw().current.records.observations.attempt?.id ?? null,
       players: raw().players.map((player, index) => ({ ...player, accountId: `evidence-account-${index}` })),
       bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } };
     return createRuleSnapshot({ context, sources: [{ sourceId, accountId: `evidence-account-${localPlayerIndex}`,

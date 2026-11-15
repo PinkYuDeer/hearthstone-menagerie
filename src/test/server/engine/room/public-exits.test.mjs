@@ -1,3 +1,6 @@
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
+import { createRoomView } from '#server/http/room-view.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
@@ -36,11 +39,11 @@ function formalInput() {
     actualBattles: { raw: { evidenceRefs: ['private-raw-battle'] } }, gameClockBinding: { evidence: 'private-binding' },
     ingest: { sources: ['private-source'] } };
 }
-function input(phase) {
+function input(phase, observationRepository) {
   const value = room({ phase }); value.god = { id: 'GOD', name: 'Judge' };
   value.current.records.draft.godAnimalKey = 'peacock'; value.current.records.draft.godChosenAt = at;
   value.current.records.decisions.godBinding = { playerId: 'C', gameRound: 8, alivePlayerIds: ids, actor: 'J', at, operationId: 'private-bind-operation' };
-  value.formalCompanion = formalInput();
+  Object.assign(value, observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: 'private-game-id' }, formal: formalInput() }, observationRepository));
   value.formerPlayers = [{ id: 'OLD', name: 'Former', gameNameDisplay: { mode: 'game', gameName: 'Old game', evidenceFactId: 'former-choice' } }];
   value.current.records.draft.picks = { A: 'peacock', E: 'cat' };
   const declarations = [skill('own-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }),
@@ -54,10 +57,10 @@ function input(phase) {
   return value;
 }
 function fixture(phase = 'playing') {
-  const delivery = Symbol('delivery');
+  const delivery = Symbol('delivery'), observationRepository = createObservationRepository();
   const write = command('record_public_exit_inputs', { recordPaths: ['current.records.decisions.earlyEndDecision', 'current.records.decisions.earlyEndHistory',
-    'current.records.decisions.earlyEndGeneration', 'current.earlyGameEndObservations', 'current.records.facts.entries', 'current.records.facts.settlementClaims', 'current.records.decisions.reportReviews',
-    'current.records.receipts.declarationReceipts', 'current.records.decisions.declarationReviews', 'current.records.decisions.scoreNotes', 'players'], write: previous => {
+    'current.records.decisions.earlyEndGeneration', 'current.records.observations.sources', 'current.records.facts.entries', 'current.records.facts.settlementClaims', 'current.records.decisions.reportReviews',
+    'current.records.receipts.declarationReceipts', 'current.records.decisions.declarationReviews', 'current.records.decisions.scoreNotes', 'players'], write: (previous, _payload, ctx) => {
     const skills = structuredClone(previous.current.records.receipts.declarationReceipts), own = byId(skills, 'own-use');
     const reviews = structuredClone(previous.current.records.decisions.declarationReviews);
     byId(reviews, 'own-use').judgeUpdates = [structuredClone(ownUpdate)];
@@ -79,8 +82,9 @@ function fixture(phase = 'playing') {
       review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'current approved', factVersion: 2 },
       history: [{ id: 'supplement-history-1', status: 'rejected',
         review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'old private review', factVersion: 1 } }] };
+    const earlyObservation = ctx.observationSources.stage({ kind: 'legacy_automatic', payload: { field: 'earlyGameEndObservations', value: { scope: factScope, knownRound: 20, sourceId: 'private-observation' } } });
     return { patch: { 'current.records.decisions.earlyEndDecision': structuredClone(end), 'current.records.decisions.earlyEndHistory': [{ ...end, note: 'old manual decision' }],
-      'current.records.decisions.earlyEndGeneration': 2, 'current.earlyGameEndObservations': { scope: factScope, knownRound: 20, sourceId: 'private-observation' },
+      'current.records.decisions.earlyEndGeneration': 2, 'current.records.observations.sources': [...previous.current.records.observations.sources, earlyObservation],
       'current.records.facts.entries': facts, 'current.records.facts.settlementClaims': [settlement],
       'current.records.decisions.reportReviews': { ...previous.current.records.decisions.reportReviews, settlementClaims: [settlementReview] },
       'current.records.receipts.declarationReceipts': skills, 'current.records.decisions.declarationReviews': reviews,
@@ -90,7 +94,7 @@ function fixture(phase = 'playing') {
   const deliver = command('deliver_public_exit', { authority: ['capability:delivery'], recordPaths: [], receipts: true,
     write: previous => ({ receipts: Object.values(previous.current.obligations).filter(row => row.useId === 'cat-use'
       && row.kind === 'notify' && row.audience.includes('B')).map(({ key, digest, generation, kind }) => ({ key, digest, generation, kind })) }) });
-  const f = setup([write, deliver], { capabilities: { delivery } }, input(phase));
+  const f = setup([write, deliver], { capabilities: { delivery }, observationRepository }, input(phase, observationRepository));
   f.act('record_public_exit_inputs', { operationId: 'public-exit-record-operation' });
   f.act('deliver_public_exit', {}, null, delivery); f.calls.length = 0;
   const state = f.engine.serialize();
@@ -215,26 +219,42 @@ for (const phase of ['pregame', 'playing'])
     });
   });
 
-test('public exits frozen selection preview: owner selected metadata stays usable without exposing other candidate offers or unknown proof', () => {
+test('public exits live page selection preview: owner selected metadata stays usable without exposing other candidate offers or unknown proof', t => {
+  t.mock.method(Date, 'now', () => Date.parse(at));
   const f = fixture('playing'), saved = f.engine.serialize();
-  saved.rooms.room.formalCompanion.selectionPreviews = { roomId: 'room', roundNumber: 1, players: [
+  const originalPreview = { roomId: 'room', roundNumber: 1, players: [
     { playerId: 'A', category: 'hero_selection', status: 'selected', at, selectionKey: 'selected-A',
       candidates: [{ cardId: 'HERO_A', name: 'Hero A', unknownProof: 'defensive' }], selected: [{ cardId: 'HERO_A', name: 'Hero A' }] },
     { playerId: 'B', category: 'quest', status: 'offered', at, candidates: [{ cardId: 'QUEST_B', name: 'Private quest' }], selected: [] }] };
-  // This field is an existing accepted restore input, not a new companion command.
-  saved.rooms.room.phase = 'finished'; f.engine.restore(saved); f.calls.length = 0;
-  const before = f.engine.serialize(), own = f.engine.getRoom('room', 'player-A'), anonymous = f.engine.getRoom('room', null);
+  const selections = originalPreview.players.map((row, index) => ({ playerId: row.playerId, selections: { receivedAt: at, events: [{
+    kind: row.status === 'selected' ? 'selection_picked' : 'selection_snapshot', eventId: `public-preview-${row.playerId}`, sequence: 1, sessionId: `public-preview-session-${row.playerId}`,
+    gameRound: row.category === 'hero_selection' ? 0 : 4, phase: row.category === 'hero_selection' ? 'hero_selection' : 'recruit', observedAt: at,
+    data: { playerId: index + 1, category: row.category, candidates: row.candidates, selected: row.selected } }] } }));
+  const rosterStatus = formalInput().rosterStatus, observationRepository = f.engine.options.observationRepository;
+  rosterStatus.players.find(row => row.playerId === 'A').heroCardId = 'HERO_A';
+  assert.equal(originalPreview.players.find(row => row.playerId === 'A').selected[0].cardId, rosterStatus.players.find(row => row.playerId === 'A').heroCardId);
+  const sourceView = observationRepository.begin(), selectedHero = sourceView.stage({ kind: 'legacy_unique_formal', payload: { field: 'rosterStatus', value: rosterStatus } });
+  sourceView.commit();
+  saved.rooms.room.current.records.observations.sources = saved.rooms.room.current.records.observations.sources.filter(reference => {
+    const document = observationRepository.resolve(reference);
+    return document.kind !== 'legacy_unique_formal' || document.payload.field !== 'rosterStatus';
+  }).concat(selectedHero);
+  f.engine.restore(saved); f.calls.length = 0;
+  const view = createRoomView({ storedRoom: id => f.engine.storedRoom(id), session: token => f.engine.session(token),
+    isJudge: (_room, actor) => actor.role === 'judge', getRoom: (id, token) => f.engine.getRoom(id, token), getPrivateRoom: id => f.engine.getPrivateRoom(id),
+    companionSelections: () => selections, companionConnections: () => [], companionParty: () => null, companionMatchmaking: () => [], projectLiveStage: () => null });
+  const before = f.engine.serialize(), own = view.viewRoom({ id: 'room' }, 'player-A'), anonymous = view.viewRoom({ id: 'room' }, null);
   assert.equal(own.formalCompanion.rosterStatus.players.find(row => row.playerId === 'B').heroCardId, 'HERO_B');
   assert.deepEqual(own.formalCompanion.selectionPreviews.players.map(row => row.playerId), ['A']);
   // The old owner preview preserves synthetic unknown card metadata.
-  assert.deepEqual(anonymous.formalCompanion.selectionPreviews.players, []);
+  assert.equal(anonymous.formalCompanion.selectionPreviews, undefined);
+  assert.deepEqual(anonymous.formalCompanion.selectionPreviews?.players ?? [], []);
   assert.deepEqual(f.engine.serialize(), before); assert.equal(f.calls.length, 0);
 });
 
 test('public exits confirmed archives: manual/fact/supplement/binding permissions still apply and raw archive/current/attempt never change', () => {
   const f = fixture('settlement'), saved = f.engine.serialize(), current = saved.rooms.room.current;
-  saved.rooms.room.rounds.push({ ...structuredClone(current), number: 1, confirmedAt: at, results: structuredClone(current.skillResults),
-    formalCompanion: structuredClone(saved.rooms.room.formalCompanion) });
+  saved.rooms.room.rounds.push({ ...structuredClone(current), number: 1, confirmedAt: at, results: structuredClone(current.skillResults) });
   f.engine.restore(saved); f.calls.length = 0;
   immutableQueries(f, (dto, token, raw) => {
     for (const section of [dto.current, dto.rounds[0]]) {
@@ -254,7 +274,7 @@ test('public exits confirmed archives: manual/fact/supplement/binding permission
 test('public exits frozen unknown schema defense: public root/current/companion children are bounded, private stored values remain intact', () => {
   const f = fixture('settlement'), saved = f.engine.serialize(); saved.rooms.room.phase = 'finished';
   saved.rooms.room.unknownPrivate = { secret: 'root' }; saved.rooms.room.current.unknownPrivate = { secret: 'current' };
-  saved.rooms.room.formalCompanion.unknownPrivate = { secret: 'formal' };
+  saved.rooms.room.formalCompanion = { unknownPrivate: { secret: 'formal' } };
   saved.rooms.room.current.skills = [{ id: 'own-use', ingestHawkSuspended: 'private-old-marker' }];
   saved.rooms.room.current.skills[0].lionExecutionHistory = [{ at, reason: 'old audit', evidenceDigest: 'lion audit', unknownPrivate: 'not selected' }];
   saved.rooms.room.current.skills[0].formalTargetConflicts = [{ digest: 'private-target' }];

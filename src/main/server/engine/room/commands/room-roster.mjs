@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { validateGameNameChoice } from '#server/tournament/room-game-names.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
 import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
@@ -29,9 +30,7 @@ export function integer(value, min, max, label) {
 /** @returns {DraftRoom['current']} */
 export function emptyCurrent() {
   return { records: { draft: createDraftRecords(), declarations: createDeclarationRecords(), facts: createFactRecords(),
-     decisions: createDecisionRecords(), receipts: createReceiptRecords() },
-    combatEvents: [], combatReports: [], battleReports: [], achievementReports: [],
-    damageReports: [], god: {} };
+     decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() }, god: {} };
 }
 export const validSeat = seat => Number.isInteger(seat) && seat >= 1 && seat <= 8;
 export const activePlayer = player => (player.membership ?? 'active') === 'active' && validSeat(player.seat);
@@ -96,15 +95,13 @@ const decisionFields = ['declarationReviews','reportReviews','coverageReviewHist
   'coverageDecisions','ruleHistory','observationReviews','phaseTransitions','executionPenaltyReviews'];
 const declarationPaths = ['current.records.declarations.uses', 'current.records.declarations.diceRolls'];
 const declarationReceiptFields = ['id', 'operationId', 'replies', 'acknowledgedAt', 'obligationBindings', 'collaboration'];
+const observationFields = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'];
 const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementFactOperations',
   'notificationConfirmations', 'executionConfirmations', 'obligations'];
 const rootFields = ['title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
   'orderBasis', 'roundNumber', 'createdAt', 'settings', 'players', 'formerPlayers', 'judges',
   'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'betaTest'];
-const currentFields = ['companionAttemptId',
-  'companionAttemptStartedAt',
-  'combatEvents', 'combatReports', 'battleReports', 'damageReports', 'achievementReports',
-  'earlyGameEndObservations', 'formalExecutionEvidence', 'ingestSettlementReviews', 'ingestRuleObservations', 'ingestFactPool'];
+const currentFields = [];
 const godFields = [];
 /** @type {readonly (keyof import('../records/room-record-types.js').DraftRecords)[]} */
 const draftFields = ['rulesVersion', 'bans', 'banConfirmations', 'picks', 'pickConfirmations', 'drawStartedAt',
@@ -118,7 +115,7 @@ function recordValue(room, path) {
   if (path === 'current.records.receipts.declarationReceipts') return value?.map(use => select(use, declarationReceiptFields));
   return value;
 }
-const recordPaths = [...receiptFields.map(key => `current.records.receipts.${key}`),
+const recordPaths = [...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
    ...decisionFields.map(key => `current.records.decisions.${key}`),
    ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields,
    ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
@@ -273,8 +270,8 @@ export function animalRefreshCandidates(room) {
 }
 /** @param {DraftRoom} room */
 function hasCurrentActivity(room, request) {
-  const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: room.current.companionAttemptId ?? null,
-    gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null };
+  const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: room.current.records.observations.attempt?.id ?? room.current.records.observations.scope?.attemptId ?? null,
+    gameUuid: room.current.records.observations.scope?.gameUuid ?? null };
   const sameScope = value => value && Object.keys(scope).every(key => (value[key] ?? null) === scope[key]);
   const rows = Object.values(room.current.obligations ?? {}).filter(row => row.useId === request.id
     && ['open', 'completed'].includes(row.state));

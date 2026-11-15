@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
@@ -29,10 +30,11 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // Pure kernel/adapter contract inputs: explicit persisted data exercises the
 // boundary, not fabricated reachability. Public action coverage is named below.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const saved = ({ picks = { A: 'elephant' }, godAnimalKey = null, uses = [], physicalPlacements = [...ids], eliminationRounds = {}, decisions = {}, ...current } = {}, extra = {}) => ({ id: 'pipeline-room', roundNumber: 1,
+const saved = ({ picks = { A: 'elephant' }, godAnimalKey = null, uses = [], physicalPlacements = [...ids], eliminationRounds = {}, decisions = {}, automatic = {}, ...current } = {}, extra = {}) => observationInputRoom({ id: 'pipeline-room', roundNumber: 1,
   players: ids.map(id => ({ id })), god: { id: 'GOD' }, rounds: [],
   current: { records: { decisions: { ...createDecisionRecords(), ...decisions },  declarations: { ...createDeclarationRecords(), uses }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, godAnimalKey },
-    facts: { ...createFactRecords(), physicalPlacements, eliminationRounds } }, ...current }, ...extra });
+    facts: { ...createFactRecords(), physicalPlacements, eliminationRounds } }, ...current }, ...extra },
+  { scope: { roomId: 'pipeline-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic });
 const freeze = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     Object.values(value).forEach(freeze); Object.freeze(value);
@@ -151,7 +153,7 @@ test('pipeline Penalty contract: exact supported active penalty with request sou
     { ...valid, id: 'wrong-amount', delta: params.penalty / 2 }, { ...valid, id: 'no-source', sourceRequestIds: [] },
     { ...valid, id: 'different-player', playerId: 'B' }];
   const animal = definition({ emit: activation => ({ effects: [rules.score(activation, 'reward', 'A', 1 / 3)], needs: [] }) });
-  const result = pipeline(saved({ formalExecutionPenalties: penalties, decisions: { scoreAdjustments: { A: 1 / 7 } } }), [animal]);
+  const result = pipeline(saved({ automatic: { formalExecutionPenalties: penalties }, decisions: { scoreAdjustments: { A: 1 / 7 } } }), [animal]);
   const row = person(result);
   assert.equal(row.skillScore, 1 / 3); assert.equal(row.penaltyScore, params.penalty);
   assert.equal(row.finalScore, row.baseScore + row.skillScore + row.adjustment + params.penalty);

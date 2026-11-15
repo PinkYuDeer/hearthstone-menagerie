@@ -1,3 +1,4 @@
+import { automaticObservationField, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { placementValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { rosterKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
@@ -218,7 +219,9 @@ function placement(room, key) {
       && out.length === 7 && out.every(id => ids.includes(id)) && new Set(out).size === 7
       && ids.includes(playerId) && !out.includes(playerId)) return known(1, 'physicalRankings');
   if (owner?.authority === 'human') return unknown('human_placement_missing', 'human');
-  return acceptedFact(room, room.current?.ingestSettlementLedger?.acceptedFacts?.placements?.[playerId], value => integer(value, 1, 8));
+  const row = automaticObservationField(room, observationScope(room),
+    'ingestSettlementLedger').value?.acceptedFacts?.placements?.[playerId];
+  return acceptedFact(room, row, value => integer(value, 1, 8));
 }
 
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */

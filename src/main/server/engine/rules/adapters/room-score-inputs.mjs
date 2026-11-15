@@ -1,9 +1,10 @@
 /** Detached score inputs and explicit use/grant links, never cached effects.
  * Source: architecture §3/§5, facts-contract F6–F9, 1013/v2, 2026-11-03. */
+import { observationScope, automaticObservationField, formalObservationField } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { receiptRecords } from '#server/engine/rules/shared/receipt-records.mjs';
 import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
-import { readIngestFact } from '#server/engine/rules/adapters/ingest-facts.mjs';
+import { readIngestFact } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
 import recruitBoard from '#server/engine/rules/facts/board-recruit-start.mjs';
 import { readManualFact } from '#server/engine/rules/adapters/manual-facts.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
@@ -20,9 +21,7 @@ import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-sele
 const defaultBaseScores = [9, 7, 6, 5, 4, 3, 2, 1];
 const list = value => Array.isArray(value) ? value : [];
 const kindOf = use => use.kind;
-const scopeFor = room => ({ roomId: room.id, roomRound: room.roundNumber ?? 0,
-  attemptId: room.current?.companionAttemptId ?? null,
-  gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null });
+const scopeFor = observationScope;
 const sameScope = (left, right) => !!left && !!right && Object.keys(right).every(key => left[key] === right[key]);
 const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, value[key]]));
 const diagnostic = (out, code, use, extra = {}) => out.push({ code, useId: use?.id ?? null, ...extra });
@@ -123,7 +122,8 @@ export function readRoomScoreInputs(room, { instances, records, facts, animals }
     provenance.push(...references.rows);
     diagnostics.push(...references.diagnostics);
   }
-  const ledger = room.current?.ingestSettlementLedger, validScope = sameScope(ledger?.scope, scope), resolutions = [];
+  const ledger = automaticObservationField(room, scope, 'ingestSettlementLedger').value;
+  const validScope = sameScope(ledger?.scope, scope), resolutions = [];
   for (const id of provenance) {
     const use = rawUses.find(use => use.id === id.useId);
     const review = declarationReview(room, id.useId);
@@ -145,7 +145,7 @@ export function readRoomScoreInputs(room, { instances, records, facts, animals }
     }
   }
   const god = room.current?.god;
-  const mechanical = room.formalCompanion?.enabled === true || room.betaTest?.fullCompanionTest === true;
+  const mechanical = formalObservationField(room, scope, 'enabled').value === true || room.betaTest?.fullCompanionTest === true;
   const activationInputs = activations(room, instances, declarations, provenance, diagnostics, options);
   const passiveInputs = activationInputs.filter(input => input.useId == null && input.legacyRequestId == null);
   const executionInputs = [...provenance, ...passiveInputs.map(input => ({ ...input, useId: input.instanceId }))].map(id => {

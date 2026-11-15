@@ -28,7 +28,7 @@ export function ingestGameClock(formal, fact) {
 
 /** No journal, display-stage, selected skill round or historical fallback. */
 export function currentIngestGameClock(room) {
-  const formal = room?.formalCompanion, binding = formal?.gameClockBinding, clock = formal?.gameClock;
+  const formal = room?.observationInputs?.formal, binding = formal?.gameClockBinding, clock = formal?.gameClock;
   if (formal?.version !== 2 || formal.roomRound !== room.roundNumber || !text(formal.gameUuid)
       || binding?.roomRound !== formal.roomRound || binding?.gameUuid !== formal.gameUuid
       || !Number.isSafeInteger(formal.gameClockRevision) || formal.gameClockRevision < 1

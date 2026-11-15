@@ -24,7 +24,7 @@ function seal(input, events) {
   reducer.applyBatch(events.map((event, index) => ({ visibility: 'public', observedAt: at, ...event,
     seq: index + 1, evidence: { eventId: `projection-source-${index + 1}`, ...event.evidence } })));
   return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision: input.revision,
-    attemptId: input.current.companionAttemptId ?? null, gameUuid: 'projection-game', players: input.players,
+    attemptId: input.current.records.observations.attempt?.id ?? null, gameUuid: 'projection-game', players: input.players,
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'account-A', summary: structuredClone(reducer.getSummary()) }] });
 }

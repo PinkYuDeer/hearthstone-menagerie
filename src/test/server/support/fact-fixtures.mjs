@@ -1,3 +1,4 @@
+import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 
@@ -13,7 +14,7 @@ export function setFactInputs(room, facts = {}) {
 }
 
 /** Each author supplies the human claim, judge state and observation separately. */
-export function appendReportCase(room, collection, { claim = null, review = null, observation = null }) {
+export function appendReportCase(room, collection, { claim = null, review = null, observation = null }, { observationRepository, scope } = {}) {
   const field = residualFields[collection];
   if (!field) throw new TypeError('Unknown fact report collection');
   if (claim && ['status', 'withdrawn', 'ingestCombat', 'evidenceRefs'].some(key => Object.hasOwn(claim, key)))
@@ -24,15 +25,16 @@ export function appendReportCase(room, collection, { claim = null, review = null
   if (claim) room.current.records.facts[collection].push(claim);
   room.current.records.decisions ??= createDecisionRecords();
   if (review) room.current.records.decisions.reportReviews[collection].push(review);
-  if (observation) (room.current[field] ??= []).push(observation);
+  if (observation) authorAutomaticField(room, field, [...(room.observationInputs?.automatic[field] ?? []), observation], scope, observationRepository);
   return room;
 }
 
-export function setReportCases(room, collection, cases) {
+export function setReportCases(room, collection, cases, options = {}) {
   room.current.records.facts[collection] = [];
   room.current.records.decisions ??= createDecisionRecords();
   room.current.records.decisions.reportReviews[collection] = [];
-  room.current[residualFields[collection]] = [];
-  for (const record of cases) appendReportCase(room, collection, record);
+  const field = residualFields[collection];
+  if (cases.some(row => row.observation) || room.observationInputs?.automatic[field]) authorAutomaticField(room, field, [], options.scope, options.observationRepository);
+  for (const record of cases) appendReportCase(room, collection, record, options);
   return room;
 }

@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases, appendReportCase } from '#test/server/support/fact-fixtures.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
@@ -7,8 +8,8 @@ import { createRoomFacts, loadRuleSet, registryErrors, BETA_SOURCE_CATALOG, at }
 import { sourceScenario } from '#test/server/support/room.mjs';
 
 // Explicit persisted adapter boundary; public approval workflows are covered by rooster-skills.
-const room = () => ({ id: 'courage-facts', roundNumber: 1, players: [{ id: 'self' }, { id: 'opponent' }],
-  current: { records: { decisions: createDecisionRecords(),  facts: { ...createFactRecords(), eliminationRounds: {} } }, battleReports: [], combatEvents: [], rankings: []} });
+const room = () => (observationInputRoom({ id: 'courage-facts', roundNumber: 1, players: [{ id: 'self' }, { id: 'opponent' }],
+  current: { records: { decisions: createDecisionRecords(),  facts: { ...createFactRecords(), eliminationRounds: {} } }, battleReports: [], combatEvents: [], rankings: []} }, { scope: { roomId: 'courage-facts', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));
 const report = (id, { claim = {}, review = {}, observation = null } = {}) => ({
   claim: claim === null ? null : { id, skillRequestId: 'rooster-use', playerId: 'self', opponentId: 'opponent',
     metric: 'courage', gameRound: 10, selfHealth: 10, opponentHealth: 20, damage: 10, ...claim },
@@ -96,7 +97,7 @@ test('courage independent conflicting values keep both identities in either reco
   const first = read(value, { requestId: 'rooster-use', gameRound: 10 });
   assert.equal(first.state, 'conflict');
   assert.deepEqual(first.refs.map(ref => ref.identity.reportId), ['first', 'second']);
-  value.current.records.facts.battleClaims.reverse(); value.current.battleReports.reverse();
+  value.current.records.facts.battleClaims.reverse(); value.observationInputs.automatic.battleReports.reverse();
   assert.deepEqual(read(value, { requestId: 'rooster-use', gameRound: 10 }), first);
 });
 
@@ -104,7 +105,7 @@ test('courage human authority overrides auto values and stable refs retain curre
   const value = room(), logicalKey = 'battle:rooster-use:courage';
   setReportCases(value, 'battleClaims', [report('auto', { claim: null, observation: { skillRequestId: 'rooster-use', playerId: 'self', opponentId: 'opponent', metric: 'courage', gameRound: 10, selfHealth: 10, opponentHealth: 20, damage: 10, ingestCombat: { state: 'active', authority: 'ingest_auto', logicalKey,
     evidenceRefs: [{ eventId: 'opening-proof' }] }, evidenceRefs: [{ eventId: 'report-proof' }] } })]);
-  value.current.ingestCombatLedger = { scope: scope(value), registrations: { [logicalKey]: {
+  value.observationInputs.automatic.ingestCombatLedger = { scope: scope(value), registrations: { [logicalKey]: {
     recordId: 'auto', logicalKey, appliedPlan: { evidenceRefs: [{ eventId: 'damage-proof' }] },
   } } };
   const automatic = read(value, { id: 'auto' });
@@ -115,7 +116,7 @@ test('courage human authority overrides auto values and stable refs retain curre
   const human = read(value, { requestId: 'rooster-use' });
   assert.equal(human.state, 'known'); assert.equal(human.value.selfHealth, 12);
   assert.deepEqual(human.refs.map(ref => ref.identity.reportId), ['human']);
-  value.current.ingestCombatLedger.scope.roomRound++;
+  value.observationInputs.automatic.ingestCombatLedger.scope.roomRound++;
   const stale = read(value, { id: 'auto' });
   assert.deepEqual(stale.refs[0].evidenceRefs.map(ref => ref.eventId), ['opening-proof', 'report-proof']);
 });
@@ -123,7 +124,7 @@ test('courage human authority overrides auto values and stable refs retain curre
 test('R1.5 courage coverage: old request verdict cannot certify a physical range; explicit generic confirmation can', () => {
   const value = room(), key = { requestId: 'rooster-use' };
   assert.equal(createRoomFacts(value).list('battle.courage', at(10), key).state, 'unknown');
-  value.current.ingestCombatLedger = { scope: scope(value), evaluations: [{ ...key, metric: 'courage', verdict: {
+  value.observationInputs.automatic.ingestCombatLedger = { scope: scope(value), evaluations: [{ ...key, metric: 'courage', verdict: {
     state: 'no_trigger', window: { closed: true, fromRound: 1, throughRound: 20 }, evidence: { complete: true },
   } }] };
   assert.equal(createRoomFacts(value).coverage('battle.courage', at(10), key).state, 'unknown');

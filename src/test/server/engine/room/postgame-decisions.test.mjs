@@ -1,3 +1,5 @@
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +15,7 @@ const init = (input = room({ phase: 'postgame' }), options = {}) => setup(comman
 const raw = f => f.engine.getPrivateRoom('room');
 const snapshot = f => f.engine.serialize();
 function earlyRoom() {
-  const input = room(); input.formalCompanion = { enabled: true, version: 2, roomRound: 1, gameUuid: 'early-game' };
+  const input = room(); input.current.records.observations.scope = { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: 'early-game' };
   input.current.records.draft.godAnimalKey = 'bear'; input.current.records.facts.physicalPlacements = [...ids];
   input.current.records.facts.eliminationRounds = Object.fromEntries(ids.slice(1).map(id => [id, 6]));
   const scope = { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: 'early-game' };
@@ -117,8 +119,9 @@ test('execution penalty review binds real judge decision to the exact current ob
   const record = bindExecutionPenalty({ id: 'actual-penalty', playerId: 'B', gameRound: 2, requirement: 'do_not_upgrade_tavern',
     delta: -3, active: true, source: 'judge', sourceRequestIds: ['cat-use'],
     scope: { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null } }, current.current.obligations, RULE_SET.constraints);
-  input.current.formalExecutionPenalties = [structuredClone(record)];
-  const f = init(input), before = raw(f).current.obligations;
+  const observationRepository = createObservationRepository();
+  authorAutomaticField(input, 'formalExecutionPenalties', [structuredClone(record)], record.scope, observationRepository);
+  const f = init(input, { observationRepository }), before = raw(f).current.obligations;
   f.act('review_formal_execution_penalty', { penaltyId: record.id, active: false, note: 'real resource exception', version: 1 });
   const reviewed = raw(f).current.records.decisions.executionPenaltyReviews[0];
   assert.equal(reviewed.active, false); assert.equal(reviewed.obligationReview.actorRole, 'judge'); assert.equal(reviewed.obligationReview.actorId, 'J');
@@ -127,9 +130,10 @@ test('execution penalty review binds real judge decision to the exact current ob
 });
 
 test('unbound legacy penalties and foreign scopes cannot be silently rebound during review', () => {
-  const input = room({ cat: true, phase: 'postgame' }); input.current.formalExecutionPenalties = [{ id: 'unbound', playerId: 'B', gameRound: 2,
-    requirement: 'do_not_upgrade_tavern', delta: -3, active: true, sourceRequestIds: ['cat-use'] }];
-  const f = init(input), before = snapshot(f);
+  const input = room({ cat: true, phase: 'postgame' }), observationRepository = createObservationRepository();
+  authorAutomaticField(input, 'formalExecutionPenalties', [{ id: 'unbound', playerId: 'B', gameRound: 2,
+    requirement: 'do_not_upgrade_tavern', delta: -3, active: true, sourceRequestIds: ['cat-use'] }], { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: null }, observationRepository);
+  const f = init(input, { observationRepository }), before = snapshot(f);
   assert.throws(() => f.act('review_formal_execution_penalty', { penaltyId: 'unbound', active: true, note: 'cannot fake binding' }), { status: 409 });
   assert.deepEqual(snapshot(f), before);
 });

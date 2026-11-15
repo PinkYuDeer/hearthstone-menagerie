@@ -1,3 +1,4 @@
+import { observationScope, automaticObservationField } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import {
   factRecords, factRecordRows, factCollectionFor, factInput, factObservation, factReviewState, factWithdrawn,
@@ -30,18 +31,16 @@ export const human = row => {
     || input?.ingestCombat?.authority === 'human' || !input?.ingestCombat && !input?.authority && !input?.source
       && (input?.killerId != null || input?.skillRequestId != null);
 };
-export const roomScope = room => ({ roomId: room.id, roomRound: room.roundNumber ?? 0,
-  attemptId: room.current?.companionAttemptId ?? null,
-  gameUuid: room.formalCompanion && room.formalCompanion.roomRound === room.roundNumber
-    ? room.formalCompanion.gameUuid ?? null : null });
+export const roomScope = observationScope;
 export const sameScope = (left, right) => !!left && !!right
   && ['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => left[key] === right[key]);
-export const lionScope = room => ({ ...roomScope(room), gameUuid: room.formalCompanion?.gameUuid ?? null });
+export const lionScope = roomScope;
 export const rosterKeys = room => (room.players ?? []).map(({ id }) => ({ playerId: id }));
 export const recordKeys = (field, predicate = () => true) => room => {
   const collection = factCollectionFor(field);
   const records = collection ? factRecordRows(room, collection)
-    : field === 'formalExecutionEvidence' ? executionEvidenceRows(room) : room.current?.[field] ?? [];
+    : field === 'formalExecutionEvidence' ? executionEvidenceRows(room)
+      : field === 'ingestOpeningRegistrations' ? automaticObservationField(room, roomScope(room), field).value ?? [] : [];
   return records.filter(predicate).map(record => {
     const row = collection ? factInput(record) : record;
     return { id: row.id, requestId: row.skillRequestId ?? row.requestId, playerId: row.playerId,
@@ -120,10 +119,10 @@ export function acceptedFact(room, row, validate, scope = roomScope(room)) {
   return known(row.value, row.authority, { evidenceRefs: [{ eventId: row.eventId, sealId: row.sealId, cursor: row.cursor }] });
 }
 export function canonicalOwner(room, group, id) {
-  const ledger = room.current?.ingestSettlementLedger;
+  const ledger = automaticObservationField(room, roomScope(room), 'ingestSettlementLedger').value;
   const manual = factRecords(room)?.settlementOwnership;
   return manual && sameScope(manual.scope, roomScope(room)) && manual[group]?.[id] != null ? manual[group][id]
-    : sameScope(ledger?.scope, roomScope(room)) ? ledger.ownership?.[group]?.[id] : null;
+    : ledger && sameScope(ledger.scope, roomScope(room)) ? ledger.ownership?.[group]?.[id] : null;
 }
 export function physicalEliminationTiming(room, playerId) {
   const value = eliminationValues(room)[playerId], gameRound = roundNumber(value);

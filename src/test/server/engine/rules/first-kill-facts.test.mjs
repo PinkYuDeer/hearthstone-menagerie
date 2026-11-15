@@ -1,3 +1,4 @@
+import { authorAutomaticField, resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
@@ -27,13 +28,14 @@ const kill = (builder, victimId, alivePlayerIds) => builder.record('kill', { vic
 // Historical accepted ingest rows are the reader's input, not an alternate manual write path.
 function savedIngestKill(builder, victimId, alivePlayerIds, coverageThrough = undefined) {
   const room = builder.input;
-  (room.current.combatEvents ??= []).push({ id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7,
-    lethal: true, alivePlayerIds, ingestEvidenceVersion: 2, authority: 'ingest_auto',
-    ...(coverageThrough === undefined ? {} : { ingestKillCoverageThroughRound: coverageThrough }) });
+  const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null };
+  authorAutomaticField(room, 'combatEvents', [...(room.observationInputs?.automatic.combatEvents ?? []), { id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7,
+    lethal: true, ...(alivePlayerIds ? { alivePlayerIds } : {}), ingestEvidenceVersion: 2, authority: 'ingest_auto',
+    ...(coverageThrough === undefined ? {} : { ingestKillCoverageThroughRound: coverageThrough }) }], scope, builder.observationRepository);
   return builder;
 }
 const first = (builder, mode = 'get') => {
-  const facts = createRoomFacts(builder.persisted()).restrict(rooster.uses, { subjectId: 'A', grantWindow: whole() });
+  const facts = createRoomFacts(resolvedObservationRoom(builder.persisted(), builder.observationRepository)).restrict(rooster.uses, { subjectId: 'A', grantWindow: whole() });
   return mode === 'observe' ? facts.observe('kill.first', whole(), { playerId: 'A' }).items[0]
     : facts.get('kill.first', { playerId: 'A' });
 };

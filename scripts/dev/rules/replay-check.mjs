@@ -16,6 +16,8 @@ import { createServer } from '#server/server.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { normalizeGameType } from '#server/ingest/service/classification.mjs';
 import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
 import { rounds as roundWindow } from '#server/engine/rules/kernel/windows.mjs';
@@ -169,7 +171,7 @@ export function replaySealComplete(snapshot, captures, ack) {
 }
 
 export function projectReplaySnapshot(input, snapshot) {
-  const room = structuredClone(input);
+  const room = structuredClone(input), sources = createObservationRepository().begin();
   const apply = patch => {
     for (const [path, value] of Object.entries(patch)) {
       const parts = path.split('.'), leaf = parts.pop();
@@ -178,8 +180,10 @@ export function projectReplaySnapshot(input, snapshot) {
     }
   };
   apply(acceptIngestSnapshot(room, snapshot, { at: '2026-11-11T00:00:00.000Z',
-    id: () => 'replay-admission' }).patch);
+    id: () => 'replay-admission', observationSources: sources }).patch);
   apply(snapshotClockPatch(room, snapshot).patch);
+  room.observationInputs = resolveObservationInputs(room, room.current, room.roundNumber, sources);
+  sources.commit();
   return room;
 }
 

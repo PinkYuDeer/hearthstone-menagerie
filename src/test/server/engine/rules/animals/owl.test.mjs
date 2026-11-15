@@ -58,7 +58,7 @@ function companionObservations(builder, observations) {
     roomRound: room.roundNumber, revision: room.revision, gameUuid: 'owl-observed-game',
     players: room.players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
-  return engine.storedRoom(room.id);
+  return engine.getPrivateRoom(room.id);
 }
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'owl', baseline: native,
   recipient: 'A', deltas: [owl.params.nightReward], others: { C: [owl.params.nightReward] } });

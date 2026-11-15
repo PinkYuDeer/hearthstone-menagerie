@@ -60,7 +60,7 @@ function companionObservations(builder, observations) {
     roomRound: room.roundNumber, revision: room.revision, gameUuid: 'peacock-observed-game',
     players: room.players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
-  return engine.storedRoom(room.id);
+  return engine.getPrivateRoom(room.id);
 }
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'peacock', baseline: native,
   recipient: 'A', deltas: [peacock.params.reward], others: { D: [peacock.params.reward] } });

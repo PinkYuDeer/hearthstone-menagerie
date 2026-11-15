@@ -1,3 +1,6 @@
+import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -14,7 +17,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], at = '2026-11-08T18:00:00.
 function room() {
   return { id: 'clock-room', phase: 'playing', revision: 100, roundNumber: 1, rounds: [],
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, accountId: `account-${id}` })),
-    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), entries: [] }}, god: {}} };
+    current: { records: { observations: createObservationRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), entries: [] }}, god: {}} };
 }
 const recruit = round => ({ kind: 'player_snapshot', gameRound: round, phase: 'recruit',
   payload: { boundary: 'round_start', quality: 'observed_partial', players: ids.map((_, index) => ({ playerId: index + 1, health: 30, armor: 0 })) } });
@@ -34,26 +37,32 @@ function snapshot(input, captures) {
     return { sourceId, accountId: `account-${ids[playerIndex]}`, summary: structuredClone(reducer.getSummary()) };
   });
   return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision: input.revision,
-    attemptId: input.current.companionAttemptId ?? null, gameUuid: 'clock-game', players: input.players,
+    attemptId: input.current.records.observations.attempt?.id ?? null, gameUuid: 'clock-game', players: input.players,
     bindings: Object.fromEntries(sources.map(source => [source.sourceId, Object.fromEntries(ids.map((id, index) => [index + 1, id]))])) }, sources });
 }
-function apply(input, patch) {
+function apply(repository, input, patch) {
   const result = structuredClone(input);
   for (const [path, value] of Object.entries(patch)) {
     const keys = path.split('.'); let target = result;
     for (const key of keys.slice(0, -1)) target = target[key] ??= {};
     target[keys.at(-1)] = structuredClone(value);
   }
-  return result;
+  return resolvedObservationRoom(result, repository);
+}
+function admit(repository, input, sealed, options) {
+  const observationSources = repository.begin();
+  const result = acceptIngestSnapshot(input, sealed, { ...options, observationSources });
+  observationSources.commit(); return result;
 }
 
 test('real sealed recruit/combat/complete boundaries yield only a physical clock with source refs, never terminal scores', () => {
+  const repository = createObservationRepository();
   const input = room(), sealed = snapshot(input, [{ events: [recruit(4), combat(4), ended(4)] }]), before = structuredClone(input);
   const result = readSnapshotClock(sealed, input);
   assert.deepEqual(result.clock, { gameRound: 4, phase: 'complete', evidenceFactId: 'clock-source-A-event-3' });
   assert.deepEqual(result.refs, [{ sourceId: 'clock-source-A', seq: 3, eventId: 'clock-source-A-event-3', intervalId: 'interval-clock-source-A' }]);
-  const admitted = apply(input, acceptIngestSnapshot(input, sealed, { at, id: () => 'admission-clock' }).patch);
-  const committed = apply(admitted, snapshotClockPatch(admitted, sealed).patch);
+  const admitted = apply(repository, input, admit(repository, input, sealed, { at, id: () => 'admission-clock' }).patch);
+  const committed = apply(repository, admitted, snapshotClockPatch(admitted, sealed).patch);
   assert.equal(createRoomFacts(committed).get('game.clock').value.phase, 'complete');
   assert.equal(createRoomFacts(committed).get('game.terminal', { kind: 'rules' }).state, 'unknown');
   assert.deepEqual(input, before); assert.deepEqual(snapshotClockPatch(committed, sealed), { patch: {} });
@@ -91,16 +100,17 @@ test('only authorized own-player semantic observations can establish a clock; ro
 });
 
 test('new no-clock seal clears stale automatic clock, preserves manual clock priority, and low watermarks cannot rewind it', () => {
+  const repository = createObservationRepository();
   const input = room(), first = snapshot(input, [{ events: [recruit(4)] }]);
-  let committed = apply(input, acceptIngestSnapshot(input, first, { at, id: () => 'first-clock' }).patch);
-  committed = apply(committed, snapshotClockPatch(committed, first).patch);
+  let committed = apply(repository, input, admit(repository, input, first, { at, id: () => 'first-clock' }).patch);
+  committed = apply(repository, committed, snapshotClockPatch(committed, first).patch);
   committed.current.records.facts.entries.push({ id: 'human-clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
     scope: { roomId: input.id, roomRound: 1, attemptId: null }, version: 1, status: 'accepted', authority: 'human', history: [], createdAt: at });
   assert.equal(createRoomFacts(committed).get('game.clock').value.gameRound, 3);
   const unavailable = snapshot(input, [{ events: [recruit(4), gap(4)] }]);
-  committed = apply(committed, acceptIngestSnapshot(committed, unavailable, { at, id: () => 'clock-gap' }).patch);
-  committed = apply(committed, snapshotClockPatch(committed, unavailable).patch);
-  assert.equal(committed.formalCompanion.gameClock, null);
+  committed = apply(repository, committed, admit(repository, committed, unavailable, { at, id: () => 'clock-gap' }).patch);
+  committed = apply(repository, committed, snapshotClockPatch(committed, unavailable).patch);
+  assert.equal(committed.observationInputs.formal.gameClock, null);
   assert.equal(createRoomFacts(committed).get('game.clock').value.gameRound, 3);
   assert.deepEqual(snapshotClockPatch(committed, first), { patch: {} });
   const wrong = room(); wrong.id = 'other'; assert.throws(() => snapshotClockPatch(wrong, first), { status: 409 });

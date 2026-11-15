@@ -80,6 +80,6 @@ test('pufferfish catalog facts: public non-combat death waits for physical next 
   assert.equal(derived.length, 1);
   assert.equal(derived[0].awaitingRankings, false);
   assert.deepEqual(derived[0].survivingPlayerIds, [g.ids[1]]);
-  assert.equal(g.room().current.combatEvents.length, 0);
+  assert.equal(g.room().current.records.facts.combatEvents.length, 0);
   assert.match(puffer.rules, /下一回合招募开始/);
 });

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
+import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 
 export const ANIMAL_CONTRACTS = Object.freeze(['determinism', 'factOrder', 'replay', 'missingEvidence',
   'capabilities', 'interactions', 'privacy', 'withdrawal']);
@@ -80,7 +81,8 @@ export function describeAnimal(definition, { ruleSet = createRuleSet([definition
   const evaluate = (builder, row) => derive(build(builder, row));
 
   add('determinism', 'determinism', () => {
-    const builder = baseline(), before = builder.persisted(), first = build(builder), snapshot = builder.persisted();
+    const builder = baseline(), before = builder.persisted(), first = build(builder);
+    const snapshot = resolvedObservationRoom(builder.persisted(), builder.observationRepository);
     assert.equal(Object.isFrozen(first.room), true);
     const left = derive(first), right = derive(build(builder));
     assert.deepEqual(animalSemantics(left), animalSemantics(right));

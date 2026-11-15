@@ -4,7 +4,7 @@ import { createTimeline } from '#server/engine/rules/kernel/timeline.mjs';
 import { whole, contains, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
 import { known, unknown, conflict, integer, requestedBounds, keyObject, canonicalFactKey, uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { manualFactKeys, readManualFact, hasManualCoordinates, readManualCoverage } from '#server/engine/rules/adapters/manual-facts.mjs';
-import { hasIngestFactPool, ingestFactKeys, readIngestFact } from '#server/engine/rules/adapters/ingest-facts.mjs';
+import { hasIngestFactPool, ingestFactKeys, readIngestFact } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
 
 const copy = value => frozenInPlace(value);
 const inside = (definition, key, window) => key.gameRound == null || contains(window, key.gameRound, definition.boundary);

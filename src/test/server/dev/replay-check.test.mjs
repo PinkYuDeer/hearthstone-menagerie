@@ -120,7 +120,7 @@ test('脚本接线：真实封印经现有接纳和时钟投影后 game.clock �
     observedAt: '2026-11-11T12:00:01.000Z', evidence: { eventId: 'script-clock-end' }, payload: { round: 10 } }]);
   const players = room.players.map((player, index) => ({ ...player, accountId: `script-account-${index}` }));
   const snapshot = createRuleSnapshot({ context: { roomId: room.id, roomRound: room.roundNumber,
-    attemptId: room.current.companionAttemptId ?? null, gameUuid: sourceContext.gameUuid, revision: room.revision, players,
+    attemptId: room.current.records.observations.attempt?.id ?? null, gameUuid: sourceContext.gameUuid, revision: room.revision, players,
     bindings: { [sourceId]: Object.fromEntries(players.map((player, index) => [index + 1, player.id])) } },
   sources: [{ sourceId, accountId: 'script-account-0', summary: structuredClone(reducer.getSummary()) }] });
   const before = structuredClone(room), projected = replay.projectReplaySnapshot(room, snapshot);

@@ -9,6 +9,8 @@
  * `createRoomFacts`. The room-layer contract test compares this path with a real
  * engine. Contexts and admitted rooms are frozen; tests cannot edit them.
  */
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { readFileSync } from 'node:fs';
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
@@ -28,24 +30,33 @@ export function extractionRoom(name = 'deer-playing') {
   return room;
 }
 
-/** A record patch as the executor writes it: `current.<field>` or a root field. */
+/** Apply the executor's registered nested record paths to a detached input. */
 function patched(room, patch) {
-  const result = { ...room, current: { ...room.current } };
+  const result = structuredClone(room);
+  delete result.observationInputs;
   for (const [path, value] of Object.entries(patch)) {
-    if (path.startsWith('current.')) result.current[path.slice('current.'.length)] = value;
-    else result[path] = value;
+    const parts = path.split('.'); let target = result;
+    for (const part of parts.slice(0, -1)) target = target[part] ??= {};
+    target[parts.at(-1)] = structuredClone(value);
   }
   return result;
 }
 
-/** One sealed upload admitted the way `reconcile_rules` admits it: `{ changed, room }`. */
-export function admitSnapshot(room, snapshot, { at, id, getVerifiedCardCatalog, refreshCatalog = false } = {}) {
-  const accepted = acceptIngestSnapshot(room, snapshot, { at, id, kind: 'ingest_reconcile', getVerifiedCardCatalog, force: refreshCatalog });
+/** One real sealed admission, using a caller-owned private source view. */
+export function admitSnapshot(room, snapshot, { at, id, getVerifiedCardCatalog, refreshCatalog = false, observationRepository } = {}) {
+  if (!observationRepository) throw new TypeError('Extraction admission requires an explicit observation repository');
+  const view = observationRepository.begin(), options = { getVerifiedCardCatalog };
+  const accepted = acceptIngestSnapshot(room, snapshot, { at, id, kind: 'ingest_reconcile', getVerifiedCardCatalog,
+    force: refreshCatalog, observationSources: view });
   if (!accepted.changed) return { changed: false, room };
-  const input = structuredClone(patched(room, accepted.patch));
-  const coin = coinCapEvidencePatch(input, snapshot, { at, id });
+  let input = patched(room, accepted.patch);
+  const coin = coinCapEvidencePatch(resolvedObservationRoom(input, view, options), snapshot, { at, id });
+  input = patched(input, coin.patch);
   const clock = snapshotClockPatch(input, snapshot);
-  return { changed: true, room: freeze(patched(room, { ...accepted.patch, ...coin.patch, ...clock.patch })) };
+  input = patched(input, clock.patch);
+  const resolved = freeze(resolvedObservationRoom(input, view, options));
+  view.commit();
+  return { changed: true, room: resolved };
 }
 
 /**
@@ -54,14 +65,16 @@ export function admitSnapshot(room, snapshot, { at, id, getVerifiedCardCatalog, 
  */
 export function extractionScenario(name = 'deer-playing') {
   let room = extractionRoom(name), counter = 0, ids = 0;
+  const observationRepository = createObservationRepository();
   const scenario = {
+    observationRepository,
     get room() { return room; },
     privateRoom: () => room,
     player: index => room.players.find(player => player.seat === index + 1),
     id: index => scenario.player(index).id,
     admit(snapshot, options = {}) {
       const at = new Date(Date.parse(room.createdAt) + 3_600_000 + 1000 * ++counter).toISOString();
-      const result = admitSnapshot(room, snapshot, { at, id: () => `extraction-${++ids}`, ...options });
+      const result = admitSnapshot(room, snapshot, { at, id: () => `extraction-${++ids}`, observationRepository, ...options });
       room = result.room;
       return { changed: result.changed };
     },

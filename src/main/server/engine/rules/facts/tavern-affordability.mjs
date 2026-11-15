@@ -1,3 +1,4 @@
+import { formalObservationField, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { observedFact, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
@@ -115,12 +116,14 @@ function automaticCapacity(room, snapshot) {
   });
 }
 
-const affordabilityKeys = room => [...new Map((room.current?.formalUpgradeAssessments ?? [])
+const affordabilityKeys = room => [...new Map((formalObservationField(room, observationScope(room),
+  'upgradeAssessments').value ?? [])
   .filter(row => row.playerId != null && integer(row.gameRound))
   .map(({ playerId, gameRound }) => [JSON.stringify([playerId, gameRound]), { playerId, gameRound }])).values()];
 
 function tavernAffordability(room, key) {
-  const rows = (room.current?.formalUpgradeAssessments ?? []).filter(row => integer(row.gameRound) && row.playerId != null
+  const rows = (formalObservationField(room, observationScope(room), 'upgradeAssessments').value ?? [])
+    .filter(row => integer(row.gameRound) && row.playerId != null
     && selected(observedFact(row), key) && (row.scope == null || sameScope(row.scope, roomScope(room))))
     .map(({ verdict, ...row }) => observedFact({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
   const valueOf = record => {

@@ -1,9 +1,10 @@
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
 import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-projection.mjs';
 import { projectRoom } from '#server/engine/room/projection.mjs';
-import { buildIngestFactPool } from '#server/engine/rules/adapters/ingest-facts.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
@@ -14,7 +15,6 @@ import { setup, room, at, ids, physicalFact, sessions } from '#test/server/engin
 // candidate projection. Only canonical room records are restored as test inputs.
 function input({ manual = true, incomplete = false, combatPartial = false } = {}) {
   const value = room();
-  value.formalCompanion = { enabled: true, version: 2, roomRound: 1, gameUuid: 'review-game' };
   const context = { gameUuid: 'review-game', gameType: 'friendly', localRole: 'player', localPlayerId: 1,
     perspectiveOwner: 1, intervalId: 'review-interval' };
   const reducer = createSourceReducer({ captureId: 'review-source', sourceContext: context, verify: true });
@@ -32,18 +32,26 @@ function input({ manual = true, incomplete = false, combatPartial = false } = {}
     players: value.players.map(player => ({ ...player, accountId: player.id === 'A' ? 'account' : `account:${player.id}` })),
     bindings: { 'review-source': Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId: 'review-source', accountId: 'account', summary: structuredClone(reducer.getSummary()) }] });
-  value.current.ingestFactPool = buildIngestFactPool(value, snapshot);
+  const observationRepository = createObservationRepository(), observationSources = observationRepository.begin();
+  const admitted = acceptIngestSnapshot(value, snapshot, { at, id: () => 'review-admission', observationSources });
+  for (const [path, content] of Object.entries(admitted.patch)) {
+    const keys = path.split('.'), leaf = keys.pop(); let target = value;
+    for (const key of keys) target = target[key] ??= {};
+    target[leaf] = content;
+  }
+  observationSources.commit();
   if (manual) physicalFact(value, 'board.recruitStart', { gameRound: 4 }, {
     players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })),
   }, 'manual-board');
-  return value;
+  return { value, observationRepository };
 }
 function fixture(options) {
-  return setup(INGEST_REVIEW_COMMANDS, { project(value, derivation) {
+  const { value, observationRepository } = input(options);
+  return setup(INGEST_REVIEW_COMMANDS, { observationRepository, project(value, derivation) {
     const patch = projectRoom(value, derivation);
     patch['current.ruleProjection'] = { ...patch['current.ruleProjection'], ...projectIngestStates(value, derivation) };
     return patch;
-  } }, input(options));
+  } }, value);
 }
 const current = f => f.engine.getPrivateRoom('room');
 const candidate = f => current(f).current.ruleProjection.ingestReviews.find(row => row.kind === 'board.recruitStart');
@@ -63,11 +71,11 @@ test('ingest review use_current: complete source board â†’ schema-validated huma
   assert.equal(f.calls.length - before, 1); assert.equal(record.id, original.id); assert.equal(record.version, 2);
   assert.equal(record.authority, 'human'); assert.equal(record.value.players.find(player => player.place === 2).playerId, 'A');
   assert.equal(original.value.players.find(player => player.place === 2).playerId, 'B');
-  assert.equal(decision.snapshotDigest, value.current.ingestFactPool.snapshotDigest);
+  assert.equal(decision.snapshotDigest, value.observationInputs.factPool.snapshotDigest);
   assert.equal(decision.candidateDigest, row.digest); assert.equal(decision.actor.role, 'judge');
   assert.equal(row.category, 'board'); assert.equal(decision.category, 'board');
   assert.equal(decision.type, 'review_ingest_lion');
-  assert.deepEqual(value.current.ingestFactPool.facts.find(item => item.kind === row.kind).refs, row.automaticRefs);
+  assert.deepEqual(value.observationInputs.factPool.facts.find(item => item.kind === row.kind).refs, row.automaticRefs);
   const saved = f.engine.serialize(); f.act('review_ingest_lion', payload);
   assert.deepEqual(f.engine.serialize(), saved); assert.equal(f.calls.length - before, 1);
 });
@@ -117,10 +125,10 @@ test('ingest review stale candidate: digest/id/coordinate/source/scope changes â
   const command = INGEST_REVIEW_COMMANDS.find(item => item.type === 'review_ingest_lion');
   const previous = current(f), payload = { type: command.type, revision: previous.revision, ...body(row) };
   const ctx = { actor: { role: 'judge' }, projection: previous.current.ruleProjection };
-  for (const mutate of [value => { value.current.ingestFactPool.scope.gameUuid = 'old-game'; },
-    value => { value.current.ingestFactPool.facts.find(item => item.kind === row.kind).refs = []; },
+  for (const mutate of [value => { value.observationInputs.factPool.scope.gameUuid = 'old-game'; },
+    value => { value.observationInputs.factPool.facts.find(item => item.kind === row.kind).refs = []; },
     value => { value.current.records.facts.entries[0].version++; },
-    value => { value.current.ingestFactPool.facts.find(item => item.kind === row.kind).key.gameRound = 5; }]) {
+    value => { value.observationInputs.factPool.facts.find(item => item.kind === row.kind).key.gameRound = 5; }]) {
     const changed = structuredClone(previous); mutate(changed);
     assert.throws(() => command.validate(changed, payload, ctx), { status: 409 });
   }

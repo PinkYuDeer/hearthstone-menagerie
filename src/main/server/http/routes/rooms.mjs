@@ -145,7 +145,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
         const result = await transaction(id, () => {
           const result = engine.action(id, bearer(request), payload);
           const ruleSnapshot = !result.deleted && loadRuleEvidence(id);
-          const formal = !result.deleted && storedRoom(id).formalCompanion;
+          const formal = !result.deleted && engine.getPrivateRoom(id).observationInputs?.formal;
           if (ruleSnapshot && formal?.version === 2 && formal.enabled && formal.roomRound === ruleSnapshot.roomRound
               && formal.gameUuid === ruleSnapshot.gameUuid) {
             // Re-run the admitted sealed evidence once after a room command.

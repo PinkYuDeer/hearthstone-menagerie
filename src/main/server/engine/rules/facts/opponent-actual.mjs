@@ -1,3 +1,4 @@
+import { automaticObservationField, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { factRecordRows, factInput, factReviewState, factWithdrawn, observedFact } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
@@ -26,7 +27,8 @@ function opponent(room, key) {
   const rows = battles(room, key, row => !!factInput(row).opponentId);
   if (rows.length) return mergeRows(rows, row => ({ playerId: factInput(row).playerId, gameRound: factInput(row).gameRound, opponentId: factInput(row).opponentId }), 'battleReports');
   const { requestId, playerId, gameRound } = keyObject(key);
-  const registrations = (room.current?.ingestOpeningRegistrations ?? []).map(observedFact).filter(row => (requestId == null || factInput(row).requestId === requestId)
+  const registrations = (automaticObservationField(room, observationScope(room), 'ingestOpeningRegistrations').value ?? [])
+    .map(observedFact).filter(row => (requestId == null || factInput(row).requestId === requestId)
     && (playerId == null || factInput(row).playerId === playerId) && (gameRound == null || factInput(row).gameRound === gameRound));
   return mergeRows(registrations, row => factInput(row).conclusion?.opponentId ? {
     playerId: factInput(row).playerId, gameRound: factInput(row).gameRound, opponentId: factInput(row).conclusion.opponentId,

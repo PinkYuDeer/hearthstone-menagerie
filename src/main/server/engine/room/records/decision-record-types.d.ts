@@ -65,7 +65,7 @@ export interface ReportManualHistory {
   /** Original previous F/J/O snapshot only, never promoted to a current observation. */
   previous?: JsonValue;
 }
-export interface CombatEventReview extends ReportReview { manualHistory?: ReportManualHistory[] }
+export interface CombatEventReview extends ReportReview { manualHistory?: ReportManualHistory[]; observationHistory?: ReportManualHistory[] }
 export interface CombatClaimReview extends ReportReview {
   eventId?: string | null; automatic?: boolean; sourceType?: 'directCombatWithdrawal'; directEventId?: string;
   /** A withdrawal's frozen review/observation snapshot; the physical input remains in F. */
@@ -73,7 +73,7 @@ export interface CombatClaimReview extends ReportReview {
   manualHistory?: ReportManualHistory[];
 }
 export interface BattleClaimReview extends ReportReview {
-  armorContext?: string; manualHistory?: ReportManualHistory[];
+  armorContext?: string; manualHistory?: ReportManualHistory[]; observationHistory?: ReportManualHistory[];
 }
 export interface DamageReviewHistory {
   id: string; decision: 'revise' | 'withdraw'; actor: DecisionActor; at: string; note: string;
@@ -87,6 +87,7 @@ export interface AchievementReviewRevision {
   replacedAt?: string; replacedBy?: DecisionActor;
 }
 export interface AchievementClaimReview extends ReportReview {
+  observationRevisions?: JsonValue[];
   /** Prior automatic revisions remain immutable audit snapshots, not current J observations. */
   revisions?: (AchievementReviewRevision | JsonValue)[];
 }

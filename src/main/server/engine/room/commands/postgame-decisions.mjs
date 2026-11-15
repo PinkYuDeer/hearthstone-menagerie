@@ -66,7 +66,7 @@ function animalDecision(room, payload, ctx, commandType = 'adjudicate_panda') {
 /** @param {DraftRoom} room */
 function penalty(room, payload, ctx) {
   exact(payload, ['penaltyId', 'active', 'note', 'version']);
-  const record = room.current.formalExecutionPenalties?.find(row => row.id === payload.penaltyId)
+  const record = room.observationInputs?.automatic.formalExecutionPenalties?.find(row => row.id === payload.penaltyId)
     ?? room.current.ruleProjection?.executionPenalties?.find(row => row.id === payload.penaltyId && row.source === 'rules');
   if (!record || !sameScope(record.scope, ctx.scope) || !record.obligationBindings?.length) fail('罚分来源或范围已变化，不能补造义务绑定', 409);
   const previousReview = room.current.records.decisions.executionPenaltyReviews.find(row => row.id === record.id);

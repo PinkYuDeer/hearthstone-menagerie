@@ -33,8 +33,8 @@ const isPending = (room, item) => item.status === 'pending'
     .some(review => review.id === item.id && review.status === 'resolved');
 
 export function settlementRegistrationRequirements(room, requirements = []) {
-  const registrations = Object.values(room.current?.ingestSettlementLedger?.registrations ?? {});
-  const pending = (room.current?.ingestSettlementReviews ?? []).filter(item => isPending(room, item)
+  const registrations = Object.values(room.observationInputs?.automatic.ingestSettlementLedger?.registrations ?? {});
+  const pending = (room.observationInputs?.automatic.ingestSettlementReviews ?? []).filter(item => isPending(room, item)
     && item.requirement === 'viper_target' && item.playerId && item.requestId);
   const awaiting = registrations.filter(item => item.requirement === 'viper_target' && item.status === 'awaiting_round' && !item.appliedValue
     && !pending.some(review => review.requestId === item.requestId));
@@ -54,7 +54,7 @@ export function settlementRegistrationRequirements(room, requirements = []) {
 }
 
 export function settlementRegistrationRecords(room) {
-  return Object.values(room.current?.ingestSettlementLedger?.registrations ?? {}).flatMap(saved => {
+  return Object.values(room.observationInputs?.automatic.ingestSettlementLedger?.registrations ?? {}).flatMap(saved => {
     if (saved.requirement === 'viper_target' && saved.status === 'not_applicable') return [{
       key: `settlement:${saved.key}`, playerId: saved.playerId, type: 'ingest_domain_registration', source: 'ingest_v2',
       visibility: 'owner_and_judge', finalized: true, reviewRequired: false, title: '蝮蛇声明轮无需适用',
@@ -64,7 +64,7 @@ export function settlementRegistrationRecords(room) {
         || saved.requirement !== 'viper_target') return [];
     const request = declarationUses(room).find(item => item.id === saved.requestId && declarationReview(room, item)?.status === 'approved');
     if (!request) return [];
-    const reviewRequired = (room.current.ingestSettlementReviews ?? []).some(item => item.requestId === saved.requestId
+    const reviewRequired = (room.observationInputs?.automatic.ingestSettlementReviews ?? []).some(item => item.requestId === saved.requestId
       && item.requirement === saved.requirement && isPending(room, item));
     const viper = saved.requirement === 'viper_target';
     const value = settlementReviewCurrentValue(room, { requirement: saved.requirement, requestId: saved.requestId, currentValue: saved.appliedValue });

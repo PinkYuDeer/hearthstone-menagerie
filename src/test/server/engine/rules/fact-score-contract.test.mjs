@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases, appendReportCase } from '#test/server/support/fact-fixtures.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
@@ -11,8 +12,8 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 
 // Pure adapter boundary: explicit persisted records test the read-only contract.
 // These fixtures do not claim to exercise or certify a public approval workflow.
-const room = () => ({ id: 'fact-ref-room', roundNumber: 1, players: ['p1', 'p2', 'p3'].map(id => ({ id })),
-  current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), eliminationRounds: {} }}, rankings: [],  combatEvents: [], battleReports: [], damageReports: [] } });
+const room = () => (observationInputRoom({ id: 'fact-ref-room', roundNumber: 1, players: ['p1', 'p2', 'p3'].map(id => ({ id })),
+  current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), eliminationRounds: {} }}, rankings: [],  combatEvents: [], battleReports: [], damageReports: [] } }, { scope: { roomId: 'fact-ref-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));
 const report = (id, { claim = {}, review = {}, observation = null } = {}) => ({
   claim: claim === null ? null : { id, skillRequestId: `request-${id}`, playerId: 'p1', opponentId: 'p2',
     gameRound: 4, authority: 'human', ...claim },
@@ -43,7 +44,7 @@ test('FactRef contract: equal battle values with different provenance → known 
   const listed = facts.list('battle.result', at(4));
   assert.deepEqual(listed.value, listed.items.map(item => item.value));
   assert.deepEqual(listed.refs.map(identity), result.refs.map(identity));
-  value.current.records.facts.battleClaims.reverse(); value.current.battleReports.reverse();
+  value.current.records.facts.battleClaims.reverse(); value.observationInputs.automatic.battleReports.reverse();
   assert.deepEqual(createRoomFacts(value).get('battle.result', { playerId: 'p1' }).refs, result.refs);
   assert.throws(() => { result.refs[0].identity.reportId = 'changed'; }, TypeError);
 });
@@ -66,7 +67,7 @@ for (const [kind, fields, visibility] of [
 test('FactRef contract: kill projection → retains coverage annotations and current source proof', () => {
   const value = room();
   setReportCases(value, 'combatEvents', [{ observation: { id: 'kill', killerId: 'p2', victimId: 'p1', gameRound: 4, ingestEvidenceVersion: 2, ingestKillCoverageThroughRound: 4, alivePlayerIds: ['p2', 'p3'], ingestCombat: { state: 'active', authority: 'ingest_auto', logicalKey: 'kill:p1' } } }]);
-  value.current.ingestCombatLedger = { scope: scope(value), registrations: { 'kill:p1': {
+  value.observationInputs.automatic.ingestCombatLedger = { scope: scope(value), registrations: { 'kill:p1': {
     recordId: 'kill', logicalKey: 'kill:p1', appliedPlan: { evidenceRefs: [{ sealId: 'seal', eventId: 'evidence' }] },
   } } };
   const result = createRoomFacts(value).get('kill', { id: 'kill' });
@@ -85,7 +86,7 @@ test('FactRef narrow persisted boundary: duplicate kill id with different covera
   for (const difference of [{ ingestEvidenceVersion: 1 }, { ingestKillCoverageThroughRound: 5 }]) {
     const rows = [base, { ...base, ...difference }];
     for (const combatEvents of [rows, [...rows].reverse()]) {
-      const value = room(); value.current.combatEvents = combatEvents;
+      const value = room(); value.observationInputs.automatic.combatEvents = combatEvents;
       const facts = createRoomFacts(value);
       assert.equal(facts.get('kill', { id: 'duplicate' }).state, 'conflict');
       assert.equal(facts.get('kill', { id: 'duplicate' }).reason, 'independent_values');

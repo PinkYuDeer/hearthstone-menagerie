@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
@@ -24,12 +25,17 @@ const use = (animalKey, input = {}, review = {}, execution = null) => {
 const anchor = (animalKey, input = {}, review = {}) => ({ declaration: null, review: {
   id: input.id ?? 'use', status: 'approved', abilityRef: { playerId: input.playerId ?? 'A',
     ownerId: input.ownerId ?? input.playerId ?? 'A', actorType: input.actorType ?? 'player', animalKey }, ...review } });
-const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, decisionInputs = {}, ...current } = {}, extra = {}) => ({ id: 'room', roundNumber: 1,
+const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, decisionInputs = {}, automatic = {}, factPool = null, ...current } = {}, { formal = {}, ...extra } = {}) => {
+  const value = ({ id: 'room', roundNumber: 1,
   god: { id: 'G' }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), rounds: [],
   current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections, godAnimalKey },
     declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []) },
     facts: { ...createFactRecords(), ...facts }, receipts: { ...createReceiptRecords(), declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) } },
     ...current }, ...extra });
+  const observed = observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: formal.gameUuid ?? null }, automatic, formal });
+  observed.observationInputs.factPool = factPool;
+  return observed;
+};
 const scope = { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null };
 const ledger = registrations => ({ scope, registrations, ownership: { eliminations: {} } });
 const hashHit = hit => createHash('sha256').update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
@@ -218,14 +224,14 @@ test('facts-contract activation: duplicate persisted use IDs → diagnostics and
 test('facts-contract F6 panda: initialized empty human ruling and withdrawal → no fallback to stale payload overrides', () => {
   const panda = anchor('panda', {}, { payload: { overrides: [{ playerId: 'B', delta: 1 }] } });
   const saved = { initialized: true, manualOverrides: [], manualSimultaneous: ['C'] };
-  const input = room([panda], { picks: { A: panda.review.abilityRef.animalKey }, ingestSettlementLedger: ledger({ 'panda:use': saved }) });
+  const input = room([panda], { picks: { A: panda.review.abilityRef.animalKey }, automatic: { ingestSettlementLedger: ledger({ 'panda:use': saved }) } });
   const ruling = readRoomScoreInputs(input).resolutions[0];
   assert.equal(ruling.kind, 'pandaRuling');
   assert.deepEqual(ruling.overrides, []);
   assert.deepEqual(ruling.simultaneousPlayerIds, ['C']);
   assert.deepEqual(ruling.refs, [{ kind: 'panda.ruling', source: 'human', visibility: 'judge',
     identity: { recordId: 'panda:use' }, key: { instanceId: ruling.instanceId } }]);
-  saved.withdrawn = true;
+  input.observationInputs.automatic.ingestSettlementLedger.registrations['panda:use'].withdrawn = true;
   const withdrawn = readRoomScoreInputs(input).resolutions[0];
   assert.equal(withdrawn.state, 'unknown');
   assert.equal(withdrawn.reason, 'withdrawn');
@@ -238,9 +244,9 @@ test('facts-contract F6 panda: current human adjudication precedes ledger refres
   for (const kind of ['panda_adjudication', 'request_revision'])
     for (const payload of [{ overrides: [{ playerId: 'B', delta: -1 }] }, { simultaneousPlayerIds: [] }]) {
     const panda = anchor('panda', {}, { payload, judgeUpdates: [{ id: 'current-human', kind, payload }] });
-    const input = room([panda], { picks: { A: panda.review.abilityRef.animalKey }, ingestSettlementLedger: ledger({
+    const input = room([panda], { picks: { A: panda.review.abilityRef.animalKey }, automatic: { ingestSettlementLedger: ledger({
       'panda:use': { initialized: true, manualOverrides: [{ playerId: 'B', delta: 1 }], manualSimultaneous: ['C'] },
-    }) });
+    }) } });
     const ruling = readRoomScoreInputs(input).resolutions[0];
     assert.equal(ruling.state, 'known'); assert.equal(ruling.authority, 'human');
     assert.deepEqual(ruling.overrides, payload.overrides ?? []);
@@ -257,7 +263,7 @@ for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid'])
     const data = ledger({ 'panda:panda': { initialized: true, manualOverrides: [{ playerId: 'B', delta: 2 }] },
       'viper:viper:0': { automatic: true, status: 'recorded', appliedValue: viper.declaration.payload } });
     data.scope = { ...scope, [field]: field === 'roomRound' ? 2 : 'stale' };
-    const result = readRoomScoreInputs(room([panda, viper], { picks: { A: panda.review.abilityRef.animalKey, B: viper.declaration.animalKey }, ingestSettlementLedger: data }));
+    const result = readRoomScoreInputs(room([panda, viper], { picks: { A: panda.review.abilityRef.animalKey, B: viper.declaration.animalKey }, automatic: { ingestSettlementLedger: data } }));
     assert.deepEqual(result.resolutions.map(row => [row.state, row.reason]), [['unknown', 'stale_scope'], ['unknown', 'stale_scope']]);
     assert.equal(result.resolutions.find(row => row.kind === 'viperTarget').targetId, null);
   });
@@ -267,14 +273,14 @@ test('facts-contract F6 viper: current automatic binding → preserve real use I
   const viper = use('viper', { payload: { gameRound: hit.gameRound, targetRank: hit.targetRank } }, { payload: { targetId: hit.targetId } });
   const saved = { automatic: true, status: 'recorded', declarationDigest: hashHit(hit),
     appliedValue: { requestId: viper.declaration.id, hitIndex: 0, ...hit }, appliedDigest: 'applied' };
-  const input = room([viper], { picks: { A: viper.declaration.animalKey }, ingestSettlementLedger: ledger({ 'viper:use:0': saved }) });
+  const input = room([viper], { picks: { A: viper.declaration.animalKey }, automatic: { ingestSettlementLedger: ledger({ 'viper:use:0': saved }) } });
   const result = readRoomScoreInputs(input).resolutions[0];
   assert.equal(result.state, 'known'); assert.equal(result.authority, 'ingest_auto');
   assert.equal(result.targetId, hit.targetId); assert.equal(result.useId, viper.declaration.id); assert.equal(result.hitIndex, 0);
   assert.equal(result.provenance.appliedDigest, saved.appliedDigest);
   assert.deepEqual(result.refs, [{ kind: 'viper.target', source: 'ingest_auto', visibility: 'judge',
     identity: { recordId: 'viper:use:0' }, key: { useId: viper.declaration.id, hitIndex: 0 } }]);
-  saved.declarationDigest = hashHit({ ...hit, gameRound: 11 });
+  input.observationInputs.automatic.ingestSettlementLedger.registrations['viper:use:0'].declarationDigest = hashHit({ ...hit, gameRound: 11 });
   assert.equal(readRoomScoreInputs(input).resolutions[0].reason, 'declaration_changed');
 });
 
@@ -284,7 +290,7 @@ test('facts-contract F6 viper: authenticated declaration revision follows a manu
   const payload = { gameRound: 11, targetRank: 2, targetId: 'C' };
   const viper = use('viper', { payload: { gameRound: payload.gameRound, targetRank: payload.targetRank } }, { payload, judgeUpdates: [{ id: 'revision', kind: 'request_revision', payload }] });
   const saved = { manual: true, appliedValue: { requestId: viper.declaration.id, hitIndex: 0, ...payload, gameRound: 5 } };
-  const input = room([viper], { picks: { A: viper.declaration.animalKey }, ingestSettlementLedger: ledger({ 'viper:use:0': saved }) });
+  const input = room([viper], { picks: { A: viper.declaration.animalKey }, automatic: { ingestSettlementLedger: ledger({ 'viper:use:0': saved }) } });
   const ruling = readRoomScoreInputs(input).resolutions[0];
   assert.equal(ruling.state, 'known'); assert.equal(ruling.gameRound, payload.gameRound);
   assert.equal(ruling.targetId, payload.targetId); assert.equal(ruling.provenance.recordId, 'revision');
@@ -292,7 +298,7 @@ test('facts-contract F6 viper: authenticated declaration revision follows a manu
   viper.review.judgeUpdates[0].payload = { ...payload, gameRound: 9 };
   assert.equal(readRoomScoreInputs(input).resolutions[0].reason, 'declaration_changed');
   viper.review.judgeUpdates[0].payload = payload;
-  saved.withdrawn = true;
+  input.observationInputs.automatic.ingestSettlementLedger.registrations['viper:use:0'].withdrawn = true;
   assert.equal(readRoomScoreInputs(input).resolutions[0].reason, 'withdrawn');
 });
 
@@ -305,7 +311,7 @@ test('viper/stage04: real target and explicit withdrawal → ignore stale suspen
   viper.review.ingestViperSuspendedHits = [0]; viper.review.executionStatus = 'conflict';
   assert.deepEqual(readRoomScoreInputs(input).resolutions[0], original);
   delete viper.review.ingestViperSuspendedHits; delete viper.review.executionStatus;
-  input.current.ingestSettlementLedger = ledger({ 'viper:use:0': { manual: true, withdrawn: true } });
+  input.observationInputs.automatic.ingestSettlementLedger = ledger({ 'viper:use:0': { manual: true, withdrawn: true } });
   const result = readRoomScoreInputs(input).resolutions[0];
   assert.equal(result.reason, 'withdrawn'); assert.equal(result.targetId, null);
   assert.equal(result.refs[0].identity.recordId, 'viper:use:0'); assert.equal(result.refs[0].source, 'human');
@@ -314,31 +320,31 @@ test('viper/stage04: real target and explicit withdrawal → ignore stale suspen
 test('facts-contract F6 viper: mismatched applied target or declaration → conflict or unknown instead of silently using the payload', () => {
   const viper = use('viper', { payload: { gameRound: 10, targetRank: 2 } }, { payload: { gameRound: 10, targetRank: 2, targetId: 'C' } });
   const saved = { automatic: true, status: 'recorded', appliedValue: { ...viper.declaration.payload, targetId: 'D' } };
-  const input = room([viper], { picks: { A: viper.declaration.animalKey }, ingestSettlementLedger: ledger({ 'viper:use:0': saved }) });
+  const input = room([viper], { picks: { A: viper.declaration.animalKey }, automatic: { ingestSettlementLedger: ledger({ 'viper:use:0': saved }) } });
   assert.equal(readRoomScoreInputs(input).resolutions[0].state, 'conflict');
-  saved.appliedValue.gameRound = 11;
+  input.observationInputs.automatic.ingestSettlementLedger.registrations['viper:use:0'].appliedValue.gameRound = 11;
   assert.equal(readRoomScoreInputs(input).resolutions[0].reason, 'declaration_changed');
 });
 
 test('facts-contract F6: automatic target without matching declaration and uninitialized automatic panda → no invented human provenance', () => {
   const viper = use('viper', { payload: { gameRound: 10, targetRank: 2 } }, { payload: { gameRound: 10, targetRank: 2, targetId: 'C' } });
   const data = ledger({ 'viper:use:0': { automatic: true, status: 'recorded', appliedValue: { targetId: 'C' } } });
-  assert.equal(readRoomScoreInputs(room([viper], { picks: { A: viper.declaration.animalKey }, ingestSettlementLedger: data })).resolutions[0].reason, 'declaration_unproven');
+  assert.equal(readRoomScoreInputs(room([viper], { picks: { A: viper.declaration.animalKey }, automatic: { ingestSettlementLedger: data } })).resolutions[0].reason, 'declaration_unproven');
   const panda = anchor('panda', {}, { payload: { overrides: [{ playerId: 'C', delta: 1 }] } });
   const result = readRoomScoreInputs(room([panda], { picks: { A: panda.review.abilityRef.animalKey },
-    ingestSettlementLedger: ledger({ 'panda:use': { automatic: true } }) })).resolutions[0];
+    automatic: { ingestSettlementLedger: ledger({ 'panda:use': { automatic: true } }) } })).resolutions[0];
   assert.equal(result.reason, 'unproven_human_ruling'); assert.deepEqual(result.overrides, []);
 });
 
 test('facts-contract F6 viper: only current accepted complete clock closes a never-played hit', () => {
   const viper = use('viper', { payload: { gameRound: 10, targetRank: 2 } });
-  const input = room([viper], { picks: { A: viper.declaration.animalKey } }, { formalCompanion: { version: 2, roomRound: 1, gameUuid: 'game',
+  const input = room([viper], { picks: { A: viper.declaration.animalKey } }, { formal: { version: 2, roomRound: 1, gameUuid: 'game',
     gameClockBinding: { roomRound: 1, gameUuid: 'game' }, gameClockRevision: 1,
     gameClock: { gameRound: 9, phase: 'complete', evidenceFactId: 'clock' } } });
   assert.equal(readRoomScoreInputs(input).resolutions[0].pastGameEnd, true);
-  input.formalCompanion.gameClock.phase = 'recruit';
+  input.observationInputs.formal.gameClock.phase = 'recruit';
   assert.equal(readRoomScoreInputs(input).resolutions[0].pastGameEnd, false);
-  input.formalCompanion.gameClock.phase = 'complete'; input.formalCompanion.gameClockBinding.gameUuid = 'old';
+  input.observationInputs.formal.gameClock.phase = 'complete'; input.observationInputs.formal.gameClockBinding.gameUuid = 'old';
   assert.equal(readRoomScoreInputs(input).resolutions[0].pastGameEnd, false);
 });
 
@@ -468,7 +474,7 @@ const eliminationFact = (playerId, gameRound, extra = {}) => ({ id: `fact:${play
 test('D5 entry observation: historical scalar without current ownership → cannot manufacture a human correction', () => {
   const value = entryRoom({ facts: { eliminationRounds: { B: 6, D: 12 } } });
   assert.deepEqual(entry(value), ['A', 'B', 'C']);
-  value.current.ingestSettlementLedger = ledger({});
+  value.observationInputs.automatic.ingestSettlementLedger = ledger({});
   value.current.records.facts.settlementOwnership = { scope, placements: {}, slots: {}, eliminations: { B: { authority: 'human', value: 6 }, D: { authority: 'human', value: 12 } } };
   assert.deepEqual(entry(value), ['A', 'C', 'D']);
   value.current.records.facts.settlementOwnership.eliminations.B.value = 7;
@@ -506,10 +512,10 @@ test('facts-contract entry: explicit human elimination fact wins over automatic 
 });
 
 test('facts-contract entry: only current automatic physical facts update entry; stale pool cannot override observation', () => {
-  const value = entryRoom({ ingestFactPool: { scope, facts: [{ kind: 'eliminationRound', key: { playerId: 'D' },
+  const value = entryRoom({ factPool: { scope, facts: [{ kind: 'eliminationRound', key: { playerId: 'D' },
     state: 'known', value: { gameRound: 12 }, source: 'ingest_auto', refs: [] }] } });
   assert.deepEqual(entry(value), ['A', 'B', 'C', 'D']);
-  value.current.ingestFactPool.scope = { ...scope, roomRound: 2 };
+  value.observationInputs.factPool.scope = { ...scope, roomRound: 2 };
   assert.deepEqual(entry(value), ['A', 'B', 'C']);
 });
 

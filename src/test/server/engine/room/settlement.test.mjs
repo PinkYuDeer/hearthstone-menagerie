@@ -239,11 +239,11 @@ test('restart_beta_game archives the discarded attempt as records only and start
   assert.deepEqual(attempt.current.records.facts.physicalPlacements, before.current.records.facts.physicalPlacements);
   assert.deepEqual(attempt.current.records.receipts.declarationReceipts, before.current.records.receipts.declarationReceipts);
   assert.deepEqual(after.current.records.draft.picks, before.current.records.draft.picks);
-  assert.equal(after.current.companionAttemptId == null, false);
-  assert.equal(typeof after.current.companionAttemptId, 'string');
-  assert.notEqual(after.current.companionAttemptId, 'legacy');
-  assert.notEqual(after.current.companionAttemptId, attempt.attemptId);
-  assert.equal(after.current.companionAttemptStartedAt, at);
+  assert.equal(after.current.records.observations.attempt.id == null, false);
+  assert.equal(typeof after.current.records.observations.attempt.id, 'string');
+  assert.notEqual(after.current.records.observations.attempt.id, 'legacy');
+  assert.notEqual(after.current.records.observations.attempt.id, attempt.attemptId);
+  assert.equal(after.current.records.observations.attempt.startedAt, at);
   assert.deepEqual(after.current.records.receipts.declarationReceipts, []); assert.deepEqual(after.current.records.facts.physicalPlacements, Array(8).fill(null));
   assert.equal(after.formalCompanion, undefined);
   assert.equal(after.betaTest.identityRound, null);

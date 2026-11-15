@@ -1,6 +1,7 @@
 {
  "deer-playing": {
   "id": "fixture-000001",
+  "roundNumber": 2,
   "title": "guard public actions",
   "joinCode": "999999",
   "judgeName": "GuardJudge#1001",
@@ -18,7 +19,6 @@
   ],
   "orderBasis": "total",
   "revision": 47,
-  "roundNumber": 2,
   "phase": "playing",
   "createdAt": "2026-01-01T08:00:02.000Z",
   "players": [
@@ -1185,13 +1185,15 @@
        ]
       }
      }
+    },
+    "observations": {
+     "scope": null,
+     "sources": [],
+     "admissions": [],
+     "watermarks": {},
+     "attempt": null
     }
    },
-   "combatEvents": [],
-   "combatReports": [],
-   "battleReports": [],
-   "achievementReports": [],
-   "damageReports": [],
    "god": {
     "bindingNotRequired": false,
     "boundPlayerId": "fixture-000002",
@@ -4972,13 +4974,20 @@
         ]
        }
       }
+     },
+     "observations": {
+      "scope": {
+       "roomId": "fixture-000001",
+       "roomRound": 1,
+       "attemptId": null,
+       "gameUuid": null
+      },
+      "sources": [],
+      "admissions": [],
+      "watermarks": {},
+      "attempt": null
      }
     },
-    "combatEvents": [],
-    "combatReports": [],
-    "battleReports": [],
-    "damageReports": [],
-    "achievementReports": [],
     "number": 1,
     "rankings": [
      "fixture-000009",

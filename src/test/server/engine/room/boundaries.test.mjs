@@ -122,8 +122,8 @@ test('injected registration policy arrays cannot be changed after construction',
   assert.throws(() => f.act('registered', {}, 'observer'), { status: 403 });
 });
 test('scope changes retire current definitions; delayed receipts cannot cross attempts', () => {
-  const change = command('change', { recordPaths: ['current.companionAttemptId'],
-    write: () => ({ patch: { 'current.companionAttemptId': 'second-attempt' } }) });
+  const change = command('change', { recordPaths: ['current.records.observations.attempt'],
+    write: () => ({ patch: { 'current.records.observations.attempt': { id: 'second-attempt' } } }) });
   const f = setup([change], {}, room({ cat: true }));
   const before = Object.values(f.engine.getPrivateRoom('room').current.obligations).find(row => row.kind === 'notify');
   f.act();

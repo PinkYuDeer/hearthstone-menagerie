@@ -1,3 +1,5 @@
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
@@ -43,9 +45,12 @@ function terminalConflict(value) {
   author(value).rankings(ids);
   const snapshot = createRuleSnapshot({ context: { roomId: value.id, roomRound: value.roundNumber,
     revision: value.revision, gameUuid: 'projection-game', players: value.players }, sources: [] });
-  applyPatch(value, acceptIngestSnapshot(value, snapshot, { at, id: () => 'seal' }).patch);
+  const repository = createObservationRepository(), view = repository.begin();
+  applyPatch(value, acceptIngestSnapshot(value, snapshot, { at, id: () => 'seal', observationSources: view }).patch);
   for (const gameRound of [11, 12]) applyPatch(value, acceptCompanionObservation(value,
-    { type: 'set_elimination_round', playerId: 'B', gameRound }, { at, id: () => 'observed:' + gameRound }).patch);
+    { type: 'set_elimination_round', playerId: 'B', gameRound }, { at, id: () => 'observed:' + gameRound, observationSources: view }).patch);
+  value.observationInputs = resolvedObservationRoom(value, view).observationInputs;
+  view.commit();
 }
 
 test('04房间投影：无相关记录时输出已知空集合，不读取旧公开cache', () => {

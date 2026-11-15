@@ -1,3 +1,4 @@
+import { automaticObservationField, observationFactPool } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import {
   factRecords, factRecordRows, factInput, factReview, factObservation, placementValues, eliminationValues,
@@ -74,7 +75,10 @@ export function coverageFingerprint(room, dependencies) {
   // Finite reviews also depend on the physical endpoints that bound their range.
   const kinds = new Set([...dependencies.factKinds, 'game.terminal', 'eliminationRound', 'placement.final']);
   const factRows = values => rows(domain((values ?? []).filter(row => kinds.has(row.kind))));
-  const ledger = current.ingestSettlementLedger, facts = factRecords(room), manual = facts?.settlementOwnership;
+  const scope = roomScope(room), ledger = automaticObservationField(room, scope, 'ingestSettlementLedger').value;
+  const pool = observationFactPool(room, scope).value;
+  const earlyEnd = automaticObservationField(room, scope, 'earlyGameEndObservations').value;
+  const facts = factRecords(room), manual = facts?.settlementOwnership;
   const ownership = Object.fromEntries(['placements', 'slots', 'eliminations'].map(group =>
     [group, { ...ledger?.ownership?.[group], ...manual?.[group] }]));
   const settlement = ledger || manual?.scope ? { scope: ledger?.scope ?? manual.scope,
@@ -99,13 +103,12 @@ export function coverageFingerprint(room, dependencies) {
     roster: rows((room.players ?? []).map(row => ({ id: row.id }))), physicalRankings: placementValues(room),
     eliminationRounds: eliminationValues(room), ruleFacts: factRows(facts?.entries),
     settlement: domain(settlement),
-    ingestFactPool: current.ingestFactPool ? { scope: current.ingestFactPool.scope,
-      facts: factRows(current.ingestFactPool.facts) } : undefined,
+    ingestFactPool: pool ? { scope: pool.scope, facts: factRows(pool.facts) } : undefined,
     combat: rows(domain(digestRecords(room, 'combatEvents'))),
     claims: rows(domain(digestRecords(room, 'combatClaims'))),
     battles: kinds.has('battle.result') || kinds.has('survival.killable') || kinds.has('battle.courage') ? rows(domain(digestRecords(room, 'battleClaims'))) : [],
     damage: kinds.has('damage') ? rows(domain(digestRecords(room, 'damageClaims'))) : [],
-    earlyEnd: { ...select(current, ['earlyGameEndObservations']),
+    earlyEnd: { ...(earlyEnd !== undefined ? { earlyGameEndObservations: earlyEnd } : {}),
       ...(Object.hasOwn(decisionRecords(room) ?? {}, 'earlyEndDecision')
         ? { manualEarlyGameEnd: decisionRecords(room).earlyEndDecision } : {}),
       ...(Object.hasOwn(decisionRecords(room) ?? {}, 'earlyEndGeneration')

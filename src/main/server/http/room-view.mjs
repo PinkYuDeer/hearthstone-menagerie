@@ -3,7 +3,7 @@ import { projectRoomSelections } from '#server/ingest/integration/ingest-selecti
 import { projectRoomParty } from '#server/ingest/integration/ingest-party-roster.mjs';
 import { projectRoomMatchmaking } from '#server/ingest/integration/ingest-matchmaking.mjs';
 
-export function createRoomView({ storedRoom, session, isJudge, getRoom, companionSelections, companionConnections,
+export function createRoomView({ storedRoom, session, isJudge, getRoom, getPrivateRoom, companionSelections, companionConnections,
   companionParty, companionMatchmaking, projectLiveStage, betaTestRoomsEnabled, refreshCoinsEnabled }) {
   function actorForToken(token) {
     return token ? session(token) : null;
@@ -28,6 +28,7 @@ export function createRoomView({ storedRoom, session, isJudge, getRoom, companio
   }
 
   function refreshRoomProjection(projected, room, viewer) {
+    room = getPrivateRoom(room.id);
     const selections = companionSelections(room.id);
     const selectionPreviews = selections.length && (viewer.isJudge || room.players.some(player => player.id === viewer.playerId
       && (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8))

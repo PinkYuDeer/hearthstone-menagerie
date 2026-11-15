@@ -1,3 +1,4 @@
+import { projectIngestCompanionDisplay } from './ingest-companion-projection.mjs';
 import { latestMatchmakingReport, projectRoomMatchmaking } from "./ingest-matchmaking.mjs";
 
 const time = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
@@ -9,7 +10,7 @@ const initialChoice = event => event.gameRound === 0 || ['hero_select', 'hero_se
  * leave this reducer. Reports have already been scoped to online seat owners. */
 export function projectRoomLiveStage(room, { selections = [], matchmaking = [] } = {}, previous = null, now = Date.now()) {
   if (!room || !['pregame', 'playing', 'postgame', 'settlement', 'finished'].includes(room.phase)) return null;
-  const formal = room.formalCompanion;
+  const formal = { ...room.observationInputs?.formal, ...(projectIngestCompanionDisplay(room) ?? {}) };
   const current = formal && (formal.roomRound === undefined || formal.roomRound === room.roundNumber) ? formal : null;
   const events = selections.flatMap(report => {
     const latest = report.selections.events.at(-1);

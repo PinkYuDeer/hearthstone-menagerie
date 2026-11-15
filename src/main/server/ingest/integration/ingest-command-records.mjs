@@ -5,14 +5,13 @@ import { RULE_SNAPSHOT_VERSION, ruleSnapshotRosterDigest } from '#server/ingest/
 import { validateIngestRuleSnapshot } from '#server/ingest/integration/ingest-rule-evidence.mjs';
 import { buildIngestFactPool } from '#server/engine/rules/adapters/ingest-facts.mjs';
 import { roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { appendObservationAdmission } from '#server/engine/room/records/observation-admissions.mjs';
 
 const clone = structuredClone;
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
+/** @param {unknown} value @returns {value is string} */
 const text = value => typeof value === 'string' && value.length > 0;
-const formalFields = ['enabled', 'version', 'roomRound', 'gameUuid', 'ingest', 'gameClock', 'gameClockBinding', 'gameClockRevision',
-  'gameNames', 'leaderboards', 'actualBattles', 'battles', 'rosterStatus', 'coinCaps', 'gameOver', 'healthRounds', 'heroRounds', 'roundStartPlaces'];
-const rawFormal = value => Object.fromEntries(formalFields.filter(key => own(value, key)).map(key => [key, clone(value[key])]));
+/** @returns {never} */
 const fail = message => { throw Object.assign(new Error(message), { status: 409 }); };
 const roster = room => (room.players ?? []).filter(player => !player.managed
   && !['left', 'retired'].includes(player.membership) && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8);
@@ -24,12 +23,15 @@ export function plainData(value, seen = new Set()) {
   if (Array.isArray(value) && Object.keys(value).length !== value.length) return false;
   return Object.keys(value).every(key => {
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    return own(descriptor, 'value') && plainData(descriptor.value, next);
+    return !!descriptor && own(descriptor, 'value') && plainData(descriptor.value, next);
   });
 }
-function scopeFor(room, snapshot) { return { ...roomScope(room), gameUuid: snapshot.gameUuid }; }
+function scopeFor(room, snapshot) {
+  return { ...roomScope(room), attemptId: snapshot.attemptId ?? null, gameUuid: snapshot.gameUuid };
+}
 function previousEvidence(room, snapshot) {
-  const previous = room.current?.ingestEvidence;
+  const records = room.current?.records.observations;
+  const previous = records?.scope && { scope: records.scope, ...records.watermarks };
   return sameScope(previous?.scope, scopeFor(room, snapshot)) ? previous : null;
 }
 export function mergeObservations(facts, observations = []) {
@@ -65,7 +67,7 @@ export function validateIngestSnapshot(room, snapshot) {
       roomId: snapshot.roomId, roomRound: snapshot.roomRound, gameUuid: snapshot.gameUuid, contextRevision: snapshot.contextRevision });
   } catch (error) { fail(`采集快照封印无效：${error.message}`); }
   if (snapshot.roomId !== room.id || snapshot.roomRound !== room.roundNumber
-    || snapshot.attemptId !== (room.current?.companionAttemptId ?? null)
+    || snapshot.attemptId !== (room.current?.records.observations.attempt?.id ?? null)
     || snapshot.contextRevision > room.revision || snapshot.rosterDigest !== ruleSnapshotRosterDigest(players)) fail('采集快照范围与当前房间不符');
   for (const source of snapshot.sources) {
     if (!text(source.accountId)) fail('采集来源账号无效');
@@ -81,8 +83,8 @@ export function validateIngestSnapshot(room, snapshot) {
       }
     }
   }
-  const formal = room.formalCompanion;
-  if (formal?.roomRound === room.roundNumber && text(formal.gameUuid) && formal.gameUuid !== snapshot.gameUuid) fail('采集快照属于另一场实际游戏');
+  const bound = room.current.records.observations.scope;
+  if (bound?.roomRound === room.roundNumber && text(bound.gameUuid) && bound.gameUuid !== snapshot.gameUuid) fail('采集快照属于另一场实际游戏');
   const previous = previousEvidence(room, snapshot);
   if (!previous) return true;
   if (snapshot.digest === previous.digest) return true;
@@ -100,44 +102,41 @@ export function validateIngestSnapshot(room, snapshot) {
 
 /** Only observational inputs are returned. Callers apply the patch inside their
  * existing atomic command transaction and derive once after all writes succeed. */
-export function acceptIngestSnapshot(room, snapshot, { at, id, getVerifiedCardCatalog, kind = 'facts', force = false } = {}) {
+/** @param {import('#server/engine/room/records/room-record-types.js').DraftRoom} room
+ * @param {import('#server/engine/room/records/observation-input-types.js').SealedRuleSnapshot} snapshot
+ * @param {{at?:string,id?:()=>string,observationSources?:import('./observation-repository-types.js').ObservationSourceTransaction,
+ * getVerifiedCardCatalog?:(...args:unknown[])=>unknown,kind?:string,force?:boolean}} [options] */
+export function acceptIngestSnapshot(room, snapshot,
+  { at, id, getVerifiedCardCatalog, observationSources, kind = 'facts', force = false } = {}) {
   if (!validateIngestSnapshot(room, snapshot)) return { changed: false, patch: {} };
   const previous = previousEvidence(room, snapshot);
   if (!force && previous?.digest === snapshot.digest) return { changed: false, patch: {} };
   if (!text(at) || typeof id !== 'function' || !text(kind)) throw new TypeError('Evidence admission requires injected time, id and audit kind');
-  const formal = { ...rawFormal(room.formalCompanion), enabled: true, version: 2,
-    roomRound: room.roundNumber, gameUuid: snapshot.gameUuid };
-  const ledger = room.current?.ingestSettlementLedger, oldScope = ledger?.scope;
-  const adoptLedger = oldScope && oldScope.gameUuid === null
-    && ['roomId', 'roomRound', 'attemptId'].every(key => oldScope[key] === roomScope(room)[key])
-    ? { ...clone(ledger), scope: { ...clone(oldScope), gameUuid: snapshot.gameUuid } } : null;
-  const ownership = room.current.records.facts.settlementOwnership, humanScope = ownership.scope;
+  if (!observationSources?.stage) throw new TypeError('Evidence admission requires an observation source transaction');
+  const scope = scopeFor(room, snapshot), ownership = room.current.records.facts.settlementOwnership, humanScope = ownership.scope;
   const adoptOwnership = humanScope && humanScope.gameUuid === null
     && ['roomId', 'roomRound', 'attemptId'].every(key => humanScope[key] === roomScope(room)[key])
     ? { ...clone(ownership), scope: { ...clone(humanScope), gameUuid: snapshot.gameUuid } } : null;
-  const current = { ...room.current, ...(adoptLedger ? { ingestSettlementLedger: adoptLedger } : {}),
-    ...(adoptOwnership ? { records: { ...room.current.records, facts: { ...room.current.records.facts,
-      settlementOwnership: adoptOwnership } } } : {}) };
-  const input = { ...room, formalCompanion: formal, current };
-  // Build before constructing any patch; extractor failures are never swallowed.
-  const extracted = buildIngestFactPool(input, snapshot, { getVerifiedCardCatalog });
-  const pool = { ...extracted, facts: mergeObservations(extracted.facts, previous?.observations) };
+  const current = { ...room.current, records: { ...room.current.records,
+    observations: { ...room.current.records.observations, scope },
+    facts: { ...room.current.records.facts, ...(adoptOwnership ? { settlementOwnership: adoptOwnership } : {}) } } };
+  // Extraction errors remain part of the atomic admission; no source is committed on failure.
+  buildIngestFactPool({ ...room, current }, snapshot, { getVerifiedCardCatalog });
   const hashes = sourceDigests(snapshot), sources = snapshot.sources.map(source => ({ sourceId: source.sourceId,
     accountId: source.accountId, throughSeq: source.throughSeq, digest: hashes[source.sourceId],
     refs: [...new Set(source.rounds.flatMap(round => [...Object.values(round.sections ?? {}).flat(), ...(round.players ?? [])]
       .map(record => record.proof?.eventId).filter(text)))].sort() }));
-  const metadata = { id: id(), at, kind, digest: snapshot.digest, contextRevision: snapshot.contextRevision,
-    sourceWatermarks: clone(snapshot.sourceWatermarks), sourceDigests: hashes };
+  const document = observationSources.stage({ kind: 'sealed_snapshot', payload: snapshot });
+  const players = roster(room).map(({ id: playerId, seat, name, accountId, fullBattleTag }) => ({
+    id: playerId, seat, name: name ?? null, accountId: accountId ?? null,
+    ...(fullBattleTag == null ? {} : { fullBattleTag }),
+  }));
+  const metadata = { id: id(), at, kind, document, digest: snapshot.digest, contextRevision: snapshot.contextRevision,
+    players, sourceWatermarks: clone(snapshot.sourceWatermarks), sourceDigests: hashes };
   if (!text(metadata.id)) throw new TypeError('Evidence admission id must be nonempty');
-  const evidence = { scope: scopeFor(room, snapshot), digest: snapshot.digest, contextRevision: snapshot.contextRevision,
-    sourceWatermarks: clone(snapshot.sourceWatermarks), sourceDigests: hashes, sources,
-    snapshot: clone(snapshot), observations: clone(previous?.observations ?? []), history: [...clone(previous?.history ?? []), metadata] };
-  return { changed: true, patch: { 'current.ingestFactPool': pool, 'current.ingestEvidence': evidence,
-    ...(adoptLedger ? { 'current.ingestSettlementLedger': adoptLedger } : {}),
-    ...(adoptOwnership ? { 'current.records.facts.settlementOwnership': adoptOwnership } : {}),
-    ...(!formalMatches(room.formalCompanion, formal) ? { formalCompanion: clone(formal) } : {}) } };
-}
-function formalMatches(previous, next) {
-  return previous?.enabled === next.enabled && previous.version === next.version
-    && previous.roomRound === next.roomRound && previous.gameUuid === next.gameUuid;
+  const watermarks = { ...clone(previous ?? {}), digest: snapshot.digest, contextRevision: snapshot.contextRevision,
+    sourceWatermarks: clone(snapshot.sourceWatermarks), sourceDigests: hashes, sourceDescriptors: sources, snapshot: document };
+  delete watermarks.scope;
+  return { changed: true, patch: { ...appendObservationAdmission(room, scope, metadata, watermarks),
+    ...(adoptOwnership ? { 'current.records.facts.settlementOwnership': adoptOwnership } : {}) } };
 }

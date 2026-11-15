@@ -1,4 +1,5 @@
 import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { observationReferences } from '#server/engine/room/records/observation-sources.mjs';
 import { readonly } from '#server/engine/room/command.mjs';
 
 /** Test-only engine entry. Since stage 08 every test runs on the command layer;
@@ -29,4 +30,17 @@ export function roomReader(engine) {
     room: (id, token = null) => read(id, `public:${token}`, () => engine.getRoom(id, token)),
     privateRoom: id => read(id, 'private', () => engine.getPrivateRoom(id)),
   };
+}
+
+/** Export only explicit referenced documents for a fresh test repository, never room caches. */
+export function observationDocuments(engine) {
+  const repository = engine.options.observationRepository, documents = [], seen = new Set();
+  for (const room of Object.values(engine.roomStates())) for (const reference of observationReferences(room)) {
+    const key = `${reference.kind}:${reference.documentHash}`;
+    if (seen.has(key)) continue;
+    const document = repository.resolve(reference);
+    if (!document) throw new TypeError('Referenced observation source is missing from the test repository');
+    documents.push(document); seen.add(key);
+  }
+  return documents;
 }

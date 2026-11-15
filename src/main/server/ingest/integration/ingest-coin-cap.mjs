@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto';
 import { contentHash } from "#server/ingest/service/store.mjs";
 import { ingestRuleSnapshotMatchesRoom, validateIngestRuleSnapshot } from "./ingest-rule-evidence.mjs";
 
 const clone = structuredClone;
 const cap = value => Number.isSafeInteger(value) && value >= 0 && value <= 1000;
 const finalTrigger = value => /^(?:player_terminal:(?:WON|LOST|TIED|CONCEDED)|persistent_hero_lethal_transition|local_concession|game_end)$/.test(value ?? '');
-const scope = room => [room.id, room.roundNumber, room.current?.companionAttemptId ?? null, room.formalCompanion?.gameUuid ?? null];
+const scope = room => [room.id, room.roundNumber, room.current?.records.observations.attempt?.id ?? null,
+  room.current?.records.observations.scope?.gameUuid ?? null];
 
 function remember(report, at) {
   report.revisions ??= [];
@@ -45,46 +45,37 @@ function evaluate(snapshot, playerId) {
       gameRound: row.gameRound, proof: row.proof, value: row.value, missing: row.missing }))) };
 }
 
-function applyReport(room, result, { now, id }) {
-  const reports = room.current.achievementReports ??= [];
-  // A human registration remains authoritative, including a same-value takeover.
-  if (room.current.records.facts.achievementClaims.some(claim => claim.playerId === result.playerId)) return;
-  const previous = reports.find(report => report.playerId === result.playerId && report.authority === 'ingest_auto');
-  if (result.state !== 'final' && !previous) return;
-  const status = result.state === 'final' ? 'approved' : 'pending';
-  if (previous && previous.evidenceDigest === result.evidenceDigest && previous.status === status
-      && previous.coinCap === result.coinCap) return;
-  const at = now(), actor = { name: '伴侣自动采集', role: 'system', playerId: result.playerId };
+/** A report is reconstructed from an observed value and its real admission identity/time. */
+function nextReport(players, result, previous, at, reportId) {
   if (previous) remember(previous, at);
-  const report = { id: previous?.id ?? id(), playerId: result.playerId,
-    playerName: room.players.find(player => player.id === result.playerId)?.name ?? '',
+  const status = result.state === 'final' ? 'approved' : 'pending';
+  const actor = { name: '伴侣自动采集', role: 'system', playerId: result.playerId };
+  return { id: reportId, playerId: result.playerId,
+    playerName: players.find(player => player.id === result.playerId)?.name ?? '',
     coinCap: result.state === 'final' ? result.coinCap : null, status,
     revision: (previous?.revision ?? 0) + 1, createdAt: previous?.createdAt ?? at, updatedAt: at,
     submittedBy: actor, resolvedAt: status === 'approved' ? at : null,
     resolvedBy: status === 'approved' ? clone(actor) : null, judgeNote: '',
     revisions: previous?.revisions ?? [], authority: 'ingest_auto', source: 'ingest',
     evidenceDigest: result.evidenceDigest, evidenceState: result.state };
-  if (previous) Object.assign(previous, report); else reports.push(report);
 }
 
-/** Called by the website inside its room/evidence/cursor SQLite transaction. */
-export function applyCoinCapSnapshot(room, snapshot, { now = () => new Date().toISOString(), id = randomUUID } = {}) {
-  if (!room || room.formalCompanion?.version !== 2 || !snapshot || !ingestRuleSnapshotMatchesRoom(snapshot, room)
-      || room.rounds?.some(round => round.number === room.roundNumber && round.confirmedAt)) return false;
-  validateIngestRuleSnapshot(snapshot, { ...snapshot, snapshotId: `rules-${snapshot.digest}` });
-  const currentScope = scope(room), ledger = room.current.ingestCoinCapLedger;
-  if (ledger && JSON.stringify(ledger.scope) === JSON.stringify(currentScope) && ledger.snapshotDigest === snapshot.digest) return false;
-  const results = room.players.filter(player => !player.managed && !['left', 'retired'].includes(player.membership) && Number.isInteger(player.seat)
-    && player.seat >= 1 && player.seat <= 8).map(player => evaluate(snapshot, player.id));
-  room.current.ingestCoinCapLedger = { scope: currentScope, snapshotDigest: snapshot.digest };
-  room.formalCompanion.coinCaps = results.map(({ evidenceDigest: _digest, ...result }) => result);
-  for (const result of results) applyReport(room, result, { now, id });
-  return true;
+/** Replay only explicit report-admission events, never infer one from a saved aggregate. */
+export function reconstructCoinCapReports(originals, admitted) {
+  const reports = clone(originals ?? []);
+  for (const { snapshot, admission } of admitted) for (const event of admission.coinCapUpdates ?? []) {
+    if (!admission.players.some(player => player.id === event.playerId)) continue;
+    const previous = reports.find(row => row.playerId === event.playerId && row.authority === 'ingest_auto');
+    const result = evaluate(snapshot, event.playerId);
+    const report = nextReport(admission.players, result, previous, admission.at, event.reportId);
+    if (previous) Object.assign(previous, report); else reports.push(report);
+  }
+  return reports;
 }
 
 /** Pure display projection over the admitted seal, never stored as a verdict. */
 export function projectCoinCapStates(room) {
-  const snapshot = room.current?.ingestEvidence?.snapshot;
+  const snapshot = room.observationInputs?.snapshot;
   if (!snapshot || !ingestRuleSnapshotMatchesRoom(snapshot, room)) return [];
   return room.players.filter(player => !player.managed && !['left', 'retired'].includes(player.membership))
     .map(player => {
@@ -95,15 +86,31 @@ export function projectCoinCapStates(room) {
 
 /** Record-only admission for the new command transaction. Automatic display
  * evaluations remain a projection and are deliberately absent from this patch. */
+/** @param {import('#server/engine/room/records/room-record-types.js').DraftRoom} room
+ * @param {import('#server/engine/room/records/observation-input-types.js').SealedRuleSnapshot} snapshot
+ * @param {{at?:string,id?:()=>string}} [options] */
 export function coinCapEvidencePatch(room, snapshot, { at, id } = {}) {
   if (typeof at !== 'string' || !at || typeof id !== 'function') throw new TypeError('Coin-cap admission requires injected time and id');
-  if (!room || room.formalCompanion?.version !== 2 || !snapshot
-      || !ingestRuleSnapshotMatchesRoom(snapshot, room)
-      || room.rounds?.some(round => (round.number ?? round.roundNumber) === room.roundNumber && round.confirmedAt))
+  if (!room || !snapshot || !ingestRuleSnapshotMatchesRoom(snapshot, room)
+    || room.rounds?.some(round => (round.number ?? round.roundNumber) === room.roundNumber && round.confirmedAt))
     throw Object.assign(new Error('铸币原始证据不属于当前进行中的对局'), { status: 409 });
   validateIngestRuleSnapshot(snapshot, { ...snapshot, snapshotId: `rules-${snapshot.digest}` });
-  const work = clone(room);
-  if (!applyCoinCapSnapshot(work, snapshot, { now: () => at, id })) return { patch: {} };
-  return { patch: { 'current.achievementReports': work.current.achievementReports ?? [],
-    'current.ingestCoinCapLedger': work.current.ingestCoinCapLedger } };
+  const records = room.current.records.observations, currentScope = scope(room), ledger = records.watermarks.coinCap;
+  if (ledger && JSON.stringify(ledger.scope) === JSON.stringify(currentScope) && ledger.snapshotDigest === snapshot.digest) return { patch: {} };
+  const admissions = clone(records.admissions), admission = admissions.findLast(row => row.document.kind === 'sealed_snapshot'
+    && 'digest' in row && row.digest === snapshot.digest);
+  if (!admission || !('digest' in admission)) throw new TypeError('Coin-cap admission requires the exact admitted snapshot');
+  const reports = room.observationInputs?.automatic.achievementReports ?? [], updates = [];
+  for (const player of room.players.filter(row => !row.managed && !['left', 'retired'].includes(row.membership)
+    && Number.isInteger(row.seat) && row.seat >= 1 && row.seat <= 8)) {
+    if (room.current.records.facts.achievementClaims.some(claim => claim.playerId === player.id)) continue;
+    const result = evaluate(snapshot, player.id), previous = reports.find(row => row.playerId === player.id && row.authority === 'ingest_auto');
+    if (result.state !== 'final' && !previous) continue;
+    const status = result.state === 'final' ? 'approved' : 'pending';
+    if (previous && previous.evidenceDigest === result.evidenceDigest && previous.status === status && previous.coinCap === result.coinCap) continue;
+    updates.push({ playerId: player.id, reportId: previous?.id ?? id() });
+  }
+  if (updates.length) admission.coinCapUpdates = updates;
+  return { patch: { 'current.records.observations.admissions': admissions,
+    'current.records.observations.watermarks': { ...clone(records.watermarks), coinCap: { scope: currentScope, snapshotDigest: snapshot.digest } } } };
 }

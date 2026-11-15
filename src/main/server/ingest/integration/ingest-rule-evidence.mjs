@@ -62,13 +62,13 @@ export function validateIngestRuleSnapshot(snapshot, reference) {
 }
 
 export function ingestRuleSnapshotMatchesRoom(snapshot, room) {
+  const observations = room?.current?.records?.observations, scope = observations?.scope;
   return !!room && ['playing', 'postgame', 'settlement'].includes(room.phase)
     && snapshot.roomId === room.id && snapshot.roomRound === (room.roundNumber ?? 0)
-    && snapshot.attemptId === (room.current?.companionAttemptId ?? null)
+    && snapshot.attemptId === (observations?.attempt?.id ?? scope?.attemptId ?? null)
     && snapshot.contextRevision <= (room.revision ?? 0)
     && snapshot.rosterDigest === rosterDigest(room)
-    && (!room.formalCompanion?.gameUuid || room.formalCompanion.roomRound !== snapshot.roomRound
-      || room.formalCompanion.gameUuid === snapshot.gameUuid);
+    && (!scope?.gameUuid || scope.roomRound !== snapshot.roomRound || scope.gameUuid === snapshot.gameUuid);
 }
 
 /** The private cache is independent of rooms, room JSON and SSE. prepare()

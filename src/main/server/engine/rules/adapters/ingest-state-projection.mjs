@@ -1,3 +1,4 @@
+import { observationFactPool } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import { factRecords } from '#server/engine/rules/shared/fact-records.mjs';
 /** Private ingest diagnostics never choose targets, rewrite facts or alter scores.
@@ -6,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
-import { readIngestFact, ingestObservationDigest } from '#server/engine/rules/adapters/ingest-facts.mjs';
+import { readIngestFact, ingestObservationDigest } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
 import { roomScope, sameScope, integer, uniqueRefs, canonicalFactKey } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import recruitBoard from '#server/engine/rules/facts/board-recruit-start.mjs';
 import { projectCoinCapStates } from '#server/ingest/integration/ingest-coin-cap.mjs';
@@ -27,7 +28,7 @@ const categoryFor = kind => ['kill', 'damage'].includes(kind) ? 'combat'
     : ['placement.final', 'eliminationRound'].includes(kind) ? 'settlement' : kind === 'board.recruitStart' ? 'board' : 'rule';
 
 function reviewCandidates(room, scope) {
-  const pool = room.current?.ingestFactPool;
+  const pool = observationFactPool(room, scope).value;
   if (!sameScope(pool?.scope, scope)) return [];
   const result = [];
   for (const automatic of pool.facts) {
@@ -83,7 +84,7 @@ export function projectIngestStates(room, derivation) {
       instanceId: resolution.instanceId, gameRound: resolution.gameRound, targetRank: resolution.targetRank,
       confirmedTargetId: resolution.targetId, observedTargetId: target.playerId, state: 'mismatch',
       reason: 'confirmed_target_differs_from_trusted_board', scope,
-      snapshotDigest: room.current.ingestFactPool.snapshotDigest,
+      snapshotDigest: observationFactPool(room, scope).value?.snapshotDigest,
       refs: uniqueRefs([...(resolution.refs ?? []), ...(observed.refs ?? [])]) });
   }
   return immutable({ viperTargetConflicts, ingestReviews: reviewCandidates(room, scope), coinCaps: projectCoinCapStates(room) });

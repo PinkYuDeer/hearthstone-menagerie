@@ -1,3 +1,4 @@
+import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -12,7 +13,7 @@ const event = (eventId, { roomId = 'room', roomRound = 2, contextRevision = 10, 
   eventId, roomId, roomRound, cursor, roomRev: 1, contextRevision, sealId: `seal-${eventId}`, key: key(roomId, roomRound) });
 const snapshot = gameUuid => ({ digest, gameUuid, roomRound: 2 });
 const prepared = (eventId, value) => new Map([[eventId, { snapshot: value }]]);
-const room = (formalCompanion = null) => ({ id: 'room', roundNumber: 2, revision: 10, players: [], formalCompanion, current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() } } });
+const room = (formal = null) => ({ id: 'room', roundNumber: 2, revision: 10, players: [], current: { records: { observations: { ...createObservationRecords(), scope: formal ? { roomId: 'room', roomRound: formal.roomRound, attemptId: null, gameUuid: formal.gameUuid } : null }, decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() } } });
 
 test('a stale room-round batch is skipped without cursor writes, derivations or errors', () => {
   const value = room(), stale = event('evt-stale', { roomRound: 1 }), before = JSON.stringify(value);
@@ -33,7 +34,7 @@ test("an already-bound game UUID is never cleared by another game's batch", () =
   assert.deepEqual(plan.admitted, []);
   assert.equal(plan.skipped[0].reason, 'other_game_uuid');
   assert.equal(JSON.stringify(bound), before);
-  assert.equal(bound.formalCompanion.gameUuid, 'bound-game');
+  assert.equal(bound.current.records.observations.scope.gameUuid, 'bound-game');
   // The same bound game still admits the next sealed batch.
   const same = planIngestRoomAdmission({ room: bound, events: [other],
     snapshot: snapshot('bound-game'), prepared: prepared('evt-other', snapshot('bound-game')) });

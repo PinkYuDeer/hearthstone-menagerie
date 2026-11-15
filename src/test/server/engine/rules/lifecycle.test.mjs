@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -159,9 +160,9 @@ test('rabbit optional receipts: absent digital acknowledgements → progression 
   assert.equal(evaluateLifecycleAction(raw(s), d, 'finish_game').ok, true);
   // Storage-boundary variants express independent requirements, not fabricated receipts.
   for (const extra of ['evidence', 'mechanical']) {
-    const room = structuredClone(raw(s));
+    let room = structuredClone(raw(s));
     if (extra === 'evidence') room.current.records.decisions.declarationReviews.find(row => row.id === q.id).evidenceRequired = true;
-    else room.formalCompanion = { enabled: true };
+    else room = observationInputRoom(room, { scope: { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null }, formal: { enabled: true } });
     const blocked = evaluateLifecycleAction(room, deriveScores(RULE_SET, room), 'finish_game');
     assert.equal(blocked.ok, false, extra);
     assert.ok(blocked.blockers.some(row => row.code === (extra === 'evidence' ? 'evidence' : 'confirmExecution')));

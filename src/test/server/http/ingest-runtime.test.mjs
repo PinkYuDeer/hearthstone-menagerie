@@ -32,7 +32,7 @@ function fixture(t) {
       assert.ok(db.prepare('SELECT cursor FROM ingest_room_event_consumers').get()?.cursor > 0);
       assert.equal(JSON.parse(db.prepare('SELECT state FROM rooms WHERE id=?').get(room.id).state).revision,
         engine.storedRoom(room.id).revision);
-      publishedRoomEvents.push(engine.storedRoom(room.id).current.ingestEvidence?.roomEvent);
+      publishedRoomEvents.push(engine.storedRoom(room.id).current.records.observations.watermarks?.roomEvent);
       published.push(room);
     },
     queueMutation(operation, key) {
@@ -58,7 +58,7 @@ function sealed(f, { build = null } = {}) {
   if (build) reducer.applyBatch([{ seq: 2, kind: 'game_build_observed', gameRound: 1, phase: 'recruit',
     visibility: 'public', observedAt: at, evidence: { eventId: 'runtime-build-event' }, payload: { build } }]);
   const snapshot = createRuleSnapshot({ context: { roomId: room.id, roomRound: room.roundNumber,
-    gameUuid: 'runtime-game', revision: room.revision, attemptId: room.current.companionAttemptId ?? null,
+    gameUuid: 'runtime-game', revision: room.revision, attemptId: room.current.records.observations.attempt?.id ?? null,
     players: room.players.map((player, index) => ({ ...player, accountId: `runtime-account-${index}` })),
     bindings: { [sourceId]: Object.fromEntries(room.players.map((player, index) => [index + 1, player.id])) } },
   sources: [{ sourceId, accountId: 'runtime-account-0', summary: structuredClone(reducer.getSummary()) }] });
@@ -91,7 +91,7 @@ const enabled = (f, evidence, extra = {}) => createIngestRuntime({ ...f.runtimeO
 test('disabled runtime retains empty drain, prepares catalog views, and close leaves its caller SQLite open', async t => {
   const f = fixture(t);
   let reads = 0;
-  const runtime = createIngestRuntime({ ...f.runtimeOptions, engine: { storedRoom() { reads++; throw new Error('disabled read'); } } });
+  const runtime = createIngestRuntime({ ...f.runtimeOptions, engine: { options: f.engine.options, storedRoom() { reads++; throw new Error('disabled read'); } } });
   assert.deepEqual(await runtime.drain(), { cursor: 0, processed: 0 });
   assert.equal(runtime.loadRuleEvidence(f.roomId), undefined);
   assert.equal(reads, 0);
@@ -139,7 +139,7 @@ test('sealed batch commits evidence, cursor and room atomically after asynchrono
   const pending = runtime.drain();
   await entered.promise;
   assert.equal(f.trace.some(row => row[0] === 'queue'), false);
-  assert.equal(f.engine.storedRoom(f.roomId).current.ingestEvidence, undefined);
+  assert.equal(f.engine.storedRoom(f.roomId).current.records.observations.admissions.length, 0);
   gate.resolve();
   assert.deepEqual(await pending, { cursor: 1, processed: 1 });
   assert.equal(f.trace.findIndex(row => row[0] === 'capture') < f.trace.findIndex(row => row[0] === 'queue'), true);

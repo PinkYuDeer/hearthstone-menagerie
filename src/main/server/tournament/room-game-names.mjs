@@ -1,6 +1,6 @@
 // A room display preference never changes the account or roster binding name.
 export function gameNameEvidence(room, playerId) {
-  const value = room.formalCompanion?.gameNames?.[playerId];
+  const value = room.observationInputs?.formal.gameNames?.[playerId];
   return typeof value?.gameName === 'string' && value.gameName.trim()
     && typeof value.evidenceFactId === 'string' && value.evidenceFactId
     ? { gameName: value.gameName, evidenceFactId: value.evidenceFactId } : null;
@@ -29,9 +29,9 @@ export function projectRoomGameNames(names, viewer) {
         ? { evidenceFactId: item.evidenceFactId } : {}) }]));
 }
 
-export function projectRoomDisplayNames(room, viewer = {}) {
+export function projectRoomDisplayNames(room, viewer = {}, names = {}) {
   for (const player of room.players ?? []) {
-    const choice = player.gameNameDisplay, evidence = room.formalCompanion?.gameNames?.[player.id];
+    const choice = player.gameNameDisplay, evidence = names[player.id];
     player.displayName = choice?.mode === 'game' && choice.gameName === evidence?.gameName
       ? evidence.gameName : player.name;
     if (player.id !== viewer.playerId) delete player.gameNameDisplay;

@@ -1,5 +1,6 @@
 import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+import { formalObservationField, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 /** 河豚：真实死亡后按下一回合招募榜推导爆炸出局顺序；免疫和反弹保护者继续比赛。
  * 同回合自然死亡按死后榜名次更后者先爆炸，已被前次爆炸淘汰者不再触发。
  * 依据：图鉴「毒液飞溅」、发布计划 R1.5 第二部分第 6 条、用户确认；最后确认：2026-11-06。 */
@@ -77,7 +78,7 @@ function archivedFinishedGameRound(room, ctx) {
   const { effectiveCombatEvents, combatScope, roleForSkill, godStartRound, bearImmunityWindows,
     isArmorSkill, reflectionLayerLedger, eliminationRoundFor, assertArchivedRound, loadAnimal } = ctx;
   function pufferfishDeathEvents(room, { includeUnproven = false } = {}) {
-    const requiresTrigger = room.formalCompanion?.roomRound === room.roundNumber;
+    const requiresTrigger = formalObservationField(room, observationScope(room), 'roomRound').value === room.roundNumber;
     const deaths = effectiveCombatEvents(room).filter(event => event.lethal !== false && event.killerId !== event.victimId
       && (includeUnproven || event.ingestPufferfishManualTrigger || (event.ingestPufferfish
         ? event.ingestPufferfish.state === 'active' && (event.ingestPufferfish.authority === 'human'

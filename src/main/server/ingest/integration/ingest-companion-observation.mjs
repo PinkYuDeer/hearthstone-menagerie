@@ -3,14 +3,16 @@ import { abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-
 /** Pure admission of authenticated companion observations (moved unchanged
  * from ingest-command-records.mjs). It reads declaration grants, so it is kept
  * apart from sealed snapshot admission, which loads no animal definition. */
-import { contentHash } from '#server/ingest/service/store.mjs';
-import { roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { appendObservationAdmission } from '#server/engine/room/records/observation-admissions.mjs';
+import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { plainData, mergeObservations } from '#server/ingest/integration/ingest-command-records.mjs';
+import { plainData } from '#server/ingest/integration/ingest-command-records.mjs';
 
 const clone = structuredClone;
+/** @param {unknown} value @returns {value is string} */
 const text = value => typeof value === 'string' && value.length > 0;
+/** @returns {never} */
 const fail = message => { throw Object.assign(new Error(message), { status: 409 }); };
 /** Narrow authenticated companion observations. Rule outcomes are forbidden;
  * unsupported raw shapes must gain their own tested observation mapping first. */
@@ -24,10 +26,10 @@ function observationSource(room, payload) {
     || use && (use.withdrawal.active || use.kind === 'copy'))) fail('伴侣测量关联的声明已失效');
   let playerId = payload.playerId;
   if (use || anchor) {
-    let key; try { key = use ? animalForUse(room, use) : anchor.animalKey; } catch { fail('声明授予关系不明确'); }
-    const actorType = use?.actorType ?? anchor.actorType;
-    const sourceId = use ? actorType === 'god' ? room.current.god?.boundPlayerId : use.playerId : anchor.subjectId;
-    const ownerId = use ? actorType === 'god' ? use.ownerId : use.playerId : anchor.ownerId;
+    let key; try { key = use ? animalForUse(room, use) : anchor?.animalKey; } catch { fail('声明授予关系不明确'); }
+    const actorType = use?.actorType ?? anchor?.actorType;
+    const sourceId = use ? actorType === 'god' ? room.current.god?.boundPlayerId : use.playerId : anchor?.subjectId;
+    const ownerId = use ? actorType === 'god' ? use.ownerId : use.playerId : anchor?.ownerId;
     if (playerId != null && playerId !== sourceId || payload.actorType != null && payload.actorType !== actorType
       || payload.ownerId != null && payload.ownerId !== ownerId) fail('测量选手与声明实际主体不符');
     const grant = instances.find(grant => grant.state === 'active' && grant.subject === sourceId && grant.animalKey === key
@@ -51,6 +53,8 @@ function directFacts(room, payload) {
   if (payload.type === 'record_combat') {
     exact(['killerId', 'victimId', 'gameRound', 'damage', 'lethal', 'alivePlayerIds']);
     if (typeof payload.lethal !== 'boolean') reject('致死必须为真实明确观察，不能从伤害推断');
+    /** @type {Array<{kind:'kill',key:{victimId:string,gameRound:number},value:{killerId:string,lethal:true,alivePlayerIds?:string[]}} |
+     * {kind:'damage',key:{playerId:string,gameRound:number,occurrence:number},value:{killerId:string,damage:number,outcome:'loss'}}> } */
     const result = payload.lethal ? [{ kind: 'kill', key: { victimId: payload.victimId, gameRound: payload.gameRound },
       value: { killerId: payload.killerId, lethal: true, ...(payload.alivePlayerIds ? { alivePlayerIds: payload.alivePlayerIds } : {}) } }] : [];
     if (payload.damage !== undefined) result.push({ kind: 'damage', key: { playerId: payload.victimId, gameRound: payload.gameRound, occurrence: 1 },
@@ -83,12 +87,15 @@ function directFacts(room, payload) {
   }
   reject('此伴侣能力不支持该物理观察类型');
 }
-export function acceptCompanionObservation(room, payload, { at, id } = {}) {
+/** @param {import('#server/engine/room/records/room-record-types.js').DraftRoom} room
+ * @param {import('#server/engine/room/records/observation-input-types.js').DirectCompanionRaw} payload
+ * @param {{at?:string,id?:()=>string,observationSources?:import('./observation-repository-types.js').ObservationSourceTransaction}} [options] */
+export function acceptCompanionObservation(room, payload, { at, id, observationSources } = {}) {
   if (!payload || !plainData(payload)) throw Object.assign(new Error('伴侣物理观察结构无效'), { status: 400 });
   if (!['rank', 'set_elimination_round', 'record_combat', 'record_skill_battle', 'report_skunk_damage'].includes(payload.type))
     throw Object.assign(new Error('此伴侣能力不支持该物理观察类型'), { status: 403 });
-  if (!room || !['playing', 'postgame', 'settlement'].includes(room.phase) || !text(room.formalCompanion?.gameUuid)
-    || room.formalCompanion.roomRound !== room.roundNumber) fail('伴侣物理观测尚未绑定当前实际游戏');
+  if (!room || !['playing', 'postgame', 'settlement'].includes(room.phase) || !text(room.current?.records.observations.scope?.gameUuid)
+    || room.current.records.observations.scope?.roomRound !== room.roundNumber) fail('伴侣物理观测尚未绑定当前实际游戏');
   const drafts = directFacts(room, payload), validated = drafts.map(draft => {
     const fact = FACT_DEFINITIONS.find(row => row.kind === draft.kind);
     try {
@@ -103,19 +110,14 @@ export function acceptCompanionObservation(room, payload, { at, id } = {}) {
   if (!text(at) || typeof id !== 'function') throw new TypeError('Companion observation requires trusted time and identity');
   const recordId = id(), scope = roomScope(room);
   if (!text(recordId)) throw new TypeError('Companion observation identity is missing');
-  const previous = sameScope(room.current?.ingestEvidence?.scope, scope) ? room.current.ingestEvidence : null;
   const added = validated.map((row, index) => ({ kind: row.kind, key: row.key, state: row.state,
     value: row.state === 'known' ? row.value : null, ...(row.state === 'unknown' ? { reason: row.reason, partial: row.value } : {}),
     source: 'ingest_auto', refs: [{ kind: row.kind, key: clone(row.key), source: 'ingest_auto', authority: 'companion',
       identity: { recordId, entry: index }, at }] }));
-  const observations = [...clone(previous?.observations ?? []), ...added];
-  const existingPool = sameScope(room.current?.ingestFactPool?.scope, scope) ? room.current.ingestFactPool : null;
-  const pool = !added.length && existingPool ? clone(existingPool) : {
-    ...(existingPool ? clone(existingPool) : { scope, sourceWatermarks: {}, facts: [] }),
-    snapshotDigest: contentHash({ scope, sealedDigest: previous?.digest ?? null, observations }),
-    facts: mergeObservations(existingPool?.facts ?? [], added) };
-  const evidence = { ...clone(previous ?? { scope, sourceWatermarks: {}, sourceDigests: {}, sources: [], snapshot: null }), observations,
-    history: [...clone(previous?.history ?? []), { id: recordId, at, kind: 'companion_observation', type: payload.type,
-      source: 'companion', raw: clone(payload), observations: validated.map(row => ({ kind: row.kind, key: row.key, value: row.value, state: row.state })) }] };
-  return { changed: true, patch: { 'current.ingestFactPool': pool, 'current.ingestEvidence': evidence } };
+  if (!observationSources?.stage) throw new TypeError('Companion observation requires an observation source transaction');
+  const history = { id: recordId, at, kind: 'companion_observation', type: payload.type, source: 'companion',
+    raw: clone(payload), observations: validated.map(row => ({ kind: row.kind, key: row.key, value: row.value, state: row.state })) };
+  const document = observationSources.stage({ kind: 'direct_companion', payload: { scope, raw: clone(payload), observations: added, history } });
+  const admission = /** @satisfies {import('#server/engine/room/records/observation-record-types.js').DirectCompanionAdmission} */ ({ id: recordId, at, kind: 'companion_observation', type: payload.type, source: 'companion', document });
+  return { changed: true, patch: appendObservationAdmission(room, scope, admission, room.current.records.observations.watermarks) };
 }

@@ -1,5 +1,10 @@
 /** Authored adapter/kernel inputs, never a substitute for old room-engine or HTTP tests.
  * Source: architecture §§3,15.6 / test-writing-rules §N, 1013/v2, 2026-11-03. */
+import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { observationReferences } from '#server/engine/room/records/observation-sources.mjs';
+import { seedObservationSources } from '#test/server/support/observation-fixtures.mjs';
+import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { RULES_VERSION, animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 
 import { approvedCopy, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
@@ -37,11 +42,12 @@ export class RuleScenario {
   constructor({ id = 'scenario', matchRound = 2, baseScores = [9, 7, 6, 5, 4, 3, 2, 1], at = fixedAt,
     ruleSet = null, commandDefinitions = [] } = {}) {
     this.at = at;
+    this.observationRepository = createObservationRepository();
     this.ruleSet = ruleSet;
     this.commandDefinitions = commandDefinitions;
     this.input = { id, phase: 'playing', roundNumber: matchRound,
       revision: 0, players: [], rounds: [], baseScores: copy(baseScores), judge: { id: 'judge' },
-      current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords() }, rankings: [], god: {},
+      current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() }, rankings: [], god: {},
         battleReports: [], damageReports: [], notices: [] } };
     this.operations = new Map(); this.commands = [];
   }
@@ -53,9 +59,9 @@ export class RuleScenario {
       if (identity(previous) !== identity(command)) throw new TypeError('Operation replay conflicts with original input');
       return this;
     }
-    const before = copy(this.input);
+    const before = copy(this.input), checkpoint = this.observationRepository.checkpoint();
     try { this.execute(command.type, copy(command.data)); }
-    catch (error) { this.input = before; throw error; }
+    catch (error) { this.input = before; this.observationRepository.rollback(checkpoint); throw error; }
     this.operations.set(command.operationId, copy(command)); this.commands.push(copy(command)); this.input.revision++;
     return this;
   }
@@ -142,7 +148,8 @@ export class RuleScenario {
       if (!definition) throw new RangeError('Unknown production command');
       if (!definition.phases.includes(this.input.phase)) throw new RangeError(`Command not allowed in phase ${this.input.phase}`);
       let ids = 0;
-      const ctx = { ...data.ctx, ruleSet: this.ruleSet, options: { ruleSet: this.ruleSet },
+      const observationSources = this.observationRepository.begin();
+      const ctx = { ...data.ctx, observationSources, ruleSet: this.ruleSet, options: { ruleSet: this.ruleSet },
         at: this.at, id: () => `${data.operationId}:${++ids}`, randomInt: max => max - 1 };
       definition.validate(this.input, data.payload, ctx);
       const { patch } = definition.write(this.input, data.payload, ctx);
@@ -150,6 +157,7 @@ export class RuleScenario {
         if (!definition.recordPaths.includes(path)) throw new RangeError(`Command wrote outside its record paths: ${path}`);
         applyPatch(this.input, path, value);
       }
+      observationSources.commit();
       return;
     }
     if (type === 'rankings') {
@@ -236,7 +244,9 @@ export class RuleScenario {
   clone() {
     const next = new RuleScenario({ at: this.at, ruleSet: this.ruleSet, commandDefinitions: this.commandDefinitions });
     next.input = copy(this.input); next.commands = copy(this.commands);
-    next.operations = new Map(copy([...this.operations])); return next;
+    next.operations = new Map(copy([...this.operations]));
+    seedObservationSources(next.observationRepository, observationReferences(this.input).map(ref => this.observationRepository.resolve(ref)));
+    return next;
   }
   replay() { for (const command of [...this.commands]) this.apply(command); return this; }
   withoutFacts(kind) {
@@ -264,7 +274,7 @@ export class RuleScenario {
   }
 
   build(ruleSet) {
-    const room = this.persisted();
+    const room = freeze(resolvedObservationRoom(this.persisted(), this.observationRepository));
     const instances = deriveGrants(room, { params: ruleSet.params, animals: ruleSet.animals }).map(grant => ({ ...grant,
       definition: detach(ruleSet.animals.find(row => row.key === grant.animalKey)) }));
     const records = roomRecords(room);

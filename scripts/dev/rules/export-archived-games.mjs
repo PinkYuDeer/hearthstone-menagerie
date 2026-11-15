@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { copyFile, lstat, mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { workRoot } from '#scripts/maintenance/work-root.mjs';
 import { inspectArchivedGame } from '#scripts/dev/rules/archive-reconstruction.mjs';
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
@@ -71,13 +73,24 @@ export async function copyStartupSnapshot({ backupDirectory, snapshot = null, sh
   return { source, database, sourceSha256, bytes: sourceInfo.size };
 }
 
-function readSnapshotRooms(database) {
-  const db = new DatabaseSync(database, { readOnly: true });
+/** Resolve only exact saved O references against this same immutable SQLite copy. */
+export function readSnapshotRooms(database) {
+  const url = pathToFileURL(resolve(database));
+  url.searchParams.set('immutable', '1');
+  const db = new DatabaseSync(url.href, { readOnly: true });
   try {
-    db.exec('PRAGMA query_only = ON');
+    db.exec('PRAGMA query_only = ON; PRAGMA temp_store = MEMORY');
+    const hasSources = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get('room_observation_sources');
+    const repository = hasSources ? createObservationRepository({ db }) : { resolve: () => null };
     return db.prepare('SELECT id, state FROM rooms ORDER BY id').all().map(row => {
       const room = JSON.parse(row.state);
       if (room?.id !== row.id) throw new Error('Snapshot room ID differs from its stored key');
+      if (room.rounds != null && !Array.isArray(room.rounds)) throw new Error('Invalid archive collection in SQLite copy');
+      const selectedInputs = (section, roomRound) => resolveObservationInputs(room, section, roomRound, repository);
+      if (room.current?.records?.observations) room.observationInputs = selectedInputs(room.current, room.roundNumber);
+      for (const round of room.rounds ?? []) {
+        if (round.records?.observations) round.observationInputs = selectedInputs(round, round.number);
+      }
       return room;
     });
   } finally { db.close(); }

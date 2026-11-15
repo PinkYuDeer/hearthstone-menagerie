@@ -1,4 +1,5 @@
 import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 狮子：第 10 回合起声明一次，下一回合招募开始按仍存活者的真实榜单末位确定裁决对象。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
@@ -135,13 +136,15 @@ function evaluateLionSurvivorBoard({ room, gameRound, players } = {}, { lionEvid
     targetId: living.at(-1).playerId, livingPlayerIds: living.map(row => row.playerId) };
 }
 
-function currentLionBinding(room, request, { sameLionScope }) {
+function currentLionBinding(room, request, evidence) {
   if (lionSelectionFor(request, declarationReview(room, request)) !== CURRENT_LION_SELECTION) return null;
   const gameRound = Number(request.payload?.effectiveRound ?? Number(request.payload?.gameRound) + 1);
-  const record = room.current?.formalLionTargets?.[gameRound]?.byRequestId?.[request.id];
-  return record?.selection === CURRENT_LION_SELECTION && record.status === 'active' && record.requestId === request.id
-    && record.gameRound === gameRound && sameLionScope(room, record.scope)
-    && room.players.some(player => player.id === record.targetId) ? record : null;
+  const observed = createRoomFacts(room, { uses: ['board.recruitStart'] }).get('board.recruitStart', { gameRound });
+  if (observed.state !== 'known') return null;
+  const proof = evaluateLionSurvivorBoard({ room, gameRound, players: observed.value.players }, evidence);
+  if (proof.state !== 'satisfied') return null;
+  const { board, boardDigest, targetId } = proof;
+  return { board, boardDigest, targetId };
 }
 
 /** Legacy frozen archives may name the last actual elimination directly. */

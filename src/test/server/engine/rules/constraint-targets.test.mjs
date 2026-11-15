@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { derive, readRoomScoreInputs, lionScope } from '#server/engine/rules/index.mjs';
@@ -16,7 +17,7 @@ function room(animalKey, gameRound) {
   s.declare('A', { gameRound, effectiveRound: gameRound + 1 }, { status: 'approved' });
   const value = structuredClone(s.productRoom());
   value.current.skills = [{ id: value.current.records.declarations.uses[0].id, payload: {} }]; // Explicit obsolete binding input under test, never S.
-  return value;
+  return observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null } });
 }
 function resolve(value, definition) {
   const derived = derive(RULE_SET, value), scoreInputs = readRoomScoreInputs(value, derived);
@@ -32,7 +33,7 @@ function observeBoard(value) {
   const row = { kind: 'board.recruitStart', key: { gameRound: 11 }, state: 'known', source: 'ingest_auto',
     value: { players: players() }, refs: [{ kind: 'board.recruitStart', source: 'ingest_auto',
       identity: { eventId: 'next-recruit-board' }, key: { gameRound: 11 } }] };
-  value.current.ingestFactPool = { scope: lionScope(value), facts: [row] };
+  value.observationInputs.factPool = { scope: lionScope(value), facts: [row] };
   return row;
 }
 const noLionTarget = value => {
@@ -60,7 +61,7 @@ test('lion/stage04: physical next-recruit board → last living target, never ca
 for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid'])
   test(`lion/stage04: stale physical source ${field} → target remains unknown without payload fallback`, () => {
     const value = room('lion', 10); observeBoard(value);
-    value.current.ingestFactPool.scope[field] = field === 'roomRound' ? 99 : 'other';
+    value.observationInputs.factPool.scope[field] = field === 'roomRound' ? 99 : 'other';
     value.current.skills[0].payload.targetId = 'H';
     assert.equal(noLionTarget(value).needs[0].state, 'unknown');
   });

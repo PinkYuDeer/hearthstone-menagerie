@@ -1,8 +1,10 @@
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, room, command, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
+import { setup as setupRoom, room, command, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
 const viewers = ['judge', 'player-A', 'player-B', 'player-C', null];
 const secret = { state: 'active', authority: 'human', logicalKey: 'internal-source', evidenceRefs: [{ private: true }] };
@@ -15,8 +17,15 @@ function use(id, animal, playerId, payload, god = false) {
       ...(animal === 'hedgehog' ? { abilityRef: identity } : {}) },
     execution: { id, replies: [] } };
 }
+function setup(commands, options, fixture) {
+  return fixture?.input ? setupRoom(commands, { ...options, observationRepository: fixture.observationRepository }, fixture.input)
+    : setupRoom(commands, options, fixture);
+}
 function inputFor(phase = 'playing') {
-  const input = room({ phase }); input.god = { id: 'GOD', name: 'Judge' };
+  const observationRepository = createObservationRepository();
+  const input = room({ phase });
+  const scope = { roomId: input.id, roomRound: input.roundNumber, attemptId: null, gameUuid: null };
+  const setReports = (...args) => setReportCases(...args, { observationRepository, scope }); input.god = { id: 'GOD', name: 'Judge' };
   input.current.records.draft.godAnimalKey = 'peacock';
   input.current.records.decisions.godBinding = {
     playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at };
@@ -35,7 +44,7 @@ function inputFor(phase = 'playing') {
   own.execution.replies = [reply('own-B-reply', 'B'), reply('other-A-reply', 'A')];
   own.execution.replies.forEach(row => row.attachments.forEach(attachment => { attachment.requestId = own.id; }));
   setDeclarations(input, { uses: [god.declaration, own.declaration], reviews: [god.review, own.review, armor.review], executions: [god.execution, own.execution, armor.execution] });
-  setReportCases(input, 'battleClaims', [
+  setReports(input, 'battleClaims', [
     ...[10, 12, 14].map(gameRound => ({
       claim: { id: `god-battle-${gameRound}`, skillRequestId: god.id,
         playerId: 'A', ownerId: 'GOD', actorType: 'god', animalKey: 'peacock', gameRound, opponentId: 'B',
@@ -49,7 +58,7 @@ function inputFor(phase = 'playing') {
       gameRound: 11, opponentId: 'E', selfCount: 1, opponentCount: 1 },
     review: { id: 'misattributed-battle', status: 'pending' }, observation: { id: 'misattributed-battle', ...provenance() } },
   ]);
-  setReportCases(input, 'combatClaims', [
+  setReports(input, 'combatClaims', [
     { claim: { id: 'claim-A', playerId: 'A', killerId: 'A', victimId: 'H', gameRound: 10, lethal: false },
       review: { id: 'claim-A', status: 'pending', judgeNote: 'A claim' }, observation: { id: 'claim-A', ...provenance() } },
     { claim: { id: 'claim-B', playerId: 'B', killerId: 'B', victimId: 'G', gameRound: 11, lethal: false },
@@ -63,8 +72,8 @@ function inputFor(phase = 'playing') {
     observation: { id, ...provenance() } });
   const damageCases = [damage('own-damage', 'C', 'C', 'player', armor.id),
     damage('god-damage', 'A', 'GOD', 'god', god.id), damage('misattributed-damage', 'C', 'C', 'player', god.id)];
-  setReportCases(input, 'damageClaims', damageCases);
-  setReportCases(input, 'combatEvents', [
+  setReports(input, 'damageClaims', damageCases);
+  setReports(input, 'combatEvents', [
     { claim: { id: 'direct-event', killerId: 'D', victimId: 'E', gameRound: 10, damage: 2, lethal: false, createdAt: at },
       observation: { id: 'direct-event', ...provenance() } },
     ...damageCases.map(({ claim: report }, index) => ({
@@ -72,12 +81,20 @@ function inputFor(phase = 'playing') {
         gameRound: 12 + index, damage: 1, lethal: false, createdAt: at },
       observation: { id: `event-${report.id}`, reportId: report.id, ...provenance() } })),
   ]);
-  setReportCases(input, 'coverageClaims', [{
+  setReports(input, 'coverageClaims', [{
     claim: { id: 'raw-check', skillRequestId: god.id, playerId: 'A', ownerId: 'GOD', actorType: 'god',
       noTrigger: false, fingerprint: 'private-fingerprint' },
-    review: { id: 'raw-check', status: 'pending' }, observation: { id: 'raw-check', ...provenance() },
+    review: { id: 'raw-check', status: 'pending' },
   }]);
-  return input;
+  // This human provenance was never an automatic coverage fact. Keep the raw
+  // source in the existing battle source document, independently of F/J coverage.
+  const coverageProvenance = { id: 'raw-check', ...provenance() };
+  authorAutomaticField(input, 'battleReports', [...input.observationInputs.automatic.battleReports, coverageProvenance], scope, observationRepository);
+  assert.deepEqual(observationRepository.resolve(input.current.records.observations.sources.find(reference => {
+    const document = observationRepository.resolve(reference);
+    return document.kind === 'legacy_automatic' && document.payload.field === 'battleReports';
+  })).payload.value.at(-1), coverageProvenance);
+  return { input, observationRepository };
 }
 test('S02-ROOM-2 exact probe: anonymous and nonbound player cannot identify God peacock through an otherwise nonempty battle report', () => {
   const f = setup([command()], {}, inputFor('playing'));

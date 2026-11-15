@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
@@ -17,9 +18,9 @@ import { readObligationReviews, postgameReviewDependencies } from '#server/engin
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const physical = () => ({ id: 'physical', roundNumber: 1, phase: 'playing',
+const physical = () => (observationInputRoom({ id: 'physical', roundNumber: 1, phase: 'playing',
   players: roster.map(id => ({ id })), current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }),
-    facts: { ...createFactRecords(), physicalPlacements: roster, eliminationRounds: { B: 12 } } } } });
+    facts: { ...createFactRecords(), physicalPlacements: roster, eliminationRounds: { B: 12 } } } } }, { scope: { roomId: 'physical', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));
 
 test('fact facade requires canonical coordinates and never exposes legacy timing queries', () => {
   const room = physical(), before = structuredClone(room), facts = createRoomFacts(room);
@@ -66,12 +67,12 @@ test('coverage fingerprint follows physical inputs and ignores derived score/old
   changed.current.records.facts.physicalPlacements = roster.toReversed();
   assert.notEqual(coverageFingerprint(changed, dependencies), baseline);
   for (const author of [
-    current => { current.records.facts.settlementOwnership = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null },
+    input => { input.current.records.facts.settlementOwnership = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null },
       placements: {}, slots: {}, eliminations: { B: { authority: 'human', value: null } } }; },
-    current => { current.ingestSettlementLedger = { acceptedFacts: { placements: { A: { value: 2 } } } }; },
-    current => { current.ingestSettlementLedger = { scope: { roomRound: 2 } }; },
+    input => { input.observationInputs.automatic.ingestSettlementLedger = { acceptedFacts: { placements: { A: { value: 2 } } } }; },
+    input => { input.observationInputs.automatic.ingestSettlementLedger = { scope: { roomRound: 2 } }; },
   ]) {
-    const corrected = structuredClone(room); author(corrected.current);
+    const corrected = structuredClone(room); author(corrected);
     assert.notEqual(coverageFingerprint(corrected, dependencies), baseline, 'physical source and ownership changes retire coverage');
   }
 });
@@ -81,10 +82,10 @@ test('coverage fingerprint: resealing unchanged observations with an unrelated f
   const fact = { kind: 'kill', key: { victimId: 'B', gameRound: 12 }, state: 'known',
     value: { killerId: 'C', lethal: true }, refs: [{ kind: 'kill', identity: { eventId: 'physical-kill', seq: 1 },
       evidenceRefs: [{ eventId: 'physical-kill', seq: 1, snapshotDigest: 'first-seal' }] }] };
-  room.current.ingestFactPool = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null }, facts: [fact] };
+  room.observationInputs.factPool = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null }, facts: [fact] };
   const baseline = coverageFingerprint(room, dependencies);
   fact.refs[0].evidenceRefs[0].snapshotDigest = 'next-seal';
-  room.current.ingestFactPool.facts.push({ kind: 'tavern.upgrade', key: { playerId: 'A', gameRound: 12 },
+  room.observationInputs.factPool.facts.push({ kind: 'tavern.upgrade', key: { playerId: 'A', gameRound: 12 },
     state: 'known', value: { upgraded: true } });
   assert.equal(coverageFingerprint(room, dependencies), baseline);
   fact.value.killerId = 'D';
@@ -119,9 +120,9 @@ test('physical authority correction changing the actual killer invalidates the o
   const room = physical();
   room.current.records.facts.settlementOwnership = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null },
     placements: {}, slots: {}, eliminations: { B: { authority: 'human', value: 12 } } };
-  room.current.ingestSettlementLedger = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null },
+  room.observationInputs.automatic.ingestSettlementLedger = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null },
     ownership: { eliminations: {} } };
-  room.current.combatEvents = [
+  room.observationInputs.automatic.combatEvents = [
     { id: 'death-old', killerId: 'D', victimId: 'B', gameRound: 10, lethal: true,
       authority: 'ingest_auto', ingestCombat: { state: 'active', authority: 'ingest_auto' } },
     { id: 'death-current', killerId: 'C', victimId: 'B', gameRound: 12, lethal: true,
@@ -131,7 +132,7 @@ test('physical authority correction changing the actual killer invalidates the o
   assert.deepEqual(createRoomFacts(room).observe('kill').value.map(row => row.id), ['death-current']);
   assert.equal(readObligationReviews(room, provenance).length, 1);
   delete room.current.records.facts.settlementOwnership.eliminations.B;
-  room.current.ingestSettlementLedger.ownership.eliminations.B = { authority: 'ingest_auto', value: 12 };
+  room.observationInputs.automatic.ingestSettlementLedger.ownership.eliminations.B = { authority: 'ingest_auto', value: 12 };
   assert.deepEqual(createRoomFacts(room).observe('kill').value.map(row => row.id), ['death-old']);
   assert.deepEqual(readObligationReviews(room, provenance), []);
   assert.equal(readObligationReviews(before, provenance).length, 1);

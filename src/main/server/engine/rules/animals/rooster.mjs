@@ -1,5 +1,6 @@
 import { factRecordRows, factInput, factReviewState, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
+import { observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 /** 雄鸡：夺冠加文分，带甲夺冠再加武分；勇战达标每局奖励一次，首次击杀后的存活者获仁分。
  * 未夺冠时按最终名次扣信分；首次击杀、实际生命伤害、终局护甲均按真实事实核对，不补造完成。
  * 依据：图鉴「五德」、用户 D8；最后确认：2026-11-11（沿用原图鉴与已提交规则，不改计分）。 */
@@ -275,10 +276,7 @@ function dustSource(round, entry, helpers) {
   return { owner, instanceId, useId: use?.id ?? null, god };
 }
 function dustConceded(room, round, source) {
-  const scope = round.confirmation?.scope;
-  const savedScope = scope?.roomId === room.id && scope.roomRound === round.number ? scope : null;
-  const attemptId = round.companionAttemptId ?? savedScope?.attemptId ?? null;
-  const gameUuid = savedScope?.gameUuid ?? null;
+  const { attemptId, gameUuid } = observationScope({ id: room.id, roundNumber: round.number, current: round });
   const latest = (round.records?.facts?.abilityInputs ?? []).findLast(row => row.animalKey === 'rooster'
     && row.registrationId === 'concession' && row.instanceId === source.instanceId
     && (row.useId ?? null) === source.useId && row.participant == null && row.actor?.role === 'judge'

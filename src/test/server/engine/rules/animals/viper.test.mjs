@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
@@ -51,9 +52,9 @@ const resolvedInput = (builder, fields) => {
 const productWithRegistration = (builder, registration) => {
   const room = structuredClone(builder.productRoom());
   room.current.records.facts.physicalPlacements = [...roster];
-  room.current.ingestSettlementLedger = { scope: { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null },
-    registrations: { 'viper:poison:0': registration }, ownership: { eliminations: {} } };
-  return room;
+  const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null };
+  return observationInputRoom(room, { scope, automatic: { ingestSettlementLedger: { scope,
+    registrations: { 'viper:poison:0': registration }, ownership: { eliminations: {} } } } });
 };
 
 describeAnimal(viper, { ruleSet, baseline: native,
@@ -121,15 +122,16 @@ test('viper 毒液: final placements alone precede an unconfirmed hit → do not
 
 test('viper 毒液: accepted completed clock precedes an unconfirmed hit → no effect is emitted and the raw declaration survives', () => {
   const builder = base().request('A', { gameRound: 10, targetRank: 3 }, { id: 'poison', stage: 'pre' });
-  const room = structuredClone(builder.productRoom());
-  room.current.records.facts.physicalPlacements = [...roster];
-  room.formalCompanion = { version: 2, roomRound: room.roundNumber, gameUuid: 'game',
-    gameClockBinding: { roomRound: room.roundNumber, gameUuid: 'game' }, gameClockRevision: 1,
-    gameClock: { gameRound: 9, phase: 'complete', evidenceFactId: 'clock' } };
+  const authored = structuredClone(builder.productRoom());
+  authored.current.records.facts.physicalPlacements = [...roster];
+  const room = observationInputRoom(authored, { scope: { roomId: authored.id, roomRound: authored.roundNumber, attemptId: null, gameUuid: 'game' },
+    formal: { version: 2, roomRound: authored.roundNumber, gameUuid: 'game',
+      gameClockBinding: { roomRound: authored.roundNumber, gameUuid: 'game' }, gameClockRevision: 1,
+      gameClock: { gameRound: 9, phase: 'complete', evidenceFactId: 'clock' } } });
   const before = structuredClone(room), result = deriveScores(ruleSet, room);
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(result.needs, []);
   assert.deepEqual(result.effects, []); assert.deepEqual(room, before);
-  room.formalCompanion.gameClockBinding.gameUuid = 'old';
+  room.observationInputs.formal.gameClockBinding.gameUuid = 'old';
   assert.equal(deriveScores(ruleSet, room).settlement.state, 'blocked');
 });
 
@@ -141,7 +143,7 @@ test('viper 毒液: current automatic registration → only its matching declare
   const result = deriveScores(ruleSet, room);
   assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'E'), viper.params.otherPenalty);
   assert.equal(result.effects[0].refs[0].source, 'ingest_auto');
-  room.current.ingestSettlementLedger.registrations['viper:poison:0'].appliedValue.targetId = 'F';
+  room.observationInputs.automatic.ingestSettlementLedger.registrations['viper:poison:0'].appliedValue.targetId = 'F';
   assert.equal(deriveScores(ruleSet, room).needs[0].state, 'conflict');
 });
 

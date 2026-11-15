@@ -1,3 +1,5 @@
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +20,7 @@ function use(input, id, animalKey, payload) {
   input.current.records.decisions.declarationReviews.push({ id: `${animalKey}-${id}`, status: 'approved', approvedAt: at, judgeUpdates: [] });
   return `${animalKey}-${id}`;
 }
-const start = input => setup(PLAYING_COMBAT_COMMANDS, {}, input);
+const start = (input, options = {}) => setup(PLAYING_COMBAT_COMMANDS, options, input);
 const snapshot = f => f.engine.getPrivateRoom('room');
 const view = f => f.engine.getRoom('room', 'judge');
 const combat = { killerId: 'A', victimId: 'B', gameRound: 5, lethal: true };
@@ -88,10 +90,11 @@ test('combat pending: own manual report may withdraw; other players cannot → s
 
 test('combat direct removal: preserve explicit audit tombstone without active event or pending fake kill', () => {
   for (const automatic of [false, true]) {
-    const input = state();
-    if (automatic) input.current.combatEvents = [{ id: 'original-auto-combat', ...combat, authority: 'ingest_auto',
-      source: 'companion', ingestCombat: { authority: 'ingest_auto', state: 'active' } }];
-    const f = start(input); if (!automatic) f.act('record_combat', combat);
+    const input = state(), observationRepository = createObservationRepository();
+    if (automatic) authorAutomaticField(input, 'combatEvents', [{ id: 'original-auto-combat', ...combat, authority: 'ingest_auto',
+      source: 'companion', ingestCombat: { authority: 'ingest_auto', state: 'active' } }],
+    { roomId: input.id, roomRound: input.roundNumber, attemptId: null, gameUuid: null }, observationRepository);
+    const f = start(input, { observationRepository }); if (!automatic) f.act('record_combat', combat);
     const event = view(f).current.combatEvents[0];
     oneDerive(f, 'remove_combat', { eventId: event.id });
     const current = view(f).current, audit = current.combatReports[0];

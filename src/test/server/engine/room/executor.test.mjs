@@ -57,7 +57,7 @@ test('operation replay returns original result without derive/write; actor, cont
   assert.throws(() => f.act('op', { operationId, note: 'one' }, 'player-A'), status(403));
   const state = f.engine.serialize(); state.rooms.room.judges.push({ id: 'J2', name: 'OtherJudge' }); f.engine.restore(state);
   assert.throws(() => f.act('op', { operationId, note: 'one' }, 'judge2'), status(409));
-  const changed = f.engine.serialize(); changed.rooms.room.current.companionAttemptId = 'new-game'; f.engine.restore(changed);
+  const changed = f.engine.serialize(); changed.rooms.room.current.records.observations.attempt = { id: 'new-game' }; f.engine.restore(changed);
   assert.throws(() => f.act('op', { operationId, note: 'one' }), status(409));
   assert.equal(writes, 1);
 });
@@ -121,7 +121,7 @@ test('only add_overtime may reopen a finished room, and only back into the draft
   const f = setup([reopen], {}, finished);
   f.act(); assert.equal(f.engine.getPrivateRoom('room').phase, 'ban');
 });
-test('deletion is limited to declared whole root records and cannot bypass locked record leaves', () => {
+test('record deletion rejects obsolete roots and registered observation leaves without bypassing locked dice records', () => {
   const locked = room(); locked.current.records.draft.picks.A = 'koi';
   locked.current.records.declarations.uses = [submittedUse({ id: 'lock_operation_0001', playerId: 'A', animalKey: 'koi' })];
   locked.current.records.decisions.declarationReviews = [{ id: 'lock_operation_0001', status: 'approved' }];
@@ -132,7 +132,11 @@ test('deletion is limited to declared whole root records and cannot bypass locke
   assert.throws(() => f.act(), TypeError); assert.deepEqual(f.engine.serialize(), before);
   const removeCompanion = command('bad', { recordPaths: ['formalCompanion'],
     write: () => ({ patch: { formalCompanion: undefined } }) });
-  const g = setup([removeCompanion], {}, room()); g.act();
+  assert.throws(() => setup([removeCompanion], {}, room()), TypeError);
+  const removeScope = command('bad', { recordPaths: ['current.records.observations.scope'],
+    write: () => ({ patch: { 'current.records.observations.scope': undefined } }) });
+  const g = setup([removeScope], {}, room()), observed = g.engine.serialize();
+  assert.throws(() => g.act(), TypeError); assert.deepEqual(g.engine.serialize(), observed);
   assert.equal(g.engine.getPrivateRoom('room').formalCompanion, undefined);
 });
 test('write cannot smuggle projected skill leaves or mutate archives through its readonly argument', () => {

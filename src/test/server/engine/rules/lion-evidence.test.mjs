@@ -12,13 +12,14 @@ test('lion evidence: canonical digest ignores key order and undefined fields', (
 });
 
 test('lion evidence: saved scope must match room, round, attempt and game identity', () => {
-  const room = { id: 'r', roundNumber: 12, current: { companionAttemptId: 'a' },
-    formalCompanion: { roomRound: 12, gameUuid: 'g' } };
+  const room = { id: 'r', roundNumber: 12, current: { records: { observations: {
+    scope: { roomId: 'r', roomRound: 12, attemptId: 'a', gameUuid: 'g' }, attempt: { id: 'a' } } } } };
   const scope = lionScope(room);
   assert.deepEqual(scope, { roomId: 'r', roomRound: 12, attemptId: 'a', gameUuid: 'g' });
   assert.equal(sameLionScope(room, scope), true);
   assert.equal(sameLionScope(room, null), false);
   assert.equal(sameLionScope({ ...room, roundNumber: 13 }, scope), false);
   assert.equal(sameLionScope(room, { ...scope, attemptId: 'b' }), false);
-  assert.equal(sameLionScope({ ...room, formalCompanion: { roomRound: 12, gameUuid: 'other' } }, scope), false);
+  assert.equal(sameLionScope({ ...room, current: { records: { observations: { ...room.current.records.observations,
+    scope: { ...scope, gameUuid: 'other' } } } } }, scope), false);
 });

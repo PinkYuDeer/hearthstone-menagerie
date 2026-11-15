@@ -55,6 +55,15 @@
       ],
       "#server/engine/rules/shared/receipt-records.mjs": [
         "./src/main/server/engine/rules/shared/receipt-records.mjs"
+      ],
+      "#server/engine/rules/shared/observation-inputs.mjs": [
+        "./src/main/server/engine/rules/shared/observation-inputs.mjs"
+      ],
+      "#server/engine/rules/adapters/ingest-facts.mjs": [
+        "./src/main/server/engine/rules/adapters/ingest-facts.mjs"
+      ],
+      "#server/engine/rules/shared/ingest-fact-readers.mjs": [
+        "./src/main/server/engine/rules/shared/ingest-fact-readers.mjs"
       ]
     }
   },
@@ -108,6 +117,20 @@
     "src/main/server/engine/rules/adapters/collaboration-projection.mjs",
     "src/main/server/engine/rules/adapters/fact-readers/execution-confirmation.mjs",
     "src/main/server/engine/record-readers.mjs",
-    "src/main/server/engine/rules/shared/receipt-records.mjs"
+    "src/main/server/engine/rules/shared/receipt-records.mjs",
+    "src/main/server/ingest/integration/observation-repository.mjs",
+    "src/main/server/ingest/integration/observation-repository-types.d.ts",
+    "src/main/server/engine/room/records/observations.mjs",
+    "src/main/server/engine/room/records/observation-record-types.d.ts",
+    "src/main/server/engine/room/records/observation-sources.mjs",
+    "src/main/server/engine/room/records/observation-admissions.mjs",
+    "src/main/server/engine/room/records/observation-resolution.mjs",
+    "src/main/server/engine/room/records/observation-input-types.d.ts",
+    "src/main/server/engine/rules/shared/observation-inputs.mjs",
+    "src/main/server/ingest/integration/ingest-command-records.mjs",
+    "src/main/server/ingest/integration/ingest-companion-observation.mjs",
+    "src/main/server/ingest/integration/ingest-snapshot-clock.mjs",
+    "src/main/server/ingest/integration/ingest-coin-cap.mjs",
+    "src/main/server/engine/rules/shared/ingest-fact-readers.mjs"
   ]
 }

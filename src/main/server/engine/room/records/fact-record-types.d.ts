@@ -31,9 +31,27 @@ export type FactState = 'accepted' | 'pending' | 'withdrawn' | 'conflict';
 export type FactHistory<K extends FactKind> = ManualFactValues[K] & {
   version: number; status: FactState; actor: FactActor; at: string; note: string; operationId: string;
 };
+export interface HumanBoardMigrationProvenance {
+  kind: 'legacy-human-board'; sourcePath: string;
+  originalHumanBoard: {
+    board: { gameRound: number; phase: 'recruit'; boundary: 'round_start';
+      players: ManualFactValues['board.recruitStart']['value']['players'] };
+    scope: FactScope; boardDigest: string; authority: 'human'; recordedAt: string;
+    recordedBy: FactActor | null; note: string;
+  };
+  originalJAudit: {
+    sourcePath: string; declarationId: string;
+    record: import('./decision-record-types.js').DecisionAuditRecord;
+  };
+  identity: {
+    namespace: 'migration:human-board'; storageKeyCreatedByMigration: true;
+    originalFactId: { present: false }; originalVersion: { present: false }; initialLedgerVersion: 1;
+  };
+}
 export type FactEntryOf<K extends FactKind> = ManualFactValues[K] & {
   id: string; kind: K; scope: FactScope; version: number; status: FactState; authority: 'human';
   createdAt: string; updatedAt?: string; history: FactHistory<K>[];
+  migrationProvenance?: K extends 'board.recruitStart' ? HumanBoardMigrationProvenance : never;
 };
 export type FactEntry = { [K in FactKind]: FactEntryOf<K> }[FactKind];
 export interface HumanOwnership<Value> { authority: 'human'; value: Value | null; at?: string; actor?: FactActor }

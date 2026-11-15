@@ -92,10 +92,12 @@ test('consumer unbound God: archived scoped manual early terminal → known zero
   const engine = history('symbiosis'), room = archivedRoom(engine), round = room.rounds[0];
   round.skillTrace = []; round.results[0].trace = [];
   round.god.boundPlayerId = null; round.godResult.boundPlayerId = null; round.godResult.trace = [];
-  round.records.facts.eliminationRounds = { B: 10 }; round.companionAttemptId = 'saved-attempt';
+  round.records.facts.eliminationRounds = { B: 10 };
+  round.records.observations = { scope: { roomId: room.id, roomRound: 1, attemptId: 'saved-attempt', gameUuid: null }, attempt: { id: 'saved-attempt' } };
   round.records.facts.entries = [{ id: 'saved-terminal', kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 5 }, status: 'accepted',
     scope: { roomId: room.id, roomRound: 1, attemptId: 'saved-attempt', gameUuid: null }, history: [] }];
-  room.current = { records: { decisions: createDecisionRecords(),  facts: createFactRecords() }, companionAttemptId: 'LIVE' }; room.formalCompanion = { roomRound: 1, gameUuid: 'LIVE' };
+  room.current = { records: { decisions: createDecisionRecords(), facts: createFactRecords(), observations: { scope: { roomId: room.id, roomRound: 1, attemptId: 'LIVE', gameUuid: 'LIVE' }, attempt: { id: 'LIVE' } } } };
+  room.observationInputs = { scope: { roomId: room.id, roomRound: 1, attemptId: 'LIVE', gameUuid: 'LIVE' }, formal: { roomRound: 1, gameUuid: 'LIVE' } };
   const before = copy(room), known = accountStats(engine, 'God#1234');
   assert.equal(known.roleSummaries.god.skillImpact.samples, 1);
   assert.equal(known.roleSummaries.god.skillImpact.averageSelfPositive, 0);

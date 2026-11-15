@@ -1,3 +1,4 @@
+import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { applyProductionFact } from '#test/server/engine/rules/kit/production-facts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
@@ -55,9 +56,10 @@ test('archive lion: real round-start target and copied request stay detached whi
   const players = ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 }));
   const proof = evaluateLionSurvivorBoard({ room, gameRound: 11, players });
   assert.equal(proof.targetId, 'H');
-  room.current.formalLionTargets = { 11: { byRequestId: { [use.id]: { selection: 'last_survivor_at_recruit_start',
-    status: 'active', requestId: use.id, gameRound: 11, scope: { roomId: room.id, roomRound: room.roundNumber,
-      attemptId: null, gameUuid: null }, targetId: proof.targetId } } } };
+  applyProductionFact(room, { type: 'record_rule_fact', operationId: 'archive-lion-round-start',
+    kind: 'board.recruitStart', key: { gameRound: 11 },
+    value: { players } },
+  { isJudge: true, name: 'Judge' }, { now: () => '2026-11-08T00:00:00.000Z', id: () => 'archive-lion-board' });
   setDeclarations(room, { uses: [use, submittedUse({ id: 'reverse', playerId: 'C', animalKey: 'skunk', payload: { targetId: 'H' } })], reviews: [{ id: use.id, status: 'approved' }, { id: 'reverse', status: 'approved' }] });
   const before = structuredClone({ room, use });
   const effect = runtimeSkillEffect(room, use);
@@ -100,7 +102,8 @@ test('archive pufferfish: saved proof closes only its real blast round and leave
   room.current.records.draft.picks.A = 'pufferfish';
   setDeclarations(room, { uses: [], reviews: [{ id: "puffer-archive", status: 'approved', abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'pufferfish' } }] });
   room.current.records.facts.combatEvents.push({ id: 'puffer-death', killerId: 'C', victimId: 'A', gameRound: 8, lethal: true });
-  room.current.combatEvents = [{ id: 'puffer-death', ingestPufferfishTrigger: { alivePlayerIds: ['B'] } }];
+  authorAutomaticField(room, 'combatEvents', [{ id: 'puffer-death', ingestPufferfishTrigger: { alivePlayerIds: ['B'] } }],
+    { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null });
   const before = structuredClone(room);
   assert.equal(finishedGameRoundFor(room), 8);
   assert.deepEqual(room, before);

@@ -1,3 +1,5 @@
+import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
+import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, at, rounds, whole, deriveScores, createRuleSet, FACT_DEFINITIONS,
@@ -181,9 +183,10 @@ test('R1.5 更正物理坐标：移动回合后不复活旧击杀，撤回后恢
   assert.equal(facts.get('kill', { victimId: s.id(7), gameRound: 4 }).state, 'unknown');
   assert.equal(facts.get('eliminationRound', { playerId: s.id(7) }).value, 5);
   const automatic = structuredClone(s.privateRoom());
-  automatic.current.ingestSettlementLedger = { scope: { ...automatic.current.records.facts.entries[0].scope },
+  const savedScope = { ...automatic.current.records.facts.entries[0].scope, gameUuid: null };
+  authorAutomaticField(automatic, 'ingestSettlementLedger', { scope: savedScope,
     automaticEliminationRounds: { [s.id(7)]: 4 },
-    ownership: { eliminations: { [s.id(7)]: { authority: 'ingest_auto', value: 4 } } } };
+    ownership: { eliminations: { [s.id(7)]: { authority: 'ingest_auto', value: 4 } } } }, savedScope);
   assert.equal(createRoomFacts(automatic).get('eliminationRound', { playerId: s.id(7) }).value, 5);
   s.act('withdraw_rule_fact', { factId: row.id, version: 2, note: '撤回整项更正', operationId: 'manual-withdraw-moved-kill' });
   assert.deepEqual(createRoomFacts(s.privateRoom()).observe('kill', whole()).value.map(hit => [hit.killerId, hit.gameRound]), [[s.id(0), 4]]);
@@ -247,10 +250,13 @@ test('R1.5 实际观察：通用生命与损失供雄鸡读取 → 不依赖动�
 });
 
 test('R1.5 scope：同局首次伴侣gameUuid关联 → 既有裁判事实继续可读、可更正', () => {
-  const s = sourceScenario('deer', 'native'); record(s, fact(s));
+  const s = sourceScenario('deer', 'native'); s.start(); record(s, fact(s));
   // Persisted binding boundary: initial linking supplies metadata, not a new attempt.
-  const privateRoom = s.engine.getPrivateRoom(s.room.id);
-  privateRoom.formalCompanion = { version: 2, roomRound: s.room.roundNumber, gameUuid: 'first-link-game' };
+  const privateRoom = s.privateRoom();
+  s.engine.reconcileRules(privateRoom.id, createRuleSnapshot({ context: { roomId: privateRoom.id,
+    roomRound: privateRoom.roundNumber, revision: privateRoom.revision, gameUuid: 'first-link-game',
+    attemptId: privateRoom.current.records.observations.attempt?.id ?? null, players: privateRoom.players }, sources: [] }));
+  assert.equal(s.privateRoom().current.records.observations.scope.gameUuid, 'first-link-game');
   const row = s.room.current.ruleFacts[0];
   assert.equal(createRoomFacts(s.privateRoom()).get('opponent.actual', row.key).state, 'known');
   s.act('revise_rule_fact', { factId: row.id, version: 1, key: row.key,

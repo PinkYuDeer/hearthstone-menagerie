@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -17,16 +18,18 @@ import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const scope = { roomId: 'ingest-state-room', roomRound: 1, attemptId: 'attempt', gameUuid: 'game' };
 function room(confirmedTargetId = 'B') {
-  return { id: scope.roomId, roundNumber: 1, phase: 'playing',
-    formalCompanion: { roomRound: 1, gameUuid: 'game' }, players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
+  const value = observationInputRoom({ id: scope.roomId, roundNumber: 1, phase: 'playing',
+    players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { records: { ...{ draft: { ...createDraftRecords(), picks: { A: 'viper' } } }, declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', payload: { gameRound: 4, targetRank: 2 } })] } , facts: { ...createFactRecords(), physicalPlacements: [...ids], entries: [] }, decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'viper-use', status: 'approved', payload: { targetId: confirmedTargetId }, judgeUpdates: [{ id: 'judge-confirmation', kind: 'request_revision',
           payload: { gameRound: 4, targetRank: 2, targetId: confirmedTargetId } }] }] } },
-      companionAttemptId: 'attempt',
+
 
       god: {},
 
       combatEvents: [],
-       } };
+       } }, { scope, formal: { roomRound: 1, gameUuid: 'game' } });
+  value.current.records.observations.attempt = { id: 'attempt' };
+  return value;
 }
 function seal(value, { order = ids, health = 30, sourceId = 'source', gameRound = 4, incomplete = false } = {}) {
   const sourceContext = { gameUuid: 'game', gameType: 'friendly', localRole: 'player', localPlayerId: 1,
@@ -43,7 +46,7 @@ function evidence(value, options = [{}]) {
   const snapshot = createRuleSnapshot({ context: { ...scope, revision: 1, players: value.players.map(player => ({ ...player,
     accountId: player.id === 'A' ? 'account' : `account:${player.id}` })),
   bindings: Object.fromEntries(sources.map(source => [source.sourceId, Object.fromEntries(ids.map((id, index) => [index + 1, id]))])) }, sources });
-  value.current.ingestFactPool = buildIngestFactPool(value, snapshot);
+  value.observationInputs.factPool = buildIngestFactPool(value, snapshot);
   return snapshot;
 }
 const derive = value => deriveScores(RULE_SET, value);
@@ -88,11 +91,11 @@ test('05蝮蛇投影：旧room/round/attempt/game scope与过时推导不能生�
   for (const name of ['roomId', 'roomRound', 'attemptId', 'gameUuid']) {
     const value = room(); evidence(value, [{ order: ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H'] }]);
     const d = derive(value);
-    value.current.ingestFactPool.scope[name] = name === 'roomRound' ? 2 : 'other';
+    value.observationInputs.factPool.scope[name] = name === 'roomRound' ? 2 : 'other';
     assert.deepEqual(projectIngestStates(value, d).viperTargetConflicts, [], name);
   }
   const value = room(); evidence(value, [{ order: ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H'] }]);
-  const d = derive(value); value.current.companionAttemptId = 'next-attempt';
+  const d = derive(value); value.current.records.observations.attempt = { id: 'next-attempt' };
   assert.deepEqual(projectIngestStates(value, d).viperTargetConflicts, []);
 });
 
@@ -127,8 +130,8 @@ test('05采集复核投影：人工原榜与自动原榜不符保双值，可采
   assert.deepEqual(Object.keys(candidate.currentValue), ['players']);
   assert.equal(candidate.currentValue.players.find(row => row.place === 2).playerId, 'A');
   assert.equal(candidate.retainedValue.players.find(row => row.place === 2).playerId, 'B');
-  assert.equal(candidate.snapshotDigest, value.current.ingestFactPool.snapshotDigest);
-  assert.deepEqual(candidate.automaticRefs, value.current.ingestFactPool.facts.find(row => row.kind === 'board.recruitStart').refs);
+  assert.equal(candidate.snapshotDigest, value.observationInputs.factPool.snapshotDigest);
+  assert.deepEqual(candidate.automaticRefs, value.observationInputs.factPool.facts.find(row => row.kind === 'board.recruitStart').refs);
   const before = structuredClone(value);
   assert.deepEqual(projectIngestStates(value, d), result); assert.deepEqual(value, before);
   value.current.records.facts.entries[0].version++;
@@ -144,7 +147,7 @@ test('05采集复核投影：冲突不提供采用值；撤回/跨scope人工记
   value.current.records.facts.entries.push({ id: 'retired', kind: 'board.recruitStart', status: 'withdrawn', version: 1,
     scope, key: { gameRound: 4 }, value: { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) } });
   assert.equal(projectIngestStates(value, derive(value)).ingestReviews.find(row => row.kind === 'board.recruitStart').canKeep, false);
-  value.current.ingestFactPool.scope.attemptId = 'old';
+  value.observationInputs.factPool.scope.attemptId = 'old';
   assert.deepEqual(projectIngestStates(value, derive(value)).ingestReviews, []);
 });
 

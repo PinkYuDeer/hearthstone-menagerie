@@ -1,3 +1,4 @@
+import { automaticObservationField, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
@@ -8,14 +9,9 @@ import { conflict } from '#server/engine/rules/adapters/fact-readers/common.mjs'
 import { keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { acceptedFact } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { lionScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { createHash } from 'node:crypto';
 import { known } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
-import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
-
-const hash = value => createHash('sha256').update(canonicalText(value)).digest('hex');
 
 function boardValue(room, gameRound, value) {
   if (!Array.isArray(value) || value.length !== 8) return unknown('complete_eight_player_board_required');
@@ -31,27 +27,8 @@ function boardValue(room, gameRound, value) {
 
 function recruitBoard(room, key = {}) {
   const { gameRound } = keyObject(key), scope = lionScope(room);
-  const sources = [room.current?.lionSurvivorBoards?.[gameRound],
-    ...Object.values(room.current?.formalLionTargets?.[gameRound]?.byRequestId ?? {})]
-    .filter(row => row?.authority === 'human' && sameScope(row.scope, scope) && (row.board != null || row.withdrawn));
-  if (sources.length) {
-    const active = sources.filter(row => !row.withdrawn);
-    if (!active.length) return unknown('human_board_withdrawn', 'human');
-    const values = active.map(row => {
-      const board = row.board;
-      if (board?.gameRound !== gameRound || board.phase !== 'recruit' || board.boundary !== 'round_start')
-        return unknown('human_board_withdrawn', 'human');
-      const result = boardValue(room, gameRound, board.players);
-      if (result.state === 'known' && row.boardDigest !== hash({ scope, board: result.value }))
-        return conflict('human_board_digest', 'human');
-      return { ...result, source: 'human' };
-    });
-    const uncertain = values.find(row => row.state === 'conflict') ?? values.find(row => row.state !== 'known');
-    if (uncertain) return uncertain;
-    return new Set(values.map(row => JSON.stringify(row.value))).size === 1 ? values[0]
-      : conflict('independent_boards_disagree', 'human');
-  }
-  const row = room.current?.ingestSettlementLedger?.acceptedFacts?.roundStartBoards?.[gameRound];
+  const row = automaticObservationField(room, observationScope(room),
+    'ingestSettlementLedger').value?.acceptedFacts?.roundStartBoards?.[gameRound];
   const accepted = acceptedFact(room, row, value => value?.gameRound === gameRound && value.phase === 'recruit'
     && value.boundary === 'round_start', scope);
   if (accepted.state !== 'known') return accepted;
@@ -59,10 +36,8 @@ function recruitBoard(room, key = {}) {
   return { ...result, source: accepted.source, evidenceRefs: accepted.evidenceRefs };
 }
 
-const recruitKeys = room => [...[...new Set([...Object.keys(room.current?.lionSurvivorBoards ?? {}),
-  ...Object.keys(room.current?.ingestSettlementLedger?.acceptedFacts?.roundStartBoards ?? {})])]
-  .map(round => ({ gameRound: Number(round) })), ...Object.entries(room.current?.formalLionTargets ?? {}).flatMap(([round, target]) =>
-  Object.keys(target.byRequestId ?? {}).map(requestId => ({ gameRound: Number(round), requestId })))];
+const recruitKeys = room => Object.keys(automaticObservationField(room, observationScope(room),
+  'ingestSettlementLedger').value?.acceptedFacts?.roundStartBoards ?? {}).map(round => ({ gameRound: Number(round) }));
 
 const boardQualities = new Set(['observed', 'observed_partial', 'complete', 'observed_complete',
   'log_local_binding', 'manual_identity_binding']);

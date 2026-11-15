@@ -229,8 +229,7 @@ function damageEntries(room, selected, entries, noTrigger) {
   return validateRegistration(registration, { entries, noTrigger }, room, selected).entries;
 }
 
-const residues = { combatEvents: 'combatEvents', combatClaims: 'combatReports', battleClaims: 'battleReports', damageClaims: 'damageReports' };
-const collections = Object.keys(residues);
+const collections = ['combatEvents', 'combatClaims', 'battleClaims', 'damageClaims'];
 /** @param {DraftRoom} room */
 function review(room, collection, id) {
   const rows = room.current.records.decisions.reportReviews[collection] ??= [];
@@ -251,11 +250,17 @@ function audit(room, collection, record, ctx, kind) {
     const previous = clone(record.claim); delete previous.manualHistory;
     (record.claim.manualHistory ??= []).push({ ...clone(common), previous });
   }
-  for (const previousSource of [record.review, record.observation].filter(Boolean)) {
-    const previous = clone(previousSource); delete previous.manualHistory;
-    (previousSource.manualHistory ??= []).push({ ...clone(common), previous });
-  }
+  const previousReview = record.review && clone(record.review);
+  const previousObservation = record.observation && clone(record.observation);
   record.review = review(room, collection, identity(record));
+  if (previousReview) {
+    delete previousReview.manualHistory;
+    (record.review.manualHistory ??= []).push({ ...clone(common), previous: previousReview });
+  }
+  if (previousObservation) {
+    delete previousObservation.manualHistory;
+    (record.review.observationHistory ??= []).push({ ...clone(common), previous: previousObservation });
+  }
 }
 /** @param {DraftRoom} room @param {CombatInput} fields @param {string|null} reportId */
 function addEvent(room, fields, ctx, reportId = null) {
@@ -339,7 +344,6 @@ function duplicateBattle(room, fields, ignored = null) {
 function combatPatch(room) {
   return { patch: Object.fromEntries(collections.flatMap(collection => [
     ['current.records.facts.' + collection, room.current.records.facts[collection]],
-    ['current.' + residues[collection], room.current[residues[collection]] ?? []],
     ['current.records.decisions.reportReviews', room.current.records.decisions.reportReviews],
   ])) };
 }
@@ -347,7 +351,7 @@ function combatPatch(room) {
  * @param {import('../records/room-record-types.js').DraftCommandCallback} write */
 function command(type, authority, validate, write) {
   return { type, authority, phases, recordPaths: ['current.records.decisions.reportReviews',
-     ...collections.flatMap(key => ['current.records.facts.' + key, 'current.' + residues[key]])],
+     ...collections.map(key => 'current.records.facts.' + key)],
     validate, write(room, payload, ctx) { const work = clone(room); write(work, payload, ctx); return combatPatch(work); } };
 }
 export const PLAYING_COMBAT_COMMANDS = [
@@ -379,15 +383,16 @@ export const PLAYING_COMBAT_COMMANDS = [
        payload.reportId)), ctx);
   }, (room, payload, ctx) => {
     const record = findReport(room, 'combatClaims', payload.reportId), decision = review(room, 'combatClaims', identity(record));
-    const event = factRecordFor(room, 'combatEvents', decision.eventId), input = event && factInput(event);
+    const event = factRecordFor(room, 'combatEvents', decision.eventId), input = event?.claim;
     if (event && input?.reportIds?.includes(identity(record))) {
       if (record.claim && event.claim) record.claim.eventSnapshot = clone(event.claim);
       decision.eventSnapshot = { review: clone(event.review), observation: clone(event.observation) };
       input.reportIds = input.reportIds.filter(id => id !== identity(record));
       if (!input.reportIds.length && !input.directRecorded) {
         room.current.records.facts.combatEvents = room.current.records.facts.combatEvents.filter(row => row.id !== identity(event));
-        room.current.combatEvents = (room.current.combatEvents ?? []).filter(row => row.id !== identity(event));
-        room.current.records.decisions.reportReviews.combatEvents = (room.current.records.decisions.reportReviews.combatEvents ?? []).filter(row => row.id !== identity(event));
+        if (event.observation) Object.assign(review(room, 'combatEvents', identity(event)), { status: 'withdrawn', withdrawnAt: ctx.at, withdrawnBy: actor(ctx) });
+        if (!event.observation) room.current.records.decisions.reportReviews.combatEvents =
+          (room.current.records.decisions.reportReviews.combatEvents ?? []).filter(row => row.id !== identity(event));
       }
     }
     withdrawReport(room, 'combatClaims', record, ctx);
@@ -410,13 +415,12 @@ export const PLAYING_COMBAT_COMMANDS = [
       if (event.claim) room.current.records.facts.combatClaims.push({ ...clone(event.claim), id,
         sourceType: 'directCombatWithdrawal', directEventId: identity(event), eventSnapshot: clone(event.claim) });
       const decision = review(room, 'combatClaims', id);
-      if (!event.claim) (room.current.combatReports ??= []).push({ ...clone(event.observation), id });
       Object.assign(decision, { sourceType: 'directCombatWithdrawal', directEventId: identity(event), eventId: null,
         status: 'withdrawn', withdrawnAt: ctx.at, withdrawnBy: actor(ctx),
         eventSnapshot: { review: clone(event.review), observation: clone(event.observation) } });
     }
     room.current.records.facts.combatEvents = room.current.records.facts.combatEvents.filter(row => row.id !== identity(event));
-    room.current.combatEvents = (room.current.combatEvents ?? []).filter(row => row.id !== identity(event));
+    if (event.observation) Object.assign(review(room, 'combatEvents', identity(event)), { status: 'withdrawn', withdrawnAt: ctx.at, withdrawnBy: actor(ctx) });
   }),
   command('record_skill_battle', ['judge', 'player'], (room, payload, ctx) => {
     exact(payload, battleFields); const selected = source(room, payload, ctx, battleAnimals); reportPhase(room, selected, 'record_skill_battle');

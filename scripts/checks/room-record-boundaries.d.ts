@@ -26,3 +26,9 @@ declare module '#server/engine/rules/facts/game-clock.mjs' {
     { state: 'known'; value: { gameRound: number; phase: 'recruit' | 'combat' | 'complete' } }
     | { state: 'unknown' | 'conflict' };
 }
+
+/** Exact pure hash API; observation repository source is checked in full. */
+declare module '#server/ingest/service/store.mjs' {
+  export function canonicalJson(value: unknown): string;
+  export function contentHash(value: unknown): string;
+}

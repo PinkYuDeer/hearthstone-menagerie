@@ -1,3 +1,4 @@
+import { automaticObservationField, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { declarationReceipt } from '#server/engine/rules/shared/receipt-records.mjs';
 import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import { factInput, factRecordRows, factRecords, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
@@ -89,7 +90,7 @@ function requestDecisions(room, declaration, use, id, output, options) {
     }
     output.push(value);
   }
-  const registrations = room.current?.ingestSettlementLedger?.registrations ?? {};
+  const registrations = automaticObservationField(room, observationScope(room), 'ingestSettlementLedger').value?.registrations ?? {};
   output.push(...(definitionFor(id.animalKey, options).records?.decisions?.(room, use, { id, registrations, pick }) ?? []));
 }
 
@@ -164,7 +165,7 @@ export function roomRecords(room, { animals, instances } = {}) {
   for (const record of list(decisions?.observationReviews?.ingestSettlementReviews)) result.decisions.push({
     kind: 'settlementReview', authority: 'human', ...pick(record, ['id', 'key', 'requestId', 'playerId',
       'requirement', 'hitIndex', 'gameRound', 'digest', 'status', 'decision', 'note', 'reviewedAt', 'reviewedBy']) });
-  result.penalties = list(current.formalExecutionPenalties).map(penaltyRecord);
+  result.penalties = list(automaticObservationField(room, observationScope(room), 'formalExecutionPenalties').value).map(penaltyRecord);
   const reviewCollections = /** @type {const} */ ({ combatReports: 'combatClaims', battleReports: 'battleClaims',
     damageReports: 'damageClaims', settlementFacts: 'settlementClaims' });
   for (const [collection, factsCollection] of Object.entries(reviewCollections)) {

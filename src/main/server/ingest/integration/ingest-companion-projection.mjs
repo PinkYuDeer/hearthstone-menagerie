@@ -2,7 +2,7 @@
  *
  * The retired `formalCompanion` display cache (rosterStatus, battles, gameNames,
  * leaderboards, gameOver) is never written by the new command layer: it is a
- * projection over the sealed ingest evidence (`current.ingestEvidence.snapshot`)
+ * projection over the sealed ingest evidence (`observationInputs.snapshot`)
  * plus the derived fact pool. The DTO field names/shape stay those the website
  * already consumed, so the page does not need a second display model. */
 const text = value => typeof value === 'string' && value.length > 0;
@@ -29,9 +29,9 @@ function battleRow(battles, round, playerId) {
 }
 
 export function projectIngestCompanionDisplay(room) {
-  const evidence = room?.current?.ingestEvidence, snapshot = evidence?.snapshot, formal = room?.formalCompanion;
+  const inputs = room?.observationInputs, snapshot = inputs?.snapshot, formal = inputs?.formal;
   if (!snapshot || !Array.isArray(snapshot.sources) || !formal
-    || formal.roomRound !== room.roundNumber || formal.gameUuid !== evidence.scope?.gameUuid) return null;
+    || formal.roomRound !== room.roundNumber || formal.gameUuid !== inputs.scope?.gameUuid) return null;
   const players = new Map((room.players ?? []).map(player => [player.id, { playerId: player.id }]));
   const best = new Map(), battles = new Map();
   let gameRound = 0, observedAt = null, gameOver = null;
@@ -104,7 +104,7 @@ export function projectIngestCompanionDisplay(room) {
     }
   }
   // Kill facts carry the actual killer; pairing rows name the victim only.
-  for (const fact of room.current?.ingestFactPool?.facts ?? []) {
+  for (const fact of room.observationInputs?.factPool?.facts ?? []) {
     if (fact.kind !== 'kill' || fact.state !== 'known') continue;
     const round = fact.key?.gameRound, victimId = fact.key?.victimId, killerId = fact.value?.killerId;
     const row = battleRow(battles, round, victimId);

@@ -1,3 +1,4 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
@@ -21,12 +22,12 @@ function savedAnchor(animalKey, review = {}, execution = null) {
   return { declaration: null, review: { id: 'use', status: 'approved',
     abilityRef: { playerId: 'player', ownerId: 'player', actorType: 'player', animalKey }, ...review }, execution: execution ? { id: review.id ?? 'use', ...execution } : null };
 }
-function savedRoom(submissions = [], { picks = {}, abilitySelections = {}, diceRolls = [], factInputs = {}, decisionInputs = {}, ...current } = {}) {
-  return { id: 'room', roundNumber: 1, players: ['player', 'target', 'other'].map(id => ({ id })),
+function savedRoom(submissions = [], { picks = {}, abilitySelections = {}, diceRolls = [], factInputs = {}, decisionInputs = {}, automatic = {}, ...current } = {}) {
+  return observationInputRoom({ id: 'room', roundNumber: 1, players: ['player', 'target', 'other'].map(id => ({ id })),
     current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections },
       declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []), diceRolls },
       facts: { ...createFactRecords(), ...factInputs }, receipts: { ...createReceiptRecords(), declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) } },
-      ...(submissions.some(row => row.cache) ? { skills: submissions.flatMap(row => row.cache ? [row.cache] : []) } : {}), ...current } };
+      ...(submissions.some(row => row.cache) ? { skills: submissions.flatMap(row => row.cache ? [row.cache] : []) } : {}), ...current } }, { scope: { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null }, automatic });
 }
 function freeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -93,9 +94,9 @@ test('panda/pangolin/checklist 1.6: synthesized passive and entry records → no
 test('panda/checklist 1.6: an automatic passive has human rulings → preserve manual overrides and explicit empty ownership', () => {
   const request = savedAnchor('panda', { status: 'approved', payload: { overrides: [{ playerId: 'stale', delta: 1 }] }, judgeUpdates: [{ id: 'ruling', kind: 'panda_adjudication', createdAt: at,
       payload: { simultaneousPlayerIds: ['target'], overrides: [] } }] });
-  const room = savedRoom([request], { picks: { player: 'panda' }, ingestSettlementLedger: { registrations: {
+  const room = savedRoom([request], { picks: { player: 'panda' }, automatic: { ingestSettlementLedger: { registrations: {
     'panda:use': { initialized: true, manualOverrides: [], manualSimultaneous: ['target'], withdrawn: false },
-  } } });
+  } } } });
   const records = roomRecords(room);
   assert.deepEqual(records.declarations, []);
   const ruling = records.decisions.find(item => item.kind === 'pandaRuling');
@@ -130,10 +131,10 @@ test('symbiosis/checklist 1.6: God declared before binding → owner identity re
 
 test('viper/stage04: human target withdrawal → declaration keeps exact target coordinates and ownership tombstone', () => {
   const use = savedUse('viper', { payload: { gameRound: 5, targetRank: 2 } }, { status: 'approved', payload: { targetId: 'target' } });
-  const records = roomRecords(savedRoom([use], { ingestSettlementLedger: { registrations: {
+  const records = roomRecords(savedRoom([use], { automatic: { ingestSettlementLedger: { registrations: {
     'viper:use:0': { manual: true, withdrawn: true, reviewedDigest: 'reviewed',
       appliedValue: { targetId: 'target', gameRound: 5, targetRank: 2 } },
-  } } }));
+  } } } }));
   assert.deepEqual(records.declarations[0].payload, { gameRound: 5, targetRank: 2 });
   const decision = records.decisions.find(item => item.kind === 'viperTarget');
   assert.equal(decision.authority, 'human');
@@ -144,9 +145,9 @@ test('viper/stage04: human target withdrawal → declaration keeps exact target 
 
 test('viper/checklist 1.6: target came from automatic evidence → no fabricated human target decision', () => {
   const use = savedUse('viper', { payload: { gameRound: 5, targetRank: 2 } }, { status: 'approved', payload: { targetId: 'target' } });
-  const records = roomRecords(savedRoom([use], { ingestSettlementLedger: { registrations: {
+  const records = roomRecords(savedRoom([use], { automatic: { ingestSettlementLedger: { registrations: {
     'viper:use:0': { automatic: true, appliedValue: { targetId: 'target' } },
-  } } }));
+  } } } }));
   assert.deepEqual(records.decisions.filter(item => item.kind === 'viperTarget'), []);
 });
 
@@ -196,7 +197,7 @@ test('checklist 1.6: penalty reviewed inactive and zero adjustment → preserve 
   const penalty = { id: 'penalty', playerId: 'target', animalKey: 'rabbit',
     sourceAnimalKeys: ['rabbit', 'cat'], sourceRequestIds: ['use'],
     source: 'companion', delta: -3, active: false };
-  const records = roomRecords(savedRoom([], { formalExecutionPenalties: [penalty], decisionInputs: {
+  const records = roomRecords(savedRoom([], { automatic: { formalExecutionPenalties: [penalty] }, decisionInputs: {
     scoreAdjustments: { player: 0 }, executionPenaltyReviews: [{ id: penalty.id, active: false, reviewedAt: at, reviews }] } }));
   assert.equal(records.penaltyReviews[0].reviews[0].reviewedBy.role, 'judge');
   assert.equal(records.penalties[0].source, 'companion');
@@ -210,8 +211,8 @@ test('checklist 1.6: penalty reviewed inactive and zero adjustment → preserve 
 
 test('checklist 1.6: manual execution ruling shares the ledger with companion conclusions → only human rulings enter decisions', () => {
   const room = savedRoom([], {
-    formalExecutionEvidence: [{ requestId: 'automatic', source: 'companion', verdict: 'violation' }],
-    ingestSettlementReviews: [{ id: 'pending', status: 'pending', currentValue: { targetId: 'derived' } }],
+    automatic: { formalExecutionEvidence: [{ requestId: 'automatic', source: 'companion', verdict: 'violation' }], ingestSettlementReviews: [{ id: 'pending', status: 'pending', currentValue: { targetId: 'derived' } }] },
+
     decisionInputs: { observationReviews: { ...createDecisionRecords().observationReviews, formalExecutionEvidence: [{ requestId: 'human', source: 'judge', playerId: 'player', verdict: 'satisfied', details: { upgraded: true } }], ingestSettlementReviews: [{ id: 'resolved', requestId: 'human', decision: 'withdraw', status: 'resolved', reviewedAt: at, reviewedBy: { role: 'judge' } }] }, ruleHistory: [{ requestId: 'human', source: 'judge', verdict: 'satisfied',
       details: { upgraded: true }, reviewedAt: at, reviewedBy: { role: 'judge' } }],
     },

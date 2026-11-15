@@ -31,7 +31,7 @@ export function combatEliminationTiming(room, playerId) {
     return { round, authority: 'derived' };
   const facts = room.current.records.facts;
   if (facts.eliminationRounds[playerId] != null) return { round, authority: 'human' };
-  const ledger = room.current.ingestSettlementLedger;
+  const ledger = room.observationInputs?.automatic.ingestSettlementLedger;
   const owner = sameCombatScope(ledger?.scope, combatScope(room)) ? ledger.ownership?.eliminations?.[playerId] : null;
   return { round, authority: owner?.authority === 'ingest_auto' ? 'ingest_auto' : 'human' };
 }
@@ -76,14 +76,15 @@ export function effectiveCombatEvents(room) {
 }
 
 export const combatScope = room => ({ roomId: room.id, roomRound: room.roundNumber ?? 0,
-  attemptId: room.current?.companionAttemptId ?? null,
-  gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null });
+  attemptId: room.current?.records.observations.attempt?.id ?? room.current?.records.observations.scope?.attemptId ?? null,
+  gameUuid: room.current?.records.observations.scope?.roomRound === room.roundNumber
+    ? room.current.records.observations.scope.gameUuid ?? null : null });
 export const sameCombatScope = (left, right) => !!left && !!right
   && ['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => left[key] === right[key]);
 
 /** Server-owned scope status; callers still apply their viewer permissions. */
 export function currentCombatVerdict(room, request, metric = null) {
-  const data = room?.current?.ingestCombatLedger, id = typeof request === 'string' ? request : request?.id;
+  const data = room?.observationInputs?.automatic.ingestCombatLedger, id = typeof request === 'string' ? request : request?.id;
   if (!data || !sameCombatScope(data.scope, combatScope(room))) return null;
   const rows = (data.evaluations ?? []).filter(item => item.requestId === id && (metric === null || item.metric === metric));
   return rows.length === 1 ? rows[0].verdict : null;

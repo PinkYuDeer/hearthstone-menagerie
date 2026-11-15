@@ -1,5 +1,6 @@
 /** New capability records are private by default. Public ballots opt in through
  * their definition; a God host is never the owner of the God's private inputs. */
+import { observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
 
@@ -10,14 +11,11 @@ const recordFields = ['id', 'instanceId', 'useId', 'animalKey', 'registrationId'
   'payload', 'recordedAt', 'supersedesId'];
 const actorFields = ['role', 'id', 'playerId', 'name'];
 function sourceRoom(room, section) {
-  return { ...room, roundNumber: section.number ?? room.roundNumber, current: section };
+  return { ...room, roundNumber: section.number ?? room.roundNumber, current: section,
+    observationInputs: section === room.current ? room.observationInputs : section.observationInputs };
 }
 function expectedScope(room, section) {
-  return { roomId: room.id, roomRound: section.number ?? room.roundNumber,
-    attemptId: section.companionAttemptId ?? null,
-    gameUuid: section.ingestSettlementLedger?.scope?.gameUuid
-      ?? (room.formalCompanion?.roomRound === (section.number ?? room.roundNumber)
-        ? room.formalCompanion.gameUuid ?? null : null) };
+  return observationScope(sourceRoom(room, section));
 }
 
 export function projectAbilityInputs(room, section, viewer = {}, options = {}) {

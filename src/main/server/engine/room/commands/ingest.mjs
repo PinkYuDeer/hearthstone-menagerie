@@ -4,6 +4,7 @@ import { reject } from '#server/engine/room/authority.mjs';
 import { acceptIngestSnapshot, validateIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import { acceptCompanionObservation } from '#server/ingest/integration/ingest-companion-observation.mjs';
 import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
+import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
@@ -11,8 +12,8 @@ import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const phases = ['playing', 'postgame', 'settlement'];
-const recordPaths = ['current.ingestFactPool', 'current.ingestEvidence', 'current.ingestSettlementLedger', 'formalCompanion',
-  'current.achievementReports', 'current.ingestCoinCapLedger', 'current.records.facts.settlementOwnership'];
+const recordPaths = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'].map(key => `current.records.observations.${key}`)
+  .concat('current.records.facts.settlementOwnership');
 const exact = (payload, allowed) => {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', ...allowed].includes(key))) reject('采集命令包含无效字段');
 };
@@ -30,12 +31,12 @@ function validateRoomEvent(room, value) {
   if (value.contextRevision > (room.revision ?? 0)) reject('采集房间事件上下文超前', 409);
 }
 function roomEventNoop(room, payload) {
-  const previous = room.current?.ingestEvidence, event = payload.roomEvent;
+  const previous = room.current?.records.observations.watermarks, event = payload.roomEvent;
   return !!(event && previous?.roomEvent?.eventId === event.eventId && previous.digest === payload.snapshot?.digest);
 }
 
 function snapshotOptions(ctx, kind) {
-  return { at: ctx.at, id: ctx.id, kind,
+  return { at: ctx.at, id: ctx.id, kind, observationSources: ctx.observationSources,
     getVerifiedCardCatalog: ctx.options.getVerifiedCardCatalog };
 }
 // The single sealed entry also carries the website room-event cursor. The
@@ -51,7 +52,7 @@ const reconcile = { type: 'reconcile_rules', authority: ['capability:ingest_reco
     if (latest && latest.digest !== payload.snapshot?.digest) reject('采集封印已更新，请使用当前服务器证据', 409);
     validateIngestSnapshot(room, payload.snapshot);
     if (!payload.refreshCatalog && roomEventNoop(room, payload)) return;
-    if (payload.roomEvent && room.current?.ingestEvidence?.roomEvent?.eventId === payload.roomEvent.eventId)
+    if (payload.roomEvent && room.current?.records.observations.watermarks?.roomEvent?.eventId === payload.roomEvent.eventId)
       reject('同一采集事件编号不能携带不同证据', 409);
   },
   write(room, payload, ctx) {
@@ -60,33 +61,36 @@ const reconcile = { type: 'reconcile_rules', authority: ['capability:ingest_reco
     if (!payload.refreshCatalog && roomEventNoop(room, payload)) return { patch: {}, changed: false, result: { changed: false } };
     const accepted = acceptIngestSnapshot(room, payload.snapshot, { ...snapshotOptions(ctx, 'ingest_reconcile'), force: payload.refreshCatalog === true });
     const roomEvent = payload.roomEvent ? structuredClone(payload.roomEvent) : null;
-    const evidenceWithMetadata = (patch, previousEvidence) => roomEvent
-      ? { ...(patch?.['current.ingestEvidence'] ?? previousEvidence ?? {}), roomEvent } : patch;
-    // An unchanged seal only advances the room-event metadata; its clock was
-    // written when the seal was first admitted (stage 10 removed the back-fill).
     if (!accepted.changed) {
-      const patch = roomEvent ? { 'current.ingestEvidence': evidenceWithMetadata(null, room.current?.ingestEvidence) } : {};
+      const patch = roomEvent ? { 'current.records.observations.watermarks': {
+        ...structuredClone(room.current.records.observations.watermarks), roomEvent } } : {};
       const changed = Object.keys(patch).length > 0;
       return { patch, changed, result: { changed } };
     }
     const input = structuredClone(room);
-    for (const [path, value] of Object.entries(accepted.patch)) {
-      const keys = path.split('.'), leaf = keys.pop();
-      if (leaf === undefined) throw new Error('Command record path has no leaf');
-      const target = keys.reduce((parent, key) => parent[key], input);
-      target[leaf] = value;
-    }
+    const apply = patch => {
+      for (const [path, value] of Object.entries(patch)) {
+        const keys = path.split('.'), leaf = keys.pop();
+        if (leaf === undefined) throw new Error('Command record path has no leaf');
+        keys.reduce((parent, key) => parent[key], input)[leaf] = value;
+      }
+    };
+    apply(accepted.patch);
+    input.observationInputs = resolveObservationInputs(input, input.current, input.roundNumber, ctx.observationSources, ctx.options);
     const coin = coinCapEvidencePatch(input, payload.snapshot, { at: ctx.at, id: ctx.id });
+    apply(coin.patch);
     const clock = snapshotClockPatch(input, payload.snapshot);
+    apply(clock.patch);
     const patch = { ...accepted.patch, ...coin.patch, ...clock.patch };
-    if (roomEvent) patch['current.ingestEvidence'] = evidenceWithMetadata(accepted.patch, room.current?.ingestEvidence);
+    if (roomEvent) patch['current.records.observations.watermarks'] = {
+      ...input.current.records.observations.watermarks, roomEvent };
     return { ...accepted, patch, result: { changed: true } };
   } };
 const companion = { type: 'apply_companion_observation', authority: ['capability:companion'], phases, recordPaths,
   result: true, noChange: true,
   validate(room, payload) { exact(payload, ['observation']); if (!payload.observation) reject('请提供实际伴侣观察'); },
   write(room, payload, ctx) {
-    const accepted = acceptCompanionObservation(room, payload.observation, { at: ctx.at, id: ctx.id });
+    const accepted = acceptCompanionObservation(room, payload.observation, { at: ctx.at, id: ctx.id, observationSources: ctx.observationSources });
     return { ...accepted, result: { changed: accepted.changed } };
   } };
 function confirmedTargetUse(room, payload, commandType = 'confirm_viper_target') {

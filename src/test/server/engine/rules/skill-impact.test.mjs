@@ -256,7 +256,8 @@ function earlyArchive() {
   fixture.round.god = { boundPlayerId: null };
   fixture.round.godResult = { playerId: 'archived-god', borrowedAnimalKey: 'cat', boundPlayerId: null };
   fixture.round.records.facts.eliminationRounds = { B: 10 };
-  fixture.round.companionAttemptId = scope.attemptId;
+  fixture.round.records.observations = { scope: copy(scope), attempt: { id: scope.attemptId } };
+  fixture.round.observationInputs = { scope: copy(scope), snapshot: null, directObservations: [], factPool: null, automatic: {}, formal: {}, diagnostics: [] };
   fixture.round.records.facts.entries = [{ id: 'manual-terminal', kind: 'game.terminal', key: { kind: 'rules' },
     value: { gameRound: 5 }, status: 'accepted', scope: copy(scope), history: [] }];
   return fixture;
@@ -267,15 +268,15 @@ test('historical unbound God: scoped archived manual terminal overrides later sc
   const fixture = earlyArchive(), before = copy(fixture);
   assert.equal(godImpact(fixture).selfPositive, 0);
   assert.deepEqual(fixture, before);
-  delete fixture.round.companionAttemptId;
+  delete fixture.round.records.observations.attempt;
   assert.equal(godImpact(fixture).selfPositive, 0); // scope is itself saved raw evidence of the attempt
 });
 
 test('historical unbound God: fact pool supplies archived scope, manual terminal remains authoritative over automatic placement', () => {
-  const fixture = earlyArchive(); delete fixture.round.companionAttemptId;
-  fixture.round.ingestFactPool = { scope: copy(scope), facts: [], sourceWatermarks: {} };
-  fixture.room.current = { companionAttemptId: 'LIVE', records: { decisions: createDecisionRecords(),  facts: { ...createFactRecords(), entries: copy(fixture.round.records.facts.entries) } } };
-  fixture.room.formalCompanion = { roomRound: 1, gameUuid: 'LIVE' };
+  const fixture = earlyArchive(); delete fixture.round.records.observations.attempt;
+  fixture.round.observationInputs.factPool = { scope: copy(scope), facts: [], sourceWatermarks: {} };
+  fixture.room.current = { records: { observations: { scope: { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }, attempt: { id: 'LIVE' } }, decisions: createDecisionRecords(),  facts: { ...createFactRecords(), entries: copy(fixture.round.records.facts.entries) } } };
+  fixture.room.observationInputs = { scope: { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }, formal: { roomRound: 1, gameUuid: 'LIVE' } };
   const before = copy(fixture);
   assert.equal(godImpact(fixture).selfPositive, 0);
   assert.deepEqual(fixture, before);
@@ -284,9 +285,9 @@ test('historical unbound God: fact pool supplies archived scope, manual terminal
 test('historical unbound God: only saved pool placement/elimination proves early end; incomplete/conflicting pool remains unknown', () => {
   for (const state of ['known', 'unknown', 'conflict']) {
     const fixture = earlyArchive();
-    delete fixture.round.records.facts.entries; delete fixture.round.records.facts.eliminationRounds.B; delete fixture.round.companionAttemptId;
+    delete fixture.round.records.facts.entries; delete fixture.round.records.facts.eliminationRounds.B; delete fixture.round.records.observations.attempt;
     fixture.round.rankings = []; // saved rule projection cannot supply the physical board
-    fixture.round.ingestFactPool = { scope: copy(scope), facts: [
+    fixture.round.observationInputs.factPool = { scope: copy(scope), facts: [
       ...ids.map((playerId, index) => ({ kind: 'placement.final', key: { playerId }, state: 'known', value: { rank: index + 1 }, source: 'ingest_auto', refs: [] })),
       { kind: 'eliminationRound', key: { playerId: 'B' }, state, value: state === 'known' ? { gameRound: 5 } : null, source: 'ingest_auto', refs: [] },
     ] };
@@ -304,13 +305,13 @@ test('historical unbound God: missing/conflicting/stale/incomplete scopes or ter
     round => { round.records.facts.entries[0].scope.attemptId = 'other'; },
     round => { delete round.records.facts.entries[0].scope.attemptId; },
     round => { round.records.facts.entries[0].value.gameRound = 9; },
-    round => { round.ingestFactPool = { scope: { ...scope, attemptId: 'different' }, facts: [] }; },
-    round => { round.ingestSettlementLedger = { scope: { ...scope, gameUuid: 'different' } }; round.ingestFactPool = { scope: copy(scope), facts: [] }; },
-    round => { round.ingestFactPool = { scope: copy(scope), facts: [] }; delete round.ingestFactPool.scope.gameUuid; },
+    round => { round.observationInputs.factPool = { scope: { ...scope, attemptId: 'different' }, facts: [] }; },
+    round => { round.observationInputs.automatic.ingestSettlementLedger = { scope: { ...scope, gameUuid: 'different' } }; round.observationInputs.factPool = { scope: copy(scope), facts: [] }; },
+    round => { round.observationInputs.factPool = { scope: copy(scope), facts: [] }; delete round.observationInputs.factPool.scope.gameUuid; },
   ];
   for (const change of changes) {
     const fixture = earlyArchive(); change(fixture.round);
-    fixture.room.current = copy(earlyArchive().round); fixture.room.formalCompanion = { roomRound: 1, gameUuid: scope.gameUuid };
+    fixture.room.current = copy(earlyArchive().round); fixture.room.observationInputs = copy(fixture.room.current.observationInputs);
     const before = copy(fixture);
     assert.equal(godImpact(fixture), null);
     assert.deepEqual(fixture, before);
@@ -320,8 +321,8 @@ test('historical unbound God: missing/conflicting/stale/incomplete scopes or ter
 test('historical unbound God: pool/ledger scope fields belong to this game, never copied from a current companion', () => {
   for (const field of scopes) {
     const fixture = earlyArchive();
-    fixture.round.ingestFactPool = { scope: { ...scope, [field]: field === 'roomRound' ? 2 : 'different' }, facts: [] };
-    fixture.round.ingestSettlementLedger = { scope: copy(scope) };
+    fixture.round.observationInputs.factPool = { scope: { ...scope, [field]: field === 'roomRound' ? 2 : 'different' }, facts: [] };
+    fixture.round.observationInputs.automatic.ingestSettlementLedger = { scope: copy(scope) };
     assert.equal(godImpact(fixture), null);
   }
 });

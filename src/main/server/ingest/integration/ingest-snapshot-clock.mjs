@@ -56,6 +56,11 @@ function sourceState(room, snapshot, source) {
  * cannot supply a current clock; admission and command replay decide no-ops. */
 export function readSnapshotClock(snapshot, room) {
   if (!validateIngestSnapshot(room, snapshot)) return { clock: null, refs: [], snapshotDigest: snapshot.digest };
+  return readAdmittedSnapshotClock(snapshot, room);
+}
+
+/** The observation boundary has already verified the immutable seal and selected scope. */
+export function readAdmittedSnapshotClock(snapshot, room) {
   const states = snapshot.sources.map(source => sourceState(room, snapshot, source));
   const frontier = states.map(state => state.frontier).filter(Boolean)
     .sort((a, b) => clockProgress(b.value) - clockProgress(a.value))[0];
@@ -71,16 +76,15 @@ export function readSnapshotClock(snapshot, room) {
     refs, snapshotDigest: snapshot.digest };
 }
 
-/** Merge with admission's formalCompanion patch inside the SAME command. No
- * trustworthy clock clears the previous one; replay of this seal writes nothing. */
+/** Clock admission records only the real binding, witnesses and revision. Clock values stay in RAM. */
 export function snapshotClockPatch(room, snapshot) {
   if (!validateIngestSnapshot(room, snapshot)) return { patch: {} };
-  const formal = room.formalCompanion ?? {};
-  if (formal.gameClockBinding?.snapshotDigest === snapshot.digest
-    && formal.gameClockBinding.roomRound === snapshot.roomRound && formal.gameClockBinding.gameUuid === snapshot.gameUuid) return { patch: {} };
-  const { clock, refs } = readSnapshotClock(snapshot, room);
-  return { patch: { formalCompanion: { ...clone(formal), enabled: true, version: 2,
-    roomRound: snapshot.roomRound, gameUuid: snapshot.gameUuid, gameClock: clock,
+  const watermarks = room.current.records.observations.watermarks;
+  if (watermarks.gameClockBinding?.snapshotDigest === snapshot.digest
+    && watermarks.gameClockBinding.roomRound === snapshot.roomRound
+    && watermarks.gameClockBinding.gameUuid === snapshot.gameUuid) return { patch: {} };
+  const { refs } = readSnapshotClock(snapshot, room);
+  return { patch: { 'current.records.observations.watermarks': { ...clone(watermarks),
     gameClockBinding: { roomRound: snapshot.roomRound, gameUuid: snapshot.gameUuid, snapshotDigest: snapshot.digest, refs },
-    gameClockRevision: (Number.isSafeInteger(formal.gameClockRevision) ? formal.gameClockRevision : 0) + 1 } } };
+    gameClockRevision: (Number.isSafeInteger(watermarks.gameClockRevision) ? watermarks.gameClockRevision : 0) + 1 } } };
 }

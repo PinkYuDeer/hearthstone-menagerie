@@ -1,16 +1,18 @@
+import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
+import { applyProductionFact } from '#test/server/engine/rules/kit/production-facts.mjs';
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { createRoomFacts } from '#server/engine/rules/index.mjs';
 
 // Pure persisted-record adapter boundary: these synthetic raw observations exercise
 // only the public fact API, not command construction or animal verdict rules.
 const key = { playerId: 'p1', gameRound: 4 };
-const room = () => ({ id: 'measurement-room', roundNumber: 2, players: Array.from({ length: 8 }, (_, index) => ({ id: `p${index + 1}` })),
-  current: { records: { decisions: createDecisionRecords(),  facts: createFactRecords() }, battleReports: [], formalExecutionEvidence: [], formalUpgradeAssessments: [] } });
+const room = () => (observationInputRoom({ id: 'measurement-room', roundNumber: 2, phase: 'playing', players: Array.from({ length: 8 }, (_, index) => ({ id: `p${index + 1}` })),
+  current: { records: { receipts: createReceiptRecords(), observations: { scope: { roomId: 'measurement-room', roomRound: 2, attemptId: null, gameUuid: null } }, decisions: createDecisionRecords(),  facts: createFactRecords() }, battleReports: [], formalExecutionEvidence: [], formalUpgradeAssessments: [] } }, { scope: { roomId: 'measurement-room', roomRound: 2, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));
 const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
 const get = (value, kind, query = key) => createRoomFacts(value).get(kind, query);
 const raw = (details, requirement) => ({ id: 'measurement', ...key, requirement, source: 'judge', details });
@@ -89,7 +91,7 @@ test('04记录读取：升本能力按资源算术，不以自动acceptedCannotU
   const value = room(), row = { ...key, source: 'companion', trigger: 'round_start', quality: 'observed_complete',
     canUpgrade: false, acceptedCannotUpgrade: true, upgradeCost: 6, availableCoins: 0,
     boardMinionCount: 0, handMinionCount: 0, coinSpellCount: 0, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 0 };
-  value.current.formalUpgradeAssessments = [row];
+  value.observationInputs.formal.upgradeAssessments = [row];
   assert.equal(get(value, 'tavern.affordability').state, 'unknown', '自动旧摘要没有原证据承诺');
   Object.assign(row, { source: 'judge', acceptedCannotUpgrade: false, currentIngestEvidence: { state: 'conflict' } });
   const measured = get(value, 'tavern.affordability');
@@ -104,7 +106,7 @@ test('04记录读取：升本能力按资源算术，不以自动acceptedCannotU
 test('04记录读取：独立人工不能升本决定可保留，自动摘要和原始资源不因读操作消失', () => {
   const value = room(), row = { ...key, source: 'companion', acceptedCannotUpgrade: true,
     reviewedAt: 'reviewed', reviewedBy: { role: 'judge' }, evidenceDigest: 'a'.repeat(64) };
-  value.current.formalUpgradeAssessments = [row];
+  value.observationInputs.formal.upgradeAssessments = [row];
   const before = structuredClone(value), result = get(value, 'tavern.affordability');
   assert.equal(result.state, 'known');
   assert.equal(result.value.canUpgrade, false);
@@ -117,18 +119,17 @@ test('04记录读取：独立人工不能升本决定可保留，自动摘要和
 test('04记录读取：狮子混合容器保原人工招募榜，不读自动目标结论，撤回/错误scope仍拒绝', () => {
   const value = room(), board = { gameRound: 4, phase: 'recruit', boundary: 'round_start',
     players: value.players.map(({ id: playerId }, index) => ({ playerId, place: index + 1, health: 30 })) };
-  const canonical = object => Array.isArray(object) ? object.map(canonical) : object && typeof object === 'object'
-    ? Object.fromEntries(Object.keys(object).sort().map(name => [name, canonical(object[name])])) : object;
-  const row = { authority: 'human', scope: scope(value), board,
-    boardDigest: createHash('sha256').update(JSON.stringify(canonical({ scope: scope(value), board }))).digest('hex'),
-    targetId: 'p8', state: 'conflict', verdict: 'conflict' };
-  value.current.formalLionTargets = { 4: { byRequestId: { use: row, targetOnly: { authority: 'human', scope: scope(value), targetId: 'p7' } } } };
+  const fact = applyProductionFact(value, { type: 'record_rule_fact', operationId: 'measurement-lion-board',
+    kind: 'board.recruitStart', key: { gameRound: 4 }, value: { players: board.players } }, { isJudge: true, name: 'Judge' },
+  { now: () => '2026-11-15T00:00:00.000Z', id: () => 'measurement-lion-board' });
   const result = get(value, 'board.recruitStart', { gameRound: 4 });
   assert.equal(result.state, 'known');
   assert.deepEqual(result.value, board);
-  row.withdrawn = true;
+  const accepted = structuredClone(value);
+  applyProductionFact(value, { type: 'withdraw_rule_fact', operationId: 'measurement-lion-withdraw', factId: fact.factId,
+    version: 1, note: '撤回错误榜单' }, { isJudge: true, name: 'Judge' }, { now: () => '2026-11-15T00:01:00.000Z' });
   assert.equal(get(value, 'board.recruitStart', { gameRound: 4 }).state, 'unknown');
-  delete row.withdrawn;
-  row.scope.roomRound++;
+  value.current.records.facts.entries = accepted.current.records.facts.entries;
+  value.current.records.facts.entries[0].scope.roomRound++;
   assert.equal(get(value, 'board.recruitStart', { gameRound: 4 }).state, 'unknown');
 });

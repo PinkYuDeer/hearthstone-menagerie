@@ -39,7 +39,7 @@ function seal(input, events, contextRevision = null) {
   reducer.applyBatch(events.map((event, index) => ({ visibility: 'public', observedAt: at, ...event,
     seq: index + 1, evidence: { eventId: `reconcile-source-${index + 1}`, ...event.evidence } })));
   return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision: contextRevision ?? input.revision,
-    attemptId: input.current.companionAttemptId ?? null, gameUuid: 'reconcile-game', players: input.players,
+    attemptId: input.current.records.observations.attempt?.id ?? null, gameUuid: 'reconcile-game', players: input.players,
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'account-A', summary: structuredClone(reducer.getSummary()) }] });
 }
@@ -57,10 +57,10 @@ test('reconcileRules multi-fact upload: original evidence, private coin cap and 
   const snapshot = seal(f.input, events), result = f.engine.reconcileRules('room', snapshot), after = f.raw();
   assert.equal(result.changed, true); assert.equal(f.calls() - beforeCalls, 1); assert.equal(after.revision, before.revision + 1);
   assert.deepEqual(after.current.records.facts.entries, before.current.records.facts.entries); assert.deepEqual(after.current.records.receipts.declarationReceipts, before.current.records.receipts.declarationReceipts);
-  assert.deepEqual(after.current.ingestEvidence.snapshot, snapshot); assert.equal(after.current.ingestEvidence.history.length, 1);
-  assert.equal(after.current.ingestFactPool.facts.find(row => row.kind === 'armor.initial').value.initialArmorByPlayer.A, 2);
+  assert.deepEqual(after.observationInputs.snapshot, snapshot); assert.equal(after.current.records.observations.admissions.length, 1);
+  assert.equal(after.observationInputs.factPool.facts.find(row => row.kind === 'armor.initial').value.initialArmorByPlayer.A, 2);
   assert.equal(createRoomFacts(after).get('armor.initial', { playerId: 'A' }).value, 8);
-  assert.equal(after.current.achievementReports[0].coinCap, 25); assert.equal(after.current.achievementReports[0].playerId, 'A');
+  assert.equal(after.observationInputs.automatic.achievementReports[0].coinCap, 25); assert.equal(after.observationInputs.automatic.achievementReports[0].playerId, 'A');
   assert.equal(createRoomFacts(after).get('game.clock').value.gameRound, 4);
   const publicRoom = f.engine.getRoom('room', 'player-B');
   assert.equal(JSON.stringify(publicRoom).includes(snapshot.digest), false);
@@ -96,7 +96,7 @@ test('reconcileRules clock gap and manual priority: absent automatic boundary do
   assert.equal(window(f).gameRound, 3); assert.equal(window(f).state, 'active');
   events.push({ kind: 'coverage_gap', gameRound: 5, phase: 'combat', payload: { reason: 'interrupted' } });
   f.engine.reconcileRules('room', seal(f.input, events));
-  assert.equal(f.raw().formalCompanion.gameClock, null); assert.equal(window(f).gameRound, 3);
+  assert.equal(f.raw().observationInputs.formal.gameClock, null); assert.equal(window(f).gameRound, 3);
   assert.deepEqual(f.raw().current.records.facts.entries, before);
 });
 
@@ -114,8 +114,8 @@ test('reconcileRules actual board extractor exception: prepared catalog card loo
   assert.ok(cardReads > 0); assert.equal(f.calls(), calls); assert.deepEqual(f.engine.serialize(), before);
   const result = f.engine.reconcileRules('room', snapshot, { getVerifiedCardCatalog: provider });
   assert.equal(result.changed, true); assert.equal(f.calls() - calls, 1);
-  assert.equal(f.raw().current.ingestEvidence.history.length, 2);
-  assert.equal(f.raw().current.ingestFactPool.facts.find(row => row.kind === 'board.combatStart').state, 'known');
+  assert.equal(f.raw().current.records.observations.admissions.length, 2);
+  assert.equal(f.raw().observationInputs.factPool.facts.find(row => row.kind === 'board.combatStart').state, 'known');
 });
 
 test('reconcileRules private server entry: browser roles, forged options and wrong scope cannot admit evidence', () => {
@@ -141,10 +141,10 @@ test('reconcileRules rejects an ahead contextRevision seal with zero writes and 
 test('reconcileRules exact same eventId/seal replay is a no-op with zero derivations, revision or history growth', () => {
   const f = fixture(), snapshot = seal(f.input, [recruit(3)]), event = roomEvent('evt-replay');
   assert.equal(f.engine.reconcileRules('room', snapshot, { roomEvent: event }).changed, true);
-  const before = f.engine.serialize(), calls = f.calls(), history = f.raw().current.ingestEvidence.history.length;
+  const before = f.engine.serialize(), calls = f.calls(), history = f.raw().current.records.observations.admissions.length;
   assert.equal(f.engine.reconcileRules('room', snapshot, { roomEvent: event }).changed, false);
   assert.equal(f.calls(), calls);
-  assert.equal(f.raw().current.ingestEvidence.history.length, history);
+  assert.equal(f.raw().current.records.observations.admissions.length, history);
   assert.deepEqual(f.engine.serialize(), before);
   assert.throws(() => f.engine.reconcileRules('room', seal(f.input, [recruit(3), recruit(4)]), { roomEvent: event }), { status: 409 });
 });
@@ -160,19 +160,19 @@ test('review decisions can never create a game; only a later reconcile seals the
   assert.ok(!f.engine.serialize().rooms.room.formalCompanion);
   assert.deepEqual(f.engine.serialize(), before);
   f.engine.reconcileRules('room', seal(f.input, [recruit(3)]));
-  assert.equal(f.raw().formalCompanion.gameUuid, 'reconcile-game');
-  assert.equal(f.raw().formalCompanion.roomRound, f.raw().roundNumber);
+  assert.equal(f.raw().observationInputs.formal.gameUuid, 'reconcile-game');
+  assert.equal(f.raw().observationInputs.formal.roomRound, f.raw().roundNumber);
 });
 
 
 test('reconcileRules refreshCatalog re-extracts an already admitted seal exactly once', () => {
   const f = fixture(), snapshot = seal(f.input, [recruit(3), recruit(4)]);
   assert.equal(f.engine.reconcileRules('room', snapshot).changed, true);
-  const history = f.raw().current.ingestEvidence.history.length, calls = f.calls();
+  const history = f.raw().current.records.observations.admissions.length, calls = f.calls();
   assert.equal(f.engine.reconcileRules('room', snapshot).changed, false);
   assert.equal(f.calls(), calls);
   const result = f.engine.reconcileRules('room', snapshot, { refreshCatalog: true });
   assert.equal(result.changed, true);
   assert.equal(f.calls() - calls, 1);
-  assert.equal(f.raw().current.ingestEvidence.history.length, history + 1);
+  assert.equal(f.raw().current.records.observations.admissions.length, history + 1);
 });

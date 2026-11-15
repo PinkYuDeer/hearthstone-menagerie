@@ -1,3 +1,4 @@
+import { automaticObservationField } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { decisionRecords, executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import {
   factRecords, factRecordRows, factInput, factReview, factObservation, factReviewState, observedFact, placementValues,
@@ -15,7 +16,8 @@ const hash = value => createHash('sha256').update(canonicalText(value)).digest('
 const roster = room => (room.players ?? []).filter(player => !player.managed
   && !['left', 'retired'].includes(player.membership) && integer(player.seat, 1, 8)).map(row => row.id);
 export function acceptedEarlyEnd(room) {
-  const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room), data = room.current?.ingestSettlementLedger;
+  const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room),
+    data = automaticObservationField(room, scope, 'ingestSettlementLedger').value;
   const proof = data?.proof, facts = data?.acceptedFacts, ids = roster(room);
   const missing = () => unknown('accepted_early_end_unproven');
   if (room.roundNumber !== 1 || ids.length !== 8 || !scope.gameUuid
@@ -42,7 +44,8 @@ export function acceptedEarlyEnd(room) {
   return known({ gameRound: terminal, complete: true }, 'accepted_early_end');
 }
 export function manualEarlyGameEndCandidate(room) {
-  const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room), data = room.current?.ingestSettlementLedger;
+  const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room),
+    data = automaticObservationField(room, scope, 'ingestSettlementLedger').value;
   const ids = roster(room), rankings = placementValues(room), manual = factRecords(room)?.settlementOwnership;
   if (room.roundNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
     || !room.current?.records?.draft?.godAnimalKey || room.current.god?.boundPlayerId || !scope.gameUuid
@@ -56,7 +59,7 @@ export function manualEarlyGameEndCandidate(room) {
       || index > 0 && (!integer(deaths[id], 1, before - 1) || manual.eliminations?.[id]?.authority !== 'human'
         || manual.eliminations[id].value !== deaths[id])) return null;
   }
-  const gameRound = deaths[rankings[1]], observed = room.current.earlyGameEndObservations;
+  const gameRound = deaths[rankings[1]], observed = automaticObservationField(room, scope, 'earlyGameEndObservations').value;
   if (deaths[rankings[0]] != null || rankings.slice(1).some(id => deaths[id] > gameRound)
     || observed && (!sameScope(observed.scope, scope) || observed.knownRound > gameRound)) return null;
   const facts = data?.acceptedFacts ?? {};

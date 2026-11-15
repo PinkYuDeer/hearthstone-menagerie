@@ -1,3 +1,4 @@
+import { observationInputRoom, resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
@@ -40,15 +41,18 @@ function revise(value, id, data) {
 }
 function evidence(value, captures) {
   // Raw source observations -> fixed server seal -> production admission. No accepted pool or verdict is authored here.
-  const snapshot = opponentFactSnapshot({ room: value }, { captures });
+  const snapshot = opponentFactSnapshot({ room: value, privateRoom: () => value }, { captures });
   let sequence = 0;
-  const accepted = acceptIngestSnapshot(value, snapshot, { at, id: () => 'projection-admission-' + ++sequence });
+  const observationSources = builders.get(value).observationRepository.begin();
+  const accepted = acceptIngestSnapshot(value, snapshot, { at, observationSources, id: () => 'projection-admission-' + ++sequence });
   assert.equal(accepted.changed, true);
   for (const [path, item] of Object.entries(accepted.patch)) {
     const keys = path.split('.'); let target = value;
     for (const key of keys.slice(0, -1)) target = target[key] ??= {};
     target[keys.at(-1)] = structuredClone(item);
   }
+  value.observationInputs = resolvedObservationRoom(value, observationSources).observationInputs;
+  observationSources.commit();
   return snapshot;
 }
 function requireEvidence(value) {
@@ -104,7 +108,8 @@ test('04执行投影：真实通知及个人知晓收条闭合通知型义务', 
 });
 
 test('04执行投影：真实违规测量闭合机械执行，保留violation而非confirmed', () => {
-  const value = room(); value.formalCompanion = { enabled: true };
+  const value = room();
+  Object.assign(value, observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null }, formal: { enabled: true } }, builders.get(value).observationRepository));
   for (const playerId of ids) fact(value, 'tavern.upgrade', { playerId, gameRound: 4 },
     { upgraded: playerId === 'B', fromTier: 2, toTier: playerId === 'B' ? 3 : 2, explicitEvent: false });
   receipts(value, ['notify']);
@@ -122,7 +127,8 @@ test('04执行投影：已投递但待截图的真实义务不被执行完成掩
 });
 
 test('04执行投影：机械执行原测量冲突为conflict，缺测量仅pending_evidence', () => {
-  const value = room(); value.formalCompanion = { enabled: true };
+  const value = room();
+  Object.assign(value, observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null }, formal: { enabled: true } }, builders.get(value).observationRepository));
   receipts(value, ['notify']);
   assert.equal(states(value)['use:A'].executionStatus, 'pending_evidence');
   const snapshot = evidence(value, [2, 3].map(currentTier => ({ next: false, actual: false,

@@ -283,26 +283,14 @@
 - 真实采集数据：`data/raw/`（不进 Git）；证据和日志：`logs/`（不进 Git）。
 - 运维：`docs/operations/runbook.md`。
 
-## 11. 当前位置（2026-11-15 交接给新会话）
+## 11. 当前位置（2026-11-15）
 
-接手从这里读起；本节不超过 20 行，停手前更新。数字以你自己对当前代码跑出来的为准。
+本节不超过 20 行，停手前更新。数字只记当前代码实际跑完的结果。
 
-**已提交并 push（到 `c5d594e8`）**
-- 阶段 01、02 完成。阶段 03：任务 1、2 完成；用户裁定带来的两件小事完成；任务 3 的 draft、declarations、facts、decisions、receipts 五类已迁入 `current.records` 并有类型。
-- 独立核验 `c5d594e8`：全量 2723/2724（红的一条见 3b）、冒烟 17/17；整局样本期望值未改；用转换后的库副本重推，22 局里 16 相同、0 不同、6 缺证。
-
-**工作区里未提交的**
-- 上一个会话在迁最后一类 observations：约 150 个文件（其中 14 个新文件），记录写在 `docs/records/testing/room-records-20261111.md` 的未提交部分。它有没有收口不确定，以 `git status` 和你自己跑的测试为准。不要丢弃，不要 checkout 或 stash 掉。
-- 工作材料在 `C:/Users/pinky/Documents/ChatGPT/zoo-work/`：
-  - `beta-stage03-20261114/`：原始基线和原始库副本，只读，不删不改；
-  - `beta-stage03-<类别>-<时间>/`：各类的转换脚本、转换后的副本和核对报告，observations 最新的一份是 `beta-stage03-observations-20261115-0121/`；
-  - `beta-stage03-handoff-20261114/`：上一个会话的运行日志。
-
-**接下来（按顺序）**
-1. 收口并提交 observations。
-2. [03-room-records.md](03-room-records.md)“任务 3 的三项收尾”3a、3b、3c。内核现在仍经适配层读房间，翻译文件没有变小，这是本阶段还没达成的核心目标。
-3. 内核性质测试 → 任务 4（含房间根字段归入 `meta`、`roster`）→ 任务 5 → 6 → 7 → 阶段验收。
-
-**等用户的事**（不挡进度）
-- 第 7 节裁定用户已全部答复。用户测试第 1、2 轮未做；Codex `ea60` 工作区与 `wip/codex-ea60-20261011` 分支清理待定。
-- GitHub Actions 因账号付款或额度没有运行，以本机结果为准，不修 CI。beta 停着是正常的。
+- `beta` 开工已推送两个计划提交，到 `5bd4ce2c`；阶段 01、02 完成，阶段 03 的任务 1、2 和两项用户裁定已完成。
+- 任务 3 六类均已迁入 `current.records` 并加类型；本次 observations 提交还补了狮子成就与跨局继承证据读取的回归。尚未完成 3c：不要据此认定内核翻译已删。
+- observations：六项静态通过，任务分区 2440/2440；全量 2766/2766（包含尚未暂存的 3b 修复），0 失败、取消、跳过。此前一次超时不计通过。六份整局样本期望值不变。
+- 从上一会话的 observations 副本重推：19 房、22 局、16 相同、0 不同、6 缺证，整份报告等于修复基线。3a 仍要从原始副本重做，并为历史来源强制绑定四坐标。
+- `C:/Users/pinky/Documents/ChatGPT/zoo-work/beta-stage03-20261114/` 原始库与基线只读；`beta-stage03-rederive-fix-20261114-1423/` 是修复后基线；`beta-stage03-observations-20261115-0121/` 是当前核验副本；日志在 `beta-stage03-handoff-20261114/`。
+- 接下来按 [03-room-records.md](03-room-records.md) 做 3a → 3b → 3c，再做内核性质测试和任务 4–7。`declaration-types.test.mjs` 的继承修复保留在工作区，等 3b 单独提交。
+- 用户测试第 1、2 轮未做；Codex `ea60` 工作区与 `wip/codex-ea60-20261011` 分支清理待定。GitHub Actions 未运行，以本机为准，不修 CI。beta 停着是正常的。

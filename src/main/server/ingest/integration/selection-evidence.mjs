@@ -12,9 +12,9 @@ const attackEvidence = new Set(['matched_hero_attack', 'matched_persistent_hero_
  * from full BattleTags. The optional participant check also prevents accidentally
  * passing a live-test projection with arbitrary placeholder seats into this path.
  */
-export function formalPlayerEvidenceStreams(room, projections, { allowObservationGaps = false } = {}) {
+export function formalPlayerEvidenceStreams(room, projections, { allowObservationGaps = false, expectedGameUuid = room.current?.records?.observations?.scope?.gameUuid } = {}) {
   const players = new Map(room.players.map(player => [player.id, player]));
-  const expectedUuid = room.current?.formalCompanion?.gameUuid;
+  const expectedUuid = expectedGameUuid;
   const streams = [];
   for (const projection of projections) {
     if (!object(projection) || !['verified', 'observed_full_battletag'].includes(projection.identity?.status)

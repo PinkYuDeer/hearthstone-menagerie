@@ -58,11 +58,11 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
     bindings,
     revision: room.revision ?? 0,
     // A judge's test restart begins a new attempt in the same website round.
-    ...(room.current?.companionAttemptId ? { attemptId: room.current.companionAttemptId } : {}),
+    ...(room.current?.records.observations.attempt?.id ? { attemptId: room.current.records.observations.attempt.id } : {}),
   };
   // The lobby already needs a boundary: a status heartbeat can bind a retained
   // capture before the draw exists, without uploading any new game events.
-  const roundStartedAt = room.current?.companionAttemptStartedAt ?? room.current?.records.draft.drawStartedAt ?? room.createdAt ?? null;
+  const roundStartedAt = room.current?.records.observations.attempt?.startedAt ?? room.current?.records.draft.drawStartedAt ?? room.createdAt ?? null;
   // Read the command layer's result, never retired animal display caches.
   // Unknown/conflicting terminals or incomplete placements still need evidence;
   // a later judge correction automatically permits uploads again.
@@ -74,7 +74,7 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
   return { webState: { state: 'in_room', roomId, playerId: player.id, accountId: account.id,
     ...(roundStartedAt ? { roundStartedAt } : {}),
     ...(finished ? { uploadRequired: false, uploadReason: 'game_finished',
-      roomRound: room.roundNumber ?? 0, attemptId: room.current?.companionAttemptId ?? null } : {}) },
+      roomRound: room.roundNumber ?? 0, attemptId: room.current?.records.observations.attempt?.id ?? null } : {}) },
     classification: player.role ?? 'player', context };
 }
 

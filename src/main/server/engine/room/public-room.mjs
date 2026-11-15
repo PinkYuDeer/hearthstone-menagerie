@@ -21,6 +21,9 @@ import { projectCollaboration as obligationCollaboration } from '#server/engine/
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { factRecordRows, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 const clone = structuredClone;
+function observationCarrier(room, section) { return { ...room, current: section,
+  roundNumber: section.number ?? room.roundNumber,
+  observationInputs: section === room.current ? room.observationInputs : section.observationInputs }; }
 /** This is the only translation from persisted record classes to the existing page DTO. */
 function pageFactRecord({ claim, review, observation }) {
   const result = { ...clone(observation ?? {}), ...clone(claim ?? {}), ...clone(review ?? {}) };
@@ -45,15 +48,31 @@ function pageFactRecord({ claim, review, observation }) {
     if (primary !== states) for (const [index, state] of states.entries())
       if (state && !usedStates.has(index)) result[field].push(clone(state));
   }
+  if (review?.observationHistory?.length) result.manualHistory = [...(result.manualHistory ?? []), ...clone(review.observationHistory)];
+  if (review?.observationRevisions?.length) result.revisions = [...(result.revisions ?? []), ...clone(review.observationRevisions)];
+  delete result.observationHistory;
+  delete result.observationRevisions;
   const snapshot = review?.eventSnapshot ?? observation?.eventSnapshot;
   if (claim?.eventSnapshot || snapshot) result.eventSnapshot = { ...clone(claim?.eventSnapshot ?? {}),
     ...clone(snapshot?.observation ?? {}), ...clone(snapshot?.review ?? {}) };
   return result;
 }
-function pageFacts(section, collection) { return factRecordRows({ current: section }, collection).map(pageFactRecord); }
+function pageFacts(room, section, collection) {
+  const rows = factRecordRows(observationCarrier(room, section), collection).map(pageFactRecord);
+  // A withdrawn direct observation has a J audit snapshot, never a fabricated F claim.
+  if (collection === 'combatClaims') {
+    const ids = new Set(rows.map(row => row.id));
+    for (const review of section.records.decisions?.reportReviews?.combatClaims ?? []) {
+      if (ids.has(review.id) || review.sourceType !== 'directCombatWithdrawal' || review.status !== 'withdrawn'
+        || !review.eventSnapshot?.observation) continue;
+      rows.push(pageFactRecord({ claim: null, review, observation: review.eventSnapshot.observation }));
+    }
+  }
+  return rows;
+}
 function projectRuleFacts(section, viewer) { return viewer.isJudge ? clone(section.records.facts.entries) : []; }
-function projectSettlementFacts(section, viewer, { revealed = false } = {}) {
-  return pageFacts(section, 'settlementClaims').flatMap(record => {
+function projectSettlementFacts(room, section, viewer, { revealed = false } = {}) {
+  return pageFacts(room, section, 'settlementClaims').flatMap(record => {
     if (viewer.isJudge || viewer.playerId && record.submitter.playerId === viewer.playerId)
       return [{ ...record, visibility: 'full' }];
     if (!revealed || record.status !== 'approved') return [];
@@ -526,8 +545,8 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   // `room` is the read view (private containers are read by reference below);
   // `cloneSource` omits them so the output clone carries only public data.
   const result = structuredClone(cloneSource);
-  if (room.current.ruleProjection?.executionPenalties?.length || room.current.formalExecutionPenalties?.length)
-    result.current.formalExecutionPenalties = clone(room.current.ruleProjection?.executionPenalties ?? room.current.formalExecutionPenalties);
+  if (room.current.ruleProjection?.executionPenalties?.length)
+    result.current.formalExecutionPenalties = clone(room.current.ruleProjection.executionPenalties);
   result.ruleFactForms = ruleFactForms(viewer);
   // 待补证: the derivation's unmet needs, judges only (stage 09 task 4).
   if (viewer.isJudge) result.current.evidenceNeeds = evidenceNeeds(room);
@@ -535,7 +554,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   const physicalConflicts = room.current.ruleProjection?.lifecycle?.physicalConflicts;
   if (viewer.isJudge && physicalConflicts?.length) result.current.physicalConflicts = clone(physicalConflicts);
   else delete result.current.physicalConflicts;
-  if (viewer.isJudge && (room.current.ingestEvidence || room.current.ingestFactPool)) {
+  if (viewer.isJudge && room.observationInputs && (room.observationInputs.snapshot || room.observationInputs.directObservations.length)) {
     result.current.viperTargetConflicts = clone(room.current.ruleProjection?.viperTargetConflicts ?? []);
     result.current.ingestReviews = clone(room.current.ruleProjection?.ingestReviews ?? []);
   } else {
@@ -557,13 +576,19 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     if (!section) continue;
     const source = section === result.current ? room.current
       : (room.rounds ?? []).find(round => round.number === section.number && round.confirmedAt === section.confirmedAt);
+    const observed = observationCarrier(room, source);
+    const observations = source.records.observations;
+    if (observations?.attempt?.id !== undefined) section.companionAttemptId = observations.attempt.id;
+    if (observations?.attempt?.startedAt !== undefined) section.companionAttemptStartedAt = observations.attempt.startedAt;
+    if (section !== result.current && observed.observationInputs && Object.keys(observed.observationInputs.formal).length)
+      section.formalCompanion = without(observed.observationInputs.formal, new Set(['foxBindingsRejected', 'godBindingRejected']));
     if (source?.records.facts.abilityInputs) section.abilityInputs = projectAbilityInputs(room, source, viewer, options);
     for (const [field, collection] of Object.entries({ combatEvents: 'combatEvents', combatReports: 'combatClaims',
       battleReports: 'battleClaims', damageReports: 'damageClaims', achievementReports: 'achievementClaims',
-      postgameCombatChecks: 'coverageClaims' })) section[field] = pageFacts(source, collection);
-    section.eliminationRounds = clone(eliminationValues({ current: source }));
+      postgameCombatChecks: 'coverageClaims' })) section[field] = pageFacts(room, source, collection);
+    section.eliminationRounds = clone(eliminationValues(observed));
     section.ruleFacts = projectRuleFacts(source, viewer);
-    pageDecisions(section, source);
+    pageDecisions(section, source, observed.observationInputs);
     for (const key of ['ruleFactOperations', 'settlementFactOperations'])
       if (source.records.receipts?.[key] !== undefined) section[key] = clone(source.records.receipts[key]);
     const draft = source.records.draft;
@@ -626,7 +651,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   });
   for (const round of result.rounds ?? []) {
     const source = room.rounds.find(item => item.number === round.number && item.confirmedAt === round.confirmedAt);
-    round.skills = pageSkills({ ...room, current: source, roundNumber: source.number }, options).map(request => {
+    round.skills = pageSkills(observationCarrier(room, source), options).map(request => {
       projectLionExecutionAudit(request, viewer);
       if(!viewer.isJudge) delete request.formalTargetConflicts;
       return projectCollaboration(request, request, viewer);
@@ -726,7 +751,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     delete section.ingestReviewDecisions;
     const source = section === result.current ? room.current
       : room.rounds.find(round => round.number === section.number && round.confirmedAt === section.confirmedAt);
-    section.settlementFacts = projectSettlementFacts(source, viewer, { revealed: section !== result.current || revealed });
+    section.settlementFacts = projectSettlementFacts(room, source, viewer, { revealed: section !== result.current || revealed });
     delete section.settlementFactOperations;
     delete section.ingestRuleObservations;
     delete section.manualRuleHistory;
@@ -789,7 +814,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   if (viewer.isJudge && room.roundNumber === 1 && ['playing', 'postgame', 'settlement'].includes(room.phase)
     && room.current.records.draft.godAnimalKey && !room.current.god?.boundPlayerId)
     result.current.earlyGameEndConfirmation = clone(room.current.earlyGameEndConfirmation ?? null);
-  projectRoomDisplayNames(result, viewer);
+  projectRoomDisplayNames(result, viewer, room.observationInputs?.formal.gameNames ?? {});
   attachmentUrls(result, viewer);
   return result;
 }
@@ -841,7 +866,7 @@ const deletedSkill = new Set(['effectiveAnimalKey', 'executionConfirmed', 'execu
 const without = (value, omitted) => Object.fromEntries(Object.keys(value ?? {}).filter(key => !omitted.has(key))
   .map(key => [key, value[key]]));
 /** Only this page boundary assembles the retired decision DTO. */
-function pageDecisions(target, source) {
+function pageDecisions(target, source, inputs) {
   const decisions = source.records.decisions;
   for (const [output, key] of Object.entries({ adjustments: 'scoreAdjustments', notes: 'scoreNotes',
     pickReadinessOverride: 'pickReadinessOverride', referees: 'referees', declarationWaivers: 'declarationWaivers',
@@ -853,24 +878,26 @@ function pageDecisions(target, source) {
   const observations = decisions.observationReviews ?? {};
   target.ingestReviewDecisions = clone(observations.ingestReviewDecisions ?? []);
   for (const key of ['formalExecutionEvidence', 'ingestSettlementReviews']) {
-    const rows = clone(source[key] ?? []);
+    const rows = clone(inputs?.automatic[key] ?? []);
     for (const review of observations[key] ?? []) {
       const index = rows.findIndex(row => row.id === review.id);
       if (index < 0) rows.push(clone(review)); else rows[index] = { ...rows[index], ...clone(review) };
     }
-    if (rows.length || source[key] !== undefined) target[key] = rows;
+    if (rows.length || inputs?.automatic[key] !== undefined) target[key] = rows;
   }
   const penaltyReviews = decisions.executionPenaltyReviews ?? [];
-  if (source.formalExecutionPenalties || penaltyReviews.length) {
-    target.formalExecutionPenalties = (source.formalExecutionPenalties ?? []).map(record => ({
+  if (inputs?.automatic.formalExecutionPenalties || penaltyReviews.length) {
+    target.formalExecutionPenalties = (inputs?.automatic.formalExecutionPenalties ?? []).map(record => ({
       ...clone(record), ...clone(penaltyReviews.find(review => review.id === record.id) ?? {}) }));
   }
 }
 function recordSnapshot(room) {
   const result = without(room, new Set(['current', 'formalCompanion']));
-  if (room.formalCompanion) result.formalCompanion = without(room.formalCompanion, new Set(['foxBindingsRejected', 'godBindingRejected']));
+  if (room.observationInputs && Object.keys(room.observationInputs.formal).length)
+    result.formalCompanion = without(room.observationInputs.formal, new Set(['foxBindingsRejected', 'godBindingRejected']));
   result.current = without(room.current, new Set([...deletedCurrent, 'skills', 'ingestSettlementLedger', 'ingestCombatLedger', 'formalExecutionPenalties']));
-  if (room.current?.formalExecutionPenalties) result.current.formalExecutionPenalties = room.current.formalExecutionPenalties
+  const penalties = room.observationInputs?.automatic.formalExecutionPenalties;
+  if (penalties) result.current.formalExecutionPenalties = penalties
     .map(penalty => without(penalty, new Set(['suppressedByAssessment', 'suppressedByConflict', 'suppressedByTargetConflict', 'suppressedByLionTarget'])));
   result.current.god ??= {};
   result.current.skills = (room.current?.records.receipts?.declarationReceipts ?? []).map(use => {
@@ -929,8 +956,9 @@ function pageSkills(room, options = {}) {
     const projected = obligationCollaboration(room.current.obligations ?? {}, request.id, {
       prompt: notice?.summary ?? state?.summary ?? '', receiptWindow: state?.receiptWindow ?? notice?.receiptWindow,
       executionConfirmations: room.current.records.receipts?.executionConfirmations ?? [],
-      roomScope: { roomId: room.id, roomRound: room.roundNumber, attemptId: room.current.companionAttemptId ?? null,
-        gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null },
+      roomScope: { roomId: room.id, roomRound: room.roundNumber, attemptId: room.current.records.observations.attempt?.id ?? room.current.records.observations.scope?.attemptId ?? null,
+        gameUuid: room.current.records.observations.scope?.roomRound === room.roundNumber
+          ? room.current.records.observations.scope.gameUuid ?? null : null },
       judgeIds: (room.judges ?? []).map(judge => judge.id) });
     if (projected) {
       request.collaboration = projected;
@@ -951,8 +979,9 @@ export function publicRoom(room, actor = { role: 'observer' }, options = {}) {
   const viewer = { isJudge: actor.role === 'judge', playerId: actor.playerId ?? null, token: actor.token ?? null };
   const snapshot = publicSnapshot(input, options);
   const cloneSource = { ...snapshot, current: { ...snapshot.current } };
+  delete cloneSource.observationInputs;
   for (const key of PUBLIC_CLONE_OMIT) delete cloneSource.current[key];
-  cloneSource.rounds = (snapshot.rounds ?? []).map(round => { const { records: _records, ...publicFields } = round; return publicFields; });
+  cloneSource.rounds = (snapshot.rounds ?? []).map(round => { const { records: _records, observationInputs: _inputs, ...publicFields } = round; return publicFields; });
   return projectVisibleRoom(snapshot, viewer, cloneSource, options);
 }
 

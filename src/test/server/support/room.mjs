@@ -1,4 +1,6 @@
-import { createTestEngine, roomReader } from '#test/server/support/engine.mjs';
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { seedObservationSources } from '#test/server/support/observation-fixtures.mjs';
+import { createTestEngine, roomReader, observationDocuments } from '#test/server/support/engine.mjs';
 import { readonly } from '#server/engine/room/command.mjs';
 import { animalKeys } from '#test/server/support/animals.mjs';
 
@@ -7,7 +9,7 @@ const engineOptions = () => ({ randomInt: max => max - 1, allowedAnimalKeys: [..
 
 function scenarioOver(engine, roomId, judge, players) {
   const reader = roomReader(engine);
-  const scenario = { engine, judge, players,
+  const scenario = { engine, judge, players, observationRepository: engine.options.observationRepository,
     // Guard scenarios drive judge commands, so their reads use the judge view:
     // collaboration, execution state and lion target are projected there while
     // the anonymous observer view intentionally redacts them.
@@ -50,10 +52,12 @@ function savePoint(key, build) {
   if (!saves.has(key)) {
     const s = build();
     (globalThis[SAVE_BUILDERS] ??= new WeakSet()).add(s.engine);
-    saves.set(key, readonly({ state: s.engine.serialize(), roomId: s.room.id, judge: s.judge, players: s.players }));
+    saves.set(key, readonly({ state: s.engine.serialize(), observationDocuments: observationDocuments(s.engine), roomId: s.room.id, judge: s.judge, players: s.players }));
   }
   const saved = saves.get(key);
-  return scenarioOver(createTestEngine(saved.state, engineOptions()), saved.roomId,
+  const observationRepository = createObservationRepository();
+  seedObservationSources(observationRepository, saved.observationDocuments);
+  return scenarioOver(createTestEngine(saved.state, { ...engineOptions(), observationRepository }), saved.roomId,
     structuredClone(saved.judge), structuredClone(saved.players));
 }
 

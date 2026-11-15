@@ -105,7 +105,7 @@ function companionObservations(builder, observations) {
     roomRound: room.roundNumber, revision: room.revision, gameUuid: 'rooster-observed-game',
     players: room.players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
-  return engine.storedRoom(room.id);
+  return engine.getPrivateRoom(room.id);
 }
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'rooster', baseline: baseline,
   recipient: 'A', deltas: [rooster.params.wenReward, rooster.params.wuReward, rooster.params.courageReward, rooster.params.renReward], others: { B: [rooster.params.renReward], C: [rooster.params.renReward] } });
@@ -194,7 +194,7 @@ test('rooster 图鉴: known courage beside an earlier unresolved battle → prev
         bindings: Object.fromEntries(sources.map(source => [source.sourceId,
           Object.fromEntries(players.map((playerId, index) => [index + 1, playerId]))])) }, sources }));
     }
-    const room = engine.storedRoom(roomId), before = structuredClone(room), result = deriveScores(ruleSet, room);
+    const room = engine.getPrivateRoom(roomId), before = structuredClone(room), result = deriveScores(ruleSet, room);
     const rewards = scores(result, 'yong');
     assert.equal(rewards.length, 1); assert.equal(rewards[0].round, 5);
     assert.equal(rewards[0].delta, rooster.params.courageReward);
@@ -527,7 +527,7 @@ test('八面落尘 uses actual rank and Xin attribution, not modified score, and
 
 test('八面落尘 concession is latest judge bool for exact archived source and round/attempt/game scope', () => {
   const f = dustArchive(), scope = { roomId: f.room.id, roomRound: f.round.number, attemptId: 'attempt', gameUuid: 'game' };
-  f.round.companionAttemptId = 'attempt'; f.round.confirmation = { scope };
+  f.round.records.observations = { scope: structuredClone(scope), attempt: { id: 'attempt' } }; f.round.confirmation = { scope };
   const row = { instanceId: 'native:A:rooster', useId: null, animalKey: 'rooster', registrationId: 'concession',
     participant: null, actor: { role: 'judge' }, scope, payload: { conceded: true } };
   f.round.records.facts.abilityInputs = [structuredClone(row)]; assert.deepEqual(f.winners(), []);
