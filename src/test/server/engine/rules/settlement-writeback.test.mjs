@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveScores, createRuleSet, FACT_DEFINITIONS, settlementWriteback } from '#server/engine/rules/index.mjs';
+import { deriveScores, createRuleSet, FACT_DEFINITIONS } from '#server/engine/rules/index.mjs';
+import { settlementWriteback } from '#server/engine/room/projection.mjs';
 import deer from '#server/engine/rules/animals/deer.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 

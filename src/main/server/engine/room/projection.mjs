@@ -11,10 +11,44 @@ import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { coverageFingerprint, coverageScope } from '#server/engine/rules/adapters/coverage-records.mjs';
 import { postgameReviewDependencies } from '#server/engine/rules/adapters/obligation-reviews.mjs';
 import { reviewScope } from '#server/engine/rules/shared/postgame-obligations.mjs';
-import { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
+import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { standingStats, compareStanding, standingWinners } from '#server/engine/standings.mjs';
 import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+
+const finite = (value, label) => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError(`Settlement ${label} must be finite`);
+  return value;
+};
+
+function godRow(room, results) {
+  const god = room?.god;
+  if (!god) return null;
+  const current = room.current?.god ?? {};
+  const source = god.automatic ? null : results.find(row => row.playerId === current.boundPlayerId);
+  return immutable({
+    ...(source ?? { rank: null, baseScore: 0, skillScore: 0, skillDelta: 0, adjustment: 0, penaltyScore: 0,
+      finalScore: 0, note: '本局未确认共生，不计积分', trace: [] }),
+    kind: 'god', playerId: god.id, judgeName: god.name ?? null,
+    borrowedAnimalKey: room.current?.records?.draft?.godAnimalKey ?? null, boundPlayerId: current.boundPlayerId ?? null,
+    ...(god.automatic ? { automatic: true } : {}),
+  });
+}
+
+/** Pure settlement output mapper shared by the live room projection and archive rederivation. */
+export function settlementWriteback(room, derivation) {
+  const settlement = derivation?.settlement;
+  if (!settlement || !Array.isArray(settlement.preview)) throw new TypeError('Settlement derivation required');
+  const ids = new Set((room?.players ?? []).map(row => row.id));
+  const skillResults = settlement.preview.map(row => {
+    if (!ids.has(row.playerId)) throw new TypeError('Settlement result player missing from room');
+    return immutable({ playerId: row.playerId, rank: row.rank, baseScore: finite(row.baseScore, 'baseScore'),
+      skillScore: finite(row.skillScore, 'skillScore'), skillDelta: finite(row.skillDelta ?? row.skillScore, 'skillDelta'),
+      adjustment: finite(row.adjustment, 'adjustment'), penaltyScore: finite(row.penaltyScore, 'penaltyScore'),
+      finalScore: finite(row.finalScore, 'finalScore'), note: row.note ?? '', trace: row.trace ?? [] });
+  });
+  return immutable({ skillResults, skillTrace: settlement.trace ?? [], godResult: godRow(room, skillResults) });
+}
 
 const allowed = new Set(['current.obligations', 'current.notices', 'current.preparation', 'current.postgamePreparation',
   'current.rankings', 'current.skillResults', 'current.skillTrace', 'current.godResult', 'current.ruleProjection',

@@ -269,3 +269,9 @@ node scripts/dev/rules/rederive-check.mjs --db ../zoo-work/beta-stage03-latest-2
 删除没有消费者的 `combatCoverageCandidates` 及其六项导入，保留真实 `projectCombatCoverageCandidates` 和端点判断原代码；准备输入删除评分上下文回退，仅使用调用者传入的激活输入。准备测试显式提供上下文，原断言保留，新增“空输入不重算、缺上下文报错且房间不变”的契约测试。
 
 正式内测目录的 6 个 focused 文件 46/46（1191.513 ms），0 失败、取消、跳过；覆盖准备资格、能力选择、真实 playing/postgame 投影及两类覆盖。Lead 对当前工作区独立跑完六项静态：0 findings / failures，736 模块、4467 导入、862 语法文件、610 边界文件；未改变对外规则，无需新增全量。下一段已迁移的结算输出 mapper 仍单独提交，四目标文件的其余三份尚未删除。
+
+### 3c 第 2 段：结算输出归房间
+
+`settlementWriteback`、有限数值检查和 God 结果映射原体迁入房间 projection；真实投影与归档重推直接导入此出口。删除 `rules/adapters/settlement-writeback.mjs` 及规则 barrel 导出，没有新适配文件或旧路径引用，专属三例的原断言未改。
+
+正式内测目录的 8 个 focused 文件 80/80（106349.3523 ms），0 失败、取消、跳过；包括真实结算、权限、归档/重推、开发回放和六份冻结样本。提交前 Lead 再跑完整六项静态，全部通过（736 模块、4467 导入、862 语法文件、610 边界文件）；没有改变积分和阶段行为，未另跑全量。最初一次代理 shell 继承了主站目录，删除目标及测试路径均不存在而失败，未成功改动文件；那次不计通过，后续执行均显式指定正式内测目录。日志为 handoff 的 `3c-02-static.log`。

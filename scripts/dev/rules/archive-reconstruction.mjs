@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { animalKeyOf, deriveScores, RULE_SET, settlementWriteback } from '#server/engine/rules/index.mjs';
+import { animalKeyOf, deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
+import { settlementWriteback } from '#server/engine/room/projection.mjs';
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
 import { recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
 import { archivedResultShapeIssues, compareArchivedResults } from '#scripts/dev/rules/archive-comparison.mjs';

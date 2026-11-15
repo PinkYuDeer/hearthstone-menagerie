@@ -31,7 +31,6 @@ export { bindExecutionPenalty, reviewExecutionPenalty, assessExecutionPenalties 
 export { canAdvance, canDraft, evaluateLifecycleAction, hasPostgameObligations, recordDeclarationWaivers } from '#server/engine/rules/kernel/lifecycle.mjs';
 export { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
 export { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
-export { settlementWriteback } from '#server/engine/rules/adapters/settlement-writeback.mjs';
 export { pendingReviewBlockers } from '#server/engine/rules/adapters/review-queue.mjs';
 export { lionEvidenceDigest, lionScope, sameLionScope } from '#server/engine/rules/adapters/lion-evidence.mjs';
 export { collaborationAwaitingAcknowledgement,
