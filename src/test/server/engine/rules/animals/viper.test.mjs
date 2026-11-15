@@ -1,4 +1,4 @@
-import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
+import { observationInputRoom, authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
@@ -138,12 +138,16 @@ test('viper 毒液: accepted completed clock precedes an unconfirmed hit → no 
 test('viper 毒液: current automatic registration → only its matching declared target can score', () => {
   const hit = { gameRound: 10, targetRank: 3, targetId: 'E' };
   const declarationDigest = createHash('sha256').update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
-  const room = productWithRegistration(native(), { automatic: true, status: 'recorded', declarationDigest,
-    appliedValue: { requestId: 'poison', hitIndex: 0, ...hit }, appliedDigest: 'accepted-target' });
+  const registration = { automatic: true, status: 'recorded', declarationDigest,
+    appliedValue: { requestId: 'poison', hitIndex: 0, ...hit }, appliedDigest: 'accepted-target' };
+  const room = productWithRegistration(native(), registration);
   const result = deriveScores(ruleSet, room);
   assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'E'), viper.params.otherPenalty);
   assert.equal(result.effects[0].refs[0].source, 'ingest_auto');
-  room.observationInputs.automatic.ingestSettlementLedger.registrations['viper:poison:0'].appliedValue.targetId = 'F';
+  registration.appliedValue.targetId = 'F';
+  const scope = room.current.records.observations.scope;
+  authorAutomaticField(room, 'ingestSettlementLedger', { scope, registrations: { 'viper:poison:0': registration },
+    ownership: { eliminations: {} } }, scope);
   assert.equal(deriveScores(ruleSet, room).needs[0].state, 'conflict');
 });
 

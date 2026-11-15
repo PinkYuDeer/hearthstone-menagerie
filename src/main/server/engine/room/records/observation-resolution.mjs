@@ -6,6 +6,7 @@ import { contentHash } from '#server/ingest/service/store.mjs';
 import { readAdmittedSnapshotClock } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { reconstructCoinCapReports } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { isPenaltyInputDocument } from '#server/engine/room/records/penalty-inputs.mjs';
+import { isRegistrationInputDocument } from '#server/engine/room/records/registration-inputs.mjs';
 import { ruleSnapshotRosterDigest } from '#server/ingest/service/rule-snapshot.mjs';
 
 /** @import { DraftRoom, DraftRound } from './room-record-types.js' */
@@ -102,7 +103,7 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
   const records = section.records.observations, expectedScope = selectedScope(room, records, roomRound);
   /** @type {ObservationInputs} */
   const inputs = { scope: records?.scope ?? null, snapshot: null, directObservations: [], factPool: null,
-    automatic: {}, formal: {}, penalties: [], diagnostics: [] };
+    automatic: {}, formal: {}, penalties: [], registrations: [], diagnostics: [] };
   if (!records?.scope || !sameObservationScope(records.scope, expectedScope)) {
     inputs.diagnostics.push({ code: records?.scope ? 'observation_scope_mismatch' : 'observation_scope_missing',
       expectedScope, actualScope: records?.scope ?? null });
@@ -115,8 +116,10 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
   const legacy = [];
   /** @type {{reference: NonNullable<ObservationDiagnostic['reference']>, document: ObservationDocument}[]} */
   const penaltyDocuments = [];
-  let penaltyOriginal;
-  const validPenaltyOriginals = [];
+  /** @type {typeof penaltyDocuments} */
+  const registrationDocuments = [];
+  let penaltyOriginal, registrationOriginal, registrationClaim;
+  const validPenaltyOriginals = [], validRegistrationOriginals = [];
   const seen = new Set();
   for (const reference of records.sources ?? []) {
     const key = `${reference.kind}:${reference.documentHash}`;
@@ -129,11 +132,19 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
       if (!(error instanceof Error) || !error.message.startsWith('invalid_observation_source:')) throw error;
       inputs.diagnostics.push({ code: 'observation_document_invalid', reference });
       if (reference.kind === 'penalty_inputs') inputs.penalties = null;
+      if (reference.kind === 'registration_inputs' || reference.kind === 'legacy_automatic') {
+        inputs.registrations = null;
+        inputs.diagnostics.push({ code: 'observation_registration_inputs_invalid', reference });
+      }
       continue;
     }
     if (!document) {
       inputs.diagnostics.push({ code: 'observation_document_missing', reference });
       if (reference.kind === 'penalty_inputs') inputs.penalties = null;
+      if (reference.kind === 'registration_inputs' || reference.kind === 'legacy_automatic') {
+        inputs.registrations = null;
+        inputs.diagnostics.push({ code: 'observation_registration_inputs_invalid', reference });
+      }
       continue;
     }
     if (document.kind === 'sealed_snapshot') {
@@ -158,6 +169,7 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
       inputs.directObservations.push(...document.payload.observations);
       admittedDirect = true;
     } else if (document.kind === 'penalty_inputs') penaltyDocuments.push({ reference, document });
+    else if (document.kind === 'registration_inputs') registrationDocuments.push({ reference, document });
     else legacy.push({ reference, document });
   }
   for (const { document, reference } of legacy) {
@@ -166,6 +178,11 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
     if (Object.hasOwn(parsed.automatic ?? {}, 'formalExecutionPenalties')) {
       penaltyOriginal = { reference, document };
       validPenaltyOriginals.push(penaltyOriginal);
+    }
+    if (object(document.payload) && document.payload.field === 'ingestSettlementLedger') registrationClaim = reference;
+    if (Object.hasOwn(parsed.automatic ?? {}, 'ingestSettlementLedger')) {
+      registrationOriginal = { reference, document };
+      validRegistrationOriginals.push(registrationOriginal);
     }
     Object.assign(inputs.automatic, parsed.automatic);
     Object.assign(inputs.formal, parsed.formal);
@@ -193,6 +210,27 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
       inputs.penalties = null;
       inputs.diagnostics.push({ code: 'observation_penalty_inputs_invalid', reference: penaltyOriginal.reference });
     } else inputs.penalties = matchingPenalties[0];
+  }
+  const matchingRegistrations = [];
+  for (const { reference, document } of registrationDocuments) {
+    const valid = isRegistrationInputDocument(document);
+    const original = valid && validRegistrationOriginals.find(row => sameReference(row.reference, document.payload.source));
+    const originalScope = original && object(original.document.payload) ? original.document.payload.scope : null;
+    const scope = valid ? document.payload.scope : null;
+    const eligibleScope = sameObservationScope(scope, expectedScope) || inputs.snapshot !== null
+      && object(scope) && scope.gameUuid === null && sameObservationAttempt(scope, expectedScope);
+    if (!valid || !original || !object(originalScope) || !scope
+      || !['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => scope[key] === originalScope[key]) || !eligibleScope) {
+      inputs.registrations = null;
+      inputs.diagnostics.push({ code: 'observation_registration_inputs_invalid', reference });
+    } else if (registrationOriginal && sameReference(document.payload.source, registrationOriginal.reference))
+      matchingRegistrations.push(document.payload.value);
+  }
+  if (registrationOriginal || registrationClaim) {
+    if (matchingRegistrations.length !== 1 || inputs.registrations === null) {
+      inputs.registrations = null;
+      inputs.diagnostics.push({ code: 'observation_registration_inputs_invalid', reference: registrationOriginal?.reference ?? registrationClaim });
+    } else inputs.registrations = matchingRegistrations[0];
   }
   if (selectedSnapshot && !inputs.snapshot && !inputs.diagnostics.some(row => sameReference(row.reference, selectedSnapshot)))
     inputs.diagnostics.push({ code: 'observation_document_missing', reference: selectedSnapshot });

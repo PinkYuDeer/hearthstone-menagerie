@@ -8,3 +8,10 @@ export const ANIMAL_MODULES = Object.freeze(readdirSync(directory, { withFileTyp
   .sort((left, right) => left.key.localeCompare(right.key)));
 const keys = new Set(ANIMAL_MODULES.map(entry => entry.key));
 export const hasAnimalModule = key => typeof key === 'string' && keys.has(key);
+
+/** Resolve a discovered definition URL without evaluating its behavior module. */
+export function animalKeyForModule(url) {
+  const entry = ANIMAL_MODULES.find(candidate => candidate.url === url);
+  if (!entry) throw new RangeError('Unknown animal module URL');
+  return entry.key;
+}

@@ -119,7 +119,7 @@ test('panda/pangolin/checklist 1.6: synthesized passive and entry records → no
 test('panda/checklist 1.6: an automatic passive has human rulings → preserve manual overrides and explicit empty ownership', () => {
   const request = savedAnchor('panda', { status: 'approved', reviewAuthority: 'human', payload: { overrides: [{ playerId: 'stale', delta: 1 }] }, judgeUpdates: [{ id: 'ruling', kind: 'panda_adjudication', createdAt: at,
       payload: { simultaneousPlayerIds: ['target'], overrides: [] } }] });
-  const room = savedRoom([request], { picks: { player: 'panda' }, automatic: { ingestSettlementLedger: { registrations: {
+  const room = savedRoom([request], { picks: { player: 'panda' }, automatic: { ingestSettlementLedger: { scope: { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null }, registrations: {
     'panda:use': { initialized: true, manualOverrides: [], manualSimultaneous: ['target'], withdrawn: false },
   } } } });
   const before = structuredClone(room), records = roomRecords(room);
@@ -157,7 +157,7 @@ test('symbiosis/checklist 1.6: God declared before binding → owner identity re
 
 test('viper/stage04: human target withdrawal → declaration keeps exact target coordinates and ownership tombstone', () => {
   const use = savedUse('viper', { payload: { gameRound: 5, targetRank: 2 } }, { status: 'approved', reviewAuthority: 'human', payload: { targetId: 'target' } });
-  const records = roomRecords(savedRoom([use], { automatic: { ingestSettlementLedger: { registrations: {
+  const records = roomRecords(savedRoom([use], { automatic: { ingestSettlementLedger: { scope: { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null }, registrations: {
     'viper:use:0': { manual: true, withdrawn: true, reviewedDigest: 'reviewed',
       appliedValue: { targetId: 'target', gameRound: 5, targetRank: 2 } },
   } } } }));
@@ -171,7 +171,7 @@ test('viper/stage04: human target withdrawal → declaration keeps exact target 
 
 test('viper/checklist 1.6: target came from automatic evidence → no fabricated human target decision', () => {
   const use = savedUse('viper', { payload: { gameRound: 5, targetRank: 2 } }, { status: 'approved', reviewAuthority: 'human', payload: { targetId: 'target' } });
-  const records = roomRecords(savedRoom([use], { automatic: { ingestSettlementLedger: { registrations: {
+  const records = roomRecords(savedRoom([use], { automatic: { ingestSettlementLedger: { scope: { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null }, registrations: {
     'viper:use:0': { automatic: true, appliedValue: { targetId: 'target' } },
   } } } }));
   assert.deepEqual(records.decisions.filter(item => item.kind === 'viperTarget'), []);

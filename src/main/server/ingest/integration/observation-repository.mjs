@@ -4,7 +4,7 @@ import { canonicalJson, contentHash } from '#server/ingest/service/store.mjs';
 /** @typedef {import('./observation-repository-types.js').ObservationSourceRef} ObservationSourceRef */
 /** @typedef {import('./observation-repository-types.js').ObservationRepository} ObservationRepository */
 /** @typedef {import('./observation-repository-types.js').ObservationSqlite} ObservationSqlite */
-const kinds = new Set(['sealed_snapshot', 'direct_companion', 'legacy_automatic', 'legacy_unique_formal', 'penalty_inputs']);
+const kinds = new Set(['sealed_snapshot', 'direct_companion', 'legacy_automatic', 'legacy_unique_formal', 'penalty_inputs', 'registration_inputs']);
 /** @param {string} reason @returns {never} */
 const invalid = reason => { throw new Error(`invalid_observation_source:${reason}`); };
 /** @template T @param {T} value @returns {T} */

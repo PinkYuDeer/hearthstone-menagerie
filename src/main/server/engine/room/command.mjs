@@ -221,7 +221,7 @@ const recordShapes = {
   'current.records.decisions.godBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
   'current.records.receipts.declarationReceipts': declarationReceiptFields,
   'current.records.decisions.declarationReviews': ['id', 'abilityRef', 'payload', 'status', 'resolvedAt', 'approvedAt',
-    'judgeNote', 'judgeUpdates', 'evidenceRequired', 'evidenceRevision', 'reviewAuthority', 'approvedOrder', 'interruption'],
+    'judgeNote', 'judgeUpdates', 'evidenceRequired', 'evidenceRevision', 'reviewAuthority', 'approvedOrder', 'interruption', 'pandaRulingProof', 'viperTargetProof'],
   'current.records.declarations.uses': declarationFields,
   'current.records.declarations.diceRolls': ['useId', 'dice', 'authority', 'id', 'rolledAt', 'source'],
 };

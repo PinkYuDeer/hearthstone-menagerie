@@ -336,3 +336,13 @@ resolveAbilityReferenceIdentity 直接解释原 abilityRef 的选角、主人、
 Lead 对全部冻结工作区完整全量 3147/3147（264 文件，136791.5126 ms），独立 dev 24/24（6 文件，9512.1339 ms），0 失败、取消、跳过；六项静态全部通过（747 模块、4579 导入、873 语法文件、613 边界文件）。本次工作区还包含下一段 typed O/J proof，分别提交，不把它算作本段已完成。此前全量失败均未计通过；六份整局样本期望未改。日志为 handoff 的 3c-proofs-frozen-full.log、3c-proofs-frozen-dev.log、3c-proofs-frozen-static.log。
 
 原始保护副本再次由仓库 CLI 转换到 website-3c-proofs-final.sqlite，独立证明整份重推报告等于修复基线：19 房、22 局、16 相同、0 不同、6 缺证、0 不支持；33 行、23 个保存结算载体、汇总、26 个 attempt、43 张其余表与原始文件签名不变。证据为 latest 的 conversion-3c-proofs-final.json、rederive-3c-proofs-final.json、independent-parity-3c-proofs-final.json。历史查询的缺失外键明确拒绝仍会暴露在声明、归档和 demo 的精确查询，不是玩家新规则裁定；两个平铺适配与总 reader 尚未删除，3c 未完成。
+
+### 3c 第 11 段：动物登记与人工裁定在写入和转换边界规整
+
+Panda/Viper 原自动登记文档及散列保持不变，一次性转换另存 registration_inputs：保留精确原引用、四坐标、原来源资格和有限输入，不保存最终目标、known/conflict 状态或规则结果。重复原引用先按散列去重后只选最后合法载体，显式空值保留；有实际登记但原 ledger 整叶 scope 缺失时明确拒绝，不能借外层 envelope 补资格。原空 UUID 只允许真实选定 seal 的同一次开局沿用，原文与散列不改。损坏、缺失或冲突的规范输入明确拒绝，不读旧形状或退回空数组。schema 用发现表精确 URL 查询身份，不执行动物行为；原 elephant-only loader 断言不改。
+
+人工修订、确认目标与 Panda 裁定仅在真实命令写入时记录有限证明坐标；历史转换从原审计编译一次并保留原审计与现有证明。复制能力只按原 S/J 外键确定实际动物，不借当前 grants/后来 copy；保留原复制 Viper 目标和被动 Panda 裁定 payload。Panda 保留源撤回与严格 withdrawn 的区别、显式空裁定和 instance 裁定优先；Viper 保留独立的最后修订与曾显式登记目标、原摘要/绑定严格比较及真实物理/时钟推断。两个动物不再在每次推导中解释旧登记、judgeUpdates 或 hits；对旧页面的输出只在 public-room 隐去新证明并保留旧 DTO。剩余平铺适配和事实来源译码还未删除，3c 未完成。
+
+Lead 冻结全部代码后全量 3147/3147（264 文件，136791.5126 ms），独立 dev 24/24（6 文件，9512.1339 ms），0 失败、取消、跳过。第十段提交后另跑本段六项静态全部通过：29 个改动源文件、747 模块、4579 导入、873 语法文件、613 边界文件，0 问题。141 个登记专测包含 30 个原 scope 回归；39 个人工证明专测验证真实命令、复制关联、转换幂等与 DTO 隐私。最初 loader、诊断和三个手写 ledger 无自身 scope 的失败都保留在日志、不计通过；只修生产边界或显式夹具原文，六份整局样本的期望不变。日志为 handoff 的 3c-proofs-frozen-full.log、3c-proofs-frozen-dev.log、3c-11-final-static.log。
+
+原始保护副本经仓库 CLI 生成 website-3c-proofs-final.sqlite；完整重推报告与修复基线相等：19 房、22 局、16 相同、0 不同、6 缺证、0 不支持；33 行、628 引用、503 文档，23 个保存结算载体与汇总、26 个 attempt、43 张其余表、原始保护文件签名不变。证据为 latest 的 conversion-3c-proofs-final.json、rederive-3c-proofs-final.json、independent-parity-3c-proofs-final.json。只删除已被此证明替代的旧 09/proofs 库，保留原始基线与最新一份；路径及身份守卫记录于 handoff 的 3c-11-cleanup.log。没有新增玩家规则裁定；本次缺证拒绝属于输入边界行为，已跑上述完整全量。

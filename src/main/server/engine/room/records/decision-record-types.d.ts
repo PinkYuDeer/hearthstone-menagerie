@@ -43,6 +43,12 @@ export interface AbilityInterruption {
   targetId: string; gameRound: number; scope: DecisionScope; consumesCharge: true;
   audit: { id: string; at: string; actor: DecisionActor };
 }
+export interface PandaRulingProof { recordId: string }
+export interface ViperRevisionBinding { gameRound: number; targetRank: number; targetId: string }
+export interface ViperTargetProof {
+  explicitTargetHistory: boolean;
+  lastRevision?: { recordId: string; binding?: ViperRevisionBinding };
+}
 export interface DeclarationReviewState {
   id: string; status?: ReviewStatus; resolvedAt?: string | null; approvedAt?: string | null;
   judgeNote?: string; evidenceRequired?: boolean; evidenceRevision?: number;
@@ -50,6 +56,7 @@ export interface DeclarationReviewState {
   reviewAuthority?: 'human' | 'system';
   approvedOrder?: number; abilityRef?: AbilityReviewReference;
   interruption?: AbilityInterruption;
+  pandaRulingProof?: PandaRulingProof; viperTargetProof?: ViperTargetProof;
   /** Immutable original audit snapshots may include prior S/J/Q/O; they are never current inputs or receipts. */
   judgeUpdates?: DecisionAuditRecord[];
 }

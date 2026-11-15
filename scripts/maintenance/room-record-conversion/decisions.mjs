@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import hitReviewAnimal from '#server/engine/rules/animals/panda.mjs';
 import targetReviewAnimal from '#server/engine/rules/animals/viper.mjs';
+import { resolveDeclarationIdentity, resolveAbilityReferenceIdentity } from '#server/engine/rules/kernel/declaration-inputs.mjs';
+import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
+import { recordAnimalReviewProof } from '#server/engine/room/records/animal-review-proofs.mjs';
 
 const own = (row, key) => row !== null && typeof row === 'object' && Object.hasOwn(row, key);
 const pick = (row, keys) => Object.fromEntries(keys.filter(key => own(row, key)).map(key => [key, structuredClone(row[key])]));
@@ -13,7 +16,7 @@ const qFields = ['operationId', 'replies', 'acknowledgedAt', 'obligationBindings
 const legacyApprovalFields = ['autoAccepted', 'automatic'];
 const automaticApprovalKinds = ['automatic_confirmation', 'automatic_acceptance', 'automatic_passive', 'automatic_entry_notice'];
 const jSkillFields = ['id', 'status', 'resolvedAt', 'approvedAt', 'reviewAuthority', 'judgeNote', 'evidenceRequired', 'evidenceRevision',
-  'approvedOrder', 'abilityRef', 'interruption', 'judgeUpdates'];
+  'approvedOrder', 'abilityRef', 'interruption', 'judgeUpdates', 'pandaRulingProof', 'viperTargetProof'];
 const jReportFields = ['id', 'status', 'resolvedAt', 'resolvedBy', 'judgeNote', 'withdrawnAt', 'withdrawnBy',
   'revokedAt', 'revokedBy', 'manualHistory', 'eventId', 'automatic', 'sourceType', 'directEventId', 'eventSnapshot',
   'armorContext', 'reportRevision', 'manualRevisionHistory', 'revisions', 'invalidatedAt', 'invalidatedReason', 'review', 'history'];
@@ -28,7 +31,37 @@ const directLeaves = [['pickReadinessOverride', 'pickReadinessOverride'], ['refe
   ['manualRuleHistory', 'ruleHistory'], ['postgameTransitions', 'phaseTransitions'],
   ['postgameCombatCheckHistory', 'coverageReviewHistory']];
 
-function normalizeReview(raw, context) {
+function validateReviewProofs(review, context) {
+  if (own(review, 'pandaRulingProof')) assert.ok(object(review.pandaRulingProof)
+    && typeof review.pandaRulingProof.recordId === 'string', `${context}: invalid pandaRulingProof`);
+  if (own(review, 'viperTargetProof')) {
+    const proof = review.viperTargetProof;
+    assert.ok(object(proof) && typeof proof.explicitTargetHistory === 'boolean', `${context}: invalid viperTargetProof`);
+    if (own(proof, 'lastRevision')) {
+      const revision = proof.lastRevision;
+      assert.ok(object(revision) && typeof revision.recordId === 'string', `${context}: invalid viper lastRevision`);
+      if (own(revision, 'binding')) {
+        const binding = revision.binding;
+        assert.ok(object(binding) && Number.isSafeInteger(binding.gameRound) && Number.isSafeInteger(binding.targetRank)
+          && typeof binding.targetId === 'string' && binding.targetId !== '', `${context}: invalid viper revision binding`);
+      }
+    }
+  }
+}
+
+function originalReviewDefinition(section, review, { room, roomRound }, context) {
+  const uses = section.records.declarations?.uses ?? [];
+  const matches = uses.filter(use => use.id === review.id);
+  if (!matches.length && !review.abilityRef) return null;
+  assert.ok(matches.length <= 1, `${context}: ambiguous original declaration for review ${review.id}`);
+  const view = { ...room, current: section, roundNumber: roomRound };
+  const resolved = matches.length ? resolveDeclarationIdentity(view, matches[0]) : resolveAbilityReferenceIdentity(view, review);
+  assert.ok(resolved.identity && !resolved.identity.relationState && resolved.identity.animalKey != null,
+    `${context}: unresolved original ability reference for review ${review.id}`);
+  return animalDefinitionFor(resolved.identity.animalKey);
+}
+
+function normalizeReview(raw, context, section, options) {
   const review = structuredClone(raw);
   assert.ok(review && typeof review === 'object' && !Array.isArray(review), `${context}: invalid declaration review`);
   assert.equal(typeof review.id, 'string', `${context}: skill id`);
@@ -44,6 +77,17 @@ function normalizeReview(raw, context) {
     : updates.find(update => update?.kind === 'withdrawal' && update.previousStatus === 'approved')?.previousState?.approvedAt ?? null);
   if (approvedAt != null) review.approvedAt = structuredClone(approvedAt);
   for (const key of legacyApprovalFields) delete review[key];
+  validateReviewProofs(review, context);
+  const missingPanda = !own(review, 'pandaRulingProof'), missingViper = !own(review, 'viperTargetProof');
+  const relevantUpdates = updates.some(update => ['panda_adjudication', 'request_revision', 'viper_target_confirmation'].includes(update?.kind));
+  const definition = own(review, 'payload') || relevantUpdates && (missingPanda || missingViper)
+    ? originalReviewDefinition(section, review, options, context) : null;
+  if (relevantUpdates && (missingPanda || missingViper)) {
+    const compiled = {};
+    for (const update of updates) if (object(update)) recordAnimalReviewProof(compiled, update, definition);
+    if (missingPanda && own(compiled, 'pandaRulingProof')) review.pandaRulingProof = compiled.pandaRulingProof;
+    if (missingViper && own(compiled, 'viperTargetProof')) review.viperTargetProof = compiled.viperTargetProof;
+  }
   return review;
 }
 
@@ -126,7 +170,7 @@ export function convertDecisionsSection(section, { label, room, roomRound, secti
     const upgraded = { ...decisions, ...leaves };
     if (own(decisions, 'declarationReviews') && decisions.declarationReviews !== null) {
       array('records.decisions.declarationReviews', decisions.declarationReviews);
-      upgraded.declarationReviews = decisions.declarationReviews.map(raw => normalizeReview(raw, context));
+      upgraded.declarationReviews = decisions.declarationReviews.map(raw => normalizeReview(raw, context, section, { room, roomRound }));
     }
     if (isDeepStrictEqual(upgraded, decisions)) return false;
     for (const entry of audit) discard(entry.path, entry.value, entry.reason);
@@ -138,7 +182,7 @@ export function convertDecisionsSection(section, { label, room, roomRound, secti
   }
   // Preflight every original review and score before moving leaves or appending discarded evidence.
   if (own(section, 'skills') && section.skills !== null) array('skills', section.skills);
-  const normalizedSkills = own(section, 'skills') ? (section.skills ?? []).map(raw => normalizeReview(raw, context)) : [];
+  const normalizedSkills = own(section, 'skills') ? (section.skills ?? []).map(raw => normalizeReview(raw, context, section, { room, roomRound })) : [];
   const { leaves, audit } = normalizeScores(section, section, { room, sectionKind }, context, false);
   const decisions = { ...leaves };
   for (const entry of audit) discard(entry.path, entry.value, entry.reason);
@@ -163,8 +207,7 @@ export function convertDecisionsSection(section, { label, room, roomRound, secti
     section.skills = [];
     for (const [index, raw] of skills.entries()) {
       const review = pick(normalizedSkills[index], jSkillFields);
-      const use = section.records.declarations?.uses?.find(row => row.id === raw.id);
-      const animal = use?.animalKey ?? raw.abilityRef?.animalKey;
+      const animal = own(raw, 'payload') ? originalReviewDefinition(section, raw, { room, roomRound }, context)?.key : null;
       if (own(raw, 'payload') && (animal === hitReviewAnimal.key || animal === targetReviewAnimal.key)) {
         const keys = animal === hitReviewAnimal.key ? ['overrides', 'simultaneousPlayerIds'] : ['targetId'];
         review.payload = raw.payload === null ? null : pick(raw.payload, keys);

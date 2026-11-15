@@ -99,7 +99,8 @@ export type LegacyFormalDocument = {
   kind: 'legacy_unique_formal'; payload: { scope: ObservationSourceScope; field: LegacyUniqueFormalField; value: OriginalObservationValue };
 };
 export type ObservationSourceDocument = { kind: 'sealed_snapshot'; payload: SealedRuleSnapshot }
-  | { kind: 'direct_companion'; payload: DirectCompanionPayload } | LegacyAutomaticDocument | LegacyFormalDocument | PenaltyInputDocument;
+  | { kind: 'direct_companion'; payload: DirectCompanionPayload } | LegacyAutomaticDocument | LegacyFormalDocument
+  | PenaltyInputDocument | RegistrationInputDocument;
 
 /** These are historical input views, not assertions that an old row meets a current admission schema. */
 export type HistoricalAutomaticMetadata = {
@@ -158,6 +159,39 @@ export type PenaltyInputDocument = { kind: 'penalty_inputs'; payload: {
   version: 1; scope: ObservationSourceScope; source: ObservationSourceRef & { kind: 'legacy_automatic' };
   field: 'formalExecutionPenalties'; value: CanonicalExecutionPenalty[];
 } };
+/** Historical flags are audit-only: candidate variants, not these fields, drive current rules. */
+export type PandaRegistrationProof = {
+  recordType: 'settlementRegistration'; recordId: ObservationJson;
+  status?: OriginalObservationValue; automatic?: OriginalObservationValue; initialized?: OriginalObservationValue;
+  reviewedDigest?: OriginalObservationValue;
+};
+export type ViperRegistrationProof = {
+  recordType: 'settlementRegistration'; recordId: ObservationJson;
+  status?: OriginalObservationValue; manual?: OriginalObservationValue; automatic?: OriginalObservationValue;
+  withdrawn?: OriginalObservationValue; appliedValue?: OriginalObservationValue; declarationDigest?: OriginalObservationValue;
+  appliedDigest?: OriginalObservationValue; reviewedDigest?: OriginalObservationValue;
+};
+export type PandaRegistrationInput = {
+  kind: 'panda'; useId: string; registrationKey: string; withdrawn: boolean; proof: PandaRegistrationProof;
+  /** Historical source truthiness blocks a ruling independently of strict output withdrawal. */
+  sourceWithdrawal: 'live' | 'withdrawn';
+  // Original JSON value leaves: the animal still validates arrays, players and delta ranges.
+  input: { source: 'recorded-human'; overrides: ObservationJson; simultaneousPlayerIds: ObservationJson }
+    | { source: 'review-payload' } | { source: 'unattested-automatic' };
+};
+export type ViperRegistrationInput = {
+  kind: 'viper'; useId: string; hitIndex: 0; registrationKey: string; withdrawn: boolean; proof: ViperRegistrationProof;
+  source: 'manual-registration' | 'automatic-binding' | 'legacy-registration';
+  /** Original seen values for strict comparisons; these do not assert a valid declaration or S coordinate. */
+  declarationDigest?: ObservationJson;
+  applied?: { requestId?: ObservationJson; hitIndex?: ObservationJson; gameRound?: ObservationJson;
+    targetRank?: ObservationJson; targetId?: ObservationJson };
+};
+export type RegistrationInput = PandaRegistrationInput | ViperRegistrationInput;
+export type RegistrationInputDocument = { kind: 'registration_inputs'; payload: {
+  version: 1; scope: ObservationSourceScope; source: ObservationSourceRef & { kind: 'legacy_automatic' };
+  field: 'ingestSettlementLedger'; value: RegistrationInput[];
+} };
 export type ObservationScopeTuple = [roomId: string, roomRound: number, attemptId: string | null, gameUuid: string | null];
 export type AutomaticObservationValues = {
   combatEvents: HistoricalAutomaticRow<CombatEvent>[]; combatReports: HistoricalAutomaticRow<CombatClaim>[];
@@ -186,7 +220,8 @@ export type FormalObservationValues = {
 export type ObservationDiagnosticCode = 'observation_inputs_missing' | 'observation_scope_missing' | 'observation_scope_mismatch'
   | 'observation_snapshot_scope_mismatch' | 'observation_pool_missing' | 'observation_pool_scope_mismatch'
   | 'observation_automatic_field_missing' | 'observation_formal_field_missing' | 'observation_document_missing'
-  | 'observation_document_invalid' | 'observation_legacy_value_unparsed' | 'observation_penalty_inputs_invalid';
+  | 'observation_document_invalid' | 'observation_legacy_value_unparsed' | 'observation_penalty_inputs_invalid'
+  | 'observation_registration_inputs_invalid';
 export type ObservationDiagnostic = {
   code: ObservationDiagnosticCode; reference?: ObservationSourceRef; field?: LegacyAutomaticField | LegacyUniqueFormalField;
   expectedScope?: FactScope; actualScope?: FactScope | null;
@@ -202,6 +237,8 @@ export type ObservationInputs = {
   factPool: AutomaticFactPool | null;
   /** null means a referenced original has no valid compiled counterpart; never silently score it as []. */
   penalties: CanonicalExecutionPenalty[] | null;
+  /** Candidate inputs only; null rejects a known broken or uncompiled ledger instead of fabricating defaults. */
+  registrations: RegistrationInput[] | null;
   automatic: { [Field in keyof AutomaticObservationValues]?: AutomaticObservationValues[Field] | null };
   formal: { [Field in keyof FormalObservationValues]?: FormalObservationValues[Field] | null };
   diagnostics: ObservationDiagnostic[];

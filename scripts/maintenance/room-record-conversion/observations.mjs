@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { compilePenaltyInputDocument } from '#server/engine/room/records/penalty-inputs.mjs';
+import { compileRegistrationInputDocument } from '#server/engine/room/records/registration-inputs.mjs';
 import boardAnimal from '#server/engine/rules/animals/lion.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
 import { parseLegacyObservationDocument, sameObservationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
@@ -125,7 +126,7 @@ export function convertObservationsSection(section, { room, roomRound, formalOwn
   assert.ok(plain(section.records), `${label}: missing records before observations`);
   if (own(section.records, 'observations')) {
     assert.ok(!oldLeaves.some(field => own(section, field)) && !own(formalOwner, 'formalCompanion'), `${label}: mixed observation shapes`);
-    return convertPenaltyInputs(section.records.observations, sourceView, label, room, section, roomRound);
+    return convertInputDocuments(section.records.observations, sourceView, label, room, section, roomRound);
   }
   assert.ok(!own(section, 'ingestFactPool') && !own(section, 'listenerSnapshot'), `${label}: no original sealed body; refusing to infer evidence`);
   const formal = formalOwner.formalCompanion;
@@ -154,13 +155,21 @@ export function convertObservationsSection(section, { room, roomRound, formalOwn
   if (formal === null) discarded.push({ label, path: ['formalCompanion'], value: null, reason: '显式空容器，无来源叶' });
   for (const leaf of oldLeaves) delete section[leaf];
   delete formalOwner.formalCompanion;
-  convertPenaltyInputs(observations, sourceView, label, room, section, roomRound);
+  convertInputDocuments(observations, sourceView, label, room, section, roomRound);
   section.records.observations = observations;
   return true;
 }
 
 /** A copied original keeps its hash. Each normalized input is a separately hashed, linked document. */
-function convertPenaltyInputs(observations, sourceView, label, room, section, roomRound) {
+function convertInputDocuments(observations, sourceView, label, room, section, roomRound) {
+  const penaltyChanged = convertCompiledInputs(observations, sourceView, label, room, section, roomRound,
+    'formalExecutionPenalties', 'penalty_inputs', 'penalty', compilePenaltyInputDocument);
+  const registrationChanged = convertCompiledInputs(observations, sourceView, label, room, section, roomRound,
+    'ingestSettlementLedger', 'registration_inputs', 'registration', compileRegistrationInputDocument);
+  return penaltyChanged || registrationChanged;
+}
+
+function convertCompiledInputs(observations, sourceView, label, room, section, roomRound, field, kind, name, compile) {
   const sources = [...(observations.sources ?? [])], seen = new Set();
   const carrier = { ...section, records: { ...section.records, observations } };
   const allowUnboundGame = resolveObservationInputs(room, carrier, roomRound, sourceView).snapshot !== null;
@@ -173,18 +182,18 @@ function convertPenaltyInputs(observations, sourceView, label, room, section, ro
     assert.ok(document, label + ': missing original observation');
     if (document.kind !== 'legacy_automatic') continue;
     const parsed = parseLegacyObservationDocument(document, observations.scope, { allowUnboundGame });
-    if (own(parsed.automatic, 'formalExecutionPenalties')) winner = { reference, document };
+    if (own(parsed.automatic, field)) winner = { reference, document };
   }
   if (!winner) return false;
   const { reference, document } = winner;
-  const prepared = compilePenaltyInputDocument(reference, document), target = sourceView.stage(prepared);
-  const existing = [...new Map(sources.filter(ref => ref.kind === 'penalty_inputs').filter(ref => {
+  const prepared = compile(reference, document), target = sourceView.stage(prepared);
+  const existing = [...new Map(sources.filter(ref => ref.kind === kind).filter(ref => {
     const body = sourceView.resolve(ref);
     return body?.payload?.source?.kind === reference.kind && body.payload.source.documentHash === reference.documentHash;
   }).map(ref => [ref.kind + ':' + ref.documentHash, ref])).values()];
-  assert.ok(existing.length <= 1, label + ': conflicting compiled penalty inputs');
+  assert.ok(existing.length <= 1, label + ': conflicting compiled ' + name + ' inputs');
   if (existing.length) {
-    assert.deepEqual(existing[0], target, label + ': compiled penalty input differs');
+    assert.deepEqual(existing[0], target, label + ': compiled ' + name + ' input differs');
     return false;
   }
   assert.deepEqual(sourceView.resolve(target), prepared, label);

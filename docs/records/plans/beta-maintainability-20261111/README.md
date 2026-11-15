@@ -289,10 +289,10 @@
 
 - beta 开工已推送两个计划提交到 5bd4ce2c；observations 7b714a75、3a d591a4a8、3b 7ebd42bd 已完成。
 - 六类记录已迁入 current.records 并加类型，但 3c 尚未完成；两个平铺读适配和总 reader 仍存在，不宣称翻译层已删除。
-- 3c 前九段已提交到 527ad114；本段统一历史 J 与原 S 关系查询，保留原外键、God 被作用者和 reviewId，不用当前 grants 补历史身份；typed O/J proof 下一段独立提交。
+- 3c 前十段已提交到 e423970f；本段 typed O/J proof 和复制 payload 保真已完成写入/转换与动物消费，原始关联不借当前 grants 补齐；总 reader 和直接内核后续继续。
 - 当前冻结工作区完整全量 3147/3147（264 文件，136791.5126 ms），独立 dev 24/24（6 文件，9512.1339 ms），0 失败、取消、跳过；六份整局期望不变。
-- 六项静态全部通过：747 模块、4579 导入、873 语法文件、613 边界文件，0 问题；结果为 handoff 的 3c-proofs-frozen-*，先前失败不计通过。
+- 六项静态全部通过：747 模块、4579 导入、873 语法文件、613 边界文件，0 问题；本段新静态在 handoff 的 3c-11-final-static.log，全量/dev 为 3c-proofs-frozen-*，先前失败不计通过。
 - 从原始保护副本经仓库 CLI 完整转换再重推：33 行、628 引用、503 文档；19 房、22 局、16 相同、0 不同、6 缺证，整份报告等于修复基线。
 - 23 个保存结算载体、汇总、26 个旧 attempt 和其余 43 张表不变；原始基线及 sidecar 签名不变，attempt 转换仍在任务 6。
-- 原始只读目录 C:/Users/pinky/Documents/ChatGPT/zoo-work/beta-stage03-20261114/ 不改；最新库 beta-stage03-latest-20261115/website-3c-proofs-final.sqlite，旧 09/proofs 候选待安全清理；日志在 beta-stage03-handoff-20261114/。
+- 原始只读目录 C:/Users/pinky/Documents/ChatGPT/zoo-work/beta-stage03-20261114/ 不改；最新库 beta-stage03-latest-20261115/website-3c-proofs-final.sqlite，旧 09/proofs 候选已安全删除；日志在 beta-stage03-handoff-20261114/。
 - 内核直接规范记录、剩余来源翻译、任务 4–7 与阶段验收未完成；阶段末冒烟未跑。用户测试第 1、2 轮未做，beta 停着正常；GitHub Actions 无额度，以本机为准，不修 CI。

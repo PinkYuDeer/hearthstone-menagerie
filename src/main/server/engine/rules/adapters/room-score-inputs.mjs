@@ -1,6 +1,6 @@
 /** Detached score inputs and explicit use/grant links, never cached effects.
  * Source: architecture §3/§5, facts-contract F6–F9, 1013/v2, 2026-11-03. */
-import { observationScope, automaticObservationField, formalObservationField } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { observationScope, observationInputs, formalObservationField } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { receiptRecords } from '#server/engine/rules/shared/receipt-records.mjs';
 import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
@@ -88,14 +88,18 @@ export function readRoomScoreInputs(room, { instances, records, facts, animals }
     provenance.push(...references.rows);
     diagnostics.push(...references.diagnostics);
   }
-  const ledger = automaticObservationField(room, scope, 'ingestSettlementLedger').value;
-  const validScope = sameScope(ledger?.scope, scope), resolutions = [];
+  const input = observationInputs(room, scope).value;
+  if ((input && !Array.isArray(input.registrations)) || (!input && room.current?.records?.observations?.sources
+    ?.some(reference => ['registration_inputs', 'legacy_automatic'].includes(reference.kind))))
+    throw new TypeError('Registration inputs are invalid');
+  const registrations = input?.registrations ?? [], resolutions = [];
   for (const id of provenance) {
     const use = rawUses.find(use => use.id === id.useId);
     const review = declarationReview(room, id.useId);
     if ((!use && !review?.abilityRef) || kindOf(use ?? {}) === 'copy' || id.animalKey == null) continue;
     resolutions.push(...(animalDefinitionFor(id.animalKey, options)?.records?.resolutions?.(room, use, {
-      id, ledger, validScope, review, diagnostic: row => diagnostics.push(row), readGameClock,
+      id, registration: registrations.find(candidate => candidate.kind === id.animalKey && candidate.useId === id.useId) ?? null,
+      review, diagnostic: row => diagnostics.push(row), readGameClock,
       readTargetBoard: (value, gameRound) => readManualFact(value, recruitBoard, { gameRound })
         ?? readIngestFact(value, recruitBoard, { gameRound }),
     }) ?? []));

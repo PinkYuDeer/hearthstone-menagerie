@@ -49,7 +49,7 @@ const pool = (overrides = {}) => ({ scope: { ...scope, ...overrides }, facts: []
 function savedInputs(game, { factPool = null, automatic = {}, savedScope = scope } = {}) {
   game.records.observations.scope = copy(savedScope);
   game.records.observations.attempt = { id: savedScope.attemptId };
-  game.observationInputs = { scope: copy(savedScope), snapshot: null, directObservations: [], factPool, automatic, penalties: [], diagnostics: [],
+  game.observationInputs = { scope: copy(savedScope), snapshot: null, directObservations: [], factPool, automatic, penalties: [], registrations: [], diagnostics: [],
     formal: savedScope.gameUuid === null ? {} : { version: 2, roomRound: game.number, gameUuid: savedScope.gameUuid } };
 }
 const excluded = (source, category) => {

@@ -1,4 +1,4 @@
-import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
+import { observationInputRoom, authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
@@ -232,7 +232,8 @@ test('facts-contract F6 panda: initialized empty human ruling and withdrawal →
   assert.deepEqual(ruling.simultaneousPlayerIds, ['C']);
   assert.deepEqual(ruling.refs, [{ kind: 'panda.ruling', source: 'human', visibility: 'judge',
     identity: { recordId: 'panda:use' }, key: { instanceId: ruling.instanceId } }]);
-  input.observationInputs.automatic.ingestSettlementLedger.registrations['panda:use'].withdrawn = true;
+  saved.withdrawn = true;
+  authorAutomaticField(input, 'ingestSettlementLedger', ledger({ 'panda:use': saved }), scope);
   const withdrawn = readRoomScoreInputs(input).resolutions[0];
   assert.equal(withdrawn.state, 'unknown');
   assert.equal(withdrawn.reason, 'withdrawn');
@@ -244,7 +245,8 @@ test('facts-contract F6 panda: current human adjudication precedes ledger refres
   // the authenticated update and canonical payload are written before the ledger projection.
   for (const kind of ['panda_adjudication', 'request_revision'])
     for (const payload of [{ overrides: [{ playerId: 'B', delta: -1 }] }, { simultaneousPlayerIds: [] }]) {
-    const panda = anchor('panda', {}, { payload, judgeUpdates: [{ id: 'current-human', kind, payload }] });
+    const panda = anchor('panda', {}, { payload, pandaRulingProof: { recordId: 'current-human' },
+      judgeUpdates: [{ id: 'current-human', kind, payload }] });
     const input = room([panda], { picks: { A: panda.review.abilityRef.animalKey }, automatic: { ingestSettlementLedger: ledger({
       'panda:use': { initialized: true, manualOverrides: [{ playerId: 'B', delta: 1 }], manualSimultaneous: ['C'] },
     }) } });
@@ -258,20 +260,18 @@ test('facts-contract F6 panda: current human adjudication precedes ledger refres
 });
 
 for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid'])
-  test(`facts-contract F6: stale ${field} → panda and viper registrations cannot become current rulings`, () => {
+  test(`facts-contract F6: stale ${field} selection → reject registrations at the strict input boundary`, () => {
     const panda = anchor('panda', { id: 'panda' }, { payload: { overrides: [{ playerId: 'B', delta: 1 }] } });
     const viper = use('viper', { id: 'viper', playerId: 'B', payload: { gameRound: 10, targetRank: 2 } }, { payload: { gameRound: 10, targetRank: 2, targetId: 'C' } });
     const data = ledger({ 'panda:panda': { initialized: true, manualOverrides: [{ playerId: 'B', delta: 2 }] },
-      'viper:viper:0': { automatic: true, status: 'recorded', appliedValue: viper.declaration.payload } });
-    data.scope = { ...scope, [field]: field === 'roomRound' ? 2 : 'stale' };
-    // This pure reader contract deliberately supplies a stale detached ledger.
-    // The repository boundary rejects that document earlier; it must not erase
-    // the stale input from this independent downstream-defense test.
-    const input = room([panda, viper], { picks: { A: panda.review.abilityRef.animalKey, B: viper.declaration.animalKey } });
-    input.observationInputs.automatic.ingestSettlementLedger = data;
-    const result = readRoomScoreInputs(input);
-    assert.deepEqual(result.resolutions.map(row => [row.state, row.reason]), [['unknown', 'stale_scope'], ['unknown', 'stale_scope']]);
-    assert.equal(result.resolutions.find(row => row.kind === 'viperTarget').targetId, null);
+      'viper:viper:0': { automatic: true, status: 'recorded', appliedValue: { ...viper.declaration.payload, targetId: 'C' } } });
+    const input = room([panda, viper], { picks: { A: panda.review.abilityRef.animalKey, B: viper.declaration.animalKey },
+      automatic: { ingestSettlementLedger: data } });
+    assert.deepEqual(readRoomScoreInputs(input).resolutions.map(row => row.state), ['known', 'known']);
+    // The original ledger and its compiled sidecar are valid. Only selection is stale;
+    // the adapter must reject it before any animal resolution or target fallback.
+    input.observationInputs.scope = { ...scope, [field]: field === 'roomRound' ? 2 : 'stale' };
+    assert.throws(() => readRoomScoreInputs(input), { name: 'TypeError', message: 'Registration inputs are invalid' });
   });
 
 test('facts-contract F6 viper: current automatic binding → preserve real use ID, hit index and automatic authority', () => {
@@ -286,7 +286,8 @@ test('facts-contract F6 viper: current automatic binding → preserve real use I
   assert.equal(result.provenance.appliedDigest, saved.appliedDigest);
   assert.deepEqual(result.refs, [{ kind: 'viper.target', source: 'ingest_auto', visibility: 'judge',
     identity: { recordId: 'viper:use:0' }, key: { useId: viper.declaration.id, hitIndex: 0 } }]);
-  input.observationInputs.automatic.ingestSettlementLedger.registrations['viper:use:0'].declarationDigest = hashHit({ ...hit, gameRound: 11 });
+  saved.declarationDigest = hashHit({ ...hit, gameRound: 11 });
+  authorAutomaticField(input, 'ingestSettlementLedger', ledger({ 'viper:use:0': saved }), scope);
   assert.equal(readRoomScoreInputs(input).resolutions[0].reason, 'declaration_changed');
 });
 
@@ -294,7 +295,9 @@ test('facts-contract F6 viper: authenticated declaration revision follows a manu
   // Explicit adapter boundary: revise_skill writes its validated payload and
   // judge update before calculateSkills; the target ledger may still hold the old round.
   const payload = { gameRound: 11, targetRank: 2, targetId: 'C' };
-  const viper = use('viper', { payload: { gameRound: payload.gameRound, targetRank: payload.targetRank } }, { payload, judgeUpdates: [{ id: 'revision', kind: 'request_revision', payload }] });
+  const viper = use('viper', { payload: { gameRound: payload.gameRound, targetRank: payload.targetRank } }, { payload,
+    viperTargetProof: { explicitTargetHistory: true, lastRevision: { recordId: 'revision', binding: { ...payload } } },
+    judgeUpdates: [{ id: 'revision', kind: 'request_revision', payload }] });
   const saved = { manual: true, appliedValue: { requestId: viper.declaration.id, hitIndex: 0, ...payload, gameRound: 5 } };
   const input = room([viper], { picks: { A: viper.declaration.animalKey }, automatic: { ingestSettlementLedger: ledger({ 'viper:use:0': saved }) } });
   const ruling = readRoomScoreInputs(input).resolutions[0];
@@ -302,9 +305,13 @@ test('facts-contract F6 viper: authenticated declaration revision follows a manu
   assert.equal(ruling.targetId, payload.targetId); assert.equal(ruling.provenance.recordId, 'revision');
   assert.equal(ruling.refs[0].identity.recordId, 'revision'); assert.equal(ruling.refs[0].source, 'human');
   viper.review.judgeUpdates[0].payload = { ...payload, gameRound: 9 };
+  assert.deepEqual(readRoomScoreInputs(input).resolutions[0], ruling);
+  viper.review.viperTargetProof.lastRevision.binding = { ...payload, gameRound: 9 };
   assert.equal(readRoomScoreInputs(input).resolutions[0].reason, 'declaration_changed');
   viper.review.judgeUpdates[0].payload = payload;
-  input.observationInputs.automatic.ingestSettlementLedger.registrations['viper:use:0'].withdrawn = true;
+  viper.review.viperTargetProof.lastRevision.binding = { ...payload };
+  saved.withdrawn = true;
+  authorAutomaticField(input, 'ingestSettlementLedger', ledger({ 'viper:use:0': saved }), scope);
   assert.equal(readRoomScoreInputs(input).resolutions[0].reason, 'withdrawn');
 });
 
@@ -317,7 +324,7 @@ test('viper/stage04: real target and explicit withdrawal → ignore stale suspen
   viper.review.ingestViperSuspendedHits = [0]; viper.review.executionStatus = 'conflict';
   assert.deepEqual(readRoomScoreInputs(input).resolutions[0], original);
   delete viper.review.ingestViperSuspendedHits; delete viper.review.executionStatus;
-  input.observationInputs.automatic.ingestSettlementLedger = ledger({ 'viper:use:0': { manual: true, withdrawn: true } });
+  authorAutomaticField(input, 'ingestSettlementLedger', ledger({ 'viper:use:0': { manual: true, withdrawn: true } }), scope);
   const result = readRoomScoreInputs(input).resolutions[0];
   assert.equal(result.reason, 'withdrawn'); assert.equal(result.targetId, null);
   assert.equal(result.refs[0].identity.recordId, 'viper:use:0'); assert.equal(result.refs[0].source, 'human');
@@ -328,7 +335,8 @@ test('facts-contract F6 viper: mismatched applied target or declaration → conf
   const saved = { automatic: true, status: 'recorded', appliedValue: { ...viper.declaration.payload, targetId: 'D' } };
   const input = room([viper], { picks: { A: viper.declaration.animalKey }, automatic: { ingestSettlementLedger: ledger({ 'viper:use:0': saved }) } });
   assert.equal(readRoomScoreInputs(input).resolutions[0].state, 'conflict');
-  input.observationInputs.automatic.ingestSettlementLedger.registrations['viper:use:0'].appliedValue.gameRound = 11;
+  saved.appliedValue.gameRound = 11;
+  authorAutomaticField(input, 'ingestSettlementLedger', ledger({ 'viper:use:0': saved }), scope);
   assert.equal(readRoomScoreInputs(input).resolutions[0].reason, 'declaration_changed');
 });
 

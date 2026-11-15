@@ -1,4 +1,4 @@
-import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
+import { observationInputRoom, authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -69,7 +69,8 @@ test('stage04 viper: manual revision and explicit withdrawal → preserve exact 
   const payload = { ...viperHit, gameRound: 11 };
   const update = { id: 'revision', kind: 'request_revision', payload };
   const request = use('viper', { payload: { gameRound: payload.gameRound, targetRank: payload.targetRank } },
-    { payload: { targetId: payload.targetId }, judgeUpdates: [update] });
+    { payload: { targetId: payload.targetId }, judgeUpdates: [update],
+      viperTargetProof: { explicitTargetHistory: true, lastRevision: { recordId: update.id, binding: { ...payload } } } });
   const saved = { manual: true, appliedValue: { ...viperHit } };
   const value = input([request], { automatic: { ingestSettlementLedger: ledger({ 'viper:viper:0': saved }) } });
   const before = structuredClone(value);
@@ -80,11 +81,13 @@ test('stage04 viper: manual revision and explicit withdrawal → preserve exact 
   assert.deepEqual(declarationReview(value, request.declaration).judgeUpdates,
     [{ id: 'revision', kind: 'request_revision', payload: { gameRound: 11, targetRank: 2, targetId: 'C' } }]);
   assert.deepEqual(value, before);
-  value.observationInputs.automatic.ingestSettlementLedger.registrations['viper:viper:0'].withdrawn = true;
+  saved.withdrawn = true;
+  authorAutomaticField(value, 'ingestSettlementLedger', ledger({ 'viper:viper:0': saved }), scope);
   assert.equal(resolution(value).reason, 'withdrawn');
   assert.equal(resolution(value).targetId, null);
   assert.equal(roomRecords(value).decisions.find(row => row.kind === 'viperTarget').withdrawn, true);
-  value.observationInputs.automatic.ingestSettlementLedger.registrations['viper:viper:0'].withdrawn = false;
+  saved.withdrawn = false;
+  authorAutomaticField(value, 'ingestSettlementLedger', ledger({ 'viper:viper:0': saved }), scope);
   request.declaration.withdrawal.active = true;
   assert.equal(resolution(value).reason, 'withdrawn');
   assert.equal(roomRecords(value).declarations[0].withdrawn, true);
@@ -96,12 +99,15 @@ test('stage04 viper: stale scope or changed applied coordinates → no target gu
   const saved = { automatic: true, appliedValue: { requestId: request.declaration.id, hitIndex: 0, ...viperHit } };
   const data = ledger({ 'viper:viper:0': saved });
   const value = input([request], { automatic: { ingestSettlementLedger: data } });
-  value.observationInputs.automatic.ingestSettlementLedger.scope = { ...scope, attemptId: 'old' };
-  assert.equal(resolution(value).reason, 'stale_scope');
-  value.observationInputs.automatic.ingestSettlementLedger.scope = scope;
-  value.observationInputs.automatic.ingestSettlementLedger.registrations['viper:viper:0'].appliedValue.gameRound++;
+  assert.equal(resolution(value).state, 'known');
+  value.observationInputs.scope = { ...scope, attemptId: 'old' };
+  assert.throws(() => resolution(value), { name: 'TypeError', message: 'Registration inputs are invalid' });
+  value.observationInputs.scope = { ...scope };
+  saved.appliedValue.gameRound++;
+  authorAutomaticField(value, 'ingestSettlementLedger', data, scope);
   assert.equal(resolution(value).reason, 'declaration_changed');
-  value.observationInputs.automatic.ingestSettlementLedger.registrations['viper:viper:0'].appliedValue = { ...viperHit, targetId: 'D' };
+  saved.appliedValue = { ...viperHit, targetId: 'D' };
+  authorAutomaticField(value, 'ingestSettlementLedger', data, scope);
   assert.equal(resolution(value).state, 'conflict');
 });
 

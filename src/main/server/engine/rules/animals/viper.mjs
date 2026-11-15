@@ -99,75 +99,55 @@ const registrations = [
 ];
 
 // 记录读取：原声明与目标来源解析在本定义内，不在评分时重验或补造来源。
-const list = value => Array.isArray(value) ? value : [];
 const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, value[key]]));
 
 const digestHit = hit => createHash('sha256')
   .update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
 const records = {
-  resolutions(room, use, { id, ledger, validScope, diagnostic, readGameClock, readTargetBoard }) {
-    function viperHits(payload = {}) {
-      if (!Array.isArray(payload.hits)) return [select(payload, ['gameRound', 'targetRank', 'targetId'])];
-      return payload.hits.length === 1
-        ? [{ ...payload.hits[0], ...select(payload, ['gameRound', 'targetRank', 'targetId']) }] : payload.hits;
+  resolutions(room, use, { id, registration, review, diagnostic, readGameClock, readTargetBoard }) {
+    const hitIndex = 0, hit = { ...select(use.payload, ['gameRound', 'targetRank']), ...select(review?.payload, ['targetId']) };
+    const manual = registration?.source === 'manual-registration', automatic = registration?.source === 'automatic-binding';
+    const row = { ...id, kind: 'viperTarget', hitIndex, ...select(hit, ['gameRound', 'targetRank']),
+      targetId: null, state: 'unknown', authority: manual || !registration ? 'human' : 'ingest_auto',
+      withdrawn: declarationIsWithdrawn(use) || registration?.withdrawn === true,
+      provenance: registration?.proof ?? { recordType: 'skill', recordId: `viper:${use.id}:${hitIndex}` } };
+    const observedClock = readGameClock(room), clock = observedClock.state === 'known' ? observedClock.value : null;
+    row.pastGameEnd = clock?.phase === 'complete' && clock.gameRound < hit.gameRound;
+    if (row.withdrawn) return [{ ...row, reason: 'withdrawn' }];
+    const revision = review?.viperTargetProof?.lastRevision, revisedHit = revision?.binding;
+    if (manual && revisedHit && hit.targetId != null && hit.targetId !== ''
+      && ['gameRound', 'targetRank', 'targetId'].every(field => revisedHit[field] === hit[field]))
+      return [{ ...row, targetId: hit.targetId, state: 'known', authority: 'human',
+        provenance: { recordType: 'judgeUpdate', recordId: revision.recordId } }];
+    if (registration?.declarationDigest && registration.declarationDigest !== digestHit(hit))
+      return [{ ...row, reason: 'declaration_changed' }];
+    const applied = registration?.applied;
+    if (applied && (applied.requestId != null && applied.requestId !== use.id || applied.hitIndex != null && applied.hitIndex !== hitIndex
+      || applied.gameRound != null && applied.gameRound !== hit.gameRound
+      || applied.targetRank != null && applied.targetRank !== hit.targetRank))
+      return [{ ...row, reason: 'declaration_changed' }];
+    if (automatic && !applied) return [{ ...row, reason: 'missing_applied_value' }];
+    if (automatic && !registration.declarationDigest && (applied?.gameRound !== hit.gameRound || applied?.targetRank !== hit.targetRank))
+      return [{ ...row, reason: 'declaration_unproven' }];
+    if (automatic && applied?.targetId !== hit.targetId) {
+      diagnostic({ code: 'viper_resolution_target_mismatch', useId: use?.id ?? null, hitIndex });
+      return [{ ...row, state: 'conflict', reason: 'target_mismatch' }];
     }
-    function viperResolution(room, use, id, hit, hitIndex, saved, validScope, diagnostics, { readGameClock, readTargetBoard }) {
-      const row = { ...id, kind: 'viperTarget', hitIndex, ...select(hit, ['gameRound', 'targetRank']),
-        targetId: null, state: 'unknown', authority: saved?.manual || !saved ? 'human' : 'ingest_auto',
-        withdrawn: declarationIsWithdrawn(use) || saved?.withdrawn === true,
-        provenance: { recordType: saved ? 'settlementRegistration' : 'skill', recordId: saved?.key ?? `viper:${use.id}:${hitIndex}`,
-          ...select(saved, ['status', 'manual', 'automatic', 'withdrawn', 'appliedValue',
-            'declarationDigest', 'appliedDigest', 'reviewedDigest']) } };
-      const observedClock = readGameClock(room);
-      const clock = observedClock.state === 'known' ? observedClock.value : null;
-      row.pastGameEnd = clock?.phase === 'complete' && clock.gameRound < Number(hit.gameRound);
-      if (saved && !validScope) return { ...row, reason: 'stale_scope' };
-      if (row.withdrawn) return { ...row, reason: 'withdrawn' };
-      const revision = list(declarationReview(room, use)?.judgeUpdates)
-        .findLast(update => update.kind === 'request_revision' && update.id != null);
-      const revisedHit = revision && viperHits(revision.payload)[hitIndex];
-      if (saved?.manual && revisedHit && hit.targetId != null && hit.targetId !== ''
-        && ['gameRound', 'targetRank', 'targetId'].every(field => revisedHit[field] === hit[field]))
-        return { ...row, targetId: hit.targetId, state: 'known', authority: 'human',
-          provenance: { recordType: 'judgeUpdate', recordId: revision.id } };
-      if (saved?.declarationDigest && saved.declarationDigest !== digestHit(hit)) return { ...row, reason: 'declaration_changed' };
-      const applied = saved?.appliedValue;
-      if (applied && (applied.requestId != null && applied.requestId !== use.id || applied.hitIndex != null && applied.hitIndex !== hitIndex
-        || applied.gameRound != null && applied.gameRound !== hit.gameRound
-        || applied.targetRank != null && applied.targetRank !== hit.targetRank))
-        return { ...row, reason: 'declaration_changed' };
-      if (saved?.automatic && !saved.manual && !applied) return { ...row, reason: 'missing_applied_value' };
-      if (saved?.automatic && !saved.manual && !saved.declarationDigest
-        && (applied?.gameRound !== hit.gameRound || applied?.targetRank !== hit.targetRank))
-        return { ...row, reason: 'declaration_unproven' };
-      if (saved?.automatic && !saved.manual && applied?.targetId !== hit.targetId) {
-        diagnostics({ code: 'viper_resolution_target_mismatch', useId: use?.id ?? null, hitIndex });
-        return { ...row, state: 'conflict', reason: 'target_mismatch' };
-      }
-      const targetId = saved?.automatic && !saved.manual ? applied?.targetId : hit.targetId;
-      if (targetId != null && targetId !== '') return { ...row, targetId, state: 'known',
-        authority: saved?.manual || !saved?.automatic ? 'human' : 'ingest_auto' };
-      const explicit = Object.hasOwn(hit, 'targetId') || saved?.manual
-        || list(declarationReview(room, use)?.judgeUpdates).some(update => update.kind === 'viper_target_confirmation'
-          || update.kind === 'request_revision'
-          && (Object.hasOwn(update.payload ?? {}, 'targetId') || update.payload?.hits?.some(value => Object.hasOwn(value, 'targetId'))));
-      if (!explicit) {
-        const observed = readTargetBoard(room, hit.gameRound);
-        const board = observed?.value?.players, ids = room.players.map(player => player.id);
-        const complete = observed?.state === 'known' && Array.isArray(board) && board.length === 8
-          && new Set(board.map(player => player.playerId)).size === 8 && new Set(board.map(player => player.place)).size === 8
-          && board.every(player => ids.includes(player.playerId)
-            && Number.isSafeInteger(player.place) && player.place >= 1 && player.place <= 8
-            && Number.isFinite(player.health));
-        const target = complete ? board.find(player => player.place === hit.targetRank && player.health > 0) : null;
-        if (target) return { ...row, targetId: target.playerId, state: 'known', authority: observed.source,
-          provenance: { recordType: 'physicalBoard', recordId: `board:${hit.gameRound}`, refs: observed.refs ?? [] } };
-      }
-      return { ...row, reason: 'awaiting_target' };
+    const targetId = automatic ? applied?.targetId : hit.targetId;
+    if (targetId != null && targetId !== '') return [{ ...row, targetId, state: 'known', authority: automatic ? 'ingest_auto' : 'human' }];
+    const explicit = Object.hasOwn(hit, 'targetId') || manual || review?.viperTargetProof?.explicitTargetHistory === true;
+    if (!explicit) {
+      const observed = readTargetBoard(room, hit.gameRound), board = observed?.value?.players, ids = room.players.map(player => player.id);
+      const complete = observed?.state === 'known' && Array.isArray(board) && board.length === 8
+        && new Set(board.map(player => player.playerId)).size === 8 && new Set(board.map(player => player.place)).size === 8
+        && board.every(player => ids.includes(player.playerId) && Number.isSafeInteger(player.place)
+          && player.place >= 1 && player.place <= 8
+          && Number.isFinite(player.health));
+      const target = complete ? board.find(player => player.place === hit.targetRank && player.health > 0) : null;
+      if (target) return [{ ...row, targetId: target.playerId, state: 'known', authority: observed.source,
+        provenance: { recordType: 'physicalBoard', recordId: `board:${hit.gameRound}`, refs: observed.refs ?? [] } }];
     }
-    return [{ ...select(use.payload, ['gameRound', 'targetRank']),
-      ...select(declarationReview(room, use)?.payload, ['targetId']) }].map((hit, hitIndex) => viperResolution(room, use, id, hit, hitIndex,
-      ledger?.registrations?.[`viper:${use.id}:${hitIndex}`], validScope, diagnostic, { readGameClock, readTargetBoard }));
+    return [{ ...row, reason: 'awaiting_target' }];
   },
   payloadInput(_room, _use, { payload, pick }) {
     const hits = Array.isArray(payload.hits) ? payload.hits

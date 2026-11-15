@@ -14,6 +14,7 @@ import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+import { recordAnimalReviewProof } from '#server/engine/room/records/animal-review-proofs.mjs';
 
 const clone = structuredClone;
 const phases = ['pregame', 'playing', 'postgame'];
@@ -270,7 +271,9 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     requireRandomLock(room, use, validated, ctx);
     if (kindOf(use) === 'copy' && JSON.stringify(previousPayload) !== JSON.stringify(validated.payload)) withdrawDependents(uses, skills, use, ctx, 'copy_revised');
     review.judgeUpdates ??= [];
-    review.judgeUpdates.push(mutationAudit(ctx, 'request_revision', { payload: clone(validated.payload), previousPayload, previousStatus: review.status }));
+    const audit = mutationAudit(ctx, 'request_revision', { payload: clone(validated.payload), previousPayload, previousStatus: review.status });
+    review.judgeUpdates.push(audit);
+    recordAnimalReviewProof(review, audit, ruleSetFor(ctx).animals.find(animal => animal.key === validated.animalKey));
     Object.assign(use, { payload: clone(validated.payload), revision: use.revision + 1 });
     delete review.payload;
     Object.assign(review, { status: 'approved', reviewAuthority: 'system', resolvedAt: ctx.at, approvedAt: review.approvedAt ?? ctx.at,
@@ -308,8 +311,10 @@ export const PREGAME_COMMANDS = [request(false), request(true),
       delete review.payload;
       Object.assign(review, { status: 'approved', reviewAuthority: 'system', resolvedAt: ctx.at, approvedAt: review.approvedAt ?? ctx.at,
         ...(changed ? { evidenceRevision: (review.evidenceRevision ?? 0) + 1 } : {}) });
-      review.judgeUpdates ??= []; review.judgeUpdates.push(mutationAudit(ctx, server(ctx) ? 'automatic_acceptance' : 'request_revision',
-        { previousPayload, payload: clone(validated.payload), note: payload.note ?? '' }));
+      const audit = mutationAudit(ctx, server(ctx) ? 'automatic_acceptance' : 'request_revision',
+        { previousPayload, payload: clone(validated.payload), note: payload.note ?? '' });
+      (review.judgeUpdates ??= []).push(audit);
+      recordAnimalReviewProof(review, audit, ruleSetFor(ctx).animals.find(animal => animal.key === validated.animalKey));
     }
     return { patch: /** @satisfies {DraftRecordPatch} */ (
 { 'current.records.declarations.uses': uses, 'current.records.decisions.declarationReviews': skills }

@@ -915,7 +915,7 @@ function pageRole(room, request) {
   return roleForSkill(room, abilitySource(room, request));
 }
 function pageReview(review) {
-  return { ...clone(without(review, new Set([...deletedSkill, 'abilityRef', 'reviewAuthority']))),
+  return { ...clone(without(review, new Set([...deletedSkill, 'abilityRef', 'reviewAuthority', 'pandaRulingProof', 'viperTargetProof']))),
     ...(review.reviewAuthority != null ? { autoAccepted: review.reviewAuthority === 'system' } : {}) };
 }
 /** This module alone translates declaration and review records to the page DTO. */

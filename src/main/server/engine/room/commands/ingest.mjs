@@ -10,6 +10,7 @@ import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-revi
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+import { recordViperReviewProof } from '#server/engine/room/records/animal-review-proofs.mjs';
 
 const phases = ['playing', 'postgame', 'settlement'];
 const recordPaths = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'].map(key => `current.records.observations.${key}`)
@@ -114,8 +115,10 @@ const viper = { type: 'confirm_viper_target', authority: ['judge'], phases,
     next.payload = { ...next.payload, targetId };
     declaration.revision += 1;
     next.evidenceRevision = (next.evidenceRevision ?? 0) + 1;
-    (next.judgeUpdates ??= []).push({ id: ctx.id(), kind: 'viper_target_confirmation', createdAt: ctx.at,
-      payload: { targetId }, actor: { role: 'judge', id: ctx.actor.id }, previousTargetId });
+    const audit = { id: ctx.id(), kind: 'viper_target_confirmation', createdAt: ctx.at,
+      payload: { targetId }, actor: { role: 'judge', id: ctx.actor.id }, previousTargetId };
+    (next.judgeUpdates ??= []).push(audit);
+    recordViperReviewProof(next, audit);
     return { patch: /** @satisfies {DraftRecordPatch} */ (
 { 'current.records.decisions.declarationReviews': skills, 'current.records.declarations.uses': uses }
 ) };

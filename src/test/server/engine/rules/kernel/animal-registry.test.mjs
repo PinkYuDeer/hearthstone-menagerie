@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createAnimalRegistry, loadAnimal, loadAnimals } from '#server/engine/rules/animal-registry.mjs';
 import { createRuleSet, animalKeyOf, isAnimalKey } from '#server/engine/rules/ruleset.mjs';
+import { animalKeyForModule, ANIMAL_MODULES } from '#server/engine/rules/animal-keys.mjs';
 import { validateAnimalDefinition } from '#server/engine/rules/define-animal.mjs';
 
 const moduleEntry = key => ({ key, url: `file:///synthetic/${key}.mjs` });
@@ -96,4 +97,11 @@ test('complete bootstrap preserves every original catalog identity and validates
     assert.equal(ANIMAL_NAMES[animal.key], animal.catalog.name);
   }
   assert.deepEqual(loadAnimals(['elephant']).map(row => row.key), ['elephant']);
+});
+
+test('schema module references use discovered URL membership without inventing or evaluating identities', () => {
+  for (const entry of ANIMAL_MODULES) assert.equal(animalKeyForModule(entry.url), entry.key);
+  assert.equal(animalKeyForModule(import.meta.resolve('#server/engine/rules/animals/panda.mjs')), 'panda');
+  assert.throws(() => animalKeyForModule('file:///synthetic/panda.mjs'), /Unknown animal module URL/);
+  assert.throws(() => animalKeyForModule('panda'), /Unknown animal module URL/);
 });

@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
+import { compileRegistrationInputDocument } from '#server/engine/room/records/registration-inputs.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import { acceptCompanionObservation } from '#server/ingest/integration/ingest-companion-observation.mjs';
@@ -318,7 +319,8 @@ test('observation resolution: legacy evidence requires both the hashed carrier c
     if (key === 'roomId') switched.id = change;
     if (key === 'roomRound') switched.roundNumber = change;
     assert.deepEqual(resolve(switched, repo).automatic, {}, key);
-    assert.deepEqual(resolve(switched, repo).diagnostics, [{ code: 'observation_document_invalid', reference }], key);
+    assert.deepEqual(resolve(switched, repo).diagnostics, [{ code: 'observation_document_invalid', reference },
+      { code: 'observation_registration_inputs_invalid', reference }], key);
     for (const nested of ['scope', 'proof', 'accepted']) {
       const changedValue = structuredClone(value), altered = { ...scope, [key]: change };
       if (nested === 'scope') changedValue.scope = altered;
@@ -328,20 +330,24 @@ test('observation resolution: legacy evidence requires both the hashed carrier c
       injected.current.records.observations.sources = [];
       const replacement = originalSource(injected, repo, 'legacy_automatic', { scope, field, value: changedValue });
       assert.deepEqual(resolve(injected, repo).automatic, {}, `${nested}.${key}`);
-      assert.deepEqual(resolve(injected, repo).diagnostics, [{ code: 'observation_document_invalid', reference: replacement }]);
+      assert.deepEqual(resolve(injected, repo).diagnostics, [{ code: 'observation_document_invalid', reference: replacement },
+        { code: 'observation_registration_inputs_invalid', reference: replacement }]);
     }
   }
   const unscoped = structuredClone(input);
   unscoped.current.records.observations.sources = [];
   const old = originalSource(unscoped, repo, 'legacy_automatic', { field, value });
   assert.deepEqual(resolve(unscoped, repo).automatic, {});
-  assert.deepEqual(resolve(unscoped, repo).diagnostics, [{ code: 'observation_document_invalid', reference: old }]);
+  assert.deepEqual(resolve(unscoped, repo).diagnostics, [{ code: 'observation_document_invalid', reference: old },
+    { code: 'observation_registration_inputs_invalid', reference: old }]);
 });
 
 test('observation resolution: unbound history may follow the same attempt only with a verified selected seal', () => {
   const { input, repo } = sealedFixture(), records = input.current.records.observations;
   const scope = { ...records.scope, gameUuid: null }, field = 'ingestSettlementLedger';
   const reference = originalSource(input, repo, 'legacy_automatic', { scope, field, value: { scope, automaticPlacements: ['A'] } });
+  const canonical = compileRegistrationInputDocument(reference, repo.resolve(reference));
+  originalSource(input, repo, canonical.kind, canonical.payload);
   const promoted = resolve(input, repo);
   assert.deepEqual(promoted.automatic[field].scope, records.scope);
   assert.deepEqual(repo.resolve(reference).payload.value.scope, scope);
@@ -349,7 +355,9 @@ test('observation resolution: unbound history may follow the same attempt only w
   records.watermarks.snapshot = null;
   const withoutSeal = resolve(input, repo);
   assert.deepEqual(withoutSeal.automatic, {});
-  assert.deepEqual(withoutSeal.diagnostics, [{ code: 'observation_document_invalid', reference }]);
+  assert.deepEqual(withoutSeal.diagnostics, [{ code: 'observation_document_invalid', reference },
+    { code: 'observation_registration_inputs_invalid', reference: records.sources.at(-1) },
+    { code: 'observation_registration_inputs_invalid', reference }]);
 });
 
 test('observation resolution: engine reads receive resolved inputs while serialization retains only O references', () => {

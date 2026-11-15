@@ -105,28 +105,23 @@ const registrations = [
 
 // 记录读取：保持人工裁定、撤回与来源优先级，只搬移原适配器的解析。
 const list = value => Array.isArray(value) ? value : [];
-const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, value[key]]));
 const records = {
-  resolutions(_room, _declaration, { id, ledger, validScope, review }) {
-    function pandaResolution(use, id, saved, validScope) {
-      const common = { ...id, kind: 'pandaRuling', withdrawn: saved?.withdrawn === true };
-      if (saved && !validScope) return { ...common, state: 'unknown', reason: 'stale_scope', overrides: [], simultaneousPlayerIds: [] };
-      if (saved?.withdrawn) return { ...common, state: 'unknown', reason: 'withdrawn', overrides: [], simultaneousPlayerIds: [] };
-      // 已认证命令的原始裁定早于 ledger 投影刷新，显式空裁定同样优先。
-      const adjudication = list(use.judgeUpdates)
-        .findLast(row => ['panda_adjudication', 'request_revision'].includes(row.kind) && row.id != null);
-      if (adjudication) return { ...common, state: 'known', authority: 'human',
-        overrides: use.payload?.overrides ?? [], simultaneousPlayerIds: use.payload?.simultaneousPlayerIds ?? [],
-        provenance: { recordType: 'judgeUpdate', recordId: adjudication.id } };
-      if (saved?.automatic && !saved.initialized) return { ...common, state: 'unknown',
-        reason: 'unproven_human_ruling', overrides: [], simultaneousPlayerIds: [] };
-      return { ...common, state: 'known', authority: 'human',
-        overrides: saved?.initialized ? saved.manualOverrides ?? [] : use.payload?.overrides ?? [],
-        simultaneousPlayerIds: saved?.initialized ? saved.manualSimultaneous ?? [] : use.payload?.simultaneousPlayerIds ?? [],
-        provenance: { recordType: saved ? 'settlementRegistration' : 'skill', recordId: saved?.key ?? `panda:${use.id}`,
-          ...select(saved, ['status', 'automatic', 'initialized', 'reviewedDigest']) } };
-    }
-    return [pandaResolution(review ?? { id: id.useId }, id, ledger?.registrations?.[`panda:${id.useId}`], validScope)];
+  resolutions(_room, _declaration, { id, registration, review }) {
+    const common = { ...id, kind: 'pandaRuling', withdrawn: registration?.withdrawn === true };
+    if (registration?.sourceWithdrawal === 'withdrawn') return [{ ...common, state: 'unknown',
+      reason: 'withdrawn', overrides: [], simultaneousPlayerIds: [] }];
+    const adjudication = review?.pandaRulingProof;
+    if (adjudication) return [{ ...common, state: 'known', authority: 'human',
+      overrides: review.payload?.overrides ?? [], simultaneousPlayerIds: review.payload?.simultaneousPlayerIds ?? [],
+      provenance: { recordType: 'judgeUpdate', recordId: adjudication.recordId } }];
+    const input = registration?.input;
+    if (input?.source === 'unattested-automatic') return [{ ...common, state: 'unknown',
+      reason: 'unproven_human_ruling', overrides: [], simultaneousPlayerIds: [] }];
+    return [{ ...common, state: 'known', authority: 'human',
+      overrides: input?.source === 'recorded-human' ? input.overrides : review?.payload?.overrides ?? [],
+      simultaneousPlayerIds: input?.source === 'recorded-human'
+        ? input.simultaneousPlayerIds : review?.payload?.simultaneousPlayerIds ?? [],
+      provenance: registration?.proof ?? { recordType: 'skill', recordId: `panda:${id.useId}` } }];
   },
   decisionPayload(_room, _use, { update, payload, pick }) {
     return update.kind === 'panda_adjudication' ? pick(payload, ['simultaneousPlayerIds', 'overrides']) : null;
