@@ -164,6 +164,12 @@ export function convertObservationsSection(section, { room, roomRound, formalOwn
 
 /** A copied original keeps its hash. Each normalized input is a separately hashed, linked document. */
 function convertInputDocuments(observations, sourceView, label, room, section, roomRound) {
+  // Admission metadata is not part of the sealed original or its content hash.
+  let admissionChanged = false;
+  for (const admission of observations.admissions ?? []) if (admission.kind === 'ingest_reconcile') {
+    admission.kind = 'reconcile';
+    admissionChanged = true;
+  }
   const penaltyChanged = convertCompiledInputs(observations, sourceView, label, room, section, roomRound,
     'formalExecutionPenalties', 'penalty_inputs', 'penalty', compilePenaltyInputDocument);
   const registrationChanged = convertCompiledInputs(observations, sourceView, label, room, section, roomRound,
@@ -186,7 +192,7 @@ function convertInputDocuments(observations, sourceView, label, room, section, r
   const target = sourceView.stage(prepared);
   if (existing.length) assert.deepEqual(existing[0], target, label + ': compiled source input differs');
   else observations.sources = [...sources, target];
-  return penaltyChanged || registrationChanged || existing.length === 0;
+  return admissionChanged || penaltyChanged || registrationChanged || existing.length === 0;
 }
 
 function convertCompiledInputs(observations, sourceView, label, room, section, roomRound, field, kind, name, compile) {

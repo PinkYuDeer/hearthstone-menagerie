@@ -45,7 +45,7 @@ function snapshotOptions(ctx, kind) {
 // The single sealed entry also carries the website room-event cursor. The
 // roster/battle/leaderboard display is projected by public-room from the
 // admitted evidence; only the cursor metadata is a record here.
-const reconcile = { type: 'reconcile_rules', authority: ['capability:ingest_reconcile'], phases, recordPaths,
+const reconcile = { type: 'reconcile_rules', authority: ['capability:reconcile'], phases, recordPaths,
   result: true, noChange: true,
   validate(room, payload, ctx) {
     exact(payload, ['snapshot', 'roomEvent', 'refreshCatalog']);
@@ -62,7 +62,7 @@ const reconcile = { type: 'reconcile_rules', authority: ['capability:ingest_reco
     // Exact replay of the same sealed event is a no-op: no extraction, no
     // derivation, no revision or evidence-history growth.
     if (!payload.refreshCatalog && roomEventNoop(room, payload)) return { patch: {}, changed: false, result: { changed: false } };
-    const accepted = acceptIngestSnapshot(room, payload.snapshot, { ...snapshotOptions(ctx, 'ingest_reconcile'), force: payload.refreshCatalog === true });
+    const accepted = acceptIngestSnapshot(room, payload.snapshot, { ...snapshotOptions(ctx, 'reconcile'), force: payload.refreshCatalog === true });
     const roomEvent = payload.roomEvent ? structuredClone(payload.roomEvent) : null;
     if (!accepted.changed) {
       const patch = roomEvent ? { 'current.records.observations.watermarks': {

@@ -40,6 +40,7 @@ test('private ingest entry: sealed observations → one derivation, exact replay
   assert.equal(f.calls() - before, 1);
   assert.equal(createRoomFacts(f.raw()).get('board.recruitStart', { gameRound: 4 }).state, 'known');
   assert.equal(selectedCompanionSnapshot(f.raw()).digest, snapshot.digest);
+  assert.equal(f.raw().current.records.observations.admissions.at(-1).kind, 'reconcile');
   const state = f.engine.serialize();
   assert.deepEqual(ingestFacts(f, snapshot), { changed: false });
   assert.deepEqual(f.engine.serialize(), state); assert.equal(f.calls() - before, 1);
@@ -53,9 +54,9 @@ test('capability table: browser identities and forged symbols cannot enter inges
   const f = fixture(), snapshot = boardSnapshot(f);
   for (const token of ['judge', 'player-A', 'observer', null])
     unchanged(f, () => f.act('reconcile_rules', { snapshot }, token));
-  unchanged(f, () => f.act('reconcile_rules', { snapshot }, null, Symbol('ingest_reconcile')));
+  unchanged(f, () => f.act('reconcile_rules', { snapshot }, null, Symbol('reconcile')));
   unchanged(f, () => runIngestCommand(f.engine, 'room', { type: 'reconcile_rules', snapshot }, 'companion'));
-  assert.throws(() => new RoomEngine({}, { capabilities: { ingest_reconcile: Symbol('forged') } }), /private/);
+  assert.throws(() => new RoomEngine({}, { capabilities: { reconcile: Symbol('forged') } }), /private/);
   assert.throws(() => new RoomEngine({}, { capabilities: { companion: Symbol('forged') } }), /private/);
 });
 
@@ -66,7 +67,7 @@ test('reconcile entry: the ingest capability only admits the fixed raw snapshot,
   assert.deepEqual(admitted.raw().current.records.decisions.declarationReviews, []); assert.deepEqual(admitted.raw().current.records.receipts.executionConfirmations ?? [], []);
   assert.equal(selectedCompanionSnapshot(admitted.raw()).digest, sealed.digest);
   const f = fixture(), snapshot = boardSnapshot(f);
-  unchanged(f, () => runIngestCommand(f.engine, 'room', { type: 'reconcile_rules', snapshot, verdict: 'satisfied' }, 'ingest_reconcile'), 400);
+  unchanged(f, () => runIngestCommand(f.engine, 'room', { type: 'reconcile_rules', snapshot, verdict: 'satisfied' }, 'reconcile'), 400);
   for (const type of ['finish_game', 'complete_skill_collaboration', 'resolve_skill', 'bind_god', 'record_pufferfish_order'])
     unchanged(f, () => f.engine.applyCompanionAction('room', { type }));
 });

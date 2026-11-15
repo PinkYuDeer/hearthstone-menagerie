@@ -68,7 +68,7 @@ export class RoomEngine {
     // the display projection is derived from the admitted evidence on read.
     const { roomEvent = null, refreshCatalog = false, ...admission } = options;
     return runIngestCommand(this, id, { type: 'reconcile_rules', snapshot,
-      ...(roomEvent ? { roomEvent } : {}), ...(refreshCatalog ? { refreshCatalog: true } : {}) }, 'ingest_reconcile', admission);
+      ...(roomEvent ? { roomEvent } : {}), ...(refreshCatalog ? { refreshCatalog: true } : {}) }, 'reconcile', admission);
   }
   /** Public result reads: frozen archive when finished, last projection otherwise.
    * Pure reads — they never derive, refresh or write the room record. */

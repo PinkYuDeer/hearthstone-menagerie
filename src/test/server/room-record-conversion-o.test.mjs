@@ -11,6 +11,9 @@ import { createObservationRepository } from '#server/ingest/integration/observat
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { convertRoomRecords, convertRoomRecordsCopy } from '#scripts/maintenance/convert-rooms-latest.mjs';
 import { convertObservationsSection } from '#scripts/maintenance/room-record-conversion/observations.mjs';
+import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
+import { room as liveRoom, at } from '#test/server/engine/room/support/fixture.mjs';
+import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
 
 // Handwritten historical storage inputs; no replay expectations or current-engine state is fabricated.
 const scope = { roomId: 'old-room', roomRound: 1, attemptId: 'old-attempt', gameUuid: 'old-game' };
@@ -184,4 +187,36 @@ test('copy conversion: invalid source aborts the transaction and deletes only it
   assert.throws(() => convertRoomRecordsCopy(source, output), /source room does not match/);
   assert.equal(existsSync(output), false);
   assert.equal(sourceHash(source), hash);
+});
+
+test('observations conversion: original and already-converted admissions rename metadata once without changing sealed bytes or hashes', () => {
+  for (const precompiled of [false, true]) {
+    const room = liveRoom(), current = room.current, view = createObservationRepository().begin();
+    for (const field of ['combatReports', 'battleReports', 'damageReports']) delete current[field];
+    const snapshot = sealedBoard(room);
+    const accepted = acceptIngestSnapshot(room, snapshot, { at, id: () => 'original-admission',
+      kind: 'reconcile', observationSources: view });
+    for (const [path, value] of Object.entries(accepted.patch)) {
+      const parts = path.split('.'); let target = room;
+      for (const field of parts.slice(0, -1)) target = target[field];
+      target[parts.at(-1)] = structuredClone(value);
+    }
+    const options = { room, roomRound: 1, label: 'stored.current', sourceView: view };
+    if (precompiled) assert.equal(convertObservationsSection(current, options), true);
+    const records = current.records.observations;
+    records.admissions[0].kind = 'ingest_reconcile';
+    const expected = structuredClone(records.admissions); expected[0].kind = 'reconcile';
+    const originals = records.sources.map(reference => ({ reference: structuredClone(reference),
+      bytes: JSON.stringify(view.resolve(reference)) }));
+    assert.equal(convertObservationsSection(current, options), true);
+    assert.deepEqual(records.admissions, expected);
+    for (const { reference, bytes } of originals) {
+      assert.equal(JSON.stringify(view.resolve(reference)), bytes);
+      assert.equal(contentHash(view.resolve(reference)), reference.documentHash);
+      assert.ok(records.sources.some(row => row.kind === reference.kind && row.documentHash === reference.documentHash));
+    }
+    const before = structuredClone(current);
+    assert.equal(convertObservationsSection(current, options), false);
+    assert.deepEqual(current, before);
+  }
 });

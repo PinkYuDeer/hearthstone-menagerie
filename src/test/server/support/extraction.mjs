@@ -46,7 +46,7 @@ function patched(room, patch) {
 export function admitSnapshot(room, snapshot, { at, id, getVerifiedCardCatalog, refreshCatalog = false, observationRepository } = {}) {
   if (!observationRepository) throw new TypeError('Extraction admission requires an explicit observation repository');
   const view = observationRepository.begin(), options = { getVerifiedCardCatalog };
-  const accepted = acceptIngestSnapshot(room, snapshot, { at, id, kind: 'ingest_reconcile', getVerifiedCardCatalog,
+  const accepted = acceptIngestSnapshot(room, snapshot, { at, id, kind: 'reconcile', getVerifiedCardCatalog,
     force: refreshCatalog, observationSources: view });
   if (!accepted.changed) return { changed: false, room };
   let input = patched(room, accepted.patch);
