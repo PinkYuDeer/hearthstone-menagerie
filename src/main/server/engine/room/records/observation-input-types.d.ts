@@ -117,7 +117,7 @@ export type HistoricalAutomaticInputField = 'id' | 'killerId' | 'victimId' | 'ga
   | 'selfCount' | 'opponentCount' | 'selfHealth' | 'opponentHealth' | 'survived' | 'armor' | 'noTrigger'
   | 'entries' | 'eventIds' | 'coinCap' | 'revision' | 'playerName' | 'reportIds' | 'directRecorded';
 export type HistoricalAutomaticRow<Input> = Input extends object
-  ? Partial<Pick<Input, Extract<keyof Input, HistoricalAutomaticInputField>>> & HistoricalAutomaticMetadata : never;
+  ? Partial<Pick<Input, Extract<HistoricalAutomaticInputField, keyof Input>>> & HistoricalAutomaticMetadata : never;
 export type HistoricalAcceptedFact<Value> = {
   scope?: FactScope; status?: string; authority?: string; value?: Value | null; dispute?: OriginalObservationValue;
   eventId?: string; sealId?: string; cursor?: number; roomRev?: number; contextRevision?: number;

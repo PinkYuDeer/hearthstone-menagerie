@@ -11,11 +11,12 @@ const object = value => value !== null && typeof value === 'object' && !Array.is
 function revisionBinding(update) {
   const payload = update.payload;
   if (!object(payload)) return null;
-  const hits = payload.hits;
+  const hits = 'hits' in payload ? payload.hits : undefined;
   const hit = Array.isArray(hits) ? hits.length === 1
     ? { ...(object(hits[0]) ? hits[0] : {}), ...Object.fromEntries(['gameRound', 'targetRank', 'targetId']
       .filter(key => own(payload, key)).map(key => [key, payload[key]])) } : hits[0] : payload;
-  if (!object(hit) || typeof hit.gameRound !== 'number' || typeof hit.targetRank !== 'number'
+  if (!object(hit) || !('gameRound' in hit) || !('targetRank' in hit) || !('targetId' in hit)
+    || typeof hit.gameRound !== 'number' || typeof hit.targetRank !== 'number'
     || !Number.isSafeInteger(hit.gameRound) || !Number.isSafeInteger(hit.targetRank)
     || typeof hit.targetId !== 'string' || hit.targetId === '') return null;
   return { gameRound: hit.gameRound, targetRank: hit.targetRank, targetId: hit.targetId };
@@ -33,7 +34,8 @@ export function recordPandaReviewProof(review, update) {
 export function recordViperReviewProof(review, update) {
   const payload = update.payload;
   const explicit = update.kind === 'viper_target_confirmation' || update.kind === 'request_revision'
-    && (own(payload, 'targetId') || (object(payload) && Array.isArray(payload.hits) && payload.hits.some(hit => own(hit, 'targetId'))));
+    && (own(payload, 'targetId') || (object(payload) && 'hits' in payload && Array.isArray(payload.hits)
+      && payload.hits.some(hit => own(hit, 'targetId'))));
   const revision = update.kind === 'request_revision' && update.id != null;
   if (!explicit && !revision) return;
   const proof = review.viperTargetProof ??= { explicitTargetHistory: false };

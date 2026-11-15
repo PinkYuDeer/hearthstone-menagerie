@@ -109,6 +109,30 @@ const badCopy: DeclarationPayload = { copiedAnimalKey: 42 };
 const array: DeclarationPayload = [];
 void [empty, payload, copyKey, behavior, badCopy, array];
 `);
+  files.set(canonical(path.join(root, 'src/test/server/dev/fact-registrations.typecheck.ts')), `
+import type { AbilityInput, BattleClaim, FactActor } from '../../../main/server/engine/room/records/fact-record-types.js';
+import type { HistoricalAutomaticRow } from '../../../main/server/engine/room/records/observation-input-types.js';
+const historical: HistoricalAutomaticRow<BattleClaim> = { playerId: 'A', gameRound: 4 };
+const historicalPlayer: string | undefined = historical.playerId;
+const actor: FactActor = { role: 'judge', playerId: null };
+const battle: BattleClaim = { id: 'battle', animalKey: 'next-animal', skillRequestId: null,
+  playerId: 'A', actorType: 'player', ownerId: 'A', gameRound: 4, submittedBy: actor,
+  nextMeasurement: { enabled: true, values: [1, 'value', null] } };
+const ability: AbilityInput = { id: 'input', instanceId: 'instance', useId: null, animalKey: 'next-animal',
+  registrationId: 'next-registration', participant: { kind: 'player', id: 'A' },
+  payload: { nextField: { enabled: true, values: [1, 'value', null] } }, basis: null,
+  scope: { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null }, actor,
+  recordedAt: 'now', supersedesId: null };
+// @ts-expect-error: generic battle measurements remain JSON, not executable behavior.
+const battleBehavior: BattleClaim = { ...battle, nextMeasurement: { execute() {} } };
+// @ts-expect-error: generic ability payloads remain JSON data, not executable behavior.
+const abilityBehavior: AbilityInput = { ...ability, payload: { execute() {} } };
+// @ts-expect-error: a registration payload remains an object, not a top-level array.
+const abilityArray: AbilityInput = { ...ability, payload: [1] };
+// @ts-expect-error: an arbitrary registration id still must be a string.
+const badRegistration: AbilityInput = { ...ability, registrationId: 42 };
+void [battle, ability, battleBehavior, abilityBehavior, abilityArray, badRegistration, historicalPlayer];
+`);
   const mutations = [
     ['animals/elephant.mjs', "copy: 'allowed'", "copy: 'copyTypo'", 2322],
     ['facts/armor-initial.mjs', '"scope":"game"', '"scope":"gameTypo"', 2322],

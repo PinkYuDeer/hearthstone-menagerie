@@ -1,6 +1,6 @@
 /** Artificial facts retain their original identity, scope, versions and human inputs. */
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
-export interface FactActor { role: string; id?: string | null; name?: string | null; playerId?: string | null }
+export type FactActor = { role: string; id?: string | null; name?: string | null; playerId?: string | null };
 export interface FactScope { roomId: string; roomRound: number; attemptId: string | null; gameUuid: string | null }
 /** Key/value pairs follow the 21 production manual fact schemas. */
 export interface ManualFactValues {
@@ -77,12 +77,8 @@ export interface CombatClaim extends CombatInput, FactSubmission {
 export interface AbilityClaimSource {
   skillRequestId: string | null; playerId: string; actorType: 'player' | 'god'; ownerId: string; subjectId?: string;
 }
-export type BattleRegistration =
-  | ({ animalKey: "peacock"; } & { "opponentId": string; "tribes": ("野兽" | "恶魔" | "龙" | "元素" | "机械" | "鱼人" | "畸变怪" | "海盗" | "野猪人" | "亡灵" | "中立")[]; "selfCount": number; "opponentCount": number; "ghost"?: boolean })
-  | ({ animalKey: "owl"; } & { "opponentId": string; "outcome": "win" | "loss" | "tie"; "ghost"?: boolean })
-  | ({ animalKey: "rooster"; metric: "courage"; } & { "opponentId": string; "selfHealth": number; "opponentHealth": number; "damage": number; "ghost"?: boolean })
-  | ({ animalKey: "rooster"; metric: "armored_win"; } & { "armor": number })
-  | ({ animalKey: "dog"; metric: "survival"; } & { "opponentId": string; "killable": boolean; "survived": boolean; "hasIceBlock"?: boolean; "ghost"?: boolean });
+/** Animal-owned registration.schema/validate checks these flat JSON measurements before writing. */
+export type BattleRegistration = Record<string, JsonValue> & { animalKey: string };
 export type BattleClaim = FactSubmission & AbilityClaimSource & { gameRound: number } & BattleRegistration;
 export interface DamageEntry { gameRound: number; targetId: string; damage: number }
 export interface DamageClaim extends FactSubmission, AbilityClaimSource {
@@ -109,11 +105,10 @@ export interface SettlementClaim extends FactSubmission {
   submitter: FactActor; fact: SettlementInput; version: number; scope?: FactScope;
   history?: { id: string; kind: string; version: number; fact: SettlementInput; actor: FactActor; at: string; note: string }[];
 }
-export type AbilityRegistration =
-  | { animalKey: "rooster"; registrationId: "concession"; payload: { "conceded": boolean } }
-  | { animalKey: "koala"; registrationId: "released"; payload: { "confirmed": true; "subjectAlive": true; "observedRound": 1 | 2 | 3 | 4 | 5 | 6 | 7; "boundary": "game_start" | "before_combat_3s" } }
-  | { animalKey: "koala"; registrationId: "cancelled"; payload: { "confirmed": true; "subjectAlive": false; "observedRound": 1 | 2 | 3 | 4 | 5 | 6 | 7; "boundary": "game_start" | "before_combat_3s" } }
-  | { animalKey: "dung-beetle"; registrationId: "ballot"; payload: { "vote": boolean } };
+/** The selected animal owns the registration id and validates its JSON object payload at admission. */
+export interface AbilityRegistration {
+  animalKey: string; registrationId: string; payload: Record<string, JsonValue>;
+}
 export type AbilityInput = AbilityRegistration & {
   id: string; instanceId: string; useId: string | null; participant: { kind: string; id: string } | null;
   scope: FactScope; basis: JsonValue; actor: FactActor; recordedAt: string; supersedesId: string | null;
