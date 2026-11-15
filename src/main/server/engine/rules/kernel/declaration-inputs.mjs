@@ -3,32 +3,95 @@
 /** @typedef {import('../../room/records/declaration-record-types.js').DeclarationUse} DeclarationUse */
 import { declarationReceipt } from '#server/engine/rules/shared/receipt-records.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
-import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
+import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import {
   declarationUses, declarationReview, declarationReviews, declarationIsWithdrawn,
 } from '#server/engine/rules/shared/declaration-records.mjs';
 
-/** @param {DeclarationRoom} room
- * @param {DeclarationUse} use */
-export function declarationIdentity(room, use, options = {}) {
-  const ability = resolveSelectedAbility(room, use, options);
-  if (ability == null) throw new RangeError('Ability form requires judge confirmation');
-  let animalKey = ability;
-  if (isGrantProvider(ability, options) && use.kind !== 'copy') {
-    const copies = declarationUses(room).filter(source => source.id === use.sourceUseId && source.kind === 'copy'
-      && (use.actorType === 'god' ? source.actorType === 'god' && source.ownerId === use.ownerId
-        : source.actorType !== 'god' && source.playerId === use.playerId));
-    if (copies.length !== 1) throw new RangeError('Copied declaration needs its explicit source');
-    animalKey = animalKeyOf(copies[0].payload.copiedAnimalKey, options);
-    if (use.payload.copiedAnimalKey != null && animalKeyOf(use.payload.copiedAnimalKey, options) !== animalKey)
-      throw new RangeError('Copied ability differs from its recorded source');
+/** @typedef {import('../../room/records/declaration-record-types.js').DeclarationIdentity} DeclarationIdentity */
+/** @typedef {import('../../room/records/declaration-record-types.js').DeclarationIdentityDiagnostic} DeclarationIdentityDiagnostic */
+/** @typedef {{animals?: readonly import('../declaration-types.js').AnimalDefinition[]}} IdentityOptions */
+
+/** Resolve only original selection/owner/source coordinates, never current approval or a replacement grant.
+ * @param {DeclarationRoom} room
+ * @param {DeclarationUse} use
+ * @param {IdentityOptions} [options]
+ * @returns {{identity: DeclarationIdentity | null, diagnostics: DeclarationIdentityDiagnostic[]}} */
+export function resolveDeclarationIdentity(room, use, options = {}) {
+  const diagnostics = [], uses = declarationUses(room);
+  if (use.id == null || uses.filter(row => row.id === use.id).length !== 1)
+    diagnostics.push({ code: 'ambiguous_use_id', useId: use.id ?? null });
+  try {
+    const selectedAnimalKey = animalKeyOf(use.animalKey, options);
+    const actorType = use.actorType === 'god' ? 'god' : 'player', ownerId = actorType === 'god' ? use.ownerId : use.playerId;
+    const subjectId = actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : use.playerId;
+    const abilityKey = resolveSelectedAbility(room, { animalKey: selectedAnimalKey,
+      actorType: use.actorType, ownerId: use.ownerId, playerId: use.playerId }, options);
+    if (abilityKey == null) throw new RangeError('Ability form requires judge confirmation');
+    let animalKey = abilityKey, grantUseId = null;
+    const copied = isGrantProvider(abilityKey, options) && use.kind !== 'copy';
+    if (copied) {
+      const matching = uses.filter(other => other.id === use.sourceUseId && other.id !== use.id
+        && other.kind === 'copy' && (actorType === 'god' ? other.actorType === 'god' && other.ownerId === ownerId
+          : other.actorType !== 'god' && other.playerId === ownerId)
+        && (use.payload?.copiedAnimalKey == null || other.payload?.copiedAnimalKey === use.payload.copiedAnimalKey));
+      if (matching.length !== 1) {
+        diagnostics.push({ code: matching.length ? 'ambiguous_copy_grant' : 'missing_copy_grant', useId: use.id,
+          candidateUseIds: matching.map(copy => copy.id).sort() });
+        const animalKey = use.payload?.copiedAnimalKey == null ? null : animalKeyOf(use.payload.copiedAnimalKey, options);
+        const origin = actorType === 'god' ? 'symbiosis' : 'copy';
+        return { identity: { instanceId: animalKey ? instanceIdFor(origin, ownerId, animalKey) : null,
+          useId: use.id, selectedAnimalKey, animalKey, origin, actorType, ownerId, subjectId,
+          grantUseId: null, relationState: matching.length ? 'conflict' : 'unknown' }, diagnostics };
+      }
+      grantUseId = matching[0].id;
+      animalKey = animalKeyOf(matching[0].payload?.copiedAnimalKey, options);
+      if (!animalDefinitionFor(animalKey, options) || isGrantProvider(animalKey, options)) {
+        diagnostics.push({ code: 'invalid_copy_identity', useId: use.id });
+        return { identity: null, diagnostics };
+      }
+    }
+    const origin = actorType === 'god' ? 'symbiosis' : copied ? 'copy' : 'native';
+    return { identity: { instanceId: instanceIdFor(origin, ownerId, animalKey), useId: use.id,
+      selectedAnimalKey, animalKey, origin, actorType, ownerId, subjectId, grantUseId }, diagnostics };
+  } catch {
+    diagnostics.push({ code: 'invalid_use_identity', useId: use.id ?? null });
+    return { identity: null, diagnostics };
   }
-  const ownerId = use.actorType === 'god' ? use.ownerId : use.playerId;
-  const origin = use.actorType === 'god' ? 'symbiosis' : isGrantProvider(ability, options) && use.kind !== 'copy' ? 'copy' : 'native';
-  return { useId: use.id, instanceId: instanceIdFor(origin, ownerId, animalKey), animalKey, origin,
-    ownerId, subjectId: use.actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : use.playerId };
+}
+
+/** Exact-query compatibility for remaining flat consumers; all FK resolution is shared above.
+ * @param {DeclarationRoom} room
+ * @param {DeclarationUse} use
+ * @param {IdentityOptions} [options] */
+export function declarationIdentity(room, use, options = {}) {
+  const { identity, diagnostics } = resolveDeclarationIdentity(room, use, options);
+  if (identity?.relationState) throw new RangeError('Copied declaration needs its explicit source');
+  if (!identity || identity.animalKey == null || identity.instanceId == null)
+    throw new RangeError(diagnostics.some(row => row.code === 'invalid_copy_identity')
+      ? 'Copied declaration has an invalid source' : 'Ability form requires judge confirmation');
+  const { useId, instanceId, animalKey, origin, ownerId, subjectId } = identity;
+  return { useId, instanceId, animalKey, origin, ownerId, subjectId };
+}
+
+/** Link every original S to its original J without reshaping either, including unresolved identities.
+ * @param {DeclarationRoom} room
+ * @param {Parameters<typeof abilityReferenceInputs>[1]} instances
+ * @param {IdentityOptions} [options]
+ * @returns {{links: readonly import('../../room/records/declaration-record-types.js').DeclarationLink[], abilityReferences: Readonly<ReturnType<typeof abilityReferenceInputs>['rows']>, diagnostics: readonly DeclarationIdentityDiagnostic[]}} */
+export function linkDeclarations(room, instances, options = {}) {
+  const diagnostics = [];
+  const links = declarationUses(room).map(use => {
+    const resolved = resolveDeclarationIdentity(room, use, options);
+    diagnostics.push(...resolved.diagnostics);
+    return Object.freeze({ use, review: declarationReview(room, use),
+      identity: resolved.identity && Object.freeze(resolved.identity) });
+  });
+  const references = abilityReferenceInputs(room, instances);
+  diagnostics.push(...references.diagnostics);
+  return Object.freeze({ links: Object.freeze(links), abilityReferences: Object.freeze(references.rows), diagnostics: Object.freeze(diagnostics) });
 }
 
 /** Preserve the kernel's semantic inputs while S remains the only stored input.

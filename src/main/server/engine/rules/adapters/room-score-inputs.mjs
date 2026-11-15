@@ -7,16 +7,14 @@ import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
 import { readIngestFact } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
 import recruitBoard from '#server/engine/rules/facts/board-recruit-start.mjs';
 import { readManualFact } from '#server/engine/rules/adapters/manual-facts.mjs';
-import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
-import { deriveGrants, instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
+import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
-import { declarationInputs, abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
+import { declarationInputs, abilityReferenceInputs, resolveDeclarationIdentity } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { readRoomHistory } from '#server/engine/rules/adapters/room-history.mjs';
 import { resolutionReferences } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
-import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
-import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
+import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
 
 const defaultBaseScores = [9, 7, 6, 5, 4, 3, 2, 1];
 const list = value => Array.isArray(value) ? value : [];
@@ -25,38 +23,6 @@ const scopeFor = observationScope;
 const sameScope = (left, right) => !!left && !!right && Object.keys(right).every(key => left[key] === right[key]);
 const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, value[key]]));
 const diagnostic = (out, code, use, extra = {}) => out.push({ code, useId: use?.id ?? null, ...extra });
-
-function useIdentity(room, use, diagnostics, options) {
-  const selectedAnimalKey = animalKeyOf(use.animalKey);
-  const actorType = use.actorType === 'god' ? 'god' : 'player', ownerId = actorType === 'god' ? use.ownerId : use.playerId;
-  const subjectId = actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : use.playerId;
-  const abilityKey = resolveSelectedAbility(room, { animalKey: selectedAnimalKey,
-    actorType: use.actorType, ownerId: use.ownerId, playerId: use.playerId }, options);
-  if (abilityKey == null) throw new RangeError('Ability form requires judge confirmation');
-  let animalKey = abilityKey, grantUseId = null;
-  const copied = isGrantProvider(abilityKey, options) && kindOf(use) !== 'copy';
-  if (copied) {
-    const matching = declarationUses(room).filter(other => other.id === use.sourceUseId && other.id !== use.id
-      && other.kind === 'copy' && (actorType === 'god' ? other.actorType === 'god' && other.ownerId === ownerId
-        : other.actorType !== 'god' && other.playerId === ownerId)
-      && (use.payload?.copiedAnimalKey == null || other.payload?.copiedAnimalKey === use.payload.copiedAnimalKey));
-    if (matching.length !== 1) {
-      diagnostic(diagnostics, matching.length ? 'ambiguous_copy_grant' : 'missing_copy_grant', use,
-        { candidateUseIds: matching.map(copy => copy.id).sort() });
-      const animalKey = use.payload?.copiedAnimalKey == null ? null : animalKeyOf(use.payload.copiedAnimalKey);
-      const origin = actorType === 'god' ? 'symbiosis' : 'copy';
-      return { instanceId: animalKey ? instanceIdFor(origin, ownerId, animalKey) : null,
-        useId: use.id, legacyRequestId: use.id, selectedAnimalKey, animalKey, origin, actorType,
-        ownerId, subjectId, grantUseId: null, relationState: matching.length ? 'conflict' : 'unknown' };
-    }
-    grantUseId = matching[0].id;
-    animalKey = animalKeyOf(matching[0].payload?.copiedAnimalKey);
-    if (!animalDefinitionFor(animalKey, options) || isGrantProvider(animalKey, options)) { diagnostic(diagnostics, 'invalid_copy_identity', use); return null; }
-  }
-  const origin = actorType === 'god' ? 'symbiosis' : copied ? 'copy' : 'native';
-  return { instanceId: instanceIdFor(origin, ownerId, animalKey), useId: use.id, legacyRequestId: use.id,
-    selectedAnimalKey, animalKey, origin, actorType, ownerId, subjectId, grantUseId };
-}
 
 function activations(room, instances, declarations, provenance, diagnostics, options) {
   const output = [];
@@ -112,9 +78,9 @@ export function readRoomScoreInputs(room, { instances, records, facts, animals }
   catch (_error) { declarations = []; diagnostics.push({ code: 'unreadable_declarations' }); }
   const provenance = [];
   for (const use of rawUses) {
-    if (use.id == null || rawUses.filter(row => row.id === use.id).length !== 1) diagnostic(diagnostics, 'ambiguous_use_id', use);
-    try { const id = useIdentity(room, use, diagnostics, options); if (id) provenance.push(id); }
-    catch (_error) { diagnostic(diagnostics, 'invalid_use_identity', use); }
+    const { identity, diagnostics: issues } = resolveDeclarationIdentity(room, use, options);
+    diagnostics.push(...issues);
+    if (identity) provenance.push({ ...identity, legacyRequestId: identity.useId });
   }
   if (records?.abilityReferences) provenance.push(...records.abilityReferences);
   else {

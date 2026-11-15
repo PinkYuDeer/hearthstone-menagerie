@@ -319,3 +319,11 @@ immutable/canonical 的普通对象保持原型，并以自有数据属性保存
 Lead 在全部写入冻结后完整全量 2957/2957（261 文件，146539.1406 ms），独立 dev 24/24（6 文件，13921.5541 ms），0 失败、取消、跳过；六项静态全部通过（744 模块、4538 导入、870 语法文件、613 边界文件）。首次静态遇到并行新 helper 的动物字面量位置检查，改用定义的 key 后从头重跑；期间的首次全量不作为本次最终冻结结果。新外键链接及尚未接线的 O/J proof 同工作区受测，但分别后续提交；六份整局期望不改。
 
 原始保护副本经仓库 CLI 生成 website-3c-09.sqlite，整份重推报告等于修复基线：19 房、22 局、16 相同、0 不同、6 缺证、0 不支持。独立证明 33 行、23 个保存结算载体、汇总、26 个 attempt、其余 43 张表及原始保护文件签名不变。证据为 handoff 的 3c-08-full-final.log、3c-08-dev.log、3c-08-static-final.log，以及 latest 的 conversion-3c-09.json、rederive-3c-09.json、independent-parity-3c-09.json。3c 尚未完成，没有新增玩家规则裁定。
+
+### 3c 第 9 段：声明外键只由唯一关系解析器解释
+
+删除 score adapter 内另一份 useIdentity。resolveDeclarationIdentity 统一处理保存的选角、声明人和原 sourceUseId，linkDeclarations 每条原 S 链到原 J 对象并保持原引用；身份坐标不复制 payload、状态、撤回或批准时间，不决定当前是否生效。未知或冲突复制来源仍保留原坐标和诊断，不从后来通过的同动物复制申请改绑；被动引用的 0/1/多别名原行为保持，不制造被动申请。显式 animals 贯穿查找，不全局补定义。临时 score provenance 仍在出口保留旧 root alias，下一次直接内核切换时统一删除。
+
+精确查询入口 declarationIdentity 比旧独立实现额外拒绝自指复制、无定义或仍为 provider 的 donor；暴露在 roomRecords、历史/归档及 demo 查询。它是对原关联缺证的明确拒绝，不是玩家新规则裁定，不能绕过完整测试门禁。新的 8 组专测保留被拒绝/撤回旧 copy、同动物新 copy、乱序、重复 id、God subject、虚构定义、原对象和诊断；旧整局期望不变。
+
+Lead 在第八段提交后重新完整运行：2957/2957（261 文件，153918.7693 ms），独立 dev 24/24（6 文件，13934.6401 ms），0 失败、取消、跳过；六项静态全部通过（744 模块、4538 导入、870 语法文件、613 边界文件）。同冻结代码从原始保护副本经仓库 CLI 转换到 website-3c-09.sqlite，整份报告与修复基线相等：19 房、22 局、16 相同、0 不同、6 缺证、0 不支持；33 行、23 个保存结算载体、汇总、26 个 attempt、43 张其余表和原始文件签名不变。日志为 handoff 的 3c-09-full.log、3c-09-dev.log、3c-09-static.log；真实证明为 latest 的 conversion-3c-09.json、rederive-3c-09.json、independent-parity-3c-09.json。两个平铺适配、历史 J 引用和 typed O/J proof 后续仍待逐段处理，3c 未完成。

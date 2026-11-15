@@ -1,4 +1,5 @@
 import type { AnimalKey, DraftRoom, PlayerId } from './room-record-types.js';
+import type { DeclarationReview } from './decision-record-types.js';
 
 export type Die = 1 | 2 | 3 | 4 | 5 | 6;
 export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -71,3 +72,18 @@ export interface DiceRoll {
 }
 export interface DeclarationRecords { uses: DeclarationUse[]; diceRolls: DiceRoll[] }
 export type DeclarationRoom = DraftRoom;
+
+/** Derived coordinates only: S input and J ruling remain separate original records. */
+export interface DeclarationIdentity {
+  useId: string; instanceId: string | null; selectedAnimalKey: AnimalKey; animalKey: AnimalKey | null;
+  origin: 'native' | 'copy' | 'symbiosis'; actorType: 'player' | 'god'; ownerId: string | null;
+  subjectId: PlayerId | null; grantUseId: string | null; relationState?: 'unknown' | 'conflict';
+}
+export interface DeclarationIdentityDiagnostic {
+  code: string; useId: string | null; candidateUseIds?: string[];
+}
+/** References, not copies or normalized declarations. Linking never adjudicates activity. */
+export interface DeclarationLink {
+  readonly use: DeclarationUse; readonly review: DeclarationReview | null;
+  readonly identity: DeclarationIdentity | null;
+}
