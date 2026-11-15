@@ -18,7 +18,7 @@ const FUNCTION_FACETS = ['window', 'resolve', 'emit', 'grants', 'coverageRequest
 const RECORD_READERS = ['payloadInput', 'decisionPayload', 'decisions', 'resolutions', 'instanceResolutions', 'locks',
   'preparation', 'requiredTimings', 'godEffectState', 'archiveEffectInput', 'effectRound', 'prepareEffect', 'finishEffect',
   'finishedGameRound', 'evaluateBoard', 'binding', 'armorOwner', 'renSurvivorIds', 'skillState', 'eliminationRound', 'isArmorSkill',
-  'reviewInputs', 'executionState', 'registrationInput', 'reviewProof', 'recordFields'];
+  'reviewInputs', 'executionState', 'registrationInput', 'reviewProof', 'recordFields', 'proofMetadata'];
 const TYPES = ['null', 'boolean', 'object', 'array', 'number', 'integer', 'string'];
 const SCHEMA_KEYS = ['type', 'required', 'properties', 'additionalProperties', 'enum', 'minimum', 'maximum', 'items',
   'title', 'description', 'placeholder', 'minItems', 'maxItems', 'uniqueItems', 'minLength', 'maxLength'];

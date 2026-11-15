@@ -7,10 +7,8 @@ export const diceReferences = lock => [{ kind: 'lock.dice',
   source: lock.authority ?? lock.source ?? 'recorded', visibility: 'public' }];
 export function resolutionReferences(row) {
   if (row.provenance?.recordId == null) return [];
-  const panda = row.kind === 'pandaRuling';
-  return [{ kind: panda ? 'panda.ruling' : 'viper.target', source: row.authority ?? 'recorded', visibility: 'judge',
-    identity: { recordId: row.provenance.recordId },
-    key: panda ? { instanceId: row.instanceId } : { useId: row.useId, hitIndex: row.hitIndex } }];
+  return [{ kind: row.reference.kind, source: row.authority ?? 'recorded', visibility: 'judge',
+    identity: { recordId: row.provenance.recordId }, key: row.reference.key }];
 }
 const damageIdentity = entry => canonicalFactKey(Object.fromEntries(['killerId', 'gameRound', 'damage', 'outcome']
   .map(name => [name, entry[name] ?? null])));

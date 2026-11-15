@@ -151,16 +151,27 @@ function reviewProof(_previous, update) {
     ? { pandaRulingProof: { recordId: update.id } } : {};
 }
 
+/** Evidence formatting stays under records, outside the shared scoring resolver. */
+function proofMetadata({ identity, registration, record, recordField, domain }, origin) {
+  const provenance = origin === 'judge'
+    ? { recordType: 'judgeUpdate', recordId: record[recordField ?? 'recordId'] }
+    : registration?.proof ?? { recordType: 'skill', recordId: `panda:${identity.useId}` };
+  const fields = Object.fromEntries(['state', 'withdrawn', 'reason', 'overrides', 'simultaneousPlayerIds']
+    .filter(key => Object.hasOwn(domain, key)).map(key => [key, domain[key]]));
+  return { kind: 'pandaRuling', authority: 'human', provenance,
+    reference: { kind: 'panda.ruling', key: { instanceId: identity.instanceId } }, fields };
+}
+
 // 领域候选仍直接使用原 J/O；证明句柄仅在输出 refs 或回执见证时序列化。
 const list = value => Array.isArray(value) ? value : [];
-function rulingInput({ identity, activation, registration, review }) {
+function rulingInput({ identity, activation, registration, review, definition = animal }) {
   const common = { withdrawn: registration?.withdrawn === true };
   if (registration?.sourceWithdrawal === 'withdrawn') return { ...common, state: 'unknown',
     reason: 'withdrawn', overrides: [], simultaneousPlayerIds: [], proof: null };
   const adjudication = review?.pandaRulingProof;
   if (adjudication) return { ...common, state: 'known',
     overrides: review.payload?.overrides ?? [], simultaneousPlayerIds: review.payload?.simultaneousPlayerIds ?? [],
-    proof: judgeResolutionProof({ kind: 'pandaRuling', identity, activation, record: adjudication }) };
+    proof: judgeResolutionProof({ definition, identity, activation, record: adjudication }) };
   const input = registration?.input;
   if (input?.source === 'unattested-automatic') return { ...common, state: 'unknown',
     reason: 'unproven_human_ruling', overrides: [], simultaneousPlayerIds: [], proof: null };
@@ -168,15 +179,16 @@ function rulingInput({ identity, activation, registration, review }) {
     overrides: input?.source === 'recorded-human' ? input.overrides : review?.payload?.overrides ?? [],
     simultaneousPlayerIds: input?.source === 'recorded-human'
       ? input.simultaneousPlayerIds : review?.payload?.simultaneousPlayerIds ?? [],
-    proof: recordResolutionProof({ kind: 'pandaRuling', identity, activation, registration }) };
+    proof: recordResolutionProof({ definition, identity, activation, registration }) };
 }
 const records = {
   registrationInput,
   reviewProof,
+  proofMetadata,
   recordFields(site) { return site === 'declarationReview' ? ['pandaRulingProof'] : []; },
   resolutions(_room, _declaration, { id, registration, review }) {
-    const row = rulingInput({ identity: id, registration, review });
-    const proof = row.proof ?? recordResolutionProof({ kind: 'pandaRuling', identity: id, registration });
+    const row = rulingInput({ identity: id, registration, review, definition: animal });
+    const proof = row.proof ?? recordResolutionProof({ definition: animal, identity: id, registration });
     return [serializeResolution(proof, row, { includeEvidence: row.proof != null })];
   },
   decisionPayload(_room, _use, { update, payload, pick }) {
@@ -216,7 +228,7 @@ function rulings(activation, ctx) {
     const original = [...ctx.links.links.filter(link => link.identity).map(link => link.identity), ...ctx.links.abilityReferences]
       .find(row => row.instanceId === activation.instance.instanceId && row.animalKey === 'panda');
     rows = [{ state: 'known', overrides: ruling.overrides, simultaneousPlayerIds: ruling.simultaneousPlayerIds,
-      withdrawn: false, proof: judgeResolutionProof({ kind: 'pandaRuling',
+      withdrawn: false, proof: judgeResolutionProof({ definition: activation.instance.definition ?? animal,
         identity: { instanceId: activation.instance.instanceId, useId: original?.useId ?? null },
         record: ruling, recordField: 'id' }) }];
   } else if (useId != null) {
@@ -246,7 +258,7 @@ function rulingFor(activation, ctx) {
   const refs = row?.refs ?? [];
   return { needs: [], overrides: new Map(overrides.map(item => [item.playerId, item])), simultaneous: new Set(simultaneous), refs };
 }
-export default defineAnimal({
+const animal = defineAnimal({
   catalog, key: 'panda', status: 'released', archetype: 'passiveTrigger',
   uses, interactions, params, paramsSchema, declare, registrations, records,
   execution: { obligations(activation, ctx) {
@@ -341,3 +353,4 @@ export default defineAnimal({
     },
   },
 });
+export default animal;

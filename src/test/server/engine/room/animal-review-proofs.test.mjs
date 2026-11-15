@@ -179,9 +179,9 @@ const contradictoryAudit = [{ id: 'legacy-later', kind: 'request_revision', payl
 test('Panda reader prefers typed explicit [] to recorded registration and contradictory original audit', () => {
   const { rows } = readAnimalProof('panda', { registration: pandaCandidate(), review: {
     payload: { overrides: [], simultaneousPlayerIds: [] }, pandaRulingProof: { recordId: 'actual-empty-ruling' }, judgeUpdates: contradictoryAudit } });
-  assert.deepEqual(rows[0], { useId: 'animal-ruling', instanceId: 'A:panda', kind: 'pandaRuling', withdrawn: false,
-    state: 'known', authority: 'human', overrides: [], simultaneousPlayerIds: [],
-    provenance: { recordType: 'judgeUpdate', recordId: 'actual-empty-ruling' } });
+  assert.equal(JSON.stringify(rows[0]), JSON.stringify({ useId: 'animal-ruling', instanceId: 'A:panda', kind: 'pandaRuling',
+    state: 'known', withdrawn: false, overrides: [], simultaneousPlayerIds: [], authority: 'human',
+    provenance: { recordType: 'judgeUpdate', recordId: 'actual-empty-ruling' } }));
 });
 
 test('Panda source withdrawal blocks even a typed original ruling before payload is used', () => {
@@ -202,8 +202,19 @@ test('Viper reader takes exact lastRevision binding, not a later historical revi
     registration: viperCandidate({ declarationDigest: 'original-stale-digest' }), review: { payload: { targetId: 'B' },
       viperTargetProof: { explicitTargetHistory: true, lastRevision: { recordId: 'exact-current-revision',
         binding: { gameRound: 6, targetRank: 2, targetId: 'B' } } }, judgeUpdates: contradictoryAudit } });
-  assert.equal(rows[0].state, 'known'); assert.equal(rows[0].targetId, 'B'); assert.equal(rows[0].authority, 'human');
-  assert.deepEqual(rows[0].provenance, { recordType: 'judgeUpdate', recordId: 'exact-current-revision' });
+  assert.equal(JSON.stringify(rows[0]), JSON.stringify({ useId: 'animal-ruling', instanceId: 'A:viper', kind: 'viperTarget',
+    state: 'known', withdrawn: false, hitIndex: 0, gameRound: 6, targetRank: 2, targetId: 'B', pastGameEnd: false,
+    authority: 'human', provenance: { recordType: 'judgeUpdate', recordId: 'exact-current-revision' } }));
+});
+
+test('Viper legacy registration attributes an unresolved record and a confirmed explicit target independently', () => {
+  for (const [payload, state, authority] of [[{}, 'unknown', 'automatic'], [{ targetId: 'B' }, 'known', 'human']]) {
+    const { rows } = readAnimalProof('viper', { payload: { gameRound: 6, targetRank: 2 },
+      registration: viperCandidate({ source: 'legacy-registration' }), review: { payload } });
+    assert.equal(rows[0].state, state);
+    assert.equal(rows[0].authority, authority);
+    assert.equal(rows[0].provenance.recordId, 'original-viper-registration');
+  }
 });
 
 test('Viper last identified revision without binding never borrows an older complete binding from audit', () => {

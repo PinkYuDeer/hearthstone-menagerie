@@ -172,12 +172,36 @@ function reviewProof(previous, update) {
 // 记录读取：原声明与目标来源解析在本定义内，不在评分时重验或补造来源。
 const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, value[key]]));
 
+/** Source classification and witness shape belong to this records facet only. */
+function proofMetadata(input, origin) {
+  const { identity, activation, registration, domain } = input;
+  let authority, provenance;
+  if (origin === 'judge') {
+    authority = 'human';
+    provenance = { recordType: 'judgeUpdate', recordId: input.record[input.recordField ?? 'recordId'] };
+  } else if (origin === 'board') {
+    authority = input.observed.source;
+    provenance = { recordType: 'physicalBoard', recordId: `board:${input.gameRound}`, refs: input.observed.refs ?? [] };
+  } else {
+    authority = (origin === 'confirmed' ? registration?.source !== 'automatic-binding'
+      : registration?.source === 'manual-registration' || !registration) ? 'human' : 'automatic';
+    const use = input.use ?? activation?.use;
+    provenance = registration?.proof ?? { recordType: 'skill', recordId: `viper:${use.id}:0` };
+  }
+  return { kind: 'viperTarget', authority, provenance,
+    reference: { kind: 'viper.target', key: { useId: identity.useId, hitIndex: 0 } },
+    fields: select(domain, ['state', 'withdrawn', 'reason', 'hitIndex', 'gameRound', 'targetRank', 'targetId', 'pastGameEnd']),
+    binding: { gameRound: domain.gameRound, targetRank: domain.targetRank, targetId: domain.targetId,
+      targetAuthority: authority, refs: domain.refs } };
+}
+
 const digestHit = hit => createHash('sha256')
   .update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
-function resolveTarget(players, use, { identity, activation, registration, review, diagnostic, clock, readTargetBoard }) {
+function resolveTarget(players, use, { identity, activation, registration, review, diagnostic, clock,
+  readTargetBoard, definition = animal }) {
   const hitIndex = 0, hit = { ...select(use.payload, ['gameRound', 'targetRank']), ...select(review?.payload, ['targetId']) };
   const manual = registration?.source === 'manual-registration', automatic = registration?.source === 'automatic-binding';
-  const proofInput = { kind: 'viperTarget', identity, activation, use, registration };
+  const proofInput = { definition, identity, activation, use, registration };
   const row = { hitIndex, ...select(hit, ['gameRound', 'targetRank']), targetId: null, state: 'unknown',
     withdrawn: declarationIsWithdrawn(use) || registration?.withdrawn === true, proof: recordResolutionProof(proofInput) };
   const currentClock = clock.state === 'known' ? clock.value : null;
@@ -221,10 +245,12 @@ function resolveTarget(players, use, { identity, activation, registration, revie
 const records = {
   registrationInput,
   reviewProof,
+  proofMetadata,
   recordFields(site) { return site === 'declarationReview' ? ['viperTargetProof'] : []; },
   resolutions(room, use, { id, registration, review, diagnostic, readGameClock, readTargetBoard }) {
     return resolveTarget(room.players, use, { identity: id, registration, review, diagnostic, clock: readGameClock(room),
-      readTargetBoard: gameRound => readTargetBoard(room, gameRound) }).map(row => serializeResolution(row.proof, row));
+      definition: animal, readTargetBoard: gameRound => readTargetBoard(room, gameRound) })
+      .map(row => serializeResolution(row.proof, row));
   },
   payloadInput(_room, _use, { payload, pick }) {
     const hits = Array.isArray(payload.hits) ? payload.hits
@@ -259,7 +285,7 @@ const records = {
 };
 
 // 计分：先核对声明和目标裁定，再按是否命中自己生成固定原始技能分。
-export default defineAnimal({
+const animal = defineAnimal({
   key: 'viper', status: 'released', archetype: 'declaredDeferredTarget', catalog,
   params, paramsSchema, declare, uses, interactions, registrations, records,
   resolve(activation, ctx) {
@@ -328,3 +354,4 @@ export default defineAnimal({
     },
   },
 });
+export default animal;
