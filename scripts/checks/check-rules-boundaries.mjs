@@ -1,4 +1,5 @@
 import { parse } from 'espree';
+import tsParser from '@typescript-eslint/parser';
 import { analyze } from 'eslint-scope';
 import { isBuiltin } from 'node:module';
 import { readFile, readdir } from 'node:fs/promises';
@@ -29,6 +30,7 @@ const mutationTargets = node => node?.type === 'MemberExpression' ? [node]
 const canonicalModule = value => isBuiltin(value) ? `node:${value.replace(/^node:/, '')}` : value;
 const animalName = value => /(?:^(?:roles?|animals?)(?:ids?|keys?)?$|(?:role|animal)(?:ids?|keys?)$)/i.test(String(value).replaceAll('_', ''));
 const animalsDirectory = 'src/main/server/engine/rules/animals';
+const isDeclarationSource = file => /\.d\.(?:ts|mts)$/.test(file);
 const animalKeys = new Set(readdirSync(join(defaultRoot, animalsDirectory), { withFileTypes: true })
   .filter(entry => entry.isFile() && entry.name.endsWith('.mjs')).map(entry => entry.name.slice(0, -4)));
 const picksName = node => node?.type === 'MemberExpression' && (key(node) === 'picks' || picksName(node.object));
@@ -57,6 +59,7 @@ export const RULE_BOUNDARIES = Object.freeze({
   'B7-numeric-animal': 'Use animalKey; historical numeric animal mappings belong only in ruleset.mjs.',
   'C2-evidence': 'Animal modules consume qualified facts; evidence provenance belongs in fact readers.',
   'animal-key-location': 'Animal-key literals belong only in their own animal definition.',
+  'animal-key-indirection': 'Outside animals/, do not call animalKeyForModule or resolve individual animal files.',
   'animal-line-width': 'Animal source lines must not exceed 140 Unicode characters.',
   'animal-statements': 'Put separate statements on separate lines in animal definitions.',
 });
@@ -122,6 +125,8 @@ function contextFor(ast) {
     const next = new Set(seen).add(node);
     const follow = (value, rest = path) => values(value, rest, next);
     const suffix = path.length ? `.${path.join('.')}` : '';
+    if (node.type === 'MetaProperty' && node.meta.name === 'import' && node.property.name === 'meta')
+      return new Set([`meta:import.meta${suffix}`]);
     if (node.type === 'Identifier') {
       const binding = variable(node), imported = imports.get(binding);
       if (imported) return new Set([`${imported.replace(/\.(?:\*|default)$/, '')}${suffix}`]);
@@ -407,14 +412,16 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
 }
 
 function sourcePolicyFindings(source, file, discoveredKeys) {
-  const findings = [];
+  const findings = [], declaration = isDeclarationSource(file);
   const relativeAnimal = file.startsWith(`${animalsDirectory}/`) ? file.slice(animalsDirectory.length + 1) : null;
   const ownKey = relativeAnimal && !relativeAnimal.includes('/') && relativeAnimal.endsWith('.mjs')
     ? relativeAnimal.slice(0, -4) : null;
+  const conversion = file.startsWith('scripts/maintenance/room-record-conversion/');
+  const checkLiterals = !conversion && !isConversionSource(file);
   const add = (node, rule) => findings.push({ file, rule, line: node.loc.start.line,
     column: node.loc.start.column + 1, message: RULE_BOUNDARIES[rule] });
   const checkKey = (node, value) => {
-    if (discoveredKeys.has(value) && value !== ownKey) add(node, 'animal-key-location');
+    if (checkLiterals && discoveredKeys.has(value) && value !== ownKey) add(node, 'animal-key-location');
   };
   if (file.endsWith('.cs')) {
     // Tokenize strings/comments together so a quoted word inside a comment does
@@ -435,11 +442,38 @@ function sourcePolicyFindings(source, file, discoveredKeys) {
     }
     return findings;
   }
-  let ast;
-  try { ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', loc: true }); }
-  catch { return findings; } // The syntax gate reports invalid non-rule JavaScript.
+  let ast, context;
+  try {
+    ast = declaration ? tsParser.parse(source, { filePath: file, sourceType: 'module', loc: true, range: true })
+      : parse(source, { ecmaVersion: 'latest', sourceType: 'module', loc: true, range: true });
+  } catch (error) {
+    // The Node syntax gate excludes declarations, so their parse failures must
+    // fail here instead of silently bypassing the animal-key check.
+    if (declaration) findings.push({ file, rule: 'parse-error', line: error.lineNumber ?? 1,
+      column: error.column ?? 1, message: error.message });
+    return findings;
+  }
+  const resolvesAnimal = specifier => {
+    if (typeof specifier !== 'string') return false;
+    const path = slash(specifier);
+    const target = posix.normalize((path.startsWith('#server/') ? `src/main/server/${path.slice(8)}`
+      : path.startsWith('.') ? posix.join(posix.dirname(file), path) : path).replace(/[?#].*$/, ''));
+    return posix.dirname(target) === animalsDirectory && target.endsWith('.mjs')
+      && discoveredKeys.has(posix.basename(target, '.mjs'));
+  };
   walk(ast, node => {
     if (node.type === 'Literal' || node.type === 'TemplateLiteral') checkKey(node, literal(node));
+    if (declaration && ['TSPropertySignature', 'TSMethodSignature', 'PropertyDefinition', 'MethodDefinition'].includes(node.type)
+      && !node.computed && node.key?.type === 'Identifier') checkKey(node.key, propertyKey(node));
+    // Older conversion exemptions apply only to literal data. Indirect identity
+    // lookup has exactly one exception: the one-time room-record converter.
+    if (!declaration && relativeAnimal === null && !conversion && node.type === 'CallExpression') {
+      const called = [...(context ??= contextFor(ast)).values(node.callee)];
+      if (name(node.callee).split('.').at(-1) === 'animalKeyForModule'
+        || called.some(value => value.endsWith('.animalKeyForModule'))
+        || called.includes('meta:import.meta.resolve') && resolvesAnimal(literal(node.arguments[0])))
+        add(node, 'animal-key-indirection');
+    }
     if (!ownKey) return;
     const statements = node.type === 'Program' || node.type === 'BlockStatement' ? node.body
       : node.type === 'SwitchCase' ? node.consequent : null;
@@ -467,7 +501,7 @@ export async function checkRulesBoundaries({ root = defaultRoot } = {}) {
       const file = `${directory}/${entry.name}`;
       if (entry.isSymbolicLink()) findings.push({ file, rule: 'unsafe-source', message: 'Checked sources must be regular files and directories.' });
       else if (entry.isDirectory() && !['node_modules', 'bin', 'obj'].includes(entry.name)) await visit(file);
-      else if (entry.isFile() && /\.(?:[cm]?js|cs)$/.test(file)) files.push(file);
+      else if (entry.isFile() && /\.(?:[cm]?js|cs|d\.(?:ts|mts))$/.test(file)) files.push(file);
     }
   }
   await visit('src/main/server');
@@ -478,8 +512,8 @@ export async function checkRulesBoundaries({ root = defaultRoot } = {}) {
     .map(file => posix.basename(file, '.mjs')));
   for (const file of files.sort()) {
     const source = await readFile(join(root, file), 'utf8');
-    findings.push(...analyzeRulesSource(source, { file }).findings);
-    if (!isConversionSource(file)) findings.push(...sourcePolicyFindings(source, file, discoveredKeys));
+    if (!isDeclarationSource(file)) findings.push(...analyzeRulesSource(source, { file }).findings);
+    findings.push(...sourcePolicyFindings(source, file, discoveredKeys));
   }
   return { checkedFiles: files.length, findings, ok: findings.length === 0 };
 }

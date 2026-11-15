@@ -333,9 +333,10 @@ test('repository scan contains nested valid and invalid synthetic modules → ev
   await put(root, 'src/main/server/engine/rules/animals/example.mjs', 'export const derive=records=>records.sort();');
   await put(root, 'src/main/server/engine/rules/ruleset.mjs', 'export const roleId=1;');
   await put(root, 'src/main/server/engine/legacy.mjs', 'Date.now();');
+  await put(root, 'src/main/server/engine/rules/invalid.d.ts', 'export type Broken = ;');
   const report = await checkRulesBoundaries({ root });
-  assert.equal(report.checkedFiles, 4); assert.equal(report.ok, false);
-  assert.deepEqual([...new Set(report.findings.map(finding => finding.rule))].sort(), ['B6-mutation', 'B6-time']);
+  assert.equal(report.checkedFiles, 5); assert.equal(report.ok, false);
+  assert.deepEqual([...new Set(report.findings.map(finding => finding.rule))].sort(), ['B6-mutation', 'B6-time', 'parse-error']);
 });
 
 test('CLI scans a synthetic workspace → failures exit nonzero and a corrected module passes (§1.8)', async t => {
@@ -354,6 +355,10 @@ test('animal literal scan discovers names without evaluating definitions and cov
     'throw new Error("must not execute");\nexport const key="newcomer";');
   await put(root, 'src/main/server/feature.mjs', 'export const key="newcomer";');
   await put(root, 'src/main/server/template.mjs', 'export const key=`newcomer`;');
+  await put(root, 'src/main/server/feature.d.ts', 'export type Key = "newcomer";');
+  await put(root, 'src/main/server/feature.d.mts', 'export interface Inputs { newcomer: { value: string } }');
+  await put(root, 'src/main/server/engine/rules/shared/clean.d.mts',
+    '// "newcomer" belongs only in a definition\nexport interface Input { animalKey: string; payload: Record<string, unknown> }');
   await put(root, 'src/main/server/engine/rules/animals/other.mjs', 'export const key="newcomer";');
   await put(root, 'src/main/companion/Feature.cs', '// "newcomer" is data in a comment\nvar key = @"newcomer";');
   await put(root, 'src/main/companion/Raw.cs', 'var key = """newcomer""";');
@@ -363,11 +368,41 @@ test('animal literal scan discovers names without evaluating definitions and cov
   await put(root, 'src/test/example.test.mjs', 'export const key="newcomer";');
   await put(root, 'src/main/web/example.js', 'export const key="newcomer";');
   const report = await checkRulesBoundaries({ root });
-  assert.deepEqual(report.findings.filter(row => row.rule === 'animal-key-location').map(row => row.file).sort(), [
+  assert.deepEqual([...new Set(report.findings.map(row => row.rule))], ['animal-key-location']);
+  assert.deepEqual(report.findings.map(row => row.file).sort(), [
     'scripts/dev/feature.mjs', 'src/main/companion/Feature.cs', 'src/main/companion/Raw.cs',
     'src/main/server/engine/rules/animals/other.mjs',
+    'src/main/server/feature.d.mts', 'src/main/server/feature.d.ts',
     'src/main/server/feature.mjs', 'src/main/server/template.mjs',
   ]);
+});
+
+test('indirect animal lookup outside definitions has only the exact one-time converter exception', async t => {
+  const root = await fixture(t);
+  const cases = [
+    ['src/main/server/direct.mjs', 'animalKeyForModule(url);', true],
+    ['src/main/server/alias.mjs', "import {animalKeyForModule as key} from '#server/engine/rules/animal-keys.mjs'; key(url);", true],
+    ['src/main/server/resolved.mjs', "import.meta.resolve('#server/engine/rules/animals/newcomer.mjs');", true],
+    ['src/main/server/engine/relative.mjs', 'import.meta.resolve(`./rules/animals/./newcomer.mjs`);', true],
+    ['src/main/server/resolve-alias.mjs',
+      "const locate=import.meta.resolve; locate('#server/engine/rules/animals/newcomer.mjs');", true],
+    ['scripts/maintenance/convert-example.mjs', 'animalKeyForModule(url);', true],
+    ['src/main/server/migrations/example.mjs', "import.meta.resolve('../engine/rules/animals/newcomer.mjs');", true],
+    ['scripts/maintenance/room-record-conversion-extra/example.mjs', 'animalKeyForModule(url);', true],
+    ['scripts/maintenance/room-record-conversion/example.mjs',
+      'export const key="newcomer"; animalKeyForModule(url); '
+        + "import.meta.resolve('#server/engine/rules/animals/newcomer.mjs');", false],
+    ['src/main/server/engine/rules/animals/newcomer.mjs',
+      'export const key="newcomer";\nanimalKeyForModule(url);\nimport.meta.resolve("./newcomer.mjs");', false],
+    ['src/main/server/unrelated.mjs', '// animalKeyForModule(url); import.meta.resolve("./animals/newcomer.mjs");\n'
+      + 'export const note="animalKeyForModule(url)"; import.meta.resolve("#server/engine/rules/define-animal.mjs");', false],
+  ];
+  for (const [file, source] of cases) await put(root, file, source);
+  const report = await checkRulesBoundaries({ root });
+  assert.deepEqual(report.findings.map(({ file, rule }) => [file, rule]),
+    cases.filter(([, , invalid]) => invalid).map(([file]) => [file, 'animal-key-indirection'])
+      .sort(([left], [right]) => left.localeCompare(right)));
+  assert.ok(report.findings.every(row => row.line > 0 && row.column > 0));
 });
 
 test('animal readability checks Unicode width and statement lines without reinstating a file line cap', async t => {
