@@ -7,7 +7,7 @@
 import { animalKeyOf, GRANT_PRIORITY, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { from, whole } from '#server/engine/rules/kernel/windows.mjs';
 import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
-import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
+import { draftPick, resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import { declarationUses, declarationReview, declarationIsActive } from '#server/engine/rules/shared/declaration-records.mjs';
 
 export const instanceIdFor = (origin, ownerId, animalKey) => `${origin}:${ownerId}:${animalKey}`;
@@ -81,9 +81,9 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
     instances.set(instanceId, { instanceId, animalKey, selectedAnimalKey, owner, subject, origin,
       priority: GRANT_PRIORITY[origin], grantWindow, state, sourceUseId });
   }
-  const choices = (room.players ?? []).filter(player => room.current?.records?.draft?.picks?.[player.id] != null)
+  const choices = (room.players ?? []).filter(player => draftPick(room, player.id) != null)
     .map(player => ({ owner: player.id, subject: player.id,
-      animalKey: animalKeyOf(room.current.records?.draft?.picks[player.id], { animals }), origin: 'native', window: whole() }));
+      animalKey: animalKeyOf(draftPick(room, player.id), { animals }), origin: 'native', window: whole() }));
   const god = room.current?.god;
   if (room.god?.id != null && room.current?.records?.draft?.godAnimalKey != null) choices.push({ owner: room.god.id,
     subject: god?.boundPlayerId ?? null, animalKey: animalKeyOf(room.current.records?.draft?.godAnimalKey, { animals }),

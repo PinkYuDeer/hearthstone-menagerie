@@ -8,7 +8,7 @@ import { deriveGrants, animalForUse, approvedCopy, symbiosisWindow } from '#serv
 import { assertDeclarationAllowed, suppressedRounds } from '#server/engine/rules/kernel/suppression.mjs';
 import { contains } from '#server/engine/rules/kernel/windows.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
-import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
+import { draftPick, resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 
 export class DeclarationError extends Error {
@@ -75,7 +75,7 @@ export function validateSchemaValue(value, schema, path = 'payload') { return sc
  * @param {{payload?: {targetId?: string | number}} | null} [copy] */
 function ignoresPool(ruleSet, room, selectedKey, copy = null) {
   const selected = animalDefinitionFor(selectedKey, ruleSet);
-  const donor = copy?.payload?.targetId == null ? null : room.current?.records?.draft?.picks?.[copy.payload.targetId];
+  const donor = copy?.payload?.targetId == null ? null : draftPick(room, copy.payload.targetId);
   return !!selected?.selection?.ignoreBans
     || donor != null && !!animalDefinitionFor(donor, ruleSet)?.selection?.ignoreBans;
 }
@@ -85,7 +85,7 @@ function identity(ruleSet, room, declaration) {
   const ownerId = god ? room.god?.id : declaration.playerId;
   if (god && (!ownerId || declaration.ownerId != null && declaration.ownerId !== ownerId)) fail('共生声明所有者无效', 403);
   if (!god && !room.players?.some(player => player.id === ownerId)) fail('声明选手不存在', 403);
-  const selected = god ? room.current?.records?.draft?.godAnimalKey : room.current?.records?.draft?.picks?.[ownerId];
+  const selected = god ? room.current?.records?.draft?.godAnimalKey : draftPick(room, ownerId);
   let selectedKey;
   try { selectedKey = animalKeyOf(selected, ruleSet); } catch { fail('请先完成本局动物选择', 409); }
   // A declaration always records its holder's original selected ability.
@@ -217,7 +217,7 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
     const target = payload.targetId;
     const donor = resolveSelectedAbility(room, { playerId: target }, ruleSet);
     let key; try { key = animalKeyOf(donor, ruleSet); } catch { fail('复制目标尚未选择或确认动物形态', 409); }
-    const selectedDonor = room.current.records?.draft?.picks?.[target];
+    const selectedDonor = draftPick(room, target);
     if (definitionFor(ruleSet, key, room,
       !!animalDefinitionFor(selectedDonor, ruleSet)?.selection?.ignoreBans).interactions.copy === 'forbidden') {
       fail('该动物能力不能被复制');

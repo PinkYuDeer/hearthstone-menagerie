@@ -1,5 +1,8 @@
 /** Copy definitions before freezing: callers retain ownership of their inputs. */
 const frozen = new WeakSet();
+const defineOwn = (object, key, value) => Object.defineProperty(object, key, {
+  value, enumerable: true, writable: true, configurable: true,
+});
 export function immutable(value) {
   if (Array.isArray(value)) {
     if (frozen.has(value)) return value;
@@ -10,7 +13,7 @@ export function immutable(value) {
   if (value && typeof value === 'object') {
     if (frozen.has(value)) return value;
     const copy = {};
-    for (const key of Object.keys(value)) copy[key] = immutable(value[key]);
+    for (const key of Object.keys(value)) defineOwn(copy, key, immutable(value[key]));
     const result = Object.freeze(copy);
     frozen.add(result);
     return result;
@@ -78,7 +81,7 @@ export function canonical(value) {
   if (value && typeof value === 'object') {
     const keys = Object.keys(value).sort();
     const result = {};
-    for (const key of keys) if (value[key] !== undefined) result[key] = canonical(value[key]);
+    for (const key of keys) if (value[key] !== undefined) defineOwn(result, key, canonical(value[key]));
     return result;
   }
   return value;

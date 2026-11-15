@@ -311,3 +311,11 @@ Lead 冻结后定向 199/199（15 文件，9874.7037 ms），0 失败、取消�
 createRoomFacts/buildRoomTimeline 的三态、覆盖范围、快照、投影、缓存和限权算法原字节迁到 kernel/fact-query.mjs，旧 adapters/room-timeline.mjs 删除且不留 wrapper；另 35 个源文件和脚本仅换一处导入/导出路径。Lead 独立机械核对正文 189 行、13154 字节、SHA256 8b94275c6a54825facd1f098a729ff213be49e60c4a5e212449234b202b9d3b1，逐文件验证除精确路径外无改动；src/scripts 旧路径引用均为 0。它是真实事实查询语义，不是把 room-records/room-score-inputs 翻译层换名；physical fact-readers 与 manual-facts 按计划留阶段 05。
 
 Lead 当前定向 317/317（28 文件，11101.2296 ms），0 失败、取消、跳过，覆盖所有直接事实查询测试、五个 facts 分区及完整 dev；六项静态全部通过（740 模块、4509 导入、866 语法文件、611 边界文件）。本段与第六段同冻结代码全量 2910/2910、原始副本重推 16 相同/0 不同/6 缺证适用，没有另改规则或整局期望。证据为 handoff 的 3c-07-modules.log、3c-07-static.log、3c-07-ownership-proof.json。两个平铺输入适配、实际 reader 与剩余动态规范化仍在清单中，未宣称 3c 完成。
+
+### 3c 第 8 段：规范记录与选角映射只读自有键
+
+immutable/canonical 的普通对象保持原型，并以自有数据属性保存 __proto__ 等名称；数组、函数、undefined、递归冻结、缓存和调用方输入归属不变。draftPick 与形态选择只读自有键，选角门禁、复制来源、写入校验和生命周期不再将继承属性当作选角或历史裁定。新增 39 例覆盖八个原型名称、八人选角、抛错继承 getter、显式 null/undefined、冻结快照与 canonicalText；这修复了第 5 段明确留下的空 picks 问题，不是夹具绕过。
+
+Lead 在全部写入冻结后完整全量 2957/2957（261 文件，146539.1406 ms），独立 dev 24/24（6 文件，13921.5541 ms），0 失败、取消、跳过；六项静态全部通过（744 模块、4538 导入、870 语法文件、613 边界文件）。首次静态遇到并行新 helper 的动物字面量位置检查，改用定义的 key 后从头重跑；期间的首次全量不作为本次最终冻结结果。新外键链接及尚未接线的 O/J proof 同工作区受测，但分别后续提交；六份整局期望不改。
+
+原始保护副本经仓库 CLI 生成 website-3c-09.sqlite，整份重推报告等于修复基线：19 房、22 局、16 相同、0 不同、6 缺证、0 不支持。独立证明 33 行、23 个保存结算载体、汇总、26 个 attempt、其余 43 张表及原始保护文件签名不变。证据为 handoff 的 3c-08-full-final.log、3c-08-dev.log、3c-08-static-final.log，以及 latest 的 conversion-3c-09.json、rederive-3c-09.json、independent-parity-3c-09.json。3c 尚未完成，没有新增玩家规则裁定。

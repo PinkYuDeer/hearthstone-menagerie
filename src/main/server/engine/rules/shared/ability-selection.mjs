@@ -6,8 +6,18 @@ import { declarationUses, declarationReview } from '#server/engine/rules/shared/
 const ownSource = (use, holder) => holder.actorType === 'god'
   ? use.actorType === 'god' && use.ownerId === holder.ownerId
   : use.actorType !== 'god' && use.playerId === holder.ownerId;
+/** A player choice is only the value actually stored under that player's key. */
 /** @param {DeclarationReadRoom} room */
-export const selectionRecord = (room, ownerId) => room.current?.records?.draft?.abilitySelections?.[ownerId] ?? null;
+export function draftPick(room, playerId) {
+  const picks = room.current?.records?.draft?.picks;
+  return picks != null && Object.hasOwn(picks, playerId) ? picks[playerId] : undefined;
+}
+
+/** @param {DeclarationReadRoom} room */
+export function selectionRecord(room, ownerId) {
+  const selections = room.current?.records?.draft?.abilitySelections;
+  return selections != null && Object.hasOwn(selections, ownerId) ? selections[ownerId] ?? null : null;
+}
 
 /** The original public choice remains separate from its judge-confirmed ability.
  * Explicit definition sets are authoritative and never filled from the registry. */
@@ -15,7 +25,7 @@ export const selectionRecord = (room, ownerId) => room.current?.records?.draft?.
 export function resolveSelectedAbility(room, source, options = {}) {
   const god = source.actorType === 'god';
   const ownerId = god ? source.ownerId ?? room.god?.id : source.playerId;
-  const selected = source.animalKey ?? (god ? room.current?.records?.draft?.godAnimalKey : room.current?.records?.draft?.picks?.[ownerId]);
+  const selected = source.animalKey ?? (god ? room.current?.records?.draft?.godAnimalKey : draftPick(room, ownerId));
   if (selected == null) return null;
   const definition = animalDefinitionFor(selected, options);
   if (!definition) return null;
@@ -29,9 +39,9 @@ export function resolveSelectedAbility(room, source, options = {}) {
 
 /** @param {DraftRoom} room */
 export function selectionHolders(room, options = {}) {
-  const choices = (room.players ?? []).filter(player => room.current?.records?.draft?.picks?.[player.id] != null)
+  const choices = (room.players ?? []).filter(player => draftPick(room, player.id) != null)
     .map(player => ({ ownerId: player.id, actorType: 'player', playerId: player.id,
-      selectedAnimalKey: room.current.records?.draft?.picks[player.id] }));
+      selectedAnimalKey: draftPick(room, player.id) }));
   if (room.god?.id && room.current?.records?.draft?.godAnimalKey != null) choices.push({ ownerId: room.god.id,
     actorType: 'god', playerId: room.current.god?.boundPlayerId ?? null,
     selectedAnimalKey: room.current.records?.draft?.godAnimalKey });

@@ -4,7 +4,7 @@
  * @typedef {import('../records/room-record-types.js').AbilitySelection} AbilitySelection */
 import { reject } from '#server/engine/room/authority.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
-import { selectionHolders, selectionRecord, drawSelectionOptions, assertSelectionChangeAllowed }
+import { draftPick, selectionHolders, selectionRecord, drawSelectionOptions, assertSelectionChangeAllowed }
   from '#server/engine/rules/shared/ability-selection.mjs';
 
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
@@ -31,7 +31,7 @@ function context(room, payload, ctx, supplied) {
     }
   } else {
     if (room.phase !== 'pregame') reject('当前阶段不能选择能力形态', 409);
-    if (room.players.length !== 8 || room.players.some(player => room.current.records.draft.picks?.[player.id] == null)) {
+    if (room.players.length !== 8 || room.players.some(player => draftPick(room, player.id) == null)) {
       reject('请先完成全部选手的动物选择', 409);
     }
   }
@@ -49,7 +49,7 @@ function choice(room, payload, ctx, supplied, confirm) {
   if (found.record.status === 'confirmed' && chosen !== found.record.chosenAnimalKey) {
     assertSelectionChangeAllowed(room, found.holder);
   }
-  return { ...found, chosen };
+  return { ...found, record: found.record, chosen };
 }
 const stamp = (ctx, chosen) => ({ animalKey: chosen, actorRole: ctx.actor.role, actorId: ctx.actor.id, at: ctx.at });
 

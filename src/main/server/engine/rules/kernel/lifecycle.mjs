@@ -4,6 +4,7 @@
 import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { createHash } from 'node:crypto';
 import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { draftPick } from '#server/engine/rules/shared/ability-selection.mjs';
 import { openObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 
 const normalize = phase => ['draw', 'ban', 'pick'].includes(phase) ? 'draft' : phase;
@@ -48,7 +49,7 @@ export function canAdvance(room, derivation, from, to, payload = {}) {
   const open = openObligations(derivation.obligationState ?? {});
   const ids = (room.players ?? []).map(row => row.id);
   if (to === 'pregame' && (ids.length !== 8 || new Set(ids).size !== 8
-    || ids.some(id => room.current?.records?.draft?.picks?.[id] == null))) blockers.push(blocker('invariant', 'roster'));
+    || ids.some(id => draftPick(room, id) == null))) blockers.push(blocker('invariant', 'roster'));
   if (to === 'playing' && !room.god?.automatic
     && room.current?.records?.draft?.godAnimalKey == null) blockers.push(blocker('invariant', 'god_choice'));
   if (to === 'playing' && derivation.preparationInputs?.selections?.some(row => !row.confirmed)) {
