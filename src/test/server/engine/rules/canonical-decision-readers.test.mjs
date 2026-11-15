@@ -14,7 +14,7 @@ const at = '2026-11-08T12:00:00.000Z';
 const scope = { roomId: 'room', roomRound: 2, attemptId: null, gameUuid: null };
 const use = (animalKey, extra = {}, review = {}, execution = null) => {
   const declaration = submittedUse({ id: animalKey, playerId: 'A', animalKey, submittedAt: at, ...extra });
-  return { declaration, review: { id: declaration.id, status: 'approved', judgeUpdates: [], ...review }, execution: execution ? { id: declaration.id, ...execution } : null };
+  return { declaration, review: { id: declaration.id, status: 'approved', reviewAuthority: 'human', judgeUpdates: [], ...review }, execution: execution ? { id: declaration.id, ...execution } : null };
 };
 function input(submissions, { automatic = {}, ...current } = {}) {
   const room = { id: scope.roomId, roundNumber: scope.roomRound, phase: 'playing', rounds: [],

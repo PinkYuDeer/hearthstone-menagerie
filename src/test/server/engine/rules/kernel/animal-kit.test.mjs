@@ -155,7 +155,8 @@ test('animal-kit architecture §15.6: same operation replay → declarations loc
   assert.equal(cloned.commandDefinitions, commandDefinitions);
   cloned.request('B', { mode: 'copy', targetId: 'A' }, { id: 'bound-copy', stage: 'pre' });
   assert.equal(cloned.persisted().current.records.decisions.declarationReviews[0].status, 'approved');
-  assert.equal(cloned.persisted().current.records.decisions.declarationReviews[0].autoAccepted, true);
+  assert.equal(cloned.persisted().current.records.decisions.declarationReviews[0].reviewAuthority, 'system');
+  assert.equal(Object.hasOwn(cloned.persisted().current.records.decisions.declarationReviews[0], 'autoAccepted'), false);
   assert.deepEqual(bound.persisted().current.records.decisions.declarationReviews, []);
   assert.throws(() => cloned.command('not-injected', {}), RangeError);
 });

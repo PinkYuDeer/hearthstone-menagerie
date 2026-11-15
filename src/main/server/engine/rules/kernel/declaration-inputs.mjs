@@ -40,8 +40,7 @@ export function declarationInputs(room, options = {}) {
       const review = declarationReview(room, use), receipt = declarationReceipt(room, use.id);
       return [{ ...declarationIdentity(room, use, options), sourceUseId: use.sourceUseId ?? null,
       kind: use.kind, payload: structuredClone(use.payload), revision: use.revision,
-      status: review?.status ?? 'pending', approvedAt: review?.approvedAt ?? (review?.status === 'approved' ? review.resolvedAt ?? null
-        : review?.judgeUpdates?.find(update => update.kind === 'withdrawal' && update.previousStatus === 'approved')?.previousState?.approvedAt ?? null),
+      status: review?.status ?? 'pending', approvedAt: review?.approvedAt ?? null,
       withdrawn: declarationIsWithdrawn(use),
       ...(use.submittedAt != null ? { createdAt: use.submittedAt } : {}),
       ...(use.submittedPhase != null ? { declarationPhase: use.submittedPhase } : {}),

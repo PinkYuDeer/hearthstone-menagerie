@@ -24,7 +24,7 @@ test('grant provider comes from the supplied grants capability and preserves the
   input.current.records.declarations.uses = [
     choice('cat', { id: 'generic-copy', playerId: 'A', kind: 'copy', payload: { copiedAnimalKey: 'deer' } })
   ];
-  input.current.records.decisions.declarationReviews = [{ id: 'generic-copy', status: 'approved' }];
+  input.current.records.decisions.declarationReviews = [{ id: 'generic-copy', status: 'approved', reviewAuthority: 'human' }];
   assert.equal(isGrantProvider('cat', { animals }), true);
   assert.equal(isGrantProvider('cat', { animals: [donor] }), false);
   assert.equal(animalDefinitionFor('cat', { animals: [donor] }), undefined);
@@ -43,7 +43,7 @@ test('grant provider comes from the supplied grants capability and preserves the
   synthetic.current.records.declarations.uses = [
     choice(invented.key, { id: 'invented-copy', playerId: 'A', kind: 'copy', payload: { copiedAnimalKey: inventedDonor.key } })
   ];
-  synthetic.current.records.decisions.declarationReviews = [{ id: 'invented-copy', status: 'approved' }];
+  synthetic.current.records.decisions.declarationReviews = [{ id: 'invented-copy', status: 'approved', reviewAuthority: 'human' }];
   assert.equal(animalForUse(synthetic, choice(invented.key, { playerId: 'A', kind: 'use' }),
     { animals: [invented, inventedDonor] }), inventedDonor.key);
   assert.equal(deriveGrants(synthetic, { animals: [invented, inventedDonor] }).find(row => row.origin === 'copy').animalKey,
@@ -58,7 +58,7 @@ test('copy prohibition comes from donor interactions rather than a copied animal
   input.current.records.declarations.uses = [
     choice('parrot', { id: 'forbidden-copy', playerId: 'A', kind: 'copy', payload: { copiedAnimalKey: 'deer' } })
   ];
-  input.current.records.decisions.declarationReviews = [{ id: 'forbidden-copy', status: 'approved' }];
+  input.current.records.decisions.declarationReviews = [{ id: 'forbidden-copy', status: 'approved', reviewAuthority: 'human' }];
   assert.throws(() => animalForUse(input, choice('parrot', { playerId: 'A', kind: 'use' }), { animals: [provider, donor] }), RangeError);
   assert.throws(() => deriveGrants(input, { animals: [provider, donor] }), RangeError);
 });
@@ -94,7 +94,7 @@ test('parrot §5.1: accepted copy then withdrawn copy → active grant becomes r
   input.current.records.declarations.uses = [
     choice('parrot', { id: 'copy', playerId: 'A', kind: 'copy', payload: { copiedAnimalKey: 'bear' } })
   ];
-  input.current.records.decisions.declarationReviews = [{ id: 'copy', status: 'approved' }];
+  input.current.records.decisions.declarationReviews = [{ id: 'copy', status: 'approved', reviewAuthority: 'human' }];
   const active = deriveGrants(input).find(item => item.origin === 'copy');
   assert.equal(active.instanceId, instanceIdFor('copy', 'A', 'bear'));
   assert.equal(active.state, 'active');
@@ -110,7 +110,7 @@ test('god §5.1: parrot borrowed and bear copied → symbiosis window and owner 
   input.current.records.declarations.uses = [
     choice('parrot', { id: 'god-copy', actorType: 'god', ownerId: 'G', playerId: 'B', kind: 'copy', payload: { copiedAnimalKey: 'bear' } })
   ];
-  input.current.records.decisions.declarationReviews = [{ id: 'god-copy', status: 'approved' }];
+  input.current.records.decisions.declarationReviews = [{ id: 'god-copy', status: 'approved', reviewAuthority: 'human' }];
   const instance = deriveGrants(input).find(item => item.origin === 'symbiosis' && item.animalKey === 'bear');
   assert.equal(instance.owner, 'G'); assert.equal(instance.subject, 'B');
   assert.equal(instance.grantWindow.from, KERNEL_PARAMS.symbiosisFirstRound);
@@ -131,7 +131,7 @@ test('parrot §5.1: prior rejected or later duplicate copy → only first curren
     choice('parrot', { id: 'current', playerId: 'A', kind: 'copy', payload: { copiedAnimalKey: 'bear' } }),
     choice('parrot', { id: 'later', playerId: 'A', kind: 'copy', payload: { copiedAnimalKey: 'mouse' } })
   ];
-  input.current.records.decisions.declarationReviews = [{ id: 'withdrawn', status: 'rejected' }, { id: 'current', status: 'approved' }, { id: 'later', status: 'approved' }];
+  input.current.records.decisions.declarationReviews = [{ id: 'withdrawn', status: 'rejected' }, { id: 'current', status: 'approved', reviewAuthority: 'human' }, { id: 'later', status: 'approved', reviewAuthority: 'human' }];
   const copies = deriveGrants(input).filter(instance => instance.origin === 'copy');
   assert.equal(copies.find(instance => instance.animalKey === 'bear').state, 'active');
   assert.equal(copies.find(instance => instance.animalKey === 'bear').sourceUseId, 'current');
@@ -149,7 +149,7 @@ test('skunk D2: God copy approved before native copy → grants retain native, c
     choice('parrot', { id: 'god-first', actorType: 'god', ownerId: 'G', playerId: 'B', kind: 'copy', payload: { copiedAnimalKey: 'skunk' } }),
     choice('parrot', { id: 'native-later', playerId: 'A', kind: 'copy', payload: { copiedAnimalKey: 'skunk' } })
   ];
-  input.current.records.decisions.declarationReviews = [{ id: 'god-first', status: 'approved' }, { id: 'native-later', status: 'approved' }];
+  input.current.records.decisions.declarationReviews = [{ id: 'god-first', status: 'approved', reviewAuthority: 'human' }, { id: 'native-later', status: 'approved', reviewAuthority: 'human' }];
   const layers = deriveGrants(input).filter(instance => instance.animalKey === 'skunk');
   assert.deepEqual(layers.map(instance => instance.origin), ['native', 'copy', 'symbiosis']);
   assert.deepEqual(layers.map(instance => instance.priority), Object.values(GRANT_PRIORITY));

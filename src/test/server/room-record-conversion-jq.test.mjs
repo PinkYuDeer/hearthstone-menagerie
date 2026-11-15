@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { convertDraftSection } from '#scripts/maintenance/room-record-conversion/draft.mjs';
+import { convertDeclarationsSection } from '#scripts/maintenance/room-record-conversion/declarations.mjs';
 import { convertDecisionsSection } from '#scripts/maintenance/room-record-conversion/decisions.mjs';
 import { convertReceiptsSection } from '#scripts/maintenance/room-record-conversion/receipts.mjs';
 
@@ -85,9 +87,9 @@ test('J conversion retains original adjudications, only Q carriers and O sources
   assert.equal(actual.godBinding, null);
   assert.deepEqual(section.god, { other: 'unchanged' });
   assert.deepEqual(actual.declarationReviews, [
-    { id: 'panda-use', status: 'approved', approvedAt: null, judgeUpdates: history,
+    { id: 'panda-use', status: 'approved', approvedAt: null, reviewAuthority: 'human', judgeUpdates: history,
       payload: { overrides: before.skills[0].payload.overrides, simultaneousPlayerIds: null } },
-    { id: 'viper-use', status: 'approved', payload: { targetId: null } },
+    { id: 'viper-use', status: 'approved', reviewAuthority: 'human', payload: { targetId: null } },
     { id: 'empty-use', status: 'pending' },
   ]);
   assert.deepEqual(section.skills, [
@@ -147,6 +149,136 @@ test('J conversion retains original adjudications, only Q carriers and O sources
       if (own(beforeInput, 'manualEarlyGameEnd')) assert.equal(input.records.decisions.earlyEndDecision, null);
     }
     unchangedSecondPass(convertDecisionsSection, input, []);
+  }
+});
+
+test('J approval normalization sees original automatic before the D → S → J split and never invents passive S or Q', () => {
+  const section = { picks: { A: 'lion' }, skills: [
+    { id: 'automatic-use', playerId: 'A', animalKey: 'lion', kind: 'use', payload: { gameRound: 1, effectiveRound: 2 },
+      status: 'approved', automatic: true, resolvedAt: 'original-acceptance' },
+    { id: 'passive', playerId: 'B', animalKey: 'elephant', kind: 'use', payload: {}, status: 'pending', automatic: true },
+  ] };
+  convertDraftSection(section, options);
+  convertDeclarationsSection(section, options);
+  assert.equal(section.skills[0].automatic, true, 'S split must retain the original approval evidence for J');
+  const declarations = clone(section.records.declarations), discarded = [];
+  assert.equal(convertDecisionsSection(section, { ...options, discarded }), true);
+  assert.deepEqual(section.records.decisions.declarationReviews, [
+    { id: 'automatic-use', status: 'approved', resolvedAt: 'original-acceptance', approvedAt: 'original-acceptance', reviewAuthority: 'system' },
+    { id: 'passive', status: 'pending' },
+  ]);
+  assert.deepEqual(section.records.declarations, declarations);
+  assert.deepEqual(declarations.uses.map(row => row.id), ['automatic-use']);
+  assert.equal(own(section.records, 'receipts'), false);
+  assert.deepEqual(section.skills, []);
+  assert.equal(discarded.filter(row => row.path.at(-1) === 'automatic' && row.value === true).length, 2);
+  unchangedSecondPass(convertDecisionsSection, section, discarded);
+});
+
+test('J reviewAuthority uses only exact original approval evidence, with an existing legal authority taking precedence', () => {
+  const kinds = ['automatic_confirmation', 'automatic_acceptance', 'automatic_passive', 'automatic_entry_notice'];
+  const cases = [
+    ...kinds.map(kind => ({ input: { status: 'approved', judgeUpdates: [{ kind }] }, authority: 'system' })),
+    { input: { status: 'rejected', automatic: true, autoAccepted: false }, authority: 'system' },
+    { input: { status: 'approved', automatic: false, autoAccepted: true }, authority: 'system' },
+    { input: { status: 'approved', automatic: 'true', autoAccepted: false }, authority: 'human' },
+    { input: { status: 'approved', judgeUpdates: [{ kind: 'automatic_acceptance_extra' }, { kind: 'Automatic_acceptance' }] }, authority: 'human' },
+    { input: { status: 'rejected', source: 'server', origin: 'server' }, authority: 'human' },
+    { input: { status: 'approved', reviewAuthority: 'human', automatic: true, autoAccepted: true }, authority: 'human' },
+    { input: { status: 'approved', reviewAuthority: 'system' }, authority: 'system' },
+    { input: { status: 'pending', automatic: true }, authority: undefined },
+    { input: { status: 'withdrawn', autoAccepted: true }, authority: undefined },
+    { input: { automatic: true }, authority: undefined },
+    { input: { status: 'pending', reviewAuthority: 'human' }, authority: 'human' },
+    { input: { status: 'approved', judgeUpdates: null }, authority: 'human' },
+  ];
+  for (const [index, { input, authority }] of cases.entries()) for (const existing of [false, true]) {
+    const raw = { id: `review-${index}`, ...input }, discarded = [];
+    const section = { records: records(), ...(existing ? {} : { skills: [clone(raw)] }) };
+    if (existing) section.records.decisions = { declarationReviews: [clone(raw)] };
+    assert.equal(convertDecisionsSection(section, { ...options, discarded }), !existing || own(raw, 'automatic') || own(raw, 'autoAccepted')
+      || authority !== undefined && !own(raw, 'reviewAuthority'));
+    const review = section.records.decisions.declarationReviews[0];
+    assert.equal(review.reviewAuthority, authority);
+    assert.equal(own(review, 'reviewAuthority'), authority !== undefined);
+    for (const key of ['autoAccepted', 'automatic']) {
+      assert.equal(own(review, key), false);
+      if (own(raw, key)) assert.equal(discarded.some(row => row.path.at(-1) === key && row.value === raw[key]), true);
+    }
+    if (own(raw, 'judgeUpdates')) assert.deepEqual(review.judgeUpdates, raw.judgeUpdates);
+    assert.equal(own(review, 'approvedAt'), false, 'no original approval time is available');
+    unchangedSecondPass(convertDecisionsSection, section, discarded);
+  }
+});
+
+test('J approvedAt preserves the precise old nullish and first-withdrawal expression without manufacturing time', () => {
+  const withdrawal = approvedAt => ({ kind: 'withdrawal', previousStatus: 'approved', previousState: { approvedAt } });
+  const cases = [
+    { raw: { status: 'approved', approvedAt: 'original', resolvedAt: 'resolved', judgeUpdates: [withdrawal('withdrawn')] }, at: 'original' },
+    { raw: { status: 'approved', approvedAt: null, resolvedAt: 'resolved' }, at: 'resolved' },
+    { raw: { status: 'approved', resolvedAt: 'resolved' }, at: 'resolved' },
+    { raw: { status: 'approved', judgeUpdates: [withdrawal('not-for-approved')] }, at: undefined },
+    { raw: { status: 'approved', approvedAt: null, resolvedAt: null, judgeUpdates: [withdrawal('not-for-approved')] }, at: null },
+    { raw: { status: 'rejected', resolvedAt: 'not-approval', judgeUpdates: [
+      { kind: 'withdrawal', previousStatus: 'pending', previousState: { approvedAt: 'not-approved' } }, withdrawal('first'), withdrawal('last'),
+    ] }, at: 'first' },
+    { raw: { status: 'rejected', judgeUpdates: [withdrawal(null), withdrawal('later-must-not-win')] }, at: undefined },
+    { raw: { status: 'rejected', approvedAt: null, judgeUpdates: [withdrawal(null), withdrawal('later-must-not-win')] }, at: null },
+    { raw: { status: 'pending', resolvedAt: 'not-approval' }, at: undefined },
+    { raw: { status: 'pending', approvedAt: null, resolvedAt: 'not-approval' }, at: null },
+    { raw: { status: 'pending', judgeUpdates: [withdrawal('historical-approval')] }, at: 'historical-approval' },
+    { raw: { status: 'historical-status', approvedAt: 'unaltered-format', judgeUpdates: null }, at: 'unaltered-format' },
+  ];
+  for (const [index, { raw, at }] of cases.entries()) for (const existing of [false, true]) {
+    const row = { id: `time-${index}`, ...raw }, section = { records: records() };
+    if (existing) section.records.decisions = { declarationReviews: [clone(row)] };
+    else section.skills = [clone(row)];
+    convertDecisionsSection(section, options);
+    const actual = section.records.decisions.declarationReviews[0];
+    assert.equal(actual.approvedAt, at);
+    assert.equal(own(actual, 'approvedAt'), at !== undefined);
+    if (raw.status === 'pending') assert.equal(own(actual, 'reviewAuthority'), false);
+    if (own(raw, 'judgeUpdates')) assert.deepEqual(actual.judgeUpdates, raw.judgeUpdates);
+    unchangedSecondPass(convertDecisionsSection, section, []);
+  }
+});
+
+test('existing J upgrade is atomic, touches only original review rows and never re-extracts the other record classes', () => {
+  const audit = [{ kind: 'withdrawal', previousStatus: 'approved', previousState: { approvedAt: 'original', automatic: true } }];
+  const section = { records: { ...records(), receipts: { declarationReceipts: [{ id: 'Q', automatic: true }] },
+    observations: { original: null }, decisions: { declarationReviews: [
+      { id: 'review', status: 'rejected', automatic: true, judgeUpdates: audit, payload: { original: null } },
+      { id: 'lost-bit', status: 'approved' },
+    ], scoreAdjustments: { A: -1 }, reportReviews: { combatClaims: [{ id: 'claim', automatic: true }] }, other: null } },
+  skills: [{ id: 'must-not-reextract', automatic: true }], adjustments: { A: 99 }, results: [{ finalScore: 7 }] };
+  section.records.declarations.uses.push({ id: 'lost-bit', origin: 'server' });
+  const before = clone(section), discarded = [];
+  assert.equal(convertDecisionsSection(section, { ...options, discarded }), true);
+  const expected = clone(before);
+  expected.records.decisions.declarationReviews = [
+    { id: 'review', status: 'rejected', reviewAuthority: 'system', approvedAt: 'original', judgeUpdates: audit, payload: { original: null } },
+    { id: 'lost-bit', status: 'approved', reviewAuthority: 'human' },
+  ];
+  assert.deepEqual(section, expected);
+  assert.deepEqual(discarded, [{ label: options.label, path: ['records', 'decisions', 'declarationReviews', 0, 'automatic'],
+    value: true, reason: 'Original legacy approval marker' }]);
+  unchangedSecondPass(convertDecisionsSection, section, discarded);
+  for (const decisions of [null, {}, { declarationReviews: null }, { declarationReviews: [] }]) {
+    const unchanged = { records: { ...records(), decisions }, skills: [{ id: 'old', automatic: true }], adjustments: null };
+    const original = clone(unchanged);
+    assert.equal(convertDecisionsSection(unchanged, options), false);
+    assert.deepEqual(unchanged, original);
+  }
+  for (const invalid of [null, [], { id: 1 }, { id: 'bad', reviewAuthority: 'ingest_auto' },
+    { id: 'bad', reviewAuthority: null }, { id: 'bad', reviewAuthority: undefined }]) for (const existing of [false, true]) {
+    const rows = [{ id: 'valid-first', status: 'approved', autoAccepted: true, resolvedAt: 'saved' }, invalid];
+    const failed = { records: records(), adjustments: { A: 1 }, notes: { A: 'unmoved' } };
+    if (existing) failed.records.decisions = { declarationReviews: rows, other: { original: true } };
+    else failed.skills = rows;
+    const original = clone(failed), failedDiscarded = [{ original: true }];
+    assert.throws(() => convertDecisionsSection(failed, { ...options, discarded: failedDiscarded }), /invalid declaration review|skill id|invalid reviewAuthority/);
+    assert.deepEqual(failed, original, 'all rows must validate before the first write');
+    assert.deepEqual(failedDiscarded, [{ original: true }]);
   }
 });
 

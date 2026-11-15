@@ -16,7 +16,7 @@ function setup({ roundNumber = 1, manual = null, order = null, withUse = false }
   input.god = { id: 'god', name: 'God' }; input.current.records.draft.godAnimalKey = 'cat';
   if (manual) input.current.records.decisions.godBinding = manual;
   if (withUse) { input.current.records.declarations.uses.push(submittedUse({ id: 'god-use', playerId: null, ownerId: 'god', actorType: 'god', animalKey: 'cat', kind: 'use', payload: { gameRound: 8, effectiveRound: 9 } }));
-    input.current.records.decisions.declarationReviews.push({ id: 'god-use', status: 'approved' }); }
+    input.current.records.decisions.declarationReviews.push({ id: 'god-use', status: 'approved', reviewAuthority: 'human' }); }
   const ids = input.players.map(player => player.id), players = order ? [...ids].sort((left, right) => order(left) - order(right)) : ids;
   if (roundNumber === 1) input.current.records.facts.entries.push({ id: 'board-eight', kind: 'board.recruitStart', key: { gameRound: 8 },
     value: { players: boardFor(players) }, status: 'accepted', authority: 'human', version: 1, scope,

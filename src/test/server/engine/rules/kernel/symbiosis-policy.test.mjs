@@ -37,7 +37,7 @@ function copiedRoom(target, { divine = false } = {}) {
   const input = room(copier.key), owner = divine ? { actorType: 'god', ownerId: 'GOD' } : { playerId: 'SOURCE' };
   input.current.records.draft.picks.DONOR = target.key;
   setDeclarations(input, { uses: [submittedUse({ ...owner, playerId: divine ? 'TARGET' : 'SOURCE', id: 'approved-copy', animalKey: copier.key, kind: 'copy',
-    payload: { targetId: 'DONOR', copiedAnimalKey: target.key } })], reviews: [{ id: 'approved-copy', status: 'approved' }] });
+    payload: { targetId: 'DONOR', copiedAnimalKey: target.key } })], reviews: [{ id: 'approved-copy', status: 'approved', reviewAuthority: 'human' }] });
   return input;
 }
 

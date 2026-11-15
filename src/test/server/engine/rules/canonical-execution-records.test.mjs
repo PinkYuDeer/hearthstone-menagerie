@@ -23,7 +23,7 @@ function fixture(kind = 'confirmExecution', audience = ['A', 'B'], range = null)
       ...(range ? { executionRange: range } : {}) } });
   const obligations = reconcileObligations([definition]), row = obligations[definition.key];
   const room = { id: 'room', roundNumber: 2, judges: [judge], players: ['A', 'B'].map(id => ({ id, sessionToken: `token-${id}` })),
-    current: { records: { receipts: { ...createReceiptRecords(), declarationReceipts: [{ id: 'use', replies: [] }] }, decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'use', status: 'approved', evidenceRevision: 1 }] },  declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'use',
+    current: { records: { receipts: { ...createReceiptRecords(), declarationReceipts: [{ id: 'use', replies: [] }] }, decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'use', status: 'approved', reviewAuthority: 'human', evidenceRevision: 1 }] },  declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'use',
       playerId: 'A', animalKey: 'lion', payload: { gameRound: 10, effectiveRound: 11 } })] } },
       obligations: structuredClone(obligations) } };
   const key = { requestId: row.useId, playerId: 'A', obligationKey: row.key, obligationDigest: row.digest,

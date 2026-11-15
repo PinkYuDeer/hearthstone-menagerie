@@ -22,7 +22,7 @@ function god(input, animal, host = 'D') {
 function declare(input, animal, subject = 'A', payload = {}) {
   input.current.records.draft.picks[subject] = animal;
   input.current.records.declarations.uses.push(submittedUse({ id: `${animal}-use`, playerId: subject, animalKey: animal, kind: 'use', payload: payload, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: `${animal}-use`, status: 'approved', approvedAt: at, autoAccepted: true });
+  input.current.records.decisions.declarationReviews.push({ id: `${animal}-use`, status: 'approved', approvedAt: at, reviewAuthority: 'system' });
 }
 
 test('current projector supplies timing lists and a first-game God elephant label from the same known physical death', () => {

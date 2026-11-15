@@ -20,10 +20,10 @@ const use = (animalKey, input = {}, review = {}, execution = null) => {
   const declaration = { id: 'use', animalKey, playerId: 'A', ownerId: input.ownerId ?? input.playerId ?? 'A',
     actorType: 'player', kind: 'use', payload: {}, submittedAt: at, submittedPhase: 'pre',
     origin: 'human', revision: 0, withdrawal: { active: false }, ...input };
-  return { declaration, review: { id: declaration.id, status: 'approved', ...review }, execution: execution ? { id: declaration.id, ...execution } : null };
+  return { declaration, review: { id: declaration.id, status: 'approved', reviewAuthority: 'human', ...review }, execution: execution ? { id: declaration.id, ...execution } : null };
 };
 const anchor = (animalKey, input = {}, review = {}) => ({ declaration: null, review: {
-  id: input.id ?? 'use', status: 'approved', abilityRef: { playerId: input.playerId ?? 'A',
+  id: input.id ?? 'use', status: 'approved', reviewAuthority: 'human', abilityRef: { playerId: input.playerId ?? 'A',
     ownerId: input.ownerId ?? input.playerId ?? 'A', actorType: input.actorType ?? 'player', animalKey }, ...review } });
 const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, decisionInputs = {}, automatic = {}, factPool = null, ...current } = {}, { formal = {}, ...extra } = {}) => {
   const value = ({ id: 'room', roundNumber: 1,
@@ -208,7 +208,8 @@ test('facts-contract activation: explicit foreign key selects the accepted copy 
 });
 
 test('facts-contract activation: pending, rejected, copy and withdrawn requests → no active score use', () => {
-  const skills = [use('mouse', { id: 'pending' }, { status: 'pending' }), use('mouse', { id: 'rejected' }, { status: 'rejected' }),
+  const pending = { declaration: use('mouse', { id: 'pending' }).declaration, review: { id: 'pending', status: 'pending' } };
+  const skills = [pending, use('mouse', { id: 'rejected' }, { status: 'rejected' }),
     use('mouse', { id: 'withdrawn', withdrawal: { active: true, at } }), use('mouse', { id: 'history', withdrawal: { active: true } }, { judgeUpdates: [{ kind: 'withdrawal' }] })];
   const result = readRoomScoreInputs(room(skills));
   assert.deepEqual(result.activationInputs, []);

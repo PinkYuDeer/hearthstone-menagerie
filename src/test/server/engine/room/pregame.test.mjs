@@ -33,7 +33,7 @@ test('legal player declaration is automatically approved exactly once without ma
   const dto = f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] }, operationId: 'pregame-deer-operation-0001' });
   const raw = f.raw(), use = declarationUses(raw)[0];
   const review = declarationReview(raw, use);
-  assert.equal(review.status, 'approved'); assert.equal(review.autoAccepted, true); assert.equal(use.payload.targetId, ids(f)[1]);
+  assert.equal(review.status, 'approved'); assert.equal(review.reviewAuthority, 'system'); assert.equal(review.approvedAt, at); assert.equal(Object.hasOwn(review, 'autoAccepted'), false); assert.equal(use.payload.targetId, ids(f)[1]);
   assert.equal(review.judgeUpdates[0].kind, 'automatic_acceptance'); assert.equal(review.judgeUpdates[0].recordedBy.role, 'system');
   assert.equal(f.derives() - count, 1); assert.deepEqual(raw.current.records.facts.entries, before.current.records.facts.entries);
   assert.deepEqual(raw.current.records.receipts.notificationConfirmations, before.current.records.receipts.notificationConfirmations);
@@ -42,6 +42,60 @@ test('legal player declaration is automatically approved exactly once without ma
   f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] }, operationId: 'pregame-deer-operation-0001' });
   assert.equal(f.raw().current.records.decisions.declarationReviews.length, 1); assert.equal(f.derives() - count, 1);
   assert.equal(dto.current.skills[0].id, use.id);
+  assert.equal(dto.current.skills[0].autoAccepted, true);
+  assert.equal(Object.hasOwn(dto.current.skills[0], 'reviewAuthority'), false);
+});
+
+test('pending revision writes its first canonical approval time; later human supplement and withdrawal preserve it', () => {
+  let now = at;
+  const f = setup('deer', { now: () => now });
+  f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] } });
+  const saved = f.engine.serialize(), pending = saved.rooms[f.room.id].current.records.decisions.declarationReviews[0];
+  pending.status = 'pending';
+  delete pending.reviewAuthority; delete pending.approvedAt; delete pending.resolvedAt;
+  f.engine.restore(saved);
+  now = '2026-11-08T12:01:00.000Z';
+  const original = declarationUses(f.raw())[0];
+  f.act(f.players[0], 'revise_skill', { requestId: original.id, version: original.revision,
+    payload: { targetId: ids(f)[2] } });
+  const approved = declarationReview(f.raw(), original.id);
+  assert.equal(approved.status, 'approved'); assert.equal(approved.reviewAuthority, 'system');
+  assert.equal(approved.approvedAt, now); assert.equal(approved.resolvedAt, now);
+  assert.equal(approved.judgeUpdates.at(-1).recordedBy.role, 'player');
+  assert.equal(approved.judgeUpdates.at(-1).previousStatus, 'pending');
+  const firstApprovedAt = now;
+  now = '2026-11-08T12:02:00.000Z';
+  f.act(f.judge, 'resolve_skill', { requestId: original.id, approved: true,
+    payload: { targetId: ids(f)[3] }, note: 'real human supplement' });
+  const supplemented = declarationReview(f.raw(), original.id);
+  assert.equal(supplemented.reviewAuthority, 'system'); assert.equal(supplemented.approvedAt, firstApprovedAt);
+  assert.equal(supplemented.resolvedAt, now);
+  assert.equal(supplemented.judgeUpdates.at(-1).recordedBy.role, 'judge');
+  assert.equal(supplemented.judgeUpdates.at(-1).source, 'human');
+  now = '2026-11-08T12:03:00.000Z';
+  f.act(f.players[0], 'withdraw_skill', { requestId: original.id });
+  const withdrawn = declarationReview(f.raw(), original.id);
+  assert.equal(withdrawn.status, 'rejected'); assert.equal(withdrawn.reviewAuthority, 'system');
+  assert.equal(withdrawn.approvedAt, firstApprovedAt);
+  assert.equal(withdrawn.judgeUpdates.at(-1).previousState.approvedAt, firstApprovedAt);
+  assert.equal(Object.hasOwn(withdrawn, 'autoAccepted'), false);
+});
+
+test('public declaration DTO derives only the compatibility automatic flag and never exposes reviewAuthority', () => {
+  const f = setup(); f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] } });
+  for (const authority of ['human', 'system']) {
+    const saved = f.engine.serialize();
+    saved.rooms[f.room.id].current.records.decisions.declarationReviews[0].reviewAuthority = authority;
+    f.engine.restore(saved);
+    const before = f.engine.serialize();
+    for (const viewer of [null, f.players[0].token, f.players[1].token, f.judge.token]) {
+      const request = f.engine.getRoom(f.room.id, viewer).current.skills[0];
+      if (viewer === f.players[0].token || viewer === f.judge.token)
+        assert.equal(request.autoAccepted, authority === 'system');
+      assert.equal(Object.hasOwn(request, 'reviewAuthority'), false);
+    }
+    assert.deepEqual(f.engine.serialize(), before);
+  }
 });
 
 test('passive requests, forged player/God ownership and browser resolve capabilities are rejected atomically', () => {
@@ -130,7 +184,7 @@ test('unchanged resolve and automatic acceptance do not advance declaration vers
   assert.equal(accepted.revision, original.revision);
   const acceptedReview = declarationReview(f.raw(), accepted);
   assert.equal(acceptedReview.evidenceRevision, originalReview.evidenceRevision);
-  assert.equal(acceptedReview.status, 'approved'); assert.equal(acceptedReview.autoAccepted, true);
+  assert.equal(acceptedReview.status, 'approved'); assert.equal(acceptedReview.reviewAuthority, 'system'); assert.equal(acceptedReview.approvedAt, at);
 });
 
 test('start_game validates exact missing declarations and audits actual non-use without creating any obligation receipt', () => {
@@ -163,7 +217,8 @@ test('pending input can be revalidated by private server method without a human 
   const result = f.engine.acceptFormalDeclarations(f.room.id);
   assert.equal(result.actions.length, 1); assert.deepEqual(result.waiting, []);
   assert.equal(declarationReview(f.raw(), declarationUses(f.raw())[0]).status, 'approved');
-  assert.equal(declarationReview(f.raw(), declarationUses(f.raw())[0]).autoAccepted, true);
+  assert.equal(declarationReview(f.raw(), declarationUses(f.raw())[0]).reviewAuthority, 'system');
+  assert.equal(declarationReview(f.raw(), declarationUses(f.raw())[0]).approvedAt, at);
 });
 
 test('automatic pregame advance is bounded and requires private exact real readiness before waiver', () => {

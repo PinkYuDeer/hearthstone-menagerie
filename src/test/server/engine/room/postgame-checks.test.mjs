@@ -14,7 +14,7 @@ function fixture({ animal = 'spider', terminal = true, god = false } = {}) {
   input.current.records.draft.picks.A = animal;
   input.current.records.facts.physicalPlacements = [...ids];
   if (animal === 'spider') { input.current.records.declarations.uses.push(submittedUse({ id: 'spider-use', playerId: 'A', animalKey: 'spider', kind: 'use', payload: { targetId: 'B' }, submittedAt: at }));
-    input.current.records.decisions.declarationReviews.push({ id: 'spider-use', status: 'approved', judgeUpdates: [] }); }
+    input.current.records.decisions.declarationReviews.push({ id: 'spider-use', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] }); }
   if (god) {
     input.god = { id: 'GOD', name: 'Judge' };
     input.current.records.draft.godAnimalKey = 'rooster';
@@ -58,7 +58,7 @@ test('spider delayed symbiosis: target eliminated before activation → no impos
   input.current.records.draft.godAnimalKey = 'spider';
   input.current.records.decisions.godBinding = { playerId: 'A', gameRound: 8, alivePlayerIds: [...ids] };
   input.current.records.declarations.uses.push(submittedUse({ id: 'god-spider-use', actorType: 'god', ownerId: 'GOD', playerId: 'A', animalKey: 'spider', kind: 'use', payload: { targetId: 'B' }, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: 'god-spider-use', status: 'approved', judgeUpdates: [] });
+  input.current.records.decisions.declarationReviews.push({ id: 'god-spider-use', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] });
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 10 }, 'terminal');
   const f = setup([...POSTGAME_CHECK_COMMANDS, ...PLAYING_FACT_COMMANDS], {}, input);
   f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'B' }, value: { gameRound: 8 },

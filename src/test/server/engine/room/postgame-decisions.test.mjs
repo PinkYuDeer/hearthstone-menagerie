@@ -29,7 +29,7 @@ function pandaRoom(withUse = false) {
   const input = room({ phase: 'postgame' });
   input.current.records.draft.picks.A = 'panda'; input.current.records.facts.physicalPlacements = [...ids];
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
-  if (withUse) input.current.records.decisions.declarationReviews.push({ id: 'actual-panda-use', status: 'approved', resolvedAt: at, abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'panda' } });
+  if (withUse) input.current.records.decisions.declarationReviews.push({ id: 'actual-panda-use', status: 'approved', reviewAuthority: 'human', approvedAt: at, resolvedAt: at, abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'panda' } });
   return input;
 }
 function submitted(f) {
@@ -146,14 +146,14 @@ function rabbitRoom() {
   const input = room({ phase: 'playing' });
   input.current.records.draft.picks.A = 'rabbit';
   input.current.records.declarations.uses.push(submittedUse({ id: 'rabbit-use', playerId: 'A', animalKey: 'rabbit', kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: 'rabbit-use', status: 'approved', judgeUpdates: [] });
+  input.current.records.decisions.declarationReviews.push({ id: 'rabbit-use', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] });
   return input;
 }
 function foxRoom() {
   const input = room({ phase: 'playing' });
   input.current.records.draft.picks.A = 'fox';
   input.current.records.declarations.uses.push(submittedUse({ id: 'fox-use', playerId: 'A', animalKey: 'fox', kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: 'fox-use', status: 'approved', judgeUpdates: [] });
+  input.current.records.decisions.declarationReviews.push({ id: 'fox-use', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] });
   return input;
 }
 function affordabilityFixture() {
@@ -223,7 +223,7 @@ test('the old target-conflict confirmation is expressed by the authoritative tar
   const input = room({ phase: 'playing' });
   input.current.records.draft.picks.A = 'viper';
   input.current.records.declarations.uses.push(submittedUse({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', payload: { gameRound: 3, targetRank: 2 }, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: 'viper-use', status: 'approved', payload: {}, judgeUpdates: [] });
+  input.current.records.decisions.declarationReviews.push({ id: 'viper-use', status: 'approved', reviewAuthority: 'human', payload: {}, judgeUpdates: [] });
   const f = manual(input), calls = f.calls.length;
   f.act('confirm_viper_target', { requestId: 'viper-use', payload: { targetId: 'B' } });
   const saved = raw(f).current.records.decisions.declarationReviews.find(row => row.id === 'viper-use');

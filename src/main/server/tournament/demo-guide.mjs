@@ -92,7 +92,7 @@ export class DemoGuideController {
   entryNoticeFor(room, playerId) {
     return declarationReviews(room).find(request => referenceFor(room, request)?.actorType !== 'god'
       && referenceFor(room, request)?.playerId === playerId
-      && request.status === 'approved' && request.autoAccepted && !!collaborationFor(room, request)
+      && request.status === 'approved' && request.reviewAuthority === 'system' && !!collaborationFor(room, request)
       && !collaborationFor(room, request).completedAt) ?? null;
   }
 
@@ -716,7 +716,7 @@ export class DemoGuideController {
     }
     // Receipts start once the referee lesson has introduced the notice.
     const introducing = this.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && guide.step === 'intro'
-      && request?.autoAccepted === true && !!collaborationFor(room, request);
+      && request?.reviewAuthority === 'system' && !!collaborationFor(room, request);
     const plan = request?.status === 'approved' && !introducing ? this.controller.acknowledgementPlan(room, request.id) : null;
     if (!plan) return { changed: false, more: false, guide };
     const result = this.controller.applyPlan(roomId, judgeToken, plan);

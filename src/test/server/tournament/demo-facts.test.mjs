@@ -20,7 +20,7 @@ function room({ picks = {}, declarations = [], facts = [], phase = 'playing', fa
 }
 const request = (animalKey, payload = {}, extra = {}) => {
   const declaration = submittedUse({ id: `use-${animalKey}`, animalKey, playerId: 'A', kind: 'use', payload, ...extra });
-  return { declaration, review: { id: declaration.id, status: 'approved' } };
+  return { declaration, review: { id: declaration.id, status: 'approved', reviewAuthority: 'human' } };
 };
 
 function metadataMetrics(animalKey) {

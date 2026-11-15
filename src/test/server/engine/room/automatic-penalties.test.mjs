@@ -11,7 +11,7 @@ function fixture({ doubled = false } = {}) {
   if (doubled) {
     input.current.records.draft.picks.C = 'cat';
     input.current.records.declarations.uses.push(submittedUse({ id: 'cat-use-2', playerId: 'C', animalKey: 'cat', kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: 'cat-use-2', status: 'approved', approvedAt: at });
+  input.current.records.decisions.declarationReviews.push({ id: 'cat-use-2', status: 'approved', reviewAuthority: 'human', approvedAt: at });
   }
   for (const id of ids) physicalFact(input, 'tavern.upgrade', { playerId: id, gameRound: 2 },
     { upgraded: id === 'B', fromTier: 2, toTier: id === 'B' ? 3 : 2, explicitEvent: id === 'B' }, `upgrade-${id}`);

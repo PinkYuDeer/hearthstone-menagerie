@@ -19,7 +19,7 @@ function savedUse(animalKey, input = {}, review = {}, execution = null, cache = 
     execution: execution ? { id: declaration.id, ...execution } : null, cache: cache ? { id: declaration.id, ...cache } : null };
 }
 function savedAnchor(animalKey, review = {}, execution = null) {
-  return { declaration: null, review: { id: 'use', status: 'approved',
+  return { declaration: null, review: { id: 'use', status: 'approved', reviewAuthority: 'human',
     abilityRef: { playerId: 'player', ownerId: 'player', actorType: 'player', animalKey }, ...review }, execution: execution ? { id: review.id ?? 'use', ...execution } : null };
 }
 function savedRoom(submissions = [], { picks = {}, abilitySelections = {}, diceRolls = [], factInputs = {}, decisionInputs = {}, automatic = {}, ...current } = {}) {
@@ -45,7 +45,7 @@ test('checklist 1.6: no persisted records → five empty record collections', ()
 test('mouse/checklist 1.6: pending, rejected and withdrawn submissions → all declarations retained', () => {
   const requests = [
     savedUse('mouse', { id: 'pending', payload: { targetId: 'target' } }, {  }),
-    savedUse('mouse', { id: 'rejected' }, { status: 'rejected', resolvedAt: at }),
+    savedUse('mouse', { id: 'rejected' }, { status: 'rejected', reviewAuthority: 'human', resolvedAt: at }),
     savedUse('mouse', { id: 'withdrawn', withdrawal: { active: true, at: at, actor: { role: 'player', playerId: 'player' }, reason: 'self' } }, { status: 'rejected' }),
     savedUse('mouse', { id: 'historical-withdrawal', withdrawal: { active: true,  } }, { status: 'rejected', judgeUpdates: [{ kind: 'withdrawal', previousStatus: 'approved', createdAt: at }] }),
   ];
@@ -59,8 +59,30 @@ test('mouse/checklist 1.6: pending, rejected and withdrawn submissions → all d
   assert.deepEqual(records.decisions.filter(item => item.kind === 'review').map(item => item.useId), ['rejected']);
 });
 
+test('canonical approvals do not infer authority or approval time from retired flags, resolution time or withdrawal audit', () => {
+  for (const legacy of [
+    { autoAccepted: true }, { automatic: true },
+    { judgeUpdates: [{ kind: 'automatic_acceptance' }] },
+    { judgeUpdates: [{ kind: 'withdrawal', previousStatus: 'approved', previousState: { approvedAt: at } }] },
+  ]) {
+    const request = savedUse('mouse', {}, { status: 'approved', resolvedAt: at, ...legacy });
+    const input = savedRoom([request]), before = structuredClone(input), records = roomRecords(input);
+    assert.equal(records.declarations[0].approvedAt, null);
+    assert.deepEqual(records.decisions.filter(row => row.kind === 'review').map(row => row.authority), [undefined]);
+    assert.deepEqual(input, before);
+  }
+  const explicit = savedUse('mouse', {}, { status: 'approved', reviewAuthority: 'human', approvedAt: null,
+    resolvedAt: at, autoAccepted: true, automatic: true });
+  const records = roomRecords(savedRoom([explicit]));
+  assert.equal(records.decisions.find(row => row.kind === 'review').authority, 'human');
+  assert.equal(records.declarations[0].approvedAt, null);
+  const withdrawn = savedUse('mouse', { withdrawal: { active: true } }, { status: 'rejected',
+    judgeUpdates: [{ kind: 'withdrawal', previousStatus: 'approved', previousState: { approvedAt: at } }] });
+  assert.equal(roomRecords(savedRoom([withdrawn])).declarations[0].approvedAt, null);
+});
+
 test('koi/checklist 1.6: automatic score-only acceptance of a real submission → declaration and server dice preserved', () => {
-  const request = savedUse('koi', { revision: 2, payload: {} }, { status: 'approved', autoAccepted: true, resolvedAt: at }, { operationId: 'operation' });
+  const request = savedUse('koi', { revision: 2, payload: {} }, { status: 'approved', reviewAuthority: 'system', approvedAt: at, resolvedAt: at }, { operationId: 'operation' });
   const records = roomRecords(savedRoom([request], { diceRolls: [{ useId: request.review.id, id: request.execution.operationId, dice: [2, 5],
     authority: 'server', rolledAt: at, source: 'server' }] }));
   assert.equal(records.declarations.length, 1);
@@ -85,14 +107,14 @@ test('koi/checklist 1.6: saved dice predates server metadata → preserved as re
 
 test('panda/pangolin/checklist 1.6: synthesized passive and entry records → no declarations or fabricated approvals', () => {
   const skills = ['elephant', 'turtle', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog', 'pangolin']
-    .map(animalKey => savedAnchor(animalKey, { id: animalKey, status: 'approved' }));
+    .map(animalKey => savedAnchor(animalKey, { id: animalKey, status: 'approved', reviewAuthority: 'human' }));
   const records = roomRecords(savedRoom(skills));
   assert.deepEqual(records.declarations, []);
   assert.deepEqual(records.decisions, []);
 });
 
 test('panda/checklist 1.6: an automatic passive has human rulings → preserve manual overrides and explicit empty ownership', () => {
-  const request = savedAnchor('panda', { status: 'approved', payload: { overrides: [{ playerId: 'stale', delta: 1 }] }, judgeUpdates: [{ id: 'ruling', kind: 'panda_adjudication', createdAt: at,
+  const request = savedAnchor('panda', { status: 'approved', reviewAuthority: 'human', payload: { overrides: [{ playerId: 'stale', delta: 1 }] }, judgeUpdates: [{ id: 'ruling', kind: 'panda_adjudication', createdAt: at,
       payload: { simultaneousPlayerIds: ['target'], overrides: [] } }] });
   const room = savedRoom([request], { picks: { player: 'panda' }, automatic: { ingestSettlementLedger: { registrations: {
     'panda:use': { initialized: true, manualOverrides: [], manualSimultaneous: ['target'], withdrawn: false },
@@ -109,7 +131,7 @@ test('panda/checklist 1.6: an automatic passive has human rulings → preserve m
 test('parrot/checklist 1.6: withdrawn copied use plus a later copy → preserve historical source use and animal identity', () => {
   const first = savedUse('parrot', { id: 'first-copy', kind: 'copy', payload: { targetId: 'target', copiedAnimalKey: 'weasel' }, withdrawal: { active: true, at: at } }, { status: 'rejected' });
   const use = savedUse('parrot', { id: 'copied-use', payload: { copiedAnimalKey: 'weasel', targetId: 'victim' }, withdrawal: { active: true, causeUseId: first.review.id }, sourceUseId: first.review.id }, { status: 'rejected' });
-  const next = savedUse('parrot', { id: 'next-copy', kind: 'copy', payload: { targetId: 'other', copiedAnimalKey: 'mouse' } }, { status: 'approved' });
+  const next = savedUse('parrot', { id: 'next-copy', kind: 'copy', payload: { targetId: 'other', copiedAnimalKey: 'mouse' } }, { status: 'approved', reviewAuthority: 'human' });
   const records = roomRecords(savedRoom([first, use, next]));
   const copied = records.declarations.find(item => item.useId === use.review.id);
   assert.equal(copied.sourceUseId, first.review.id);
@@ -130,7 +152,7 @@ test('symbiosis/checklist 1.6: God declared before binding → owner identity re
 });
 
 test('viper/stage04: human target withdrawal → declaration keeps exact target coordinates and ownership tombstone', () => {
-  const use = savedUse('viper', { payload: { gameRound: 5, targetRank: 2 } }, { status: 'approved', payload: { targetId: 'target' } });
+  const use = savedUse('viper', { payload: { gameRound: 5, targetRank: 2 } }, { status: 'approved', reviewAuthority: 'human', payload: { targetId: 'target' } });
   const records = roomRecords(savedRoom([use], { automatic: { ingestSettlementLedger: { registrations: {
     'viper:use:0': { manual: true, withdrawn: true, reviewedDigest: 'reviewed',
       appliedValue: { targetId: 'target', gameRound: 5, targetRank: 2 } },
@@ -144,7 +166,7 @@ test('viper/stage04: human target withdrawal → declaration keeps exact target 
 });
 
 test('viper/checklist 1.6: target came from automatic evidence → no fabricated human target decision', () => {
-  const use = savedUse('viper', { payload: { gameRound: 5, targetRank: 2 } }, { status: 'approved', payload: { targetId: 'target' } });
+  const use = savedUse('viper', { payload: { gameRound: 5, targetRank: 2 } }, { status: 'approved', reviewAuthority: 'human', payload: { targetId: 'target' } });
   const records = roomRecords(savedRoom([use], { automatic: { ingestSettlementLedger: { registrations: {
     'viper:use:0': { automatic: true, appliedValue: { targetId: 'target' } },
   } } } }));
@@ -152,7 +174,7 @@ test('viper/checklist 1.6: target came from automatic evidence → no fabricated
 });
 
 test('mouse/checklist 1.6: judge revises a submission → revision number and input audit survive without derived targeting caches', () => {
-  const use = savedUse('mouse', { revision: 1, payload: { targetId: 'new' } }, { status: 'approved', resolvedAt: at, judgeUpdates: [{ id: 'revision', kind: 'request_revision', createdAt: at,
+  const use = savedUse('mouse', { revision: 1, payload: { targetId: 'new' } }, { status: 'approved', reviewAuthority: 'human', approvedAt: at, resolvedAt: at, judgeUpdates: [{ id: 'revision', kind: 'request_revision', createdAt: at,
       previousPayload: { targetId: 'old', targetIds: ['cached'] },
       payload: { targetId: 'new', reflected: true } }] }, null, { payload: { targetId: 'new', targetIds: ['derived'], reflected: true }, targetIds: ['derived'], runtimeEffectSignature: 'cached', summary: 'cached' });
   const records = roomRecords(savedRoom([use]));
@@ -246,7 +268,7 @@ const localSelectionAnimals = () => {
 
 test('selection records: confirmed direct form stays native; provider form uses the real copy id and donor confirmed form', () => {
   const animals = localSelectionAnimals();
-  const native = savedUse('elephant', { playerId: 'A', payload: { targetId: 'C' } }, { status: 'approved' });
+  const native = savedUse('elephant', { playerId: 'A', payload: { targetId: 'C' } }, { status: 'approved', reviewAuthority: 'human' });
   const room = savedRoom([native], { picks: { A: 'elephant' }, abilitySelections: { A: selectedRecord('deer') } });
   const before = structuredClone(room);
   const direct = roomRecords(room, { animals }).declarations[0];
@@ -255,8 +277,8 @@ test('selection records: confirmed direct form stays native; provider form uses 
   assert.equal(direct.instanceId, 'native:A:deer');
   assert.equal(direct.sourceUseId, null);
   assert.deepEqual(room, before);
-  const grant = savedUse('elephant', { id: 'selected-copy', playerId: 'A', kind: 'copy', payload: { targetId: 'B', copiedAnimalKey: 'deer' } }, { status: 'approved' });
-  const copied = savedUse('elephant', { id: 'selected-use', playerId: 'A', sourceUseId: grant.declaration.id, payload: { targetId: 'C' } }, { status: 'approved' });
+  const grant = savedUse('elephant', { id: 'selected-copy', playerId: 'A', kind: 'copy', payload: { targetId: 'B', copiedAnimalKey: 'deer' } }, { status: 'approved', reviewAuthority: 'human' });
+  const copied = savedUse('elephant', { id: 'selected-use', playerId: 'A', sourceUseId: grant.declaration.id, payload: { targetId: 'C' } }, { status: 'approved', reviewAuthority: 'human' });
   const copyRoom = savedRoom([grant, copied], { picks: { A: 'elephant', B: 'elephant' }, abilitySelections: {
     A: selectedRecord('parrot'), B: selectedRecord('deer'),
   } });

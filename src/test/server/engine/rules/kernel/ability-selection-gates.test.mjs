@@ -109,9 +109,9 @@ test('动物validate只获得同所有者/实际能力/kind的已用输入，中
   const original = { id: 'own', playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'deer', kind: 'use', payload: {}, revision: 0, withdrawal: { active: false } };
   input.current.records.declarations.uses = [original, { ...original, id: 'other-owner', playerId: 'B', ownerId: 'B' },
     { ...original, id: 'interrupted', withdrawal: { active: true } }, { ...original, id: 'retired' }, { ...original, id: 'different-kind', kind: 'copy' }];
-  input.current.records.decisions.declarationReviews = [{ id: 'own', status: 'approved' }, { id: 'other-owner', status: 'approved' },
+  input.current.records.decisions.declarationReviews = [{ id: 'own', status: 'approved', reviewAuthority: 'human' }, { id: 'other-owner', status: 'approved', reviewAuthority: 'human' },
     { id: 'interrupted', status: 'rejected', interruption: { consumesCharge: true } },
-    { id: 'retired', status: 'rejected' }, { id: 'different-kind', status: 'approved' }];
+    { id: 'retired', status: 'rejected' }, { id: 'different-kind', status: 'approved', reviewAuthority: 'human' }];
   const clock = { state: 'known', value: { gameRound: 6, phase: 'combat' } };
   validateDeclaration(set, input, { ...original, payload: {} }, { excludeUseId: 'own', clock });
   assert.deepEqual(inspected.ownedUses.map(use => use.id), ['interrupted']);

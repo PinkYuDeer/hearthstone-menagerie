@@ -42,10 +42,6 @@ function auditPayloadInput(use, animalKey, room, payload, options) {
   };
   return schemaInput(payload, definition.declare?.schema ?? { properties: {} });
 }
-function approvalIsAutomatic(use) {
-  return use.autoAccepted === true || use.automatic === true
-    || list(use.judgeUpdates).some(update => ['automatic_confirmation', 'automatic_acceptance', 'automatic_passive', 'automatic_entry_notice'].includes(update.kind));
-}
 
 /** @param {Record<string, unknown>[]} output
  * @param {{id: string, evidenceRevision?: number}} use
@@ -71,10 +67,10 @@ function recordAcks(output, use, collaboration, { retired = false, historyId = n
 }
 
 function requestDecisions(room, declaration, use, id, output, options) {
-  const updates = list(use.judgeUpdates), automatic = approvalIsAutomatic(use);
+  const updates = list(use.judgeUpdates);
   if (['approved', 'rejected'].includes(use.status) && (!declaration || !declarationIsWithdrawn(declaration))) output.push({
     useId: use.id, instanceId: id.instanceId, kind: 'review', status: use.status,
-    authority: automatic ? 'system' : 'human', at: use.resolvedAt ?? null,
+    authority: use.reviewAuthority, at: use.resolvedAt ?? null,
     ...pick(use, ['judgeNote']) });
   for (const update of updates) {
     if (!manualUpdateKinds.has(update.kind) || authority(update) !== 'human') continue;

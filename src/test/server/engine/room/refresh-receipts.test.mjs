@@ -13,7 +13,7 @@ function fixture() {
   value.current.records.draft.picks = Object.fromEntries(ids.map((id, index) => [id, animals[index]]));
   value.current.records.draft.drawStartedAt = '2026-11-07T10:00:00.000Z';
   value.current.records.declarations = { ...createDeclarationRecords(), uses: [] };
-  value.current.records.decisions.declarationReviews = [{ id: 'entry-use', status: 'approved', automatic: true, resolvedAt: at, judgeUpdates: [], abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'pangolin' } }];
+  value.current.records.decisions.declarationReviews = [{ id: 'entry-use', status: 'approved', reviewAuthority: 'system', approvedAt: at, resolvedAt: at, judgeUpdates: [], abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'pangolin' } }];
   let calls = 0, rolls = 0, next = 0;
   const delivery = Symbol('refresh-delivery');
   const deliver = { type: 'deliver_refresh_test', authority: ['capability:delivery'], recordPaths: [], receipts: true,

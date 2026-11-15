@@ -14,7 +14,7 @@ function fixture() {
   const input = room();
   input.current.records.draft.picks = { A: 'cat' };
   input.current.records.declarations = { ...createDeclarationRecords(), uses: [submittedUse({ id: 'blocked-use', playerId: 'A', animalKey: 'cat', kind: 'use', payload: {}, submittedPhase: 'during', submittedGameRound: 3 })] };
-  input.current.records.decisions.declarationReviews = [{ id: 'blocked-use', status: 'approved', approvedAt: at }];
+  input.current.records.decisions.declarationReviews = [{ id: 'blocked-use', status: 'approved', reviewAuthority: 'human', approvedAt: at }];
   const definition = { key: 'cat', archetype: 'declaredScore', status: 'released', uses: [], params: {},
     declare: { stages: ['during'], charges: 1 },
     interactions: { targeting: 'notDirected', immunity: 'none', reflection: 'none', armor: 'none', copy: 'allowed', symbiosis: 'window' },

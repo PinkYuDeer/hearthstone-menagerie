@@ -237,7 +237,7 @@ test('pipeline refs/trace contract: FactRefs and external trace fields → retai
       { refs: [...fact.refs, { kind: 'battle.result', identity: { reportId: 'battle' }, source: 'human' }],
         round: 9, displayRound: null, ...Object.fromEntries(Object.entries(external).filter(([key]) => key !== 'battleReportId')) })], needs: [] };
   } });
-  const passive = { id: 'legacy-passive', status: 'approved', abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'elephant' } };
+  const passive = { id: 'legacy-passive', status: 'approved', reviewAuthority: 'human', abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'elephant' } };
   const result = pipeline(saved({ decisions: { declarationReviews: [passive] } }), [animal]), effect = result.effects[0], trace = person(result).trace[0];
   assert.equal(effect.refs[0].kind, 'placement.final'); assert.deepEqual(effect.refs[0].identity, { playerId: 'A' });
   assert.equal(effect.source.useId, null); assert.equal(effect.source.legacyRequestId, passive.id);
@@ -255,7 +255,7 @@ test('pipeline window evidence: judge-approved untimed hit belongs to this reque
   const ref = { kind: 'damage', source: 'human', visibility: 'judge',
     identity: { reportId: 'hit', requestId: 'god-passive' }, key: { reportId: 'hit' },
     qualification: { judgeApproved: true, timing: 'request_window', damageProvided: false } };
-  const input = saved({ picks: {}, eliminationRounds: { B: 20 }, godAnimalKey: 'elephant', god: { boundPlayerId: 'A', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound }, decisions: { declarationReviews: [{ id: 'god-passive', status: 'approved', abilityRef: { playerId: 'A', actorType: 'god', ownerId: 'GOD', animalKey: 'elephant' } }] } });
+  const input = saved({ picks: {}, eliminationRounds: { B: 20 }, godAnimalKey: 'elephant', god: { boundPlayerId: 'A', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound }, decisions: { declarationReviews: [{ id: 'god-passive', status: 'approved', reviewAuthority: 'human', abilityRef: { playerId: 'A', actorType: 'god', ownerId: 'GOD', animalKey: 'elephant' } }] } });
   const animal = proof => definition({ emit(activation) {
     return { effects: [rules.score(activation, 'qualified-hit', 'C', -1,
       { timing: 'request_window', refs: [proof] })], needs: [] };
@@ -294,7 +294,7 @@ test('animal context capabilities: undeclared fact or timeline helper dependency
 });
 
 test('animal context immutability: declarations, binding and nested decisions → mutation cannot change room or subsequent derivation', () => {
-  const target = { id: 'passive', status: 'approved', abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'elephant' } };
+  const target = { id: 'passive', status: 'approved', reviewAuthority: 'human', abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'elephant' } };
   const animal = definition({ emit(_activation, ctx) {
     assert.throws(() => ctx.declarations.push({}), TypeError);
     assert.throws(() => ctx.players.push({ id: 'extra' }), TypeError);
@@ -329,13 +329,13 @@ test('pipeline lifecycle contracts: window and resolution callbacks → immutabl
     assert.throws(() => { activation.source.useId = 'fake'; }, TypeError);
     return { state: 'notApplicable', reason: 'kernel-test', refs: [] };
   }, emit() { assert.fail('notApplicable resolution cannot emit effects'); } });
-  const input = saved({ picks: { A: 'mouse' }, uses: [submittedUse({ id: 'active', playerId: 'A', animalKey: 'mouse', payload: { targetId: 'B' } })], decisions: { declarationReviews: [{ id: 'active', status: 'approved' }] } });
+  const input = saved({ picks: { A: 'mouse' }, uses: [submittedUse({ id: 'active', playerId: 'A', animalKey: 'mouse', payload: { targetId: 'B' } })], decisions: { declarationReviews: [{ id: 'active', status: 'approved', reviewAuthority: 'human' }] } });
   const result = pipeline(input, [animal]);
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(result.effects, []);
 });
 
 test('passive context provenance: own Panda ruling alias → available to its instance without sharing another passive request', () => {
-  const passive = playerId => ({ id: `passive-${playerId}`, status: 'approved',
+  const passive = playerId => ({ id: `passive-${playerId}`, status: 'approved', reviewAuthority: 'human',
     abilityRef: { playerId, ownerId: playerId, actorType: 'player', animalKey: 'panda' }, payload: { simultaneousPlayerIds: ['C'] } });
   const animal = definition({ key: 'panda', present: { catalogKey: 'panda', formKey: null, texts: {} },
     emit(activation, ctx) {
@@ -391,7 +391,7 @@ test('interceptor pipeline causal timing: primary query inherited by bounded ref
   emit: activation => ({ effects: [rules.score(activation, 'timed-share', 'A', 2, { round: null,
     eventTime: { possibleWindow: rules.whole(), query: { kind: 'eliminationRound', key: { playerId: 'A' } } } })], needs: [] }) });
   const input = saved({ eliminationRounds: { A: 10 }, godAnimalKey: 'skunk', god: {
-    boundPlayerId: 'B', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound }, uses: [submittedUse({ id: 'god-reflection', actorType: 'god', ownerId: 'GOD', playerId: 'B', animalKey: 'skunk', payload: { targetId: 'A' } })], decisions: { declarationReviews: [{ id: 'god-reflection', status: 'approved' }] } });
+    boundPlayerId: 'B', effectStartRound: rules.KERNEL_PARAMS.symbiosisFirstRound }, uses: [submittedUse({ id: 'god-reflection', actorType: 'god', ownerId: 'GOD', playerId: 'B', animalKey: 'skunk', payload: { targetId: 'A' } })], decisions: { declarationReviews: [{ id: 'god-reflection', status: 'approved', reviewAuthority: 'human' }] } });
   const result = pipeline(input, [animal, rules.skunk]);
   assert.equal(result.settlement.state, 'ready'); assert.equal(person(result).skillScore, -2);
   assert.equal(person(result, 'B').skillScore, -1);

@@ -22,7 +22,7 @@ const ownUpdate = { id: 'own-update', kind: 'request_revision', createdAt: at,
 function skill(id, animal, playerId, payload, god = false) {
   return { declaration: submittedUse({ id, playerId, animalKey: animal, payload, submittedAt: at,
     ...(god ? { actorType: 'god', ownerId: 'GOD' } : {}) }),
-  review: { id, status: 'approved', resolvedAt: at, judgeUpdates: [] },
+  review: { id, status: 'approved', reviewAuthority: 'human', approvedAt: at, resolvedAt: at, judgeUpdates: [] },
   execution: { id, replies: [] } };
 }
 function formalInput() {

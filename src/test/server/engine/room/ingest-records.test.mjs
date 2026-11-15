@@ -199,7 +199,7 @@ function boundRoom(repository, animal = 'owl') {
   result.current.records.draft.picks.A = animal;
   if (animal === 'owl') result.current.records.declarations.uses.push(submittedUse({ id: 'real-use', playerId: 'A',
     animalKey: animal, kind: 'use', payload: { gameRound: 4 } }));
-  result.current.records.decisions.declarationReviews.push({ id: 'real-use', status: 'approved',
+  result.current.records.decisions.declarationReviews.push({ id: 'real-use', status: 'approved', reviewAuthority: 'human',
     ...(animal !== 'owl' ? { abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: animal } } : {}) });
   return result;
 }

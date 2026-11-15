@@ -44,7 +44,9 @@ export interface AbilityInterruption {
 export interface DeclarationReviewState {
   id: string; status?: ReviewStatus; resolvedAt?: string | null; approvedAt?: string | null;
   judgeNote?: string; evidenceRequired?: boolean; evidenceRevision?: number;
-  autoAccepted?: boolean; approvedOrder?: number; abilityRef?: AbilityReviewReference;
+  /** Approval path, not the identity of the last editor. Missing on some historical records. */
+  reviewAuthority?: 'human' | 'system';
+  approvedOrder?: number; abilityRef?: AbilityReviewReference;
   interruption?: AbilityInterruption;
   /** Immutable original audit snapshots may include prior S/J/Q/O; they are never current inputs or receipts. */
   judgeUpdates?: DecisionAuditRecord[];

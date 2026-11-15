@@ -914,6 +914,10 @@ function abilitySource(room, request) {
 function pageRole(room, request) {
   return roleForSkill(room, abilitySource(room, request));
 }
+function pageReview(review) {
+  return { ...clone(without(review, new Set([...deletedSkill, 'abilityRef', 'reviewAuthority']))),
+    ...(review.reviewAuthority != null ? { autoAccepted: review.reviewAuthority === 'system' } : {}) };
+}
 /** This module alone translates declaration and review records to the page DTO. */
 function pageSkills(room, options = {}) {
   const uses = declarationUses(room), reviews = room.current.records.decisions.declarationReviews ?? [];
@@ -921,7 +925,7 @@ function pageSkills(room, options = {}) {
   const requests = uses.map(use => {
     const review = declarationReview(room, use) ?? {};
     const execution = executions.find(row => row.id === use.id);
-    const request = { replies: [], ...clone(execution ?? {}), ...clone(without(review, new Set([...deletedSkill, 'abilityRef']))),
+    const request = { replies: [], ...clone(execution ?? {}), ...pageReview(review),
       ...selected(use, ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kind', 'revision', 'sourceUseId']),
       payload: { ...clone(use.payload), ...clone(review.payload ?? {}) } };
     for (const [input, output] of [['submittedAt', 'createdAt'], ['submittedPhase', 'declarationPhase'],
@@ -938,7 +942,7 @@ function pageSkills(room, options = {}) {
   });
   for (const review of reviews) if (review.abilityRef && !uses.some(use => use.id === review.id))
     requests.push({ replies: [], ...clone(executions.find(row => row.id === review.id) ?? {}),
-      ...clone(without(review, new Set([...deletedSkill, 'abilityRef']))), ...clone(review.abilityRef) });
+      ...pageReview(review), ...clone(review.abilityRef) });
   for (const request of requests) {
     const rolls = room.current.records.declarations.diceRolls.filter(row => row.useId === request.id);
     if (request.kind !== 'copy' && rolls.length === 1) {

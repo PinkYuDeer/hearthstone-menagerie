@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import hitReviewAnimal from '#server/engine/rules/animals/panda.mjs';
 import targetReviewAnimal from '#server/engine/rules/animals/viper.mjs';
 
@@ -9,8 +10,10 @@ const automatic = row => row?.authority === 'ingest_auto' || row?.ingestCombat?.
 const meaningful = value => Array.isArray(value) ? value.length > 0 : value && typeof value === 'object'
   ? Object.keys(value).length > 0 : value != null && value !== '';
 const qFields = ['operationId', 'replies', 'acknowledgedAt', 'obligationBindings', 'collaboration'];
-const jSkillFields = ['id', 'status', 'resolvedAt', 'approvedAt', 'judgeNote', 'evidenceRequired', 'evidenceRevision',
-  'autoAccepted', 'approvedOrder', 'abilityRef', 'interruption', 'judgeUpdates'];
+const legacyApprovalFields = ['autoAccepted', 'automatic'];
+const automaticApprovalKinds = ['automatic_confirmation', 'automatic_acceptance', 'automatic_passive', 'automatic_entry_notice'];
+const jSkillFields = ['id', 'status', 'resolvedAt', 'approvedAt', 'reviewAuthority', 'judgeNote', 'evidenceRequired', 'evidenceRevision',
+  'approvedOrder', 'abilityRef', 'interruption', 'judgeUpdates'];
 const jReportFields = ['id', 'status', 'resolvedAt', 'resolvedBy', 'judgeNote', 'withdrawnAt', 'withdrawnBy',
   'revokedAt', 'revokedBy', 'manualHistory', 'eventId', 'automatic', 'sourceType', 'directEventId', 'eventSnapshot',
   'armorContext', 'reportRevision', 'manualRevisionHistory', 'revisions', 'invalidatedAt', 'invalidatedReason', 'review', 'history'];
@@ -26,19 +29,52 @@ const directLeaves = [['adjustments', 'scoreAdjustments'], ['notes', 'scoreNotes
   ['manualRuleHistory', 'ruleHistory'], ['postgameTransitions', 'phaseTransitions'],
   ['postgameCombatCheckHistory', 'coverageReviewHistory']];
 
-/** One-time J extraction after D/S/F conversion. The caller owns and has already cloned section.
+function normalizeReview(raw, context) {
+  const review = structuredClone(raw);
+  assert.ok(review && typeof review === 'object' && !Array.isArray(review), `${context}: invalid declaration review`);
+  assert.equal(typeof review.id, 'string', `${context}: skill id`);
+  const updates = Array.isArray(review.judgeUpdates) ? review.judgeUpdates : [];
+  if (own(review, 'reviewAuthority')) {
+    assert.ok(['human', 'system'].includes(review.reviewAuthority), `${context}: invalid reviewAuthority`);
+  } else if (['approved', 'rejected'].includes(review.status)) {
+    review.reviewAuthority = review.autoAccepted === true || review.automatic === true
+      || updates.some(update => automaticApprovalKinds.includes(update?.kind))
+      ? 'system' : 'human';
+  }
+  const approvedAt = review.approvedAt ?? (review.status === 'approved' ? review.resolvedAt ?? null
+    : updates.find(update => update?.kind === 'withdrawal' && update.previousStatus === 'approved')?.previousState?.approvedAt ?? null);
+  if (approvedAt != null) review.approvedAt = structuredClone(approvedAt);
+  for (const key of legacyApprovalFields) delete review[key];
+  return review;
+}
+
+/** One-time J extraction or approval upgrade. The caller owns and has already cloned section.
  * Optional discarded receives original projections, never manufactured rulings or receipt events.
  * room/roomRound are diagnostic context only; neither supplies missing historical evidence. */
 export function convertDecisionsSection(section, { label, room, roomRound, discarded } = {}) {
   const context = label ?? `room ${room?.id ?? '?'} round ${roomRound ?? '?'}`;
   assert.ok(section && typeof section === 'object' && !Array.isArray(section), `${context}: invalid section`);
-  if (own(section.records, 'decisions')) return false;
   assert.ok(section.records && typeof section.records === 'object' && !Array.isArray(section.records), `${context}: missing records`);
-  const decisions = {};
   const discard = (path, value, reason) => {
     if (discarded) discarded.push({ label: context, path, value: structuredClone(value), reason });
   };
   const array = (name, value) => assert.ok(Array.isArray(value), `${context}:${name}`);
+  if (own(section.records, 'decisions')) {
+    const decisions = section.records.decisions;
+    if (!own(decisions, 'declarationReviews') || decisions.declarationReviews === null) return false;
+    array('records.decisions.declarationReviews', decisions.declarationReviews);
+    const reviews = decisions.declarationReviews.map(raw => normalizeReview(raw, context));
+    if (isDeepStrictEqual(reviews, decisions.declarationReviews)) return false;
+    for (const [index, raw] of decisions.declarationReviews.entries()) for (const key of legacyApprovalFields) {
+      if (own(raw, key)) discard(['records', 'decisions', 'declarationReviews', index, key], raw[key], 'Original legacy approval marker');
+    }
+    decisions.declarationReviews = reviews;
+    return true;
+  }
+  // Preflight every original row before moving any J leaf or appending discarded evidence.
+  if (own(section, 'skills') && section.skills !== null) array('skills', section.skills);
+  const normalizedSkills = own(section, 'skills') ? (section.skills ?? []).map(raw => normalizeReview(raw, context)) : [];
+  const decisions = {};
   for (const [from, to] of directLeaves) {
     if (!own(section, from)) continue;
     decisions[to] = structuredClone(section[from]);
@@ -58,8 +94,7 @@ export function convertDecisionsSection(section, { label, room, roomRound, disca
     decisions.declarationReviews = [];
     section.skills = [];
     for (const [index, raw] of skills.entries()) {
-      assert.equal(typeof raw.id, 'string', `${context}: skill id`);
-      const review = pick(raw, jSkillFields);
+      const review = pick(normalizedSkills[index], jSkillFields);
       const use = section.records.declarations?.uses?.find(row => row.id === raw.id);
       const animal = use?.animalKey ?? raw.abilityRef?.animalKey;
       if (own(raw, 'payload') && (animal === hitReviewAnimal.key || animal === targetReviewAnimal.key)) {
@@ -82,7 +117,8 @@ export function convertDecisionsSection(section, { label, room, roomRound, disca
       }
       for (const key of Object.keys(raw)) {
         if (![...jSkillFields, ...qFields, 'payload'].includes(key)) {
-          discard(['skills', index, key], raw[key], 'Legacy derived state/provenance projection, not a J ruling or Q receipt');
+          discard(['skills', index, key], raw[key], legacyApprovalFields.includes(key) ? 'Original legacy approval marker'
+            : 'Legacy derived state/provenance projection, not a J ruling or Q receipt');
         }
       }
     }

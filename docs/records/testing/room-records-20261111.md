@@ -275,3 +275,11 @@ node scripts/dev/rules/rederive-check.mjs --db ../zoo-work/beta-stage03-latest-2
 `settlementWriteback`、有限数值检查和 God 结果映射原体迁入房间 projection；真实投影与归档重推直接导入此出口。删除 `rules/adapters/settlement-writeback.mjs` 及规则 barrel 导出，没有新适配文件或旧路径引用，专属三例的原断言未改。
 
 正式内测目录的 8 个 focused 文件 80/80（106349.3523 ms），0 失败、取消、跳过；包括真实结算、权限、归档/重推、开发回放和六份冻结样本。提交前 Lead 再跑完整六项静态，全部通过（736 模块、4467 导入、862 语法文件、610 边界文件）；没有改变积分和阶段行为，未另跑全量。最初一次代理 shell 继承了主站目录，删除目标及测试路径均不存在而失败，未成功改动文件；那次不计通过，后续执行均显式指定正式内测目录。日志为 handoff 的 `3c-02-static.log`。
+
+### 3c 第 3 段：审批方式与首次批准时间在写入时确定
+
+声明裁定保存明确的 `reviewAuthority`；接受、修订后通过校验及补充通过均在命令边界写入系统批准方式，首次批准时间只写一次，撤回保留原值。一次性转换在拆分旧行前读取原始自动批准痕迹，按旧表达式保存首次批准时间；已有 J 也只升级一次，不能从声明人身份、当前时间或另一条复制声明推断。读取侧删除自动批准和批准时间的历史回退；旧页面的 `autoAccepted` 只在 public-room 输出映射，新审批字段不外泄。原审计、被撤回/拒绝的外键、私密裁剪和整局期望均保留。
+
+冻结工作区后 Lead 跑完 engine、replay、achievements、demo 的完整定向分区：2347/2347（187 文件，130848.153 ms），0 失败、取消、跳过；转换加 dev 为 70/70（10 文件，10671.5292 ms），0 失败、取消、跳过。提交前六项静态全部通过：736 模块、4470 导入、862 语法文件、610 边界文件，0 findings / failures。日志为 handoff 的 `3c-03-engine-demo-replay.log`、`3c-03-conversion-dev.log`、`3c-03-static-final.log`；未改变外部规则，没有另跑全量。
+
+从原始保护副本用仓库 CLI 重新转换为 latest 目录的 `website-3c-03.sqlite`，再运行仓库重推，整份 22 局报告与修复基线相等：19 房、16 相同、0 不同、6 缺证、0 不支持。独立核对 33 行、23 个保存结算载体、汇总、26 个 attempt 与其余 43 张表不变，原始文件及 sidecar 的散列、尺寸、修改时间不变；证据为该目录 `conversion-3c-03.json`、`rederive-3c-03.json`、`independent-parity-3c-03.json`。这仍不是 3c 完成：审计镜像、调整规整、罚项规整、平铺内核输入和实际 reader 消费者尚待逐段处理。

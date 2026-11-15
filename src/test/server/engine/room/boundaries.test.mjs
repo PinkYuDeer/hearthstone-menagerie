@@ -92,7 +92,7 @@ test('committed locks are append-only and replay does not roll injected randomne
     'current.records.declarations.diceRolls': [{ useId: operationId, dice: [6, 6], authority: 'server' }] } }) });
   const input = room(); input.current.records.draft.picks.A = 'koi';
   input.current.records.declarations.uses = [submittedUse({ id: operationId, playerId: 'A', animalKey: 'koi' })];
-  input.current.records.decisions.declarationReviews = [{ id: operationId, status: 'approved' }];
+  input.current.records.decisions.declarationReviews = [{ id: operationId, status: 'approved', reviewAuthority: 'human' }];
   const f = setup([lock, change], { randomInt: () => { rolls++; return 0; } }, input);
   const payload = { type: 'lock', revision: 0, operationId };
   f.engine.action('room', 'judge', payload); f.engine.action('room', 'judge', payload);

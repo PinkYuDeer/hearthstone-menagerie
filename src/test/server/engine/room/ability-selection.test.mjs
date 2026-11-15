@@ -118,7 +118,7 @@ function interruptionFixture({ live = true } = {}) {
   physicalFact(input, 'game.clock', {}, { gameRound: 4, phase: 'combat' }, 'physical-clock');
   const use = (id, playerId) => submittedUse({ id, playerId, animalKey: 'deer', payload: { gameRound: 3 },
     submittedPhase: 'during', submittedGameRound: 3 });
-  setDeclarations(input, { uses: [use('blocked-use', 'A'), use('suppressing-use', 'B')], reviews: ['blocked-use', 'suppressing-use'].map(id => ({ id, status: 'approved', approvedAt: at })) });
+  setDeclarations(input, { uses: [use('blocked-use', 'A'), use('suppressing-use', 'B')], reviews: ['blocked-use', 'suppressing-use'].map(id => ({ id, status: 'approved', reviewAuthority: 'human', approvedAt: at })) });
   const definition = { key: 'deer', status: 'released', archetype: 'declaredScore', uses: [], params: {},
     declare: { stages: ['during'], charges: 1, acceptance: 'auto', targets: { count: 0 }, crossGame: {},
       schema: { type: 'object', required: ['gameRound'], properties: { gameRound: { type: 'integer' } }, additionalProperties: false } },

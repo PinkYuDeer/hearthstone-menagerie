@@ -13,7 +13,7 @@ function fixture({ viper = false } = {}) {
   if (viper) {
     input.current.records.draft.picks.A = 'viper';
     input.current.records.declarations.uses.push(submittedUse({ id: 'viper-use', playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'viper', kind: 'use', payload: { gameRound: 4, targetRank: 2 }, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: 'viper-use', status: 'approved', payload: { }, approvedAt: at });
+  input.current.records.decisions.declarationReviews.push({ id: 'viper-use', status: 'approved', reviewAuthority: 'human', payload: { }, approvedAt: at });
   }
   let calls = 0, counter = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, {

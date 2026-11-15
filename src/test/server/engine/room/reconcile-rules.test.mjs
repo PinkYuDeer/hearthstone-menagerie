@@ -19,7 +19,7 @@ function fixture({ rabbit = false, manualClock = null } = {}) {
   if (rabbit) {
     input.current.records.draft.picks.A = 'rabbit';
     input.current.records.declarations.uses.push(submittedUse({ id: 'rabbit-use', playerId: 'A', animalKey: 'rabbit', kind: 'use', payload: { gameRound: 3, effectiveRound: 4 }, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: 'rabbit-use', status: 'approved', judgeUpdates: [] });
+  input.current.records.decisions.declarationReviews.push({ id: 'rabbit-use', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] });
   }
   if (manualClock != null) physicalFact(input, 'game.clock', {}, { gameRound: manualClock, phase: 'recruit' }, 'manual-clock');
   let calls = 0, sequence = 0;

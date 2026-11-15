@@ -199,7 +199,7 @@ test('synthetic restored draw refresh uses last projection, replays one debit an
   assert.equal(after.current.records.draft.refreshes.length, 1); assert.equal(after.current.records.draft.refreshes[0].cost, 1);
   const saved = f.engine.serialize(), raw = saved.rooms[f.room.id], other = raw.players[1];
   raw.current.records.declarations.uses.push(submittedUse({ id: 'deer-link', playerId: other.id, animalKey: 'deer', kind: 'use', payload: { targetId: own.id }, submittedAt: at }));
-  raw.current.records.decisions.declarationReviews.push({ id: 'deer-link', status: 'approved', resolvedAt: at, judgeUpdates: [] });
+  raw.current.records.decisions.declarationReviews.push({ id: 'deer-link', status: 'approved', reviewAuthority: 'human', approvedAt: at, resolvedAt: at, judgeUpdates: [] });
   raw.current.records.draft.picks[other.id] = 'deer';
   f.engine.restore(saved);
   assert.equal(f.engine.animalRefreshAvailability(f.engine.getPrivateRoom(f.room.id), own.id).available, false);

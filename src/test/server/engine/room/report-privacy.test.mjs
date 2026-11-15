@@ -13,7 +13,7 @@ const provenance = () => ({ ingestCombat: structuredClone(secret), coverageBasel
 function use(id, animal, playerId, payload, god = false) {
   const identity = { playerId, ownerId: god ? 'GOD' : playerId, actorType: god ? 'god' : 'player', animalKey: animal };
   return { id, declaration: animal === 'hedgehog' ? null : submittedUse({ id, ...identity, submittedAt: at, payload }),
-    review: { id, status: 'approved', resolvedAt: at, evidenceRevision: 0,
+    review: { id, status: 'approved', reviewAuthority: 'human', approvedAt: at, resolvedAt: at, evidenceRevision: 0,
       ...(animal === 'hedgehog' ? { abilityRef: identity } : {}) },
     execution: { id, replies: [] } };
 }

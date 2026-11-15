@@ -20,9 +20,9 @@ function privateGod(animal, phase) {
   input.current.records.facts.achievementClaims = [{ playerId: 'A', coinCap: 101 }, { playerId: 'B', coinCap: 77 }];
   input.current.records.draft.picks.B = 'deer';
   input.current.records.declarations = { ...createDeclarationRecords(), uses: [submittedUse({ id: 'private-deer', playerId: 'B', animalKey: 'deer', kind: 'use', payload: { targetId: 'A' } })] };
-  input.current.records.decisions.declarationReviews = [{ id: 'private-deer', status: 'approved', resolvedAt: at }];
+  input.current.records.decisions.declarationReviews = [{ id: 'private-deer', status: 'approved', reviewAuthority: 'human', approvedAt: at, resolvedAt: at }];
   if (animal === 'skunk') input.current.records.declarations.uses.push(submittedUse({ id: 'private-god', actorType: 'god', ownerId: 'GOD', playerId: 'A', animalKey: animal, kind: 'use', submittedPhase: 'pre', payload: { targetId: 'B' } }));
-  input.current.records.decisions.declarationReviews.push({ id: 'private-god', status: 'approved', resolvedAt: at });
+  input.current.records.decisions.declarationReviews.push({ id: 'private-god', status: 'approved', reviewAuthority: 'human', approvedAt: at, resolvedAt: at });
   return input;
 }
 const viewers = [['judge', true], ['player-A', false], ['player-C', false], [null, false]];

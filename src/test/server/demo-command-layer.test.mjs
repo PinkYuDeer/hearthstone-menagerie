@@ -139,7 +139,7 @@ test('the recorded game clock opens the rabbit receipt window for a real acknowl
   const saved = engine.serialize(), raw = saved.rooms[room.id];
   raw.phase = 'playing';
   raw.current.records.draft.picks = Object.fromEntries(raw.players.map((player, index) => [player.id, index === 0 ? 'rabbit' : 'turtle']));
-  setDeclarations(raw, { uses: [submittedUse({ id: 'rabbit-use', playerId: raw.players[0].id, animalKey: 'rabbit', kind: 'use', payload: { gameRound: 3, effectiveRound: 4 }, submittedAt: at })], reviews: [{ id: 'rabbit-use', status: 'approved', autoAccepted: true, resolvedAt: at, judgeUpdates: [], evidenceRevision: 0 }] });
+  setDeclarations(raw, { uses: [submittedUse({ id: 'rabbit-use', playerId: raw.players[0].id, animalKey: 'rabbit', kind: 'use', payload: { gameRound: 3, effectiveRound: 4 }, submittedAt: at })], reviews: [{ id: 'rabbit-use', status: 'approved', reviewAuthority: 'system', approvedAt: at, resolvedAt: at, judgeUpdates: [], evidenceRevision: 0 }] });
   engine.restore(saved);
   const act = (session, type, payload = {}) => engine.action(room.id, session.token,
     { type, revision: engine.getPrivateRoom(room.id).revision, ...payload });

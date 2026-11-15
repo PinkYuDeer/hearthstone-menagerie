@@ -113,7 +113,7 @@ test('only during native/copy uses and per-round observations are suppressed; pr
 
 test('explicit cancellation input records immutable interruption audit, does not refund any of three spent uses', () => {
   const declarations = [1, 2, 3].map(index => submittedUse({ id: `use-${index}`, playerId: 'A', animalKey: 'cat', payload: { gameRound: 4 } }));
-  const reviews = declarations.map(({ id }) => ({ id, status: 'approved' }));
+  const reviews = declarations.map(({ id }) => ({ id, status: 'approved', reviewAuthority: 'human' }));
   const room = { current: { records: { declarations: { ...createDeclarationRecords(), uses: declarations },
     decisions: { ...createDecisionRecords(), declarationReviews: reviews } } } };
   const before = structuredClone(room.current.records);

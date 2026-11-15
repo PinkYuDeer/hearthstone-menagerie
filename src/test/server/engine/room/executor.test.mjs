@@ -124,7 +124,7 @@ test('only add_overtime may reopen a finished room, and only back into the draft
 test('record deletion rejects obsolete roots and registered observation leaves without bypassing locked dice records', () => {
   const locked = room(); locked.current.records.draft.picks.A = 'koi';
   locked.current.records.declarations.uses = [submittedUse({ id: 'lock_operation_0001', playerId: 'A', animalKey: 'koi' })];
-  locked.current.records.decisions.declarationReviews = [{ id: 'lock_operation_0001', status: 'approved' }];
+  locked.current.records.decisions.declarationReviews = [{ id: 'lock_operation_0001', status: 'approved', reviewAuthority: 'human' }];
   locked.current.records.declarations.diceRolls = [{ useId: 'lock_operation_0001', dice: [1, 2], authority: 'recorded' }];
   const removeLocks = command('bad', { recordPaths: ['current.records.declarations.diceRolls'],
     write: () => ({ patch: { 'current.records.declarations.diceRolls': undefined } }) });

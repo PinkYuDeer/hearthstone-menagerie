@@ -22,7 +22,7 @@ function setup(animal = 'lion', payload = { gameRound: 10, effectiveRound: 11 })
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'playing';
   raw.players.forEach((player, index) => { raw.current.records.draft.picks[player.id] = (index ? 'elephant' : animal); });
   setDeclarations(raw, { uses: [submittedUse({ id: 'measurement-use', playerId: raw.players[0].id, animalKey: animal,
-    payload, submittedAt: at, submittedPhase: 'during' })], reviews: [{ id: 'measurement-use', status: 'approved', autoAccepted: true, resolvedAt: at, judgeUpdates: [] }] });
+    payload, submittedAt: at, submittedPhase: 'during' })], reviews: [{ id: 'measurement-use', status: 'approved', reviewAuthority: 'system', approvedAt: at, resolvedAt: at, judgeUpdates: [] }] });
   engine.restore(saved);
   return { engine, judge, players, room, act, raw: () => engine.getPrivateRoom(room.id), calls: () => calls };
 }

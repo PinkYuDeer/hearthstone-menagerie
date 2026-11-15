@@ -52,10 +52,10 @@ export function commandTimingSpecimen(animalKey, rulesVersion) {
   // Native passives use their real draft grant; an armor report may retain a residual request anchor.
   if (animalKey === 'skunk') room.current.records.declarations.uses.push(use(`main-${animalKey}`, 'A', animalKey,
     { targetId: 'A' }, { submittedPhase: 'pre' }));
-  room.current.records.decisions.declarationReviews.push({ id: `main-${animalKey}`, status: 'approved', resolvedAt: AT, judgeUpdates: [],
+  room.current.records.decisions.declarationReviews.push({ id: `main-${animalKey}`, status: 'approved', reviewAuthority: 'human', approvedAt: AT, resolvedAt: AT, judgeUpdates: [],
     ...(animalKey === 'skunk' ? {} : { abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey } }) });
   room.current.records.declarations.uses.push(use('deer-source', 'C', 'deer', { targetId: 'A' }));
-  room.current.records.decisions.declarationReviews.push({ id: 'deer-source', status: 'approved', resolvedAt: AT, judgeUpdates: [] });
+  room.current.records.decisions.declarationReviews.push({ id: 'deer-source', status: 'approved', reviewAuthority: 'human', approvedAt: AT, resolvedAt: AT, judgeUpdates: [] });
   room.current.records.facts.combatEvents.push({ id: 'synthetic-kill', killerId: 'B', victimId: 'A',
     gameRound: mainDeath, lethal: true, damage: 5, createdAt: AT });
   if (animalKey === 'rooster') room.current.records.facts.combatEvents = [{ id: 'synthetic-rooster-kill',

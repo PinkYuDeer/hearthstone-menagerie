@@ -139,7 +139,7 @@ function acceptedRecord(room, envelope, validated, ctx) {
     beforeBinding: validated.declaredBeforeBinding, revision: 0, withdrawal: { active: false },
     origin: server(ctx) ? 'server' : 'human', ...(copy ? { sourceUseId: copy.id } : {}) };
   /** @type {import('../records/decision-record-types.js').DeclarationReview} */
-  const review = { id: use.id, status: 'approved', autoAccepted: true,
+  const review = { id: use.id, status: 'approved', reviewAuthority: 'system',
     resolvedAt: ctx.at, approvedAt: ctx.at, evidenceRevision: 0,
     judgeUpdates: [systemAudit(ctx, 'automatic_acceptance')] };
   return { use, review };
@@ -273,7 +273,8 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     review.judgeUpdates.push(mutationAudit(ctx, 'request_revision', { payload: clone(validated.payload), previousPayload, previousStatus: review.status }));
     Object.assign(use, { payload: clone(validated.payload), revision: use.revision + 1 });
     delete review.payload;
-    Object.assign(review, { status: 'approved', autoAccepted: true, resolvedAt: ctx.at, evidenceRevision: (review.evidenceRevision ?? 0) + 1 });
+    Object.assign(review, { status: 'approved', reviewAuthority: 'system', resolvedAt: ctx.at, approvedAt: review.approvedAt ?? ctx.at,
+      evidenceRevision: (review.evidenceRevision ?? 0) + 1 });
     return { patch: /** @satisfies {DraftRecordPatch} */ (
 { 'current.records.declarations.uses': uses, 'current.records.decisions.declarationReviews': skills }
 ) };
@@ -305,7 +306,7 @@ export const PREGAME_COMMANDS = [request(false), request(true),
       if (kindOf(use) === 'copy' && changed) withdrawDependents(uses, skills, use, ctx, 'copy_revised');
       Object.assign(use, { payload: clone(validated.payload), ...(changed ? { revision: use.revision + 1 } : {}) });
       delete review.payload;
-      Object.assign(review, { status: 'approved', autoAccepted: true, resolvedAt: ctx.at, approvedAt: review.approvedAt ?? ctx.at,
+      Object.assign(review, { status: 'approved', reviewAuthority: 'system', resolvedAt: ctx.at, approvedAt: review.approvedAt ?? ctx.at,
         ...(changed ? { evidenceRevision: (review.evidenceRevision ?? 0) + 1 } : {}) });
       review.judgeUpdates ??= []; review.judgeUpdates.push(mutationAudit(ctx, server(ctx) ? 'automatic_acceptance' : 'request_revision',
         { previousPayload, payload: clone(validated.payload), note: payload.note ?? '' }));

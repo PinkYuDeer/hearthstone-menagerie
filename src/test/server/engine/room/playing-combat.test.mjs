@@ -17,7 +17,7 @@ function state(animals = {}, options = {}) {
 function use(input, id, animalKey, payload) {
   input.current.records.draft.picks[id] = animalKey;
   input.current.records.declarations.uses.push(submittedUse({ id: `${animalKey}-${id}`, playerId: id, kind: 'use', animalKey: animalKey, payload: payload, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: `${animalKey}-${id}`, status: 'approved', approvedAt: at, judgeUpdates: [] });
+  input.current.records.decisions.declarationReviews.push({ id: `${animalKey}-${id}`, status: 'approved', reviewAuthority: 'human', approvedAt: at, judgeUpdates: [] });
   return `${animalKey}-${id}`;
 }
 const start = (input, options = {}) => setup(PLAYING_COMBAT_COMMANDS, options, input);
@@ -233,7 +233,7 @@ test('passive native/copy/God choices: ambiguous eligible grants require explici
   const copied = godPassive('rooster', 'parrot');
   copied.current.records.draft.picks.B = 'dog';
   copied.current.records.declarations.uses.push(submittedUse({ id: 'copy-dog', playerId: 'A', animalKey: 'parrot', kind: 'copy', payload: { targetId: 'B', copiedAnimalKey: 'dog' } }));
-  copied.current.records.decisions.declarationReviews.push({ id: 'copy-dog', status: 'approved', judgeUpdates: [] });
+  copied.current.records.decisions.declarationReviews.push({ id: 'copy-dog', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] });
   const g = start(copied);
   unchanged(g, () => g.act('record_skill_battle', fields), /明确|多个|歧义/);
   oneDerive(g, 'record_skill_battle', { ...fields, actorType: 'player', ownerId: 'A' }, 'player-A');

@@ -69,7 +69,7 @@ test('复制读取donor确认形态；selection选择复制provider时仍沿同o
   assert.equal(copied.payload.copiedAnimalKey, 'deer');
   room.current.records.draft.abilitySelections.A = record('parrot');
   room.current.records.declarations.uses.push(submitted({ id: 'selected-copy', animalKey: 'elephant', playerId: 'A', kind: 'copy', payload: { targetId: 'C', copiedAnimalKey: 'deer' } }));
-  room.current.records.decisions.declarationReviews.push({ id: 'selected-copy', status: 'approved' });
+  room.current.records.decisions.declarationReviews.push({ id: 'selected-copy', status: 'approved', reviewAuthority: 'human' });
   assert.equal(animalForUse(room, { animalKey: 'elephant', playerId: 'A', kind: 'use' }, rules), 'deer');
   const grant = deriveGrants(room, rules).find(row => row.sourceUseId === 'selected-copy');
   assert.equal(grant.origin, 'copy');
@@ -102,7 +102,7 @@ test('复制已确认出池形态的主动/被动能力沿用候选池豁免，�
     room.settings = { allowedAnimalKeys: ['elephant', 'parrot', 'mouse'] };
     const checked = validateDeclaration(set, room, { playerId: 'B', payload: { targetId: 'A' } });
     room.current.records.declarations.uses.push(submitted({ id: 'copy-form', playerId: 'B', animalKey: 'parrot', kind: 'copy', payload: checked.payload }));
-    room.current.records.decisions.declarationReviews.push({ id: 'copy-form', status: 'approved' });
+    room.current.records.decisions.declarationReviews.push({ id: 'copy-form', status: 'approved', reviewAuthority: 'human' });
     if (passive) assert.equal(validatePassiveGrant(set, room,
       { animalKey: 'deer', ownerId: 'B', subjectId: 'B', origin: 'copy' }).record, false);
     else assert.equal(validateDeclaration(set, room, { playerId: 'B', kind: 'use', payload: {} }).animalKey, 'deer');
@@ -115,7 +115,7 @@ test('真实中断复制不再授予能力，历史能力身份可读且不可�
   const room = input();
   room.current.records.draft.abilitySelections.A = record('parrot');
   const copy = submitted({ id: 'interrupted-copy', playerId: 'A', animalKey: 'elephant', kind: 'copy', payload: { targetId: 'C', copiedAnimalKey: 'deer' } });
-  const review = { id: copy.id, status: 'approved', interruption: { consumesCharge: true } };
+  const review = { id: copy.id, status: 'approved', reviewAuthority: 'human', interruption: { consumesCharge: true } };
   setUses(room, [copy], [review]);
   assert.equal(approvedCopy(room, { playerId: 'A' }, null, rules), undefined);
   assert.equal(deriveGrants(room, rules).find(grant => grant.sourceUseId === copy.id).state, 'revoked');
@@ -130,7 +130,7 @@ test('跨局不重复目标按上一局确认形态而非公开原始选择身�
     targets: { count: 1, field: 'targetId', allowSelf: false }, schema: copier.declare.schema } };
   const set = createRuleSet([chooser, targeted, another, copier]), room = input();
   room.roundNumber = 2;
-  room.rounds = [{ number: 1, records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'archived-use', status: 'approved' }] },  draft: { ...createDraftRecords(), picks: { A: 'elephant' },
+  room.rounds = [{ number: 1, records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'archived-use', status: 'approved', reviewAuthority: 'human' }] },  draft: { ...createDraftRecords(), picks: { A: 'elephant' },
     abilitySelections: { A: record('deer') } }, declarations: { ...createDeclarationRecords(), uses: [submitted({ id: 'archived-use', playerId: 'A', animalKey: 'elephant', payload: { targetId: 'C' } })] } },
      }];
   assert.throws(() => validateDeclaration(set, room, { playerId: 'A', payload: { targetId: 'C' } }), { status: 409 });
