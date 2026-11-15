@@ -1,3 +1,4 @@
+import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,8 +54,9 @@ test('coin-cap admission: reliable own private terminal observation → original
 });
 
 test('coin-cap admission: human report keeps ownership; newer own value retains original source history and exact seal replay consumes no id', () => {
-  const manual = input(); manual.current.achievementReports = [{ id: 'human', playerId: 'A', coinCap: 99,
-    authority: 'human', status: 'approved', source: 'judge', revisions: [] }];
+  const manual = input(); setReportCases(manual, 'achievementClaims', [{
+    claim: { id: 'human', playerId: 'A', coinCap: 99, authority: 'human', revisions: [] },
+    review: { id: 'human', status: 'approved' }, observation: { id: 'human', source: 'judge' } }]);
   const held = coinCapEvidencePatch(manual, snapshot(manual), { at, id: () => { throw new Error('manual record must not be replaced'); } });
   assert.deepEqual(held.patch['current.achievementReports'], manual.current.achievementReports);
   const value = input(), first = snapshot(value);

@@ -1,3 +1,4 @@
+import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 河豚：真实死亡后按下一回合招募榜推导爆炸出局顺序；免疫和反弹保护者继续比赛。
  * 同回合自然死亡按死后榜名次更后者先爆炸，已被前次爆炸淘汰者不再触发。
@@ -107,7 +108,7 @@ function archivedFinishedGameRound(room, ctx) {
     // Frozen archive field (table B delete class). Only reached through the
     // archive-guarded pufferfish projection; the command layer never writes it.
     const confirmedRound = id => {
-      const round = room.current.eliminationRounds?.[id];
+      const round = eliminationValues(room)[id];
       return round != null && room.current.pufferfishAutomaticEliminations?.[id] !== round ? round : null;
     };
     const rankedOut = new Set(before.every(Boolean) ? [] : before.filter((id, index) =>

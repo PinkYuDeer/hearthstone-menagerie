@@ -21,11 +21,11 @@ function expectedScope(room, section) {
 }
 
 export function projectAbilityInputs(room, section, viewer = {}, options = {}) {
-  if (!Array.isArray(section?.abilityInputs)) return [];
+  if (!Array.isArray(section?.records?.facts?.abilityInputs)) return [];
   const context = sourceRoom(room, section), scope = expectedScope(room, section);
   let grants;
   try { grants = deriveGrants(context, options); } catch { return []; }
-  return section.abilityInputs.flatMap(record => {
+  return section.records?.facts?.abilityInputs.flatMap(record => {
     if (!record.scope || Object.keys(scope).some(key => (record.scope[key] ?? null) !== scope[key])) return [];
     const instance = grants.find(grant => grant.instanceId === record.instanceId && grant.animalKey === record.animalKey);
     if (!instance) return [];

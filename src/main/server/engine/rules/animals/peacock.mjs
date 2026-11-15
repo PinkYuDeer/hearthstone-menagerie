@@ -1,3 +1,4 @@
+import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 /** 孔雀：赛前指定三个不同回合与一至两个种族，逐回合按双方随从数量计分。
  * 只计算能力有效窗口内且不晚于终局的声明回合，事实原件不随终局更正删除。
  * 依据：原图鉴与已提交 1013/v2 规则；最后确认：2026-11-11（只整理，不改计分）。 */
@@ -189,7 +190,7 @@ export default defineAnimal({
       const rounds = (request.payload.gameRounds ?? []).filter(round => round >= start);
       for (const gameRound of rounds) {
         if (helpers.endedRound != null && gameRound > helpers.endedRound) continue;
-        if ((room.current.battleReports ?? []).some(report => report.skillRequestId === request.id
+        if (factRecordRows(room, 'battleClaims').map(factInput).some(report => report.skillRequestId === request.id
           && report.gameRound === gameRound)) continue;
         return [{ actor: 'owner', payload: { type: 'record_skill_battle', skillRequestId: request.id,
           opponentId: choose(others), gameRound, tribes: [...(request.payload.tribes ?? [choose(params.tribes)])],

@@ -56,7 +56,7 @@ test('reconcileRules multi-fact upload: original evidence, private coin cap and 
       trigger: 'player_terminal:LOST', stateQuality: 'observed_tag_state', final: true } }];
   const snapshot = seal(f.input, events), result = f.engine.reconcileRules('room', snapshot), after = f.raw();
   assert.equal(result.changed, true); assert.equal(f.calls() - beforeCalls, 1); assert.equal(after.revision, before.revision + 1);
-  assert.deepEqual(after.current.ruleFacts, before.current.ruleFacts); assert.deepEqual(after.current.skills, before.current.skills);
+  assert.deepEqual(after.current.records.facts.entries, before.current.records.facts.entries); assert.deepEqual(after.current.skills, before.current.skills);
   assert.deepEqual(after.current.ingestEvidence.snapshot, snapshot); assert.equal(after.current.ingestEvidence.history.length, 1);
   assert.equal(after.current.ingestFactPool.facts.find(row => row.kind === 'armor.initial').value.initialArmorByPlayer.A, 2);
   assert.equal(createRoomFacts(after).get('armor.initial', { playerId: 'A' }).value, 8);
@@ -91,13 +91,13 @@ test('reconcileRules trusted clock: rabbit declaration3/effect4 → active then 
 });
 
 test('reconcileRules clock gap and manual priority: absent automatic boundary does not invent time or override judge clock', () => {
-  const f = fixture({ rabbit: true, manualClock: 3 }), before = structuredClone(f.raw().current.ruleFacts);
+  const f = fixture({ rabbit: true, manualClock: 3 }), before = structuredClone(f.raw().current.records.facts.entries);
   const events = [recruit(5)]; f.engine.reconcileRules('room', seal(f.input, events));
   assert.equal(window(f).gameRound, 3); assert.equal(window(f).state, 'active');
   events.push({ kind: 'coverage_gap', gameRound: 5, phase: 'combat', payload: { reason: 'interrupted' } });
   f.engine.reconcileRules('room', seal(f.input, events));
   assert.equal(f.raw().formalCompanion.gameClock, null); assert.equal(window(f).gameRound, 3);
-  assert.deepEqual(f.raw().current.ruleFacts, before);
+  assert.deepEqual(f.raw().current.records.facts.entries, before);
 });
 
 test('reconcileRules actual board extractor exception: prepared catalog card lookup throws → same error propagates and prior pool/history/revision remain atomic', async () => {

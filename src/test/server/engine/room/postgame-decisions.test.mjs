@@ -14,18 +14,18 @@ const raw = f => f.engine.getPrivateRoom('room');
 const snapshot = f => f.engine.serialize();
 function earlyRoom() {
   const input = room(); input.formalCompanion = { enabled: true, version: 2, roomRound: 1, gameUuid: 'early-game' };
-  input.current.records.draft.godAnimalKey = 'bear'; input.current.physicalRankings = [...ids];
-  input.current.eliminationRounds = Object.fromEntries(ids.slice(1).map(id => [id, 6]));
+  input.current.records.draft.godAnimalKey = 'bear'; input.current.records.facts.physicalPlacements = [...ids];
+  input.current.records.facts.eliminationRounds = Object.fromEntries(ids.slice(1).map(id => [id, 6]));
   const scope = { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: 'early-game' };
-  input.current.ingestSettlementLedger = { scope, ownership: {
+  input.current.records.facts.settlementOwnership = { scope,
     placements: Object.fromEntries(ids.map((id, index) => [id, { authority: 'human', value: index + 1 }])),
     slots: Object.fromEntries(ids.map((id, index) => [index + 1, { authority: 'human', value: id }])),
-    eliminations: Object.fromEntries(ids.slice(1).map(id => [id, { authority: 'human', value: 6 }])) } };
+    eliminations: Object.fromEntries(ids.slice(1).map(id => [id, { authority: 'human', value: 6 }])) };
   return input;
 }
 function pandaRoom(withUse = false) {
   const input = room({ phase: 'postgame' });
-  input.current.records.draft.picks.A = 'panda'; input.current.physicalRankings = [...ids];
+  input.current.records.draft.picks.A = 'panda'; input.current.records.facts.physicalPlacements = [...ids];
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   if (withUse) input.current.skills.push({ id: 'actual-panda-use', status: 'approved', resolvedAt: at, abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'panda' } });
   return input;
@@ -33,7 +33,7 @@ function pandaRoom(withUse = false) {
 function submitted(f) {
   f.act('submit_settlement_fact', { operationId: 'postgame-supplement-operation-01',
     fact: { type: 'health_loss', subjectId: 'A', targetId: 'B', gameRound: 10, value: 7, note: 'actual observed damage' } }, 'player-A');
-  return raw(f).current.settlementFacts[0];
+  return f.engine.getRoom('room', 'judge').current.settlementFacts[0];
 }
 
 test('early end is a separate exact-candidate human decision with scope and append-only withdrawal history', () => {
@@ -98,7 +98,7 @@ test('settlement supplement retains authentic player submitter, injected identit
   assert.equal(raw(f).current.settlementFacts[0].review.actor.role, 'judge');
   f.act('revise_settlement_fact', { factId: fact.id, version: 2, fact: { ...fact.fact, value: 9 }, operationId: 'postgame-revise-operation-0001' }, 'player-A');
   f.act('withdraw_settlement_fact', { factId: fact.id, version: 3, note: 'withdraw wrong occurrence', operationId: 'postgame-withdraw-operation-01' }, 'player-A');
-  const saved = raw(f).current.settlementFacts[0];
+  const saved = f.engine.getRoom('room', 'judge').current.settlementFacts[0];
   assert.deepEqual(saved.history.map(row => row.version), [1, 2, 3, 4]);
   assert.deepEqual(saved.history.map(row => row.fact.value), [7, 7, 9, 9]); assert.equal(saved.status, 'withdrawn');
 });
@@ -169,12 +169,12 @@ const activeUpgradePenalty = f => raw(f).current.ruleProjection.executionPenalti
 
 test('review_formal_upgrade_affordability revises the current tavern.affordability rule fact and the same derivation reflects the new penalty', () => {
   const f = affordabilityFixture();
-  const before = raw(f).current.ruleFacts.find(row => row.kind === 'tavern.affordability');
+  const before = raw(f).current.records.facts.entries.find(row => row.kind === 'tavern.affordability');
   assert.equal(before.value.exceptionAccepted, true); assert.equal(before.version, 1);
   assert.deepEqual(activeUpgradePenalty(f), []);
   f.act('review_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
     acceptedCannotUpgrade: false, note: '裁判确认应当升本', operationId: 'postgame-affordability-review-01' });
-  const saved = raw(f).current.ruleFacts.find(row => row.kind === 'tavern.affordability');
+  const saved = raw(f).current.records.facts.entries.find(row => row.kind === 'tavern.affordability');
   assert.equal(saved.value.exceptionAccepted, false); assert.equal(saved.version, 2);
   assert.deepEqual(saved.history.map(row => row.value.exceptionAccepted), [true, false]);
   const review = raw(f).current.manualRuleHistory.at(-1);

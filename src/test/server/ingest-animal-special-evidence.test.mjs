@@ -73,7 +73,7 @@ function finishPublic(g) {
 test('采集 weasel：真实完赛后亚军死亡证据推导终局，窃取实际产生双方加减一分', () => {
   const g = evidenceGame('weasel'); g.start(); const order = finishPublic(g);
   const target = order[0], use = g.declare({ targetId: target });
-  const terminal = g.raw().current.ruleFacts.find(row => row.kind === 'game.terminal' && row.status === 'accepted');
+  const terminal = g.raw().current.records.facts.entries.find(row => row.kind === 'game.terminal' && row.status === 'accepted');
   g.act(g.judge, 'withdraw_rule_fact', { factId: terminal.id, version: terminal.version,
     note: '转用伴侣独立亚军死亡证明', operationId: 'weasel-source-terminal' });
   assert.equal(g.facts().get('game.terminal', { kind: 'rules' }).state, 'unknown');

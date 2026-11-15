@@ -201,7 +201,7 @@ test('elephant 庇护: timing is cleared then factual timing restored → stable
   assert.equal(playerResult(restored).skillScore, 2);
   assert.equal(restored.effects[0].source.instanceId, initial.source.instanceId);
   assert.equal(restored.effects[0].key, initial.key);
-  assert.equal(builder.persisted().current.ruleFacts.find(row => row.id === 'death:A').status, 'withdrawn');
+  assert.equal(builder.persisted().current.records.facts.entries.find(row => row.id === 'death:A').status, 'withdrawn');
   assert.equal(builder.persisted().current.skills.length, 0);
 });
 

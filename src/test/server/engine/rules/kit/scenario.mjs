@@ -11,6 +11,7 @@ import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { createAbilitySelectionCommands } from '#server/engine/room/commands/ability-selection.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const copy = structuredClone;
@@ -38,8 +39,8 @@ export class RuleScenario {
     this.commandDefinitions = commandDefinitions;
     this.input = { id, phase: 'playing', roundNumber: matchRound,
       revision: 0, players: [], rounds: [], baseScores: copy(baseScores), judge: { id: 'judge' },
-      current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords() }, physicalRankings: [], rankings: [], skills: [], god: {},
-        adjustments: {}, combatEvents: [], battleReports: [], damageReports: [], notices: [] } };
+      current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords(), facts: createFactRecords() }, rankings: [], skills: [], god: {},
+        adjustments: {}, battleReports: [], damageReports: [], notices: [] } };
     this.operations = new Map(); this.commands = [];
   }
 
@@ -109,7 +110,7 @@ export class RuleScenario {
     if (type === 'record' || type === 'withdrawRecord' || type === 'reviseRecord') {
       // Production write path: the judge fact ledger's own key/value validation and storage.
       const operationId = `kit-${createHash('sha256').update(data.operationId).digest('hex').slice(0, 32)}`;
-      const record = type === 'record' ? null : current.ruleFacts?.find(row => row.id === data.id);
+      const record = type === 'record' ? null : current.records.facts.entries?.find(row => row.id === data.id);
       if (type !== 'record' && !record) throw new RangeError('Unknown recorded fact');
       applyProductionFact(this.input, type === 'record'
         ? { type: 'record_rule_fact', operationId, kind: data.kind, key: data.key, value: data.value }
@@ -154,14 +155,14 @@ export class RuleScenario {
       data.ids.forEach(player);
       for (const [index, playerId] of data.ids.entries()) {
         const kind = 'placement.final', key = { playerId }, value = { rank: index + 1 };
-        const prior = current.ruleFacts?.find(row => row.kind === kind && row.key.playerId === playerId && row.status === 'accepted');
+        const prior = current.records.facts.entries?.find(row => row.kind === kind && row.key.playerId === playerId && row.status === 'accepted');
         const id = prior?.id ?? 'placement:' + playerId;
         this.execute(prior ? 'reviseRecord' : 'record', { kind, key, value, id, operationId: data.operationId + ':' + id });
       }
       return;
     }
     if (type === 'withdraw') {
-      if (current.ruleFacts?.some(row => row.id === data.id)) { this.execute('withdrawRecord', { id: data.id, operationId: `withdraw:${data.id}` }); return; }
+      if (current.records.facts.entries?.some(row => row.id === data.id)) { this.execute('withdrawRecord', { id: data.id, operationId: `withdraw:${data.id}` }); return; }
       const row = use(data.id), command = PREGAME_COMMANDS.find(entry => entry.type === 'resolve_skill');
       const name = row.actorType === 'god' ? this.input.god?.name ?? this.input.god?.id : 'judge';
       const room = row.actorType === 'god' ? { ...this.input, god: { ...this.input.god, name } } : this.input;
@@ -238,21 +239,21 @@ export class RuleScenario {
   replay() { for (const command of [...this.commands]) this.apply(command); return this; }
   withoutFacts(kind) {
     const next = this.clone();
-    for (const row of next.input.current.ruleFacts ?? []) {
+    for (const row of next.input.current.records.facts.entries ?? []) {
       if (row.kind === kind && row.status === 'accepted') next.withdraw(row.id);
     }
     return next;
   }
   permuteFacts() {
     const next = this.clone();
-    next.input.current.ruleFacts?.reverse();
+    next.input.current.records.facts.entries?.reverse();
     return next;
   }
   activeFactRecords(kind) {
-    return copy((this.input.current.ruleFacts ?? []).filter(row => row.kind === kind && row.status === 'accepted'));
+    return copy((this.input.current.records.facts.entries ?? []).filter(row => row.kind === kind && row.status === 'accepted'));
   }
   factHistoryIds() {
-    return (this.input.current.ruleFacts ?? []).map(row => row.id);
+    return (this.input.current.records.facts.entries ?? []).map(row => row.id);
   }
   persisted() { return freeze(copy(this.input)); }
   productRoom() {

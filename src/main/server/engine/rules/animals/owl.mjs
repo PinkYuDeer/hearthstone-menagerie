@@ -1,3 +1,4 @@
+import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 /** 猫头鹰：赛前指定昼夜分界，白昼落败与黑夜获胜分别给双方计分。
  * 黄昏、平局和不触发的胜负保留事实但不计分；幽灵战斗不触发梦呓。
  * 依据：原图鉴与已提交 1013/v2 规则；最后确认：2026-11-11（只整理，不改计分）。 */
@@ -154,7 +155,7 @@ export default defineAnimal({
         .filter(round => round !== Number(request.payload.gameRound));
       for (const gameRound of rounds) {
         if (helpers.endedRound != null && gameRound > helpers.endedRound) continue;
-        if ((room.current.battleReports ?? []).some(report => report.skillRequestId === request.id
+        if (factRecordRows(room, 'battleClaims').map(factInput).some(report => report.skillRequestId === request.id
           && report.gameRound === gameRound)) continue;
         return [{ actor: 'owner', payload: { type: 'record_skill_battle', skillRequestId: request.id,
           opponentId: choose(others), gameRound, outcome: gameRound < Number(request.payload.gameRound) ? 'loss' : 'win' } }];

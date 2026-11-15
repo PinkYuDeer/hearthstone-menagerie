@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { validateGameNameChoice } from '#server/tournament/room-game-names.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
@@ -25,8 +26,8 @@ export function integer(value, min, max, label) {
 }
 /** @returns {DraftRoom['current']} */
 export function emptyCurrent() {
-  return { records: { draft: createDraftRecords(), declarations: createDeclarationRecords() },
-    physicalRankings: Array(8).fill(null), eliminationRounds: {}, adjustments: {}, notes: {}, skills: [],
+  return { records: { draft: createDraftRecords(), declarations: createDeclarationRecords(), facts: createFactRecords() },
+    adjustments: {}, notes: {}, skills: [],
     combatEvents: [], combatReports: [], battleReports: [], achievementReports: [], postgameCombatChecks: [],
     damageReports: [], god: { manualBinding: null } };
 }
@@ -86,6 +87,8 @@ export function departPlayer(room, player, type, at) {
 const playerFields = ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected',
   'pendingSeatRelease', 'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay',
   'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'];
+const factFields = ['physicalPlacements', 'eliminationRounds', 'settlementOwnership', 'combatEvents', 'combatClaims',
+  'battleClaims', 'damageClaims', 'achievementClaims', 'coverageClaims', 'entries', 'settlementClaims', 'abilityInputs', 'abilityArmorInputs'];
 const declarationPaths = ['current.records.declarations.uses', 'current.records.declarations.diceRolls'];
 const skillFields = ['id', 'abilityRef', 'payload', 'status', 'resolvedAt', 'approvedAt', 'operationId', 'judgeNote',
   'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'autoAccepted', 'approvedOrder', 'acknowledgedAt', 'interruption'];
@@ -93,9 +96,9 @@ const rootFields = ['title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plan
   'orderBasis', 'roundNumber', 'createdAt', 'settings', 'players', 'formerPlayers', 'judges',
   'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'betaTest'];
 const currentFields = ['pickReadinessOverride', 'companionAttemptId',
-  'companionAttemptStartedAt', 'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills',
+  'companionAttemptStartedAt', 'adjustments', 'notes', 'skills',
   'combatEvents', 'combatReports', 'battleReports', 'damageReports', 'achievementReports', 'postgameCombatChecks',
-  'postgameCombatCheckHistory', 'referees', 'ruleFacts', 'ruleFactOperations', 'settlementFacts',
+  'postgameCombatCheckHistory', 'referees', 'ruleFactOperations', 'settlementFacts',
   'settlementFactOperations', 'declarationWaivers', 'notificationConfirmations', 'executionConfirmations',
   'combatCoverageLedger', 'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration',
   'earlyGameEndObservations', 'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool'];
@@ -112,7 +115,7 @@ function recordValue(room, path) {
   if (path === 'current.skills') return value?.map(use => select(use, skillFields));
   return value;
 }
-const recordPaths = [...declarationPaths, ...rootFields, ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
+const recordPaths = [...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields, ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
   ...godFields.map(key => `current.god.${key}`)];
 /** Flat record leaves only: no totals, draft metadata, rule caches or God binding. */
 /** @param {DraftRoom} prev

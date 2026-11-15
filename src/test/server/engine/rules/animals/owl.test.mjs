@@ -118,7 +118,7 @@ test('owl 梦呓: twilight audit plus a known non-triggering battle → every ze
   const before = builder.persisted(), result = evaluate(builder);
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(effects(result), []); assert.deepEqual(result.settlement.trace, []);
   assert.deepEqual(builder.persisted(), before);
-  assert.ok(before.current.ruleFacts.some(row => row.id === 'twilight-audit' && row.status === 'accepted'));
+  assert.ok(before.current.records.facts.entries.some(row => row.id === 'twilight-audit' && row.status === 'accepted'));
 });
 
 test('owl 梦呓: nonzero and known zero battles coexist → zero provenance stays until the entire use is zero', () => {
@@ -210,7 +210,7 @@ test('owl 梦呓: custom fractional amounts → full precision and declaration b
 
 test('owl judge facts: invalid battle and terminal corrections leave stored evidence untouched', () => {
   const builder = native(), before = builder.persisted();
-  const record = before.current.ruleFacts.find(row => row.id === `battle:${boundary + 1}`);
+  const record = before.current.records.facts.entries.find(row => row.id === `battle:${boundary + 1}`);
   assert.throws(() => builder.revise(record.id, record.key, { ...record.value, outcome: 'broken' }), /请核对/);
   assert.throws(() => builder.revise('terminal', { kind: 'rules' }, { gameRound: null }), /请核对/);
   assert.deepEqual(builder.persisted(), before);

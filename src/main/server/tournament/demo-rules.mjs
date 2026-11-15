@@ -1,3 +1,4 @@
+import { factRecords, factRecordRows, factInput, factReviewState, factCollectionFor, placementValues, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Pure helpers shared by the isolated demonstrations. They read animal metadata
  * and public room projections only; no rule derivation and no room writes. */
@@ -56,22 +57,22 @@ export const isAnimal = (room, request, key) => animalKeyOfUse(room, request) ==
 /** Physical death round: the recorded elimination round or the earliest lethal
  * simulated combat event. The blast's projected casualties are never consulted. */
 export function deathRoundOf(room, playerId) {
-  const explicit = room?.current?.eliminationRounds?.[playerId];
+  const explicit = eliminationValues(room)[playerId];
   if (explicit != null) return explicit;
-  const rounds = (room?.current?.combatEvents ?? []).filter(event => event.lethal !== false && event.victimId === playerId)
+  const rounds = factRecordRows(room, 'combatEvents').map(factInput).filter(event => event.lethal !== false && event.victimId === playerId)
     .map(event => Number(event.gameRound)).filter(Number.isSafeInteger);
   return rounds.length ? Math.min(...rounds) : null;
 }
 
 export function deathRounds(room) {
-  return (room?.current?.combatEvents ?? []).filter(event => event.lethal !== false && Number.isSafeInteger(Number(event.gameRound)))
+  return factRecordRows(room, 'combatEvents').map(factInput).filter(event => event.lethal !== false && Number.isSafeInteger(Number(event.gameRound)))
     .map(event => Number(event.gameRound));
 }
 
 /** Latest round with a recorded recruit-start board. A simulated death is never placed before
  * it: that board already shows the victim alive (pufferfish reads boards as physical truth). */
 export function latestBoardRound(room) {
-  const rounds = (room?.current?.ruleFacts ?? []).filter(fact => fact.kind === 'board.recruitStart' && fact.status === 'accepted')
+  const rounds = (factRecords(room)?.entries ?? []).filter(fact => fact.kind === 'board.recruitStart' && fact.status === 'accepted')
     .map(fact => Number(fact.key?.gameRound)).filter(Number.isSafeInteger);
   return rounds.length ? Math.max(...rounds) : 0;
 }

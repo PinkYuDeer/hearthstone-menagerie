@@ -1,3 +1,4 @@
+import { observedFact, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
@@ -120,11 +121,12 @@ const affordabilityKeys = room => [...new Map((room.current?.formalUpgradeAssess
 
 function tavernAffordability(room, key) {
   const rows = (room.current?.formalUpgradeAssessments ?? []).filter(row => integer(row.gameRound) && row.playerId != null
-    && selected(row, key) && (row.scope == null || sameScope(row.scope, roomScope(room))))
-    .map(({ verdict, ...row }) => ({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
-  const valueOf = row => {
+    && selected(observedFact(row), key) && (row.scope == null || sameScope(row.scope, roomScope(room))))
+    .map(({ verdict, ...row }) => observedFact({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
+  const valueOf = record => {
+    const row = factInput(record);
     if (row.suspended || row.invalidatedAt) return null;
-    const manual = human(row), decision = manual && typeof row.acceptedCannotUpgrade === 'boolean'
+    const manual = human(record), decision = manual && typeof row.acceptedCannotUpgrade === 'boolean'
       && (row.reviewedEvidenceDigest == null || row.reviewedEvidenceDigest === row.evidenceDigest)
       ? row.acceptedCannotUpgrade : null;
     // A judge's independent exception is an input, not an automatic default.

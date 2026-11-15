@@ -5,7 +5,7 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
 function fixture({ forcePostgame = false, weasel = false, incomplete = false } = {}) {
-  const input = room(); input.current.physicalRankings = incomplete ? [null, ...ids.slice(1, 7)] : [...ids];
+  const input = room(); input.current.records.facts.physicalPlacements = incomplete ? [null, ...ids.slice(1, 7)] : [...ids];
   if (weasel) input.current.records.draft.picks.A = 'weasel';
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   let calls = 0, counter = 0;
@@ -82,7 +82,7 @@ test('physical finish conflict preserves contradictory rank and timing records, 
   ]);
   assert.equal(f.engine.getRoom('room', 'player-A').current.physicalConflicts, undefined);
   assert.equal(f.engine.getRoom('room').current.physicalConflicts, undefined);
-  assert.deepEqual(f.raw().current.eliminationRounds, { B: 12, C: 20 });
+  assert.deepEqual(f.raw().current.records.facts.eliminationRounds, { B: 12, C: 20 });
   unchanged(f, () => f.act('finish_game'));
   f.act('set_elimination_round', { playerId: 'C', gameRound: 12 });
   assert.equal(f.engine.getRoom('room', 'judge').current.physicalConflicts, undefined);
@@ -95,7 +95,7 @@ test('canonical manual facts cannot bypass the physical finish or archive gate',
   f.act('finish_game');
   f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'A' },
     value: { gameRound: 14 }, operationId: 'winner-recorded-dead-001' });
-  const fact = f.raw().current.ruleFacts.find(row => row.kind === 'eliminationRound');
+  const fact = f.raw().current.records.facts.entries.find(row => row.kind === 'eliminationRound');
   assert.deepEqual(f.engine.getRoom('room', 'judge').current.physicalConflicts.map(({ registrations, ...value }) => value),
     [{ code: 'winner_eliminated', playerId: 'A', rank: 1, gameRound: 14 }]);
   const sources = f.engine.getRoom('room', 'judge').current.physicalConflicts[0].registrations;

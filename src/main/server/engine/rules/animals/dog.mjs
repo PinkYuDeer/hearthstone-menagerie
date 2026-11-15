@@ -1,3 +1,5 @@
+import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 /** 狗：战斗开始时可被击杀而真实存活，每回合最多获得一次苟活分。
  * 资格、回合与覆盖须有实际观察，幽灵或冰箱不能用最终名次替代核实。
  * 依据：图鉴「苟活加分」、现行 v2 事实规则；最后确认：2026-11-11（仅整理，不改分）。 */
@@ -125,10 +127,11 @@ export default defineAnimal({
       description: '狗连续至少两个回合获得苟活加分，并最终夺冠。', order: 21 }],
     forUse({ round, declaration, instance, review, result, trace, fromRound, finalRound, ownerName, helpers }) {
       if (result.rank !== 1) return [];
-      const { isEffectiveCombatRecord, combatEvents, positive } = helpers;
+      const { combatEvents, positive } = helpers;
       const requestId = declaration?.id ?? review?.id ?? instance.instanceId;
-      const reports = (round.battleReports ?? []).filter(isEffectiveCombatRecord)
-        .filter(report => report.status === 'approved' && report.skillRequestId === requestId);
+      const reports = factRecordRows({ current: round }, 'battleClaims').filter(active)
+        .filter(record => factReviewState(record) === 'approved').map(factInput)
+        .filter(report => report.skillRequestId === requestId);
       const events = combatEvents.filter(event => event.victimId === instance.subject);
       const iceBlockRounds = new Set([...reports, ...events].filter(fact => fact.hasIceBlock === true)
         .map(fact => Number(fact.gameRound)));
@@ -155,14 +158,14 @@ export default defineAnimal({
     plans(ctx) {
       const { room, source, request, start, others, choose, helpers } = ctx;
       if (ctx.purpose === 'report') {
-        if ((room.current.battleReports ?? []).some(report => report.skillRequestId === request.id)) return null;
+        if (factRecordRows(room, 'battleClaims').map(factInput).some(report => report.skillRequestId === request.id)) return null;
         const gameRound = Math.max(6, start);
         if (helpers.endedRound != null && gameRound > helpers.endedRound) return null;
         return [{ actor: 'owner', payload: { type: 'record_skill_battle', skillRequestId: request.id,
           opponentId: choose(others), gameRound, killable: true, survived: true, hasIceBlock: false } }];
       }
       if (ctx.purpose === 'passive-report') {
-        if ((room.current.battleReports ?? []).some(report => report.playerId === source.playerId
+        if (factRecordRows(room, 'battleClaims').map(factInput).some(report => report.playerId === source.playerId
           && report.metric === 'survival')) return null;
         const earliest = [...helpers.deathRounds()].sort((a, b) => a - b)[0];
         const gameRound = Math.max(6, earliest == null ? 6 : earliest - 1);

@@ -6,7 +6,7 @@ import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/
 
 function fixture({ doubled = false } = {}) {
   const input = room({ cat: true, phase: 'postgame' });
-  input.current.physicalRankings = [...ids];
+  input.current.records.facts.physicalPlacements = [...ids];
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 12 }, 'terminal');
   if (doubled) {
     input.current.records.draft.picks.C = 'cat';
@@ -44,12 +44,12 @@ test('actual judge revocation applies only to the reviewed instruction; new fact
   f.act('review_formal_execution_penalty', { penaltyId: candidate.id, active: false, note: '真实裁判复核撤销' });
   assert.equal(score(f).penaltyScore, 0);
   const saved = f.engine.serialize(); f.engine.restore(saved); assert.equal(score(f).penaltyScore, 0);
-  const fact = f.raw().current.ruleFacts.find(row => row.id === 'upgrade-B');
+  const fact = f.raw().current.records.facts.entries.find(row => row.id === 'upgrade-B');
   f.act('revise_rule_fact', { factId: fact.id, version: fact.version, key: fact.key,
     value: { upgraded: false, fromTier: 2, toTier: 2, explicitEvent: false }, note: '更正真实升级结果', operationId: 'penalty-physical-correction-01' });
   assert.equal(score(f).penaltyScore, 0);
   assert.equal(f.raw().current.ruleProjection.executionPenalties.some(row => row.active), false);
-  const corrected = f.raw().current.ruleFacts.find(row => row.id === 'upgrade-B');
+  const corrected = f.raw().current.records.facts.entries.find(row => row.id === 'upgrade-B');
   f.act('revise_rule_fact', { factId: corrected.id, version: corrected.version, key: corrected.key,
     value: { upgraded: true, fromTier: 2, toTier: 3, explicitEvent: true }, note: '新证据再次核实真实升级',
     operationId: 'penalty-new-physical-observation-01' });

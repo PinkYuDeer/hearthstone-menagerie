@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, FACT_DEFINITIONS, deriveScores, whole, until } from '#server/engine/rules/index.mjs';
@@ -25,7 +26,7 @@ const kill = (builder, victimId, alivePlayerIds) => builder.record('kill', { vic
 // Historical accepted ingest rows are the reader's input, not an alternate manual write path.
 function savedIngestKill(builder, victimId, alivePlayerIds, coverageThrough = undefined) {
   const room = builder.input;
-  room.current.combatEvents.push({ id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7,
+  (room.current.combatEvents ??= []).push({ id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7,
     lethal: true, alivePlayerIds, ingestEvidenceVersion: 2, authority: 'ingest_auto',
     ...(coverageThrough === undefined ? {} : { ingestKillCoverageThroughRound: coverageThrough }) });
   return builder;
@@ -95,7 +96,7 @@ test('kill.first public correction: Ren scores resume for actual survivors while
   const put = (index, alivePlayerIds) => g.action(g.judge, 'record_combat',
     { killerId: a, victimId: g.ids[index], gameRound: 7, lethal: true, alivePlayerIds });
   put(7, [a, b]); put(6, [a, c]);
-  const ids = g.room().current.combatEvents.map(row => row.id).sort();
+  const ids = g.room().current.records.facts.combatEvents.map(row => row.id).sort();
   assert.equal(bound(g).get('kill.first', { playerId: a }).state, 'conflict');
   const conflicted = deriveScores(productRules, g.room());
   assert.deepEqual(scores(conflicted, 'ren'), []);
@@ -106,7 +107,7 @@ test('kill.first public correction: Ren scores resume for actual survivors while
   assert.deepEqual(corrected.map(row => row.recipient).sort(), [a, b].sort());
   assert.ok(corrected.every(row => row.delta === rooster.params.renReward && row.source.origin === 'native'
     && row.source.subjectId === a));
-  assert.deepEqual(g.room(), before); assert.deepEqual(g.room().current.combatEvents.map(row => row.id).sort(), ids);
+  assert.deepEqual(g.room(), before); assert.deepEqual(g.room().current.records.facts.combatEvents.map(row => row.id).sort(), ids);
   g.action(g.actors[0], 'record_combat', { killerId: a,
     victimId: g.ids[5], gameRound: 6, lethal: true });
   const report = g.room().current.combatReports.at(-1);
@@ -165,13 +166,14 @@ test('bound courage public scoring: native report stays isolated from its parrot
 
 test('round armor: recorded round remains readable independently of endpoint and request identity', () => {
   const room = { id: 'armor-boundary', roundNumber: 2, players: players.map(id => ({ id })), current: {
-    battleReports: [{ id: 'armor', skillRequestId: 'own', playerId: 'A', metric: 'armored_win', gameRound: 18, armor: 1,
-      status: 'approved' }], rankings: players, eliminationRounds: { B: 20 } } };
+    records: { facts: { ...createFactRecords(), eliminationRounds: { B: 20 }, battleClaims: [
+      { id: 'armor', skillRequestId: 'own', playerId: 'A', metric: 'armored_win', gameRound: 18, armor: 1 }] } },
+    battleReports: [{ id: 'armor', status: 'approved' }], rankings: players } };
   const read = () => createRoomFacts(room).restrict(rooster.uses, { subjectId: 'A', requestId: 'own' })
     .get('armor.terminal', { playerId: 'A' });
   assert.equal(read().state, 'known');
   assert.equal(read().value.gameRound, 18);
-  room.current.eliminationRounds.B = 18;
+  room.current.records.facts.eliminationRounds.B = 18;
   const restored = read(); assert.equal(restored.state, 'known'); assert.equal(restored.value.gameRound, 18);
   assert.ok(restored.refs.some(ref => ref.identity.reportId === 'armor'));
   const foreign = createRoomFacts(room).restrict(rooster.uses, { subjectId: 'A', requestId: 'other' });

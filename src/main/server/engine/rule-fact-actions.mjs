@@ -1,3 +1,5 @@
+/** @typedef {import('./room/records/room-record-types.js').DraftRoom} DraftRoom */
+import { appendFactHistory } from '#server/engine/room/records/facts.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { roomScope, canonicalFactKey } from '#server/engine/rules/adapters/fact-readers/common.mjs';
@@ -23,6 +25,7 @@ function identity(payload, context, fail) {
   return { actor, actorKey: digest(actor), fingerprint: digest(Object.fromEntries(Object.entries(payload)
     .filter(([key]) => key !== 'revision'))) };
 }
+/** @param {DraftRoom} room */
 function replay(room, payload, operation, fail) {
   const found = [room.current, ...(room.rounds ?? []), ...(room.betaGameAttempts ?? []).map(row => row.current)]
     .flatMap(section => section?.ruleFactOperations ?? []).find(row => row.id === payload.operationId);
@@ -31,11 +34,13 @@ function replay(room, payload, operation, fail) {
     fail('该事实操作编号已用于其他内容', 409);
   return { changed: false, factId: found.factId };
 }
+/** @param {DraftRoom} room */
 export function replayRuleFactAction(room, payload, context, fail) {
   return replay(room, payload, identity(payload, context, fail), fail);
 }
 
 /** This ledger feeds the new fact facade only. Legacy scoring records stay separate. */
+/** @param {DraftRoom} room */
 export function applyRuleFactAction(room, payload, context, fail, { now = () => new Date().toISOString(), id = randomUUID } = {}) {
   const operation = identity(payload, context, fail), previous = replay(room, payload, operation, fail);
   if (previous) return previous;
@@ -44,7 +49,7 @@ export function applyRuleFactAction(room, payload, context, fail, { now = () => 
     || !sameRuleFactScope(payload.expectedScope, roomScope(room))))
     fail('对局已变化，请在当前局重新填写事实', 409);
   if (!['pregame', 'playing', 'postgame', 'settlement'].includes(room.phase)) fail('当前阶段不能登记本局事实', 409);
-  const records = clone(room.current.ruleFacts ?? []), scope = roomScope(room), at = now();
+  const records = clone(room.current.records.facts.entries ?? []), scope = roomScope(room), at = now();
   let record = payload.type === 'record_rule_fact' ? null : records.find(row => row.id === payload.factId && sameRuleFactScope(row.scope, scope));
   if (payload.type !== 'record_rule_fact' && !record) fail('本局事实不存在', 404);
   if (record && (record.status === 'withdrawn' || payload.version !== record.version)) fail('事实已变化，请刷新后重试', 409);
@@ -62,26 +67,21 @@ export function applyRuleFactAction(room, payload, context, fail, { now = () => 
       && sameRuleFactScope(row.scope, scope) && stable(row.key) === stable(data.key));
     if (duplicate) fail('相同坐标已有事实，请更正原记录', 409);
     if (!record) {
-      record = { id: id(), kind, scope, version: 0, status: 'accepted', authority: 'human', createdAt: at, history: [] };
+      record = /** @type {import('./room/records/fact-record-types.js').FactEntry} */ ({
+        id: id(), kind, scope, ...clone(data), version: 0, status: 'accepted', authority: 'human', createdAt: at, history: [] });
       records.push(record);
     }
     Object.assign(record, clone(data));
   }
+  if (!record) return fail('本局事实不存在', 404);
   record.version += 1;
   record.status = payload.type === 'withdraw_rule_fact' ? 'withdrawn' : 'accepted';
   record.updatedAt = at;
-  record.history.push({ version: record.version, key: clone(record.key), value: clone(record.value), status: record.status,
-    actor: operation.actor, at, note, operationId: payload.operationId });
-  room.current.ruleFacts = records;
+  appendFactHistory(record, { actor: operation.actor, at, note, operationId: payload.operationId });
+  room.current.records.facts.entries = records;
   room.current.ruleFactOperations = [...(room.current.ruleFactOperations ?? []),
     { id: payload.operationId, actorKey: operation.actorKey, digest: operation.fingerprint, factId: record.id }];
   return { changed: true, factId: record.id };
-}
-
-export function projectRuleFacts(section, viewer) {
-  // The generic form can include private boards, clocks and opponents. Until a
-  // consumer explicitly projects a fact's visibility, only room judges see it.
-  return viewer.isJudge ? clone(section?.ruleFacts ?? []) : [];
 }
 
 export function ruleFactForms(viewer) {

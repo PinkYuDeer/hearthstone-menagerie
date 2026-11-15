@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -200,7 +201,7 @@ test('dog production registrations: independent approved survival sources disagr
   const conflict = result.needs.find(row => row.query.kind === 'survival.killable' && row.state === 'conflict');
   assert.ok(conflict); assert.equal(conflict.refs.length, 2);
   assert.equal(conflict.refs.some(ref => ref.identity.reportId === room.current.battleReports[0].id), true);
-  assert.equal(conflict.refs.some(ref => ref.identity.eventId === room.current.combatEvents[0].id), true);
+  assert.equal(conflict.refs.some(ref => ref.identity.eventId === room.current.records.facts.combatEvents[0].id), true);
   assert.deepEqual(room, before);
 });
 
@@ -235,10 +236,11 @@ test(
   const review = { id: 'survival', status: 'approved' };
   const instance = { instanceId: 'native-dog', subject: 'A', origin: 'native' };
   const reports = [10, 11].map(gameRound => ({ id: `report-${gameRound}`, skillRequestId: review.id,
-    playerId: 'A', gameRound, status: 'approved', killable: true, survived: true, hasIceBlock: false }));
+    playerId: 'A', gameRound, killable: true, survived: true, hasIceBlock: false }));
+  const reviews = reports.map(report => ({ id: report.id, status: 'approved' }));
   const trace = [10, 11].map(effectRound => ({ effectRound, delta: 1, battleReportId: `report-${effectRound}`,
     label: `狗·苟活加分：第 ${effectRound} 回合生还` }));
-  const context = { round: { battleReports: reports }, declaration: null, instance, review, data: {}, result: { rank: 1 }, trace, fromRound: 9, finalRound: 20,
+  const context = { round: { records: { facts: { ...createFactRecords(), battleClaims: reports } }, battleReports: reviews }, declaration: null, instance, review, data: {}, result: { rank: 1 }, trace, fromRound: 9, finalRound: 20,
     ownerName: 'Dog#1', helpers: { combatEvents: [], isEffectiveCombatRecord: () => true,
       positive: value => typeof value === 'number' && Number.isFinite(value) && value > 0 } };
   const award = [{ name: 'Dog#1', id: 'comeback_dog' }];
@@ -253,14 +255,14 @@ test(
   trace[1].immune = true;
   assert.deepEqual(dog.achievements.forUse(context), []);
   trace[1].immune = false;
-  reports[1].status = 'pending';
+  reviews[1].status = 'pending';
   assert.deepEqual(dog.achievements.forUse(context), []);
-  reports[1].status = 'approved';
+  reviews[1].status = 'approved';
   trace[1].effectRound = 12;
   reports[1].gameRound = 12;
   assert.deepEqual(dog.achievements.forUse(context), []);
   const events = [10, 11].map(gameRound => ({ gameRound, victimId: 'A', killerId: 'B', lethal: false, couldBeKilled: true }));
-  assert.deepEqual(dog.achievements.forUse({ ...context, round: { battleReports: [] },
+  assert.deepEqual(dog.achievements.forUse({ ...context, round: { records: { facts: createFactRecords() }, battleReports: [] },
     trace: trace.map((entry, index) => ({ ...entry, effectRound: 10 + index, battleReportId: null })),
     helpers: { ...context.helpers, combatEvents: events } }), award);
 });

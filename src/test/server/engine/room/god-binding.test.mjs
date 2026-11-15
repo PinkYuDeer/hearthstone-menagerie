@@ -18,7 +18,7 @@ function setup({ roundNumber = 1, manual = null, order = null, withUse = false }
   if (withUse) { input.current.records.declarations.uses.push(submittedUse({ id: 'god-use', playerId: null, ownerId: 'god', actorType: 'god', animalKey: 'cat', kind: 'use', payload: { gameRound: 8, effectiveRound: 9 } }));
     input.current.skills.push({ id: 'god-use', status: 'approved' }); }
   const ids = input.players.map(player => player.id), players = order ? [...ids].sort((left, right) => order(left) - order(right)) : ids;
-  if (roundNumber === 1) input.current.ruleFacts.push({ id: 'board-eight', kind: 'board.recruitStart', key: { gameRound: 8 },
+  if (roundNumber === 1) input.current.records.facts.entries.push({ id: 'board-eight', kind: 'board.recruitStart', key: { gameRound: 8 },
     value: { players: boardFor(players) }, status: 'accepted', authority: 'human', version: 1, scope,
     createdAt: at, history: [] });
   let sequence = 0;
@@ -50,7 +50,7 @@ test('an incomplete board binds nobody and derives the pending first-game host e
   // Remove the only board record: the physical fact is then unknown, never a
   // silent fallback to the room's previous public projection.
   const saved = f.engine.serialize();
-  saved.rooms.room.current.ruleFacts = []; f.engine.restore(saved);
+  saved.rooms.room.current.records.facts.entries = []; f.engine.restore(saved);
   const raw = f.raw();
   assert.equal(raw.current.god.boundPlayerId ?? null, null);
   assert.equal(raw.current.ruleProjection.god.bindingSource, null);
@@ -72,7 +72,7 @@ test('a corrected round-eight board moves the automatic binding and re-opens not
   const f = setup({ withUse: true });
   assert.equal(f.raw().current.god.boundPlayerId, 'H');
   assert.deepEqual(notifyGenerations(f.raw()), [1, 1, 1, 1, 1, 1, 1, 1]);
-  const fact = f.raw().current.ruleFacts.find(row => row.kind === 'board.recruitStart');
+  const fact = f.raw().current.records.facts.entries.find(row => row.kind === 'board.recruitStart');
   f.act('revise_rule_fact', { factId: fact.id, version: fact.version, key: fact.key,
     value: { players: boardFor([...f.ids].reverse()) }, note: '第8回合榜更正确认', operationId: 'operation_god_board_0002' });
   const raw = f.raw();
@@ -90,7 +90,7 @@ test('a later game binds by total score and never by the first game board', () =
   assert.equal(f.raw().current.ruleProjection.god.boundAtGameRound, 1);
   // A first-game round-eight board appears late in the archive; total score wins.
   const saved = f.engine.serialize();
-  saved.rooms.room.current.ruleFacts.push({ id: 'late-board', kind: 'board.recruitStart', key: { gameRound: 8 },
+  saved.rooms.room.current.records.facts.entries.push({ id: 'late-board', kind: 'board.recruitStart', key: { gameRound: 8 },
     value: { players: [...f.ids].reverse().map((playerId, index) => ({ playerId, place: index + 1, health: 20 })) },
     status: 'accepted', authority: 'human', version: 1, scope: { ...scope, roomRound: 2 }, createdAt: at, history: [] });
   f.engine.restore(saved);

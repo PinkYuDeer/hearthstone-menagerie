@@ -208,7 +208,7 @@ test('animal-kit architecture §15.6: fact withdrawal removes active input → r
   const result = runPipeline(fixture.build(ruleSet(animal())));
   assert.equal(result.settlement.state, 'blocked');
   assert.equal(result.needs.some(row => row.query.kind === 'kill'), true);
-  assert.equal(fixture.persisted().current.ruleFacts.filter(row => row.kind === 'kill' && row.status === 'withdrawn').length, 2);
+  assert.equal(fixture.persisted().current.records.facts.entries.filter(row => row.kind === 'kill' && row.status === 'withdrawn').length, 2);
 });
 
 test('animal-kit architecture §15.6: fact removal → observations and closure are independent production sources', () => {
@@ -295,7 +295,7 @@ test('animal-kit architecture §15.6: duplicate human observations reject and co
   const built = fixture.build(ruleSet(animal()));
   const result = built.facts.get('kill', { victimId: 'G', gameRound: 10 });
   assert.equal(result.state, 'known'); assert.equal(result.value.killerId, 'D');
-  const corrected = fixture.persisted().current.ruleFacts.find(row => row.id === 'hit-b');
+  const corrected = fixture.persisted().current.records.facts.entries.find(row => row.id === 'hit-b');
   assert.equal(corrected.history.length, 2);
   assert.deepEqual(corrected.history.map(row => row.value.killerId), ['A', 'D']);
   assert.ok(result.refs.some(row => row.identity.factId === 'hit-b' && row.identity.version === 2));

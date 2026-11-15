@@ -56,18 +56,18 @@ function fixture({ invalidUse = false } = {}) {
 test('registered animal input: real player authority, schema and immutable callback context guard an append-only correction', () => {
   const f = fixture();
   const first = f.action({ operationId: 'input-operation-0001' });
-  const saved = f.engine.getPrivateRoom('room').current.abilityInputs;
+  const saved = f.engine.getPrivateRoom('room').current.records.facts.abilityInputs;
   assert.equal(saved.length, 1);
   assert.equal(saved[0].payload.vote, true);
   assert.deepEqual(saved[0].actor, { role: 'player', id: 'A', playerId: 'A', name: 'A' });
   const revision = f.engine.getPrivateRoom('room').revision;
   f.action({ operationId: 'input-operation-0001', revision: revision - 1 });
   assert.equal(f.engine.getPrivateRoom('room').revision, revision);
-  assert.equal(f.engine.getPrivateRoom('room').current.abilityInputs.length, 1);
+  assert.equal(f.engine.getPrivateRoom('room').current.records.facts.abilityInputs.length, 1);
   assert.equal((first.current?.abilityInputs ?? first.abilityInputs ?? []).length, 1);
   assert.equal((first.current?.abilityInputs ?? first.abilityInputs)[0].payload.vote, true);
   f.action({ payload: { vote: false }, operationId: 'input-operation-0002' }, 'judge');
-  const corrected = f.engine.getPrivateRoom('room').current.abilityInputs;
+  const corrected = f.engine.getPrivateRoom('room').current.records.facts.abilityInputs;
   assert.equal(corrected.length, 2);
   assert.equal(corrected[0].payload.vote, true);
   assert.equal(corrected[1].supersedesId, corrected[0].id);
@@ -100,8 +100,8 @@ test('registered animal input: invalid active source fails; qualified inputs sur
   f.engine.action('room', 'judge', { type: 'confirm_settlement', revision: f.engine.getPrivateRoom('room').revision });
   const finished = f.engine.getPrivateRoom('room');
   assert.equal(finished.phase, 'finished');
-  assert.equal(finished.rounds[0].abilityInputs.length, 1);
-  assert.deepEqual(finished.rounds[0].abilityInputs[0].payload, { vote: true });
+  assert.equal(finished.rounds[0].records.facts.abilityInputs.length, 1);
+  assert.deepEqual(finished.rounds[0].records.facts.abilityInputs[0].payload, { vote: true });
   assert.equal(f.engine.getRoom('room', 'observer').rounds[0].abilityInputs?.length ?? 0, 0);
 });
 

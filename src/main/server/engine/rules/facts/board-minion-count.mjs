@@ -1,3 +1,4 @@
+import { observedFact, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
@@ -16,14 +17,15 @@ const minionKeys = recordKeys('formalExecutionEvidence', row =>
   ['maximum_six_minions', 'play_minion', 'do_not_play_minion'].includes(row.requirement));
 
 function executionRows(room, key, requirements) {
-  return (room.current?.formalExecutionEvidence ?? []).filter(row => selected(row, key) && integer(row.gameRound)
+  return (room.current?.formalExecutionEvidence ?? []).filter(row => selected(observedFact(row), key) && integer(row.gameRound)
     && row.playerId != null && requirements.includes(row.requirement)
     && (row.scope == null || sameScope(row.scope, roomScope(room))))
-    .map(({ verdict, ...row }) => ({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
+    .map(({ verdict, ...row }) => observedFact({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
 }
 
 function minionCount(room, key) {
-  return mergeRows(executionRows(room, key, ['maximum_six_minions', 'play_minion', 'do_not_play_minion']), row => {
+  return mergeRows(executionRows(room, key, ['maximum_six_minions', 'play_minion', 'do_not_play_minion']), record => {
+    const row = factInput(record);
     const details = row.details;
     // Rule requirements and verdicts cannot certify a physical board's completeness.
     return details?.windowClosed === true && details.boardComplete === true && integer(details.observedCount, 0, 7)

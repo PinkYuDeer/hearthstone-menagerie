@@ -43,7 +43,7 @@ test('R1.5 升本资源更正：完整多源异值冲突，人工更正共享且
   for (const requestId of ['native', 'copy', 'symbiosis'])
     assert.equal(roomFacts(s).restrict(['tavern.affordability'], { requestId })
       .get('tavern.affordability', { ...key(s), requestId }).value.canUpgrade, false);
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回资源更正', operationId: 'affordability-withdraw' });
   assert.equal(fact(s).state, 'conflict');
   // 旧上传会以缺省来源清空旧来源；新层保留已接纳来源，满本观察用独立夹具验证。
@@ -69,7 +69,7 @@ test('R1.5 开战生命矛盾：同源不同开场或跨源不同损失保留冲
   s.act('record_rule_fact', { kind: 'battle.courage', key: key(s), value: {
     opponentId: s.id(3), selfHealth: 12, opponentHealth: 30, damage: 10 }, operationId: 'courage-correction-operation' });
   assert.equal(fact(s).value.damage, 10);
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回伤害更正', operationId: 'courage-withdraw-operation' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -91,7 +91,7 @@ test('R1.5 自动战果：绑定型 partial 可用；异对位与矛盾结果冲
   s.act('record_rule_fact', { kind: 'battle.result', key: query(s),
     value: { opponentId: s.id(3), outcome: 'win', ghost: false }, operationId: 'battle-manual-correction' });
   assert.equal(fact(s).value.outcome, 'win');
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回战果更正', operationId: 'battle-withdraw-operation' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -153,7 +153,7 @@ test('R1.5 人工阵容共享：幽灵原始阵容保留计数；直接更正计
   assert.throws(() => s.act('record_rule_fact', { kind: 'tribe.count', key: { ...key, tribes: ['BEAST'] },
     value: { opponentId: s.id(3), selfCount: 9, opponentCount: 9 }, operationId: 'unsupported-tribe-spelling' }),
   error => error.status === 400);
-  const row = privateRoom(s).current.ruleFacts.find(row => row.kind === 'tribe.count');
+  const row = privateRoom(s).current.records.facts.entries.find(row => row.kind === 'tribe.count');
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '恢复阵容推导', operationId: 'withdraw-tribe-correction' });
   assert.equal(roomFacts(s).get('tribe.count', key).value.selfCount, 1);
 });
@@ -188,7 +188,7 @@ test('R1.5 伤害矛盾与更正：不同实际金额保留冲突，人工覆盖
   s.act('record_rule_fact', { kind: 'damage', key: key(s), value: { killerId: s.id(3), damage: 10, outcome: 'loss' },
     operationId: 'damage-correction-operation' });
   assert.equal(fact(s).value.damage, 10);
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回伤害更正', operationId: 'damage-withdraw-operation' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -206,7 +206,7 @@ test('R1.5 黑赐跨源：分别闭合后比较次数，人工更正及撤回恢
   assert.equal(fact(s).state, 'conflict');
   s.act('record_rule_fact', { kind: 'darkGift.count', key: key(s), value: { used: 0 }, operationId: 'darkgift-count-correct' });
   assert.equal(fact(s).value.used, 0);
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回次数更正', operationId: 'darkgift-count-withdraw' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -223,7 +223,7 @@ test('R1.5 淘汰回合冲突及人工优先：独立死亡时间矛盾保留，
   assert.equal(fact(s).state, 'conflict');
   s.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: s.id(7) }, value: { gameRound: 4 }, operationId: 'elimination-death-correct' });
   assert.equal(fact(s).value, 4);
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回淘汰更正', operationId: 'elimination-death-withdraw' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -276,7 +276,7 @@ test('R1.5 自动事实合并：同值多源去重、异值冲突；人工更正
     value: { opponentId: s.id(1), ghost: false }, operationId: 'facts-manual-correction' });
   assert.equal(roomFacts(s).get('opponent.actual', query(s)).value.opponentId, s.id(1));
   assert.equal(roomFacts(s).observe('opponent.actual', at(4)).value.length, 1);
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回测试更正', operationId: 'facts-withdraw-operation' });
   assert.equal(roomFacts(s).get('opponent.actual', query(s)).state, 'conflict');
 });
@@ -343,7 +343,7 @@ test('R1.5 ghost coverage: judge incomplete range overrides automatic closure; w
   s.act('record_rule_fact', { kind: 'kill.coverage', key: key(s, 'kills'),
     value: { closed: false, complete: false, noTrigger: false }, operationId: 'ghost-incomplete-proof' });
   assert.equal(coverage(s, 'kills').state, 'unknown');
-  const row = privateRoom(s).current.ruleFacts.at(-1);
+  const row = privateRoom(s).current.records.facts.entries.at(-1);
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回不完整范围', operationId: 'ghost-withdraw-proof' });
   assert.equal(coverage(s, 'kills').state, 'known');
 });
@@ -353,7 +353,7 @@ test('R1.5 ghost closure follows corrected next-recruit board and actual opponen
     place: row.leaderboardPlace, health: row.playerId === 4 ? 30 : row.health }));
   s.act('record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 5 },
     value: { players }, operationId: 'ghost-correct-board' });
-  const row = privateRoom(s).current.ruleFacts.at(-1);
+  const row = privateRoom(s).current.records.facts.entries.at(-1);
   for (const metric of ['damage', 'kills']) assert.equal(coverage(s, metric).state, 'conflict');
   s.act('revise_rule_fact', { factId: row.id, version: row.version, key: { gameRound: 6 },
     value: { players }, note: '更正榜单回合', operationId: 'ghost-move-board' });
@@ -382,7 +382,7 @@ test('R1.5 ghost closure: correcting all facts to another ghost cannot borrow th
   for (const [index, row] of rows.entries())
     s.act('record_rule_fact', { ...row, operationId: `ghost-other-pair-${index}` });
   for (const metric of ['damage', 'kills']) assert.notEqual(coverage(s, metric).state, 'known');
-  for (const row of [...privateRoom(s).current.ruleFacts])
+  for (const row of [...privateRoom(s).current.records.facts.entries])
     s.act('withdraw_rule_fact', { factId: row.id, version: row.version,
       note: '撤回不同对位', operationId: `ghost-other-pair-withdraw-${row.id}` });
   for (const metric of ['damage', 'kills']) assert.equal(coverage(s, metric).state, 'known');
@@ -400,7 +400,7 @@ test('R1.5 初甲跨源矛盾保留；通用人工更正及撤回在全图与单
   s.act('record_rule_fact', { kind: 'armor.initial', key: {}, value: { initialArmorByPlayer }, operationId: 'initial-armor-correct' });
   assert.deepEqual(fact(s).value, initialArmorByPlayer);
   assert.equal(fact(s, { playerId: s.id(0) }).value, 0);
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回初甲更正', operationId: 'initial-armor-withdraw' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -416,7 +416,7 @@ test('R1.5 击杀人工更正：原生复制共生共享，撤回恢复自动冲
     operationId: 'kill-correction-operation' });
   for (const requestId of ['native', 'copy', 'symbiosis'])
     assert.equal(roomFacts(s).restrict(['kill'], { requestId }).get('kill', { ...key(s), requestId }).value.killerId, s.id(2));
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回击杀更正', operationId: 'kill-withdraw-operation' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -427,7 +427,7 @@ test('R1.5 击杀与淘汰：归属冲突不抹掉独立死亡证明，人工移
   const moved = setup(); apply(moved);
   moved.act('record_rule_fact', { kind: 'kill', key: key(moved), value: { killerId: moved.id(3), lethal: true },
     operationId: 'kill-move-initial' });
-  const row = privateRoom(moved).current.ruleFacts[0];
+  const row = privateRoom(moved).current.records.facts.entries[0];
   moved.act('revise_rule_fact', { factId: row.id, version: 1, key: { victimId: moved.id(1), gameRound: 4 },
     value: row.value, note: '更正实际被击杀者', operationId: 'kill-move-victim' });
   assert.equal(fact(moved).state, 'unknown');
@@ -473,7 +473,7 @@ test('R1.5 自动阵容：独立来源数量矛盾保留，人工更正与撤回
     operationId: 'minion-count-manual-correction' });
   assert.equal(fact(s).value.count, 0);
   assert.equal(roomFacts(s).get('minion.play', query(s)).value.cannotPlay, true);
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回阵容更正', operationId: 'minion-count-withdraw' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -490,7 +490,7 @@ test('R1.5 独立名次矛盾：别的来源较晚或多数票不覆盖，人工
   assert.equal(fact(s).state, 'conflict');
   s.act('record_rule_fact', { kind: 'placement.final', key: { playerId: s.id(7) }, value: { rank: 8 }, operationId: 'placement-manual-correct' });
   assert.equal(fact(s).value, 8);
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回名次更正', operationId: 'placement-manual-withdraw' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -512,7 +512,7 @@ test('R1.5 招募榜冲突：真实榜位或独立完整榜矛盾保留；通用
     place: row.value.leaderboardPlace, health: row.value.health }));
   s.act('record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 4 }, value: { players }, operationId: 'board-manual-correction' });
   assert.equal(fact(s).state, 'known');
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回招募榜更正', operationId: 'board-withdraw-correction' });
   assert.equal(fact(s).state, 'conflict');
 });
@@ -531,7 +531,7 @@ test('R1.5 生还矛盾：独立完整或部分保护反证保留冲突，通用
     value: { opponentId: s.id(3), killable: true, survived: true, hasIceBlock: false },
     operationId: 'manual-survival-correction' });
   assert.equal(read(s).value.hasIceBlock, false);
-  const saved = privateRoom(s).current.ruleFacts.find(row => row.kind === 'survival.killable');
+  const saved = privateRoom(s).current.records.facts.entries.find(row => row.kind === 'survival.killable');
   s.act('withdraw_rule_fact', { factId: saved.id, version: saved.version, note: '恢复原始保护争议',
     operationId: 'withdraw-survival-correction' });
   assert.equal(read(s).state, 'conflict');
@@ -578,7 +578,7 @@ test('R1.5 升本证明：明确事件独立成立，异源等级冲突保留；
   s.act('record_rule_fact', { kind: 'tavern.upgrade', key: query(s),
     value: { upgraded: true, fromTier: null, toTier: null, explicitEvent: true }, operationId: 'upgrade-manual-correction' });
   assert.equal(fact(s).value.upgraded, true);
-  const row = privateRoom(s).current.ruleFacts[0];
+  const row = privateRoom(s).current.records.facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回测试更正', operationId: 'upgrade-withdraw' });
   assert.equal(fact(s).state, 'conflict');
 });

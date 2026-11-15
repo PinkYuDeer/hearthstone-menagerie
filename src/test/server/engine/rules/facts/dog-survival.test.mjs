@@ -1,3 +1,4 @@
+import { appendReportCase } from '#test/server/support/fact-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import dog from '#server/engine/rules/animals/dog.mjs';
@@ -22,7 +23,7 @@ const report = (g, gameRound, extra = {}, actor = g.judge, grant = use(g)) => {
   // and owner instead of a fabricated skill request id.
   g.action(actor, 'record_skill_battle', { playerId: grant.subjectId, actorType: grant.origin === 'symbiosis' ? 'god' : 'player',
     ownerId: grant.ownerId, gameRound, opponentId: g.ids[7], killable: true, survived: true, hasIceBlock: false, ...extra });
-  return g.room().current.battleReports.at(-1);
+  return g.room().current.records.facts.battleClaims.at(-1);
 };
 const derive = g => deriveScores(createRuleSet([dog, parrot], { facts: FACT_DEFINITIONS }), g.room());
 const effects = g => derive(g).effects.filter(row => row.kind === 'score' && row.source.animalKey === 'dog');
@@ -30,20 +31,21 @@ const points = g => effects(g).reduce((sum, row) => sum + row.delta, 0);
 
 test('survival qualification: incomplete or malformed current records → explicit uncertainty or boundary rejection', () => {
   const g = publicCombatGame({ picks: { 0: 'dog' } }); g.start(); const saved = report(g, 4);
-  const get = patch => {
-    const room = structuredClone(g.room()); Object.assign(room.current.battleReports[0], patch);
+  const get = ({ claim = {}, review = {} }) => {
+    const room = structuredClone(g.room()); Object.assign(room.current.records.facts.battleClaims[0], claim);
+    Object.assign(room.current.battleReports[0], review);
     return createRoomFacts(room).restrict(['survival.killable'], { requestId: use(g).useId, subjectId: g.ids[0] })
       .get('survival.killable', { id: saved.id });
   };
-  assert.equal(get({ gameRound: null }).reason, 'survival_timing_missing');
-  assert.equal(get({ killable: null }).value.killable, null);
-  assert.equal(get({ status: 'conflict' }).state, 'conflict');
+  assert.equal(get({ claim: { gameRound: null } }).reason, 'survival_timing_missing');
+  assert.equal(get({ claim: { killable: null } }).value.killable, null);
+  assert.equal(get({ review: { status: 'conflict' } }).state, 'conflict');
   for (const patch of [{ opponentId: g.ids[0] }, { opponentId: 'outside' }, { gameRound: 1.5 }])
-    assert.notEqual(get(patch).state, 'known');
+    assert.notEqual(get({ claim: patch }).state, 'known');
   g.action(g.judge, 'record_combat', { killerId: g.ids[7], victimId: g.ids[0], gameRound: 6, lethal: false, killable: true });
-  const room = structuredClone(g.room()); room.current.combatEvents[0].source = 'companion';
+  const room = structuredClone(g.room()); room.current.combatEvents = [{ id: room.current.records.facts.combatEvents[0].id, source: 'companion' }];
   const fact = createRoomFacts(room).restrict(['survival.killable'], { requestId: use(g).useId, subjectId: g.ids[0] })
-    .get('survival.killable', { id: room.current.combatEvents[0].id });
+    .get('survival.killable', { id: room.current.records.facts.combatEvents[0].id });
   assert.equal(fact.state, 'known');
   assert.equal(fact.value.hasIceBlock, null);
   assert.equal(Object.hasOwn(fact.value, 'triggered'), false);
@@ -75,16 +77,18 @@ test('survival qualification: current player report → private pending evidence
     && row.round === 8).length, 0);
   // Current duplicate/retired records test only the read boundary; current commands reject duplicate writes.
   const saved = structuredClone(g.room());
-  saved.current.battleReports.push({ ...saved.current.battleReports[0], id: 'duplicate-current' },
-    { ...saved.current.battleReports[0], id: 'retired-pending', status: 'pending', withdrawn: true });
-  saved.current.combatEvents.push({ id: 'physical-current', killerId: g.ids[7], victimId: g.ids[0],
+  appendReportCase(saved, 'battleClaims', { claim: { ...saved.current.records.facts.battleClaims[0], id: 'duplicate-current' },
+    review: { id: 'duplicate-current', status: saved.current.battleReports[0].status } });
+  appendReportCase(saved, 'battleClaims', { claim: { ...saved.current.records.facts.battleClaims[0], id: 'retired-pending' },
+    review: { id: 'retired-pending', status: 'pending' }, observation: { id: 'retired-pending', withdrawn: true } });
+  saved.current.records.facts.combatEvents.push({ id: 'physical-current', killerId: g.ids[7], victimId: g.ids[0],
     gameRound: 4, lethal: false, killable: true, hasIceBlock: false });
   const input = { ...g, room: () => saved }, immutable = structuredClone(saved), result = effects(input);
   assert.equal(result.length, 2); assert.equal(points(input), dog.params.reward * 2);
   const proof = result.find(row => row.round === 4).refs.filter(ref => ref.kind === 'survival.killable');
   assert.deepEqual(new Set(proof.map(ref => ref.identity.reportId ?? ref.identity.eventId)),
     new Set([pending.id, 'duplicate-current', 'physical-current']));
-  const reversed = structuredClone(saved); reversed.current.battleReports.reverse(); reversed.current.combatEvents.reverse();
+  const reversed = structuredClone(saved); reversed.current.records.facts.battleClaims.reverse(); reversed.current.battleReports.reverse(); reversed.current.records.facts.combatEvents.reverse();
   assert.deepEqual(effects({ ...g, room: () => reversed }), result); assert.deepEqual(saved, immutable);
 });
 
@@ -95,7 +99,7 @@ test('survival qualification: physical protection omission stays unknown to the 
     { gameRound: 4, killable: false, hasIceBlock: false }, { gameRound: 5 }];
   for (const patch of fields) {
     g.action(g.judge, 'record_combat', { ...combat, ...patch });
-    const event = g.room().current.combatEvents.at(-1);
+    const event = g.room().current.records.facts.combatEvents.at(-1);
     assert.equal(event.killable, patch.killable ?? true);
     assert.equal(Object.hasOwn(event, 'hasIceBlock'), Object.hasOwn(patch, 'hasIceBlock'));
     if (Object.hasOwn(patch, 'hasIceBlock')) assert.equal(event.hasIceBlock, patch.hasIceBlock);
@@ -123,7 +127,7 @@ test('survival qualification: pending same-round report plus known Ice Block →
     assert.ok(uncertain.length > 0); assert.ok(uncertain.every(row => row.refs.some(ref => ref.identity.reportId === pending.id)));
     assert.equal(points(input), dog.params.reward); assert.deepEqual(effects(input).map(row => row.round), [4]);
     assert.ok(result.needs.some(row => row.state === state)); assert.equal(result.settlement.state, 'blocked');
-    const reversed = structuredClone(room); reversed.current.battleReports.reverse(); reversed.current.combatEvents.reverse();
+    const reversed = structuredClone(room); reversed.current.records.facts.battleClaims.reverse(); reversed.current.battleReports.reverse(); reversed.current.records.facts.combatEvents.reverse();
     assert.deepEqual(derive({ ...g, room: () => reversed }).effects, result.effects); assert.deepEqual(room, before);
   }
 });
@@ -160,13 +164,13 @@ test('survival qualification: native and God copy on one host → same-turn evid
 test('survival qualification: lethal Ice Block and approved same-round report → retain both sources and suppress that round', () => {
   const g = publicCombatGame({ picks: { 0: 'dog' } }); g.start(); report(g, 4); const protectedReport = report(g, 6);
   g.action(g.judge, 'record_combat', { killerId: g.ids[7], victimId: g.ids[0], gameRound: 6, lethal: true, hasIceBlock: true });
-  const event = g.room().current.combatEvents.at(-1), before = structuredClone(g.room()), facts = read(g);
+  const event = g.room().current.records.facts.combatEvents.at(-1), before = structuredClone(g.room()), facts = read(g);
   const round = facts.items.find(row => row.state === 'conflict');
   assert.equal(round.reason, 'survival_observations_disagree');
   assert.ok(round.refs.some(ref => ref.identity.eventId === event.id));
   assert.ok(round.refs.some(ref => ref.identity.reportId === protectedReport.id));
   assert.deepEqual(effects(g).map(row => row.round), [4]);
-  const reversed = structuredClone(g.room()); reversed.current.battleReports.reverse(); reversed.current.combatEvents.reverse();
+  const reversed = structuredClone(g.room()); reversed.current.records.facts.battleClaims.reverse(); reversed.current.battleReports.reverse(); reversed.current.records.facts.combatEvents.reverse();
   assert.deepEqual(effects({ ...g, room: () => reversed }), effects(g));
   assert.deepEqual(g.room(), before);
 });

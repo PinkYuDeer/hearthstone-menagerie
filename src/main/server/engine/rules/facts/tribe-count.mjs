@@ -1,3 +1,4 @@
+import { factRecordRows, factInput, observedFact } from '#server/engine/rules/shared/fact-records.mjs';
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField, countField } from '#server/engine/rules/facts/manual-input.mjs';
@@ -8,15 +9,15 @@ import { currentRecord } from '#server/engine/rules/adapters/fact-readers/qualif
 import { whole } from '#server/engine/rules/kernel/windows.mjs';
 
 const sortedTribes = value => Array.isArray(value) ? value.toSorted() : value;
-const observations = (room, context) => (room.current?.battleReports ?? [])
-  .filter(row => currentRecord(row) && withinProjection(row, context) && integer(row.gameRound)
-    && row.playerId != null && row.opponentId != null && row.playerId !== row.opponentId
-    && (row.selfCount != null || row.opponentCount != null) && selectedTribes(row.tribes))
-  .map(row => ({ ...row, tribes: sortedTribes(row.tribes) }));
+const observations = (room, context) => factRecordRows(room, 'battleClaims')
+  .filter(row => currentRecord(row) && withinProjection(row, context) && integer(factInput(row).gameRound)
+    && factInput(row).playerId != null && factInput(row).opponentId != null && factInput(row).playerId !== factInput(row).opponentId
+    && (factInput(row).selfCount != null || factInput(row).opponentCount != null) && selectedTribes(factInput(row).tribes))
+  .map(record => ({ record, value: { ...factInput(record), tribes: sortedTribes(factInput(record).tribes) } }));
 const legacyTribeKeys = (room, context = {}) => [...new Map(observations(room, context)
-  .filter(row => context.subjectId == null || row.playerId === context.subjectId)
-  .map(row => ({ playerId: row.playerId, gameRound: row.gameRound, opponentId: row.opponentId,
-    ...(row.tribes ? { tribes: row.tribes } : {}) })).map(key => [JSON.stringify(key), key])).values()];
+  .filter(row => context.subjectId == null || factInput(row).playerId === context.subjectId)
+  .map(row => ({ playerId: factInput(row).playerId, gameRound: factInput(row).gameRound, opponentId: factInput(row).opponentId,
+    ...(factInput(row).tribes ? { tribes: factInput(row).tribes } : {}) })).map(key => [JSON.stringify(key), key])).values()];
 
 /** A report must identify its measured tribes itself. A mutable declaration
  * cannot supply missing physical coordinates after the observation. */
@@ -24,15 +25,15 @@ function legacyTribeCount(room, key, context = {}) {
   const { requestId: _requestId, ...query } = keyObject(key);
   if (query.tribes) query.tribes = sortedTribes(query.tribes);
   const current = observations(room, context).filter(row => query.playerId != null || context.subjectId == null
-    || row.playerId === context.subjectId);
+    || factInput(row).playerId === context.subjectId);
   const matched = current.filter(row => selected(row, query));
   const rows = context.subjectId == null ? matched : current.filter(row => matched.some(value =>
-    row.playerId === value.playerId && row.opponentId === value.opponentId && row.gameRound === value.gameRound
-    && JSON.stringify(row.tribes) === JSON.stringify(value.tribes)));
-  return mergeRows(rows, row => integer(row.selfCount, 0) && integer(row.opponentCount, 0)
-    ? { id: JSON.stringify([row.playerId, row.opponentId, row.gameRound, ...(row.tribes ? [row.tribes] : [])]), playerId: row.playerId,
-      opponentId: row.opponentId, gameRound: row.gameRound, tribes: row.tribes,
-      selfCount: row.selfCount, opponentCount: row.opponentCount } : null,
+    factInput(row).playerId === factInput(value).playerId && factInput(row).opponentId === factInput(value).opponentId && factInput(row).gameRound === factInput(value).gameRound
+    && JSON.stringify(factInput(row).tribes) === JSON.stringify(factInput(value).tribes)));
+  return mergeRows(rows, row => integer(factInput(row).selfCount, 0) && integer(factInput(row).opponentCount, 0)
+    ? { id: JSON.stringify([factInput(row).playerId, factInput(row).opponentId, factInput(row).gameRound, ...(factInput(row).tribes ? [factInput(row).tribes] : [])]), playerId: factInput(row).playerId,
+      opponentId: factInput(row).opponentId, gameRound: factInput(row).gameRound, tribes: factInput(row).tribes,
+      selfCount: factInput(row).selfCount, opponentCount: factInput(row).opponentCount } : null,
   'battleReports', { refs: row => sourceRefs(room, row, 'battleReports') });
 }
 
@@ -74,7 +75,7 @@ export function tribeCount(room, key, context = {}) {
   const playerId = board.value.playerId, gameRound = board.value.gameRound, opponentId = board.value.opponentId;
   const value = { id: JSON.stringify([playerId, opponentId, gameRound, query.tribes]), playerId, gameRound, opponentId,
     tribes: query.tribes, selfCount: count(board.value.friendlyBoard), opponentCount: count(board.value.opponentBoard) };
-  return { ...(selected(value, query) ? known(value, board.source) : unknown('tribe_coordinates_unmatched', board.source)),
+  return { ...(selected(observedFact(value), query) ? known(value, board.source) : unknown('tribe_coordinates_unmatched', board.source)),
     refs: board.refs };
 }
 

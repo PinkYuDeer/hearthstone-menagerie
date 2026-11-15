@@ -1,3 +1,4 @@
+import { factRecordRows, factInput, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
@@ -73,8 +74,8 @@ function automaticBattleHealth(room, snapshot) {
   return [...observations, ...partials];
 }
 
-const current = row => row?.metric === 'courage' && active(row) && !row.withdrawn
-  && !['rejected', 'withdrawn', 'superseded', 'revoked'].includes(row.status);
+const current = row => factInput(row)?.metric === 'courage' && active(row) && !factWithdrawn(row)
+  && !['rejected', 'withdrawn', 'superseded', 'revoked'].includes(factReviewState(row));
 
 const number = value => typeof value === 'number' && Number.isFinite(value);
 
@@ -84,14 +85,14 @@ const courageKeys = (room, context = {}) => recordKeys('battleReports', row => c
   && inRequest(row, context))(room);
 
 function battleCourage(room, key, context = {}) {
-  const rows = (room.current?.battleReports ?? []).filter(row => current(row) && inRequest(row, context)
+  const rows = factRecordRows(room, 'battleClaims').filter(row => current(row) && inRequest(row, context)
     && selected(row, context.subjectId == null ? key : scopedKey(key, context)));
-  const result = mergeRows(rows, row => row.status === 'approved' && integer(row.gameRound)
-    && player(row.playerId) && player(row.opponentId) && row.playerId !== row.opponentId
-    && number(row.selfHealth) && row.selfHealth > 0 && number(row.opponentHealth) && row.opponentHealth > 0
-    && number(row.damage) && row.damage >= 0
-    ? { playerId: row.playerId, opponentId: row.opponentId, gameRound: row.gameRound,
-      selfHealth: row.selfHealth, opponentHealth: row.opponentHealth, damage: row.damage } : null,
+  const result = mergeRows(rows, row => factReviewState(row) === 'approved' && integer(factInput(row).gameRound)
+    && player(factInput(row).playerId) && player(factInput(row).opponentId) && factInput(row).playerId !== factInput(row).opponentId
+    && number(factInput(row).selfHealth) && factInput(row).selfHealth > 0 && number(factInput(row).opponentHealth) && factInput(row).opponentHealth > 0
+    && number(factInput(row).damage) && factInput(row).damage >= 0
+    ? { playerId: factInput(row).playerId, opponentId: factInput(row).opponentId, gameRound: factInput(row).gameRound,
+      selfHealth: factInput(row).selfHealth, opponentHealth: factInput(row).opponentHealth, damage: factInput(row).damage } : null,
   'battleReports', { refs: row => sourceRefs(room, row, 'battleReports') });
   return result;
 }

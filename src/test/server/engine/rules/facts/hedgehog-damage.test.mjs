@@ -36,7 +36,7 @@ test('damage physical identity: matching native/copy reports merge; different am
   assert.equal(rows.items.length, 1); assert.equal(rows.items[0].value.damage, 12);
   assert.deepEqual(new Set(rows.refs.map(ref => ref.identity.reportId)), new Set([first.id, second.id]));
   const different = structuredClone(g.room());
-  different.current.damageReports.find(row => row.id === second.id).entries[0].damage = 4;
+  different.current.records.facts.damageClaims.find(row => row.id === second.id).entries[0].damage = 4;
   const input = { ...g, room: () => different };
   assert.equal(read(input).items[0].state, 'conflict'); assert.deepEqual(effects(input), []);
 });
@@ -69,7 +69,7 @@ test('damage qualification: approval cannot fill a missing damage amount or phys
   assert.equal(fact.reason, 'damage_timing_missing'); assert.equal(fact.value, null);
   assert.ok(fact.refs.some(ref => ref.identity.reportId === saved.id));
   assert.deepEqual(effects(g), []);
-  assert.deepEqual(g.room(), before); assert.deepEqual(g.room().current.combatEvents, []);
+  assert.deepEqual(g.room(), before); assert.deepEqual(g.room().current.records.facts.combatEvents, []);
 });
 
 test('damage qualification: current God grant → blank approval remains untimed and never invents round nine', () => {
@@ -117,7 +117,7 @@ test('damage qualification: native and God copy → physical facts and pending s
 test('damage qualification: physical damage plus approved timed and blank reports → independent facts preserve all source identities', () => {
   const g = publicCombatGame({ picks: { 0: 'hedgehog' } }); g.start(); g.rankings();
   g.action(g.judge, 'record_combat', { killerId: g.ids[7], victimId: g.ids[0], gameRound: 6, damage: 10, lethal: false });
-  const event = g.room().current.combatEvents.at(-1);
+  const event = g.room().current.records.facts.combatEvents.at(-1);
   const timed = report(g, [{ killerId: g.ids[7], gameRound: 4, damage: 10 }]);
   const blank = report(g, [{ killerId: g.ids[7] }]);
   const before = structuredClone(g.room()), facts = read(g);

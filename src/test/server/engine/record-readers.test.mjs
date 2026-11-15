@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -14,8 +15,8 @@ function archivedRoom() {
   return { id: 'archive-readers', roundNumber: 2, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: id, number: index + 1 })),
     current: { number: 2, confirmedAt: '2026-11-08T00:00:00.000Z',
-      records: { declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) },
-      rankings: [...ids], skills: [], combatEvents: [], eliminationRounds: { B: 9 }, adjustments: {}, notes: {} } };
+      records: { declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }), facts: { ...createFactRecords(), eliminationRounds: { B: 9 } } },
+      rankings: [...ids], skills: [], combatEvents: [], adjustments: {}, notes: {} } };
 }
 const liveRoom = () => { const room = archivedRoom(); delete room.current.confirmedAt; delete room.current.number; return room; };
 const request = () => ({ id: 'archive-use', playerId: 'A', animalKey: 'elephant', kind: 'use',
@@ -79,8 +80,9 @@ test('archive fox and hawk: deferred target, window closure and original armor a
   assert.equal(closed.windowClosed, true);
   const hawk = submittedUse({ id: 'hawk-archive', playerId: 'A', animalKey: 'goshawk' });
   room.current.records.declarations.uses.push(hawk);
-  room.current.skills.push({ id: hawk.id, status: 'approved',
-    payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, id === 'A' ? 0 : id === 'D' ? 5 : 0])) } });
+  room.current.skills.push({ id: hawk.id, status: 'approved' });
+  room.current.records.facts.abilityArmorInputs.push({ useId: hawk.id,
+    initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, id === 'A' ? 0 : id === 'D' ? 5 : 0])) });
   const before = structuredClone({ room, fox, hawk });
   const effect = runtimeSkillEffect(room, hawk);
   assert.deepEqual(effect.originalTargetIds, ['D']);
@@ -93,8 +95,8 @@ test('archive pufferfish: saved proof closes only its real blast round and leave
   const room = archivedRoom();
   room.current.records.draft.picks.A = 'pufferfish';
   setDeclarations(room, [], [{ id: "puffer-archive", status: 'approved', payload: {}, abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'pufferfish' } }]);
-  room.current.combatEvents = [{ id: 'puffer-death', killerId: 'C', victimId: 'A', gameRound: 8, lethal: true,
-    ingestPufferfishTrigger: { alivePlayerIds: ['B'] } }];
+  room.current.records.facts.combatEvents.push({ id: 'puffer-death', killerId: 'C', victimId: 'A', gameRound: 8, lethal: true });
+  room.current.combatEvents = [{ id: 'puffer-death', ingestPufferfishTrigger: { alivePlayerIds: ['B'] } }];
   const before = structuredClone(room);
   assert.equal(finishedGameRoundFor(room), 8);
   assert.deepEqual(room, before);

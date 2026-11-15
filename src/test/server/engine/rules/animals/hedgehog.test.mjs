@@ -110,12 +110,12 @@ test('hedgehog production fact command: actual attacker death correction exclude
   const builder = base().pick('A', 'hedgehog')
     .command('record_combat', { killerId: 'B', victimId: 'A', gameRound: 7, damage: 10, lethal: false })
     .command('set_elimination_round', { playerId: 'B', gameRound: 5 });
-  const before = builder.persisted(), event = before.current.combatEvents[0], ended = deriveScores(ruleSet, builder.productRoom());
+  const before = builder.persisted(), event = before.current.records.facts.combatEvents[0], ended = deriveScores(ruleSet, builder.productRoom());
   assert.equal(delta(ended, 'B'), 0); assert.ok(ended.needs.some(row => row.query.op === 'coverage'));
   assert.deepEqual(builder.persisted(), before);
   builder.command('set_elimination_round', { playerId: 'B', gameRound: 7 });
   assert.equal(delta(deriveScores(ruleSet, builder.productRoom()), 'B'), hedgehog.params.penalty);
-  assert.deepEqual(builder.persisted().current.combatEvents[0], event);
+  assert.deepEqual(builder.persisted().current.records.facts.combatEvents[0], event);
   assert.equal(builder.persisted().current.manualRuleHistory.length, 2);
 });
 

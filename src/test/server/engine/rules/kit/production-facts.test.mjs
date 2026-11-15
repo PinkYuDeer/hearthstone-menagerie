@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -10,7 +11,7 @@ const at = '2026-11-14T17:45:00.000Z';
 function fixture() {
   let nextFact = 0, nextOperation = 0;
   const room = { id: 'fact-command-fixture', phase: 'playing', roundNumber: 2,
-    players: players.map(id => ({ id })), rounds: [], current: {} };
+    players: players.map(id => ({ id })), rounds: [], current: { records: { facts: createFactRecords() } } };
   const judge = { isJudge: true, name: 'Fact command judge' };
   const write = (payload, actor = judge) => applyProductionFact(room,
     { operationId: `production-fact-operation-${++nextOperation}`, ...payload }, actor,
@@ -74,7 +75,9 @@ test('operation replay stays idempotent and duplicate coordinates never manufact
 });
 
 test('the real command rejects unauthorized, stale-scope, malformed and derived inputs without writes', () => {
-  const f = fixture(), input = { type: 'record_rule_fact', kind: 'game.terminal', key: { kind: 'rules' },
+  const f = fixture();
+  delete f.room.current.records.facts.entries;
+  const input = { type: 'record_rule_fact', kind: 'game.terminal', key: { kind: 'rules' },
     value: { gameRound: 12 } }, before = structuredClone(f.room);
   assert.throws(() => f.write(input, { isJudge: false, name: 'Player' }), { status: 403 });
   assert.throws(() => f.write({ ...input, expectedScope: { roomId: f.room.id, roomRound: 1, attemptId: null } }), { status: 409 });
@@ -87,7 +90,7 @@ test('the real command rejects unauthorized, stale-scope, malformed and derived 
   assert.deepEqual(f.room, before);
   f.room.phase = 'finished';
   assert.throws(() => f.write(input), { status: 409 });
-  assert.equal(f.room.current.ruleFacts, undefined);
+  assert.equal(f.room.current.records?.facts?.entries, undefined);
 });
 
 test('shipped keys, normalization and dependency restrictions are retained rather than replaced', () => {
@@ -154,11 +157,12 @@ test('the fact helper loads no animal and preserves an explicitly imported one-a
       if (url.includes('/rules/animals/')) loaded.add(url.split('/').at(-1));
       return next(url, context);
     } });
+    const { createFactRecords } = await import('#server/engine/room/records/facts.mjs');
     const { applyProductionFact, createProductionFacts } = await import('#test/server/engine/rules/kit/production-facts.mjs');
     if (loaded.size) throw new Error('Fact helper loaded animals: ' + [...loaded]);
     const { default: elephant } = await import('#server/engine/rules/animals/elephant.mjs');
     const { createRuleSet } = await import('#server/engine/rules/ruleset.mjs');
-    const room = { id: 'one-animal', phase: 'playing', roundNumber: 1, players: [{id:'A'}], current: {}, rounds: [] };
+    const room = { id: 'one-animal', phase: 'playing', roundNumber: 1, players: [{id:'A'}], current: { records: { facts: createFactRecords() } }, rounds: [] };
     applyProductionFact(room, { type: 'record_rule_fact', kind: 'eliminationRound', key: {playerId:'A'},
       value: {gameRound:12}, operationId: 'one-animal-fact-operation-0001' }, {isJudge:true,name:'Judge'},
       { now: () => '${at}', id: () => 'one-animal-ledger-id' });

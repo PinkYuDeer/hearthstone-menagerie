@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ const scope = { roomId: 'privacy', roomRound: 2, attemptId: null, gameUuid: null
 const context = () => ({ id: scope.roomId, roundNumber: 2, phase: 'playing',
   players: [{ id: 'A' }, { id: 'B' }], god: { id: 'J' },
   current: { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' },
-    godAnimalKey: 'elephant' } }, skills: [], god: { boundPlayerId: 'B', effectStartRound: 1 } }, rounds: [] });
+    godAnimalKey: 'elephant' } , facts: createFactRecords()}, skills: [], god: { boundPlayerId: 'B', effectStartRound: 1 } }, rounds: [] });
 const input = (registrationId, patch = {}) => ({ id: registrationId,
   instanceId: instanceIdFor('native', 'A', 'elephant'), useId: null, animalKey: 'elephant', registrationId,
   scope, participant: { id: 'B', kind: 'player' }, basis: { privateCoordinate: 'judge only' },
@@ -33,10 +34,10 @@ const ids = rows => rows.map(row => row.id);
 
 test('registered input privacy is default-private, definition-owned and source-owner scoped, never God-host scoped', () => {
   const room = context();
-  room.current.abilityInputs = ['ballot', 'secret', 'audit', 'unknown'].map(id => input(id));
-  room.current.abilityInputs.push(input('secret', { id: 'god-secret',
+  room.current.records.facts.abilityInputs = ['ballot', 'secret', 'audit', 'unknown'].map(id => input(id));
+  room.current.records.facts.abilityInputs.push(input('secret', { id: 'god-secret',
     instanceId: instanceIdFor('symbiosis', 'J', 'elephant') }));
-  room.current.abilityInputs.push(input('ballot', { id: 'stale', scope: { ...scope, roomRound: 1 } }));
+  room.current.records.facts.abilityInputs.push(input('ballot', { id: 'stale', scope: { ...scope, roomRound: 1 } }));
   const before = structuredClone(room), options = createRuleSet(definitions);
   assert.deepEqual(ids(projectAbilityInputs(room, room.current, {}, options)), ['ballot']);
   assert.deepEqual(ids(projectAbilityInputs(room, room.current, { playerId: 'A' }, options)), ['ballot', 'secret']);

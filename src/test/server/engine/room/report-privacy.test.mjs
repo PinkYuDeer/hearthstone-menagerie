@@ -1,3 +1,4 @@
+import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ function inputFor(phase = 'playing') {
   input.current.god = { manualBinding: {
     playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at } };
   input.current.records.draft.picks = { B: 'peacock', C: 'hedgehog' };
-  input.current.physicalRankings = [...ids];
+  input.current.records.facts.physicalPlacements = [...ids];
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `place-${playerId}`);
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   const god = use('god-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }, {}, true);
@@ -33,29 +34,48 @@ function inputFor(phase = 'playing') {
   own.review.replies = [reply('own-B-reply', 'B'), reply('other-A-reply', 'A')];
   own.review.replies.forEach(row => row.attachments.forEach(attachment => { attachment.requestId = own.id; }));
   setDeclarations(input, [god.declaration, own.declaration], [god.review, own.review, armor.review]);
-  input.current.battleReports = [
-    ...[10, 12, 14].map(gameRound => ({ id: `god-battle-${gameRound}`, skillRequestId: god.id,
-      playerId: 'A', ownerId: 'GOD', actorType: 'god', animalKey: 'peacock', gameRound, opponentId: 'B',
-      tribes: ['野兽'], selfCount: 2, opponentCount: 2, status: 'approved', judgeNote: 'private-god-evidence', ...provenance() })),
-    { id: 'own-battle', skillRequestId: own.id, playerId: 'B', ownerId: 'B', actorType: 'player', animalKey: 'peacock',
-      gameRound: 10, opponentId: 'D', tribes: ['机械'], selfCount: 3, opponentCount: 4, status: 'approved', ...provenance() },
-    { id: 'misattributed-battle', skillRequestId: god.id, playerId: 'B', ownerId: 'B', actorType: 'player',
-      gameRound: 11, opponentId: 'E', selfCount: 1, opponentCount: 1, status: 'pending', ...provenance() },
-  ];
-  input.current.combatReports = [{ id: 'claim-A', playerId: 'A', killerId: 'A', victimId: 'H',
-    gameRound: 10, lethal: false, status: 'pending', judgeNote: 'A claim', ...provenance() },
-  { id: 'claim-B', playerId: 'B', killerId: 'B', victimId: 'G', gameRound: 11, lethal: false, status: 'pending', ...provenance() }];
-  const damage = (id, playerId, ownerId, actorType, skillRequestId) => ({ id, playerId, ownerId, actorType, skillRequestId,
-    status: 'approved', createdAt: at, resolvedAt: at, entries: [{ gameRound: 10, killerId: 'F', damage: 11, outcome: 'loss' }],
-    manualRevisionHistory: [{ note: `private-revision-${id}` }], judgeNote: `damage-note-${id}`, ...provenance() });
-  input.current.damageReports = [damage('own-damage', 'C', 'C', 'player', armor.id),
+  setReportCases(input, 'battleClaims', [
+    ...[10, 12, 14].map(gameRound => ({
+      claim: { id: `god-battle-${gameRound}`, skillRequestId: god.id,
+        playerId: 'A', ownerId: 'GOD', actorType: 'god', animalKey: 'peacock', gameRound, opponentId: 'B',
+        tribes: ['野兽'], selfCount: 2, opponentCount: 2 },
+      review: { id: `god-battle-${gameRound}`, status: 'approved', judgeNote: 'private-god-evidence' },
+      observation: { id: `god-battle-${gameRound}`, ...provenance() } })),
+    { claim: { id: 'own-battle', skillRequestId: own.id, playerId: 'B', ownerId: 'B', actorType: 'player', animalKey: 'peacock',
+      gameRound: 10, opponentId: 'D', tribes: ['机械'], selfCount: 3, opponentCount: 4 },
+    review: { id: 'own-battle', status: 'approved' }, observation: { id: 'own-battle', ...provenance() } },
+    { claim: { id: 'misattributed-battle', skillRequestId: god.id, playerId: 'B', ownerId: 'B', actorType: 'player',
+      gameRound: 11, opponentId: 'E', selfCount: 1, opponentCount: 1 },
+    review: { id: 'misattributed-battle', status: 'pending' }, observation: { id: 'misattributed-battle', ...provenance() } },
+  ]);
+  setReportCases(input, 'combatClaims', [
+    { claim: { id: 'claim-A', playerId: 'A', killerId: 'A', victimId: 'H', gameRound: 10, lethal: false },
+      review: { id: 'claim-A', status: 'pending', judgeNote: 'A claim' }, observation: { id: 'claim-A', ...provenance() } },
+    { claim: { id: 'claim-B', playerId: 'B', killerId: 'B', victimId: 'G', gameRound: 11, lethal: false },
+      review: { id: 'claim-B', status: 'pending' }, observation: { id: 'claim-B', ...provenance() } },
+  ]);
+  const damage = (id, playerId, ownerId, actorType, skillRequestId) => ({
+    claim: { id, playerId, ownerId, actorType, skillRequestId, createdAt: at,
+      entries: [{ gameRound: 10, killerId: 'F', damage: 11, outcome: 'loss' }] },
+    review: { id, status: 'approved', resolvedAt: at,
+      manualRevisionHistory: [{ note: `private-revision-${id}` }], judgeNote: `damage-note-${id}` },
+    observation: { id, ...provenance() } });
+  const damageCases = [damage('own-damage', 'C', 'C', 'player', armor.id),
     damage('god-damage', 'A', 'GOD', 'god', god.id), damage('misattributed-damage', 'C', 'C', 'player', god.id)];
-  input.current.combatEvents = [{ id: 'direct-event', killerId: 'D', victimId: 'E', gameRound: 10, damage: 2,
-    lethal: false, createdAt: at, ...provenance() },
-  ...input.current.damageReports.map((report, index) => ({ id: `event-${report.id}`, reportId: report.id,
-    killerId: 'F', victimId: report.playerId, gameRound: 12 + index, damage: 1, lethal: false, createdAt: at, ...provenance() }))];
-  input.current.postgameCombatChecks = [{ id: 'raw-check', skillRequestId: god.id, playerId: 'A', ownerId: 'GOD',
-    actorType: 'god', status: 'pending', noTrigger: false, fingerprint: 'private-fingerprint', ...provenance() }];
+  setReportCases(input, 'damageClaims', damageCases);
+  setReportCases(input, 'combatEvents', [
+    { claim: { id: 'direct-event', killerId: 'D', victimId: 'E', gameRound: 10, damage: 2, lethal: false, createdAt: at },
+      observation: { id: 'direct-event', ...provenance() } },
+    ...damageCases.map(({ claim: report }, index) => ({
+      claim: { id: `event-${report.id}`, reportIds: [report.id], killerId: 'F', victimId: report.playerId,
+        gameRound: 12 + index, damage: 1, lethal: false, createdAt: at },
+      observation: { id: `event-${report.id}`, reportId: report.id, ...provenance() } })),
+  ]);
+  setReportCases(input, 'coverageClaims', [{
+    claim: { id: 'raw-check', skillRequestId: god.id, playerId: 'A', ownerId: 'GOD', actorType: 'god',
+      noTrigger: false, fingerprint: 'private-fingerprint' },
+    review: { id: 'raw-check', status: 'pending' }, observation: { id: 'raw-check', ...provenance() },
+  }]);
   return input;
 }
 test('S02-ROOM-2 exact probe: anonymous and nonbound player cannot identify God peacock through an otherwise nonempty battle report', () => {

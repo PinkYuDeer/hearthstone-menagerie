@@ -1,3 +1,4 @@
+import { factRecordRows, factInput, factReviewState, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 雄鸡：夺冠加文分，带甲夺冠再加武分；勇战达标每局奖励一次，首次击杀后的存活者获仁分。
  * 未夺冠时按最终名次扣信分；首次击杀、实际生命伤害、终局护甲均按真实事实核对，不补造完成。
@@ -278,7 +279,7 @@ function dustConceded(room, round, source) {
   const savedScope = scope?.roomId === room.id && scope.roomRound === round.number ? scope : null;
   const attemptId = round.companionAttemptId ?? savedScope?.attemptId ?? null;
   const gameUuid = savedScope?.gameUuid ?? null;
-  const latest = (round.abilityInputs ?? []).findLast(row => row.animalKey === 'rooster'
+  const latest = (round.records?.facts?.abilityInputs ?? []).findLast(row => row.animalKey === 'rooster'
     && row.registrationId === 'concession' && row.instanceId === source.instanceId
     && (row.useId ?? null) === source.useId && row.participant == null && row.actor?.role === 'judge'
     && row.scope?.roomId === room.id && row.scope.roomRound === round.number
@@ -464,14 +465,16 @@ export default defineAnimal({
       // 被动授予没有声明行，须用实际主体及共生拥有者区分同一名选手的记录。
       const subject = check.skillRequestId != null ? { skillRequestId: check.skillRequestId }
         : { playerId: check.playerId, ...(check.kind === 'god' ? { actorType: 'god', ownerId: check.participantId } : {}) };
-      const previous = [...(room.current.battleReports ?? [])].reverse().find(report =>
-        report.skillRequestId === check.skillRequestId
-        && (check.skillRequestId != null || report.playerId === check.playerId)
-        && report.metric === 'armored_win' && ['pending', 'approved'].includes(report.status));
-      if (previous) return [{ actor: 'judge', payload: { type: 'remove_skill_battle', reportId: previous.id } }];
+      const previous = [...factRecordRows(room, 'battleClaims')].reverse().find(record => {
+        const report = factInput(record);
+        return report.skillRequestId === check.skillRequestId
+          && (check.skillRequestId != null || report.playerId === check.playerId)
+          && report.metric === 'armored_win' && ['pending', 'approved'].includes(factReviewState(record));
+      });
+      if (previous) return [{ actor: 'judge', payload: { type: 'remove_skill_battle', reportId: factInput(previous).id } }];
       const gameRound = check.gameRound ?? Math.min(100, Math.max(14, Number(room.current.god?.effectStartRound) || 1,
-        ...Object.values(room.current.eliminationRounds ?? {}).map(Number),
-        ...(room.current.combatEvents ?? []).map(event => Number(event.gameRound) || 1)));
+        ...Object.values(eliminationValues(room)).map(Number),
+        ...factRecordRows(room, 'combatEvents').map(factInput).map(event => Number(event.gameRound) || 1)));
       return [{ actor: 'owner', payload: { type: 'record_skill_battle', ...subject, metric: 'armored_win',
         gameRound, armor: choose([0, 1, 3, 5]) } }];
     },

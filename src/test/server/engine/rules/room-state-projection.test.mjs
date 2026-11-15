@@ -21,9 +21,9 @@ function author(value) {
   const builder = scenario({ at, ruleSet: RULE_SET }); builder.input = value; return builder;
 }
 const fact = (value, kind, key, data) => author(value).record(kind, key, data,
-  { id: 'fact:' + (value.current.ruleFacts?.length ?? 0) });
+  { id: 'fact:' + (value.current.records.facts.entries?.length ?? 0) });
 const revise = (value, data) => {
-  const row = value.current.ruleFacts[0]; author(value).revise(row.id, row.key, data);
+  const row = value.current.records.facts.entries[0]; author(value).revise(row.id, row.key, data);
 };
 const derive = value => deriveScores(RULE_SET, value);
 const read = value => projectRoomStates(value, derive(value));

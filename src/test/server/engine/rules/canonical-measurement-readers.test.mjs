@@ -1,3 +1,5 @@
+import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -7,7 +9,7 @@ import { createRoomFacts } from '#server/engine/rules/index.mjs';
 // only the public fact API, not command construction or animal verdict rules.
 const key = { playerId: 'p1', gameRound: 4 };
 const room = () => ({ id: 'measurement-room', roundNumber: 2, players: Array.from({ length: 8 }, (_, index) => ({ id: `p${index + 1}` })),
-  current: { skills: [], battleReports: [], formalExecutionEvidence: [], formalUpgradeAssessments: [] } });
+  current: { records: { facts: createFactRecords() }, skills: [], battleReports: [], formalExecutionEvidence: [], formalUpgradeAssessments: [] } });
 const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
 const get = (value, kind, query = key) => createRoomFacts(value).get(kind, query);
 const raw = (details, requirement) => ({ id: 'measurement', ...key, requirement, source: 'judge', details });
@@ -66,10 +68,10 @@ test('04记录读取：升本只由实际等级变化或明确事件成立，不
 });
 
 test('04记录读取：种族测量必须自带种族/回合/对手，后改声明不补测量坐标', () => {
-  const value = room(), report = { id: 'tribes', ...key, opponentId: 'p2', skillRequestId: 'use', source: 'judge',
-    status: 'approved', selfCount: 2, opponentCount: 0 };
+  const value = room(), report = { id: 'tribes', ...key, opponentId: 'p2', skillRequestId: 'use', selfCount: 2, opponentCount: 0 };
   value.current.skills = [{ id: 'use', status: 'approved', payload: { tribes: ['野兽'] } }];
-  value.current.battleReports = [report];
+  setReportCases(value, 'battleClaims', [{ claim: report, review: { id: report.id, status: 'approved' },
+    observation: { id: report.id, source: 'judge' } }]);
   assert.equal(get(value, 'tribe.count', { ...key, tribes: ['野兽'] }).state, 'unknown');
   report.tribes = ['野兽'];
   const measured = get(value, 'tribe.count', { ...key, tribes: ['野兽'] });

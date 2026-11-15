@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -44,16 +45,16 @@ function input(phase) {
     skill('god-use', 'peacock', 'C', { gameRounds: [10, 12, 14], tribes: ['机械'] }, {}, true),
     skill('cat-use', 'cat', 'E', { gameRound: 1, effectiveRound: 2 })];
   setDeclarations(value, declarations.map(row => row.declaration), declarations.map(row => row.review));
-  value.current.physicalRankings = [...ids];
+  value.current.records.facts.physicalPlacements = [...ids];
   for (const [index, playerId] of ids.entries()) physicalFact(value, 'placement.final', { playerId }, { rank: index + 1 }, `place:${playerId}`);
   physicalFact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
-  value.betaGameAttempts = [{ attemptId: 'old', current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, manualEarlyGameEnd: structuredClone(end) } }];
+  value.betaGameAttempts = [{ attemptId: 'old', current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, manualEarlyGameEnd: structuredClone(end) } }];
   return value;
 }
 function fixture(phase = 'playing') {
   const delivery = Symbol('delivery');
   const write = command('record_public_exit_inputs', { recordPaths: ['current.manualEarlyGameEnd', 'current.manualEarlyGameEndHistory',
-    'current.manualEarlyGameEndGeneration', 'current.earlyGameEndObservations', 'current.ruleFacts', 'current.settlementFacts',
+    'current.manualEarlyGameEndGeneration', 'current.earlyGameEndObservations', 'current.records.facts.entries', 'current.records.facts.settlementClaims', 'current.settlementFacts',
     'current.skills', 'current.notes', 'players'], write: previous => {
     const skills = structuredClone(previous.current.skills), own = byId(skills, 'own-use');
     own.judgeUpdates = [structuredClone(ownUpdate)];
@@ -62,19 +63,23 @@ function fixture(phase = 'playing') {
       attachments: [{ id: `cat-shot:${playerId ?? 'judge'}`, requestId: 'cat-use', uploadedBy: { role: playerId ? 'player' : 'judge', playerId } }] }));
     own.replies = ['A', 'B'].map(playerId => ({ id: `reply:${playerId}`, playerId, role: 'player', note: `private-note:${playerId}`, createdAt: at,
       attachments: [{ id: `shot:${playerId}`, requestId: own.id, url: `/attachments/${playerId}`, uploadedBy: { role: 'player', playerId } }] }));
-    const facts = structuredClone(previous.current.ruleFacts);
+    const facts = structuredClone(previous.current.records.facts.entries);
     facts.push({ id: 'manual-clock', kind: 'game.clock', key: {}, value: { gameRound: 10, phase: 'recruit' },
       status: 'accepted', authority: 'human', scope: factScope, version: 1, createdAt: at, history: [{ note: 'manual history' }] });
-    const settlement = { id: 'supplement', schema: 'settlement-fact-v1', source: 'manual', roundNumber: 1, rulesVersion: '1013',
+    const settlement = { id: 'supplement', schema: 1, source: 'player_supplement', roundNumber: 1, rulesVersion: '1013',
       submitter: { playerId: 'A', role: 'player', name: 'A' }, fact: { type: 'health_loss', subjectId: 'A', targetId: 'B', gameRound: 4, value: 1, occurrence: 1, note: 'actual measured loss' },
-      status: 'approved', version: 2, createdAt: at, updatedAt: at, review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'current approved', factVersion: 2 },
+      version: 2, createdAt: at, updatedAt: at,
       history: [{ id: 'supplement-history-1', kind: 'rejected', actor: { role: 'judge', name: 'Judge', playerId: null }, at,
-        note: 'old private review', version: 1, status: 'rejected',
-        fact: { type: 'health_loss', subjectId: 'A', targetId: 'B', gameRound: 4, value: 99, occurrence: 1, note: 'private-old-rejected' },
+        note: 'old private review', version: 1,
+        fact: { type: 'health_loss', subjectId: 'A', targetId: 'B', gameRound: 4, value: 99, occurrence: 1, note: 'private-old-rejected' } }] };
+    const settlementReview = { id: settlement.id, status: 'approved',
+      review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'current approved', factVersion: 2 },
+      history: [{ id: 'supplement-history-1', status: 'rejected',
         review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'old private review', factVersion: 1 } }] };
     return { patch: { 'current.manualEarlyGameEnd': structuredClone(end), 'current.manualEarlyGameEndHistory': [{ ...end, note: 'old manual decision' }],
       'current.manualEarlyGameEndGeneration': 2, 'current.earlyGameEndObservations': { scope: factScope, knownRound: 20, sourceId: 'private-observation' },
-      'current.ruleFacts': facts, 'current.settlementFacts': [settlement], 'current.skills': skills,
+      'current.records.facts.entries': facts, 'current.records.facts.settlementClaims': [settlement],
+      'current.settlementFacts': [settlementReview], 'current.skills': skills,
       'current.notes': { A: 'canonical note' }, players: previous.players.map(player => player.id === 'A' ? { ...player,
         gameNameDisplay: { mode: 'game', gameName: 'Game A', evidenceFactId: 'name-proof-A' } } : player) } };
   } });
@@ -121,7 +126,7 @@ for (const phase of phases) {
       if (token === 'judge') {
         assert.deepEqual(dto.current.manualEarlyGameEnd, raw.current.manualEarlyGameEnd);
         assert.deepEqual(dto.current.manualEarlyGameEndHistory, raw.current.manualEarlyGameEndHistory);
-        assert.deepEqual(dto.current.ruleFacts, raw.current.ruleFacts);
+        assert.deepEqual(dto.current.ruleFacts, raw.current.records.facts.entries);
         assert.deepEqual(dto.ruleFactForms.map(row => row.kind), FACT_DEFINITIONS.filter(row => row.manual).map(row => row.kind));
       } else {
         assert.equal(dto.current.manualEarlyGameEnd, undefined); assert.equal(dto.current.manualEarlyGameEndHistory, undefined);
@@ -136,10 +141,11 @@ for (const phase of phases) {
     const f = fixture(phase);
     immutableQueries(f, (dto, token, raw) => {
       const own = token === 'judge' || token === 'player-A', revealed = phase === 'settlement';
-      if (own) { assert.deepEqual(dto.current.settlementFacts[0].history, raw.current.settlementFacts[0].history); assert.equal(dto.current.settlementFacts[0].visibility, 'full'); }
+      if (own) { assert.deepEqual(dto.current.settlementFacts[0].history, [{ ...raw.current.records.facts.settlementClaims[0].history[0],
+        ...raw.current.settlementFacts[0].history[0] }]); assert.equal(dto.current.settlementFacts[0].visibility, 'full'); }
       else if (revealed) {
         const fact = dto.current.settlementFacts[0]; assert.equal(fact.visibility, 'confirmed'); assert.equal(fact.history, undefined);
-        assert.deepEqual(fact.fact, raw.current.settlementFacts[0].fact); assert.deepEqual(fact.review, raw.current.settlementFacts[0].review);
+        assert.deepEqual(fact.fact, raw.current.records.facts.settlementClaims[0].fact); assert.deepEqual(fact.review, raw.current.settlementFacts[0].review);
       } else assert.deepEqual(dto.current.settlementFacts, []);
     });
   });
@@ -230,7 +236,7 @@ test('public exits confirmed archives: manual/fact/supplement/binding permission
     for (const section of [dto.current, dto.rounds[0]]) {
       assert.deepEqual(section.manualEarlyGameEnd, token === 'judge' ? end : undefined);
       assert.deepEqual(section.manualEarlyGameEndHistory, token === 'judge' ? raw.current.manualEarlyGameEndHistory : undefined);
-      assert.deepEqual(section.ruleFacts, token === 'judge' ? raw.current.ruleFacts : []);
+      assert.deepEqual(section.ruleFacts, token === 'judge' ? raw.current.records.facts.entries : []);
       assert.equal(section.god.manualBinding?.operationId, token === 'judge' ? 'private-bind-operation' : undefined);
       const fact = section.settlementFacts[0];
       assert.equal(fact.history?.[0].fact.note, token === 'judge' || token === 'player-A' ? 'private-old-rejected' : undefined);

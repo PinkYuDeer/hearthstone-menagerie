@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -11,8 +12,8 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room(animalKey, phase = 'pregame') {
   return { id: 'declaration-room', phase, revision: 0, roundNumber: 1,
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], players: ids.map(id => ({ id, name: id })), rounds: [], settings: {},
-    current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: animalKey } }, declarations: createDeclarationRecords() }, god: {}, skills: [],
-      physicalRankings: [], rankings: [], ruleFacts: [], combatEvents: [], adjustments: {}, notes: {} } };
+    current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: animalKey } }, declarations: createDeclarationRecords() , facts: { ...createFactRecords(), physicalPlacements: [], entries: [] }}, god: {}, skills: [],
+       rankings: [],  combatEvents: [], adjustments: {}, notes: {} } };
 }
 const declaration = (animalKey, payload = {}, extra = {}) => ({ playerId: 'A', animalKey: animalKey, kind: 'use', payload, ...extra });
 const save = (room, input, review = {}) => { const use = submittedUse(input); room.current.records.declarations.uses.push(use); room.current.skills.push({ id: use.id, status: 'approved', ...review }); return use; };

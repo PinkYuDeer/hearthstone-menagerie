@@ -168,10 +168,10 @@ test('peacock D6: terminal correction excludes a retained report; restoration re
   const late = evaluate(builder);
   assert.equal(late.settlement.state, 'ready');
   assert.ok(effects(late).every(row => row.delta === 0));
-  assert.deepEqual(builder.persisted().current.ruleFacts.find(row => row.id === 'report:7'),
-    before.current.ruleFacts.find(row => row.id === 'report:7'));
+  assert.deepEqual(builder.persisted().current.records.facts.entries.find(row => row.id === 'report:7'),
+    before.current.records.facts.entries.find(row => row.id === 'report:7'));
   builder.revise('terminal', { kind: 'rules' }, { gameRound: 7 });
-  const restored = evaluate(builder), terminal = builder.persisted().current.ruleFacts.find(row => row.id === 'terminal');
+  const restored = evaluate(builder), terminal = builder.persisted().current.records.facts.entries.find(row => row.id === 'terminal');
   assert.deepEqual(effects(restored).map(row => [row.key, row.delta, row.round]),
     effects(original).map(row => [row.key, row.delta, row.round]));
   assert.ok(effects(restored).every(row => row.refs.some(ref => ref.kind === 'tribe.count' && ref.identity.factId === 'report:7')));
@@ -224,7 +224,7 @@ test('peacock records: preparation and God inactivity read only the declared rou
 
 test('peacock judge facts: invalid count and terminal corrections leave stored evidence untouched', () => {
   const builder = native(), before = builder.persisted();
-  const record = before.current.ruleFacts.find(row => row.id === 'report:7');
+  const record = before.current.records.facts.entries.find(row => row.id === 'report:7');
   assert.throws(() => builder.revise(record.id, record.key, { ...record.value, selfCount: -1 }), /请核对/);
   assert.throws(() => builder.revise('terminal', { kind: 'rules' }, { gameRound: null }), /请核对/);
   assert.deepEqual(builder.persisted(), before);

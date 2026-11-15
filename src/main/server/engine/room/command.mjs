@@ -48,11 +48,10 @@ const scopeOf = room => ({ roomId: room.id, roomRound: room.roundNumber,
   attemptId: room.current?.companionAttemptId ?? null,
   gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null });
 const currentFields = ['records', 'pickReadinessOverride', 'companionAttemptId', 'companionAttemptStartedAt',
-  'physicalRankings', 'eliminationRounds', 'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports',
+  'adjustments', 'notes', 'skills', 'combatEvents', 'combatReports',
   'battleReports', 'damageReports', 'achievementReports', 'postgameCombatChecks', 'postgameCombatCheckHistory',
-  'referees', 'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations',
+  'referees', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations',
   'declarationWaivers', 'notificationConfirmations', 'executionConfirmations', 'combatCoverageLedger',
-  'abilityInputs',
   'manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations',
   'manualRuleHistory', 'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence', 'ingestReviewDecisions', 'ingestCoinCapLedger', 'postgameTransitions', 'formalExecutionPenalties'];
 const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
@@ -64,6 +63,8 @@ const draftFields = ['rulesVersion', 'bans', 'banConfirmations', 'picks', 'pickC
   'drawConfirmations', 'refreshes', 'abilitySelections', 'godAnimalKey', 'godChosenAt'];
 const declarationFields = ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kind', 'payload', 'revision',
   'sourceUseId', 'submittedAt', 'submittedPhase', 'beforeBinding', 'submittedGameRound', 'withdrawal', 'origin', 'originReason'];
+const factFields = ['physicalPlacements', 'eliminationRounds', 'settlementOwnership', 'combatEvents', 'combatClaims',
+  'battleClaims', 'damageClaims', 'achievementClaims', 'coverageClaims', 'entries', 'settlementClaims', 'abilityInputs', 'abilityArmorInputs'];
 const declarationPaths = ['current.records.declarations.uses', 'current.records.declarations.diceRolls'];
 const skillFields = ['id', 'abilityRef', 'payload', 'status', 'resolvedAt', 'approvedAt', 'operationId', 'judgeNote',
   'judgeUpdates', 'replies', 'evidenceRequired', 'evidenceRevision', 'autoAccepted', 'approvedOrder', 'acknowledgedAt', 'interruption'];
@@ -77,7 +78,7 @@ const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'r
 // leaves such as committed dice locks stay write-protected even for a deletion.
 const DELETABLE_PATHS = Object.freeze(['formalCompanion']);
 export const RECORD_PATHS = Object.freeze(['formalCompanion', 'current', ...rootFields.filter(key => !['id', 'revision', 'phase', 'formalCompanion'].includes(key)),
-  ...declarationPaths, ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`), ...godFields.map(key => `current.god.${key}`)]);
+  ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`), ...godFields.map(key => `current.god.${key}`)]);
 const writablePath = (command, path) => RECORD_PATHS.includes(path)
   || command.appendArchives === true && ARCHIVE_PATHS.includes(path);
 const sync = value => {
@@ -91,7 +92,7 @@ function records(room) {
   const result = select(room, rootFields.filter(key => key !== 'formalCompanion'));
   if (room.formalCompanion) result.formalCompanion = select(room.formalCompanion, formalRecordFields);
   result.current = select(room.current, currentFields.filter(key => key !== 'skills'));
-  if (room.current?.ingestSettlementLedger) result.current.ingestSettlementLedger = select(room.current.ingestSettlementLedger, ['scope', 'ownership', 'acceptedFacts']);
+  if (room.current?.ingestSettlementLedger) result.current.ingestSettlementLedger = select(room.current.ingestSettlementLedger, ['scope', 'ownership', 'acceptedFacts', 'automaticPlacements', 'automaticEliminationRounds']);
   result.current.god = select(room.current?.god, godFields);
   if (own(room.current, 'skills')) result.current.skills = room.current.skills.map(row => select(row, skillFields));
   return result;
@@ -189,7 +190,7 @@ const recordShapes = {
 };
 function checkRecordShape(path, value) {
   if (path === 'current.ingestSettlementLedger' && (!value || Array.isArray(value)
-      || Object.keys(value).some(key => !['scope', 'ownership', 'acceptedFacts'].includes(key))))
+      || Object.keys(value).some(key => !['scope', 'ownership', 'acceptedFacts', 'automaticPlacements', 'automaticEliminationRounds'].includes(key))))
     throw new TypeError('Settlement ledger can only contain physical source records');
   const fields = recordShapes[path];
   if (fields) for (const row of Array.isArray(value) ? value : [value])

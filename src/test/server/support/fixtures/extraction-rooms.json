@@ -251,19 +251,37 @@
     "declarations": {
      "uses": [],
      "diceRolls": []
+    },
+    "facts": {
+     "physicalPlacements": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     "eliminationRounds": {},
+     "settlementOwnership": {
+      "scope": null,
+      "placements": {},
+      "slots": {},
+      "eliminations": {}
+     },
+     "combatEvents": [],
+     "combatClaims": [],
+     "battleClaims": [],
+     "damageClaims": [],
+     "achievementClaims": [],
+     "coverageClaims": [],
+     "entries": [],
+     "settlementClaims": [],
+     "abilityInputs": [],
+     "abilityArmorInputs": []
     }
    },
-   "physicalRankings": [
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null
-   ],
-   "eliminationRounds": {},
    "adjustments": {},
    "notes": {},
    "skills": [],
@@ -3267,26 +3285,259 @@
      "declarations": {
       "uses": [],
       "diceRolls": []
+     },
+     "facts": {
+      "physicalPlacements": [
+       "fixture-000009",
+       "fixture-000008",
+       "fixture-000007",
+       "fixture-000006",
+       "fixture-000005",
+       "fixture-000004",
+       "fixture-000003",
+       "fixture-000002"
+      ],
+      "eliminationRounds": {
+       "fixture-000008": 20,
+       "fixture-000007": 20,
+       "fixture-000006": 20,
+       "fixture-000005": 20,
+       "fixture-000004": 20,
+       "fixture-000003": 20,
+       "fixture-000002": 20
+      },
+      "settlementOwnership": {
+       "scope": {
+        "roomId": "fixture-000001",
+        "roomRound": 1,
+        "attemptId": null,
+        "gameUuid": null
+       },
+       "placements": {
+        "fixture-000009": {
+         "authority": "human",
+         "value": 1,
+         "at": "2026-01-01T08:00:24.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000008": {
+         "authority": "human",
+         "value": 2,
+         "at": "2026-01-01T08:00:25.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000007": {
+         "authority": "human",
+         "value": 3,
+         "at": "2026-01-01T08:00:26.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000006": {
+         "authority": "human",
+         "value": 4,
+         "at": "2026-01-01T08:00:27.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000005": {
+         "authority": "human",
+         "value": 5,
+         "at": "2026-01-01T08:00:28.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000004": {
+         "authority": "human",
+         "value": 6,
+         "at": "2026-01-01T08:00:29.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000003": {
+         "authority": "human",
+         "value": 7,
+         "at": "2026-01-01T08:00:30.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000002": {
+         "authority": "human",
+         "value": 8,
+         "at": "2026-01-01T08:00:31.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        }
+       },
+       "slots": {
+        "1": {
+         "authority": "human",
+         "value": "fixture-000009",
+         "at": "2026-01-01T08:00:24.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "2": {
+         "authority": "human",
+         "value": "fixture-000008",
+         "at": "2026-01-01T08:00:25.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "3": {
+         "authority": "human",
+         "value": "fixture-000007",
+         "at": "2026-01-01T08:00:26.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "4": {
+         "authority": "human",
+         "value": "fixture-000006",
+         "at": "2026-01-01T08:00:27.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "5": {
+         "authority": "human",
+         "value": "fixture-000005",
+         "at": "2026-01-01T08:00:28.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "6": {
+         "authority": "human",
+         "value": "fixture-000004",
+         "at": "2026-01-01T08:00:29.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "7": {
+         "authority": "human",
+         "value": "fixture-000003",
+         "at": "2026-01-01T08:00:30.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "8": {
+         "authority": "human",
+         "value": "fixture-000002",
+         "at": "2026-01-01T08:00:31.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        }
+       },
+       "eliminations": {
+        "fixture-000008": {
+         "authority": "human",
+         "value": 20,
+         "at": "2026-01-01T08:00:32.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000007": {
+         "authority": "human",
+         "value": 20,
+         "at": "2026-01-01T08:00:33.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000006": {
+         "authority": "human",
+         "value": 20,
+         "at": "2026-01-01T08:00:34.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000005": {
+         "authority": "human",
+         "value": 20,
+         "at": "2026-01-01T08:00:35.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000004": {
+         "authority": "human",
+         "value": 20,
+         "at": "2026-01-01T08:00:36.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000003": {
+         "authority": "human",
+         "value": 20,
+         "at": "2026-01-01T08:00:37.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        },
+        "fixture-000002": {
+         "authority": "human",
+         "value": 20,
+         "at": "2026-01-01T08:00:38.000Z",
+         "actor": {
+          "role": "judge",
+          "id": "judge-fixture-000001"
+         }
+        }
+       }
+      },
+      "combatEvents": [],
+      "combatClaims": [],
+      "battleClaims": [],
+      "damageClaims": [],
+      "achievementClaims": [],
+      "coverageClaims": [],
+      "entries": [],
+      "settlementClaims": [],
+      "abilityInputs": [],
+      "abilityArmorInputs": []
      }
-    },
-    "physicalRankings": [
-     "fixture-000009",
-     "fixture-000008",
-     "fixture-000007",
-     "fixture-000006",
-     "fixture-000005",
-     "fixture-000004",
-     "fixture-000003",
-     "fixture-000002"
-    ],
-    "eliminationRounds": {
-     "fixture-000008": 20,
-     "fixture-000007": 20,
-     "fixture-000006": 20,
-     "fixture-000005": 20,
-     "fixture-000004": 20,
-     "fixture-000003": 20,
-     "fixture-000002": 20
     },
     "adjustments": {},
     "notes": {},
@@ -3297,7 +3548,6 @@
     "damageReports": [],
     "achievementReports": [],
     "postgameCombatChecks": [],
-    "ruleFacts": [],
     "declarationWaivers": {
      "fixture-000024": {
       "id": "fixture-000024",
@@ -4589,229 +4839,6 @@
       }
      }
     ],
-    "ingestSettlementLedger": {
-     "scope": {
-      "roomId": "fixture-000001",
-      "roomRound": 1,
-      "attemptId": null,
-      "gameUuid": null
-     },
-     "ownership": {
-      "slots": {
-       "1": {
-        "authority": "human",
-        "value": "fixture-000009",
-        "at": "2026-01-01T08:00:24.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "2": {
-        "authority": "human",
-        "value": "fixture-000008",
-        "at": "2026-01-01T08:00:25.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "3": {
-        "authority": "human",
-        "value": "fixture-000007",
-        "at": "2026-01-01T08:00:26.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "4": {
-        "authority": "human",
-        "value": "fixture-000006",
-        "at": "2026-01-01T08:00:27.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "5": {
-        "authority": "human",
-        "value": "fixture-000005",
-        "at": "2026-01-01T08:00:28.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "6": {
-        "authority": "human",
-        "value": "fixture-000004",
-        "at": "2026-01-01T08:00:29.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "7": {
-        "authority": "human",
-        "value": "fixture-000003",
-        "at": "2026-01-01T08:00:30.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "8": {
-        "authority": "human",
-        "value": "fixture-000002",
-        "at": "2026-01-01T08:00:31.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       }
-      },
-      "placements": {
-       "fixture-000009": {
-        "authority": "human",
-        "value": 1,
-        "at": "2026-01-01T08:00:24.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000008": {
-        "authority": "human",
-        "value": 2,
-        "at": "2026-01-01T08:00:25.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000007": {
-        "authority": "human",
-        "value": 3,
-        "at": "2026-01-01T08:00:26.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000006": {
-        "authority": "human",
-        "value": 4,
-        "at": "2026-01-01T08:00:27.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000005": {
-        "authority": "human",
-        "value": 5,
-        "at": "2026-01-01T08:00:28.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000004": {
-        "authority": "human",
-        "value": 6,
-        "at": "2026-01-01T08:00:29.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000003": {
-        "authority": "human",
-        "value": 7,
-        "at": "2026-01-01T08:00:30.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000002": {
-        "authority": "human",
-        "value": 8,
-        "at": "2026-01-01T08:00:31.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       }
-      },
-      "eliminations": {
-       "fixture-000008": {
-        "authority": "human",
-        "value": 20,
-        "at": "2026-01-01T08:00:32.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000007": {
-        "authority": "human",
-        "value": 20,
-        "at": "2026-01-01T08:00:33.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000006": {
-        "authority": "human",
-        "value": 20,
-        "at": "2026-01-01T08:00:34.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000005": {
-        "authority": "human",
-        "value": 20,
-        "at": "2026-01-01T08:00:35.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000004": {
-        "authority": "human",
-        "value": 20,
-        "at": "2026-01-01T08:00:36.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000003": {
-        "authority": "human",
-        "value": 20,
-        "at": "2026-01-01T08:00:37.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       },
-       "fixture-000002": {
-        "authority": "human",
-        "value": 20,
-        "at": "2026-01-01T08:00:38.000Z",
-        "actor": {
-         "role": "judge",
-         "id": "judge-fixture-000001"
-        }
-       }
-      }
-     }
-    },
     "postgameTransitions": [
      {
       "id": "fixture-000049",

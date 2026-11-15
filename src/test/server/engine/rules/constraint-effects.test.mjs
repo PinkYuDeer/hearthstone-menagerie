@@ -120,7 +120,7 @@ test('goshawk armor: missing fact or corrupt legacy partial map → explicit nee
   s.record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
   // Old malformed storage is a read-protection case, not a legal command fixture.
   const input = s.build(RULE_SET), room = structuredClone(input.room);
-  room.current.ruleFacts.find(row => row.kind === 'armor.initial').value = partial;
+  room.current.records.facts.entries.find(row => row.kind === 'armor.initial').value = partial;
   const result = runPipeline({ ...input, room, facts: createProductionFacts(room) });
   assert.ok(result.needs.some(need => need.query.kind === 'goshawk.armor'));
   assert.equal(effects(result, 'goshawk').length, 0);

@@ -1,3 +1,4 @@
+import { factRecordRows, factInput, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
@@ -58,25 +59,25 @@ function automaticKills(room, snapshot) {
 
 const references = (room, collection) => ({ refs: row => sourceRefs(room, row, row.factCollection ?? collection) });
 
-const currentRecord = row => active(row) && !row.withdrawn
-  && !['rejected', 'withdrawn', 'superseded', 'suspended', 'revoked'].includes(row.status);
+const currentRecord = row => active(row) && !factWithdrawn(row)
+  && !['rejected', 'withdrawn', 'superseded', 'suspended', 'revoked'].includes(factReviewState(row));
 
-const killRows = (room, context) => [...effectiveFactEvents(room, context).filter(row => row.lethal !== false)
+const killRows = (room, context) => [...effectiveFactEvents(room, context).filter(row => factInput(row).lethal !== false)
   .map(row => ({ ...row, factCollection: 'combatEvents' })),
-...(room.current?.combatReports ?? []).filter(row => currentRecord(row) && withinProjection(row, context) && row.lethal !== false
-  && ['pending', 'conflict'].includes(row.status)).map(row => ({ ...row, factCollection: 'combatReports' }))];
+...factRecordRows(room, 'combatClaims').filter(row => currentRecord(row) && withinProjection(row, context) && factInput(row).lethal !== false
+  && ['pending', 'conflict'].includes(factReviewState(row))).map(row => ({ ...row, factCollection: 'combatReports' }))];
 
 const combatKeys = (room, context) => killRows(room, context).map(row => ({
-  id: row.id, requestId: row.skillRequestId ?? row.requestId, playerId: row.playerId, gameRound: row.gameRound,
-  opponentId: row.opponentId, killerId: row.killerId, victimId: row.victimId, metric: row.metric,
+  id: factInput(row).id, requestId: factInput(row).skillRequestId ?? factInput(row).requestId, playerId: factInput(row).playerId, gameRound: factInput(row).gameRound,
+  opponentId: factInput(row).opponentId, killerId: factInput(row).killerId, victimId: factInput(row).victimId, metric: factInput(row).metric,
 }));
 
 function kill(room, key, context = {}) {
   const rows = killRows(room, context).filter(row => selected(row, key));
-  return mergeRows(rows, row => ({ id: row.id, killerId: row.killerId, victimId: row.victimId,
-    gameRound: row.gameRound, lethal: true, alivePlayerIds: row.alivePlayerIds ?? null,
+  return mergeRows(rows, row => ({ id: factInput(row).id, killerId: factInput(row).killerId, victimId: factInput(row).victimId,
+    gameRound: factInput(row).gameRound, lethal: true, alivePlayerIds: factInput(row).alivePlayerIds ?? null,
     ...Object.fromEntries(['ingestEvidenceVersion', 'ingestKillCoverageThroughRound']
-      .filter(name => Object.hasOwn(row, name)).map(name => [name, row[name]])) }), 'combatEvents', references(room, 'combatEvents'));
+      .filter(name => Object.hasOwn(factInput(row), name)).map(name => [name, factInput(row)[name]])) }), 'combatEvents', references(room, 'combatEvents'));
 }
 
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */

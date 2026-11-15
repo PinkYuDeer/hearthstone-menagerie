@@ -1,3 +1,4 @@
+import { factInput, factRecordRows, factRecords, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 /** Read persisted inputs without promoting legacy effect/obligation caches to facts.
  * Source: refactor checklist 1.6 / architecture §3, 1013/v2, 2026-11-03. */
@@ -107,7 +108,7 @@ export function roomRecords(room, { animals, instances } = {}) {
   /** @type {{declarations: ReturnType<typeof declarationInputs>['rows'], abilityReferences: ReturnType<typeof abilityReferenceInputs>['rows'], diagnostics: Array<{code: string, useId: string}>, decisions: Record<string, unknown>[], locks: Record<string, unknown>[], penalties: Record<string, unknown>[], acks: Record<string, unknown>[]}} */
   const result = { declarations: declarations.rows, abilityReferences: references.rows,
     diagnostics: [...declarations.diagnostics, ...references.diagnostics], decisions: [], locks: [], penalties: [], acks: [] };
-  for (const input of list(current.abilityInputs)) result.decisions.push({ kind: 'abilityInput',
+  for (const input of list(factRecords(room)?.abilityInputs)) result.decisions.push({ kind: 'abilityInput',
     ...pick(input, ['id', 'instanceId', 'useId', 'animalKey', 'registrationId', 'participant', 'scope',
       'basis', 'payload', 'actor', 'recordedAt', 'supersedesId']), authority: 'human' });
   for (const transaction of Object.values(current.declarationWaivers ?? {}))
@@ -151,12 +152,20 @@ export function roomRecords(room, { animals, instances } = {}) {
     kind: 'settlementReview', authority: 'human', ...pick(record, ['id', 'key', 'requestId', 'playerId',
       'requirement', 'hitIndex', 'gameRound', 'digest', 'status', 'decision', 'note', 'reviewedAt', 'reviewedBy']) });
   result.penalties = list(current.formalExecutionPenalties).map(penaltyRecord);
-  for (const collection of ['combatReports', 'battleReports', 'damageReports', 'settlementFacts']) {
-    for (const record of list(current[collection]).filter(row => row.status === 'pending')) result.decisions.push({
-      kind: 'recordReview', authority: 'human', collection, recordId: record.id,
-      useId: record.skillRequestId ?? record.requestId ?? null, playerId: record.playerId ?? null,
-      metric: record.metric ?? null, gameRound: record.gameRound ?? record.fact?.gameRound ?? null,
-      ...(collection === 'settlementFacts' ? { version: record.version, blocks: ['settlement->committed'] } : {}) });
+  const reviewCollections = /** @type {const} */ ({ combatReports: 'combatClaims', battleReports: 'battleClaims',
+    damageReports: 'damageClaims', settlementFacts: 'settlementClaims' });
+  for (const [collection, factsCollection] of Object.entries(reviewCollections)) {
+    for (const row of factRecordRows(room, factsCollection).filter(record => factReviewState(record) === 'pending')) {
+      const record = factInput(row);
+      result.decisions.push({
+        kind: 'recordReview', authority: 'human', collection, recordId: record.id,
+        useId: ('skillRequestId' in record ? record.skillRequestId : null)
+          ?? ('requestId' in record ? record.requestId : null) ?? null,
+        playerId: ('playerId' in record ? record.playerId : null) ?? null,
+        metric: ('metric' in record ? record.metric : null) ?? null,
+        gameRound: ('gameRound' in record ? record.gameRound : 'fact' in record ? record.fact?.gameRound : null) ?? null,
+        ...('version' in record ? { version: record.version, blocks: ['settlement->committed'] } : {}) });
+    }
   }
   result.locks = list(current.records?.declarations?.diceRolls).map(roll => {
     const use = declarationUses(room).find(use => use.id === roll.useId);

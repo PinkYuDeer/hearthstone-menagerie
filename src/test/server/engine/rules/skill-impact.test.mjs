@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
@@ -18,7 +19,7 @@ const results = () => [
   { playerId: 'p2', skillScore: 0, trace: [] },
 ];
 const round = (trace, { picks = { p1: 'skunk', p2: 'mouse' }, ...extra } = {}) => ({ number: 2, rankings: ['p1', 'p2'],
-  records: { draft: { ...createDraftRecords(), picks }, declarations: { ...createDeclarationRecords(), uses: [request] } },
+  records: { draft: { ...createDraftRecords(), picks }, declarations: { ...createDeclarationRecords(), uses: [request] }, facts: createFactRecords() },
   skills: [{ id: request.id, status: 'approved' }], skillTrace: trace, results: results(), ...extra });
 
 test('skill impact: empty impact is all zero samples and null averages', () => {
@@ -253,9 +254,9 @@ function earlyArchive() {
   fixture.round.records.draft.godAnimalKey = 'cat';
   fixture.round.god = { boundPlayerId: null };
   fixture.round.godResult = { playerId: 'archived-god', borrowedAnimalKey: 'cat', boundPlayerId: null };
-  fixture.round.eliminationRounds = { B: 10 };
+  fixture.round.records.facts.eliminationRounds = { B: 10 };
   fixture.round.companionAttemptId = scope.attemptId;
-  fixture.round.ruleFacts = [{ id: 'manual-terminal', kind: 'game.terminal', key: { kind: 'rules' },
+  fixture.round.records.facts.entries = [{ id: 'manual-terminal', kind: 'game.terminal', key: { kind: 'rules' },
     value: { gameRound: 5 }, status: 'accepted', scope: copy(scope), history: [] }];
   return fixture;
 }
@@ -272,7 +273,7 @@ test('historical unbound God: scoped archived manual terminal overrides later sc
 test('historical unbound God: fact pool supplies archived scope, manual terminal remains authoritative over automatic placement', () => {
   const fixture = earlyArchive(); delete fixture.round.companionAttemptId;
   fixture.round.ingestFactPool = { scope: copy(scope), facts: [], sourceWatermarks: {} };
-  fixture.room.current = { companionAttemptId: 'LIVE', ruleFacts: copy(fixture.round.ruleFacts) };
+  fixture.room.current = { companionAttemptId: 'LIVE', records: { facts: { ...createFactRecords(), entries: copy(fixture.round.records.facts.entries) } } };
   fixture.room.formalCompanion = { roomRound: 1, gameUuid: 'LIVE' };
   const before = copy(fixture);
   assert.equal(godImpact(fixture).selfPositive, 0);
@@ -282,7 +283,7 @@ test('historical unbound God: fact pool supplies archived scope, manual terminal
 test('historical unbound God: only saved pool placement/elimination proves early end; incomplete/conflicting pool remains unknown', () => {
   for (const state of ['known', 'unknown', 'conflict']) {
     const fixture = earlyArchive();
-    delete fixture.round.ruleFacts; delete fixture.round.eliminationRounds.B; delete fixture.round.companionAttemptId;
+    delete fixture.round.records.facts.entries; delete fixture.round.records.facts.eliminationRounds.B; delete fixture.round.companionAttemptId;
     fixture.round.rankings = []; // saved rule projection cannot supply the physical board
     fixture.round.ingestFactPool = { scope: copy(scope), facts: [
       ...ids.map((playerId, index) => ({ kind: 'placement.final', key: { playerId }, state: 'known', value: { rank: index + 1 }, source: 'ingest_auto', refs: [] })),
@@ -296,12 +297,12 @@ test('historical unbound God: only saved pool placement/elimination proves early
 
 test('historical unbound God: missing/conflicting/stale/incomplete scopes or terminal proof → unknown without live fallback', () => {
   const changes = [
-    round => { delete round.ruleFacts; delete round.eliminationRounds.B; },
-    round => { round.ruleFacts.push({ ...copy(round.ruleFacts[0]), id: 'conflicting-terminal', value: { gameRound: 6 } }); },
-    round => { round.ruleFacts[0].scope.roomRound = 2; },
-    round => { round.ruleFacts[0].scope.attemptId = 'other'; },
-    round => { delete round.ruleFacts[0].scope.attemptId; },
-    round => { round.ruleFacts[0].value.gameRound = 9; },
+    round => { delete round.records.facts.entries; delete round.records.facts.eliminationRounds.B; },
+    round => { round.records.facts.entries.push({ ...copy(round.records.facts.entries[0]), id: 'conflicting-terminal', value: { gameRound: 6 } }); },
+    round => { round.records.facts.entries[0].scope.roomRound = 2; },
+    round => { round.records.facts.entries[0].scope.attemptId = 'other'; },
+    round => { delete round.records.facts.entries[0].scope.attemptId; },
+    round => { round.records.facts.entries[0].value.gameRound = 9; },
     round => { round.ingestFactPool = { scope: { ...scope, attemptId: 'different' }, facts: [] }; },
     round => { round.ingestSettlementLedger = { scope: { ...scope, gameUuid: 'different' } }; round.ingestFactPool = { scope: copy(scope), facts: [] }; },
     round => { round.ingestFactPool = { scope: copy(scope), facts: [] }; delete round.ingestFactPool.scope.gameUuid; },

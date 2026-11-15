@@ -12,7 +12,7 @@ import { setup, room, at, ids, physicalFact } from '#test/server/engine/room/sup
 function fixture({ animal = 'spider', terminal = true, god = false } = {}) {
   const input = room({ phase: 'postgame' });
   input.current.records.draft.picks.A = animal;
-  input.current.physicalRankings = [...ids];
+  input.current.records.facts.physicalPlacements = [...ids];
   if (animal === 'spider') { input.current.records.declarations.uses.push(submittedUse({ id: 'spider-use', playerId: 'A', animalKey: 'spider', kind: 'use', payload: { targetId: 'B' }, submittedAt: at }));
     input.current.skills.push({ id: 'spider-use', status: 'approved', judgeUpdates: [], replies: [] }); }
   if (god) {
@@ -29,6 +29,7 @@ const raw = f => f.engine.getPrivateRoom('room');
 const candidate = f => raw(f).current.ruleProjection.postgameChecks[0];
 const root = f => candidate(f).useId;
 const check = f => raw(f).current.postgameCombatChecks[0];
+const claim = f => raw(f).current.records.facts.coverageClaims.find(row => row.id === check(f).id);
 const submit = (f, who = 'player-A', noTrigger = true, extra = {}) => f.act('submit_postgame_combat_check', {
   skillRequestId: root(f), noTrigger, ...extra }, who);
 const resolve = (f, approved = true, extra = {}) => f.act('resolve_postgame_combat_check', {
@@ -43,7 +44,7 @@ test('postgame spider personal no-trigger: submit stays pending → genuine judg
   const f = fixture(), before = f.calls.length;
   submit(f);
   assert.equal(f.calls.length - before, 1); assert.equal(check(f).status, 'pending');
-  assert.equal(check(f).submittedBy.playerId, 'A'); assert.equal(work(f).state, 'open');
+  assert.equal(claim(f).submittedBy.playerId, 'A'); assert.equal(work(f).state, 'open');
   assert.equal(raw(f).current.postgamePreparation.combatChecks[0].status, 'pending');
   resolve(f);
   assert.equal(check(f).status, 'approved'); assert.equal(check(f).resolvedBy.role, 'judge');
@@ -52,7 +53,7 @@ test('postgame spider personal no-trigger: submit stays pending → genuine judg
 
 test('spider delayed symbiosis: target eliminated before activation → no impossible empty-range review; corrected timing reopens it', () => {
   const input = room({ phase: 'postgame' });
-  input.current.physicalRankings = [...ids];
+  input.current.records.facts.physicalPlacements = [...ids];
   input.god = { id: 'GOD', name: 'Judge' };
   input.current.records.draft.godAnimalKey = 'spider';
   input.current.god = { manualBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: [...ids] } };
@@ -65,7 +66,7 @@ test('spider delayed symbiosis: target eliminated before activation → no impos
   assert.notEqual(work(f)?.state, 'open');
   assert.equal(raw(f).current.postgamePreparation.settlementReady, true);
   assert.deepEqual(raw(f).current.postgameCombatChecks ?? [], []);
-  const fact = raw(f).current.ruleFacts.find(row => row.kind === 'eliminationRound');
+  const fact = raw(f).current.records.facts.entries.find(row => row.kind === 'eliminationRound');
   f.act('revise_rule_fact', { factId: fact.id, version: fact.version, key: fact.key, value: { gameRound: 9 },
     note: '更正为能力生效当回合出局', operationId: 'spider-at-activation-00001' });
   assert.equal(work(f).state, 'open');
@@ -76,10 +77,17 @@ test('spider delayed symbiosis: target eliminated before activation → no impos
 test('postgame judge direct attestation: explicit no-trigger confirmation → approved original check and source-bound finite coverage history', () => {
   const f = fixture(); submit(f, 'judge');
   const saved = check(f), ledger = raw(f).current.combatCoverageLedger;
-  assert.equal(saved.status, 'approved'); assert.equal(saved.submittedBy.role, 'judge'); assert.equal(saved.resolvedBy.id, 'J');
-  assert.equal(saved.coverageBaseline.checkId, saved.id); assert.equal(work(f).state, 'completed');
+  assert.equal(saved.status, 'approved'); assert.equal(claim(f).submittedBy.role, 'judge'); assert.equal(saved.resolvedBy.id, 'J');
+  assert.equal(claim(f).coverageBaseline.checkId, saved.id); assert.equal(work(f).state, 'completed');
   assert.equal(ledger.history.length, 1); assert.equal(ledger.history[0].sourceCheckId, saved.id);
   assert.equal(ledger.history[0].noTrigger, true);
+  const selected = raw(f).current.combatCoverageRequirements[0];
+  const originalClaim = structuredClone(raw(f).current.records.facts.coverageClaims[0]);
+  f.act('review_combat_coverage', { requestId: selected.requestId, slot: selected.slot, digest: selected.digest,
+    decision: 'withdraw', note: '撤回真实已提交范围' });
+  assert.equal(raw(f).current.postgameCombatChecks[0].invalidatedReason, 'coverage_withdrawn');
+  assert.ok(raw(f).current.postgameCombatChecks[0].invalidatedAt);
+  assert.deepEqual(raw(f).current.records.facts.coverageClaims[0], originalClaim);
 });
 
 test('postgame ownership: foreign player, God host impersonation and player judge-review → atomic rejection', () => {
@@ -88,7 +96,7 @@ test('postgame ownership: foreign player, God host impersonation and player judg
   unchanged(f, () => f.act('resolve_postgame_combat_check', { skillRequestId: root(f), approved: true }, 'player-A'), 403);
   const g = fixture({ animal: 'rooster', god: true });
   unchanged(g, () => submit(g, 'player-A'), 403);
-  submit(g, 'judge'); assert.equal(check(g).actorType, 'god'); assert.equal(check(g).ownerId, 'GOD');
+  submit(g, 'judge'); assert.equal(claim(g).actorType, 'god'); assert.equal(claim(g).ownerId, 'GOD');
 });
 
 test('postgame changed evidence: pending check cannot approve stale fingerprint; resubmission preserves retired original check history', () => {
@@ -104,7 +112,7 @@ test('postgame changed evidence: pending check cannot approve stale fingerprint;
 test('postgame spider/rooster: unrelated registered facts preserve reviews; kill, elimination, terminal and placement changes invalidate them', () => {
   const related = [
     f => {
-      const fact = raw(f).current.ruleFacts.find(row => row.kind === 'game.terminal');
+      const fact = raw(f).current.records.facts.entries.find(row => row.kind === 'game.terminal');
       f.act('revise_rule_fact', { factId: fact.id, version: fact.version, key: fact.key,
         value: { gameRound: 11 }, note: '更正终局回合', operationId: 'postgame-terminal-change-0001' });
     },
@@ -131,7 +139,7 @@ test('postgame real trigger and pending combat: cannot claim no-trigger or appro
   f.act('record_combat', { killerId: 'C', victimId: 'B', gameRound: 8, lethal: true });
   unchanged(f, () => submit(f));
   submit(f, 'player-A', false); resolve(f);
-  assert.equal(check(f).noTrigger, false); assert.equal(work(f).state, 'completed');
+  assert.equal(claim(f).noTrigger, false); assert.equal(work(f).state, 'completed');
   const g = fixture();
   g.act('record_combat', { skillRequestId: root(g), killerId: 'C', victimId: 'B', gameRound: 8, lethal: true }, 'player-A');
   unchanged(g, () => submit(g));
@@ -179,7 +187,7 @@ test('postgame passive rooster: instance root accepts genuine personal submit/ju
   assert.match(root(f), /^native:A:rooster$/); assert.deepEqual(raw(f).current.skills, []);
   submit(f); assert.equal(work(f).state, 'open'); resolve(f);
   assert.equal(work(f).state, 'completed'); assert.deepEqual(raw(f).current.skills, []);
-  assert.equal(check(f).instanceId, 'native:A:rooster');
+  assert.equal(claim(f).instanceId, 'native:A:rooster');
 });
 
 test('postgame payload boundary: forged actor, source, verdict, unknown aliases or archived stage → no command record changes', () => {
@@ -203,9 +211,9 @@ test('manual combat scope replacement: a judge kill.coverage interval fact is a 
   const proof = coverage();
   assert.equal(proof.state, 'known'); assert.equal(proof.source, 'human');
   assert.equal(proof.value.complete, true); assert.equal(proof.value.noTrigger, true);
-  const fact = raw(f).current.ruleFacts.find(row => row.kind === 'kill.coverage');
+  const fact = raw(f).current.records.facts.entries.find(row => row.kind === 'kill.coverage');
   f.act('withdraw_rule_fact', { factId: fact.id, version: fact.version, note: '撤回人工完整范围',
     operationId: 'manual-combat-scope-withdraw-01' });
   assert.notEqual(coverage().state, 'known');
-  assert.equal(raw(f).current.ruleFacts.find(row => row.kind === 'kill.coverage').status, 'withdrawn');
+  assert.equal(raw(f).current.records.facts.entries.find(row => row.kind === 'kill.coverage').status, 'withdrawn');
 });

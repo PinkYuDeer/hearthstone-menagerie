@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
@@ -17,11 +18,11 @@ const scope = { roomId: 'ingest-state-room', roomRound: 1, attemptId: 'attempt',
 function room(confirmedTargetId = 'B') {
   return { id: scope.roomId, roundNumber: 1, phase: 'playing',
     formalCompanion: { roomRound: 1, gameUuid: 'game' }, players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
-    baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { records: { ...{ draft: { ...createDraftRecords(), picks: { A: 'viper' } } }, declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', payload: { gameRound: 4, targetRank: 2 } })] } },
+    baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { records: { ...{ draft: { ...createDraftRecords(), picks: { A: 'viper' } } }, declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', payload: { gameRound: 4, targetRank: 2 } })] } , facts: { ...createFactRecords(), physicalPlacements: [...ids], entries: [] }},
       companionAttemptId: 'attempt',
-      physicalRankings: [...ids],
+
       god: {},
-      ruleFacts: [],
+
       combatEvents: [],
       skills: [{ id: 'viper-use', status: 'approved', payload: { targetId: confirmedTargetId }, judgeUpdates: [{ id: 'judge-confirmation', kind: 'request_revision',
           payload: { gameRound: 4, targetRank: 2, targetId: confirmedTargetId } }] }] } };
@@ -74,7 +75,7 @@ test('05蝮蛇投影：可信第2名A但裁判确认B，保双方来源并仅生
 
 test('05蝮蛇投影：人工榜覆盖自动查询不掩盖可信自动原榜，仍只按裁判目标计分', () => {
   const value = room(); evidence(value, [{ order: ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H'] }]);
-  value.current.ruleFacts.push({ id: 'manual-board', kind: 'board.recruitStart', status: 'accepted', version: 1, scope,
+  value.current.records.facts.entries.push({ id: 'manual-board', kind: 'board.recruitStart', status: 'accepted', version: 1, scope,
     key: { gameRound: 4 }, value: { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) } });
   const d = derive(value);
   assert.equal(d.facts.get('board.recruitStart', { gameRound: 4 }).value.players.find(row => row.place === 2).playerId, 'B');
@@ -117,7 +118,7 @@ test('05采集复核投影：仅缺证/冲突或人工不符生成候选，完�
 
 test('05采集复核投影：人工原榜与自动原榜不符保双值，可采用值为原schema且摘要稳定', () => {
   const value = room(); evidence(value, [{ order: ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H'] }]);
-  value.current.ruleFacts.push({ id: 'manual-board', kind: 'board.recruitStart', status: 'accepted', version: 3, scope,
+  value.current.records.facts.entries.push({ id: 'manual-board', kind: 'board.recruitStart', status: 'accepted', version: 3, scope,
     key: { gameRound: 4 }, value: { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) } });
   const d = derive(value), result = projectIngestStates(value, d), candidate = result.ingestReviews.find(row => row.kind === 'board.recruitStart');
   assert.equal(candidate.canUseCurrent, true); assert.equal(candidate.canKeep, true);
@@ -129,7 +130,7 @@ test('05采集复核投影：人工原榜与自动原榜不符保双值，可采
   assert.deepEqual(candidate.automaticRefs, value.current.ingestFactPool.facts.find(row => row.kind === 'board.recruitStart').refs);
   const before = structuredClone(value);
   assert.deepEqual(projectIngestStates(value, d), result); assert.deepEqual(value, before);
-  value.current.ruleFacts[0].version++;
+  value.current.records.facts.entries[0].version++;
   assert.notEqual(projectIngestStates(value, derive(value)).ingestReviews.find(row => row.kind === 'board.recruitStart').digest, candidate.digest);
 });
 
@@ -139,7 +140,7 @@ test('05采集复核投影：冲突不提供采用值；撤回/跨scope人工记
   assert.equal(candidate.state, 'conflict'); assert.equal(candidate.canUseCurrent, false);
   assert.equal(Object.hasOwn(candidate, 'currentValue'), false);
   assert.equal(candidate.canKeep, false);
-  value.current.ruleFacts.push({ id: 'retired', kind: 'board.recruitStart', status: 'withdrawn', version: 1,
+  value.current.records.facts.entries.push({ id: 'retired', kind: 'board.recruitStart', status: 'withdrawn', version: 1,
     scope, key: { gameRound: 4 }, value: { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) } });
   assert.equal(projectIngestStates(value, derive(value)).ingestReviews.find(row => row.kind === 'board.recruitStart').canKeep, false);
   value.current.ingestFactPool.scope.attemptId = 'old';

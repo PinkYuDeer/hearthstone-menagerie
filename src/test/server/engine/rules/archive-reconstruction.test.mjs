@@ -31,9 +31,10 @@ function archive() {
   const builder = scenario({ id: 'archive-only', matchRound: 1, ruleSet: RULE_SET }).players(ids);
   keys.forEach((key, index) => builder.pick(ids[index], key));
   const room = copy(builder.productRoom());
-  const current = { ...room.current, eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])) };
+  const current = { ...room.current, records: { ...room.current.records, facts: { ...room.current.records.facts,
+    physicalPlacements: [...ids], eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])) } } };
   return { id: room.id, players: room.players, baseScores,
-    rounds: [{ ...current, number: 1, rankings: [...ids], physicalRankings: [...ids], results: scores(),
+    rounds: [{ ...current, number: 1, rankings: [...ids], results: scores(),
       god: {}, confirmedAt: at }] };
 }
 function record(game, kind, key, value, suffix) {
@@ -121,7 +122,7 @@ test('archive physical rankings → stay separate from corrected derived ranking
   record(game, 'eliminationRound', { playerId: 'A' }, { gameRound: 20 }, 'death-A');
   game.rankings = order; game.results = scores(order);
   const before = copy(source), input = reconstructArchivedGame(source, 0);
-  assert.deepEqual(input.current.physicalRankings, ids);
+  assert.deepEqual(input.current.records.facts.physicalPlacements, ids);
   assert.equal(Object.hasOwn(input.current, 'rankings'), false);
   assert.equal(inspectArchivedGame(source, 0).status, 'matched');
   assert.deepEqual(source, before);
@@ -129,9 +130,9 @@ test('archive physical rankings → stay separate from corrected derived ranking
 
 test('archive without physical rankings → never infer physical facts from archived rankings or result ranks', () => {
   const source = archive(), game = source.rounds[0];
-  delete game.physicalRankings;
+  delete game.records.facts.physicalPlacements;
   const input = reconstructArchivedGame(source, 0);
-  assert.deepEqual(input.current.physicalRankings, []);
+  assert.equal(input.current.records.facts.physicalPlacements, undefined);
   assert.equal(Object.hasOwn(input.current, 'rankings'), false);
   for (const playerId of ids) assert.equal(createRoomFacts(input).get('placement.final', { playerId }).state, 'unknown');
   const found = excluded(source, 'missing-archived-evidence');
@@ -141,17 +142,17 @@ test('archive without physical rankings → never infer physical facts from arch
 
 test('old archive without physical rankings but explicit original manual facts → derive without fallback', () => {
   const source = archive(), game = source.rounds[0];
-  delete game.physicalRankings;
+  delete game.records.facts.physicalPlacements;
   for (const [index, playerId] of ids.entries()) record(game, 'placement.final', { playerId }, { rank: index + 1 }, `rank-${playerId}`);
   const found = inspectArchivedGame(source, 0);
   assert.equal(found.status, 'matched');
-  assert.deepEqual(found.record.input.current.physicalRankings, []);
+  assert.equal(found.record.input.current.records.facts.physicalPlacements, undefined);
   assert.equal(Object.hasOwn(found.record.input.current, 'rankings'), false);
 });
 
 test('archive missing terminal → explicit missing evidence, never matched via injected calculate', () => {
   const source = archive(), game = source.rounds[0];
-  delete game.eliminationRounds.B;
+  delete game.records.facts.eliminationRounds.B;
   let calls = 0;
   const found = inspectArchivedGame(source, 0, { calculate: () => { calls++; return { results: game.results }; } });
   assert.equal(calls, 0);
@@ -206,7 +207,7 @@ test('archive pool scope alone → reconstruct identifiers from archive, not cur
 
 test('archive pool original placement/elimination facts → real engine consumes only in-scope saved facts', () => {
   const source = archive(), game = source.rounds[0];
-  delete game.physicalRankings; game.companionAttemptId = scope.attemptId;
+  delete game.records.facts.physicalPlacements; game.companionAttemptId = scope.attemptId;
   game.ingestFactPool = pool();
   game.ingestFactPool.facts = ids.map((playerId, index) => ({ kind: 'placement.final', key: { playerId }, state: 'known',
     value: { rank: index + 1 }, source: 'ingest_auto', refs: [] }));
@@ -236,25 +237,25 @@ test('archive incomplete pool/old ledger scope → missing input, not silently d
 test('archive manual ruleFacts scope → room/round/attempt checked; gameUuid attachment may differ', () => {
   const source = archive(), game = source.rounds[0];
   record(game, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'terminal-original');
-  game.ruleFacts[0].scope.gameUuid = 'later-attachment';
+  game.records.facts.entries[0].scope.gameUuid = 'later-attachment';
   assert.equal(inspectArchivedGame(source, 0).status, 'matched');
   for (const field of ['roomId', 'roomRound', 'attemptId']) {
-    const wrong = copy(source); wrong.rounds[0].ruleFacts[0].scope[field] = field === 'roomRound' ? 2 : 'different';
+    const wrong = copy(source); wrong.rounds[0].records.facts.entries[0].scope[field] = field === 'roomRound' ? 2 : 'different';
     excluded(wrong, 'conflicting-archived-scope');
-    const missing = copy(source); delete missing.rounds[0].ruleFacts[0].scope[field];
+    const missing = copy(source); delete missing.rounds[0].records.facts.entries[0].scope[field];
     excluded(missing, 'missing-archived-input');
   }
 });
 
 test('archive missing archived facts → cannot borrow source current facts, god identity or settings', () => {
   const source = archive(), game = source.rounds[0];
-  delete game.physicalRankings;
-  source.current = copy(game); source.current.rankings = [...ids]; source.current.physicalRankings = [...ids];
+  delete game.records.facts.physicalPlacements;
+  source.current = copy(game); source.current.rankings = [...ids]; source.current.records.facts.physicalPlacements = [...ids];
   record(source.current, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'live-terminal');
   source.god = { id: 'live-god' }; source.settings = { skunkDamageMode: 'single' };
   source.formalCompanion = { roomRound: 1, gameUuid: 'live-game' };
   const input = reconstructArchivedGame(source, 0);
-  assert.equal(input.current.ruleFacts, undefined); assert.equal(input.formalCompanion, undefined);
+  assert.deepEqual(input.current.records.facts.entries, []); assert.equal(input.formalCompanion, undefined);
   assert.equal(input.god, null); assert.deepEqual(input.settings, {});
   excluded(source, 'missing-archived-evidence');
 });
@@ -277,7 +278,7 @@ test('archive unsupported versions → unsupported; malformed IDs/physical/resul
   assert.equal(inspectArchivedGame(other, 0).status, 'unsupported');
   for (const corrupt of [
     game => { game.rankings[1] = game.rankings[0]; },
-    game => { game.physicalRankings[1] = game.physicalRankings[0]; },
+    game => { game.records.facts.physicalPlacements[1] = game.records.facts.physicalPlacements[0]; },
     game => { game.results[1].playerId = game.results[0].playerId; },
     game => { game.results[1].rank = game.results[0].rank; },
     game => { game.results[0].rank = 9; },
@@ -340,7 +341,7 @@ test('synthetic export copy → only matched archive emitted, blocked/unsupporte
     const backups = join(root, 'backups'); await mkdir(backups);
     const database = join(backups, 'pre-start-synthetic.sqlite'), db = new DatabaseSync(database);
     const source = archive(), blocked = copy(source.rounds[0]), unsupported = copy(source.rounds[0]);
-    blocked.number = 2; delete blocked.physicalRankings;
+    blocked.number = 2; delete blocked.records.facts.physicalPlacements;
     unsupported.number = 3; unsupported.records.draft.rulesVersion = 'unsupported';
     source.rounds.push(blocked, unsupported);
     const badShapes = [

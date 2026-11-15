@@ -1,8 +1,11 @@
+import { factRecords, factRecordRows, factCollectionFor, factInput, factReview, factReviewState, factWithdrawn, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 /** Read-only room facts. A missing observation is never a zero. */
 import { isImmutable } from '#server/engine/rules/shared/immutable.mjs';
 
 export const known = (value, source, extra = {}) => ({ state: 'known', value, source, ...extra });
+/** @param {string} reason @param {string|null} [source] */
 export const unknown = (reason, source = null) => ({ state: 'unknown', value: null, source, reason });
+/** @param {string} reason @param {string|null} [source] */
 export const conflict = (reason, source = null) => ({ state: 'conflict', value: null, source, reason });
 export const integer = (value, min = 1, max = 100) => Number.isSafeInteger(value) && value >= min && value <= max;
 export const roundNumber = value => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
@@ -11,14 +14,17 @@ export const requestedBounds = window => {
   return { from: selected ? Math.min(...selected) : window.from, until: selected ? Math.max(...selected) : window.until };
 };
 export const keyObject = key => key && typeof key === 'object' ? key : { playerId: key };
-export const active = row => !!row && (!row.ingestCombat || row.ingestCombat.state === 'active');
-export const approved = row => active(row) && row.status === 'approved';
-export const human = row => row?.authority === 'human' || row?.source === 'judge' || !!row?.reviewedAt
-  // Real manual submissions carry the submitting actor; automatic ingest rows
-  // either omit it or mark themselves system/ingest_auto.
-  || row?.submittedBy != null && row.submittedBy.role !== 'system' && row.authority !== 'ingest_auto'
-  || row?.ingestCombat?.authority === 'human' || !row?.ingestCombat && !row?.authority && !row?.source
-    && (row?.killerId != null || row?.skillRequestId != null);
+export const active = row => !!row && (!factReview(row)?.ingestCombat || factReview(row).ingestCombat.state === 'active');
+export const approved = row => active(row) && factReviewState(row) === 'approved';
+export const human = row => {
+  const record = row?.record ?? row;
+  if (record?.claim != null) return true;
+  const input = factInput(row);
+  return input?.authority === 'human' || input?.source === 'judge' || !!input?.reviewedAt
+    || input?.submittedBy != null && input.submittedBy.role !== 'system' && input.authority !== 'ingest_auto'
+    || input?.ingestCombat?.authority === 'human' || !input?.ingestCombat && !input?.authority && !input?.source
+      && (input?.killerId != null || input?.skillRequestId != null);
+};
 export const roomScope = room => ({ roomId: room.id, roomRound: room.roundNumber ?? 0,
   attemptId: room.current?.companionAttemptId ?? null,
   gameUuid: room.formalCompanion && room.formalCompanion.roomRound === room.roundNumber
@@ -27,12 +33,17 @@ export const sameScope = (left, right) => !!left && !!right
   && ['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => left[key] === right[key]);
 export const lionScope = room => ({ ...roomScope(room), gameUuid: room.formalCompanion?.gameUuid ?? null });
 export const rosterKeys = room => (room.players ?? []).map(({ id }) => ({ playerId: id }));
-export const recordKeys = (field, predicate = () => true) => room => (room.current?.[field] ?? []).filter(predicate).map(row => ({
-  id: row.id, requestId: row.skillRequestId ?? row.requestId, playerId: row.playerId, gameRound: row.gameRound,
-  opponentId: row.opponentId, killerId: row.killerId, victimId: row.victimId, metric: row.metric,
-}));
+export const recordKeys = (field, predicate = () => true) => room => {
+  const collection = factCollectionFor(field);
+  const records = collection ? factRecordRows(room, collection) : room.current?.[field] ?? [];
+  return records.filter(predicate).map(record => {
+    const row = collection ? factInput(record) : record;
+    return { id: row.id, requestId: row.skillRequestId ?? row.requestId, playerId: row.playerId,
+      gameRound: row.gameRound, opponentId: row.opponentId, killerId: row.killerId, victimId: row.victimId, metric: row.metric };
+  });
+};
 export const selected = (row, key) => Object.entries(keyObject(key)).every(([name, value]) => value == null
-  || stable(name === 'requestId' ? row.requestId ?? row.skillRequestId : name === 'id' ? row.id : row[name]) === stable(value));
+  || stable(name === 'requestId' ? factInput(row).requestId ?? factInput(row).skillRequestId : name === 'id' ? factInput(row).id : factInput(row)[name]) === stable(value));
 /** Canonical JSON text with sorted keys. Hand-written so fact keys/refs do not
  * allocate a sorted copy at every nesting level; deeply frozen values are cached. */
 const stableTextCache = new WeakMap();
@@ -80,8 +91,8 @@ export const uniqueRefs = refs => {
   }
   return [...byText.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([, value]) => value);
 };
-const disputed = row => ['conflict', 'suspended'].includes(row.status ?? row.verdict) || row.verdict === 'conflict';
-const unavailable = row => ['withdrawn', 'pending', 'rejected'].includes(row.status) || row.withdrawn;
+const disputed = row => ['conflict', 'suspended'].includes(factReviewState(row) ?? factInput(row).verdict) || factInput(row).verdict === 'conflict';
+const unavailable = row => ['withdrawn', 'pending', 'rejected'].includes(factReviewState(row)) || factWithdrawn(row);
 export function mergeRows(rows, value, source, { allowEmpty = false, refs = null } = {}) {
   const manual = rows.filter(human), candidates = manual.length ? manual : rows;
   const finish = result => refs ? { ...result, refs: uniqueRefs(candidates.flatMap(refs)) } : result;
@@ -104,10 +115,12 @@ export function acceptedFact(room, row, validate, scope = roomScope(room)) {
 }
 export function canonicalOwner(room, group, id) {
   const ledger = room.current?.ingestSettlementLedger;
-  return sameScope(ledger?.scope, roomScope(room)) ? ledger.ownership?.[group]?.[id] : null;
+  const manual = factRecords(room)?.settlementOwnership;
+  return manual && sameScope(manual.scope, roomScope(room)) && manual[group]?.[id] != null ? manual[group][id]
+    : sameScope(ledger?.scope, roomScope(room)) ? ledger.ownership?.[group]?.[id] : null;
 }
 export function physicalEliminationTiming(room, playerId) {
-  const value = room.current?.eliminationRounds?.[playerId], gameRound = roundNumber(value);
+  const value = eliminationValues(room)[playerId], gameRound = roundNumber(value);
   if (!integer(gameRound)) return null;
   const owner = canonicalOwner(room, 'eliminations', playerId);
   if (owner?.authority === 'human' && owner.value === null) return null;
@@ -119,13 +132,13 @@ function eventTiming(room, playerId, context = {}) {
   return physicalEliminationTiming(room, playerId);
 }
 function consistentDeath(room, event, context = {}) {
-  const timing = eventTiming(room, event.victimId, context), gameRound = roundNumber(event.gameRound);
-  return event.lethal === false || !integer(gameRound) || timing?.authority !== 'human' || gameRound === timing.round;
+  const input = factInput(event), timing = eventTiming(room, input.victimId, context), gameRound = roundNumber(input.gameRound);
+  return input.lethal === false || !integer(gameRound) || timing?.authority !== 'human' || gameRound === timing.round;
 }
 function recordEvents(room, events, context = {}) {
   const rounds = new Map();
   for (const row of events) {
-    const gameRound = roundNumber(row.gameRound);
+    const gameRound = roundNumber(factInput(row).gameRound);
     if (!integer(gameRound)) continue;
     if (!rounds.has(gameRound)) rounds.set(gameRound, []);
     rounds.get(gameRound).push(row);
@@ -138,31 +151,32 @@ function recordEvents(room, events, context = {}) {
   for (const [gameRound, batch] of [...rounds].sort(([left], [right]) => left - right)) {
     const victims = [];
     for (const row of batch) {
-      if (!consistentDeath(room, row, context) || eliminatedBefore(row.killerId, gameRound) || eliminatedBefore(row.victimId, gameRound)) suppressed.add(row);
-      else if (row.lethal !== false && row.victimId != null) victims.push(row.victimId);
+      const input = factInput(row);
+      if (!consistentDeath(room, row, context) || eliminatedBefore(input.killerId, gameRound) || eliminatedBefore(input.victimId, gameRound)) suppressed.add(row);
+      else if (input.lethal !== false && input.victimId != null) victims.push(input.victimId);
     }
     victims.forEach(id => dead.add(id));
   }
   return events.filter(row => !suppressed.has(row));
 }
 export function effectiveEvents(room) {
-  return recordEvents(room, (room.current?.combatEvents ?? []).filter(active));
+  return recordEvents(room, factRecordRows(room, 'combatEvents').filter(active));
 }
 /** Strict facts retain human-over-auto priority and unresolved evidence instead
  * of turning an old automatic conclusion into a physical observation. */
 export function withinProjection(row, context = {}) {
-  const gameRound = roundNumber(row.gameRound), projection = context.projection;
+  const input = factInput(row), gameRound = roundNumber(input.gameRound), projection = context.projection;
   if (!projection || !integer(gameRound)) return true;
   if (projection.terminal?.state === 'known' && gameRound > projection.terminal.value) return false;
-  return [row.playerId, row.killerId, row.victimId, row.opponentId].filter(id => id != null).every(id => {
+  return [input.playerId, input.killerId, input.victimId, input.opponentId].filter(id => id != null).every(id => {
     const death = projection.eliminations?.find(item => item.playerId === id)?.outcome;
     return death?.state !== 'known' || gameRound <= death.value;
   });
 }
 export function effectiveFactEvents(room, context = {}) {
-  const raw = (room.current?.combatEvents ?? []).filter(active).filter(row => consistentDeath(room, row, context) && withinProjection(row, context));
-  const manualDeaths = new Set(raw.filter(row => row.lethal !== false && human(row)).map(row => row.victimId));
-  const priority = raw.filter(row => row.lethal === false || !manualDeaths.has(row.victimId) || human(row));
+  const raw = factRecordRows(room, 'combatEvents').filter(active).filter(row => consistentDeath(room, row, context) && withinProjection(row, context));
+  const manualDeaths = new Set(raw.filter(row => factInput(row).lethal !== false && human(row)).map(row => factInput(row).victimId));
+  const priority = raw.filter(row => factInput(row).lethal === false || !manualDeaths.has(factInput(row).victimId) || human(row));
   const resolved = priority.filter(row => !disputed(row) && !unavailable(row));
   const projected = new Set(recordEvents(room, resolved, context));
   return priority.filter(row => disputed(row) || unavailable(row) || projected.has(row));

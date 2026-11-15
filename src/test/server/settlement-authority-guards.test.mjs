@@ -143,9 +143,9 @@ function correctedPlacements(s) {
   assert.equal(expected.find(row => row.playerId === s.id(3)).finalScore, 9);
   const rankings = expected.toSorted((a, b) => a.rank - b.rank).map(row => row.playerId);
   assert.deepEqual(s.room.current.rankings, rankings);
-  assert.deepEqual(s.engine.getPrivateRoom(s.room.id).current.physicalRankings, physical, 'derived display cannot overwrite physical standings');
+  assert.deepEqual(s.engine.getPrivateRoom(s.room.id).current.records.facts.physicalPlacements, physical, 'derived display cannot overwrite physical standings');
   const pendingReload = createTestEngine(s.engine.serialize()), pendingRoom = pendingReload.getRoom(s.room.id);
-  assert.deepEqual(pendingReload.getPrivateRoom(s.room.id).current.physicalRankings, physical);
+  assert.deepEqual(pendingReload.getPrivateRoom(s.room.id).current.records.facts.physicalPlacements, physical);
   assert.deepEqual(pendingRoom.current.rankings, rankings);
   assert.deepEqual(pendingReload.results(pendingRoom), expected);
   const previous = structuredClone(s.room.rounds);
@@ -158,13 +158,13 @@ function frozenResults(s, snapshot) {
   assert.deepEqual(archive.rankings, snapshot.rankings);
   assert.deepEqual(archive.results, snapshot.expected);
   assert.deepEqual(archive.godResult, snapshot.god);
-  assert.deepEqual(s.engine.getPrivateRoom(s.room.id).rounds.at(-1).physicalRankings, snapshot.physical);
+  assert.deepEqual(s.engine.getPrivateRoom(s.room.id).rounds.at(-1).records.facts.physicalPlacements, snapshot.physical);
   assert.deepEqual(s.engine.results(s.room), snapshot.expected);
   assert.deepEqual(s.engine.godResult(s.room), snapshot.god);
   const before = structuredClone(archive);
   const loaded = createTestEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id, s.judge.token);
   assert.deepEqual(room.rounds.at(-1), before);
-  assert.deepEqual(loaded.getPrivateRoom(s.room.id).rounds.at(-1).physicalRankings, snapshot.physical);
+  assert.deepEqual(loaded.getPrivateRoom(s.room.id).rounds.at(-1).records.facts.physicalPlacements, snapshot.physical);
   assert.deepEqual(room.current.rankings, snapshot.rankings);
   assert.deepEqual(loaded.results(room), snapshot.expected);
   assert.deepEqual(loaded.godResult(room), snapshot.god);

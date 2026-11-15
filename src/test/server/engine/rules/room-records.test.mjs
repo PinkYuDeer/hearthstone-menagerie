@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -17,10 +18,11 @@ function savedAnchor(animalKey, review = {}) {
   return { declaration: null, review: { id: 'use', status: 'approved',
     abilityRef: { playerId: 'player', ownerId: 'player', actorType: 'player', animalKey }, ...review } };
 }
-function savedRoom(submissions = [], { picks = {}, abilitySelections = {}, diceRolls = [], ...current } = {}) {
+function savedRoom(submissions = [], { picks = {}, abilitySelections = {}, diceRolls = [], factInputs = {}, ...current } = {}) {
   return { id: 'room', roundNumber: 1, players: ['player', 'target', 'other'].map(id => ({ id })),
     current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections },
-      declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []), diceRolls } },
+      declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []), diceRolls },
+      facts: { ...createFactRecords(), ...factInputs } },
       skills: submissions.map(row => row.review), ...current } };
 }
 function freeze(value) {
@@ -285,7 +287,7 @@ test('registered ability input: audit entries remain detached decisions with exa
     participant: { id: 'voter', kind: 'player' }, scope: { roomId: 'room', roomRound: 1 }, basis: { voters: ['voter'] },
     payload: { vote: false }, actor: { role: 'judge', id: 'judge' }, recordedAt: at, supersedesId: null,
     projection: { yesCount: 100 }, token: 'must-not-project' };
-  const room = freeze(savedRoom([], { abilityInputs: [first, { ...first, id: 'second', payload: { vote: true }, supersedesId: first.id }] }));
+  const room = freeze(savedRoom([], { factInputs: { abilityInputs: [first, { ...first, id: 'second', payload: { vote: true }, supersedesId: first.id }] } }));
   const records = roomRecords(room), entries = records.decisions.filter(row => row.kind === 'abilityInput');
   assert.equal(entries.length, 2);
   assert.equal(entries[1].supersedesId, entries[0].id);
@@ -297,5 +299,5 @@ test('registered ability input: audit entries remain detached decisions with exa
   assert.equal(entries[0].token, undefined);
   assert.equal(entries[0].projection, undefined);
   entries[0].payload.vote = true;
-  assert.equal(room.current.abilityInputs[0].payload.vote, false);
+  assert.equal(room.current.records.facts.abilityInputs[0].payload.vote, false);
 });

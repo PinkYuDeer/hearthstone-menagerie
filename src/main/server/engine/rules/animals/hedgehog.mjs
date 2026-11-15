@@ -1,3 +1,4 @@
+import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 /** 刺猬：单回合受到达标伤害时，使每名真实攻击者在本能力下最多扣一次分。
  * 只读取已登记的伤害与有效窗口；缺失伤害、回合或完整范围时等待补证。
  * 依据：原图鉴与已提交 1013/v2 规则；最后确认：2026-11-11（只整理，不改计分）。 */
@@ -167,12 +168,12 @@ export default defineAnimal({
       const { room, source, request, start, others, choose, helpers } = ctx;
       if (ctx.purpose === 'report') {
         if (helpers.endedRound != null && Math.max(7, start) > helpers.endedRound
-          || (room.current.damageReports ?? []).some(report => report.skillRequestId === request.id)) return null;
+          || factRecordRows(room, 'damageClaims').map(factInput).some(report => report.skillRequestId === request.id)) return null;
         return [{ actor: 'owner', payload: { type: 'report_skunk_damage', skillRequestId: request.id,
           entries: [{ killerId: choose(others), gameRound: Math.max(7, start), damage: choose([10, 12, 15]) }] } }];
       }
       if (ctx.purpose === 'passive-report') {
-        if ((room.current.damageReports ?? []).some(report => report.playerId === source.playerId)) return null;
+        if (factRecordRows(room, 'damageClaims').map(factInput).some(report => report.playerId === source.playerId)) return null;
         return [{ actor: 'owner', payload: { type: 'report_skunk_damage', playerId: source.playerId,
           entries: [{ killerId: choose(room.players.filter(player => player.id !== source.playerId).map(player => player.id)),
             gameRound: 7, damage: 12 }] } }];

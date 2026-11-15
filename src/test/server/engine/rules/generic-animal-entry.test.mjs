@@ -16,7 +16,7 @@ const fixture = (key, source, options = {}) => sourceFixture(key, source, { ...o
 // validator and generic judge facts through the production fact ledger, scored by
 // the production catalog. No scenarioFacts, custom fact readers or legacy evidence.
 const derive = s => deriveScores(rules, s.productRoom());
-const ledger = s => s.input.current.ruleFacts;
+const ledger = s => s.input.current.records.facts.entries;
 let operation = 0;
 const record = (s, kind, key, value) => s.record(kind, key, value, { id: `generic-fact-${++operation}` });
 const closed = (s, metric, playerId = 'A', noTrigger = false) => record(s, 'kill.coverage',

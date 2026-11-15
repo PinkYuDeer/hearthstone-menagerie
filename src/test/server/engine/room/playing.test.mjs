@@ -28,7 +28,7 @@ test('physical rank is a record and the unique last survivor is projected withou
   const f = setup(), count = f.count();
   for (let rank = 8; rank >= 2; rank--) f.act('rank', { playerId: f.ids()[rank - 1], rank });
   const raw = f.raw();
-  assert.equal(raw.current.physicalRankings[0], null);
+  assert.equal(raw.current.records.facts.physicalPlacements[0], null);
   assert.equal(raw.current.rankings[0], f.ids()[0]);
   assert.equal(raw.current.autoWinnerId, undefined);
   assert.equal(f.count() - count, 7);
@@ -43,11 +43,11 @@ test('physical elimination order, move and undo retain raw combat, clear only ow
   assert.equal(f.raw().current.rankings[0], f.ids()[0]);
   f.act('set_elimination_round', { playerId: f.ids()[7], gameRound: 8 });
   f.act('move_elimination', { playerId: f.ids()[7], rank: 2 });
-  assert.equal(f.raw().current.physicalRankings[1], f.ids()[7]);
+  assert.equal(f.raw().current.records.facts.physicalPlacements[1], f.ids()[7]);
   f.act('undo_elimination', { playerId: f.ids()[7] });
-  assert.equal(f.raw().current.eliminationRounds[f.ids()[7]], undefined);
+  assert.equal(f.raw().current.records.facts.eliminationRounds[f.ids()[7]], undefined);
   assert.equal(f.raw().current.rankings[0], null);
-  assert.deepEqual(f.raw().current.combatEvents, []);
+  assert.deepEqual(f.raw().current.records.facts.combatEvents, []);
   assert.ok(f.raw().current.manualRuleHistory.length >= 10);
 });
 
@@ -60,17 +60,17 @@ test('death timing requires current judge, preserves zero-vs-missing validation 
   const row = f.raw().current.ruleProjection.physicalEliminations.find(row => row.playerId === f.ids()[2]);
   assert.equal(row.outcome.value, 8); assert.equal(f.raw().current.skills.length, 0);
   f.act('set_elimination_round', { playerId: f.ids()[2], gameRound: null });
-  assert.equal(f.raw().current.eliminationRounds[f.ids()[2]], undefined);
+  assert.equal(f.raw().current.records.facts.eliminationRounds[f.ids()[2]], undefined);
 });
 
 test('specific rank/death corrections supersede older generic facts and explicit clears do not revive accepted automatic sources', () => {
   const f = setup(), playerId = f.ids()[0], deadId = f.ids()[1];
   f.act('record_rule_fact', { kind: 'placement.final', key: { playerId }, value: { rank: 8 }, operationId: 'playing-generic-rank-0001' });
-  const original = f.raw().current.ruleFacts[0];
+  const original = f.raw().current.records.facts.entries[0];
   f.act('rank', { playerId, rank: 7 });
   assert.equal(f.raw().current.rankings[6], playerId);
   assert.equal(createRoomFacts(f.raw()).get('placement.final', { playerId }).value, 7);
-  assert.equal(f.raw().current.ruleFacts.find(row => row.id === original.id).history[0].value.rank, 8);
+  assert.equal(f.raw().current.records.facts.entries.find(row => row.id === original.id).history[0].value.rank, 8);
   f.act('rank', { playerId: null, rank: 7 });
   assert.equal(createRoomFacts(f.raw()).get('placement.final', { playerId }).state, 'unknown');
   f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: deadId }, value: { gameRound: 10 }, operationId: 'playing-generic-death-0001' });
@@ -78,9 +78,10 @@ test('specific rank/death corrections supersede older generic facts and explicit
   assert.equal(createRoomFacts(f.raw()).get('eliminationRound', { playerId: deadId }).value, 12);
   f.act('set_elimination_round', { playerId: deadId, gameRound: null });
   const saved = f.engine.serialize(), raw = saved.rooms[f.room.id];
-  raw.current.ingestSettlementLedger.acceptedFacts = { placements: { [playerId]: { scope: raw.current.ingestSettlementLedger.scope,
-    status: 'accepted', authority: 'ingest_auto', value: 5, eventId: 'old', sealId: 'seal', cursor: 1, roomRev: 1, contextRevision: 1 } } };
-  raw.current.combatEvents.push({ id: 'auto-death', killerId: f.ids()[2], victimId: deadId, gameRound: 10,
+  raw.current.ingestSettlementLedger = { scope: structuredClone(raw.current.records.facts.settlementOwnership.scope),
+    acceptedFacts: { placements: { [playerId]: { scope: structuredClone(raw.current.records.facts.settlementOwnership.scope),
+    status: 'accepted', authority: 'ingest_auto', value: 5, eventId: 'old', sealId: 'seal', cursor: 1, roomRev: 1, contextRevision: 1 } } } };
+  (raw.current.combatEvents ??= []).push({ id: 'auto-death', killerId: f.ids()[2], victimId: deadId, gameRound: 10,
     authority: 'ingest_auto', ingestCombat: { state: 'active', authority: 'ingest_auto' } });
   f.engine.restore(saved);
   assert.equal(createRoomFacts(f.raw()).get('placement.final', { playerId }).state, 'unknown');

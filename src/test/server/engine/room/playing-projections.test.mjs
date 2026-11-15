@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,8 +27,8 @@ function declare(input, animal, subject = 'A', payload = {}) {
 }
 
 test('current projector supplies timing lists and a first-game God elephant label from the same known physical death', () => {
-  const input = room(); god(input, 'elephant'); input.current.physicalRankings = [...ids];
-  input.current.eliminationRounds.D = 12; input.current.records.draft.picks.D = 'elephant';
+  const input = room(); god(input, 'elephant'); input.current.records.facts.physicalPlacements = [...ids];
+  input.current.records.facts.eliminationRounds.D = 12; input.current.records.draft.picks.D = 'elephant';
   const f = create(input), dto = f.engine.getRoom('room', 'judge');
   assert.ok(Array.isArray(dto.current.timingRequiredPlayerIds));
   assert.ok(Array.isArray(dto.current.timingMissingPlayerIds));
@@ -63,7 +64,7 @@ test('native duck binding is projected without a terminal score effect and remai
 
 test('coverage requirements are projected on the command snapshot without rule re-derivation on public reads', () => {
   const input = room(); declare(input, 'spider', 'A', { targetId: 'B' });
-  input.current.physicalRankings = [...ids]; input.current.eliminationRounds.B = 12;
+  input.current.records.facts.physicalPlacements = [...ids]; input.current.records.facts.eliminationRounds.B = 12;
   const f = create(input), raw = f.raw(), count = f.calls();
   assert.equal(raw.current.combatCoverageRequirements.length, 1);
   assert.equal(raw.current.combatCoverageRequirements[0].requestId, 'spider-use');
@@ -82,10 +83,10 @@ test('coverage requirements are projected on the command snapshot without rule r
 
 test('coverage confirmation requires the exact current physical scope, fingerprint and finite range', () => {
   const input = room(); declare(input, 'spider', 'A', { targetId: 'B' });
-  input.current.physicalRankings = [...ids]; input.current.eliminationRounds.B = 12;
+  input.current.records.facts.physicalPlacements = [...ids]; input.current.records.facts.eliminationRounds.B = 12;
   const f = create(input), candidate = f.raw().current.combatCoverageRequirements[0];
   const saved = f.engine.serialize(), current = saved.rooms.room.current;
-  current.combatCoverageLedger = { current: { [JSON.stringify([candidate.requestId, candidate.slot])]: {
+  current.combatCoverageLedger = { current: { records: { facts: { ...createFactRecords() } }, [JSON.stringify([candidate.requestId, candidate.slot])]: {
     ...candidate, id: 'coverage-confirmation', decision: 'confirm', reviewedBy: { role: 'judge', id: 'J' } } }, history: [] };
   f.engine.restore(saved);
   assert.equal(f.engine.getRoom('room', 'player-A').current.combatCoverageRequirements[0].confirmed, true);
@@ -103,7 +104,7 @@ test('true early terminal projects binding waiver while an old saved conclusion 
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 8 });
   const f = create(input);
   assert.equal(f.engine.getRoom('room', 'judge').current.god.bindingNotRequired, true);
-  const current = f.engine.serialize(); current.rooms.room.current.ruleFacts[0].status = 'withdrawn';
+  const current = f.engine.serialize(); current.rooms.room.current.records.facts.entries[0].status = 'withdrawn';
   f.engine.restore(current);
   assert.equal(f.engine.getRoom('room', 'judge').current.god.bindingNotRequired, false);
 });

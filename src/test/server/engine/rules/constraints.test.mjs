@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, createConstraintCatalog, defineConstraint, evaluateConstraint, registryErrors,
@@ -107,8 +108,8 @@ test('pangolin inverse: proven inability to play → exempt; open board/gift win
 
 test('lion catalog: natural elimination or aggregate completion flag → no actual adjudication proof', () => {
   assert.equal(verdict('elimination.adjudicate', known({ gameRound: 11 })), 'unknown');
-  const room = { current: { eliminationRounds: { p: 11 }, skills: [{ id: 'use', status: 'approved',
-    executionConfirmed: true, collaboration: { playerIds: ['p'], completedAt: 'recorded' } }] } };
+  const room = { current: {  skills: [{ id: 'use', status: 'approved',
+    executionConfirmed: true, collaboration: { playerIds: ['p'], completedAt: 'recorded' } }] , records: { facts: { ...createFactRecords(), eliminationRounds: { p: 11 } } }} };
   assert.equal(createRoomFacts(room).get('execution.confirmed', { requestId: 'use', playerId: 'p' }).state, 'unknown');
 });
 

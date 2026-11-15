@@ -1,3 +1,4 @@
+import { factRecordRows, factInput, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 /** Private source state never changes the authority of an unmarked manual or
  * historical record. A marked record is effective only while explicitly active. */
 export function isEffectiveCombatRecord(record) {
@@ -9,7 +10,8 @@ export const isEffectiveCombatEvent = isEffectiveCombatRecord;
 /** Write-side identity and ownership use every source-active raw registration,
  * including a later death that is currently suppressed by an earlier record. */
 export function sourceActiveCombatEvents(room) {
-  return (room?.current?.combatEvents ?? []).filter(isEffectiveCombatRecord);
+  return factRecordRows(room, 'combatEvents')
+    .filter(row => isEffectiveCombatRecord(row.review ?? row.observation ?? row.claim)).map(factInput);
 }
 
 const combatRound = value => {
@@ -21,12 +23,14 @@ const combatRound = value => {
  * Preserve that authority; a coincidentally equal accepted ingest fact does not
  * establish who wrote it. Blast-derived timings must not feed back into combat. */
 export function combatEliminationTiming(room, playerId) {
-  const value = room?.current?.eliminationRounds?.[playerId], round = combatRound(value);
+  const value = eliminationValues(room)[playerId], round = combatRound(value);
   if (round == null) return null;
   // Frozen pre-cutover archive field (table B delete class). Only a confirmed
   // archive round may use blast-derived authority; live rooms read records only.
   if (room.current?.confirmedAt && room.current.pufferfishAutomaticEliminations?.[playerId] === value)
     return { round, authority: 'derived' };
+  const facts = room.current.records.facts;
+  if (facts.eliminationRounds[playerId] != null) return { round, authority: 'human' };
   const ledger = room.current.ingestSettlementLedger;
   const owner = sameCombatScope(ledger?.scope, combatScope(room)) ? ledger.ownership?.eliminations?.[playerId] : null;
   return { round, authority: owner?.authority === 'ingest_auto' ? 'ingest_auto' : 'human' };

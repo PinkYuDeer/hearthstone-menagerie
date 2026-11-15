@@ -1,3 +1,4 @@
+import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 import { isEffectiveCombatRecord, effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { archivedRuleContext } from '#server/engine/archived-rule-context.mjs';
 import { currentLionBinding, eliminationRoundFor, evaluateLionSurvivorBoard,
@@ -169,8 +170,9 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
         ? !isAutomaticGod && round.godResult?.boundPlayerId === instance.subject
             && instance.owner === round.godResult.playerId ? nameOf(round.godResult.judgeName) : ''
         : nameOf(players.get(instance.subject)?.name);
-      for (const report of round.achievementReports ?? []) {
-        if (report.status === 'approved' && Number.isInteger(report.coinCap) && report.coinCap >= 18 && results.has(report.playerId)) {
+      for (const row of factRecordRows({ current: round }, 'achievementClaims')) {
+        const report = factInput(row);
+        if (factReviewState(row) === 'approved' && Number.isInteger(report.coinCap) && report.coinCap >= 18 && results.has(report.playerId)) {
           const name = nameOf(players.get(report.playerId)?.name);
           remember({ name, id: 'golden_miner' }, eventKey, round.confirmedAt);
           if (report.coinCap >= 99) remember({ name, id: 'million_pounds' }, eventKey, round.confirmedAt);

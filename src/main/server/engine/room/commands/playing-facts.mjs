@@ -1,5 +1,7 @@
+/** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Manual observations enter canonical fact coordinates; declarations and
  * execution/notification conclusions are never rewritten by these commands. */
+import { appendFactHistory } from '#server/engine/room/records/facts.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { applyRuleFactAction, RULE_FACT_ACTIONS } from '#server/engine/rule-fact-actions.mjs';
 import { reject as fail } from '#server/engine/room/authority.mjs';
@@ -11,7 +13,7 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const clone = structuredClone;
-const recordPaths = ['current.ruleFacts', 'current.ruleFactOperations', 'current.manualRuleHistory'];
+const recordPaths = ['current.records.facts.entries', 'current.ruleFactOperations', 'current.manualRuleHistory'];
 const phases = ['pregame', 'playing', 'postgame', 'settlement'];
 function fields(payload, allowed) {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', 'expectedScope', 'version', ...allowed].includes(key))) fail('登记命令包含无效字段');
@@ -21,6 +23,7 @@ function note(payload) {
   return (payload.note ?? '').trim();
 }
 function actor(ctx) { return { isJudge: ctx.actor.role === 'judge', name: ctx.session?.name ?? ctx.actor.name }; }
+/** @param {DraftRoom} room */
 function request(room, id, commandType) {
   const use = declarationUses(room).find(row => row.id === id);
   if (!use || declarationReview(room, use)?.status !== 'approved' || use.withdrawal.active || use.kind === 'copy')
@@ -31,24 +34,28 @@ function request(room, id, commandType) {
   if (!definition?.registrations?.some(registration => registration.command === commandType)) fail('动物声明类型不符', 409);
   return use;
 }
+/** @param {DraftRoom} room */
 function subject(room, use) {
   const id = use.actorType === 'god' ? room.current.god?.boundPlayerId : use.playerId;
   if (id == null || !room.players.some(player => player.id === id)) fail('请先完成技能实际主体绑定', 409);
   return id;
 }
+/** @param {DraftRoom} room */
 function player(room, id) { if (!room.players.some(player => player.id === id)) fail('选手不存在'); return id; }
 function effectRound(use) {
   const value = use.payload.effectiveRound ?? use.payload.gameRound + 1;
   if (!integer(value)) fail('声明生效回合无效', 409); return value;
 }
+/** @param {DraftRoom} room */
 function checkObservedRound(room, gameRound) {
   if (!integer(gameRound)) fail('实际游戏回合无效');
   const terminal = room.current.ruleProjection?.terminal;
   if (terminal?.state === 'known' && terminal.value < gameRound) fail('不能登记真实终局之后的观察', 409);
-  const clocks = (room.current.ruleFacts ?? []).filter(row => row.kind === 'game.clock' && row.status === 'accepted'
+  const clocks = (room.current.records.facts.entries ?? []).filter(row => row.kind === 'game.clock' && row.status === 'accepted'
     && sameRuleFactScope(row.scope, roomScope(room)));
-  if (clocks.some(row => row.value.gameRound < gameRound)) fail('尚未到实际观察回合', 409);
+  if (clocks.some(row => row.kind === 'game.clock' && row.value.gameRound < gameRound)) fail('尚未到实际观察回合', 409);
 }
+/** @param {DraftRoom} work */
 function audit(work, payload, ctx, facts = [], detail = {}) {
   work.current.manualRuleHistory ??= [];
   work.current.manualRuleHistory.push({ id: ctx.id(), type: payload.type, at: ctx.at, source: ctx.session?.role ?? ctx.actor.role,
@@ -57,9 +64,10 @@ function audit(work, payload, ctx, facts = [], detail = {}) {
     note: note(payload), requestId: payload.requestId ?? null, factIds: facts.map(row => row.factId),
     observation: clone(detail) });
 }
+/** @param {DraftRoom} work */
 function factOperation(work, payload, ctx, fact, ordinal = 0) {
   const operationId = payload.operationId ? `${payload.operationId}${ordinal ? `-${ordinal}` : ''}` : `manual-fact-${ctx.id()}-${ordinal}`;
-  const existing = (work.current.ruleFacts ?? []).find(row => row.kind === fact.kind && row.status !== 'withdrawn'
+  const existing = (work.current.records.facts.entries ?? []).find(row => row.kind === fact.kind && row.status !== 'withdrawn'
     && sameRuleFactScope(row.scope, roomScope(work)) && isDeepStrictEqual(row.key, fact.key));
   if (existing && payload.version !== existing.version) fail('事实已变化，请刷新后以当前版本更正', 409);
   const action = { type: existing ? 'revise_rule_fact' : 'record_rule_fact', operationId,
@@ -68,25 +76,29 @@ function factOperation(work, payload, ctx, fact, ordinal = 0) {
     key: fact.key, value: fact.value, note: note(payload) || '人工实际观测' };
   return applyRuleFactAction(work, action, actor(ctx), fail, { now: () => ctx.at, id: ctx.id });
 }
+/** @param {DraftRoom} work */
 function pendingArmor(work, payload, ctx, value) {
   if (payload.expectedScope && !sameRuleFactScope(payload.expectedScope, roomScope(work))) fail('对局已变化，请刷新后填写', 409);
   const fact = FACT_DEFINITIONS.find(row => row.kind === 'armor.initial');
   let data; try { data = fact.manual.validate(work, { key: {}, value }); } catch (error) { fail(error.message); }
-  const records = clone(work.current.ruleFacts ?? []), scope = roomScope(work);
-  let record = records.find(row => row.kind === 'armor.initial' && row.status !== 'withdrawn' && sameRuleFactScope(row.scope, scope));
+  const records = clone(work.current.records.facts.entries ?? []), scope = roomScope(work);
+  /** @type {Extract<import('../records/fact-record-types.js').FactEntry, {kind:'armor.initial'}>|undefined} */
+  let record = records.filter(row => row.kind === 'armor.initial')
+    .find(row => row.status !== 'withdrawn' && sameRuleFactScope(row.scope, scope));
   if (record && (record.status !== 'pending' || payload.version !== record.version)) fail('已核实或已变更初甲只能由裁判以当前版本更正', 409);
   const operationId = payload.operationId ?? `manual-fact-${ctx.id()}-0`;
   const by = { role: 'player', name: ctx.session.name, playerId: ctx.actor.playerId };
-  if (!record) { record = { id: ctx.id(), kind: 'armor.initial', scope, version: 0, authority: 'human', createdAt: ctx.at, history: [] }; records.push(record); }
+  if (!record) { record = /** @type {Extract<import('../records/fact-record-types.js').FactEntry, {kind:'armor.initial'}>} */ ({
+    id: ctx.id(), kind: 'armor.initial', scope, ...clone(data), status: 'pending', version: 0, authority: 'human', createdAt: ctx.at, history: [] }); records.push(record); }
   Object.assign(record, clone(data), { version: record.version + 1, status: 'pending', updatedAt: ctx.at });
-  record.history.push({ version: record.version, key: clone(record.key), value: clone(record.value), status: 'pending',
-    actor: by, at: ctx.at, note: note(payload), operationId });
-  work.current.ruleFacts = records;
+  appendFactHistory(record, { actor: by, at: ctx.at, note: note(payload), operationId });
+  work.current.records.facts.entries = records;
   work.current.ruleFactOperations = [...(work.current.ruleFactOperations ?? []), { id: operationId, actor: by, factId: record.id }];
   return { factId: record.id };
 }
-function patch(work) { return { patch: { 'current.ruleFacts': work.current.ruleFacts ?? [],
+function patch(work) { return { patch: { 'current.records.facts.entries': work.current.records.facts.entries ?? [],
   'current.ruleFactOperations': work.current.ruleFactOperations ?? [], 'current.manualRuleHistory': work.current.manualRuleHistory ?? [] } }; }
+/** @param {import('../records/room-record-types.js').DraftCommandCallback} mutate */
 function command(type, mutate, authority = ['judge'], allowedPhases = phases) {
   return { type, authority, phases: allowedPhases, recordPaths,
     validate(previous, payload, ctx) { mutate(clone(previous), payload, { ...ctx, id: () => 'validation-fact-operation-0001' }); },

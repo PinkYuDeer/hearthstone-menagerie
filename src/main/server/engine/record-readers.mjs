@@ -1,3 +1,5 @@
+import { eliminationValues, factInput } from '#server/engine/rules/shared/fact-records.mjs';
+import { effectiveEvents, physicalEliminationTiming } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Persisted-record readers kept after the stage 08 cutover.
  *
@@ -11,7 +13,7 @@ import { declarationUses, declarationReview } from '#server/engine/rules/shared/
 import { animalKeyOf, isAnimalKey, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { loadAnimal, loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
-import { effectiveCombatEvents, combatScope, combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
+import { combatScope } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { animalHolderIds } from '#server/engine/rules/shared/animal-holders.mjs';
 import { lionEvidenceDigest, lionScope, sameLionScope } from '#server/engine/rules/adapters/lion-evidence.mjs';
@@ -81,11 +83,11 @@ function godStartRound(room, request) {
 }
 
 export function eliminationRoundFor(room, playerId) {
-  const confirmed = room.current?.eliminationRounds?.[playerId];
-  const timing = combatEliminationTiming(room, playerId);
+  const confirmed = eliminationValues(room)[playerId];
+  const timing = physicalEliminationTiming(room, playerId);
   if (confirmed != null && timing?.authority !== 'ingest_auto') return integer(confirmed, 1, GAME_ROUND_LIMIT, '确认淘汰回合');
   // D4: a late earlier observation corrects the death; arrival order is not time.
-  const lethalRounds = effectiveCombatEvents(room).filter(event => event.lethal !== false && event.victimId === playerId)
+  const lethalRounds = effectiveEvents(room).map(factInput).filter(event => event.lethal !== false && event.victimId === playerId)
     .map(event => integer(event.gameRound, 1, GAME_ROUND_LIMIT, '真实淘汰回合'));
   if (lethalRounds.length) return Math.min(...lethalRounds, ...(timing ? [timing.round] : []));
   if (confirmed != null) return integer(confirmed, 1, GAME_ROUND_LIMIT, '确认淘汰回合');
@@ -245,7 +247,7 @@ export function currentLionBinding(room, request) {
 }
 
 function recordContext() {
-  return { effectiveCombatEvents, combatScope, roleForSkill, godStartRound, bearImmunityWindows, deriveGrants,
+  return { effectiveCombatEvents: source => effectiveEvents(source).map(factInput), combatScope, roleForSkill, godStartRound, bearImmunityWindows, deriveGrants,
     isArmorSkill, reflectionLayerLedger, eliminationRoundFor, assertArchivedRound, loadAnimal,
     sameLionScope, lionEvidenceDigest, lionScope };
 }

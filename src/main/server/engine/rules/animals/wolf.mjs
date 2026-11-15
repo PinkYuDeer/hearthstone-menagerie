@@ -1,3 +1,4 @@
+import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 /** 白狼：赛前选三名目标，真正击杀目标加二分，被目标真正击杀减二分；普通胜利或伤害不计。
  * 依据：图鉴「狩猎」、清单 2.6、用户 D3/D4/D5；最后确认：2026-11-11（结构整理，沿用现行规则与原分数）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
@@ -196,11 +197,12 @@ export default defineAnimal({
       const { room, request, start, others, choose, helpers } = ctx;
       if (helpers.endedRound != null || helpers.unresolvedSkills
         || room.current.records?.draft?.godAnimalKey && !room.current.god?.boundPlayerId
-        || (room.current.combatReports ?? []).some(report => report.skillRequestId === request.id)
+        || factRecordRows(room, 'combatClaims').map(factInput).some(report => report.skillRequestId === request.id)
         || helpers.marked(`combat:${request.id}`)) return null;
       // 待确认的致死报告已占用同一死亡；只狩猎尚未被占用的声明目标。
-      const lethal = [...(room.current.combatEvents ?? []).filter(event => event.lethal !== false),
-        ...(room.current.combatReports ?? []).filter(report => report.status === 'pending' && report.lethal !== false)];
+      const lethal = [...factRecordRows(room, 'combatEvents').map(factInput).filter(event => event.lethal !== false),
+        ...factRecordRows(room, 'combatClaims').filter(record => factReviewState(record) === 'pending')
+          .map(factInput).filter(report => report.lethal !== false)];
       const victimId = choose((request.payload.targetIds ?? []).filter(id => id !== request.playerId
         && !lethal.some(event => event.victimId === id)));
       if (!victimId) return null;

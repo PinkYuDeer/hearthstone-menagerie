@@ -1,3 +1,4 @@
+import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 /** 蜣螂：局后由上帝与最终前四各投一张记名票，再按终点酒馆等级独立加分。
  * 五票未齐不是零票；共生主体生效前已出局时整项无效，不要求投票。
  * 依据：主站 1107 图鉴与酒馆清道夫原规则；最后确认：2026-11-13。 */
@@ -113,7 +114,7 @@ const registrations = [
     schema: { type: 'object', required: ['vote'], additionalProperties: false, properties: { vote: { type: 'boolean' } } },
     authorize(_data, { room, actor, instance, participant }) {
       if (!eligibleVoters(room).some(voter => voter.kind === participant?.kind && voter.id === participant?.id)) return false;
-      const death = room.current?.eliminationRounds?.[instance.subject];
+      const death = eliminationValues(room)[instance.subject];
       if (instance.grantWindow.from > 1 && Number.isSafeInteger(death) && death < instance.grantWindow.from) return false;
       return actor.role === 'judge' || actor.role === 'player'
         && participant.kind === 'player' && actor.playerId === participant.id;

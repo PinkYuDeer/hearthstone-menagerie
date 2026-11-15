@@ -1,3 +1,4 @@
+/** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 import { reject } from '#server/engine/room/authority.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { deriveGrants, animalForUse } from '#server/engine/rules/kernel/grants.mjs';
@@ -28,6 +29,7 @@ function actorRecord(actor) {
   return Object.fromEntries(['role', 'id', 'playerId', 'name'].filter(key => actor[key] !== undefined)
     .map(key => [key, actor[key]]));
 }
+/** @param {DraftRoom} room */
 function selectedSource(room, payload, ruleSet) {
   const grants = deriveGrants(room, ruleSet).filter(instance => instance.instanceId === payload.instanceId
     && instance.state === 'active' && instance.subject != null);
@@ -49,6 +51,7 @@ function selectedSource(room, payload, ruleSet) {
     reject('请选择唯一有效技能声明', 409);
   return { instance, definition, use: uses[0] ?? null };
 }
+/** @param {DraftRoom} room */
 function prepare(room, payload, ctx) {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', 'instanceId', 'useId', 'registrationId',
     'participant', 'payload'].includes(key))) reject('能力输入包含无效字段');
@@ -89,18 +92,21 @@ function prepare(room, payload, ctx) {
 
 const record = {
   type: 'record_animal_input', authority: ['player', 'judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
-  recordPaths: ['current.abilityInputs'],
+  recordPaths: ['current.records.facts.abilityInputs'],
+  /** @param {DraftRoom} room */
   validate(room, payload, ctx) { prepare(room, payload, ctx); },
+  /** @param {DraftRoom} room
+   * @returns {import('../records/room-record-types.js').DraftCommandResult} */
   write(room, payload, ctx) {
-    const value = prepare(room, payload, ctx), previous = room.current.abilityInputs ?? [];
+    const value = prepare(room, payload, ctx), previous = room.current.records.facts.abilityInputs ?? [];
     const useId = value.use?.id ?? null;
     const prior = previous.findLast(row => row.instanceId === value.instance.instanceId && row.useId === useId
       && row.registrationId === payload.registrationId && same(row.participant, value.participant) && same(row.scope, ctx.scope));
-    const entry = { id: ctx.id(), instanceId: value.instance.instanceId, useId, animalKey: value.instance.animalKey,
+    const entry = /** @type {import('../records/fact-record-types.js').AbilityInput} */ ({ id: ctx.id(), instanceId: value.instance.instanceId, useId, animalKey: value.instance.animalKey,
       registrationId: payload.registrationId, participant: clone(value.participant), scope: clone(ctx.scope),
       basis: clone(value.basis), payload: clone(value.payload), actor: clone(value.actor), recordedAt: ctx.at,
-      supersedesId: prior?.id ?? null };
-    return { patch: { 'current.abilityInputs': [...clone(previous), entry] } };
+      supersedesId: prior?.id ?? null });
+    return { patch: { 'current.records.facts.abilityInputs': [...clone(previous), entry] } };
   },
 };
 

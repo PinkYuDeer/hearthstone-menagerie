@@ -111,7 +111,7 @@ function affordability(room, payload) {
   if (payload.evidenceDigest !== undefined && (typeof payload.evidenceDigest !== 'string'
     || payload.evidenceDigest.length > 128)) fail('证据摘要无效');
   const scope = roomScope(room);
-  const rows = (room.current.ruleFacts ?? []).filter(row => row.kind === 'tavern.affordability'
+  const rows = (room.current.records.facts.entries ?? []).filter(row => row.kind === 'tavern.affordability'
     && row.status === 'accepted' && sameRuleFactScope(row.scope, scope)
     && row.key?.playerId === payload.playerId && row.key?.gameRound === payload.gameRound);
   if (rows.length !== 1) fail('没有当前回合的升本能力事实', 409);
@@ -122,7 +122,7 @@ function affordability(room, payload) {
 }
 const commands = [
   definition('review_formal_upgrade_affordability', ['judge'],
-    ['current.ruleFacts', 'current.ruleFactOperations', 'current.manualRuleHistory'], affordability,
+    ['current.records.facts.entries', 'current.ruleFactOperations', 'current.manualRuleHistory'], affordability,
     (room, payload, ctx, value) => {
       const work = clone(room);
       const result = applyRuleFactAction(work, { type: 'revise_rule_fact', factId: value.record.id,
@@ -135,7 +135,7 @@ const commands = [
         fromVersion: value.record.version, note: value.note, at: ctx.at, actor: actor(ctx),
         scope: clone(ctx.scope) };
       work.current.manualRuleHistory = [...(work.current.manualRuleHistory ?? []), review];
-      return { 'current.ruleFacts': work.current.ruleFacts ?? [],
+      return { 'current.records.facts.entries': work.current.records.facts.entries ?? [],
         'current.ruleFactOperations': work.current.ruleFactOperations ?? [],
         'current.manualRuleHistory': work.current.manualRuleHistory };
     }),
@@ -175,16 +175,17 @@ const commands = [
 ];
 for (const type of SETTLEMENT_FACT_ACTIONS) commands.push({ type,
   authority: type === 'review_settlement_fact' ? ['judge'] : type === 'submit_settlement_fact' ? ['player'] : ['player', 'judge'],
-  phases: ['postgame', 'settlement'], recordPaths: ['current.settlementFacts', 'current.settlementFactOperations'],
+  phases: ['postgame', 'settlement'], recordPaths: ['current.records.facts.settlementClaims', 'current.settlementFacts', 'current.settlementFactOperations'],
   validate(room, payload, ctx) { settlement(room, payload, { ...ctx, id: () => 'validate-settlement-fact' }); },
   write(room, payload, ctx) { return settlement(room, payload, ctx); } });
 function settlement(room, payload, ctx) {
   const work = clone(room), context = { isJudge: ctx.actor.role === 'judge', name: ctx.session?.name ?? ctx.actor.name, playerId: ctx.actor.playerId ?? null };
-  const existing = work.current.settlementFacts?.find(row => row.id === payload.factId);
+  const existing = work.current.records.facts.settlementClaims.find(row => row.id === payload.factId);
   if (existing?.scope && !sameScope(existing.scope, ctx.scope)) fail('结算补充事实范围已变化', 409);
   const result = applySettlementFactAction(work, payload, context, fail, { now: () => ctx.at, id: ctx.id });
-  if (result.changed) work.current.settlementFacts.find(row => row.id === result.factId).scope = clone(ctx.scope);
-  return { patch: { 'current.settlementFacts': work.current.settlementFacts ?? [],
+  if (result.changed) work.current.records.facts.settlementClaims.find(row => row.id === result.factId).scope = clone(ctx.scope);
+  return { patch: { 'current.records.facts.settlementClaims': work.current.records.facts.settlementClaims,
+    'current.settlementFacts': work.current.settlementFacts ?? [],
     'current.settlementFactOperations': work.current.settlementFactOperations ?? [] } };
 }
 export const POSTGAME_DECISION_COMMANDS = commands;

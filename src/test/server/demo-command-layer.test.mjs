@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -110,14 +111,14 @@ test('the first-round teaching example and the deer refresh hook stay isolated t
 
 test('demo-facts registers simulated physical facts only, once per coordinate', () => {
   const players = ['a', 'b', 'c'].map(id => ({ id }));
-  const room = (overrides = {}) => ({ phase: 'playing', roundNumber: 1, players,
-    current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, skills: [], ruleFacts: [], combatEvents: [], battleReports: [], combatReports: [],
-      damageReports: [], eliminationRounds: {}, physicalRankings: [null, 'b', null], ...overrides } });
+  const room = (factInputs = {}) => ({ phase: 'playing', roundNumber: 1, players,
+    current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: { ...createFactRecords(), physicalPlacements: [null, 'b', null], ...factInputs } }, skills: [], combatEvents: [], battleReports: [], combatReports: [],
+      damageReports: [] } });
   assert.equal(demoOpeningFactPlan(room(), 'judge-token').payload.kind, 'armor.initial');
-  assert.equal(demoOpeningFactPlan(room({ ruleFacts: [{ kind: 'armor.initial', status: 'accepted' }] }), 'judge-token'), null);
-  assert.equal(demoFactPlan(room({ physicalRankings: [null, null, null] }), 'judge-token'), null);
+  assert.equal(demoOpeningFactPlan(room({ entries: [{ kind: 'armor.initial', status: 'accepted' }] }), 'judge-token'), null);
+  assert.equal(demoFactPlan(room({ physicalPlacements: [null, null, null] }), 'judge-token'), null);
   const plans = [demoOpeningFactPlan(room(), 'judge-token'),
-    demoFactPlan(room({ eliminationRounds: { b: 10 }, combatEvents: [{ victimId: 'b', killerId: 'a', gameRound: 10, lethal: true }] }), 'judge-token')];
+    demoFactPlan(room({ factInputs: { eliminationRounds: { b: 10 }, combatEvents: [{ id: 'module-kill', victimId: 'b', killerId: 'a', gameRound: 10, lethal: true }] } }), 'judge-token')];
   for (const plan of plans.filter(Boolean)) {
     assert.match(plan.payload.type, /^(record|revise|withdraw)_rule_fact$/);
     assert.ok(PHYSICAL_FACT_KINDS.has(plan.payload.kind), plan.payload.kind);

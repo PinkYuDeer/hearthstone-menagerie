@@ -1,3 +1,4 @@
+import { factRecords, factRecordRows, factInput, factReview, placementValues, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Physical dependency fingerprints; no prior score, effect or rule-state caches. */
 import { createHash } from 'node:crypto';
@@ -52,15 +53,30 @@ const domain = value => Array.isArray(value) ? value.map(domain) : value && type
   ? Object.fromEntries(Object.entries(value).filter(([key]) => !audit.has(key))
     .map(([key, child]) => [key, key === 'reviewedAt' ? Boolean(child) : domain(child)])) : value;
 
+/** Exact legacy semantic hash domain only. This material never becomes a room record or reader input. */
+const digestRecords = (room, collection) => factRecordRows(room, collection).map(record => {
+  const input = factInput(record), review = factReview(record);
+  const material = { ...input, ...review };
+  for (const key of ['manualHistory', 'manualRevisionHistory', 'history']) {
+    if (!input[key] || !review?.[key]) continue;
+    material[key] = input[key].map((entry, index) => ({ ...entry, ...review[key][index],
+      ...(entry.previous || review[key][index]?.previous
+        ? { previous: { ...entry.previous, ...review[key][index]?.previous } } : {}) }));
+  }
+  return material;
+});
+
 export function coverageFingerprint(room, dependencies) {
   const current = room.current ?? {};
   // Finite reviews also depend on the physical endpoints that bound their range.
   const kinds = new Set([...dependencies.factKinds, 'game.terminal', 'eliminationRound', 'placement.final']);
   const factRows = values => rows(domain((values ?? []).filter(row => kinds.has(row.kind))));
-  const ledger = current.ingestSettlementLedger;
-  const settlement = ledger ? { scope: ledger.scope,
-    ownership: select(ledger.ownership, ['placements', 'slots', 'eliminations']),
-    acceptedFacts: select(ledger.acceptedFacts, ['placements',
+  const ledger = current.ingestSettlementLedger, facts = factRecords(room), manual = facts?.settlementOwnership;
+  const ownership = Object.fromEntries(['placements', 'slots', 'eliminations'].map(group =>
+    [group, { ...ledger?.ownership?.[group], ...manual?.[group] }]));
+  const settlement = ledger || manual?.scope ? { scope: ledger?.scope ?? manual.scope,
+    ownership: select(ownership, ['placements', 'slots', 'eliminations']),
+    acceptedFacts: select(ledger?.acceptedFacts, ['placements',
       ...(kinds.has('board.recruitStart') ? ['roundStartBoards'] : [])]) } : undefined;
   const declarations = declarationUses(room).map(use => {
     const review = declarationReview(room, use);
@@ -77,14 +93,14 @@ export function coverageFingerprint(room, dependencies) {
   return coverageHash({ dependencies, scope: coverageScope(room), picks: current.records?.draft?.picks,
     declarations: rows(declarations.map(row => ({ ...domain(row), createdAt: row.createdAt }))),
     god: { borrowedAnimalKey: current.records?.draft?.godAnimalKey ?? null, manualBinding: current.god?.manualBinding ?? null },
-    roster: rows((room.players ?? []).map(row => ({ id: row.id }))), physicalRankings: current.physicalRankings,
-    eliminationRounds: current.eliminationRounds, ruleFacts: factRows(current.ruleFacts),
+    roster: rows((room.players ?? []).map(row => ({ id: row.id }))), physicalRankings: placementValues(room),
+    eliminationRounds: eliminationValues(room), ruleFacts: factRows(facts?.entries),
     settlement: domain(settlement),
     ingestFactPool: current.ingestFactPool ? { scope: current.ingestFactPool.scope,
       facts: factRows(current.ingestFactPool.facts) } : undefined,
-    combat: rows(domain(current.combatEvents)),
-    claims: rows(domain(current.combatReports)),
-    battles: kinds.has('battle.result') || kinds.has('survival.killable') || kinds.has('battle.courage') ? rows(domain(current.battleReports)) : [],
-    damage: kinds.has('damage') ? rows(domain(current.damageReports)) : [],
+    combat: rows(domain(digestRecords(room, 'combatEvents'))),
+    claims: rows(domain(digestRecords(room, 'combatClaims'))),
+    battles: kinds.has('battle.result') || kinds.has('survival.killable') || kinds.has('battle.courage') ? rows(domain(digestRecords(room, 'battleClaims'))) : [],
+    damage: kinds.has('damage') ? rows(domain(digestRecords(room, 'damageClaims'))) : [],
     earlyEnd: select(current, ['manualEarlyGameEnd', 'manualEarlyGameEndGeneration', 'earlyGameEndObservations']) });
 }

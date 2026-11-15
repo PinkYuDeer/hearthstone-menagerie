@@ -42,12 +42,12 @@ test('generic manual fact records are scoped, readable and exactly replayed with
   assert.equal(facts(f).get('game.clock').value.gameRound, 11);
   record(f, 'game.clock', {}, { gameRound: 11, phase: 'recruit' }, operationId);
   assert.equal(f.calls() - count, 1); assert.deepEqual(f.engine.serialize(), state);
-  assert.equal(f.raw().current.ruleFacts[0].authority, 'human');
+  assert.equal(f.raw().current.records.facts.entries[0].authority, 'human');
 });
 
 test('generic revision/withdrawal preserve original history and reject stale versions atomically', () => {
   const f = setup(); record(f, 'eliminationRound', { playerId: ids(f)[1] }, { gameRound: 10 });
-  const first = f.raw().current.ruleFacts[0];
+  const first = f.raw().current.records.facts.entries[0];
   f.act(f.judge, 'revise_rule_fact', { factId: first.id, version: 1, key: first.key, value: { gameRound: 12 },
     note: 'correct actual time', operationId: 'measurement-revise-operation-0001' });
   const state = f.engine.serialize();
@@ -56,7 +56,7 @@ test('generic revision/withdrawal preserve original history and reject stale ver
     value: { gameRound: 15 }, note: 'stale', operationId: 'measurement-stale-operation-0001' }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), state);
   f.act(f.judge, 'withdraw_rule_fact', { factId: first.id, version: 2, note: 'withdraw observation', operationId: 'measurement-withdraw-operation-01' });
-  const saved = f.raw().current.ruleFacts[0];
+  const saved = f.raw().current.records.facts.entries[0];
   assert.deepEqual(saved.history.map(row => row.value.gameRound), [10, 12, 12]);
   assert.equal(saved.status, 'withdrawn'); assert.equal(facts(f).get('eliminationRound', first.key).state, 'unknown');
 });
@@ -76,7 +76,7 @@ test('lion original full recruitment board is a shared physical fact and never r
   f.act(f.judge, 'record_lion_survivor_board', { requestId: 'measurement-use', gameRound: 11, players, confirmed: true, note: 'actual recruit board' });
   assert.deepEqual(f.raw().current.skills, skills); assert.equal(f.calls() - count, 1);
   assert.equal(facts(f).get('board.recruitStart', { gameRound: 11 }).state, 'known');
-  assert.deepEqual(f.raw().current.ruleFacts[0].value.players, players);
+  assert.deepEqual(f.raw().current.records.facts.entries[0].value.players, players);
   assert.equal(f.raw().current.manualRuleHistory[0].scope.roomId, f.room.id);
   assert.equal(f.raw().current.lionSurvivorBoards, undefined);
 });
@@ -101,7 +101,7 @@ test('fox manual actual pairing writes physical coordinates, supports real corre
   assert.equal(facts(f).get('opponent.next', { playerId: ids(f)[0], gameRound: 11 }).state, 'unknown');
   f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[2], gameRound: 11, ghost: true, version: 1 });
   assert.equal(facts(f).get('opponent.actual', { playerId: ids(f)[0], gameRound: 11 }).value.ghost, true);
-  assert.equal(f.raw().current.ruleFacts[0].history.length, 2); assert.deepEqual(f.raw().current.skills, skills);
+  assert.equal(f.raw().current.records.facts.entries[0].history.length, 2); assert.deepEqual(f.raw().current.skills, skills);
 });
 
 test('fox self/incorrect-round and forged companion origin are rejected atomically', () => {
@@ -124,7 +124,7 @@ test('hawk initial armor uses complete eight-player physical map and retains ori
 test('real hawk owner submits pending physical measurement, judge accepts the same version and wrong owner cannot impersonate reviewer', () => {
   const f = setup('goshawk', {}), values = Object.fromEntries(ids(f).map((id, index) => [id, index]));
   f.act(f.players[0], 'declare_hawk_armor', { requestId: 'measurement-use', payload: { initialArmorByPlayer: values } });
-  const pending = f.raw().current.ruleFacts[0];
+  const pending = f.raw().current.records.facts.entries[0];
   assert.equal(pending.status, 'pending'); assert.equal(pending.authority, 'human');
   assert.equal(pending.history[0].actor.role, 'player'); assert.equal(pending.history[0].actor.playerId, ids(f)[0]);
   assert.equal(facts(f).get('armor.initial').state, 'unknown');
@@ -141,7 +141,7 @@ test('hawk window observation stores cumulative audit without inventing per-turn
   const payload = { requestId: 'measurement-use', playerId: ids(f)[1], fromRound: 1, throughRound: 4, used: 3,
     digest: 'a'.repeat(64), terminalKind: 'none', windowClosed: false, thirdChoiceRound: 4, note: 'three measured selections' };
   f.act(f.judge, 'record_hawk_manual_evidence', payload);
-  assert.equal(f.raw().current.ruleFacts.length, 0); assert.equal(f.raw().current.manualRuleHistory[0].observation.used, 3);
+  assert.equal(f.raw().current.records.facts.entries.length, 0); assert.equal(f.raw().current.manualRuleHistory[0].observation.used, 3);
   assert.equal(f.raw().current.executionConfirmations, undefined);
   f.act(f.judge, 'record_hawk_manual_evidence', { ...payload, fromRound: 4, throughRound: 4 });
   assert.equal(facts(f).get('darkGift.count', { playerId: ids(f)[1], gameRound: 4 }).value.used, 3);

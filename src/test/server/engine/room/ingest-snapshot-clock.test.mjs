@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +13,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], at = '2026-11-08T18:00:00.
 function room() {
   return { id: 'clock-room', phase: 'playing', revision: 100, roundNumber: 1, rounds: [],
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, accountId: `account-${id}` })),
-    current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, skills: [], god: {}, ruleFacts: [] } };
+    current: { records: { declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), entries: [] }}, skills: [], god: {}} };
 }
 const recruit = round => ({ kind: 'player_snapshot', gameRound: round, phase: 'recruit',
   payload: { boundary: 'round_start', quality: 'observed_partial', players: ids.map((_, index) => ({ playerId: index + 1, health: 30, armor: 0 })) } });
@@ -92,7 +93,7 @@ test('new no-clock seal clears stale automatic clock, preserves manual clock pri
   const input = room(), first = snapshot(input, [{ events: [recruit(4)] }]);
   let committed = apply(input, acceptIngestSnapshot(input, first, { at, id: () => 'first-clock' }).patch);
   committed = apply(committed, snapshotClockPatch(committed, first).patch);
-  committed.current.ruleFacts.push({ id: 'human-clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
+  committed.current.records.facts.entries.push({ id: 'human-clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
     scope: { roomId: input.id, roomRound: 1, attemptId: null }, version: 1, status: 'accepted', authority: 'human', history: [], createdAt: at });
   assert.equal(createRoomFacts(committed).get('game.clock').value.gameRound, 3);
   const unavailable = snapshot(input, [{ events: [recruit(4), gap(4)] }]);

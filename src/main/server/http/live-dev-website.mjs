@@ -1,3 +1,4 @@
+import { factRecordRows, factInput, factReviewState, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 // This projection is used only behind the authenticated, isolated test console.
 // Game observations and website declarations deliberately keep their own sources.
 const secret = /token|password|proof|cookie|secret|authorization|cipher/i;
@@ -30,7 +31,7 @@ export function websiteRecordsForDev(room, governance = []) {
       binding: !snapshot.confirmed ? Object.values(room.liveTest?.automation?.participants ?? {}).find(p => p.roomPlayerId === player.id) ?? null : null,
     }, n, status);
     add('ranking', 'site_rankings', `ranks:${n}`, { rankings: snapshot.rankings ?? [],
-      eliminationRounds: snapshot.eliminationRounds ?? {}, confirmedAt: snapshot.confirmedAt ?? null }, n, status);
+      eliminationRounds: eliminationValues({ current: snapshot }), confirmedAt: snapshot.confirmedAt ?? null }, n, status);
     for (const skill of snapshot.skills ?? []) {
       add('skills', 'animal_skill', skill.id, skill, n, skill.status);
       if (skill.payload && Object.keys(skill.payload).some(key => /predict|guess|roll|random|dice|winnerId|lastId/i.test(key)))
@@ -45,12 +46,15 @@ export function websiteRecordsForDev(room, governance = []) {
     if (snapshot.adjustments && Object.keys(snapshot.adjustments).length)
       add('scoring', 'judge_adjustments', `adjustments:${n}`, snapshot.adjustments, n, status);
     if (snapshot.godResult) add('scoring', 'god_score', `god-score:${n}`, snapshot.godResult, n, status);
-    for (const field of ['combatEvents', 'combatReports', 'battleReports', 'achievementReports', 'postgameCombatChecks', 'damageReports'])
-      for (const [i, row] of (snapshot[field] ?? []).entries()) add('review', field, row.id ?? `${field}:${n}:${i}`, row, n, row.status ?? status);
-    for (const [i, row] of (snapshot.achievementReports ?? []).entries()) if (Number.isSafeInteger(row.coinCap))
-      add('economy', 'declared_coin_cap', row.id ?? `coin-cap:${n}:${i}`, { ...row,
-        origin: 'player_declaration', verified: row.status === 'approved', automatic: false,
-      }, n, row.status ?? 'pending');
+    for (const collection of ['combatEvents', 'combatClaims', 'battleClaims', 'achievementClaims', 'coverageClaims', 'damageClaims'])
+      for (const row of factRecordRows({ current: snapshot }, collection))
+        add('review', collection, factInput(row).id, row, n, factReviewState(row) ?? status);
+    for (const row of factRecordRows({ current: snapshot }, 'achievementClaims')) {
+      const input = factInput(row);
+      if (Number.isSafeInteger(input.coinCap)) add('economy', 'declared_coin_cap', input.id, { ...input,
+        origin: 'player_declaration', verified: factReviewState(row) === 'approved', automatic: false,
+      }, n, factReviewState(row) ?? 'pending');
+    }
     for (const [i, notice] of (snapshot.notices ?? []).entries()) add('provenance', 'notification', notice.id ?? `notice:${n}:${i}`, notice, n, notice.status);
   }
   add('scoring', 'tournament_totals', `totals:${room.id}`, { totals: room.totals ?? {}, baseScores: room.baseScores ?? [], winnerIds: room.winnerIds ?? [] }, currentNumber, room.phase === 'finished' ? 'confirmed' : 'current');

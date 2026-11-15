@@ -231,9 +231,9 @@ test('physical conflict logging follows committed facts, deduplicates unchanged 
   await f.transact('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'C' }, value: { gameRound: 20 },
     operationId: 'store-manual-death-same-value' });
   assert.equal(logs.length, 1, 'source identity changes without a new contradiction do not repeat the error');
-  const fact = f.engine.storedRoom(f.physicalId).current.ruleFacts.find(row => row.kind === 'eliminationRound');
+  const fact = f.engine.storedRoom(f.physicalId).current.records.facts.entries.find(row => row.kind === 'eliminationRound');
   const revise = gameRound => f.transact('revise_rule_fact', { factId: fact.id,
-    version: f.engine.storedRoom(f.physicalId).current.ruleFacts.find(row => row.id === fact.id).version,
+    version: f.engine.storedRoom(f.physicalId).current.records.facts.entries.find(row => row.id === fact.id).version,
     key: fact.key, value: { gameRound }, note: '核对实际淘汰回合', operationId: 'store-death-revision-' + gameRound });
   await revise(12);
   assert.equal(logs.length, 1);

@@ -197,7 +197,7 @@ test('G14/G24 pending supplemental fact → preparation allowed, archive confirm
     assert.equal(gate.ok, false); assert.ok(gate.blockers.some(row => row.category === 'review'));
     assert.throws(() => s.act(action), { status: 409 });
   }
-  const fact = raw(s).current.settlementFacts[0];
+  const fact = raw(s).current.records.facts.settlementClaims[0];
   s.act('review_settlement_fact', { operationId: 'review-fact-operation-0001', factId: fact.id, version: fact.version,
     approved: true, note: 'confirmed controlled test fact' });
   assert.equal(evaluateLifecycleAction(raw(s), derive(s), 'confirm_settlement').ok, true);

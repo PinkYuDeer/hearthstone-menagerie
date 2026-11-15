@@ -2,6 +2,7 @@ import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 
@@ -13,9 +14,8 @@ export function room({ cat = false, phase = 'playing' } = {}) {
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1, sessionToken: `player-${id}`, membership: 'active' })),
     judges: [{ id: 'J', name: 'Judge' }], rounds: [], betaGameAttempts: [],
     current: { records: { draft: { ...createDraftRecords(), picks: cat ? { A: 'cat' } : {} },
-      declarations: createDeclarationRecords() },
-      physicalRankings: [], eliminationRounds: {}, skills: [],
-      god: {}, ruleFacts: [], adjustments: {}, notes: {}, combatEvents: [], combatReports: [],
+      declarations: createDeclarationRecords(), facts: createFactRecords() },
+      skills: [], god: {}, adjustments: {}, notes: {}, combatReports: [],
       battleReports: [], damageReports: [] } };
   if (cat) {
     input.phase = 'playing';
@@ -53,7 +53,7 @@ export function setup(commands = [command()], options = {}, input = room()) {
     } };
 }
 export function physicalFact(input, kind, key, value, id = kind) {
-  input.current.ruleFacts.push({ id, kind, key, value, scope: { roomId: input.id, roomRound: input.roundNumber,
+  input.current.records.facts.entries.push({ id, kind, key, value, scope: { roomId: input.id, roomRound: input.roundNumber,
     attemptId: null }, status: 'accepted', authority: 'human', version: 1, createdAt: at, history: [] });
   return input;
 }

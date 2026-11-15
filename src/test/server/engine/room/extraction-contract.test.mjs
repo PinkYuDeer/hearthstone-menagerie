@@ -1,3 +1,4 @@
+import { factRecordRows, factInput, factReview } from '#server/engine/rules/shared/fact-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -20,7 +21,14 @@ const coinCapSnapshot = s => opponentFactSnapshot(s, { captures: [{ events: [{ s
   visibility: 'owner_private', value: { kind: 'coin_cap_snapshot', playerId: 1, coinCap: 25, coinCapEvidence: 'battlegrounds_gold_cap:3148',
     trigger: 'player_terminal:LOST', stateQuality: 'observed_tag_state', final: true } }] }] });
 // Report ids and times come from each path's own id source and clock.
-const reports = room => (room.current.achievementReports ?? []).map(({ id: _id, createdAt: _c, updatedAt: _u, resolvedAt: _r, ...report }) => report);
+const reportInput = carrier => {
+  if (!carrier) return null;
+  const { id: _id, createdAt: _c, updatedAt: _u, resolvedAt: _r, ...input } = carrier;
+  return input;
+};
+const reports = room => factRecordRows(room, 'achievementClaims').map(({ claim, review, observation }) => ({
+  claim: reportInput(claim), review: reportInput(review), observation: reportInput(observation),
+}));
 
 test('抽取路径契约：同一组上传经真实引擎 reconcile_rules 与经提取路径，接纳结果、事实池和读出的事实相同', async () => {
   const { scenarios } = generateExtractionRooms();
@@ -53,7 +61,7 @@ test('抽取路径契约：同一组上传经真实引擎 reconcile_rules 与经
     compare(label);
     last = [snapshot, options];
   }
-  assert.deepEqual(reports(room.privateRoom()).map(({ coinCap, status, authority }) => ({ coinCap, status, authority })),
+  assert.deepEqual(reports(room.privateRoom()).map(row => ({ coinCap: factInput(row).coinCap, status: factReview(row)?.status, authority: factInput(row).authority })),
     [{ coinCap: 25, status: 'approved', authority: 'ingest_auto' }], 'the coin-cap upload produced a report on both paths');
   // An exact replay of the last seal changes neither path.
   assert.deepEqual(applyEvidence(extraction, ...last), { changed: false });

@@ -1,4 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
+/** @typedef {import('./room/records/room-record-types.js').DraftRoom} DraftRoom */
+/** @typedef {import('./room/records/fact-record-types.js').SettlementClaim} SettlementClaim */
+/** @typedef {import('./room/records/fact-record-types.js').SettlementInput} SettlementInput */
 
 export const SETTLEMENT_FACT_ACTIONS = Object.freeze([
   'submit_settlement_fact', 'revise_settlement_fact',
@@ -25,6 +28,7 @@ function cleanText(value, label, fail, { required = false } = {}) {
   return result;
 }
 
+/** @param {DraftRoom} room @returns {SettlementInput} */
 function factValue(room, value, fail) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
       || Object.keys(value).some(key => !allowedFactFields.has(key))) fail('补充事实包含无效字段');
@@ -42,18 +46,19 @@ function factValue(room, value, fail) {
   const occurrence = value.occurrence ?? 1;
   if (!Number.isSafeInteger(occurrence) || occurrence < 1 || occurrence > 99
       || value.type === 'kill' && occurrence !== 1) fail('同轮损失次序须为1至99；击杀次序固定为1');
-  return { type: value.type, subjectId: value.subjectId, targetId, gameRound: value.gameRound,
-    value: amount, occurrence, note: cleanText(value.note, '事实说明', fail) };
+  return /** @type {SettlementInput} */ ({ type: value.type, subjectId: value.subjectId, targetId, gameRound: value.gameRound,
+    value: amount, occurrence, note: cleanText(value.note, '事实说明', fail) });
 }
 
 function eventKey(value) {
   return JSON.stringify([value.type, value.subjectId, value.targetId, value.gameRound, value.occurrence]);
 }
 
+/** @param {SettlementClaim[]} records @param {DraftRoom} room */
 function noDuplicate(records, room, ownerId, value, exceptId, fail) {
   const previous = records.find(record => record.id !== exceptId && record.submitter.playerId === ownerId
     && record.roundNumber === room.roundNumber && record.rulesVersion === (room.current.records.draft.rulesVersion)
-    && record.status !== 'withdrawn' && eventKey(record.fact) === eventKey(value));
+    && room.current.settlementFacts?.find(row => row.id === record.id)?.status !== 'withdrawn' && eventKey(record.fact) === eventKey(value));
   if (previous) fail('这条事实已经提交，请更正原记录；同轮不同损失请使用不同次序', 409);
 }
 
@@ -61,13 +66,12 @@ function identity(context) {
   return { name: context.name, role: context.isJudge ? 'judge' : 'player', playerId: context.playerId ?? null };
 }
 
-function snapshot(record) {
-  return { version: record.version, status: record.status, fact: clone(record.fact),
-    ...(record.review ? { review: clone(record.review) } : {}) };
-}
-
-function audit(record, kind, actor, at, note = '', createId = randomUUID) {
-  record.history.push({ id: createId(), kind, actor: clone(actor), at, note, ...snapshot(record) });
+/** @param {SettlementClaim} record */
+function audit(record, decision, kind, actor, at, note = '', createId = randomUUID) {
+  const id = createId();
+  (record.history ??= []).push({ id, kind, actor: clone(actor), at, note, version: record.version, fact: clone(record.fact) });
+  (decision.history ??= []).push({ id, status: decision.status,
+    ...(decision.review ? { review: clone(decision.review) } : {}) });
 }
 
 function operationIdentity(payload, context, fail) {
@@ -82,6 +86,7 @@ function operationIdentity(payload, context, fail) {
   return { actor, actorKey, fingerprint };
 }
 
+/** @param {DraftRoom} room */
 function replayedOperation(room, payload, { actorKey, fingerprint }, fail) {
   const replay = [room.current, ...(room.rounds ?? [])].flatMap(section => section?.settlementFactOperations ?? [])
     .find(operation => operation.id === payload.operationId);
@@ -93,11 +98,13 @@ function replayedOperation(room, payload, { actorKey, fingerprint }, fail) {
 }
 
 /** Check the persisted receipt before room-revision/phase guards; a replay never mutates the room. */
+/** @param {DraftRoom} room */
 export function replaySettlementFactAction(room, payload, context, fail) {
   return replayedOperation(room, payload, operationIdentity(payload, context, fail), fail);
 }
 
 /** Manual claims are deliberately outside the automatic evidence and scoring arrays. */
+/** @param {DraftRoom} room */
 export function applySettlementFactAction(room, payload, context, fail, { now = () => new Date().toISOString(), id = randomUUID } = {}) {
   const operation = operationIdentity(payload, context, fail);
   const replay = replayedOperation(room, payload, operation, fail);
@@ -105,8 +112,11 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
   const { actor, actorKey, fingerprint } = operation;
   const operations = room.current.settlementFactOperations ?? [];
   if (!['postgame', 'settlement'].includes(room.phase)) fail('请在局后或结算时补充事实', 409);
-  const records = room.current.settlementFacts ?? [];
+  const records = room.current.records.facts.settlementClaims;
+  const decisions = room.current.settlementFacts ?? [];
+  /** @type {SettlementClaim|undefined} */
   let record;
+  let decision;
   const at = now();
   if (payload.type === 'submit_settlement_fact') {
     if (context.isJudge || !context.playerId) fail('补充事实须由本房间选手本人提交', 403);
@@ -114,15 +124,19 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
     noDuplicate(records, room, context.playerId, fact, null, fail);
     record = { id: id(), schema: 1, source: 'player_supplement', roundNumber: room.roundNumber,
       rulesVersion: room.current.records.draft.rulesVersion,
-      submitter: actor, fact, status: 'pending', version: 1, createdAt: at, updatedAt: at, history: [] };
-    audit(record, 'submitted', actor, at, '', id);
+      submitter: actor, fact, version: 1, createdAt: at, updatedAt: at, history: [] };
+    decision = { id: record.id, status: 'pending', history: [] }; decisions.push(decision);
+    audit(record, decision, 'submitted', actor, at, '', id);
     records.push(record);
   } else {
     record = records.find(value => value.id === payload.factId);
-    if (!record) fail('补充事实不存在', 404);
+    if (!record) return fail('补充事实不存在', 404);
+    const factId = record.id;
+    decision = decisions.find(row => row.id === factId);
+    if (!decision) throw new Error('Supplemental fact is missing its decision record');
     if (!context.isJudge && record.submitter.playerId !== context.playerId) fail('只能更正或撤回自己提交的事实', 403);
     if (!Number.isSafeInteger(payload.version) || payload.version !== record.version) fail('这条事实已更新，请刷新后重新核对', 409);
-    if (record.status === 'withdrawn') fail('已撤回的事实不能再修改，请重新提交', 409);
+    if (decision.status === 'withdrawn') fail('已撤回的事实不能再修改，请重新提交', 409);
     const nextFact = payload.fact === undefined ? record.fact : factValue(room, payload.fact, fail);
     if (payload.type === 'revise_settlement_fact' && payload.fact === undefined) fail('请填写更正后的事实');
     if (payload.type === 'review_settlement_fact' && !context.isJudge) fail('只有本房间裁判可以核对事实', 403);
@@ -134,33 +148,24 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
     record.updatedAt = at;
     record.fact = clone(nextFact);
     if (payload.type === 'review_settlement_fact') {
-      record.status = payload.approved ? 'approved' : 'rejected';
-      record.review = { actor, at, note, factVersion: record.version };
-      audit(record, payload.approved ? 'approved' : 'rejected', actor, at, note, id);
+      decision.status = payload.approved ? 'approved' : 'rejected';
+      decision.review = { actor, at, note, factVersion: record.version };
+      audit(record, decision, payload.approved ? 'approved' : 'rejected', actor, at, note, id);
     } else {
-      record.status = payload.type === 'withdraw_settlement_fact' ? 'withdrawn' : 'pending';
-      delete record.review;
-      audit(record, record.status === 'withdrawn' ? 'withdrawn' : 'revised', actor, at, note, id);
+      decision.status = payload.type === 'withdraw_settlement_fact' ? 'withdrawn' : 'pending';
+      delete decision.review;
+      audit(record, decision, decision.status === 'withdrawn' ? 'withdrawn' : 'revised', actor, at, note, id);
     }
   }
   operations.push({ id: payload.operationId, actorKey, digest: fingerprint, factId: record.id });
-  room.current.settlementFacts = records;
+  room.current.records.facts.settlementClaims = records;
+  room.current.settlementFacts = decisions;
   room.current.settlementFactOperations = operations;
   return { changed: true, factId: record.id };
 }
 
+/** @param {DraftRoom} room */
 export function pendingSettlementFacts(room) {
-  return (room.current?.settlementFacts ?? []).filter(record => record.status === 'pending');
-}
-
-/** Unreviewed content and earlier versions remain private to its author and judges. */
-export function projectSettlementFacts(section, viewer, { revealed = false } = {}) {
-  return (section?.settlementFacts ?? []).flatMap(record => {
-    if (viewer.isJudge || viewer.playerId && record.submitter.playerId === viewer.playerId)
-      return [{ ...clone(record), visibility: 'full' }];
-    if (!revealed || record.status !== 'approved') return [];
-    const { id, schema, source, roundNumber, rulesVersion, submitter, fact, status, version, createdAt, updatedAt, review } = record;
-    return [{ id, schema, source, roundNumber, rulesVersion, submitter: clone(submitter), fact: clone(fact), status,
-      version, createdAt, updatedAt, review: clone(review), visibility: 'confirmed' }];
-  });
+  return room.current.records.facts.settlementClaims.filter(record =>
+    room.current.settlementFacts?.find(row => row.id === record.id)?.status === 'pending');
 }

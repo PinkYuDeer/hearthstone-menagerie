@@ -105,7 +105,7 @@ test('pufferfish derived terminal → companion heartbeat stops uploads; correct
   assert.equal(rejected.body.ack, 1);
   assert.equal(f.store.getCapture(f.captureId).ack, 1);
   assert.equal(f.store.readRoundEvents(f.captureId, 13).length, 1);
-  const death = s.privateRoom().current.ruleFacts.find(row => row.kind === 'eliminationRound' && row.key.playerId === s.id(0));
+  const death = s.privateRoom().current.records.facts.entries.find(row => row.kind === 'eliminationRound' && row.key.playerId === s.id(0));
   s.act('withdraw_rule_fact', { operationId: 'capture-authority-correction', factId: death.id,
     version: death.version, note: '撤回死亡误记，恢复本局采集' });
   const resumed = await f.status();

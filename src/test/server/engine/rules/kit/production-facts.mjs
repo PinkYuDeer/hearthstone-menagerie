@@ -20,6 +20,6 @@ export function createProductionFacts(room, { uses = null, ...unsupported } = {}
 /** An audit lookup only: changing its result cannot edit the command's ledger.
  * The returned ID is a ledger ID, not a projected event ID or a fixture alias. */
 export function productionFactRecord(room, factId) {
-  const record = room.current?.ruleFacts?.find(row => row.id === factId);
+  const record = room.current?.records.facts.entries?.find(row => row.id === factId);
   return record ? structuredClone(record) : null;
 }

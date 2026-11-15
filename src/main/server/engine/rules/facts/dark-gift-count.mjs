@@ -1,3 +1,4 @@
+import { observedFact, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
@@ -194,16 +195,16 @@ const darkGiftKeys = room => (room.current?.formalExecutionEvidence ?? [])
   .map(row => ({ playerId: row.playerId, gameRound: row.details.effectFromRound }));
 
 function executionRows(room, key, requirements) {
-  return (room.current?.formalExecutionEvidence ?? []).filter(row => selected({ ...row,
-    gameRound: singleRound(row) ? row.details.effectFromRound : null }, key) && row.playerId != null
+  return (room.current?.formalExecutionEvidence ?? []).filter(row => selected(observedFact({ ...row,
+    gameRound: singleRound(row) ? row.details.effectFromRound : null }), key) && row.playerId != null
     && singleRound(row) && requirements.includes(row.requirement)
     && (row.scope == null || sameScope(row.scope, roomScope(room))))
-    .map(({ verdict, ...row }) => ({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
+    .map(({ verdict, ...row }) => observedFact({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
 }
 
 function darkGiftCount(room, key) {
-  return mergeRows(executionRows(room, key, ['maximum_two_dark_gifts']), row => {
-    const d = row.details;
+  return mergeRows(executionRows(room, key, ['maximum_two_dark_gifts']), record => {
+    const row = factInput(record), d = row.details;
     // Historical totals spanning several rounds cannot establish any one round's count.
     return integer(d?.used, 0, 1_000_000) && d.windowClosed === true
       && integer(d.effectFromRound) && d.effectFromRound === d.observedThroughRound

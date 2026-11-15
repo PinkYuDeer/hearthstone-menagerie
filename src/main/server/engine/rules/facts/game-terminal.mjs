@@ -1,3 +1,4 @@
+import { placementValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
@@ -24,7 +25,7 @@ export function terminal(room, key = {}) {
   if (kind !== 'rules') return unknown('terminal_kind_unknown');
   const explicit = readManualFact(room, terminalFact, { kind: 'rules' });
   if (explicit) return explicit;
-  const rankings = room.current?.physicalRankings ?? [];
+  const rankings = placementValues(room);
   const second = rankings[1];
   if (second == null || !(room.players ?? []).some(player => player.id === second)) return unknown('physical_terminal_missing');
   if (rankings.filter(id => id === second).length !== 1) return conflict('duplicate_physical_runner_up');

@@ -119,12 +119,12 @@ test('wolf production registrations: another accepted declaration registers one 
   const builder = terminal(hunt()).pick('B', 'wolf')
     .request('B', { targetIds: ['A', 'E', 'F'] }, { id: 'another-registration', stage: 'pre' })
     .command('record_combat', { skillRequestId: 'another-registration', killerId: 'A', victimId: 'B', gameRound: 10, lethal: true });
-  const room = builder.productRoom(), eventId = room.current.combatEvents[0].id;
+  const room = builder.productRoom(), eventId = room.current.records.facts.combatEvents[0].id;
   const before = structuredClone(room), result = deriveScores(ruleSet, room);
   const effect = result.effects.find(row => row.source.useId === 'hunt');
   assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'A'), wolf.params.killReward);
   assert.equal(effect.source.useId, 'hunt'); assert.equal(sourceEvidenceId(effect), eventId);
-  assert.equal(room.current.combatEvents.length, 1);
+  assert.equal(room.current.records.facts.combatEvents.length, 1);
   assert.deepEqual(room, before);
 });
 

@@ -10,6 +10,10 @@ import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
+import { factRecordRows, factRecordFor, factInput, factReviewState, factWithdrawn }
+  from '#server/engine/rules/shared/fact-records.mjs';
+/** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
+/** @typedef {import('../records/fact-record-types.js').CombatInput} CombatInput */
 const clone = structuredClone;
 const phases = ['playing', 'postgame', 'settlement'];
 const registrationsFor = (definition, command) => (definition.registrations ?? [])
@@ -19,10 +23,12 @@ const animalsFor = command => RULE_SET.animals.filter(definition => registration
 const combatAnimals = animalsFor('record_combat');
 const battleAnimals = animalsFor('record_skill_battle');
 const damageAnimals = animalsFor('report_skunk_damage');
-const live = row => ['pending', 'approved'].includes(row.status) && !row.withdrawn;
+const live = row => ['pending', 'approved'].includes(factReviewState(row)) && !factWithdrawn(row);
 const activeUse = (room, row) => declarationReview(room, row)?.status === 'approved' && !row.withdrawal.active && row.kind !== 'copy';
-const eventActive = row => !row.withdrawn && !['withdrawn', 'revoked', 'rejected'].includes(row.status)
-  && (!row.ingestCombat || row.ingestCombat.state === 'active');
+const state = row => row.review ?? row.observation ?? {};
+const identity = row => factInput(row).id;
+const eventActive = row => !factWithdrawn(row) && !['withdrawn', 'revoked', 'rejected'].includes(factReviewState(row))
+  && (!state(row).ingestCombat || state(row).ingestCombat.state === 'active');
 const actor = ctx => ({ name: ctx.actor.name, role: ctx.actor.role, playerId: ctx.actor.playerId ?? null });
 function exact(payload, fields) {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', ...fields].includes(key)))
@@ -42,11 +48,13 @@ function note(value, required = false) {
   if (typeof value !== 'string' || value.length > 500 || required && !value.trim()) fail('请填写最多500字的具体说明');
   return value.trim();
 }
+/** @param {DraftRoom} room */
 function player(room, id) {
   const found = room.players.find(row => row.id === id);
   if (!found) fail('选手不在本房间');
   return found;
 }
+/** @param {DraftRoom} room */
 function own(room, ctx) {
   if (ctx.actor.role === 'judge') return null;
   const found = player(room, ctx.actor.playerId);
@@ -59,6 +67,7 @@ function definition(key) {
   if (!found) fail('本局动物能力无效', 409);
   return found;
 }
+/** @param {DraftRoom} room */
 function source(room, payload, ctx, allowed) {
   const owner = own(room, ctx), godSubject = room.current.god?.manualBinding?.playerId ?? ctx.projection?.god?.boundPlayerId;
   if (payload.actorType != null && !['player', 'god'].includes(payload.actorType)) fail('技能来源类型无效');
@@ -70,7 +79,10 @@ function source(room, payload, ctx, allowed) {
   const subjectId = explicit?.actorType === 'god' ? godSubject : explicit?.playerId ?? owner?.id ?? payload.playerId;
   player(room, subjectId);
   if (payload.playerId != null && payload.playerId !== subjectId) fail('登记主体与技能归属不一致');
+  /** @type {{use: import('../records/declaration-record-types.js').DeclarationUse|null, animalKey: string, definition: any, playerId: string, actorType: 'player'|'god', ownerId: string}[]} */
   const candidates = [];
+  /** @param {'player'|'god'} actorType
+   * @param {import('../records/declaration-record-types.js').DeclarationUse|null} use */
   const add = (animalKey, actorType, ownerId, use = null) => {
     if (!allowed.includes(animalKey) || !use && !isPassiveAnimal(definition(animalKey))) return;
     candidates.push({ use, animalKey, definition: definition(animalKey), playerId: subjectId, actorType, ownerId });
@@ -79,6 +91,7 @@ function source(room, payload, ctx, allowed) {
     explicit.actorType === 'god' ? explicit.ownerId : subjectId, explicit);
   else {
     // Passive grants are real choices/copies, not synthesized skills[] rows.
+    /** @param {'player'|'god'} actorType */
     const choice = (choiceKey, actorType, ownerId) => {
       if (choiceKey == null) return;
       const selected = resolveSelectedAbility(room, { animalKey: choiceKey, playerId: subjectId, actorType, ownerId }, RULE_SET);
@@ -107,6 +120,7 @@ function source(room, payload, ctx, allowed) {
   if (!eligible.length) fail(owner ? '只能登记本人有效的非上帝技能' : '本项技能不支持此战斗登记', owner ? 403 : 409);
   return eligible[0];
 }
+/** @param {DraftRoom} room @param {{animalKey:string}|null} selected */
 function reportPhase(room, selected = null, command = 'record_combat') {
   if (room.phase === 'settlement' && (!selected || !registrationsFor(definition(selected.animalKey), command)
     .some(row => row.phases.includes(room.phase)))) fail('当前阶段不能登记本项战斗事实', 409);
@@ -149,17 +163,10 @@ function validateRegistration(registration, fields, room, selected, ctx = {}) {
     phase: room.phase, rankings: room.current.rankings, terminal: ctx.projection?.terminal, fail });
   return registration?.validate ? registration.validate(immutable(cleaned), context) : cleaned;
 }
-function findReport(room, collection, id) {
-  const found = (room.current[collection] ?? []).find(row => row.id === id);
-  if (!found) fail('战斗登记不存在', 404);
-  return found;
-}
-function audit(row, ctx, kind, previous = null) {
-  (row.manualHistory ??= []).push({ id: ctx.id(), kind, at: ctx.at, actor: actor(ctx),
-    ...(previous ? { previous: clone(previous) } : {}) });
-}
 const combatFields = ['skillRequestId', 'killerId', 'victimId', 'gameRound', 'damage', 'lethal',
   'alivePlayerIds', 'killable', 'survivedKillable', 'couldBeKilled', 'hasIceBlock', 'note'];
+/** @param {DraftRoom} room */
+/** @returns {CombatInput} */
 function combat(room, payload) {
   const killerId = player(room, payload.killerId).id, victimId = player(room, payload.victimId).id;
   if (killerId === victimId) fail('击杀者和被击杀者不能相同');
@@ -177,6 +184,7 @@ function combat(room, payload) {
     if (payload[field] !== undefined) result[field] = bool(payload[field], field);
   return result;
 }
+/** @param {DraftRoom} room */
 function combatSource(room, payload, ctx, fields) {
   if (ctx.actor.role === 'judge' && payload.skillRequestId == null) {
     const supportsSettlement = key => registrationsFor(definition(key), 'record_combat')
@@ -192,59 +200,10 @@ function combatSource(room, payload, ctx, fields) {
   validateRegistration(registrationFor(selected, 'record_combat'), fields, room, selected, ctx);
   return selected;
 }
-function addEvent(events, fields, ctx, report = null) {
-  const existing = fields.lethal ? events.find(row => eventActive(row) && row.lethal !== false
-    && row.killerId === fields.killerId && row.victimId === fields.victimId && row.gameRound === fields.gameRound) : null;
-  const event = existing ?? { id: ctx.id(), ...clone(fields), createdAt: ctx.at };
-  if (!existing) events.push(event);
-  else audit(event, ctx, 'combat_source_added', { ...event, manualHistory: undefined });
-  // An explicit human registration wins without discarding the original source.
-  if (ctx.actor.role === 'judge') {
-    Object.assign(event, clone(fields));
-    if (event.ingestCombat) event.ingestCombat = { ...event.ingestCombat, authority: 'human', state: 'active' };
-    delete event.ingestEvidenceVersion; delete event.ingestKillCoverageThroughRound;
-  }
-  if (report) {
-    event.reportIds ??= []; if (!event.reportIds.includes(report.id)) event.reportIds.push(report.id);
-    Object.assign(report, { eventId: event.id, status: 'approved', resolvedAt: ctx.at });
-  } else Object.assign(event, { directRecorded: true, recordedBy: actor(ctx) });
-  return event;
-}
-function validateCombat(room, payload, ctx) {
-  exact(payload, combatFields); const fields = combat(room, payload, ctx);
-  const selected = combatSource(room, payload, ctx, fields); reportPhase(room, selected); note(payload.note);
-  if (ctx.actor.role === 'player') {
-    const automatic = selected.definition.declare?.acceptance === 'selfRegistered';
-    if ((room.current.combatReports ?? []).some(row => (row.status === 'pending' || automatic && row.status === 'approved')
-      && row.skillRequestId === (selected.use?.id ?? null) && row.playerId === selected.playerId
-      && row.killerId === fields.killerId && row.victimId === fields.victimId && row.gameRound === fields.gameRound))
-      fail('这次击杀已经登记', 409);
-    if ((room.current.combatReports ?? []).length >= 200) fail('每局最多保留200条击杀登记', 409);
-  }
-}
-function reportSource(room, report, ctx, allowed) {
-  const selected = source(room, { skillRequestId: report.skillRequestId ?? undefined, playerId: report.playerId,
-    actorType: report.actorType, ownerId: report.ownerId },
-    { ...ctx, actor: { ...ctx.actor, role: 'judge' } }, allowed);
-  if (report.actorType != null && (report.actorType !== selected.actorType || report.ownerId !== selected.ownerId))
-    fail('战斗登记的技能归属已不一致', 409);
-  return selected;
-}
-function pending(room, payload, collection) {
-  const report = findReport(room, collection, payload.reportId);
-  if (report.status !== 'pending') fail('这条战斗登记已处理', 409);
-  bool(payload.approved, '确认结果'); note(payload.note); return report;
-}
-function withdrawReport(report, ctx) {
-  if (!live(report)) fail('这条登记已经退回或撤回', 409);
-  const owner = ctx.actor.role === 'player' ? ctx.actor.playerId : null;
-  if (owner && (report.actorType === 'god' || report.playerId !== owner || report.ownerId != null && report.ownerId !== owner
-      || report.status !== 'pending')) fail('只能撤回自己待确认的登记', 403);
-  Object.assign(report, { status: 'withdrawn', withdrawnAt: ctx.at, withdrawnBy: actor(ctx) });
-}
 const battleFields = ['skillRequestId', 'playerId', 'actorType', 'ownerId', 'subjectId', 'gameRound', 'metric', 'note',
   ...new Set(RULE_SET.animals.flatMap(definition => registrationsFor(definition, 'record_skill_battle')
     .flatMap(registration => Object.keys(registration.schema?.properties ?? {}))))];
+/** @param {DraftRoom} room */
 function battle(room, payload, ctx, selected) {
   const { playerId, animalKey } = selected;
   if (payload.subjectId != null && payload.subjectId !== playerId) fail('战斗主体与所选技能不一致');
@@ -262,153 +221,273 @@ function battle(room, payload, ctx, selected) {
   if (registrationsFor(selected.definition, 'record_skill_battle').length > 1) fields.metric = payload.metric;
   return validateRegistration(registration, fields, room, selected, ctx);
 }
-function adoptedBattle(room, fields, ctx) {
-  return ctx.actor.role === 'judge' && (room.current.battleReports ?? []).find(row => row.status === 'approved'
-    && row.ingestCombat?.authority === 'ingest_auto' && eventActive(row)
-    && Object.entries(fields).every(([key, value]) => isDeepStrictEqual(row[key], value)));
-}
-function duplicateBattle(room, fields, ignored = null) {
-  if ((room.current.battleReports ?? []).some(row => row.id !== ignored && live(row) && row.playerId === fields.playerId
-      && row.skillRequestId === fields.skillRequestId && row.actorType === fields.actorType && row.ownerId === fields.ownerId
-      && row.metric === fields.metric
-      && (!registrationFor({ definition: definition(fields.animalKey) }, 'record_skill_battle', fields.metric)
-        .schema?.properties?.opponentId || row.gameRound === fields.gameRound))) fail('本回合已有有效或待确认战斗登记，请先撤回', 409);
-}
+/** @param {DraftRoom} room */
 function damageSource(room, payload, ctx) { return source(room, payload, ctx, damageAnimals); }
+/** @param {DraftRoom} room */
 function damageEntries(room, selected, entries, noTrigger) {
   const registration = registrationFor(selected, 'report_skunk_damage');
   return validateRegistration(registration, { entries, noTrigger }, room, selected).entries;
 }
-function command(type, authority, validate, write) {
-  return { type, authority, phases, recordPaths: ['current.combatEvents', 'current.combatReports', 'current.battleReports', 'current.damageReports'], validate, write };
-}
 
+const residues = { combatEvents: 'combatEvents', combatClaims: 'combatReports', battleClaims: 'battleReports', damageClaims: 'damageReports' };
+const collections = Object.keys(residues);
+/** @param {DraftRoom} room */
+function review(room, collection, id) {
+  const rows = room.current[residues[collection]] ??= [];
+  let row = rows.find(value => value.id === id);
+  if (!row) { row = { id }; rows.push(row); }
+  return row;
+}
+/** @param {DraftRoom} room */
+function findReport(room, collection, id) {
+  const row = factRecordFor(room, collection, id);
+  if (!row) fail('战斗登记不存在', 404);
+  return row;
+}
+function audit(record, ctx, kind) {
+  const id = ctx.id(), common = { id, kind, at: ctx.at, actor: actor(ctx) };
+  if (record.claim) {
+    const previous = clone(record.claim); delete previous.manualHistory;
+    (record.claim.manualHistory ??= []).push({ ...clone(common), previous });
+  }
+  if (record.review ?? record.observation) {
+    const decision = state(record), previous = clone(decision); delete previous.manualHistory;
+    (decision.manualHistory ??= []).push({ ...clone(common), previous });
+  }
+}
+/** @param {DraftRoom} room @param {CombatInput} fields @param {string|null} reportId */
+function addEvent(room, fields, ctx, reportId = null) {
+  const existing = fields.lethal ? factRecordRows(room, 'combatEvents').find(row => eventActive(row)
+    && factInput(row).lethal !== false && factInput(row).killerId === fields.killerId
+    && factInput(row).victimId === fields.victimId && factInput(row).gameRound === fields.gameRound) : null;
+  const id = existing ? identity(existing) : ctx.id();
+  if (existing) audit(existing, ctx, 'combat_source_added');
+  let event = existing?.claim;
+  if (!event) {
+    event = { id, ...clone(fields), ...(existing?.observation?.createdAt != null
+      ? { createdAt: existing.observation.createdAt } : { createdAt: ctx.at }) };
+    room.current.records.facts.combatEvents.push(event);
+  }
+  const decision = review(room, 'combatEvents', id);
+  if (ctx.actor.role === 'judge') {
+    Object.assign(event, clone(fields));
+    if (decision.ingestCombat) decision.ingestCombat = { ...decision.ingestCombat, authority: 'human', state: 'active' };
+    delete decision.ingestEvidenceVersion; delete decision.ingestKillCoverageThroughRound;
+  }
+  if (reportId) {
+    event.reportIds ??= []; if (!event.reportIds.includes(reportId)) event.reportIds.push(reportId);
+    Object.assign(review(room, 'combatClaims', reportId), { eventId: event.id, status: 'approved', resolvedAt: ctx.at });
+  } else Object.assign(event, { directRecorded: true, recordedBy: actor(ctx) });
+  return event;
+}
+/** @param {DraftRoom} room */
+function validateCombat(room, payload, ctx) {
+  exact(payload, combatFields); const fields = combat(room, payload);
+  const selected = combatSource(room, payload, ctx, fields); reportPhase(room, selected); note(payload.note);
+  if (ctx.actor.role === 'player') {
+    const selectedSource = source(room, payload, ctx, combatAnimals);
+    const automatic = selectedSource.definition.declare?.acceptance === 'selfRegistered';
+    const rows = factRecordRows(room, 'combatClaims');
+    if (rows.some(row => (factReviewState(row) === 'pending' || automatic && factReviewState(row) === 'approved')
+      && factInput(row).skillRequestId === (selectedSource.use?.id ?? null) && factInput(row).playerId === selectedSource.playerId
+      && factInput(row).killerId === fields.killerId && factInput(row).victimId === fields.victimId
+      && factInput(row).gameRound === fields.gameRound)) fail('这次击杀已经登记', 409);
+    if (rows.length >= 200) fail('每局最多保留200条击杀登记', 409);
+  }
+}
+/** @param {DraftRoom} room */
+function reportSource(room, record, ctx, allowed) {
+  const input = factInput(record);
+  const selected = source(room, { skillRequestId: input.skillRequestId ?? undefined, playerId: input.playerId,
+    actorType: input.actorType, ownerId: input.ownerId }, { ...ctx, actor: { ...ctx.actor, role: 'judge' } }, allowed);
+  if (input.actorType != null && (input.actorType !== selected.actorType || input.ownerId !== selected.ownerId))
+    fail('战斗登记的技能归属已不一致', 409);
+  return selected;
+}
+/** @param {DraftRoom} room */
+function pending(room, payload, collection) {
+  const record = findReport(room, collection, payload.reportId);
+  if (factReviewState(record) !== 'pending') fail('这条战斗登记已处理', 409);
+  bool(payload.approved, '确认结果'); note(payload.note); return record;
+}
+function withdrawReport(record, ctx) {
+  if (!live(record)) fail('这条登记已经退回或撤回', 409);
+  const input = factInput(record), owner = ctx.actor.role === 'player' ? ctx.actor.playerId : null;
+  if (owner && (input.actorType === 'god' || input.playerId !== owner || input.ownerId != null && input.ownerId !== owner
+    || factReviewState(record) !== 'pending')) fail('只能撤回自己待确认的登记', 403);
+  Object.assign(state(record), { status: 'withdrawn', withdrawnAt: ctx.at, withdrawnBy: actor(ctx) });
+}
+/** @param {DraftRoom} room */
+function adoptedBattle(room, fields, ctx) {
+  return ctx.actor.role === 'judge' ? factRecordRows(room, 'battleClaims').find(row => factReviewState(row) === 'approved'
+    && state(row).ingestCombat?.authority === 'ingest_auto' && eventActive(row)
+    && Object.entries(fields).every(([key, value]) => isDeepStrictEqual(factInput(row)[key], value))) : null;
+}
+/** @param {DraftRoom} room */
+function duplicateBattle(room, fields, ignored = null) {
+  const metric = row => 'metric' in row ? row.metric : undefined;
+  if (factRecordRows(room, 'battleClaims').some(row => identity(row) !== ignored && live(row)
+    && factInput(row).playerId === fields.playerId && factInput(row).skillRequestId === fields.skillRequestId
+    && factInput(row).actorType === fields.actorType && factInput(row).ownerId === fields.ownerId
+    && metric(factInput(row)) === fields.metric
+    && (!registrationFor({ definition: definition(fields.animalKey) }, 'record_skill_battle', fields.metric)
+      .schema?.properties?.opponentId || factInput(row).gameRound === fields.gameRound)))
+    fail('本回合已有有效或待确认战斗登记，请先撤回', 409);
+}
+/** @param {DraftRoom} room */
+function combatPatch(room) {
+  return { patch: Object.fromEntries(collections.flatMap(collection => [
+    ['current.records.facts.' + collection, room.current.records.facts[collection]],
+    ['current.' + residues[collection], room.current[residues[collection]] ?? []],
+  ])) };
+}
+/** @param {import('../records/room-record-types.js').DraftCommandCallback} validate
+ * @param {import('../records/room-record-types.js').DraftCommandCallback} write */
+function command(type, authority, validate, write) {
+  return { type, authority, phases, recordPaths: collections.flatMap(key => ['current.records.facts.' + key, 'current.' + residues[key]]),
+    validate, write(room, payload, ctx) { const work = clone(room); write(work, payload, ctx); return combatPatch(work); } };
+}
 export const PLAYING_COMBAT_COMMANDS = [
   command('record_combat', ['judge', 'player'], validateCombat, (room, payload, ctx) => {
-    const fields = combat(room, payload, ctx), selected = combatSource(room, payload, ctx, fields);
-    const events = clone(room.current.combatEvents ?? []), reports = clone(room.current.combatReports ?? []);
+    const fields = combat(room, payload), selected = combatSource(room, payload, ctx, fields);
     if (ctx.actor.role === 'player') {
-      const report = { id: ctx.id(), skillRequestId: selected.use?.id ?? null, playerId: selected.playerId, ...fields,
-        submittedBy: actor(ctx), note: note(payload.note), status: 'pending', eventId: null, createdAt: ctx.at, resolvedAt: null, judgeNote: '' };
-      reports.push(report);
-      if (selected.definition.declare?.acceptance === 'selfRegistered') { report.automatic = true; addEvent(events, fields, ctx, report); }
-    } else addEvent(events, fields, ctx);
-    return { patch: { 'current.combatEvents': events, 'current.combatReports': reports } };
+      const selectedSource = source(room, payload, ctx, combatAnimals);
+      const report = { id: ctx.id(), skillRequestId: selectedSource.use?.id ?? null, playerId: selectedSource.playerId, ...fields,
+        submittedBy: actor(ctx), note: note(payload.note), createdAt: ctx.at };
+      room.current.records.facts.combatClaims.push(report);
+      const decision = review(room, 'combatClaims', report.id);
+      Object.assign(decision, { status: 'pending', eventId: null, resolvedAt: null, judgeNote: '' });
+      if (selectedSource.definition.declare?.acceptance === 'selfRegistered') { decision.automatic = true; addEvent(room, fields, ctx, report.id); }
+    } else addEvent(room, fields, ctx);
   }),
   command('resolve_combat_report', ['judge'], (room, payload, ctx) => {
-    exact(payload, ['reportId', 'approved', 'note']); const report = pending(room, payload, 'combatReports');
-    const selected = reportSource(room, report, ctx, combatAnimals); reportPhase(room, selected);
-    if (payload.approved) combatSource(room, { ...report, skillRequestId: report.skillRequestId ?? undefined }, ctx, combat(room, report, ctx));
+    exact(payload, ['reportId', 'approved', 'note']); const record = pending(room, payload, 'combatClaims');
+    const selected = reportSource(room, record, ctx, combatAnimals); reportPhase(room, selected);
+    const input = factInput(record);
+    if (payload.approved) combatSource(room, { ...input, skillRequestId: input.skillRequestId ?? undefined }, ctx, combat(room, input));
   }, (room, payload, ctx) => {
-    const reports = clone(room.current.combatReports), report = reports.find(row => row.id === payload.reportId);
-    const events = clone(room.current.combatEvents ?? []);
-    if (payload.approved) addEvent(events, combat(room, report, ctx), ctx, report);
-    else Object.assign(report, { status: 'rejected', resolvedAt: ctx.at });
-    report.judgeNote = note(payload.note);
-    return { patch: { 'current.combatEvents': events, 'current.combatReports': reports } };
+    const record = findReport(room, 'combatClaims', payload.reportId), decision = review(room, 'combatClaims', identity(record));
+    if (payload.approved) addEvent(room, combat(room, factInput(record)), ctx, identity(record));
+    else Object.assign(decision, { status: 'rejected', resolvedAt: ctx.at });
+    decision.judgeNote = note(payload.note);
   }),
   command('remove_combat_report', ['judge', 'player'], (room, payload, ctx) => {
-    exact(payload, ['reportId']); own(room, ctx);
-    withdrawReport(clone(findReport(room, 'combatReports', payload.reportId)), ctx);
+    exact(payload, ['reportId']); own(room, ctx); withdrawReport(clone(findReport(room, 'combatClaims', payload.reportId)), ctx);
   }, (room, payload, ctx) => {
-    const reports = clone(room.current.combatReports), report = reports.find(row => row.id === payload.reportId);
-    let events = clone(room.current.combatEvents ?? []);
-    const event = events.find(row => row.id === report.eventId);
-    if (event?.reportIds?.includes(report.id)) {
-      report.eventSnapshot = clone(event); event.reportIds = event.reportIds.filter(id => id !== report.id);
-      if (!event.reportIds.length && !event.directRecorded) events = events.filter(row => row.id !== event.id);
+    const record = findReport(room, 'combatClaims', payload.reportId), decision = review(room, 'combatClaims', identity(record));
+    const event = factRecordFor(room, 'combatEvents', decision.eventId), input = event && factInput(event);
+    if (event && input?.reportIds?.includes(identity(record))) {
+      if (record.claim && event.claim) record.claim.eventSnapshot = clone(event.claim);
+      decision.eventSnapshot = { review: clone(event.review), observation: clone(event.observation) };
+      input.reportIds = input.reportIds.filter(id => id !== identity(record));
+      if (!input.reportIds.length && !input.directRecorded) {
+        room.current.records.facts.combatEvents = room.current.records.facts.combatEvents.filter(row => row.id !== identity(event));
+        room.current.combatEvents = (room.current.combatEvents ?? []).filter(row => row.id !== identity(event));
+      }
     }
-    withdrawReport(report, ctx);
-    return { patch: { 'current.combatEvents': events, 'current.combatReports': reports } };
+    withdrawReport(record, ctx);
   }),
   command('remove_combat', ['judge'], (room, payload) => {
-    exact(payload, ['eventId']); if (!(room.current.combatEvents ?? []).some(row => row.id === payload.eventId)) fail('战斗记录不存在', 404);
+    exact(payload, ['eventId']); if (!factRecordFor(room, 'combatEvents', payload.eventId)) fail('战斗记录不存在', 404);
   }, (room, payload, ctx) => {
-    const event = room.current.combatEvents.find(row => row.id === payload.eventId), reports = clone(room.current.combatReports ?? []);
+    const event = findReport(room, 'combatEvents', payload.eventId), input = factInput(event);
     let linked = false;
-    for (const report of reports) if (report.status === 'approved' && report.eventId === event.id) {
-      linked = true; Object.assign(report, { status: 'revoked', eventId: null, revokedAt: ctx.at,
-        revokedBy: actor(ctx), eventSnapshot: clone(event) });
+    for (const record of factRecordRows(room, 'combatClaims')) if (factReviewState(record) === 'approved'
+      && state(record).eventId === identity(event)) {
+      linked = true;
+      if (record.claim && event.claim) record.claim.eventSnapshot = clone(event.claim);
+      Object.assign(state(record), { status: 'revoked', eventId: null, revokedAt: ctx.at, revokedBy: actor(ctx),
+        eventSnapshot: { review: clone(event.review), observation: clone(event.observation) } });
     }
-    if (!linked || event.directRecorded) reports.push({ ...clone(event), id: ctx.id(),
-      sourceType: 'directCombatWithdrawal', directEventId: event.id, eventId: null, eventSnapshot: clone(event),
-      status: 'withdrawn', withdrawnAt: ctx.at, withdrawnBy: actor(ctx) });
-    return { patch: { 'current.combatEvents': room.current.combatEvents.filter(row => row.id !== event.id), 'current.combatReports': reports } };
+    if (!linked || input.directRecorded) {
+      const id = ctx.id();
+      if (event.claim) room.current.records.facts.combatClaims.push({ ...clone(event.claim), id,
+        sourceType: 'directCombatWithdrawal', directEventId: identity(event), eventSnapshot: clone(event.claim) });
+      const decision = review(room, 'combatClaims', id);
+      if (!event.claim) Object.assign(decision, clone(event.observation), { id });
+      Object.assign(decision, { sourceType: 'directCombatWithdrawal', directEventId: identity(event), eventId: null,
+        status: 'withdrawn', withdrawnAt: ctx.at, withdrawnBy: actor(ctx),
+        eventSnapshot: { review: clone(event.review), observation: clone(event.observation) } });
+    }
+    room.current.records.facts.combatEvents = room.current.records.facts.combatEvents.filter(row => row.id !== identity(event));
+    room.current.combatEvents = (room.current.combatEvents ?? []).filter(row => row.id !== identity(event));
   }),
   command('record_skill_battle', ['judge', 'player'], (room, payload, ctx) => {
     exact(payload, battleFields); const selected = source(room, payload, ctx, battleAnimals); reportPhase(room, selected, 'record_skill_battle');
-    const fields = battle(room, payload, ctx, selected); duplicateBattle(room, fields, adoptedBattle(room, fields, ctx)?.id); note(payload.note);
-    if ((room.current.battleReports ?? []).length >= 200) fail('每局最多保留200条技能战斗登记', 409);
+    const fields = battle(room, payload, ctx, selected); const adopted = adoptedBattle(room, fields, ctx);
+    duplicateBattle(room, fields, adopted ? identity(adopted) : null); note(payload.note);
+    if (factRecordRows(room, 'battleClaims').length >= 200) fail('每局最多保留200条技能战斗登记', 409);
   }, (room, payload, ctx) => {
     const selected = source(room, payload, ctx, battleAnimals), fields = battle(room, payload, ctx, selected), judge = ctx.actor.role === 'judge';
     const adopted = adoptedBattle(room, fields, ctx);
     if (adopted) {
-      const reports = clone(room.current.battleReports), report = reports.find(row => row.id === adopted.id);
-      audit(report, ctx, 'battle_manual_adoption', { ...report, manualHistory: undefined });
-      Object.assign(report, fields, { resolvedAt: ctx.at, judgeNote: note(payload.note) });
-      report.ingestCombat.authority = 'human';
-      return { patch: { 'current.battleReports': reports } };
+      audit(adopted, ctx, 'battle_manual_adoption');
+      const input = /** @type {import('../records/fact-record-types.js').BattleClaim} */ ({ id: identity(adopted),
+        ...clone(fields), ...(adopted.observation?.createdAt != null ? { createdAt: adopted.observation.createdAt } : {}),
+        ...(adopted.observation?.submittedBy != null ? { submittedBy: clone(adopted.observation.submittedBy) } : {}) });
+      room.current.records.facts.battleClaims.push(input);
+      Object.assign(review(room, 'battleClaims', identity(adopted)), { resolvedAt: ctx.at, judgeNote: note(payload.note) });
+      if (state(adopted).ingestCombat) state(adopted).ingestCombat.authority = 'human';
+      return;
     }
-    const report = { id: ctx.id(), ...fields, actorType: selected.actorType, ownerId: selected.ownerId,
-      submittedBy: actor(ctx), note: note(payload.note), status: judge ? 'approved' : 'pending',
-      createdAt: ctx.at, resolvedAt: judge ? ctx.at : null, judgeNote: '' };
-    return { patch: { 'current.battleReports': [...(room.current.battleReports ?? []), report] } };
+    const input = /** @type {import('../records/fact-record-types.js').BattleClaim} */ ({ id: ctx.id(), ...fields,
+      actorType: selected.actorType, ownerId: selected.ownerId, submittedBy: actor(ctx), note: note(payload.note), createdAt: ctx.at });
+    room.current.records.facts.battleClaims.push(input);
+    Object.assign(review(room, 'battleClaims', input.id), { status: judge ? 'approved' : 'pending', resolvedAt: judge ? ctx.at : null, judgeNote: '' });
   }),
   command('resolve_skill_battle', ['judge'], (room, payload, ctx) => {
-    exact(payload, ['reportId', 'approved', 'note']); const report = pending(room, payload, 'battleReports');
-    const selected = reportSource(room, report, ctx, battleAnimals); reportPhase(room, selected, 'record_skill_battle');
-    if (payload.approved) duplicateBattle(room, battle(room, report, ctx, selected), report.id);
+    exact(payload, ['reportId', 'approved', 'note']); const record = pending(room, payload, 'battleClaims');
+    const selected = reportSource(room, record, ctx, battleAnimals); reportPhase(room, selected, 'record_skill_battle');
+    if (payload.approved) duplicateBattle(room, battle(room, factInput(record), ctx, selected), identity(record));
   }, (room, payload, ctx) => {
-    const reports = clone(room.current.battleReports), report = reports.find(row => row.id === payload.reportId);
-    if (payload.approved) Object.assign(report, battle(room, report, ctx, reportSource(room, report, ctx, battleAnimals)));
-    Object.assign(report, { status: payload.approved ? 'approved' : 'rejected', resolvedAt: ctx.at, judgeNote: note(payload.note) });
-    return { patch: { 'current.battleReports': reports } };
+    const record = findReport(room, 'battleClaims', payload.reportId);
+    if (payload.approved) Object.assign(record.claim, battle(room, factInput(record), ctx, reportSource(room, record, ctx, battleAnimals)));
+    Object.assign(review(room, 'battleClaims', identity(record)), { status: payload.approved ? 'approved' : 'rejected', resolvedAt: ctx.at, judgeNote: note(payload.note) });
   }),
   command('remove_skill_battle', ['judge', 'player'], (room, payload, ctx) => {
-    exact(payload, ['reportId']); own(room, ctx); withdrawReport(clone(findReport(room, 'battleReports', payload.reportId)), ctx);
-  }, (room, payload, ctx) => {
-    const reports = clone(room.current.battleReports); withdrawReport(reports.find(row => row.id === payload.reportId), ctx);
-    return { patch: { 'current.battleReports': reports } };
-  }),
+    exact(payload, ['reportId']); own(room, ctx); withdrawReport(clone(findReport(room, 'battleClaims', payload.reportId)), ctx);
+  }, (room, payload, ctx) => { withdrawReport(findReport(room, 'battleClaims', payload.reportId), ctx); }),
   command('report_skunk_damage', ['judge', 'player'], (room, payload, ctx) => {
     exact(payload, ['skillRequestId', 'playerId', 'actorType', 'ownerId', 'entries', 'noTrigger']);
     if (room.phase === 'settlement') fail('当前阶段不能新增伤害申报', 409);
     const selected = damageSource(room, payload, ctx), noTrigger = bool(payload.noTrigger ?? false, '无触发确认');
-    damageEntries(room, selected, payload.entries ?? (noTrigger ? [] : undefined), noTrigger, ctx);
+    damageEntries(room, selected, payload.entries ?? (noTrigger ? [] : undefined), noTrigger);
   }, (room, payload, ctx) => {
     const selected = damageSource(room, payload, ctx), noTrigger = payload.noTrigger ?? false, judge = ctx.actor.role === 'judge';
-    const report = { id: ctx.id(), skillRequestId: selected.use?.id ?? null, playerId: selected.playerId,
+    const input = { id: ctx.id(), skillRequestId: selected.use?.id ?? null, playerId: selected.playerId,
       actorType: selected.actorType, ownerId: selected.ownerId, noTrigger,
-      entries: damageEntries(room, selected, payload.entries ?? [], noTrigger, ctx), eventIds: [], submittedBy: actor(ctx),
-      status: judge ? 'approved' : 'pending', createdAt: ctx.at, resolvedAt: judge ? ctx.at : null, judgeNote: '' };
-    return { patch: { 'current.damageReports': [...(room.current.damageReports ?? []), report] } };
+      entries: damageEntries(room, selected, payload.entries ?? [], noTrigger), eventIds: [], submittedBy: actor(ctx), createdAt: ctx.at };
+    room.current.records.facts.damageClaims.push(input);
+    Object.assign(review(room, 'damageClaims', input.id), { status: judge ? 'approved' : 'pending', resolvedAt: judge ? ctx.at : null, judgeNote: '' });
   }),
   command('resolve_skunk_damage', ['judge'], (room, payload, ctx) => {
-    exact(payload, ['reportId', 'approved', 'note']); const report = pending(room, payload, 'damageReports');
+    exact(payload, ['reportId', 'approved', 'note']); const record = pending(room, payload, 'damageClaims');
     if (room.phase === 'settlement') fail('当前阶段不能审批伤害申报', 409);
-    if (payload.approved) damageEntries(room, reportSource(room, report, ctx, damageAnimals), report.entries, report.noTrigger, ctx);
+    const input = factInput(record);
+    if (payload.approved) damageEntries(room, reportSource(room, record, ctx, damageAnimals), input.entries, input.noTrigger);
   }, (room, payload, ctx) => {
-    const reports = clone(room.current.damageReports), report = reports.find(row => row.id === payload.reportId);
-    Object.assign(report, { status: payload.approved ? 'approved' : 'rejected', resolvedAt: ctx.at, judgeNote: note(payload.note) });
-    return { patch: { 'current.damageReports': reports } };
+    Object.assign(review(room, 'damageClaims', payload.reportId), { status: payload.approved ? 'approved' : 'rejected', resolvedAt: ctx.at, judgeNote: note(payload.note) });
   }),
   command('revise_skunk_damage', ['judge'], (room, payload, ctx) => {
     exact(payload, ['reportId', 'reportRevision', 'decision', 'entries', 'noTrigger', 'note']);
-    const report = findReport(room, 'damageReports', payload.reportId);
-    if (!['approved', 'rejected', 'withdrawn'].includes(report.status)) fail('待确认登记请先确认或退回', 409);
-    if (payload.reportRevision !== (report.reportRevision ?? 0) || !Number.isSafeInteger(payload.reportRevision)) fail('反甲登记已更新，请刷新后核对', 409);
+    const record = findReport(room, 'damageClaims', payload.reportId);
+    if (!['approved', 'rejected', 'withdrawn'].includes(factReviewState(record))) fail('待确认登记请先确认或退回', 409);
+    if (payload.reportRevision !== (state(record).reportRevision ?? 0) || !Number.isSafeInteger(payload.reportRevision)) fail('反甲登记已更新，请刷新后核对', 409);
     note(payload.note, true);
-    if (payload.decision === 'revise') damageEntries(room, reportSource(room, report, ctx, damageAnimals), payload.entries, bool(payload.noTrigger, '无触发确认'), ctx);
+    if (payload.decision === 'revise') damageEntries(room, reportSource(room, record, ctx, damageAnimals), payload.entries, bool(payload.noTrigger, '无触发确认'));
     else if (payload.decision !== 'withdraw' || payload.entries !== undefined || payload.noTrigger !== undefined) fail('撤回不填写新的伤害事实');
   }, (room, payload, ctx) => {
-    const reports = clone(room.current.damageReports), report = reports.find(row => row.id === payload.reportId);
-    (report.manualRevisionHistory ??= []).push({ id: ctx.id(), decision: payload.decision, actor: actor(ctx), at: ctx.at,
-      note: note(payload.note), previous: { entries: clone(report.entries), noTrigger: report.noTrigger,
-        status: report.status, reportRevision: report.reportRevision ?? 0, judgeNote: report.judgeNote } });
-    report.reportRevision = (report.reportRevision ?? 0) + 1; report.updatedAt = ctx.at; report.resolvedAt = ctx.at; report.judgeNote = note(payload.note);
-    if (payload.decision === 'withdraw') Object.assign(report, { status: 'withdrawn', withdrawnAt: ctx.at, withdrawnBy: actor(ctx) });
-    else Object.assign(report, { entries: damageEntries(room, reportSource(room, report, ctx, damageAnimals), payload.entries, payload.noTrigger, ctx),
-      noTrigger: payload.noTrigger, status: 'approved' });
-    return { patch: { 'current.damageReports': reports } };
+    const record = findReport(room, 'damageClaims', payload.reportId), decision = review(room, 'damageClaims', identity(record)), input = factInput(record);
+    const audit = { id: ctx.id(), decision: payload.decision, actor: actor(ctx), at: ctx.at, note: note(payload.note) };
+    (record.claim.manualRevisionHistory ??= []).push({ ...clone(audit), previous: { entries: clone(input.entries), noTrigger: input.noTrigger } });
+    (decision.manualRevisionHistory ??= []).push({ ...clone(audit), previous: { status: decision.status,
+      reportRevision: decision.reportRevision ?? 0, judgeNote: decision.judgeNote } });
+    decision.reportRevision = (decision.reportRevision ?? 0) + 1;
+    record.claim.updatedAt = ctx.at; decision.resolvedAt = ctx.at; decision.judgeNote = note(payload.note);
+    if (payload.decision === 'withdraw') Object.assign(decision, { status: 'withdrawn', withdrawnAt: ctx.at, withdrawnBy: actor(ctx) });
+    else {
+      Object.assign(record.claim, { entries: damageEntries(room, reportSource(room, record, ctx, damageAnimals), payload.entries, payload.noTrigger), noTrigger: payload.noTrigger });
+      decision.status = 'approved';
+    }
   }),
 ];

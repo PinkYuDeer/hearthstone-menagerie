@@ -72,12 +72,13 @@ test('reconcile entry: the ingest capability only admits the fixed raw snapshot,
 
 test('manual physical facts survive new source evidence and direct companion observations retain source without rewriting human records', () => {
   const f = fixture(); f.act('rank', { rank: 4, playerId: 'B' });
-  const manual = structuredClone(f.raw().current.ingestSettlementLedger.ownership);
+  const manual = structuredClone(f.raw().current.records.facts.settlementOwnership);
   ingestFacts(f);
   f.engine.applyCompanionAction('room', { type: 'rank', playerId: 'B', rank: 2 });
   assert.equal(createRoomFacts(f.raw()).get('placement.final', { playerId: 'B' }).value, 4);
-  assert.deepEqual(f.raw().current.ingestSettlementLedger.ownership, manual);
-  assert.equal(f.raw().current.physicalRankings[3], 'B');
+  for (const group of ['placements', 'slots', 'eliminations'])
+    assert.deepEqual(f.raw().current.records.facts.settlementOwnership[group], manual[group]);
+  assert.equal(f.raw().current.records.facts.physicalPlacements[3], 'B');
   const count = f.calls(), state = f.engine.serialize();
   for (const token of ['judge', 'player-A', 'observer']) f.engine.getRoom('room', token);
   assert.equal(f.calls(), count); assert.deepEqual(f.engine.serialize(), state);

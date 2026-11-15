@@ -1,3 +1,4 @@
+import { eliminationValues, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { rosterKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { known } from '#server/engine/rules/adapters/fact-readers/common.mjs';
@@ -21,14 +22,14 @@ import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs
 import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
 import { openingInterrupted } from '#server/ingest/rules/ingest-opening-proof.mjs';
 
-export function physicalElimination(room, key, context = {}) {
+export function physicalElimination(room, key, context = {}, events = effectiveFactEvents(room, context)) {
   const { playerId } = keyObject(key), owner = canonicalOwner(room, 'eliminations', playerId);
   const cleared = owner?.authority === 'human' && owner.value === null;
-  const confirmed = room.current?.eliminationRounds?.[playerId];
+  const confirmed = eliminationValues(room)[playerId];
   if (confirmed != null && !integer(roundNumber(confirmed))) return conflict('elimination_round_invalid');
   const timing = physicalEliminationTiming(room, playerId);
   if (timing?.authority === 'human') return known(timing.round, 'human');
-  const deaths = effectiveFactEvents(room, context).filter(row => row.lethal !== false && row.victimId === playerId
+  const deaths = events.filter(row => factInput(row).lethal !== false && factInput(row).victimId === playerId
     && (!cleared || human(row)));
   if (!deaths.length) return cleared ? unknown('human_cleared', 'human')
     : timing ? known(timing.round, timing.authority) : unknown('elimination_round_missing');
@@ -37,8 +38,8 @@ export function physicalElimination(room, key, context = {}) {
   // is missing evidence, not an authoritative contradictory physical death.
   const availability = mergeRows(candidates, () => true, 'combatEvents');
   if (availability.state !== 'known') return availability;
-  if (candidates.some(row => !integer(roundNumber(row.gameRound)))) return conflict('elimination_round_invalid');
-  return mergeRows(candidates, () => Math.min(...candidates.map(row => roundNumber(row.gameRound)),
+  if (candidates.some(row => !integer(roundNumber(factInput(row).gameRound)))) return conflict('elimination_round_invalid');
+  return mergeRows(candidates, () => Math.min(...candidates.map(row => roundNumber(factInput(row).gameRound)),
     ...(!manual.length && timing ? [timing.round] : [])), 'combatEvents');
 }
 
@@ -127,11 +128,10 @@ export default defineFact({
   read(room, key, context) {
     // A corrected manual kill owns its physical coordinates. Exclude only that
     // replaced source from raw combat decoding; preserve the original audit row.
-    const combatEvents = effectiveFactEvents(room, context).filter(row => !hasManualCoordinates(room, killFact, row));
-    const physicalRoom = { ...room, current: { ...room.current, combatEvents } };
-    const existing = physicalElimination(physicalRoom, key, context);
+    const combatEvents = effectiveFactEvents(room, context).filter(row => !hasManualCoordinates(room, killFact, factInput(row)));
+    const existing = physicalElimination(room, key, context, combatEvents);
     if (existing.reason === 'human_cleared') return existing;
-    const explicit = physicalRoom.current.eliminationRounds?.[key.playerId];
+    const explicit = eliminationValues(room)[key.playerId];
     if (explicit != null && existing.source !== 'ingest_auto') return existing;
     const deaths = context.observe('kill', whole(), { victimId: key.playerId });
     const disputed = deaths.items.find(row => row.state === 'conflict');

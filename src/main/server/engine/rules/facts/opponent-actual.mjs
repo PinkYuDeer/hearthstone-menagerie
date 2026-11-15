@@ -1,3 +1,4 @@
+import { factRecordRows, factInput, factReviewState, factWithdrawn, observedFact } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
@@ -11,24 +12,24 @@ import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { recordKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { ingestObservations, observedOpponent, isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
 
-const currentRecord = row => active(row) && !row.withdrawn
-  && !['rejected', 'withdrawn', 'superseded', 'suspended', 'revoked'].includes(row.status);
+const currentRecord = row => active(row) && !factWithdrawn(row)
+  && !['rejected', 'withdrawn', 'superseded', 'suspended', 'revoked'].includes(factReviewState(row));
 
-const opponentKeys = room => [...recordKeys('battleReports', row => currentRecord(row) && !!row.opponentId)(room),
+const opponentKeys = room => [...recordKeys('battleReports', row => currentRecord(row) && !!factInput(row).opponentId)(room),
   ...recordKeys('ingestOpeningRegistrations', row => !!row.conclusion?.opponentId)(room)];
 
 function battles(room, key, predicate = () => true, context = {}) {
-  return (room.current?.battleReports ?? []).filter(row => currentRecord(row) && withinProjection(row, context) && selected(row, key) && predicate(row));
+  return factRecordRows(room, 'battleClaims').filter(row => currentRecord(row) && withinProjection(row, context) && selected(row, key) && predicate(row));
 }
 
 function opponent(room, key) {
-  const rows = battles(room, key, row => !!row.opponentId);
-  if (rows.length) return mergeRows(rows, row => ({ playerId: row.playerId, gameRound: row.gameRound, opponentId: row.opponentId }), 'battleReports');
+  const rows = battles(room, key, row => !!factInput(row).opponentId);
+  if (rows.length) return mergeRows(rows, row => ({ playerId: factInput(row).playerId, gameRound: factInput(row).gameRound, opponentId: factInput(row).opponentId }), 'battleReports');
   const { requestId, playerId, gameRound } = keyObject(key);
-  const registrations = (room.current?.ingestOpeningRegistrations ?? []).filter(row => (requestId == null || row.requestId === requestId)
-    && (playerId == null || row.playerId === playerId) && (gameRound == null || row.gameRound === gameRound));
-  return mergeRows(registrations, row => row.conclusion?.opponentId ? {
-    playerId: row.playerId, gameRound: row.gameRound, opponentId: row.conclusion.opponentId,
+  const registrations = (room.current?.ingestOpeningRegistrations ?? []).map(observedFact).filter(row => (requestId == null || factInput(row).requestId === requestId)
+    && (playerId == null || factInput(row).playerId === playerId) && (gameRound == null || factInput(row).gameRound === gameRound));
+  return mergeRows(registrations, row => factInput(row).conclusion?.opponentId ? {
+    playerId: factInput(row).playerId, gameRound: factInput(row).gameRound, opponentId: factInput(row).conclusion.opponentId,
   } : null, 'ingestOpeningRegistrations');
 }
 

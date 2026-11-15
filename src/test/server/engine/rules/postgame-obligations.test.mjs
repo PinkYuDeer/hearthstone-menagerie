@@ -40,7 +40,7 @@ test('spider G15: no kill → mandatory postgame check; player submission → op
   const pending = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).combatChecks[0];
   assert.equal(pending.playerId, s.id(0)); assert.equal(pending.kind, 'player');
   assert.equal(pending.noTrigger, true); assert.equal(pending.hasTrigger, false);
-  assert.equal(pending.submittedAt, raw(s).current.postgameCombatChecks[0].createdAt);
+  assert.equal(pending.submittedAt, raw(s).current.records.facts.coverageClaims[0].createdAt);
   assert.equal(work(s, 'spider', 'combat').state, 'open');
   s.act('resolve_postgame_combat_check', { skillRequestId: q.id, approved: true });
   const approved = work(s, 'spider', 'combat');
@@ -113,7 +113,7 @@ test('postgame adapter qualification: current automatic check → no fabricated 
   for (const source of [{ submittedBy: { role: 'system' } },
     { ingestCombat: { authority: 'ingest_auto', state: 'active' } }]) {
     const automatic = structuredClone(real);
-    Object.assign(automatic.current.postgameCombatChecks[0], source);
+    Object.assign(source.submittedBy ? automatic.current.records.facts.coverageClaims[0] : automatic.current.postgameCombatChecks[0], source);
     assert.deepEqual(readObligationReviews(automatic, provenance), []);
   }
 });

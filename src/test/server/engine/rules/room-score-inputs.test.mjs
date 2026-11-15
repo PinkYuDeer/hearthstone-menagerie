@@ -1,3 +1,5 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
@@ -20,10 +22,11 @@ const use = (animalKey, input = {}, review = {}) => {
 const anchor = (animalKey, input = {}, review = {}) => ({ declaration: null, review: {
   id: input.id ?? 'use', status: 'approved', abilityRef: { playerId: input.playerId ?? 'A',
     ownerId: input.ownerId ?? input.playerId ?? 'A', actorType: input.actorType ?? 'player', animalKey }, ...review } });
-const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, ...current } = {}, extra = {}) => ({ id: 'room', roundNumber: 1,
+const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, ...current } = {}, extra = {}) => ({ id: 'room', roundNumber: 1,
   god: { id: 'G' }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), rounds: [],
   current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections, godAnimalKey },
-    declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []) } },
+    declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []) },
+    facts: { ...createFactRecords(), ...facts } },
     skills: submissions.map(row => row.review), ...current }, ...extra });
 const scope = { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null };
 const ledger = registrations => ({ scope, registrations, ownership: { eliminations: {} } });
@@ -339,7 +342,7 @@ test('facts-contract F6 viper: only current accepted complete clock closes a nev
 
 const archive = (number, { submissions = [use('mouse', { payload: { targetId: 'C' } })], ...extra } = {}) => ({
   number, records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: 'mouse', B: 'parrot' } },
-    declarations: { ...createDeclarationRecords(), uses: submissions.map(row => row.declaration) } }, confirmedAt: at,
+    declarations: { ...createDeclarationRecords(), uses: submissions.map(row => row.declaration) }, facts: createFactRecords() }, confirmedAt: at,
   skills: submissions.map(row => row.review), ...extra });
 
 test('facts-contract F9 history: exact previous confirmed archive → minimal immutable choices and declarations without results', () => {
@@ -461,37 +464,42 @@ const eliminationFact = (playerId, gameRound, extra = {}) => ({ id: `fact:${play
   key: { playerId }, value: { gameRound }, status: 'accepted', scope, version: 1, ...extra });
 
 test('D5 entry observation: historical scalar without current ownership → cannot manufacture a human correction', () => {
-  const value = entryRoom({ eliminationRounds: { B: 6, D: 12 } });
+  const value = entryRoom({ facts: { eliminationRounds: { B: 6, D: 12 } } });
   assert.deepEqual(entry(value), ['A', 'B', 'C']);
   value.current.ingestSettlementLedger = ledger({});
-  value.current.ingestSettlementLedger.ownership.eliminations = { B: { authority: 'human', value: 6 }, D: { authority: 'human', value: 12 } };
+  value.current.records.facts.settlementOwnership = { scope, placements: {}, slots: {}, eliminations: { B: { authority: 'human', value: 6 }, D: { authority: 'human', value: 12 } } };
   assert.deepEqual(entry(value), ['A', 'C', 'D']);
-  value.current.ingestSettlementLedger.ownership.eliminations.B.value = 7;
-  value.current.ingestSettlementLedger.ownership.eliminations.D.value = 11;
+  value.current.records.facts.settlementOwnership.eliminations.B.value = 7;
+  value.current.records.facts.settlementOwnership.eliminations.D.value = 11;
   assert.deepEqual(entry(value), ['A', 'B', 'C']);
-  value.current.ingestSettlementLedger.scope = { ...scope, attemptId: 'previous' };
+  value.current.records.facts.settlementOwnership.scope = { ...scope, attemptId: 'previous' };
   assert.deepEqual(entry(value), ['A', 'B', 'C']);
 });
 
 test('D4/D5 entry observation: physical death before, at and after the binding round → inclusive round boundary', () => {
-  const value = entryRoom({ combatEvents: [death('B', 7), death('C', 8), death('D', 9)] });
+  const value = entryRoom();
+  setReportCases(value, 'combatEvents', [death('B', 7), death('C', 8), death('D', 9)].map(claim => ({ claim })));
   assert.deepEqual(entry(value), ['A', 'C', 'D']);
   assert.deepEqual(value.current.god.alivePlayerIds, ['A', 'B', 'C']);
 });
 
 test('D4 entry observation: earlier valid death suppresses ghost killer; inactive and pending evidence do not rewrite entry', () => {
-  const value = entryRoom({ combatEvents: [death('B', 6), death('D', 7, { killerId: 'B' }),
-    death('C', 6, { ingestCombat: { state: 'suspended' } })], combatReports: [death('D', 9, { status: 'pending' })] });
+  const value = entryRoom();
+  setReportCases(value, 'combatEvents', [
+    { claim: death('B', 6) }, { claim: death('D', 7, { killerId: 'B' }) },
+    { claim: death('C', 6), observation: { id: death('C', 6).id, ingestCombat: { state: 'suspended' } } },
+  ]);
+  setReportCases(value, 'combatClaims', [{ claim: death('D', 9), review: { id: death('D', 9).id, status: 'pending' } }]);
   assert.deepEqual(entry(value), ['A', 'C']);
 });
 
 test('facts-contract entry: explicit human elimination fact wins over automatic death and preserves saved binding input', () => {
-  const value = entryRoom({ ruleFacts: [eliminationFact('B', 12), eliminationFact('D', 12)],
-    combatEvents: [death('B', 6, { ingestCombat: { state: 'active', authority: 'ingest_auto' } })] });
+  const value = entryRoom({ facts: { entries: [eliminationFact('B', 12), eliminationFact('D', 12)] } });
+  setReportCases(value, 'combatEvents', [{ observation: death('B', 6, { ingestCombat: { state: 'active', authority: 'ingest_auto' } }) }]);
   const before = structuredClone(value);
   assert.deepEqual(entry(value), ['A', 'B', 'C', 'D']);
   assert.deepEqual(value, before);
-  value.current.ruleFacts.push(eliminationFact('D', 6, { id: 'conflicting-fact' }));
+  value.current.records.facts.entries.push(eliminationFact('D', 6, { id: 'conflicting-fact' }));
   assert.deepEqual(entry(value), ['A', 'B', 'C']);
 });
 
@@ -504,7 +512,7 @@ test('facts-contract entry: only current automatic physical facts update entry; 
 });
 
 test('facts-contract entry: puffer projection and blast-written scalar → never become physical entry evidence', () => {
-  const value = entryRoom({ eliminationRounds: { B: 6, D: 12 }, pufferfishAutomaticEliminations: { B: 6, D: 12 } });
+  const value = entryRoom({ facts: { eliminationRounds: { B: 6, D: 12 } }, pufferfishAutomaticEliminations: { B: 6, D: 12 } });
   const physical = createRoomFacts(value), projected = physical.withProjection({ eliminations: [
     { playerId: 'B', outcome: { state: 'known', value: 6, source: 'puffer_projection' } },
     { playerId: 'D', outcome: { state: 'known', value: 12, source: 'puffer_projection' } },

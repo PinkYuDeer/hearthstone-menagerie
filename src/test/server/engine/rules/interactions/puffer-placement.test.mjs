@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import pufferfish from '#server/engine/rules/animals/pufferfish.mjs';
@@ -22,8 +23,8 @@ function layers(target, origins = ['native'], subjects = ['C', 'E', 'F']) {
 }
 function run({ deaths = { A: 10 }, boards = [{ round: 11, alive: ids.slice(1), order: [...ids.slice(1), 'A'] }],
   ranks = {}, terminal = missing, actualTerminal, reflections = {}, bears = [], activations = [activation()] } = {}) {
-  const room = { id: 'puffer-batch', roundNumber: 2, players: ids.map(id => ({ id })), current: { ruleFacts: [] } };
-  const add = (kind, key, value) => room.current.ruleFacts.push({ id: JSON.stringify([kind, key]), kind, key, value,
+  const room = { id: 'puffer-batch', roundNumber: 2, players: ids.map(id => ({ id })), current: { records: { facts: { ...createFactRecords(), entries: [] } }, } };
+  const add = (kind, key, value) => room.current.records.facts.entries.push({ id: JSON.stringify([kind, key]), kind, key, value,
     status: 'accepted', version: 1, scope: { roomId: room.id, roomRound: 2, attemptId: null, gameUuid: null } });
   for (const [playerId, gameRound] of Object.entries(deaths)) add('eliminationRound', { playerId }, { gameRound });
   for (const board of boards) add('board.recruitStart', { gameRound: board.round }, {

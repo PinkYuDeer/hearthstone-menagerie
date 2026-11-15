@@ -37,7 +37,7 @@ function fixture({ origin = 'native', animal = 'cat', evidence = false, mechanic
   const sourceRoom = structuredClone(s.productRoom());
   if (terminalState === 'conflict') {
     assert.throws(() => s.clone().revise(s.activeFactRecords('game.terminal')[0].id, { kind: 'rules' }, { gameRound: 0 }));
-    sourceRoom.current.ruleFacts.find(row => row.kind === 'game.terminal').value.gameRound = 0;
+    sourceRoom.current.records.facts.entries.find(row => row.kind === 'game.terminal').value.gameRound = 0;
   }
   const input = { ...built, room: sourceRoom, facts: createProductionFacts(sourceRoom) };
   const room = structuredClone(sourceRoom); room.judges = [{ id: 'J', name: 'Judge' }];

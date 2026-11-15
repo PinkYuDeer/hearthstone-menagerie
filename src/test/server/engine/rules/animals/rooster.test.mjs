@@ -383,7 +383,7 @@ for (const origin of ['native', 'copy', 'symbiosis'])
     const work = armorWork(result, origin);
     assert.equal(work.state, 'open'); assert.equal(work.resolution, null); assert.equal(work.generation, previous.generation);
     assert.equal(scores(result, 'wu').some(row => row.source.subjectId === 'A'), false);
-    assert.equal(builder.persisted().current.ruleFacts.find(row => row.id === 'armor:20').status, 'withdrawn');
+    assert.equal(builder.persisted().current.records.facts.entries.find(row => row.id === 'armor:20').status, 'withdrawn');
   });
 
 test('rooster guard10 copied ability withdrawal → completed armor work retires rather than transferring completion', () => {
@@ -529,12 +529,12 @@ test('八面落尘 concession is latest judge bool for exact archived source and
   f.round.companionAttemptId = 'attempt'; f.round.confirmation = { scope };
   const row = { instanceId: 'native:A:rooster', useId: null, animalKey: 'rooster', registrationId: 'concession',
     participant: null, actor: { role: 'judge' }, scope, payload: { conceded: true } };
-  f.round.abilityInputs = [structuredClone(row)]; assert.deepEqual(f.winners(), []);
-  f.round.abilityInputs.push({ ...structuredClone(row), payload: { conceded: false } }); assert.deepEqual(f.winners(), ['A']);
+  f.round.records.facts.abilityInputs = [structuredClone(row)]; assert.deepEqual(f.winners(), []);
+  f.round.records.facts.abilityInputs.push({ ...structuredClone(row), payload: { conceded: false } }); assert.deepEqual(f.winners(), ['A']);
   for (const changed of [{ instanceId: 'native:B:rooster' }, { useId: 'other' }, { actor: { role: 'player' } },
     { scope: { ...scope, roomId: 'other' } }, { scope: { ...scope, roomRound: 1 } },
     { scope: { ...scope, attemptId: 'previous' } }, { scope: { ...scope, gameUuid: 'previous' } }]) {
-    f.round.abilityInputs = [{ ...structuredClone(row), ...changed }]; assert.deepEqual(f.winners(), ['A']);
+    f.round.records.facts.abilityInputs = [{ ...structuredClone(row), ...changed }]; assert.deepEqual(f.winners(), ['A']);
   }
 });
 

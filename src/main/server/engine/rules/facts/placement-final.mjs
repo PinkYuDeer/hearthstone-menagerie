@@ -1,3 +1,4 @@
+import { placementValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { rosterKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
@@ -207,7 +208,7 @@ function automaticPlacements(room, snapshot) {
 function placement(room, key) {
   const { playerId } = keyObject(key), owner = canonicalOwner(room, 'placements', playerId);
   if (owner?.authority === 'human' && owner.value === null) return unknown('human_cleared', 'human');
-  const physicalRankings = room.current?.physicalRankings ?? [], rank = physicalRankings.indexOf(playerId) + 1;
+  const physicalRankings = placementValues(room), rank = physicalRankings.indexOf(playerId) + 1;
   if (rank) {
     if (physicalRankings.filter(id => id === playerId).length > 1) return conflict('duplicate_placement', 'physicalRankings');
     return known(rank, owner?.authority ?? 'physicalRankings');

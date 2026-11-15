@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -13,8 +14,8 @@ function fixture() {
     payload: { gameRound: 10, effectiveRound: 11 } });
   return { id: 'isolated-board-module', revision: 7, roundNumber: 1, phase: 'playing',
     players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { records: { declarations: { ...createDeclarationRecords(), uses: [request] }, draft: { ...createDraftRecords(), picks: { A: 'lion' } } }, skills: [{ id: request.id, status: 'approved' }], ruleFacts: [],
-      physicalRankings: [...ids].reverse(), rankings: [...ids].reverse(), eliminationRounds: { B: 10, C: 11 },
+    current: { records: { declarations: { ...createDeclarationRecords(), uses: [request] }, draft: { ...createDraftRecords(), picks: { A: 'lion' } } , facts: { ...createFactRecords(), entries: [], physicalPlacements: [...ids].reverse(), eliminationRounds: { B: 10, C: 11 } }}, skills: [{ id: request.id, status: 'approved' }],
+       rankings: [...ids].reverse(),
       combatEvents: [], ruleProjection: { terminal: { state: 'unknown', value: null },
         executionStates: { [request.id]: { effectiveAnimalKey: 'lion', lionTargetState: 'awaiting_board' } } } } };
 }
@@ -48,7 +49,7 @@ test('demo board: wrong request, closed boundary, withdrawn declaration or non-e
     room => { room.current.records.declarations.uses[0].kind = 'copy'; },
     room => { room.current.ruleProjection.executionStates['independent-board'].lionTargetState = 'bound'; },
     room => { room.current.ruleProjection.terminal = { state: 'known', value: 10 }; },
-    room => { room.current.eliminationRounds = Object.fromEntries(ids.map(id => [id, 10])); },
+    room => { room.current.records.facts.eliminationRounds = Object.fromEntries(ids.map(id => [id, 10])); },
   ]) {
     const room = fixture();
     change(room);

@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 /** Explicit synthetic inputs for the opt-in developer command probe.
@@ -38,14 +39,14 @@ export function commandTimingSpecimen(animalKey, rulesVersion) {
     seatHistory: {}, offlineDepartures: {}, rounds: [], betaGameAttempts: [],
     totals: Object.fromEntries(IDS.map(id => [id, 0])), winnerIds: [],
     current: { records: { declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion }), picks: { A: animalKey,
-        ...Object.fromEntries(IDS.slice(1).map((id, index) => [id, filler[index]])) } } },
+        ...Object.fromEntries(IDS.slice(1).map((id, index) => [id, filler[index]])) } } , facts: { ...createFactRecords(), physicalPlacements: [...rankings], eliminationRounds: deaths, entries: [] }},
       draftTurnId: null, lockedPickIds: [...IDS],
-      banOrder: [], pickOrder: [...IDS], physicalRankings: [...rankings], rankings,
-      eliminationRounds: deaths, adjustments: {}, notes: {},
+      banOrder: [], pickOrder: [...IDS],  rankings,
+       adjustments: {}, notes: {},
       god: { boundPlayerId: null, effectStartRound: 1 },
       skills: [], combatEvents: [], combatReports: [], battleReports: [], damageReports: [],
       postgameCombatChecks: [], achievementReports: [], notices: [], skillResults: [], skillTrace: [], godResult: null,
-      ruleFacts: [], ruleFactOperations: [], settlementFacts: [], settlementFactOperations: [] } };
+       ruleFactOperations: [], settlementFacts: [], settlementFactOperations: [] } };
   // Native passives use their real draft grant; an armor report may retain a residual request anchor.
   if (animalKey === 'skunk') room.current.records.declarations.uses.push(use(`main-${animalKey}`, 'A', animalKey,
     { targetId: 'A' }, { submittedPhase: 'pre' }));
@@ -53,25 +54,25 @@ export function commandTimingSpecimen(animalKey, rulesVersion) {
     ...(animalKey === 'skunk' ? {} : { abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey } }) });
   room.current.records.declarations.uses.push(use('deer-source', 'C', 'deer', { targetId: 'A' }));
   room.current.skills.push({ id: 'deer-source', status: 'approved', resolvedAt: AT, replies: [], judgeUpdates: [] });
-  room.current.combatEvents.push({ id: 'synthetic-kill', killerId: 'B', victimId: 'A',
+  room.current.records.facts.combatEvents.push({ id: 'synthetic-kill', killerId: 'B', victimId: 'A',
     gameRound: mainDeath, lethal: true, damage: 5, createdAt: AT });
-  if (animalKey === 'rooster') room.current.combatEvents = [{ id: 'synthetic-rooster-kill',
+  if (animalKey === 'rooster') room.current.records.facts.combatEvents = [{ id: 'synthetic-rooster-kill',
     killerId: 'A', victimId: 'H', gameRound: 10, lethal: true, damage: 12, createdAt: AT }];
-  room.current.ruleFacts = [fact(room, 'clock', 'game.clock', {}, { gameRound: 20, phase: 'complete' }),
+  room.current.records.facts.entries = [fact(room, 'clock', 'game.clock', {}, { gameRound: 20, phase: 'complete' }),
     ...rankings.map((playerId, index) => fact(room, `placement-${playerId}`, 'placement.final', { playerId }, { rank: index + 1 })),
     ...Object.entries(deaths).map(([playerId, gameRound]) => fact(room, `death-${playerId}`, 'eliminationRound', { playerId }, { gameRound })),
     fact(room, 'terminal', 'game.terminal', { kind: 'rules' }, { gameRound: 20 })];
   if (animalKey === 'pufferfish') {
-    room.current.ruleFacts.push(fact(room, 'next-recruit-board', 'board.recruitStart', { gameRound: 9 }, {
+    room.current.records.facts.entries.push(fact(room, 'next-recruit-board', 'board.recruitStart', { gameRound: 9 }, {
       players: [...IDS.slice(1), 'A'].map((playerId, index) => ({ playerId, place: index + 1, health: playerId === 'A' ? 0 : 30 - index })) }));
   }
   if (animalKey === 'rooster') {
-    room.current.ruleFacts.push(fact(room, 'terminal-armor', 'armor.terminal', { playerId: 'A', gameRound: 20 }, { armor: 3 }));
-    room.current.battleReports.push({ id: 'rooster-armor-report', skillRequestId: 'main-rooster', playerId: 'A', ownerId: 'A',
-      actorType: 'player', animalKey: 'rooster', metric: 'armored_win', gameRound: 20, armor: 3,
-      status: 'approved', createdAt: AT, resolvedAt: AT });
+    room.current.records.facts.entries.push(fact(room, 'terminal-armor', 'armor.terminal', { playerId: 'A', gameRound: 20 }, { armor: 3 }));
+    room.current.records.facts.battleClaims.push({ id: 'rooster-armor-report', skillRequestId: 'main-rooster', playerId: 'A', ownerId: 'A',
+      actorType: 'player', animalKey: 'rooster', metric: 'armored_win', gameRound: 20, armor: 3, createdAt: AT });
+    room.current.battleReports.push({ id: 'rooster-armor-report', status: 'approved', resolvedAt: AT });
   }
-  for (const event of room.current.combatEvents) if (event.lethal)
+  for (const event of room.current.records.facts.combatEvents) if (event.lethal)
     assert.equal(deaths[event.victimId], event.gameRound, 'physical death register must agree with lethal combat');
   const deathOrder = rankings.slice(1).map(id => deaths[id]);
   for (let index = 1; index < deathOrder.length; index++)

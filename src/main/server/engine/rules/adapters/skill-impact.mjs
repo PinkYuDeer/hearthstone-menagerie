@@ -35,7 +35,7 @@ const completeScope = (scope, fields) => !!scope && fields.every(field => Object
 function archivedRuleContext(room, round) {
   const full = ['ingestFactPool', 'ingestCombatLedger', 'ingestLionLedger', 'ingestHawkLedger', 'ingestSettlementLedger']
     .filter(field => round[field] != null).map(field => round[field].scope);
-  const manual = list(round.ruleFacts).map(row => row.scope);
+  const manual = list(round.records?.facts?.entries).map(row => row.scope);
   if (full.some(scope => !completeScope(scope, scopeFields)) || manual.some(scope => !completeScope(scope, manualScopeFields))) return null;
   const scopes = [...full, ...manual];
   if (scopes.some(scope => scope.roomId !== room.id || scope.roomRound !== round.number)) return null;

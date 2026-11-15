@@ -6,7 +6,7 @@ import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-sele
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
 
 function clockPlan(room, judgeToken, value, suffix) {
-  const fact = (room.current.ruleFacts ?? []).find(row => row.kind === 'game.clock' && row.status !== 'withdrawn');
+  const fact = (room.current.records.facts.entries ?? []).find(row => row.kind === 'game.clock' && row.status !== 'withdrawn');
   const shared = { key: {}, value, operationId: `replay-clock-${room.roundNumber}-${suffix}`,
     note: '隔离回放样本的受控观测，非炉石实战或伴侣采集' };
   return { token: judgeToken, payload: fact

@@ -152,7 +152,7 @@ export function animalCase(key, source) {
     // Passive rooster instances have no skills[] declaration row; their
     // postgame combat check is projected by instance id.
     const privateRoom = s.privateRoom();
-    const submitted = new Set((privateRoom.current.postgameCombatChecks ?? []).map(check => check.skillRequestId));
+    const submitted = new Set((privateRoom.current.records.facts.coverageClaims ?? []).map(check => check.skillRequestId));
     for (const check of privateRoom.current.ruleProjection?.postgameChecks ?? []) {
       if (check.animalKey !== 'rooster') continue;
       // The projection labels a check by its obligation: armor rows carry the

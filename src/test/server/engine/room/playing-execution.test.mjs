@@ -22,7 +22,7 @@ function setup(animal = 'cat', options = {}) {
   if (animal !== 'pangolin') setDeclarations(raw, [submittedUse({ id: 'execution-use', playerId: raw.players[0].id,
     animalKey: animal, payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at, submittedPhase: 'during', submittedGameRound: 1 })],
     [{ id: 'execution-use', status: 'approved', autoAccepted: true, resolvedAt: at, replies: [], judgeUpdates: [], evidenceRevision: 0 }]);
-  raw.current.ruleFacts = [{ id: 'clock', kind: 'game.clock', key: {}, value: { gameRound: 1, phase: 'recruit' },
+  raw.current.records.facts.entries = [{ id: 'clock', kind: 'game.clock', key: {}, value: { gameRound: 1, phase: 'recruit' },
     scope: { roomId: room.id, roomRound: 1, attemptId: null }, status: 'accepted', authority: 'human', version: 1, history: [], createdAt: at }];
   engine.restore(saved);
   const rawRoom = () => engine.getPrivateRoom(room.id), all = kind => Object.values(rawRoom().current.obligations)

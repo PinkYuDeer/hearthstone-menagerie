@@ -58,7 +58,7 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
   const rankings = (order = ids) => {
     for (const [index, playerId] of order.entries()) action(judge, 'rank', { rank: index + 1, playerId });
     const timings = new Set([order[1], ...(room().current.timingRequiredPlayerIds ?? [])]);
-    for (const playerId of timings) if (room().current.eliminationRounds?.[playerId] == null)
+    for (const playerId of timings) if (room().current.records.facts.eliminationRounds?.[playerId] == null)
       action(judge, 'set_elimination_round', { playerId, gameRound: 20 });
   };
   if (matchRound === 2) {
@@ -105,7 +105,7 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
   };
   const combat = (killer, victim, gameRound) => {
     action(judge, 'record_combat', { killerId: ids[killer], victimId: ids[victim], gameRound, lethal: true });
-    return room().current.combatEvents.at(-1).id;
+    return room().current.records.facts.combatEvents.at(-1).id;
   };
   return { engine, judge, actors, ids, room, action, declare, start, bind, rankings, combat, subject: ids[godHost] };
 }

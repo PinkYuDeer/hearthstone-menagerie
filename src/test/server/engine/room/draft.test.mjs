@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,7 +29,7 @@ function laterRound(f) {
   const saved = f.engine.serialize(), room = saved.rooms[f.room.id];
   room.phase = 'ban'; room.roundNumber = 2;
   room.players.forEach((player, index) => { player.number = index + 1; });
-  room.rounds = [{ number: 1, records: { declarations: createDeclarationRecords(), draft: createDraftRecords() }, confirmedAt: initial, rankings: room.players.map(player => player.id),
+  room.rounds = [{ number: 1, records: { declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: initial, rankings: room.players.map(player => player.id),
     results: room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index })),
     skills: [], combatEvents: [], skillTrace: [], godResult: null }];
   f.engine.restore(saved); return f.raw();

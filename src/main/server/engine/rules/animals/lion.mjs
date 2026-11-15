@@ -1,3 +1,4 @@
+import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 狮子：第 10 回合起声明一次，下一回合招募开始按仍存活者的真实榜单末位确定裁决对象。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
@@ -152,7 +153,7 @@ function lionDeferredTarget(room, effectRound, { effectiveCombatEvents }) {
     return events.sort((a, b) => a.index - b.index
       || a.createdAt.localeCompare(b.createdAt) || a.eventId.localeCompare(b.eventId)).at(-1).id;
   }
-  const registered = Object.entries(room.current?.eliminationRounds ?? {})
+  const registered = Object.entries(eliminationValues(room))
     .filter(([, round]) => Number(round) === Number(effectRound)).map(([id], index) => ({ id, index }));
   return registered.at(-1)?.id;
 }

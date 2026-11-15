@@ -145,7 +145,7 @@ test('spider production registrations: two independent approved kill sources →
   assert.equal(result.settlement.state, 'blocked'); assert.deepEqual(own(result), []);
   const disputed = result.needs.find(row => row.state === 'conflict' && row.query.kind === 'kill.cause');
   assert.ok(disputed);
-  assert.deepEqual(new Set(disputed.refs.map(ref => ref.identity.eventId)), new Set(room.current.combatEvents.map(row => row.id)));
+  assert.deepEqual(new Set(disputed.refs.map(ref => ref.identity.eventId)), new Set(room.current.records.facts.combatEvents.map(row => row.id)));
   assert.equal(disputed.refs.length, 2);
   assert.deepEqual(room, before);
 });

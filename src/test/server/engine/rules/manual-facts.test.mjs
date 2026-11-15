@@ -180,14 +180,14 @@ test('R1.5 更正物理坐标：移动回合后不复活旧击杀，撤回后恢
   assert.deepEqual(facts.observe('kill', whole()).value.map(hit => [hit.killerId, hit.gameRound]), [[s.id(1), 5]]);
   assert.equal(facts.get('kill', { victimId: s.id(7), gameRound: 4 }).state, 'unknown');
   assert.equal(facts.get('eliminationRound', { playerId: s.id(7) }).value, 5);
-  const automatic = structuredClone(s.room);
-  automatic.current.eliminationRounds[s.id(7)] = 4;
-  automatic.current.ingestSettlementLedger = { scope: { ...automatic.current.ruleFacts[0].scope },
+  const automatic = structuredClone(s.privateRoom());
+  automatic.current.ingestSettlementLedger = { scope: { ...automatic.current.records.facts.entries[0].scope },
+    automaticEliminationRounds: { [s.id(7)]: 4 },
     ownership: { eliminations: { [s.id(7)]: { authority: 'ingest_auto', value: 4 } } } };
   assert.equal(createRoomFacts(automatic).get('eliminationRound', { playerId: s.id(7) }).value, 5);
   s.act('withdraw_rule_fact', { factId: row.id, version: 2, note: '撤回整项更正', operationId: 'manual-withdraw-moved-kill' });
   assert.deepEqual(createRoomFacts(s.privateRoom()).observe('kill', whole()).value.map(hit => [hit.killerId, hit.gameRound]), [[s.id(0), 4]]);
-  automatic.current.ruleFacts[0].status = 'withdrawn';
+  automatic.current.records.facts.entries[0].status = 'withdrawn';
   assert.equal(createRoomFacts(automatic).get('eliminationRound', { playerId: s.id(7) }).value, 4);
 });
 

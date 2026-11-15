@@ -1,3 +1,4 @@
+import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 /** Re-evaluate a recorded entry observation from physical facts, never score
  * projections. Source: user D4/D5, first-game symbiosis begins in round nine. */
 import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
@@ -20,9 +21,9 @@ export function symbiosisEntryAlivePlayerIds(room, facts = createRoomFacts(room)
     // carry their authority through the fact reader; an independent real kill
     // can also qualify the scalar without inventing who originally wrote it.
     const owner = canonicalOwner(room, 'eliminations', id);
-    const humanFact = death.source === 'human' && (room.current?.eliminationRounds?.[id] == null
+    const humanFact = death.source === 'human' && (eliminationValues(room)[id] == null
       || death.refs?.some(ref => ref.identity?.factId != null)
-      || owner?.authority === 'human' && owner.value === room.current?.eliminationRounds?.[id]);
+      || owner?.authority === 'human' && owner.value === eliminationValues(room)[id]);
     const current = humanFact || death.source === 'ingest_auto'
       || physical.observe('kill', undefined, { victimId: id }).items.some(row => row.state === 'known' && row.value.lethal);
     return current ? death.value >= entryRound : saved.has(id);

@@ -8,8 +8,9 @@ const clone = value => structuredClone(value);
 const digest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const REQUIRED = { rankings: ['rankings'], picks: ['records', 'draft', 'picks'], skills: ['records', 'declarations', 'uses'],
   diceRolls: ['records', 'declarations', 'diceRolls'],
-  combatEvents: ['combatEvents'], battleReports: ['battleReports'], damageReports: ['damageReports'],
-  eliminationRounds: ['eliminationRounds'], god: ['god'], results: ['results'] };
+  combatEvents: ['records', 'facts', 'combatEvents'], battleReports: ['records', 'facts', 'battleClaims'],
+  damageReports: ['records', 'facts', 'damageClaims'],
+  eliminationRounds: ['records', 'facts', 'eliminationRounds'], god: ['god'], results: ['results'] };
 const SCOPED = ['ingestFactPool', 'ingestCombatLedger', 'ingestLionLedger', 'ingestHawkLedger', 'ingestSettlementLedger'];
 const SCOPE_FIELDS = ['roomId', 'roomRound', 'attemptId', 'gameUuid'];
 const MANUAL_SCOPE_FIELDS = ['roomId', 'roomRound', 'attemptId'];
@@ -41,9 +42,10 @@ function archivedPlayers(sourceRoom, game) {
     invalid(['players.id']);
   const players = game.rankings.map(playerId => candidates.find(player => player.id === playerId));
   if (players.some(player => !player)) throw new ArchivedInputError('missing-archived-player', game.rankings.filter((_, position) => !players[position]));
-  if (Object.hasOwn(game, 'physicalRankings') && (!Array.isArray(game.physicalRankings) || game.physicalRankings.length !== SEATS
-    || game.physicalRankings.some(id => id !== null && !game.rankings.includes(id))
-    || new Set(game.physicalRankings.filter(id => id !== null)).size !== game.physicalRankings.filter(id => id !== null).length))
+  const placements = game.records?.facts?.physicalPlacements;
+  if (Object.hasOwn(game.records?.facts ?? {}, 'physicalPlacements') && (!Array.isArray(placements) || placements.length !== SEATS
+    || placements.some(id => id !== null && !game.rankings.includes(id))
+    || new Set(placements.filter(id => id !== null)).size !== placements.filter(id => id !== null).length))
     invalid(['physicalRankings']);
   return players;
 }
@@ -70,8 +72,9 @@ function archivedScope(room, game) {
     room.formalCompanion = { version: 2, roomRound: scope.roomRound, gameUuid: scope.gameUuid };
   }
   const expected = { roomId: room.id, roomRound: game.number, attemptId: room.current.companionAttemptId ?? null };
-  if (game.ruleFacts != null && !Array.isArray(game.ruleFacts)) invalid(['ruleFacts']);
-  for (const [index, row] of (game.ruleFacts ?? []).entries()) {
+  const factEntries = game.records.facts.entries;
+  if (factEntries != null && !Array.isArray(factEntries)) invalid(['ruleFacts']);
+  for (const [index, row] of (factEntries ?? []).entries()) {
     if (!object(row?.scope) || !MANUAL_SCOPE_FIELDS.every(name => Object.hasOwn(row.scope, name))) missing([`ruleFacts[${index}].scope`]);
     if (!validScope(row.scope, MANUAL_SCOPE_FIELDS)) invalid([`ruleFacts[${index}].scope`]);
     if (MANUAL_SCOPE_FIELDS.some(name => row.scope[name] !== expected[name])) conflict([`ruleFacts[${index}].scope`]);
@@ -149,16 +152,15 @@ export function reconstructArchivedGame(sourceRoom, index) {
   if (shapeIssues.length) throw new ArchivedInputError('invalid-archived-input', shapeIssues.map(issue => issue.field), shapeIssues);
   const players = archivedPlayers(sourceRoom, game);
   if (sourceRoom.baseScores.length !== SEATS || sourceRoom.baseScores.some(value => typeof value !== 'number' || !Number.isFinite(value))) invalid(['baseScores']);
-  if (!object(game.eliminationRounds) || !object(game.god)
+  if (!object(game.records?.facts?.eliminationRounds) || !object(game.god)
     || !Array.isArray(game.records?.declarations?.uses) || !Array.isArray(game.records?.declarations?.diceRolls)
-    || ['combatEvents', 'battleReports', 'damageReports'].some(field => !Array.isArray(game[field]))) invalid(['archived-records']);
+    || ['combatEvents', 'battleClaims', 'damageClaims'].some(field => !Array.isArray(game.records.facts[field]))) invalid(['archived-records']);
   archivedDraft(game, players);
   if (game.obligationRecords != null && !object(game.obligationRecords)) invalid(['obligationRecords']);
   const current = clone(game);
   for (const field of ['results', 'number', 'confirmedAt', 'godResult', 'rankings', 'skillResults', 'skillTrace', 'settings', 'obligations']) delete current[field];
   // rankings/results are saved rule projections, not physical placement evidence.
-  // Archives without a physical board need saved ruleFacts, the fact pool or ledgers.
-  current.physicalRankings = clone(game.physicalRankings ?? []);
+  // Archives without a saved F board need F.entries, the fact pool or ledgers.
   current.adjustments = {};
   // The saved result row is the archive's explicit storage contract for this
   // independent human input only; never infer it from score totals or ranks.

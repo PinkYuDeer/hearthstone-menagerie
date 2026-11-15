@@ -1,3 +1,4 @@
+import { factRecords } from '#server/engine/rules/shared/fact-records.mjs';
 /** Private ingest diagnostics never choose targets, rewrite facts or alter scores.
  * Source: user agreement 2026-11-08, judge confirmation retains priority. */
 import { createHash } from 'node:crypto';
@@ -37,7 +38,7 @@ function reviewCandidates(room, scope) {
       if (automatic.state === 'known') value = fact.manual.validate(room, { key, value: automatic.value }).value;
     } catch { continue; }
     const manual = [];
-    for (const row of room.current?.ruleFacts ?? []) {
+    for (const row of factRecords(room)?.entries ?? []) {
       if (row.kind !== fact.kind || row.status !== 'accepted' || !sameRuleFactScope(row.scope, scope)) continue;
       try {
         const validated = fact.manual.validate(room, { key: row.key, value: row.value });

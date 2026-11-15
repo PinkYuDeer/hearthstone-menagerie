@@ -41,30 +41,31 @@ test('kill cause qualification: two approved killers → retain both sources and
     g.action(g.actors[0], 'record_combat', { skillRequestId: g.requestId, killerId: g.ids[killer], victimId: g.ids[2], gameRound: 10 });
     const reportId = g.room().current.combatReports.at(-1).id;
     g.action(g.judge, 'resolve_combat_report', { reportId, approved: true });
-    return structuredClone(g.room().current.combatReports.find(row => row.id === reportId));
+    return { claim: structuredClone(g.room().current.records.facts.combatClaims.find(row => row.id === reportId)),
+      review: structuredClone(g.room().current.combatReports.find(row => row.id === reportId)) };
   });
-  g.rankings(); const [first, second] = reports.map(row => row.eventId), before = structuredClone(g.room());
+  g.rankings(); const [first, second] = reports.map(row => row.review.eventId), before = structuredClone(g.room());
   const disputed = read(g).items[0]; assert.equal(disputed.state, 'conflict'); assert.equal(disputed.reason, 'kill_attribution_conflict');
   assert.deepEqual(new Set(disputed.refs.map(ref => ref.identity.eventId)), new Set([first, second]));
   assert.deepEqual(scores(g), []); assert.ok(derive(g).needs.some(row => row.reason === 'kill_attribution_conflict'));
-  const reversedConflict = structuredClone(g.room()); reversedConflict.current.combatEvents.reverse(); reversedConflict.current.combatReports.reverse();
+  const reversedConflict = structuredClone(g.room()); reversedConflict.current.records.facts.combatEvents.reverse(); reversedConflict.current.combatReports.reverse();
   assert.deepEqual(read({ ...g, room: () => reversedConflict }).items, read(g).items);
   assert.deepEqual(g.room(), before); g.action(g.judge, 'remove_combat', { eventId: first });
   assert.equal(read(g).items[0].value.id, second); assert.equal(read(g).items[0].value.killerId, g.ids[4]);
   assert.equal(scores(g).length, 1); assert.equal(scores(g)[0].recipient, g.ids[4]);
   assert.equal(scores(g)[0].delta, spider.params.otherKillerPenalty);
-  assert.deepEqual(g.room().current.combatReports.map(row => ({ id: row.id, killerId: row.killerId, victimId: row.victimId,
-    gameRound: row.gameRound, status: row.status })), reports.map((row, index) => ({ id: row.id, killerId: row.killerId,
-    victimId: row.victimId, gameRound: row.gameRound, status: index ? 'approved' : 'revoked' })));
-  assert.deepEqual(g.room().current.combatEvents.map(row => row.id), [second]);
+  assert.deepEqual(g.room().current.records.facts.combatClaims.map(row => ({ id: row.id, killerId: row.killerId, victimId: row.victimId,
+    gameRound: row.gameRound, status: g.room().current.combatReports.find(review => review.id === row.id).status })), reports.map(({ claim }, index) => ({ id: claim.id, killerId: claim.killerId,
+    victimId: claim.victimId, gameRound: claim.gameRound, status: index ? 'approved' : 'revoked' })));
+  assert.deepEqual(g.room().current.records.facts.combatEvents.map(row => row.id), [second]);
   // Current duplicate sources are a read-boundary input, rather than a second public write.
-  const room = structuredClone(g.room()); room.current.combatEvents.push({ ...room.current.combatEvents[0], id: 'duplicate-current' });
+  const room = structuredClone(g.room()); room.current.records.facts.combatEvents.push({ ...room.current.records.facts.combatEvents[0], id: 'duplicate-current' });
   const input = { ...g, room: () => room }, immutable = structuredClone(room), result = scores(input);
   assert.equal(result.length, 1); assert.equal(result[0].recipient, g.ids[4]);
   assert.equal(result[0].delta, spider.params.otherKillerPenalty);
   assert.deepEqual(new Set(result[0].refs.filter(ref => ref.identity.eventId != null).map(ref => ref.identity.eventId)),
     new Set([second, 'duplicate-current']));
-  const reversed = structuredClone(room); reversed.current.combatEvents.reverse(); reversed.current.combatReports.reverse();
+  const reversed = structuredClone(room); reversed.current.records.facts.combatEvents.reverse(); reversed.current.combatReports.reverse();
   assert.deepEqual(scores({ ...g, room: () => reversed }), result); assert.deepEqual(room, immutable);
 });
 
@@ -74,7 +75,7 @@ test('kill cause qualification: earlier real death and explicit human correction
   const grant = g.declare(null, { mode: 'copy', targetId: g.ids[0] }, { god: true });
   const borrowed = g.declare(null, { mode: 'use', targetId: g.ids[2] }, { god: true }); g.start(); g.bind();
   const later = g.combat(3, 2, 10), early = g.combat(4, 2, 8); g.rankings();
-  const raw = structuredClone(g.room().current.combatEvents);
+  const raw = structuredClone(g.room().current.records.facts.combatEvents);
   assert.equal(read(g).items[0].value.id, early);
   const original = effects(g); assert.equal(scores(g).length, 1);
   assert.equal(scores(g)[0].source.useId, g.requestId); assert.equal(scores(g)[0].recipient, g.ids[4]);
@@ -95,14 +96,14 @@ test('kill cause qualification: earlier real death and explicit human correction
   assert.equal(godScore.source.grantUseId, grant); assert.equal(godScore.source.ownerId, g.room().god.id);
   g.action(g.judge, 'set_elimination_round', { playerId: g.ids[2], gameRound: null });
   assert.equal(read(g).items[0].value.id, early); assert.deepEqual(effects(g), original);
-  assert.deepEqual(g.room().current.combatEvents, raw);
+  assert.deepEqual(g.room().current.records.facts.combatEvents, raw);
 });
 
 test('kill cause qualification: current persisted cause lacks identity → conflict instead of selecting an arbitrary charge', () => {
   const g = game(); g.combat(3, 2, 10);
   // Deliberately malformed current record checks the read boundary only; no
   // public command is expected to produce an event without its required ID.
-  const room = structuredClone(g.room()); delete room.current.combatEvents[0].id;
+  const room = structuredClone(g.room()); delete room.current.records.facts.combatEvents[0].id;
   const before = structuredClone(room), fact = createRoomFacts(room).get('kill.cause', { victimId: g.ids[2] });
   assert.equal(fact.state, 'conflict'); assert.equal(fact.reason, 'kill_identity_missing'); assert.deepEqual(room, before);
 });

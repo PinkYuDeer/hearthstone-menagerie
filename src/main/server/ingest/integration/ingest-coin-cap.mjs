@@ -47,9 +47,9 @@ function evaluate(snapshot, playerId) {
 
 function applyReport(room, result, { now, id }) {
   const reports = room.current.achievementReports ??= [];
-  const previous = reports.find(report => report.playerId === result.playerId);
-  // Existing reports predate automatic evidence and belong to their human authors.
-  if (previous && previous.authority !== 'ingest_auto') return;
+  // A human registration remains authoritative, including a same-value takeover.
+  if (room.current.records.facts.achievementClaims.some(claim => claim.playerId === result.playerId)) return;
+  const previous = reports.find(report => report.playerId === result.playerId && report.authority === 'ingest_auto');
   if (result.state !== 'final' && !previous) return;
   const status = result.state === 'final' ? 'approved' : 'pending';
   if (previous && previous.evidenceDigest === result.evidenceDigest && previous.status === status

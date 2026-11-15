@@ -13,6 +13,12 @@
     "paths": {
       "#server/engine/rules/*": [
         "./run/typechecks/rules/*"
+      ],
+      "#server/engine/rules/adapters/fact-readers/common.mjs": [
+        "./src/main/server/engine/rules/adapters/fact-readers/common.mjs"
+      ],
+      "#server/engine/rules/shared/fact-records.mjs": [
+        "./src/main/server/engine/rules/shared/fact-records.mjs"
       ]
     }
   },
@@ -40,6 +46,16 @@
     "src/main/server/engine/rules/shared/declaration-records.mjs",
     "src/main/server/engine/rules/kernel/declaration-inputs.mjs",
     "src/main/server/engine/rules/adapters/room-records.mjs",
-    "src/main/server/engine/rules/adapters/room-score-inputs.mjs"
+    "src/main/server/engine/rules/adapters/room-score-inputs.mjs",
+    "src/main/server/engine/room/commands/playing.mjs",
+    "src/main/server/engine/room/commands/playing-facts.mjs",
+    "src/main/server/engine/room/commands/playing-combat.mjs",
+    "src/main/server/engine/room/commands/animal-inputs.mjs",
+    "src/main/server/engine/room/commands/postgame-checks.mjs",
+    "src/main/server/engine/rule-fact-actions.mjs",
+    "src/main/server/engine/settlement-facts.mjs",
+    "src/main/server/engine/rules/shared/fact-records.mjs",
+    "src/main/server/engine/rules/adapters/manual-facts.mjs",
+    "src/main/server/engine/rules/adapters/fact-readers/common.mjs"
   ]
 }

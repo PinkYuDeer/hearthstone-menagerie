@@ -1,3 +1,4 @@
+import { factRecords, factRecordRows, factInput, factReviewState, factCollectionFor, placementValues, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Only simulated physical observations are registered here. Kills, battle
  * reports and standings are recorded through the ordinary public commands. */
@@ -63,7 +64,7 @@ export function demoBoardNeeded(room) {
 
 const pureFactPlan = (room, kind, key, value, suffix) => ({ actor: 'judge', payload: {
   type: 'record_rule_fact', kind, key, value, operationId: `demo-physical-${room.roundNumber}-${suffix}` } });
-const hasFact = (room, kind, key) => (room.current.ruleFacts ?? []).some(row => row.status !== 'withdrawn'
+const hasFact = (room, kind, key) => (factRecords(room)?.entries ?? []).some(row => row.status !== 'withdrawn'
   && row.kind === kind && Object.entries(key).every(([name, value]) => JSON.stringify(row.key?.[name]) === JSON.stringify(value)));
 function animalIntents(room, purpose, { mode = null, choose = items => items[0], shuffle = items => [...items] } = {}) {
   return declarationUses(room).filter(request => activeUse(room, request) && declarationReview(room, request)?.status === 'approved'
@@ -90,7 +91,7 @@ const revisePlan = (room, token, fact, value, suffix) => ({ token, payload: {
 /** The isolated opening scenario has a fixed full-table initial armor frame. */
 export function demoOpeningFactPlan(room, judgeToken) {
   if (!['pregame', 'playing'].includes(room.phase)
-      || (room.current.ruleFacts ?? []).some(row => row.kind === 'armor.initial' && row.status !== 'withdrawn')) return null;
+      || (factRecords(room)?.entries ?? []).some(row => row.kind === 'armor.initial' && row.status !== 'withdrawn')) return null;
   return factPlan(room, judgeToken, 'armor.initial', {}, {
     initialArmorByPlayer: Object.fromEntries(room.players.map((player, index) => [player.id, index * 2])) }, 'initial-armor');
 }
@@ -108,7 +109,7 @@ export function demoClockPlan(room, judgeToken, options = {}) {
   if (!['playing', 'postgame'].includes(room.phase)) return null;
   const desired = demoClockRound(room, options);
   if (desired == null) return null;
-  const fact = (room.current.ruleFacts ?? []).find(row => row.kind === 'game.clock' && row.status !== 'withdrawn');
+  const fact = (factRecords(room)?.entries ?? []).find(row => row.kind === 'game.clock' && row.status !== 'withdrawn');
   if (Number(fact?.value?.gameRound) >= desired) return null;
   return fact
     ? revisePlan(room, judgeToken, fact, { gameRound: desired, phase: 'recruit' }, `clock-${desired}-physical`)
@@ -190,10 +191,10 @@ export function demoAnimalInputPlan(room, judgeToken, { choose = items => items[
 /** Execution windows that run until the game ends need this boundary first. */
 export function demoTerminalPlan(room, judgeToken) {
   if (!['playing', 'postgame', 'settlement'].includes(room.phase)) return null;
-  if ((room.current.physicalRankings ?? []).filter(Boolean).length < room.players.length - 1) return null;
-  if ((room.current.ruleFacts ?? []).some(row => row.kind === 'game.terminal' && row.status !== 'withdrawn')) return null;
-  const rounds = [...Object.values(room.current.eliminationRounds ?? {}).map(Number),
-    ...(room.current.combatEvents ?? []).filter(event => event.lethal !== false).map(event => Number(event.gameRound))]
+  if ((placementValues(room)).filter(Boolean).length < room.players.length - 1) return null;
+  if ((factRecords(room)?.entries ?? []).some(row => row.kind === 'game.terminal' && row.status !== 'withdrawn')) return null;
+  const rounds = [...Object.values(eliminationValues(room)).map(Number),
+    ...factRecordRows(room, 'combatEvents').map(factInput).filter(event => event.lethal !== false).map(event => Number(event.gameRound))]
     .filter(value => Number.isSafeInteger(value) && value >= 1);
   if (!rounds.length) return null;
   const gameRound = Math.max(...rounds);
@@ -203,8 +204,8 @@ export function demoTerminalPlan(room, judgeToken) {
 /** Whether the simulated stream holds a triggering observation for a coverage key's metric and range. */
 function simulatedTrigger(room, { playerId, metric, fromRound = 1, throughRound = 100 }) {
   const inRange = row => { const round = Number(row.gameRound); return !Number.isSafeInteger(round) || round >= fromRound && round <= throughRound; };
-  const reports = (room.current.battleReports ?? []).filter(row => row.status === 'approved' && row.playerId === playerId && inRange(row));
-  const events = (room.current.combatEvents ?? []).filter(inRange);
+  const reports = factRecordRows(room, 'battleClaims').filter(row => factReviewState(row) === 'approved').map(factInput).filter(row => row.playerId === playerId && inRange(row));
+  const events = factRecordRows(room, 'combatEvents').map(factInput).filter(inRange);
   return metric === 'kills' ? events.some(row => row.killerId === playerId && row.lethal !== false)
     : metric === 'damage' ? events.some(row => row.victimId === playerId)
       : ['battles', 'activities'].includes(metric) ? reports.length > 0
@@ -240,7 +241,7 @@ export function demoEvidencePlan(room, judgeToken, { choose = items => items[0] 
   const prep = room.current.postgamePreparation ?? {};
   if ([...(prep.combatChecks ?? []), ...(prep.armorChecks ?? [])].some(check => check.required !== false
       && ['waiting', 'pending'].includes(check.status))) return null;
-  if (['combatReports', 'battleReports', 'damageReports'].some(kind => (room.current[kind] ?? []).some(row => row.status === 'pending'))) return null;
+  if (['combatClaims', 'battleClaims', 'damageClaims'].some(kind => factRecordRows(room, kind).some(row => factReviewState(row) === 'pending'))) return null;
   for (const need of evidenceNeeds(room)) {
     if (need.factKind === 'kill.coverage') {
       // A range closure attests the simulated stream: closed, complete, and whether it triggered.
@@ -271,13 +272,13 @@ export function demoFactPlan(room, judgeToken, { choose = () => null, mode = nul
   if (intent) return wrapIntent(room, judgeToken, intent);
   // Coverage facts are physical closures and may be registered while the last
   // round still shows its play page: the finish gate reads them first.
-  if ((room.current.physicalRankings ?? []).filter(Boolean).length < room.players.length - 1) return null;
-  if (['combatReports', 'battleReports', 'damageReports'].some(kind => room.current[kind]?.some(row => row.status === 'pending'))) return null;
+  if ((placementValues(room)).filter(Boolean).length < room.players.length - 1) return null;
+  if (['combatClaims', 'battleClaims', 'damageClaims'].some(kind => factRecordRows(room, kind).some(row => factReviewState(row) === 'pending'))) return null;
   // Record only through a physical death, never through a proposed future turn.
-  const order = room.current.physicalRankings ?? [];
+  const order = placementValues(room);
   const terminalPlayerId = order[1];
-  const explicit = room.current.eliminationRounds?.[terminalPlayerId];
-  const deaths = (room.current.combatEvents ?? []).filter(row => row.lethal !== false && row.victimId === terminalPlayerId).map(row => row.gameRound);
+  const explicit = eliminationValues(room)[terminalPlayerId];
+  const deaths = factRecordRows(room, 'combatEvents').map(factInput).filter(row => row.lethal !== false && row.victimId === terminalPlayerId).map(row => row.gameRound);
   const throughRound = explicit ?? (deaths.length ? Math.min(...deaths) : null);
   if (throughRound == null) return null;
   for (const player of room.players) for (const metric of demoCoverageMetrics(room, player.id)) {

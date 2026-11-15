@@ -27,13 +27,13 @@ function room(animal = 'cat', payload = { gameRound: 3, effectiveRound: 4 }, pic
   return value;
 }
 function fact(value, kind, key, data) {
-  const id = 'fact:' + (value.current.ruleFacts?.length ?? 0);
+  const id = 'fact:' + (value.current.records.facts.entries?.length ?? 0);
   applyProductionFact(value, { type: 'record_rule_fact', operationId: 'execution-projection-record-' + id.replace(':', '-'),
     kind, key, value: data }, { isJudge: true, name: 'judge' }, { now: () => at, id: () => id });
   return id;
 }
 function revise(value, id, data) {
-  const row = value.current.ruleFacts.find(entry => entry.id === id);
+  const row = value.current.records.facts.entries.find(entry => entry.id === id);
   applyProductionFact(value, { type: 'revise_rule_fact', operationId: 'execution-projection-revise-' + id.replace(':', '-') + '-' + row.version,
     factId: row.id, version: row.version, key: row.key, value: data, note: 'correct physical observation' },
   { isJudge: true, name: 'judge' }, { now: () => at, id: () => id });

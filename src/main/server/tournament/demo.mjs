@@ -1,3 +1,4 @@
+import { factRecords, factRecordRows, factInput, factReview, factReviewState, factCollectionFor, placementValues, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { randomInt } from 'node:crypto';
 import { RoomEngine, RoomError } from '#server/engine/room/engine.mjs';
@@ -200,7 +201,7 @@ export class DemoController {
   /** Physical placements are records; the public ranking is a rule projection
    * that animal placement effects may override during play. */
   physicalRankings(room) {
-    return [...(this.internal(room).current.physicalRankings ?? Array(room.players.length).fill(null))];
+    return [...(placementValues(this.internal(room)))];
   }
   /** The executor's stored projection for work the public room redacts
    * (open obligations, rule terminal, physical placements). Never re-derived. */
@@ -510,7 +511,8 @@ export class DemoController {
       ['combatReports', 'resolve_combat_report', 'combat-report'],
       ['battleReports', 'resolve_skill_battle', 'battle-report'],
     ]) {
-      const report = (room.current[collection] ?? []).find(item => item.status === 'pending');
+      const record = factRecordRows(room, factCollectionFor(collection)).find(item => factReviewState(item) === 'pending');
+      const report = record ? factInput(record) : null;
       if (report) return plan({ type, reportId: report.id, approved: true }, lesson,
         declarationUses(room).find(request => request.id === report.skillRequestId));
     }
@@ -550,7 +552,7 @@ export class DemoController {
   stagePlan(input, judgeToken) {
     const room = this.internal(input);
     const pending = (room.current.skills ?? []).some(request => request.status === 'pending')
-      || ['damageReports', 'combatReports', 'battleReports'].some(key => (room.current[key] ?? []).some(report => report.status === 'pending'));
+      || ['damageClaims', 'combatClaims', 'battleClaims'].some(key => factRecordRows(room, key).some(report => factReviewState(report) === 'pending'));
     const executing = this.executionRows(room).some(row => (row.blocks ?? []).some(edge => edge.startsWith(`${room.phase}->`)));
     let type = null;
     if (room.phase === 'lobby' && room.players.length === 8) type = 'draw';
@@ -654,13 +656,13 @@ export class DemoController {
 
   combatCheckPlan(room, judgeToken) {
     if (!['postgame', 'settlement'].includes(room.phase)
-        || (room.current.combatReports ?? []).some(report => report.status === 'pending')) return null;
+        || factRecordRows(room, 'combatClaims').some(report => factReviewState(report) === 'pending')) return null;
     for (const check of postgame(room).combatChecks ?? []) {
       if (check.status !== 'waiting') continue;
       // A submitted check the rules projection still shows as waiting must be
       // resolved, never submitted twice; the recorded receipt is authoritative.
-      const saved = (room.current.postgameCombatChecks ?? []).find(row => row.skillRequestId === check.skillRequestId);
-      if (saved && !saved.invalidatedAt && saved.status === 'pending')
+      const saved = factRecordRows(room, 'coverageClaims').find(row => factInput(row).skillRequestId === check.skillRequestId);
+      if (saved && !factReview(saved)?.invalidatedAt && factReviewState(saved) === 'pending')
         return { token: judgeToken, payload: { type: 'resolve_postgame_combat_check', skillRequestId: check.skillRequestId, approved: true },
           lesson: 'postgame-combat-check' };
       // An approved check the projection still shows as waiting attests an outdated range or
@@ -712,7 +714,7 @@ export class DemoController {
     const states = Object.values(room.current.ruleProjection?.executionStates ?? {});
     if (states.some(state => state.awaitingAcknowledgement)) return '等待相关选手确认收到';
     if (states.some(state => state.executionStatus === 'awaiting_execution')) return '等待裁判确认技能实际生效';
-    if ([...(room.current.damageReports ?? []), ...(room.current.combatReports ?? []), ...(room.current.battleReports ?? [])].some(report => report.status === 'pending')) return '等待裁判确认战斗登记';
+    if (['damageClaims', 'combatClaims', 'battleClaims'].flatMap(key => factRecordRows(room, key)).some(report => factReviewState(report) === 'pending')) return '等待裁判确认战斗登记';
     return room.phase === 'pregame' ? '等待手动开始对局' : room.phase === 'postgame' ? '等待手动确认局后技能并结算' : '等待手动确认完赛';
   }
 
@@ -725,7 +727,7 @@ export class DemoController {
     // a God-borrowed pufferfish's blast is only derivable once it is bound.
     if (room.current.records.draft.godAnimalKey && !room.current.god.boundPlayerId) return null;
     if ((room.current.skills ?? []).some(request => request.status === 'pending')) return null;
-    if (['damageReports', 'combatReports', 'battleReports'].some(key => (room.current[key] ?? []).some(report => report.status === 'pending'))) return null;
+    if (['damageClaims', 'combatClaims', 'battleClaims'].some(key => factRecordRows(room, key).some(report => factReviewState(report) === 'pending'))) return null;
     const blocking = this.executionRows(room).filter(row => row.kind !== 'confirmExecution'
       && (row.blocks ?? []).some(edge => edge.startsWith('playing->')));
     if (blocking.length) return null;
@@ -763,13 +765,13 @@ export class DemoController {
     if (!['playing', 'postgame'].includes(room.phase)) return null;
     if (!demoBoardNeeded(room)) return null;
     // A pending lethal report is a death not yet in the facts; the board waits for it.
-    if ((room.current.combatReports ?? []).some(report => report.status === 'pending' && report.lethal !== false)) return null;
-    const hasBoard = round => (room.current.ruleFacts ?? []).some(fact => fact.kind === 'board.recruitStart'
+    if (factRecordRows(room, 'combatClaims').some(report => factReviewState(report) === 'pending' && factInput(report).lethal !== false)) return null;
+    const hasBoard = round => (factRecords(room)?.entries ?? []).some(fact => fact.kind === 'board.recruitStart'
       && fact.status !== 'withdrawn' && Number(fact.key?.gameRound) === round);
     // Boards are physical observations for every recorded death, including one
     // registered as an elimination timing without a combat event (puffer).
     const missing = [...room.players.map(player => deathRoundOf(room, player.id)).filter(round => round != null).map(round => round + 1),
-      ...(room.current.combatEvents ?? []).filter(event => event.lethal !== false).map(event => Number(event.gameRound) + 1)]
+      ...factRecordRows(room, 'combatEvents').map(factInput).filter(event => event.lethal !== false).map(event => Number(event.gameRound) + 1)]
       .filter((round, index, all) => Number.isSafeInteger(round) && all.indexOf(round) === index && !hasBoard(round))
       .sort((left, right) => left - right)[0];
     if (missing == null) return null;

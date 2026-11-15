@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
@@ -11,10 +12,10 @@ import { DemoEngine, DemoController } from '#server/tournament/demo.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // Pure plan inputs describe an isolated simulated stream, not an executable rule result.
-function room({ picks = {}, declarations = [], facts = [], phase = 'playing', current = {} } = {}) {
+function room({ picks = {}, declarations = [], facts = [], phase = 'playing', factInputs = {}, current = {} } = {}) {
   return { id: 'demo-facts-module', revision: 9, roundNumber: 2, phase,
     players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { records: { declarations: { ...createDeclarationRecords(), uses: declarations.map(row => row.declaration) }, draft: { ...createDraftRecords(), picks } }, skills: declarations.map(row => row.review), ruleFacts: facts, physicalRankings: [], eliminationRounds: {},
+    current: { records: { declarations: { ...createDeclarationRecords(), uses: declarations.map(row => row.declaration) }, draft: { ...createDraftRecords(), picks } , facts: { ...createFactRecords(), entries: facts, physicalPlacements: [], eliminationRounds: {}, ...factInputs }}, skills: declarations.map(row => row.review),
       combatEvents: [], battleReports: [], combatReports: [], damageReports: [], god: {}, ...current } };
 }
 const request = (animalKey, payload = {}, extra = {}) => {
@@ -65,13 +66,13 @@ test('demo clock: animal intents select latest physical lesson boundary and exis
   assert.deepEqual(first.payload.value, { gameRound: 11, phase: 'recruit' });
   assert.equal(first.payload.revision, input.revision);
   assert.deepEqual(input, before);
-  input.current.ruleFacts.push({ id: 'clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
+  input.current.records.facts.entries.push({ id: 'clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
     version: 2, status: 'accepted' });
   const revision = demoClockPlan(input, 'isolated-judge');
   assert.equal(revision.payload.type, 'revise_rule_fact');
   assert.equal(revision.payload.factId, 'clock');
   assert.equal(revision.payload.version, 2);
-  input.current.ruleFacts[0].value.gameRound = 11;
+  input.current.records.facts.entries[0].value.gameRound = 11;
   assert.equal(demoClockPlan(input, 'isolated-judge'), null);
   assert.equal(demoClockPlan({ ...input, phase: 'pregame' }, 'isolated-judge'), null);
 });
@@ -87,23 +88,24 @@ test('demo fact intent: actual opponent is chosen once, judge identity and revis
   assert.deepEqual(plan.payload.key, { playerId: 'A', gameRound: 4 });
   assert.deepEqual(plan.payload.value, { opponentId: 'H', ghost: false });
   assert.deepEqual(input, before);
-  input.current.ruleFacts.push({ kind: plan.payload.kind, key: plan.payload.key, value: plan.payload.value, status: 'accepted' });
+  input.current.records.facts.entries.push({ kind: plan.payload.kind, key: plan.payload.key, value: plan.payload.value, status: 'accepted' });
   assert.equal(demoFactPlan(input, 'isolated-judge', { choose: values => values[0] }), null);
 });
 
 test('demo physical closure: no real terminal observation means no fabricated zero; finite death range and pending reports remain authoritative', () => {
-  const input = room({ picks: { A: 'wolf' }, current: { physicalRankings: [...ids] } });
+  const input = room({ picks: { A: 'wolf' }, factInputs: { physicalPlacements: [...ids] } });
   assert.equal(demoFactPlan(input, 'isolated-judge'), null);
   assert.equal(demoTerminalPlan(input, 'isolated-judge'), null);
-  input.current.eliminationRounds.B = 12;
-  input.current.combatEvents.push({ id: 'physical-kill', killerId: 'A', victimId: 'B', gameRound: 12, lethal: true });
+  input.current.records.facts.eliminationRounds.B = 12;
+  input.current.records.facts.combatEvents.push({ id: 'physical-kill', killerId: 'A', victimId: 'B', gameRound: 12, lethal: true });
   const plan = demoFactPlan(input, 'isolated-judge');
   assert.equal(plan.payload.kind, 'kill.coverage');
   assert.equal(plan.payload.key.throughRound, 12);
   assert.equal(plan.payload.value.noTrigger, false);
-  input.current.combatReports.push({ status: 'pending' });
+  input.current.records.facts.combatClaims.push({ id: 'pending-combat', playerId: 'A', gameRound: 12, targetId: 'B' });
+  input.current.combatReports.push({ id: 'pending-combat', status: 'pending' });
   assert.equal(demoFactPlan(input, 'isolated-judge'), null);
-  input.current.combatReports = [];
+  input.current.combatReports = []; input.current.records.facts.combatClaims = [];
   const terminal = demoTerminalPlan(input, 'isolated-judge');
   assert.equal(terminal.payload.kind, 'game.terminal');
   assert.equal(terminal.payload.value.gameRound, 12);
@@ -130,7 +132,7 @@ test('demo opening observation: only ordinary authenticated commands write the i
   assert.deepEqual(engine.getPrivateRoom(created.id), before, 'planning never writes room state');
   assert.equal(engine.options.isolatedDemo, true);
   engine.action(created.id, plan.token, plan.payload);
-  const written = engine.getPrivateRoom(created.id).current.ruleFacts.find(fact => fact.kind === 'armor.initial');
+  const written = engine.getPrivateRoom(created.id).current.records.facts.entries.find(fact => fact.kind === 'armor.initial');
   assert.equal(written.status, 'accepted');
   assert.equal(written.authority, 'human');
   assert.equal(Object.keys(written.value.initialArmorByPlayer).length, 8);

@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
@@ -16,13 +17,13 @@ function room() {
   return { id: 'god-binding', roundNumber: 1, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
     judges: [{ id: 'judge' }], baseScores: [9, 7, 6, 5, 4, 3, 2, 1], god: { id: 'god', name: 'God' },
-    current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), godAnimalKey: 'cat' }, declarations: createDeclarationRecords() },
-      physicalRankings: [], god: {},
-      ruleFacts: [], skills: [], combatEvents: [], battleReports: [] } };
+    current: { records: { draft: { ...createDraftRecords({ rulesVersion: '1013' }), godAnimalKey: 'cat' }, declarations: createDeclarationRecords() , facts: { ...createFactRecords(), physicalPlacements: [], entries: [] }},
+       god: {},
+       skills: [], combatEvents: [], battleReports: [] } };
 }
 function fact(value, key = { gameRound: GOD_BOARD_ROUND }, players = boardPlayers()) {
-  const id = `board:${value.current.ruleFacts.length}`;
-  applyProductionFact(value, { type: 'record_rule_fact', operationId: `god-binding-board-${value.current.ruleFacts.length}`,
+  const id = `board:${value.current.records.facts.entries.length}`;
+  applyProductionFact(value, { type: 'record_rule_fact', operationId: `god-binding-board-${value.current.records.facts.entries.length}`,
     kind: 'board.recruitStart', key, value: { players } }, { isJudge: true, name: 'Judge' },
   { id: () => id, now: () => '2026-11-08T12:00:00.000Z' });
   return value;

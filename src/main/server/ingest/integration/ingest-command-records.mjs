@@ -111,8 +111,14 @@ export function acceptIngestSnapshot(room, snapshot, { at, id, getVerifiedCardCa
   const adoptLedger = oldScope && oldScope.gameUuid === null
     && ['roomId', 'roomRound', 'attemptId'].every(key => oldScope[key] === roomScope(room)[key])
     ? { ...clone(ledger), scope: { ...clone(oldScope), gameUuid: snapshot.gameUuid } } : null;
-  const input = { ...room, formalCompanion: formal,
-    ...(adoptLedger ? { current: { ...room.current, ingestSettlementLedger: adoptLedger } } : {}) };
+  const ownership = room.current.records.facts.settlementOwnership, humanScope = ownership.scope;
+  const adoptOwnership = humanScope && humanScope.gameUuid === null
+    && ['roomId', 'roomRound', 'attemptId'].every(key => humanScope[key] === roomScope(room)[key])
+    ? { ...clone(ownership), scope: { ...clone(humanScope), gameUuid: snapshot.gameUuid } } : null;
+  const current = { ...room.current, ...(adoptLedger ? { ingestSettlementLedger: adoptLedger } : {}),
+    ...(adoptOwnership ? { records: { ...room.current.records, facts: { ...room.current.records.facts,
+      settlementOwnership: adoptOwnership } } } : {}) };
+  const input = { ...room, formalCompanion: formal, current };
   // Build before constructing any patch; extractor failures are never swallowed.
   const extracted = buildIngestFactPool(input, snapshot, { getVerifiedCardCatalog });
   const pool = { ...extracted, facts: mergeObservations(extracted.facts, previous?.observations) };
@@ -128,6 +134,7 @@ export function acceptIngestSnapshot(room, snapshot, { at, id, getVerifiedCardCa
     snapshot: clone(snapshot), observations: clone(previous?.observations ?? []), history: [...clone(previous?.history ?? []), metadata] };
   return { changed: true, patch: { 'current.ingestFactPool': pool, 'current.ingestEvidence': evidence,
     ...(adoptLedger ? { 'current.ingestSettlementLedger': adoptLedger } : {}),
+    ...(adoptOwnership ? { 'current.records.facts.settlementOwnership': adoptOwnership } : {}),
     ...(!formalMatches(room.formalCompanion, formal) ? { formalCompanion: clone(formal) } : {}) } };
 }
 function formalMatches(previous, next) {

@@ -1,3 +1,5 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -24,7 +26,7 @@ function archivedRoom(rounds = [{}], extra = {}) {
     players: [{ id: 'A', name: ' Player#1 ' }], rounds: rounds.map(({ declarations = [use()], reviews, ...round }, index) => ({ number: index + 1,
       confirmedAt: `2026-11-${String(10 + index).padStart(2, '0')}T00:00:00.000Z`,
       records: { draft: { ...createDraftRecords(), picks: { A: 'probe' } },
-        declarations: { ...createDeclarationRecords(), uses: declarations } },
+        declarations: { ...createDeclarationRecords(), uses: declarations }, facts: createFactRecords() },
       results: [result()], skills: reviews ?? declarations.map(row => ({ id: row.id, status: 'approved' })),
       probeInstances: [grant()], ...round })), ...extra };
 }
@@ -159,10 +161,12 @@ test('achievement event ledger: each confirmed game repeats once, firstUnlocks k
 
 test('generic achievements: approved coin caps keep thresholds; complete zero-ledger match earns NPC but missing or offsetting evidence does not', () => {
   const reader = createGameplayAchievementReader({ readers });
-  const input = archivedRoom([{ declarations: [], probeInstances: [], achievementReports: [
-    { playerId: 'A', status: 'pending', coinCap: 99 }, { playerId: 'A', status: 'approved', coinCap: 17 },
-    { playerId: 'A', status: 'approved', coinCap: 99 },
-  ] }]);
+  const input = archivedRoom([{ declarations: [], probeInstances: [] }]);
+  setReportCases({ current: input.rounds[0] }, 'achievementClaims', [
+    { claim: { id: 'pending-cap', playerId: 'A', coinCap: 99 }, review: { id: 'pending-cap', status: 'pending' } },
+    { claim: { id: 'approved-cap-17', playerId: 'A', coinCap: 17 }, review: { id: 'approved-cap-17', status: 'approved' } },
+    { claim: { id: 'approved-cap-99', playerId: 'A', coinCap: 99 }, review: { id: 'approved-cap-99', status: 'approved' } },
+  ]);
   assert.deepEqual(reader.events(input).map(event => event.id), ['golden_miner', 'million_pounds']);
   const zero = archivedRoom([{ declarations: [], probeInstances: [], results: [result({ rank: 8, finalScore: -1 })] },
     { declarations: [], probeInstances: [], results: [result({ rank: 8, finalScore: -1 })] }], { phase: 'finished' });

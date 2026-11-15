@@ -9,6 +9,7 @@ declare module '#server/engine/record-readers.mjs';
 declare module '#server/engine/settlement-facts.mjs';
 declare module 'node:util' { export function isDeepStrictEqual(left: unknown, right: unknown): boolean; }
 declare module 'node:crypto' {
+  export function randomUUID(): string;
   export function randomInt(max: number): number;
   export function createHash(algorithm: string): { update(data: string): { digest(encoding: 'hex'): string } };
 }

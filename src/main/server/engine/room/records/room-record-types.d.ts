@@ -1,3 +1,4 @@
+import type { FactRecords, FactLeafPatch } from './fact-record-types.js';
 import type { DeclarationRecords } from './declaration-record-types.js';
 
 export type AnimalKey = string;
@@ -26,13 +27,13 @@ export interface DraftRecords {
 }
 /** Other record classes are migrated in their own commits. */
 export interface DraftRound {
-  records: { draft: DraftRecords; declarations: DeclarationRecords };
+  records: { draft: DraftRecords; declarations: DeclarationRecords; facts: FactRecords };
   god: DraftRoom['current']['god'];
   [nonDraftField: string]: any;
 }
 export interface DraftRoom {
   rounds: DraftRound[];
-  current: { records: { draft: DraftRecords; declarations: DeclarationRecords };
+  current: { records: { draft: DraftRecords; declarations: DeclarationRecords; facts: FactRecords };
     god: { manualBinding?: any; boundPlayerId?: string | null; boundAtGameRound?: number | null;
       alivePlayerIds?: string[]; rankingsAtBinding?: string[]; effectStartRound?: number; judgeName?: string | null; automatic?: boolean };
     pickReadinessOverride?: any;
@@ -44,11 +45,10 @@ export interface DraftRoom {
     postgameSkipped?: any;
     companionAttemptId?: any;
     companionAttemptStartedAt?: any;
-    physicalRankings?: any;
-    eliminationRounds?: any;
     adjustments?: any;
     notes?: any;
     skills?: any;
+    /** Judge/observation residue only; human event inputs live in records.facts. */
     combatEvents?: any;
     combatReports?: any;
     battleReports?: any;
@@ -57,7 +57,6 @@ export interface DraftRoom {
     postgameCombatChecks?: any;
     postgameCombatCheckHistory?: any;
     referees?: any;
-    ruleFacts?: any;
     ruleFactOperations?: any;
     settlementFacts?: any;
     settlementFactOperations?: any;
@@ -65,6 +64,7 @@ export interface DraftRoom {
     notificationConfirmations?: any;
     executionConfirmations?: any;
     combatCoverageLedger?: any;
+    combatCoverageRequirements?: any;
     manualEarlyGameEnd?: any;
     manualEarlyGameEndHistory?: any;
     manualEarlyGameEndGeneration?: any;
@@ -72,7 +72,6 @@ export interface DraftRoom {
     manualRuleHistory?: any;
     ingestRuleObservations?: any;
     ingestFactPool?: any;
-    abilityInputs?: any;
     adjustment?: any;
     formalExecutionEvidence?: any;
     ingestSettlementReviews?: any;
@@ -101,7 +100,7 @@ export type DeclarationLeafPatch = {
   'current.records.declarations.uses'?: DeclarationRecords['uses'];
   'current.records.declarations.diceRolls'?: DeclarationRecords['diceRolls'];
 };
-export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & Partial<Record<PendingCurrentPath | PendingRootPath | 'current.god.manualBinding', unknown>>
+export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafPatch & Partial<Record<PendingCurrentPath | PendingRootPath | 'current.god.manualBinding', unknown>>
   & { current?: DraftRoom['current']; rounds?: DraftRound[] };
 export interface DraftCommandResult { patch?: DraftRecordPatch; changed?: boolean }
 

@@ -11,7 +11,7 @@ import { declarationUses, declarationReview } from '#server/engine/rules/shared/
 
 const phases = ['playing', 'postgame', 'settlement'];
 const recordPaths = ['current.ingestFactPool', 'current.ingestEvidence', 'current.ingestSettlementLedger', 'formalCompanion',
-  'current.achievementReports', 'current.ingestCoinCapLedger'];
+  'current.achievementReports', 'current.ingestCoinCapLedger', 'current.records.facts.settlementOwnership'];
 const exact = (payload, allowed) => {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', ...allowed].includes(key))) reject('采集命令包含无效字段');
 };
@@ -70,8 +70,10 @@ const reconcile = { type: 'reconcile_rules', authority: ['capability:ingest_reco
     }
     const input = structuredClone(room);
     for (const [path, value] of Object.entries(accepted.patch)) {
-      if (path.startsWith('current.')) input.current[path.slice('current.'.length)] = value;
-      else input[path] = value;
+      const keys = path.split('.'), leaf = keys.pop();
+      if (leaf === undefined) throw new Error('Command record path has no leaf');
+      const target = keys.reduce((parent, key) => parent[key], input);
+      target[leaf] = value;
     }
     const coin = coinCapEvidencePatch(input, payload.snapshot, { at: ctx.at, id: ctx.id });
     const clock = snapshotClockPatch(input, payload.snapshot);

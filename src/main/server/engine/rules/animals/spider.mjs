@@ -1,3 +1,4 @@
+import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 /** 蜘蛛：赛前投毒一名玩家；自己真正击杀目标加一分，其他人真正击杀目标则该击杀者减二分。
  * 依据：图鉴「投毒」与已确认真实击杀、空窗口规则；最后确认：2026-11-11（结构整理，分数不变）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
@@ -190,11 +191,12 @@ export default defineAnimal({
       const { room, request, start, others, choose, helpers } = ctx;
       if (helpers.endedRound != null || helpers.unresolvedSkills
         || room.current.records?.draft?.godAnimalKey && !room.current.god?.boundPlayerId
-        || (room.current.combatReports ?? []).some(report => report.skillRequestId === request.id)
+        || factRecordRows(room, 'combatClaims').map(factInput).some(report => report.skillRequestId === request.id)
         || helpers.marked(`combat:${request.id}`)) return null;
       // 可以见证已有的同一死亡，但不得为同一目标另造击杀归属。
-      const lethal = [...(room.current.combatEvents ?? []).filter(event => event.lethal !== false),
-        ...(room.current.combatReports ?? []).filter(report => report.status === 'pending' && report.lethal !== false)];
+      const lethal = [...factRecordRows(room, 'combatEvents').map(factInput).filter(event => event.lethal !== false),
+        ...factRecordRows(room, 'combatClaims').filter(record => factReviewState(record) === 'pending')
+          .map(factInput).filter(report => report.lethal !== false)];
       const victimId = request.payload.targetId;
       if (!victimId) return null;
       const existing = lethal.find(event => event.victimId === victimId);

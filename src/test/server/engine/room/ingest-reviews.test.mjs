@@ -55,11 +55,11 @@ function unchanged(f, action, status = 409) {
 }
 
 test('ingest review use_current: complete source board → schema-validated human revision, original source/history retained, exact replay derives once', () => {
-  const f = fixture(), row = candidate(f), original = structuredClone(current(f).current.ruleFacts[0]);
+  const f = fixture(), row = candidate(f), original = structuredClone(current(f).current.records.facts.entries[0]);
   assert.equal(row.canUseCurrent, true); assert.equal(row.manualFactId, original.id);
   const payload = body(row), before = f.calls.length;
   f.act('review_ingest_lion', payload);
-  const value = current(f), record = value.current.ruleFacts[0], decision = value.current.ingestReviewDecisions[0];
+  const value = current(f), record = value.current.records.facts.entries[0], decision = value.current.ingestReviewDecisions[0];
   assert.equal(f.calls.length - before, 1); assert.equal(record.id, original.id); assert.equal(record.version, 2);
   assert.equal(record.authority, 'human'); assert.equal(record.value.players.find(player => player.place === 2).playerId, 'A');
   assert.equal(original.value.players.find(player => player.place === 2).playerId, 'B');
@@ -73,10 +73,10 @@ test('ingest review use_current: complete source board → schema-validated huma
 });
 
 test('ingest review keep: explicit current human observation → no value/version rewrite or fake conclusion; review provenance is appended', () => {
-  const f = fixture(), row = candidate(f), original = structuredClone(current(f).current.ruleFacts);
+  const f = fixture(), row = candidate(f), original = structuredClone(current(f).current.records.facts.entries);
   f.act('review_ingest_lion', body(row, 'keep'));
   const value = current(f);
-  assert.deepEqual(value.current.ruleFacts, original); assert.deepEqual(value.current.ruleFactOperations ?? [], []);
+  assert.deepEqual(value.current.records.facts.entries, original); assert.deepEqual(value.current.ruleFactOperations ?? [], []);
   assert.equal(createRoomFacts(value).get('board.recruitStart', { gameRound: 4 }).value.players.find(player => player.place === 2).playerId, 'B');
   assert.equal(value.current.ingestReviewDecisions[0].decision, 'keep');
   assert.equal(value.current.manualRuleHistory[0].candidateDigest, row.digest);
@@ -86,8 +86,8 @@ test('ingest review keep: explicit current human observation → no value/versio
 test('ingest review withdraw: current manual observation is retired with history; no-manual rejection records a scoped raw-source tombstone', () => {
   const f = fixture(), row = candidate(f);
   f.act('review_ingest_lion', body(row, 'withdraw'));
-  assert.equal(current(f).current.ruleFacts[0].status, 'withdrawn');
-  assert.equal(current(f).current.ruleFacts[0].version, 2);
+  assert.equal(current(f).current.records.facts.entries[0].status, 'withdrawn');
+  assert.equal(current(f).current.records.facts.entries[0].version, 2);
   assert.equal(current(f).current.ingestReviewDecisions[0].factId, 'manual-board');
   const withdrawn = createRoomFacts(current(f)).get('board.recruitStart', { gameRound: 4 });
   assert.equal(withdrawn.state, 'unknown'); assert.equal(withdrawn.reason, 'automatic_observation_withdrawn');
@@ -95,7 +95,7 @@ test('ingest review withdraw: current manual observation is retired with history
   assert.equal(createRoomFacts(current(f)).get('board.recruitStart', { gameRound: 4 }).state, 'unknown');
   const g = fixture({ manual: false, incomplete: true }), pending = candidate(g);
   g.act('review_ingest_lion', body(pending, 'withdraw'));
-  assert.deepEqual(current(g).current.ruleFacts, []);
+  assert.deepEqual(current(g).current.records.facts.entries, []);
   const decision = current(g).current.ingestReviewDecisions[0];
   assert.deepEqual(decision.scope, pending.scope); assert.deepEqual(decision.key, { gameRound: 4 });
   assert.equal(decision.kind, 'board.recruitStart'); assert.equal(decision.decision, 'withdraw');
@@ -107,7 +107,7 @@ test('ingest review unknown source: no complete current observation → use_curr
   assert.equal(row.state, 'unknown'); assert.equal(row.canUseCurrent, false);
   unchanged(f, () => f.act('review_ingest_lion', body(row)), 409);
   unchanged(f, () => f.act('review_ingest_lion', body(row, 'keep')), 409);
-  assert.deepEqual(current(f).current.ruleFacts, []);
+  assert.deepEqual(current(f).current.records.facts.entries, []);
 });
 
 test('ingest review stale candidate: digest/id/coordinate/source/scope changes → rejection preserves original manual evidence', () => {
@@ -119,7 +119,7 @@ test('ingest review stale candidate: digest/id/coordinate/source/scope changes �
   const ctx = { actor: { role: 'judge' }, projection: previous.current.ruleProjection };
   for (const mutate of [value => { value.current.ingestFactPool.scope.gameUuid = 'old-game'; },
     value => { value.current.ingestFactPool.facts.find(item => item.kind === row.kind).refs = []; },
-    value => { value.current.ruleFacts[0].version++; },
+    value => { value.current.records.facts.entries[0].version++; },
     value => { value.current.ingestFactPool.facts.find(item => item.kind === row.kind).key.gameRound = 5; }]) {
     const changed = structuredClone(previous); mutate(changed);
     assert.throws(() => command.validate(changed, payload, ctx), { status: 409 });
@@ -187,6 +187,6 @@ test('ingest review HTTP-shaped actions: judge-only, exact digest convention and
     g.act(type, payload);
     const decision = current(g).current.ingestReviewDecisions[0];
     assert.equal(decision.decision, 'withdraw'); assert.equal(decision.kind, row.kind);
-    assert.equal(decision.candidateDigest, row.digest); assert.deepEqual(current(g).current.ruleFacts, []);
+    assert.equal(decision.candidateDigest, row.digest); assert.deepEqual(current(g).current.records.facts.entries, []);
   }
 });

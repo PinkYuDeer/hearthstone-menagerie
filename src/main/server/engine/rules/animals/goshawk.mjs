@@ -1,3 +1,4 @@
+import { factRecords } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 苍鹰：赛前发动，以完整八人初始护甲筛选受限者，真实黑暗之赐累计次数供上限核对。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
@@ -97,14 +98,16 @@ function archivedEffectRound(room, _request, { fromRound, candidates = [], godSt
 }
 function archivedPrepareEffect(room, request, ctx) {
   const { base, state, fromRound, sourceId, players, name, runtimeSkillEffect, gameRoundLimit: GAME_ROUND_LIMIT } = ctx;
-  const data = declarationReview(room, request)?.payload ?? {};
-  if (data.armorBased === true && data.initialArmorByPlayer === undefined) {
+  const data = factRecords(room)?.abilityArmorInputs.find(row => row.useId === request.id);
+  const waitingForArmor = declarationReview(room, request)?.payload?.armorBased === true;
+  const armorInput = data?.initialArmorByPlayer;
+  if (waitingForArmor && armorInput === undefined) {
     return { ...base, ...state, originalTargetId: null, targetIds: [], awaitingArmor: true, effectRound: fromRound,
       effectiveFromRound: fromRound, ineffective: !!state.awaitingBinding || state.effectStatus === 'ineffective',
       summary: state.ineffectiveReason || '苍鹰已确认发动，进入游戏后第一时间配合裁判填写全部 8 名选手的英雄初始护甲；填写前没有作用目标或限制。' };
   }
-  if (data.initialArmorByPlayer != null) {
-    const armor = data.initialArmorByPlayer;
+  if (armorInput != null) {
+    const armor = armorInput;
     const ownArmor = sourceId == null ? null : armor[sourceId];
     const originalTargetIds = ownArmor == null ? [] : [...players.keys()].filter(id => Number(armor[id]) > Number(ownArmor));
     const stateIneffective = !!state.awaitingBinding || state.effectStatus === 'ineffective';

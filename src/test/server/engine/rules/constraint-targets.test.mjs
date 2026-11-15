@@ -70,7 +70,7 @@ for (const invalid of ['withdrawn', 'round', 'target', 'duplicatePlace', 'confli
     const value = room('lion', 10), use = value.current.skills[0];
     const record = { id: 'manual-board', kind: 'board.recruitStart', key: { gameRound: 11 },
       value: { players: players() }, status: 'accepted', version: 1, scope: lionScope(value) };
-    value.current.ruleFacts = [record];
+    value.current.records.facts.entries = [record];
     use.payload.targetId = 'H'; use.lionTargetId = 'G'; use.lionTargetState = 'bound';
     if (invalid === 'withdrawn') record.status = 'withdrawn';
     if (invalid === 'round') record.key.gameRound = 12;
@@ -79,9 +79,9 @@ for (const invalid of ['withdrawn', 'round', 'target', 'duplicatePlace', 'confli
     if (invalid === 'conflict') {
       const other = structuredClone(record); other.id = 'conflicting-board';
       [other.value.players[5].place, other.value.players[6].place] = [7, 6];
-      value.current.ruleFacts.push(other);
+      value.current.records.facts.entries.push(other);
     }
-    if (invalid === 'missingBoard') value.current.ruleFacts = [];
+    if (invalid === 'missingBoard') value.current.records.facts.entries = [];
     const result = noLionTarget(value);
     assert.equal(result.needs[0].state, ['target', 'duplicatePlace', 'conflict'].includes(invalid) ? 'conflict' : 'unknown');
   });
@@ -90,19 +90,19 @@ test('fox/stage04: actual opponent and physical clock → current target/window;
   const value = room('fox', 1), use = value.current.skills[0], scope = lionScope(value);
   use.payload.targetId = 'H';
   assert.equal(resolve(value, fox).state, 'need');
-  value.current.ruleFacts = [{ id: 'actual', kind: 'opponent.actual', key: { playerId: 'A', gameRound: 2 },
+  value.current.records.facts.entries = [{ id: 'actual', kind: 'opponent.actual', key: { playerId: 'A', gameRound: 2 },
     value: { opponentId: 'D', ghost: false }, status: 'accepted', version: 1, scope }];
   assert.equal(resolve(value, fox).value.targetId, 'D');
   use.foxWindow = { closedAt: 'old' }; use.ingestFoxSuspended = true; use.ingestFoxManualTarget = true;
   assert.equal(resolve(value, fox).value.closed, false);
-  value.current.ruleFacts.push({ id: 'clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
+  value.current.records.facts.entries.push({ id: 'clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
     status: 'accepted', version: 1, scope });
   const result = resolve(value, fox);
   assert.equal(result.state, 'bound'); assert.equal(result.value.targetId, 'D'); assert.equal(result.value.closed, true);
   assert.deepEqual(result.value.refs.filter(ref => ref.kind === 'opponent.actual').map(ref => ref.identity),
     [{ factId: 'actual', version: 1 }]);
-  value.current.ruleFacts[0].value.ghost = true;
+  value.current.records.facts.entries[0].value.ghost = true;
   assert.equal(resolve(value, fox).state, 'notApplicable');
-  value.current.ruleFacts[0].status = 'withdrawn';
+  value.current.records.facts.entries[0].status = 'withdrawn';
   assert.equal(resolve(value, fox).state, 'need');
 });

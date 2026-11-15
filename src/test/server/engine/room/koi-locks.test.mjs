@@ -23,7 +23,7 @@ function setup(sequence = [0, 5], extra = {}, animal = 'koi') {
   const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'postgame';
   raw.current.records.draft.picks[raw.players[0].id] = animal;
   const scope = { roomId: room.id, roomRound: 1, attemptId: null };
-  raw.current.ruleFacts = [{ id: 'real-terminal', kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 20 },
+  raw.current.records.facts.entries = [{ id: 'real-terminal', kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 20 },
     scope, status: 'accepted', authority: 'human', version: 1, createdAt: at, history: [] }];
   engine.restore(saved);
   return { engine, judge, room, players, act, raw: () => engine.getPrivateRoom(room.id), randomCalls: () => randomCalls };

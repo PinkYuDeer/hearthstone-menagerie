@@ -1,10 +1,11 @@
+import { factInput, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 /** Evidence qualification shared by bound fact readers; never a scoring rule. */
 import { active, uniqueRefs, keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 
-export const currentRecord = row => active(row) && !row.withdrawn
-  && !['rejected', 'withdrawn', 'superseded', 'suspended', 'revoked'].includes(row.status);
+export const currentRecord = row => active(row) && !factWithdrawn(row)
+  && !['rejected', 'withdrawn', 'superseded', 'suspended', 'revoked'].includes(factReviewState(row));
 export const inRequest = (row, context = {}, { physical = false } = {}) => physical || context.requestId == null
-  || (row.skillRequestId ?? row.requestId) === context.requestId;
+  || (factInput(row).skillRequestId ?? factInput(row).requestId) === context.requestId;
 export const scopedKey = (key, context = {}) => ({ ...keyObject(key),
   ...(keyObject(key).requestId == null && context.requestId != null ? { requestId: context.requestId } : {}) });
 export const factRefs = uniqueRefs;

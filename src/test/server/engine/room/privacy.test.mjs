@@ -10,14 +10,14 @@ function privateGod(animal, phase) {
   const input = room({ phase }); input.god = { id: 'GOD', name: 'Judge' };
   input.current.records.draft.godAnimalKey = animal; input.current.records.draft.godChosenAt = at;
   input.current.god = { manualBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at } };
-  input.current.physicalRankings = [...ids];
+  input.current.records.facts.physicalPlacements = [...ids];
   for (const [index, id] of ids.entries()) {
     physicalFact(input, 'placement.final', { playerId: id }, { rank: index + 1 }, `rank-${id}`);
     if (index) physicalFact(input, 'eliminationRound', { playerId: id }, { gameRound: 20 - index }, `death-${id}`);
   }
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 19 });
   input.current.adjustments = { B: 7 }; input.current.notes = { B: 'private adjudication' };
-  input.current.achievementReports = [{ playerId: 'A', coinCap: 101 }, { playerId: 'B', coinCap: 77 }];
+  input.current.records.facts.achievementClaims = [{ playerId: 'A', coinCap: 101 }, { playerId: 'B', coinCap: 77 }];
   input.current.records.draft.picks.B = 'deer';
   input.current.records.declarations = { ...createDeclarationRecords(), uses: [submittedUse({ id: 'private-deer', playerId: 'B', animalKey: 'deer', kind: 'use', payload: { targetId: 'A' } })] };
   input.current.skills = [{ id: 'private-deer', status: 'approved', resolvedAt: at }];
@@ -62,8 +62,8 @@ for (const phase of ['pregame', 'playing', 'postgame']) for (const animal of ['s
         assert.equal(prep.combatChecks.some(row => row.kind === 'god' || row.actorType === 'god'), false);
         assert.equal(prep.armorChecks.some(row => row.kind === 'god' || row.actorType === 'god'), false);
       }
-      const expectedReports = token === 'judge' ? privateRoom.current.achievementReports
-        : token === 'player-A' ? [privateRoom.current.achievementReports[0]] : [];
+      const expectedReports = token === 'judge' ? privateRoom.current.records.facts.achievementClaims
+        : token === 'player-A' ? [privateRoom.current.records.facts.achievementClaims[0]] : [];
       // Source: visibility.mjs projectAchievementReports adds the public marker.
       assert.deepEqual(dto.current.achievementReports, expectedReports.map(report => ({ ...report, visibility: 'full' })));
     }
@@ -77,7 +77,7 @@ for (const phase of ['settlement', 'finished']) for (const animal of ['skunk', '
     saved.rooms.room.rounds = [{ number: 1, records: structuredClone(current.records), confirmedAt: at,
       rankings: [...ids], results: structuredClone(current.skillResults), skillTrace: structuredClone(current.skillTrace),
       god: structuredClone(current.god), godResult: structuredClone(current.godResult),
-      achievementReports: structuredClone(current.achievementReports), pufferfishEndedRound: 13 }];
+      pufferfishEndedRound: 13 }];
     const archive = structuredClone(saved.rooms.room.rounds);
     f.engine.restore(saved); f.calls.length = 0;
     const before = f.engine.serialize();
@@ -88,8 +88,8 @@ for (const phase of ['settlement', 'finished']) for (const animal of ['skunk', '
       assert.equal(dto.current.godResult.borrowedAnimalKey, animal);
       assert.deepEqual(dto.rounds[0].results, current.skillResults);
       assert.deepEqual(dto.rounds[0].godResult, current.godResult);
-      const expectedReports = token === 'judge' ? current.achievementReports
-        : token === 'player-A' ? [current.achievementReports[0]] : [];
+      const expectedReports = token === 'judge' ? current.records.facts.achievementClaims
+        : token === 'player-A' ? [current.records.facts.achievementClaims[0]] : [];
       assert.deepEqual(dto.rounds[0].achievementReports, expectedReports.map(report => ({ ...report, visibility: 'full' })));
     }
     assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(before.rooms.room.rounds, archive);

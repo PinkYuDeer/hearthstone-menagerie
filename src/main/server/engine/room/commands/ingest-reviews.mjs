@@ -11,7 +11,7 @@ import { roomScope, sameScope, canonicalFactKey } from '#server/engine/rules/ada
 const clone = structuredClone;
 const same = (left, right) => isDeepStrictEqual(canonicalFactKey(left), canonicalFactKey(right));
 const phases = ['playing', 'postgame', 'settlement'];
-const recordPaths = ['current.ruleFacts', 'current.ruleFactOperations', 'current.manualRuleHistory', 'current.ingestReviewDecisions'];
+const recordPaths = ['current.records.facts.entries', 'current.ruleFactOperations', 'current.manualRuleHistory', 'current.ingestReviewDecisions'];
 const categories = ['rule', 'combat', 'battle', 'settlement', 'board', 'combat_evidence'];
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 function checked(room, payload, ctx, category) {
@@ -41,7 +41,7 @@ function checked(room, payload, ctx, category) {
       || candidate.state === 'known' && !same(raw[0].value, candidate.currentValue)) fail('采集原始坐标或来源已变化', 409);
   const fact = FACT_DEFINITIONS.find(row => row.kind === candidate.kind);
   if (!fact?.manual) fail('复核只能登记规范基础事实，不能写入推导或执行回执');
-  const manual = (room.current.ruleFacts ?? []).filter(row => row.status === 'accepted' && row.authority === 'human'
+  const manual = (room.current.records.facts.entries ?? []).filter(row => row.status === 'accepted' && row.authority === 'human'
     && row.kind === candidate.kind && sameRuleFactScope(row.scope, scope) && same(row.key, candidate.key));
   if (manual.length > 1) fail('同坐标存在多个人工事实，请先更正', 409);
   const existing = manual[0] ?? null;
@@ -83,7 +83,7 @@ function command(category) {
     validate(room, payload, ctx) { checked(room, payload, ctx, category); },
     write(room, payload, ctx) {
       const work = clone(room); mutate(work, payload, ctx, category);
-      return { patch: Object.fromEntries(recordPaths.map(path => [path, work.current[path.slice('current.'.length)] ?? []])) };
+      return { patch: Object.fromEntries(recordPaths.map(path => [path, path.split('.').reduce((value, key) => value?.[key], work) ?? []])) };
     } };
 }
 export const INGEST_REVIEW_COMMANDS = categories.map(command);

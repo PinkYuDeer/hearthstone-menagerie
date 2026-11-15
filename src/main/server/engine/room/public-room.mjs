@@ -1,7 +1,6 @@
 /** Public snapshot and HTTP visibility blocks moved from tournament/visibility. */
 import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
-import { projectSettlementFacts } from '#server/engine/settlement-facts.mjs';
-import { projectRuleFacts, ruleFactForms } from '#server/engine/rule-fact-actions.mjs';
+import { ruleFactForms } from '#server/engine/rule-fact-actions.mjs';
 import { evidenceNeeds } from '#server/engine/rules/adapters/evidence-needs.mjs';
 import { roleForSkill, isArmorSkill, isReflectableKey } from '#server/engine/record-readers.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
@@ -20,7 +19,43 @@ import { standingStats, standingWinners } from '#server/engine/standings.mjs';
 import { coverageActive } from '#server/engine/rules/adapters/coverage-records.mjs';
 import { projectCollaboration as obligationCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+import { factRecordRows, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 const clone = structuredClone;
+/** This is the only translation from persisted record classes to the existing page DTO. */
+function pageFactRecord({ claim, review, observation }) {
+  const result = { ...clone(claim ?? observation), ...clone(review ?? {}) };
+  for (const field of ['history', 'manualHistory', 'manualRevisionHistory', 'revisions']) {
+    if (!claim?.[field] && !review?.[field]) continue;
+    const inputs = claim?.[field] ?? [], states = review?.[field] ?? [];
+    const usedStates = new Set();
+    result[field] = inputs.map((input, index) => {
+      const stateIndex = input?.id != null ? states.findIndex(row => row?.id === input.id) : index;
+      const state = states[stateIndex];
+      if (state !== undefined) usedStates.add(stateIndex);
+      const merged = { ...clone(input ?? {}), ...clone(state ?? {}) };
+      if (input?.previous || state?.previous)
+        merged.previous = { ...clone(input?.previous ?? {}), ...clone(state?.previous ?? {}) };
+      return merged;
+    });
+    for (const [index, state] of states.entries()) if (!usedStates.has(index)) result[field].push(clone(state));
+  }
+  const snapshot = (review ?? observation)?.eventSnapshot;
+  if (claim?.eventSnapshot || snapshot) result.eventSnapshot = { ...clone(claim?.eventSnapshot ?? {}),
+    ...clone(snapshot?.observation ?? {}), ...clone(snapshot?.review ?? {}) };
+  return result;
+}
+function pageFacts(section, collection) { return factRecordRows({ current: section }, collection).map(pageFactRecord); }
+function projectRuleFacts(section, viewer) { return viewer.isJudge ? clone(section.records.facts.entries) : []; }
+function projectSettlementFacts(section, viewer, { revealed = false } = {}) {
+  return pageFacts(section, 'settlementClaims').flatMap(record => {
+    if (viewer.isJudge || viewer.playerId && record.submitter.playerId === viewer.playerId)
+      return [{ ...record, visibility: 'full' }];
+    if (!revealed || record.status !== 'approved') return [];
+    const { id, schema, source, roundNumber, rulesVersion, submitter, fact, status, version, createdAt, updatedAt, review } = record;
+    return [{ id, schema, source, roundNumber, rulesVersion, submitter, fact, status, version,
+      createdAt, updatedAt, review, visibility: 'confirmed' }];
+  });
+}
 const validAnimal = value => { try { animalKeyOf(value); return true; } catch { return false; } };
 const grantsAbilities = (key, options = {}) => validAnimal(key) && isGrantProvider(key, options);
 const requestKind = request => request.kind;
@@ -516,7 +551,12 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     if (!section) continue;
     const source = section === result.current ? room.current
       : (room.rounds ?? []).find(round => round.number === section.number && round.confirmedAt === section.confirmedAt);
-    if (source?.abilityInputs) section.abilityInputs = projectAbilityInputs(room, source, viewer, options);
+    if (source?.records.facts.abilityInputs) section.abilityInputs = projectAbilityInputs(room, source, viewer, options);
+    for (const [field, collection] of Object.entries({ combatEvents: 'combatEvents', combatReports: 'combatClaims',
+      battleReports: 'battleClaims', damageReports: 'damageClaims', achievementReports: 'achievementClaims',
+      postgameCombatChecks: 'coverageClaims' })) section[field] = pageFacts(source, collection);
+    section.eliminationRounds = clone(eliminationValues({ current: source }));
+    section.ruleFacts = projectRuleFacts(source, viewer);
     const draft = source.records.draft;
     Object.assign(section, { rulesVersion: draft.rulesVersion, bans: clone(draft.bans), banConfirmed: clone(draft.banConfirmations),
       picks: clone(draft.picks), pickReady: clone(draft.pickConfirmations), drawStartedAt: draft.drawStartedAt,
@@ -584,7 +624,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     });
     round.achievementReports = projectAchievementReports(round.achievementReports, viewer);
   }
-  result.current.achievementReports = projectAchievementReports(room.current.achievementReports, viewer);
+  result.current.achievementReports = projectAchievementReports(result.current.achievementReports, viewer);
   result.current.skillStates = publicSkillStates(room, viewer, revealed, options);
   const publicBearCopies = new Set(pageSkills(room, options).filter(request =>
     definitionForRole(publicCopiedAnimalKey(room, request, options), options)?.intercept?.slot === 'immunity').map(request => request.playerId));
@@ -626,9 +666,9 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   for (const field of ['preparation', 'postgamePreparation'])
     result.current[field] = privatePreparation(result.current[field], room, viewer, revealed, options);
   result.current.duckBindings = visibleDuckBindings(room, viewer, revealed);
-  result.current.damageReports = (room.current.damageReports ?? []).map(report => projectDamageReport(room, report, viewer, revealed, options));
-  result.current.combatReports = (room.current.combatReports ?? []).filter(report => viewer.isJudge || revealed || report.playerId === viewer.playerId).map(report => ({ ...structuredClone(report), visibility: 'full' }));
-  result.current.battleReports = (room.current.battleReports ?? []).filter(report => viewer.isJudge || revealed || report.actorType !== 'god' && report.ownerId === viewer.playerId && ownRequestIds.has(report.skillRequestId)).map(report => ({ ...structuredClone(report), visibility: 'full' }));
+  result.current.damageReports = (result.current.damageReports ?? []).map(report => projectDamageReport(room, report, viewer, revealed, options));
+  result.current.combatReports = (result.current.combatReports ?? []).filter(report => viewer.isJudge || revealed || report.playerId === viewer.playerId).map(report => ({ ...structuredClone(report), visibility: 'full' }));
+  result.current.battleReports = (result.current.battleReports ?? []).filter(report => viewer.isJudge || revealed || report.actorType !== 'god' && report.ownerId === viewer.playerId && ownRequestIds.has(report.skillRequestId)).map(report => ({ ...structuredClone(report), visibility: 'full' }));
   if (!viewer.isJudge && !revealed) {
     result.current.notices = (room.current.notices ?? []).filter(notice => notice.survivingPlayerIds != null ? notice.targetIds?.includes(viewer.playerId) : ownRequestIds.has(notice.requestId)).map(notice => {
       const safe = structuredClone(notice);
@@ -650,7 +690,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     result.current.timingMissingPlayerIds = [];
     result.current.god = { effectStartRound: room.current.god?.effectStartRound, bindingStatus: room.current.god?.boundPlayerId ? 'bound' : 'unbound' };
     const visibleReportIds = new Set(result.current.damageReports.filter(report => report.visibility === 'full').map(report => report.id));
-    result.current.combatEvents = (room.current.combatEvents ?? []).filter(isEffectiveCombatRecord).filter(event => !event.reportId || visibleReportIds.has(event.reportId)).map(event => selected(event, ['id', 'killerId', 'victimId', 'gameRound', 'damage', 'lethal', 'createdAt']));
+    result.current.combatEvents = (result.current.combatEvents ?? []).filter(isEffectiveCombatRecord).filter(event => !event.reportId || visibleReportIds.has(event.reportId)).map(event => selected(event, ['id', 'killerId', 'victimId', 'gameRound', 'damage', 'lethal', 'createdAt']));
   }
   if (!viewer.isJudge) {
     const fields = ['id', 'killerId', 'victimId', 'gameRound', 'damage', 'lethal', 'createdAt'];
@@ -666,12 +706,14 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
       delete section.manualEarlyGameEnd;
       delete section.manualEarlyGameEndHistory;
     }
-    section.ruleFacts = projectRuleFacts(section, viewer);
+
     delete section.ruleFactOperations;
     delete section.ingestFactPool;
     delete section.ingestEvidence;
     delete section.ingestReviewDecisions;
-    section.settlementFacts = projectSettlementFacts(section, viewer, { revealed: section !== result.current || revealed });
+    const source = section === result.current ? room.current
+      : room.rounds.find(round => round.number === section.number && round.confirmedAt === section.confirmedAt);
+    section.settlementFacts = projectSettlementFacts(source, viewer, { revealed: section !== result.current || revealed });
     delete section.settlementFactOperations;
     delete section.ingestRuleObservations;
     delete section.manualRuleHistory;
@@ -690,11 +732,13 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
           if (god || !source || !ownsSkill(source, viewer) || record.ownerId != null && record.ownerId !== viewer.playerId)
             delete record.manualRevisionHistory;
         }
-        delete record.ingestCombat;
-        delete record.coverageBaseline;
-        delete record.ingestPufferfishTrigger;
-        delete record.ingestPufferfish;
-        delete record.ingestPufferfishManualTrigger;
+        for (const value of [record, record.eventSnapshot].filter(Boolean)) {
+          delete value.ingestCombat;
+          delete value.coverageBaseline;
+          delete value.ingestPufferfishTrigger;
+          delete value.ingestPufferfish;
+          delete value.ingestPufferfishManualTrigger;
+        }
       }
     for (const request of section.skills ?? []) for (const key of Object.keys(request))
       if (key.startsWith('ingestHawk')) delete request[key];

@@ -1,3 +1,4 @@
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -89,15 +90,15 @@ test('consumer unbound God: archived scoped manual early terminal → known zero
   const engine = history('symbiosis'), room = archivedRoom(engine), round = room.rounds[0];
   round.skillTrace = []; round.results[0].trace = [];
   round.god.boundPlayerId = null; round.godResult.boundPlayerId = null; round.godResult.trace = [];
-  round.eliminationRounds = { B: 10 }; round.companionAttemptId = 'saved-attempt';
-  round.ruleFacts = [{ id: 'saved-terminal', kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 5 }, status: 'accepted',
+  round.records.facts.eliminationRounds = { B: 10 }; round.companionAttemptId = 'saved-attempt';
+  round.records.facts.entries = [{ id: 'saved-terminal', kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 5 }, status: 'accepted',
     scope: { roomId: room.id, roomRound: 1, attemptId: 'saved-attempt', gameUuid: null }, history: [] }];
-  room.current = { ruleFacts: [], companionAttemptId: 'LIVE' }; room.formalCompanion = { roomRound: 1, gameUuid: 'LIVE' };
+  room.current = { records: { facts: createFactRecords() }, companionAttemptId: 'LIVE' }; room.formalCompanion = { roomRound: 1, gameUuid: 'LIVE' };
   const before = copy(room), known = accountStats(engine, 'God#1234');
   assert.equal(known.roleSummaries.god.skillImpact.samples, 1);
   assert.equal(known.roleSummaries.god.skillImpact.averageSelfPositive, 0);
   assert.equal(known.summary.totalScore, 9); assert.deepEqual(room, before);
-  round.ruleFacts.push({ ...copy(round.ruleFacts[0]), id: 'conflicting-terminal', value: { gameRound: 6 } });
+  round.records.facts.entries.push({ ...copy(round.records.facts.entries[0]), id: 'conflicting-terminal', value: { gameRound: 6 } });
   assert.equal(accountStats(engine, 'God#1234').roleSummaries.god.skillImpact.unknownSamples, 1);
 });
 

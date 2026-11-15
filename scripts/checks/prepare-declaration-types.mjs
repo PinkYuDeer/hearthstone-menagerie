@@ -151,7 +151,7 @@ export function projectDeclaration(source, filename, constructor) {
   for (const change of imports.reverse())
     source = source.slice(0, change.start) + change.text + source.slice(change.end);
   // Appending preserves every original diagnostic line number. This is a callable leaf, not declaration data.
-  return `${source}\nfunction ${callback}() {}\n`;
+  return `${source}\n/** @returns {never} */\nfunction ${callback}() { throw new Error('Declaration-only callback'); }\n`;
 }
 
 export async function prepareDeclarations() {

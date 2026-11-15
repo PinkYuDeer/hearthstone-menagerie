@@ -1,3 +1,4 @@
+import { factRecords, factRecordRows, factInput, factReview, factReviewState, observedFact, placementValues, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { createHash } from 'node:crypto';
 import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
@@ -17,7 +18,7 @@ export function acceptedEarlyEnd(room) {
   const ranks = new Map(), deaths = new Map();
   for (const id of ids) {
     const place = acceptedFact(room, facts.placements?.[id], value => integer(value, 1, 8));
-    if (place.state !== 'known' || room.current.physicalRankings?.[place.value - 1] !== id) return missing();
+    if (place.state !== 'known' || placementValues(room)[place.value - 1] !== id) return missing();
     ranks.set(id, place.value);
     const death = acceptedFact(room, facts.eliminations?.[id], value => integer(value, 1, before - 1));
     if (place.value > 1) {
@@ -36,39 +37,45 @@ export function acceptedEarlyEnd(room) {
 }
 export function manualEarlyGameEndCandidate(room) {
   const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room), data = room.current?.ingestSettlementLedger;
-  const ids = roster(room), rankings = room.current?.physicalRankings;
+  const ids = roster(room), rankings = placementValues(room), manual = factRecords(room)?.settlementOwnership;
   if (room.roundNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
     || !room.current?.records?.draft?.godAnimalKey || room.current.god?.boundPlayerId || !scope.gameUuid
-    || !sameScope(data?.scope, scope) || ids.length !== 8 || rankings?.length !== 8
+    || !sameScope(manual?.scope, scope) || data && !sameScope(data.scope, scope)
+    || ids.length !== 8 || rankings?.length !== 8
     || new Set(rankings).size !== 8 || rankings.some(id => !ids.includes(id))) return null;
-  const ownership = data.ownership ?? {}, deaths = room.current.eliminationRounds ?? {};
+  const deaths = eliminationValues(room);
   for (const [index, id] of rankings.entries()) {
-    const place = ownership.placements?.[id], slot = ownership.slots?.[index + 1];
+    const place = manual.placements?.[id], slot = manual.slots?.[index + 1];
     if (place?.authority !== 'human' || place.value !== index + 1 || slot?.authority !== 'human' || slot.value !== id
-      || index > 0 && (!integer(deaths[id], 1, before - 1) || ownership.eliminations?.[id]?.authority !== 'human'
-        || ownership.eliminations[id].value !== deaths[id])) return null;
+      || index > 0 && (!integer(deaths[id], 1, before - 1) || manual.eliminations?.[id]?.authority !== 'human'
+        || manual.eliminations[id].value !== deaths[id])) return null;
   }
   const gameRound = deaths[rankings[1]], observed = room.current.earlyGameEndObservations;
   if (deaths[rankings[0]] != null || rankings.slice(1).some(id => deaths[id] > gameRound)
     || observed && (!sameScope(observed.scope, scope) || observed.knownRound > gameRound)) return null;
-  const facts = data.acceptedFacts ?? {};
-  if (data.proof?.conflicts?.length || Object.entries(facts.roundStartBoards ?? {}).some(([r, row]) => Number(r) > gameRound
+  const facts = data?.acceptedFacts ?? {};
+  if (data?.proof?.conflicts?.length || Object.entries(facts.roundStartBoards ?? {}).some(([r, row]) => Number(r) > gameRound
     && ['accepted', 'conflict'].includes(row.status))) return null;
   for (const id of ids) for (const [kind, expected] of [['placements', rankings.indexOf(id) + 1], ['eliminations', deaths[id]]]) {
     const fact = facts[kind]?.[id];
     if (fact && (fact.dispute || fact.status === 'conflict' || fact.status === 'accepted' && fact.value !== expected)) return null;
   }
-  const records = [...effectiveEvents(room), ...['battleReports', 'damageReports', 'formalExecutionEvidence']
-    .flatMap(field => room.current[field] ?? [])]
-    .filter(row => active(row) && !['withdrawn', 'rejected'].includes(row.status ?? row.verdict));
-  if (records.some(row => Number(row.gameRound) > gameRound || row.lethal !== false && row.victimId === rankings[0]
-    || row.lethal !== false && row.victimId && integer(deaths[row.victimId]) && row.gameRound !== deaths[row.victimId])) return null;
+  const records = [...effectiveEvents(room), ...['battleClaims', 'damageClaims'].flatMap(collection => factRecordRows(room, collection)),
+    ...(room.current.formalExecutionEvidence ?? []).map(observedFact)]
+    .filter(row => active(row) && !['withdrawn', 'rejected'].includes(factReviewState(row) ?? factInput(row).verdict));
+  if (records.some(record => { const row = factInput(record);
+    return Number(row.gameRound) > gameRound || row.lethal !== false && row.victimId === rankings[0]
+      || row.lethal !== false && row.victimId && integer(deaths[row.victimId]) && row.gameRound !== deaths[row.victimId]; })) return null;
+  // The hash keeps the original ownership payload; F's scope is validated above.
+  const ownership = Object.fromEntries(['placements', 'slots', 'eliminations'].map(group =>
+    [group, { ...data?.ownership?.[group], ...manual[group] }]));
   const evidenceDigest = hash({ scope, rulesVersion: room.current.records?.draft?.rulesVersion, roster: ids, rankings, deaths, ownership,
     generation: room.current.manualEarlyGameEndGeneration ?? 0, knownRound: observed?.knownRound ?? 0,
     borrowedAnimalKey: room.current.records?.draft?.godAnimalKey, godDeclarations: declarationUses(room).filter(row => row.actorType === 'god')
       .map(row => ({ id: row.id, status: declarationReview(room, row)?.status, playerId: row.playerId, animalKey: row.animalKey,
         ownerId: row.ownerId, kind: row.kind, payload: { ...row.payload,
-          ...(row.payload.copiedAnimalKey != null ? { mode: row.kind } : {}), ...declarationReview(room, row)?.payload } })), records });
+          ...(row.payload.copiedAnimalKey != null ? { mode: row.kind } : {}), ...declarationReview(room, row)?.payload } })),
+    records: records.map(record => ({ ...factInput(record), ...factReview(record) })) });
   return { gameRound, evidenceDigest };
 }
 export function manualEarlyEnd(room) {
