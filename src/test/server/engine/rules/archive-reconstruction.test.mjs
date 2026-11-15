@@ -114,6 +114,23 @@ test('archive saved nonzero results.adjustment → independent human input resto
   assert.deepEqual(found.record.input, reconstructArchivedGame(source, 0));
 });
 
+test('archive prototype-named saved adjustment → restored as an own input without invoking object setters', () => {
+  for (const id of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+    const source = archive(), game = source.rounds[0];
+    source.players[0].id = id;
+    game.rankings[0] = id; game.results[0].playerId = id;
+    game.results[0].adjustment = 1.25; game.results[0].finalScore += 1.25;
+    game.records.facts.physicalPlacements[0] = id;
+    game.records.draft.picks = Object.fromEntries(Object.entries(game.records.draft.picks)
+      .map(([key, value]) => [key === 'A' ? id : key, value]));
+    const before = copy(source), input = reconstructArchivedGame(source, 0);
+    assert.equal(Object.hasOwn(input.current.records.decisions.scoreAdjustments, id), true);
+    assert.equal(input.current.records.decisions.scoreAdjustments[id], 1.25);
+    assert.equal(Object.getPrototypeOf(input.current.records.decisions.scoreAdjustments), Object.prototype);
+    assert.deepEqual(source, before);
+  }
+});
+
 test('archive missing/non-finite/non-number saved adjustment → explicit missing/invalid input, never inferred from totals', () => {
   const absent = archive(); delete absent.rounds[0].results[0].adjustment;
   assert.deepEqual(excluded(absent, 'missing-archived-input').fields, ['results.adjustment']);

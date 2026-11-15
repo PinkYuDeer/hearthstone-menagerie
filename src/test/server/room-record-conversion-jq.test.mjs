@@ -7,7 +7,8 @@ import { convertReceiptsSection } from '#scripts/maintenance/room-record-convers
 
 const own = (row, key) => Object.hasOwn(row, key);
 const clone = structuredClone;
-const options = { label: 'synthetic.current', room: { id: 'synthetic', phase: 'postgame', roundNumber: 9 }, roomRound: 3 };
+const options = { label: 'synthetic.current', sectionKind: 'current',
+  room: { id: 'synthetic', phase: 'postgame', roundNumber: 9, players: [{ id: 'A' }, { id: 'B' }] }, roomRound: 3 };
 const records = () => ({ draft: { original: null }, declarations: { uses: [
   { id: 'panda-use', animalKey: 'panda' }, { id: 'viper-use', animalKey: 'viper' }, { id: 'empty-use', animalKey: 'cat' },
 ] }, facts: { combatEvents: [{ id: 'fact-only' }] } });

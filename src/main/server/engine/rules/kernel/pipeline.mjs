@@ -24,11 +24,10 @@ function adjustmentFor(records, id) {
   let amount = 0;
   const notes = [];
   for (const row of rows) {
-    const value = typeof row.value === 'object' && row.value !== null
-      ? row.value.delta ?? row.value.amount ?? row.value.adjustment : row.value;
-    if (!Number.isFinite(value)) throw new TypeError('Adjustment must be finite');
-    amount += value;
-    if (row.note ?? row.value?.note) notes.push(String(row.note ?? row.value.note));
+    if (typeof row.value !== 'number' || !Number.isFinite(row.value)) throw new TypeError('Adjustment must be finite');
+    amount += row.value;
+    if (Object.hasOwn(row, 'note') && typeof row.note !== 'string') throw new TypeError('Adjustment note must be a string');
+    if (row.note) notes.push(row.note);
   }
   if (!Number.isFinite(amount)) throw new TypeError('Adjustment total must be finite');
   return { amount, note: notes.join('；') };
@@ -267,19 +266,17 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
     });
     processed.push(...intercept([accept(derived)]));
   }
-  const adjustmentRecords = { ...records, decisions: records.decisions.map(row => {
-    if (row.kind !== 'adjustment') return row;
-    const matches = scoreInputs.players.filter(player => String(player.id) === String(row.playerId));
-    if (matches.length !== 1) throw new TypeError('Unknown or ambiguous adjustment player');
-    return { ...row, playerId: matches[0].id };
-  }) };
+  for (const row of records.decisions.filter(row => row.kind === 'adjustment')) {
+    if (typeof row.playerId !== 'string' || scoreInputs.players.filter(player => player.id === row.playerId).length !== 1)
+      throw new TypeError('Unknown or ambiguous adjustment player');
+  }
+  const adjustmentRecords = records;
   const totals = () => placements.filter(row => row.outcome.state === 'known').map(({ playerId, outcome }) => {
     const skillScore = uniqueEffects(processed).filter(effect => effect.recipient === playerId && effect.kind === 'score')
       .reduce((sum, effect) => sum + effect.delta, 0);
     const adjustment = adjustmentFor(adjustmentRecords, playerId), baseScore = scoreInputs.baseScores[outcome.value - 1];
     const adjustments = adjustmentRecords.decisions.filter(row => row.kind === 'adjustment' && row.playerId === playerId)
-      .map(row => typeof row.value === 'object' && row.value !== null
-        ? row.value.delta ?? row.value.amount ?? row.value.adjustment : row.value);
+      .map(row => row.value);
     const exactTotal = sum([baseScore, ...uniqueEffects(processed).filter(effect => effect.recipient === playerId && effect.kind === 'score')
       .map(effect => effect.exactDelta ?? rational(effect.delta)), ...adjustments]);
     return { playerId, rank: outcome.value, baseScore, skillScore, adjustment: adjustment.amount,

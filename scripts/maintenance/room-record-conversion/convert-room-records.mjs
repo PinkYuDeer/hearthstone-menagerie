@@ -20,11 +20,11 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   const room = structuredClone(input), discarded = [], references = [];
   const changes = Object.fromEntries(Object.keys(steps).map(key => [key, 0]));
   let sections = 0;
-  const convert = (section, roomRound, formalOwner, sectionLabel) => {
+  const convert = (section, roomRound, formalOwner, sectionLabel, sectionKind) => {
     assert.ok(plain(section), `${sectionLabel}: invalid section`);
     assert.ok(Number.isSafeInteger(roomRound) && roomRound >= 0, `${sectionLabel}: invalid round coordinate`);
     sections++;
-    const options = { room, roomRound, formalOwner, label: sectionLabel, discarded, convertedBoards, sourceView };
+    const options = { room, roomRound, formalOwner, sectionKind, label: sectionLabel, discarded, convertedBoards, sourceView };
     for (const [name, step] of Object.entries(steps)) if (step(section, options)) changes[name]++;
     for (const reference of section.records.observations.sources ?? []) {
       assert.ok(sourceView.resolve(reference), `${sectionLabel}: missing original observation`);
@@ -34,11 +34,11 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     assert.deepEqual(inputs.diagnostics, [], `${sectionLabel}: original observation would not resolve`);
     assert.equal(own(section, 'skills'), false, `${sectionLabel}: old declaration leaves not fully converted`);
   };
-  if (room.current != null) convert(room.current, room.roundNumber, room, `${label}.current`);
+  if (room.current != null) convert(room.current, room.roundNumber, room, `${label}.current`, 'current');
   else assert.equal(own(room, 'formalCompanion'), false, `${label}: formal record has no current round`);
   for (const [index, game] of (room.rounds ?? []).entries()) {
     const original = input.rounds[index];
-    convert(game, game?.number, game, `${label}.rounds[${index}]`);
+    convert(game, game?.number, game, `${label}.rounds[${index}]`, 'archive');
     for (const key of ['results', 'godResult', 'rankings']) {
       assert.equal(own(game, key), own(original, key), `${label}: ${key} presence changed`);
       assert.deepEqual(game[key], original[key], `${label}: ${key} changed`);

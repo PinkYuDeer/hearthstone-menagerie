@@ -22,8 +22,7 @@ const reports = { combatEvents: 'combatEvents', combatReports: 'combatClaims', b
   settlementFacts: 'settlementClaims' };
 const observationFields = ['id', 'key', 'requestId', 'playerId', 'requirement', 'hitIndex', 'gameRound', 'digest',
   'status', 'decision', 'note', 'reviewedAt', 'reviewedBy'];
-const directLeaves = [['adjustments', 'scoreAdjustments'], ['notes', 'scoreNotes'],
-  ['pickReadinessOverride', 'pickReadinessOverride'], ['referees', 'referees'], ['declarationWaivers', 'declarationWaivers'],
+const directLeaves = [['pickReadinessOverride', 'pickReadinessOverride'], ['referees', 'referees'], ['declarationWaivers', 'declarationWaivers'],
   ['manualEarlyGameEnd', 'earlyEndDecision'], ['manualEarlyGameEndHistory', 'earlyEndHistory'],
   ['manualEarlyGameEndGeneration', 'earlyEndGeneration'], ['combatCoverageLedger', 'coverageDecisions'],
   ['manualRuleHistory', 'ruleHistory'], ['postgameTransitions', 'phaseTransitions'],
@@ -48,33 +47,102 @@ function normalizeReview(raw, context) {
   return review;
 }
 
-/** One-time J extraction or approval upgrade. The caller owns and has already cloned section.
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const scoreLeaves = { adjustments: 'scoreAdjustments', notes: 'scoreNotes' };
+
+function scoringPlayers(section, room, sectionKind, context) {
+  const validate = (ids, source) => {
+    assert.ok(Array.isArray(ids) && ids.length > 0 && Array.from(ids).every(id => typeof id === 'string' && id.length > 0)
+      && new Set(ids).size === ids.length, `${context}: invalid ${source} players`);
+    return new Set(ids);
+  };
+  if (sectionKind === 'current') {
+    assert.ok(Array.isArray(room?.players), `${context}: invalid current players`);
+    return validate(room.players.map(player => player?.id), 'current');
+  }
+  const sources = [];
+  for (const field of ['results', 'rankings']) {
+    if (!own(section, field) || section[field] === null) continue;
+    assert.ok(Array.isArray(section[field]), `${context}: invalid archive ${field}`);
+    const ids = field === 'results' ? section[field].map(row => object(row) ? row.playerId : undefined) : section[field];
+    sources.push(validate(ids, `archive ${field}`));
+  }
+  assert.ok(sources.length, `${context}: missing archive players`);
+  assert.ok(sources.every(ids => ids.size === sources[0].size && [...ids].every(id => sources[0].has(id))),
+    `${context}: conflicting archive players`);
+  return sources[0];
+}
+
+function normalizeScores(source, section, { room, sectionKind }, context, existing) {
+  const fields = existing ? { adjustments: 'scoreAdjustments', notes: 'scoreNotes' } : { adjustments: 'adjustments', notes: 'notes' };
+  const leaves = {}, audit = [], prefix = existing ? ['records', 'decisions'] : [];
+  for (const [key, field] of Object.entries(fields)) {
+    if (!own(source, field)) continue;
+    assert.ok(object(source[field]), `${context}: invalid ${field} map`);
+    leaves[scoreLeaves[key]] = {};
+  }
+  const adjustments = own(source, fields.adjustments) ? source[fields.adjustments] : {};
+  const notes = own(source, fields.notes) ? source[fields.notes] : {};
+  const ids = new Set([...Object.keys(adjustments), ...Object.keys(notes)]);
+  const players = ids.size ? scoringPlayers(section, room, sectionKind, context) : null;
+  for (const id of ids) {
+    assert.ok(players.has(id), `${context}: unknown adjustment player ${id}`);
+    const raw = own(adjustments, id) ? adjustments[id] : undefined, nested = object(raw);
+    if (own(adjustments, id)) {
+      const value = nested ? raw.delta ?? raw.amount ?? raw.adjustment : raw;
+      assert.ok(typeof value === 'number' && Number.isFinite(value), `${context}: invalid adjustment ${id}`);
+      Object.defineProperty(leaves.scoreAdjustments, id, { value, enumerable: true, configurable: true, writable: true });
+      if (nested) audit.push({ path: [...prefix, fields.adjustments, id], value: structuredClone(raw), reason: 'Original legacy adjustment object' });
+    }
+    const note = (own(notes, id) ? notes[id] : undefined) ?? (nested ? raw.note : undefined);
+    if (own(notes, id) || note != null) {
+      assert.equal(typeof note, 'string', `${context}: invalid score note ${id}`);
+      leaves.scoreNotes ??= {};
+      Object.defineProperty(leaves.scoreNotes, id, { value: note, enumerable: true, configurable: true, writable: true });
+      if (own(notes, id) && notes[id] !== note) audit.push({ path: [...prefix, fields.notes, id], value: structuredClone(notes[id]),
+        reason: 'Original nullish note before legacy adjustment note fallback' });
+    }
+  }
+  return { leaves, audit };
+}
+
+/** One-time J extraction or approval/score upgrade. The caller owns and has already cloned section.
  * Optional discarded receives original projections, never manufactured rulings or receipt events.
- * room/roomRound are diagnostic context only; neither supplies missing historical evidence. */
-export function convertDecisionsSection(section, { label, room, roomRound, discarded } = {}) {
+ * The caller explicitly identifies current/archive; saved archive membership never uses the later roster. */
+export function convertDecisionsSection(section, { label, room, roomRound, sectionKind, discarded } = {}) {
   const context = label ?? `room ${room?.id ?? '?'} round ${roomRound ?? '?'}`;
   assert.ok(section && typeof section === 'object' && !Array.isArray(section), `${context}: invalid section`);
   assert.ok(section.records && typeof section.records === 'object' && !Array.isArray(section.records), `${context}: missing records`);
+  assert.ok(['current', 'archive'].includes(sectionKind), `${context}: missing or invalid sectionKind`);
   const discard = (path, value, reason) => {
     if (discarded) discarded.push({ label: context, path, value: structuredClone(value), reason });
   };
   const array = (name, value) => assert.ok(Array.isArray(value), `${context}:${name}`);
   if (own(section.records, 'decisions')) {
     const decisions = section.records.decisions;
-    if (!own(decisions, 'declarationReviews') || decisions.declarationReviews === null) return false;
-    array('records.decisions.declarationReviews', decisions.declarationReviews);
-    const reviews = decisions.declarationReviews.map(raw => normalizeReview(raw, context));
-    if (isDeepStrictEqual(reviews, decisions.declarationReviews)) return false;
-    for (const [index, raw] of decisions.declarationReviews.entries()) for (const key of legacyApprovalFields) {
+    if (decisions === null) return false;
+    assert.ok(object(decisions), `${context}: invalid decisions`);
+    const { leaves, audit } = normalizeScores(decisions, section, { room, sectionKind }, context, true);
+    const upgraded = { ...decisions, ...leaves };
+    if (own(decisions, 'declarationReviews') && decisions.declarationReviews !== null) {
+      array('records.decisions.declarationReviews', decisions.declarationReviews);
+      upgraded.declarationReviews = decisions.declarationReviews.map(raw => normalizeReview(raw, context));
+    }
+    if (isDeepStrictEqual(upgraded, decisions)) return false;
+    for (const entry of audit) discard(entry.path, entry.value, entry.reason);
+    for (const [index, raw] of (decisions.declarationReviews ?? []).entries()) for (const key of legacyApprovalFields) {
       if (own(raw, key)) discard(['records', 'decisions', 'declarationReviews', index, key], raw[key], 'Original legacy approval marker');
     }
-    decisions.declarationReviews = reviews;
+    section.records.decisions = upgraded;
     return true;
   }
-  // Preflight every original row before moving any J leaf or appending discarded evidence.
+  // Preflight every original review and score before moving leaves or appending discarded evidence.
   if (own(section, 'skills') && section.skills !== null) array('skills', section.skills);
   const normalizedSkills = own(section, 'skills') ? (section.skills ?? []).map(raw => normalizeReview(raw, context)) : [];
-  const decisions = {};
+  const { leaves, audit } = normalizeScores(section, section, { room, sectionKind }, context, false);
+  const decisions = { ...leaves };
+  for (const entry of audit) discard(entry.path, entry.value, entry.reason);
+  for (const field of ['adjustments', 'notes']) if (own(section, field)) delete section[field];
   for (const [from, to] of directLeaves) {
     if (!own(section, from)) continue;
     decisions[to] = structuredClone(section[from]);

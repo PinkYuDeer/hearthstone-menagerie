@@ -289,3 +289,11 @@ node scripts/dev/rules/rederive-check.mjs --db ../zoo-work/beta-stage03-latest-2
 删除 room-records 对裁定更新的筛选/重塑副本、Q 的 acks/退役回执/附件镜像和 executionRuling、manualRuleHistory、settlementReview 三组副本，189 行降至 106 行。原始 J/Q、当前声明、真实动物决定、罚项和 pending review 均保留；测试直接用生产 reader 验证原始审计、历史代次、附件、演员身份和深层不可变性，不再只证明无消费者镜像。
 
 Lead 当前独立定向 110/110（7 文件，1003.2837 ms），0 失败、取消、跳过；六项静态全部完成且通过（738 模块、4484 导入、864 语法文件、611 边界文件）。日志为 handoff 的 3c-04-modules.log、3c-04-static-final.log；首次静态因并行未提交的罚项类型两项窄化错误失败，修复后完整重跑六项，失败未计通过。此段不改变规则行为，未新增全量。罚项侧输入和调整规范仍在独立工作区变更中，后续各自审核、测试和提交。
+
+### 3c 第 5 段：调整与备注只在转换时规整
+
+一次性转换把原数字或 delta/amount/adjustment 对象保存为有限数值，空备注保留，notes-only 不制造持久零裁定；原对象完整进转换审计。当前成员只取原房间，归档成员只取原保存 results/rankings 的唯一成员集合，不能用后来 roster 或结算分数猜回。已有 J 全部预检成功才替换，非法根载体、未知成员、非法值和备注明确拒绝，第二次零改动。运行时删掉对象别名、数字身份强转和备注 String 修补；特殊名称的自有裁定不会读继承属性，归档重建也不触发对象 setter。
+
+Lead 冻结后定向 199/199（15 文件，9874.7037 ms），0 失败、取消、跳过，覆盖转换、实际 reader/pipeline、结算、归档与完整 dev；六项静态全部通过。新专测保留冻结输入、原型、分数、空备注、notes-only 和拒绝断言，没有更改整局期望。选角中空 picks 的继承键问题只被测试显式未选角隔离，留给后续直接内核输入段修复，不宣称本段已修好。
+
+原始保护副本再次经仓库 CLI 转为 latest 的 website-3c-05.sqlite 后重推，整份报告等于修复基线：19 房、22 局、16 相同、0 不同、6 缺证、0 不支持。独立证明 33 行、23 个保存结算载体、汇总、26 个 attempt、其余 43 张表和原始文件签名不变。本轮工作区含并行未提交的罚项来源规范；该部分下一段单独收口，不计本段完成。证据为 handoff 的 3c-05-modules.log、3c-05-static.log、3c-05-original-copy.log，以及 latest 的 conversion-3c-05.json、rederive-3c-05.json、independent-parity-3c-05.json。

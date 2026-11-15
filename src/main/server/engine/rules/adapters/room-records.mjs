@@ -76,7 +76,7 @@ export function roomRecords(room, { animals, instances } = {}) {
   }
   const adjustments = decisions?.scoreAdjustments ?? {}, notes = decisions?.scoreNotes ?? {};
   for (const playerId of new Set([...Object.keys(adjustments), ...Object.keys(notes)])) result.decisions.push({
-    kind: 'adjustment', playerId, value: adjustments[playerId] ?? 0, authority: 'human',
+    kind: 'adjustment', playerId, value: own(adjustments, playerId) ? adjustments[playerId] : 0, authority: 'human',
     ...(own(notes, playerId) ? { note: clone(notes[playerId]) } : {}) });
   result.penalties = list(automaticObservationField(room, observationScope(room), 'formalExecutionPenalties').value).map(penaltyRecord);
   const reviewCollections = /** @type {const} */ ({ combatReports: 'combatClaims', battleReports: 'battleClaims',

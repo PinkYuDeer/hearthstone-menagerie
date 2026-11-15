@@ -174,7 +174,8 @@ export function reconstructArchivedGame(sourceRoom, index) {
   for (const result of game.results) {
     if (!Object.hasOwn(result, 'adjustment')) missing(['results.adjustment']);
     if (typeof result.adjustment !== 'number' || !Number.isFinite(result.adjustment)) invalid(['results.adjustment']);
-    decisions.scoreAdjustments[result.playerId] = result.adjustment;
+    Object.defineProperty(decisions.scoreAdjustments, result.playerId, { value: result.adjustment,
+      enumerable: true, configurable: true, writable: true });
   }
   // The archive does not save notes separately; notes affect explanation text only (D1).
   decisions.scoreNotes = {};
