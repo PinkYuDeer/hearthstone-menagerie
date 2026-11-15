@@ -1,7 +1,7 @@
 import { validateIngestRuleSnapshot } from '#server/ingest/integration/ingest-rule-evidence.mjs';
 import { mergeObservations } from '#server/ingest/integration/ingest-command-records.mjs';
 import { buildIngestFactPool } from '#server/engine/rules/adapters/ingest-facts.mjs';
-import { sameObservationScope, parseLegacyObservationDocument } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { sameObservationScope, sameObservationAttempt, parseLegacyObservationDocument } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
 import { readAdmittedSnapshotClock } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { reconstructCoinCapReports } from '#server/ingest/integration/ingest-coin-cap.mjs';
@@ -109,7 +109,9 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
   }
   const admissions = records.admissions ?? [], selectedSnapshot = records.watermarks?.snapshot, admittedSnapshots = [];
   /** @type {SealedSnapshotAdmission | undefined} */
-  let selectedAdmission;
+  let selectedAdmission, admittedDirect = false;
+  /** @type {{reference: NonNullable<ObservationDiagnostic['reference']>, document: ObservationDocument}[]} */
+  const legacy = [];
   const seen = new Set();
   for (const reference of records.sources ?? []) {
     const key = `${reference.kind}:${reference.documentHash}`;
@@ -144,35 +146,34 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
         inputs.diagnostics.push({ code: 'observation_document_invalid', reference }); continue;
       }
       inputs.directObservations.push(...document.payload.observations);
-      inputs.formal.enabled = true;
-      inputs.formal.version = 2;
-      inputs.formal.roomRound = roomRound;
-      inputs.formal.gameUuid = expectedScope.gameUuid;
-    } else {
-      const parsed = parseLegacyObservationDocument(document);
-      inputs.diagnostics.push(...parsed.diagnostics);
-      Object.assign(inputs.automatic, parsed.automatic);
-      Object.assign(inputs.formal, parsed.formal);
-    }
+      admittedDirect = true;
+    } else legacy.push({ reference, document });
+  }
+  for (const { document, reference } of legacy) {
+    const parsed = parseLegacyObservationDocument(document, expectedScope, { allowUnboundGame: inputs.snapshot !== null });
+    inputs.diagnostics.push(...parsed.diagnostics.map(row => ({ ...row, reference })));
+    Object.assign(inputs.automatic, parsed.automatic);
+    Object.assign(inputs.formal, parsed.formal);
   }
   if (selectedSnapshot && !inputs.snapshot && !inputs.diagnostics.some(row => sameReference(row.reference, selectedSnapshot)))
     inputs.diagnostics.push({ code: 'observation_document_missing', reference: selectedSnapshot });
   // Original legacy values remain immutable outside the room. Scope adoption follows a real sealed admission.
   const ledger = inputs.automatic.ingestSettlementLedger, ledgerScope = ledger?.scope;
-  if (inputs.snapshot && ledger && ledgerScope?.gameUuid === null
-    && ['roomId', 'roomRound', 'attemptId'].every(key => ledgerScope[key] === expectedScope[key]))
+  if (inputs.snapshot && ledger && ledgerScope?.gameUuid === null && sameObservationAttempt(ledgerScope, expectedScope))
     inputs.automatic.ingestSettlementLedger = { ...ledger, scope: { ...expectedScope } };
   if (admittedSnapshots.some(row => row.admission.coinCapUpdates?.length)) {
     const ordered = admittedSnapshots.sort((left, right) => admissions.indexOf(left.admission) - admissions.indexOf(right.admission));
     inputs.automatic.achievementReports = reconstructCoinCapReports(inputs.automatic.achievementReports, ordered);
   }
-  const carrier = { ...room, roundNumber: roomRound, current: section, observationInputs: inputs };
-  if (inputs.snapshot && selectedAdmission) {
-    const observedRoom = { ...carrier, players: selectedAdmission.players };
+  if (admittedDirect || inputs.snapshot) {
     inputs.formal.enabled = true;
     inputs.formal.version = 2;
     inputs.formal.roomRound = roomRound;
     inputs.formal.gameUuid = expectedScope.gameUuid;
+  }
+  const carrier = { ...room, roundNumber: roomRound, current: section, observationInputs: inputs };
+  if (inputs.snapshot && selectedAdmission) {
+    const observedRoom = { ...carrier, players: selectedAdmission.players };
     if (records.watermarks?.gameClockBinding?.snapshotDigest === inputs.snapshot.digest) {
       const { clock } = readAdmittedSnapshotClock(inputs.snapshot, observedRoom);
       inputs.formal.gameClock = clock;

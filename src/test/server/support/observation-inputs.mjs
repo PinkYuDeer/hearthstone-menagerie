@@ -5,8 +5,8 @@ import { seedObservationSources, setObservationRecords } from '#test/server/supp
 /** Explicit legacy source authoring for pure reader fixtures. Never inspects old room fields. */
 export function observationInputRoom(room, { scope, automatic = {}, formal = {} }, repository = createObservationRepository()) {
   const documents = [
-    ...Object.entries(automatic).map(([field, value]) => ({ kind: 'legacy_automatic', payload: { field, value } })),
-    ...Object.entries(formal).map(([field, value]) => ({ kind: 'legacy_unique_formal', payload: { field, value } })),
+    ...Object.entries(automatic).map(([field, value]) => ({ kind: 'legacy_automatic', payload: { scope, field, value } })),
+    ...Object.entries(formal).map(([field, value]) => ({ kind: 'legacy_unique_formal', payload: { scope, field, value } })),
   ];
   const sources = seedObservationSources(repository, documents);
   setObservationRecords(room, { ...room.current.records.observations, scope: structuredClone(scope), sources });
@@ -27,7 +27,7 @@ export function resolvedObservationRoom(room, repository, options = {}) {
 export function authorAutomaticField(room, field, value, scope = room.current.records.observations?.scope, repository) {
   if (!scope) throw new TypeError('Observation fixture requires an explicit source scope');
   if (repository) {
-    const document = { kind: 'legacy_automatic', payload: { field, value } };
+    const document = { kind: 'legacy_automatic', payload: { scope, field, value } };
     const retained = (room.current.records.observations?.sources ?? []).filter(reference => {
       const previous = repository.resolve(reference);
       if (!previous) throw new TypeError('Explicit observation fixture source is missing');

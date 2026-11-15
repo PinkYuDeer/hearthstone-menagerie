@@ -22,10 +22,14 @@ const completeScope = value => !!value && typeof value.roomId === 'string' && Nu
   && (value.gameUuid === null || typeof value.gameUuid === 'string');
 
 /** @param {FactScope | null | undefined} left @param {FactScope | null | undefined} right */
-export function sameObservationScope(left, right) {
+export function sameObservationAttempt(left, right) {
   return completeScope(left) && completeScope(right) && !!left && !!right
-    && left.roomId === right.roomId && left.roomRound === right.roomRound
-    && left.attemptId === right.attemptId && left.gameUuid === right.gameUuid;
+    && left.roomId === right.roomId && left.roomRound === right.roomRound && left.attemptId === right.attemptId;
+}
+
+/** @param {FactScope | null | undefined} left @param {FactScope | null | undefined} right */
+export function sameObservationScope(left, right) {
+  return sameObservationAttempt(left, right) && left?.gameUuid === right?.gameUuid;
 }
 
 /** The caller selects a historical round's carrier explicitly. There is no fallback to the current round.
@@ -278,12 +282,40 @@ function parseFormalField(field, value) {
   formal[field] = value;
   return { formal, diagnostics: [] };
 }
-/** Narrow one original legacy field without changing it or using it as a modern seal or receipt.
- * A failed view stays unknown with diagnostics; the complete original document remains in the repository.
- * @param {ObservationDocument} document @returns {ParsedLegacyObservationDocument} */
-export function parseLegacyObservationDocument(document) {
+/** Validate known embedded coordinates, retaining omitted historical coordinates as omitted.
+ * @param {unknown} value @param {FactScope} scope */
+function matchingCoordinates(value, scope) {
+  if (value === null || value === undefined) return true;
+  if (!objectValue(value)) return false;
+  return ['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => !Object.hasOwn(value, key) || value[key] === scope[key]);
+}
+/** @param {unknown} value @param {FactScope} scope */
+function matchingEmbeddedScopes(value, scope) {
+  if (Array.isArray(value)) return value.every(row => matchingEmbeddedScopes(row, scope));
+  if (!objectValue(value)) return true;
+  if (Object.hasOwn(value, 'scope')) {
+    const rawScope = value.scope;
+    const embedded = Array.isArray(rawScope) ? Object.fromEntries(
+      ['roomId', 'roomRound', 'attemptId', 'gameUuid'].map((key, index) => [key, rawScope[index]])) : rawScope;
+    // Rule windows also have a string `scope` (for example effect_window); it is not an evidence coordinate.
+    if (typeof rawScope !== 'string' && !matchingCoordinates(embedded, scope)) return false;
+  }
+  return Object.entries(value).every(([key, entry]) => key === 'scope' || matchingEmbeddedScopes(entry, scope));
+}
+
+/** Narrow an explicitly scoped historical source; no old unscoped document fallback.
+ * Only a verified selected seal permits an originally unbound game UUID to be used in the same attempt.
+ * @param {ObservationDocument} document @param {FactScope} expectedScope
+ * @param {{allowUnboundGame?: boolean}} [options] @returns {ParsedLegacyObservationDocument} */
+export function parseLegacyObservationDocument(document, expectedScope, { allowUnboundGame = false } = {}) {
   const payload = document.payload;
-  if (!objectValue(payload) || !Object.hasOwn(payload, 'value') || typeof payload.field !== 'string') return {
+  if (!objectValue(payload) || !Object.hasOwn(payload, 'value') || typeof payload.field !== 'string'
+    || !scopeValue(payload.scope) || !(sameObservationScope(payload.scope, expectedScope)
+      || allowUnboundGame && payload.scope.gameUuid === null && sameObservationAttempt(payload.scope, expectedScope))
+    || !matchingEmbeddedScopes(payload.value, payload.scope)
+    || document.kind === 'legacy_unique_formal' && (
+      ['roomRound', 'gameUuid'].includes(payload.field) && payload.value !== null && payload.value !== payload.scope[payload.field]
+      || ['gameClock', 'gameClockBinding'].includes(payload.field) && !matchingCoordinates(payload.value, payload.scope))) return {
     diagnostics: [{ code: 'observation_document_invalid' }] };
   if (document.kind === 'legacy_automatic') {
     const field = payload.field;

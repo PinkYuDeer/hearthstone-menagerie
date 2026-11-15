@@ -202,3 +202,20 @@
 - `review queue: pending battle/rule conclusions remain explicit blockers, resolved rows do not`：旧战斗及规则队列均没有真实生产者，不能从派生评估缓存制造阻塞。
 
 另两条标题按真实合同改名：执行器检查旧根和登记叶禁止删除，保留锁骰断言；选形预览走实际 HTTP 页面叠加入口，保留所有原可见性和不可变断言。缺少公鸡存活名单的负例改用真实写者省略可选见证叶的形状，普通击杀仍可用、首杀待补名单的原断言不变。六份整局样本期望值未改。
+
+## 任务 3a：仓库转换与从原始副本复现（2026-11-15）
+
+六类转换合并到 `scripts/maintenance/convert-rooms-latest.mjs` 的 `--records-copy-to` 入口，分类模块在 `scripts/maintenance/room-record-conversion/`。这个诊断入口只复制到不存在的独立文件，拒绝运行库、备份目录、链接和活动 WAL；从不以 SQLite 打开原始副本。来源文档与房间行在复制库的一个事务内提交。原有 Stage 10 的默认 dry-run、关闭未完赛房间和快照入口保留，任务 6 再接上完整管线；不能拿它预处理阶段 03 的原始输入。
+
+历史观察逐字段文档强制保存摘要覆盖的四坐标外壳，同时检查原文中的明确范围；不接受旧的无范围文档。字符串 `effect_window` 是规则标签，不冒充四坐标。原来的空坐标仍为空；只在已验证本次封印时允许同一尝试的未绑定 UUID 原证被当前绑定采用。独立裁判裁定不会因为另一个坏来源被拒绝而失效。对应纯读者测试改为在来源解析后单独污染内存范围，原来的 stale_scope 断言全部保留。
+
+已照下面命令从原始副本重做（输出必须不存在；复跑请换一个空输出目录，不覆盖原始库）：
+
+```bash
+node scripts/maintenance/convert-rooms-latest.mjs --db ../zoo-work/beta-stage03-20261114/website-baseline.sqlite --records-copy-to ../zoo-work/beta-stage03-latest-20261115/website.sqlite --report ../zoo-work/beta-stage03-latest-20261115/conversion-verified.json
+node scripts/dev/rules/rederive-check.mjs --db ../zoo-work/beta-stage03-latest-20261115/website.sqlite > ../zoo-work/beta-stage03-latest-20261115/rederive-verified.json
+```
+
+本次转换 33 行、56 个当前或归档区段、584 个来源引用与 475 份摘要绑定的文档；26 个旧 attempt 快照整体原样保留，任务 6 再处理。完整重推 19 房 22 局，16 相同、0 不同、6 缺证、0 不支持；整份 JSON 与修复后基线逐字段相同，修复后基线另存最新目录的 `rederive-baseline-corrected.json`。独立核验原始库、其 sidecar 与原基线的大小、时间和摘要未变；23 个保存结算载体、房间汇总和 26 个快照逐字段不变；其余 43 张表的行数和逐行摘要完全相同。
+
+最终一次全量 2804/2804（256 文件，169039 ms），0 失败、取消、跳过，依赖记录刷新；包含仍待 3b 单独提交的声明测试修复。之前一次 2800/2804 是四个纯读者夹具把坏来源提前交给严格解析，已按上面的独立边界测试修正，不计为通过。六份整局样本期望值未改。分类转换测试 42/42，同时验证旧形状到新形状、缺失与空值、不制造历史凭证，以及第二遍 0 改动。中间数据库副本在验证后删除，只保留原始基线和最新转换库；过程日志留在 handoff 目录。

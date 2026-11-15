@@ -263,7 +263,12 @@ for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid'])
     const data = ledger({ 'panda:panda': { initialized: true, manualOverrides: [{ playerId: 'B', delta: 2 }] },
       'viper:viper:0': { automatic: true, status: 'recorded', appliedValue: viper.declaration.payload } });
     data.scope = { ...scope, [field]: field === 'roomRound' ? 2 : 'stale' };
-    const result = readRoomScoreInputs(room([panda, viper], { picks: { A: panda.review.abilityRef.animalKey, B: viper.declaration.animalKey }, automatic: { ingestSettlementLedger: data } }));
+    // This pure reader contract deliberately supplies a stale detached ledger.
+    // The repository boundary rejects that document earlier; it must not erase
+    // the stale input from this independent downstream-defense test.
+    const input = room([panda, viper], { picks: { A: panda.review.abilityRef.animalKey, B: viper.declaration.animalKey } });
+    input.observationInputs.automatic.ingestSettlementLedger = data;
+    const result = readRoomScoreInputs(input);
     assert.deepEqual(result.resolutions.map(row => [row.state, row.reason]), [['unknown', 'stale_scope'], ['unknown', 'stale_scope']]);
     assert.equal(result.resolutions.find(row => row.kind === 'viperTarget').targetId, null);
   });

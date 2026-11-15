@@ -82,7 +82,7 @@ function fixture(phase = 'playing') {
       review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'current approved', factVersion: 2 },
       history: [{ id: 'supplement-history-1', status: 'rejected',
         review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'old private review', factVersion: 1 } }] };
-    const earlyObservation = ctx.observationSources.stage({ kind: 'legacy_automatic', payload: { field: 'earlyGameEndObservations', value: { scope: factScope, knownRound: 20, sourceId: 'private-observation' } } });
+    const earlyObservation = ctx.observationSources.stage({ kind: 'legacy_automatic', payload: { scope: factScope, field: 'earlyGameEndObservations', value: { scope: factScope, knownRound: 20, sourceId: 'private-observation' } } });
     return { patch: { 'current.records.decisions.earlyEndDecision': structuredClone(end), 'current.records.decisions.earlyEndHistory': [{ ...end, note: 'old manual decision' }],
       'current.records.decisions.earlyEndGeneration': 2, 'current.records.observations.sources': [...previous.current.records.observations.sources, earlyObservation],
       'current.records.facts.entries': facts, 'current.records.facts.settlementClaims': [settlement],
@@ -233,7 +233,8 @@ test('public exits live page selection preview: owner selected metadata stays us
   const rosterStatus = formalInput().rosterStatus, observationRepository = f.engine.options.observationRepository;
   rosterStatus.players.find(row => row.playerId === 'A').heroCardId = 'HERO_A';
   assert.equal(originalPreview.players.find(row => row.playerId === 'A').selected[0].cardId, rosterStatus.players.find(row => row.playerId === 'A').heroCardId);
-  const sourceView = observationRepository.begin(), selectedHero = sourceView.stage({ kind: 'legacy_unique_formal', payload: { field: 'rosterStatus', value: rosterStatus } });
+  const scope = saved.rooms.room.current.records.observations.scope;
+  const sourceView = observationRepository.begin(), selectedHero = sourceView.stage({ kind: 'legacy_unique_formal', payload: { scope, field: 'rosterStatus', value: rosterStatus } });
   sourceView.commit();
   saved.rooms.room.current.records.observations.sources = saved.rooms.room.current.records.observations.sources.filter(reference => {
     const document = observationRepository.resolve(reference);

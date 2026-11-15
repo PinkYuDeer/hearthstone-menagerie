@@ -141,6 +141,7 @@ room
     - 记录里写一条可以照抄的命令：从原始副本 `beta-stage03-20261114/website-baseline.sqlite` 复制一份 → 转换 → `rederive-check`，结果 16 相同、0 不同、6 缺证。自己照这条命令从头跑一遍。
     - 跑通之后删掉 `zoo-work` 里各类的中间副本（现在七份，共约 2.5 GB），只留原始基线目录和最新一份。
     - 提交：`feat(maintenance): 六类记录的转换逻辑进入转换工具`。
+    - 结果：仓库复制入口从原始副本完成 33 行、56 区段转换；完整重推 16 相同、0 不同、6 缺证，整份报告与修复基线相同。23 个保存结算载体、26 个暂缓快照、汇总与其余 43 张表独立核对不变；原始保护文件签名相同。分类测试含二次 0 改动，全量 2804/2804（256 文件，169039 ms），0 失败、取消、跳过；六项静态通过。中间库已清理，最新库、复现命令和日志位置见测试记录及 README 第 11 节。
   - **3b. 修类型检查的测试。** `src/test/server/dev/declaration-types.test.mjs` 的“all current declarations type-check”从 `1afd602a`（decisions）起是红的：声明视图里找不到 `room-record-types.js`。每类提交前跑的 201 个文件不包含 `src/test/server/dev/`。修掉；以后改了类型声明或 `check:types` 范围的提交，把这个文件加进要跑的测试。
   - **3c. 把翻译删掉：内核读的就是保存的记录。**
     - 原则：一条记录怎么规整，只在两个时候做：命令写入时，和一次性转换时。不在每次推导时做。现在的适配层每次推导都在做这些事，例如：三种写法判断“是不是自动通过”（`autoAccepted`、`automatic`、`judgeUpdates` 里的某几种 kind）；按 `source` 猜 `authority`；从松散的更新行里按三十个字段名挑字段；按十五个带 `formal_`、`ingest_` 前缀的 kind 过滤。

@@ -25,8 +25,13 @@ import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 const ANIMAL_KEYS = Object.freeze(loadAllAnimals().map(animal => animal.key));
 import { backupsRoot, logsRoot } from '#server/paths.mjs';
 import { restoreKnownAssistantReferees } from '#server/migrations/assistant-referees.mjs';
+import { convertRoomRecordsCopy, unusedCopyPath } from '#scripts/maintenance/room-record-conversion/convert-copy.mjs';
 
-const USAGE = 'node scripts/maintenance/convert-rooms-latest.mjs --db <website.sqlite> [--dry-run | --apply]';
+export { convertRoomRecords } from '#scripts/maintenance/room-record-conversion/convert-room-records.mjs';
+export { convertRoomRecordsCopy } from '#scripts/maintenance/room-record-conversion/convert-copy.mjs';
+
+const USAGE = 'node scripts/maintenance/convert-rooms-latest.mjs --db <website.sqlite> [--dry-run | --apply]\n'
+  + '诊断副本：--db <原始独立副本> --records-copy-to <新副本> --report <报告.json>（不关闭房间，attempt 延至任务 6）';
 const TABLES = Object.freeze([{ name: 'rooms', id: 'id' }, { name: 'account_match_history', id: 'room_id' }]);
 // The old God seat carried the catalog number after the last animal.
 const GOD_CATALOG_ID = ANIMAL_KEYS.length + 1;
@@ -269,24 +274,34 @@ export function convertRoomsDatabase(dbPath, { apply = false, now = new Date(),
 }
 
 function optionsOf(argv) {
-  const options = { apply: false, dbPath: null };
+  const options = { apply: false, dbPath: null, recordsCopyTo: null, report: null, modeSpecified: false };
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index];
-    if (flag === '--apply') options.apply = true;
-    else if (flag === '--dry-run') options.apply = false;
+    if (flag === '--apply' || flag === '--dry-run') { options.apply = flag === '--apply'; options.modeSpecified = true; }
     else if (flag === '--db' && argv[index + 1]) options.dbPath = argv[++index];
+    else if (flag === '--records-copy-to' && argv[index + 1]) options.recordsCopyTo = argv[++index];
+    else if (flag === '--report' && argv[index + 1]) options.report = argv[++index];
     else throw new Error(USAGE);
   }
-  if (!options.dbPath) throw new Error(USAGE);
+  if (!options.dbPath || options.recordsCopyTo && (options.modeSpecified || !options.report)
+    || !options.recordsCopyTo && options.report) throw new Error(USAGE);
   return options;
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   try {
     const options = optionsOf(process.argv.slice(2));
-    const report = convertRoomsDatabase(options.dbPath, { apply: options.apply });
-    for (const table of report.tables)
-      console.log(`${table.table}: ${table.rows} 行，改动 ${table.changedRows} 行；分数 ${table.score.finalScore}（${table.score.results} 条），累计 ${table.score.totals}`);
-    console.log(`${report.mode}：共改动 ${report.changedRows} 行${report.snapshot ? `；快照 ${report.snapshot}` : ''}`);
+    if (options.recordsCopyTo) {
+      unusedCopyPath(resolve(options.report));
+      if (resolve(options.report) === resolve(options.recordsCopyTo)) throw new Error('报告和数据库必须使用不同的路径');
+      const report = convertRoomRecordsCopy(options.dbPath, options.recordsCopyTo);
+      writeFileSync(resolve(options.report), `${JSON.stringify(report, null, 2)}\n`, { flag: 'wx' });
+      console.log(`records-copy：${report.changedRows} 行；${report.observationReferences} 来源引用，${report.observationDocuments} 原文；报告 ${options.report}`);
+    } else {
+      const report = convertRoomsDatabase(options.dbPath, { apply: options.apply });
+      for (const table of report.tables)
+        console.log(`${table.table}: ${table.rows} 行，改动 ${table.changedRows} 行；分数 ${table.score.finalScore}（${table.score.results} 条），累计 ${table.score.totals}`);
+      console.log(`${report.mode}：共改动 ${report.changedRows} 行${report.snapshot ? `；快照 ${report.snapshot}` : ''}`);
+    }
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

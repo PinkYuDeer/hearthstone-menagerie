@@ -297,6 +297,61 @@ test('observation resolution: direct history, measurements and source references
   }
 });
 
+function originalSource(input, repo, kind, payload) {
+  const view = repo.begin(), reference = view.stage({ kind, payload });
+  view.commit();
+  input.current.records.observations.sources.push(reference);
+  return reference;
+}
+
+test('observation resolution: legacy evidence requires both the hashed carrier coordinates and the embedded coordinates', () => {
+  const input = freshRoom({ bound: true }), repo = createObservationRepository();
+  const scope = input.current.records.observations.scope, field = 'ingestSettlementLedger';
+  const value = { scope, automaticPlacements: ['A'], proof: { scope }, acceptedFacts: { eliminations: {
+    B: { scope, status: 'accepted', value: 4 },
+  } } };
+  const reference = originalSource(input, repo, 'legacy_automatic', { scope, field, value });
+  assert.deepEqual(resolve(input, repo).automatic[field], value);
+  for (const [key, change] of Object.entries({ roomId: 'wrong-room', roomRound: 3, attemptId: 'wrong-attempt', gameUuid: 'wrong-game' })) {
+    const switched = structuredClone(input), records = switched.current.records.observations;
+    records.scope[key] = change;
+    if (key === 'roomId') switched.id = change;
+    if (key === 'roomRound') switched.roundNumber = change;
+    assert.deepEqual(resolve(switched, repo).automatic, {}, key);
+    assert.deepEqual(resolve(switched, repo).diagnostics, [{ code: 'observation_document_invalid', reference }], key);
+    for (const nested of ['scope', 'proof', 'accepted']) {
+      const changedValue = structuredClone(value), altered = { ...scope, [key]: change };
+      if (nested === 'scope') changedValue.scope = altered;
+      else if (nested === 'proof') changedValue.proof.scope = altered;
+      else changedValue.acceptedFacts.eliminations.B.scope = altered;
+      const injected = structuredClone(input);
+      injected.current.records.observations.sources = [];
+      const replacement = originalSource(injected, repo, 'legacy_automatic', { scope, field, value: changedValue });
+      assert.deepEqual(resolve(injected, repo).automatic, {}, `${nested}.${key}`);
+      assert.deepEqual(resolve(injected, repo).diagnostics, [{ code: 'observation_document_invalid', reference: replacement }]);
+    }
+  }
+  const unscoped = structuredClone(input);
+  unscoped.current.records.observations.sources = [];
+  const old = originalSource(unscoped, repo, 'legacy_automatic', { field, value });
+  assert.deepEqual(resolve(unscoped, repo).automatic, {});
+  assert.deepEqual(resolve(unscoped, repo).diagnostics, [{ code: 'observation_document_invalid', reference: old }]);
+});
+
+test('observation resolution: unbound history may follow the same attempt only with a verified selected seal', () => {
+  const { input, repo } = sealedFixture(), records = input.current.records.observations;
+  const scope = { ...records.scope, gameUuid: null }, field = 'ingestSettlementLedger';
+  const reference = originalSource(input, repo, 'legacy_automatic', { scope, field, value: { scope, automaticPlacements: ['A'] } });
+  const promoted = resolve(input, repo);
+  assert.deepEqual(promoted.automatic[field].scope, records.scope);
+  assert.deepEqual(repo.resolve(reference).payload.value.scope, scope);
+  assert.deepEqual(promoted.diagnostics, []);
+  records.watermarks.snapshot = null;
+  const withoutSeal = resolve(input, repo);
+  assert.deepEqual(withoutSeal.automatic, {});
+  assert.deepEqual(withoutSeal.diagnostics, [{ code: 'observation_document_invalid', reference }]);
+});
+
 test('observation resolution: engine reads receive resolved inputs while serialization retains only O references', () => {
   const { input, repo, snapshot } = sealedFixture(), original = structuredClone(input.current.records.observations);
   const derived = [], projected = [];

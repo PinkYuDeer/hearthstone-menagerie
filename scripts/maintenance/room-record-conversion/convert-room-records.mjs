@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { convertDraftSection } from './draft.mjs';
+import { convertDeclarationsSection } from './declarations.mjs';
+import { convertFactsSection } from './facts.mjs';
+import { convertDecisionsSection } from './decisions.mjs';
+import { convertReceiptsSection } from './receipts.mjs';
+import { convertObservationsSection } from './observations.mjs';
+import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
+
+const steps = { draft: convertDraftSection, declarations: convertDeclarationsSection, facts: convertFactsSection,
+  decisions: convertDecisionsSection, receipts: convertReceiptsSection, observations: convertObservationsSection };
+const own = (value, key) => value != null && Object.hasOwn(value, key);
+const plain = value => value != null && typeof value === 'object' && !Array.isArray(value);
+
+/** Convert live and archived sections. Attempt snapshots are deliberately deferred to task 6. */
+export function convertRoomRecords(input, { sourceView, label = 'room', convertedBoards = new Map() } = {}) {
+  assert.ok(plain(input) && typeof input.id === 'string', `${label}: invalid room`);
+  assert.ok(input.rounds == null || Array.isArray(input.rounds), `${label}: invalid archived rounds`);
+  assert.ok(input.betaGameAttempts == null || Array.isArray(input.betaGameAttempts), `${label}: invalid attempt snapshots`);
+  const room = structuredClone(input), discarded = [], references = [];
+  const changes = Object.fromEntries(Object.keys(steps).map(key => [key, 0]));
+  let sections = 0;
+  const convert = (section, roomRound, formalOwner, sectionLabel) => {
+    assert.ok(plain(section), `${sectionLabel}: invalid section`);
+    assert.ok(Number.isSafeInteger(roomRound) && roomRound >= 0, `${sectionLabel}: invalid round coordinate`);
+    sections++;
+    const options = { room, roomRound, formalOwner, label: sectionLabel, discarded, convertedBoards, sourceView };
+    for (const [name, step] of Object.entries(steps)) if (step(section, options)) changes[name]++;
+    for (const reference of section.records.observations.sources ?? []) {
+      assert.ok(sourceView.resolve(reference), `${sectionLabel}: missing original observation`);
+      references.push(reference);
+    }
+    const inputs = resolveObservationInputs(room, section, roomRound, sourceView);
+    assert.deepEqual(inputs.diagnostics, [], `${sectionLabel}: original observation would not resolve`);
+    assert.equal(own(section, 'skills'), false, `${sectionLabel}: old declaration leaves not fully converted`);
+  };
+  if (room.current != null) convert(room.current, room.roundNumber, room, `${label}.current`);
+  else assert.equal(own(room, 'formalCompanion'), false, `${label}: formal record has no current round`);
+  for (const [index, game] of (room.rounds ?? []).entries()) {
+    const original = input.rounds[index];
+    convert(game, game?.number, game, `${label}.rounds[${index}]`);
+    for (const key of ['results', 'godResult', 'rankings']) {
+      assert.equal(own(game, key), own(original, key), `${label}: ${key} presence changed`);
+      assert.deepEqual(game[key], original[key], `${label}: ${key} changed`);
+    }
+  }
+  assert.deepEqual(room.totals, input.totals, `${label}: totals changed`);
+  assert.deepEqual(room.betaGameAttempts, input.betaGameAttempts, `${label}: deferred attempts changed`);
+  return { room, sections, changes, discarded, references, deferredAttempts: room.betaGameAttempts?.length ?? 0,
+    changed: JSON.stringify(room) !== JSON.stringify(input) };
+}
