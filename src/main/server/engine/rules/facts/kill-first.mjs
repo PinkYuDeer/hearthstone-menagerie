@@ -49,7 +49,7 @@ function firstKill(room, key = {}, context = {}) {
   if (terminal.state === 'conflict') return finish(terminal);
   const unresolved = observed.items.find(item => item.state === 'conflict') ?? observed.items.find(item => item.state !== 'known');
   if (unresolved) return finish(unresolved);
-  const automatic = first.some(item => item.source === 'ingest_auto' || item.value.ingestEvidenceVersion === 2);
+  const automatic = first.some(item => item.source === 'automatic' || item.value.ingestEvidenceVersion === 2);
   const explicit = first.filter(item => Array.isArray(item.value.alivePlayerIds));
   if (kills.length) {
     prefixRequired = true; coverageWindow = until(firstRound);
@@ -94,7 +94,7 @@ function firstKill(room, key = {}, context = {}) {
       const candidates = item.value.alivePlayerIds;
       if (new Set(candidates).size !== candidates.length || candidates.some(id => !room.players.some(player => player.id === id)))
         throw new TypeError('Invalid first-kill round-end roster');
-      return ordered([...candidates, ...(sourceSurvives && item.source !== 'ingest_auto' ? [subject] : [])]
+      return ordered([...candidates, ...(sourceSurvives && item.source !== 'automatic' ? [subject] : [])]
         .filter(id => !dead.has(id) && (id !== subject || sourceSurvives)));
     }) : [fallback.roster];
     if (new Set(normalized.map(encoded)).size !== 1)

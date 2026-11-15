@@ -6,6 +6,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { setup, command, room, at, ids } from '#test/server/engine/room/support/fixture.mjs';
 
 const operationId = 'literal_payload_retry_01';
@@ -33,7 +36,7 @@ test('operation replay never bypasses current authority, valid revision, exact d
 });
 test('advance and projector cannot mutate this derivation or room inputs, including nested frozen-root children', () => {
   const f = setup([command('bad', { advance: (r, p, ctx) => {
-    ctx.derivation.scoreInputs.players[0].id = 'forged';
+    ctx.derivation.game.players[0].id = 'forged';
   } })]);
   const before = f.engine.serialize(); assert.throws(() => f.act(), TypeError); assert.deepEqual(f.engine.serialize(), before);
 });
@@ -56,14 +59,19 @@ test('restore is atomic across rooms and preserves frozen round/attempt bytes, n
   assert.throws(() => f.engine.restore(next), /restore failed/); assert.deepEqual(f.engine.serialize(), previous);
 });
 test('cross-game canonical declarations reach the real history reader without reading archived score/puffer caches', () => {
-  const input = room(); input.roundNumber = 2;
-  const archive = { number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: at, god: {},     results: [{ playerId: 'A', finalScore: 12 }], pufferfishEndedRound: 5 };
+  const input = room({ phase: 'postgame' }); input.roundNumber = 2;
+  const prior = scenario({ id: input.id, matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'weasel')
+    .declare('A', { targetId: 'B' }).productRoom();
+  const archive = { ...structuredClone(prior.current), number: 1, confirmedAt: at,
+    results: [{ playerId: 'A', finalScore: 12 }], pufferfishEndedRound: 5 };
+  input.current.records.draft.picks.A = 'weasel';
   input.rounds = [archive]; input.betaGameAttempts = [{ current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, pufferfishEndedRound: 4, arbitraryAudit: 'keep' } }];
-  let previousGame;
-  const f = setup([command()], { derive: (set, r) => {
-    const result = deriveScores(set, r); previousGame = result.scoreInputs.history.previousGame(); return result;
-  } }, input);
-  assert.equal(previousGame.number, 1); assert.equal(previousGame.confirmedAt, at);
+  const f = setup([command()], {}, input), current = f.engine.getPrivateRoom('room');
+  assert.equal(current.rounds[0].number, 1); assert.equal(current.rounds[0].confirmedAt, at);
+  const declaration = targetId => ({ actorType: 'player', playerId: 'A', kind: 'use', payload: { targetId } });
+  assert.throws(() => validateDeclaration(RULE_SET, current, declaration('B')),
+    /连续两局不能指定同一名目标选手/);
+  assert.doesNotThrow(() => validateDeclaration(RULE_SET, current, declaration('C')));
   f.act(); assert.deepEqual(f.engine.serialize().rooms.room.rounds, input.rounds);
   assert.deepEqual(f.engine.serialize().rooms.room.betaGameAttempts, input.betaGameAttempts);
 });

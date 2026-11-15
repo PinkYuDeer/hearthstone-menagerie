@@ -1,4 +1,4 @@
-import { observationFactPool } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import { factRecords } from '#server/engine/rules/shared/fact-records.mjs';
 /** Private ingest diagnostics never choose targets, rewrite facts or alter scores.
@@ -28,7 +28,7 @@ const categoryFor = kind => ['kill', 'damage'].includes(kind) ? 'combat'
     : ['placement.final', 'eliminationRound'].includes(kind) ? 'settlement' : kind === 'board.recruitStart' ? 'board' : 'rule';
 
 function reviewCandidates(room, scope) {
-  const pool = observationFactPool(room, scope).value;
+  const pool = automaticFactPool(room);
   if (!sameScope(pool?.scope, scope)) return [];
   const result = [];
   for (const automatic of pool.facts) {
@@ -72,19 +72,22 @@ function reviewCandidates(room, scope) {
 
 export function projectIngestStates(room, derivation) {
   const scope = roomScope(room), viperTargetConflicts = [];
-  if (!sameScope(derivation.scoreInputs.scope, scope)) return immutable({ viperTargetConflicts, ingestReviews: [] });
-  for (const resolution of derivation.scoreInputs.resolutions.filter(row => row.kind === 'viperTarget'
-    && row.state === 'known' && row.authority === 'human' && !row.withdrawn && row.targetId != null
-    && integer(row.gameRound) && integer(row.targetRank, 1, 8))) {
+  if (!sameScope(derivation.game.scope, scope)) return immutable({ viperTargetConflicts, ingestReviews: [] });
+  for (const { source, resolution: outcome } of derivation.resolvedActivations) {
+    const activation = derivation.activations.find(row => row.instance.instanceId === source.instanceId && row.use?.id === source.useId);
+    if (!activation?.instance.definition.registrations?.some(row => row.command === 'confirm_viper_target') || outcome.state !== 'bound') continue;
+    const resolution = outcome.value;
+    if (resolution?.targetAuthority !== 'human' || resolution.targetId == null
+      || !integer(resolution.gameRound) || !integer(resolution.targetRank, 1, 8)) continue;
     const observed = readIngestFact(room, recruitBoard, { gameRound: resolution.gameRound });
     if (!completeBoard(room, observed)) continue;
     const target = observed.value.players.find(row => row.place === resolution.targetRank);
     if (!target || target.playerId === resolution.targetId) continue;
-    viperTargetConflicts.push({ requestId: resolution.useId, hitIndex: resolution.hitIndex,
-      instanceId: resolution.instanceId, gameRound: resolution.gameRound, targetRank: resolution.targetRank,
+    viperTargetConflicts.push({ requestId: source.useId, hitIndex: 0,
+      instanceId: source.instanceId, gameRound: resolution.gameRound, targetRank: resolution.targetRank,
       confirmedTargetId: resolution.targetId, observedTargetId: target.playerId, state: 'mismatch',
       reason: 'confirmed_target_differs_from_trusted_board', scope,
-      snapshotDigest: observationFactPool(room, scope).value?.snapshotDigest,
+      snapshotDigest: automaticFactPool(room)?.snapshotDigest,
       refs: uniqueRefs([...(resolution.refs ?? []), ...(observed.refs ?? [])]) });
   }
   return immutable({ viperTargetConflicts, ingestReviews: reviewCandidates(room, scope), coinCaps: projectCoinCapStates(room) });

@@ -43,7 +43,7 @@ function fixture({ source = 'native', matchRound = 2, terminal = 12, opponents =
     const result = evaluate(), state = result.obligationState, current = state[work.key];
     recorded = recordObligationReceipt(state, { id: `receipt:${work.key}:${actorId}`, key: work.key, digest,
       generation: current.generation, kind: work.kind, actorId, actorRole, at: '2026-11-13T00:00:00.000Z',
-      useId: work.useId, instanceId: work.instanceId, scope: s.build(rules).scoreInputs.scope, audience: work.audience,
+      useId: work.useId, instanceId: work.instanceId, scope: s.build(rules).game.scope, audience: work.audience,
       ...(work.content.executionRange ? { executionRange: work.content.executionRange } : {}) });
   };
   return { s, rules, evaluate, receipt };

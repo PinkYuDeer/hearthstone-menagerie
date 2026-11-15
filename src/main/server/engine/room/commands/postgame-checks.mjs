@@ -1,9 +1,10 @@
 /** Postgame attestations and finite coverage decisions are original human
  * records. Every gate consumes the previous projection; no rule derivation. */
 import { reject as fail } from '#server/engine/room/authority.mjs';
+import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
 import { coverageFingerprint, coverageScope, coverageHash, coverageActive }
   from '#server/engine/rules/adapters/coverage-records.mjs';
-import { postgameReviewDependencies } from '#server/engine/rules/adapters/obligation-reviews.mjs';
+import { postgameReviewDependencies } from '#server/engine/rules/kernel/coverage-reviews.mjs';
 import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 
 import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
@@ -151,10 +152,10 @@ function mutate(work, payload, ctx) {
 function command(type, authority, allowedPhases = phases) {
   return { type, authority, phases: allowedPhases, recordPaths,
     /** @param {DraftRoom} room */
-    validate(room, payload, ctx) { mutate(clone(room), payload, { ...ctx, id: () => 'validate-postgame-event' }); },
+    validate(room, payload, ctx) { mutate(cloneObservationRoom(room), payload, { ...ctx, id: () => 'validate-postgame-event' }); },
     /** @param {DraftRoom} room */
     write(room, payload, ctx) {
-      const work = clone(room); mutate(work, payload, ctx);
+      const work = cloneObservationRoom(room); mutate(work, payload, ctx);
       return { patch: Object.fromEntries(recordPaths.map(path => [path, path.split('.').reduce((value, key) => value?.[key], work)
         ?? (path.endsWith('coverageDecisions') ? { current: {}, history: [] } : [])])) };
     } };

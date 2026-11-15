@@ -5,7 +5,7 @@ import { createDeclarationRecords } from '#server/engine/room/records/declaratio
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { resolveAbilityReferenceIdentity, resolveDeclarationIdentity, declarationIdentity,
-  declarationInputs, abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
+  abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 
 // Historical relation queries: original J references are never represented as passive S.
 const use = (id, fields = {}) => ({ id, animalKey: 'parrot', playerId: 'A', ownerId: 'A', actorType: 'player',
@@ -111,8 +111,9 @@ test('missing FK can never match a missing donor ID through either the S or J wr
     assert.deepEqual(fromS.diagnostics, [{ code: 'missing_copy_grant', candidateUseIds: [], useId: real.id }]);
     assert.deepEqual(fromJ.diagnostics, [{ code: 'missing_copy_grant', candidateUseIds: [], reviewId: ruling.id }]);
     assert.throws(() => declarationIdentity(input, real), /Copied declaration needs its explicit source/);
-    assert.equal(declarationInputs(input).rows.some(row => row.useId === real.id), false);
-    assert.ok(declarationInputs(input).diagnostics.some(row => row.code === 'invalid_declaration_identity' && row.useId === real.id));
+    assert.equal(fromS.identity.useId, real.id);
+    assert.equal(fromS.identity.animalKey, null);
+    assert.deepEqual(fromS.diagnostics, [{ code: 'missing_copy_grant', candidateUseIds: [], useId: real.id }]);
     assert.deepEqual(input, before);
   }
 });

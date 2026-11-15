@@ -1,5 +1,5 @@
 import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
-import { observedFact, factInput } from '#server/engine/rules/shared/fact-records.mjs';
+import { factInput, factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
@@ -10,18 +10,17 @@ import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { recordKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { executionScopeMatches } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { ingestObservations, isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
 
 const minionKeys = recordKeys('formalExecutionEvidence', row =>
-  ['maximum_six_minions', 'play_minion', 'do_not_play_minion'].includes(row.requirement));
+  ['maximum_six_minions', 'play_minion', 'do_not_play_minion'].includes(factInput(row).requirement));
 
 function executionRows(room, key, requirements) {
-  return (executionEvidenceRows(room)).filter(row => selected(observedFact(row), key) && integer(row.gameRound)
-    && row.playerId != null && requirements.includes(row.requirement)
-    && (row.scope == null || sameScope(row.scope, roomScope(room))))
-    .map(({ verdict, ...row }) => observedFact({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
+  return executionEvidenceRows(room).filter(record => selected(record, key) && integer(factGameRound(record))
+    && factPlayerId(record) != null && requirements.includes(factInput(record).requirement)
+    && executionScopeMatches(room, record));
 }
 
 function minionCount(room, key) {
@@ -30,7 +29,7 @@ function minionCount(room, key) {
     const details = row.details;
     // Rule requirements and verdicts cannot certify a physical board's completeness.
     return details?.windowClosed === true && details.boardComplete === true && integer(details.observedCount, 0, 7)
-      ? { playerId: row.playerId, gameRound: row.gameRound, count: details.observedCount,
+      ? { playerId: factPlayerId(record), gameRound: factGameRound(record), count: details.observedCount,
         cannotPlay: details.cannotPlay === true, closed: true } : null;
   }, 'formalExecutionEvidence', { refs: row => sourceRefs(room, row, 'formalExecutionEvidence') });
 }

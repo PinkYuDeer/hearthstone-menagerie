@@ -8,7 +8,7 @@ import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs'
 function companionFact(g, kind, key) {
   const observed = g.facts().get(kind, key);
   assert.equal(observed.state, 'known', `${kind}: ${observed.reason ?? ''}`);
-  assert.ok(observed.refs.some(ref => ref.source === 'ingest_auto' || ref.evidenceRefs?.length));
+  assert.ok(observed.refs.some(ref => ref.source === 'automatic' || ref.evidenceRefs?.length));
   return observed.value;
 }
 const bindOrder = g => [...g.ids.filter(id => id !== g.plannedSubject), g.plannedSubject];
@@ -87,7 +87,7 @@ test('采集 weasel：真实完赛后亚军死亡证据推导终局，窃取实�
   const scores = g.derive().effects.filter(effect => effect.source.useId === use.id && effect.kind === 'score');
   assert.equal(scores.find(effect => effect.recipient === g.subject).delta, 1);
   assert.equal(scores.find(effect => effect.recipient === target).delta, -1);
-  assert.ok(scores.every(effect => effect.refs.some(ref => ref.source === 'ingest_auto')));
+  assert.ok(scores.every(effect => effect.refs.some(ref => ref.source === 'automatic')));
 });
 
 test('采集 parrot：真实复制猫头鹰grant后，伴侣实际战果产生复制来源的双方半分', () => {

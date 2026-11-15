@@ -275,6 +275,6 @@ test('physical conflict error retains the measured companion source alongside ma
   const registrations = logs[0][1].registrations;
   assert.equal(registrations.find(row => row.kind === 'eliminationRound' && row.key.playerId === 'B').source, 'human');
   const measured = registrations.find(row => row.kind === 'eliminationRound' && row.key.playerId === 'C');
-  assert.equal(measured.source, 'ingest_auto');
+  assert.equal(measured.source, 'automatic');
   assert.ok(measured.refs.length + measured.evidenceRefs.length > 0);
 });

@@ -106,7 +106,7 @@ export function commandRecorder({ seed, events = null } = {}) {
       else recorded.push({ ...event, entropy: active.entropy });
     } finally { active = null; }
     if (latest && room && rooms.has(room)) {
-      const game = latest.scoreInputs.matchRound;
+      const game = latest.game.scope.roomRound;
       for (const row of triggerEvidence(latest, game, index)) {
         const { command: _command, ...proof } = row;
         const key = JSON.stringify(proof);

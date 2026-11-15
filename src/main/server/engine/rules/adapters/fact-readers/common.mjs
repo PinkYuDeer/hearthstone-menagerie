@@ -1,7 +1,8 @@
-import { observationScope, automaticObservationField } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { observationScope as roomScope } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { sourcesOf, assessmentScopeMatches } from './source-inputs.mjs';
 import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import {
-  factRecords, factRecordRows, factCollectionFor, factInput, factObservation, factReviewState, factWithdrawn,
+  factRecords, factRecordRows, factCollectionFor, factInput, factSource, factClaim, factId, factPlayerId, factGameRound, factRequestId, factReportedDispute, factReviewState, factWithdrawn,
   eliminationValues,
 } from '#server/engine/rules/shared/fact-records.mjs';
 /** Read-only room facts. A missing observation is never a zero. */
@@ -13,42 +14,39 @@ export const unknown = (reason, source = null) => ({ state: 'unknown', value: nu
 /** @param {string} reason @param {string|null} [source] */
 export const conflict = (reason, source = null) => ({ state: 'conflict', value: null, source, reason });
 export const integer = (value, min = 1, max = 100) => Number.isSafeInteger(value) && value >= min && value <= max;
-export const roundNumber = value => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+export const roundNumber = value => value;
 export const requestedBounds = window => {
   const selected = window.rounds?.filter(value => value >= window.from && value <= window.until);
   return { from: selected ? Math.min(...selected) : window.from, until: selected ? Math.max(...selected) : window.until };
 };
 export const keyObject = key => key && typeof key === 'object' ? key : { playerId: key };
-export const active = row => !!row && ((row.record ?? row).claim != null
-  || !factObservation(row)?.ingestCombat || factObservation(row).ingestCombat.state === 'active');
+export const active = row => !!row && (factClaim(row) != null || factSource(row) == null
+  || factSource(row).sourceState.activity === 'active');
 export const approved = row => active(row) && factReviewState(row) === 'approved';
-export const human = row => {
-  const record = row?.record ?? row;
-  if (record?.claim != null) return true;
-  const input = factInput(row);
-  return input?.authority === 'human' || input?.source === 'judge' || !!input?.reviewedAt
-    || input?.submittedBy != null && input.submittedBy.role !== 'system' && input.authority !== 'ingest_auto'
-    || input?.ingestCombat?.authority === 'human' || !input?.ingestCombat && !input?.authority && !input?.source
-      && (input?.killerId != null || input?.skillRequestId != null);
-};
-export const roomScope = observationScope;
+export const human = row => factClaim(row) != null || (row?.record ?? row)?.decision != null
+  || factSource(row)?.authority === 'human';
+export { roomScope };
 export const sameScope = (left, right) => !!left && !!right
   && ['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => left[key] === right[key]);
-export const lionScope = roomScope;
-export const rosterKeys = room => (room.players ?? []).map(({ id }) => ({ playerId: id }));
-export const recordKeys = (field, predicate = () => true) => room => {
+export { roomScope as lionScope };
+export function rosterKeys(room) { return (room.players ?? []).map(({ id }) => ({ playerId: id })); }
+export function recordKeys(field, predicate = () => true) { return room => {
   const collection = factCollectionFor(field);
   const records = collection ? factRecordRows(room, collection)
     : field === 'formalExecutionEvidence' ? executionEvidenceRows(room)
-      : field === 'ingestOpeningRegistrations' ? automaticObservationField(room, roomScope(room), field).value ?? [] : [];
+      : field === 'ingestOpeningRegistrations' ? sourcesOf(room, 'opening-observation').map(source => ({ claim: null, review: null, source })) : [];
   return records.filter(predicate).map(record => {
-    const row = collection ? factInput(record) : record;
-    return { id: row.id, requestId: row.skillRequestId ?? row.requestId, playerId: row.playerId,
-      gameRound: row.gameRound, opponentId: row.opponentId, killerId: row.killerId, victimId: row.victimId, metric: row.metric };
+    const row = factInput(record);
+    return { id: factId(record), requestId: factRequestId(record), playerId: factPlayerId(record),
+      gameRound: factGameRound(record), opponentId: row.opponentId, killerId: row.killerId, victimId: row.victimId, metric: row.metric };
   });
-};
-export const selected = (row, key) => Object.entries(keyObject(key)).every(([name, value]) => value == null
-  || stable(name === 'requestId' ? factInput(row).requestId ?? factInput(row).skillRequestId : name === 'id' ? factInput(row).id : factInput(row)[name]) === stable(value));
+}; }
+export const selected = (record, key) => Object.entries(keyObject(key)).every(([name, value]) => {
+  if (value == null) return true;
+  const selectedValue = name === 'requestId' ? factRequestId(record) : name === 'id' ? factId(record)
+    : name === 'playerId' ? factPlayerId(record) : name === 'gameRound' ? factGameRound(record) : factInput(record)[name];
+  return stable(selectedValue) === stable(value);
+});
 /** Canonical JSON text with sorted keys. Hand-written so fact keys/refs do not
  * allocate a sorted copy at every nesting level; deeply frozen values are cached. */
 const stableTextCache = new WeakMap();
@@ -96,7 +94,7 @@ export const uniqueRefs = refs => {
   }
   return [...byText.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([, value]) => value);
 };
-const disputed = row => ['conflict', 'suspended'].includes(factReviewState(row) ?? factInput(row).verdict) || factInput(row).verdict === 'conflict';
+const disputed = row => ['conflict', 'suspended'].includes(factReviewState(row)) || factReportedDispute(row);
 const unavailable = row => ['withdrawn', 'pending', 'rejected'].includes(factReviewState(row)) || factWithdrawn(row);
 export function mergeRows(rows, value, source, { allowEmpty = false, refs = null } = {}) {
   const manual = rows.filter(human), candidates = manual.length ? manual : rows;
@@ -109,27 +107,31 @@ export function mergeRows(rows, value, source, { allowEmpty = false, refs = null
   if (new Set(values.map(stable)).size > 1) return finish(conflict('independent_values', source));
   return finish(known(values[0], manual.length ? 'human' : source));
 }
-export function acceptedFact(room, row, validate, scope = roomScope(room)) {
-  if (!row || !sameScope(row.scope, scope)) return unknown('accepted_fact_missing_or_scope');
-  if (row.status === 'conflict' || row.dispute) return conflict('accepted_fact_disputed', row.authority);
-  if (row.status !== 'accepted' || !['human', 'ingest_auto'].includes(row.authority)
-    || typeof row.eventId !== 'string' || !row.eventId || typeof row.sealId !== 'string' || !row.sealId
-    || !integer(row.cursor, 1, Number.MAX_SAFE_INTEGER) || !integer(row.roomRev, 0, Number.MAX_SAFE_INTEGER)
-    || !integer(row.contextRevision, 0, Number.MAX_SAFE_INTEGER) || !validate(row.value)) return unknown('accepted_fact_incomplete', row.authority);
-  return known(row.value, row.authority, { evidenceRefs: [{ eventId: row.eventId, sealId: row.sealId, cursor: row.cursor }] });
+export function acceptedFact(room, input, validate, scope = roomScope(room)) {
+  if (!input || !sameScope(input.data.scope, scope)) return unknown('accepted_fact_missing_or_scope');
+  const source = input.authority === 'automatic' ? 'automatic' : 'human';
+  const state = input.sourceState, commitment = input.reference.commitment;
+  if (state.status === 'conflict' || state.reportedDispute === 'always'
+    || state.reportedDispute === 'without-status' && state.status == null) return conflict('accepted_fact_disputed', source);
+  if (state.status !== 'accepted' || !commitment
+    || typeof commitment.eventId !== 'string' || !commitment.eventId || typeof commitment.sealId !== 'string' || !commitment.sealId
+    || !integer(commitment.cursor, 1, Number.MAX_SAFE_INTEGER) || !integer(commitment.roomRev, 0, Number.MAX_SAFE_INTEGER)
+    || !integer(commitment.contextRevision, 0, Number.MAX_SAFE_INTEGER) || !validate(input.data.value)) return unknown('accepted_fact_incomplete', source);
+  return known(input.data.value, source, { evidenceRefs: [{ eventId: commitment.eventId, sealId: commitment.sealId, cursor: commitment.cursor }] });
 }
 export function canonicalOwner(room, group, id) {
-  const ledger = automaticObservationField(room, roomScope(room), 'ingestSettlementLedger').value;
   const manual = factRecords(room)?.settlementOwnership;
-  return manual && sameScope(manual.scope, roomScope(room)) && manual[group]?.[id] != null ? manual[group][id]
-    : ledger && sameScope(ledger.scope, roomScope(room)) ? ledger.ownership?.[group]?.[id] : null;
+  if (manual && sameScope(manual.scope, roomScope(room)) && manual[group]?.[id] != null) return manual[group][id];
+  const owner = sourcesOf(room, 'source-ownership').find(input => input.data.category === group
+    && input.reference.key.key === String(id) && sameScope(input.data.scope, roomScope(room)));
+  return owner ? { authority: owner.data.sourceAuthority, value: owner.data.value } : null;
 }
 export function physicalEliminationTiming(room, playerId) {
   const value = eliminationValues(room)[playerId], gameRound = roundNumber(value);
   if (!integer(gameRound)) return null;
   const owner = canonicalOwner(room, 'eliminations', playerId);
   if (owner?.authority === 'human' && owner.value === null) return null;
-  return { round: gameRound, authority: owner?.authority === 'ingest_auto' ? 'ingest_auto' : 'human' };
+  return { round: gameRound, authority: owner?.authority === 'automatic' ? 'automatic' : 'human' };
 }
 function eventTiming(room, playerId, context = {}) {
   const projected = context.projection?.eliminations?.find(row => row.playerId === playerId)?.outcome;
@@ -137,13 +139,13 @@ function eventTiming(room, playerId, context = {}) {
   return physicalEliminationTiming(room, playerId);
 }
 function consistentDeath(room, event, context = {}) {
-  const input = factInput(event), timing = eventTiming(room, input.victimId, context), gameRound = roundNumber(input.gameRound);
+  const input = factInput(event), timing = eventTiming(room, input.victimId, context), gameRound = factGameRound(event);
   return input.lethal === false || !integer(gameRound) || timing?.authority !== 'human' || gameRound === timing.round;
 }
 function recordEvents(room, events, context = {}) {
   const rounds = new Map();
   for (const row of events) {
-    const gameRound = roundNumber(factInput(row).gameRound);
+    const gameRound = factGameRound(row);
     if (!integer(gameRound)) continue;
     if (!rounds.has(gameRound)) rounds.set(gameRound, []);
     rounds.get(gameRound).push(row);
@@ -170,10 +172,10 @@ export function effectiveEvents(room) {
 /** Strict facts retain human-over-auto priority and unresolved evidence instead
  * of turning an old automatic conclusion into a physical observation. */
 export function withinProjection(row, context = {}) {
-  const input = factInput(row), gameRound = roundNumber(input.gameRound), projection = context.projection;
+  const input = factInput(row), gameRound = factGameRound(row), projection = context.projection;
   if (!projection || !integer(gameRound)) return true;
   if (projection.terminal?.state === 'known' && gameRound > projection.terminal.value) return false;
-  return [input.playerId, input.killerId, input.victimId, input.opponentId].filter(id => id != null).every(id => {
+  return [factPlayerId(row), input.killerId, input.victimId, input.opponentId].filter(id => id != null).every(id => {
     const death = projection.eliminations?.find(item => item.playerId === id)?.outcome;
     return death?.state !== 'known' || gameRound <= death.value;
   });
@@ -192,3 +194,8 @@ export function verdictFact(verdict, source) {
   if (['pending_evidence', 'unknown'].includes(verdict.state)) return unknown('evidence_incomplete', source);
   return known(verdict, source);
 }
+
+/** Judge decisions and saved source scope claims are independently qualified. */
+export const executionScopeMatches = (room, record) => factSource(record)
+  ? assessmentScopeMatches(factSource(record).data.scopeClaim, roomScope(room))
+  : factInput(record).scope == null || sameScope(factInput(record).scope, roomScope(room));

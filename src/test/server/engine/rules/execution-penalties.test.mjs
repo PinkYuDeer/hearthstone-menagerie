@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, runPipeline, bindExecutionPenalty, reviewExecutionPenalty,
-  assessExecutionPenalties, derive, readRoomScoreInputs } from '#server/engine/rules/index.mjs';
+  assessExecutionPenalties, derive } from '#server/engine/rules/index.mjs';
+import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 // Production declaration/fact handlers author inputs; penalty-generation checks remain pure.
@@ -12,8 +13,11 @@ const initial = () => scenario({ matchRound: 2, ruleSet: RULE_SET }).players(ids
 const penalty = () => ({ id: 'penalty:D', playerId: 'D', gameRound: 2,
   requirement: 'do_not_upgrade_tavern', delta: -3, active: true, sourceRequestIds: ['use:A'] });
 const run = (builder, penalties = [], recordedObligations = {}, penaltyReviews = []) => {
-  const input = builder.build(RULE_SET);
-  return runPipeline({ ...input, records: { ...input.records, penalties, penaltyReviews }, recordedObligations });
+  const room = resolvedObservationRoom(builder.productRoom(), builder.observationRepository);
+  const input = derive(RULE_SET, room);
+  return runPipeline({ ruleSet: RULE_SET, ...input,
+    records: { ...input.records, decisions: { ...input.records.decisions, executionPenaltyReviews: penaltyReviews } },
+    observations: { ...input.observations, penalties }, recordedObligations });
 };
 const row = result => result.settlement.preview.find(row => row.playerId === 'D');
 function legacyWithdrawn(builder, penalties, recordedObligations, penaltyReviews = []) {
@@ -23,8 +27,9 @@ function legacyWithdrawn(builder, penalties, recordedObligations, penaltyReviews
   room.current.records.declarations.uses.find(use => use.id === 'use:A').withdrawal = { active: true, at: 'old-storage' };
   room.current.records.decisions.declarationReviews.find(use => use.id === 'use:A').status = 'rejected';
   const input = derive(RULE_SET, room);
-  return runPipeline({ ruleSet: RULE_SET, room, ...input, scoreInputs: readRoomScoreInputs(room, input),
-    records: { ...input.records, penalties, penaltyReviews }, recordedObligations });
+  return runPipeline({ ruleSet: RULE_SET, ...input,
+    records: { ...input.records, decisions: { ...input.records.decisions, executionPenaltyReviews: penaltyReviews } },
+    observations: { ...input.observations, penalties }, recordedObligations });
 }
 
 test('checklist4.4: bound current execution penalty → after sharing, separate from animal skill score', () => {

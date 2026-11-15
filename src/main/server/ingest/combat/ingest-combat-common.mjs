@@ -24,7 +24,7 @@ export const combatFreeze = value => {
 };
 export function combatAccepted(record, scope, valid = () => true) {
   return !!record && record.status === 'accepted' && !record.dispute
-    && ['ingest_auto', 'human'].includes(record.authority) && sameCombatScope(record.scope, scope)
+    && ['automatic', 'human'].includes(record.authority) && sameCombatScope(record.scope, scope)
     && combatText(record.eventId) && combatText(record.sealId) && combatInteger(record.cursor, 1, Number.MAX_SAFE_INTEGER)
     && combatInteger(record.roomRev, 0, Number.MAX_SAFE_INTEGER)
     && combatInteger(record.contextRevision, 0, Number.MAX_SAFE_INTEGER) && valid(record.value);

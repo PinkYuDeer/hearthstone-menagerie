@@ -7,6 +7,8 @@ import type {
   LegacyUniqueFormalField, DirectCompanionType,
 } from './observation-record-types.js';
 import type { JudgeExecutionDetails } from './decision-record-types.js';
+import type { SealedSnapshotAdmission } from './observation-record-types.js';
+import type { SourceInput, SourceInputsDocument, SourceValueRef } from './source-input-types.js';
 import type { ObservationJson, ObservationSourceRef } from '../../../ingest/integration/observation-repository-types.js';
 
 /** JSON is opaque only at an original external source body, never a modern proof or a live room field bag. */
@@ -49,13 +51,13 @@ export type SnapshotObservationIdentity = {
 };
 export type DirectObservationIdentity = { recordId: string; entry: number };
 export type ObservationFactReference = {
-  source: 'ingest_auto'; authority: 'ingest_auto' | 'companion';
+  source: 'automatic'; authority: 'automatic' | 'companion';
   identity: SnapshotObservationIdentity | DirectObservationIdentity; at?: string;
   kind?: FactKind; key?: ManualFactValues[FactKind]['key'];
   evidenceRefs?: (SnapshotObservationIdentity & { snapshotDigest: string })[];
 };
 export type AutomaticObservationOf<Kind extends FactKind> = {
-  kind: Kind; key: ManualFactValues[Kind]['key']; source: 'ingest_auto'; refs: ObservationFactReference[];
+  kind: Kind; key: ManualFactValues[Kind]['key']; source: 'automatic'; refs: ObservationFactReference[];
 } & (
   { state: 'known'; value: ManualFactValues[Kind]['value'] }
   | { state: 'unknown' | 'conflict'; value: null; reason: string; partial?: Partial<ManualFactValues[Kind]['value']> | null }
@@ -100,11 +102,11 @@ export type LegacyFormalDocument = {
 };
 export type ObservationSourceDocument = { kind: 'sealed_snapshot'; payload: SealedRuleSnapshot }
   | { kind: 'direct_companion'; payload: DirectCompanionPayload } | LegacyAutomaticDocument | LegacyFormalDocument
-  | PenaltyInputDocument | RegistrationInputDocument;
+  | PenaltyInputDocument | RegistrationInputDocument | SourceInputsDocument;
 
 /** These are historical input views, not assertions that an old row meets a current admission schema. */
 export type HistoricalAutomaticMetadata = {
-  id?: string; scope?: FactScope; status?: string; withdrawn?: boolean; authority?: 'human' | 'ingest_auto';
+  id?: string; scope?: FactScope; status?: string; withdrawn?: boolean; authority?: string;
   source?: string; createdAt?: string; updatedAt?: string; submittedBy?: FactActor;
   resolvedAt?: string; reviewedAt?: string; resolvedBy?: FactActor; evidenceDigest?: string;
   evidenceRefs?: OriginalObservationValue[]; ingestCombat?: { authority?: string; state?: string; refs?: OriginalObservationValue[] };
@@ -154,7 +156,7 @@ export type HistoricalExecutionPenalty = HistoricalAutomaticMetadata & {
 export type CanonicalExecutionPenalty = Pick<HistoricalExecutionPenalty,
   'id' | 'identity' | 'playerId' | 'gameRound' | 'requirement' | 'delta' | 'active' | 'source'
   | 'sourceRequestIds' | 'createdAt' | 'obligationBindings' | 'observationDigest' | 'evidenceRefs'
-  | 'animalKey' | 'sourceAnimalKeys'> & { authority: 'human' | 'ingest_auto' };
+  | 'animalKey' | 'sourceAnimalKeys'> & { authority: 'human' | 'automatic' };
 export type PenaltyInputDocument = { kind: 'penalty_inputs'; payload: {
   version: 1; scope: ObservationSourceScope; source: ObservationSourceRef & { kind: 'legacy_automatic' };
   field: 'formalExecutionPenalties'; value: CanonicalExecutionPenalty[];
@@ -221,7 +223,7 @@ export type ObservationDiagnosticCode = 'observation_inputs_missing' | 'observat
   | 'observation_snapshot_scope_mismatch' | 'observation_pool_missing' | 'observation_pool_scope_mismatch'
   | 'observation_automatic_field_missing' | 'observation_formal_field_missing' | 'observation_document_missing'
   | 'observation_document_invalid' | 'observation_legacy_value_unparsed' | 'observation_penalty_inputs_invalid'
-  | 'observation_registration_inputs_invalid';
+  | 'observation_registration_inputs_invalid' | 'observation_source_inputs_invalid';
 export type ObservationDiagnostic = {
   code: ObservationDiagnosticCode; reference?: ObservationSourceRef; field?: LegacyAutomaticField | LegacyUniqueFormalField;
   expectedScope?: FactScope; actualScope?: FactScope | null;
@@ -231,16 +233,18 @@ export type DerivedObservationClock = {
   clock: { gameRound: number; phase: 'recruit' | 'combat' | 'complete'; evidenceFactId: string } | null;
   refs: SnapshotObservationIdentity[]; snapshotDigest: string | null;
 };
-/** Parsed once by the boundary. No instance of this view belongs in persisted room records. */
+/** Validated RAM-only boundary. No live legacy field bag or materialized fact pool is exposed. */
 export type ObservationInputs = {
-  scope: FactScope | null; snapshot: SealedRuleSnapshot | null; directObservations: AutomaticObservation[];
-  factPool: AutomaticFactPool | null;
-  /** null means a referenced original has no valid compiled counterpart; never silently score it as []. */
+  scope: FactScope | null; snapshot: SealedRuleSnapshot | null;
+  selectedSnapshotAdmission: SealedSnapshotAdmission | null;
+  readonly admittedSnapshotAdmissions: { snapshot: SealedRuleSnapshot; admission: SealedSnapshotAdmission }[];
+  /** null rejects referenced originals without a valid, exact compiled counterpart. */
+  sourceInputs: SourceInput[] | null;
+  /** Non-enumerable, immutable and restricted to validated canonical originals. */
+  readonly resolveSourceValue: (pointer: SourceValueRef) => unknown;
+  readonly getVerifiedCardCatalog?: (...args: unknown[]) => unknown;
   penalties: CanonicalExecutionPenalty[] | null;
-  /** Candidate inputs only; null rejects a known broken or uncompiled ledger instead of fabricating defaults. */
   registrations: RegistrationInput[] | null;
-  automatic: { [Field in keyof AutomaticObservationValues]?: AutomaticObservationValues[Field] | null };
-  formal: { [Field in keyof FormalObservationValues]?: FormalObservationValues[Field] | null };
   diagnostics: ObservationDiagnostic[];
 };
 export type ObservationInputRoom = { observationInputs?: ObservationInputs };
@@ -256,5 +260,7 @@ export type FormalObservationGuards = {
   [Field in keyof FormalObservationValues]: ObservationValueGuard<FormalObservationValues[Field]>;
 };
 export type ParsedLegacyObservationDocument = {
-  automatic?: ObservationInputs['automatic']; formal?: ObservationInputs['formal']; diagnostics: ObservationDiagnostic[];
+  automatic?: { [Field in keyof AutomaticObservationValues]?: AutomaticObservationValues[Field] | null };
+  formal?: { [Field in keyof FormalObservationValues]?: FormalObservationValues[Field] | null };
+  diagnostics: ObservationDiagnostic[];
 };

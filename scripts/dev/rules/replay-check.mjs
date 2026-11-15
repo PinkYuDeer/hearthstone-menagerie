@@ -14,7 +14,7 @@ import { startIngest } from '#server/ingest/service/main.mjs';
 import { loadIngestConfig } from '#server/ingest/service/config.mjs';
 import { createServer } from '#server/server.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
-import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
+import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
 import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
@@ -182,6 +182,7 @@ export function projectReplaySnapshot(input, snapshot) {
   apply(acceptIngestSnapshot(room, snapshot, { at: '2026-11-11T00:00:00.000Z',
     id: () => 'replay-admission', observationSources: sources }).patch);
   apply(snapshotClockPatch(room, snapshot).patch);
+  apply(finalizeSnapshotSourceInputs(room, sources));
   room.observationInputs = resolveObservationInputs(room, room.current, room.roundNumber, sources);
   sources.commit();
   return room;

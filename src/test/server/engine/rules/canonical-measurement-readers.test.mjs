@@ -88,31 +88,36 @@ test('04记录读取：种族测量必须自带种族/回合/对手，后改声�
 });
 
 test('04记录读取：升本能力按资源算术，不以自动acceptedCannotUpgrade或旧state冒人工决定', () => {
-  const value = room(), row = { ...key, source: 'companion', trigger: 'round_start', quality: 'observed_complete',
+  let value = room();
+  const row = { ...key, source: 'companion', trigger: 'round_start', quality: 'observed_complete',
     canUpgrade: false, acceptedCannotUpgrade: true, upgradeCost: 6, availableCoins: 0,
     boardMinionCount: 0, handMinionCount: 0, coinSpellCount: 0, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 0 };
-  value.observationInputs.formal.upgradeAssessments = [row];
+  value = observationInputRoom(value, { scope: scope(value), formal: { upgradeAssessments: [row] } });
   assert.equal(get(value, 'tavern.affordability').state, 'unknown', '自动旧摘要没有原证据承诺');
   Object.assign(row, { source: 'judge', acceptedCannotUpgrade: false, currentIngestEvidence: { state: 'conflict' } });
+  value = observationInputRoom(value, { scope: scope(value), formal: { upgradeAssessments: [row] } });
   const measured = get(value, 'tavern.affordability');
   assert.equal(measured.state, 'known');
   assert.equal(measured.value.canUpgrade, false);
   assert.equal(measured.value.shortfall, 6);
   assert.equal(measured.value.exceptionAccepted, false);
   delete row.acceptedCannotUpgrade;
+  value = observationInputRoom(value, { scope: scope(value), formal: { upgradeAssessments: [row] } });
   assert.equal(get(value, 'tavern.affordability').value.exceptionAccepted, false, '不默认伪造裁判接受');
 });
 
 test('04记录读取：独立人工不能升本决定可保留，自动摘要和原始资源不因读操作消失', () => {
-  const value = room(), row = { ...key, source: 'companion', acceptedCannotUpgrade: true,
+  let value = room();
+  const row = { ...key, source: 'companion', acceptedCannotUpgrade: true,
     reviewedAt: 'reviewed', reviewedBy: { role: 'judge' }, evidenceDigest: 'a'.repeat(64) };
-  value.observationInputs.formal.upgradeAssessments = [row];
+  value = observationInputRoom(value, { scope: scope(value), formal: { upgradeAssessments: [row] } });
   const before = structuredClone(value), result = get(value, 'tavern.affordability');
   assert.equal(result.state, 'known');
   assert.equal(result.value.canUpgrade, false);
   assert.equal(result.value.exceptionAccepted, true);
   assert.deepEqual(value, before);
   row.withdrawn = true;
+  value = observationInputRoom(value, { scope: scope(value), formal: { upgradeAssessments: [row] } });
   assert.equal(get(value, 'tavern.affordability').state, 'unknown');
 });
 

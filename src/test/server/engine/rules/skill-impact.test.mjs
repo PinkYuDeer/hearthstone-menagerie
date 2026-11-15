@@ -1,4 +1,8 @@
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
+import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
+import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
@@ -249,6 +253,47 @@ test('historical God turtle: delayed binding/grant and malformed event rounds ca
   }
 });
 
+// These existing archive cases author physical measurements once through the
+// production compiler/resolver, rather than editing an extracted fact cache.
+function archiveInputs(round, measurements = []) {
+  const repository = createObservationRepository(), transaction = repository.begin();
+  const observations = { ...createObservationRecords(), ...round.records.observations,
+    scope: copy(scope), sources: [], admissions: [] };
+  for (const [index, { kind, key, value }] of measurements.entries()) {
+    const id = `impact-physical-${index}`, at = '2026-11-06T12:00:00.000Z';
+    const type = kind === 'placement.final' ? 'rank' : 'set_elimination_round';
+    const raw = { type, playerId: key.playerId, ...copy(value ?? { gameRound: null }) };
+    const state = value === null ? 'unknown' : 'known';
+    const proof = { source: 'ingest_auto', authority: 'companion', identity: { recordId: id, entry: 0 }, at, kind, key: copy(key) };
+    const document = transaction.stage({ kind: 'direct_companion', payload: { scope: copy(scope), raw,
+      observations: [{ kind, key: copy(key), value: copy(value), state, source: 'ingest_auto', refs: [proof],
+        ...(value === null ? { partial: {}, reason: 'elimination_time_unproven' } : {}) }],
+      history: { id, at, kind: 'companion_observation', type, source: 'companion', raw: copy(raw),
+        observations: [{ kind, key: copy(key), value: copy(value ?? {}), state }] } } });
+    const input = { kind: 'physical-measurement', origin: { source: document, path: ['payload', 'raw'] },
+      authority: 'automatic', sourceState: { activity: 'active', status: 'accepted', withdrawal: 'live', reportedDispute: 'none' },
+      coordinates: {}, binding: {}, reference: { identity: { id }, key: { id },
+        evidenceRefs: [{ source: document, path: ['payload', 'observations', 0, 'refs', 0] }] }, missing: [],
+      data: { factKind: kind, key: copy(key), value: copy(value) } };
+    const compiled = transaction.stage(compileSourceInputs({ scope: copy(scope),
+      owner: { kind: 'admission', id, document }, originals: [document], inputs: [input] },
+    { resolve: source => transaction.resolve(source) }));
+    observations.sources.push(document, compiled);
+    observations.admissions.push({ id, at, kind: 'companion_observation', type, source: 'companion', document });
+  }
+  transaction.commit(); round.records.observations = observations;
+  Object.defineProperty(round, 'observationInputs', { value: resolveObservationInputs({ id: scope.roomId },
+    round, round.number, repository), enumerable: false, configurable: true });
+}
+function scopedBoundary(boundary, selectedScope) {
+  const descriptors = Object.getOwnPropertyDescriptors(boundary);
+  descriptors.scope = { ...descriptors.scope, value: selectedScope };
+  return Object.create(Object.getPrototypeOf(boundary), descriptors);
+}
+function selectArchiveScope(round, selectedScope) {
+  Object.defineProperty(round, 'observationInputs', { value: scopedBoundary(round.observationInputs, selectedScope),
+    enumerable: false, configurable: true });
+}
 function earlyArchive() {
   const fixture = turtleArchive('native');
   fixture.round.number = 1; fixture.round.records.decisions.declarationReviews = []; fixture.round.records.declarations = createDeclarationRecords(); fixture.round.skillTrace = [];
@@ -257,7 +302,7 @@ function earlyArchive() {
   fixture.round.godResult = { playerId: 'archived-god', borrowedAnimalKey: 'cat', boundPlayerId: null };
   fixture.round.records.facts.eliminationRounds = { B: 10 };
   fixture.round.records.observations = { scope: copy(scope), attempt: { id: scope.attemptId } };
-  fixture.round.observationInputs = { scope: copy(scope), snapshot: null, directObservations: [], factPool: null, automatic: {}, formal: {}, diagnostics: [] };
+  archiveInputs(fixture.round);
   fixture.round.records.facts.entries = [{ id: 'manual-terminal', kind: 'game.terminal', key: { kind: 'rules' },
     value: { gameRound: 5 }, status: 'accepted', scope: copy(scope), history: [] }];
   return fixture;
@@ -272,25 +317,26 @@ test('historical unbound God: scoped archived manual terminal overrides later sc
   assert.equal(godImpact(fixture).selfPositive, 0); // scope is itself saved raw evidence of the attempt
 });
 
-test('historical unbound God: fact pool supplies archived scope, manual terminal remains authoritative over automatic placement', () => {
+test('historical unbound God: selected inputs supply archived scope, manual terminal remains authoritative over automatic placement', () => {
   const fixture = earlyArchive(); delete fixture.round.records.observations.attempt;
-  fixture.round.observationInputs.factPool = { scope: copy(scope), facts: [], sourceWatermarks: {} };
   fixture.room.current = { records: { observations: { scope: { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }, attempt: { id: 'LIVE' } }, decisions: createDecisionRecords(),  facts: { ...createFactRecords(), entries: copy(fixture.round.records.facts.entries) } } };
-  fixture.room.observationInputs = { scope: { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }, formal: { roomRound: 1, gameUuid: 'LIVE' } };
+  Object.defineProperty(fixture.room, 'observationInputs', { value: scopedBoundary(fixture.round.observationInputs,
+    { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }), enumerable: false });
   const before = copy(fixture);
   assert.equal(godImpact(fixture).selfPositive, 0);
   assert.deepEqual(fixture, before);
 });
 
-test('historical unbound God: only saved pool placement/elimination proves early end; incomplete/conflicting pool remains unknown', () => {
+test('historical unbound God: only saved physical placement/elimination proves early end; incomplete/conflicting inputs remain unknown', () => {
   for (const state of ['known', 'unknown', 'conflict']) {
     const fixture = earlyArchive();
     delete fixture.round.records.facts.entries; delete fixture.round.records.facts.eliminationRounds.B; delete fixture.round.records.observations.attempt;
     fixture.round.rankings = []; // saved rule projection cannot supply the physical board
-    fixture.round.observationInputs.factPool = { scope: copy(scope), facts: [
-      ...ids.map((playerId, index) => ({ kind: 'placement.final', key: { playerId }, state: 'known', value: { rank: index + 1 }, source: 'ingest_auto', refs: [] })),
-      { kind: 'eliminationRound', key: { playerId: 'B' }, state, value: state === 'known' ? { gameRound: 5 } : null, source: 'ingest_auto', refs: [] },
-    ] };
+    archiveInputs(fixture.round, [
+      ...ids.map((playerId, index) => ({ kind: 'placement.final', key: { playerId }, value: { rank: index + 1 } })),
+      { kind: 'eliminationRound', key: { playerId: 'B' }, value: state === 'unknown' ? null : { gameRound: 5 } },
+      ...(state === 'conflict' ? [{ kind: 'eliminationRound', key: { playerId: 'B' }, value: { gameRound: 6 } }] : []),
+    ]);
     const before = copy(fixture), found = godImpact(fixture);
     if (state === 'known') assert.equal(found.selfPositive, 0); else assert.equal(found, null);
     assert.deepEqual(fixture, before);
@@ -305,24 +351,25 @@ test('historical unbound God: missing/conflicting/stale/incomplete scopes or ter
     round => { round.records.facts.entries[0].scope.attemptId = 'other'; },
     round => { delete round.records.facts.entries[0].scope.attemptId; },
     round => { round.records.facts.entries[0].value.gameRound = 9; },
-    round => { round.observationInputs.factPool = { scope: { ...scope, attemptId: 'different' }, facts: [] }; },
-    round => { round.observationInputs.automatic.ingestSettlementLedger = { scope: { ...scope, gameUuid: 'different' } }; round.observationInputs.factPool = { scope: copy(scope), facts: [] }; },
-    round => { round.observationInputs.factPool = { scope: copy(scope), facts: [] }; delete round.observationInputs.factPool.scope.gameUuid; },
+    round => { selectArchiveScope(round, { ...scope, attemptId: 'different' }); },
+    round => { round.records.observations = { ...round.records.observations,
+      scope: { ...round.records.observations.scope, gameUuid: 'different' } }; },
+    round => { const selected = copy(scope); delete selected.gameUuid; selectArchiveScope(round, selected); },
   ];
   for (const change of changes) {
     const fixture = earlyArchive(); change(fixture.round);
-    fixture.room.current = copy(earlyArchive().round); fixture.room.observationInputs = copy(fixture.room.current.observationInputs);
+    fixture.room.current = earlyArchive().round;
+    Object.defineProperty(fixture.room, 'observationInputs', { value: fixture.room.current.observationInputs, enumerable: false });
     const before = copy(fixture);
     assert.equal(godImpact(fixture), null);
     assert.deepEqual(fixture, before);
   }
 });
 
-test('historical unbound God: pool/ledger scope fields belong to this game, never copied from a current companion', () => {
+test('historical unbound God: selected/source scope fields belong to this game, never copied from a current companion', () => {
   for (const field of scopes) {
     const fixture = earlyArchive();
-    fixture.round.observationInputs.factPool = { scope: { ...scope, [field]: field === 'roomRound' ? 2 : 'different' }, facts: [] };
-    fixture.round.observationInputs.automatic.ingestSettlementLedger = { scope: copy(scope) };
+    selectArchiveScope(fixture.round, { ...scope, [field]: field === 'roomRound' ? 2 : 'different' });
     assert.equal(godImpact(fixture), null);
   }
 });

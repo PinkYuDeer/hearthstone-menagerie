@@ -6,7 +6,8 @@ import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { canonicalOwner } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 
 export function symbiosisEntryAlivePlayerIds(room, facts = createRoomFacts(room)) {
-  const god = room.current?.god;
+  const decision = room.current?.records?.decisions?.godBinding;
+  const god = decision ? { alivePlayerIds: decision.alivePlayerIds, boundAtGameRound: decision.gameRound } : room.current?.god;
   if (!Array.isArray(god?.alivePlayerIds)) return null;
   const saved = new Set(god.alivePlayerIds);
   const entryRound = god.boundAtGameRound ?? KERNEL_PARAMS.symbiosisFirstRound - 1;
@@ -24,7 +25,7 @@ export function symbiosisEntryAlivePlayerIds(room, facts = createRoomFacts(room)
     const humanFact = death.source === 'human' && (eliminationValues(room)[id] == null
       || death.refs?.some(ref => ref.identity?.factId != null)
       || owner?.authority === 'human' && owner.value === eliminationValues(room)[id]);
-    const current = humanFact || death.source === 'ingest_auto'
+    const current = humanFact || death.source === 'automatic'
       || physical.observe('kill', undefined, { victimId: id }).items.some(row => row.state === 'known' && row.value.lethal);
     return current ? death.value >= entryRound : saved.has(id);
   }).map(({ id }) => id);

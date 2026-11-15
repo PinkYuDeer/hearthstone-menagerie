@@ -1,4 +1,5 @@
-import { projectIngestCompanionDisplay } from './ingest-companion-projection.mjs';
+import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { projectIngestCompanionDisplay, selectedCompanionSnapshot } from './ingest-companion-projection.mjs';
 const STAGES = new Set(['matching', 'connecting', 'waiting_hero_selection']);
 const STAGE_ORDER = { matching: 0, connecting: 1, waiting_hero_selection: 2 };
 
@@ -24,10 +25,11 @@ export const latestMatchmakingReport = reports => [...reports].sort((a, b) => Da
 export function projectRoomMatchmaking(room, reports, { hasSelections = false } = {}) {
   if (!['pregame', 'playing'].includes(room?.phase) || !reports.length || hasSelections
       || room.current?.rankings?.some(Boolean)) return null;
-  const formal = { ...room.observationInputs?.formal, ...(projectIngestCompanionDisplay(room) ?? {}) };
-  const current = formal && (formal.roomRound === undefined || formal.roomRound === room.roundNumber);
-  if (current && (formal.gameUuid || formal.ingest || Number.isInteger(formal.rosterStatus?.gameRound)
-      || formal.rosterStatus?.players?.some(row => Object.keys(row).some(key => !['playerId', 'gameRank', 'eliminated'].includes(key))
+  const context = sourcesOf(room, 'context')[0]?.data;
+  const current = context && (context.roomRound === undefined || context.roomRound === room.roundNumber);
+  const display = projectIngestCompanionDisplay(room);
+  if (current && (context.gameUuid || selectedCompanionSnapshot(room) !== null || Number.isInteger(display?.rosterStatus?.gameRound)
+      || display?.rosterStatus?.players?.some(row => Object.keys(row).some(key => !['playerId', 'gameRank', 'eliminated'].includes(key))
         || row.gameRank != null || row.eliminated === true))) return null;
   const latest = latestMatchmakingReport(reports);
   return { stage: latest.stage, roomId: room.id, roundNumber: room.roundNumber };

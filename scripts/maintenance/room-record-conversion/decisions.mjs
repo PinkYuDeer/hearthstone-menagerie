@@ -19,7 +19,9 @@ const jSkillFields = ['id', 'status', 'resolvedAt', 'approvedAt', 'reviewAuthori
   'approvedOrder', 'abilityRef', 'interruption', 'judgeUpdates', 'pandaRulingProof', 'viperTargetProof'];
 const jReportFields = ['id', 'status', 'resolvedAt', 'resolvedBy', 'judgeNote', 'withdrawnAt', 'withdrawnBy',
   'revokedAt', 'revokedBy', 'manualHistory', 'eventId', 'automatic', 'sourceType', 'directEventId', 'eventSnapshot',
-  'armorContext', 'reportRevision', 'manualRevisionHistory', 'revisions', 'invalidatedAt', 'invalidatedReason', 'review', 'history'];
+  'armorContext', 'reportRevision', 'manualRevisionHistory', 'revisions', 'invalidatedAt', 'invalidatedReason', 'review', 'history',
+  'ingestCombat', 'sourceEligibility'];
+const combatTriggerAudits = ['ingestPufferfishManualTrigger', 'ingestPufferfishTrigger', 'ingestPufferfish'];
 const reports = { combatEvents: 'combatEvents', combatReports: 'combatClaims', battleReports: 'battleClaims',
   damageReports: 'damageClaims', achievementReports: 'achievementClaims', postgameCombatChecks: 'coverageClaims',
   settlementFacts: 'settlementClaims' };
@@ -153,7 +155,7 @@ function normalizeScores(source, section, { room, sectionKind }, context, existi
 /** One-time J extraction or approval/score upgrade. The caller owns and has already cloned section.
  * Optional discarded receives original projections, never manufactured rulings or receipt events.
  * The caller explicitly identifies current/archive; saved archive membership never uses the later roster. */
-export function convertDecisionsSection(section, { label, room, roomRound, sectionKind, discarded } = {}) {
+function convertDecisionsWork(section, { label, room, roomRound, sectionKind, discarded } = {}) {
   const context = label ?? `room ${room?.id ?? '?'} round ${roomRound ?? '?'}`;
   assert.ok(section && typeof section === 'object' && !Array.isArray(section), `${context}: invalid section`);
   assert.ok(section.records && typeof section.records === 'object' && !Array.isArray(section.records), `${context}: missing records`);
@@ -247,23 +249,20 @@ export function convertDecisionsSection(section, { label, room, roomRound, secti
     array(old, section[old]);
     const observed = [];
     for (const [index, raw] of section[old].entries()) {
-      if (automatic(raw)) {
+      if (automatic(raw) && (collection !== 'coverageClaims' || raw.authority === 'ingest_auto'
+          || raw.source === 'companion' || raw.source === 'ingest_auto')) {
         assert.ok(keepO, `${context}: unexpected automatic source for ${old}`);
         observed.push(structuredClone(raw));
         continue;
       }
-      const review = pick(raw, jReportFields);
+      const fields = collection === 'combatEvents' ? [...jReportFields, ...combatTriggerAudits] : jReportFields;
+      const review = pick(raw, fields);
       if (Object.keys(review).some(key => key !== 'id')) {
         ((decisions.reportReviews ??= {})[collection] ??= []).push(review);
       } else {
         assert.ok(section.records.facts?.[collection]?.some(row => row.id === raw.id), `${context}: residual id lacks original F claim`);
       }
-      for (const key of Object.keys(raw)) {
-        if (jReportFields.includes(key)) continue;
-        assert.equal(old, 'combatEvents', `${context}: unexpected report field ${key}`);
-        assert.equal(key, 'ingestPufferfishManualTrigger', `${context}: unexpected combat event field ${key}`);
-        discard([old, index, key], raw[key], 'Original pufferfish manual-trigger projection marker');
-      }
+      for (const key of Object.keys(raw)) assert.ok(fields.includes(key), `${context}: unexpected report field ${key}`);
     }
     if (keepO) section[old] = observed;
     else delete section[old];
@@ -311,5 +310,46 @@ export function convertDecisionsSection(section, { label, room, roomRound, secti
     });
   }
   section.records.decisions = decisions;
+  return true;
+}
+
+function normalizeCoverageReviews(section, room, label, discarded) {
+  const claims = section.records.facts?.coverageClaims ?? [];
+  const judge = actor => actor?.role === 'judge' && (room?.judges ?? []).some(row => actor.id != null
+    ? row.id === actor.id : row.name === actor.name);
+  for (const [index, review] of (section.records.decisions?.reportReviews?.coverageClaims ?? []).entries()) {
+    assert.ok(object(review), label + ' invalid coverage review');
+    const path = ['records', 'decisions', 'reportReviews', 'coverageClaims', index];
+    const discard = (field, reason) => discarded.push({ label, path: [...path, field], value: structuredClone(review[field]), reason });
+    if (!own(review, 'sourceEligibility') && own(review, 'ingestCombat')) {
+      const gate = review.ingestCombat;
+      const eligibility = gate && (gate.authority !== 'human' || gate.state !== 'active') ? 'ineligible' : 'human-active';
+      discard('ingestCombat', 'Original legacy coverage eligibility gate retained as signature-only audit metadata');
+      review.sourceEligibility = eligibility;
+    }
+    if (own(review, 'sourceEligibility')) assert.ok(['human-active', 'ineligible'].includes(review.sourceEligibility),
+      label + ' invalid coverage source eligibility');
+    const matches = claims.filter(claim => claim.id === review.id);
+    assert.ok(matches.length <= 1, label + ' ambiguous coverage claim for review');
+    const submitted = matches[0]?.submittedBy;
+    if (review.status === 'approved' && review.resolvedBy == null && judge(submitted)) {
+      if (own(review, 'resolvedBy')) discard('resolvedBy', 'Original nullish resolver before the recorded judge-submitter fallback');
+      review.resolvedBy = structuredClone(submitted);
+    }
+  }
+}
+
+/** Preflight all changes on a clone: failure never changes J or the external audit report. */
+export function convertDecisionsSection(section, options = {}) {
+  const work = structuredClone(section), audit = [];
+  const changed = convertDecisionsWork(work, { ...options, discarded: audit });
+  const judges = options.sectionKind === 'archive'
+    ? work.records.decisions?.referees ?? (options.formalOwner ? options.formalOwner.judges ?? [] : options.room?.judges)
+    : options.room?.judges;
+  normalizeCoverageReviews(work, { judges }, options.label ?? 'section', audit);
+  if (!changed && isDeepStrictEqual(work, section)) return false;
+  for (const key of Object.keys(section)) delete section[key];
+  Object.assign(section, work);
+  if (options.discarded) options.discarded.push(...audit);
   return true;
 }

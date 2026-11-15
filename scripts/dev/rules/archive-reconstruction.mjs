@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { animalKeyOf, deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
 import { settlementWriteback } from '#server/engine/room/projection.mjs';
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
+import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
 import { recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
 import { archivedResultShapeIssues, compareArchivedResults } from '#scripts/dev/rules/archive-comparison.mjs';
 
@@ -54,12 +55,10 @@ function archivedScope(room, game) {
   const scope = game.records?.observations?.scope;
   const entries = [['records.observations', scope]];
   const inputs = game.observationInputs;
-  if (inputs?.scope != null) entries.push(['observationInputs', inputs.scope]);
-  if (inputs?.factPool != null) entries.push(['observationInputs.factPool', inputs.factPool.scope]);
-  for (const field of ['ingestCombatLedger', 'ingestLionLedger', 'ingestHawkLedger', 'ingestSettlementLedger']) {
-    const ledger = inputs?.automatic?.[field];
-    if (ledger != null) entries.push([`observationInputs.automatic.${field}`, ledger.scope]);
-  }
+  if (inputs != null) entries.push(['observationInputs', inputs.scope]);
+  if (inputs?.snapshot != null) entries.push(['observationInputs.snapshot', inputs.snapshot]);
+  for (const [index, admitted] of (inputs?.admittedSnapshotAdmissions ?? []).entries())
+    entries.push([`observationInputs.admittedSnapshotAdmissions[${index}].snapshot`, admitted.snapshot]);
   for (const [key, record] of Object.entries(game.records?.receipts?.obligations ?? {})) {
     const defined = record?.history?.at(-1);
     if (defined?.kind === 'defined') entries.push([`obligationRecords.${key}.history.scope`, defined.scope]);
@@ -99,14 +98,11 @@ function archivedExecutionContext(room, game) {
   if (modes.size > 1) conflict(['obligationRecords.content.mechanical']);
   // The archive did not save the root mode flags. Its verified execution
   // definitions retain the policy actually in force; never read live flags.
-  if (modes.size) {
-    if (!object(room.observationInputs?.formal)) missing(['observationInputs']);
-    room.observationInputs.formal.enabled = modes.has(true);
-  }
   const receipts = active.flatMap(row => row.receipts).filter(row => row.actorRole === 'judge');
   if (receipts.length && !referees?.length) missing(['referees']);
   if (receipts.some(row => !room.judges.some(judge => judge.id === row.actorId)))
     conflict(['referees', 'obligationRecords.receipts.actorId']);
+  return Object.freeze(modes.size ? { mechanical: modes.has(true) } : {});
 }
 
 function archivedDraft(game, players) {
@@ -163,10 +159,10 @@ export function reconstructArchivedGame(sourceRoom, index) {
     || ['combatEvents', 'battleClaims', 'damageClaims'].some(field => !Array.isArray(game.records.facts[field]))) invalid(['archived-records']);
   archivedDraft(game, players);
   if (game.records?.receipts?.obligations != null && !object(game.records?.receipts?.obligations)) invalid(['obligationRecords']);
-  const current = clone(game);
+  const current = cloneObservationRoom(game);
   for (const field of ['results', 'number', 'confirmedAt', 'godResult', 'rankings', 'skillResults', 'skillTrace', 'settings', 'obligations', 'observationInputs']) delete current[field];
   // rankings/results are saved rule projections, not physical placement evidence.
-  // Archives without a saved F board need F.entries, the fact pool or ledgers.
+  // Archives without a saved F board need F.entries or authenticated O measurements.
   const decisions = current.records.decisions ??= {};
   decisions.scoreAdjustments = {};
   // The saved result row is the archive's explicit storage contract for this
@@ -181,11 +177,12 @@ export function reconstructArchivedGame(sourceRoom, index) {
   decisions.scoreNotes = {};
   const room = { id: sourceRoom.id, phase: 'settlement',
     roundNumber: game.number, baseScores: clone(sourceRoom.baseScores), players: clone(players),
-    settings: clone(game.settings ?? {}), god: archivedGod(game), rounds: clone(sourceRoom.rounds.slice(0, index)),
-    observationInputs: clone(game.observationInputs), current };
+    settings: clone(game.settings ?? {}), god: archivedGod(game), rounds: sourceRoom.rounds.slice(0, index).map(cloneObservationRoom), current };
+  if (Object.hasOwn(game, 'observationInputs')) Object.defineProperty(room, 'observationInputs',
+    { value: game.observationInputs, enumerable: false });
   archivedScope(room, game);
-  archivedExecutionContext(room, game);
-  return room;
+  const options = archivedExecutionContext(room, game);
+  return Object.freeze({ room, options });
 }
 
 function derivationIssue(input, derivation) {
@@ -207,13 +204,13 @@ export function inspectArchivedGame(sourceRoom, index, { metadata = {} } = {}) {
   const game = sourceRoom.rounds?.[index], identity = { roomId: sourceRoom.id, matchRound: game?.number ?? null };
   if (game?.records?.draft?.rulesVersion !== '1013')
     return { ...identity, status: 'unsupported', category: 'unsupported-version', rulesVersion: game?.records?.draft?.rulesVersion ?? null };
-  let input;
-  try { input = reconstructArchivedGame(sourceRoom, index); }
+  let input, options;
+  try { ({ room: input, options } = reconstructArchivedGame(sourceRoom, index)); }
   catch (error) { return { ...identity, status: 'excluded', category: error.category ?? 'reconstruction-error', fields: error.fields ?? [],
     ...(error.issues?.length ? { issues: error.issues } : {}), message: error.message }; }
   let output;
   try {
-    const derivation = deriveScores(RULE_SET, input), issue = derivationIssue(input, derivation);
+    const derivation = deriveScores(RULE_SET, input, options), issue = derivationIssue(input, derivation);
     if (issue) return { ...identity, status: 'excluded', ...issue };
     const written = settlementWriteback(input, derivation);
     output = { ...written, results: written.skillResults };
@@ -223,7 +220,8 @@ export function inspectArchivedGame(sourceRoom, index, { metadata = {} } = {}) {
   return { ...identity, status: 'matched', record: {
     format: 'zoo-rules-golden-v1', kind: 'calcSettlement', input,
     metadata: { ...metadata, source: 'archive', ...identity,
-      reconstruction: { companion: input.observationInputs?.scope ? 'archived-scope-and-execution-policy' : 'not-archived-not-read', adjustments: 'saved-results', notes: 'D1-excluded' } },
+      reconstruction: { companion: input.observationInputs?.scope ? 'archived-scope-and-execution-policy' : 'not-archived-not-read', adjustments: 'saved-results', notes: 'D1-excluded',
+        ...(Object.hasOwn(options, 'mechanical') ? { mechanical: options.mechanical } : {}) } },
     output, inputDigest: digest({ kind: 'calcSettlement', input }),
   } };
 }

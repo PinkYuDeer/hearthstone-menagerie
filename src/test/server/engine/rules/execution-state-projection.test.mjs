@@ -1,4 +1,4 @@
-import { observationInputRoom, resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
+import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
@@ -66,11 +66,11 @@ function requireEvidence(value) {
     target[keys.at(-1)] = structuredClone(item);
   }
 }
-const derive = value => deriveScores(RULE_SET, value);
-const states = value => projectExecutionStates(value, derive(value));
+const derive = (value, options) => deriveScores(RULE_SET, value, options);
+const states = (value, options) => projectExecutionStates(value, derive(value, options));
 const clock = (value, gameRound) => fact(value, 'game.clock', {}, { gameRound, phase: 'recruit' });
-function receipts(value, kinds, root = 'use:A') {
-  let recorded = derive(value).obligationState;
+function receipts(value, kinds, root = 'use:A', options) {
+  let recorded = derive(value, options).obligationState;
   for (const row of Object.values(recorded).filter(row => row.useId === root && kinds.includes(row.kind))) {
     const actors = row.receiptRole === 'audience' ? row.audience : [row.receiptRole === 'judge' ? 'judge' : 'server'];
     for (const actorId of actors) recorded = recordObligationReceipt(recorded, { id: `${row.key}:${actorId}`,
@@ -108,12 +108,11 @@ test('04执行投影：真实通知及个人知晓收条闭合通知型义务', 
 });
 
 test('04执行投影：真实违规测量闭合机械执行，保留violation而非confirmed', () => {
-  const value = room();
-  Object.assign(value, observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null }, formal: { enabled: true } }, builders.get(value).observationRepository));
+  const value = room(), options = { mechanical: true };
   for (const playerId of ids) fact(value, 'tavern.upgrade', { playerId, gameRound: 4 },
     { upgraded: playerId === 'B', fromTier: 2, toTier: playerId === 'B' ? 3 : 2, explicitEvent: false });
-  receipts(value, ['notify']);
-  const state = states(value)['use:A'];
+  receipts(value, ['notify'], 'use:A', options);
+  const state = states(value, options)['use:A'];
   assert.equal(state.executionStatus, 'violation');
   assert.equal(state.executionConfirmed, false);
 });
@@ -127,16 +126,15 @@ test('04执行投影：已投递但待截图的真实义务不被执行完成掩
 });
 
 test('04执行投影：机械执行原测量冲突为conflict，缺测量仅pending_evidence', () => {
-  const value = room();
-  Object.assign(value, observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null }, formal: { enabled: true } }, builders.get(value).observationRepository));
-  receipts(value, ['notify']);
-  assert.equal(states(value)['use:A'].executionStatus, 'pending_evidence');
+  const value = room(), options = { mechanical: true };
+  receipts(value, ['notify'], 'use:A', options);
+  assert.equal(states(value, options)['use:A'].executionStatus, 'pending_evidence');
   const snapshot = evidence(value, [2, 3].map(currentTier => ({ next: false, actual: false,
     events: [tier(1, 3, 2), tier(2, 4, currentTier)] })));
-  const observed = derive(value).facts.get('tavern.upgrade', { playerId: 'A', gameRound: 4 });
-  assert.equal(observed.source, 'ingest_auto');
+  const observed = derive(value, options).facts.get('tavern.upgrade', { playerId: 'A', gameRound: 4 });
+  assert.equal(observed.source, 'automatic');
   assert.ok(observed.refs.every(ref => ref.evidenceRefs.some(proof => proof.snapshotDigest === snapshot.digest)));
-  const d = derive(value);
+  const d = derive(value, options);
   assert.ok(d.executionGroups.some(row => row.observations.some(observation => observation.state === 'conflict')));
   assert.equal(projectExecutionStates(value, d)['use:A'].executionStatus, 'conflict');
 });
@@ -173,7 +171,7 @@ test('04执行投影：目标缺证与冲突分别来自同次needs，不借旧�
     frames: [{ seq: 1, kind: 'player_snapshot', gameRound: 11, phase: 'recruit', observedAt: at,
       payload: { boundary: 'round_start', quality: 'observed_partial', players: order.map((playerId, index) => ({
         playerId: ids.indexOf(playerId) + 1, placement: index + 1, health: 30 })) } }] })));
-  assert.equal(derive(value).facts.get('board.recruitStart', { gameRound: 11 }).source, 'ingest_auto');
+  assert.equal(derive(value).facts.get('board.recruitStart', { gameRound: 11 }).source, 'automatic');
   state = states(value)['use:A'];
   assert.equal(state.executionStatus, 'conflict');
   assert.equal(state.lionTargetState, 'conflict');

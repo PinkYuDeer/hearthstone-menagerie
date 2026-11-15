@@ -1,5 +1,5 @@
 import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
-import { observedFact, factInput } from '#server/engine/rules/shared/fact-records.mjs';
+import { factInput, factPlayerId } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
@@ -7,8 +7,8 @@ import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { countField } from '#server/engine/rules/facts/manual-input.mjs';
 import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { selected, keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { executionScopeMatches } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
 import { openingPrimary, openingInterrupted, openingRef } from '#server/ingest/rules/ingest-opening-proof.mjs';
@@ -154,7 +154,7 @@ function countWindow(room, snapshot, source, start, end) {
     if (current) used++;
     else if (first.gameRound >= start.key.gameRound || windowInterrupted(snapshot, source,
       { ...start, seq: first.record.seq, key: { ...start.key, gameRound: first.gameRound } }, end)) incomplete = true;
-    for (const { record } of rows) refs.push({ source: 'ingest_auto', authority: 'ingest_auto', identity: openingRef(source, record),
+    for (const { record } of rows) refs.push({ source: 'automatic', authority: 'automatic', identity: openingRef(source, record),
       evidenceRefs: [{ ...openingRef(source, record), snapshotDigest: snapshot.digest }] });
   }
   return { ...start, seq: end.seq, refs, state: conflicting ? 'conflict' : incomplete ? 'unknown' : 'known',
@@ -192,15 +192,17 @@ function automaticDarkGiftCounts(room, snapshot) {
 const singleRound = row => integer(row.details?.effectFromRound)
   && row.details.effectFromRound === row.details.observedThroughRound;
 const darkGiftKeys = room => (executionEvidenceRows(room))
-  .filter(row => row.requirement === 'maximum_two_dark_gifts' && singleRound(row))
-  .map(row => ({ playerId: row.playerId, gameRound: row.details.effectFromRound }));
+  .filter(row => factInput(row).requirement === 'maximum_two_dark_gifts' && singleRound(factInput(row)))
+  .map(row => ({ playerId: factPlayerId(row), gameRound: factInput(row).details.effectFromRound }));
 
 function executionRows(room, key, requirements) {
-  return (executionEvidenceRows(room)).filter(row => selected(observedFact({ ...row,
-    gameRound: singleRound(row) ? row.details.effectFromRound : null }), key) && row.playerId != null
-    && singleRound(row) && requirements.includes(row.requirement)
-    && (row.scope == null || sameScope(row.scope, roomScope(room))))
-    .map(({ verdict, ...row }) => observedFact({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
+  const { gameRound, ...coordinates } = keyObject(key);
+  return executionEvidenceRows(room).filter(record => {
+    const row = factInput(record);
+    return factPlayerId(record) != null && singleRound(row) && requirements.includes(row.requirement)
+      && selected(record, coordinates) && (gameRound == null || gameRound === row.details.effectFromRound)
+      && executionScopeMatches(room, record);
+  });
 }
 
 function darkGiftCount(room, key) {
@@ -209,7 +211,7 @@ function darkGiftCount(room, key) {
     // Historical totals spanning several rounds cannot establish any one round's count.
     return integer(d?.used, 0, 1_000_000) && d.windowClosed === true
       && integer(d.effectFromRound) && d.effectFromRound === d.observedThroughRound
-      ? { playerId: row.playerId, gameRound: d.effectFromRound, used: d.used,
+      ? { playerId: factPlayerId(record), gameRound: d.effectFromRound, used: d.used,
         fromRound: d.effectFromRound, throughRound: d.effectFromRound, closed: true } : null;
   }, 'formalExecutionEvidence', { refs: row => sourceRefs(room, row, 'formalExecutionEvidence') });
 }

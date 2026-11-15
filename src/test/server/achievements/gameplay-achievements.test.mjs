@@ -4,7 +4,7 @@ import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createGameplayAchievementReader } from '#server/achievements/gameplay-achievements.mjs';
+import { createGameplayAchievementReader, gameplayAchievementEvents } from '#server/achievements/gameplay-achievements.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -13,7 +13,6 @@ const original = JSON.parse(await readFile(new URL('./fixtures/gameplay-achievem
 const commonIds = new Set(['golden_miner', 'million_pounds', 'being_targeted', 'hello_npc']);
 const own = (id, order) => ({ id, title: `Title ${id}`, description: `Description ${id}`, order });
 const readers = {
-  roleForSkill: (_snapshot, skill) => skill.effectiveAnimalKey ?? skill.animalKey,
   godSkillEffectState: snapshot => snapshot.current.probeState ?? {},
   deriveGrants: snapshot => snapshot.current.probeInstances,
   finishedGameRoundFor: () => 20,
@@ -107,6 +106,7 @@ test('achievement use context: eligibility remains frozen, archived God owner an
   const input = archivedRoom([{ declarations: [use({ actorType: 'god', ownerId: 'old-god' })],
     probeInstances: [grant({ instanceId: 'symbiosis:old-god:probe', owner: 'old-god', origin: 'symbiosis',
       grantWindow: { from: 9, until: 100, rounds: null, boundaries: null } })],
+    god: { boundPlayerId: 'A', effectStartRound: 9 },
     godResult: { playerId: 'old-god', boundPlayerId: 'A', borrowedAnimalKey: 'probe', judgeName: ' OldJudge#1 ' },
     skillTrace: [{ playerId: 'A', sourceId: 'A', requestId: 'use', animalKey: 'probe', actorType: 'god', ownerId: 'old-god', delta: 1 }],
   }], { god: { id: 'later-god', name: 'LaterJudge#1' } });
@@ -175,4 +175,47 @@ test('generic achievements: approved coin caps keep thresholds; complete zero-le
   assert.deepEqual(reader.events(zero).map(event => event.id), ['being_targeted']);
   zero.rounds[0].results[0].trace = undefined;
   assert.deepEqual(reader.events(zero).map(event => event.id), ['being_targeted']);
+});
+
+
+test('real archive achievement outlets never rebind original S or J to a same-animal replacement grant', () => {
+  function fixture(animalKey, passive) {
+    const old = submittedUse({ id: 'copy-original', playerId: 'A', ownerId: 'J', actorType: 'god',
+      animalKey: 'parrot', kind: 'copy', payload: { copiedAnimalKey: animalKey } });
+    const use = submittedUse({ id: 'ability-original', playerId: 'A', ownerId: 'J', actorType: 'god',
+      animalKey: 'parrot', kind: 'use', sourceUseId: old.id, payload: { copiedAnimalKey: animalKey } });
+    const input = archivedRoom([{ declarations: passive ? [old] : [old, use],
+      god: { boundPlayerId: 'A', effectStartRound: 9 }, rankings: ['A', 'B'],
+      godResult: { playerId: 'J', judgeName: 'OriginalJudge', boundPlayerId: 'A', borrowedAnimalKey: 7 },
+      results: [result({ trace: passive
+        ? [{ playerId: 'A', turtleAdjusted: true, delta: 0, attemptedDelta: -3, effectRound: 12 }]
+        : [{ playerId: 'A', sourceId: 'A', requestId: use.id, actorType: 'god', animalKey,
+          label: '上帝共生 · 锦鲤·好运来：两颗骰子均为 6，触发隐藏彩蛋，直接 +6 分', delta: 6, effectRound: 20 }] })],
+    }], { players: [{ id: 'A', name: 'Player' }, { id: 'B', name: 'RunnerUp' }] });
+    const round = input.rounds[0]; round.records.draft.picks = {};
+    round.records.draft.godAnimalKey = 'parrot'; round.records.facts.eliminationRounds.B = 20;
+    round.records.declarations.diceRolls = passive ? [] : [{ id: 'locked-dice', useId: use.id, dice: [6, 6] }];
+    if (passive) round.records.decisions.declarationReviews.push({ id: use.id, status: 'approved',
+      abilityRef: { playerId: 'A', ownerId: 'J', actorType: 'god', animalKey: 'parrot', sourceUseId: old.id } });
+    return input;
+  }
+  for (const [animalKey, passive, award] of [['koi', false, 'chosen_one_koi'], ['turtle', true, 'turtle_breath']]) {
+    const input = fixture(animalKey, passive), before = structuredClone(input);
+    const earned = value => gameplayAchievementEvents(value).filter(row => row.id === award);
+    assert.equal(earned(input).length, 1, animalKey);
+    assert.equal(earned(input)[0].name, 'OriginalJudge');
+    assert.deepEqual(input, before);
+    const retired = structuredClone(input), round = retired.rounds[0];
+    round.records.declarations.uses[0].withdrawal = { active: true, at: round.confirmedAt };
+    round.records.decisions.declarationReviews[0].status = 'rejected';
+    round.records.declarations.uses.push(submittedUse({ ...round.records.declarations.uses[0],
+      id: 'copy-replacement', withdrawal: null }));
+    round.records.decisions.declarationReviews.push({ id: 'copy-replacement', status: 'approved' });
+    assert.deepEqual(earned(retired), [], `${animalKey}: old original source must not acquire the current same-animal grant`);
+    const missing = structuredClone(retired); missing.rounds[0].records.declarations.uses.shift();
+    assert.deepEqual(earned(missing), [], `${animalKey}: missing original source`);
+    if (passive) round.records.decisions.declarationReviews.find(row => row.abilityRef).abilityRef.sourceUseId = 'copy-replacement';
+    else round.records.declarations.uses.find(row => row.id === 'ability-original').sourceUseId = 'copy-replacement';
+    assert.equal(earned(retired).length, 1, `${animalKey}: only an explicit original reference to the replacement can bind it`);
+  }
 });

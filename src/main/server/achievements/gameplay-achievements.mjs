@@ -1,11 +1,12 @@
 import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 import { isEffectiveCombatRecord, effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { archivedRuleContext } from '#server/engine/archived-rule-context.mjs';
-import { archivedExecutionConfirmed, currentLionBinding, eliminationRoundFor, evaluateLionSurvivorBoard,
-  finishedGameRoundFor, godSkillEffectState, roleForSkill, runtimeSkillEffect } from '#server/engine/record-readers.mjs';
+import { archivedExecutionConfirmed } from '#server/engine/rules/adapters/recorded-obligations.mjs';
+import { finishedGameRoundFor, godSkillEffectState, runtimeSkillEffect } from '#server/engine/rules/adapters/archived-effects.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
+import { resolveDeclarationIdentity, resolveAbilityReferenceIdentity } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const COMMON_DEFINITIONS = [
@@ -21,8 +22,11 @@ const nameOf = value => typeof value === 'string' ? value.trim().normalize('NFC'
 const positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const automaticGod = round => round.godResult?.automatic === true || round.god?.automatic === true;
-const defaultReaders = { archivedExecutionConfirmed, finishedGameRoundFor, eliminationRoundFor, runtimeSkillEffect, currentLionBinding,
-  evaluateLionSurvivorBoard, godSkillEffectState, roleForSkill, deriveGrants };
+const defaultReaders = { archivedExecutionConfirmed, finishedGameRoundFor, runtimeSkillEffect, godSkillEffectState, deriveGrants,
+  eliminationRoundFor(room, playerId) {
+    const outcome = createRoomFacts(room).get('eliminationRound', { playerId });
+    return outcome.state === 'known' ? outcome.value : undefined;
+  } };
 
 function recipientTrace(round, result) {
   const trace = Array.isArray(result.trace) && result.trace.length ? result.trace : round.skillTrace;
@@ -107,7 +111,11 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
     byKey.set(animal.key, animal);
   }
   const definitions = publicDefinitions(animals);
-  const read = { ...defaultReaders, ...readers };
+  const read = { ...defaultReaders,
+    finishedGameRoundFor: snapshot => finishedGameRoundFor(snapshot, { animals }),
+    godSkillEffectState: (snapshot, declaration) => godSkillEffectState(snapshot, declaration, { animals }),
+    runtimeSkillEffect: (snapshot, declaration, target) => runtimeSkillEffect(snapshot, declaration, target, { animals }),
+    ...readers };
   const roundReaders = animals.filter(animal => typeof animal.achievements?.perRound === 'function')
     .toSorted((left, right) => (left.achievements.roundOrder ?? 0) - (right.achievements.roundOrder ?? 0));
   const awardIds = new Map(animals.map(animal => [animal.key,
@@ -179,7 +187,10 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
         }
       }
       const activeUses = [], instances = read.deriveGrants(snapshot, { animals });
-      const references = abilityReferenceInputs(snapshot, instances).rows;
+      const references = snapshot.current.records.decisions.declarationReviews.filter(review => review.abilityRef);
+      const sameGrant = (identity, instance) => identity?.instanceId === instance.instanceId
+        && identity.ownerId === instance.owner && identity.subjectId === instance.subject
+        && identity.grantUseId === (instance.sourceUseId ?? null);
       const add = (declaration, instance, review, state) => {
         const animalKey = instance.animalKey;
         if (isAutomaticGod && instance.origin === 'symbiosis' || !results.has(instance.subject)) return;
@@ -195,22 +206,31 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
       for (const declaration of declarationUses(snapshot)) {
         const review = declarationReview(snapshot, declaration);
         if (review?.status !== 'approved' || declaration.kind === 'copy') continue;
-        let animalKey, state;
+        let identity, state;
         try {
-          animalKey = read.roleForSkill(snapshot, declaration);
+          const resolved = resolveDeclarationIdentity(snapshot, declaration, { animals });
+          if (resolved.diagnostics.length || !resolved.identity?.animalKey || resolved.identity.relationState) continue;
+          identity = resolved.identity;
           state = read.godSkillEffectState(snapshot, declaration);
         } catch { continue; }
-        const matches = instances.filter(instance => instance.animalKey === animalKey && instance.subject === declaration.playerId
-          && (instance.origin === 'symbiosis') === (declaration.actorType === 'god')
-          && instance.owner === (declaration.actorType === 'god' ? declaration.ownerId : declaration.playerId));
+        const matches = instances.filter(instance => sameGrant(identity, instance));
         if (matches.length === 1) add(declaration, matches[0], review, state);
       }
       for (const instance of instances) {
         if (byKey.get(instance.animalKey)?.declare?.stages?.length !== 0 || instance.state !== 'active') continue;
-        const aliases = references.filter(row => row.instanceId === instance.instanceId);
+        // Candidate coordinates only prevent an invalid/old J from turning into
+        // the no-J path. They never bind it to a current grant or manufacture S.
+        const aliases = references.filter(review => review.abilityRef.animalKey === instance.selectedAnimalKey
+          && review.abilityRef.playerId === instance.subject
+          && (review.abilityRef.ownerId ?? review.abilityRef.playerId) === instance.owner
+          && (review.abilityRef.actorType === 'god') === (instance.origin === 'symbiosis'));
         if (aliases.length > 1) continue;
-        const review = aliases.length ? declarationReview(snapshot, aliases[0].useId) : null;
-        if (review && review.status !== 'approved') continue;
+        const review = aliases[0] ?? null;
+        if (review) {
+          const resolved = resolveAbilityReferenceIdentity(snapshot, review, { animals });
+          if (review.status !== 'approved' || resolved.diagnostics.length || !resolved.identity?.animalKey
+            || resolved.identity.relationState || !sameGrant(resolved.identity, instance)) continue;
+        }
         const effectStartRound = instance.grantWindow.from;
         let finalRound;
         try { finalRound = read.finishedGameRoundFor(snapshot); } catch { continue; }

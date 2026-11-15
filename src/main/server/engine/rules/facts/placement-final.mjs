@@ -1,4 +1,4 @@
-import { automaticObservationField, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
 import { placementValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { rosterKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
@@ -219,8 +219,8 @@ function placement(room, key) {
       && out.length === 7 && out.every(id => ids.includes(id)) && new Set(out).size === 7
       && ids.includes(playerId) && !out.includes(playerId)) return known(1, 'physicalRankings');
   if (owner?.authority === 'human') return unknown('human_placement_missing', 'human');
-  const row = automaticObservationField(room, observationScope(room),
-    'ingestSettlementLedger').value?.acceptedFacts?.placements?.[playerId];
+  const row = sourcesOf(room, 'accepted-physical').find(input => input.data.factKind === 'placement.final'
+    && input.binding.playerId === playerId);
   return acceptedFact(room, row, value => integer(value, 1, 8));
 }
 

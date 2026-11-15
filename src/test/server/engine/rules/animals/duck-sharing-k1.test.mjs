@@ -18,12 +18,8 @@ function setup(scores, target = 'X') {
     .pick('S', 'skunk').request('S', { targetId: target }, { id: 'skunk', stage: 'pre' })
     .record('game.terminal', { kind: 'rules' }, { gameRound: 12 });
 }
-function expect(builder, expected, adjustments = []) {
-  const input = builder.build(rules);
-  // Fractional adjustments are standalone arithmetic inputs: the public room only accepts integer adjustments.
-  const result = runPipeline(adjustments.length ? { ...input, records: { ...input.records,
-    decisions: [...input.records.decisions, ...adjustments.map(([id, value]) =>
-      ({ id, kind: 'adjustment', playerId: 'S', value, authority: 'human' }))] } } : input);
+function expect(builder, expected) {
+  const result = runPipeline(builder.build(rules));
   assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs));
   for (const [id, value] of Object.entries(expected))
     assert.equal(result.settlement.results.find(row => row.playerId === id).finalScore, value, id);
@@ -64,11 +60,22 @@ test('K1: decimal inputs are added separately as exact fractions before sharing'
   const builder = setup({ S: 10, X: 4, Y: 1 }).pick('Y', 'parrot')
     .request('Y', { mode: 'copy', targetId: 'X' }, { id: 'copy', stage: 'pre' })
     .request('Y', { mode: 'use', targetId: 'X' }, { id: 'third', stage: 'pre' });
-  // m=51/10; total=153/10-22/10-11/20=251/20.
-  expect(builder, { S: 251 / 60, X: 251 / 60, Y: 251 / 60 }, [['decimal-a', 0.1], ['decimal-b', 0.2]]);
+  // J stores one number per player. Two members of this same connected group
+  // carry the independent inputs: never pre-add .1 + .2 before exact reduction.
+  // Keep reflected target X unchanged; S and Y are in this same component.
+  for (const adjustments of [{ S: 0.1, Y: 0.2 }, { Y: 0.2, S: 0.1 }]) {
+    builder.input.current.records.decisions.scoreAdjustments = adjustments;
+    // m=51/10; total=153/10-22/10-11/20=251/20.
+    expect(builder, { S: 251 / 60, X: 251 / 60, Y: 251 / 60 });
+  }
 });
 
 test('K1: a subnormal adjustment does not erase a normal score during rational conversion', () => {
   const builder = setup({}).withdraw('skunk');
-  expect(builder, { S: 0.05, X: 0.05 }, [['normal-input', 0.1], ['tiny-input', 1e-309]]);
+  // Keep both raw J numbers on members of one sharing component. Pre-adding
+  // would erase 1e-309, so certify both insertion orders without that shortcut.
+  for (const adjustments of [{ S: 0.1, X: 1e-309 }, { X: 1e-309, S: 0.1 }]) {
+    builder.input.current.records.decisions.scoreAdjustments = adjustments;
+    expect(builder, { S: 0.05, X: 0.05 });
+  }
 });

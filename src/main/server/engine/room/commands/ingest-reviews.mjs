@@ -1,6 +1,8 @@
 /** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Judge review records qualify source observations; they never write automatic
  * verdicts, animal targets, skill status, penalties or execution receipts. */
+import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
+import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
@@ -31,7 +33,7 @@ function checked(room, payload, ctx, category) {
     : !boolean || typeof payload.approved !== 'boolean') fail('请明确选择采用当前、保留或撤回');
   if (!phases.includes(room.phase) || room.rounds?.some(round => round.number === room.roundNumber && round.confirmedAt))
     fail('已归档的对局不能复核', 409);
-  const scope = roomScope(room), pool = room.observationInputs?.factPool;
+  const scope = roomScope(room), pool = automaticFactPool(room);
   if (!pool || !sameScope(pool.scope, scope) || !/^[a-f0-9]{64}$/.test(pool.snapshotDigest ?? '')) fail('当前采集证据范围已变化', 409);
   const candidateCategory = category === 'combat_evidence' ? 'combat' : category;
   const found = (ctx.projection?.ingestReviews ?? []).filter(row => row.id === payload.reviewId && row.category === candidateCategory);
@@ -89,7 +91,7 @@ function command(category) {
     validate(room, payload, ctx) { checked(room, payload, ctx, category); },
 /** @param {DraftRoom} room */
     write(room, payload, ctx) {
-      const work = clone(room); mutate(work, payload, ctx, category);
+      const work = cloneObservationRoom(room); mutate(work, payload, ctx, category);
       return { patch: Object.fromEntries(recordPaths.map(path => [path, path.split('.').reduce((value, key) => value?.[key], work) ?? []])) };
     } };
 }

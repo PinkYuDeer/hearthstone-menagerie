@@ -11,7 +11,7 @@ const applySharing = mandarinDuck.finalize.apply;
 const activation = (subject, target) => ({
   instance: { instanceId: `graph:${subject}`, animalKey: 'mandarin-duck', owner: subject,
     subject, origin: 'native', grantWindow: whole() }, window: whole(),
-  use: { useId: `edge:${subject}`, payload: { targetId: target } },
+  use: { id: `edge:${subject}`, payload: { targetId: target } },
 });
 const contextFor = () => ({ players: ['A', 'B', 'C', 'D', 'E'].map(id => ({ id })),
   timeline: { finalRound: () => ({ state: 'known', value: 12, source: 'graph', refs: [] }) } });

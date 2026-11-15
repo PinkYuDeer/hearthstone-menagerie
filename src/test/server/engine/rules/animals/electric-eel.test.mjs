@@ -13,7 +13,6 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
-import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
@@ -36,8 +35,7 @@ const fixture = (others = [], matchRound = 2) => {
   };
   const evaluate = () => {
     const snapshot = room(), input = derive(rules, snapshot);
-    const scoreInputs = readRoomScoreInputs(snapshot, { ...input, animals: rules.animals });
-    return runPipeline({ ruleSet: rules, ...input, scoreInputs, recordedObligations: recorded });
+    return runPipeline({ ruleSet: rules, ...input, recordedObligations: recorded });
   };
   const request = (actor, payload, { id = `use-${s.input.current.records.declarations.uses.length}`, stage = 'during', excludeUseId } = {}) => {
     const snapshot = room(), god = actor === 'god', input = derive(rules, snapshot);
@@ -59,7 +57,7 @@ const fixture = (others = [], matchRound = 2) => {
       recorded = recordObligationReceipt(recorded, { id: `receipt:${work.key}`, key: work.key, digest: work.digest,
         generation: current.generation, kind: work.kind, actorId: judge ? 'judge' : 'delivery-system',
         actorRole: judge ? 'judge' : 'system', at: s.at, useId: work.useId, instanceId: work.instanceId,
-        scope: s.build(rules).scoreInputs.scope, audience: work.audience,
+        scope: derive(rules, room()).game.scope, audience: work.audience,
         ...(work.content.executionRange ? { executionRange: work.content.executionRange } : {}) });
     }
   };

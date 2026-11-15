@@ -1,6 +1,5 @@
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
-import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
-import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
+import { appendReportCase, setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -89,7 +88,11 @@ function inputFor(phase = 'playing') {
   // This human provenance was never an automatic coverage fact. Keep the raw
   // source in the existing battle source document, independently of F/J coverage.
   const coverageProvenance = { id: 'raw-check', ...provenance() };
-  authorAutomaticField(input, 'battleReports', [...input.observationInputs.automatic.battleReports, coverageProvenance], scope, observationRepository);
+  const originalFacts = structuredClone(input.current.records.facts), originalDecisions = structuredClone(input.current.records.decisions);
+  appendReportCase(input, 'battleClaims', { observation: coverageProvenance }, { scope, observationRepository });
+  assert.deepEqual(input.current.records.facts, originalFacts);
+  assert.deepEqual(input.current.records.decisions, originalDecisions);
+  assert.deepEqual(input.observationInputs.sourceInputs.filter(row => ['battle-report', 'combat-claim', 'combat-event', 'damage-report'].includes(row.kind)), []);
   assert.deepEqual(observationRepository.resolve(input.current.records.observations.sources.find(reference => {
     const document = observationRepository.resolve(reference);
     return document.kind === 'legacy_automatic' && document.payload.field === 'battleReports';

@@ -4,9 +4,11 @@ import { need } from '#server/engine/rules/kernel/effects.mjs';
 import { createAnimalContext } from '#server/engine/rules/kernel/context.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { createInteractions } from '#server/engine/rules/interactions/registry.mjs';
+import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
+import { declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 
-function placementFor(facts, scoreInputs) {
-  const { players } = scoreInputs;
+function placementFor(facts, game) {
+  const { players } = game;
   if (!Array.isArray(players) || !players.length || players.some(player => !player || !(typeof player.id === 'string' && player.id
     || typeof player.id === 'number' && Number.isFinite(player.id))) || new Set(players.map(player => player.id)).size !== players.length)
     throw new TypeError('Settlement players must have unique identities');
@@ -50,25 +52,65 @@ export function batchHooks(activations, facet) {
 
 /** Contexts share the effective fact view. Placement can feed accepted Effects to
  * the scoring pipeline without running Emit or asking for coverage authority. */
-export function prepareAnimalRuntime({ instances, records, facts, scoreInputs, constraints, suppression }) {
-  const needs = [], diagnostics = [...(scoreInputs.diagnostics ?? [])];
-  let placements = placementFor(facts, scoreInputs), projectedFacts = facts;
+export function prepareAnimalRuntime({ instances, records, links, facts, game, observations,
+  runtimeState = {}, qualifiedCoverageReviews = [], constraints }) {
+  const needs = [], diagnostics = [...links.diagnostics];
+  let placements = placementFor(facts, game), projectedFacts = facts;
   let terminal = facts.definitions.some(fact => fact.kind === 'game.terminal')
     ? facts.get('game.terminal', { kind: 'rules' }) : { state: 'unknown', value: null };
   let interactions, eliminations = [];
   const contextFor = activation => createAnimalContext({ definition: activation.instance.definition,
-    activation, facts: projectedFacts, instances, records, scoreInputs, interactions, suppression });
+    activation, facts: projectedFacts, instances, records, links, game, observations, runtimeState,
+    qualifiedCoverageReviews, interactions, diagnostic: row => {
+      if (!diagnostics.some(saved => JSON.stringify(saved) === JSON.stringify(row))) diagnostics.push(row);
+    } });
   const activations = [];
-
+  const interrupted = id => runtimeState.interruptions?.some(row => row.useId === id);
+  const blocked = id => runtimeState.blockedUseIds?.includes(id) || runtimeState.quarantinedUseIds?.includes(id) || interrupted(id);
+  const identities = [...links.links.filter(link => link.identity).map(link => ({ ...link.identity,
+    legacyRequestId: link.use.id })), ...links.abilityReferences];
+  const reviews = records.decisions?.declarationReviews ?? [];
   for (const instance of instances.filter(row => row.state === 'active')) {
     if (!['emit', 'intercept', 'placement', 'finalize', 'grants'].some(facet => instance.definition?.[facet])) {
       diagnostics.push({ kind: 'unmigratedAnimal', instanceId: instance.instanceId, animalKey: instance.animalKey });
       continue;
     }
-    for (const input of (scoreInputs.activationInputs ?? []).filter(row => row.instanceId === instance.instanceId)) {
-      const initial = immutable({ instance, use: input.use, source: { ...input, useId: input.useId }, window: instance.grantWindow });
+    const related = identities.filter(row => !row.relationState && row.instanceId === instance.instanceId
+      && row.ownerId === instance.owner && row.subjectId === instance.subject && row.animalKey === instance.animalKey
+      && row.origin === instance.origin && row.grantUseId === (instance.sourceUseId ?? null));
+    const initialFor = (use, review, identity, source) => {
+      if (blocked(use?.id) || blocked(source.grantUseId) || blocked(source.legacyRequestId)) return;
+      const initial = Object.freeze({ instance, use, review, identity, source: immutable(source), window: instance.grantWindow });
       const skillWindow = instance.definition.window?.(initial, contextFor(initial)) ?? whole();
-      activations.push(immutable({ ...initial, window: intersect(instance.grantWindow, skillWindow) }));
+      activations.push(Object.freeze({ ...initial, window: intersect(instance.grantWindow, skillWindow) }));
+    };
+    if (isPassiveAnimal(instance.definition)) {
+      const aliases = related.filter(row => {
+        const review = reviews.find(review => review.id === row.useId);
+        return review?.abilityRef && review.status === 'approved' && !review.interruption;
+      });
+      if (aliases.length > 1) diagnostics.push({ code: 'ambiguous_passive_alias', useId: null,
+        instanceId: instance.instanceId, candidateUseIds: aliases.map(row => row.useId).sort() });
+      const alias = aliases.length === 1 ? aliases[0] : null;
+      const source = { instanceId: instance.instanceId, useId: null, grantUseId: instance.sourceUseId ?? null,
+        legacyRequestId: alias?.useId ?? null,
+        selectedAnimalKey: alias ? alias.selectedAnimalKey : instance.selectedAnimalKey ?? instance.animalKey,
+        animalKey: instance.animalKey, origin: instance.origin, actorType: instance.origin === 'symbiosis' ? 'god' : 'player',
+        ownerId: instance.owner, subjectId: instance.subject };
+      initialFor(null, alias ? reviews.find(review => review.id === alias.useId) : null, alias ?? source, source);
+      continue;
+    }
+    const active = related.filter(row => links.links.filter(link => link.use.id === row.useId).length === 1)
+      .filter(row => links.links.some(link => link.use.id === row.useId && link.use.kind !== 'copy'
+        && link.review?.status === 'approved' && !declarationIsWithdrawn(link.use) && !link.review.interruption));
+    for (const identity of active) {
+      const matching = links.links.filter(link => link.use.id === identity.useId && link.identity?.instanceId === instance.instanceId
+        && link.use.kind !== 'copy' && link.review?.status === 'approved' && !declarationIsWithdrawn(link.use) && !link.review.interruption);
+      if (matching.length !== 1) {
+        if (matching.length) diagnostics.push({ code: 'ambiguous_active_declaration', useId: identity.useId, instanceId: instance.instanceId });
+        continue;
+      }
+      initialFor(matching[0].use, matching[0].review, matching[0].identity, identity);
     }
   }
   interactions = createInteractions({ activations, contextFor, terminal, constraints });
@@ -79,7 +121,7 @@ export function prepareAnimalRuntime({ instances, records, facts, scoreInputs, c
         facts: projectedFacts, contextFor, interactions }));
       if (!result || !Array.isArray(result.effects) || !Array.isArray(result.needs)) throw new TypeError('Placement hook must return effects and needs');
       placements = result.placements ?? placements;
-      validatePlacements(placements, scoreInputs.players);
+      validatePlacements(placements, game.players);
       eliminations = result.eliminations ?? eliminations;
       terminal = result.terminal ?? terminal;
       if (!['known', 'unknown', 'conflict'].includes(terminal.state)
@@ -106,5 +148,5 @@ export function prepareAnimalRuntime({ instances, records, facts, scoreInputs, c
     return Object.freeze({ facts: projectedFacts, placements, eliminations, terminal, blasts, blastCandidates, effects,
       needs, diagnostics, triggered, interactions });
   }
-  return Object.freeze({ activations: immutable(activations), contextFor, projectPlacement, interactions, terminal });
+  return Object.freeze({ activations: Object.freeze(activations), contextFor, projectPlacement, interactions, terminal });
 }

@@ -1,3 +1,4 @@
+import { factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { eliminationValues, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { rosterKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
@@ -38,8 +39,8 @@ export function physicalElimination(room, key, context = {}, events = effectiveF
   // is missing evidence, not an authoritative contradictory physical death.
   const availability = mergeRows(candidates, () => true, 'combatEvents');
   if (availability.state !== 'known') return availability;
-  if (candidates.some(row => !integer(roundNumber(factInput(row).gameRound)))) return conflict('elimination_round_invalid');
-  return mergeRows(candidates, () => Math.min(...candidates.map(row => roundNumber(factInput(row).gameRound)),
+  if (candidates.some(row => !integer(roundNumber(factGameRound(row))))) return conflict('elimination_round_invalid');
+  return mergeRows(candidates, () => Math.min(...candidates.map(row => roundNumber(factGameRound(row))),
     ...(!manual.length && timing ? [timing.round] : [])), 'combatEvents');
 }
 
@@ -115,7 +116,7 @@ function mergeAutomaticElimination(read, automatic) {
   const refs = [...(read.refs ?? []), ...(automatic.refs ?? [])];
   if (automatic.state === 'unknown') return { ...read, refs };
   if (automatic.state !== 'known' || read.state !== 'known') return { ...automatic, refs };
-  return known(Math.min(read.value, automatic.value), 'ingest_auto', { refs });
+  return known(Math.min(read.value, automatic.value), 'automatic', { refs });
 }
 
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
@@ -132,7 +133,7 @@ export default defineFact({
     const existing = physicalElimination(room, key, context, combatEvents);
     if (existing.reason === 'human_cleared') return existing;
     const explicit = eliminationValues(room)[key.playerId];
-    if (explicit != null && existing.source !== 'ingest_auto') return existing;
+    if (explicit != null && existing.source !== 'automatic') return existing;
     const deaths = context.observe('kill', whole(), { victimId: key.playerId });
     const disputed = deaths.items.find(row => row.state === 'conflict');
     if (disputed) return { ...disputed, source: 'kill' };
@@ -141,7 +142,7 @@ export default defineFact({
     const confirmed = deaths.items.filter(row => row.state === 'known' && row.value.lethal === true);
     if (!confirmed.length) return existing;
     const rounds = confirmed.map(row => row.value.gameRound);
-    if (existing.state === 'known' && !(existing.source === 'ingest_auto' && confirmed.some(row => row.source === 'human')))
+    if (existing.state === 'known' && !(existing.source === 'automatic' && confirmed.some(row => row.source === 'human')))
       rounds.push(existing.value);
     return known(Math.min(...rounds), confirmed.some(row => row.source === 'human') ? 'human' : 'kill',
       { refs: confirmed.flatMap(row => row.refs) });

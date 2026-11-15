@@ -6,7 +6,7 @@ import { godBindingPendingEvidence } from '#server/engine/rules/adapters/god-bin
 const unique = values => [...new Set(values)];
 const severity = rows => rows.some(row => row.state === 'conflict') ? 'conflict'
   : rows.some(row => row.state === 'unknown') ? 'unknown' : 'known';
-const activeInputs = derivation => new Set(derivation.scoreInputs.activationInputs.map(row => row.instanceId));
+const activeInputs = derivation => new Set(derivation.activations.map(row => row.instance.instanceId));
 
 function duckProjection(derivation) {
   const metadata = derivation.duckBindingProjection;
@@ -58,7 +58,7 @@ function immunityProjection(derivation) {
 
 export function projectRoomStates(room, derivation) {
   const preparation = derivation.preparationInputs, timings = preparation.requiredTimings;
-  const godBinding = derivation.scoreInputs?.bindings?.god;
+  const godBinding = derivation.game.binding;
   return immutable({ timingRequiredPlayerIds: unique(timings.map(row => row.playerId)),
     timingMissingPlayerIds: unique(timings.filter(row => row.outcome.state !== 'known').map(row => row.playerId)),
     god: { bindingNotRequired: preparation.bindingNotRequired === true,

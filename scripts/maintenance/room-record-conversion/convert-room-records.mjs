@@ -26,6 +26,16 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     sections++;
     const options = { room, roomRound, formalOwner, sectionKind, label: sectionLabel, discarded, convertedBoards, sourceView };
     for (const [name, step] of Object.entries(steps)) if (step(section, options)) changes[name]++;
+    if (own(section.god, 'effectStartRound')) {
+      const raw = section.god.effectStartRound;
+      const value = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+      assert.ok(Number.isSafeInteger(value) && value >= 1 && value <= 100, `${sectionLabel}: invalid God effectStartRound`);
+      if (value !== raw) {
+        discarded.push({ label: sectionLabel, path: ['god', 'effectStartRound'], value: raw,
+          reason: 'Original legacy digit-string God effect window; saved results and godResult are unchanged' });
+        section.god.effectStartRound = value;
+      }
+    }
     for (const reference of section.records.observations.sources ?? []) {
       assert.ok(sourceView.resolve(reference), `${sectionLabel}: missing original observation`);
       references.push(reference);

@@ -1,4 +1,8 @@
-import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
+import { factRecordRows } from '#server/engine/rules/shared/fact-records.mjs';
+import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
+import { automaticCoinCapReports } from '#server/engine/rules/automatic-coin-cap.mjs';
+import { selectedCompanionSnapshot } from '#server/ingest/integration/ingest-companion-projection.mjs';
+import { currentSourceClock } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,8 +30,8 @@ const reportInput = carrier => {
   const { id: _id, createdAt: _c, updatedAt: _u, resolvedAt: _r, ...input } = carrier;
   return input;
 };
-const reports = room => factRecordRows(room, 'achievementClaims').map(({ claim, review, observation }) => ({
-  claim: reportInput(claim), review: reportInput(review), observation: reportInput(observation),
+const reports = room => factRecordRows(room, 'achievementClaims').map(record => ({
+  claim: reportInput(record.claim), review: reportInput(record.review), observation: reportInput(record.projection),
 }));
 
 test('抽取路径契约：同一组上传经真实引擎 reconcile_rules 与经提取路径，接纳结果、事实池和读出的事实相同', async () => {
@@ -45,12 +49,14 @@ test('抽取路径契约：同一组上传经真实引擎 reconcile_rules 与经
   ];
   const compare = label => {
     const engineRoom = room.privateRoom(), extracted = extraction.privateRoom();
-    assert.deepEqual(extracted.observationInputs.factPool, engineRoom.observationInputs.factPool, `${label}: fact pool`);
-    assert.deepEqual(extracted.observationInputs.formal, engineRoom.observationInputs.formal, `${label}: companion record`);
+    assert.deepEqual(automaticFactPool(extracted), automaticFactPool(engineRoom), `${label}: fact pool`);
+    assert.deepEqual(selectedCompanionSnapshot(extracted), selectedCompanionSnapshot(engineRoom), `${label}: companion original`);
+    assert.deepEqual(extracted.observationInputs.scope, engineRoom.observationInputs.scope, `${label}: companion scope`);
+    assert.deepEqual(currentSourceClock(extracted), currentSourceClock(engineRoom), `${label}: companion clock`);
     assert.deepEqual(extracted.current.records.observations.watermarks.coinCap, engineRoom.current.records.observations.watermarks.coinCap, `${label}: coin-cap ledger`);
     assert.deepEqual(reports(extracted), reports(engineRoom), `${label}: achievement reports`);
     const engineFacts = createRoomFacts(engineRoom), extractedFacts = createRoomFacts(extracted);
-    for (const row of engineRoom.observationInputs.factPool.facts)
+    for (const row of automaticFactPool(engineRoom).facts)
       assert.deepEqual(extractedFacts.get(row.kind, row.key), engineFacts.get(row.kind, row.key), `${label}: ${row.kind} ${JSON.stringify(row.key)}`);
   };
   let last = null;
@@ -61,8 +67,8 @@ test('抽取路径契约：同一组上传经真实引擎 reconcile_rules 与经
     compare(label);
     last = [snapshot, options];
   }
-  assert.deepEqual(reports(room.privateRoom()).map(row => ({ coinCap: factInput(row).coinCap, status: factReviewState(row), authority: factInput(row).authority })),
-    [{ coinCap: 25, status: 'approved', authority: 'ingest_auto' }], 'the coin-cap upload produced a report on both paths');
+  assert.deepEqual(automaticCoinCapReports(room.privateRoom()).map(row => ({ coinCap: row.coinCap, status: row.status, authority: row.authority })),
+    [{ coinCap: 25, status: 'approved', authority: 'automatic' }], 'the coin-cap upload produced a report on both paths');
   // An exact replay of the last seal changes neither path.
   assert.deepEqual(applyEvidence(extraction, ...last), { changed: false });
   assert.deepEqual(applyEvidence(room, ...last), { changed: false });

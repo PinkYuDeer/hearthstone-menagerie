@@ -1,4 +1,5 @@
-import { factRecordRows, factInput, factReview, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
+import { factRecordRows, factInput, factReview, factReviewState, factGameRound, factRequestId }
+  from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Real human attestations bind a current grant and physical evidence, not UI state. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
@@ -30,12 +31,13 @@ function sourcesFor(provenance, instances) {
   }
   return sources;
 }
-export function readObligationReviews(room, provenance, { facts = createRoomFacts(room), instances = deriveGrants(room) } = {}) {
+export function qualifyCoverageReviews(room, links, { facts = createRoomFacts(room), instances = deriveGrants(room) } = {}) {
+  const provenance = [...links.links.map(link => link.identity).filter(Boolean), ...links.abilityReferences];
   const decisions = [], sources = sourcesFor(provenance, instances);
   for (const record of factRecordRows(room, 'coverageClaims')) {
     const check = factInput(record), checkReview = factReview(record);
     if (!check.id || checkReview?.invalidatedAt || !['pending', 'approved'].includes(checkReview?.status)
-      || checkReview?.ingestCombat && (checkReview?.ingestCombat.authority !== 'human' || checkReview?.ingestCombat.state !== 'active')) continue;
+      || checkReview?.sourceEligibility === 'ineligible') continue;
     const matching = sources.filter(row => (row.useId ?? row.instanceId) === check.skillRequestId);
     if (matching.length !== 1) continue;
     const source = matching[0], instance = instances.find(row => row.instanceId === source.instanceId && row.state === 'active');
@@ -54,7 +56,7 @@ export function readObligationReviews(room, provenance, { facts = createRoomFact
       && submitted.playerId === source.ownerId && source.ownerId === source.subjectId
       && (room.players ?? []).some(row => row.id === submitted.playerId);
     if (!personal && !judge(room, submitted)) continue;
-    if (checkReview?.status === 'approved' && !judge(room, checkReview?.resolvedBy ?? (judge(room, submitted) ? submitted : null))) continue;
+    if (checkReview?.status === 'approved' && !judge(room, checkReview?.resolvedBy)) continue;
     const root = source.useId ?? source.instanceId, binding = check.coverageBaseline;
     const fingerprint = coverageFingerprint(room, postgameReviewDependencies(root));
     if (!binding || binding.checkId !== check.id || binding.requestId !== root
@@ -65,7 +67,7 @@ export function readObligationReviews(room, provenance, { facts = createRoomFact
     // deaths end the range, and later real events do not count (user decision 2026-11-10).
     // Unknown or pending kills only block inside the attested range; events after the blast or the
     // terminal do not count, and the range itself must equal the projected scope (matchesReviewScope).
-    const inRange = row => { const round = Number(row?.gameRound);
+    const inRange = row => { const round = row?.gameRound;
       return !Number.isSafeInteger(round) || !Number.isSafeInteger(check.fromRound) || !Number.isSafeInteger(check.throughRound)
         || round >= check.fromRound && round <= check.throughRound; };
     const { killKey } = definition.records.reviewInputs(room, use, { source });
@@ -74,8 +76,8 @@ export function readObligationReviews(room, provenance, { facts = createRoomFact
     const itemInRange = row => row.value ? inRange(row.value)
       : !(row.refs ?? []).some(ref => ref.key?.gameRound != null) || (row.refs ?? []).some(ref => inRange(ref.key ?? {}));
     if (observed.items.some(row => row.state !== 'known' && itemInRange(row))) continue;
-    if (factRecordRows(room, 'combatClaims').some(row => factReviewState(row) === 'pending' && inRange(factInput(row))
-        && (factInput(row).skillRequestId === root || Object.entries(killKey).every(([key, value]) => factInput(row)[key] === value)))) continue;
+    if (factRecordRows(room, 'combatClaims').some(row => factReviewState(row) === 'pending' && inRange({ gameRound: factGameRound(row) })
+        && (factRequestId(row) === root || Object.entries(killKey).every(([key, value]) => factInput(row)[key] === value)))) continue;
     decisions.push({ useId: source.useId, instanceId: source.instanceId, kind: 'postgameReview', current: true,
       status: checkReview?.status, authority: 'human', checkId: check.id, noTrigger: check.noTrigger,
       fromRound: check.fromRound, throughRound: check.throughRound, fingerprint });

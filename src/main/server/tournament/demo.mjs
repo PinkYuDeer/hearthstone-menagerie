@@ -1,4 +1,5 @@
-import { factRecords, factRecordRows, factInput, factReview, factReviewState, factCollectionFor, placementValues, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
+import { factRecords, factRecordRows, factInput, factId, factRequestId, factGameRound, factReview, factReviewState,
+  factCollectionFor, placementValues, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview, declarationReviews } from '#server/engine/rules/shared/declaration-records.mjs';
 import { randomInt } from 'node:crypto';
 import { RoomEngine, RoomError } from '#server/engine/room/engine.mjs';
@@ -512,9 +513,8 @@ export class DemoController {
       ['battleReports', 'resolve_skill_battle', 'battle-report'],
     ]) {
       const record = factRecordRows(room, factCollectionFor(collection)).find(item => factReviewState(item) === 'pending');
-      const report = record ? factInput(record) : null;
-      if (report) return plan({ type, reportId: report.id, approved: true }, lesson,
-        declarationUses(room).find(request => request.id === report.skillRequestId));
+      if (record) return plan({ type, reportId: factId(record), approved: true }, lesson,
+        declarationUses(room).find(request => request.id === factRequestId(record)));
     }
     if (['postgame', 'settlement'].includes(room.phase)) {
       const check = (postgame(room).combatChecks ?? []).find(item => item.status === 'pending');
@@ -662,7 +662,7 @@ export class DemoController {
       if (check.status !== 'waiting') continue;
       // A submitted check the rules projection still shows as waiting must be
       // resolved, never submitted twice; the recorded receipt is authoritative.
-      const saved = factRecordRows(room, 'coverageClaims').find(row => factInput(row).skillRequestId === check.skillRequestId);
+      const saved = factRecordRows(room, 'coverageClaims').find(row => factRequestId(row) === check.skillRequestId);
       if (saved && !factReview(saved)?.invalidatedAt && factReviewState(saved) === 'pending')
         return { token: judgeToken, payload: { type: 'resolve_postgame_combat_check', skillRequestId: check.skillRequestId, approved: true },
           lesson: 'postgame-combat-check' };
@@ -772,7 +772,8 @@ export class DemoController {
     // Boards are physical observations for every recorded death, including one
     // registered as an elimination timing without a combat event (puffer).
     const missing = [...room.players.map(player => deathRoundOf(room, player.id)).filter(round => round != null).map(round => round + 1),
-      ...factRecordRows(room, 'combatEvents').map(factInput).filter(event => event.lethal !== false).map(event => Number(event.gameRound) + 1)]
+      ...factRecordRows(room, 'combatEvents').filter(record => factInput(record).lethal !== false)
+        .map(record => Number(factGameRound(record)) + 1)]
       .filter((round, index, all) => Number.isSafeInteger(round) && all.indexOf(round) === index && !hasBoard(round))
       .sort((left, right) => left - right)[0];
     if (missing == null) return null;

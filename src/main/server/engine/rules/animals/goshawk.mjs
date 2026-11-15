@@ -158,7 +158,7 @@ export default defineAnimal({
     notice: { targets: 'aggregate', omitWithoutTargets: true } },
   // 按真实事实绑定作用对象，缺证与冲突保留待补。
   resolve(activation, ctx) {
-    const key = { requestId: activation.use.useId }, observed = ctx.facts.get('armor.initial', key);
+    const key = { requestId: activation.use.id }, observed = ctx.facts.get('armor.initial', key);
     if (observed.state !== 'known') return waiting(activation, 'goshawk.armor', key, observed);
     const armor = observed.value;
     if (ctx.players.some(player => !Number.isSafeInteger(armor[player.id]) || armor[player.id] < 0))

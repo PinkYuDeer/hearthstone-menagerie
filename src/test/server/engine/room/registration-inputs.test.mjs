@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import pandaAnimal from '#server/engine/rules/animals/panda.mjs';
 import viperAnimal from '#server/engine/rules/animals/viper.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
-import { compileRegistrationInputDocument, isRegistrationInputDocument } from '#server/engine/room/records/registration-inputs.mjs';
+import { linkDeclarations } from '#server/engine/rules/kernel/declaration-inputs.mjs';
+import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
+import { compileRegistrationInputDocument } from '#scripts/maintenance/room-record-conversion/registration-inputs.mjs';
+import { isRegistrationInputDocument } from '#server/engine/room/records/registration-inputs.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { convertObservationsSection } from '#scripts/maintenance/room-record-conversion/observations.mjs';
+import { decodeLegacySourceSet } from '#scripts/maintenance/room-record-conversion/source-input-decoder.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import { canonicalJson, contentHash } from '#server/ingest/service/store.mjs';
@@ -33,11 +37,19 @@ function original(context, registrations = { 'panda:use-A': { initialized: true,
   context.records.sources.push(reference);
   return { document, reference };
 }
+function authoredSources(context) {
+  const sources = context.records.sources.filter(reference => reference.kind !== 'source_inputs'
+    || context.view.resolve(reference)?.payload.owner.kind !== 'conversion');
+  const document = decodeLegacySourceSet({ scope: context.records.scope, sources, resolve: context.view.resolve,
+    allowUnboundGame: resolve(context).snapshot !== null });
+  context.records.sources = [...sources, context.view.stage(document)];
+}
 function compiled(context, raw, change = () => {}) {
   const document = compileRegistrationInputDocument(raw.reference, raw.document);
   change(document.payload);
   const reference = context.view.stage(document);
   context.records.sources.push(reference);
+  authoredSources(context);
   return { document, reference };
 }
 function pair() {
@@ -47,7 +59,7 @@ function pair() {
 function reject(context, repository) {
   const result = resolve(context, repository);
   assert.equal(result.registrations, null);
-  assert.ok(result.diagnostics.some(row => row.code === invalid));
+  assert.ok(result.diagnostics.some(row => row.code === invalid || row.code === 'observation_source_inputs_invalid'));
   return result;
 }
 function seal(context) {
@@ -221,6 +233,7 @@ for (const [name, value] of [
   assert.deepEqual(canonical.document.payload.value, []);
   assert.deepEqual(canonical.document.payload.scope, context.scope);
   assert.deepEqual(canonical.document.payload.source, reference);
+  authoredSources(context);
   assert.deepEqual(resolve(context).registrations, []);
   assert.equal(convert(context), false);
   assert.equal(canonicalJson(context.view.resolve(raw.reference)), before);
@@ -258,7 +271,7 @@ test('registration conversion: exact raw stays immutable, both sidecars compile 
   context.records.sources.push(penalty);
   assert.equal(convert(context), true);
   assert.deepEqual(context.records.sources.slice(0, 2), [raw.reference, penalty]);
-  assert.deepEqual(context.records.sources.slice(2).map(ref => ref.kind), ['penalty_inputs', 'registration_inputs']);
+  assert.deepEqual(context.records.sources.slice(2).map(ref => ref.kind), ['penalty_inputs', 'registration_inputs', 'source_inputs']);
   const first = canonicalJson(context.records);
   assert.equal(convert(context), false);
   assert.equal(canonicalJson(context.records), first);
@@ -286,7 +299,7 @@ test('registration winner: first kind+hash dedup then last parse-valid, [A,B,A] 
   context.records.sources.push(a.reference);
   original(context, {}, document => { document.payload.value = 'invalid-ledger'; });
   assert.equal(convert(context), true);
-  const canonical = context.view.resolve(context.records.sources.at(-1));
+  const canonical = context.view.resolve(context.records.sources.find(reference => reference.kind === 'registration_inputs'));
   assert.deepEqual(canonical.payload.source, b.reference);
   assert.deepEqual(resolve(context).registrations.map(row => row.useId), ['B']);
   assert.equal(convert(context), false);
@@ -297,7 +310,7 @@ test('registration winner: obsolete malformed rule inputs are not merged or cons
   original(context, { 'panda:obsolete': { initialized: true, manualOverrides: 'invalid-input' } });
   const winner = original(context, { 'viper:winner:0': { automatic: true } });
   assert.equal(convert(context), true);
-  assert.deepEqual(context.view.resolve(context.records.sources.at(-1)).payload.source, winner.reference);
+  assert.deepEqual(context.view.resolve(context.records.sources.find(reference => reference.kind === 'registration_inputs')).payload.source, winner.reference);
   assert.deepEqual(resolve(context).registrations.map(row => row.useId), ['winner']);
 });
 
@@ -343,8 +356,8 @@ test('registration read: uses canonical values without recompile, rebinding, def
 for (const [name, change] of [
   ['missing canonical', context => { context.records.sources = [context.raw.reference]; }],
   ['only canonical, missing raw ref', context => { context.records.sources = [context.canonical.reference]; }],
-  ['bad canonical version', context => { context.records.sources.pop(); compiled(context, context.raw, payload => { payload.version = 2; }); }],
-  ['bad source link', context => { context.records.sources.pop(); compiled(context, context.raw, payload => { payload.source.documentHash = 'f'.repeat(64); }); }],
+  ['bad canonical version', context => { context.records.sources = context.records.sources.filter(reference => reference.kind !== 'registration_inputs'); compiled(context, context.raw, payload => { payload.version = 2; }); }],
+  ['bad source link', context => { context.records.sources = context.records.sources.filter(reference => reference.kind !== 'registration_inputs'); compiled(context, context.raw, payload => { payload.source.documentHash = 'f'.repeat(64); }); }],
   ['corrupt canonical reference kind', context => { context.records.sources[1] = { ...context.raw.reference, kind: 'registration_inputs' }; }],
 ]) test(`registration fail-closed: ${name} returns null with diagnostic, not []`, () => {
   const context = pair(); change(context); reject(context);
@@ -376,6 +389,7 @@ for (const [name, makeReference, diagnostic] of [
 test('registration absence: a complete unrelated original is not a ledger and remains []', () => {
   const context = fixture();
   context.records.sources.push(context.view.stage({ kind: 'legacy_automatic', payload: { scope: context.scope, field: 'combatEvents', value: [] } }));
+  authoredSources(context);
   assert.deepEqual(resolve(context).registrations, []);
   assert.equal(convert(context), false);
 });
@@ -387,12 +401,14 @@ test('registration fail-closed: claimed ledger with invalid original cannot turn
 
 test('registration absence: no ledger means [], explicit null ledger compiles to [] with its original link', () => {
   const context = fixture();
+  authoredSources(context);
   assert.deepEqual(resolve(context).registrations, []);
   assert.equal(convert(context), false);
+  context.records.sources = context.records.sources.filter(reference => reference.kind !== 'source_inputs');
   const raw = original(context, {}, document => { document.payload.value = null; });
   assert.equal(convert(context), true);
   assert.deepEqual(resolve(context).registrations, []);
-  assert.deepEqual(context.view.resolve(context.records.sources.at(-1)).payload.source, raw.reference);
+  assert.deepEqual(context.view.resolve(context.records.sources.find(reference => reference.kind === 'registration_inputs')).payload.source, raw.reference);
 });
 
 for (const precompiled of [false, true]) test(`registration real selected seal inherits same-attempt null UUID; precompiled=${precompiled}`, () => {
@@ -531,12 +547,21 @@ for (const [name, value] of [
   assert.equal(isRegistrationInputDocument(canonical.document), true);
   const key = name === 'manualOverrides' ? 'overrides' : 'simultaneousPlayerIds';
   assert.deepEqual(candidate.input[key], value);
-  const ctx = { players: context.input.players, params: pandaAnimal.params,
-    placement: { rankOf: () => ({ state: 'known', value: 1 }) },
-    resolutions: pandaAnimal.records.resolutions(context.input, undefined,
-      { id: { useId: 'use-A' }, registration: candidate, review: null }) };
-  assert.deepEqual(ctx.resolutions[0][key], value);
-  assert.throws(() => pandaAnimal.emit({ instance: { subject: 'A' } }, ctx), { name: 'TypeError', message: 'Invalid panda ruling' });
+  const instance = { instanceId: instanceIdFor('native', 'A', pandaAnimal.key), animalKey: pandaAnimal.key,
+    selectedAnimalKey: pandaAnimal.key, owner: 'A', subject: 'A', origin: 'native' };
+  const review = { id: candidate.useId, status: 'approved', abilityRef: { animalKey: pandaAnimal.key, playerId: 'A' } };
+  context.input.current.records.decisions.declarationReviews.push(review);
+  const links = linkDeclarations(context.input, [instance], { animals: [pandaAnimal] });
+  assert.deepEqual(links.links, []);
+  assert.deepEqual(links.diagnostics, []);
+  assert.equal(links.abilityReferences.length, 1);
+  const [ruling] = pandaAnimal.records.resolutions(context.input, undefined,
+    { id: links.abilityReferences[0], registration: candidate, review });
+  assert.deepEqual(ruling[key], value);
+  const ctx = { players: context.input.players, params: pandaAnimal.params, scope: context.scope,
+    records: context.input.current.records, links, observations: { registrations: [candidate] },
+    placement: { rankOf: () => ({ state: 'known', value: 1 }) } };
+  assert.throws(() => pandaAnimal.emit({ instance, review }, ctx), { name: 'TypeError', message: 'Invalid panda ruling' });
   assert.deepEqual(context.view.resolve(raw.reference).payload.value.registrations['panda:use-A'][name], value);
 });
 
@@ -545,7 +570,7 @@ test('registration fixture authoring pairs raw and canonical, replaces only its 
   const input = observationInputRoom(context.input, { scope: context.scope,
     automatic: { [field]: value, formalExecutionPenalties: [{ playerId: 'A', delta: -1 }] } }, context.repo);
   assert.deepEqual(input.current.records.observations.sources.map(ref => ref.kind),
-    ['legacy_automatic', 'legacy_automatic', 'registration_inputs', 'penalty_inputs']);
+    ['legacy_automatic', 'legacy_automatic', 'registration_inputs', 'penalty_inputs', 'source_inputs']);
   assert.equal(input.observationInputs.registrations.length, 1);
   const retained = input.current.records.observations.sources.filter(ref => ref.kind === 'penalty_inputs'
     || context.repo.resolve(ref).payload.field === 'formalExecutionPenalties');

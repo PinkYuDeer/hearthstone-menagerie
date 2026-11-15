@@ -1,31 +1,29 @@
 import { validateIngestRuleSnapshot } from '#server/ingest/integration/ingest-rule-evidence.mjs';
-import { mergeObservations } from '#server/ingest/integration/ingest-command-records.mjs';
-import { buildIngestFactPool } from '#server/engine/rules/adapters/ingest-facts.mjs';
-import { sameObservationScope, sameObservationAttempt, parseLegacyObservationDocument } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { sameObservationScope, sameObservationAttempt } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
-import { readAdmittedSnapshotClock } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
-import { reconstructCoinCapReports } from '#server/ingest/integration/ingest-coin-cap.mjs';
-import { isPenaltyInputDocument } from '#server/engine/room/records/penalty-inputs.mjs';
-import { isRegistrationInputDocument } from '#server/engine/room/records/registration-inputs.mjs';
+import { isPenaltyInputDocument } from './penalty-inputs.mjs';
+import { isRegistrationInputDocument } from './registration-inputs.mjs';
+import { assertSourceInputsClosure } from './source-inputs.mjs';
 import { ruleSnapshotRosterDigest } from '#server/ingest/service/rule-snapshot.mjs';
 
 /** @import { DraftRoom, DraftRound } from './room-record-types.js' */
 /** @import { ObservationRecords, ObservationScope, SealedSnapshotAdmission } from './observation-record-types.js' */
-/** @import { ObservationResolver, ObservationDocument, ObservationJson } from '../../../ingest/integration/observation-repository-types.js' */
-/** @import { ObservationInputs, SealedRuleSnapshot, DirectCompanionPayload, AutomaticObservation,
- * ObservationDiagnostic } from './observation-input-types.js' */
-
+/** @import { ObservationResolver, ObservationDocument, ObservationJson, ObservationSourceRef } from '../../../ingest/integration/observation-repository-types.js' */
+/** @import { ObservationInputs, SealedRuleSnapshot, DirectCompanionPayload } from './observation-input-types.js' */
+/** @import { SourceInputsDocument, SourceValueRef } from './source-input-types.js' */
 const text = value => typeof value === 'string' && value.length > 0;
 /** @param {unknown} value @returns {value is Record<string, ObservationJson>} */
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 /** @template T @param {T} value @returns {T} */
 const immutable = value => {
-  if (value && typeof value === 'object') { Object.values(value).forEach(immutable); Object.freeze(value); }
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.values(value).forEach(immutable); Object.freeze(value); }
   return value;
 };
+const keyOf = reference => `${reference.kind}:${reference.documentHash}`;
 const sameReference = (left, right) => left?.kind === right?.kind && left?.documentHash === right?.documentHash;
+const legacyKind = reference => ['legacy_automatic', 'legacy_unique_formal'].includes(reference.kind);
 
-/** Validate an admitted original body without changing its digest or creating a new seal.
+/** Validate the actual original seal, never a replacement digest or extracted fact pool.
  * @param {unknown} value @returns {value is SealedRuleSnapshot} */
 function sealedBody(value) {
   if (!object(value) || !text(value.roomId) || !Number.isSafeInteger(value.roomRound) || !text(value.gameUuid)) return false;
@@ -44,8 +42,7 @@ function sealedBody(value) {
         && Number.isSafeInteger(record.seq) && object(record.sourceContext) && object(record.proof)
         && text(record.proof.eventId) && object(record.value))));
 }
-
-/** Check the recorded roster against the seal, without consulting a later live roster.
+/** The recorded admission roster, not a later live roster, authenticates the original seal.
  * @param {SealedSnapshotAdmission} admission @param {SealedRuleSnapshot} snapshot */
 function validSealAdmission(admission, snapshot) {
   const players = admission.players;
@@ -57,211 +54,228 @@ function validSealAdmission(admission, snapshot) {
     && new Set(players.map(player => player.seat)).size === 8 && new Set(players.map(player => player.id)).size === 8
     && ruleSnapshotRosterDigest(players) === snapshot.rosterDigest;
 }
-
-/** The writer has already validated the measurement against its own roster.
- * On read verify the history/provenance without reinterpreting it against today's room.
+/** Historical direct measurements are checked against their own recorded admission, not current S/grants.
  * @param {unknown} value @returns {value is DirectCompanionPayload} */
 function directBody(value) {
   if (!object(value) || !object(value.scope) || !object(value.raw) || !object(value.history)
     || !Array.isArray(value.observations) || !Array.isArray(value.history.observations)) return false;
-  const history = value.history;
-  if (!Array.isArray(history.observations)) return false;
-  const originalObservations = history.observations;
-  if (!text(history.id) || !text(history.at) || !object(history.raw)
-    || history.kind !== 'companion_observation' || history.source !== 'companion'
-    || history.type !== value.raw.type || !['rank', 'set_elimination_round', 'record_combat',
-      'record_skill_battle', 'report_skunk_damage'].includes(String(history.type))) return false;
-  if (contentHash(history.raw) !== contentHash(value.raw) || originalObservations.length !== value.observations.length) return false;
+  const history = value.history, originals = history.observations;
+  if (!Array.isArray(originals) || !text(history.id) || !text(history.at) || !object(history.raw)
+    || history.kind !== 'companion_observation' || history.source !== 'companion' || history.type !== value.raw.type
+    || !['rank', 'set_elimination_round', 'record_combat', 'record_skill_battle', 'report_skunk_damage'].includes(String(history.type))
+    || contentHash(history.raw) !== contentHash(value.raw) || originals.length !== value.observations.length) return false;
   return value.observations.every((row, index) => {
-    if (!object(row) || !object(row.key) || !Array.isArray(row.refs) || row.source !== 'ingest_auto'
+    if (!object(row) || !object(row.key) || !Array.isArray(row.refs) || !text(row.source)
       || !['placement.final', 'eliminationRound', 'kill', 'damage', 'battle.result'].includes(String(row.kind))) return false;
-    const ref = row.refs[0], known = row.state === 'known', measured = known ? row.value : row.partial;
+    const reference = row.refs[0], known = row.state === 'known', measured = known ? row.value : row.partial;
     if (!object(measured) || !known && (row.state !== 'unknown' || row.value !== null || !text(row.reason))
-      || row.refs.length !== 1 || !object(ref) || !object(ref.identity)
-      || ref.identity.recordId !== history.id || ref.identity.entry !== index || ref.at !== history.at
-      || ref.kind !== row.kind || ref.source !== 'ingest_auto' || ref.authority !== 'companion'
-      || contentHash(ref.key) !== contentHash(row.key)) return false;
-    const original = originalObservations[index];
+      || row.refs.length !== 1 || !object(reference) || !object(reference.identity)
+      || reference.identity.recordId !== history.id || reference.identity.entry !== index || reference.at !== history.at
+      || reference.kind !== row.kind || !text(reference.source) || reference.authority !== 'companion'
+      || contentHash(reference.key) !== contentHash(row.key)) return false;
+    const original = originals[index];
     return object(original) && original.kind === row.kind && original.state === row.state
       && contentHash(original.key) === contentHash(row.key) && contentHash(original.value) === contentHash(measured);
   });
 }
+/** Check only authenticated carrier cardinality and exact original pointers, not physical extraction.
+ * @param {SourceInputsDocument} document @param {ObservationDocument | undefined} original */
+function modernInputsMatch(document, original) {
+  const { owner, inputs } = document.payload;
+  if (owner.kind !== 'admission' || !original) return false;
+  const pointer = (value, path) => sameReference(value?.source, owner.document)
+    && contentHash(value.path) === contentHash(path);
+  if (original.kind === 'sealed_snapshot') {
+    const snapshots = inputs.filter(row => row.kind === 'snapshot');
+    return snapshots.length === 1 && pointer(snapshots[0].origin, ['payload']);
+  }
+  if (original.kind !== 'direct_companion' || !directBody(original.payload)) return false;
+  const rows = inputs.filter(row => row.kind === 'physical-measurement'), body = original.payload;
+  if (rows.length !== body.observations.length) return false;
+  return rows.every((row, index) => {
+    const source = body.observations[index], path = body.raw.type === 'report_skunk_damage'
+      ? ['payload', 'raw', 'entries', index] : ['payload', 'raw'];
+    return row.data.factKind === source.kind && pointer(row.origin, path)
+      && row.reference.evidenceRefs.length === source.refs.length
+      && row.reference.evidenceRefs.every((proof, proofIndex) =>
+        pointer(proof, ['payload', 'observations', index, 'refs', proofIndex]));
+  });
+}
 
-/** @param {DraftRoom} room @param {ObservationRecords | undefined} records @param {number} roomRound
- * @returns {ObservationScope} */
+/** @param {DraftRoom} room @param {ObservationRecords | undefined} records @param {number} roomRound @returns {ObservationScope} */
 function selectedScope(room, records, roomRound) {
   return { roomId: room.id, roomRound, attemptId: records?.attempt?.id ?? records?.scope?.attemptId ?? null,
     gameUuid: records?.scope?.gameUuid ?? null };
 }
+/** Exact own-path resolution is restricted to the originals of validated canonical documents.
+ * @param {Map<string, ObservationDocument>} originals @param {SourceValueRef} pointer @returns {unknown} */
+function sourceValue(originals, pointer) {
+  if (!pointer || Object.keys(pointer).sort().join(',') !== 'path,source' || !pointer.source
+    || Object.keys(pointer.source).sort().join(',') !== 'documentHash,kind' || !Array.isArray(pointer.path))
+    throw new TypeError('Invalid source value reference');
+  let value = originals.get(keyOf(pointer.source));
+  if (!value) throw new TypeError('Source value original is not in the validated closure');
+  for (const key of pointer.path) {
+    if (!(typeof key === 'string' || Number.isSafeInteger(key) && key >= 0)
+      || !(object(value) || Array.isArray(value)) || !Object.hasOwn(value, key))
+      throw new TypeError('Source value original path is missing');
+    value = value[key];
+  }
+  return value;
+}
 
-/** Exact repository resolution belongs to this boundary, never to a fact or animal reader.
- * The caller supplies the selected section; a historical round cannot inherit current evidence.
+/** Resolve exact O dependencies and typed documents only. No legacy business parser or row compiler runs here.
  * @param {DraftRoom} room @param {DraftRoom['current'] | DraftRound} section @param {number} roomRound
  * @param {ObservationResolver} repository @param {{getVerifiedCardCatalog?: (...args: unknown[]) => unknown}} [options]
  * @returns {ObservationInputs} */
 export function resolveObservationInputs(room, section, roomRound, repository, options = {}) {
-  const records = section.records.observations, expectedScope = selectedScope(room, records, roomRound);
+  const records = section.records.observations, expected = selectedScope(room, records, roomRound), closed = new Map();
   /** @type {ObservationInputs} */
-  const inputs = { scope: records?.scope ?? null, snapshot: null, directObservations: [], factPool: null,
-    automatic: {}, formal: {}, penalties: [], registrations: [], diagnostics: [] };
-  if (!records?.scope || !sameObservationScope(records.scope, expectedScope)) {
+  const inputs = { scope: records?.scope ?? null, snapshot: null, selectedSnapshotAdmission: null,
+    admittedSnapshotAdmissions: [], sourceInputs: [], penalties: [], registrations: [], diagnostics: [],
+    resolveSourceValue(pointer) {
+      if (inputs.sourceInputs === null) throw new TypeError('Source inputs are invalid');
+      return sourceValue(closed, pointer);
+    } };
+  Object.defineProperty(inputs, 'resolveSourceValue', { value: inputs.resolveSourceValue, enumerable: false });
+  if (options.getVerifiedCardCatalog) Object.defineProperty(inputs, 'getVerifiedCardCatalog', {
+    value: options.getVerifiedCardCatalog, enumerable: false });
+  Object.defineProperty(inputs, 'admittedSnapshotAdmissions', { value: inputs.admittedSnapshotAdmissions, enumerable: false });
+  const invalid = reference => {
+    inputs.sourceInputs = null;
+    inputs.diagnostics.push({ code: 'observation_source_inputs_invalid', ...(reference ? { reference } : {}) });
+  };
+  if (!records?.scope || !sameObservationScope(records.scope, expected)) {
     inputs.diagnostics.push({ code: records?.scope ? 'observation_scope_mismatch' : 'observation_scope_missing',
-      expectedScope, actualScope: records?.scope ?? null });
+      expectedScope: expected, actualScope: records?.scope ?? null });
+    if (records?.sources?.length || records?.admissions?.length || records?.watermarks?.snapshot) invalid(null);
     return immutable(inputs);
   }
-  const admissions = records.admissions ?? [], selectedSnapshot = records.watermarks?.snapshot, admittedSnapshots = [];
-  /** @type {SealedSnapshotAdmission | undefined} */
-  let selectedAdmission, admittedDirect = false;
-  /** @type {{reference: NonNullable<ObservationDiagnostic['reference']>, document: ObservationDocument}[]} */
-  const legacy = [];
-  /** @type {{reference: NonNullable<ObservationDiagnostic['reference']>, document: ObservationDocument}[]} */
-  const penaltyDocuments = [];
-  /** @type {typeof penaltyDocuments} */
-  const registrationDocuments = [];
-  let penaltyOriginal, registrationOriginal, registrationClaim;
-  const validPenaltyOriginals = [], validRegistrationOriginals = [];
-  const seen = new Set();
-  for (const reference of records.sources ?? []) {
-    const key = `${reference.kind}:${reference.documentHash}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    /** @type {ObservationDocument | null} */
+  const references = [...new Map((records.sources ?? []).map(reference => [keyOf(reference), reference])).values()];
+  // Keep the FIRST reference occurrence; duplicate equal refs never alter selection or admission order.
+  const legacySources = references.filter(legacyKind), documents = new Map(), canonical = [], sidecars = [];
+  const admissions = records.admissions ?? [], validAdmissions = new Map(), snapshotAdmissions = new Map();
+  for (const reference of references) {
     let document;
     try { document = repository.resolve(reference); }
     catch (error) {
       if (!(error instanceof Error) || !error.message.startsWith('invalid_observation_source:')) throw error;
+      document = null;
       inputs.diagnostics.push({ code: 'observation_document_invalid', reference });
-      if (reference.kind === 'penalty_inputs') inputs.penalties = null;
-      if (reference.kind === 'registration_inputs' || reference.kind === 'legacy_automatic') {
-        inputs.registrations = null;
-        inputs.diagnostics.push({ code: 'observation_registration_inputs_invalid', reference });
-      }
+    }
+    if (!document || document.kind !== reference.kind || contentHash(document) !== reference.documentHash) {
+      if (!document) inputs.diagnostics.push({ code: 'observation_document_missing', reference });
+      else inputs.diagnostics.push({ code: 'observation_document_invalid', reference });
+      invalid(reference);
+      if (reference.kind === 'penalty_inputs' || reference.kind === 'legacy_automatic') inputs.penalties = null;
+      if (reference.kind === 'registration_inputs' || reference.kind === 'legacy_automatic') inputs.registrations = null;
       continue;
     }
-    if (!document) {
-      inputs.diagnostics.push({ code: 'observation_document_missing', reference });
-      if (reference.kind === 'penalty_inputs') inputs.penalties = null;
-      if (reference.kind === 'registration_inputs' || reference.kind === 'legacy_automatic') {
-        inputs.registrations = null;
-        inputs.diagnostics.push({ code: 'observation_registration_inputs_invalid', reference });
-      }
-      continue;
-    }
+    documents.set(keyOf(reference), document);
+    if (document.kind === 'source_inputs') { canonical.push({ reference, document }); continue; }
+    if (['penalty_inputs', 'registration_inputs'].includes(document.kind)) { sidecars.push({ reference, document }); continue; }
     if (document.kind === 'sealed_snapshot') {
-      if (!sealedBody(document.payload) || !sameObservationScope(document.payload, expectedScope)) {
-        inputs.diagnostics.push({ code: 'observation_document_invalid', reference }); continue;
-      }
+      if (!sealedBody(document.payload) || !sameObservationScope(document.payload, expected)) { invalid(reference); continue; }
       const snapshot = document.payload;
       const matching = admissions.filter(/** @returns {row is SealedSnapshotAdmission} */ row =>
         sameReference(row.document, reference) && 'digest' in row && validSealAdmission(row, snapshot));
-      const admission = matching.at(-1);
-      if (!admission) { inputs.diagnostics.push({ code: 'observation_document_invalid', reference }); continue; }
-      for (const event of matching) admittedSnapshots.push({ snapshot, admission: event });
-      if (sameReference(reference, selectedSnapshot)) { inputs.snapshot = snapshot; selectedAdmission = admission; }
+      if (!matching.length) { invalid(reference); continue; }
+      for (const admission of matching) {
+        validAdmissions.set(`${admission.id}:${keyOf(reference)}`, admission);
+        snapshotAdmissions.set(admission, snapshot);
+      }
+      if (sameReference(reference, records.watermarks?.snapshot)) {
+        inputs.snapshot = snapshot;
+        inputs.selectedSnapshotAdmission = immutable(structuredClone(matching.at(-1) ?? null));
+      }
     } else if (document.kind === 'direct_companion') {
       const admission = admissions.find(row => sameReference(row.document, reference) && row.kind === 'companion_observation');
-      if (!admission || !directBody(document.payload) || !sameObservationScope(document.payload.scope, expectedScope)
-        || admission.id !== document.payload.history.id || admission.at !== document.payload.history.at
-        || admission.kind !== document.payload.history.kind || !('type' in admission)
-        || admission.type !== document.payload.history.type || admission.source !== document.payload.history.source) {
-        inputs.diagnostics.push({ code: 'observation_document_invalid', reference }); continue;
+      const body = document.payload;
+      if (!admission || !directBody(body) || !sameObservationScope(body.scope, expected)
+        || admission.id !== body.history.id || admission.at !== body.history.at || !('type' in admission)
+        || admission.type !== body.history.type || admission.source !== body.history.source) { invalid(reference); continue; }
+      validAdmissions.set(`${admission.id}:${keyOf(reference)}`, admission);
+    }
+  }
+  if (records.watermarks?.snapshot && !inputs.snapshot) invalid(records.watermarks.snapshot);
+  const allowUnboundGame = inputs.snapshot !== null, conversions = [], admitted = new Map();
+  for (const { reference, document } of canonical) {
+    try {
+      assertSourceInputsClosure(document, { resolve: source => documents.get(keyOf(source)) ?? null, allowUnboundGame });
+      const payload = document.payload, owner = payload.owner;
+      const eligible = sameObservationScope(payload.scope, expected) || allowUnboundGame && payload.scope.gameUuid === null
+        && sameObservationAttempt(payload.scope, expected);
+      if (!eligible) throw new TypeError('Canonical source scope does not match the selected section');
+      if (owner.kind === 'conversion') {
+        if (contentHash(payload.legacySources) !== contentHash(legacySources)) throw new TypeError('Legacy source manifest differs');
+        conversions.push(document);
+      } else {
+        const ownerKey = `${owner.id}:${keyOf(owner.document)}`;
+        if (!validAdmissions.has(ownerKey) || admitted.has(ownerKey)
+          || !modernInputsMatch(document, documents.get(keyOf(owner.document))))
+          throw new TypeError('Canonical source admission is missing or conflicting');
+        admitted.set(ownerKey, document);
       }
-      inputs.directObservations.push(...document.payload.observations);
-      admittedDirect = true;
-    } else if (document.kind === 'penalty_inputs') penaltyDocuments.push({ reference, document });
-    else if (document.kind === 'registration_inputs') registrationDocuments.push({ reference, document });
-    else legacy.push({ reference, document });
-  }
-  for (const { document, reference } of legacy) {
-    const parsed = parseLegacyObservationDocument(document, expectedScope, { allowUnboundGame: inputs.snapshot !== null });
-    inputs.diagnostics.push(...parsed.diagnostics.map(row => ({ ...row, reference })));
-    if (Object.hasOwn(parsed.automatic ?? {}, 'formalExecutionPenalties')) {
-      penaltyOriginal = { reference, document };
-      validPenaltyOriginals.push(penaltyOriginal);
+      for (const original of payload.originals) closed.set(keyOf(original), documents.get(keyOf(original)));
+    } catch (error) {
+      if (!(error instanceof TypeError) || !error.message.startsWith('invalid_source_inputs:')
+        && !/^(Canonical source|Legacy source)/.test(error.message)) throw error;
+      invalid(reference);
     }
-    if (object(document.payload) && document.payload.field === 'ingestSettlementLedger') registrationClaim = reference;
-    if (Object.hasOwn(parsed.automatic ?? {}, 'ingestSettlementLedger')) {
-      registrationOriginal = { reference, document };
-      validRegistrationOriginals.push(registrationOriginal);
+  }
+  if (conversions.length > 1 || legacySources.length && conversions.length !== 1) invalid(conversions[0]?.payload.originals[0]);
+  for (const admission of admissions) {
+    const ownerKey = `${admission.id}:${keyOf(admission.document)}`;
+    if (!validAdmissions.has(ownerKey) || !admitted.has(ownerKey)) invalid(admission.document);
+  }
+  const conversion = conversions.length === 1 ? conversions[0] : null;
+  const selectedOriginals = conversion?.payload.originals ?? [];
+  // The conversion attests selected references. Only envelope field/scope is inspected, never original value.
+  /** @param {'penalty_inputs'|'registration_inputs'} kind @param {string} field
+   * @param {(value:unknown)=>boolean} guard */
+  const selectedSidecar = (kind, field, guard) => {
+    const original = selectedOriginals.find(source => {
+      const body = documents.get(keyOf(source));
+      return source.kind === 'legacy_automatic' && object(body?.payload) && body.payload.field === field;
+    });
+    const matching = [];
+    let corrupt = false;
+    for (const row of sidecars.filter(row => row.document.kind === kind)) {
+      const body = row.document;
+      if (!guard(body) || !object(body.payload) || !object(body.payload.source)) { corrupt = true; continue; }
+      const raw = documents.get(keyOf(body.payload.source));
+      if (!object(raw?.payload) || !sameObservationScope(body.payload.scope, raw.payload.scope)
+        || raw.kind !== 'legacy_automatic' || raw.payload.field !== field) corrupt = true;
+      else if (sameReference(body.payload.source, original)) matching.push(body);
     }
-    Object.assign(inputs.automatic, parsed.automatic);
-    Object.assign(inputs.formal, parsed.formal);
-  }
-  // Canonical penalties have their own hash and an exact original reference. Never compile on read.
-  const matchingPenalties = [];
-  for (const { reference, document } of penaltyDocuments) {
-    const valid = isPenaltyInputDocument(document);
-    const original = valid && validPenaltyOriginals.find(row => sameReference(row.reference, document.payload.source));
-    const originalScope = original && object(original.document.payload) ? original.document.payload.scope : null;
-    const scope = valid ? document.payload.scope : null;
-    const eligibleScope = sameObservationScope(scope, expectedScope) || inputs.snapshot !== null
-      && object(scope) && scope.gameUuid === null && sameObservationAttempt(scope, expectedScope);
-    if (!valid || !original || !object(original.document.payload)
-      || original.document.payload.field !== 'formalExecutionPenalties'
-      || !object(originalScope) || !scope || !['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => scope[key] === originalScope[key])
-      || !eligibleScope) {
-      inputs.diagnostics.push({ code: 'observation_penalty_inputs_invalid', reference });
-      inputs.penalties = null;
-    } else if (penaltyOriginal && sameReference(document.payload.source, penaltyOriginal.reference))
-      matchingPenalties.push(document.payload.value);
-  }
-  if (penaltyOriginal) {
-    if (matchingPenalties.length !== 1 || inputs.penalties === null) {
-      inputs.penalties = null;
-      inputs.diagnostics.push({ code: 'observation_penalty_inputs_invalid', reference: penaltyOriginal.reference });
-    } else inputs.penalties = matchingPenalties[0];
-  }
-  const matchingRegistrations = [];
-  for (const { reference, document } of registrationDocuments) {
-    const valid = isRegistrationInputDocument(document);
-    const original = valid && validRegistrationOriginals.find(row => sameReference(row.reference, document.payload.source));
-    const originalScope = original && object(original.document.payload) ? original.document.payload.scope : null;
-    const scope = valid ? document.payload.scope : null;
-    const eligibleScope = sameObservationScope(scope, expectedScope) || inputs.snapshot !== null
-      && object(scope) && scope.gameUuid === null && sameObservationAttempt(scope, expectedScope);
-    if (!valid || !original || !object(originalScope) || !scope
-      || !['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => scope[key] === originalScope[key]) || !eligibleScope) {
-      inputs.registrations = null;
-      inputs.diagnostics.push({ code: 'observation_registration_inputs_invalid', reference });
-    } else if (registrationOriginal && sameReference(document.payload.source, registrationOriginal.reference))
-      matchingRegistrations.push(document.payload.value);
-  }
-  if (registrationOriginal || registrationClaim) {
-    if (matchingRegistrations.length !== 1 || inputs.registrations === null) {
-      inputs.registrations = null;
-      inputs.diagnostics.push({ code: 'observation_registration_inputs_invalid', reference: registrationOriginal?.reference ?? registrationClaim });
-    } else inputs.registrations = matchingRegistrations[0];
-  }
-  if (selectedSnapshot && !inputs.snapshot && !inputs.diagnostics.some(row => sameReference(row.reference, selectedSnapshot)))
-    inputs.diagnostics.push({ code: 'observation_document_missing', reference: selectedSnapshot });
-  // Original legacy values remain immutable outside the room. Scope adoption follows a real sealed admission.
-  const ledger = inputs.automatic.ingestSettlementLedger, ledgerScope = ledger?.scope;
-  if (inputs.snapshot && ledger && ledgerScope?.gameUuid === null && sameObservationAttempt(ledgerScope, expectedScope))
-    inputs.automatic.ingestSettlementLedger = { ...ledger, scope: { ...expectedScope } };
-  if (admittedSnapshots.some(row => row.admission.coinCapUpdates?.length)) {
-    const ordered = admittedSnapshots.sort((left, right) => admissions.indexOf(left.admission) - admissions.indexOf(right.admission));
-    inputs.automatic.achievementReports = reconstructCoinCapReports(inputs.automatic.achievementReports, ordered);
-  }
-  if (admittedDirect || inputs.snapshot) {
-    inputs.formal.enabled = true;
-    inputs.formal.version = 2;
-    inputs.formal.roomRound = roomRound;
-    inputs.formal.gameUuid = expectedScope.gameUuid;
-  }
-  const carrier = { ...room, roundNumber: roomRound, current: section, observationInputs: inputs };
-  if (inputs.snapshot && selectedAdmission) {
-    const observedRoom = { ...carrier, players: selectedAdmission.players };
-    if (records.watermarks?.gameClockBinding?.snapshotDigest === inputs.snapshot.digest) {
-      const { clock } = readAdmittedSnapshotClock(inputs.snapshot, observedRoom);
-      inputs.formal.gameClock = clock;
-      inputs.formal.gameClockBinding = records.watermarks.gameClockBinding;
-      inputs.formal.gameClockRevision = records.watermarks.gameClockRevision;
+    const claimed = legacySources.some(source => {
+      const body = documents.get(keyOf(source));
+      return source.kind === 'legacy_automatic' && object(body?.payload) && body.payload.field === field;
+    });
+    return { invalid: corrupt || (claimed || original ? !original || matching.length !== 1 : false),
+      document: matching.length === 1 ? matching[0] : null, original };
+  };
+  const penalty = selectedSidecar('penalty_inputs', 'formalExecutionPenalties', isPenaltyInputDocument);
+  if (penalty.invalid) {
+    inputs.penalties = null; inputs.diagnostics.push({ code: 'observation_penalty_inputs_invalid' });
+  } else if (isPenaltyInputDocument(penalty.document)) inputs.penalties = penalty.document.payload.value;
+  const registration = selectedSidecar('registration_inputs', 'ingestSettlementLedger', isRegistrationInputDocument);
+  if (registration.invalid) {
+    inputs.registrations = null; inputs.diagnostics.push({ code: 'observation_registration_inputs_invalid' });
+  } else if (isRegistrationInputDocument(registration.document)) inputs.registrations = registration.document.payload.value;
+  if (inputs.sourceInputs !== null) {
+    const ordered = [...(conversion?.payload.inputs ?? [])];
+    for (const admission of admissions) {
+      const document = admitted.get(`${admission.id}:${keyOf(admission.document)}`);
+      if (document) ordered.push(...document.payload.inputs.filter(row => row.kind !== 'snapshot'
+        || sameReference(admission.document, records.watermarks?.snapshot)));
     }
-    const extracted = buildIngestFactPool(observedRoom, inputs.snapshot, options);
-    inputs.factPool = { ...extracted, facts: mergeObservations(extracted.facts, inputs.directObservations) };
-  } else if (inputs.directObservations.length) {
-    inputs.factPool = { scope: expectedScope, snapshotDigest: '', sourceWatermarks: {},
-      facts: mergeObservations([], inputs.directObservations) };
+    inputs.sourceInputs = ordered;
   }
+  for (const admission of admissions) if ('digest' in admission && inputs.sourceInputs !== null
+    && snapshotAdmissions.has(admission) && admitted.has(`${admission.id}:${keyOf(admission.document)}`)) {
+    inputs.admittedSnapshotAdmissions.push({ snapshot: snapshotAdmissions.get(admission), admission: immutable(structuredClone(admission)) });
+  }
+  immutable(inputs.admittedSnapshotAdmissions);
   return immutable(inputs);
 }

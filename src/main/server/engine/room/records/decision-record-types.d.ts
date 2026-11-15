@@ -65,18 +65,26 @@ export type DeclarationReview<K extends ReviewAnimal = ReviewAnimal> = Declarati
 };
 
 /** A review may qualify either a same-id human claim or a same-id automatic observation, or both.
- * No current automatic authority, source, ingestCombat or evidenceRefs is copied into a J review. */
+ * No current automatic authority, source or evidenceRefs is copied into a J review. */
 export interface ReportReview {
   id: string; status?: ReviewStatus; resolvedAt?: string | null; resolvedBy?: DecisionActor | null;
   judgeNote?: string; withdrawnAt?: string; withdrawnBy?: DecisionActor;
   revokedAt?: string; revokedBy?: DecisionActor;
+  /** Immutable original signature-domain audit only; no business reader may qualify from this leaf. */
+  ingestCombat?: import('./observation-input-types.js').OriginalObservationValue;
 }
 export interface ReportManualHistory {
   id: string; kind: string; at: string; actor: DecisionActor;
   /** Original previous F/J/O snapshot only, never promoted to a current observation. */
   previous?: JsonValue;
 }
-export interface CombatEventReview extends ReportReview { manualHistory?: ReportManualHistory[]; observationHistory?: ReportManualHistory[] }
+export interface CombatEventReview extends ReportReview {
+  manualHistory?: ReportManualHistory[]; observationHistory?: ReportManualHistory[];
+  /** Unmodified original signature/audit carriers only; business reads use F.triggerEvidence. */
+  ingestPufferfishManualTrigger?: import('./observation-input-types.js').OriginalObservationValue;
+  ingestPufferfishTrigger?: import('./observation-input-types.js').OriginalObservationValue;
+  ingestPufferfish?: import('./observation-input-types.js').OriginalObservationValue;
+}
 export interface CombatClaimReview extends ReportReview {
   eventId?: string | null; automatic?: boolean; sourceType?: 'directCombatWithdrawal'; directEventId?: string;
   /** A withdrawal's frozen review/observation snapshot; the physical input remains in F. */
@@ -90,8 +98,10 @@ export interface DamageReviewHistory {
   id: string; decision: 'revise' | 'withdraw'; actor: DecisionActor; at: string; note: string;
   previous: { status?: ReviewStatus; reportRevision?: number; judgeNote?: string };
 }
+export interface DamageObservationHistory extends Omit<DamageReviewHistory, 'previous'> { previous: JsonValue }
 export interface DamageClaimReview extends ReportReview {
   reportRevision?: number; manualRevisionHistory?: DamageReviewHistory[];
+  observationHistory?: DamageObservationHistory[];
 }
 export interface AchievementReviewRevision {
   status?: ReviewStatus; resolvedAt?: string | null; resolvedBy?: DecisionActor | null; judgeNote?: string;
@@ -103,6 +113,8 @@ export interface AchievementClaimReview extends ReportReview {
   revisions?: (AchievementReviewRevision | JsonValue)[];
 }
 export interface CoverageClaimReview extends ReportReview {
+  /** Stored result of the original human/active source gate; absence means no original gate. */
+  sourceEligibility?: 'human-active' | 'ineligible';
   invalidatedAt?: string; invalidatedReason?: string;
 }
 export interface CoverageReviewHistory extends CoverageClaimReview { replacedAt?: string }

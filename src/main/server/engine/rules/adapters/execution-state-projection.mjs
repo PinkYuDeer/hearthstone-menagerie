@@ -16,8 +16,8 @@ function verdict(rows, groups) {
   return observations.some(row => row.state === 'violated') ? 'violation'
     : observations.length > 0 && observations.every(row => row.state === 'notApplicable') ? 'not_applicable' : 'confirmed';
 }
-function statusFor({ use, instance, effects, needs, work, groups, notice, god, ineffective, immune, awaitingTarget, awaitingArmor }) {
-  if (use.withdrawn || use.withdrawnAt || use.withdrawnWithRequestId || use.status === 'rejected' || instance.state === 'revoked')
+function statusFor({ use, review, declared, instance, effects, needs, work, groups, notice, god, ineffective, immune, awaitingTarget, awaitingArmor }) {
+  if (use.withdrawal?.active || review?.status === 'rejected' || instance.state === 'revoked')
     return 'ineffective';
   if (ineffective && !immune) return 'ineffective';
   if (god.awaitingBinding) return 'awaiting_target';
@@ -26,7 +26,7 @@ function statusFor({ use, instance, effects, needs, work, groups, notice, god, i
   if (awaitingArmor) return 'awaiting_armor';
   if (awaitingTarget) return 'awaiting_target';
   if (immune) return 'immune';
-  if (use.status !== 'approved') return 'pending_evidence';
+  if (declared && review?.status !== 'approved') return 'pending_evidence';
   const executions = work.filter(row => row.kind === 'confirmExecution'), evidence = work.filter(row => row.kind === 'evidence');
   const notifications = work.filter(row => row.kind === 'notify');
   const completed = executions.length > 0 && executions.every(row => row.state === 'completed');
@@ -50,7 +50,7 @@ function statusFor({ use, instance, effects, needs, work, groups, notice, god, i
 export function projectExecutionStates(room, derivation, { notices } = {}) {
   notices ??= projectSkillNotices(room, derivation, { isJudge: true, includeClosed: true });
   const result = {}, obligations = Object.values(derivation.obligationState ?? {});
-  for (const { use, instance, identity, effects } of projectionUses(derivation)) {
+  for (const { use, review, declared, instance, identity, effects } of projectionUses(derivation)) {
     const notice = notices.find(row => row.requestId === use.id);
     const needs = needsForUse(derivation, use, instance);
     const work = obligations.filter(row => row.useId === use.id && row.instanceId === instance.instanceId && active(row)
@@ -59,12 +59,12 @@ export function projectExecutionStates(room, derivation, { notices } = {}) {
     const god = godState(instance, effects, derivation.terminal);
     const constraints = effects.filter(row => row.kind === 'constraint');
     const immune = notice?.immune === true || constraints.length > 0 && constraints.every(row => row.immune);
-    const ineffective = use.withdrawn || !!use.withdrawnAt || !!use.withdrawnWithRequestId || use.status === 'rejected'
+    const ineffective = use.withdrawal?.active || review?.status === 'rejected'
       || instance.state === 'revoked' || inactive(instance, effects, derivation.terminal) || notice?.ineffective === true && !immune;
     const awaitingTarget = !ineffective && !immune && needs.some(row => targetKinds.has(row.query.kind));
     const awaitingArmor = !ineffective && needs.some(row => row.query.kind === 'goshawk.armor');
     const targetIds = notice?.targetIds ?? unique(effects.filter(row => row.kind !== 'note' && !row.immune).map(row => row.recipient));
-    const executionStatus = statusFor({ use, instance, effects, needs, work, groups, notice, god, ineffective, immune, awaitingTarget, awaitingArmor });
+    const executionStatus = statusFor({ use, review, declared, instance, effects, needs, work, groups, notice, god, ineffective, immune, awaitingTarget, awaitingArmor });
     const acknowledgements = work.filter(row => row.kind === 'acknowledge');
     const state = { ...(notice ?? {}), requestId: use.id, useId: use.id, instanceId: instance.instanceId,
       ownerId: instance.owner, origin: instance.origin, subjectId: instance.subject, animalKey: instance.animalKey,

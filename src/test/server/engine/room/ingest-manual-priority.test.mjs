@@ -1,3 +1,4 @@
+import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceScenario, declare } from '#test/server/support/room.mjs';
@@ -241,7 +242,7 @@ test('R1.5 提取失败原子回滚：新封印的提取器抛错 → 命令报�
     opponent: Array.from({ length: 7 }, (_, index) => boardUnit('NEUTRAL', index + 1, 4)) });
   const first = combatBoardSnapshot(s, [capture]);
   applyEvidence(s, first, { getVerifiedCardCatalog });
-  const before = structuredClone(privateRoom(s)), pool = structuredClone(before.observationInputs.factPool);
+  const before = structuredClone(privateRoom(s)), pool = structuredClone(automaticFactPool(privateRoom(s)));
   // A changed capture is a new sealed upload; its extraction must be all-or-nothing.
   const next = combatBoardSnapshot(s, [combatBoardCapture({ friendly: [boardUnit('DUAL', 1)], health: 25 })]);
   const failure = new Error('injected fact extractor failure');
@@ -253,7 +254,7 @@ test('R1.5 提取失败原子回滚：新封印的提取器抛错 → 命令报�
   assert.throws(() => applyEvidence(s, next, { getVerifiedCardCatalog: () => broken }), /injected fact extractor failure/);
   assert.ok(reads > 0, 'the real board extractor reached the injected card lookup failure');
   assert.deepEqual(privateRoom(s), before);
-  assert.deepEqual(privateRoom(s).observationInputs.factPool, pool);
+  assert.deepEqual(automaticFactPool(privateRoom(s)), pool);
 });
 test('R1.5 旧人工战斗与自动对位共存 → 人工优先，列表按物理坐标只出现一次', () => {
   const s = sourceScenario('owl', 'native');
@@ -301,7 +302,7 @@ test('R1.5 自动事实事务：重放不增修订、旧水位不覆盖；撤销
 });
 test('R1.5 自动事实隐私：四个读取视角均不获得原始事实池或逐源证明', () => {
   const s = setup(); apply(s);
-  assert.ok(privateRoom(s).observationInputs.factPool);
+  assert.ok(automaticFactPool(privateRoom(s)));
   for (const token of [s.judge.token, s.players[0].token, s.players[1].token, null]) {
     const room = s.engine.getRoom(s.room.id, token);
     assert.equal(room.current.ingestFactPool, undefined);
@@ -313,11 +314,11 @@ test('R1.5 同封印重放：不重提取、不增修订；事实池是记录不
   const s = setup();
   const snapshot = opponentFactSnapshot(s);
   assert.equal(applyEvidence(s, snapshot).changed, true);
-  const room = privateRoom(s), pool = structuredClone(room.observationInputs.factPool), revision = s.room.revision;
+  const room = privateRoom(s), pool = structuredClone(automaticFactPool(room)), revision = s.room.revision;
   assert.equal(roomFacts(s).get('opponent.next', query(s)).state, 'known');
   assert.equal(applyEvidence(s, snapshot).changed, false);
   assert.equal(s.room.revision, revision);
-  assert.deepEqual(privateRoom(s).observationInputs.factPool, pool);
+  assert.deepEqual(automaticFactPool(privateRoom(s)), pool);
 });
 }
 

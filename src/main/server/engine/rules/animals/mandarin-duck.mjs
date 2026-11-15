@@ -90,15 +90,15 @@ const registrations = [
 // 计分：先确认真实绑定与苦命奖励，再按连通组执行原精确有理数平分与 K1 第二次平分。
 const identity = id => JSON.stringify(id);
 const pairKey = (left, right) => JSON.stringify([left, right].sort((a, b) => identity(a).localeCompare(identity(b))));
-const root = activation => `${activation.instance.instanceId}:${activation.use.useId}`;
-const declarationRef = activation => ({ kind: 'declaration', identity: { useId: activation.use.useId },
+const root = activation => `${activation.instance.instanceId}:${activation.use.id}`;
+const declarationRef = activation => ({ kind: 'declaration', identity: { useId: activation.use.id },
   key: { instanceId: activation.instance.instanceId }, source: 'recorded', visibility: 'public' });
 
 function binding(activation, ctx) {
   const subject = activation.instance.subject, target = activation.use?.payload.targetId;
   if (!ctx.players.some(player => player.id === target)) throw new TypeError('Invalid sharing target');
   if (subject === target) {
-    if (activation.instance.origin !== 'symbiosis' || activation.use?.declaredBeforeBinding !== true)
+    if (activation.instance.origin !== 'symbiosis' || activation.use?.beforeBinding !== true)
       throw new TypeError('Invalid sharing self target');
     return { inactive: 'boundSelf', needs: [] };
   }
@@ -132,9 +132,10 @@ function emitSharing(activation, ctx) {
   if (own.inactive) return { effects: [note(activation, 'share', { label: { key: own.inactive } })], needs: [] };
   if (own.needs.length) return { effects: [], needs: own.needs };
   const peers = ctx.instances.filter(instance => instance.animalKey === activation.instance.animalKey && instance.state === 'active')
-    .flatMap(instance => ctx.declarations.filter(use => use.instanceId === instance.instanceId && use.kind !== 'copy'
-      && use.status === 'approved' && !use.withdrawn).map(use => ({ instance, use, window: instance.grantWindow,
-      source: { useId: use.useId } })));
+    .flatMap(instance => ctx.links.links.filter(({ use, review, identity }) => identity?.instanceId === instance.instanceId
+      && use.kind !== 'copy'
+      && review?.status === 'approved' && !use.withdrawal?.active).map(({ use, review, identity }) => ({ instance, use, review, identity,
+      window: instance.grantWindow, source: { useId: use.id } })));
   const edge = edgesFor(peers, () => ctx).edges.find(row => row.key === own.key);
   if (!edge || root(edge.activation) !== root(activation)) return { effects: [], needs: [] };
   const ranks = [edge.subject, edge.target].map(playerId => ({ playerId, outcome: ctx.placement.rankOf(playerId) }));

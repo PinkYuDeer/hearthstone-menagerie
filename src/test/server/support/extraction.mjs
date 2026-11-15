@@ -12,7 +12,7 @@
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { readFileSync } from 'node:fs';
-import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
+import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
 import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap.mjs';
 
@@ -54,6 +54,7 @@ export function admitSnapshot(room, snapshot, { at, id, getVerifiedCardCatalog, 
   input = patched(input, coin.patch);
   const clock = snapshotClockPatch(input, snapshot);
   input = patched(input, clock.patch);
+  input = patched(input, finalizeSnapshotSourceInputs(input, view));
   const resolved = freeze(resolvedObservationRoom(input, view, options));
   view.commit();
   return { changed: true, room: resolved };

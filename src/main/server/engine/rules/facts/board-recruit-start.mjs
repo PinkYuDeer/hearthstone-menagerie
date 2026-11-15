@@ -1,4 +1,4 @@
-import { automaticObservationField, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
@@ -27,8 +27,8 @@ function boardValue(room, gameRound, value) {
 
 function recruitBoard(room, key = {}) {
   const { gameRound } = keyObject(key), scope = lionScope(room);
-  const row = automaticObservationField(room, observationScope(room),
-    'ingestSettlementLedger').value?.acceptedFacts?.roundStartBoards?.[gameRound];
+  const row = sourcesOf(room, 'accepted-physical').find(input => input.data.factKind === 'board.recruitStart'
+    && input.coordinates.gameRound === gameRound);
   const accepted = acceptedFact(room, row, value => value?.gameRound === gameRound && value.phase === 'recruit'
     && value.boundary === 'round_start', scope);
   if (accepted.state !== 'known') return accepted;
@@ -36,8 +36,8 @@ function recruitBoard(room, key = {}) {
   return { ...result, source: accepted.source, evidenceRefs: accepted.evidenceRefs };
 }
 
-const recruitKeys = room => Object.keys(automaticObservationField(room, observationScope(room),
-  'ingestSettlementLedger').value?.acceptedFacts?.roundStartBoards ?? {}).map(round => ({ gameRound: Number(round) }));
+const recruitKeys = room => sourcesOf(room, 'accepted-physical')
+  .filter(input => input.data.factKind === 'board.recruitStart').map(input => ({ gameRound: input.coordinates.gameRound }));
 
 const boardQualities = new Set(['observed', 'observed_partial', 'complete', 'observed_complete',
   'log_local_binding', 'manual_identity_binding']);

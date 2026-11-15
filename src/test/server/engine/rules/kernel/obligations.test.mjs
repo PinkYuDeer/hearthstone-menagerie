@@ -2,7 +2,8 @@ import { declarationUses, declarationReview } from '#server/engine/rules/shared/
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defineObligation, obligationKey, reconcileObligations, recordObligationReceipt,
-  verifiedStoredObligation, needObligations, deriveRecordObligations, roomRecords, RULE_SET } from '#server/engine/rules/index.mjs';
+  verifiedStoredObligation, needObligations, deriveRecordObligations, RULE_SET } from '#server/engine/rules/index.mjs';
+import { linkDeclarations } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
 
@@ -98,21 +99,28 @@ test('§7 audience work with several recipients → every recipient must actuall
   assert.equal(both[row.key].state, 'completed');
 });
 
+// This pure owner fixture authors canonical S/J; identity is queried by the real linker.
+function recordInput(use, review = null) {
+  const records = { draft: {}, declarations: { uses: [use], diceRolls: [] }, facts: {},
+    decisions: { declarationReviews: review ? [review] : [] }, receipts: {}, observations: {} };
+  const room = { current: { records } };
+  return { room, records, links: linkDeclarations(room, [], { animals: RULE_SET.animals }), needs: [], animals: RULE_SET.animals };
+}
+
 test('§7 pending declaration → review blocker; actual approval → completed; revised content → fresh work', () => {
-  const declaration = { useId: 'use', instanceId: 'native:p:lion', animalKey: 'lion', ownerId: 'p',
-    revision: 0, payload: { gameRound: 10 }, declarationPhase: 'playing', status: 'pending' };
-  const derive = (use, decisions = []) => deriveRecordObligations({ records: { declarations: [use], decisions }, needs: [] });
+  const declaration = { id: 'use', animalKey: 'lion', playerId: 'p', ownerId: 'p', actorType: 'player', kind: 'use',
+    revision: 0, payload: { gameRound: 10 }, submittedPhase: 'during', withdrawal: { active: false } };
+  const derive = (use, review = null) => deriveRecordObligations(recordInput(use, review));
   const first = derive(declaration), map = reconcileObligations(first);
   assert.equal(map[first[0].key].state, 'open');
   assert.ok(first[0].blocks.includes('playing->settlement'));
-  const approved = derive({ ...declaration, status: 'approved' }, [{ useId: 'use', kind: 'review',
-    status: 'approved', authority: 'human', at: 'reviewed' }]);
+  const approved = derive(declaration, { id: 'use', status: 'approved', reviewAuthority: 'human', resolvedAt: 'reviewed' });
   const done = reconcileObligations(approved, map);
   assert.equal(done[first[0].key].state, 'completed');
   assert.equal(done[first[0].key].generation, 1); assert.deepEqual(done[first[0].key].receipts, []);
   const revised = reconcileObligations(derive({ ...declaration, revision: 1, payload: { gameRound: 11 } }), done);
   assert.equal(revised[first[0].key].generation, 2); assert.equal(revised[first[0].key].state, 'open');
-  assert.deepEqual(derive({ ...declaration, withdrawn: true }), []);
+  assert.deepEqual(derive({ ...declaration, withdrawal: { active: true } }), []);
 });
 
 // 2026-11-08 约定（K3）：合法赛前声明经服务端校验后自动接受，声明审核由系统
@@ -122,7 +130,8 @@ for (const source of ['native', 'god']) test(`§7 real ${source} pregame declara
   s.act(source === 'god' ? 'request_god_skill' : 'request_skill', { payload: {} },
     source === 'god' ? s.judge : s.players[0]);
   const room = s.engine.getPrivateRoom(s.room.id);
-  const obligations = deriveRecordObligations({ records: roomRecords(room), needs: [], animals: RULE_SET.animals });
+  const obligations = deriveRecordObligations({ room, records: room.current.records,
+    links: linkDeclarations(room, [], { animals: RULE_SET.animals }), needs: [], animals: RULE_SET.animals });
   const request = declarationUses(room).findLast(row => source === 'god' ? row.actorType === 'god' : row.playerId === s.id(0));
   assert.equal(declarationReview(room, request).status, 'approved');
   const review = obligations.find(row => row.kind === 'review' && row.useId === request.id);
@@ -132,11 +141,10 @@ for (const source of ['native', 'god']) test(`§7 real ${source} pregame declara
 });
 
 test('§7 persisted pre/post stage codes and native definition stage → correct game exit', () => {
-  const declaration = { useId: 'post', instanceId: 'native:p:weasel', animalKey: 'weasel', ownerId: 'p',
-    revision: 0, payload: { targetId: 'other' }, status: 'pending' };
+  const declaration = { id: 'post', animalKey: 'weasel', playerId: 'p', ownerId: 'p', actorType: 'player', kind: 'use',
+    revision: 0, payload: { targetId: 'other' }, withdrawal: { active: false } };
   for (const phase of ['post', undefined]) {
-    const [review] = deriveRecordObligations({ records: { declarations: [{ ...declaration, declarationPhase: phase }], decisions: [] },
-      needs: [], animals: RULE_SET.animals });
+    const [review] = deriveRecordObligations(recordInput({ ...declaration, submittedPhase: phase }));
     assert.ok(review.blocks.includes('postgame->settlement'));
     assert.equal(review.blocks.includes('playing->settlement'), false);
   }

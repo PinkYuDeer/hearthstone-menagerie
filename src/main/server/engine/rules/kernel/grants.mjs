@@ -66,8 +66,9 @@ export function animalForUse(room, use, options = {}) {
 /** @param {DeclarationRoom} room
  * @param {typeof KERNEL_PARAMS} [params] */
 export function symbiosisWindow(room, params = KERNEL_PARAMS) {
-  const raw = room.current?.god?.effectStartRound ?? (room.roundNumber === 1 ? params.symbiosisFirstRound : 1);
-  const start = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+  const god = room.current?.god;
+  const start = god != null && Object.hasOwn(god, 'effectStartRound')
+    ? god.effectStartRound : room.roundNumber === 1 ? params.symbiosisFirstRound : 1;
   return from(start);
 }
 
@@ -86,7 +87,7 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
       animalKey: animalKeyOf(draftPick(room, player.id), { animals }), origin: 'native', window: whole() }));
   const god = room.current?.god;
   if (room.god?.id != null && room.current?.records?.draft?.godAnimalKey != null) choices.push({ owner: room.god.id,
-    subject: god?.boundPlayerId ?? null, animalKey: animalKeyOf(room.current.records?.draft?.godAnimalKey, { animals }),
+    subject: room.current?.records?.decisions?.godBinding?.playerId ?? god?.boundPlayerId ?? null, animalKey: animalKeyOf(room.current.records?.draft?.godAnimalKey, { animals }),
     origin: 'symbiosis', window: symbiosisWindow(room, params) });
   for (const originalChoice of choices) {
     const selectedAnimalKey = originalChoice.animalKey;

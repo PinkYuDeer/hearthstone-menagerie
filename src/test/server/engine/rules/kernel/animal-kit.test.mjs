@@ -134,9 +134,9 @@ test('animal-kit architecture §15.6: same operation replay → declarations loc
   fixture.replay();
   assert.deepEqual(fixture.persisted(), before); assert.equal(fixture.commands.length, commands);
   const built = fixture.build(ruleSet(animal(), [parrot]));
-  assert.equal(built.records.declarations.length, 1);
+  assert.equal(built.records.declarations.uses.length, 1);
   assert.equal(built.instances.filter(row => row.animalKey === 'dog').length, 2);
-  assert.equal(built.scoreInputs.activationInputs.filter(row => row.animalKey === 'dog').every(row => row.use === null), true);
+  assert.equal(runPipeline(built).activations.filter(row => row.instance.animalKey === 'dog').every(row => row.use === null), true);
   assert.equal(before.current.records.decisions.declarationReviews.length, 1);
   // A copied passive grant cannot own dice. Only an actual random declaration creates this lock.
   const lockedRules = ruleSet(koi);
@@ -144,7 +144,7 @@ test('animal-kit architecture §15.6: same operation replay → declarations loc
     .request('A', {}, { id: 'real-dice', stage: 'post', randomValues: [0, 1] });
   const lockedBefore = locked.persisted(); locked.replay();
   assert.deepEqual(locked.persisted(), lockedBefore);
-  assert.equal(locked.build(lockedRules).records.locks.length, 1);
+  assert.equal(locked.build(lockedRules).records.declarations.diceRolls.length, 1);
   assert.deepEqual(lockedBefore.current.records.declarations.diceRolls.map(row => row.dice), [[1, 2]]);
   assert.throws(() => fixture.request('B', { mode: 'copy', targetId: 'A' }, { id: 'another-copy', stage: 'pre' }));
   assert.throws(() => scenario({ ruleSet: null }).players(roster).pick('A', 'dog').request('A'), TypeError);
@@ -167,8 +167,8 @@ test('animal-kit architecture §15.6: native copy God and God-copy grants → re
   const built = fixture.build(ruleSet(animal(), [parrot])), grants = built.instances.filter(row => row.animalKey === 'dog');
   assert.deepEqual(grants.map(row => [row.origin, row.owner, row.subject, row.sourceUseId]),
     [['native', 'A', 'A', null], ['copy', 'B', 'B', 'copy-grant'], ['symbiosis', 'god', 'A', 'god-copy']]);
-  assert.equal(built.records.declarations.length, 2);
-  assert.equal(built.records.declarations.every(row => row.kind === 'copy'), true);
+  assert.equal(built.records.declarations.uses.length, 2);
+  assert.equal(built.records.declarations.uses.every(row => row.kind === 'copy'), true);
   withdrawUse(fixture, 'god-copy');
   assert.equal(fixture.build(ruleSet(animal(), [parrot])).instances.find(row => row.sourceUseId === 'god-copy').state, 'revoked');
   assert.equal(fixture.build(ruleSet(animal(), [parrot])).instances.find(row => row.origin === 'native'
@@ -180,12 +180,12 @@ test('animal-kit architecture §15.6: real declaration withdrawal and server loc
   const fixture = scenario({ ruleSet: rules }).players(roster).pick('A', 'koi').rankings(roster)
     .request('A', {}, { id: 'real-use', stage: 'post', randomValues: [0, 1] });
   const before = fixture.build(rules);
-  assert.equal(before.scoreInputs.activationInputs[0].use.useId, 'real-use');
+  assert.equal(runPipeline(before).activations[0].use.id, 'real-use');
   fixture.withdraw('real-use');
   const after = fixture.build(rules);
-  assert.equal(after.records.declarations[0].withdrawn, true);
-  assert.equal(after.scoreInputs.activationInputs.length, 0);
-  assert.deepEqual(after.records.locks, before.records.locks);
+  assert.equal(after.records.declarations.uses[0].withdrawal.active, true);
+  assert.equal(runPipeline(after).activations.length, 0);
+  assert.deepEqual(after.records.declarations.diceRolls, before.records.declarations.diceRolls);
   assert.throws(() => base().request('A'));
 });
 
@@ -197,10 +197,10 @@ test('animal-kit architecture §15.6: copy grant is withdrawn and regranted → 
   withdrawUse(fixture, 'old-grant');
   fixture.request('B', { mode: 'copy', targetId: 'A' }, { id: 'new-grant', stage: 'pre' });
   const built = fixture.build(rules);
-  const old = built.records.declarations.find(row => row.useId === 'old-use');
-  assert.equal(old.withdrawn, true); assert.equal(old.sourceUseId, 'old-grant');
+  const old = built.records.declarations.uses.find(row => row.id === 'old-use');
+  assert.equal(old.withdrawal.active, true); assert.equal(old.sourceUseId, 'old-grant');
   assert.equal(built.instances.find(row => row.origin === 'copy').sourceUseId, 'new-grant');
-  assert.equal(built.scoreInputs.activationInputs.some(row => row.useId === 'old-use'), false);
+  assert.equal(runPipeline(built).activations.some(row => row.use?.id === 'old-use'), false);
   assert.throws(() => withdrawUse(fixture, 'old-use'));
 });
 

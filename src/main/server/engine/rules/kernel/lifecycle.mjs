@@ -96,9 +96,8 @@ export function recordDeclarationWaivers(room, derivation, from, to, payload, tr
   if (!transaction?.id || !transaction.at || transaction.actorRole !== 'judge') throw new TypeError('Declaration waiver requires a judge transaction');
   const edge = `${from}->${to}`;
   const all = Object.values(derivation.obligationState), rows = openObligations(derivation.obligationState);
-  const declarationWaivers = Object.fromEntries(derivation.records.decisions.filter(row => row.kind === 'declarationWaiver')
-    .map(row => [row.transaction.id, row.transaction]));
-  const previous = declarationWaivers[transaction.id];
+  const declarationWaivers = derivation.records.decisions.declarationWaivers ?? {};
+  const previous = Object.hasOwn(declarationWaivers, transaction.id) ? declarationWaivers[transaction.id] : undefined;
   const waived = waiveDeclarations(room, rows, edge, payload);
   const keys = previous ? new Set([...waived.keys, ...previous.scope.map(row => row.key)]) : waived.keys;
   const scope = all.filter(row => keys.has(row.key)).map(({ key, digest, generation, state }) =>

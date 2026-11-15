@@ -1,4 +1,4 @@
-import { factRecordRows, factInput, factReviewState, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
+import { factRecordRows, factInput, factId, factPlayerId, factReviewState, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 // This projection is used only behind the authenticated, isolated test console.
 // Game observations and website declarations deliberately keep their own sources.
 const secret = /token|password|proof|cookie|secret|authorization|cipher/i;
@@ -20,6 +20,8 @@ export function websiteRecordsForDev(room, governance = []) {
     { ...room.current, siteGameNumber: currentNumber, confirmed: false }];
   for (const snapshot of snapshots) {
     const n = snapshot.siteGameNumber;
+    const selected = { id: room.id, roundNumber: n, current: snapshot,
+      observationInputs: snapshot.confirmed ? snapshot.observationInputs : room.observationInputs };
     // A committed current game also exists in history. Prefer its immutable copy.
     if (!snapshot.confirmed && (room.rounds ?? []).some(round => round.number === n && round.confirmedAt)) continue;
     const status = snapshot.confirmed ? 'confirmed' : 'current';
@@ -31,7 +33,7 @@ export function websiteRecordsForDev(room, governance = []) {
       binding: !snapshot.confirmed ? Object.values(room.liveTest?.automation?.participants ?? {}).find(p => p.roomPlayerId === player.id) ?? null : null,
     }, n, status);
     add('ranking', 'site_rankings', `ranks:${n}`, { rankings: snapshot.rankings ?? [],
-      eliminationRounds: eliminationValues({ current: snapshot }), confirmedAt: snapshot.confirmedAt ?? null }, n, status);
+      eliminationRounds: eliminationValues(selected), confirmedAt: snapshot.confirmedAt ?? null }, n, status);
     for (const declaration of snapshot.records.declarations.uses) {
       const review = snapshot.records.decisions.declarationReviews?.find(row => row.id === declaration.id);
       const execution = (snapshot.records.receipts.declarationReceipts ?? []).find(row => row.id === declaration.id);
@@ -51,11 +53,11 @@ export function websiteRecordsForDev(room, governance = []) {
       add('scoring', 'judge_adjustments', `adjustments:${n}`, snapshot.records.decisions.scoreAdjustments, n, status);
     if (snapshot.godResult) add('scoring', 'god_score', `god-score:${n}`, snapshot.godResult, n, status);
     for (const collection of ['combatEvents', 'combatClaims', 'battleClaims', 'achievementClaims', 'coverageClaims', 'damageClaims'])
-      for (const row of factRecordRows({ current: snapshot }, collection))
-        add('review', collection, factInput(row).id, row, n, factReviewState(row) ?? status);
-    for (const row of factRecordRows({ current: snapshot }, 'achievementClaims')) {
+      for (const row of factRecordRows(selected, collection))
+        add('review', collection, factId(row), row, n, factReviewState(row) ?? status);
+    for (const row of factRecordRows(selected, 'achievementClaims')) {
       const input = factInput(row);
-      if (Number.isSafeInteger(input.coinCap)) add('economy', 'declared_coin_cap', input.id, { ...input,
+      if (Number.isSafeInteger(input.coinCap)) add('economy', 'declared_coin_cap', factId(row), { ...input, id: factId(row), playerId: factPlayerId(row),
         origin: 'player_declaration', verified: factReviewState(row) === 'approved', automatic: false,
       }, n, factReviewState(row) ?? 'pending');
     }

@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, derive, createRoomFacts, readRoomScoreInputs } from '#server/engine/rules/index.mjs';
-import { readPreparationInputs } from '#server/engine/rules/adapters/preparation-inputs.mjs';
+import { RULE_SET, derive, createRoomFacts } from '#server/engine/rules/index.mjs';
+import { preparationWork } from '#server/engine/rules/kernel/preparation-work.mjs';
+import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
+import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
-// Pure adapter contract: scenarios author choices/declarations/facts; this
+// Pure preparation contract: scenarios author choices/declarations/facts; this
 // boundary consumes a derivation without requiring a finished score pipeline.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function setup({ animal = 'mouse', hostAnimal = 'elephant', matchRound = 1, bind = 'D' } = {}) {
@@ -15,24 +17,26 @@ function setup({ animal = 'mouse', hostAnimal = 'elephant', matchRound = 1, bind
 }
 function preparationDerivation(room) {
   const derived = derive(RULE_SET, room);
-  return { ...derived, scoreInputs: readRoomScoreInputs(room, derived) };
+  const runtime = prepareAnimalRuntime({ ...derived, constraints: RULE_SET.constraints });
+  return { ...derived, activations: runtime.activations };
 }
 function preparation(s, extra = {}) {
-  const room = s.productRoom(), derived = preparationDerivation(room);
-  return readPreparationInputs(room, { ...derived, facts: s.build(RULE_SET).facts,
-    obligations: [], ...extra });
+  const room = resolvedObservationRoom(s.productRoom(), s.observationRepository), derived = preparationDerivation(room);
+  return preparationWork(room, { ...derived, obligations: [], ...extra });
 }
 const timings = value => value.requiredTimings.map(row => row.playerId);
 
-test('first-game timing consumes the supplied activation inputs and never rebuilds a missing score context', () => {
+test('first-game timing consumes the supplied activations and never rebuilds missing canonical runtime inputs', () => {
   const s = setup({ animal: 'mouse' }); s.request('god', { targetId: 'C' }, { stage: 'pre' });
   const room = s.productRoom(), derived = preparationDerivation(room);
-  assert.deepEqual(timings(readPreparationInputs(room, { ...derived, obligations: [] })), ['B']);
-  const supplied = { ...derived, obligations: [], scoreInputs: { ...derived.scoreInputs, activationInputs: [] } };
+  assert.deepEqual(timings(preparationWork(room, { ...derived, obligations: [] })), ['B']);
+  const supplied = { ...derived, obligations: [], activations: [] };
   const before = structuredClone(room);
-  assert.deepEqual(timings(readPreparationInputs(room, supplied)), []);
-  const missing = { ...supplied }; delete missing.scoreInputs;
-  assert.throws(() => readPreparationInputs(room, missing), TypeError);
+  assert.deepEqual(timings(preparationWork(room, supplied)), []);
+  for (const key of ['activations', 'links']) {
+    const missing = { ...supplied }; delete missing[key];
+    assert.throws(() => preparationWork(room, missing), TypeError);
+  }
   assert.deepEqual(room, before);
 });
 
@@ -73,7 +77,7 @@ test('first-game physical entry: explicit fact correction changes panda timing e
   s.record('eliminationRound', { playerId: 'G' }, { gameRound: 6 }).record('eliminationRound', { playerId: 'H' }, { gameRound: 12 });
   const room = structuredClone(s.productRoom()); room.current.god.alivePlayerIds = ids.filter(id => id !== 'H');
   const derived = preparationDerivation(room), before = structuredClone(room);
-  const value = readPreparationInputs(room, { ...derived, facts: s.build(RULE_SET).facts, obligations: [] });
+  const value = preparationWork(room, { ...derived, facts: derived.facts, obligations: [] });
   assert.deepEqual(timings(value), ['B', 'C', 'D', 'E', 'F', 'H']);
   assert.deepEqual(room, before);
 });
@@ -125,14 +129,14 @@ test('current declarations: approved inputs and enforcement retained; withdrawn 
   s.request('god', { targetId: 'C' }, { stage: 'pre' });
   let room = s.productRoom();
   let derived = preparationDerivation(room);
-  let value = readPreparationInputs(room, { ...derived, obligations: [] });
+  let value = preparationWork(room, { ...derived, obligations: [] });
   assert.equal(value.declarations.every(row => row.enforced), true);
   assert.deepEqual(value.declarations.find(row => row.ownerId === 'A').uses, [{ useId: 'use:A', status: 'approved' }]);
   assert.deepEqual(value.declarations.find(row => row.origin === 'symbiosis').uses, [{ useId: 'use:god', status: 'approved' }]);
   s.withdraw('use:A').withdraw('use:god');
   room = s.productRoom();
   derived = preparationDerivation(room);
-  value = readPreparationInputs(room, { ...derived, obligations: [] });
+  value = preparationWork(room, { ...derived, obligations: [] });
   assert.equal(value.declarations.every(row => row.uses.length === 0), true);
 });
 
@@ -140,7 +144,7 @@ test('first-game timing: cached effect status cannot suppress a current accepted
   const s = setup({ animal: 'mouse' }); s.request('god', { targetId: 'C' }, { stage: 'pre' });
   const room = structuredClone(s.productRoom()); room.current.skills = [{ id: room.current.records.declarations.uses[0].id, effectStatus: 'ineffective' }];
   const derived = preparationDerivation(room);
-  const value = readPreparationInputs(room, { ...derived, obligations: [] });
+  const value = preparationWork(room, { ...derived, obligations: [] });
   assert.deepEqual(timings(value), ['B']);
   assert.equal(value.requiredTimings[0].outcome.state, 'unknown');
 });
@@ -156,7 +160,7 @@ test('first-game timing: passive host alone is not another panda recipient; nonp
 test('current declarations: unknown unimplemented definition never falls back to old skill metadata', () => {
   const s = setup(), room = s.productRoom(), derived = preparationDerivation(room);
   const instances = derived.instances.map(instance => ({ ...instance, definition: { key: instance.animalKey } }));
-  const value = readPreparationInputs(room, { ...derived, instances, obligations: [], facts: createRoomFacts(room) });
+  const value = preparationWork(room, { ...derived, instances, obligations: [], facts: createRoomFacts(room) });
   assert.deepEqual(value.declarations, []);
   assert.equal(room.current.records.draft.godAnimalKey, 'mouse');
 });

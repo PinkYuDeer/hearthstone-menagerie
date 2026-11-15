@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compilePenaltyInputDocument, isPenaltyInputDocument } from '#server/engine/room/records/penalty-inputs.mjs';
+import { compilePenaltyInputDocument } from '#scripts/maintenance/room-record-conversion/penalty-inputs.mjs';
+import { isPenaltyInputDocument } from '#server/engine/room/records/penalty-inputs.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
-import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
+import { gameObservations } from '#server/engine/rules/kernel/game-context.mjs';
 import { convertObservationsSection } from '#scripts/maintenance/room-record-conversion/observations.mjs';
+import { decodeLegacySourceSet } from '#scripts/maintenance/room-record-conversion/source-input-decoder.mjs';
+import { parseLegacyObservationDocument } from '#scripts/maintenance/room-record-conversion/legacy-observation-document.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import { canonicalJson, contentHash } from '#server/ingest/service/store.mjs';
@@ -33,11 +36,20 @@ function original(context, value, scope = context.scope) {
   return { document, reference };
 }
 
+function authoredSources(context) {
+  const sources = context.records.sources.filter(reference => reference.kind !== 'source_inputs'
+    || context.view.resolve(reference)?.payload.owner.kind !== 'conversion');
+  const document = decodeLegacySourceSet({ scope: context.records.scope, sources, resolve: context.view.resolve,
+    allowUnboundGame: resolve(context.input, context.view).snapshot !== null });
+  context.records.sources = [...sources, context.view.stage(document)];
+}
+
 function compiled(context, raw, change = () => {}) {
   const document = compilePenaltyInputDocument(raw.reference, raw.document);
   change(document.payload);
   const reference = context.view.stage(document);
   context.records.sources.push(reference);
+  authoredSources(context);
   return { document, reference };
 }
 
@@ -110,8 +122,8 @@ test('penalty compiler: exact original bytes/hash/ref survive a separately hashe
 });
 
 for (const [name, row, expected] of [
-  ['sparse row', { source: 'human', playerId: 'A' }, { source: 'human', playerId: 'A', authority: 'ingest_auto' }],
-  ['explicit automatic authority', { authority: 'ingest_auto' }, { authority: 'ingest_auto' }],
+  ['sparse row', { source: 'human', playerId: 'A' }, { source: 'human', playerId: 'A', authority: 'automatic' }],
+  ['explicit automatic authority', { authority: 'ingest_auto' }, { authority: 'automatic' }],
   ['explicit human authority', { authority: 'human' }, { authority: 'human' }],
 ]) {
   test(`penalty compiler: ${name} preserves omission instead of inventing id/active/bindings`, () => {
@@ -205,10 +217,11 @@ test('penalty conversion: first kind/hash dedup makes [A,B,A] choose B, not reve
   context.records.sources.push(structuredClone(a.reference));
   const originalRefs = structuredClone(context.records.sources);
   assert.equal(convert(context), true);
-  const canonicalRef = context.records.sources.at(-1), document = context.view.resolve(canonicalRef);
-  assert.deepEqual(context.records.sources.slice(0, -1), originalRefs);
+  const canonicalRef = context.records.sources.find(reference => reference.kind === 'penalty_inputs');
+  const document = context.view.resolve(canonicalRef);
+  assert.deepEqual(context.records.sources.filter(reference => !['penalty_inputs', 'source_inputs'].includes(reference.kind)), originalRefs);
   assert.deepEqual(document.payload.source, b.reference);
-  assert.deepEqual(document.payload.value, [{ id: 'B', delta: -2, authority: 'ingest_auto' }]);
+  assert.deepEqual(document.payload.value, [{ id: 'B', delta: -2, authority: 'automatic' }]);
   assert.deepEqual(resolve(context.input, context.view).penalties, document.payload.value);
   assert.deepEqual(resolve(context.input, context.view).diagnostics, []);
   const before = canonicalJson(context.records);
@@ -223,9 +236,9 @@ test('penalty conversion: an obsolete unknown animal is never compiled, even whe
   const oldBytes = canonicalJson(context.view.resolve(old.reference));
   assert.throws(() => compilePenaltyInputDocument(old.reference, old.document), /Unknown animal identity/);
   assert.equal(convert(context), true);
-  const document = context.view.resolve(context.records.sources.at(-1));
+  const document = context.view.resolve(context.records.sources.find(reference => reference.kind === 'penalty_inputs'));
   assert.deepEqual(document.payload.source, winner.reference);
-  assert.deepEqual(document.payload.value, [{ animalKey: 'cat', delta: -1, authority: 'ingest_auto' }]);
+  assert.deepEqual(document.payload.value, [{ animalKey: 'cat', delta: -1, authority: 'automatic' }]);
   assert.equal(convert(context), false);
   assert.equal(canonicalJson(context.view.resolve(old.reference)), oldBytes);
   assert.deepEqual(resolve(context.input, context.view).diagnostics, []);
@@ -235,11 +248,13 @@ test('penalty conversion: an unparsed later original cannot replace the last par
   const context = fixture(), winner = original(context, [{ id: 'valid-winner', delta: -1 }]);
   const invalid = original(context, [{ delta: 'invalid-delta' }]);
   assert.equal(convert(context), true);
-  assert.deepEqual(context.view.resolve(context.records.sources.at(-1)).payload.source, winner.reference);
+  assert.deepEqual(context.view.resolve(context.records.sources.find(reference => reference.kind === 'penalty_inputs')).payload.source, winner.reference);
   const result = resolve(context.input, context.view);
-  assert.deepEqual(result.penalties, [{ id: 'valid-winner', delta: -1, authority: 'ingest_auto' }]);
-  assert.ok(result.diagnostics.some(row => row.code === 'observation_legacy_value_unparsed'
-    && row.reference.documentHash === invalid.reference.documentHash));
+  assert.deepEqual(result.penalties, [{ id: 'valid-winner', delta: -1, authority: 'automatic' }]);
+  assert.deepEqual(parseLegacyObservationDocument(invalid.document, context.scope).diagnostics,
+    [{ code: 'observation_legacy_value_unparsed', field }]);
+  assert.equal(contentHash(context.view.resolve(invalid.reference)), invalid.reference.documentHash);
+  assert.deepEqual(result.diagnostics, []);
   assert.equal(convert(context), false);
 });
 
@@ -329,24 +344,31 @@ for (const [name, change] of [
     const context = fixture(), raw = original(context, [{ delta: -1 }]);
     const canonical = compiled(context, raw, change), result = resolve(context.input, context.view);
     assert.equal(result.penalties, null);
-    assert.ok(result.diagnostics.some(row => row.code === 'observation_penalty_inputs_invalid'
-      && row.reference.documentHash === canonical.reference.documentHash));
+    assert.ok(codes(result).includes('observation_penalty_inputs_invalid'));
+    assert.deepEqual(context.records.sources.find(reference => reference.documentHash === canonical.reference.documentHash), canonical.reference);
+    assert.equal(contentHash(context.view.resolve(canonical.reference)), canonical.reference.documentHash);
   });
 }
 
 test('penalty resolution: a sidecar linked to a parse-invalid original cannot turn it into valid input', () => {
   const context = fixture(), raw = original(context, [{ delta: 'not-a-number' }]);
   const document = { kind: 'penalty_inputs', payload: {
-    version: 1, scope: context.scope, source: raw.reference, field, value: [{ delta: -1, authority: 'ingest_auto' }],
+    version: 1, scope: context.scope, source: raw.reference, field, value: [{ delta: -1, authority: 'automatic' }],
   } };
   assert.equal(isPenaltyInputDocument(document), true);
   const reference = context.view.stage(document);
   context.records.sources.push(reference);
+  const before = canonicalJson(context.records), rawBytes = canonicalJson(context.view.resolve(raw.reference));
+  assert.deepEqual(parseLegacyObservationDocument(raw.document, context.scope).diagnostics,
+    [{ code: 'observation_legacy_value_unparsed', field }]);
+  assert.throws(() => authoredSources(context), /invalid_legacy_source_field/);
+  assert.equal(canonicalJson(context.records), before);
+  assert.equal(canonicalJson(context.view.resolve(raw.reference)), rawBytes);
   const result = resolve(context.input, context.view);
   assert.equal(result.penalties, null);
-  assert.ok(codes(result).includes('observation_legacy_value_unparsed'));
-  assert.ok(result.diagnostics.some(row => row.code === 'observation_penalty_inputs_invalid'
-    && row.reference.documentHash === reference.documentHash));
+  assert.ok(codes(result).includes('observation_source_inputs_invalid'));
+  assert.ok(codes(result).includes('observation_penalty_inputs_invalid'));
+  assert.deepEqual(context.records.sources.at(-1), reference);
 });
 
 test('penalty resolution/conversion: original null UUID follows only a real selected seal of the same attempt', () => {
@@ -393,26 +415,26 @@ test('penalty reader: committed canonical rows are cloned exactly without rebuil
   const roomBytes = canonicalJson(context.input), inputBytes = canonicalJson(inputs);
   const rawBytes = canonicalJson(context.repo.resolve(raw.reference));
   const canonicalBytes = canonicalJson(context.repo.resolve(canonical.reference));
-  const references = structuredClone(context.records.sources), result = roomRecords(carrier).penalties;
+  const references = structuredClone(context.records.sources), result = gameObservations(carrier).penalties;
   assert.deepEqual(result, canonical.document.payload.value);
   assert.equal(result[0].delta, -4);
-  assert.equal(inputs.automatic.formalExecutionPenalties[0].delta, -2);
+  assert.equal(context.repo.resolve(raw.reference).payload.value[0].delta, -2);
   assert.equal(result[0].id, 'original-penalty-id');
   assert.equal(result[0].active, false);
   assert.equal(result[0].observationDigest, 'original-observation-digest');
   assert.deepEqual(result[0].obligationBindings, rows[0].obligationBindings);
   assert.deepEqual(result[0].evidenceRefs, rows[0].evidenceRefs);
-  assert.deepEqual(result[1], { source: 'human', playerId: 'B', authority: 'ingest_auto' });
+  assert.deepEqual(result[1], { source: 'human', playerId: 'B', authority: 'automatic' });
   for (const key of ['id', 'active', 'obligationBindings', 'observationDigest', 'evidenceRefs'])
     assert.equal(Object.hasOwn(result[1], key), false, key);
   assert.notEqual(result, inputs.penalties);
   assert.notEqual(result[0].obligationBindings[0], inputs.penalties[0].obligationBindings[0]);
   assert.notEqual(result[0].evidenceRefs[0], inputs.penalties[0].evidenceRefs[0]);
-  result[0].obligationBindings[0].generation = 99;
-  result[0].obligationBindings[0].hash = 'changed-clone-hash';
-  result[0].evidenceRefs[0].digest = 'changed-clone-digest';
-  result[0].sourceAnimalKeys.push('lion');
-  result[1].active = true;
+  assert.throws(() => { result[0].obligationBindings[0].generation = 99; }, TypeError);
+  assert.throws(() => { result[0].obligationBindings[0].hash = 'changed-clone-hash'; }, TypeError);
+  assert.throws(() => { result[0].evidenceRefs[0].digest = 'changed-clone-digest'; }, TypeError);
+  assert.throws(() => { result[0].sourceAnimalKeys.push('lion'); }, TypeError);
+  assert.throws(() => { result[1].active = true; }, TypeError);
   assert.equal(canonicalJson(context.input), roomBytes);
   assert.equal(canonicalJson(inputs), inputBytes);
   assert.equal(canonicalJson(context.repo.resolve(raw.reference)), rawBytes);
@@ -420,7 +442,7 @@ test('penalty reader: committed canonical rows are cloned exactly without rebuil
   assert.deepEqual(context.records.sources, references);
   assert.equal(contentHash(context.repo.resolve(raw.reference)), raw.reference.documentHash);
   assert.equal(contentHash(context.repo.resolve(canonical.reference)), canonical.reference.documentHash);
-  assert.deepEqual(roomRecords(carrier).penalties, canonical.document.payload.value);
+  assert.deepEqual(gameObservations(carrier).penalties, canonical.document.payload.value);
 });
 
 for (const [name, change] of [
@@ -434,7 +456,7 @@ for (const [name, change] of [
     const inputs = resolve(context.input, context.repo);
     assert.equal(inputs.penalties, null);
     assert.ok(codes(inputs).includes('observation_penalty_inputs_invalid'));
-    assert.throws(() => roomRecords({ ...context.input, observationInputs: inputs }), invalidPenaltyInputs);
+    assert.throws(() => gameObservations({ ...context.input, observationInputs: inputs }), invalidPenaltyInputs);
   });
 }
 
@@ -451,7 +473,7 @@ for (const [name, keep, sources] of [
     const inputs = resolve(context.input, repo);
     assert.equal(inputs.penalties, null);
     assert.ok(codes(inputs).includes('observation_document_missing'));
-    assert.throws(() => roomRecords({ ...context.input, observationInputs: inputs }), invalidPenaltyInputs);
+    assert.throws(() => gameObservations({ ...context.input, observationInputs: inputs }), invalidPenaltyInputs);
   });
 }
 
@@ -459,7 +481,7 @@ test('penalty reader: known canonical reference without supplied observation inp
   const context = pair();
   context.view.commit();
   assert.equal(Object.hasOwn(context.input, 'observationInputs'), false);
-  assert.throws(() => roomRecords(context.input), invalidPenaltyInputs);
+  assert.throws(() => gameObservations(context.input), invalidPenaltyInputs);
 });
 
 for (const [name, change] of [
@@ -475,7 +497,7 @@ for (const [name, change] of [
     assert.equal(inputs.penalties.length, 1);
     carrier.observationInputs = inputs;
     change(carrier);
-    assert.throws(() => roomRecords(carrier), invalidPenaltyInputs);
+    assert.throws(() => gameObservations(carrier), invalidPenaltyInputs);
   });
 }
 
@@ -483,12 +505,12 @@ test('penalty reader: source-free resolved O is an intentional empty list', () =
   const context = fixture(), inputs = resolve(context.input, context.repo);
   assert.deepEqual(context.records.sources, []);
   assert.deepEqual(inputs.penalties, []);
-  assert.deepEqual(roomRecords({ ...context.input, observationInputs: inputs }).penalties, []);
+  assert.deepEqual(gameObservations({ ...context.input, observationInputs: inputs }).penalties, []);
 });
 
 test('penalty reader: new O without a penalty source or boundary input remains empty', () => {
   const input = room(), before = canonicalJson(input);
   assert.deepEqual(input.current.records.observations.sources, []);
-  assert.deepEqual(roomRecords(input).penalties, []);
+  assert.deepEqual(gameObservations(input).penalties, []);
   assert.equal(canonicalJson(input), before);
 });

@@ -1,3 +1,5 @@
+import { currentSourceClock } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+
 const round = value => Number.isSafeInteger(value) && value >= 1 && value <= 100;
 const phases = new Set(['recruit', 'combat', 'complete']);
 const text = value => typeof value === 'string' && value.length > 0 && value.length <= 256;
@@ -27,11 +29,4 @@ export function ingestGameClock(formal, fact) {
 }
 
 /** No journal, display-stage, selected skill round or historical fallback. */
-export function currentIngestGameClock(room) {
-  const formal = room?.observationInputs?.formal, binding = formal?.gameClockBinding, clock = formal?.gameClock;
-  if (formal?.version !== 2 || formal.roomRound !== room.roundNumber || !text(formal.gameUuid)
-      || binding?.roomRound !== formal.roomRound || binding?.gameUuid !== formal.gameUuid
-      || !Number.isSafeInteger(formal.gameClockRevision) || formal.gameClockRevision < 1
-      || !clock || !round(clock.gameRound) || !phases.has(clock.phase) || !text(clock.evidenceFactId)) return null;
-  return { gameRound: clock.gameRound, phase: clock.phase, evidenceFactId: clock.evidenceFactId };
-}
+export const currentIngestGameClock = currentSourceClock;

@@ -1,4 +1,7 @@
-import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
+import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -8,17 +11,17 @@ import assert from 'node:assert/strict';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { buildIngestFactPool } from '#server/engine/rules/adapters/ingest-facts.mjs';
+import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-projection.mjs';
 
 // Pure projection boundary: canonical room records and a real sealed reducer
-// snapshot/pool are inputs. Neither Effects nor target resolutions are mocked.
+// snapshot admissions are inputs. Neither Effects nor target resolutions are mocked.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const scope = { roomId: 'ingest-state-room', roomRound: 1, attemptId: 'attempt', gameUuid: 'game' };
 function room(confirmedTargetId = 'B') {
-  const value = observationInputRoom({ id: scope.roomId, roundNumber: 1, phase: 'playing',
+  const value = { id: scope.roomId, roundNumber: 1, phase: 'playing', revision: 1,
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { records: { ...{ draft: { ...createDraftRecords(), picks: { A: 'viper' } } }, declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', payload: { gameRound: 4, targetRank: 2 } })] } , facts: { ...createFactRecords(), physicalPlacements: [...ids], entries: [] }, decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'viper-use', status: 'approved', payload: { targetId: confirmedTargetId }, judgeUpdates: [{ id: 'judge-confirmation', kind: 'request_revision',
           payload: { gameRound: 4, targetRank: 2, targetId: confirmedTargetId } }] }] } },
@@ -27,8 +30,11 @@ function room(confirmedTargetId = 'B') {
       god: {},
 
       combatEvents: [],
-       } }, { scope, formal: { roomRound: 1, gameUuid: 'game' } });
+       } };
+  value.current.records.observations = createObservationRecords();
   value.current.records.observations.attempt = { id: 'attempt' };
+  Object.defineProperty(value, 'observationInputs', { value: resolveObservationInputs(value, value.current, value.roundNumber, createObservationRepository()),
+    writable: true, configurable: true, enumerable: false });
   return value;
 }
 function seal(value, { order = ids, health = 30, sourceId = 'source', gameRound = 4, incomplete = false } = {}) {
@@ -46,7 +52,17 @@ function evidence(value, options = [{}]) {
   const snapshot = createRuleSnapshot({ context: { ...scope, revision: 1, players: value.players.map(player => ({ ...player,
     accountId: player.id === 'A' ? 'account' : `account:${player.id}` })),
   bindings: Object.fromEntries(sources.map(source => [source.sourceId, Object.fromEntries(ids.map((id, index) => [index + 1, id]))])) }, sources });
-  value.observationInputs.factPool = buildIngestFactPool(value, snapshot);
+  const repository = createObservationRepository(), observationSources = repository.begin();
+  const admitted = acceptIngestSnapshot(value, snapshot, { at: '2026-11-08T12:00:00.000Z',
+    id: () => 'state-projection-admission', observationSources });
+  for (const [path, content] of Object.entries(admitted.patch)) {
+    const keys = path.split('.'), leaf = keys.pop(); let target = value;
+    for (const key of keys) target = target[key] ??= {};
+    target[leaf] = content;
+  }
+  observationSources.commit();
+  Object.defineProperty(value, 'observationInputs', { value: resolveObservationInputs(value, value.current, value.roundNumber, repository),
+    writable: true, configurable: true, enumerable: false });
   return snapshot;
 }
 const derive = value => deriveScores(RULE_SET, value);
@@ -70,7 +86,7 @@ test('05蝮蛇投影：可信第2名A但裁判确认B，保双方来源并仅生
   assert.deepEqual(conflict.scope, scope);
   assert.equal(conflict.snapshotDigest, snapshot.digest);
   assert.ok(conflict.refs.some(ref => ref.source === 'human'));
-  assert.ok(conflict.refs.some(ref => ref.source === 'ingest_auto' && ref.evidenceRefs.length));
+  assert.ok(conflict.refs.some(ref => ref.source === 'automatic' && ref.evidenceRefs.length));
   assert.deepEqual([score(d).recipient, score(d).delta], ['B', -2]);
   assert.deepEqual(d.effects, originalEffects);
   assert.deepEqual(derive(value).effects, originalEffects);
@@ -91,7 +107,10 @@ test('05蝮蛇投影：旧room/round/attempt/game scope与过时推导不能生�
   for (const name of ['roomId', 'roomRound', 'attemptId', 'gameUuid']) {
     const value = room(); evidence(value, [{ order: ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H'] }]);
     const d = derive(value);
-    value.observationInputs.factPool.scope[name] = name === 'roomRound' ? 2 : 'other';
+    if (name === 'roomId') value.id = 'other';
+    else if (name === 'roomRound') value.roundNumber = 2;
+    else if (name === 'attemptId') value.current.records.observations.attempt.id = 'other';
+    else value.current.records.observations.scope = { ...value.current.records.observations.scope, gameUuid: 'other' };
     assert.deepEqual(projectIngestStates(value, d).viperTargetConflicts, [], name);
   }
   const value = room(); evidence(value, [{ order: ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H'] }]);
@@ -130,8 +149,8 @@ test('05采集复核投影：人工原榜与自动原榜不符保双值，可采
   assert.deepEqual(Object.keys(candidate.currentValue), ['players']);
   assert.equal(candidate.currentValue.players.find(row => row.place === 2).playerId, 'A');
   assert.equal(candidate.retainedValue.players.find(row => row.place === 2).playerId, 'B');
-  assert.equal(candidate.snapshotDigest, value.observationInputs.factPool.snapshotDigest);
-  assert.deepEqual(candidate.automaticRefs, value.observationInputs.factPool.facts.find(row => row.kind === 'board.recruitStart').refs);
+  assert.equal(candidate.snapshotDigest, automaticFactPool(value).snapshotDigest);
+  assert.deepEqual(candidate.automaticRefs, automaticFactPool(value).facts.find(row => row.kind === 'board.recruitStart').refs);
   const before = structuredClone(value);
   assert.deepEqual(projectIngestStates(value, d), result); assert.deepEqual(value, before);
   value.current.records.facts.entries[0].version++;
@@ -147,8 +166,9 @@ test('05采集复核投影：冲突不提供采用值；撤回/跨scope人工记
   value.current.records.facts.entries.push({ id: 'retired', kind: 'board.recruitStart', status: 'withdrawn', version: 1,
     scope, key: { gameRound: 4 }, value: { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) } });
   assert.equal(projectIngestStates(value, derive(value)).ingestReviews.find(row => row.kind === 'board.recruitStart').canKeep, false);
-  value.observationInputs.factPool.scope.attemptId = 'old';
-  assert.deepEqual(projectIngestStates(value, derive(value)).ingestReviews, []);
+  const priorDerivation = derive(value);
+  value.current.records.observations.attempt = { id: 'old' };
+  assert.deepEqual(projectIngestStates(value, priorDerivation).ingestReviews, []);
 });
 
 test('05蝮蛇投影：已撤回或未确认目标不标记，重复只读查询不调用推导也不改原证', () => {

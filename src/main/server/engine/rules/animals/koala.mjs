@@ -127,8 +127,7 @@ function announcement(activation, ctx) {
   const death = ctx.timeline.eliminationRound(activation.instance.subject);
   if (death.state === 'known' && death.value < expected.observedRound) return { state: 'cancelled', reason: 'deadBeforeAnnouncement' };
   if (death.state === 'conflict') return { state: 'unknown', reason: 'conflictingDeath' };
-  const records = ctx.decisions.filter(row => row.kind === 'abilityInput'
-    && row.actor?.role === 'judge' && row.useId === activation.use.useId
+  const records = (ctx.records.facts?.abilityInputs ?? []).filter(row => row.actor?.role === 'judge' && row.useId === activation.use.id
     && row.instanceId === activation.instance.instanceId && canonicalText(row.scope) === canonicalText(ctx.scope)
     && row.basis?.gameRound === gameRound && row.basis.revision === (activation.use.revision ?? 0)
     && ['released', 'cancelled'].includes(row.registrationId)
@@ -146,7 +145,7 @@ export default defineAnimal({
       if (activation.window.from > activation.use.payload.gameRound) return [];
       const result = announcement(activation, ctx);
       if (result.state !== 'unknown') return [];
-      return [defineObligation({ useId: activation.use.useId, instanceId: activation.instance.instanceId,
+      return [defineObligation({ useId: activation.use.id, instanceId: activation.instance.instanceId,
         kind: 'decide', slot: 'announcement', audience: [activation.instance.owner], visibility: ['judge', activation.instance.owner],
         receiptRole: null, blocks: ['playing->postgame', 'playing->settlement', 'postgame->settlement', 'settlement->committed'],
         content: { gameRound: activation.use.payload.gameRound, boundary: boundaryFor(activation.use.payload.gameRound),

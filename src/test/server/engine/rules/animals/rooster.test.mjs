@@ -415,8 +415,8 @@ test('rooster records: archived Ren keeps only proven survivors and timing requi
   assert.deepEqual(rooster.records.renSurvivorIds(room, { ...event, ingestEvidenceVersion: 2 }, context), []);
   assert.deepEqual(rooster.records.renSurvivorIds(room, { ...event, ingestEvidenceVersion: 2,
     ingestKillCoverageThroughRound: 10 }, context), ['A']);
-  assert.deepEqual(rooster.records.requiredTimings(room, null, { input: { origin: 'native' }, host: 'A' }), []);
-  assert.deepEqual(rooster.records.requiredTimings(room, null, { input: { origin: 'symbiosis' }, host: 'A' }), ['A']);
+  assert.deepEqual(rooster.records.requiredTimings(room, null, { input: { instance: { origin: 'native' } }, host: 'A' }), []);
+  assert.deepEqual(rooster.records.requiredTimings(room, null, { input: { instance: { origin: 'symbiosis' } }, host: 'A' }), ['A']);
   assert.deepEqual({ room, event }, before);
 });
 

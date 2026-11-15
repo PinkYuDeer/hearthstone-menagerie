@@ -1,6 +1,9 @@
+import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+
 // A room display preference never changes the account or roster binding name.
 export function gameNameEvidence(room, playerId) {
-  const value = room.observationInputs?.formal.gameNames?.[playerId];
+  const names = sourcesOf(room, 'context')[0]?.data.gameNames;
+  const value = names != null && Object.hasOwn(names, playerId) ? names[playerId] : undefined;
   return typeof value?.gameName === 'string' && value.gameName.trim()
     && typeof value.evidenceFactId === 'string' && value.evidenceFactId
     ? { gameName: value.gameName, evidenceFactId: value.evidenceFactId } : null;

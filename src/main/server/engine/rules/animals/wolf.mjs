@@ -101,7 +101,7 @@ function targetsFor(activation, ctx) {
   if (!Array.isArray(targets) || targets.length !== ctx.params.targetCount || new Set(targets).size !== targets.length
     || targets.some(id => !ctx.players.some(player => player.id === id))) throw new TypeError('Wolf requires three distinct room targets');
   const boundSelf = targets.includes(subject);
-  if (boundSelf && (activation.instance.origin !== 'symbiosis' || activation.use?.declaredBeforeBinding !== true))
+  if (boundSelf && (activation.instance.origin !== 'symbiosis' || activation.use?.beforeBinding !== true))
     throw new TypeError('Invalid wolf self target');
   return { targets: new Set(targets.filter(id => id !== subject)), boundSelf };
 }

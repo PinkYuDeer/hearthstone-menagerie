@@ -79,7 +79,7 @@ test('actual pipeline and notice projection retain the supplied constraint notic
   const record = bindExecutionPenalty({ id: 'manual-penalty', playerId: 'B', gameRound: 2,
     requirement: 'manual_execution', delta: -3, active: true,
     sourceRequestIds: [input.instances[0].instanceId] }, first.obligationState, rules.constraints);
-  const output = runPipeline({ ...input, records: { ...input.records, penalties: [record] },
+  const output = runPipeline({ ...input, observations: { ...input.observations, penalties: [record] },
     recordedObligations: first.obligationState });
   assert.deepEqual(output.constraints, rules.constraints);
   assert.equal(output.penalties.length, 1);

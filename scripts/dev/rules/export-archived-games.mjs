@@ -87,9 +87,11 @@ export function readSnapshotRooms(database) {
       if (room?.id !== row.id) throw new Error('Snapshot room ID differs from its stored key');
       if (room.rounds != null && !Array.isArray(room.rounds)) throw new Error('Invalid archive collection in SQLite copy');
       const selectedInputs = (section, roomRound) => resolveObservationInputs(room, section, roomRound, repository);
-      if (room.current?.records?.observations) room.observationInputs = selectedInputs(room.current, room.roundNumber);
+      if (room.current?.records?.observations) Object.defineProperty(room, 'observationInputs',
+        { value: selectedInputs(room.current, room.roundNumber), enumerable: false });
       for (const round of room.rounds ?? []) {
-        if (round.records?.observations) round.observationInputs = selectedInputs(round, round.number);
+        if (round.records?.observations) Object.defineProperty(round, 'observationInputs',
+          { value: selectedInputs(round, round.number), enumerable: false });
       }
       return room;
     });

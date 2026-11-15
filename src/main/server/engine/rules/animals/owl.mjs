@@ -113,7 +113,7 @@ export default defineAnimal({
     const window = intersect(active,
       rounds(Array.from({ length: GAME_ROUND_MAX }, (_, index) => index + 1).filter(round => round !== boundary)));
     if (isEmpty(window)) return { effects: [], needs: [] };
-    const key = { requestId: activation.use.useId, playerId: activation.instance.subject };
+    const key = { requestId: activation.use.id, playerId: activation.instance.subject };
     // 按本次声明和技能主体读取真实战报；观察不完整时保留补证需求。
     const reports = ctx.facts.list('battle.result', window, key);
     if (reports.state !== 'known') return { effects: [], needs: [need(activation, reports,

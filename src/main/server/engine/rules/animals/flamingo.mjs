@@ -102,7 +102,7 @@ const validRound = value => Number.isSafeInteger(value) && value >= GAME_ROUND_M
 function collect(activation, ctx) {
   const target = activation.use?.payload?.targetId, subject = activation.instance.subject;
   if (!ctx.players.some(player => player.id === target)) throw new TypeError('Invalid flamingo target');
-  const boundSelf = target === subject && activation.instance.origin === 'symbiosis' && activation.use?.declaredBeforeBinding === true;
+  const boundSelf = target === subject && activation.instance.origin === 'symbiosis' && activation.use?.beforeBinding === true;
   if (target === subject && !boundSelf) throw new TypeError('Flamingo requires another player');
   // 目标出局关闭观察窗口；发动者出局不提前关闭。
   const terminal = ctx.timeline.finalRound(), death = ctx.timeline.eliminationRound(target);

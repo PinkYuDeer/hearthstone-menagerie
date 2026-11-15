@@ -1,6 +1,8 @@
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { publicRoom } from '#server/engine/room/public-room.mjs';
+import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
@@ -106,4 +108,43 @@ test('true early terminal projects binding waiver while an old saved conclusion 
   const current = f.engine.serialize(); current.rooms.room.current.records.facts.entries[0].status = 'withdrawn';
   f.engine.restore(current);
   assert.equal(f.engine.getRoom('room', 'judge').current.god.bindingNotRequired, false);
+});
+
+
+test('public original S and J identity survives a retired copy and never rebinds to a replacement or missing source', () => {
+  const input = room({ phase: 'postgame' }); input.current.records.draft.picks.A = 'parrot';
+  const copy = submittedUse({ id: 'old-copy', playerId: 'A', animalKey: 'parrot', kind: 'copy',
+    payload: { copiedAnimalKey: 'koi' }, withdrawal: { active: true, at } });
+  const replacement = submittedUse({ id: 'new-copy', playerId: 'A', animalKey: 'parrot', kind: 'copy',
+    payload: { copiedAnimalKey: 'lion' } });
+  const use = submittedUse({ id: 'old-use', playerId: 'A', animalKey: 'parrot', kind: 'use',
+    sourceUseId: copy.id, payload: { copiedAnimalKey: 'koi' } });
+  input.current.records.declarations.uses.push(copy, replacement, use);
+  input.current.records.declarations.diceRolls.push(...['old-use', 'old-review'].map(useId =>
+    ({ id: `dice:${useId}`, useId, dice: [6, 6] })));
+  input.current.records.decisions.declarationReviews.push({ id: copy.id, status: 'rejected' },
+    { id: replacement.id, status: 'approved' }, { id: use.id, status: 'approved' },
+    { id: 'old-review', status: 'approved', abilityRef: { animalKey: 'parrot', playerId: 'A',
+      actorType: 'player', sourceUseId: copy.id } });
+  const viewer = { role: 'judge' }, before = structuredClone(input);
+  const read = (value, options) => publicRoom(value, viewer, options).current.skills;
+  for (const id of ['old-use', 'old-review']) {
+    assert.deepEqual(read(input).find(row => row.id === id).koiRoll.dice, [6, 6], id);
+    assert.equal(read(input).find(row => row.id === id).runtimeEffect.animalKey, 'koi', id);
+  }
+  assert.deepEqual(input, before);
+  for (const mutate of [value => value.current.records.declarations.uses.splice(0, 1),
+    value => value.current.records.declarations.uses[0].playerId = 'B',
+    value => value.current.records.declarations.uses.push(structuredClone(copy))]) {
+    const invalid = structuredClone(input); mutate(invalid);
+    for (const id of ['old-use', 'old-review']) {
+      const projected = read(invalid).find(row => row.id === id);
+      assert.equal(projected.koiRoll, undefined, id);
+      assert.equal(projected.runtimeEffect, undefined, id);
+    }
+  }
+  const animals = ['parrot', 'koi', 'lion'].map(key => key === 'koi'
+    ? { ...loadAnimal(key), random: null } : loadAnimal(key));
+  assert.equal(read(input, { animals }).find(row => row.id === use.id).koiRoll, undefined,
+    'explicit definitions remain authoritative, without filling absent metadata from the registry');
 });

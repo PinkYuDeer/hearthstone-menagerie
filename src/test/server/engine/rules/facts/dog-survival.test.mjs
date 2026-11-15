@@ -1,4 +1,5 @@
 import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
+import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
 import { appendReportCase } from '#test/server/support/fact-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,7 +47,7 @@ test('survival qualification: incomplete or malformed current records → explic
   g.action(g.judge, 'record_combat', { killerId: g.ids[7], victimId: g.ids[0], gameRound: 6, lethal: false, killable: true });
   const room = structuredClone(g.room());
   authorAutomaticField(room, 'combatEvents', [{ ...room.current.records.facts.combatEvents[0], source: 'companion' }],
-    { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null });
+    { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null }, g.engine.options.observationRepository);
   const fact = createRoomFacts(room).restrict(['survival.killable'], { requestId: use(g).useId, subjectId: g.ids[0] })
     .get('survival.killable', { id: room.current.records.facts.combatEvents[0].id });
   assert.equal(fact.state, 'known');
@@ -83,7 +84,8 @@ test('survival qualification: current player report → private pending evidence
   appendReportCase(saved, 'battleClaims', { claim: { ...saved.current.records.facts.battleClaims[0], id: 'duplicate-current' },
     review: { id: 'duplicate-current', status: saved.current.records.decisions.reportReviews.battleClaims[0].status } });
   appendReportCase(saved, 'battleClaims', { observation: { ...saved.current.records.facts.battleClaims[0], id: 'retired-pending',
-    status: 'pending', authority: 'ingest_auto', withdrawn: true } }, { scope: { roomId: saved.id, roomRound: saved.roundNumber, attemptId: null, gameUuid: null } });
+    status: 'pending', authority: 'ingest_auto', withdrawn: true } }, { observationRepository: g.engine.options.observationRepository,
+    scope: { roomId: saved.id, roomRound: saved.roundNumber, attemptId: null, gameUuid: null } });
   saved.current.records.facts.combatEvents.push({ id: 'physical-current', killerId: g.ids[7], victimId: g.ids[0],
     gameRound: 4, lethal: false, killable: true, hasIceBlock: false });
   const input = { ...g, room: () => saved }, immutable = structuredClone(saved), result = effects(input);
@@ -91,7 +93,7 @@ test('survival qualification: current player report → private pending evidence
   const proof = result.find(row => row.round === 4).refs.filter(ref => ref.kind === 'survival.killable');
   assert.deepEqual(new Set(proof.map(ref => ref.identity.reportId ?? ref.identity.eventId)),
     new Set([pending.id, 'duplicate-current', 'physical-current']));
-  const reversed = structuredClone(saved); reversed.current.records.facts.battleClaims.reverse(); reversed.current.records.decisions.reportReviews.battleClaims.reverse(); reversed.current.records.facts.combatEvents.reverse();
+  const reversed = cloneObservationRoom(saved); reversed.current.records.facts.battleClaims.reverse(); reversed.current.records.decisions.reportReviews.battleClaims.reverse(); reversed.current.records.facts.combatEvents.reverse();
   assert.deepEqual(effects({ ...g, room: () => reversed }), result); assert.deepEqual(saved, immutable);
 });
 

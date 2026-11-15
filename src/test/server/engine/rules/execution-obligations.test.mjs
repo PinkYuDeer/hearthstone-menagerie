@@ -1,7 +1,8 @@
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, runPipeline, recordObligationReceipt, deriveScores, reconcileObligations } from '#server/engine/rules/index.mjs';
+import { RULE_SET, derive, runPipeline, recordObligationReceipt, deriveScores, reconcileObligations } from '#server/engine/rules/index.mjs';
+import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
 import { defineConstraint } from '#server/engine/rules/constraints/define.mjs';
@@ -21,11 +22,18 @@ function base(animal = 'cat', matchRound = 2) {
     .forEach((key, index) => s.pick(ids[index], key));
   return s.rankings(ids).record('game.terminal', { kind: 'rules' }, { gameRound: 12 });
 }
-const run = (s, recordedObligations = {}, mechanical = false, notificationConfirmations = []) => {
-  const input = s.build(RULE_SET);
-  return runPipeline({ ...input, recordedObligations, scoreInputs: { ...input.scoreInputs,
-    executionInputs: input.scoreInputs.executionInputs.map(row => ({ ...row, mechanical, notificationConfirmations })) } });
-};
+// Keep authored production records behind the real canonical derive entry, not the retired score-input adapter.
+function pipelineInput(s, { mechanical = false, notificationConfirmations = [], evidence = null, evidenceRevision = 0 } = {}) {
+  const room = structuredClone(s.persisted());
+  room.current.records.receipts.notificationConfirmations = notificationConfirmations;
+  if (evidence != null) for (const review of room.current.records.decisions.declarationReviews) {
+    review.evidenceRequired = evidence; review.evidenceRevision = evidenceRevision;
+  }
+  const input = derive(RULE_SET, resolvedObservationRoom(room, s.observationRepository));
+  return { ...input, ruleSet: RULE_SET, game: { ...input.game, mechanical } };
+}
+const run = (s, recordedObligations = {}, mechanical = false, notificationConfirmations = []) =>
+  runPipeline({ ...pipelineInput(s, { mechanical, notificationConfirmations }), recordedObligations });
 const work = (result, kind, originalRecipient) => result.obligations.find(row => row.useId === 'use:A'
   && row.kind === kind && row.content.originalRecipient === originalRecipient);
 function receipt(result, row, actorId, actorRole) {
@@ -199,11 +207,8 @@ function continuous({ terminal = null, reflected = false, evidence = false, evid
     .record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
   if (terminal != null) s.record('game.terminal', { kind: 'rules' }, { gameRound: terminal });
   if (reflected) s.god('skunk', { bind: 'H' }).request('god', { targetId: 'D' }, { stage: 'pre' });
-  const evaluate = (state = {}, notificationConfirmations = []) => {
-    const input = s.build(RULE_SET);
-    return runPipeline({ ...input, recordedObligations: state, scoreInputs: { ...input.scoreInputs,
-      executionInputs: input.scoreInputs.executionInputs.map(row => ({ ...row, requireEvidence: evidence, evidenceRevision, notificationConfirmations })) } });
-  };
+  const evaluate = (state = {}, notificationConfirmations = []) => runPipeline({
+    ...pipelineInput(s, { evidence, evidenceRevision, notificationConfirmations }), recordedObligations: state });
   return { s, evaluate };
 }
 for (const reflected of [false, true])
@@ -271,7 +276,7 @@ test('until-game-end changed target or grant start → previous notification is 
     const s = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids)
       .god('goshawk', { bind: 'A', fromRound }).request('god', {}, { stage: 'pre' })
       .record('armor.initial', {}, { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, id === 'A' ? 2 : id === target ? 10 : 0])) });
-    return recorded => runPipeline({ ...s.build(RULE_SET), recordedObligations: recorded ?? {} });
+    return recorded => run(s, recorded ?? {});
   };
   const initial = build()(), old = initial.obligations.find(row => row.kind === 'acknowledge');
   const recorded = receipt(initial, old, 'D', 'player');
@@ -342,7 +347,9 @@ function exemptExecution({ layerCount = 1, gameRound = 5, self = false, satisfie
     pair('sleep.noUpgrade', 'sleep.upgradeExempt'), pair('sleep.upgradeExempt', 'sleep.noUpgrade', true)];
   const owner = { instance: { instanceId: 'native:A:sleep', animalKey: 'synthetic', owner: 'A', subject: 'A', origin: 'native',
     definition: { uses: ['execution.confirmed', 'game.clock'], execution: { mode: 'mechanical' } } },
-  use: { useId: 'sleep-use', status: 'approved' }, window: whole() };
+  use: { id: 'sleep-use' }, review: { id: 'sleep-use', status: 'approved' },
+  source: { instanceId: 'native:A:sleep', animalKey: 'synthetic', origin: 'native', ownerId: 'A', subjectId: 'A',
+    useId: 'sleep-use', grantUseId: null, legacyRequestId: 'sleep-use' }, window: whole() };
   const origins = ['native', 'copy', 'symbiosis'];
   const layers = reflectionLayerLedger(Array.from({ length: layerCount }, (_, index) => ({ key: `layer-${index}`,
     origin: origins[index], source: { instanceId: `reflection-${index}`, animalKey: 'synthetic', origin: origins[index],
@@ -352,6 +359,7 @@ function exemptExecution({ layerCount = 1, gameRound = 5, self = false, satisfie
     constraint(owner, rule, 'B', rule, { round: 5 }), layers, { constraints }).effect);
   let physicalReads = 0;
   const execution = deriveExecutionObligations({ effects, activations: [owner], constraints,
+    records: { receipts: {} }, game: { mechanical: false, binding: null, judgeIds: [] },
     contextFor: () => ({ scope: { roomId: 'exempt', roomRound: 1 }, facts: { get(kind) {
       if (kind === 'game.clock') return gameRound == null ? { state: 'unknown', value: null, refs: [] }
         : { state: 'known', value: { gameRound, phase: 'recruit' }, refs: [] };

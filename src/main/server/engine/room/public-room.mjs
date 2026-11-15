@@ -2,7 +2,8 @@
 import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { ruleFactForms } from '#server/engine/rule-fact-actions.mjs';
 import { evidenceNeeds } from '#server/engine/rules/adapters/evidence-needs.mjs';
-import { roleForSkill, isArmorSkill, isReflectableKey } from '#server/engine/record-readers.mjs';
+import { resolveDeclarationIdentity, resolveAbilityReferenceIdentity } from '#server/engine/rules/kernel/declaration-inputs.mjs';
+import { immunityGrants } from '#server/engine/rules/interactions/immunity.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
@@ -20,10 +21,57 @@ import { coverageActive } from '#server/engine/rules/adapters/coverage-records.m
 import { projectCollaboration as obligationCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { factRecordRows, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
+import { sourcesOf, sourceValue } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { archivedRuleContext } from '#server/engine/archived-rule-context.mjs';
 const clone = structuredClone;
-function observationCarrier(room, section) { return { ...room, current: section,
-  roundNumber: section.number ?? room.roundNumber,
-  observationInputs: section === room.current ? room.observationInputs : section.observationInputs }; }
+function observationCarrier(room, section) {
+  return section === room.current ? room : archivedRuleContext(room, section);
+}
+function carryObservationBoundary(target, room) {
+  if (Object.hasOwn(room, 'observationInputs')) Object.defineProperty(target, 'observationInputs',
+    { value: room.observationInputs, enumerable: false });
+  return target;
+}
+/** Closed originals are read only here, for the retired page protocol, never for a rule input. */
+function pageLegacyValues(room, kind) {
+  const boundary = room.observationInputs;
+  if (!boundary?.sourceInputs || typeof boundary.resolveSourceValue !== 'function') return {};
+  const values = new Map();
+  for (const source of room.current.records.observations?.sources ?? []) {
+    if (source.kind !== kind) continue;
+    let envelope;
+    try { envelope = sourceValue(room, { source, path: ['payload'] }); }
+    catch (error) { if (error instanceof TypeError) continue; throw error; }
+    if (envelope && typeof envelope === 'object' && Object.hasOwn(envelope, 'field')
+      && typeof envelope.field === 'string' && Object.hasOwn(envelope, 'value')) values.set(envelope.field, clone(envelope.value));
+  }
+  return Object.fromEntries(values);
+}
+function pageCompanion(room) {
+  const formal = pageLegacyValues(room, 'legacy_unique_formal');
+  for (const source of sourcesOf(room, 'context')) Object.assign(formal, clone(source.data));
+  for (const source of sourcesOf(room, 'clock')) for (const [key, field] of [
+    ['clock', 'gameClock'], ['binding', 'gameClockBinding'], ['revision', 'gameClockRevision']])
+    if (Object.hasOwn(source.data, key)) formal[field] = clone(source.data[key]);
+  return Object.keys(formal).length ? formal : null;
+}
+function pageObservation(room, source) {
+  if (['legacy_automatic', 'legacy_unique_formal'].includes(source.origin.source.kind)) {
+    const original = sourceValue(room, source.origin);
+    if (original && typeof original === 'object' && !Array.isArray(original)) return clone(original);
+  }
+  const result = { ...clone(source.data), ...clone(source.coordinates), ...clone(source.metadata ?? {}) };
+  for (const key of ['scopeClaim', 'terminationStatus', 'triggerEvidence', 'replaySeed']) delete result[key];
+  const key = source.reference.key;
+  const id = key.id ?? key.reportId ?? key.eventId ?? source.reference.identity.reportId ?? source.reference.identity.eventId;
+  if (id != null) result.id = id;
+  for (const [input, output] of [['useId', 'skillRequestId'], ['requestId', 'requestId'], ['playerId', 'playerId'], ['ownerId', 'ownerId'], ['actorType', 'actorType'], ['animalKey', 'animalKey']])
+    if (Object.hasOwn(source.binding, input)) result[output] = clone(source.binding[input]);
+  if (source.sourceState.status !== null) result.status = source.sourceState.status;
+  if (source.sourceState.withdrawal === 'withdrawn') result.withdrawn = true;
+  if (Object.hasOwn(source.reference, 'version')) result.version = source.reference.version;
+  return result;
+}
 /** This is the only translation from persisted record classes to the existing page DTO. */
 function pageFactRecord({ claim, review, observation }) {
   const result = { ...clone(observation ?? {}), ...clone(claim ?? {}), ...clone(review ?? {}) };
@@ -58,7 +106,9 @@ function pageFactRecord({ claim, review, observation }) {
   return result;
 }
 function pageFacts(room, section, collection) {
-  const rows = factRecordRows(observationCarrier(room, section), collection).map(pageFactRecord);
+  const observed = observationCarrier(room, section);
+  const rows = factRecordRows(observed, collection).map(row => pageFactRecord({ ...row,
+    observation: { ...(row.source ? pageObservation(observed, row.source) : {}), ...clone(row.projection ?? {}) } }));
   // A withdrawn direct observation has a J audit snapshot, never a fabricated F claim.
   if (collection === 'combatClaims') {
     const ids = new Set(rows.map(row => row.id));
@@ -98,7 +148,7 @@ const selectedAbility = (room, source, options = {}) => {
 function publicSnapshot(room, options = {}) {
   // The single deep clone happens in projectVisibleRoom(); this pass only builds
   // a shallow record-shaped view and never mutates nested values.
-  const result = { ...room, current: { ...room.current } };
+  const result = carryObservationBoundary({ ...room, current: { ...room.current } }, room);
   const archived = confirmedCurrentRound(room);
   if (archived) result.current = { ...result.current, rankings: clone(archived.rankings), results: clone(archived.results),
     skillResults: clone(archived.results), skillTrace: clone(archived.skillTrace), godResult: clone(archived.godResult) };
@@ -296,7 +346,7 @@ function projectLionExecutionAudit(request, viewer) {
 
 function projectSkill(room, request, viewer, confirmed, revealed, options = {}) {
   let effectiveRole = request.animalKey;
-  try { effectiveRole = pageRole(room, request); } catch { /* Preserve redacted legacy requests. */ }
+  try { effectiveRole = pageRole(room, request, options); } catch { /* Unresolved history cannot classify a copied ability. */ }
   // Koi rolls are generated by the server in postgame. Publish the complete
   // roll to every player so each browser can show the same animation and
   // result, while retaining the usual private audit fields for other skills.
@@ -440,7 +490,12 @@ function publicSkillStates(room, viewer = {}, revealed = false, options = {}) {
 function damageReportSource(room, report, options = {}) {
   const candidates = pageSkills(room, options).filter(request => {
     if (request.playerId !== report.playerId || request.status !== 'approved' || request.kind === 'copy') return false;
-    try { return isArmorSkill(room, abilitySource(room, request)); }
+    try {
+      const definition = definitionForRole(pageRole(room, request, options), options);
+      const source = declarationUses(room).find(use => use.id === request.id) ?? declarationReview(room, request);
+      return definition?.records?.isArmorSkill?.(room, source)
+        ?? definition?.registrations?.some(row => row.command === 'report_skunk_damage') ?? false;
+    }
     catch { return false; }
   });
   const source = report.skillRequestId
@@ -472,18 +527,18 @@ function projectAchievementReports(reports, viewer) {
     .map(report => ({ ...structuredClone(report), visibility: 'full' }));
 }
 
-function visibleDuckBindings(room, viewer, revealed) {
+function visibleDuckBindings(room, viewer, revealed, options = {}) {
   const playerIds = new Set(room.players.map(player => player.id));
   const seen = new Set();
   const result = [];
   const addBindings = (sourceRoom, publicRelationships, allowedBindings = null) => {
-    for (const request of pageSkills(sourceRoom)) {
+    for (const request of pageSkills(sourceRoom, options)) {
       if (request.status !== 'approved' || request.kind === 'copy' || request.effectStatus === 'ineffective') continue;
       const sourceId = request.playerId, targetId = request.payload?.targetId;
       if (!playerIds.has(sourceId) || !playerIds.has(targetId) || sourceId === targetId) continue;
       if (allowedBindings && !allowedBindings.has(JSON.stringify([sourceId, targetId]))) continue;
       try {
-        if (definitionForRole(pageRole(sourceRoom, request))?.finalize?.slot !== 'share') continue;
+        if (definitionForRole(pageRole(sourceRoom, request, options), options)?.finalize?.slot !== 'share') continue;
         if (request.actorType === 'god' && sourceRoom.current.god?.boundPlayerId !== sourceId) continue;
         if (sourceRoom.current.duckBindings == null) continue;
         if (!sourceRoom.current.duckBindings.some(binding => binding.playerIds.includes(sourceId) && binding.playerIds.includes(targetId))) continue;
@@ -554,7 +609,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   const physicalConflicts = room.current.ruleProjection?.lifecycle?.physicalConflicts;
   if (viewer.isJudge && physicalConflicts?.length) result.current.physicalConflicts = clone(physicalConflicts);
   else delete result.current.physicalConflicts;
-  if (viewer.isJudge && room.observationInputs && (room.observationInputs.snapshot || room.observationInputs.directObservations.length)) {
+  if (viewer.isJudge && room.observationInputs && (room.observationInputs.snapshot || room.observationInputs.sourceInputs?.length)) {
     result.current.viperTargetConflicts = clone(room.current.ruleProjection?.viperTargetConflicts ?? []);
     result.current.ingestReviews = clone(room.current.ruleProjection?.ingestReviews ?? []);
   } else {
@@ -580,15 +635,15 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     const observations = source.records.observations;
     if (observations?.attempt?.id !== undefined) section.companionAttemptId = observations.attempt.id;
     if (observations?.attempt?.startedAt !== undefined) section.companionAttemptStartedAt = observations.attempt.startedAt;
-    if (section !== result.current && observed.observationInputs && Object.keys(observed.observationInputs.formal).length)
-      section.formalCompanion = without(observed.observationInputs.formal, new Set(['foxBindingsRejected', 'godBindingRejected']));
+    const companion = section !== result.current ? pageCompanion(observed) : null;
+    if (companion) section.formalCompanion = without(companion, new Set(['foxBindingsRejected', 'godBindingRejected']));
     if (source?.records.facts.abilityInputs) section.abilityInputs = projectAbilityInputs(room, source, viewer, options);
     for (const [field, collection] of Object.entries({ combatEvents: 'combatEvents', combatReports: 'combatClaims',
       battleReports: 'battleClaims', damageReports: 'damageClaims', achievementReports: 'achievementClaims',
       postgameCombatChecks: 'coverageClaims' })) section[field] = pageFacts(room, source, collection);
     section.eliminationRounds = clone(eliminationValues(observed));
     section.ruleFacts = projectRuleFacts(source, viewer);
-    pageDecisions(section, source, observed.observationInputs);
+    pageDecisions(section, source, observed);
     for (const key of ['ruleFactOperations', 'settlementFactOperations'])
       if (source.records.receipts?.[key] !== undefined) section[key] = clone(source.records.receipts[key]);
     const draft = source.records.draft;
@@ -638,11 +693,11 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     if (projected.visibility === 'collaboration' && projected.collaboration?.mode === 'two_step') {
       // Recipients need the notified ability's name, including copied and
       // borrowed skills, without exposing the declaration's private payload.
-      try { projected.notificationAnimalKey = pageRole(room, request); } catch { /* Keep old notices readable. */ }
+      try { projected.notificationAnimalKey = pageRole(room, request, options); } catch { /* Keep old notices readable. */ }
     }
     if (viewer.isJudge || revealed || ownsSkill(request, viewer)) {
       try {
-        const runtime = projectedRuntime(room, request);
+        const runtime = projectedRuntime(room, request, options);
         projected.runtimeEffect = runtime == null ? null : viewer.isJudge || revealed ? runtime : selected(runtime, ['animalKey', 'sourceId', 'originalTargetId', 'targetIds', 'commandingPlayerId', 'effectRound', 'effectiveFromRound', 'reflectionCount', 'reflected', 'restrictionReversals', 'immune', 'ineffective', 'summary']);
       } catch { /* Malformed old audit records remain readable. */ }
     }
@@ -699,7 +754,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   }
   for (const field of ['preparation', 'postgamePreparation'])
     result.current[field] = privatePreparation(result.current[field], room, viewer, revealed, options);
-  result.current.duckBindings = visibleDuckBindings(room, viewer, revealed);
+  result.current.duckBindings = visibleDuckBindings(room, viewer, revealed, options);
   result.current.damageReports = (result.current.damageReports ?? []).map(report => projectDamageReport(room, report, viewer, revealed, options));
   result.current.combatReports = (result.current.combatReports ?? []).filter(report => viewer.isJudge || revealed || report.playerId === viewer.playerId).map(report => ({ ...structuredClone(report), visibility: 'full' }));
   result.current.battleReports = (result.current.battleReports ?? []).filter(report => viewer.isJudge || revealed || report.actorType !== 'god' && report.ownerId === viewer.playerId && ownRequestIds.has(report.skillRequestId)).map(report => ({ ...structuredClone(report), visibility: 'full' }));
@@ -764,10 +819,9 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     for (const field of ['combatEvents', 'combatReports', 'battleReports', 'damageReports', 'postgameCombatChecks'])
       for (const record of section[field] ?? []) {
         if (field === 'damageReports' && !viewer.isJudge) {
-          const sourceRoom = section === result.current ? room : { ...room,
-            current: room.rounds.find(round => round.number === section.number), roundNumber: section.number };
-          const { source, god } = damageReportSource(sourceRoom, record, options);
-          if (god || !source || !ownsSkill(source, viewer) || record.ownerId != null && record.ownerId !== viewer.playerId)
+          const sourceRoom = observationCarrier(room, source);
+          const { source: declaration, god } = damageReportSource(sourceRoom, record, options);
+          if (god || !declaration || !ownsSkill(declaration, viewer) || record.ownerId != null && record.ownerId !== viewer.playerId)
             delete record.manualRevisionHistory;
         }
         for (const value of [record, record.eventSnapshot].filter(Boolean)) {
@@ -814,46 +868,33 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   if (viewer.isJudge && room.roundNumber === 1 && ['playing', 'postgame', 'settlement'].includes(room.phase)
     && room.current.records.draft.godAnimalKey && !room.current.god?.boundPlayerId)
     result.current.earlyGameEndConfirmation = clone(room.current.earlyGameEndConfirmation ?? null);
-  projectRoomDisplayNames(result, viewer, room.observationInputs?.formal.gameNames ?? {});
+  projectRoomDisplayNames(result, viewer, pageCompanion(room)?.gameNames ?? {});
   attachmentUrls(result, viewer);
   return result;
 }
 
 
-function projectedRuntime(room, request) {
-  const roleId = pageRole(room, request), data = request.payload ?? {};
+function projectedRuntime(room, request, options = {}) {
+  const roleId = pageRole(room, request, options), data = request.payload ?? {};
+  const definition = definitionForRole(roleId, options);
   const sourceId = request.actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : request.playerId;
   const originalTargetId = data.targetId ?? null;
   const base = { animalKey: roleId, sourceId, originalTargetId, targetIds: originalTargetId == null ? [] : [originalTargetId],
     reflectionRequestIds: [], reflectionLayers: [], restrictionReversals: [], reflectionCount: 0,
     reflected: false, immune: false, ineffective: false, summary: request.summary ?? '' };
   // The original runtime returns this safe block before reading any retired cache.
-  if ((request.kind ?? data.mode) === 'copy' || !isReflectableKey(roleId)) return base;
+  if (request.kind === 'copy' || !definition?.execution || definition.interactions.reflection !== 'constraint') return base;
   return clone(room.current.ruleProjection?.executionStates?.[request.id]
     ?? room.current.notices?.find(notice => notice.requestId === request.id) ?? null);
 }
 
 function publicBearImmunityWindows(room, options = {}) {
   if (Array.isArray(room.current.skillTargetImmunity)) return room.current.skillTargetImmunity;
-  const windows = [];
-  const effectiveRole = source => {
-    const selected = selectedAbility(room, source, options);
-    if (!grantsAbilities(selected, options)) return selected;
-    try { return animalForUse(room, { ...source, kind: 'use', payload: {} }, options); }
-    catch { return null; }
-  };
-  for (const player of room.players ?? []) {
-    if (definitionForRole(effectiveRole({ playerId: player.id,
-      animalKey: room.current?.records.draft.picks?.[player.id] }), options)?.intercept?.slot === 'immunity') windows.push({ playerId: player.id, fromRound: 1, actorType: 'player' });
-  }
-  const god = room.current?.god;
-  if (room.god?.id && god?.boundPlayerId && definitionForRole(effectiveRole({ actorType: 'god', ownerId: room.god.id,
-    playerId: god.boundPlayerId, animalKey: room.current.records.draft.godAnimalKey }), options)?.intercept?.slot === 'immunity') {
-    // Stage 04 supplies the God window; its old death check reads a deleted cache.
-    for (const window of room.current.skillTargetImmunity ?? []) if (window.playerId === god.boundPlayerId)
-      windows.push({ ...window, actorType: 'god', ownerId: room.god.id });
-  }
-  return windows;
+  return immunityGrants(deriveGrants(room, options), options).map(grant => ({
+    playerId: grant.subject, fromRound: grant.grantWindow.from,
+    actorType: grant.origin === 'symbiosis' ? 'god' : 'player',
+    ...(grant.origin === 'symbiosis' ? { ownerId: grant.owner } : {}),
+  }));
 }
 const deletedCurrent = new Set(['autoWinnerId', 'pufferfishAdditionalEliminations', 'pufferfishAutomaticEliminations',
   'pufferfishEffectSignature', 'pufferfishEndedRound', 'pufferfishEventId', 'pufferfishLivingPlayerIds',
@@ -866,7 +907,8 @@ const deletedSkill = new Set(['effectiveAnimalKey', 'executionConfirmed', 'execu
 const without = (value, omitted) => Object.fromEntries(Object.keys(value ?? {}).filter(key => !omitted.has(key))
   .map(key => [key, value[key]]));
 /** Only this page boundary assembles the retired decision DTO. */
-function pageDecisions(target, source, inputs) {
+function pageDecisions(target, source, observed) {
+  const automatic = pageLegacyValues(observed, 'legacy_automatic');
   const decisions = source.records.decisions;
   for (const [output, key] of Object.entries({ adjustments: 'scoreAdjustments', notes: 'scoreNotes',
     pickReadinessOverride: 'pickReadinessOverride', referees: 'referees', declarationWaivers: 'declarationWaivers',
@@ -878,25 +920,30 @@ function pageDecisions(target, source, inputs) {
   const observations = decisions.observationReviews ?? {};
   target.ingestReviewDecisions = clone(observations.ingestReviewDecisions ?? []);
   for (const key of ['formalExecutionEvidence', 'ingestSettlementReviews']) {
-    const rows = clone(inputs?.automatic[key] ?? []);
+    const originals = automatic[key];
+    const rows = clone(originals ?? []);
+    if (key === 'formalExecutionEvidence') for (const input of sourcesOf(observed, 'execution-assessment')) {
+      const record = pageObservation(observed, input);
+      if (!rows.some(row => row.id === record.id)) rows.push(record);
+    }
     for (const review of observations[key] ?? []) {
       const index = rows.findIndex(row => row.id === review.id);
       if (index < 0) rows.push(clone(review)); else rows[index] = { ...rows[index], ...clone(review) };
     }
-    if (rows.length || inputs?.automatic[key] !== undefined) target[key] = rows;
+    if (rows.length || originals !== undefined) target[key] = rows;
   }
   const penaltyReviews = decisions.executionPenaltyReviews ?? [];
-  if (inputs?.automatic.formalExecutionPenalties || penaltyReviews.length) {
-    target.formalExecutionPenalties = (inputs?.automatic.formalExecutionPenalties ?? []).map(record => ({
+  if (automatic.formalExecutionPenalties || penaltyReviews.length) {
+    target.formalExecutionPenalties = (automatic.formalExecutionPenalties ?? []).map(record => ({
       ...clone(record), ...clone(penaltyReviews.find(review => review.id === record.id) ?? {}) }));
   }
 }
 function recordSnapshot(room) {
-  const result = without(room, new Set(['current', 'formalCompanion']));
-  if (room.observationInputs && Object.keys(room.observationInputs.formal).length)
-    result.formalCompanion = without(room.observationInputs.formal, new Set(['foxBindingsRejected', 'godBindingRejected']));
+  const result = carryObservationBoundary(without(room, new Set(['current', 'formalCompanion', 'observationInputs'])), room);
+  const companion = pageCompanion(room);
+  if (companion) result.formalCompanion = without(companion, new Set(['foxBindingsRejected', 'godBindingRejected']));
   result.current = without(room.current, new Set([...deletedCurrent, 'skills', 'ingestSettlementLedger', 'ingestCombatLedger', 'formalExecutionPenalties']));
-  const penalties = room.observationInputs?.automatic.formalExecutionPenalties;
+  const penalties = pageLegacyValues(room, 'legacy_automatic').formalExecutionPenalties;
   if (penalties) result.current.formalExecutionPenalties = penalties
     .map(penalty => without(penalty, new Set(['suppressedByAssessment', 'suppressedByConflict', 'suppressedByTargetConflict', 'suppressedByLionTarget'])));
   result.current.god ??= {};
@@ -911,8 +958,13 @@ function abilitySource(room, request) {
   return declarationUses(room).find(use => use.id === request.id)
     ?? declarationReview(room, request.id)?.abilityRef ?? null;
 }
-function pageRole(room, request) {
-  return roleForSkill(room, abilitySource(room, request));
+function pageRole(room, request, options = {}) {
+  const uses = declarationUses(room).filter(use => use.id === request.id);
+  const resolved = uses.length === 1 ? resolveDeclarationIdentity(room, uses[0], options)
+    : resolveAbilityReferenceIdentity(room, declarationReview(room, request), options);
+  if (uses.length > 1 || resolved.diagnostics.length || !resolved.identity?.animalKey || resolved.identity.relationState)
+    throw new TypeError('Public ability requires an exact historical S or J identity');
+  return resolved.identity.animalKey;
 }
 function pageReview(review) {
   return { ...clone(without(review, new Set([...deletedSkill, 'abilityRef', 'reviewAuthority', 'pandaRulingProof', 'viperTargetProof']))),
@@ -947,7 +999,7 @@ function pageSkills(room, options = {}) {
     const rolls = room.current.records.declarations.diceRolls.filter(row => row.useId === request.id);
     if (request.kind !== 'copy' && rolls.length === 1) {
       try {
-        if (definitionForRole(animalForUse(room, abilitySource(room, request), options), options)?.random?.dice)
+        if (definitionForRole(pageRole(room, request, options), options)?.random?.dice)
           request.koiRoll = clone(selected(rolls[0], ['id', 'dice', 'rolledAt', 'source']));
       } catch { /* A malformed declaration never grants another animal a roll. */ }
     }

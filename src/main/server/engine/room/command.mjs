@@ -6,6 +6,7 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { isSourceTriggerEvidence } from '#server/engine/room/records/source-input-validation.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { obligationExecutionRange } from '#server/engine/rules/shared/receipt-records.mjs';
@@ -225,7 +226,47 @@ const recordShapes = {
   'current.records.declarations.uses': declarationFields,
   'current.records.declarations.diceRolls': ['useId', 'dice', 'authority', 'id', 'rolledAt', 'source'],
 };
+const reportReviewShapes = {
+  combatEvents: ['manualHistory', 'observationHistory', 'ingestPufferfishManualTrigger', 'ingestPufferfishTrigger', 'ingestPufferfish'],
+  combatClaims: ['eventId', 'automatic', 'sourceType', 'directEventId', 'eventSnapshot', 'manualHistory'],
+  battleClaims: ['armorContext', 'manualHistory', 'observationHistory'],
+  damageClaims: ['reportRevision', 'manualRevisionHistory', 'observationHistory'], achievementClaims: ['revisions', 'observationRevisions'],
+  coverageClaims: ['invalidatedAt', 'invalidatedReason', 'sourceEligibility'], settlementClaims: ['review', 'history'],
+};
+function checkCanonicalInputs(path, value) {
+  const integer = value => Number.isSafeInteger(value) && value >= 1 && value <= 100;
+  const times = row => {
+    if (!row || typeof row !== 'object' || ['gameRound', 'fromRound', 'throughRound', 'roundNumber'].some(key => own(row, key) && !integer(row[key]))
+        || own(row, 'fromRound') && own(row, 'throughRound') && row.fromRound > row.throughRound)
+      throw new TypeError('Fact coordinates must be native game-round integers');
+  };
+  if (path.startsWith('current.records.facts.')) {
+    const field = path.split('.').at(-1);
+    if (field === 'eliminationRounds') for (const round of Object.values(value ?? {})) {
+      if (round !== null && !integer(round)) throw new TypeError('Elimination rounds must be native integers or null');
+    }
+    if (['combatEvents', 'combatClaims', 'battleClaims', 'damageClaims', 'coverageClaims', 'settlementClaims'].includes(field))
+      for (const row of value ?? []) {
+        times(row);
+        if (own(row, 'requestId')) throw new TypeError('Human facts use skillRequestId, not requestId');
+        if (field === 'combatEvents' && own(row, 'triggerEvidence') && !isSourceTriggerEvidence(row.triggerEvidence))
+          throw new TypeError('Combat trigger evidence must contain canonical measurements');
+        if (field === 'damageClaims') for (const entry of row.entries ?? []) times(entry);
+        if (field === 'settlementClaims' && row.fact != null) times(row.fact);
+      }
+    if (field === 'entries') for (const row of value ?? []) { if (row.key != null) times(row.key); if (row.value != null) times(row.value); }
+  }
+  if (path === 'current.records.decisions.reportReviews') for (const [collection, rows] of Object.entries(value ?? {})) {
+    const fields = reportReviewShapes[collection];
+    if (!fields || !Array.isArray(rows)) throw new TypeError('Invalid human report review collection');
+    for (const row of rows) if (!row || Object.keys(row).some(key => !['id', 'status', 'resolvedAt', 'resolvedBy', 'judgeNote',
+      'withdrawnAt', 'withdrawnBy', 'revokedAt', 'revokedBy', 'ingestCombat', ...fields].includes(key))
+      || own(row, 'sourceEligibility') && !['human-active', 'ineligible'].includes(row.sourceEligibility))
+      throw new TypeError('Report reviews require canonical human decision fields');
+  }
+}
 function checkRecordShape(path, value) {
+  checkCanonicalInputs(path, value);
   if (path === 'current.records.decisions.godBinding' && value === null) return;
   const fields = recordShapes[path];
   if (fields) for (const row of Array.isArray(value) ? value : [value])
@@ -236,7 +277,34 @@ function checkRecordShape(path, value) {
     || row.dice.some(die => !Number.isInteger(die) || die < 1 || die > 6))))
     throw new TypeError('Dice locks must contain an explicit declaration and two recorded dice');
 }
+function checkInputRecords(next, previous) {
+  for (const [field, value] of Object.entries(next.facts ?? {})) if (field !== 'signatureOriginals')
+    checkCanonicalInputs(`current.records.facts.${field}`, value);
+  checkCanonicalInputs('current.records.decisions.reportReviews', next.decisions?.reportReviews);
+  if (own(next.facts ?? {}, 'signatureOriginals') !== own(previous?.facts ?? {}, 'signatureOriginals')
+      || !isDeepStrictEqual(next.facts?.signatureOriginals, previous?.facts?.signatureOriginals))
+    throw new TypeError('Original fact signature audit is read-only');
+  const collections = new Set([...Object.keys(next.decisions?.reportReviews ?? {}), ...Object.keys(previous?.decisions?.reportReviews ?? {})]);
+  for (const collection of collections) {
+    const rows = next.decisions?.reportReviews?.[collection] ?? [], oldRows = previous?.decisions?.reportReviews?.[collection] ?? [];
+    const auditFields = collection === 'combatEvents'
+      ? ['ingestCombat', 'ingestPufferfishManualTrigger', 'ingestPufferfishTrigger', 'ingestPufferfish'] : ['ingestCombat'];
+    for (const field of auditFields) {
+      for (const old of oldRows) if (own(old, field)) {
+        const row = rows.find(value => value.id === old.id);
+        if (!row || !own(row, field) || !isDeepStrictEqual(row[field], old[field]))
+          throw new TypeError('Original report signature audit is read-only');
+      }
+      for (const row of rows) if (own(row, field)) {
+        const old = oldRows.find(value => value.id === row.id);
+        if (!old || !own(old, field) || !isDeepStrictEqual(row[field], old[field]))
+          throw new TypeError('Original report signature audit is read-only');
+      }
+    }
+  }
+}
 function patchRecords(work, patch, command) {
+  const previousInputs = copy(work.current.records);
   for (const [path, value] of Object.entries(patch ?? {})) {
     if (!command.recordPaths.includes(path) || !writablePath(command, path)) throw new TypeError(`Not a registered record path: ${path}`);
     if (value === undefined) {
@@ -254,6 +322,7 @@ function patchRecords(work, patch, command) {
     for (const part of parts.slice(0, -1)) target = target[part] ??= {};
     target[parts[parts.length - 1]] = copy(value);
   }
+  checkInputRecords(work.current.records, command.resetCurrent && patch && own(patch, 'current') ? undefined : previousInputs);
   // Whole-collection writes may not smuggle projected skill fields.
   if (command.resetCurrent && patch && own(patch, 'current')) {
     if (Object.keys(patch).some(path => !['current', 'rounds', 'roundNumber', 'betaGameAttempts', 'plannedRounds', 'betaTest', 'players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
@@ -409,8 +478,8 @@ function patchSessions(previous, changes = {}) {
 /** @param {string | { token?: string } | null} [supplied] */
 function readRoom(engine, roomId, supplied = null, privateView = false) {
   const rt = runtime(engine), room = lookup(rt.state.rooms, roomId); if (!room) reject('房间不存在', 404);
+  if (privateView) return observationRoom(rt, copy(room));
   const observed = observationRoom(rt, room);
-  if (privateView) return copy(observed);
   const actor = authenticate(rt.state.sessions, room, supplied, null, rt.capabilities);
   // Stored rooms are only ever replaced, never edited in place (every write path
   // copies first), so the record itself is frozen and projected without a copy.
@@ -578,6 +647,7 @@ function containerTransaction(engine, definition, payload) {
       const value = path.split('.').reduce((parent, key) => parent?.[key], record);
       if (value != null && fields) checkRecordShape(path, value);
     }
+    checkInputRecords(record.current.records);
     const work = { ...records(record), rounds: [], betaGameAttempts: [] };
     work.current.records.receipts.obligations = {};
     project(rt, work, derive(rt, work), ctx.at);

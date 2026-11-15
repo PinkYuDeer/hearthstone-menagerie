@@ -1,3 +1,4 @@
+import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -55,12 +56,12 @@ const finals = (result, expected) => {
 const entry = (baseline, expected, opponents = []) => ({ status: 'enabled', baseline, opponents,
   expected: result => finals(result, expected) });
 
-// Detached arithmetic boundary: production adjust only allows integers; these fractional
-// decisions and explicit penalties certify the kernel's exact sharing, not a room workflow.
-const arithmeticInput = (input, adjustments, penalties = input.records.penalties) => ({ ...input,
-  records: { ...input.records, penalties, decisions: [...input.records.decisions,
-    ...Object.entries(adjustments).map(([playerId, value]) => ({ kind: 'adjustment', playerId, value,
-      id: `arithmetic:${playerId}`, authority: 'human' }))] } });
+// Fractional arithmetic is authored in the original per-player J map before
+// derivation; it certifies the kernel's exact sharing, not command validation.
+const arithmeticInput = (builder, rules, adjustments) => {
+  Object.assign(builder.input.current.records.decisions.scoreAdjustments, adjustments);
+  return builder.build(rules);
+};
 
 describeAnimal(mandarinDuck, { ruleSet, baseline: native,
   expected: result => finals(result, { A: 8, B: 8 }),
@@ -89,8 +90,10 @@ test('鸳鸯图鉴: copied connected group → one exact mean including skill an
   // This explicit penalty fixture also supplies its rule and reciprocal inverse, without loading unrelated field rules.
   const penaltyRules = createRuleSet([mandarinDuck, parrot], { facts: ruleSet.facts,
     constraints: CONSTRAINT_DEFINITIONS.filter(row => ['tavern.mustUpgrade', 'tavern.noUpgrade'].includes(row.rule)) });
-  const input = arithmeticInput(builder.build(penaltyRules), { A: 0.1, C: -0.3 }, [{ playerId: 'A', active: true,
-    requirement: 'upgrade_tavern', delta: -3, sourceRequestIds: ['execution'] }]);
+  authorAutomaticField(builder.input, 'formalExecutionPenalties', [{ playerId: 'A', active: true,
+    requirement: 'upgrade_tavern', delta: -3, sourceRequestIds: ['execution'] }],
+  { roomId: builder.input.id, roomRound: builder.input.roundNumber, attemptId: null, gameUuid: null }, builder.observationRepository);
+  const input = arithmeticInput(builder, penaltyRules, { A: 0.1, C: -0.3 });
   const average = (9.1 + 7 + 5.7) / 3, result = runPipeline(input);
   finals(result, { A: average - 3, B: average, C: average });
   assert.equal(Object.is(result.settlement.results.find(row => row.playerId === 'B').finalScore,
@@ -100,7 +103,7 @@ test('鸳鸯图鉴: copied connected group → one exact mean including skill an
 test('鸳鸯图鉴: positive and negative decimal adjustments → all group members keep one identical full-precision average', () => {
   for (const adjustments of [{ B: 1.2, C: 0.17 }, { A: -10, B: -10, C: 0.17 }]) {
     const builder = copied();
-    const input = arithmeticInput(builder.build(rulesFor([parrot])), adjustments);
+    const input = arithmeticInput(builder, rulesFor([parrot]), adjustments);
     const average = (2200 + Math.round((adjustments.A ?? 0) * 100)
       + Math.round((adjustments.B ?? 0) * 100) + Math.round((adjustments.C ?? 0) * 100)) / 300;
     finals(runPipeline(input), { A: average, B: average, C: average });
@@ -113,16 +116,14 @@ test('鸳鸯图鉴: mouse, theft, panda and judge corrections → completed ordi
     .pick('D', 'weasel').request('D', { targetId: 'C' }, { stage: 'post' }).pick('H', 'panda');
   builder.input.phase = 'settlement';
   builder.command('adjust', { playerId: 'A', value: 2, note: 'judge correction' });
-  const input = arithmeticInput(builder.build(rulesFor([mouse, weasel, panda])), { C: -0.5 });
+  const rules = rulesFor([mouse, weasel, panda]);
+  const input = arithmeticInput(builder, rules, { C: -0.5 });
   const result = runPipeline(input);
   finals(result, { A: 7.25, C: 7.25 });
   assert.equal(result.settlement.results.find(row => row.playerId === 'A').baseScore, 9);
   assert.equal(result.settlement.results.find(row => row.playerId === 'C').baseScore, 6);
-  const reordered = input;
-  assert.deepEqual(runPipeline({ ...reordered, records: { ...reordered.records,
-    declarations: reordered.records.declarations.toReversed() },
-    scoreInputs: { ...reordered.scoreInputs, activationInputs: reordered.scoreInputs.activationInputs.toReversed() } }).settlement,
-  result.settlement);
+  builder.input.current.records.declarations.uses.reverse();
+  assert.deepEqual(runPipeline(builder.build(rules)).settlement, result.settlement);
 });
 
 test('鸳鸯图鉴: native and copied bindings form separate groups → each component keeps its own average', () => {

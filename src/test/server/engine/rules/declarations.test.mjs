@@ -26,7 +26,7 @@ for (const animal of passive) {
     assert.equal(isPassiveAnimal(RULE_SET.animals.find(row => row.key === animal)), true);
     assert.deepEqual(input.current.records.decisions.declarationReviews, []); assert.deepEqual(input, before);
     const derived = deriveScores(RULE_SET, input);
-    assert.ok(derived.scoreInputs.activationInputs.some(row => row.animalKey === animal && row.useId === null));
+    assert.ok(derived.activations.some(row => row.instance.animalKey === animal && row.use === null));
   });
   test(`${animal}: an artificial player request is rejected rather than becoming skills[]`, () => {
     const input = room(animal), before = structuredClone(input);

@@ -5,7 +5,8 @@ import { RULE_SNAPSHOT_VERSION, ruleSnapshotRosterDigest } from '#server/ingest/
 import { validateIngestRuleSnapshot } from '#server/ingest/integration/ingest-rule-evidence.mjs';
 import { buildIngestFactPool } from '#server/engine/rules/adapters/ingest-facts.mjs';
 import { roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { appendObservationAdmission } from '#server/engine/room/records/observation-admissions.mjs';
+import { appendObservationAdmission, stageAdmissionSourceInputs,
+  replaceAdmissionSourceInputs } from '#server/engine/room/records/observation-admissions.mjs';
 
 const clone = structuredClone;
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
@@ -46,7 +47,7 @@ export function mergeObservations(facts, observations = []) {
       const complete = [previous, observation].find(row => row.state === 'known');
       result[index] = complete ? { ...complete, refs } : { ...previous, partial: { ...left, ...right }, refs };
     } else result[index] = { kind: observation.kind, key: clone(observation.key), state: 'conflict', value: null,
-      source: 'ingest_auto', reason: 'independent_companion_observations', refs };
+      source: 'automatic', reason: 'independent_companion_observations', refs };
   }
   return result;
 }
@@ -100,6 +101,36 @@ export function validateIngestSnapshot(room, snapshot) {
   return true;
 }
 
+function snapshotInputRows(snapshot, admission, watermarks) {
+  const origin = { source: admission.document, path: ['payload'] };
+  const base = { origin, authority: 'automatic',
+    sourceState: { activity: 'active', status: null, withdrawal: 'live', reportedDispute: 'none' },
+    coordinates: {}, binding: {}, reference: { identity: {}, key: {}, evidenceRefs: [] }, missing: [] };
+  const inputs = [{ ...base, kind: 'snapshot', data: snapshot },
+    { ...base, kind: 'context', data: { enabled: true, version: 2, roomRound: snapshot.roomRound, gameUuid: snapshot.gameUuid } }];
+  if (watermarks.gameClockBinding?.snapshotDigest === snapshot.digest) inputs.push({ ...base, kind: 'clock',
+    data: { binding: clone(watermarks.gameClockBinding), revision: watermarks.gameClockRevision } });
+  for (const update of admission.coinCapUpdates ?? []) inputs.push({ ...base, kind: 'coin-cap',
+    binding: { playerId: update.playerId }, reference: { identity: { reportId: update.reportId },
+      key: { id: update.reportId, playerId: update.playerId }, evidenceRefs: [] }, data: {} });
+  return inputs;
+}
+
+/** Finalize the same actual admission after coin identifiers and clock witnesses were recorded.
+ * @param {import('#server/engine/room/records/room-record-types.js').DraftRoom} room
+ * @param {import('./observation-repository-types.js').ObservationSourceTransaction} sourceView */
+export function finalizeSnapshotSourceInputs(room, sourceView) {
+  const records = room.current.records.observations;
+  const admission = records.admissions.findLast(row => 'digest' in row
+    && row.digest === records.watermarks.digest && row.document.documentHash === records.watermarks.snapshot?.documentHash);
+  if (!admission || !('digest' in admission) || !records.scope) throw new TypeError('Selected snapshot admission is missing');
+  const original = sourceView.resolve(admission.document);
+  if (original?.kind !== 'sealed_snapshot') throw new TypeError('Selected snapshot original is missing');
+  const reference = stageAdmissionSourceInputs(records.scope, admission,
+    snapshotInputRows(original.payload, admission, records.watermarks), sourceView);
+  return { 'current.records.observations.sources': replaceAdmissionSourceInputs(records.sources, reference, sourceView) };
+}
+
 /** Only observational inputs are returned. Callers apply the patch inside their
  * existing atomic command transaction and derive once after all writes succeed. */
 /** @param {import('#server/engine/room/records/room-record-types.js').DraftRoom} room
@@ -137,6 +168,7 @@ export function acceptIngestSnapshot(room, snapshot,
   const watermarks = { ...clone(previous ?? {}), digest: snapshot.digest, contextRevision: snapshot.contextRevision,
     sourceWatermarks: clone(snapshot.sourceWatermarks), sourceDigests: hashes, sourceDescriptors: sources, snapshot: document };
   delete watermarks.scope;
-  return { changed: true, patch: { ...appendObservationAdmission(room, scope, metadata, watermarks),
+  const inputReference = stageAdmissionSourceInputs(scope, metadata, snapshotInputRows(snapshot, metadata, watermarks), observationSources);
+  return { changed: true, patch: { ...appendObservationAdmission(room, scope, metadata, watermarks, inputReference, observationSources),
     ...(adoptOwnership ? { 'current.records.facts.settlementOwnership': adoptOwnership } : {}) } };
 }

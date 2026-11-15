@@ -2,7 +2,7 @@ import { recordCurrentCommandObligations } from '#server/engine/rules/adapters/c
 import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { archivedExecutionConfirmed, currentLionBinding, evaluateLionSurvivorBoard } from '#server/engine/record-readers.mjs';
+import { archivedExecutionConfirmed } from '#server/engine/rules/adapters/recorded-obligations.mjs';
 import lion from '#server/engine/rules/animals/lion.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
@@ -76,15 +76,15 @@ test('lion归档成就：实际自裁有窗口与死亡时点证明；决赛需�
   const duel = { ...context, snapshot: snapshotFor('B'), result: results.get('A'), helpers: { readers: { archivedExecutionConfirmed,
     runtimeSkillEffect: () => ({ targetIds: ['B'], effectRound: 11 }),
     eliminationRoundFor: (_snapshot, id) => id === 'B' ? 11 : 10,
-    currentLionBinding, evaluateLionSurvivorBoard,
   } } };
   assert.deepEqual(lion.achievements.forUse(duel), [{ name: 'ArchiveLion', id: 'king_of_forest' }]);
   assert.deepEqual(lion.achievements.forUse({ ...duel, snapshot: snapshotFor('B', true) }), []);
   assert.deepEqual(lion.achievements.forUse({ ...duel, helpers: { readers: {
     ...duel.helpers.readers, eliminationRoundFor: (_snapshot, id) => id === 'B' ? 11 : 12,
   } } }), []);
-  const oldDuel = { ...duel, review: { ...review, lionSelection: 'frozen-old-selection' }, helpers: { readers: {
-    ...duel.helpers.readers, currentLionBinding() { assert.fail('old frozen selection must not invent a current board'); },
-  } } };
+  const oldSnapshot = structuredClone(duel.snapshot);
+  Object.defineProperty(oldSnapshot.current.records.facts, 'entries', { enumerable: true,
+    get() { assert.fail('old frozen selection must not invent a current board'); } });
+  const oldDuel = { ...duel, snapshot: oldSnapshot, review: { ...review, lionSelection: 'frozen-old-selection' } };
   assert.deepEqual(lion.achievements.forUse(oldDuel), [{ name: 'ArchiveLion', id: 'king_of_forest' }]);
 });

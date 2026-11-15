@@ -1,4 +1,4 @@
-import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
+import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,11 +10,15 @@ import { sourceScenario, secondRound, declare, rank } from '#test/server/support
 // redacted public DTO that the scenario getter exposes.
 const raw = s => s.engine.getPrivateRoom(s.room.id);
 
-const derive = (s, state = null) => deriveScores(RULE_SET, state
-  ? { ...raw(s), current: { ...raw(s).current, obligations: state.obligationState ?? state.obligations ?? state,
-    records: { ...raw(s).current.records, decisions: { ...raw(s).current.records.decisions,
-      declarationWaivers: state.declarationWaivers ?? Object.fromEntries((state.records?.decisions ?? [])
-        .filter(row => row.kind === 'declarationWaiver').map(row => [row.transaction.id, row.transaction])) } } } } : raw(s));
+const derive = (s, state = null) => {
+  const room = cloneObservationRoom(raw(s));
+  if (state) {
+    room.current.obligations = state.obligationState ?? state.obligations ?? state;
+    room.current.records.decisions.declarationWaivers = state.declarationWaivers
+      ?? state.records?.decisions?.declarationWaivers ?? room.current.records.decisions.declarationWaivers;
+  }
+  return deriveScores(RULE_SET, room);
+};
 const progressFields = ['participants', 'requiredCount', 'submittedCount', 'confirmedCount', 'waitingIds', 'pendingCount'];
 const compareProgress = (actual, expected) => {
   for (const key of progressFields) assert.deepEqual(actual[key], expected[key], key);
@@ -160,9 +164,9 @@ test('rabbit optional receipts: absent digital acknowledgements → progression 
   assert.equal(evaluateLifecycleAction(raw(s), d, 'finish_game').ok, true);
   // Storage-boundary variants express independent requirements, not fabricated receipts.
   for (const extra of ['evidence', 'mechanical']) {
-    let room = structuredClone(raw(s));
+    const room = cloneObservationRoom(raw(s));
     if (extra === 'evidence') room.current.records.decisions.declarationReviews.find(row => row.id === q.id).evidenceRequired = true;
-    else room = observationInputRoom(room, { scope: { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null }, formal: { enabled: true } });
+    else room.betaTest = { ...room.betaTest, fullCompanionTest: true };
     const blocked = evaluateLifecycleAction(room, deriveScores(RULE_SET, room), 'finish_game');
     assert.equal(blocked.ok, false, extra);
     assert.ok(blocked.blockers.some(row => row.code === (extra === 'evidence' ? 'evidence' : 'confirmExecution')));

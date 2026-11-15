@@ -1,4 +1,4 @@
-import { factRecords, factRecordRows, factInput, factReviewState, factCollectionFor, placementValues, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
+import { factRecords, factRecordRows, factInput, factGameRound, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Pure helpers shared by the isolated demonstrations. They read animal metadata
  * and public room projections only; no rule derivation and no room writes. */
@@ -59,14 +59,15 @@ export const isAnimal = (room, request, key) => animalKeyOfUse(room, request) ==
 export function deathRoundOf(room, playerId) {
   const explicit = eliminationValues(room)[playerId];
   if (explicit != null) return explicit;
-  const rounds = factRecordRows(room, 'combatEvents').map(factInput).filter(event => event.lethal !== false && event.victimId === playerId)
-    .map(event => Number(event.gameRound)).filter(Number.isSafeInteger);
+  const rounds = factRecordRows(room, 'combatEvents')
+    .filter(record => factInput(record).lethal !== false && factInput(record).victimId === playerId)
+    .map(record => Number(factGameRound(record))).filter(Number.isSafeInteger);
   return rounds.length ? Math.min(...rounds) : null;
 }
 
 export function deathRounds(room) {
-  return factRecordRows(room, 'combatEvents').map(factInput).filter(event => event.lethal !== false && Number.isSafeInteger(Number(event.gameRound)))
-    .map(event => Number(event.gameRound));
+  return factRecordRows(room, 'combatEvents').filter(record => factInput(record).lethal !== false)
+    .map(record => Number(factGameRound(record))).filter(Number.isSafeInteger);
 }
 
 /** Latest round with a recorded recruit-start board. A simulated death is never placed before

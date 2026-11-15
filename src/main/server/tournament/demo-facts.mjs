@@ -1,4 +1,5 @@
-import { factRecords, factRecordRows, factInput, factReviewState, factCollectionFor, placementValues, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
+import { factRecords, factRecordRows, factInput, factPlayerId, factGameRound, factReviewState, placementValues,
+  eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Only simulated physical observations are registered here. Kills, battle
  * reports and standings are recorded through the ordinary public commands. */
@@ -194,7 +195,8 @@ export function demoTerminalPlan(room, judgeToken) {
   if ((placementValues(room)).filter(Boolean).length < room.players.length - 1) return null;
   if ((factRecords(room)?.entries ?? []).some(row => row.kind === 'game.terminal' && row.status !== 'withdrawn')) return null;
   const rounds = [...Object.values(eliminationValues(room)).map(Number),
-    ...factRecordRows(room, 'combatEvents').map(factInput).filter(event => event.lethal !== false).map(event => Number(event.gameRound))]
+    ...factRecordRows(room, 'combatEvents').filter(record => factInput(record).lethal !== false)
+      .map(record => Number(factGameRound(record)))]
     .filter(value => Number.isSafeInteger(value) && value >= 1);
   if (!rounds.length) return null;
   const gameRound = Math.max(...rounds);
@@ -203,9 +205,11 @@ export function demoTerminalPlan(room, judgeToken) {
 
 /** Whether the simulated stream holds a triggering observation for a coverage key's metric and range. */
 function simulatedTrigger(room, { playerId, metric, fromRound = 1, throughRound = 100 }) {
-  const inRange = row => { const round = Number(row.gameRound); return !Number.isSafeInteger(round) || round >= fromRound && round <= throughRound; };
-  const reports = factRecordRows(room, 'battleClaims').filter(row => factReviewState(row) === 'approved').map(factInput).filter(row => row.playerId === playerId && inRange(row));
-  const events = factRecordRows(room, 'combatEvents').map(factInput).filter(inRange);
+  const inRange = record => { const round = Number(factGameRound(record));
+    return !Number.isSafeInteger(round) || round >= fromRound && round <= throughRound; };
+  const reports = factRecordRows(room, 'battleClaims').filter(row => factReviewState(row) === 'approved'
+    && factPlayerId(row) === playerId && inRange(row)).map(factInput);
+  const events = factRecordRows(room, 'combatEvents').filter(inRange).map(factInput);
   return metric === 'kills' ? events.some(row => row.killerId === playerId && row.lethal !== false)
     : metric === 'damage' ? events.some(row => row.victimId === playerId)
       : ['battles', 'activities'].includes(metric) ? reports.length > 0
@@ -278,7 +282,8 @@ export function demoFactPlan(room, judgeToken, { choose = () => null, mode = nul
   const order = placementValues(room);
   const terminalPlayerId = order[1];
   const explicit = eliminationValues(room)[terminalPlayerId];
-  const deaths = factRecordRows(room, 'combatEvents').map(factInput).filter(row => row.lethal !== false && row.victimId === terminalPlayerId).map(row => row.gameRound);
+  const deaths = factRecordRows(room, 'combatEvents')
+    .filter(row => factInput(row).lethal !== false && factInput(row).victimId === terminalPlayerId).map(factGameRound);
   const throughRound = explicit ?? (deaths.length ? Math.min(...deaths) : null);
   if (throughRound == null) return null;
   for (const player of room.players) for (const metric of demoCoverageMetrics(room, player.id)) {

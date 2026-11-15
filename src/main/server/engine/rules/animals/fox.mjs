@@ -124,7 +124,7 @@ function opponentResolution(facts, players, subjectId, gameRound, requestId, ter
       state: 'conflict', source: 'facts', reason: 'scheduled_actual_opponent_disagree', refs: [...next.refs, ...observed.refs] });
   const clock = facts.get('game.clock');
   const observedTerminal = terminal.state === 'known' && terminal.value >= gameRound
-    && terminal.refs.some(ref => ref.kind === 'game.terminal' && ['human', 'ingest_auto'].includes(ref.source));
+    && terminal.refs.some(ref => ref.kind === 'game.terminal' && ['human', 'automatic'].includes(ref.source));
   const closed = observedTerminal || clock.state === 'known'
     && (clock.value.gameRound > gameRound || clock.value.phase === 'complete' && clock.value.gameRound >= gameRound);
   return { state: 'bound', value: { targetId, refs: [...(next.refs ?? []), ...(observed.refs ?? [])], closed } };
@@ -201,7 +201,7 @@ export default defineAnimal({
   // 按真实事实绑定作用对象，缺证与冲突保留待补。
   resolve(activation, ctx) {
     const binding = opponentResolution(ctx.facts, ctx.players, activation.instance.subject, effectiveRound(activation),
-      activation.use.useId, ctx.timeline.finalRound());
+      activation.use.id, ctx.timeline.finalRound());
     return binding.state === 'waiting' ? waiting(activation, binding.kind, binding.key, binding.observation) : binding;
   },
   // 只输出原有场内约束，实际违规与扣分由共同管线处理。

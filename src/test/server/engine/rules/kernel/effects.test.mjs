@@ -59,6 +59,27 @@ test('effect source retains supplied selected identity across copied and symbios
   assert.equal(Object.hasOwn(score(activation(), 'standalone', 'B', 1).source, 'selectedAnimalKey'), false);
 });
 
+test('canonical S.id remains the effect root and source while original grant and legacy receipt coordinates remain separate', () => {
+  for (const origin of ['native', 'copy', 'symbiosis']) {
+    const input = activation();
+    Object.assign(input.instance, { origin, selectedAnimalKey: 'parrot', sourceUseId: origin === 'native' ? null : 'saved-copy' });
+    input.use = { id: 'original/id', payload: {} };
+    input.source = { useId: 'must-not-replace-S', legacyRequestId: 'original/id' };
+    const effect = score(input, 'slot', 'B', 1);
+    assert.equal(effect.key, 'original%2Fid:slot:"B"');
+    assert.equal(effect.source.useId, 'original/id');
+    assert.equal(effect.source.grantUseId, origin === 'native' ? null : 'saved-copy');
+    assert.equal(effect.source.legacyRequestId, 'original/id');
+    assert.equal(Object.hasOwn(input.use, 'useId'), false);
+  }
+  const passive = activation();
+  passive.source = { useId: null, legacyRequestId: 'real-Q-anchor' };
+  const effect = score(passive, 'slot', 'B', 1);
+  assert.equal(effect.key, 'native%3AA%3Atest:slot:"B"');
+  assert.equal(effect.source.useId, null); assert.equal(effect.source.grantUseId, null);
+  assert.equal(effect.source.legacyRequestId, 'real-Q-anchor'); assert.equal(passive.use, null);
+});
+
 test('effects architecture §6.5: missing and conflicting evidence → distinct needs, never score zero', () => {
   const query = { kind: 'kill.coverage', key: { playerId: 'A' }, op: 'coverage' };
   const missing = need(activation(), { state: 'unknown', source: 'manual', reason: 'not_closed' }, query);

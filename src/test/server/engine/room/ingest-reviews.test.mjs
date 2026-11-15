@@ -1,3 +1,6 @@
+import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
+import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
+import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import test from 'node:test';
@@ -13,13 +16,13 @@ import { setup, room, at, ids, physicalFact, sessions } from '#test/server/engin
 
 // Real source reducer → sealed snapshot → raw fact pool → real derivation's
 // candidate projection. Only canonical room records are restored as test inputs.
-function input({ manual = true, incomplete = false, combatPartial = false } = {}) {
+function input({ manual = true, incomplete = false, combatPartial = false, sourceId = 'review-source', gameRound = 4 } = {}) {
   const value = room();
   const context = { gameUuid: 'review-game', gameType: 'friendly', localRole: 'player', localPlayerId: 1,
     perspectiveOwner: 1, intervalId: 'review-interval' };
-  const reducer = createSourceReducer({ captureId: 'review-source', sourceContext: context, verify: true });
+  const reducer = createSourceReducer({ captureId: sourceId, sourceContext: context, verify: true });
   const order = ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H'];
-  reducer.applyBatch([{ seq: 1, kind: 'player_snapshot', gameRound: 4, phase: 'recruit', visibility: 'public',
+  reducer.applyBatch([{ seq: 1, kind: 'player_snapshot', gameRound, phase: 'recruit', visibility: 'public',
     observedAt: at, evidence: { eventId: 'physical-board' }, payload: { boundary: 'round_start', quality: 'observed_partial',
       players: order.map((id, index) => ({ playerId: ids.indexOf(id) + 1, placement: index + 1,
         ...(incomplete && index === 0 ? {} : { health: 30 }) })) } }, ...(combatPartial ? [{ seq: 2,
@@ -30,8 +33,8 @@ function input({ manual = true, incomplete = false, combatPartial = false } = {}
   const snapshot = createRuleSnapshot({ context: { roomId: value.id, roomRound: value.roundNumber,
     attemptId: null, gameUuid: 'review-game', revision: 0,
     players: value.players.map(player => ({ ...player, accountId: player.id === 'A' ? 'account' : `account:${player.id}` })),
-    bindings: { 'review-source': Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
-  sources: [{ sourceId: 'review-source', accountId: 'account', summary: structuredClone(reducer.getSummary()) }] });
+    bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
+  sources: [{ sourceId, accountId: 'account', summary: structuredClone(reducer.getSummary()) }] });
   const observationRepository = createObservationRepository(), observationSources = observationRepository.begin();
   const admitted = acceptIngestSnapshot(value, snapshot, { at, id: () => 'review-admission', observationSources });
   for (const [path, content] of Object.entries(admitted.patch)) {
@@ -71,11 +74,11 @@ test('ingest review use_current: complete source board → schema-validated huma
   assert.equal(f.calls.length - before, 1); assert.equal(record.id, original.id); assert.equal(record.version, 2);
   assert.equal(record.authority, 'human'); assert.equal(record.value.players.find(player => player.place === 2).playerId, 'A');
   assert.equal(original.value.players.find(player => player.place === 2).playerId, 'B');
-  assert.equal(decision.snapshotDigest, value.observationInputs.factPool.snapshotDigest);
+  assert.equal(decision.snapshotDigest, automaticFactPool(value).snapshotDigest);
   assert.equal(decision.candidateDigest, row.digest); assert.equal(decision.actor.role, 'judge');
   assert.equal(row.category, 'board'); assert.equal(decision.category, 'board');
   assert.equal(decision.type, 'review_ingest_lion');
-  assert.deepEqual(value.observationInputs.factPool.facts.find(item => item.kind === row.kind).refs, row.automaticRefs);
+  assert.deepEqual(automaticFactPool(value).facts.find(item => item.kind === row.kind).refs, row.automaticRefs);
   const saved = f.engine.serialize(); f.act('review_ingest_lion', payload);
   assert.deepEqual(f.engine.serialize(), saved); assert.equal(f.calls.length - before, 1);
 });
@@ -125,13 +128,14 @@ test('ingest review stale candidate: digest/id/coordinate/source/scope changes �
   const command = INGEST_REVIEW_COMMANDS.find(item => item.type === 'review_ingest_lion');
   const previous = current(f), payload = { type: command.type, revision: previous.revision, ...body(row) };
   const ctx = { actor: { role: 'judge' }, projection: previous.current.ruleProjection };
-  for (const mutate of [value => { value.observationInputs.factPool.scope.gameUuid = 'old-game'; },
-    value => { value.observationInputs.factPool.facts.find(item => item.kind === row.kind).refs = []; },
-    value => { value.current.records.facts.entries[0].version++; },
-    value => { value.observationInputs.factPool.facts.find(item => item.kind === row.kind).key.gameRound = 5; }]) {
-    const changed = structuredClone(previous); mutate(changed);
+  const scopeChanged = cloneObservationRoom(previous);
+  scopeChanged.current.records.observations.scope.gameUuid = 'old-game';
+  const sourceChanged = input({ sourceId: 'replaced-review-source' });
+  const manualChanged = cloneObservationRoom(previous); manualChanged.current.records.facts.entries[0].version++;
+  const coordinateChanged = input({ gameRound: 5 });
+  for (const changed of [scopeChanged, resolvedObservationRoom(sourceChanged.value, sourceChanged.observationRepository),
+    manualChanged, resolvedObservationRoom(coordinateChanged.value, coordinateChanged.observationRepository)])
     assert.throws(() => command.validate(changed, payload, ctx), { status: 409 });
-  }
 });
 
 test('withdrawn coordinate survives an unrelated sealed turn update; a genuine new source event for that coordinate can be reviewed again', () => {

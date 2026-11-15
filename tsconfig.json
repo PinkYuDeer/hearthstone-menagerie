@@ -50,9 +50,6 @@
       "#server/engine/rules/adapters/fact-readers/execution-confirmation.mjs": [
         "./src/main/server/engine/rules/adapters/fact-readers/execution-confirmation.mjs"
       ],
-      "#server/engine/record-readers.mjs": [
-        "./src/main/server/engine/record-readers.mjs"
-      ],
       "#server/engine/rules/shared/receipt-records.mjs": [
         "./src/main/server/engine/rules/shared/receipt-records.mjs"
       ],
@@ -90,8 +87,6 @@
     "src/main/server/engine/room/commands/ingest.mjs",
     "src/main/server/engine/rules/shared/declaration-records.mjs",
     "src/main/server/engine/rules/kernel/declaration-inputs.mjs",
-    "src/main/server/engine/rules/adapters/room-records.mjs",
-    "src/main/server/engine/rules/adapters/room-score-inputs.mjs",
     "src/main/server/engine/room/commands/playing.mjs",
     "src/main/server/engine/room/commands/playing-facts.mjs",
     "src/main/server/engine/room/commands/playing-combat.mjs",
@@ -116,7 +111,6 @@
     "src/main/server/engine/rules/adapters/obligation-evidence.mjs",
     "src/main/server/engine/rules/adapters/collaboration-projection.mjs",
     "src/main/server/engine/rules/adapters/fact-readers/execution-confirmation.mjs",
-    "src/main/server/engine/record-readers.mjs",
     "src/main/server/engine/rules/shared/receipt-records.mjs",
     "src/main/server/ingest/integration/observation-repository.mjs",
     "src/main/server/ingest/integration/observation-repository-types.d.ts",

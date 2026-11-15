@@ -162,11 +162,6 @@ export interface ExecutionContent {
   evidenceRevision: number; requireEvidence: boolean; mode: ExecutionMode; mechanical: boolean;
   godBinding?: ExecutionGodBinding; executionRange?: ExecutionRange; playerId?: ReceiptIdentity;
 }
-/** Inputs to the actual execution-obligation constructor; distinct from durable Q. */
-export interface ExecutionDeclarationInput {
-  useId: string; instanceId: string; evidenceRevision?: number; requireEvidence?: boolean; mechanical?: boolean;
-  godBinding?: ExecutionGodBinding; notificationConfirmations?: NotificationConfirmation[]; judgeIds?: string[];
-}
 export interface ExecutionEffectSource extends ExecutionSource { instanceId: string }
 export interface ExecutionEffect {
   kind: string; source: ExecutionEffectSource; recipient: ReceiptIdentity; originalRecipient?: ReceiptIdentity;
@@ -177,7 +172,9 @@ export interface ExecutionEffect {
 export interface ExecutionActivation {
   instance: {instanceId:string;owner:ReceiptIdentity;origin:'native'|'copy'|'symbiosis';
     definition:{execution?:import('../../rules/declaration-types.js').AnimalExecution;uses:readonly string[]}};
-  use?: {useId:string;status:ReviewStatus}; source?: ExecutionSource; window: ObligationWindow;
+  use: import('./declaration-record-types.js').DeclarationUse | null;
+  review: import('./decision-record-types.js').DeclarationReviewState | null;
+  source?: ExecutionSource; window: ObligationWindow;
 }
 export type ExecutionFactResult<Value> = {state:'known';value:Value;refs:JsonValue[]}
   | {state:'unknown'|'conflict';value:null;refs:JsonValue[]};
@@ -194,7 +191,8 @@ export interface ExecutionDerivationInput {
   effects:ExecutionEffect[];announcements?:ExecutionEffect[];activations:ExecutionActivation[];
   contextFor:(owner:ExecutionActivation)=>ExecutionContext;
   constraints:readonly import('../../rules/declaration-types.js').ConstraintDefinition[];
-  executionInputs?:ExecutionDeclarationInput[];recorded?:RAMProjectedObligations;
+  records: import('./room-record-types.js').DraftRoom['current']['records'];
+  game: {mechanical:boolean;binding:ExecutionGodBinding|null;judgeIds:string[]};recorded?:RAMProjectedObligations;
 }
 export interface ObligationFactQuery {
   kind: string; op: 'get' | 'events' | 'coverage'; key: { [coordinate: string]: JsonValue }; window?: ObligationWindow;
@@ -207,7 +205,7 @@ export interface DeclarationPreparationContent {
 }
 export interface RecordReviewContent {
   kind: 'recordReview'; authority: 'human'; collection: 'combatReports' | 'battleReports' | 'damageReports' | 'settlementFacts';
-  recordId: string; useId: string | null; playerId: ReceiptIdentity | null; metric: string | null;
+  recordId: string | undefined; useId: string | null; playerId: ReceiptIdentity | null; metric: string | null;
   gameRound: number | null; version?: number; blocks?: ReceiptPhaseEdge[];
 }
 export interface DeclarationReviewContent {

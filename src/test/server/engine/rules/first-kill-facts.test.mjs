@@ -1,4 +1,5 @@
-import { authorAutomaticField, resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
+import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
+import { appendReportCase } from '#test/server/support/fact-fixtures.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
@@ -29,9 +30,10 @@ const kill = (builder, victimId, alivePlayerIds) => builder.record('kill', { vic
 function savedIngestKill(builder, victimId, alivePlayerIds, coverageThrough = undefined) {
   const room = builder.input;
   const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null };
-  authorAutomaticField(room, 'combatEvents', [...(room.observationInputs?.automatic.combatEvents ?? []), { id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7,
+  appendReportCase(room, 'combatEvents', { observation: { id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7,
     lethal: true, ...(alivePlayerIds ? { alivePlayerIds } : {}), ingestEvidenceVersion: 2, authority: 'ingest_auto',
-    ...(coverageThrough === undefined ? {} : { ingestKillCoverageThroughRound: coverageThrough }) }], scope, builder.observationRepository);
+    ...(coverageThrough === undefined ? {} : { ingestKillCoverageThroughRound: coverageThrough }) } },
+  { scope, observationRepository: builder.observationRepository });
   return builder;
 }
 const first = (builder, mode = 'get') => {

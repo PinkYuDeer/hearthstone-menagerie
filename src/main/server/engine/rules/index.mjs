@@ -12,13 +12,10 @@ export { FACT_TIMEPOINTS, factTimepoint } from '#server/engine/rules/fact-timepo
 export { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
 export { createTimeline } from '#server/engine/rules/kernel/timeline.mjs';
 export { loadRuleSet, RULE_SET, ANIMAL_KEYS, ANIMAL_NAMES, registryErrors, assertRegistry } from '#server/engine/rules/bootstrap.mjs';
-export { roomRecords, readRoomRecords } from '#server/engine/rules/adapters/room-records.mjs';
 export { derive, deriveScores, createCommandDeriver } from '#server/engine/rules/kernel/derive.mjs';
 export { effectKey, score, note, constraint, need, validateEffect, uniqueEffects } from '#server/engine/rules/kernel/effects.mjs';
 export { defineAnimal, validateAnimalDefinition, animalDefinitionErrors, INTERACTION_POLICIES } from '#server/engine/rules/define-animal.mjs';
 export { ANIMAL_ARCHETYPES, ARCHETYPE_KEYS, IMPLEMENTED_ARCHETYPES, getArchetype } from '#server/engine/rules/archetypes.mjs';
-export { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
-export { readRoomHistory } from '#server/engine/rules/adapters/room-history.mjs';
 export { runPipeline, PIPELINE_STAGES, SCORE_PIPELINE_STAGES, SETTLEMENT_PARAMS } from '#server/engine/rules/kernel/pipeline.mjs';
 export { createInteractions } from '#server/engine/rules/interactions/registry.mjs';
 export { defineConstraint, constraintDefinitionErrors, evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
@@ -31,7 +28,6 @@ export { bindExecutionPenalty, reviewExecutionPenalty, assessExecutionPenalties 
 export { canAdvance, canDraft, evaluateLifecycleAction, hasPostgameObligations, recordDeclarationWaivers } from '#server/engine/rules/kernel/lifecycle.mjs';
 export { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
 export { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
-export { pendingReviewBlockers } from '#server/engine/rules/adapters/review-queue.mjs';
 export { lionEvidenceDigest, lionScope, sameLionScope } from '#server/engine/rules/adapters/lion-evidence.mjs';
 export { collaborationAwaitingAcknowledgement,
   isExecutionRequest, isGlobalNotificationRequest, isTwoStepRequest } from '#server/engine/rules/kernel/execution-requests.mjs';

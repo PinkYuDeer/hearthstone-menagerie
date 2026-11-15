@@ -4,10 +4,9 @@ import { submittedUse, setDeclarations } from '#test/server/support/declaration-
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
-import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
+import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
-import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
-import { createAnimalContext } from '#server/engine/rules/kernel/context.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
 
 // This fake definition exercises the production registered-input command. No
@@ -104,23 +103,29 @@ test('registered animal input: invalid active source fails; qualified inputs sur
   assert.equal(f.engine.getRoom('room', 'observer').rounds[0].abilityInputs?.length ?? 0, 0);
 });
 
-test('registered animal input decisions retain audit and exact use-instance filtering without altering their source record', () => {
+test('registered animal inputs retain original F audit, scope and basis beside their exact activation identity', () => {
   const f = fixture();
   f.action();
   const snapshot = f.engine.getPrivateRoom('room'), before = structuredClone(snapshot);
-  const records = roomRecords(snapshot), row = records.decisions.find(row => row.kind === 'abilityInput');
-  assert.equal(row.useId, 'input-use');
-  assert.equal(row.instanceId, f.instanceId);
-  const input = deriveScores(f.ruleSet, snapshot);
-  const instance = input.instances.find(row => row.instanceId === f.instanceId);
-  const context = createAnimalContext({ definition: instance.definition,
-    activation: { instance, use: { useId: 'input-use' }, window: instance.grantWindow }, facts: input.facts,
-    instances: input.instances, records, scoreInputs: input.scoreInputs });
-  assert.equal(context.decisions.filter(row => row.kind === 'abilityInput').length, 1);
-  const other = createAnimalContext({ definition: instance.definition,
-    activation: { instance: { ...instance, instanceId: 'native:other:cat' }, use: { useId: 'input-use' }, window: instance.grantWindow },
-    facts: input.facts, instances: input.instances, records, scoreInputs: input.scoreInputs });
-  assert.equal(other.decisions.filter(row => row.kind === 'abilityInput').length, 0);
-  row.payload.vote = false;
+  const graph = derive(f.ruleSet, snapshot);
+  const prepared = prepareAnimalRuntime({ ...graph, constraints: f.ruleSet.constraints });
+  const activation = prepared.activations.find(row => row.instance.instanceId === f.instanceId);
+  assert.ok(activation);
+  assert.equal(activation.use.id, 'input-use');
+  const context = prepared.contextFor(activation), row = context.records.facts.abilityInputs[0];
+  assert.equal(row.useId, activation.use.id);
+  assert.equal(row.instanceId, activation.instance.instanceId);
+  assert.deepEqual(row, before.current.records.facts.abilityInputs[0]);
+  assert.deepEqual(row.scope, { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null });
+  assert.deepEqual(row.basis, { voters: [...ids.slice(0, 4).map(id => ({ kind: 'player', id })), { kind: 'god', id: 'G' }] });
+  assert.equal(row.supersedesId, null);
+  assert.equal(row.recordedAt, at);
+  assert.deepEqual(row.actor, { role: 'player', id: 'A', playerId: 'A', name: 'A' });
+  assert.equal(Object.hasOwn(context, 'decisions'), false);
+  assert.throws(() => { row.payload.vote = false; }, TypeError);
+  // Selection is enforced at the real input command, never by a mirrored J list.
+  assert.throws(() => f.action({ useId: 'another-use' }), { status: 409 });
+  assert.throws(() => f.action({ instanceId: 'native:other:cat' }), { status: 409 });
   assert.deepEqual(snapshot, before);
+  assert.deepEqual(f.engine.getPrivateRoom('room'), before);
 });

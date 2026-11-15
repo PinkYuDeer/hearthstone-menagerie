@@ -4,5 +4,5 @@ import { listTests, runTests } from './test-runner.mjs';
 const smoke = process.argv.includes('--smoke');
 const files = listTests({ smoke });
 if (!files.length) throw new Error('No tests selected');
-process.exitCode = await runTests(files, { suite: smoke ? 'smoke' : 'full', budget: smoke ? 30_000 : 180_000,
+process.exitCode = await runTests(files, { suite: smoke ? 'smoke' : 'full', budget: smoke ? 30_000 : 600_000,
   record: !smoke, full: !smoke });

@@ -2,6 +2,7 @@ import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -19,10 +20,10 @@ function archivedRoom() {
   const picks = Object.fromEntries(ids.map((id, index) => [id, keys[index]]));
   const results = ids.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: baseScores[index],
     skillScore: 0, adjustment: 0, penaltyScore: 0, finalScore: baseScores[index], trace: [] }));
-  const game = { records: { observations: { scope: { roomId: 'synthetic', roomRound: 1, attemptId: null, gameUuid: null } }, decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: RULES_VERSION }), picks },
+  const game = { records: { observations: { scope: { roomId: 'synthetic', roomRound: 1, attemptId: null, gameUuid: null } }, receipts: createReceiptRecords(), decisions: createDecisionRecords(), declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: RULES_VERSION }), picks },
     facts: { ...createFactRecords(), physicalPlacements: ids,
       eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])) } }, number: 1, rankings: ids,
-    god: {}, combatEvents: [], battleReports: [], damageReports: [],
+    god: {},
     results, confirmedAt: '2026-11-06T12:00:00.000Z' };
   const mismatch = { ...structuredClone(game), number: 2 };
   mismatch.results[0].finalScore++;

@@ -1,4 +1,7 @@
-import { observationInputRoom, authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
+import { observationInputRoom, authorAutomaticField, resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
@@ -43,11 +46,7 @@ const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor
 const delta = (result, id) => result.effects.filter(row => row.recipient === id).reduce((sum, row) => sum + row.delta, 0);
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'viper', baseline: native,
   recipient: 'E', deltas: [viper.params.otherPenalty] });
-// Explicit detached kernel inputs for resolution failures at the scoring boundary.
-const resolvedInput = (builder, fields) => {
-  const input = builder.build(ruleSet), current = input.scoreInputs.resolutions;
-  return { ...input, scoreInputs: { ...input.scoreInputs, resolutions: current.map(row => ({ ...row, ...fields })) } };
-};
+// Canonical S/J and typed O candidates exercise the real animal-local target resolver.
 // Restored companion data is tested at its production reader boundary.
 const productWithRegistration = (builder, registration) => {
   const room = structuredClone(builder.productRoom());
@@ -89,17 +88,37 @@ test('viper 毒液: approved numbers lack a confirmed target → preserve a targ
 });
 
 test('viper 毒液: qualified target remains unknown → retain its evidence and request a target', () => {
-  const result = runPipeline(resolvedInput(native(), { state: 'unknown', reason: 'awaiting_target' }));
+  const input = base().request('A', { gameRound: 10, targetRank: 3 }, { id: 'poison', stage: 'pre' }).build(ruleSet);
+  const registration = { kind: 'viper', useId: 'poison', hitIndex: 0, registrationKey: 'viper:poison:0',
+    source: 'manual-registration', withdrawn: false,
+    proof: { recordType: 'settlementRegistration', recordId: 'viper:poison:0', manual: true } };
+  const result = runPipeline({ ...input, observations: { ...input.observations, registrations: [registration] } });
   assert.equal(result.settlement.state, 'blocked'); assert.deepEqual(result.effects, []);
   assert.equal(result.needs[0].reason, 'awaiting_target'); assert.equal(result.needs[0].refs.length, 1);
 });
 
-test('viper 毒液: changed declaration or disagreeing target → conflict is never resolved by payload fallback', () => {
-  for (const fields of [{ gameRound: 11 }, { state: 'conflict', reason: 'target_mismatch' }]) {
-    const result = runPipeline(resolvedInput(native(), fields));
-    assert.equal(result.settlement.state, 'blocked'); assert.deepEqual(result.effects, []);
-    assert.equal(result.needs[0].state, 'conflict');
-  }
+test('viper 毒液: changed declaration → original applied coordinates remain unknown instead of falling back to a target', () => {
+  const input = native().build(ruleSet);
+  const registration = { kind: 'viper', useId: 'poison', hitIndex: 0, registrationKey: 'viper:poison:0',
+    source: 'automatic-binding', withdrawn: false,
+    applied: { requestId: 'poison', hitIndex: 0, gameRound: 11, targetRank: 3, targetId: 'E' },
+    proof: { recordType: 'settlementRegistration', recordId: 'viper:poison:0', automatic: true } };
+  const result = runPipeline({ ...input, observations: { ...input.observations, registrations: [registration] } });
+  assert.equal(result.settlement.state, 'blocked'); assert.deepEqual(result.effects, []);
+  assert.equal(result.needs[0].state, 'unknown'); assert.equal(result.needs[0].reason, 'declaration_changed');
+  assert.deepEqual(result.needs[0].query.key, { useId: 'poison', hitIndex: 0, gameRound: 10, targetRank: 3 });
+  assert.equal(result.needs[0].refs[0].identity.recordId, registration.proof.recordId);
+});
+
+test('viper 毒液: disagreeing target → conflict is never resolved by payload fallback', () => {
+  const input = native().build(ruleSet);
+  const registration = { kind: 'viper', useId: 'poison', hitIndex: 0, registrationKey: 'viper:poison:0',
+    source: 'automatic-binding', withdrawn: false,
+    applied: { requestId: 'poison', hitIndex: 0, gameRound: 10, targetRank: 3, targetId: 'F' },
+    proof: { recordType: 'settlementRegistration', recordId: 'viper:poison:0', automatic: true } };
+  const result = runPipeline({ ...input, observations: { ...input.observations, registrations: [registration] } });
+  assert.equal(result.settlement.state, 'blocked'); assert.deepEqual(result.effects, []);
+  assert.equal(result.needs[0].state, 'conflict'); assert.equal(result.needs[0].reason, 'target_mismatch');
 });
 
 test('viper 毒液: declaration predates God entry → no target is required for that inactive hit', () => {
@@ -124,15 +143,37 @@ test('viper 毒液: accepted completed clock precedes an unconfirmed hit → no 
   const builder = base().request('A', { gameRound: 10, targetRank: 3 }, { id: 'poison', stage: 'pre' });
   const authored = structuredClone(builder.productRoom());
   authored.current.records.facts.physicalPlacements = [...roster];
-  const room = observationInputRoom(authored, { scope: { roomId: authored.id, roomRound: authored.roundNumber, attemptId: null, gameUuid: 'game' },
-    formal: { version: 2, roomRound: authored.roundNumber, gameUuid: 'game',
-      gameClockBinding: { roomRound: authored.roundNumber, gameUuid: 'game' }, gameClockRevision: 1,
-      gameClock: { gameRound: 9, phase: 'complete', evidenceFactId: 'clock' } } });
+  const scope = { roomId: authored.id, roomRound: authored.roundNumber, attemptId: null, gameUuid: 'game' };
+  const formal = { version: 2, roomRound: authored.roundNumber, gameUuid: 'game',
+    gameClockBinding: { roomRound: authored.roundNumber, gameUuid: 'game' }, gameClockRevision: 1,
+    gameClock: { gameRound: 9, phase: 'complete', evidenceFactId: 'clock' } };
+  const room = observationInputRoom(authored, { scope, formal });
   const before = structuredClone(room), result = deriveScores(ruleSet, room);
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(result.needs, []);
   assert.deepEqual(result.effects, []); assert.deepEqual(room, before);
-  room.observationInputs.formal.gameClockBinding.gameUuid = 'old';
-  assert.equal(deriveScores(ruleSet, room).settlement.state, 'blocked');
+  // This negative is a typed domain input: its own bad binding is not a valid legacy-parser claim.
+  const staleFormal = { ...formal, gameClockBinding: { ...formal.gameClockBinding, gameUuid: 'old' } };
+  const repository = createObservationRepository(), transaction = repository.begin(), fields = Object.keys(staleFormal);
+  const originals = fields.map(field => transaction.stage({ kind: 'legacy_unique_formal',
+    payload: { scope, field, value: staleFormal[field] } }));
+  const pointer = field => ({ source: originals[fields.indexOf(field)], path: ['payload', 'value'] });
+  const input = { authority: 'automatic', sourceState: { activity: 'active', status: null, withdrawal: 'live', reportedDispute: 'none' },
+    coordinates: {}, binding: {}, missing: [] };
+  const compiled = transaction.stage(compileSourceInputs({ scope, owner: { kind: 'conversion' }, legacySources: originals, originals,
+    inputs: [{ ...input, kind: 'context', origin: pointer('version'),
+      reference: { identity: {}, key: {}, evidenceRefs: [], dependencies: ['version', 'roomRound', 'gameUuid'].map(pointer) },
+      data: { version: staleFormal.version, roomRound: staleFormal.roomRound, gameUuid: staleFormal.gameUuid } },
+    { ...input, kind: 'clock', origin: pointer('gameClock'),
+      reference: { identity: {}, key: {}, evidenceRefs: [], dependencies: ['gameClock', 'gameClockBinding', 'gameClockRevision'].map(pointer) },
+      data: { clock: staleFormal.gameClock, binding: staleFormal.gameClockBinding, revision: staleFormal.gameClockRevision } }] },
+  { resolve: reference => transaction.resolve(reference) }));
+  transaction.commit();
+  const selected = structuredClone(room);
+  selected.current.records.observations = { ...createObservationRecords(), scope: structuredClone(scope), sources: [...originals, compiled] };
+  const changed = resolvedObservationRoom(selected, repository);
+  assert.deepEqual(changed.observationInputs.diagnostics, []);
+  assert.deepEqual(changed.observationInputs.resolveSourceValue(pointer('gameClockBinding')), staleFormal.gameClockBinding);
+  assert.equal(deriveScores(ruleSet, changed).settlement.state, 'blocked');
 });
 
 test('viper 毒液: current automatic registration → only its matching declared target can score', () => {
@@ -143,7 +184,7 @@ test('viper 毒液: current automatic registration → only its matching declare
   const room = productWithRegistration(native(), registration);
   const result = deriveScores(ruleSet, room);
   assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'E'), viper.params.otherPenalty);
-  assert.equal(result.effects[0].refs[0].source, 'ingest_auto');
+  assert.equal(result.effects[0].refs[0].source, 'automatic');
   registration.appliedValue.targetId = 'F';
   const scope = room.current.records.observations.scope;
   authorAutomaticField(room, 'ingestSettlementLedger', { scope, registrations: { 'viper:poison:0': registration },

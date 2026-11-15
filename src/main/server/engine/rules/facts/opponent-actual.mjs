@@ -1,5 +1,5 @@
-import { automaticObservationField, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
-import { factRecordRows, factInput, factReviewState, factWithdrawn, observedFact } from '#server/engine/rules/shared/fact-records.mjs';
+import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { factRecordRows, factInput, factReviewState, factWithdrawn, factRequestId, factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
@@ -17,7 +17,7 @@ const currentRecord = row => active(row) && !factWithdrawn(row)
   && !['rejected', 'withdrawn', 'superseded', 'suspended', 'revoked'].includes(factReviewState(row));
 
 const opponentKeys = room => [...recordKeys('battleReports', row => currentRecord(row) && !!factInput(row).opponentId)(room),
-  ...recordKeys('ingestOpeningRegistrations', row => !!row.conclusion?.opponentId)(room)];
+  ...recordKeys('ingestOpeningRegistrations', row => !!factInput(row).opponentId)(room)];
 
 function battles(room, key, predicate = () => true, context = {}) {
   return factRecordRows(room, 'battleClaims').filter(row => currentRecord(row) && withinProjection(row, context) && selected(row, key) && predicate(row));
@@ -25,13 +25,13 @@ function battles(room, key, predicate = () => true, context = {}) {
 
 function opponent(room, key) {
   const rows = battles(room, key, row => !!factInput(row).opponentId);
-  if (rows.length) return mergeRows(rows, row => ({ playerId: factInput(row).playerId, gameRound: factInput(row).gameRound, opponentId: factInput(row).opponentId }), 'battleReports');
+  if (rows.length) return mergeRows(rows, row => ({ playerId: factPlayerId(row), gameRound: factGameRound(row), opponentId: factInput(row).opponentId }), 'battleReports');
   const { requestId, playerId, gameRound } = keyObject(key);
-  const registrations = (automaticObservationField(room, observationScope(room), 'ingestOpeningRegistrations').value ?? [])
-    .map(observedFact).filter(row => (requestId == null || factInput(row).requestId === requestId)
-    && (playerId == null || factInput(row).playerId === playerId) && (gameRound == null || factInput(row).gameRound === gameRound));
-  return mergeRows(registrations, row => factInput(row).conclusion?.opponentId ? {
-    playerId: factInput(row).playerId, gameRound: factInput(row).gameRound, opponentId: factInput(row).conclusion.opponentId,
+  const registrations = sourcesOf(room, 'opening-observation').map(source => ({ source, claim: null, review: null }))
+    .filter(row => (requestId == null || factRequestId(row) === requestId)
+    && (playerId == null || factPlayerId(row) === playerId) && (gameRound == null || factGameRound(row) === gameRound));
+  return mergeRows(registrations, row => factInput(row).opponentId ? {
+    playerId: factPlayerId(row), gameRound: factGameRound(row), opponentId: factInput(row).opponentId,
   } : null, 'ingestOpeningRegistrations');
 }
 

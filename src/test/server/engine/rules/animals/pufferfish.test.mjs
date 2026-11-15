@@ -10,6 +10,17 @@ import peacock from '#server/engine/rules/animals/peacock.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 import { ids, order as sourceOrder } from '#test/server/engine/rules/support/source-fixture.mjs';
+import { finishedGameRoundFor } from '#server/engine/rules/adapters/archived-effects.mjs';
+import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
+import { contentHash } from '#server/ingest/service/store.mjs';
+import { effectiveCombatEvents, combatScope } from '#server/ingest/combat/ingest-combat-state.mjs';
+import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
+import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 
 // Rules layer (stage 08b task 5): the public combat game's picks and inert God as a
 // rules fixture; declarations through the production validator, deaths and boards
@@ -255,4 +266,129 @@ test('puffer achievement: archived winner needs zero no-kill trace and no actual
   assert.deepEqual(pufferfish.achievements.forUse({ ...context, helpers: { combatEvents: [{ ...event, killerId: 'A' }] } }), award);
   assert.deepEqual(pufferfish.achievements.forUse({ ...context, helpers: { combatEvents: [{ ...event, gameRound: 8 }] } }), award);
   assert.deepEqual(pufferfish.achievements.forUse({ ...context, trace: [{ delta: 0, label: '毒液飞溅：已确认能力窗口内没有死亡，本项不触发' }] }), []);
+});
+
+
+// Hand-authored finite O evidence enters the real closure validator and combat
+// API. No legacy field bag, cached eligibility, or injected archive query is used.
+function archiveTriggerRoom(events, { contextRound, picks = { A: 'pufferfish' }, copied = false } = {}) {
+  const playerIds = ['A', 'B1', 'C', 'D', 'E', 'F', 'G', 'H'];
+  const scope = { roomId: 'puffer-trigger-archive', roomRound: 2, attemptId: null, gameUuid: 'archive-game' };
+  const state = { activity: 'active', status: null, withdrawal: 'live', reportedDispute: 'none' };
+  const room = { id: scope.roomId, roundNumber: 2, phase: 'finished', players: playerIds.map((id, index) =>
+    ({ id, name: id, number: index + 1 })), current: { number: 2, confirmedAt: '2026-11-15T12:00:00.000Z',
+    rankings: ['C', 'H', 'A', 'B1', 'D', 'E', 'F', 'G'], records: {
+      draft: { ...createDraftRecords(), picks: structuredClone(picks) }, declarations: createDeclarationRecords(), facts: createFactRecords(),
+      decisions: createDecisionRecords(), receipts: createReceiptRecords(),
+      observations: { ...createObservationRecords(), scope } } } };
+  room.current.records.facts.eliminationRounds.H = 20;
+  if (copied) {
+    const use = submittedUse({ id: 'original-puffer-copy', playerId: 'B1', animalKey: 'parrot', kind: 'copy',
+      payload: { targetId: 'A', copiedAnimalKey: 'pufferfish' } });
+    setDeclarations(room, { uses: [use], reviews: [{ id: use.id, status: 'approved' }] });
+  }
+  const original = { kind: 'legacy_automatic', payload: { scope, field: 'combatEvents', value: structuredClone(events) } };
+  const reference = { kind: original.kind, documentHash: contentHash(original) };
+  const origin = path => ({ source: reference, path });
+  const inputs = events.map((event, index) => {
+    const { id, gameRound, ...data } = event;
+    return { kind: 'combat-event', authority: 'automatic', sourceState: { ...state },
+      coordinates: { gameRound }, binding: {}, origin: origin(['payload', 'value', index]),
+      reference: { identity: { id }, key: { id }, evidenceRefs: [] }, missing: [], data };
+  });
+  if (contextRound !== undefined) inputs.push({ kind: 'context', authority: 'automatic', sourceState: { ...state },
+    coordinates: {}, binding: {}, origin: origin(['payload']), reference: { identity: {}, key: {}, evidenceRefs: [] },
+    missing: [], data: { version: 2, roomRound: contextRound, gameUuid: scope.gameUuid } });
+  const document = compileSourceInputs({ scope, owner: { kind: 'conversion' }, originals: [reference],
+    legacySources: [reference], inputs }, { resolve: candidate => candidate.kind === reference.kind
+      && candidate.documentHash === reference.documentHash ? original : null });
+  room.observationInputs = { scope, sourceInputs: document.payload.inputs, diagnostics: [] };
+  return { room, original, reference };
+}
+const archiveDeath = (triggerEvidence, extra = {}) => ({ id: 'archive-death-A', killerId: 'F', victimId: 'A',
+  gameRound: 8, lethal: true, alivePlayerIds: ['C'], ...(triggerEvidence === undefined ? {} : { triggerEvidence }), ...extra });
+const readArchive = fixture => {
+  const before = structuredClone(fixture), result = finishedGameRoundFor(fixture.room);
+  assert.deepEqual(fixture, before); assert.equal(contentHash(fixture.original), fixture.reference.documentHash);
+  return result;
+};
+
+test('puffer archive: four finite proof carriers and strict context/marker coordinates preserve the real terminal', () => {
+  const scopeKey = JSON.stringify(combatScope(archiveTriggerRoom([]).room));
+  for (const evidence of [{ manual: true }, { manual: false, trigger: { alivePlayerIds: ['C'] } },
+    { manual: false, marker: { state: 'active', authority: 'human' } },
+    { manual: false, marker: { state: 'active', authority: 'automatic', scopeKey } }]) {
+    const fixture = archiveTriggerRoom([archiveDeath(evidence)], { contextRound: 2 });
+    assert.deepEqual(effectiveCombatEvents(fixture.room)[0], archiveDeath(evidence));
+    assert.equal(readArchive(fixture), 8);
+  }
+  for (const [evidence, expected] of [[undefined, 8], [{ manual: false }, 8],
+    [{ manual: false, combatMarker: {} }, 20], [{ manual: false, combatMarker: { authority: 'human' } }, 8],
+    [{ manual: false, combatMarker: { authority: null } }, 20]])
+    assert.equal(readArchive(archiveTriggerRoom([archiveDeath(evidence)])), expected);
+  for (const contextRound of [2, 1]) assert.equal(readArchive(archiveTriggerRoom([archiveDeath({ manual: false })],
+    { contextRound })), contextRound === 2 ? 20 : 8);
+  for (const marker of [{}, { state: 'active', authority: false, scopeKey: 0 },
+    { state: 'active', authority: 'automatic', scopeKey: scopeKey + ' ' },
+    { state: { kind: 'unusable' }, authority: 'human' }])
+    assert.equal(readArchive(archiveTriggerRoom([archiveDeath({ manual: false, marker })])), 20);
+  const human = archiveTriggerRoom([], { contextRound: 2 });
+  human.room.current.records.facts.combatEvents.push(archiveDeath(undefined));
+  assert.equal(readArchive(human), 20);
+  human.room.observationInputs.sourceInputs = [];
+  assert.equal(readArchive(human), 8);
+});
+
+test('puffer archive: same-round sorting retains substring includes, stable ties, and original iterable survivors', () => {
+  const options = { copied: true, picks: { A: 'pufferfish', B1: 'parrot', C: 'bear', D: 'bear' } };
+  const first = archiveDeath({ manual: false, trigger: { alivePlayerIds: 'B10' } });
+  const second = archiveDeath({ manual: false, trigger: { alivePlayerIds: ['C', 'D'] } },
+    { id: 'archive-death-B1', victimId: 'B1' });
+  for (const events of [[first, second], [second, first]]) assert.equal(readArchive(archiveTriggerRoom(events, options)), 8);
+  // A string is spread for first survivors, not split/tokenized into player ids.
+  assert.equal(readArchive(archiveTriggerRoom([first], options)), 8);
+  const arrayFirst = archiveDeath({ manual: false, trigger: { alivePlayerIds: ['C', 'D'] } });
+  const arraySecond = archiveDeath({ manual: false, trigger: { alivePlayerIds: ['C'] } },
+    { id: 'archive-death-B1', victimId: 'B1' });
+  assert.equal(readArchive(archiveTriggerRoom([arrayFirst, arraySecond], options)), 20);
+  assert.equal(readArchive(archiveTriggerRoom([arraySecond, arrayFirst], options)), 8);
+  assert.equal(readArchive(archiveTriggerRoom([archiveDeath({ manual: false,
+    trigger: { alivePlayerIds: [null, false, 0, 'C', 1.5] } })], options)), 8);
+});
+
+test('puffer archive: false/zero/empty trigger falls back for one event but same-round optional access still throws', () => {
+  const options = { copied: true, picks: { A: 'pufferfish', B1: 'parrot' } };
+  for (const trigger of [false, 0, '']) {
+    const evidence = { manual: true, trigger, marker: { state: 'inactive' } };
+    assert.equal(readArchive(archiveTriggerRoom([archiveDeath(evidence)], options)), 8);
+    const other = archiveDeath({ manual: true, trigger: null }, { id: 'archive-death-B1', victimId: 'B1' });
+    for (const events of [[archiveDeath(evidence), other], [other, archiveDeath(evidence)]])
+      assert.throws(() => readArchive(archiveTriggerRoom(events, options)), { name: 'TypeError' });
+    const shielded = { ...evidence, manual: false };
+    assert.equal(readArchive(archiveTriggerRoom([archiveDeath(shielded)], options)), 20);
+    assert.equal(readArchive(archiveTriggerRoom([archiveDeath(shielded), other], options)), 8);
+  }
+});
+
+test('puffer archive: unusable trigger throws only when consumed; inactive marker shields it before sorting', () => {
+  for (const marker of [undefined, null, { state: 'active', authority: 'human' }]) {
+    const evidence = { manual: false, trigger: { kind: 'unusable' }, ...(marker === undefined ? {} : { marker }) };
+    assert.throws(() => readArchive(archiveTriggerRoom([archiveDeath(evidence)])), { name: 'TypeError' });
+  }
+  const shielded = { manual: false, trigger: { kind: 'unusable' }, marker: { state: 'inactive' } };
+  assert.equal(readArchive(archiveTriggerRoom([archiveDeath(shielded)])), 20);
+  assert.throws(() => readArchive(archiveTriggerRoom([archiveDeath({ ...shielded, manual: true })])), { name: 'TypeError' });
+  const options = { copied: true, picks: { A: 'pufferfish', B1: 'parrot' } };
+  const other = archiveDeath({ manual: true }, { id: 'archive-death-B1', victimId: 'B1' });
+  for (const events of [[archiveDeath(shielded), other], [other, archiveDeath(shielded)]])
+    assert.equal(readArchive(archiveTriggerRoom(events, options)), 8);
+});
+
+test('puffer archive: canonical God window does not revive a trigger before the first effective round', () => {
+  for (const gameRound of [8, 10]) {
+    const fixture = archiveTriggerRoom([archiveDeath({ manual: true }, { gameRound })], { picks: {} });
+    fixture.room.god = { id: 'J' }; fixture.room.current.god = { boundPlayerId: 'A', effectStartRound: 9 };
+    fixture.room.current.records.draft.godAnimalKey = 'pufferfish';
+    assert.equal(readArchive(fixture), gameRound === 8 ? 20 : 10);
+  }
 });

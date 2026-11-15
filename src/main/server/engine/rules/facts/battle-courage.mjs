@@ -1,3 +1,4 @@
+import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
@@ -87,11 +88,11 @@ const courageKeys = (room, context = {}) => recordKeys('battleReports', row => c
 function battleCourage(room, key, context = {}) {
   const rows = factRecordRows(room, 'battleClaims').filter(row => current(row) && inRequest(row, context)
     && selected(row, context.subjectId == null ? key : scopedKey(key, context)));
-  const result = mergeRows(rows, row => factReviewState(row) === 'approved' && integer(factInput(row).gameRound)
-    && player(factInput(row).playerId) && player(factInput(row).opponentId) && factInput(row).playerId !== factInput(row).opponentId
+  const result = mergeRows(rows, row => factReviewState(row) === 'approved' && integer(factGameRound(row))
+    && player(factPlayerId(row)) && player(factInput(row).opponentId) && factPlayerId(row) !== factInput(row).opponentId
     && number(factInput(row).selfHealth) && factInput(row).selfHealth > 0 && number(factInput(row).opponentHealth) && factInput(row).opponentHealth > 0
     && number(factInput(row).damage) && factInput(row).damage >= 0
-    ? { playerId: factInput(row).playerId, opponentId: factInput(row).opponentId, gameRound: factInput(row).gameRound,
+    ? { playerId: factPlayerId(row), opponentId: factInput(row).opponentId, gameRound: factGameRound(row),
       selfHealth: factInput(row).selfHealth, opponentHealth: factInput(row).opponentHealth, damage: factInput(row).damage } : null,
   'battleReports', { refs: row => sourceRefs(room, row, 'battleReports') });
   return result;

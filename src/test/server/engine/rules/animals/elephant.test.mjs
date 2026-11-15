@@ -56,7 +56,11 @@ const projectPrivate = (room, viewer, result) => {
   // These unrelated abilities remain unmigrated in this isolated ruleSet. Keep
   // their diagnostic visible while exercising real persisted-record projection.
   assert.equal(result.settlement.state, 'partial');
-  assert.deepEqual(result.diagnostics.map(row => row.animalKey).sort(), ['flamingo', 'mouse']);
+  assert.deepEqual(result.diagnostics.filter(row => row.code === 'invalid_use_identity'), [
+    { code: 'invalid_use_identity', useId: 'private-mouse' },
+    { code: 'invalid_use_identity', useId: 'private-flamingo' },
+  ]);
+  assert.deepEqual(result.diagnostics.filter(row => row.kind === 'unmigratedAnimal').map(row => row.animalKey).sort(), ['flamingo', 'mouse']);
   return projectRoom(room, viewer);
 };
 
@@ -159,8 +163,8 @@ for (const [timing, total] of [[8, 2], [9, 4]])
     const builder = doubled(timing), built = builder.build(rulesFor([parrot])), result = runPipeline(built), actual = playerResult(result);
     assert.equal(actual.skillScore, total); assert.equal(actual.finalScore, actual.baseScore + total);
     assert.equal(built.instances.filter(row => row.animalKey === 'elephant').length, 2);
-    assert.equal(built.records.declarations.length, 1); assert.equal(built.records.declarations[0].kind, 'copy');
-    assert.equal(built.scoreInputs.activationInputs.filter(row => row.animalKey === 'elephant').every(row => row.use === null), true);
+    assert.equal(built.records.declarations.uses.length, 1); assert.equal(built.records.declarations.uses[0].kind, 'copy');
+    assert.equal(result.activations.filter(row => row.instance.animalKey === 'elephant').every(row => row.use === null), true);
     const traces = actual.trace.filter(row => row.animalKey === 'elephant');
     assert.equal(traces.length, 2); assert.equal(new Set(traces.map(row => row.requestId)).size, 2);
     assert.equal(traces.find(row => row.actorType !== 'god').delta, 2);
@@ -173,7 +177,7 @@ test('elephant 庇护: native and copied instances → no passive request exists
   for (const [builder, opponents] of [[native(), []], [copied(), [parrot]], [borrowed(), []], [doubled(9), [parrot]]]) {
     const before = builder.persisted(), built = builder.build(rulesFor(opponents)); runPipeline(built);
     assert.equal(declarationUses(before).every(row => row.kind === 'copy'), true);
-    assert.equal(built.records.declarations.every(row => row.kind === 'copy'), true);
+    assert.equal(built.records.declarations.uses.every(row => row.kind === 'copy'), true);
     assert.deepEqual(builder.persisted(), before);
   }
   assert.throws(() => native().request('A', {}, { stage: 'pre' }), { status: 409, message: '该动物自动生效，不接受人工技能申请' });
@@ -186,8 +190,8 @@ test('elephant 庇护: withdrawn copy is granted again → one current passive r
   const built = builder.build(rulesFor([parrot])), result = runPipeline(built);
   assert.equal(playerResult(result, 'B').skillScore, 2);
   assert.equal(built.instances.filter(row => row.animalKey === 'elephant' && row.owner === 'B' && row.state === 'active').length, 1);
-  assert.equal(built.records.declarations.find(row => row.useId === 'elephant-grant').withdrawn, true);
-  assert.equal(built.records.declarations.every(row => row.kind === 'copy'), true);
+  assert.equal(built.records.declarations.uses.find(row => row.id === 'elephant-grant').withdrawal.active, true);
+  assert.equal(built.records.declarations.uses.every(row => row.kind === 'copy'), true);
   assert.equal(new Set(result.effects.map(row => row.key)).size, result.effects.length);
 });
 

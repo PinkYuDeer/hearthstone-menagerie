@@ -5,8 +5,8 @@ import { validateEffect } from '#server/engine/rules/kernel/effects.mjs';
 
 const round = value => Number.isSafeInteger(value) && value >= 1 && value <= 100;
 const sameScope = (left, right) => left != null && right != null && canonicalText(left) === canonicalText(right);
-const live = use => ['pending', 'approved'].includes(use.status) && !use.withdrawn && !use.withdrawnAt
-  && !use.withdrawnWithRequestId && !use.interruption;
+const live = ({ use, review }) => ['pending', 'approved'].includes(review?.status ?? 'pending')
+  && !use.withdrawal?.active && !use.withdrawal?.at && !use.withdrawal?.causeUseId && !review?.interruption;
 const sourceUse = candidate => candidate.effect.source.useId ?? candidate.effect.source.instanceId;
 const sourceOrder = (left, right) => left.effect.round - right.effect.round || left.acceptedOrder - right.acceptedOrder
   || String(sourceUse(left)).localeCompare(String(sourceUse(right)));
@@ -19,12 +19,13 @@ const evidenceNeed = (effect, outcome, kind, key, reason) => ({
 
 /** A saved accepted declaration remains spent after a real interruption, even
  * if a later ordinary command rejects or withdraws the interrupted declaration. */
-export function isUseSpent(use) {
-  return use.interruption?.consumesCharge === true || use.status !== 'rejected'
-    && !use.withdrawn && !use.withdrawnAt && !use.withdrawnWithRequestId;
+export function isUseSpent({ use, review }, runtimeState = {}) {
+  return review?.interruption?.consumesCharge === true
+    || runtimeState.interruptions?.some(row => row.useId === use.id && row.consumesCharge === true)
+    || review?.status !== 'rejected' && !use.withdrawal?.active && !use.withdrawal?.at && !use.withdrawal?.causeUseId;
 }
 
-export function compileSuppression({ candidates, uses, clock, scope, applyInteractions }) {
+export function compileSuppression({ candidates, links, effectiveRounds, clock, scope, applyInteractions }) {
   const relevant = candidates.filter(candidate => sameScope(candidate.scope, scope));
   for (const candidate of relevant) {
     validateEffect(candidate.effect);
@@ -47,7 +48,7 @@ export function compileSuppression({ candidates, uses, clock, scope, applyIntera
     const effect = candidate.effect, sourceUseId = sourceUse(candidate);
     const effective = clock.state === 'known' && clock.value.gameRound >= effect.round;
     if (!effective && !candidate.announce || interrupted.has(sourceUseId) || quarantined.has(sourceUseId)) continue;
-    const source = uses.find(use => use.useId === sourceUseId);
+    const source = links.links.find(link => link.use.id === sourceUseId);
     if (source && !live(source)) continue;
     const applied = applyInteractions(effect);
     if (!applied || !applied.effect || !Array.isArray(applied.needs)) {
@@ -69,20 +70,21 @@ export function compileSuppression({ candidates, uses, clock, scope, applyIntera
     const identity = windowIdentity(window);
     if (seen.has(identity)) continue;
     seen.add(identity); windows.push(window); effectiveSources.add(sourceUseId);
-    for (const use of uses) {
-      if (!live(use) || effectiveSources.has(use.useId) || !['native', 'copy'].includes(use.origin)
-          || use.declarationPhase !== 'during' || use.subjectId !== window.targetId
-          || interrupted.has(use.useId)) continue;
-      if (round(use.declaredRound) && use.declaredRound > window.gameRound
-          || round(use.effectiveRound) && use.effectiveRound < window.gameRound) continue;
-      if (!round(use.declaredRound) || !round(use.effectiveRound)) {
-        quarantined.add(use.useId);
-        needs.push(evidenceNeed(effect, { state: 'unknown' }, 'declaration.round', { useId: use.useId },
+    for (const link of links.links) {
+      const { use, identity } = link, effectiveRound = effectiveRounds.get(use.id);
+      if (!identity || !live(link) || effectiveSources.has(use.id) || !['native', 'copy'].includes(identity.origin)
+          || use.submittedPhase !== 'during' || identity.subjectId !== window.targetId
+          || interrupted.has(use.id)) continue;
+      if (round(use.submittedGameRound) && use.submittedGameRound > window.gameRound
+          || round(effectiveRound) && effectiveRound < window.gameRound) continue;
+      if (!round(use.submittedGameRound) || !round(effectiveRound)) {
+        quarantined.add(use.id);
+        needs.push(evidenceNeed(effect, { state: 'unknown' }, 'declaration.round', { useId: use.id },
           'suppression_declaration_round_missing'));
         continue;
       }
-      if (use.declaredRound > window.gameRound || use.effectiveRound < window.gameRound) continue;
-      interrupted.set(use.useId, { useId: use.useId, instanceId: use.instanceId,
+      if (use.submittedGameRound > window.gameRound || effectiveRound < window.gameRound) continue;
+      interrupted.set(use.id, { useId: use.id, instanceId: identity.instanceId,
         sourceUseId, sourceInstanceId: window.sourceInstanceId, targetId: window.targetId,
         gameRound: window.gameRound, scope, consumesCharge: true });
     }

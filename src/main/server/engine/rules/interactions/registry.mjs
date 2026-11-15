@@ -8,7 +8,7 @@ import { reflectionLayerLedger } from '#server/engine/rules/interactions/reflect
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 
 const encoded = value => canonicalText(value);
-const identity = activation => encoded([activation.instance.instanceId, activation.use?.useId ?? activation.source?.useId ?? null]);
+const identity = activation => encoded([activation.instance.instanceId, activation.use?.id ?? activation.source?.useId ?? null]);
 const refsOf = rows => [...new Map(rows.flat().map(row => [encoded(row), row])).entries()]
   .sort(([left], [right]) => left.localeCompare(right)).map(([, row]) => row);
 const known = (value, refs = []) => immutable({ state: 'known', value, source: 'rule_interactions', refs });

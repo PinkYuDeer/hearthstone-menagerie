@@ -27,8 +27,12 @@ function referenced(value, fact, key) {
 /** Snapshot at construction: queries never modify or retain a live room reference. */
 export function createRoomFacts(room, { catalog = FACT_DEFINITIONS, uses = null } = {}) {
   // immutable() already deep-copies; cloning first would copy the whole room twice.
-  const snapshot = immutable(room), registry = createFactCatalog(catalog);
-  return factFacade(snapshot, registry, uses === null ? null : new Set(uses));
+  const snapshot = { ...immutable(room) }, registry = createFactCatalog(catalog);
+  // The immutable records are data; the resolved observation capability is an
+  // exact, non-enumerable RAM boundary and must not be lost in a data copy.
+  if (Object.hasOwn(room, 'observationInputs')) Object.defineProperty(snapshot, 'observationInputs',
+    { value: room.observationInputs, enumerable: false });
+  return factFacade(frozenInPlace(snapshot), registry, uses === null ? null : new Set(uses));
 }
 function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
   // One facade lives for one derivation: the snapshot and projection are fixed,

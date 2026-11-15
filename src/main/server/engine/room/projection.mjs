@@ -8,8 +8,9 @@ import { currentCoverageConfirmation } from '#server/engine/rules/adapters/cover
 import { manualEarlyGameEndCandidate, manualEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
 import { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
+import { symbiosisWindow } from '#server/engine/rules/kernel/grants.mjs';
 import { coverageFingerprint, coverageScope } from '#server/engine/rules/adapters/coverage-records.mjs';
-import { postgameReviewDependencies } from '#server/engine/rules/adapters/obligation-reviews.mjs';
+import { postgameReviewDependencies } from '#server/engine/rules/kernel/coverage-reviews.mjs';
 import { reviewScope } from '#server/engine/rules/shared/postgame-obligations.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { standingStats, compareStanding, standingWinners } from '#server/engine/standings.mjs';
@@ -95,7 +96,10 @@ function refreshRestrictions(room, derivation, notices) {
   for (const review of room.current.records.decisions.declarationReviews) if (review.abilityRef && review.status !== 'rejected')
     sources.push({ useId: review.id, animalKey: review.abilityRef.animalKey, status: review.status });
   return sources.map(source => {
-    const provenance = derivation.scoreInputs.provenance.find(row => row.useId === source.useId);
+    const links = derivation.links.links.filter(link => link.use.id === source.useId);
+    const aliases = derivation.activations.filter(activation => !activation.use
+      && activation.source?.legacyRequestId === source.useId);
+    const provenance = links.length === 1 ? links[0].identity : links.length === 0 && aliases.length === 1 ? aliases[0].source : null;
     const instance = provenance && derivation.instances.find(row => row.instanceId === provenance.instanceId);
     const effects = derivation.effects.filter(row => (row.source.useId ?? row.source.legacyRequestId) === source.useId);
     const notice = notices.find(row => row.requestId === source.useId);
@@ -137,7 +141,7 @@ export function projectRoom(room, derivation) {
   for (const row of derivation.placements) if (row.outcome.state === 'known') rankings[row.outcome.value - 1] = row.playerId;
   // The adapter's binding came from this derivation's record-only input; it is
   // never taken from the room's previous public God projection.
-  const binding = derivation.scoreInputs.bindings?.god;
+  const binding = derivation.game.binding;
   const godRoom = { ...room, current: { ...room.current, god: {
     boundPlayerId: binding?.boundPlayerId ?? null } } };
   const written = settlementWriteback(godRoom, derivation);
@@ -178,7 +182,8 @@ export function projectRoom(room, derivation) {
     'current.rankings': rankings, 'current.skillResults': written.skillResults,
     'current.skillTrace': written.skillTrace, 'current.godResult': written.godResult,
     'current.god.boundPlayerId': binding?.boundPlayerId ?? null,
-    'current.god.effectStartRound': derivation.instances.find(row => row.origin === 'symbiosis')?.grantWindow.from ?? null,
+    'current.god.effectStartRound': derivation.instances.find(row => row.origin === 'symbiosis')?.grantWindow.from
+      ?? symbiosisWindow(room).from,
     'current.ruleProjection': { terminal: plainOutcome(derivation.terminal), gates, executionStates, ...ingestStates,
       settlementState: derivation.settlement.state,
       suppression: derivation.suppression ?? { scope: null, windows: [], interruptions: [], needs: [] },

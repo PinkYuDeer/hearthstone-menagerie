@@ -1,4 +1,3 @@
-import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 大象：第 4–8 名按上浮两位的基础名次分结算，前 3 名不变，实际名次不变。
  * 庇护自动生效；晚授予只计算能力窗口内的真实淘汰，不凭缺失的死亡回合补造时点。
  * 依据：图鉴「庇护」、架构 §10、用户 D3；最后确认：2026-11-03。 */
@@ -82,11 +81,6 @@ export default defineAnimal({
   params, paramsSchema, declare, uses, interactions, registrations,
   // 原始记录读取：首局共生时点仅按实际授予与淘汰核对，不重算归档分数。
   records: {
-    eliminationRound(_room, request, { playerId, integer }) {
-      return declarationReview(_room, request)?.status === 'approved' && request.origin !== 'server' && request.playerId === playerId
-        && request.kind !== 'copy' && request.payload?.gameRound != null
-        ? integer(request.payload.gameRound, 1, 100, '庇护确认淘汰回合') : undefined;
-    },
     skillState(room, _request, { god, subjectId }) {
       const rank = subjectId ? (room.current.rankings ?? []).indexOf(subjectId) + 1 : 0;
       const observedTiming = room.current.ruleProjection?.physicalEliminations?.find(row => row.playerId === subjectId)?.outcome;
@@ -99,8 +93,8 @@ export default defineAnimal({
       return { status: rank >= params.minRank ? 'approved' : 'unnecessary', label };
     },
     requiredTimings(_room, _use, { input, host, ranks, hasGodImmunity }) {
-      return ranks.indexOf(host) + 1 >= params.minRank && input.subjectId === host
-        && (input.origin === 'symbiosis' || hasGodImmunity) ? [host] : [];
+      return ranks.indexOf(host) + 1 >= params.minRank && input.instance.subject === host
+        && (input.instance.origin === 'symbiosis' || hasGodImmunity) ? [host] : [];
     },
     godEffectState(room, request, { effectStartRound, eliminationRoundFor }) {
       if (room.roundNumber !== 1) return {};

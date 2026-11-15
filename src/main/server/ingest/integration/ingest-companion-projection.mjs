@@ -1,8 +1,11 @@
+import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
+
 /** Read-time companion display projection.
  *
  * The retired `formalCompanion` display cache (rosterStatus, battles, gameNames,
  * leaderboards, gameOver) is never written by the new command layer: it is a
- * projection over the sealed ingest evidence (`observationInputs.snapshot`)
+ * projection over the sealed ingest evidence (typed source_inputs snapshot)
  * plus the derived fact pool. The DTO field names/shape stay those the website
  * already consumed, so the page does not need a second display model. */
 const text = value => typeof value === 'string' && value.length > 0;
@@ -28,10 +31,19 @@ function battleRow(battles, round, playerId) {
   return row;
 }
 
+/** Select only the snapshot named by the authenticated admission boundary. */
+export function selectedCompanionSnapshot(room) {
+  const document = room.observationInputs?.selectedSnapshotAdmission?.document;
+  if (!document) return null;
+  const matches = sourcesOf(room, 'snapshot').filter(input => input.origin.source.kind === document.kind
+    && input.origin.source.documentHash === document.documentHash);
+  return matches.length === 1 ? matches[0].data : null;
+}
+
 export function projectIngestCompanionDisplay(room) {
-  const inputs = room?.observationInputs, snapshot = inputs?.snapshot, formal = inputs?.formal;
-  if (!snapshot || !Array.isArray(snapshot.sources) || !formal
-    || formal.roomRound !== room.roundNumber || formal.gameUuid !== inputs.scope?.gameUuid) return null;
+  const snapshot = selectedCompanionSnapshot(room), context = sourcesOf(room, 'context')[0]?.data;
+  if (!snapshot || !Array.isArray(snapshot.sources) || !context
+    || context.roomRound !== room.roundNumber || context.gameUuid !== room.observationInputs?.scope?.gameUuid) return null;
   const players = new Map((room.players ?? []).map(player => [player.id, { playerId: player.id }]));
   const best = new Map(), battles = new Map();
   let gameRound = 0, observedAt = null, gameOver = null;
@@ -104,7 +116,7 @@ export function projectIngestCompanionDisplay(room) {
     }
   }
   // Kill facts carry the actual killer; pairing rows name the victim only.
-  for (const fact of room.observationInputs?.factPool?.facts ?? []) {
+  for (const fact of automaticFactPool(room)?.facts ?? []) {
     if (fact.kind !== 'kill' || fact.state !== 'known') continue;
     const round = fact.key?.gameRound, victimId = fact.key?.victimId, killerId = fact.value?.killerId;
     const row = battleRow(battles, round, victimId);

@@ -1,4 +1,8 @@
+import koalaDefinition from '#server/engine/rules/animals/koala.mjs';
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
+import { archiveTriggerEvidence } from './source-input-rows.mjs';
+import { isSourceTriggerEvidence } from '#server/engine/room/records/source-input-validation.mjs';
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const own = (value, key) => Object.hasOwn(value, key);
@@ -9,10 +13,10 @@ const automatic = row => row?.authority === 'ingest_auto' || row?.ingestCombat?.
   || row?.source === 'companion' || row?.source === 'ingest_auto';
 const physical = ['killerId', 'victimId', 'gameRound', 'lethal', 'damage', 'alivePlayerIds', 'killable', 'survivedKillable', 'couldBeKilled', 'hasIceBlock'];
 const submission = ['id', 'createdAt', 'updatedAt', 'submittedBy', 'note'];
-const abilitySource = ['skillRequestId', 'playerId', 'actorType', 'ownerId', 'subjectId'];
+const abilitySource = ['skillRequestId', 'requestId', 'playerId', 'actorType', 'ownerId', 'subjectId'];
 const inputKeys = {
   combatEvents: ['id', 'createdAt', 'reportIds', 'directRecorded', 'recordedBy', ...physical],
-  combatClaims: [...submission, ...physical, 'skillRequestId', 'playerId', 'sourceType', 'directEventId'],
+  combatClaims: [...submission, ...physical, 'skillRequestId', 'requestId', 'playerId', 'sourceType', 'directEventId'],
   battleClaims: [...submission, ...abilitySource, 'animalKey', 'gameRound', 'metric', 'opponentId', 'tribes', 'selfCount', 'opponentCount',
     'ghost', 'outcome', 'selfHealth', 'opponentHealth', 'damage', 'armor', 'killable', 'survived', 'hasIceBlock'],
   damageClaims: [...submission, ...abilitySource, 'noTrigger', 'entries', 'eventIds', 'reportRevision'],
@@ -20,9 +24,12 @@ const inputKeys = {
   coverageClaims: [...submission, ...abilitySource, 'instanceId', 'noTrigger', 'fingerprint', 'fromRound', 'throughRound', 'coverageBaseline'],
   settlementClaims: [...submission, 'schema', 'source', 'roundNumber', 'rulesVersion', 'submitter', 'fact', 'version', 'scope'],
 };
+const observedRecord = (row, collection) => collection === 'coverageClaims'
+  ? row?.authority === 'ingest_auto' || row?.source === 'companion' || row?.source === 'ingest_auto' : automatic(row);
 const collectionMap = { combatEvents: 'combatEvents', combatReports: 'combatClaims', battleReports: 'battleClaims',
   damageReports: 'damageClaims', achievementReports: 'achievementClaims', postgameCombatChecks: 'coverageClaims', settlementFacts: 'settlementClaims' };
 const directMoves = [['ruleFacts', 'entries'], ['abilityInputs', 'abilityInputs'], ['abilityArmorInputs', 'abilityArmorInputs']];
+const triggerFields = ['ingestPufferfishManualTrigger', 'ingestPufferfishTrigger', 'ingestPufferfish', 'ingestCombat'];
 
 function join(left, right) {
   const result = clone(right ?? {});
@@ -65,7 +72,7 @@ function splitHistories(raw, claim, review, collection, plan, label) {
 }
 function splitRecord(raw, collection, label) {
   assert.ok(object(raw) && typeof raw.id === 'string', label + ' missing authentic id');
-  if (automatic(raw)) return { claim: null, review: clone(raw), plan: { observed: true } };
+  if (observedRecord(raw, collection)) return { claim: null, review: clone(raw), plan: { observed: true } };
   const keys = inputKeys[collection], claim = pick(raw, keys), review = { ...pick(raw, ['id']), ...omit(raw, keys) };
   const plan = { observed: false, histories: [] };
   splitHistories(raw, claim, review, collection, plan, label);
@@ -154,19 +161,19 @@ function validateExisting(section, label) {
   for (const field of ['eliminationRounds', 'settlementOwnership'])
     assert.ok(!own(facts, field) || facts[field] === null || object(facts[field]), label + ' invalid existing facts.' + field);
   for (const collection of Object.values(collectionMap)) for (const row of facts[collection] ?? [])
-    assert.ok(object(row) && typeof row.id === 'string' && !automatic(row), label + ' invalid existing human fact');
+    assert.ok(object(row) && typeof row.id === 'string' && !observedRecord(row, collection), label + ' invalid existing human fact');
   for (const field of ['physicalRankings', 'eliminationRounds', ...directMoves.map(([from]) => from)])
     assert.ok(!own(section, field), label + ' has both facts and legacy input: ' + field);
   for (const [field, collection] of Object.entries(collectionMap)) {
     if (section[field] == null) continue;
     assert.ok(Array.isArray(section[field]), label + ' invalid residual ' + field);
-    assert.ok(!section[field].some(row => !automatic(row) && inputKeys[collection].some(key => key !== 'id' && own(row, key))),
+    assert.ok(!section[field].some(row => !observedRecord(row, collection) && inputKeys[collection].some(key => key !== 'id' && own(row, key))),
       label + ' has both facts and legacy claim inputs: ' + field);
   }
 }
 
 /** Keep human input in F; leave original observations and independent audits for J/O. */
-export function convertFactsSection(section, { label = 'section' } = {}) {
+function splitFactsSection(section, { label = 'section' } = {}) {
   assert.ok(object(section) && object(section.records?.draft) && object(section.records?.declarations), label + ' needs draft/declaration records first');
   if (own(section.records, 'facts')) { validateExisting(section, label); return false; }
   const work = clone(section), facts = {};
@@ -203,5 +210,143 @@ export function convertFactsSection(section, { label = 'section' } = {}) {
   work.records.facts = facts;
   for (const key of Object.keys(section)) delete section[key];
   Object.assign(section, work);
+  return true;
+}
+
+/** Upgrade only current human operational coordinates, after the lossless split proof.
+ * Histories, prior snapshots, scope, basis, signed dependencies and O are never traversed. */
+function normalizeFacts(section, label, audit) {
+  const facts = section.records.facts;
+  const signature = own(facts, 'signatureOriginals') ? facts.signatureOriginals : [], seen = new Set();
+  const index = value => Number.isSafeInteger(value) && value >= 0;
+  const claimCollections = ['combatClaims', 'battleClaims', 'damageClaims', 'coverageClaims'];
+  function permitted(path) {
+    if (!Array.isArray(path)) return false;
+    const [field, row, key, leaf, name] = path;
+    return path.length === 2 && field === 'eliminationRounds' && typeof row === 'string' && row !== ''
+      || path.length === 4 && field === 'settlementOwnership' && row === 'eliminations' && typeof key === 'string' && leaf === 'value'
+      || index(row) && (path.length === 3 && (['combatEvents', 'combatClaims', 'battleClaims'].includes(field) && key === 'gameRound'
+        || field === 'combatEvents' && key === 'triggerEvidence'
+        || claimCollections.includes(field) && ['skillRequestId', 'requestId'].includes(key)
+        || field === 'coverageClaims' && ['fromRound', 'throughRound'].includes(key) || field === 'settlementClaims' && key === 'roundNumber')
+        || path.length === 5 && field === 'damageClaims' && key === 'entries' && index(leaf) && name === 'gameRound'
+        || path.length === 4 && (field === 'settlementClaims' && key === 'fact' && leaf === 'gameRound'
+          || field === 'entries' && (key === 'key' && ['gameRound', 'fromRound', 'throughRound'].includes(leaf) || key === 'value' && leaf === 'gameRound')
+          || field === 'abilityInputs' && key === 'payload' && leaf === 'observedRound'
+            && facts.abilityInputs?.[row]?.animalKey === koalaDefinition.key && ['released', 'cancelled'].includes(facts.abilityInputs[row].registrationId)));
+  }
+  if (own(facts, 'signatureOriginals')) assert.ok(Array.isArray(signature), label + ' invalid F signature audit');
+  for (const patch of signature) {
+    assert.ok(object(patch) && Object.keys(patch).every(key => ['path', 'original', 'normalized'].includes(key))
+      && permitted(patch.path) && !seen.has(JSON.stringify(patch.path)), label + ' invalid or duplicate signature audit path');
+    seen.add(JSON.stringify(patch.path));
+    const triggerPath = patch.path.length === 3 && patch.path[0] === 'combatEvents' && patch.path[2] === 'triggerEvidence';
+    for (const state of [patch.original, patch.normalized]) assert.ok(object(state) && typeof state.present === 'boolean'
+      && Object.keys(state).every(key => ['present', 'value'].includes(key)) && own(state, 'value') === state.present
+      && (!state.present || (triggerPath ? isSourceTriggerEvidence(state.value)
+        : state.value === null || typeof state.value === 'string' || typeof state.value === 'number' && Number.isFinite(state.value))), label + ' invalid signature audit state');
+    if (triggerPath) assert.ok(!patch.original.present && patch.normalized.present, label + ' invalid trigger signature audit presence');
+  }
+  const record = (path, original, normalized, reason) => {
+    assert.ok(permitted(path) && !seen.has(JSON.stringify(path)), label + ' conflicting signature normalization audit');
+    signature.push({ path: clone(path), original: clone(original), normalized: clone(normalized) }); seen.add(JSON.stringify(path));
+    facts.signatureOriginals = signature;
+    audit.push({ label, path: ['records', 'facts', ...path], value: clone(original.value), reason });
+  };
+  // Only this section's same-id original human audit may supply a missing F proof.
+  // No O lookup, current source selection, historical replay or grant inference occurs here.
+  for (const [index, event] of (facts.combatEvents ?? []).entries()) {
+    assert.ok(!triggerFields.some(field => own(event, field)), label + ' legacy trigger fields belong only to J audit');
+    if (own(event, 'triggerEvidence')) assert.ok(isSourceTriggerEvidence(event.triggerEvidence), label + ' invalid F triggerEvidence');
+    const original = {};
+    for (const [rows, residual] of [[section.combatEvents, true], [section.records.decisions?.reportReviews?.combatEvents, false]]) {
+      if (rows == null) continue;
+      assert.ok(Array.isArray(rows), label + ' invalid combat trigger audit');
+      const matches = rows.filter(row => row?.id === event.id && (!residual || !automatic(row)));
+      assert.ok(matches.length <= 1, label + ' ambiguous original combat trigger audit');
+      for (const field of triggerFields) if (own(matches[0] ?? {}, field)) {
+        if (own(original, field)) assert.deepEqual(original[field], matches[0][field], label + ' conflicting original combat trigger audit');
+        else original[field] = clone(matches[0][field]);
+      }
+    }
+    const compiled = archiveTriggerEvidence(original);
+    if (!own(compiled, 'triggerEvidence')) continue;
+    assert.ok(isSourceTriggerEvidence(compiled.triggerEvidence), label + ' invalid compiled triggerEvidence');
+    assert.equal(facts.combatEvents.filter(row => row.id === event.id).length, 1, label + ' ambiguous human combat trigger identity');
+    if (own(event, 'triggerEvidence')) assert.deepEqual(event.triggerEvidence, compiled.triggerEvidence, label + ' conflicting F/original trigger evidence');
+    else {
+      record(['combatEvents', index, 'triggerEvidence'], { present: false }, { present: true, value: compiled.triggerEvidence },
+        'Original missing typed trigger evidence; exact original carriers remain in J audit');
+      event.triggerEvidence = compiled.triggerEvidence;
+    }
+  }
+  function coordinate(owner, key, path, { nullable = false, max = 100 } = {}) {
+    if (!own(owner, key)) return;
+    const raw = owner[key];
+    if (raw === null && nullable) return;
+    const value = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+    assert.ok(Number.isSafeInteger(value) && value >= 1 && value <= max,
+      label + ' invalid fact coordinate ' + [...path, key].join('.'));
+    if (value !== raw) { record([...path, key], { present: true, value: raw }, { present: true, value }, 'Original legacy digit-string fact coordinate'); owner[key] = value; }
+  }
+  function times(row, path, fields = ['gameRound', 'fromRound', 'throughRound']) {
+    assert.ok(object(row), label + ' invalid current fact input');
+    for (const field of fields) coordinate(row, field, path);
+    if (own(row, 'fromRound') && own(row, 'throughRound'))
+      assert.ok(row.fromRound <= row.throughRound, label + ' reversed fact coordinate range');
+  }
+  const eliminations = facts.eliminationRounds;
+  if (eliminations != null) for (const id of Object.keys(eliminations))
+    coordinate(eliminations, id, ['eliminationRounds'], { nullable: true });
+  const ownership = facts.settlementOwnership?.eliminations;
+  if (ownership != null) for (const [id, row] of Object.entries(ownership)) {
+    assert.ok(object(row) && row.authority === 'human', label + ' invalid human elimination ownership');
+    coordinate(row, 'value', ['settlementOwnership', 'eliminations', id], { nullable: true });
+  }
+  for (const collection of ['combatEvents', 'combatClaims', 'battleClaims', 'damageClaims', 'coverageClaims', 'settlementClaims']) {
+    for (const [index, row] of (facts[collection] ?? []).entries()) {
+      const path = [collection, index];
+      times(row, path, ['combatEvents', 'combatClaims', 'battleClaims'].includes(collection) ? ['gameRound']
+        : collection === 'coverageClaims' ? ['fromRound', 'throughRound'] : []);
+      if (claimCollections.includes(collection) && own(row, 'requestId')) {
+        if (own(row, 'skillRequestId')) assert.deepEqual(row.skillRequestId, row.requestId,
+          label + ' conflicting skillRequestId/requestId');
+        else {
+          record([...path, 'skillRequestId'], { present: false }, { present: true, value: row.requestId }, 'Original missing canonical foreign key');
+          row.skillRequestId = clone(row.requestId);
+        }
+        record([...path, 'requestId'], { present: true, value: row.requestId }, { present: false },
+          'Original legacy requestId; canonical F foreign key is skillRequestId');
+        delete row.requestId;
+      }
+      if (own(row, 'skillRequestId')) assert.ok(row.skillRequestId === null || typeof row.skillRequestId === 'string' && row.skillRequestId,
+        label + ' invalid skillRequestId');
+      if (collection === 'damageClaims') for (const [entry, value] of (row.entries ?? []).entries())
+        times(value, [...path, 'entries', entry], ['gameRound']);
+      if (collection === 'settlementClaims') {
+        coordinate(row, 'roundNumber', path);
+        if (row.fact != null) times(row.fact, [...path, 'fact'], ['gameRound']);
+      }
+    }
+  }
+  for (const [index, entry] of (facts.entries ?? []).entries()) {
+    assert.ok(object(entry), label + ' invalid current manual fact');
+    for (const field of ['key', 'value']) if (entry[field] != null) times(entry[field], ['entries', index, field], field === 'key' ? ['gameRound', 'fromRound', 'throughRound'] : ['gameRound']);
+  }
+  for (const [index, input] of (facts.abilityInputs ?? []).entries()) {
+    if (input.animalKey === koalaDefinition.key && ['released', 'cancelled'].includes(input.registrationId) && input.payload != null)
+      coordinate(input.payload, 'observedRound', ['abilityInputs', index, 'payload'], { max: 7 });
+  }
+}
+
+/** Atomic split + finite current-input upgrade. Original audit slices are reported, never rewritten. */
+export function convertFactsSection(section, { label = 'section', discarded } = {}) {
+  const work = clone(section), audit = [];
+  const split = splitFactsSection(work, { label });
+  normalizeFacts(work, label, audit);
+  if (!split && isDeepStrictEqual(work, section)) return false;
+  for (const key of Object.keys(section)) delete section[key];
+  Object.assign(section, work);
+  if (discarded) discarded.push(...audit);
   return true;
 }

@@ -57,7 +57,7 @@ export type FactEntry = { [K in FactKind]: FactEntryOf<K> }[FactKind];
 export interface HumanOwnership<Value> { authority: 'human'; value: Value | null; at?: string; actor?: FactActor }
 export interface SettlementOwnership {
   scope: FactScope | null; placements: Record<string, HumanOwnership<number>>;
-  slots: Record<string, HumanOwnership<string>>; eliminations: Record<string, HumanOwnership<number | string>>;
+  slots: Record<string, HumanOwnership<string>>; eliminations: Record<string, HumanOwnership<number>>;
 }
 export interface CombatInput {
   killerId: string; victimId: string; gameRound: number; lethal: boolean; damage?: number;
@@ -66,6 +66,8 @@ export interface CombatInput {
 export interface FactSubmission { id: string; createdAt?: string; updatedAt?: string; submittedBy?: FactActor; note?: string }
 export interface CombatEvent extends CombatInput {
   id: string; createdAt?: string; reportIds?: string[]; directRecorded?: boolean; recordedBy?: FactActor;
+  /** Finite original archive proof, compiled once; never a cached trigger/terminal decision. */
+  triggerEvidence?: import('./source-input-types.js').SourceTriggerEvidence;
   manualHistory?: { id: string; kind: string; at: string; actor: FactActor; previous?: CombatInput }[];
 }
 export interface CombatClaim extends CombatInput, FactSubmission {
@@ -118,8 +120,15 @@ export type AbilityInput = AbilityRegistration & {
 };
 /** Ability-specific archived input never acts as an accepted physical armor fact. */
 export interface AbilityArmorInput { useId: string; initialArmorByPlayer: Record<string, number>; recordedAt?: string; actor?: FactActor }
+/** Proof-only original signature payload; no business reader may consume these patches. */
+export interface FactSignatureOriginal {
+  path: (string | number)[];
+  original: { present: boolean; value?: import('./observation-input-types.js').OriginalObservationValue };
+  normalized: { present: boolean; value?: import('./observation-input-types.js').OriginalObservationValue };
+}
 export interface FactRecords {
-  physicalPlacements: (string | null)[]; eliminationRounds: Record<string, number | string | null>;
+  signatureOriginals?: FactSignatureOriginal[];
+  physicalPlacements: (string | null)[]; eliminationRounds: Record<string, number | null>;
   settlementOwnership: SettlementOwnership; combatEvents: CombatEvent[]; combatClaims: CombatClaim[];
   battleClaims: BattleClaim[]; damageClaims: DamageClaim[]; achievementClaims: AchievementClaim[];
   coverageClaims: CoverageClaim[]; entries: FactEntry[]; settlementClaims: SettlementClaim[];

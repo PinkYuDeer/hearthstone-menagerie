@@ -1,10 +1,12 @@
+import { decodeLegacySourceSet } from './source-input-decoder.mjs';
 import assert from 'node:assert/strict';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
-import { compilePenaltyInputDocument } from '#server/engine/room/records/penalty-inputs.mjs';
-import { compileRegistrationInputDocument } from '#server/engine/room/records/registration-inputs.mjs';
+import { compilePenaltyInputDocument } from '#scripts/maintenance/room-record-conversion/penalty-inputs.mjs';
+import { compileRegistrationInputDocument } from '#scripts/maintenance/room-record-conversion/registration-inputs.mjs';
 import boardAnimal from '#server/engine/rules/animals/lion.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
-import { parseLegacyObservationDocument, sameObservationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { parseLegacyObservationDocument } from '#scripts/maintenance/room-record-conversion/legacy-observation-document.mjs';
+import { sameObservationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 
 const automaticFields = ['combatEvents', 'combatReports', 'battleReports', 'damageReports', 'achievementReports',
   'ingestSettlementLedger', 'ingestCombatLedger', 'ingestLionLedger', 'ingestHawkLedger', 'ingestCoinCapLedger',
@@ -166,7 +168,25 @@ function convertInputDocuments(observations, sourceView, label, room, section, r
     'formalExecutionPenalties', 'penalty_inputs', 'penalty', compilePenaltyInputDocument);
   const registrationChanged = convertCompiledInputs(observations, sourceView, label, room, section, roomRound,
     'ingestSettlementLedger', 'registration_inputs', 'registration', compileRegistrationInputDocument);
-  return penaltyChanged || registrationChanged;
+  const carrier = { ...section, records: { ...section.records, observations } };
+  const allowUnboundGame = resolveObservationInputs(room, carrier, roomRound, sourceView).snapshot !== null;
+  const sources = observations.sources;
+  const existing = [...new Map(sources.filter(reference => reference.kind === 'source_inputs'
+    && sourceView.resolve(reference)?.payload?.owner?.kind === 'conversion')
+    .map(reference => [reference.kind + ':' + reference.documentHash, reference])).values()];
+  assert.ok(existing.length <= 1, label + ': conflicting compiled source inputs');
+  const originalScope = existing.length ? sourceView.resolve(existing[0]).payload.scope : null;
+  // A real seal may bind an attempt after conversion. Its original compiled
+  // document remains immutable; reconversion verifies the same original scope.
+  const scope = allowUnboundGame && originalScope?.gameUuid === null && observations.scope.gameUuid !== null
+    && ['roomId', 'roomRound', 'attemptId'].every(key => originalScope[key] === observations.scope[key])
+    ? originalScope : observations.scope;
+  const prepared = decodeLegacySourceSet({ scope, sources,
+    resolve: reference => sourceView.resolve(reference), allowUnboundGame });
+  const target = sourceView.stage(prepared);
+  if (existing.length) assert.deepEqual(existing[0], target, label + ': compiled source input differs');
+  else observations.sources = [...sources, target];
+  return penaltyChanged || registrationChanged || existing.length === 0;
 }
 
 function convertCompiledInputs(observations, sourceView, label, room, section, roomRound, field, kind, name, compile) {

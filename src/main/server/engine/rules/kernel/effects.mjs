@@ -24,7 +24,7 @@ function stablePart(value) {
 }
 
 export function effectKey(activation, slot, discriminator) {
-  const root = activation.use?.useId ?? activation.source?.useId ?? activation.instance?.instanceId;
+  const root = activation.use?.id ?? activation.source?.useId ?? activation.instance?.instanceId;
   if (!text(root) || !text(slot)) throw new TypeError('Effect root and slot must be nonempty');
   return `${encodeURIComponent(root)}:${encodeURIComponent(slot)}:${stablePart(discriminator)}`;
 }
@@ -38,7 +38,7 @@ export function sourceOf(activation) {
     ...(instance.selectedAnimalKey != null || activation.source?.selectedAnimalKey != null
       ? { selectedAnimalKey: instance.selectedAnimalKey ?? activation.source.selectedAnimalKey } : {}),
     origin: instance.origin, ownerId: instance.owner, subjectId: instance.subject,
-    useId: activation.use?.useId ?? activation.source?.useId ?? null,
+    useId: activation.use?.id ?? activation.source?.useId ?? null,
     grantUseId: instance.sourceUseId ?? null,
     legacyRequestId: activation.source?.legacyRequestId ?? null };
 }

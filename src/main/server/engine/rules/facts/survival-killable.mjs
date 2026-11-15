@@ -1,5 +1,6 @@
-import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReviews } from '#server/engine/rules/shared/declaration-records.mjs';
+import { factPlayerId, factGameRound, factRequestId } from '#server/engine/rules/shared/fact-records.mjs';
+import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { known, unknown, conflict, mergeRows, selected, effectiveFactEvents, withinProjection, keyObject, uniqueRefs, human,
@@ -135,43 +136,42 @@ function observations(room, context = {}) {
   const reports = factRecordRows(room, 'battleClaims').filter(row => currentRecord(row)
     && withinProjection(row, context) && (factInput(row).metric === 'survival' || factInput(row).metric == null && factInput(row).killable != null))
     .map(record => {
-      const input = factInput(record);
-      const requestId = input.skillRequestId ?? input.requestId;
+      const input = factInput(record), requestId = factRequestId(record);
       const subjects = declarationUses(room).filter(use => use.id === requestId).map(use => use.playerId);
       for (const review of declarationReviews(room))
         if (review.id === requestId && review.abilityRef) subjects.push(review.abilityRef.playerId);
       return { record, collection: 'battleReports', value: { ...input,
-        playerId: input.playerId ?? (subjects.length === 1 ? subjects[0] : undefined) } };
+        playerId: factPlayerId(record) ?? (subjects.length === 1 ? subjects[0] : undefined) } };
     });
   const physical = effectiveFactEvents(room, context).filter(row => currentRecord(row)
     && (factInput(row).lethal === false || factInput(row).hasIceBlock === true)
     && [factInput(row).killable, factInput(row).survivedKillable, factInput(row).couldBeKilled, factInput(row).hasIceBlock].some(value => typeof value === 'boolean'))
     .map(record => { const input = factInput(record); return { record, collection: 'combatEvents', value: { ...input,
       playerId: input.victimId, opponentId: input.killerId, survived: input.lethal === false,
-      killable: input.killable ?? input.survivedKillable ?? input.couldBeKilled ?? null } }; });
-  return [...reports, ...physical].filter(row => context.subjectId == null || factInput(row).playerId === context.subjectId);
+      killable: input.killable ?? input.survivedKillable ?? input.couldBeKilled ?? null, hasIceBlock: input.hasIceBlock } }; });
+  return [...reports, ...physical].filter(row => context.subjectId == null || factPlayerId(row) === context.subjectId);
 }
 function survivalKeys(room, context) {
-  return [...new Map(observations(room, context).map(row => [JSON.stringify([factInput(row).playerId, factInput(row).gameRound]),
-    { playerId: factInput(row).playerId, gameRound: factInput(row).gameRound }])).values()];
+  return [...new Map(observations(room, context).map(row => [JSON.stringify([factPlayerId(row), factGameRound(row)]),
+    { playerId: factPlayerId(row), gameRound: factGameRound(row) }])).values()];
 }
 function survival(room, key, context = {}) {
   const query = keyObject(key);
   const current = observations(room, context);
   const matched = current.filter(row => selected(row, query));
   if (!matched.length) return unknown('fact_missing', 'survival');
-  const sameEvent = current.filter(row => matched.some(other => factInput(other).playerId === factInput(row).playerId && factInput(other).gameRound === factInput(row).gameRound));
+  const sameEvent = current.filter(row => matched.some(other => factPlayerId(other) === factPlayerId(row) && factGameRound(other) === factGameRound(row)));
   const manual = sameEvent.filter(human), rows = manual.length ? manual : sameEvent;
   const outcomes = rows.map(row => mergeRows([row], value => factInput(value), row.collection,
     { refs: value => sourceRefs(room, value, value.collection) }));
   const refs = uniqueRefs(outcomes.flatMap(row => row.refs));
   const unresolved = outcomes.find(row => row.state === 'conflict') ?? outcomes.find(row => row.state !== 'known');
   if (unresolved) return { ...unresolved, refs };
-  if (rows.some(row => !(room.players ?? []).some(player => player.id === factInput(row).playerId)))
+  if (rows.some(row => !(room.players ?? []).some(player => player.id === factPlayerId(row))))
     return { ...unknown('survival_subject_missing'), refs };
-  if (rows.some(row => !Number.isSafeInteger(factInput(row).gameRound)))
+  if (rows.some(row => !Number.isSafeInteger(factGameRound(row))))
     return { ...unknown('survival_timing_missing'), refs };
-  if (rows.some(row => factInput(row).opponentId === factInput(row).playerId || !(room.players ?? []).some(player => player.id === factInput(row).opponentId)
+  if (rows.some(row => factInput(row).opponentId === factPlayerId(row) || !(room.players ?? []).some(player => player.id === factInput(row).opponentId)
     || ![true, false, null, undefined].includes(factInput(row).killable) || typeof factInput(row).survived !== 'boolean'
     || ![true, false, null, undefined].includes(factInput(row).hasIceBlock)))
     return { ...conflict('survival_observation_invalid'), refs };
@@ -181,7 +181,7 @@ function survival(room, key, context = {}) {
     if (observed.length > 1) return { ...conflict('survival_observations_disagree'), refs };
     values[name] = observed[0] ?? null;
   }
-  return known({ playerId: factInput(rows[0]).playerId, gameRound: factInput(rows[0]).gameRound, ...values },
+  return known({ playerId: factPlayerId(rows[0]), gameRound: factGameRound(rows[0]), ...values },
     outcomes.some(row => row.source === 'human') ? 'human' : 'survival', { refs });
 }
 

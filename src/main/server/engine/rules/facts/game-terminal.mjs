@@ -10,14 +10,14 @@ import { keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs
 import { physicalElimination } from '#server/engine/rules/facts/elimination-round.mjs';
 import { readManualFact } from '#server/engine/rules/adapters/manual-facts.mjs';
 import eliminationFact from '#server/engine/rules/facts/elimination-round.mjs';
-import { currentIngestGameClock } from '#server/ingest/integration/ingest-game-clock.mjs';
+import { currentSourceClock } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
 import { acceptedEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
 import { manualEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
 
 export function terminal(room, key = {}) {
   const { kind = 'rules' } = keyObject(key);
   if (kind === 'clock') {
-    const clock = currentIngestGameClock(room);
+    const clock = currentSourceClock(room);
     return clock ? known(clock, 'game.clock') : unknown('game_clock_missing');
   }
   if (kind === 'manualEarlyEnd') return manualEarlyEnd(room);

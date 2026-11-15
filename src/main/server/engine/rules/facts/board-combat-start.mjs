@@ -24,7 +24,7 @@ function trustedCatalog(room, snapshot, source, opening, getter) {
         opening.sourceContext.intervalId, ['buildObservations', 'combatOpenings'])) continue;
     observations.push(record);
   }
-  const refs = observations.map(record => ({ source: 'ingest_auto', identity: openingRef(source, record),
+  const refs = observations.map(record => ({ source: 'automatic', identity: openingRef(source, record),
     evidenceRefs: [{ ...openingRef(source, record), snapshotDigest: snapshot.digest }] }));
   const builds = [...new Set(observations.map(record => String(record.value.build ?? '')))];
   if (builds.length !== 1 || !/^[1-9][0-9]{0,11}$/.test(builds[0]))
@@ -132,7 +132,7 @@ function automaticBoard(room, snapshot, options) {
     const trusted = trustedCatalog(room, snapshot, source, record, options.getVerifiedCardCatalog);
     const refs = [...candidate.refs, ...trusted.refs];
     if (trusted.state !== 'known') return done(trusted.state, null, trusted.reason, { refs, partial: pairing });
-    refs.push({ source: 'ingest_auto', identity: openingRef(source, record), catalogDependency: trusted.dependency });
+    refs.push({ source: 'automatic', identity: openingRef(source, record), catalogDependency: trusted.dependency });
     let conflict = false, missing = false;
     const convert = board => board.map(entity => {
       const checkedRaces = unitRaces(entity, trusted.catalog), checked = unitTier(entity, trusted.catalog);

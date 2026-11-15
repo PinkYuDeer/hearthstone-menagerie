@@ -38,9 +38,7 @@ function archivedRuleContext(room, round) {
   const selected = { id: room.id, roundNumber: round.number, current, observationInputs: round.observationInputs };
   const scope = observationScope(selected);
   const inputs = selected.observationInputs;
-  const full = [round.records?.observations?.scope, inputs?.scope, inputs?.factPool?.scope,
-    ...['ingestCombatLedger', 'ingestLionLedger', 'ingestHawkLedger', 'ingestSettlementLedger']
-      .map(field => inputs?.automatic[field]?.scope)].filter(value => value != null);
+  const full = [round.records?.observations?.scope, inputs?.scope].filter(value => value != null);
   const manual = list(round.records?.facts?.entries).map(row => row.scope);
   if (full.some(scope => !completeScope(scope, scopeFields)) || manual.some(scope => !completeScope(scope, manualScopeFields))) return null;
   const scopes = [...full, ...manual];

@@ -1,7 +1,9 @@
 /** @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch */
 /** Private companion capabilities admit observations, never rule conclusions. */
 import { reject } from '#server/engine/room/authority.mjs';
-import { acceptIngestSnapshot, validateIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
+import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
+import { acceptIngestSnapshot, validateIngestSnapshot,
+  finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
 import { acceptCompanionObservation } from '#server/ingest/integration/ingest-companion-observation.mjs';
 import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
@@ -68,7 +70,7 @@ const reconcile = { type: 'reconcile_rules', authority: ['capability:ingest_reco
       const changed = Object.keys(patch).length > 0;
       return { patch, changed, result: { changed } };
     }
-    const input = structuredClone(room);
+    const input = cloneObservationRoom(room);
     const apply = patch => {
       for (const [path, value] of Object.entries(patch)) {
         const keys = path.split('.'), leaf = keys.pop();
@@ -82,7 +84,9 @@ const reconcile = { type: 'reconcile_rules', authority: ['capability:ingest_reco
     apply(coin.patch);
     const clock = snapshotClockPatch(input, payload.snapshot);
     apply(clock.patch);
-    const patch = { ...accepted.patch, ...coin.patch, ...clock.patch };
+    const finalized = finalizeSnapshotSourceInputs(input, ctx.observationSources);
+    apply(finalized);
+    const patch = { ...accepted.patch, ...coin.patch, ...clock.patch, ...finalized };
     if (roomEvent) patch['current.records.observations.watermarks'] = {
       ...input.current.records.observations.watermarks, roomEvent };
     return { ...accepted, patch, result: { changed: true } };

@@ -33,13 +33,10 @@ function fixture({ gameRound = 5, death = null, matchRound = 2, source = 'native
   s.request(source === 'god' ? 'god' : 'A', { gameRound, ...(source === 'copy' ? { mode: 'use' } : {}) },
     { id: 'koala-use', stage: 'pre' });
   if (death != null) s.record('eliminationRound', { playerId: 'A' }, { gameRound: death }, { id: 'subject-death' });
-  const inputs = [];
-  const evaluate = () => {
-    const input = s.build(rules);
-    return runPipeline({ ...input, records: { ...input.records, decisions: [...input.records.decisions, ...inputs] } });
-  };
+  const inputs = s.input.current.records.facts.abilityInputs;
+  const evaluate = () => runPipeline(s.build(rules));
   const record = (registrationId = 'released', fields = {}) => {
-    const input = s.build(rules), use = input.records.declarations.find(row => row.useId === 'koala-use');
+    const input = s.build(rules), link = input.links.links.find(row => row.use.id === 'koala-use');
     const registration = koala.registrations.find(row => row.id === registrationId);
     const payload = { confirmed: true, subjectAlive: registrationId === 'released',
       observedRound: gameRound === 1 ? 1 : gameRound - 1, boundary: gameRound === 1 ? 'game_start' : 'before_combat_3s', ...fields };
@@ -49,8 +46,8 @@ function fixture({ gameRound = 5, death = null, matchRound = 2, source = 'native
     const ctx = { room, use: originalUse, fail };
     validateSchemaValue(payload, registration.schema);
     const normalized = registration.validate(payload, ctx);
-    inputs.push({ kind: 'abilityInput', id: `announcement-${inputs.length}`, useId: use.useId, instanceId: use.instanceId,
-      registrationId, scope: input.scoreInputs.scope, basis: registration.basis(ctx), payload: normalized,
+    inputs.push({ id: `announcement-${inputs.length}`, useId: link.use.id, instanceId: link.identity.instanceId,
+      registrationId, scope: input.game.scope, basis: registration.basis(ctx), payload: normalized,
       actor: { role: 'judge', id: 'judge' } });
   };
   return { rules, s, inputs, record, evaluate };

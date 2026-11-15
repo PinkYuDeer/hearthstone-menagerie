@@ -5,7 +5,8 @@ import { RULE_SET, runPipeline, reconcileObligations } from '#server/engine/rule
 import { recordCurrentCommandObligations } from '#server/engine/rules/adapters/command-obligations.mjs';
 import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
-import { createProductionFacts } from '#test/server/engine/rules/kit/production-facts.mjs';
+import { derive } from '#server/engine/rules/kernel/derive.mjs';
+import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
 
 // Pure authenticated transaction boundary. Fixtures author rule inputs; actual
 // delivery/ack/execution/evidence events are explicit, never collaboration diffs.
@@ -34,13 +35,13 @@ function fixture({ origin = 'native', animal = 'cat', evidence = false, mechanic
   const built = s.build(RULE_SET);
   // Deliberately corrupt a detached old ledger only for the legacy-reader guard.
   // A judge command cannot submit gameRound 0; no legal scenario authors a conflict outcome.
-  const sourceRoom = structuredClone(s.productRoom());
+  const sourceRoom = cloneObservationRoom(built.room);
   if (terminalState === 'conflict') {
     assert.throws(() => s.clone().revise(s.activeFactRecords('game.terminal')[0].id, { kind: 'rules' }, { gameRound: 0 }));
     sourceRoom.current.records.facts.entries.find(row => row.kind === 'game.terminal').value.gameRound = 0;
   }
-  const input = { ...built, room: sourceRoom, facts: createProductionFacts(sourceRoom) };
-  const room = structuredClone(sourceRoom); room.judges = [{ id: 'J', name: 'Judge' }];
+  const room = cloneObservationRoom(sourceRoom); room.judges = [{ id: 'J', name: 'Judge' }];
+  if (mechanical) room.betaTest = { ...room.betaTest, fullCompanionTest: true };
   room.players.forEach(row => { row.sessionToken = `token:${row.id}`; });
   const declaration = declarationUses(room).find(row => row.kind === 'use'), useId = declaration.id;
   const use = declarationReview(room, declaration);
@@ -48,10 +49,8 @@ function fixture({ origin = 'native', animal = 'cat', evidence = false, mechanic
   const receipt = room.current.records.receipts.declarationReceipts.find(row => row.id === useId);
   if (receipt) receipt.replies = [];
   else room.current.records.receipts.declarationReceipts.push({ id: useId, replies: [] });
-  const run = current => runPipeline({ ...input, recordedObligations: current.current.obligations ?? {},
-    scoreInputs: { ...input.scoreInputs, executionInputs: input.scoreInputs.executionInputs.map(row => ({ ...row,
-      requireEvidence, mechanical, evidenceRevision, judgeIds: current.judges.map(judge => judge.id),
-      notificationConfirmations: current.current.records.receipts.notificationConfirmations ?? [] })) } });
+  const run = current => runPipeline({ ruleSet: RULE_SET, ...derive(RULE_SET, current),
+    recordedObligations: current.current.obligations ?? {} });
   room.current.obligations = structuredClone(run(room).obligationState);
   return { room, useId, run, use: current => current.current.records.receipts.declarationReceipts.find(row => row.id === useId) };
 }

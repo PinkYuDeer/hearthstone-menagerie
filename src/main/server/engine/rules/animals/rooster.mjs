@@ -310,7 +310,7 @@ export default defineAnimal({
   ] },
   records: {
     reviewInputs(room, use, { source }) { return { killKey: { killerId: source.subjectId } }; },
-    requiredTimings(room, use, { input, host }) { return input.origin === 'symbiosis' ? [host] : []; },
+    requiredTimings(room, use, { input, host }) { return input.instance.origin === 'symbiosis' ? [host] : []; },
     renSurvivorIds(room, event, { effectiveCombatEvents, eliminationRoundFor }) {
       if (event.ingestEvidenceVersion === 2 && (!Array.isArray(event.alivePlayerIds)
           || !Number.isSafeInteger(event.ingestKillCoverageThroughRound)

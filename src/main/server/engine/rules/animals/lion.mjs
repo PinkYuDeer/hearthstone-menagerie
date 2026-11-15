@@ -1,5 +1,6 @@
 import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
+import { lionEvidenceDigest, lionScope } from '#server/engine/rules/adapters/lion-evidence.mjs';
 import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 狮子：第 10 回合起声明一次，下一回合招募开始按仍存活者的真实榜单末位确定裁决对象。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
@@ -112,7 +113,8 @@ export const CURRENT_LION_SELECTION = 'last_survivor_at_recruit_start';
 export const lionSelectionFor = (_declaration, review) => review?.lionSelection ?? CURRENT_LION_SELECTION;
 
 /** A fixed eight-player round-start board, never a final-placement or latest-state fallback. */
-function evaluateLionSurvivorBoard({ room, gameRound, players } = {}, { lionEvidenceDigest, lionScope }) {
+export function evaluateLionSurvivorBoard({ room, gameRound, players } = {}, evidence = { lionEvidenceDigest, lionScope }) {
+  const { lionEvidenceDigest: digest, lionScope: scope } = evidence;
   if (!room || !Number.isSafeInteger(gameRound) || gameRound < 1 || gameRound > 100)
     return { state: 'conflict', reason: 'invalid_lion_effect_round' };
   const roster = (room.players ?? []).map(player => player.id);
@@ -132,11 +134,11 @@ function evaluateLionSurvivorBoard({ room, gameRound, players } = {}, { lionEvid
   const living = normalized.filter(row => row.health > 0).sort((a, b) => a.place - b.place);
   if (!living.length) return { state: 'conflict', reason: 'lion_round_start_board_has_no_living_player' };
   const board = { gameRound, phase: 'recruit', boundary: 'round_start', players: normalized };
-  return { state: 'satisfied', board, boardDigest: lionEvidenceDigest({ scope: lionScope(room), board }),
+  return { state: 'satisfied', board, boardDigest: digest({ scope: scope(room), board }),
     targetId: living.at(-1).playerId, livingPlayerIds: living.map(row => row.playerId) };
 }
 
-function currentLionBinding(room, request, evidence) {
+export function currentLionBinding(room, request, evidence = { lionEvidenceDigest, lionScope }) {
   if (lionSelectionFor(request, declarationReview(room, request)) !== CURRENT_LION_SELECTION) return null;
   const gameRound = Number(request.payload?.effectiveRound ?? Number(request.payload?.gameRound) + 1);
   const observed = createRoomFacts(room, { uses: ['board.recruitStart'] }).get('board.recruitStart', { gameRound });
@@ -194,7 +196,6 @@ export default defineAnimal({
   draft: { firstGameDrawable: false }, catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
   records: { effectRound: archivedEffectRound, prepareEffect: archivedPrepareEffect, finishEffect: archivedFinishEffect,
-    evaluateBoard: evaluateLionSurvivorBoard, binding: currentLionBinding,
     executionState(state, { needs, constraints }) {
       return { lionSelection: 'last_survivor_at_recruit_start',
         lionTargetState: state.ineffective ? 'not_applicable'
@@ -208,7 +209,7 @@ export default defineAnimal({
   window: timedWindow,
   // 按真实事实绑定作用对象，缺证与冲突保留待补。
   resolve(activation, ctx) {
-    const gameRound = effectiveRound(activation), key = { requestId: activation.use.useId, gameRound };
+    const gameRound = effectiveRound(activation), key = { requestId: activation.use.id, gameRound };
     const terminal = ctx.timeline.finalRound();
     if (terminal.state === 'known' && terminal.value < gameRound) return { state: 'notApplicable' };
     const observed = ctx.facts.get('board.recruitStart', key);
@@ -230,7 +231,7 @@ export default defineAnimal({
     ],
     forUse({ snapshot, results, declaration, instance, review, result, fromRound, finalRound, ownerName, helpers }) {
       const awards = [];
-      const { runtimeSkillEffect, eliminationRoundFor, currentLionBinding, evaluateLionSurvivorBoard } = helpers.readers;
+      const { runtimeSkillEffect, eliminationRoundFor } = helpers.readers;
       const confirmed = helpers.readers.archivedExecutionConfirmed(snapshot, declaration);
       if (Number.isInteger(result.rank) && result.rank >= 2 && result.rank <= 8 && confirmed) {
         try {

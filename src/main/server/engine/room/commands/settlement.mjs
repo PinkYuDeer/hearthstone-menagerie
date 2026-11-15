@@ -3,7 +3,8 @@
 /** Settlement confirmation freezes a completed projection as a new record.
  * Historical archives are never interpreted as live scoring inputs or edited.
  * Every command records human input only: scores and phases are projections. */
-import { factRecordRows, factInput, factReview, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
+import { factRecordRows, factInput, factId, factPlayerId, factSource, factReview, factReviewState, factReportMetadata } from '#server/engine/rules/shared/fact-records.mjs';
+import { coinCapReportSignatureMaterial } from '#server/engine/rules/automatic-coin-cap.mjs';
 import { copyDraftFields } from '#server/engine/room/records/draft.mjs';
 import { reject } from '#server/engine/room/authority.mjs';
 import { emptyCurrent, integer } from '#server/engine/room/commands/room-roster.mjs';
@@ -286,12 +287,15 @@ function achievementPhase(room, payload) {
 const reportActor = ctx => ({ name: ctx.session?.name ?? ctx.actor.name, role: ctx.actor.role,
   playerId: ctx.actor.role === 'player' ? ctx.actor.playerId : null });
 function achievementRows(room) { return factRecordRows(room, 'achievementClaims'); }
-function rememberReport(claim, decision, previous, actor, at) {
-  const input = factInput(previous), review = factReview(previous);
-  if (previous.observation && !previous.claim) {
-    (decision.observationRevisions ??= []).push({ coinCap: input.coinCap, authority: input.authority, source: input.source,
-      evidenceDigest: input.evidenceDigest, submittedBy: clone(input.submittedBy), updatedAt: input.updatedAt ?? input.createdAt,
-      replacedAt: at, replacedBy: clone(actor) });
+function rememberReport(room, claim, decision, previous, actor, at) {
+  const review = factReview(previous);
+  if (factSource(previous) && !previous.claim) {
+    // Legacy O keeps its exact proof body; modern O keeps the actual admission-event summary, never its whole seal.
+    const original = coinCapReportSignatureMaterial(room, previous);
+    if (!original) throw new TypeError('Original coin-cap report audit material unavailable');
+    (decision.observationRevisions ??= []).push({ coinCap: original.coinCap, authority: original.authority, source: original.source,
+      evidenceDigest: original.evidenceDigest, submittedBy: clone(original.submittedBy),
+      updatedAt: original.updatedAt ?? original.createdAt, previous: original, replacedAt: at, replacedBy: clone(actor) });
   }
   if (claim) (claim.revisions ??= []).push(previous.claim ? { coinCap: previous.claim.coinCap, authority: previous.claim.authority,
     submittedBy: clone(previous.claim.submittedBy), updatedAt: previous.claim.updatedAt ?? previous.claim.createdAt,
@@ -319,14 +323,14 @@ const reportAchievement = {
   write(room, payload, ctx) {
     const own = ctx.actor.role === 'judge' ? null : room.players.find(player => player.id === ctx.actor.playerId);
     const player = participant(room, payload.playerId ?? own?.id), coinCap = integer(payload.coinCap, 0, 1000, '完赛铸币上限');
-    const previous = achievementRows(room).find(row => factInput(row).playerId === player.id), input = previous && factInput(previous);
+    const previous = achievementRows(room).find(row => factPlayerId(row) === player.id), input = previous && factInput(previous);
     const claims = clone(room.current.records.facts.achievementClaims),
        reviews = clone(room.current.records.decisions.reportReviews.achievementClaims ?? []);
     const oldReview = previous && factReview(previous);
-    /** @type {import('../records/fact-record-types.js').AchievementClaim|undefined} */
-    const claim = input && { id: input.id ?? ctx.id(), playerId: player.id, playerName: input.playerName ?? player.name,
-      coinCap: input.coinCap ?? coinCap, revision: input.revision ?? 0, createdAt: input.createdAt, updatedAt: input.updatedAt,
-      submittedBy: clone(input.submittedBy), authority: 'human', revisions: clone(previous?.claim?.revisions ?? Array.from({ length: oldReview?.revisions?.length ?? 0 }, () => null)) };
+    const originalMetadata = previous ? factReportMetadata(previous) : {};
+    const claim = input && { id: factId(previous) ?? ctx.id(), playerId: player.id, playerName: input.playerName ?? player.name,
+      coinCap: input.coinCap ?? coinCap, revision: input.revision ?? 0, createdAt: originalMetadata?.createdAt, updatedAt: originalMetadata?.updatedAt,
+      submittedBy: clone(originalMetadata?.submittedBy), authority: 'human', revisions: clone(previous?.claim?.revisions ?? Array.from({ length: oldReview?.revisions?.length ?? 0 }, () => null)) };
     const decision = claim && oldReview ? { id: claim.id, status: oldReview.status,
       resolvedAt: oldReview?.resolvedAt, resolvedBy: clone(oldReview?.resolvedBy), judgeNote: oldReview?.judgeNote,
       revisions: clone(oldReview?.revisions ?? []), observationRevisions: clone(oldReview?.observationRevisions ?? []) } : null;
@@ -342,8 +346,8 @@ const reportAchievement = {
     /** @type {import('../records/fact-record-types.js').AchievementClaim} */
     const next = claim ?? { id: ctx.id(), playerId: player.id, playerName: player.name, coinCap, revision: 0, revisions: [] };
     const nextReview = decision ?? { id: next.id, revisions: [] };
-    if (previous) rememberReport(next, nextReview, previous, submittedBy, ctx.at);
-    Object.assign(next, { coinCap, revision: (input?.revision ?? 0) + 1, createdAt: input?.createdAt ?? ctx.at,
+    if (previous) rememberReport(room, next, nextReview, previous, submittedBy, ctx.at);
+    Object.assign(next, { coinCap, revision: (input?.revision ?? 0) + 1, createdAt: originalMetadata?.createdAt ?? ctx.at,
       updatedAt: ctx.at, submittedBy, authority: 'human' });
     Object.assign(nextReview, { status: own ? 'pending' : 'approved', resolvedAt: own ? null : ctx.at,
       resolvedBy: own ? null : clone(submittedBy), judgeNote: '' });
@@ -357,7 +361,7 @@ const resolveAchievement = {
   /** @param {DraftRoom} room */
   validate(room, payload) {
     exact(payload, ['reportId', 'reportRevision', 'approved', 'note', 'roundNumber']); achievementPhase(room, payload);
-    const report = achievementRows(room).find(row => factInput(row).id === payload.reportId);
+    const report = achievementRows(room).find(row => factId(row) === payload.reportId);
     if (!report || factReviewState(report) !== 'pending') reject('没有待确认的成就登记', 409);
     if (payload.reportRevision !== undefined && payload.reportRevision !== factInput(report).revision)
       reject('成就登记已修改，请核对最新铸币上限后重试', 409);
@@ -365,24 +369,25 @@ const resolveAchievement = {
   },
   /** @param {DraftRoom} room */
   write(room, payload, ctx) {
-    const previous = achievementRows(room).find(row => factInput(row).id === payload.reportId);
+    const previous = achievementRows(room).find(row => factId(row) === payload.reportId);
     if (!previous) reject('没有待确认的成就登记', 409);
     const input = factInput(previous);
     const claims = clone(room.current.records.facts.achievementClaims),
        reviews = clone(room.current.records.decisions.reportReviews.achievementClaims ?? []);
-    let report = claims.find(row => row.id === input.id), decision = reviews.find(row => row.id === input.id);
-    const player = room.players.find(row => row.id === input.playerId);
+    const originalMetadata = factReportMetadata(previous);
+    let report = claims.find(row => row.id === factId(previous)), decision = reviews.find(row => row.id === factId(previous));
+    const player = room.players.find(row => row.id === factPlayerId(previous));
     if (!report && player && typeof input.coinCap === 'number') {
       report = { id: payload.reportId, playerId: player.id, playerName: input.playerName ?? player.name, coinCap: input.coinCap,
-      revision: input.revision ?? 0, createdAt: input.createdAt, updatedAt: input.updatedAt,
-      submittedBy: clone(input.submittedBy),
+      revision: input.revision ?? 0, createdAt: originalMetadata?.createdAt, updatedAt: originalMetadata?.updatedAt,
+      submittedBy: clone(originalMetadata?.submittedBy),
        revisions: Array.from({ length: factReview(previous)?.revisions?.length ?? 0 }, () => null), authority: 'human' }; claims.push(report); }
     if (!decision) {
       decision = { id: payload.reportId, revisions: [] };
       reviews.push(decision);
     }
     const resolvedBy = reportActor(ctx), judgeNote = noteText(payload.note);
-    rememberReport(report, decision, previous, resolvedBy, ctx.at);
+    rememberReport(room, report, decision, previous, resolvedBy, ctx.at);
     if (report) Object.assign(report, { revision: (input.revision ?? 0) + 1, updatedAt: ctx.at, authority: 'human' });
     Object.assign(decision, { status: payload.approved ? 'approved' : 'rejected', resolvedAt: ctx.at, resolvedBy, judgeNote });
     return achievementPatch(claims, reviews, room.current.records.decisions.reportReviews);

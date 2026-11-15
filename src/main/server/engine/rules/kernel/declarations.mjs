@@ -7,6 +7,7 @@ import { ANIMAL_ARCHETYPES } from '#server/engine/rules/archetypes.mjs';
 import { deriveGrants, animalForUse, approvedCopy, symbiosisWindow } from '#server/engine/rules/kernel/grants.mjs';
 import { assertDeclarationAllowed, suppressedRounds } from '#server/engine/rules/kernel/suppression.mjs';
 import { contains } from '#server/engine/rules/kernel/windows.mjs';
+import { immunityGrants } from '#server/engine/rules/interactions/immunity.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { draftPick, resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
@@ -139,8 +140,7 @@ function checkTargets(ruleSet, room, id, payload, targets, declaredBeforeBinding
   // Copying is not an animal effect on its donor; its definition has no immunity.
   if (!policy.directed || id.definition.interactions.targeting !== 'bearBlocks' || policy.deferred || !targets.length) return;
   const round = payload.effectiveRound ?? payload.gameRound ?? currentWindow(room, ruleSet, id);
-  const immunityWindows = deriveGrants(room, ruleSet).filter(grant => grant.state === 'active'
-    && animalDefinitionFor(grant.animalKey, ruleSet)?.intercept?.slot === 'immunity');
+  const immunityWindows = immunityGrants(deriveGrants(room, ruleSet), ruleSet);
   for (const target of targets) if (immunityWindows.some(grant => grant.subject === target && contains(grant.grantWindow, round)))
     fail('目标受到熊的巨型保护，不能成为技能作用目标', 409);
 }

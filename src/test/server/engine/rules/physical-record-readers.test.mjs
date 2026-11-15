@@ -1,4 +1,4 @@
-import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
+import { authorAutomaticField, observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { factInput } from '#server/engine/rules/shared/fact-records.mjs';
@@ -11,6 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
 import { effectiveEvents, effectiveFactEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { formalOwnEliminated, formalNativeContext } from '#server/engine/room/companion-context.mjs';
 import { terminal } from '#server/engine/rules/facts/game-terminal.mjs';
 import initialArmor from '#server/engine/rules/facts/armor-initial.mjs';
 import terminalArmor from '#server/engine/rules/facts/armor-terminal.mjs';
@@ -100,9 +101,9 @@ test('explicit terminal fact is authoritative for exported and default readers w
 
 test('sealed physical placement and death pool determine terminal without a persisted ranking projection', () => {
   const input = room();
-  input.observationInputs.factPool = { scope: { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: null },
-    facts: [{ kind: 'placement.final', key: { playerId: 'B' }, state: 'known', value: { rank: 2 }, source: 'ingest_auto', refs: [] },
-      { kind: 'eliminationRound', key: { playerId: 'B' }, state: 'known', value: { gameRound: 20 }, source: 'ingest_auto', refs: [] }] };
+  const scope = { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: null };
+  authorAutomaticField(input, 'ingestSettlementLedger', { scope, automaticPlacements: [null, 'B'],
+    automaticEliminationRounds: { B: 20 } }, scope);
   const before = structuredClone(input), facts = createRoomFacts(input);
   assert.equal(facts.get('placement.final', { playerId: 'B' }).value, 2);
   assert.equal(facts.get('eliminationRound', { playerId: 'B' }).value, 20);
@@ -126,4 +127,24 @@ test('terminal armor report context binds physical champion/runner-up and termin
     armorContext: JSON.stringify(['A', 'B', 15]) }, review: { id: 'armor', status: 'approved' } }]);
   const result = terminalArmor.read(input, { playerId: 'A', gameRound: 15 });
   assert.equal(result.state, 'known'); assert.equal(result.value.armor, 3);
+});
+
+
+test('companion lifecycle consumes known physical death only, never approved elephant, projection or blast cache', () => {
+  const input = room(); input.current.records.draft.picks.B = 'elephant';
+  setDeclarations(input, { uses: [submittedUse({ id: 'elephant-use', playerId: 'B', animalKey: 'elephant',
+    kind: 'use', payload: { gameRound: 7 } })], reviews: [{ id: 'elephant-use', status: 'approved' }] });
+  input.current.ruleProjection = { eliminationRounds: { B: 7 } };
+  input.current.pufferfishAutomaticEliminations = { B: 7 };
+  input.current.pufferfishAdditionalEliminations = { B: 7 };
+  for (const [value, state] of [[undefined, 'unknown'], [0, 'conflict'], [7, 'known']]) {
+    if (value === undefined) delete input.current.records.facts.eliminationRounds.B;
+    else input.current.records.facts.eliminationRounds.B = value;
+    const before = structuredClone(input);
+    assert.equal(createRoomFacts(input).get('eliminationRound', { playerId: 'B' }).state, state);
+    assert.equal(formalOwnEliminated(input, 'B'), state === 'known', state);
+    assert.equal(formalNativeContext({ room: input, playerId: 'B' }).lifecycleState,
+      state === 'known' ? 'waiting_players' : 'playing', state);
+    assert.deepEqual(input, before);
+  }
 });

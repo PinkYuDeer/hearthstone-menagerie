@@ -1,5 +1,5 @@
-import { formalObservationField, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
-import { observedFact, factInput } from '#server/engine/rules/shared/fact-records.mjs';
+import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { factInput, factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
@@ -8,7 +8,7 @@ import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { human, roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { human, executionScopeMatches } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { ingestObservations, ingestWindowInterrupted } from '#server/engine/rules/adapters/ingest-observations.mjs';
 import { openingRef } from '#server/ingest/rules/ingest-opening-proof.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
@@ -109,23 +109,21 @@ function automaticCapacity(room, snapshot) {
       : candidate.state === 'known' && complete && !interrupted ? 'known' : 'unknown',
       value: !conflicting && complete && !interrupted ? candidate.value : null,
       refs: [...candidate.refs, ...own.flatMap(row => row.refs), ...earlier.map(record => ({
-        source: 'ingest_auto', authority: 'ingest_auto', identity: openingRef(source, record),
+        source: 'automatic', authority: 'automatic', identity: openingRef(source, record),
         evidenceRefs: [{ ...openingRef(source, record), snapshotDigest: snapshot.digest }],
       }))],
       ...(conflicting ? { reason: 'capacity_trinket_choice_disagrees' } : {}) }];
   });
 }
 
-const affordabilityKeys = room => [...new Map((formalObservationField(room, observationScope(room),
-  'upgradeAssessments').value ?? [])
-  .filter(row => row.playerId != null && integer(row.gameRound))
-  .map(({ playerId, gameRound }) => [JSON.stringify([playerId, gameRound]), { playerId, gameRound }])).values()];
-
+const affordabilityRows = room => sourcesOf(room, 'upgrade-assessment').map(source => ({ source, claim: null, review: null }));
+const affordabilityKeys = room => [...new Map(affordabilityRows(room)
+  .filter(row => factPlayerId(row) != null && integer(factGameRound(row)))
+  .map(row => [JSON.stringify([factPlayerId(row), factGameRound(row)]),
+    { playerId: factPlayerId(row), gameRound: factGameRound(row) }])).values()];
 function tavernAffordability(room, key) {
-  const rows = (formalObservationField(room, observationScope(room), 'upgradeAssessments').value ?? [])
-    .filter(row => integer(row.gameRound) && row.playerId != null
-    && selected(observedFact(row), key) && (row.scope == null || sameScope(row.scope, roomScope(room))))
-    .map(({ verdict, ...row }) => observedFact({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
+  const rows = affordabilityRows(room).filter(row => factPlayerId(row) != null && integer(factGameRound(row))
+    && selected(row, key) && executionScopeMatches(room, row));
   const valueOf = record => {
     const row = factInput(record);
     if (row.suspended || row.invalidatedAt) return null;
@@ -146,7 +144,7 @@ function tavernAffordability(room, key) {
     const shortfall = maximum || !resources ? null : row.upgradeCost - row.availableCoins - row.boardMinionCount
       - row.handMinionCount - row.coinSpellCount - row.bloodCoinSpellCount - 2 * row.corruptedCoinSpellCount;
     const canUpgrade = !maximum && resources && shortfall <= 0;
-    return { playerId: row.playerId, gameRound: row.gameRound, canUpgrade,
+    return { playerId: factPlayerId(record), gameRound: factGameRound(record), canUpgrade,
       shortfall: shortfall == null ? null : Math.max(0, shortfall),
       exceptionAccepted: !canUpgrade && (decision ?? !manual) };
   };

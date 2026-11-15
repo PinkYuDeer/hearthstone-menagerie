@@ -2,7 +2,7 @@
  * Animal definitions own stages/charges; grants and facts own eligibility. */
 import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
-import { readPreparationChecks } from '#server/engine/rules/adapters/preparation-checks.mjs';
+import { readPreparationChecks } from '#server/engine/rules/kernel/preparation-checks.mjs';
 import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { selectionHolders, resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
@@ -11,11 +11,8 @@ import { declarationAvailable } from '#server/engine/rules/kernel/declarations.m
 function requiredTimings(room, derivation) {
   const host = room.current?.god?.boundPlayerId;
   if (room.roundNumber !== 1 || !host) return [];
-  const inputs = derivation.scoreInputs;
-  const instances = new Map(derivation.instances.map(instance => [instance.instanceId, instance]));
-  const active = inputs.activationInputs.map(input => ({ ...input, instance: instances.get(input.instanceId) }))
-    .filter(input => input.instance?.state === 'active');
-  const gods = active.filter(input => input.origin === 'symbiosis');
+  const active = derivation.activations.filter(input => input.instance.state === 'active');
+  const gods = active.filter(input => input.instance.origin === 'symbiosis');
   const godUse = gods.some(input => input.instance.definition?.records?.preparation?.(room, input.use,
     { input, start: input.instance.grantWindow.from }) ?? true);
   const placements = derivation.placements ?? (room.players ?? []).map(player => ({ playerId: player.id,
@@ -35,7 +32,7 @@ function requiredTimings(room, derivation) {
     .map(playerId => ({ playerId, outcome: derivation.facts.get('eliminationRound', { playerId }) }));
 }
 
-export function readPreparationInputs(room, derivation, options = {}) {
+export function preparationWork(room, derivation, options = {}) {
   const declarations = [];
   const selectionWork = selectionHolders(room, options).map(holder => ({ ownerId: holder.ownerId,
     actorType: holder.actorType,
@@ -48,12 +45,12 @@ export function readPreparationInputs(room, derivation, options = {}) {
     const kind = isGrantProvider(instance.animalKey, { animals: [instance.definition] }) ? 'copy' : 'use';
     for (const stage of declaration.stages.filter(stage => ['pre', 'post'].includes(stage))) {
       if (stage === 'post' && instance.state === 'pendingBinding') continue;
-      const uses = derivation.records.declarations.filter(use => use.instanceId === instance.instanceId
-        && use.kind === kind && !use.withdrawn && use.status !== 'rejected');
+      const uses = derivation.links.links.filter(({ use, review, identity }) => identity?.instanceId === instance.instanceId
+        && use.kind === kind && use.withdrawal?.active !== true && review?.status !== 'rejected');
       declarations.push({ instanceId: instance.instanceId, ownerId: instance.owner, animalKey: instance.animalKey,
         origin: instance.origin, stage, kind, charges: declaration.charges,
         enforced: true,
-        uses: uses.map(({ useId, status }) => ({ useId, status })) });
+        uses: uses.map(({ use, review }) => ({ useId: use.id, status: review?.status ?? 'pending' })) });
     }
   }
   return immutable({ declarations, selections: selectionWork, checks: readPreparationChecks(room, derivation), bindingNotRequired: room.roundNumber === 1

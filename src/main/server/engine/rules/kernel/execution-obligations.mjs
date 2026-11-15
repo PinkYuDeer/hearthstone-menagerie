@@ -13,7 +13,7 @@ const encoded = value => JSON.stringify(canonical(value));
 const root = source => source.useId ?? source.legacyRequestId ?? source.instanceId;
 const exits = ['playing->postgame', 'playing->settlement', 'postgame->settlement', 'settlement->committed'];
 const sourceMatches = (activation, source) => activation.instance.instanceId === source.instanceId
-  && (activation.use?.useId ?? activation.source?.legacyRequestId ?? null) === (source.useId ?? source.legacyRequestId ?? null);
+  && (activation.use?.id ?? activation.source?.legacyRequestId ?? null) === (source.useId ?? source.legacyRequestId ?? null);
 
 /** @type {(keyof import('../../room/records/receipt-record-types.js').ExecutionSource)[]} */
 const sourceFields = ['instanceId', 'animalKey', 'origin', 'ownerId', 'subjectId', 'useId', 'grantUseId', 'legacyRequestId'];
@@ -67,18 +67,19 @@ function notificationInstructions(effects, instructions) {
   return output;
 }
 
-/** @param {import('../../room/records/receipt-record-types.js').ExecutionDeclarationInput|null} input
+/** @param {import('../../room/records/receipt-record-types.js').ReceiptRecords} records
+ * @param {string[]} judgeIds
  * @param {ObligationDefinition} ack @param {RAMProjectedObligations} recorded
  * @param {import('../../room/records/receipt-record-types.js').ExecutionActivation} owner
  * @param {import('../../room/records/receipt-record-types.js').ReceiptScope} scope */
-function notificationConfirmation(input, ack, recorded, owner, scope) {
+function notificationConfirmation(records, judgeIds, ack, recorded, owner, scope) {
   const current = reconcileOne(ack, recorded);
-  return (input?.notificationConfirmations ?? []).find(row => row.kind === 'notificationConfirmation'
+  return (records.notificationConfirmations ?? []).find(row => row.kind === 'notificationConfirmation'
     && row.allPlayersInformed === true && typeof row.id === 'string' && row.id && typeof row.at === 'string' && row.at
     && row.useId === ack.useId && row.instanceId === ack.instanceId && row.key === ack.key
     && row.digest === ack.digest && row.generation === current.generation
     && encoded(row.audience) === encoded(ack.audience) && encoded(row.scope) === encoded(scope)
-    && (row.actor?.role === 'judge' && (input?.judgeIds ?? []).includes(row.actor.id)
+    && (row.actor?.role === 'judge' && judgeIds.includes(row.actor.id)
       || row.actor?.role === 'player' && row.actor.playerId === owner.instance.owner
         && row.actor.id === row.actor.playerId && owner.instance.origin !== 'symbiosis')) ?? null;
 }
@@ -87,7 +88,7 @@ function notificationConfirmation(input, ack, recorded, owner, scope) {
  * execution. A declaration, notification or old aggregate flag cannot.
  * @param {import('../../room/records/receipt-record-types.js').ExecutionDerivationInput} input */
 export function deriveExecutionObligations({ effects, announcements = [], activations, contextFor, constraints,
-  executionInputs = [], recorded = {} }) {
+  records, game, recorded = {} }) {
   /** @type {Map<string, import('../../room/records/receipt-record-types.js').ExecutionGroup>} */
   const grouped = new Map();
   /** @type {ObligationDefinition[]} */
@@ -108,7 +109,12 @@ export function deriveExecutionObligations({ effects, announcements = [], activa
     const { owner, originalRecipient } = group, source = group.effects[0].source;
     const facet = owner.instance.definition.execution;
     if (!facet?.mode) throw new TypeError('Undefined obligation content');
-    const input = executionInputs.find(row => row.useId === root(source) && row.instanceId === source.instanceId) ?? null;
+    const requireEvidence = owner.review?.evidenceRequired === true, mechanical = game.mechanical === true;
+    const binding = game.binding;
+    const godBinding = binding?.boundPlayerId && owner.instance.origin === 'symbiosis'
+      ? { boundPlayerId: binding.boundPlayerId,
+        ...(Object.hasOwn(binding, 'bindingSource') ? { bindingSource: binding.bindingSource } : {}),
+        ...(Object.hasOwn(binding, 'boundAtGameRound') ? { boundAtGameRound: binding.boundAtGameRound } : {}) } : null;
     const instructions = instructionsFor(group.effects);
     const required = instructions.filter(instruction => constraints.find(row => row.rule === instruction.rule)?.exempt !== true);
     const effectiveReversal = group.effects.some(effect => effect.reflected &&
@@ -130,9 +136,9 @@ export function deriveExecutionObligations({ effects, announcements = [], activa
     // These contents are built here, owned by the derivation and never mutated:
     // freezing them once lets every derived obligation share the frozen copy.
     /** @type {ExecutionContent} */
-    const contentValue = { originalRecipient, instructions: required, evidenceRevision: input?.evidenceRevision ?? 0,
-      requireEvidence: input?.requireEvidence === true, mode: facet.mode, mechanical: input?.mechanical === true,
-      ...(input?.godBinding && owner.instance.origin === 'symbiosis' ? { godBinding: input?.godBinding } : {}),
+    const contentValue = { originalRecipient, instructions: required, evidenceRevision: owner.review?.evidenceRevision ?? 0,
+      requireEvidence, mode: facet.mode, mechanical,
+      ...(godBinding ? { godBinding } : {}),
       ...(executionRange ? { executionRange } : {}) };
     /** @type {ExecutionContent} */
     const content = frozenInPlace(contentValue);
@@ -150,19 +156,19 @@ export function deriveExecutionObligations({ effects, announcements = [], activa
     const finite = !executionRange || executionRange.state === 'known' && Number.isSafeInteger(executionRange.throughRound);
     const closed = group.effects.every(effect => effect.windowClosed === true);
     const optionalReceipt = facet.acknowledgementBlocksProgress === false;
-    const receiptOnly = optionalReceipt && !input?.mechanical && !input?.requireEvidence;
-    const blocks = closed && !input?.mechanical && !input?.requireEvidence || receiptOnly ? [] : exits;
+    const receiptOnly = optionalReceipt && !mechanical && !requireEvidence;
+    const blocks = closed && !mechanical && !requireEvidence || receiptOnly ? [] : exits;
     const executionRole = finite ? 'judge' : null;
     const template = defineObligation({ ...common, kind: 'confirmExecution', receiptRole: executionRole, blocks });
     const receiptKey = { requestId: root(source), obligationKey: template.key, obligationDigest: template.digest };
-    const ownDeclaration = facet.applicantAcknowledges === true && owner.instance.origin === 'native'
-      && audience.length === 1 && audience[0] === owner.instance.owner && owner.use?.status === 'approved';
+    const ownDeclaration = facet.applicantAcknowledges === true && owner.instance.origin === 'native' && owner.use != null
+      && audience.length === 1 && audience[0] === owner.instance.owner && owner.review?.status === 'approved';
     const notice = defineObligation({ ...notificationCommon, kind: 'notify', receiptRole: 'system', blocks: [] });
     const pendingAck = defineObligation({ ...notificationCommon, kind: 'acknowledge', receiptRole: 'audience',
-      blocks: [...(input?.mechanical || optionalReceipt ? [] : blocks),
+      blocks: [...(mechanical || optionalReceipt ? [] : blocks),
         ...(facet.pregameAcknowledgement ? ['pregame->playing'] : [])],
-      resolved: ownDeclaration, resolution: ownDeclaration ? frozenInPlace({ kind: 'ownDeclaration', useId: owner.use?.useId }) : null });
-    const confirmation = notificationConfirmation(input, pendingAck, recorded, owner, contextFor(owner).scope);
+      resolved: ownDeclaration, resolution: ownDeclaration ? frozenInPlace({ kind: 'ownDeclaration', useId: owner.use?.id }) : null });
+    const confirmation = notificationConfirmation(records.receipts ?? {}, game.judgeIds ?? [], pendingAck, recorded, owner, contextFor(owner).scope);
     const ack = confirmation && !ownDeclaration ? defineObligation({ ...pendingAck, resolved: true,
       resolution: frozenInPlace({ ...confirmation }) }) : pendingAck;
     wanted.push(notice, ack);
@@ -172,7 +178,7 @@ export function deriveExecutionObligations({ effects, announcements = [], activa
         instanceId: common.instanceId, noEffect: false, completed: false });
       continue;
     }
-    const evidence = input?.requireEvidence ? audience.map(playerId => defineObligation({ ...common, audience: [playerId],
+    const evidence = requireEvidence ? audience.map(playerId => defineObligation({ ...common, audience: [playerId],
       kind: 'evidence', receiptRole: finite ? 'evidence' : null, blocks, content: frozenInPlace({ ...content, playerId }),
       // Evidence uploads after cutover bind their proof to this semantic digest.
       // Legacy screenshots are admitted only by the one-time migration adapter.
@@ -192,7 +198,7 @@ export function deriveExecutionObligations({ effects, announcements = [], activa
       ? audience.map(playerId => ctx.facts.get('execution.confirmed', { ...receiptKey, playerId })) : [];
     const confirmed = finite && manual.length > 0 && manual.every(row => row.state === 'known' && row.value.confirmed === true);
     const ackState = reconcileOne(ack, recorded);
-    const notification = finite && ['notification', 'acknowledgement'].includes(facet.mode) && !input?.mechanical && !input?.requireEvidence
+    const notification = finite && ['notification', 'acknowledgement'].includes(facet.mode) && !mechanical && !requireEvidence
       && ackState.state === 'completed';
     /** @type {import('../../room/records/receipt-record-types.js').HistoricalSignedObject|null} */
     let proof = null;

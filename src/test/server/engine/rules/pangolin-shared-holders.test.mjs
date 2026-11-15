@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, runPipeline } from '#server/engine/rules/index.mjs';
-import { runtimeSkillEffect } from '#server/engine/record-readers.mjs';
+import { runtimeSkillEffect } from '#server/engine/rules/adapters/archived-effects.mjs';
+import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { pangolinPlayRequired } from '#server/engine/rules/shared/animal-holders.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
@@ -26,8 +27,10 @@ function runtime(s, subject = 'A') {
   room.current.confirmedAt = '2026-11-08T00:00:00.000Z';
   const actor = subject === 'E' ? { actorType: 'god', ownerId: 'god', animalKey: 'parrot' }
     : { animalKey: (subject === 'B' ? 'parrot' : 'pangolin') };
-  const request = { ...actor, id: 'entry:' + subject, playerId: subject, kind: 'use', status: 'approved', payload: {},
-    ...(subject === 'B' ? { sourceUseId: 'copy:B' } : subject === 'E' ? { sourceUseId: 'copy:god' } : {}) };
+  const request = submittedUse({ ...actor, id: 'entry:' + subject, playerId: subject, kind: 'use', payload: {},
+    ...(subject === 'B' ? { sourceUseId: 'copy:B' } : subject === 'E' ? { sourceUseId: 'copy:god' } : {}) });
+  room.current.records.declarations.uses.push(request);
+  room.current.records.decisions.declarationReviews.push({ id: request.id, status: 'approved' });
   return runtimeSkillEffect(room, request);
 }
 

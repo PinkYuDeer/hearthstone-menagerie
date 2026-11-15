@@ -1,3 +1,5 @@
+import { factSource, factRequestId } from '#server/engine/rules/shared/fact-records.mjs';
+import { factPlayerId, factGameRound, factId } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
@@ -80,23 +82,23 @@ const currentRecord = row => active(row) && !factWithdrawn(row)
 
 const damageRows = (room, context) => [...factRecordRows(room, 'damageClaims').filter(currentRecord).flatMap(record => {
   const row = factInput(record);
-  return (row.entries ?? []).map((entryData, entry) => ({ record, factCollection: 'damageReports', value: {
-    id: row.id, skillRequestId: row.skillRequestId, playerId: row.playerId, noTrigger: row.noTrigger,
-    factCollection: 'damageReports', reportId: row.id, entry, entryData,
-    requestId: row.skillRequestId ?? row.requestId, gameRound: entryData.gameRound, killerId: entryData.killerId,
-    occurrence: entryData.occurrence ?? row.entries.slice(0, entry + 1).filter(other => other.gameRound === entryData.gameRound).length } }));
+  return (row.entries ?? []).map((entryData, entry) => ({ record, entryMeasurement: factSource(record) ? entryData : null, factCollection: 'damageReports', value: {
+    id: factId(record), playerId: factPlayerId(record), noTrigger: row.noTrigger,
+    factCollection: 'damageReports', reportId: factId(record), entry, entryData,
+    requestId: factRequestId(record), gameRound: entryData.gameRound, killerId: entryData.killerId,
+    occurrence: factSource(record) ? entryData.occurrence : entryData.occurrence ?? row.entries.slice(0, entry + 1).filter(other => other.gameRound === entryData.gameRound).length } }));
 }), ...effectiveFactEvents(room, context).filter(record => currentRecord(record) && factInput(record).damage != null).map(record => {
   const row = factInput(record);
-  return { record, factCollection: 'combatEvents', value: { id: row.id, factCollection: 'combatEvents', damage: row.damage,
-    killerId: row.killerId, gameRound: row.gameRound, outcome: row.outcome, eventId: row.id, entry: 0,
-    occurrence: row.occurrence ?? 1, playerId: row.victimId, requestId: row.skillRequestId ?? row.requestId } };
+  return { record, factCollection: 'combatEvents', value: { id: factId(record), factCollection: 'combatEvents', damage: row.damage,
+    killerId: row.killerId, gameRound: factGameRound(record), outcome: row.outcome, eventId: factId(record), entry: 0,
+    occurrence: (factSource(record)?.coordinates.occurrence ?? row.occurrence) ?? 1, playerId: row.victimId, requestId: factRequestId(record) } };
 })].filter(row => withinProjection(row, context));
 
 const damageKeys = (room, context) => [...new Map(damageRows(room, context).filter(row => !factInput(row).noTrigger).map(row =>
-  Number.isSafeInteger(factInput(row).gameRound) ? [JSON.stringify([factInput(row).playerId, factInput(row).gameRound, factInput(row).occurrence]),
-    { playerId: factInput(row).playerId, gameRound: factInput(row).gameRound, occurrence: factInput(row).occurrence }]
-    : [JSON.stringify([factInput(row).reportId, factInput(row).entry, factInput(row).id]), { reportId: factInput(row).reportId, entry: factInput(row).entry, id: factInput(row).id,
-      playerId: factInput(row).playerId }])).values()];
+  Number.isSafeInteger(factGameRound(row)) ? [JSON.stringify([factPlayerId(row), factGameRound(row), factInput(row).occurrence]),
+    { playerId: factPlayerId(row), gameRound: factGameRound(row), occurrence: factInput(row).occurrence }]
+    : [JSON.stringify([factInput(row).reportId, factInput(row).entry, factId(row)]), { reportId: factInput(row).reportId, entry: factInput(row).entry, id: factId(row),
+      playerId: factPlayerId(row) }])).values()];
 
 function damage(room, key = {}, context = {}) {
   const { entryId, entryIdentity, ...locator } = keyObject(key);
@@ -105,12 +107,12 @@ function damage(room, key = {}, context = {}) {
   const matched = current.filter(row => selected(row, filter)
     && (entryId == null || factInput(row).entryData?.id === entryId)
     && (entryIdentity == null || factInput(row).entryData != null
-      && JSON.stringify(damageIdentity(factInput(row).entryData)) === JSON.stringify(canonicalFactKey(entryIdentity))));
-  const rows = current.filter(row => matched.some(other => factInput(row).playerId === factInput(other).playerId
-    && factInput(row).gameRound === factInput(other).gameRound && factInput(row).occurrence === factInput(other).occurrence));
+      && JSON.stringify(canonicalFactKey(row.entryMeasurement?.reference.identity.entry ?? damageIdentity(factInput(row).entryData))) === JSON.stringify(canonicalFactKey(entryIdentity))));
+  const rows = current.filter(row => matched.some(other => factPlayerId(row) === factPlayerId(other)
+    && factGameRound(row) === factGameRound(other) && factInput(row).occurrence === factInput(other).occurrence));
   const result = mergeRows(rows, row => {
     const value = factInput(row).factCollection === 'damageReports' ? factInput(row).entryData : factInput(row);
-    return { playerId: factInput(row).playerId, gameRound: factInput(row).gameRound, occurrence: factInput(row).occurrence,
+    return { playerId: factPlayerId(row), gameRound: factGameRound(row), occurrence: factInput(row).occurrence,
       killerId: value.killerId ?? null, damage: value.damage ?? null, outcome: value.outcome ?? 'loss' };
   }, 'damageReports', references(room, 'damageReports'));
   if (result.state !== 'known') return result;

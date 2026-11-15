@@ -186,7 +186,7 @@ test('R1.5 更正物理坐标：移动回合后不复活旧击杀，撤回后恢
   const savedScope = { ...automatic.current.records.facts.entries[0].scope, gameUuid: null };
   authorAutomaticField(automatic, 'ingestSettlementLedger', { scope: savedScope,
     automaticEliminationRounds: { [s.id(7)]: 4 },
-    ownership: { eliminations: { [s.id(7)]: { authority: 'ingest_auto', value: 4 } } } }, savedScope);
+    ownership: { eliminations: { [s.id(7)]: { authority: 'ingest_auto', value: 4 } } } }, savedScope, s.observationRepository);
   assert.equal(createRoomFacts(automatic).get('eliminationRound', { playerId: s.id(7) }).value, 5);
   s.act('withdraw_rule_fact', { factId: row.id, version: 2, note: '撤回整项更正', operationId: 'manual-withdraw-moved-kill' });
   assert.deepEqual(createRoomFacts(s.privateRoom()).observe('kill', whole()).value.map(hit => [hit.killerId, hit.gameRound]), [[s.id(0), 4]]);

@@ -1,3 +1,4 @@
+import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
@@ -22,7 +23,7 @@ const currentRecord = row => active(row) && !factWithdrawn(row)
 
 const battleKeys = (room, context = {}) => [...new Map(recordKeys('battleReports', row => currentRecord(row)
   && withinProjection(row, context) && factInput(row).outcome != null
-  && (context.subjectId == null || factInput(row).playerId === context.subjectId))(room)
+  && (context.subjectId == null || factPlayerId(row) === context.subjectId))(room)
   .map(row => [JSON.stringify([row.playerId, row.gameRound]), { playerId: row.playerId, gameRound: row.gameRound }])).values()];
 
 function battles(room, key, predicate = () => true, context = {}) {
@@ -32,13 +33,13 @@ function battles(room, key, predicate = () => true, context = {}) {
 function battleResult(room, key, context = {}) {
   const query = Object.fromEntries(Object.entries(keyObject(key)).filter(([name]) => name !== 'requestId'));
   const current = battles(room, {}, row => factInput(row).outcome != null
-    && (context.subjectId == null || factInput(row).playerId === context.subjectId), context);
+    && (context.subjectId == null || factPlayerId(row) === context.subjectId), context);
   const matched = current.filter(row => selected(row, query));
   const rows = context.subjectId == null ? matched
-    : current.filter(row => matched.some(item => factInput(item).gameRound === factInput(row).gameRound));
+    : current.filter(row => matched.some(item => factGameRound(item) === factGameRound(row)));
   const result = mergeRows(rows, row => ['win', 'loss', 'tie'].includes(factInput(row).outcome)
-    ? { id: JSON.stringify([factInput(row).playerId, factInput(row).opponentId, factInput(row).gameRound]), playerId: factInput(row).playerId,
-      opponentId: factInput(row).opponentId, gameRound: factInput(row).gameRound, outcome: factInput(row).outcome } : null,
+    ? { id: JSON.stringify([factPlayerId(row), factInput(row).opponentId, factGameRound(row)]), playerId: factPlayerId(row),
+      opponentId: factInput(row).opponentId, gameRound: factGameRound(row), outcome: factInput(row).outcome } : null,
   'battleReports', references(room, 'battleReports'));
   return result;
 }

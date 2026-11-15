@@ -1,6 +1,7 @@
 import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
-import { formalObservationField, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
 /** 河豚：真实死亡后按下一回合招募榜推导爆炸出局顺序；免疫和反弹保护者继续比赛。
  * 同回合自然死亡按死后榜名次更后者先爆炸，已被前次爆炸淘汰者不再触发。
  * 依据：图鉴「毒液飞溅」、发布计划 R1.5 第二部分第 6 条、用户确认；最后确认：2026-11-06。 */
@@ -75,25 +76,38 @@ const registrations = [
 
 // 归档读取：以下函数只解释确认过的原记录及trace，不重算或写入保存分数。
 function archivedFinishedGameRound(room, ctx) {
-  const { effectiveCombatEvents, combatScope, roleForSkill, godStartRound, bearImmunityWindows,
+  const { combatScope, roleForSkill, godStartRound, bearImmunityWindows,
     isArmorSkill, reflectionLayerLedger, eliminationRoundFor, assertArchivedRound, loadAnimal } = ctx;
   function pufferfishDeathEvents(room, { includeUnproven = false } = {}) {
-    const requiresTrigger = formalObservationField(room, observationScope(room), 'roomRound').value === room.roundNumber;
-    const deaths = effectiveCombatEvents(room).filter(event => event.lethal !== false && event.killerId !== event.victimId
-      && (includeUnproven || event.ingestPufferfishManualTrigger || (event.ingestPufferfish
-        ? event.ingestPufferfish.state === 'active' && (event.ingestPufferfish.authority === 'human'
-          || event.ingestPufferfish.scopeKey === JSON.stringify(combatScope(room)))
-        : event.ingestPufferfishTrigger || !requiresTrigger && (!event.ingestCombat || event.ingestCombat.authority === 'human')))
-      && ctx.deriveGrants(room).some(instance => instance.state === 'active' && instance.animalKey === 'pufferfish'
-        && instance.subject === event.victimId && contains(instance.grantWindow, Number(event.gameRound))));
+    const requiresTrigger = sourcesOf(room, 'context')[0]?.data.roomRound === room.roundNumber;
+    const deaths = effectiveCombatEvents(room).filter(event => {
+      const evidence = event.triggerEvidence;
+      return event.lethal !== false && event.killerId !== event.victimId
+        && (includeUnproven || evidence?.manual || (evidence?.marker
+          ? evidence.marker.state === 'active' && (evidence.marker.authority === 'human'
+            || evidence.marker.scopeKey === JSON.stringify(combatScope(room)))
+          : evidence?.trigger || !requiresTrigger && (!evidence?.combatMarker || evidence.combatMarker.authority === 'human')))
+        && ctx.deriveGrants(room).some(instance => instance.state === 'active' && instance.animalKey === 'pufferfish'
+          && instance.subject === event.victimId && contains(instance.grantWindow, event.gameRound));
+    });
     const seen = new Set();
-    return deaths.sort((a, b) => Number(a.gameRound) - Number(b.gameRound)
-      || (a.ingestPufferfishTrigger?.alivePlayerIds.includes(b.victimId) ? -1
-        : b.ingestPufferfishTrigger?.alivePlayerIds.includes(a.victimId) ? 1 : 0)).filter(event => {
+    return deaths.sort((a, b) => a.gameRound - b.gameRound
+      || (triggerIncludes(a, b.victimId) ? -1 : triggerIncludes(b, a.victimId) ? 1 : 0)).filter(event => {
       if (seen.has(event.victimId)) return false;
       seen.add(event.victimId);
       return true;
     });
+  }
+
+  // Sorting uses nullish optional access, while survivor selection uses truthiness.
+  // Keep unusable/falsy triggers lazy: an inactive marker may shield them entirely.
+  function triggerAlive(event) {
+    const trigger = event.triggerEvidence?.trigger;
+    if (!trigger || trigger.kind === 'unusable') throw new TypeError('Archive pufferfish trigger evidence is unusable');
+    return trigger.alivePlayerIds;
+  }
+  function triggerIncludes(event, playerId) {
+    return event.triggerEvidence?.trigger == null ? false : triggerAlive(event).includes(playerId);
   }
 
   function pufferfishEndEvent(room) {
@@ -103,7 +117,7 @@ function archivedFinishedGameRound(room, ctx) {
   function pufferfishSurvivorIds(room) {
     const event = pufferfishEndEvent(room);
     if (!event) return [];
-    if (event.ingestPufferfishTrigger) return [...event.ingestPufferfishTrigger.alivePlayerIds];
+    if (event.triggerEvidence?.trigger) return [...triggerAlive(event)];
     const before = room.current.pufferfishPreviousRankings ?? room.current.rankings ?? [];
     const deaths = effectiveCombatEvents(room);
     // Frozen archive field (table B delete class). Only reached through the
@@ -113,13 +127,13 @@ function archivedFinishedGameRound(room, ctx) {
       return round != null && room.current.pufferfishAutomaticEliminations?.[id] !== round ? round : null;
     };
     const rankedOut = new Set(before.every(Boolean) ? [] : before.filter((id, index) =>
-      id && index > 0 && (confirmedRound(id) == null || Number(confirmedRound(id)) <= Number(event.gameRound))));
+      id && index > 0 && (confirmedRound(id) == null || confirmedRound(id) <= event.gameRound)));
     // The saved living list is derived and may include a now-suspended death.
     // Rebuild from the real snapshot or original ranks and current effective facts.
     const candidates = event.alivePlayerIds ?? (room.players ?? []).map(player => player.id);
     return candidates.filter(id => id !== event.victimId && (event.alivePlayerIds || !rankedOut.has(id))
-      && !deaths.some(death => death.lethal !== false && death.victimId === id && Number(death.gameRound) <= Number(event.gameRound))
-      && (confirmedRound(id) == null || Number(confirmedRound(id)) > Number(event.gameRound)));
+      && !deaths.some(death => death.lethal !== false && death.victimId === id && death.gameRound <= event.gameRound)
+      && (confirmedRound(id) == null || confirmedRound(id) > event.gameRound));
   }
 
   /** Source reflection reverses the blast order; recipient reflection prevents
@@ -131,7 +145,7 @@ function archivedFinishedGameRound(room, ctx) {
   }
 
   function pufferfishEffectForEvent(room, event, alivePlayerIds) {
-    const endRound = Number(event.gameRound);
+    const endRound = event.gameRound;
     const bears = new Set(bearImmunityWindows(room).filter(window => endRound >= window.fromRound).map(window => window.playerId));
     const reflectors = declarationUses(room).filter(skill => declarationReview(room, skill)?.status === 'approved'
       && skill.kind !== 'copy'
@@ -156,11 +170,11 @@ function archivedFinishedGameRound(room, ctx) {
     let survivors = first.protectedPlayerIds;
     for (const event of pufferfishDeathEvents(room).slice(1)) {
       if (!survivors.includes(event.victimId)) continue;
-      const alive = event.ingestPufferfishTrigger ? survivors.filter(id => event.ingestPufferfishTrigger.alivePlayerIds.includes(id))
+      const alive = event.triggerEvidence?.trigger ? survivors.filter(id => triggerAlive(event).includes(id))
         : survivors.filter(id => id !== event.victimId
           && !effectiveCombatEvents(room).some(death => death.lethal !== false && death.victimId === id
-          && Number(death.gameRound) <= Number(event.gameRound))
-          && (eliminationRoundFor(room, id) == null || eliminationRoundFor(room, id) >= Number(event.gameRound)));
+          && death.gameRound <= event.gameRound)
+          && (eliminationRoundFor(room, id) == null || eliminationRoundFor(room, id) >= event.gameRound));
       const effect = pufferfishEffectForEvent(room, event, alive);
       result.push(effect);
       survivors = effect.protectedPlayerIds;
@@ -173,7 +187,7 @@ function archivedFinishedGameRound(room, ctx) {
     const effect = pufferfishExplosions(room).at(-1);
     if (effect && effect.protectedPlayerIds.length <= 1) return effect.event.gameRound;
     const lastDeath = eliminationRoundFor(room, room.current?.rankings?.[1]);
-    return effect && Number(lastDeath) <= Number(effect.event.gameRound) ? undefined : lastDeath;
+    return effect && lastDeath <= effect.event.gameRound ? undefined : lastDeath;
   }
 
   return finishedGameRoundFor(room);
@@ -214,7 +228,7 @@ function rewards(activation, event, layers, refs) {
       discriminator: { eventId: event.id, targetId: layer.targetId }, refs: uniqueRefs([...refs, ...(layer.refs ?? [])]),
       label: { key: 'reward', args: { delta: layer.nonScoreReward } },
       reflectionReward: true, nonScoreReflection: true, reflectedPlayerId: layer.targetId,
-      reflectedRequestId: activation.use?.useId ?? activation.instance.instanceId,
+      reflectedRequestId: activation.use?.id ?? activation.instance.instanceId,
       combatEventId: event.id, reflectionLayerIndex: layers.filter(item => item.targetId === layer.targetId).indexOf(layer),
       backlash: layer.nonScoreReward < 0 })]);
 }
@@ -225,7 +239,7 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
   const base = contextFor(first).facts, needs = [], effects = [], blasts = [], blastCandidates = [], triggered = [];
   const actualEnd = base.get('game.terminal', { kind: 'rules' });
   const observedEnd = actualEnd.state === 'known' && actualEnd.refs.some(ref =>
-    ref.kind === 'game.terminal' && ['human', 'ingest_auto'].includes(ref.source));
+    ref.kind === 'game.terminal' && ['human', 'automatic'].includes(ref.source));
   const projectedDeaths = new Map(), fired = new Set(), excluded = new Set(), simultaneous = new Set();
   let remaining = [...ids], suffix = [], last = null;
   const ask = (activation, outcome, kind, key, slot) => needs.push(need(activation, outcome, { kind, key, slot }));

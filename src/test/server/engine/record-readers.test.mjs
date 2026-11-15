@@ -1,4 +1,3 @@
-import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { applyProductionFact } from '#test/server/engine/rules/kit/production-facts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
@@ -7,8 +6,9 @@ import { submittedUse, setDeclarations } from '#test/server/support/declaration-
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { finishedGameRoundFor, runtimeSkillEffect, isPassiveKey, stagesFor, isReflectableKey,
-  evaluateLionSurvivorBoard } from '#server/engine/record-readers.mjs';
+import { finishedGameRoundFor, godSkillEffectState, runtimeSkillEffect } from '#server/engine/rules/adapters/archived-effects.mjs';
+import { evaluateLionSurvivorBoard } from '#server/engine/rules/animals/lion.mjs';
+import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
 
@@ -27,7 +27,7 @@ const request = () => ({ id: 'archive-use', playerId: 'A', animalKey: 'elephant'
   status: 'approved', payload: {} });
 
 test('archive readers: live room is rejected instead of falling back to the old engine', () => {
-  for (const read of [() => finishedGameRoundFor(liveRoom()), () => runtimeSkillEffect(liveRoom(), request())]) {
+  for (const read of [() => finishedGameRoundFor(liveRoom()), () => godSkillEffectState(liveRoom(), request()), () => runtimeSkillEffect(liveRoom(), request())]) {
     assert.throws(read, { name: 'TypeError', message: /confirmed archive rounds only/ });
   }
 });
@@ -35,19 +35,22 @@ test('archive readers: live room is rejected instead of falling back to the old 
 test('archive readers: confirmed round keeps the saved final round and declaration projection', () => {
   const room = archivedRoom();
   assert.equal(finishedGameRoundFor(room), 9);
-  const effect = runtimeSkillEffect(room, request());
+  const use = submittedUse(request());
+  setDeclarations(room, { uses: [use], reviews: [{ id: use.id, status: 'approved' }] });
+  const effect = runtimeSkillEffect(room, use);
   assert.equal(effect.animalKey, 'elephant');
   assert.deepEqual(effect.targetIds, []);
   assert.equal(effect.ineffective, false);
 });
 
 test('record policies: declaration/execution strategies supply stages without passive pretend requests', () => {
-  assert.equal(isPassiveKey('turtle'), true);
-  assert.deepEqual(stagesFor('turtle'), []);
-  assert.equal(isReflectableKey('turtle'), false);
-  assert.equal(isPassiveKey('lion'), false);
-  assert.deepEqual(stagesFor('lion'), ['during']);
-  assert.equal(isReflectableKey('lion'), true);
+  const turtle = loadAnimal('turtle'), lion = loadAnimal('lion');
+  assert.equal(turtle.declare.stages.length === 0, true);
+  assert.deepEqual(turtle.declare.stages, []);
+  assert.equal(Boolean(turtle.execution) && turtle.interactions.reflection === 'constraint', false);
+  assert.equal(lion.declare.stages.length === 0, false);
+  assert.deepEqual(lion.declare.stages, ['during']);
+  assert.equal(Boolean(lion.execution) && lion.interactions.reflection === 'constraint', true);
 });
 
 test('archive lion: real round-start target and copied request stay detached while the effect returns through reflection', () => {
@@ -101,9 +104,8 @@ test('archive pufferfish: saved proof closes only its real blast round and leave
   const room = archivedRoom();
   room.current.records.draft.picks.A = 'pufferfish';
   setDeclarations(room, { uses: [], reviews: [{ id: "puffer-archive", status: 'approved', abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'pufferfish' } }] });
-  room.current.records.facts.combatEvents.push({ id: 'puffer-death', killerId: 'C', victimId: 'A', gameRound: 8, lethal: true });
-  authorAutomaticField(room, 'combatEvents', [{ id: 'puffer-death', ingestPufferfishTrigger: { alivePlayerIds: ['B'] } }],
-    { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null });
+  room.current.records.facts.combatEvents.push({ id: 'puffer-death', killerId: 'C', victimId: 'A', gameRound: 8, lethal: true,
+    triggerEvidence: { manual: false, trigger: { alivePlayerIds: ['B'] } } });
   const before = structuredClone(room);
   assert.equal(finishedGameRoundFor(room), 8);
   assert.deepEqual(room, before);
@@ -117,4 +119,38 @@ test('archive timing: blast-derived authority is ignored on live rooms', () => {
   delete live.current.confirmedAt;
   delete live.current.number;
   assert.equal(combatEliminationTiming(live, 'B').authority, 'human');
+});
+
+
+test('archive God windows require canonical integers and never copy the old numeric-string alias', () => {
+  const room = archivedRoom(); room.god = { id: 'J' };
+  room.current.records.draft.godAnimalKey = 'lion'; room.current.god = { boundPlayerId: 'A', effectStartRound: 1 };
+  const use = submittedUse({ id: 'god-window-use', playerId: 'A', ownerId: 'J', actorType: 'god',
+    animalKey: 'lion', payload: { gameRound: 3, effectiveRound: 4 } });
+  setDeclarations(room, { uses: [use], reviews: [{ id: use.id, status: 'approved' }] });
+  assert.equal(godSkillEffectState(room, use).effectStartRound, 1);
+  for (const value of ['9', 0, 101, 1.5, NaN]) {
+    room.current.god.effectStartRound = value;
+    for (const read of [() => finishedGameRoundFor(room), () => godSkillEffectState(room, use),
+      () => runtimeSkillEffect(room, use)]) assert.throws(read,
+      { name: 'TypeError', message: 'Archive God effectStartRound must be an integer from 1 to 100' });
+  }
+});
+
+
+test('archive effect source is the exact original J reference, without manufacturing a passive S', () => {
+  const room = archivedRoom(); room.current.records.draft.picks.A = 'parrot';
+  const original = submittedUse({ id: 'retired-copy', playerId: 'A', animalKey: 'parrot', kind: 'copy',
+    payload: { copiedAnimalKey: 'koi' }, withdrawal: { active: true, at: room.current.confirmedAt } });
+  const replacement = submittedUse({ id: 'new-copy', playerId: 'A', animalKey: 'parrot', kind: 'copy',
+    payload: { copiedAnimalKey: 'lion' } });
+  const review = { id: 'reference-only', status: 'approved', abilityRef: { playerId: 'A', animalKey: 'parrot',
+    actorType: 'player', sourceUseId: original.id } };
+  setDeclarations(room, { uses: [original, replacement], reviews: [review,
+    { id: original.id, status: 'rejected' }, { id: replacement.id, status: 'approved' }] });
+  const before = structuredClone(room), effect = runtimeSkillEffect(room, review);
+  assert.equal(effect.animalKey, 'koi'); assert.equal(effect.sourceId, 'A');
+  assert.deepEqual(room, before);
+  room.current.records.declarations.uses.shift();
+  assert.throws(() => runtimeSkillEffect(room, review), /exact historical S or J identity/);
 });

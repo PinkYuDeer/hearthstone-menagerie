@@ -1,5 +1,6 @@
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
+import { decodeLegacySourceSet } from '#scripts/maintenance/room-record-conversion/source-input-decoder.mjs';
 import { createRoomView } from '#server/http/room-view.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
@@ -36,7 +37,10 @@ function formalInput() {
     coinCaps: [{ playerId: 'A', coinCap: 101, gameRound: 20, final: true, state: 'known', source: 'owner', evidenceFactId: 'coin-proof' },
       { playerId: 'B', coinCap: 77, gameRound: 20, final: true, state: 'known', source: 'owner' }],
     gameOver: { at, localPlayerId: 'A', placement: 1, simulated: false, evidenceFactId: 'private-end-proof' },
-    actualBattles: { raw: { evidenceRefs: ['private-raw-battle'] } }, gameClockBinding: { evidence: 'private-binding' },
+    actualBattles: { raw: { evidenceRefs: ['private-raw-battle'] } },
+    gameClockBinding: { roomRound: 1, gameUuid: 'private-game-id', snapshotDigest: 'private-binding',
+      refs: [{ sourceId: 'private-clock-source', seq: 1, eventId: 'private-clock-event', intervalId: 'private-clock-interval' }] },
+    gameClockRevision: 1,
     ingest: { sources: ['private-source'] } };
 }
 function input(phase, observationRepository) {
@@ -82,9 +86,14 @@ function fixture(phase = 'playing') {
       review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'current approved', factVersion: 2 },
       history: [{ id: 'supplement-history-1', status: 'rejected',
         review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'old private review', factVersion: 1 } }] };
-    const earlyObservation = ctx.observationSources.stage({ kind: 'legacy_automatic', payload: { scope: factScope, field: 'earlyGameEndObservations', value: { scope: factScope, knownRound: 20, sourceId: 'private-observation' } } });
+    const scope = previous.current.records.observations.scope;
+    const earlyObservation = ctx.observationSources.stage({ kind: 'legacy_automatic', payload: { scope, field: 'earlyGameEndObservations', value: { scope, knownRound: 20, sourceId: 'private-observation' } } });
+    const originals = [...previous.current.records.observations.sources.filter(reference => reference.kind !== 'source_inputs'
+      || ctx.observationSources.resolve(reference).payload.owner.kind !== 'conversion'), earlyObservation];
+    const sourceInputs = ctx.observationSources.stage(decodeLegacySourceSet({ scope, sources: originals,
+      resolve: reference => ctx.observationSources.resolve(reference) }));
     return { patch: { 'current.records.decisions.earlyEndDecision': structuredClone(end), 'current.records.decisions.earlyEndHistory': [{ ...end, note: 'old manual decision' }],
-      'current.records.decisions.earlyEndGeneration': 2, 'current.records.observations.sources': [...previous.current.records.observations.sources, earlyObservation],
+      'current.records.decisions.earlyEndGeneration': 2, 'current.records.observations.sources': [...originals, sourceInputs],
       'current.records.facts.entries': facts, 'current.records.facts.settlementClaims': [settlement],
       'current.records.decisions.reportReviews': { ...previous.current.records.decisions.reportReviews, settlementClaims: [settlementReview] },
       'current.records.receipts.declarationReceipts': skills, 'current.records.decisions.declarationReviews': reviews,
@@ -235,11 +244,15 @@ test('public exits live page selection preview: owner selected metadata stays us
   assert.equal(originalPreview.players.find(row => row.playerId === 'A').selected[0].cardId, rosterStatus.players.find(row => row.playerId === 'A').heroCardId);
   const scope = saved.rooms.room.current.records.observations.scope;
   const sourceView = observationRepository.begin(), selectedHero = sourceView.stage({ kind: 'legacy_unique_formal', payload: { scope, field: 'rosterStatus', value: rosterStatus } });
-  sourceView.commit();
-  saved.rooms.room.current.records.observations.sources = saved.rooms.room.current.records.observations.sources.filter(reference => {
-    const document = observationRepository.resolve(reference);
-    return document.kind !== 'legacy_unique_formal' || document.payload.field !== 'rosterStatus';
+  const originals = saved.rooms.room.current.records.observations.sources.filter(reference => {
+    const document = sourceView.resolve(reference);
+    return !(document.kind === 'legacy_unique_formal' && document.payload.field === 'rosterStatus')
+      && !(document.kind === 'source_inputs' && document.payload.owner.kind === 'conversion');
   }).concat(selectedHero);
+  const sourceInputs = sourceView.stage(decodeLegacySourceSet({ scope, sources: originals,
+    resolve: reference => sourceView.resolve(reference) }));
+  sourceView.commit();
+  saved.rooms.room.current.records.observations.sources = [...originals, sourceInputs];
   f.engine.restore(saved); f.calls.length = 0;
   const view = createRoomView({ storedRoom: id => f.engine.storedRoom(id), session: token => f.engine.session(token),
     isJudge: (_room, actor) => actor.role === 'judge', getRoom: (id, token) => f.engine.getRoom(id, token), getPrivateRoom: id => f.engine.getPrivateRoom(id),

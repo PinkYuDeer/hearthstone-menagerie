@@ -1,3 +1,4 @@
+import { factPlayerId, factGameRound, factId, factRequestId } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
@@ -68,14 +69,14 @@ const killRows = (room, context) => [...effectiveFactEvents(room, context).filte
   && ['pending', 'conflict'].includes(factReviewState(row))).map(row => ({ ...row, factCollection: 'combatReports' }))];
 
 const combatKeys = (room, context) => killRows(room, context).map(row => ({
-  id: factInput(row).id, requestId: factInput(row).skillRequestId ?? factInput(row).requestId, playerId: factInput(row).playerId, gameRound: factInput(row).gameRound,
+  id: factId(row), requestId: factRequestId(row), playerId: factPlayerId(row), gameRound: factGameRound(row),
   opponentId: factInput(row).opponentId, killerId: factInput(row).killerId, victimId: factInput(row).victimId, metric: factInput(row).metric,
 }));
 
 function kill(room, key, context = {}) {
   const rows = killRows(room, context).filter(row => selected(row, key));
-  return mergeRows(rows, row => ({ id: factInput(row).id, killerId: factInput(row).killerId, victimId: factInput(row).victimId,
-    gameRound: factInput(row).gameRound, lethal: true, alivePlayerIds: factInput(row).alivePlayerIds ?? null,
+  return mergeRows(rows, row => ({ id: factId(row), killerId: factInput(row).killerId, victimId: factInput(row).victimId,
+    gameRound: factGameRound(row), lethal: true, alivePlayerIds: factInput(row).alivePlayerIds ?? null,
     ...Object.fromEntries(['ingestEvidenceVersion', 'ingestKillCoverageThroughRound']
       .filter(name => Object.hasOwn(factInput(row), name)).map(name => [name, factInput(row)[name]])) }), 'combatEvents', references(room, 'combatEvents'));
 }

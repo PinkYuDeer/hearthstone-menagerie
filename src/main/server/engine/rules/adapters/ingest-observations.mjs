@@ -35,7 +35,7 @@ export function ingestObservations(room, snapshot, section, select, { ownView = 
         : record.missing?.includes('round:invalid') ? 'source_round_incomplete' : null;
       rows.push({ ...observation, ...(reason ? { state: 'unknown', value: null, partial: null, reason } : {}),
         sourceId: source.sourceId, seq: record.seq,
-        refs: [{ source: 'ingest_auto', authority: 'ingest_auto', identity: openingRef(source, record),
+        refs: [{ source: 'automatic', authority: 'automatic', identity: openingRef(source, record),
           evidenceRefs: [{ ...openingRef(source, record), snapshotDigest: snapshot.digest }] }] });
     }
   return rows;

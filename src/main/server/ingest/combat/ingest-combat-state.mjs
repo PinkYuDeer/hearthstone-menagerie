@@ -1,4 +1,5 @@
-import { factRecordRows, factInput, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
+import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { factRecordRows, factInput, factId, factGameRound, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 /** Private source state never changes the authority of an unmarked manual or
  * historical record. A marked record is effective only while explicitly active. */
 export function isEffectiveCombatRecord(record) {
@@ -11,7 +12,8 @@ export const isEffectiveCombatEvent = isEffectiveCombatRecord;
  * including a later death that is currently suppressed by an earlier record. */
 export function sourceActiveCombatEvents(room) {
   return factRecordRows(room, 'combatEvents')
-    .filter(row => isEffectiveCombatRecord(row.review ?? row.observation ?? row.claim)).map(factInput);
+    .filter(row => row.claim ? isEffectiveCombatRecord(row.review ?? row.claim) : row.source?.sourceState.activity === 'active')
+    .map(row => row.claim ?? { ...factInput(row), id: factId(row), gameRound: factGameRound(row) });
 }
 
 const combatRound = value => {
@@ -31,9 +33,9 @@ export function combatEliminationTiming(room, playerId) {
     return { round, authority: 'derived' };
   const facts = room.current.records.facts;
   if (facts.eliminationRounds[playerId] != null) return { round, authority: 'human' };
-  const ledger = room.observationInputs?.automatic.ingestSettlementLedger;
-  const owner = sameCombatScope(ledger?.scope, combatScope(room)) ? ledger.ownership?.eliminations?.[playerId] : null;
-  return { round, authority: owner?.authority === 'ingest_auto' ? 'ingest_auto' : 'human' };
+  const owner = sourcesOf(room, 'source-ownership').find(input => input.data.category === 'eliminations'
+    && input.binding.playerId === playerId && sameCombatScope(input.data.scope, combatScope(room)));
+  return { round, authority: owner?.data.sourceAuthority === 'automatic' ? 'automatic' : 'human' };
 }
 
 /** D5: an explicit human death time rules out lethal registrations at another
@@ -81,12 +83,3 @@ export const combatScope = room => ({ roomId: room.id, roomRound: room.roundNumb
     ? room.current.records.observations.scope.gameUuid ?? null : null });
 export const sameCombatScope = (left, right) => !!left && !!right
   && ['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => left[key] === right[key]);
-
-/** Server-owned scope status; callers still apply their viewer permissions. */
-export function currentCombatVerdict(room, request, metric = null) {
-  const data = room?.observationInputs?.automatic.ingestCombatLedger, id = typeof request === 'string' ? request : request?.id;
-  if (!data || !sameCombatScope(data.scope, combatScope(room))) return null;
-  const rows = (data.evaluations ?? []).filter(item => item.requestId === id && (metric === null || item.metric === metric));
-  return rows.length === 1 ? rows[0].verdict : null;
-}
-

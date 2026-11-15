@@ -1,5 +1,5 @@
 import { compareStanding, standingStats } from "#server/engine/standings.mjs";
-import { eliminationRoundFor } from "#server/engine/record-readers.mjs";
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 export const formalNativeRoundEnded = phase => ['postgame', 'settlement', 'finished'].includes(phase);
@@ -7,7 +7,7 @@ export const formalNativeRoundEnded = phase => ['postgame', 'settlement', 'finis
 export function formalOwnEliminated(room, playerId) {
   const positions = (room.current?.rankings ?? []).flatMap((id, index) => id === playerId ? [index + 1] : []);
   if (positions.length === 1) return positions[0] > 1;
-  try { return eliminationRoundFor(room, playerId) != null; } catch { return false; }
+  try { return createRoomFacts(room).get('eliminationRound', { playerId }).state === 'known'; } catch { return false; }
 }
 
 // Only the player's remaining information belongs in this count. A missing
@@ -60,10 +60,10 @@ export function formalNativeContext({ room, playerId, requirements = [], current
   const pendingOwnInformationCount = room.phase === 'finished' ? 0 : pendingOwnFormalInformation(requirements, playerId);
   let eliminated = ownPlacement !== null && ownPlacement > 1;
   // A current rank of one is a surviving winner. Rank-at-start snapshots and
-  // client health guesses never establish elimination; this shared helper reads
-  // only confirmed engine timing, combat, and adjudicated elephant facts.
+  // client health guesses never establish elimination; the physical fact query
+  // preserves invalid, unknown and conflicted evidence without animal projections.
   if (!eliminated && ownPlacement !== 1) {
-    try { eliminated = eliminationRoundFor(room, playerId) != null; } catch { /* Invalid saved timing is not evidence. */ }
+    try { eliminated = createRoomFacts(room).get('eliminationRound', { playerId }).state === 'known'; } catch { /* Invalid saved timing is not evidence. */ }
   }
   const lifecycleState = room.phase === 'playing' && eliminated
     ? pendingOwnInformationCount > 0 ? 'eliminated_needs_info' : 'waiting_players'

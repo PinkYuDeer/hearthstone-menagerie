@@ -158,13 +158,11 @@ function ballotFor(activation, ctx) {
     return { needs: [need(activation, { state: 'conflict', source: 'placement', reason: 'incomplete_ballot_rankings' },
       { kind: 'placement.final', key: {} })] };
   }
-  const audience = ctx.decisions.find(row => row.kind === 'ballotAudience');
-  if (!audience) return { needs: [need(activation, { state: 'unknown', source: 'record', reason: 'missing_ballot_audience' },
-    { kind: 'ability.input', key: { registrationId: 'ballot' } })] };
-  const voters = [{ kind: 'god', id: audience.godId }, ...placements.toSorted((left, right) => left.outcome.value - right.outcome.value)
+  const voters = [{ kind: 'god', id: ctx.game.godId }, ...placements.toSorted((left, right) => left.outcome.value - right.outcome.value)
     .slice(0, ctx.params.topVoters).map(row => ({ kind: 'player', id: row.id }))];
   const latest = new Map();
-  for (const row of ctx.decisions.filter(row => row.kind === 'abilityInput' && row.registrationId === 'ballot')) {
+  for (const row of (ctx.records.facts?.abilityInputs ?? []).filter(row => row.registrationId === 'ballot'
+    && row.instanceId === activation.instance.instanceId && (activation.use?.id == null || row.useId === activation.use.id))) {
     const participant = row.participant;
     if (!participant || !voters.some(voter => voter.kind === participant.kind && voter.id === participant.id)
         || row.basis?.voterKind !== participant.kind || row.basis?.voterId !== participant.id

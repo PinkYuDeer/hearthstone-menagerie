@@ -3,6 +3,7 @@
 /** Human postgame decisions and supplemental claims. These commands never
  * calculate scores, infer a receipt or approve a rule from a cached verdict. */
 import { reject as fail } from '#server/engine/room/authority.mjs';
+import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
 import { SETTLEMENT_FACT_ACTIONS, applySettlementFactAction } from '#server/engine/settlement-facts.mjs';
 import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
 import { roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
@@ -67,9 +68,10 @@ function animalDecision(room, payload, ctx, commandType = 'adjudicate_panda') {
 /** @param {DraftRoom} room */
 function penalty(room, payload, ctx) {
   exact(payload, ['penaltyId', 'active', 'note', 'version']);
-  const record = room.observationInputs?.automatic.formalExecutionPenalties?.find(row => row.id === payload.penaltyId)
-    ?? room.current.ruleProjection?.executionPenalties?.find(row => row.id === payload.penaltyId && row.source === 'rules');
-  if (!record || !sameScope(record.scope, ctx.scope) || !record.obligationBindings?.length) fail('罚分来源或范围已变化，不能补造义务绑定', 409);
+  const stored = room.observationInputs?.penalties?.find(row => row.id === payload.penaltyId);
+  const record = stored ?? room.current.ruleProjection?.executionPenalties?.find(row => row.id === payload.penaltyId && row.source === 'rules');
+  const sourceScope = stored ? room.observationInputs?.scope : record?.scope;
+  if (!record || !sameScope(sourceScope, ctx.scope) || !record.obligationBindings?.length) fail('罚分来源或范围已变化，不能补造义务绑定', 409);
   const previousReview = room.current.records.decisions.executionPenaltyReviews.find(row => row.id === record.id);
   if (payload.version !== undefined && payload.version !== (previousReview?.version ?? record.version ?? 1)) fail('罚分决定已变化，请刷新后复核', 409);
   if (typeof payload.active !== 'boolean') fail('请明确保留或撤回罚分');
@@ -135,7 +137,7 @@ const commands = [
   definition('review_formal_upgrade_affordability', ['judge'],
     ['current.records.facts.entries', 'current.records.receipts.ruleFactOperations', 'current.records.decisions.ruleHistory'], affordability,
     (room, payload, ctx, value) => {
-      const work = clone(room);
+      const work = cloneObservationRoom(room);
       const result = applyRuleFactAction(work, { type: 'revise_rule_fact', factId: value.record.id,
         version: value.record.version, key: clone(value.record.key), value: value.reviewedValue,
         note: value.note || '裁判复核升本条件', operationId: `upgrade-review-${ctx.id()}` },
@@ -210,7 +212,7 @@ for (const type of SETTLEMENT_FACT_ACTIONS) commands.push({ type,
   write(room, payload, ctx) { return settlement(room, payload, ctx); } });
 /** @param {DraftRoom} room */
 function settlement(room, payload, ctx) {
-  const work = clone(room), context = { isJudge: ctx.actor.role === 'judge', name: ctx.session?.name ?? ctx.actor.name, playerId: ctx.actor.playerId ?? null };
+  const work = cloneObservationRoom(room), context = { isJudge: ctx.actor.role === 'judge', name: ctx.session?.name ?? ctx.actor.name, playerId: ctx.actor.playerId ?? null };
   const existing = work.current.records.facts.settlementClaims.find(row => row.id === payload.factId);
   if (existing?.scope && !sameScope(existing.scope, ctx.scope)) fail('结算补充事实范围已变化', 409);
   const result = applySettlementFactAction(work, payload, context, fail, { now: () => ctx.at, id: ctx.id });

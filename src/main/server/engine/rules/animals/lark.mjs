@@ -123,7 +123,7 @@ export default defineAnimal({
     const targetId = activation.use?.payload.targetId;
     if (!ctx.players.some(player => player.id === targetId)) throw new TypeError('Invalid lark target');
     if (targetId === subject) {
-      if (activation.instance.origin !== 'symbiosis' || activation.use?.declaredBeforeBinding !== true) {
+      if (activation.instance.origin !== 'symbiosis' || activation.use?.beforeBinding !== true) {
         throw new TypeError('Lark must sing for another player');
       }
       return { effects: [note(activation, 'song', { label: { key: 'boundSelf' } })], needs: [] };

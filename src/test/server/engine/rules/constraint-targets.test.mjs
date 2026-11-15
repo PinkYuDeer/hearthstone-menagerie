@@ -1,11 +1,16 @@
 import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
+import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
+import { contentHash } from '#server/ingest/service/store.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { derive, readRoomScoreInputs, lionScope } from '#server/engine/rules/index.mjs';
+import { derive, lionScope } from '#server/engine/rules/index.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import lion from '#server/engine/rules/animals/lion.mjs';
 import fox from '#server/engine/rules/animals/fox.mjs';
+import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { createAnimalContext } from '#server/engine/rules/kernel/context.mjs';
+import { gameContext } from '#server/engine/rules/kernel/game-context.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 // Stage04 table B: pure persisted-input boundary. The actual animal resolver
@@ -20,24 +25,39 @@ function room(animalKey, gameRound) {
   return observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null } });
 }
 function resolve(value, definition) {
-  const derived = derive(RULE_SET, value), scoreInputs = readRoomScoreInputs(value, derived);
-  const instance = derived.instances.find(row => row.animalKey === definition.key);
-  const use = derived.records.declarations.find(row => row.instanceId === instance.instanceId);
-  const activation = { instance, use, window: instance.grantWindow };
-  const context = createAnimalContext({ ...derived, definition, activation, scoreInputs });
-  assert.equal(scoreInputs.resolutions.some(row => ['lionTarget', 'foxTarget'].includes(row.kind)), false);
+  const derived = derive(RULE_SET, value);
+  const runtime = prepareAnimalRuntime({ ...derived, constraints: RULE_SET.constraints });
+  const activation = runtime.activations.find(row => row.instance.animalKey === definition.key);
+  const context = runtime.contextFor(activation);
+  assert.equal(Object.hasOwn(context, 'resolutions'), false);
   return definition.resolve(activation, context);
 }
 const players = () => ids.map((playerId, index) => ({ playerId, place: index + 1, health: playerId === 'H' ? 0 : 30 }));
 function observeBoard(value) {
-  const row = { kind: 'board.recruitStart', key: { gameRound: 11 }, state: 'known', source: 'ingest_auto',
-    value: { players: players() }, refs: [{ kind: 'board.recruitStart', source: 'ingest_auto',
-      identity: { eventId: 'next-recruit-board' }, key: { gameRound: 11 } }] };
-  value.observationInputs.factPool = { scope: lionScope(value), facts: [row] };
-  return row;
+  const scope = lionScope(value), key = { gameRound: 11 }, data = { players: players() };
+  const proof = { kind: 'board.recruitStart', source: 'ingest_auto',
+    identity: { eventId: 'next-recruit-board' }, key };
+  const original = { kind: 'direct_companion', payload: { scope, raw: data, evidence: proof } };
+  const reference = { kind: original.kind, documentHash: contentHash(original) };
+  const resolveOriginal = source => source.kind === reference.kind && source.documentHash === reference.documentHash ? original : null;
+  // This is an explicitly compiled module input, not a persisted modern-admission or end-to-end fixture.
+  const compiled = compileSourceInputs({ scope, owner: { kind: 'admission', id: 'next-recruit-board', document: reference },
+    originals: [reference], inputs: [{ kind: 'physical-measurement', origin: { source: reference, path: ['payload', 'raw'] },
+      authority: 'automatic', sourceState: { activity: 'active', status: null, withdrawal: 'live', reportedDispute: 'none' },
+      coordinates: { gameRound: 11 }, binding: {}, reference: { identity: {}, key,
+        evidenceRefs: [{ source: reference, path: ['payload', 'evidence'] }] }, missing: [],
+      data: { factKind: 'board.recruitStart', key, value: data } }] }, { resolve: resolveOriginal });
+  value.observationInputs = { ...value.observationInputs, scope: structuredClone(scope), sourceInputs: compiled.payload.inputs,
+    admittedSnapshotAdmissions: value.observationInputs.admittedSnapshotAdmissions,
+    resolveSourceValue(pointer) {
+      let source = resolveOriginal(pointer.source);
+      for (const part of pointer.path) {
+        assert.ok(source && Object.hasOwn(source, part)); source = source[part];
+      }
+      return source;
+    } };
 }
-const noLionTarget = value => {
-  const result = resolve(value, lion);
+const noLionTarget = (value, result = resolve(value, lion)) => {
   assert.equal(result.state, 'need');
   assert.equal(result.needs[0].query.kind, 'lion.board');
   assert.deepEqual(result.needs[0].query.key, { requestId: value.current.skills[0].id, gameRound: 11 });
@@ -61,9 +81,23 @@ test('lion/stage04: physical next-recruit board → last living target, never ca
 for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid'])
   test(`lion/stage04: stale physical source ${field} → target remains unknown without payload fallback`, () => {
     const value = room('lion', 10); observeBoard(value);
-    value.observationInputs.factPool.scope[field] = field === 'roomRound' ? 99 : 'other';
+    const derived = derive(RULE_SET, value), runtime = prepareAnimalRuntime({ ...derived, constraints: RULE_SET.constraints });
+    const activation = runtime.activations.find(row => row.instance.animalKey === lion.key);
+    const boundary = value.observationInputs, resolveSourceValue = boundary.resolveSourceValue;
+    // Keep the selected input and proof closure intact; change only its persisted room coordinates.
+    if (field === 'roomId') value.id = 'other';
+    else if (field === 'roomRound') value.roundNumber = 99;
+    else value.current.records.observations.scope = { ...value.current.records.observations.scope, [field]: 'other' };
     value.current.skills[0].payload.targetId = 'H';
-    assert.equal(noLionTarget(value).needs[0].state, 'unknown');
+    const facts = createRoomFacts(value, { catalog: RULE_SET.facts });
+    const context = createAnimalContext({ definition: lion, activation, facts, instances: derived.instances,
+      records: derived.records, links: derived.links, game: gameContext(value, { facts, mechanical: derived.game.mechanical }) });
+    assert.equal(value.observationInputs, boundary);
+    assert.equal(value.observationInputs.resolveSourceValue, resolveSourceValue);
+    assert.equal(Object.getOwnPropertyDescriptor(value, 'observationInputs').enumerable, false);
+    assert.equal(facts.get('board.recruitStart', { gameRound: 11 }).state, 'unknown');
+    assert.equal(Object.hasOwn(context, 'resolutions'), false);
+    assert.equal(noLionTarget(value, lion.resolve(activation, context)).needs[0].state, 'unknown');
   });
 
 for (const invalid of ['withdrawn', 'round', 'target', 'duplicatePlace', 'conflict', 'missingBoard'])

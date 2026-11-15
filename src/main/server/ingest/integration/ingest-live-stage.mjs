@@ -1,4 +1,5 @@
-import { projectIngestCompanionDisplay } from './ingest-companion-projection.mjs';
+import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { projectIngestCompanionDisplay, selectedCompanionSnapshot } from './ingest-companion-projection.mjs';
 import { latestMatchmakingReport, projectRoomMatchmaking } from "./ingest-matchmaking.mjs";
 
 const time = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
@@ -10,23 +11,25 @@ const initialChoice = event => event.gameRound === 0 || ['hero_select', 'hero_se
  * leave this reducer. Reports have already been scoped to online seat owners. */
 export function projectRoomLiveStage(room, { selections = [], matchmaking = [] } = {}, previous = null, now = Date.now()) {
   if (!room || !['pregame', 'playing', 'postgame', 'settlement', 'finished'].includes(room.phase)) return null;
-  const formal = { ...room.observationInputs?.formal, ...(projectIngestCompanionDisplay(room) ?? {}) };
-  const current = formal && (formal.roomRound === undefined || formal.roomRound === room.roundNumber) ? formal : null;
+  const context = sourcesOf(room, 'context')[0]?.data;
+  const current = context && (context.roomRound === undefined || context.roomRound === room.roundNumber) ? context : null;
+  const display = projectIngestCompanionDisplay(room);
+  const hasSnapshot = selectedCompanionSnapshot(room) !== null;
   const events = selections.flatMap(report => {
     const latest = report.selections.events.at(-1);
     return latest ? report.selections.events.filter(event => event.sessionId === latest.sessionId
       && event.data?.playerId === latest.data?.playerId) : [];
   });
   const choiceRound = Math.max(0, ...events.map(event => round(event.gameRound) ?? 0));
-  const gameRound = Math.max(round(current?.rosterStatus?.gameRound) ?? 0, choiceRound);
+  const gameRound = Math.max(round(display?.rosterStatus?.gameRound) ?? 0, choiceRound);
   let stage, since = null, attempt = null;
-  if (time(current?.gameOver?.at)) {
-    stage = 'game_over'; since = current.gameOver.at;
+  if (time(display?.gameOver?.at)) {
+    stage = 'game_over'; since = display.gameOver.at;
   } else if (gameRound >= 1) {
     stage = 'in_game';
-    since = earliest([current?.rosterStatus?.gameRound === gameRound ? current.rosterStatus.observedAt : null,
+    since = earliest([display?.rosterStatus?.gameRound === gameRound ? display.rosterStatus.observedAt : null,
       ...events.filter(event => event.gameRound === gameRound).map(event => event.observedAt)]);
-  } else if (events.some(initialChoice) || current?.gameUuid || current?.ingest) {
+  } else if (events.some(initialChoice) || current?.gameUuid || current && hasSnapshot) {
     stage = 'hero_selection'; since = earliest(events.filter(initialChoice).map(event => event.observedAt));
   } else if (projectRoomMatchmaking(room, matchmaking, { hasSelections: events.length > 0 })) {
     const report = latestMatchmakingReport(matchmaking);

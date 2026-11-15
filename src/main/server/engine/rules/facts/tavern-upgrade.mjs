@@ -1,5 +1,5 @@
 import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
-import { observedFact, factInput } from '#server/engine/rules/shared/fact-records.mjs';
+import { factInput, factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
@@ -8,19 +8,18 @@ import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
 import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { recordKeys, integer, roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { recordKeys, integer, executionScopeMatches } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { ingestObservations, isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
 import { openingInterrupted } from '#server/ingest/rules/ingest-opening-proof.mjs';
 
 const upgradeKeys = recordKeys('formalExecutionEvidence', row =>
-  ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(row.requirement));
+  ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(factInput(row).requirement));
 
 function tavernUpgrade(room, key) {
-  const rows = (executionEvidenceRows(room)).filter(row => selected(observedFact(row), key) && integer(row.gameRound)
-    && row.playerId != null && ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(row.requirement)
-    && (row.scope == null || sameScope(row.scope, roomScope(room))))
-    .map(({ verdict, ...row }) => observedFact({ ...row, status: row.withdrawn || verdict === 'withdrawn' ? 'withdrawn' : row.status }));
+  const rows = executionEvidenceRows(room).filter(record => selected(record, key) && integer(factGameRound(record))
+    && factPlayerId(record) != null && ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(factInput(record).requirement)
+    && executionScopeMatches(room, record));
   return mergeRows(rows, record => {
     const row = factInput(record);
     const d = row.details;
@@ -28,7 +27,7 @@ function tavernUpgrade(room, key) {
     const explicit = d?.explicitEvent === true && d.upgraded === true;
     if (!comparison && !explicit) return null;
     const upgraded = explicit || d.toTier > d.fromTier;
-    return { playerId: row.playerId, gameRound: row.gameRound, upgraded,
+    return { playerId: factPlayerId(record), gameRound: factGameRound(record), upgraded,
       fromTier: comparison ? d.fromTier : null, toTier: comparison ? d.toTier : null,
       explicitEvent: explicit, closed: d.windowClosed === true, cannotUpgrade: d.cannotUpgrade === true };
   }, 'formalExecutionEvidence', { refs: row => sourceRefs(room, row, 'formalExecutionEvidence') });

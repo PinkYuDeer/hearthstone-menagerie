@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
-import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const at = '2026-11-08T13:00:00.000Z';
@@ -38,9 +37,12 @@ test('write locks two injected dice by operationId and the real animal derives t
   assert.deepEqual(raw.current.records.declarations.diceRolls.find(row => row.useId === use.id).dice, [1, 6]); assert.equal(f.randomCalls(), 2);
   assert.equal(raw.current.records.receipts.declarationReceipts.find(row => row.id === use.id).operationId, operationId); assert.notEqual(use.id, operationId);
   assert.deepEqual(use.payload, {}); assert.equal(use.koiRoll, undefined);
-  const lock = roomRecords(raw).locks[0];
+  const lock = raw.current.records.declarations.diceRolls.find(row => row.useId === use.id);
   assert.equal(lock.useId, use.id); assert.equal(lock.id, operationId); assert.deepEqual(lock.dice, [1, 6]);
-  assert.equal(lock.authority, 'server'); assert.equal(koiScore(raw, use.id).delta, -3);
+  assert.equal(lock.source, 'server'); assert.equal(lock.authority, 'server');
+  const effect = koiScore(raw, use.id);
+  assert.equal(effect.delta, -3);
+  assert.ok(effect.refs.some(ref => ref.identity?.useId === use.id && ref.identity?.id === operationId));
 });
 
 test('exact operation replay and serialize/restore preserve dice, public result and zero additional RNG calls', () => {
@@ -101,7 +103,7 @@ test('canonical operation without a lock never falls back to old payload dice or
   const raw = f.raw(), use = declarationUses(raw)[0];
   raw.current.records.declarations.diceRolls = [];
   Object.assign(declarationReview(raw, use), { payload: { dice: [6, 6] }, koiRoll: { dice: [6, 6] } });
-  assert.deepEqual(roomRecords(raw).locks, []);
+  assert.deepEqual(raw.current.records.declarations.diceRolls, []);
   const derived = deriveScores(RULE_SET, raw);
   assert.equal(derived.effects.some(effect => effect.source.useId === use.id), false);
   assert.ok(derived.needs.some(need => need.query.kind === 'lock.dice'));

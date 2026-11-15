@@ -19,6 +19,11 @@ const section = extra => ({ records: { draft: {}, declarations: {}, facts: {}, d
 const roomFor = current => ({ id: scope.roomId, phase: 'finished', roundNumber: 1, players: [], current, rounds: [], totals: {} });
 const context = (room, sourceView, extra = {}) => ({ room, roomRound: 1, label: 'old-room.current', sourceView, ...extra });
 const sourceHash = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+const originalFields = (inputs, records, view, kind) => Object.fromEntries(records.sources.flatMap(reference => {
+  const document = view.resolve(reference);
+  return document.kind === kind ? [[document.payload.field,
+    inputs.resolveSourceValue({ source: reference, path: ['payload', 'value'] })]] : [];
+}));
 
 test('observations conversion: exact scoped originals externalize once; null and missing remain different', () => {
   const current = section({ companionAttemptStartedAt: null, ingestSettlementLedger: { scope, automaticPlacements: ['a', null] },
@@ -35,10 +40,11 @@ test('observations conversion: exact scoped originals externalize once; null and
   assert.equal(Object.hasOwn(records, 'admissions'), false);
   const inputs = resolveObservationInputs(room, current, 1, view);
   assert.deepEqual(inputs.diagnostics, []);
-  assert.deepEqual(inputs.automatic, { ingestSettlementLedger: { scope, automaticPlacements: ['a', null] },
+  const automatic = originalFields(inputs, records, view, 'legacy_automatic');
+  assert.deepEqual(automatic, { ingestSettlementLedger: { scope, automaticPlacements: ['a', null] },
     combatReports: null, achievementReports: [], formalExecutionEvidence: null });
-  assert.deepEqual(inputs.formal, formal);
-  assert.equal(Object.hasOwn(inputs.automatic, 'battleReports'), false);
+  assert.deepEqual(originalFields(inputs, records, view, 'legacy_unique_formal'), formal);
+  assert.equal(Object.hasOwn(automatic, 'battleReports'), false);
   assert.equal(inputs.snapshot, null);
   for (const ref of records.sources) {
     const document = view.resolve(ref);
@@ -76,12 +82,14 @@ test('observations conversion: lone coin/end scopes and explicit null formal coo
     const current = section(original), room = roomFor(current), view = createObservationRepository().begin();
     convertObservationsSection(current, context(room, view));
     assert.deepEqual(current.records.observations.scope, scope);
-    assert.deepEqual(resolveObservationInputs(room, current, 1, view).automatic, original);
+    const inputs = resolveObservationInputs(room, current, 1, view);
+    assert.deepEqual(originalFields(inputs, current.records.observations, view, 'legacy_automatic'), original);
   }
   const current = section({ ingestCombatLedger: { scope } }), room = roomFor(current), view = createObservationRepository().begin();
   room.formalCompanion = { roomRound: null, gameUuid: null };
   convertObservationsSection(current, context(room, view, { formalOwner: room }));
-  assert.deepEqual(resolveObservationInputs(room, current, 1, view).formal, { roomRound: null, gameUuid: null });
+  const inputs = resolveObservationInputs(room, current, 1, view);
+  assert.deepEqual(originalFields(inputs, current.records.observations, view, 'legacy_unique_formal'), { roomRound: null, gameUuid: null });
 });
 
 test('observations conversion: a genuine original human board retains its exact audit, not synthetic proof', () => {

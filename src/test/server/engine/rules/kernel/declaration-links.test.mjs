@@ -4,10 +4,14 @@ import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
-import { resolveDeclarationIdentity, declarationIdentity, declarationInputs, linkDeclarations,
+import { resolveDeclarationIdentity, declarationIdentity, linkDeclarations,
   abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { RULE_SET } from '#server/engine/rules/index.mjs';
+import { derive } from '#server/engine/rules/kernel/derive.mjs';
+import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
 
 // Pure FK-boundary fixtures: neither a gameplay writer nor a synthetic passive S.
 const at = '2026-11-03T12:00:00.000Z';
@@ -18,11 +22,12 @@ const copy = (id, animalKey = 'mouse', fields = {}) => use(id, 'parrot', { kind:
   payload: { copiedAnimalKey: animalKey, targetId: 'B' }, ...fields });
 const review = (id, fields = {}) => ({ id, status: 'approved', approvedAt: at, reviewAuthority: 'human', ...fields });
 const room = (uses = [], reviews = uses.map(row => review(row.id)), draft = {}) => ({
-  id: 'links', roundNumber: 1, players: ['A', 'B'].map(id => ({ id })), god: { id: 'G' }, rounds: [],
+  id: 'links', roundNumber: 1, baseScores: [9, 7], players: ['A', 'B'].map(id => ({ id })), god: { id: 'G' }, rounds: [],
   current: { god: { boundPlayerId: 'B' }, records: {
     draft: { ...createDraftRecords(), picks: { A: 'mouse' }, ...draft },
     declarations: { ...createDeclarationRecords(), uses },
     decisions: { ...createDecisionRecords(), declarationReviews: reviews }, receipts: createReceiptRecords(),
+    facts: createFactRecords(), observations: createObservationRecords(),
   } },
 });
 const freeze = value => {
@@ -32,6 +37,7 @@ const freeze = value => {
 const definition = (key, extra = {}) => ({ key, status: 'released', archetype: 'declaredScore',
   interactions: { copy: 'allowed', symbiosis: 'allowed' }, ...extra });
 const byId = (linked, id) => linked.links.find(row => row.use.id === id);
+const runtimeFor = input => prepareAnimalRuntime({ ...derive(RULE_SET, input), constraints: RULE_SET.constraints });
 
 test('links preserve original S/J references and first-review semantics, exposing coordinates only', () => {
   const original = use('original'), ruling = review(original.id), second = review(original.id, { status: 'rejected' });
@@ -68,15 +74,19 @@ test('explicit old copy FK survives reordered S/J and cannot be revived by a new
     assert.equal(byId(linked, currentUse.id).identity.grantUseId, current.id);
     assert.equal(byId(linked, oldUse.id).review, reviews[2]);
     assert.deepEqual(linked.diagnostics, []);
-    const score = readRoomScoreInputs(input, { instances });
-    assert.equal(score.activationInputs.some(row => row.useId === oldUse.id), false);
-    assert.equal(score.provenance.find(row => row.useId === oldUse.id).grantUseId, old.id);
-    assert.equal(score.executionInputs.some(row => row.useId === oldUse.id), true);
-    assert.equal(score.provenance.every(row => row.legacyRequestId === row.useId), true);
+    const derived = derive(RULE_SET, input);
+    const runtime = prepareAnimalRuntime({ ...derived, constraints: RULE_SET.constraints });
+    assert.equal(runtime.activations.some(row => row.use?.id === oldUse.id), false);
+    const activation = runtime.activations.find(row => row.use?.id === currentUse.id);
+    assert.equal(activation.use, derived.records.declarations.uses.find(row => row.id === currentUse.id));
+    assert.equal(activation.review, derived.records.decisions.declarationReviews.find(row => row.id === currentUse.id));
+    assert.equal(activation.identity.grantUseId, current.id);
+    assert.equal(runtime.activations.every(row => row.source.legacyRequestId === row.use.id), true);
     input.current.records.declarations.uses.reverse(); input.current.records.decisions.declarationReviews.reverse();
     const reordered = linkDeclarations(input, instances);
     assert.deepEqual(byId(reordered, oldUse.id).identity, byId(linked, oldUse.id).identity);
-    assert.deepEqual(readRoomScoreInputs(input, { instances }).activationInputs, score.activationInputs);
+    assert.deepEqual(prepareAnimalRuntime({ ...derive(RULE_SET, input), instances: derived.instances,
+      constraints: RULE_SET.constraints }).activations, runtime.activations);
     input.current.records.declarations.uses.reverse(); input.current.records.decisions.declarationReviews.reverse();
     assert.deepEqual(input, before);
   }
@@ -99,8 +109,8 @@ test('missing, mismatched, self-id and ambiguous copy FK retain unknown/conflict
     assert.deepEqual(result.diagnostics.find(row => row.code.endsWith('_copy_grant')).candidateUseIds, candidates);
     assert.equal(linked.links.find(row => row.use === original).identity.relationState, state);
     assert.throws(() => declarationIdentity(input, original), /Copied declaration needs its explicit source/);
-    assert.equal(declarationInputs(input).rows.some(row => row.useId === original.id && row.kind !== 'copy'), false);
-    assert.ok(declarationInputs(input).diagnostics.some(row => row.code === 'invalid_declaration_identity' && row.useId === original.id));
+    assert.equal(runtimeFor(input).activations.some(row => row.use?.id === original.id), false);
+    assert.ok(linked.diagnostics.some(row => row.code.endsWith('_copy_grant') && row.useId === original.id));
     assert.deepEqual(input, before);
   }
   const original = use('unbound', 'parrot', { payload: {} }), input = room([copy('approved'), original]);
@@ -109,7 +119,7 @@ test('missing, mismatched, self-id and ambiguous copy FK retain unknown/conflict
   assert.equal(byId(linkDeclarations(input, []), original.id).use, original);
 });
 
-test('invalid donor identities and missing definitions are refused by the same resolver, exact query and flat boundary', () => {
+test('invalid donor identities and missing definitions are refused by the same resolver, exact query and canonical link boundary', () => {
   const provider = definition('parrot', { copyProvider: true });
   for (const [donorKey, options, code] of [
     ['parrot', {}, 'invalid_copy_identity'],
@@ -122,7 +132,7 @@ test('invalid donor identities and missing definitions are refused by the same r
     assert.equal(result.identity, null); assert.deepEqual(result.diagnostics, [{ code, useId: original.id }]);
     assert.equal(byId(linked, original.id).identity, null); assert.equal(byId(linked, original.id).use, original);
     assert.throws(() => declarationIdentity(input, original, options), RangeError);
-    assert.equal(declarationInputs(input, options).rows.some(row => row.useId === original.id), false);
+    assert.equal(linked.links.some(row => row.use.id === original.id && row.identity != null), false);
     assert.deepEqual(input, before);
   }
 });
@@ -160,9 +170,8 @@ test('explicit definition sets flow through selected, copied and unresolved anim
   assert.equal(byId(linked, original.id).identity.instanceId, `copy:A:${donor.key}`);
   assert.equal(byId(linked, unresolved.id).identity.animalKey, donor.key);
   assert.equal(byId(linked, unresolved.id).identity.relationState, 'unknown');
-  const score = readRoomScoreInputs(input, { instances: [], animals });
-  assert.deepEqual(score.provenance.find(row => row.useId === original.id), {
-    ...byId(linked, original.id).identity, legacyRequestId: original.id });
+  const derived = derive({ ...RULE_SET, animals }, input);
+  assert.deepEqual(byId(derived.links, original.id).identity, byId(linked, original.id).identity);
   assert.equal(resolveDeclarationIdentity(input, original, { animals: [selected, provider] }).identity, null);
   input.current.records.draft.abilitySelections.A.status = 'pending';
   assert.equal(resolveDeclarationIdentity(input, original, options).identity, null);
@@ -182,7 +191,7 @@ test('duplicate or absent S IDs keep every original reference and coordinate wit
     { code: 'ambiguous_use_id', useId: second.id }, { code: 'ambiguous_use_id', useId: null }]);
   assert.equal(linked.links.every(row => row.identity.animalKey === 'mouse'), true);
   const duplicates = room([first, second], [ruling]);
-  assert.deepEqual(readRoomScoreInputs(duplicates).activationInputs, []);
+  assert.deepEqual(runtimeFor(duplicates).activations, []);
   assert.deepEqual(input, before);
 });
 
@@ -192,14 +201,15 @@ test('passive J anchors remain references with unchanged 0/1/many diagnostics an
       abilityRef: { animalKey: 'elephant', playerId: 'A', ownerId: 'A', actorType: 'player' },
     }));
     const input = freeze(room([], reviews, { picks: { A: 'elephant' } })), before = structuredClone(input);
-    const instances = deriveGrants(input), linked = linkDeclarations(input, instances), score = readRoomScoreInputs(input, { instances });
+    const instances = deriveGrants(input), linked = linkDeclarations(input, instances), runtime = runtimeFor(input);
     assert.deepEqual(linked.links, []); assert.deepEqual(linked.diagnostics, []);
     assert.deepEqual(linked.abilityReferences, abilityReferenceInputs(input, instances).rows);
     assert.equal(linked.abilityReferences.length, count);
-    assert.equal(score.activationInputs[0].use, null); assert.equal(score.activationInputs[0].useId, null);
-    assert.equal(score.activationInputs[0].legacyRequestId, count === 1 ? reviews[0].id : null);
-    assert.equal(score.executionInputs.some(row => row.useId === 'native:A:elephant'), count !== 1);
-    assert.equal(score.diagnostics.some(row => row.code === 'ambiguous_passive_alias'), count > 1);
+    const activation = runtime.activations[0];
+    assert.equal(activation.use, null); assert.equal(activation.source.useId, null);
+    assert.equal(activation.source.legacyRequestId, count === 1 ? reviews[0].id : null);
+    assert.equal((activation.source.useId ?? activation.source.legacyRequestId ?? activation.source.instanceId) === 'native:A:elephant', count !== 1);
+    assert.equal(runtime.projectPlacement().diagnostics.some(row => row.code === 'ambiguous_passive_alias'), count > 1);
     assert.deepEqual(input.current.records.declarations.uses, []); assert.deepEqual(input, before);
     if (count === 1) {
       const missing = linkDeclarations(input, []);

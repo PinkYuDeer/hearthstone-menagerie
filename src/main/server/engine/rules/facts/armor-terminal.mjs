@@ -1,3 +1,4 @@
+import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput, factReview, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 import { placementValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
@@ -31,7 +32,7 @@ function currentArmorContext(room, row, context) {
   const pair = ranks ? [1, 2].map(rank => ranks.find(item => item.outcome.state === 'known' && item.outcome.value === rank)?.id ?? null)
     : [placementValues(room)[0] ?? null, placementValues(room)[1] ?? null];
   return armorContext === JSON.stringify([...pair, end])
-    || end != null && Number(factInput(row).gameRound) === end && armorContext === JSON.stringify([...pair, null]);
+    || end != null && factGameRound(row) === end && armorContext === JSON.stringify([...pair, null]);
 }
 
 const terminalArmorKeys = (room, context = {}) => recordKeys('battleReports', row => currentRecord(row)
@@ -43,7 +44,7 @@ function battles(room, key, predicate = () => true, context = {}) {
 
 function terminalArmor(room, key, context = {}) {
   return mergeRows(battles(room, key, row => factInput(row).metric === 'armored_win' && currentArmorContext(room, row, context), context), row => integer(factInput(row).armor, 0)
-    ? { playerId: factInput(row).playerId, gameRound: factInput(row).gameRound, armor: factInput(row).armor } : null, 'battleReports', references(room, 'battleReports'));
+    ? { playerId: factPlayerId(row), gameRound: factGameRound(row), armor: factInput(row).armor } : null, 'battleReports', references(room, 'battleReports'));
 }
 
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */

@@ -43,7 +43,7 @@ const players = ['SOURCE', 'TARGET', 'DONOR', 'SHIELD', 'MIRROR', 'ARMOR'].map(i
 function activation(definition, subject = 'SOURCE', origin = 'native', target = 'TARGET', grantWindow = whole()) {
   return { instance: { instanceId: `${origin}:${subject}:${definition.key}`, animalKey: definition.key,
     definition, subject, owner: origin === 'symbiosis' ? 'GOD' : subject, origin, grantWindow, state: 'active' },
-  use: { useId: `use:${definition.key}:${origin}`, payload: { targetId: target } }, source: {}, window: grantWindow };
+  use: { id: `use:${definition.key}:${origin}`, payload: { targetId: target } }, source: {}, window: grantWindow };
 }
 function runtime(source, interceptors = [], constraints = []) {
   return createInteractions({ activations: [source, ...interceptors], constraints,
@@ -158,10 +158,11 @@ for (const value of INTERACTION_POLICIES.symbiosis) test(`generated symbiosis.${
         get: (kind, key) => ({ state: 'known', value: kind === 'placement.final'
           ? players.findIndex(player => player.id === key.playerId) + 1 : 10, refs: [] }) };
       return runPipeline({ ruleSet: rules, instances: [source], facts,
-        records: { declarations: [], decisions: [], locks: [], penalties: [] },
-        scoreInputs: { scope: { roomId: 'test', roomRound: 1, attemptId: null, gameUuid: null }, players,
-          matchRound: 1, baseScores: players.map(() => 0), provenance: [],
-          activationInputs: [{ instanceId: source.instanceId, useId: null, use: null }] } });
+        records: { declarations: createDeclarationRecords(), decisions: createDecisionRecords(), facts: { abilityInputs: [] } },
+        links: { links: [], abilityReferences: [], diagnostics: [] },
+        game: { scope: { roomId: 'test', roomRound: 1, attemptId: null, gameUuid: null }, players,
+          matchRound: 1, baseScores: players.map(() => 0), binding: null, godId: 'GOD', judgeIds: [], mechanical: false },
+        observations: { penalties: [], registrations: [] } });
     };
     const first = run(god), next = run(later);
     assert.equal(first.settlement.preview.find(row => row.playerId === god.subject).skillScore, 4);

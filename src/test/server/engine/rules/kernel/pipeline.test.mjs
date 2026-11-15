@@ -11,9 +11,7 @@ import { createRuleSet, KERNEL_PARAMS, animalKeyOf } from '#server/engine/rules/
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 import { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { readRoomRecords } from '#server/engine/rules/adapters/room-records.mjs';
-import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
-import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { runPipeline, SETTLEMENT_PARAMS, SCORE_PIPELINE_STAGES } from '#server/engine/rules/kernel/pipeline.mjs';
 import { score, note, constraint, need } from '#server/engine/rules/kernel/effects.mjs';
 import { intersect, from, until, whole } from '#server/engine/rules/kernel/windows.mjs';
@@ -22,7 +20,7 @@ import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
 
-const rules = { defineAnimal, derive, deriveScores, readRoomRecords, createRoomFacts, readRoomScoreInputs,
+const rules = { defineAnimal, derive, deriveScores,
   runPipeline, SETTLEMENT_PARAMS, SCORE_PIPELINE_STAGES, KERNEL_PARAMS, score, note, constraint, need,
   intersect, from, until, whole, animalKeyOf, elephant, bear, turtle, skunk };
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
@@ -31,9 +29,9 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // boundary, not fabricated reachability. Public action coverage is named below.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const saved = ({ picks = { A: 'elephant' }, godAnimalKey = null, uses = [], physicalPlacements = [...ids], eliminationRounds = {}, decisions = {}, automatic = {}, ...current } = {}, extra = {}) => observationInputRoom({ id: 'pipeline-room', roundNumber: 1,
-  players: ids.map(id => ({ id })), god: { id: 'GOD' }, rounds: [],
+  players: ids.map(id => ({ id })), baseScores: [9, 7, 6, 5, 4, 3, 2, 1], god: { id: 'GOD' }, rounds: [],
   current: { records: { decisions: { ...createDecisionRecords(), ...decisions },  declarations: { ...createDeclarationRecords(), uses }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, godAnimalKey },
-    facts: { ...createFactRecords(), physicalPlacements, eliminationRounds } }, ...current }, ...extra },
+    facts: { ...createFactRecords(), physicalPlacements, eliminationRounds }, receipts: createReceiptRecords() }, ...current }, ...extra },
   { scope: { roomId: 'pipeline-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic });
 const freeze = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -49,9 +47,7 @@ const definition = (patch = {}) => rules.defineAnimal({ key: 'elephant', archety
 const ruleSet = animals => createRuleSet(animals, { facts: FACT_DEFINITIONS, constraints: CONSTRAINT_DEFINITIONS });
 function pipeline(input, animals, transform = null) {
   const set = ruleSet(animals), derived = rules.derive(set, input);
-  const records = rules.readRoomRecords(input), facts = rules.createRoomFacts(input, { catalog: set.facts });
-  const scoreInputs = rules.readRoomScoreInputs(input, { instances: derived.instances, records });
-  const args = { ruleSet: set, instances: derived.instances, records, facts, scoreInputs };
+  const args = { ruleSet: set, ...derived };
   return rules.runPipeline(transform ? transform(args) : args);
 }
 const person = (result, id = 'A') => result.settlement.preview.find(row => row.playerId === id);
@@ -296,9 +292,10 @@ test('animal context capabilities: undeclared fact or timeline helper dependency
 test('animal context immutability: declarations, binding and nested decisions → mutation cannot change room or subsequent derivation', () => {
   const target = { id: 'passive', status: 'approved', reviewAuthority: 'human', abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'elephant' } };
   const animal = definition({ emit(_activation, ctx) {
-    assert.throws(() => ctx.declarations.push({}), TypeError);
+    assert.throws(() => ctx.records.declarations.uses.push({}), TypeError);
     assert.throws(() => ctx.players.push({ id: 'extra' }), TypeError);
-    assert.equal(ctx.decisions.some(row => row.kind === 'adjustment'), false);
+    assert.equal(ctx.records.decisions.scoreAdjustments.B, 1);
+    assert.throws(() => { ctx.records.decisions.scoreAdjustments.B = 99; }, TypeError);
     return { effects: [], needs: [] };
   } });
   const input = saved({ decisions: { declarationReviews: [target], scoreAdjustments: { B: 1 } } }), before = structuredClone(input);
@@ -339,8 +336,11 @@ test('passive context provenance: own Panda ruling alias → available to its in
     abilityRef: { playerId, ownerId: playerId, actorType: 'player', animalKey: 'panda' }, payload: { simultaneousPlayerIds: ['C'] } });
   const animal = definition({ key: 'panda', present: { catalogKey: 'panda', formKey: null, texts: {} },
     emit(activation, ctx) {
-      assert.deepEqual(ctx.resolutions.map(row => row.useId), [`passive-${activation.instance.subject}`]);
-      assert.deepEqual(ctx.decisions.filter(row => row.kind === 'pandaRuling').map(row => row.useId), [`passive-${activation.instance.subject}`]);
+      assert.equal(activation.use, null);
+      assert.equal(activation.review, ctx.records.decisions.declarationReviews.find(row => row.id === `passive-${activation.instance.subject}`));
+      assert.equal(activation.source.legacyRequestId, `passive-${activation.instance.subject}`);
+      assert.deepEqual(activation.review.payload.simultaneousPlayerIds, ['C']);
+      assert.equal(ctx.links.abilityReferences.find(row => row.useId === activation.review.id).instanceId, activation.instance.instanceId);
       return { effects: [], needs: [] };
     } });
   const result = pipeline(saved({ picks: { A: 'panda', B: 'panda' }, decisions: { declarationReviews: [passive('A'), passive('B')] } }), [animal]);
@@ -351,7 +351,7 @@ test('public deriveScores contract: full kernel adapter wiring → same scores, 
   const set = ruleSet([realElephant()]), input = freeze(saved({ physicalPlacements: [...ids.slice(1), ids[0]] }));
   const result = rules.deriveScores(set, input), explicit = pipeline(input, [realElephant()]);
   assert.deepEqual(result.effects, explicit.effects); assert.deepEqual(result.settlement, explicit.settlement);
-  assert.deepEqual(result.needs, explicit.needs); assert.equal(result.scoreInputs.activationInputs[0].use, null);
+  assert.deepEqual(result.needs, explicit.needs); assert.equal(result.activations[0].use, null);
 });
 
 test('public elephant pipeline: draft/start/rank actions → native effect keeps real legacy passive alias and no fabricated use', () => {

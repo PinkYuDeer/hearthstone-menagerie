@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, deriveScores, projectPreparation } from '#server/engine/rules/index.mjs';
 import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
-import { readObligationReviews } from '#server/engine/rules/adapters/obligation-reviews.mjs';
+import { qualifyCoverageReviews } from '#server/engine/rules/kernel/coverage-reviews.mjs';
+import { derive } from '#server/engine/rules/kernel/derive.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 // Public DTOs redact physical records; these rule reads need the canonical room.
@@ -102,13 +103,13 @@ test('panda checklist4.3: optional ruling → no blockers; explicit empty judge 
   assert.equal(decided.resolution.provenance.recordType, 'judgeUpdate');
 });
 
-test('postgame adapter qualification: current automatic check → no fabricated human review', () => {
+test('postgame canonical qualification: current automatic check → no fabricated human review', () => {
   const s = sourceScenario('spider', 'native'), q = declare(s, { targetId: s.id(3) });
   s.start(); rank(s); s.act('finish_game');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true });
-  const real = raw(s), provenance = deriveScores(RULE_SET, real).scoreInputs.provenance;
-  assert.equal(readObligationReviews(real, provenance).length, 1);
-  // Adapter-boundary inputs retain a reachable current fingerprint while
+  const real = raw(s), derivation = derive(RULE_SET, real);
+  assert.equal(qualifyCoverageReviews(real, derivation.links, derivation).length, 1);
+  // Canonical boundary inputs retain a reachable current fingerprint while
   // changing transport authority; no business outcome is constructed here.
   for (const source of [{ submittedBy: { role: 'system' } },
     { ingestCombat: { authority: 'ingest_auto', state: 'active' } }]) {
@@ -121,7 +122,8 @@ test('postgame adapter qualification: current automatic check → no fabricated 
       automatic.current.records.decisions.reportReviews.coverageClaims = [];
     }
     const before = structuredClone(automatic);
-    assert.deepEqual(readObligationReviews(automatic, provenance), []);
+    const derived = derive(RULE_SET, automatic);
+    assert.deepEqual(qualifyCoverageReviews(automatic, derived.links, derived), []);
     assert.deepEqual(automatic, before);
   }
 });

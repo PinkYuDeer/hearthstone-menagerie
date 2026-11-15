@@ -1,6 +1,7 @@
 /** 锦鲤：局后发动一次，服务器锁定两颗骰子；第一颗定正负，第二颗取半，双六覆盖为 +6。
  * 规则只读锁定记录，不在评分中掷骰，也不允许玩家或裁判改点数。
  * 依据：图鉴「好运来」、清单 2.6，1013/v2；最后确认：2026-11-11（仅整理，不改分）。 */
+import { diceReferences } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, need } from '#server/engine/rules/kernel/effects.mjs';
 import { scoreAtTerminal } from '#server/engine/rules/shared/terminal-effect.mjs';
@@ -75,8 +76,10 @@ export default defineAnimal({
   params, paramsSchema, declare, uses, interactions, registrations,
   random: { dice: params.diceCount, minimum: params.minimumDie, maximum: params.maximumDie },
   emit(activation, ctx) {
-    const locks = ctx.locks.filter(lock => lock.kind === 'dice');
-    const refs = locks.flatMap(lock => lock.refs ?? [])
+    const locks = (ctx.records.declarations?.diceRolls ?? []).filter(roll =>
+      ctx.links.links.some(link => link.use.id === roll.useId && link.identity?.instanceId === activation.instance.instanceId)
+      && (activation.use?.id == null || roll.useId === activation.use.id));
+    const refs = locks.flatMap(diceReferences)
       .toSorted((left, right) => JSON.stringify(left.identity).localeCompare(JSON.stringify(right.identity)));
     const invalid = locks.some(lock => !Array.isArray(lock.dice) || lock.dice.length !== ctx.params.diceCount
       || lock.dice.some(die => !Number.isSafeInteger(die) || die < ctx.params.minimumDie || die > ctx.params.maximumDie));
@@ -84,7 +87,7 @@ export default defineAnimal({
       const outcome = { state: locks.length ? 'conflict' : 'unknown', source: 'locks', refs,
         reason: locks.length ? 'dice_lock_conflict' : 'dice_lock_missing' };
       return { effects: [], needs: [need(activation, outcome,
-        { kind: 'lock.dice', key: { useId: activation.use?.useId ?? null } })] };
+        { kind: 'lock.dice', key: { useId: activation.use?.id ?? null } })] };
     }
     const dice = locks[0].dice, [sign, magnitude] = dice;
     const delta = dice.every(die => die === ctx.params.maximumDie) ? ctx.params.doubleMaximumReward

@@ -1,7 +1,8 @@
-import { automaticObservationField, observationFactPool } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { originalSource, sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { automaticFactSignatureMaterial } from '#server/engine/rules/automatic-observations.mjs';
 import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import {
-  factRecords, factRecordRows, factInput, factReview, factObservation, placementValues, eliminationValues,
+  factRecords, factRecordRows, factClaim, factSource, factReview, factSignatureMaterial, placementValues, eliminationValues,
 } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Physical dependency fingerprints; no prior score, effect or rule-state caches. */
@@ -47,7 +48,7 @@ export function recordedCoverage(room, bounds, { playerId, metric }) {
     identity: { confirmationId: row.id }, key: { requestId: row.requestId, slot: row.slot } })) };
 }
 export const coverageActive = room => ['playing', 'postgame', 'settlement'].includes(room.phase)
-  && !room.rounds?.some(row => (row.number ?? row.roundNumber) === room.roundNumber && row.confirmedAt);
+  && !room.rounds?.some(row => row.number === room.roundNumber && row.confirmedAt);
 const select = (value, keys) => Object.fromEntries(keys.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]));
 const rows = values => (values ?? []).map(value => canonical(value)).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 // A full-upload seal can change while its individual physical observations do not.
@@ -58,9 +59,12 @@ const domain = value => Array.isArray(value) ? value.map(domain) : value && type
     .map(([key, child]) => [key, key === 'reviewedAt' ? Boolean(child) : domain(child)])) : value;
 
 /** Exact legacy semantic hash domain only. This material never becomes a room record or reader input. */
-const digestRecords = (room, collection) => factRecordRows(room, collection).map(record => {
-  const input = factInput(record), review = factReview(record);
-  const material = { ...factObservation(record), ...input, ...review };
+const digestRecords = (room, collection, signatureFacts) => factRecordRows(room, collection).map(record => {
+  const claim = factClaim(record), source = factSource(record);
+  const input = claim ? signatureFacts?.[collection]?.[factRecords(room)[collection].indexOf(claim)] ?? claim
+    : originalSource(room, source);
+  const { sourceEligibility, ...review } = factReview(record) ?? {};
+  const material = { ...(source ? originalSource(room, source) : {}), ...input, ...review };
   for (const key of ['manualHistory', 'manualRevisionHistory', 'history']) {
     if (!input[key] || !review?.[key]) continue;
     material[key] = input[key].map((entry, index) => ({ ...entry, ...review[key][index],
@@ -75,10 +79,12 @@ export function coverageFingerprint(room, dependencies) {
   // Finite reviews also depend on the physical endpoints that bound their range.
   const kinds = new Set([...dependencies.factKinds, 'game.terminal', 'eliminationRound', 'placement.final']);
   const factRows = values => rows(domain((values ?? []).filter(row => kinds.has(row.kind))));
-  const scope = roomScope(room), ledger = automaticObservationField(room, scope, 'ingestSettlementLedger').value;
-  const pool = observationFactPool(room, scope).value;
-  const earlyEnd = automaticObservationField(room, scope, 'earlyGameEndObservations').value;
-  const facts = factRecords(room), manual = facts?.settlementOwnership;
+  // Signature material is the exact original source domain, never a business input.
+  const attestation = sourcesOf(room, 'settlement-attestation')[0], early = sourcesOf(room, 'early-end')[0];
+  const ledger = attestation ? originalSource(room, attestation) : undefined;
+  const earlyEnd = early ? originalSource(room, early) : undefined;
+  const pool = automaticFactSignatureMaterial(room);
+  const facts = factSignatureMaterial(room), manual = facts?.settlementOwnership;
   const ownership = Object.fromEntries(['placements', 'slots', 'eliminations'].map(group =>
     [group, { ...ledger?.ownership?.[group], ...manual?.[group] }]));
   const settlement = ledger || manual?.scope ? { scope: ledger?.scope ?? manual.scope,
@@ -104,10 +110,10 @@ export function coverageFingerprint(room, dependencies) {
     eliminationRounds: eliminationValues(room), ruleFacts: factRows(facts?.entries),
     settlement: domain(settlement),
     ingestFactPool: pool ? { scope: pool.scope, facts: factRows(pool.facts) } : undefined,
-    combat: rows(domain(digestRecords(room, 'combatEvents'))),
-    claims: rows(domain(digestRecords(room, 'combatClaims'))),
-    battles: kinds.has('battle.result') || kinds.has('survival.killable') || kinds.has('battle.courage') ? rows(domain(digestRecords(room, 'battleClaims'))) : [],
-    damage: kinds.has('damage') ? rows(domain(digestRecords(room, 'damageClaims'))) : [],
+    combat: rows(domain(digestRecords(room, 'combatEvents', facts))),
+    claims: rows(domain(digestRecords(room, 'combatClaims', facts))),
+    battles: kinds.has('battle.result') || kinds.has('survival.killable') || kinds.has('battle.courage') ? rows(domain(digestRecords(room, 'battleClaims', facts))) : [],
+    damage: kinds.has('damage') ? rows(domain(digestRecords(room, 'damageClaims', facts))) : [],
     earlyEnd: { ...(earlyEnd !== undefined ? { earlyGameEndObservations: earlyEnd } : {}),
       ...(Object.hasOwn(decisionRecords(room) ?? {}, 'earlyEndDecision')
         ? { manualEarlyGameEnd: decisionRecords(room).earlyEndDecision } : {}),

@@ -4,6 +4,8 @@ import { migrateLegacyObligations } from '#scripts/dev/rules/legacy-obligations.
 import { RULE_SET, runPipeline, defineObligation, projectCollaboration,
   obligationEvidenceReceipt, recordObligationReceipt, reconcileObligations } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { derive } from '#server/engine/rules/kernel/derive.mjs';
+import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
 
 // Production commands/readers build the normal instruction. Only the detached
 // legacy ledgers below are authored storage inputs for the one-time adapter;
@@ -14,14 +16,12 @@ function fixture() {
     .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
     .request('C', { targetId: 'D' }, { stage: 'pre' })
     .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
-  const input = s.build(RULE_SET), executionInputs = input.scoreInputs.executionInputs.map(row => row.useId === 'use:A'
-    ? { ...row, requireEvidence: true, evidenceRevision: 1 } : row);
-  const run = recordedObligations => runPipeline({ ...input, recordedObligations,
-    scoreInputs: { ...input.scoreInputs, executionInputs } });
-  const result = run(), room = structuredClone(s.productRoom());
+  const room = cloneObservationRoom(s.build(RULE_SET).room);
   const declaration = room.current.records.declarations.uses.find(row => row.id === 'use:A');
   const review = room.current.records.decisions.declarationReviews.find(row => row.id === declaration.id);
   review.evidenceRequired = true; review.evidenceRevision = 1;
+  const run = recordedObligations => runPipeline({ ruleSet: RULE_SET, ...derive(RULE_SET, room), recordedObligations });
+  const result = run();
   const request = { ...declaration, ...review };
   room.current.skills = [...(room.current.skills ?? []).filter(row => row.id !== request.id), request];
   // This detached old-ledger decoder intentionally receives an authored legacy timing field.
@@ -47,12 +47,10 @@ function modernEvidenceFixture() {
     .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
     .request('C', { targetId: 'D' }, { stage: 'pre' })
     .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
-  const input = s.build(RULE_SET), room = structuredClone(s.productRoom());
+  const room = cloneObservationRoom(s.build(RULE_SET).room);
   const review = room.current.records.decisions.declarationReviews.find(row => row.id === 'use:A');
   review.evidenceRequired = true; review.evidenceRevision = 1;
-  const result = runPipeline({ ...input, scoreInputs: { ...input.scoreInputs,
-    executionInputs: input.scoreInputs.executionInputs.map(row => row.useId === 'use:A'
-      ? { ...row, requireEvidence: true, evidenceRevision: 1 } : row) } });
+  const result = runPipeline({ ruleSet: RULE_SET, ...derive(RULE_SET, room) });
   const receipt = room.current.records.receipts.declarationReceipts.find(row => row.id === 'use:A');
   receipt.replies = [{ id: 'screenshot', actorId: 'A', playerId: 'A', name: 'A', role: 'player', note: '',
     evidenceForIds: [], evidenceRevision: 1, createdAt: '2026-11-14T00:00:00.000Z', obligationBindings: [],

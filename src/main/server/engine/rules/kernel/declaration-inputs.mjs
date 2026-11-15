@@ -1,13 +1,12 @@
 /** Runtime identities computed from S and explicit J state, never a legacy use. */
 /** @typedef {import('../../room/records/declaration-record-types.js').DeclarationRoom} DeclarationRoom */
 /** @typedef {import('../../room/records/declaration-record-types.js').DeclarationUse} DeclarationUse */
-import { declarationReceipt } from '#server/engine/rules/shared/receipt-records.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import {
-  declarationUses, declarationReview, declarationReviews, declarationIsWithdrawn,
+  declarationUses, declarationReview, declarationReviews,
 } from '#server/engine/rules/shared/declaration-records.mjs';
 
 /** @typedef {import('../../room/records/declaration-record-types.js').AbilityRelationIdentity} AbilityRelationIdentity */
@@ -78,7 +77,7 @@ export function resolveDeclarationIdentity(room, use, options = {}) {
   const actorType = use.actorType === 'god' ? 'god' : 'player';
   const resolved = resolveAbilityRelation(room, { selectedAnimalKey: use.animalKey, actorType,
     ownerId: actorType === 'god' ? use.ownerId : use.playerId,
-    subjectId: actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : use.playerId,
+    subjectId: actorType === 'god' ? room.current?.records?.decisions?.godBinding?.playerId ?? room.current?.god?.boundPlayerId ?? null : use.playerId,
     sourceUseId: use.sourceUseId, copiedAnimalKey: use.payload?.copiedAnimalKey,
     excludeUseId: use.id, resolveCopiedAbility: use.kind !== 'copy' }, options);
   diagnostics.push(...resolved.diagnostics.map(row => ({ ...row,
@@ -107,7 +106,7 @@ export function resolveAbilityReferenceIdentity(room, review, options = {}) {
       code: row.code === 'invalid_relation_identity' ? 'invalid_ability_reference' : row.code, reviewId })) };
 }
 
-/** Exact-query compatibility for remaining flat consumers; all FK resolution is shared above.
+/** Exact identity query for command/display consumers; all FK resolution is shared above.
  * @param {DeclarationRoom} room
  * @param {DeclarationUse} use
  * @param {IdentityOptions} [options] */
@@ -137,36 +136,6 @@ export function linkDeclarations(room, instances, options = {}) {
   const references = abilityReferenceInputs(room, instances);
   diagnostics.push(...references.diagnostics);
   return Object.freeze({ links: Object.freeze(links), abilityReferences: Object.freeze(references.rows), diagnostics: Object.freeze(diagnostics) });
-}
-
-/** Preserve the kernel's semantic inputs while S remains the only stored input.
- * @param {DeclarationRoom} room */
-export function declarationInputs(room, options = {}) {
-  const diagnostics = [];
-  const rows = declarationUses(room).flatMap(use => {
-    try {
-      const review = declarationReview(room, use), receipt = declarationReceipt(room, use.id);
-      return [{ ...declarationIdentity(room, use, options), sourceUseId: use.sourceUseId ?? null,
-      kind: use.kind, payload: structuredClone(use.payload), revision: use.revision,
-      status: review?.status ?? 'pending', approvedAt: review?.approvedAt ?? null,
-      withdrawn: declarationIsWithdrawn(use),
-      ...(use.submittedAt != null ? { createdAt: use.submittedAt } : {}),
-      ...(use.submittedPhase != null ? { declarationPhase: use.submittedPhase } : {}),
-      ...(use.submittedGameRound != null ? { declaredRound: use.submittedGameRound } : {}),
-      ...(use.beforeBinding != null ? { declaredBeforeBinding: use.beforeBinding } : {}),
-      ...(use.withdrawal?.at != null ? { withdrawnAt: use.withdrawal.at } : {}),
-      ...(use.withdrawal?.actor != null ? { withdrawnBy: use.withdrawal.actor } : {}),
-      ...(use.withdrawal?.reason != null ? { withdrawalReason: use.withdrawal.reason } : {}),
-      ...(use.withdrawal?.causeUseId != null ? { withdrawnWithRequestId: use.withdrawal.causeUseId } : {}),
-      ...(receipt?.operationId != null
-         ? { operationId: receipt.operationId } : {}),
-      ...(review?.interruption != null ? { interruption: structuredClone(review.interruption) } : {}) }];
-    } catch {
-      diagnostics.push({ code: 'invalid_declaration_identity', useId: use.id });
-      return [];
-    }
-  });
-  return { rows, diagnostics };
 }
 
 /** Q identity anchors link actual historical receipts to existing grants.

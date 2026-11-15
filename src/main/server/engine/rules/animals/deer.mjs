@@ -83,7 +83,7 @@ export default defineAnimal({
   params, paramsSchema, declare, uses, interactions, registrations,
   emit(activation, ctx) {
     const subject = activation.instance.subject, targetId = activation.use?.payload.targetId;
-    const declaredBeforeBinding = activation.instance.origin === 'symbiosis' && activation.use?.declaredBeforeBinding === true;
+    const declaredBeforeBinding = activation.instance.origin === 'symbiosis' && activation.use?.beforeBinding === true;
     if (!ctx.players.some(player => player.id === targetId) || targetId === subject && !declaredBeforeBinding)
       throw new TypeError('Invalid deer target');
     // 「你不是第 8 名」：先核实主体名次，停用时不等待无关目标事实。

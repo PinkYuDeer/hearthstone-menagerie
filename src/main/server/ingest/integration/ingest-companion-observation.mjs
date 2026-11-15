@@ -3,7 +3,7 @@ import { abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-
 /** Pure admission of authenticated companion observations (moved unchanged
  * from ingest-command-records.mjs). It reads declaration grants, so it is kept
  * apart from sealed snapshot admission, which loads no animal definition. */
-import { appendObservationAdmission } from '#server/engine/room/records/observation-admissions.mjs';
+import { appendObservationAdmission, stageAdmissionSourceInputs } from '#server/engine/room/records/observation-admissions.mjs';
 import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
@@ -35,7 +35,8 @@ function observationSource(room, payload) {
     const grant = instances.find(grant => grant.state === 'active' && grant.subject === sourceId && grant.animalKey === key
       && (grant.origin === 'symbiosis') === (actorType === 'god') && grant.owner === ownerId);
     if (!grant) fail('测量声明没有当前合法授予来源');
-    return { playerId: sourceId, animalKey: key };
+    return { playerId: sourceId, animalKey: key, actorType, ownerId, subjectId: sourceId,
+      requestId: payload.skillRequestId, useId: payload.skillRequestId };
   }
   if (!room.players.some(player => player.id === playerId)) fail('实际测量主体不存在');
   if (payload.actorType != null || payload.ownerId != null) fail('没有声明时不能伪造能力归属');
@@ -69,7 +70,7 @@ function directFacts(room, payload) {
     if (payload.won !== undefined && typeof payload.won !== 'boolean') reject('胜负观察类型无效');
     const outcome = payload.outcome ?? (payload.won === true ? 'win' : payload.won === false ? 'loss' : null);
     if (payload.outcome != null && payload.won != null && (payload.outcome === 'win') !== payload.won) reject('胜负原始字段矛盾');
-    return [{ kind: 'battle.result', key: { playerId: source.playerId, gameRound: payload.gameRound },
+    return [{ kind: 'battle.result', binding: source, key: { playerId: source.playerId, gameRound: payload.gameRound },
       value: { opponentId: payload.opponentId, outcome, ghost: payload.ghost ?? false,
         ...(payload.lethal !== undefined ? { lethal: payload.lethal } : {}) },
       ...(payload.ghost === undefined ? { state: 'unknown', reason: 'battle_ghost_unobserved' } : {}) }];
@@ -81,7 +82,7 @@ function directFacts(room, payload) {
     if (payload.noTrigger && payload.entries.length) reject('无触发观察不能同时带实际损失');
     return payload.entries.map((entry, index) => {
       if (!entry || Object.keys(entry).some(key => !['killerId', 'gameRound', 'damage', 'outcome'].includes(key))) reject('损失条目包含非原始测量字段');
-      return { kind: 'damage', key: { playerId: source.playerId, gameRound: entry.gameRound, occurrence: index + 1 },
+      return { kind: 'damage', binding: source, key: { playerId: source.playerId, gameRound: entry.gameRound, occurrence: index + 1 },
         value: { killerId: entry.killerId, damage: entry.damage, outcome: entry.outcome } };
     });
   }
@@ -112,12 +113,22 @@ export function acceptCompanionObservation(room, payload, { at, id, observationS
   if (!text(recordId)) throw new TypeError('Companion observation identity is missing');
   const added = validated.map((row, index) => ({ kind: row.kind, key: row.key, state: row.state,
     value: row.state === 'known' ? row.value : null, ...(row.state === 'unknown' ? { reason: row.reason, partial: row.value } : {}),
-    source: 'ingest_auto', refs: [{ kind: row.kind, key: clone(row.key), source: 'ingest_auto', authority: 'companion',
+    source: 'automatic', refs: [{ kind: row.kind, key: clone(row.key), source: 'automatic', authority: 'companion',
       identity: { recordId, entry: index }, at }] }));
   if (!observationSources?.stage) throw new TypeError('Companion observation requires an observation source transaction');
   const history = { id: recordId, at, kind: 'companion_observation', type: payload.type, source: 'companion',
     raw: clone(payload), observations: validated.map(row => ({ kind: row.kind, key: row.key, value: row.value, state: row.state })) };
   const document = observationSources.stage({ kind: 'direct_companion', payload: { scope, raw: clone(payload), observations: added, history } });
   const admission = /** @satisfies {import('#server/engine/room/records/observation-record-types.js').DirectCompanionAdmission} */ ({ id: recordId, at, kind: 'companion_observation', type: payload.type, source: 'companion', document });
-  return { changed: true, patch: appendObservationAdmission(room, scope, admission, room.current.records.observations.watermarks) };
+  const inputs = validated.map((row, index) => ({ kind: 'physical-measurement',
+    origin: { source: document, path: payload.type === 'report_skunk_damage' ? ['payload', 'raw', 'entries', index] : ['payload', 'raw'] },
+    authority: 'automatic', sourceState: { activity: 'active', status: null, withdrawal: 'live', reportedDispute: 'none' },
+    coordinates: Object.fromEntries(['gameRound', 'occurrence'].filter(key => Object.hasOwn(row.key, key)).map(key => [key, row.key[key]])),
+    binding: drafts[index].binding ?? (row.key.playerId == null ? {} : { playerId: row.key.playerId }),
+    reference: { identity: {}, key: { ...row.key },
+      evidenceRefs: added[index].refs.map((_, refIndex) => ({ source: document, path: ['payload', 'observations', index, 'refs', refIndex] })) },
+    missing: row.state === 'unknown' ? ['ghost'] : [], data: { factKind: row.kind, key: row.key, value: row.value } }));
+  const inputReference = stageAdmissionSourceInputs(scope, admission, inputs, observationSources);
+  return { changed: true, patch: appendObservationAdmission(room, scope, admission,
+    room.current.records.observations.watermarks, inputReference, observationSources) };
 }

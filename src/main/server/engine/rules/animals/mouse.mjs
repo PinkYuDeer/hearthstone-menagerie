@@ -86,18 +86,19 @@ const registrations = [
 function nativePriority(activation, ctx, targetId) {
   if (activation.instance.sourceUseId == null) return { reserved: false, needs: [], refs: [] };
   const natives = ctx.instances.filter(instance => instance.animalKey === 'mouse' && instance.origin === 'native'
-    && instance.state === 'active' && ctx.declarations.some(use => use.instanceId === instance.instanceId
-      && use.kind !== 'copy' && use.status === 'approved' && !use.withdrawn && use.payload?.targetId === targetId));
+    && instance.state === 'active' && ctx.links.links.some(({ use, review, identity }) => identity?.instanceId === instance.instanceId
+      && use.kind !== 'copy' && review?.status === 'approved' && !use.withdrawal?.active && use.payload?.targetId === targetId));
   const needs = [];
   for (const instance of natives) {
     const placement = ctx.placement.rankOf(instance.subject);
     if (placement.state !== 'known') needs.push(need(activation, placement,
       { kind: 'placement.final', key: { playerId: instance.subject }, slot: 'nativePriority' }));
     else if (placement.value !== ctx.params.disabledRank) {
-      const use = ctx.declarations.find(use => use.instanceId === instance.instanceId && use.kind !== 'copy'
-        && use.status === 'approved' && !use.withdrawn && use.payload?.targetId === targetId);
+      const { use } = ctx.links.links.find(({ use, review, identity }) => identity?.instanceId === instance.instanceId
+        && use.kind !== 'copy'
+        && review?.status === 'approved' && !use.withdrawal?.active && use.payload?.targetId === targetId);
       return { reserved: true, needs: [], refs: [...placement.refs,
-        { kind: 'declaration', identity: { useId: use.useId }, key: { instanceId: instance.instanceId },
+        { kind: 'declaration', identity: { useId: use.id }, key: { instanceId: instance.instanceId },
           source: 'recorded', visibility: 'public' }] };
     }
   }
@@ -112,7 +113,7 @@ export default defineAnimal({
     if (!ctx.players.some(player => player.id === targetId)) throw new TypeError('Invalid mouse target');
     // Prebinding self cancels the whole swap, before any placement/time need.
     if (targetId === subject) {
-      if (activation.instance.origin !== 'symbiosis' || activation.use?.declaredBeforeBinding !== true)
+      if (activation.instance.origin !== 'symbiosis' || activation.use?.beforeBinding !== true)
         throw new TypeError('Invalid mouse self target');
       return { effects: [note(activation, 'swap', { label: { key: 'boundSelf' } })], needs: [] };
     }

@@ -1,7 +1,7 @@
-import { automaticObservationField } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { sourcesOf, originalSource, assessmentScopeMatches } from './source-inputs.mjs';
 import { decisionRecords, executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import {
-  factRecords, factRecordRows, factInput, factReview, factObservation, factReviewState, observedFact, placementValues,
+  factRecords, factSignatureMaterial, factRecordRows, factInput, factReview, factSource, factClaim, factGameRound, factReviewState, placementValues,
   eliminationValues,
 } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
@@ -17,18 +17,19 @@ const roster = room => (room.players ?? []).filter(player => !player.managed
   && !['left', 'retired'].includes(player.membership) && integer(player.seat, 1, 8)).map(row => row.id);
 export function acceptedEarlyEnd(room) {
   const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room),
-    data = automaticObservationField(room, scope, 'ingestSettlementLedger').value;
-  const proof = data?.proof, facts = data?.acceptedFacts, ids = roster(room);
+    attestation = sourcesOf(room, 'settlement-attestation')[0];
+  const proof = attestation?.data, facts = sourcesOf(room, 'accepted-physical'), ids = roster(room);
   const missing = () => unknown('accepted_early_end_unproven');
   if (room.roundNumber !== 1 || ids.length !== 8 || !scope.gameUuid
-    || !sameScope(data?.scope, scope) || !sameScope(proof?.scope, scope)
+    || attestation?.data.container !== 'object' || attestation.data.scopeClaim.kind !== 'coordinates'
+    || !assessmentScopeMatches(attestation.data.scopeClaim, scope) || !sameScope(proof?.scope, scope)
     || !/^[a-f0-9]{64}$/.test(proof?.snapshotRef?.digest ?? '') || !facts || proof.conflicts?.length) return missing();
   const ranks = new Map(), deaths = new Map();
   for (const id of ids) {
-    const place = acceptedFact(room, facts.placements?.[id], value => integer(value, 1, 8));
+    const place = acceptedFact(room, facts.find(row => row.data.factKind === 'placement.final' && row.binding.playerId === id), value => integer(value, 1, 8));
     if (place.state !== 'known' || placementValues(room)[place.value - 1] !== id) return missing();
     ranks.set(id, place.value);
-    const death = acceptedFact(room, facts.eliminations?.[id], value => integer(value, 1, before - 1));
+    const death = acceptedFact(room, facts.find(row => row.data.factKind === 'eliminationRound' && row.binding.playerId === id), value => integer(value, 1, before - 1));
     if (place.value > 1) {
       if (death.state !== 'known') return missing();
       deaths.set(id, death.value);
@@ -39,17 +40,18 @@ export function acceptedEarlyEnd(room) {
   }
   const terminal = deaths.get(ids.find(id => ranks.get(id) === 2));
   if (new Set(ranks.values()).size !== 8 || !integer(terminal, 1, before - 1) || [...deaths.values()].some(r => r > terminal)
-    || Object.entries(facts.roundStartBoards ?? {}).some(([round, row]) => Number(round) > terminal
-      && ['accepted', 'conflict'].includes(row.status))) return missing();
+    || facts.some(row => row.data.factKind === 'board.recruitStart' && row.coordinates.gameRound > terminal
+      && ['accepted', 'conflict'].includes(row.sourceState.status))) return missing();
   return known({ gameRound: terminal, complete: true }, 'accepted_early_end');
 }
 export function manualEarlyGameEndCandidate(room) {
   const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room),
-    data = automaticObservationField(room, scope, 'ingestSettlementLedger').value;
+    attestation = sourcesOf(room, 'settlement-attestation')[0];
   const ids = roster(room), rankings = placementValues(room), manual = factRecords(room)?.settlementOwnership;
   if (room.roundNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
     || !room.current?.records?.draft?.godAnimalKey || room.current.god?.boundPlayerId || !scope.gameUuid
-    || !sameScope(manual?.scope, scope) || data && !sameScope(data.scope, scope)
+    || !sameScope(manual?.scope, scope) || attestation?.data.container === 'object'
+      && (attestation.data.scopeClaim.kind !== 'coordinates' || !assessmentScopeMatches(attestation.data.scopeClaim, scope))
     || ids.length !== 8 || rankings?.length !== 8
     || new Set(rankings).size !== 8 || rankings.some(id => !ids.includes(id))) return null;
   const deaths = eliminationValues(room);
@@ -59,32 +61,56 @@ export function manualEarlyGameEndCandidate(room) {
       || index > 0 && (!integer(deaths[id], 1, before - 1) || manual.eliminations?.[id]?.authority !== 'human'
         || manual.eliminations[id].value !== deaths[id])) return null;
   }
-  const gameRound = deaths[rankings[1]], observed = automaticObservationField(room, scope, 'earlyGameEndObservations').value;
+  const gameRound = deaths[rankings[1]], observed = sourcesOf(room, 'early-end')[0]?.data;
   if (deaths[rankings[0]] != null || rankings.slice(1).some(id => deaths[id] > gameRound)
     || observed && (!sameScope(observed.scope, scope) || observed.knownRound > gameRound)) return null;
-  const facts = data?.acceptedFacts ?? {};
-  if (data?.proof?.conflicts?.length || Object.entries(facts.roundStartBoards ?? {}).some(([r, row]) => Number(r) > gameRound
-    && ['accepted', 'conflict'].includes(row.status))) return null;
+  const facts = sourcesOf(room, 'accepted-physical');
+  if (attestation?.data.conflicts?.length || facts.some(row => row.data.factKind === 'board.recruitStart'
+    && row.coordinates.gameRound > gameRound && ['accepted', 'conflict'].includes(row.sourceState.status))) return null;
   for (const id of ids) for (const [kind, expected] of [['placements', rankings.indexOf(id) + 1], ['eliminations', deaths[id]]]) {
-    const fact = facts[kind]?.[id];
-    if (fact && (fact.dispute || fact.status === 'conflict' || fact.status === 'accepted' && fact.value !== expected)) return null;
+    const fact = facts.find(row => row.data.factKind === (kind === 'placements' ? 'placement.final' : 'eliminationRound')
+      && row.binding.playerId === id);
+    if (fact && (fact.sourceState.reportedDispute === 'always' || fact.sourceState.status === 'conflict'
+      || fact.sourceState.status === 'accepted' && fact.data.value !== expected)) return null;
   }
   const records = [...effectiveEvents(room), ...['battleClaims', 'damageClaims'].flatMap(collection => factRecordRows(room, collection)),
-    ...executionEvidenceRows(room).map(observedFact)]
-    .filter(row => active(row) && !['withdrawn', 'rejected'].includes(factReviewState(row) ?? factInput(row).verdict));
+    ...executionEvidenceRows(room)]
+    .filter(row => active(row) && !['withdrawn', 'rejected'].includes(factSource(row)?.kind === 'execution-assessment'
+      ? factInput(row).terminationStatus : factReviewState(row) ?? factInput(row).verdict));
   if (records.some(record => { const row = factInput(record);
-    return Number(row.gameRound) > gameRound || row.lethal !== false && row.victimId === rankings[0]
-      || row.lethal !== false && row.victimId && integer(deaths[row.victimId]) && row.gameRound !== deaths[row.victimId]; })) return null;
-  // The hash keeps the original ownership payload; F's scope is validated above.
+    return factGameRound(record) > gameRound || row.lethal !== false && row.victimId === rankings[0]
+      || row.lethal !== false && row.victimId && integer(deaths[row.victimId]) && factGameRound(record) !== deaths[row.victimId]; })) return null;
+  // Hash-only material restores only unchanged, explicitly recorded F normalization patches.
+  const signatureFacts = factSignatureMaterial(room), signatureManual = signatureFacts.settlementOwnership;
+  const signatureJudge = row => Object.fromEntries(Object.entries(row ?? {}).filter(([key]) => key !== 'sourceEligibility'));
+  const signatureClaim = record => {
+    const claim = factClaim(record);
+    if (!claim) return factSource(record) ? {} : signatureJudge(factInput(record));
+    for (const collection of ['combatEvents', 'battleClaims', 'damageClaims']) {
+      const index = (factRecords(room)[collection] ?? []).indexOf(claim);
+      if (index >= 0) return signatureFacts[collection][index];
+    }
+    throw new TypeError('Unbound fact signature claim');
+  };
+  const physicalDeaths = sourcesOf(room, 'physical-deaths')[0],
+    automaticDeathMaterial = physicalDeaths ? originalSource(room, physicalDeaths) ?? {} : {},
+    manualDeathMaterial = signatureFacts.eliminationRounds ?? {};
+  const deathMaterial = Object.fromEntries(Object.keys(deaths).map(id => [id,
+    Object.hasOwn(signatureManual.eliminations ?? {}, id) ? manualDeathMaterial[id] ?? null
+      : Object.hasOwn(manualDeathMaterial, id) ? manualDeathMaterial[id] : automaticDeathMaterial[id]]));
+  // The hash keeps original ownership payloads; qualification used the typed inputs above.
   const ownership = Object.fromEntries(['placements', 'slots', 'eliminations'].map(group =>
-    [group, { ...data?.ownership?.[group], ...manual[group] }]));
-  const evidenceDigest = hash({ scope, rulesVersion: room.current.records?.draft?.rulesVersion, roster: ids, rankings, deaths, ownership,
+    [group, { ...Object.fromEntries(sourcesOf(room, 'source-ownership').filter(input => input.data.category === group)
+      .map(input => [input.reference.key.key, originalSource(room, input)])), ...signatureManual[group] }]));
+  const evidenceDigest = hash({ scope, rulesVersion: room.current.records?.draft?.rulesVersion, roster: ids, rankings, deaths: deathMaterial, ownership,
     generation: decisionRecords(room)?.earlyEndGeneration ?? 0, knownRound: observed?.knownRound ?? 0,
     borrowedAnimalKey: room.current.records?.draft?.godAnimalKey, godDeclarations: declarationUses(room).filter(row => row.actorType === 'god')
       .map(row => ({ id: row.id, status: declarationReview(room, row)?.status, playerId: row.playerId, animalKey: row.animalKey,
         ownerId: row.ownerId, kind: row.kind, payload: { ...row.payload,
           ...(row.payload.copiedAnimalKey != null ? { mode: row.kind } : {}), ...declarationReview(room, row)?.payload } })),
-    records: records.map(record => ({ ...factObservation(record), ...factInput(record), ...factReview(record) })) });
+    // Proof-only original material preserves the existing digest signature domain.
+    records: records.map(record => ({ ...(factSource(record) ? originalSource(room, factSource(record)) : {}),
+      ...signatureClaim(record), ...signatureJudge(factReview(record)) })) });
   return { gameRound, evidenceDigest };
 }
 export function manualEarlyEnd(room) {

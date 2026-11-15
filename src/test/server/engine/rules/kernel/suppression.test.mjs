@@ -17,8 +17,7 @@ import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
-import { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { score, need } from '#server/engine/rules/kernel/effects.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { createProductionFacts } from '#test/server/engine/rules/kit/production-facts.mjs';
@@ -29,12 +28,17 @@ import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations
 // These first tests are pure suppression algorithms, not authored room/fact records.
 const scope = { roomId: 'suppression-test', roomRound: 2, attemptId: 'attempt', gameUuid: 'game' };
 const clock = gameRound => ({ state: 'known', value: { gameRound, phase: 'recruit' }, refs: [] });
-const use = (id, subjectId, fields = {}) => ({ useId: id, instanceId: `native:${subjectId}:${id}`, subjectId,
-  origin: 'native', declarationPhase: 'during', declaredRound: 4, effectiveRound: 5, status: 'approved', ...fields });
+const use = (id, subjectId, fields = {}) => ({
+  use: { id, submittedPhase: 'during', submittedGameRound: 4, withdrawal: { active: false },
+    ...Object.fromEntries(['submittedPhase', 'submittedGameRound'].filter(key => Object.hasOwn(fields, key)).map(key => [key, fields[key]])) },
+  review: { id, status: 'approved' },
+  identity: { instanceId: `native:${subjectId}:${id}`, subjectId, origin: fields.origin ?? 'native' },
+  effectiveRound: Object.hasOwn(fields, 'effectiveRound') ? fields.effectiveRound : 5,
+});
 function activation(id, subject, origin = 'native', intercept = null) {
   return { instance: { instanceId: `${origin}:${subject}:${id}`, animalKey: 'synthetic', selectedAnimalKey: 'synthetic',
     owner: subject, subject, origin, grantWindow: whole(), definition: intercept ? { intercept } : {} },
-  use: { useId: id }, source: { useId: id }, window: whole() };
+  use: { id }, source: { useId: id }, window: whole() };
 }
 function candidate(id, sourceId, targetId, gameRound, acceptedOrder = 1) {
   return { scope, acceptedOrder, effect: constraint(activation(id, sourceId), 'suppression', targetId,
@@ -48,7 +52,9 @@ function interactionsFor(layers = []) {
     contextFor: () => ({ players: ['A', 'B', 'C', 'D'].map(id => ({ id })) }) });
   return effect => interactions.apply(effect);
 }
-const compile = input => compileSuppression({ scope, uses: [], candidates: [], clock: clock(5),
+const compile = ({ uses = [], ...input } = {}) => compileSuppression({ scope,
+  links: { links: uses.map(({ effectiveRound: _round, ...link }) => link), abilityReferences: [], diagnostics: [] },
+  effectiveRounds: new Map(uses.map(link => [link.use.id, link.effectiveRound])), candidates: [], clock: clock(5),
   applyInteractions: interactionsFor(), ...input });
 
 test('round suppression uses actual reflection/immunity outcomes and does not mutate candidate inputs', () => {
@@ -92,8 +98,8 @@ test('unknown/conflicted clocks or foreign scopes never guess an effective round
 test('only during native/copy uses and per-round observations are suppressed; pre/post and independent God remain intact', () => {
   const result = compile({ candidates: [candidate('mute', 'A', 'B', 5)], uses: [
     use('native', 'B'), use('copied', 'B', { origin: 'copy' }), use('god', 'B', { origin: 'symbiosis' }),
-    use('pre', 'B', { declarationPhase: 'pre' }), use('post', 'B', { declarationPhase: 'post' }),
-    use('expired', 'B', { effectiveRound: 4 }), use('later', 'B', { declaredRound: 6, effectiveRound: 7 }),
+    use('pre', 'B', { submittedPhase: 'pre' }), use('post', 'B', { submittedPhase: 'post' }),
+    use('expired', 'B', { effectiveRound: 4 }), use('later', 'B', { submittedGameRound: 6, effectiveRound: 7 }),
   ] });
   assert.deepEqual(result.interruptions.map(row => row.useId).sort(), ['copied', 'native']);
   assert.deepEqual([...suppressedRounds({ windows: result.windows, subjectId: 'B', origin: 'copy', scope })], [5]);
@@ -123,9 +129,10 @@ test('explicit cancellation input records immutable interruption audit, does not
     id: () => 'audit', actor: { id: 'judge', role: 'judge' } });
   const updated = patch['current.records.decisions.declarationReviews'];
   room.current.records.decisions.declarationReviews = updated;
-  assert.equal(updated.filter(isUseSpent).length, 3);
-  assert.equal(updated.map(row => ({ ...row, status: 'rejected' })).filter(isUseSpent).length, 3);
-  assert.equal(updated.map(row => ({ ...row, withdrawn: true })).filter(isUseSpent).length, 3);
+  const links = updated.map(review => ({ use: declarations.find(use => use.id === review.id), review }));
+  assert.equal(links.filter(link => isUseSpent(link)).length, 3);
+  assert.equal(links.map(link => ({ ...link, review: { ...link.review, status: 'rejected' } })).filter(link => isUseSpent(link)).length, 3);
+  assert.equal(links.map(link => ({ ...link, use: { ...link.use, withdrawal: { active: true } } })).filter(link => isUseSpent(link)).length, 3);
   assert.deepEqual(room.current.records.declarations.uses.map(row => row.payload), before.declarations.uses.map(row => row.payload));
   assert.deepEqual(reviews, before.decisions.declarationReviews);
   assert.deepEqual(interruptionPatch({ reviews: updated, cancellations: interruptions,
@@ -189,7 +196,7 @@ test('declaration forecasts preserve target notification without real effects or
   assert.deepEqual(result.obligations.map(row => row.kind).sort(), ['acknowledge', 'notify']);
   assert.equal(result.executionGroups[0].completed, false);
   const notify = result.obligations.find(row => row.kind === 'notify');
-  const args = f.s.build(rules), projection = { ...result, instances: args.instances, scoreInputs: args.scoreInputs, facts: args.facts };
+  const args = f.s.build(rules), projection = { ...args, ...result };
   const notices = projectSkillNotices(f.s.productRoom(), projection, { isJudge: true });
   assert.equal(notices[0].forecast, true); assert.deepEqual(notices[0].targetIds, ['B']);
   projection.obligationState = recordObligationReceipt(result.obligationState, { id: 'notified', kind: 'notify',
@@ -217,14 +224,15 @@ test('pipeline interruption hides a pending activation, retaining immutable audi
   assert.equal(result.suppression.interruptions[0].useId, 'blocked');
   assert.deepEqual([resolveCalls, emitCalls], [0, 0]);
   assert.equal(result.effects.some(effect => effect.source.subjectId === 'B'), false);
-  assert.ok(isUseSpent(result.records.declarations.find(row => row.useId === 'blocked')));
+  assert.ok(isUseSpent({ use: result.records.declarations.uses.find(row => row.id === 'blocked'),
+    review: result.records.decisions.declarationReviews.find(row => row.id === 'blocked') }, result.runtimeState));
   assert.deepEqual(f.s.productRoom(), before);
 });
 
 test('missing declaration timing quarantines rather than guesses a cancellation; known past and later windows remain intact', () => {
   const result = compile({ candidates: [candidate('source', 'A', 'B', 5)], uses: [
-    use('missing', 'B', { declaredRound: undefined }), use('past', 'B', { declaredRound: undefined, effectiveRound: 4 }),
-    use('future', 'B', { declaredRound: 6, effectiveRound: undefined }),
+    use('missing', 'B', { submittedGameRound: undefined }), use('past', 'B', { submittedGameRound: undefined, effectiveRound: 4 }),
+    use('future', 'B', { submittedGameRound: 6, effectiveRound: undefined }),
   ] });
   assert.deepEqual(result.interruptions, []); assert.deepEqual(result.quarantinedUseIds, ['missing']);
   assert.equal(result.needs[0].query.kind, 'declaration.round');
@@ -297,11 +305,9 @@ test('stored interruption is excluded by score adapter and record review project
   assert.equal(interruption.audit.actor.role, 'judge');
   engine.action(room.id, 'judge', { type: 'resolve_skill', requestId: 'suppress', approved: false,
     revision: engine.getPrivateRoom(room.id).revision, operationId: 'withdraw-suppression-source-01' });
-  const stored = engine.storedRoom(room.id), base = derive(f.rules, stored);
-  const inputs = readRoomScoreInputs(stored, { ...base, animals: f.rules.animals });
-  assert.deepEqual(inputs.activationInputs, []);
-  const result = deriveScores(f.rules, stored);
-  assert.equal(result.records.declarations.filter(row => row.useId === 'interrupted').length, 1);
+  const stored = engine.storedRoom(room.id), result = deriveScores(f.rules, stored);
+  assert.deepEqual(result.activations, []);
+  assert.equal(result.records.declarations.uses.filter(row => row.id === 'interrupted').length, 1);
   assert.deepEqual(result.effects, []);
   assert.equal(result.obligations.some(row => row.useId === 'interrupted'), false);
   assert.deepEqual(stored.current.records.decisions.declarationReviews.find(row => row.id === 'interrupted').interruption, interruption);

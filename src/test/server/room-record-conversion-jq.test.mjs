@@ -98,7 +98,7 @@ test('J conversion retains original adjudications, only Q carriers and O sources
     { id: 'viper-use', operationId: 'old-operation', collaboration: null },
   ]);
   assert.deepEqual(actual.reportReviews, {
-    combatEvents: [{ id: 'human-event', status: 'approved', manualHistory: history }],
+    combatEvents: before.combatEvents.slice(0, 2),
     combatClaims: before.combatReports, battleClaims: before.battleReports, damageClaims: before.damageReports,
     achievementClaims: before.achievementReports, coverageClaims: before.postgameCombatChecks,
     settlementClaims: before.settlementFacts,

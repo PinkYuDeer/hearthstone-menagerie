@@ -4,26 +4,20 @@ import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 /** Root identities agree with kernel/execution-obligations, including passive grants. */
 export const executionRoot = source => source.useId ?? source.legacyRequestId ?? source.instanceId;
 export function projectionUses(derivation) {
-  const result = new Map(), declarations = derivation.records?.declarations ?? [];
-  const add = (identity, declaration = null) => {
+  const result = new Map();
+  const add = (identity, declaration = null, review = null) => {
     const instance = derivation.instances.find(row => row.instanceId === identity.instanceId);
     if (!instance) return;
     const id = executionRoot(identity);
     if (!id || result.has(id)) return;
-    const use = { ...(declaration ?? {}), id, status: declaration?.status ?? 'approved',
-      payload: declaration?.payload ?? {}, kind: declaration?.kind ?? 'use' };
-    result.set(id, { use, instance, identity, effects: derivation.effects.filter(effect => !effect.notApplicable
+    const use = declaration ?? { id, payload: {}, kind: 'use' };
+    result.set(id, { use, review, declared: declaration !== null, instance, identity, effects: derivation.effects.filter(effect => !effect.notApplicable
       && effect.source.instanceId === instance.instanceId && executionRoot(effect.source) === id) });
   };
-  for (const identity of derivation.scoreInputs.provenance) {
-    const declaration = declarations.find(row => row.useId === identity.useId);
-    // Old passive aliases are never separate uses in the new projection. The
-    // actual activation below supplies its kernel root without fabricating skills.
-    if (declaration || !derivation.scoreInputs.activationInputs.some(row => row.instanceId === identity.instanceId))
-      add(identity, declaration);
-  }
-  for (const identity of derivation.scoreInputs.activationInputs) add(identity,
-    identity.use ?? declarations.find(row => row.useId === executionRoot(identity)));
+  for (const link of derivation.links.links) if (link.identity?.instanceId) add(link.identity, link.use, link.review);
+  for (const identity of derivation.links.abilityReferences) if (!derivation.activations.some(row => row.instance.instanceId === identity.instanceId))
+    add(identity);
+  for (const activation of derivation.activations) add(activation.source, activation.use, activation.review);
   for (const instance of derivation.instances.filter(row => row.state === 'pendingBinding'
     && row.definition.activation?.kind === 'passive')) add({ instanceId: instance.instanceId });
   return [...result.values()];
@@ -158,8 +152,8 @@ export function projectSkillNotices(room, derivation, viewer = {}) {
   const result = [];
   let clock;
   const currentClock = () => clock ??= derivation.facts.get('game.clock');
-  for (const { use, instance, effects } of projectionUses(derivation)) {
-    if (use.status !== 'approved' || use.withdrawn || use.withdrawnAt || use.withdrawnWithRequestId
+  for (const { use, review, instance, effects } of projectionUses(derivation)) {
+    if (review != null && review.status !== 'approved' || use.withdrawal?.active
       || kindOf(use) === 'copy' || instance.state === 'revoked') continue;
     const god = godState(instance, effects, derivation.terminal);
     const announcements = (derivation.suppression?.announcements ?? []).filter(effect =>

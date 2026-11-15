@@ -1,6 +1,6 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, roundField } from '#server/engine/rules/facts/manual-input.mjs';
-import { currentIngestGameClock } from '#server/ingest/integration/ingest-game-clock.mjs';
+import { currentSourceClock } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
 import { known, unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { readManualFact } from '#server/engine/rules/adapters/manual-facts.mjs';
 
@@ -15,7 +15,7 @@ const clockFact = defineFact({
     phase: field('enum', '实际阶段', { options: ['recruit', 'combat', 'complete'],
       optionLabels: { recruit: '招募中', combat: '战斗中', complete: '已结束' } }) } }),
   read(room) {
-    const clock = currentIngestGameClock(room);
+    const clock = currentSourceClock(room);
     return clock ? known(clock, 'game.clock') : unknown('game_clock_missing');
   },
   keys: () => [{}], sourceModule: import.meta.url,

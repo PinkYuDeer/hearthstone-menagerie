@@ -1,3 +1,5 @@
+import { recordResolutionProof, judgeResolutionProof, resolutionRefs, isJudgeDecisionProof,
+  serializeResolution } from '#server/engine/rules/adapters/fact-readers/resolution-proofs.mjs';
 import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 /** 熊猫：名次低于主体者加分，高于主体者扣分，自己夺冠时额外加分。
  * 同时出局与逐人修正仅采用当前裁判裁定，默认不等待额外裁定。
@@ -103,25 +105,30 @@ const registrations = [
     } },
 ];
 
-// 记录读取：保持人工裁定、撤回与来源优先级，只搬移原适配器的解析。
+// 领域候选仍直接使用原 J/O；证明句柄仅在输出 refs 或回执见证时序列化。
 const list = value => Array.isArray(value) ? value : [];
+function rulingInput({ identity, activation, registration, review }) {
+  const common = { withdrawn: registration?.withdrawn === true };
+  if (registration?.sourceWithdrawal === 'withdrawn') return { ...common, state: 'unknown',
+    reason: 'withdrawn', overrides: [], simultaneousPlayerIds: [], proof: null };
+  const adjudication = review?.pandaRulingProof;
+  if (adjudication) return { ...common, state: 'known',
+    overrides: review.payload?.overrides ?? [], simultaneousPlayerIds: review.payload?.simultaneousPlayerIds ?? [],
+    proof: judgeResolutionProof({ kind: 'pandaRuling', identity, activation, record: adjudication }) };
+  const input = registration?.input;
+  if (input?.source === 'unattested-automatic') return { ...common, state: 'unknown',
+    reason: 'unproven_human_ruling', overrides: [], simultaneousPlayerIds: [], proof: null };
+  return { ...common, state: 'known',
+    overrides: input?.source === 'recorded-human' ? input.overrides : review?.payload?.overrides ?? [],
+    simultaneousPlayerIds: input?.source === 'recorded-human'
+      ? input.simultaneousPlayerIds : review?.payload?.simultaneousPlayerIds ?? [],
+    proof: recordResolutionProof({ kind: 'pandaRuling', identity, activation, registration }) };
+}
 const records = {
   resolutions(_room, _declaration, { id, registration, review }) {
-    const common = { ...id, kind: 'pandaRuling', withdrawn: registration?.withdrawn === true };
-    if (registration?.sourceWithdrawal === 'withdrawn') return [{ ...common, state: 'unknown',
-      reason: 'withdrawn', overrides: [], simultaneousPlayerIds: [] }];
-    const adjudication = review?.pandaRulingProof;
-    if (adjudication) return [{ ...common, state: 'known', authority: 'human',
-      overrides: review.payload?.overrides ?? [], simultaneousPlayerIds: review.payload?.simultaneousPlayerIds ?? [],
-      provenance: { recordType: 'judgeUpdate', recordId: adjudication.recordId } }];
-    const input = registration?.input;
-    if (input?.source === 'unattested-automatic') return [{ ...common, state: 'unknown',
-      reason: 'unproven_human_ruling', overrides: [], simultaneousPlayerIds: [] }];
-    return [{ ...common, state: 'known', authority: 'human',
-      overrides: input?.source === 'recorded-human' ? input.overrides : review?.payload?.overrides ?? [],
-      simultaneousPlayerIds: input?.source === 'recorded-human'
-        ? input.simultaneousPlayerIds : review?.payload?.simultaneousPlayerIds ?? [],
-      provenance: registration?.proof ?? { recordType: 'skill', recordId: `panda:${id.useId}` } }];
+    const row = rulingInput({ identity: id, registration, review });
+    const proof = row.proof ?? recordResolutionProof({ kind: 'pandaRuling', identity: id, registration });
+    return [serializeResolution(proof, row, { includeEvidence: row.proof != null })];
   },
   decisionPayload(_room, _use, { update, payload, pick }) {
     return update.kind === 'panda_adjudication' ? pick(payload, ['simultaneousPlayerIds', 'overrides']) : null;
@@ -143,16 +150,39 @@ const records = {
       provenance: { recordType: 'judgeUpdate', recordId: ruling.id } }];
   },
   requiredTimings(_room, _use, { input, host, ranks, alive, hasGodImmunity }) {
-    if (input.origin === 'symbiosis') return ranks.slice(1).filter(id => !alive || alive.has(id));
-    return input.subjectId !== host && hasGodImmunity ? [host] : [];
+    if (input.instance.origin === 'symbiosis') return ranks.slice(1).filter(id => !alive || alive.has(id));
+    return input.instance.subject !== host && hasGodImmunity ? [host] : [];
   },
 };
 
 // 计分：先读取当前有效裁定，再按每位真实接收者的名次与生效窗口分别发出分数。
+function rulings(activation, ctx) {
+  // A passive alias is the original J row, not a synthesized S or a copied source model.
+  const useId = activation.use?.id ?? activation.review?.id ?? null;
+  const ruling = (ctx.records.decisions?.ruleHistory ?? []).findLast(row => row.kind === 'panda_adjudication'
+    && row.instanceId === activation.instance.instanceId && row.actor?.role === 'judge' && row.scope
+    && Object.keys(ctx.scope).every(key => row.scope[key] === ctx.scope[key]));
+  let rows;
+  if (ruling) {
+    const original = [...ctx.links.links.filter(link => link.identity).map(link => link.identity), ...ctx.links.abilityReferences]
+      .find(row => row.instanceId === activation.instance.instanceId && row.animalKey === 'panda');
+    rows = [{ state: 'known', overrides: ruling.overrides, simultaneousPlayerIds: ruling.simultaneousPlayerIds,
+      withdrawn: false, proof: judgeResolutionProof({ kind: 'pandaRuling',
+        identity: { instanceId: activation.instance.instanceId, useId: original?.useId ?? null },
+        record: ruling, recordField: 'id' }) }];
+  } else if (useId != null) {
+    const identity = ctx.links.links.find(link => link.use.id === useId)?.identity
+      ?? ctx.links.abilityReferences.find(row => row.useId === useId);
+    rows = identity ? [rulingInput({ identity, activation,
+      registration: ctx.observations.registrations.find(row => row.kind === 'panda' && row.useId === useId) ?? null,
+      review: activation.review })] : [];
+  } else rows = [];
+  return rows.map(row => ({ ...row, refs: resolutionRefs(row.proof) }));
+}
 function rulingFor(activation, ctx) {
   // Optional rulings that no longer belong to the current scope are audit
   // history. Default placement scoring does not wait for a new ruling.
-  const rows = ctx.resolutions.filter(row => row.kind === 'pandaRuling' && row.state !== 'unknown');
+  const rows = rulings(activation, ctx).filter(row => row.state !== 'unknown');
   if (rows.length > 1) return { needs: [need(activation,
     { state: 'conflict', source: 'resolution', reason: 'panda_ruling_ambiguous' }, { kind: 'panda.ruling' })] };
   const row = rows[0];
@@ -171,11 +201,11 @@ export default defineAnimal({
   catalog, key: 'panda', status: 'released', archetype: 'passiveTrigger',
   uses, interactions, params, paramsSchema, declare, registrations, records,
   execution: { obligations(activation, ctx) {
-    const ruling = ctx.resolutions.find(row => row.kind === 'pandaRuling' && row.state === 'known'
-      && !row.withdrawn && row.provenance?.recordType === 'judgeUpdate');
+    const ruling = rulings(activation, ctx).find(row => row.state === 'known'
+      && !row.withdrawn && isJudgeDecisionProof(row.proof));
     return [animalObligation(activation, { kind: 'decide', slot: 'simultaneous', audience: ['judge'], blocks: [],
       content: { placements: ctx.players.map(({ id }) => ({ playerId: id, rank: ctx.placement.rankOf(id).value })) },
-      resolved: !!ruling, resolution: ruling ?? null })];
+      resolved: !!ruling, resolution: ruling ? serializeResolution(ruling.proof, ruling, { withRefs: true }) : null })];
   } },
   emit(activation, ctx) {
     const subject = activation.instance.subject, own = ctx.placement.rankOf(subject), ruling = rulingFor(activation, ctx);
@@ -184,7 +214,8 @@ export default defineAnimal({
     if (ruling.needs.length) return { effects: [], needs: ruling.needs };
     const delayed = activation.window.from > 1;
     // Entry membership is per recipient; one terminal round cannot decide it.
-    const entry = delayed && Array.isArray(ctx.binding?.confirmedAlivePlayerIds) ? new Set(ctx.binding.confirmedAlivePlayerIds) : null;
+    const entry = delayed && Array.isArray(ctx.game.binding?.confirmedAlivePlayerIds)
+      ? new Set(ctx.game.binding.confirmedAlivePlayerIds) : null;
     const effects = [], needs = [];
     for (const { id } of ctx.players) {
       const rank = ctx.placement.rankOf(id), death = ctx.timeline.eliminationRound(id);

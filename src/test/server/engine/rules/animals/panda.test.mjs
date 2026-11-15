@@ -9,6 +9,7 @@ import mouse from '#server/engine/rules/animals/mouse.mjs';
 import { runPipeline, SETTLEMENT_PARAMS } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
+import { linkDeclarations } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { sourceScoreFixture } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { projectPublicRoom as projectRoom } from '#test/server/engine/rules/kit/public-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -38,14 +39,7 @@ const delta = (result, id, origin = null) => result.effects.filter(row => row.re
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'panda', baseline: () => terminalForMatrix(native())
     .record('eliminationRound', { playerId: 'E' }, { gameRound: 12 }, { id: 'matrix:death:E' }),
   recipient: 'E', deltas: [panda.params.reward], others: { A: [0], B: [-1], C: [-1], D: [-1], F: [1], G: [1], H: [1] } });
-// Kernel resolution boundary: stale or conflicting rulings are not fact-command outputs.
-const rulingInput = (builder, ruling) => {
-  const input = builder.build(ruleSet), instanceId = instanceIdFor('native', 'A', 'panda');
-  return { ...input, scoreInputs: { ...input.scoreInputs, resolutions: [{ kind: 'pandaRuling', instanceId,
-    useId: null, state: 'known', overrides: [], simultaneousPlayerIds: [],
-    refs: [{ kind: 'panda.ruling', identity: { recordId: 'panda-ruling' }, key: { instanceId }, source: 'human', visibility: 'judge' }],
-    ...ruling }] } };
-};
+// Canonical J and typed O inputs below are authored explicitly; the real Panda owner resolves them.
 
 describeAnimal(panda, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: 0 }, B: { skillScore: -1 }, E: { skillScore: 1 } } },
@@ -86,36 +80,72 @@ test('panda 图鉴: same actual death round without a human simultaneous ruling 
 });
 
 test('panda 图鉴: explicit simultaneous and override decisions → only named participants change', () => {
-  const builder = native(), result = runPipeline(rulingInput(builder,
-    { simultaneousPlayerIds: ['D', 'E'], overrides: [{ playerId: 'D', delta: panda.params.reward }] }));
+  const input = native().build(ruleSet), instanceId = instanceIdFor('native', 'A', 'panda');
+  const ruling = { id: 'panda-ruling', kind: 'panda_adjudication', instanceId,
+    actor: { id: 'judge', role: 'judge' }, scope: input.game.scope,
+    simultaneousPlayerIds: ['D', 'E'], overrides: [{ playerId: 'D', delta: panda.params.reward }] };
+  const result = runPipeline({ ...input, records: { ...input.records,
+    decisions: { ...input.records.decisions, ruleHistory: [ruling] } } });
   assert.equal(delta(result, 'D'), panda.params.reward); assert.equal(delta(result, 'E'), 0);
   assert.equal(delta(result, 'B'), panda.params.penalty); assert.equal(delta(result, 'F'), panda.params.reward);
   assert.equal(result.effects.find(row => row.recipient === 'E').kind, 'note');
 });
 
 test('panda 图鉴: empty human ruling after a previous decision → normal placement scoring resumes', () => {
-  const builder = native(), result = runPipeline(rulingInput(builder, { overrides: [], simultaneousPlayerIds: [] }));
+  const input = native().build(ruleSet), instanceId = instanceIdFor('native', 'A', 'panda');
+  const ruling = { id: 'panda-ruling', kind: 'panda_adjudication', instanceId,
+    actor: { id: 'judge', role: 'judge' }, scope: input.game.scope, overrides: [], simultaneousPlayerIds: [] };
+  const result = runPipeline({ ...input, records: { ...input.records,
+    decisions: { ...input.records.decisions, ruleHistory: [ruling] } } });
   assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'D'), panda.params.penalty);
   assert.equal(delta(result, 'E'), panda.params.reward);
 });
 
 test('panda 图鉴: withdrawn ruling → old override is audit only and cannot modify default placement', () => {
-  const result = runPipeline(rulingInput(native(), { state: 'unknown', withdrawn: true,
-    overrides: [{ playerId: 'D', delta: panda.params.reward }] }));
+  const input = native().build(ruleSet);
+  const review = { id: 'panda-ruling', status: 'approved', reviewAuthority: 'human',
+    abilityRef: { playerId: 'A', actorType: 'player', animalKey: 'panda' } };
+  const registration = { kind: 'panda', useId: review.id, registrationKey: 'panda:panda-ruling',
+    withdrawn: true, sourceWithdrawal: 'withdrawn',
+    proof: { recordType: 'settlementRegistration', recordId: 'panda:panda-ruling' },
+    input: { source: 'recorded-human', overrides: [{ playerId: 'D', delta: panda.params.reward }], simultaneousPlayerIds: [] } };
+  const records = { ...input.records, decisions: { ...input.records.decisions, declarationReviews: [review] } };
+  const room = { ...input.room, current: { ...input.room.current, records } };
+  const links = linkDeclarations(room, input.instances, { animals: ruleSet.animals });
+  assert.equal(records.declarations.uses.length, 0);
+  assert.equal(links.abilityReferences[0].useId, review.id);
+  const result = runPipeline({ ...input, records, links,
+    observations: { ...input.observations, registrations: [registration] } });
   assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'D'), panda.params.penalty);
 });
 
 test('panda 图鉴: stale optional ruling → default placement remains available without a ruling need', () => {
-  const result = runPipeline(rulingInput(native(), { state: 'unknown', reason: 'stale_scope',
-    overrides: [{ playerId: 'D', delta: panda.params.reward }] }));
+  const input = native().build(ruleSet), instanceId = instanceIdFor('native', 'A', 'panda');
+  const ruling = { id: 'panda-ruling', kind: 'panda_adjudication', instanceId,
+    actor: { id: 'judge', role: 'judge' }, scope: { ...input.game.scope, attemptId: 'previous-attempt' },
+    overrides: [{ playerId: 'D', delta: panda.params.reward }], simultaneousPlayerIds: [] };
+  const result = runPipeline({ ...input, records: { ...input.records,
+    decisions: { ...input.records.decisions, ruleHistory: [ruling] } } });
   assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'D'), panda.params.penalty);
   assert.deepEqual(result.needs, []);
 });
 
-test('panda 图鉴: active conflicting ruling → preserve conflict instead of choosing an override', () => {
-  const result = runPipeline(rulingInput(native(), { state: 'conflict', reason: 'independent_rulings' }));
-  assert.equal(result.settlement.state, 'blocked');
-  assert.ok(result.needs.some(row => row.query.kind === 'panda.ruling' && row.state === 'conflict'));
+test('panda 图鉴: two scoped judge rulings → the last original ruling supersedes the earlier ruling', () => {
+  const input = native().build(ruleSet), instanceId = instanceIdFor('native', 'A', 'panda');
+  const first = { id: 'first-panda-ruling', kind: 'panda_adjudication', instanceId,
+    actor: { id: 'judge-one', role: 'judge' }, scope: input.game.scope,
+    overrides: [{ playerId: 'D', delta: panda.params.reward }], simultaneousPlayerIds: [] };
+  const second = { id: 'second-panda-ruling', kind: 'panda_adjudication', instanceId,
+    actor: { id: 'judge-two', role: 'judge' }, scope: input.game.scope,
+    overrides: [{ playerId: 'D', delta: panda.params.penalty }], simultaneousPlayerIds: [] };
+  const result = runPipeline({ ...input, records: { ...input.records,
+    decisions: { ...input.records.decisions, ruleHistory: [first, second] } } });
+  assert.equal(result.settlement.state, 'ready');
+  const effect = result.effects.find(row => row.recipient === 'D');
+  assert.equal(effect.delta, second.overrides[0].delta);
+  assert.ok(effect.refs.some(row => row.kind === 'panda.ruling' && row.identity.recordId === second.id));
+  assert.equal(effect.refs.some(row => row.kind === 'panda.ruling' && row.identity.recordId === first.id), false);
+  assert.deepEqual(result.records.decisions.ruleHistory, [first, second]);
 });
 
 test('panda 图鉴: champion subject → only its own fixed winner reward and lower-ranked participants gain', () => {
@@ -126,7 +156,12 @@ test('panda 图鉴: champion subject → only its own fixed winner reward and lo
 });
 
 test('panda 图鉴: a judge ruling attempts to overwrite the subject → reject the invalid input', () => {
-  assert.throws(() => runPipeline(rulingInput(native(), { overrides: [{ playerId: 'A', delta: panda.params.penalty }] })), TypeError);
+  const input = native().build(ruleSet), instanceId = instanceIdFor('native', 'A', 'panda');
+  const ruling = { id: 'panda-ruling', kind: 'panda_adjudication', instanceId,
+    actor: { id: 'judge', role: 'judge' }, scope: input.game.scope,
+    overrides: [{ playerId: 'A', delta: panda.params.penalty }], simultaneousPlayerIds: [] };
+  assert.throws(() => runPipeline({ ...input, records: { ...input.records,
+    decisions: { ...input.records.decisions, ruleHistory: [ruling] } } }), TypeError);
 });
 
 test('panda 图鉴: native score without death timings → complete result needs no unrelated per-player facts', () => {

@@ -1,9 +1,15 @@
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
+import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readPreparationInputs } from '#server/engine/rules/adapters/preparation-inputs.mjs';
+import { preparationWork } from '#server/engine/rules/kernel/preparation-work.mjs';
+import { derive } from '#server/engine/rules/kernel/derive.mjs';
+import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
+import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
@@ -11,18 +17,22 @@ import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 
 const animals = [
   { key: 'elephant', status: 'released', selection: { count: 1, excludeSelf: true, ignoreBans: true } },
-  { key: 'deer', status: 'released' },
+  { key: 'deer', status: 'released', interactions: { symbiosis: 'window' } },
 ];
 const room = () => ({ id: 'selection-gate', phase: 'pregame', roundNumber: 2,
   players: [{ id: 'A', name: 'Owner' }, { id: 'B', name: 'Other' }], god: { id: 'J', name: 'Judge' },
-  current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' }, godAnimalKey: 'deer' }, declarations: createDeclarationRecords() },
+  current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' }, godAnimalKey: 'deer' }, declarations: createDeclarationRecords(),
+    facts: createFactRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() },
     god: {} } });
-const derivation = () => ({ instances: [], placements: [], obligations: [], obligationState: {}, records: { declarations: [] },
-  scoreInputs: { activationInputs: [] } });
 
 test('an unconfirmed ability choice is a non-waivable start gate and reveals no candidate identities in preparation', () => {
-  const input = room(), state = derivation();
-  const prepare = () => readPreparationInputs(input, state, { animals });
+  const input = room(), rules = createRuleSet(animals, { facts: FACT_DEFINITIONS });
+  const state = { obligationState: {} };
+  const prepare = () => {
+    const derived = derive(rules, input), runtime = prepareAnimalRuntime({ ...derived, constraints: rules.constraints });
+    Object.assign(state, derived, { activations: runtime.activations });
+    return preparationWork(input, state, { animals });
+  };
   state.preparationInputs = prepare();
   assert.deepEqual(state.preparationInputs.selections, [{ ownerId: 'A', actorType: 'player', confirmed: false }]);
   const progress = projectPreparation(input, state, 'pre');
@@ -40,7 +50,7 @@ test('an unconfirmed ability choice is a non-waivable start gate and reveals no 
   state.preparationInputs = prepare();
   assert.equal(canAdvance(input, state, 'pregame', 'playing').ok, true);
   assert.equal(projectPreparation(input, state, 'pre').ready, true);
-  assert.equal(readPreparationInputs(input, state, { animals: [] }).selections.length, 0,
+  assert.equal(preparationWork(input, state, { animals: [] }).selections.length, 0,
     'explicitly absent definitions are never filled from the global registry');
 });
 
@@ -54,27 +64,30 @@ test('explicit grant declaration availability is shared by validation and prepar
   input.roundNumber = 1;
   input.current.records.draft.godAnimalKey = 'deer';
   input.current.god = { boundPlayerId: null };
-  const state = derivation();
   const instance = { instanceId: 'symbiosis:J:deer', animalKey: 'deer', definition,
     origin: 'symbiosis', owner: 'J', subject: null, state: 'pendingBinding', grantWindow: { from: 9, until: 100 } };
-  state.instances = [instance];
-  const rules = createRuleSet([definition]);
-  assert.equal(readPreparationInputs(input, state, rules).declarations.length, 0);
+  const rules = createRuleSet([definition], { facts: FACT_DEFINITIONS });
+  const prepare = () => {
+    const derived = derive(rules, input), instances = [instance];
+    const runtime = prepareAnimalRuntime({ ...derived, instances, constraints: rules.constraints });
+    return preparationWork(input, { ...derived, instances, activations: runtime.activations }, rules);
+  };
+  assert.equal(prepare().declarations.length, 0);
   assert.throws(() => validateDeclaration(rules, input, { actorType: 'god', ownerId: 'J', animalKey: 'deer', payload: {} }),
     { code: 'unavailable_declaration', status: 409 });
   instance.grantWindow.from = 1;
-  input.current.god.effectStartRound = '1';
+  input.current.god.effectStartRound = 1;
   input.current.god.boundPlayerId = 'A';
   instance.subject = 'A';
   instance.state = 'active';
-  assert.equal(readPreparationInputs(input, state, rules).declarations.length, 1);
+  assert.equal(prepare().declarations.length, 1);
   const checked = validateDeclaration(rules, input,
     { actorType: 'god', ownerId: 'J', animalKey: 'deer', payload: {} });
   assert.equal(checked.animalKey, 'deer');
   assert.equal(checked.effectiveFromRound, 1, 'validation uses the same explicit grant window as preparation');
   definition.records = { preparation: () => false };
   delete definition.declare.available;
-  assert.equal(readPreparationInputs(input, state, rules).declarations.length, 1,
+  assert.equal(prepare().declarations.length, 1,
     'the older timing-only reader cannot waive an unsubmitted declaration');
 });
 

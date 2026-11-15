@@ -1,4 +1,5 @@
-import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
+import { observationInputRoom, authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
+import { sourcesOf, sourceValue } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases, appendReportCase } from '#test/server/support/fact-fixtures.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
@@ -44,7 +45,9 @@ test('FactRef contract: equal battle values with different provenance → known 
   const listed = facts.list('battle.result', at(4));
   assert.deepEqual(listed.value, listed.items.map(item => item.value));
   assert.deepEqual(listed.refs.map(identity), result.refs.map(identity));
-  value.current.records.facts.battleClaims.reverse(); value.observationInputs.automatic.battleReports.reverse();
+  value.current.records.facts.battleClaims.reverse();
+  const original = sourcesOf(value, 'battle-report')[0].origin.source;
+  authorAutomaticField(value, 'battleReports', [...sourceValue(value, { source: original, path: ['payload', 'value'] })].reverse());
   assert.deepEqual(createRoomFacts(value).get('battle.result', { playerId: 'p1' }).refs, result.refs);
   assert.throws(() => { result.refs[0].identity.reportId = 'changed'; }, TypeError);
 });
@@ -67,9 +70,9 @@ for (const [kind, fields, visibility] of [
 test('FactRef contract: kill projection → retains coverage annotations and current source proof', () => {
   const value = room();
   setReportCases(value, 'combatEvents', [{ observation: { id: 'kill', killerId: 'p2', victimId: 'p1', gameRound: 4, ingestEvidenceVersion: 2, ingestKillCoverageThroughRound: 4, alivePlayerIds: ['p2', 'p3'], ingestCombat: { state: 'active', authority: 'ingest_auto', logicalKey: 'kill:p1' } } }]);
-  value.observationInputs.automatic.ingestCombatLedger = { scope: scope(value), registrations: { 'kill:p1': {
+  authorAutomaticField(value, 'ingestCombatLedger', { scope: scope(value), registrations: { 'kill:p1': {
     recordId: 'kill', logicalKey: 'kill:p1', appliedPlan: { evidenceRefs: [{ sealId: 'seal', eventId: 'evidence' }] },
-  } } };
+  } } });
   const result = createRoomFacts(value).get('kill', { id: 'kill' });
   assert.equal(result.value.ingestEvidenceVersion, 2);
   assert.equal(result.value.ingestKillCoverageThroughRound, 4);
@@ -86,7 +89,7 @@ test('FactRef narrow persisted boundary: duplicate kill id with different covera
   for (const difference of [{ ingestEvidenceVersion: 1 }, { ingestKillCoverageThroughRound: 5 }]) {
     const rows = [base, { ...base, ...difference }];
     for (const combatEvents of [rows, [...rows].reverse()]) {
-      const value = room(); value.observationInputs.automatic.combatEvents = combatEvents;
+      const value = room(); authorAutomaticField(value, 'combatEvents', combatEvents);
       const facts = createRoomFacts(value);
       assert.equal(facts.get('kill', { id: 'duplicate' }).state, 'conflict');
       assert.equal(facts.get('kill', { id: 'duplicate' }).reason, 'independent_values');
@@ -304,7 +307,7 @@ for (const [kind, fields] of [['battle.result', { outcome: 'tie' }],
 for (const [kind, fields, collection = 'battleClaims'] of [['battle.result', { outcome: 'loss' }],
   ['survival.killable', { metric: 'survival', killable: true, survived: true }],
   ['tribe.count', { tribes: ['野兽'], selfCount: 2, opponentCount: 2 }],
-  ['damage', { entries: [{ killerId: 'p2', damage: 12, gameRound: 4 }] }, 'damageClaims']])
+  ['damage', { entries: [{ killerId: 'p2', targetId: 'p2', damage: 12, gameRound: 4 }] }, 'damageClaims']])
   test(`FactRef ${kind}: withdrawn or rejected history → approved replacement is the sole current source`, () => {
     for (const retirement of [{ review: { status: 'withdrawn' } }, { review: { status: 'rejected' } }, { review: { status: 'superseded' } },
       { review: { status: 'suspended' } }, { review: { status: 'revoked' } },

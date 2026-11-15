@@ -1,5 +1,8 @@
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
-import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
+import { automaticCoinCapReports } from '#server/engine/rules/automatic-coin-cap.mjs';
+import { factRecordRows } from '#server/engine/rules/shared/fact-records.mjs';
+import { sourceInputs } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
@@ -50,11 +53,12 @@ function pipeline(value, seal, options = { at, id: () => 'fixture-default-report
   const admitted = acceptIngestSnapshot(value, seal, { at: options.at, id: () => `coin-admission-${seal.digest}`, observationSources });
   const input = resolvedObservationRoom(apply(value, admitted.patch), observationSources);
   const result = coinCapEvidencePatch(input, seal, options);
-  const committed = resolvedObservationRoom(apply(input, result.patch), observationSources);
+  const updated = apply(input, result.patch);
+  const committed = resolvedObservationRoom(apply(updated, finalizeSnapshotSourceInputs(updated, observationSources)), observationSources);
   observationSources.commit();
   return { ...result, room: committed };
 }
-const reports = value => value.observationInputs?.automatic.achievementReports ?? [];
+const reports = automaticCoinCapReports;
 
 test('coin-cap admission: reliable own private terminal observation → original value/report only; spectator, public and foreign-subject evidence cannot supply private cap', () => {
   const value = input(), seal = snapshot(value), before = structuredClone(value);
@@ -63,9 +67,9 @@ test('coin-cap admission: reliable own private terminal observation → original
   assert.deepEqual(Object.keys(result.patch).sort(), ['current.records.observations.admissions', 'current.records.observations.watermarks']);
   const [report] = reports(result.room);
   assert.equal(report.id, 'coin-report'); assert.equal(report.coinCap, 25); assert.equal(report.playerId, 'A');
-  assert.equal(report.authority, 'ingest_auto'); assert.equal(report.createdAt, at); assert.equal(report.status, 'approved');
+  assert.equal(report.authority, 'automatic'); assert.equal(report.createdAt, at); assert.equal(report.status, 'approved');
   assert.equal(report.evidenceDigest.length, 64); assert.deepEqual(report.revisions, []);
-  assert.equal(Object.hasOwn(result.patch, 'formalCompanion'), false); assert.equal(value.observationInputs?.formal.coinCaps, undefined);
+  assert.equal(Object.hasOwn(result.patch, 'formalCompanion'), false); assert.equal(sourceInputs(value)?.find(row => row.kind === 'coin-cap'), undefined);
   for (const options of [{ localRole: 'spectator' }, { visibility: 'public' }, { subject: 2 }]) {
     const rejected = pipeline(value, snapshot(value, options), { at, id: () => 'never-a-private-report' });
     assert.deepEqual(reports(rejected.room), []);
@@ -78,7 +82,9 @@ test('coin-cap admission: human report keeps ownership; newer own value retains 
     claim: { id: 'human', playerId: 'A', coinCap: 99, authority: 'human', revisions: [] },
     review: { id: 'human', status: 'approved' }, observation: { id: 'human', source: 'judge' } }], { scope: manual.current.records.observations.scope, observationRepository: manualRepository });
   const held = pipeline(manual, snapshot(manual), { at, id: () => { throw new Error('manual record must not be replaced'); } }, manualRepository);
-  assert.equal(reports(manual).length, 1); assert.deepEqual(reports(held.room), reports(manual));
+  assert.equal(factRecordRows(manual, 'achievementClaims').length, 1);
+  assert.deepEqual(factRecordRows(held.room, 'achievementClaims'), factRecordRows(manual, 'achievementClaims'));
+  assert.deepEqual(reports(held.room), reports(manual));
   assert.deepEqual(held.room.current.records.facts.achievementClaims, manual.current.records.facts.achievementClaims);
   assert.equal(held.room.current.records.facts.achievementClaims[0].coinCap, 99);
   const repository = createObservationRepository();

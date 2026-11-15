@@ -7,9 +7,8 @@ import { seedObservationSources } from '#test/server/support/observation-fixture
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { RULES_VERSION, animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 
-import { approvedCopy, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
-import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
+import { approvedCopy } from '#server/engine/rules/kernel/grants.mjs';
+import { derive } from '#server/engine/rules/kernel/derive.mjs';
 import { createHash } from 'node:crypto';
 import { applyProductionFact, createProductionFacts } from '#test/server/engine/rules/kit/production-facts.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
@@ -28,8 +27,6 @@ function applyPatch(input, path, value) {
   for (const part of parts.slice(0, -1)) target = target[part] ??= {};
   target[parts.at(-1)] = copy(value);
 }
-const detach = value => Array.isArray(value) ? value.map(detach) : value && typeof value === 'object'
-  ? Object.fromEntries(Object.entries(value).map(([key, child]) => [key, detach(child)])) : value;
 const fixedAt = '2026-11-03T12:00:00.000Z';
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
@@ -275,14 +272,8 @@ export class RuleScenario {
 
   build(ruleSet) {
     const room = freeze(resolvedObservationRoom(this.persisted(), this.observationRepository));
-    const instances = deriveGrants(room, { params: ruleSet.params, animals: ruleSet.animals }).map(grant => ({ ...grant,
-      definition: detach(ruleSet.animals.find(row => row.key === grant.animalKey)) }));
-    const records = roomRecords(room);
-    const inputs = { ruleSet, room, instances: freeze(instances), records: freeze(records),
-      facts: createProductionFacts(room),
-      scoreInputs: readRoomScoreInputs(room, { instances, records }),
-      boundary: 'authored adapter inputs; not a product lifecycle or HTTP fixture' };
-    return Object.freeze(inputs);
+    return Object.freeze({ ruleSet, room, ...derive(ruleSet, room), facts: createProductionFacts(room),
+      boundary: 'authored canonical inputs; not a product lifecycle or HTTP fixture' });
   }
 }
 

@@ -43,7 +43,7 @@ export function deriveGodBinding(room) {
 /** Pending-evidence row for the stage-09 list when neither manual nor board
  * binding exists. Pure metadata; it never writes a record or a conclusion. */
 export function godBindingPendingEvidence(room, derivation) {
-  const binding = derivation?.scoreInputs?.bindings?.god;
+  const binding = derivation?.game?.binding;
   if (room.roundNumber !== 1 || room.god?.id == null || room.current?.records?.draft?.godAnimalKey == null
     || decisionRecords(room)?.godBinding || binding?.boundPlayerId
     || derivation?.preparationInputs?.bindingNotRequired === true) return [];

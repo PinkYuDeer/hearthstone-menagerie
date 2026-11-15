@@ -73,7 +73,7 @@ export function deriveExecutionPenalties(groups, obligations, constraints, recor
       if (!candidates.has(identity)) candidates.set(identity, { identity,
         id: `derived-penalty:${createHash('sha256').update(identity).digest('hex')}`,
         playerId: instruction.playerId, gameRound: instruction.gameRound, requirement: definition.penalty.requirement,
-        delta: definition.penalty.delta, active: true, source: 'rules', authority: 'ingest_auto', scope,
+        delta: definition.penalty.delta, active: true, source: 'rules', authority: 'automatic', scope,
         sourceRequestIds: [], obligationBindings: [], evidenceRefs: [] });
       const row = candidates.get(identity);
       if (!row.sourceRequestIds.includes(source.useId)) row.sourceRequestIds.push(source.useId);
@@ -83,9 +83,11 @@ export function deriveExecutionPenalties(groups, obligations, constraints, recor
       row.evidenceRefs.push(...(group.observations[index].refs ?? []));
     }
   }
+  // Hash-only historical witness domain; operational labels and original proofs remain unchanged.
   const observation = value => Array.isArray(value) ? value.map(observation)
     : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value)
-      .filter(([key]) => !['snapshotDigest', 'snapshotId'].includes(key)).map(([key, child]) => [key, observation(child)])) : value;
+      .filter(([key]) => !['snapshotDigest', 'snapshotId'].includes(key)).map(([key, child]) =>
+        [key, ['source', 'authority'].includes(key) && child === 'automatic' ? 'ingest_auto' : observation(child)])) : value;
   for (const candidate of candidates.values()) {
     candidate.obligationBindings.sort((left, right) => encoded(left).localeCompare(encoded(right)));
     candidate.sourceRequestIds.sort();

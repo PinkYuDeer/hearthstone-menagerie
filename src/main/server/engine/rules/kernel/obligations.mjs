@@ -10,6 +10,8 @@ import { createHash } from 'node:crypto';
 import { obligationEvidenceRevision } from '#server/engine/rules/shared/receipt-records.mjs';
 import { OBLIGATION_KINDS } from '#server/engine/rules/contracts.mjs';
 import { canonicalText, immutable, isImmutable } from '#server/engine/rules/shared/immutable.mjs';
+import { factInput, factRecordRows, factReviewState, factId, factPlayerId, factGameRound, factRequestId, factSource }
+  from '#server/engine/rules/shared/fact-records.mjs';
 
 const encodedCache = new WeakMap();
 const encoded = value => {
@@ -218,28 +220,57 @@ export function derivePreparationObligations(inputs) {
   }));
 }
 
-/** Declaration reviews and factual blockers are shared by all animals. Other
- * work comes from execution facets; this function never reads legacy caches. */
-export function deriveRecordObligations({ records, needs, animals = [] }) {
+/** Declaration reviews and factual blockers are shared by all animals. The owner
+ * queries F/J/O here, including automatic-only pending reports; no flat review
+ * rows or declaration state are reconstructed at the room boundary.
+ * @param {object} input
+ * @param input.room
+ * @param input.records
+ * @param input.links
+ * @param input.needs
+ * @param [input.animals]
+ * @param {{blockedUseIds?: string[]}} [input.runtimeState] */
+export function deriveRecordObligations({ room, records, links, needs, animals = [], runtimeState = {} }) {
   const wanted = needObligations(needs);
-  for (const review of records.decisions.filter(row => row.kind === 'recordReview')) wanted.push(defineObligation({
-    useId: `record:${review.collection}:${review.recordId}`, kind: 'review', audience: ['judge'],
-    slot: 'record', receiptRole: null, content: review,
-    blocks: review.blocks ?? ['pregame->playing', 'playing->postgame', 'playing->settlement', 'postgame->settlement', 'settlement->committed'] }));
-  for (const use of records.declarations) {
-    if (use.withdrawn || use.status === 'rejected') continue;
-    const decision = records.decisions.findLast(row => row.useId === use.useId && row.kind === 'review'
-      && ['human', 'system'].includes(row.authority) && row.status === 'approved');
-    const phases = { pregame: 'pre', playing: 'during', postgame: 'post' };
-    const stored = phases[use.declarationPhase] ?? use.declarationPhase;
-    const stages = stored ? [stored] : animals.find(row => row.key === use.animalKey)?.declare?.stages ?? ['pre', 'during', 'post'];
+  const reviewCollections = /** @type {const} */ ({ combatReports: 'combatClaims', battleReports: 'battleClaims',
+    damageReports: 'damageClaims', settlementFacts: 'settlementClaims' });
+  for (const collection of /** @type {(keyof typeof reviewCollections)[]} */ (Object.keys(reviewCollections))) {
+    const factsCollection = reviewCollections[collection];
+    for (const row of factRecordRows(room, factsCollection).filter(record => factReviewState(record) === 'pending')) {
+      const record = factInput(row), recordId = factId(row), versionCarrier = row.claim ?? factSource(row)?.reference ?? record;
+      /** @type {import('../../room/records/receipt-record-types.js').RecordReviewContent} */
+      const content = { kind: 'recordReview', authority: 'human', collection, recordId,
+        useId: factRequestId(row) ?? null,
+        playerId: factPlayerId(row) ?? null,
+        metric: ('metric' in record ? record.metric : null) ?? null,
+        gameRound: ('fact' in record && !('gameRound' in record) ? record.fact?.gameRound : factGameRound(row)) ?? null,
+        ...('version' in versionCarrier ? { version: versionCarrier.version, blocks: ['settlement->committed'] } : {}) };
+      wanted.push(defineObligation({ useId: `record:${collection}:${recordId}`, kind: 'review', audience: ['judge'],
+        slot: 'record', receiptRole: null, content,
+        blocks: content.blocks ?? ['pregame->playing', 'playing->postgame', 'playing->settlement', 'postgame->settlement', 'settlement->committed'] }));
+    }
+  }
+  for (const use of records.declarations?.uses ?? []) {
+    const link = links.links.find(row => row.use === use);
+    const { review, identity } = link ?? {};
+    if (!identity || identity.relationState || identity.instanceId == null || identity.animalKey == null
+      || use.withdrawal?.active === true || review?.status === 'rejected' || review?.interruption
+      || runtimeState.blockedUseIds?.includes(use.id)) continue;
+    const approved = review?.status === 'approved' && ['human', 'system'].includes(review.reviewAuthority);
+    // This exact historical witness is signed by allocation. Extra J payload,
+    // evidence and audit fields must not enter the review resolution/hash.
+    const resolution = approved ? { useId: use.id, instanceId: identity.instanceId, kind: 'review',
+      status: review.status, authority: review.reviewAuthority, at: review.resolvedAt ?? null,
+      ...(Object.hasOwn(review, 'judgeNote') ? { judgeNote: review.judgeNote } : {}) } : null;
+    const stages = use.submittedPhase ? [use.submittedPhase]
+      : animals.find(row => row.key === identity.animalKey)?.declare?.stages ?? ['pre', 'during', 'post'];
     const blocks = ['settlement->committed', ...(stages.includes('pre') ? ['pregame->playing'] : []),
       ...(stages.includes('post') ? ['postgame->settlement'] : []),
       ...(stages.includes('during') ? ['playing->postgame', 'playing->settlement'] : [])];
-    wanted.push(defineObligation({ useId: use.useId, instanceId: use.instanceId, kind: 'review', audience: ['judge'],
-      receiptRole: null, blocks, visibility: ['judge', use.ownerId],
-      content: { animalKey: use.animalKey, payload: use.payload, revision: use.revision, stages },
-      resolved: use.status === 'approved' && !!decision, resolution: decision ?? null }));
+    wanted.push(defineObligation({ useId: use.id, instanceId: identity.instanceId, kind: 'review', audience: ['judge'],
+      receiptRole: null, blocks, visibility: ['judge', identity.ownerId],
+      content: { animalKey: identity.animalKey, payload: use.payload, revision: use.revision, stages },
+      resolved: approved, resolution }));
   }
   return immutable(wanted);
 }

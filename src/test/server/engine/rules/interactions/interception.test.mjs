@@ -21,7 +21,7 @@ const emitter = defineAnimal({ key: 'test-emitter', archetype: 'passiveTrigger',
 const activation = (definition, subject, origin = 'native', target = null, window = whole(), suffix = '') => ({
   instance: { instanceId: `${origin}:${subject}:${definition.key}${suffix}`, animalKey: definition.key, owner: origin === 'symbiosis' ? 'GOD' : subject,
     subject, origin, definition, grantWindow: window, sourceUseId: origin === 'copy' ? `grant:${subject}` : null },
-  use: target == null ? null : { useId: `use:${origin}:${subject}${suffix}`, payload: { targetId: target } }, source: {}, window });
+  use: target == null ? null : { id: `use:${origin}:${subject}${suffix}`, payload: { targetId: target } }, source: {}, window });
 const source = activation(emitter, 'SOURCE');
 const fact = (value, state = 'known') => ({ state, value, source: 'test-observation', refs: [{ kind: 'event.time', identity: { recordId: 'time-record' } }] });
 function service(interceptors, { terminal = fact(null, 'unknown'), time = fact(null, 'unknown') } = {}) {
