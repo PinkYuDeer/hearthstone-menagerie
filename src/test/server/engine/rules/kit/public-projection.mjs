@@ -6,7 +6,7 @@
  * production projection. */
 import { publicRoom } from '#server/engine/room/public-room.mjs';
 
-export function projectPublicRoom(room, viewer = {}) {
+export function projectPublicRoom(room, viewer = {}, _derivation, options = {}) {
   return publicRoom(room, { role: viewer.isJudge === true ? 'judge' : 'observer',
-    playerId: viewer.playerId ?? null, token: viewer.token ?? null });
+    playerId: viewer.playerId ?? null, token: viewer.token ?? null }, options);
 }

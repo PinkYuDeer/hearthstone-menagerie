@@ -51,7 +51,7 @@ test('pure constructor only accepts explicitly supplied arrays, preserves overri
   assert.throws(() => animalKeyOf('not-a-shipped-animal'), RangeError);
 });
 
-test('real Node loader evaluates only elephant across pure constructor, scenario kit and deriveGrants', () => {
+test('real Node loader evaluates only elephant across pure constructor, scenario kit, record policies and deriveGrants', () => {
   const script = `
     import { registerHooks } from 'node:module';
     const loaded = new Set();
@@ -67,11 +67,17 @@ test('real Node loader evaluates only elephant across pure constructor, scenario
     const { FACT_DEFINITIONS } = await import('#server/engine/rules/facts/catalog.mjs');
     const { projectPublicRoom } = await import('#test/server/engine/rules/kit/public-projection.mjs');
     const rules = createRuleSet([elephant], {facts: FACT_DEFINITIONS});
+    const { registeredRecordFields } = await import('#server/engine/room/records/animal-review-proofs.mjs');
+    const emptyFields = registeredRecordFields('combatReviewAudit', {animals: []});
+    const isolated = {...elephant, records: {...elephant.records, recordFields: () => ['isolatedAudit']}};
+    const fields = registeredRecordFields('combatReviewAudit', {animals: [isolated]});
+    if (emptyFields.length || JSON.stringify(fields) !== JSON.stringify(['isolatedAudit']))
+      throw new Error('Explicit record-policy sets must be authoritative');
     const game = scenario({ruleSet: rules}).players(['A','B','C','D','E','F','G','H']).pick('A','elephant')
       .rankings(['B','C','D','E','F','G','H','A']).record('eliminationRound', {playerId:'A'}, {gameRound:12});
     const result = runPipeline(game.build(rules));
     deriveGrants(game.persisted(), {animals: rules.animals});
-    projectPublicRoom(game.productRoom(), {playerId:'A'});
+    projectPublicRoom(game.productRoom(), {playerId:'A'}, result, rules);
     const row = result.settlement.results?.find(row => row.playerId === 'A');
     console.log(JSON.stringify({loaded:[...loaded].sort(),state:result.settlement.state,
       score:row && {rank:row.rank,baseScore:row.baseScore,skillScore:row.skillScore,finalScore:row.finalScore}}));

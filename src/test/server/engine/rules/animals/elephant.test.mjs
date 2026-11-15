@@ -52,7 +52,7 @@ const doubled = timing => native({ matchRound: 1, timing, opponents: [parrot] })
 const privateDeclarations = () => native({ opponents: [mouse, flamingo] }).pick('B', 'mouse').pick('C', 'flamingo')
   .declare('B', { targetId: 'D' }, { id: 'private-mouse' })
   .declare('C', { targetId: 'E' }, { id: 'private-flamingo' });
-const projectPrivate = (room, viewer, result) => {
+const projectPrivate = (room, viewer, result, options) => {
   // These unrelated abilities remain unmigrated in this isolated ruleSet. Keep
   // their diagnostic visible while exercising real persisted-record projection.
   assert.equal(result.settlement.state, 'partial');
@@ -61,7 +61,7 @@ const projectPrivate = (room, viewer, result) => {
     { code: 'invalid_use_identity', useId: 'private-flamingo' },
   ]);
   assert.deepEqual(result.diagnostics.filter(row => row.kind === 'unmigratedAnimal').map(row => row.animalKey).sort(), ['flamingo', 'mouse']);
-  return projectRoom(room, viewer);
+  return projectRoom(room, viewer, result, options);
 };
 
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'elephant', baseline: native,

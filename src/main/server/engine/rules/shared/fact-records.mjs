@@ -2,8 +2,7 @@
 import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
 import { automaticCoinCapReports } from '#server/engine/rules/automatic-coin-cap.mjs';
 import { isDeepStrictEqual } from 'node:util';
-import { animalKeyForModule } from '#server/engine/rules/animal-keys.mjs';
-const observedRoundAnimalKey = animalKeyForModule(import.meta.resolve('../animals/koala.mjs'));
+import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
 
 export const factRecords = room => room.current?.records?.facts ?? null;
 const collectionKinds = { combatEvents: 'combat-event', combatClaims: 'combat-claim', battleClaims: 'battle-report',
@@ -120,9 +119,13 @@ function signaturePath(facts, path) {
   if (collection === 'settlementClaims' && field === 'fact' && nested === 'gameRound') return true;
   if (collection === 'entries') return field === 'key' && ['gameRound', 'fromRound', 'throughRound'].includes(nested)
     || field === 'value' && nested === 'gameRound';
+  if (collection !== 'abilityInputs') return false;
   const input = facts.abilityInputs?.[index];
-  return collection === 'abilityInputs' && field === 'payload' && nested === 'observedRound'
-    && input?.animalKey === observedRoundAnimalKey && ['released', 'cancelled'].includes(input.registrationId);
+  if (typeof input?.animalKey !== 'string') return false;
+  let definition;
+  try { definition = animalDefinitionFor(input.animalKey); }
+  catch (error) { if (error instanceof RangeError) return false; throw error; }
+  return definition?.records?.signaturePath?.(input, path.slice(2)) === true;
 }
 const signatureParent = (facts, path) => {
   let parent = facts;

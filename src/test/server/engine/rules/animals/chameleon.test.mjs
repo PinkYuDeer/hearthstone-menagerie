@@ -98,12 +98,12 @@ test('chameleon actual commands: lock once across refresh/reconnect, owner propo
   assert.equal(f.raw().current.records.draft.picks[f.ownerId], 'chameleon');
   assert.equal(f.raw().current.records.draft.abilitySelections[f.ownerId].history.length, 2);
   assert.equal(resolveSelectedAbility(f.raw(), { playerId: f.ownerId }, { animals }), 'deer');
-  assert.deepEqual(projectPublicRoom(f.raw(), { playerId: f.raw().players[1].id }).current.abilitySelections, {});
-  assert.ok(projectPublicRoom(f.raw(), { playerId: f.ownerId }).current.abilitySelections[f.ownerId]);
-  assert.ok(projectPublicRoom(f.raw(), { isJudge: true }).current.abilitySelections[f.ownerId]);
+  assert.deepEqual(projectPublicRoom(f.raw(), { playerId: f.raw().players[1].id }, undefined, rules).current.abilitySelections, {});
+  assert.ok(projectPublicRoom(f.raw(), { playerId: f.ownerId }, undefined, rules).current.abilitySelections[f.ownerId]);
+  assert.ok(projectPublicRoom(f.raw(), { isJudge: true }, undefined, rules).current.abilitySelections[f.ownerId]);
   const restored = new RoomEngine(f.engine.serialize(), f.options).storedRoom(f.created.id);
   assert.deepEqual(restored.current.records.draft.abilitySelections[f.ownerId], f.raw().current.records.draft.abilitySelections[f.ownerId]);
-  assert.ok(projectPublicRoom({ ...restored, phase: 'settlement' }).current.abilitySelections[f.ownerId]);
+  assert.ok(projectPublicRoom({ ...restored, phase: 'settlement' }, undefined, undefined, rules).current.abilitySelections[f.ownerId]);
 });
 
 test('chameleon actual first-game God choice: available unbound, judge only, host cannot see it, confirmed form keeps round9 window', () => {
@@ -115,8 +115,8 @@ test('chameleon actual first-game God choice: available unbound, judge only, hos
   f.act('confirm_animal_form', { ownerId: godId, animalKey: 'dog' });
   assert.equal(resolveSelectedAbility(f.raw(), { actorType: 'god', ownerId: godId }, { animals }), 'dog');
   assert.equal(f.raw().current.records.draft.godAnimalKey, 'chameleon');
-  assert.deepEqual(projectPublicRoom(f.raw(), { playerId: f.ownerId }).current.abilitySelections, {});
-  assert.ok(projectPublicRoom(f.raw(), { isJudge: true }).current.abilitySelections[godId]);
+  assert.deepEqual(projectPublicRoom(f.raw(), { playerId: f.ownerId }, undefined, rules).current.abilitySelections, {});
+  assert.ok(projectPublicRoom(f.raw(), { isJudge: true }, undefined, rules).current.abilitySelections[godId]);
 });
 
 test('chameleon selected mouse inherits bear immunity and actual skunk reflection, never reflecting the selection itself', () => {

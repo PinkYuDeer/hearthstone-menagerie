@@ -93,9 +93,9 @@ test('lark/master1107 first-game symbiosis: prebinding self cancels the whole so
 test('lark/master1107 privacy and missing evidence: hidden target, no notification and unknown-rank gate', () => {
   const { s, rules } = fixture('native');
   const room = s.productRoom();
-  const owner = projectPublicRoom(room, { playerId: 'A' });
-  const target = projectPublicRoom(room, { playerId: 'D' });
-  const judge = projectPublicRoom(room, { isJudge: true });
+  const owner = projectPublicRoom(room, { playerId: 'A' }, undefined, rules);
+  const target = projectPublicRoom(room, { playerId: 'D' }, undefined, rules);
+  const judge = projectPublicRoom(room, { isJudge: true }, undefined, rules);
   assert.equal(owner.current.skills.find(use => use.id === 'song').payload.targetId, 'D');
   assert.equal(judge.current.skills.find(use => use.id === 'song').payload.targetId, 'D');
   assert.equal(target.current.skills.find(use => use.id === 'song').payload?.targetId, undefined);

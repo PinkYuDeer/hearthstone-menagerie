@@ -1,4 +1,6 @@
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
+import pufferfish from '#server/engine/rules/animals/pufferfish.mjs';
+import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 import { appendReportCase, setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
@@ -74,6 +76,8 @@ function inputFor(phase = 'playing') {
   setReports(input, 'damageClaims', damageCases);
   setReports(input, 'combatEvents', [
     { claim: { id: 'direct-event', killerId: 'D', victimId: 'E', gameRound: 10, damage: 2, lethal: false, createdAt: at },
+      review: { id: 'direct-event', ingestPufferfishManualTrigger: false, ingestPufferfishTrigger: { original: 'flat audit' },
+        ingestPufferfish: null },
       observation: { id: 'direct-event', ...provenance() } },
     ...damageCases.map(({ claim: report }, index) => ({
       claim: { id: `event-${report.id}`, reportIds: [report.id], killerId: 'F', victimId: report.playerId,
@@ -209,4 +213,29 @@ test('confirmed archive exposes referenced evidence and basic battle history wit
     }
   }
   assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(before.rooms.room.rounds, frozen); assert.equal(f.calls.length, 0);
+});
+
+test('combat audit policy permits exact retention but rejects additions, changes and removals in both directions', () => {
+  const input = room(), path = 'current.records.decisions.reportReviews';
+  input.current.records.decisions.reportReviews.combatEvents = [{ id: 'original', status: 'pending',
+    ingestPufferfishManualTrigger: false, ingestPufferfishTrigger: { originalHash: 'same' }, ingestPufferfish: null }];
+  const edit = command('edit_reviews', { recordPaths: [path], write(previous, payload) {
+    const reviews = structuredClone(previous.current.records.decisions.reportReviews), row = reviews.combatEvents[0];
+    if (payload.change === 'value') row.ingestPufferfishManualTrigger = true;
+    else if (payload.change === 'leaf') delete row.ingestPufferfishTrigger;
+    else if (payload.change === 'row') reviews.combatEvents = [];
+    else if (payload.change === 'add') reviews.combatEvents.push({ id: 'new', ingestPufferfish: null });
+    else row.status = 'approved';
+    return { patch: { [path]: reviews } };
+  } });
+  const f = setup([edit], { ruleSet: scoringRuleSet(pufferfish) }, input),
+    original = JSON.stringify(input.current.records.decisions.reportReviews.combatEvents[0]);
+  f.act('edit_reviews');
+  const stored = f.engine.getPrivateRoom('room').current.records.decisions.reportReviews.combatEvents[0];
+  assert.equal(JSON.stringify({ ...stored, status: 'pending' }), original);
+  for (const change of ['value', 'leaf', 'row', 'add']) {
+    const before = f.engine.serialize();
+    assert.throws(() => f.act('edit_reviews', { change }), /signature audit is read-only/);
+    assert.deepEqual(f.engine.serialize(), before);
+  }
 });

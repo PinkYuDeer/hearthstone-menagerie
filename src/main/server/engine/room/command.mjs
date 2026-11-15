@@ -7,7 +7,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { isSourceTriggerEvidence } from '#server/engine/room/records/source-input-validation.mjs';
-import { declarationReviewFields } from '#server/engine/room/records/animal-review-proofs.mjs';
+import { declarationReviewFields, registeredRecordFields } from '#server/engine/room/records/animal-review-proofs.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { obligationExecutionRange } from '#server/engine/rules/shared/receipt-records.mjs';
@@ -228,13 +228,13 @@ const recordShapes = {
   'current.records.declarations.diceRolls': ['useId', 'dice', 'authority', 'id', 'rolledAt', 'source'],
 };
 const reportReviewShapes = {
-  combatEvents: ['manualHistory', 'observationHistory', 'ingestPufferfishManualTrigger', 'ingestPufferfishTrigger', 'ingestPufferfish'],
+  combatEvents: ['manualHistory', 'observationHistory'],
   combatClaims: ['eventId', 'automatic', 'sourceType', 'directEventId', 'eventSnapshot', 'manualHistory'],
   battleClaims: ['armorContext', 'manualHistory', 'observationHistory'],
   damageClaims: ['reportRevision', 'manualRevisionHistory', 'observationHistory'], achievementClaims: ['revisions', 'observationRevisions'],
   coverageClaims: ['invalidatedAt', 'invalidatedReason', 'sourceEligibility'], settlementClaims: ['review', 'history'],
 };
-function checkCanonicalInputs(path, value) {
+function checkCanonicalInputs(path, value, options = {}) {
   const integer = value => Number.isSafeInteger(value) && value >= 1 && value <= 100;
   const times = row => {
     if (!row || typeof row !== 'object' || ['gameRound', 'fromRound', 'throughRound', 'roundNumber'].some(key => own(row, key) && !integer(row[key]))
@@ -259,15 +259,16 @@ function checkCanonicalInputs(path, value) {
   }
   if (path === 'current.records.decisions.reportReviews') for (const [collection, rows] of Object.entries(value ?? {})) {
     const fields = reportReviewShapes[collection];
+    const auditFields = collection === 'combatEvents' ? registeredRecordFields('combatReviewAudit', { animals: options.ruleSet?.animals ?? options.animals }) : [];
     if (!fields || !Array.isArray(rows)) throw new TypeError('Invalid human report review collection');
     for (const row of rows) if (!row || Object.keys(row).some(key => !['id', 'status', 'resolvedAt', 'resolvedBy', 'judgeNote',
-      'withdrawnAt', 'withdrawnBy', 'revokedAt', 'revokedBy', 'ingestCombat', ...fields].includes(key))
+      'withdrawnAt', 'withdrawnBy', 'revokedAt', 'revokedBy', 'ingestCombat', ...fields, ...auditFields].includes(key))
       || own(row, 'sourceEligibility') && !['human-active', 'ineligible'].includes(row.sourceEligibility))
       throw new TypeError('Report reviews require canonical human decision fields');
   }
 }
-function checkRecordShape(path, value) {
-  checkCanonicalInputs(path, value);
+function checkRecordShape(path, value, options = {}) {
+  checkCanonicalInputs(path, value, options);
   if (path === 'current.records.decisions.godBinding' && value === null) return;
   const fields = recordShapes[path];
   if (fields) for (const row of Array.isArray(value) ? value : [value])
@@ -278,18 +279,17 @@ function checkRecordShape(path, value) {
     || row.dice.some(die => !Number.isInteger(die) || die < 1 || die > 6))))
     throw new TypeError('Dice locks must contain an explicit declaration and two recorded dice');
 }
-function checkInputRecords(next, previous) {
+function checkInputRecords(next, previous, options = {}) {
   for (const [field, value] of Object.entries(next.facts ?? {})) if (field !== 'signatureOriginals')
-    checkCanonicalInputs(`current.records.facts.${field}`, value);
-  checkCanonicalInputs('current.records.decisions.reportReviews', next.decisions?.reportReviews);
+    checkCanonicalInputs(`current.records.facts.${field}`, value, options);
+  checkCanonicalInputs('current.records.decisions.reportReviews', next.decisions?.reportReviews, options);
   if (own(next.facts ?? {}, 'signatureOriginals') !== own(previous?.facts ?? {}, 'signatureOriginals')
       || !isDeepStrictEqual(next.facts?.signatureOriginals, previous?.facts?.signatureOriginals))
     throw new TypeError('Original fact signature audit is read-only');
   const collections = new Set([...Object.keys(next.decisions?.reportReviews ?? {}), ...Object.keys(previous?.decisions?.reportReviews ?? {})]);
   for (const collection of collections) {
     const rows = next.decisions?.reportReviews?.[collection] ?? [], oldRows = previous?.decisions?.reportReviews?.[collection] ?? [];
-    const auditFields = collection === 'combatEvents'
-      ? ['ingestCombat', 'ingestPufferfishManualTrigger', 'ingestPufferfishTrigger', 'ingestPufferfish'] : ['ingestCombat'];
+    const auditFields = ['ingestCombat', ...(collection === 'combatEvents' ? registeredRecordFields('combatReviewAudit', { animals: options.ruleSet?.animals ?? options.animals }) : [])];
     for (const field of auditFields) {
       for (const old of oldRows) if (own(old, field)) {
         const row = rows.find(value => value.id === old.id);
@@ -332,7 +332,7 @@ function patchRecords(work, patch, command, options) {
       if (owner) delete owner[parts[parts.length - 1]];
       continue;
     }
-    if (path !== 'current.records.decisions.declarationReviews') checkRecordShape(path, value);
+    if (path !== 'current.records.decisions.declarationReviews') checkRecordShape(path, value, options);
     if (path === 'current.records.declarations.diceRolls'
       && !work.current.records.declarations.diceRolls.every((row, index) => isDeepStrictEqual(value[index], row)))
       throw new TypeError('A committed dice lock cannot be changed or removed');
@@ -341,7 +341,7 @@ function patchRecords(work, patch, command, options) {
     target[parts[parts.length - 1]] = copy(value);
   }
   if (own(patch, 'current.records.decisions.declarationReviews') || own(patch, 'current')) checkDeclarationReviewShapes(work, previousInputs, options);
-  checkInputRecords(work.current.records, command.resetCurrent && patch && own(patch, 'current') ? undefined : previousInputs);
+  checkInputRecords(work.current.records, command.resetCurrent && patch && own(patch, 'current') ? undefined : previousInputs, options);
   // Whole-collection writes may not smuggle projected skill fields.
   if (command.resetCurrent && patch && own(patch, 'current')) {
     if (Object.keys(patch).some(path => !['current', 'rounds', 'roundNumber', 'betaGameAttempts', 'plannedRounds', 'betaTest', 'players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
@@ -664,10 +664,10 @@ function containerTransaction(engine, definition, payload) {
       throw new TypeError('New room contains a projection field');
     for (const [path, fields] of Object.entries(recordShapes)) {
       const value = path.split('.').reduce((parent, key) => parent?.[key], record);
-      if (value != null && fields && path !== 'current.records.decisions.declarationReviews') checkRecordShape(path, value);
+      if (value != null && fields && path !== 'current.records.decisions.declarationReviews') checkRecordShape(path, value, rt.options);
     }
     checkDeclarationReviewShapes(record, null, rt.options);
-    checkInputRecords(record.current.records);
+    checkInputRecords(record.current.records, undefined, rt.options);
     const work = { ...records(record), rounds: [], betaGameAttempts: [] };
     work.current.records.receipts.obligations = {};
     project(rt, work, derive(rt, work), ctx.at);

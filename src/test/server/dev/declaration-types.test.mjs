@@ -134,7 +134,8 @@ const badRegistration: AbilityInput = { ...ability, registrationId: 42 };
 void [battle, ability, battleBehavior, abilityBehavior, abilityArray, badRegistration, historicalPlayer];
 `);
   files.set(canonical(path.join(root, 'src/test/server/dev/animal-review-records.typecheck.ts')), `
-import type { DeclarationReview } from '../../../main/server/engine/room/records/decision-record-types.js';
+import type { DeclarationReview, CombatEventReview } from '../../../main/server/engine/room/records/decision-record-types.js';
+import type { PufferfishCombatEventReview } from '#server/engine/rules/animals/pufferfish.mjs';
 import type { RegistrationInput } from '../../../main/server/engine/room/records/observation-input-types.js';
 import type { PandaReview } from '#server/engine/rules/animals/panda.mjs';
 import type { ViperRegistrationInput } from '#server/engine/rules/animals/viper.mjs';
@@ -153,7 +154,14 @@ const behavior: DeclarationReview = { id: 'bad', payload: { execute() {} } };
 const badProof: PandaReview = { id: 'bad', pandaRulingProof: { recordId: 42 } };
 // @ts-expect-error: the animal owns the literal registration coordinate.
 const badIndex: ViperRegistrationInput = { ...registration, kind: 'viper', hitIndex: 1 };
-void [review, local, registration, unknownField, behavior, badProof, badIndex];
+const combat: PufferfishCombatEventReview = { id: 'combat', ingestPufferfishManualTrigger: false,
+  ingestPufferfishTrigger: { originalHash: 'same' }, ingestPufferfish: null };
+const genericCombat: CombatEventReview<{nextAudit?: {recordId: string}}> = { id: 'next', nextAudit: { recordId: 'original' } };
+// @ts-expect-error: the common combat review does not enumerate animal-specific audit fields.
+const centralAudit: CombatEventReview = { id: 'bad', ingestPufferfishManualTrigger: false };
+// @ts-expect-error: original audit leaves are JSON, not executable behavior.
+const badAudit: PufferfishCombatEventReview = { id: 'bad', ingestPufferfishTrigger: () => 1 };
+void [review, local, registration, unknownField, behavior, badProof, badIndex, combat, genericCombat, centralAudit, badAudit];
 `);
   const mutations = [
     ['animals/elephant.mjs', "copy: 'allowed'", "copy: 'copyTypo'", 2322],

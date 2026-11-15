@@ -74,6 +74,13 @@ const registrations = [
     command: 'record_rule_fact', factKind: 'game.terminal' },
 ];
 
+/** Unmodified flat signature/audit carriers only; business reads use F.triggerEvidence.
+ * @typedef {import('#server/engine/room/records/observation-input-types.js').OriginalObservationValue} OriginalAuditValue */
+/** @typedef {import('#server/engine/room/records/decision-record-types.js').CombatEventReview<{
+ * ingestPufferfishManualTrigger?: OriginalAuditValue, ingestPufferfishTrigger?: OriginalAuditValue,
+ * ingestPufferfish?: OriginalAuditValue
+ * }>} PufferfishCombatEventReview */
+
 // 归档读取：以下函数只解释确认过的原记录及trace，不重算或写入保存分数。
 function archivedFinishedGameRound(room, ctx) {
   const { combatScope, roleForSkill, godStartRound, bearImmunityWindows,
@@ -426,7 +433,10 @@ export function applyPufferPlacement({ activations, placements, terminal, contex
 export default defineAnimal({
   key: 'pufferfish', archetype: 'passivePlacement', status: 'released', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
-  records: { finishedGameRound: archivedFinishedGameRound },
+  records: { finishedGameRound: archivedFinishedGameRound,
+    recordFields(site) {
+      return site === 'combatReviewAudit' ? ['ingestPufferfishManualTrigger', 'ingestPufferfishTrigger', 'ingestPufferfish'] : [];
+    } },
   placement: { slot: 'placement', apply: applyPufferPlacement },
   // 成就：冻结原真正击杀与未触发标签的归档证明，不按新爆炸事实重新发奖。
   achievements: {

@@ -139,6 +139,10 @@ function announcement(activation, ctx) {
 export default defineAnimal({
   key: 'koala', status: 'released', archetype: 'declaredScore', catalog,
   params, paramsSchema, declare, uses, interactions, registrations, constraints,
+  records: { signaturePath(input, path) {
+    return Array.isArray(path) && path.length === 2 && path[0] === 'payload' && path[1] === 'observedRound'
+      && input?.animalKey === 'koala' && ['released', 'cancelled'].includes(input.registrationId);
+  } },
   execution: { mode: 'notification', audience: 'affected', rules: constraints.map(row => row.rule),
     notice: { targets: 'global', omitWithoutTargets: true },
     obligations(activation, ctx) {

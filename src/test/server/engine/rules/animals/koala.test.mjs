@@ -154,3 +154,15 @@ test('koala priority: real announced sleep supersedes rabbit must-upgrade, inclu
     && effect.rule === 'tavern.noUpgrade' && effect.notApplicable !== true));
   assert.equal(after.effects.some(effect => effect.kind === 'score' && effect.source.animalKey === 'koala'), false);
 });
+
+test('koala signature restoration permits only the two recorded announcement inputs and exact observedRound leaf', () => {
+  const input = { animalKey: 'koala', registrationId: 'released' };
+  for (const registrationId of ['released', 'cancelled'])
+    assert.equal(koala.records.signaturePath({ ...input, registrationId }, ['payload', 'observedRound']), true);
+  for (const [record, path] of [
+    [{ ...input, registrationId: 'other' }, ['payload', 'observedRound']],
+    [{ ...input, animalKey: 'other' }, ['payload', 'observedRound']],
+    [input, ['basis', 'observedRound']], [input, ['payload', 'gameRound']],
+    [input, ['payload', 'observedRound', 'extra']],
+  ]) assert.equal(koala.records.signaturePath(record, path), false);
+});

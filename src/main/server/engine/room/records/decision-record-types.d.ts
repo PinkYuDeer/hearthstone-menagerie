@@ -63,13 +63,11 @@ export interface ReportManualHistory {
   /** Original previous F/J/O snapshot only, never promoted to a current observation. */
   previous?: JsonValue;
 }
-export interface CombatEventReview extends ReportReview {
+export interface CombatEventReviewState extends ReportReview {
   manualHistory?: ReportManualHistory[]; observationHistory?: ReportManualHistory[];
-  /** Unmodified original signature/audit carriers only; business reads use F.triggerEvidence. */
-  ingestPufferfishManualTrigger?: import('./observation-input-types.js').OriginalObservationValue;
-  ingestPufferfishTrigger?: import('./observation-input-types.js').OriginalObservationValue;
-  ingestPufferfish?: import('./observation-input-types.js').OriginalObservationValue;
 }
+/** Animal-owned immutable signature audits extend this finite common review shape. */
+export type CombatEventReview<Extra extends object = object> = CombatEventReviewState & Extra;
 export interface CombatClaimReview extends ReportReview {
   eventId?: string | null; automatic?: boolean; sourceType?: 'directCombatWithdrawal'; directEventId?: string;
   /** A withdrawal's frozen review/observation snapshot; the physical input remains in F. */

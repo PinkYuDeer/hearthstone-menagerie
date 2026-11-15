@@ -143,7 +143,7 @@ export function describeAnimal(definition, { ruleSet = createRuleSet([definition
     assert.equal(typeof entry.project, 'function', 'Privacy contract requires a production projection callback');
     assert.ok(entry.forbiddenPaths?.length || typeof entry.assert === 'function', 'Privacy contract must assert a boundary');
     const builder = builderFor(entry), before = builder.persisted();
-    const projection = entry.project(builder.productRoom(), entry.viewer, evaluate(builder, entry));
+    const projection = entry.project(builder.productRoom(), entry.viewer, evaluate(builder, entry), builder.ruleSet);
     for (const path of entry.forbiddenPaths ?? []) assert.deepEqual(pathValues(projection, path.split('.')), []);
     entry.assert?.(projection); assert.deepEqual(builder.persisted(), before);
   });

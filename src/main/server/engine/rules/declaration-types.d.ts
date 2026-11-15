@@ -165,6 +165,7 @@ export interface AnimalRecords {
   reviewProof?: RuleCallback;
   recordFields?: RuleCallback;
   proofMetadata?: RuleCallback;
+  signaturePath?: RuleCallback;
 }
 export interface AnimalPresentation {
   catalogKey: string;

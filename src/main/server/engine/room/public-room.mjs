@@ -23,6 +23,7 @@ import { declarationUses, declarationReview } from '#server/engine/rules/shared/
 import { factRecordRows, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { sourcesOf, sourceValue } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
 import { archivedRuleContext } from '#server/engine/archived-rule-context.mjs';
+import { registeredRecordFields } from '#server/engine/room/records/animal-review-proofs.mjs';
 const clone = structuredClone;
 function observationCarrier(room, section) {
   return section === room.current ? room : archivedRuleContext(room, section);
@@ -790,6 +791,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     result.current.combatEvents = (result.current.combatEvents ?? []).map(event => selected(event, fields));
     for (const round of result.rounds ?? []) round.combatEvents = (round.combatEvents ?? []).map(event => selected(event, fields));
   }
+  const privateReportFields = ['ingestCombat', 'coverageBaseline', ...registeredRecordFields('combatReviewAudit', options)];
   for (const section of [result.current, ...(result.rounds ?? [])]) {
     if (!section) continue;
     delete section.earlyGameEndObservations;
@@ -824,13 +826,8 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
           if (god || !declaration || !ownsSkill(declaration, viewer) || record.ownerId != null && record.ownerId !== viewer.playerId)
             delete record.manualRevisionHistory;
         }
-        for (const value of [record, record.eventSnapshot].filter(Boolean)) {
-          delete value.ingestCombat;
-          delete value.coverageBaseline;
-          delete value.ingestPufferfishTrigger;
-          delete value.ingestPufferfish;
-          delete value.ingestPufferfishManualTrigger;
-        }
+        for (const value of [record, record.eventSnapshot].filter(Boolean))
+          for (const field of privateReportFields) delete value[field];
       }
     for (const request of section.skills ?? []) for (const key of Object.keys(request))
       if (key.startsWith('ingestHawk')) delete request[key];

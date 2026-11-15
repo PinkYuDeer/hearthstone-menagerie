@@ -287,3 +287,19 @@ test('manual early-end keeps prior F numeric/FK hash domain through the single p
   assert.equal(manualEarlyGameEndCandidate(value).evidenceDigest, expected);
   assert.equal(typeof facts.eliminationRounds.p1, 'number');
 });
+
+test('animal-owned signature path restores the exact original leaf without rewriting stored inputs or stale measurements', () => {
+  const value = room([]), facts = value.current.records.facts;
+  facts.abilityInputs.push({ id: 'announcement', animalKey: 'koala', registrationId: 'released',
+    payload: { observedRound: 4 }, basis: { observedRound: 4 } });
+  facts.signatureOriginals = [{ path: ['abilityInputs', 0, 'payload', 'observedRound'],
+    original: { present: true, value: '4' }, normalized: { present: true, value: 4 } }];
+  const bytes = JSON.stringify(facts), expected = structuredClone(facts);
+  delete expected.signatureOriginals; expected.abilityInputs[0].payload.observedRound = '4';
+  assert.equal(JSON.stringify(factSignatureMaterial(value)), JSON.stringify(expected));
+  assert.equal(JSON.stringify(facts), bytes);
+  facts.abilityInputs[0].payload.observedRound = 5;
+  assert.equal(factSignatureMaterial(value).abilityInputs[0].payload.observedRound, 5);
+  delete facts.abilityInputs[0].payload.observedRound;
+  assert.equal(Object.hasOwn(factSignatureMaterial(value).abilityInputs[0].payload, 'observedRound'), false);
+});

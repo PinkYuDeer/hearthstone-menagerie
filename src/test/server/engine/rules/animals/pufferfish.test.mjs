@@ -392,3 +392,9 @@ test('puffer archive: canonical God window does not revive a trigger before the 
     assert.equal(readArchive(fixture), gameRound === 8 ? 20 : 10);
   }
 });
+
+test('pufferfish original combat audit fields have one finite save/read-only/private policy', () => {
+  assert.deepEqual(pufferfish.records.recordFields('combatReviewAudit'),
+    ['ingestPufferfishManualTrigger', 'ingestPufferfishTrigger', 'ingestPufferfish']);
+  assert.deepEqual(pufferfish.records.recordFields('declarationReview'), []);
+});
