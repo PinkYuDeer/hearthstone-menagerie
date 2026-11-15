@@ -62,6 +62,7 @@
   - 观察一周：问题记进用户测试记录，按 README 第 5 节的反馈方式处理。
   - 更新 `docs/governance/branches.md`、`working-agreement.md`、`AGENTS.md`、`README.md`：`master` 是线上，`beta` 是预发布；改动先进 `beta`、在 beta 站验证，再进 `master`；“规则以主站为准”“内测负责采集器与伴侣”这类两套代码时期的说法删除。
   - 旧回退分支和不再需要的分支列出来，交给用户删除。
+  - 转换工具是一次性的（阶段 03 结束时约 4000 行，另有测试）：主站转换完成、观察期过了、用户确认不再回滚之后，删除 `scripts/maintenance/convert-rooms-latest.mjs`、`scripts/maintenance/room-record-conversion/` 和它们的测试（2026-11-15 加）。
   - 提交：`docs: 合并后的分支与协作约定`。
 
 ## 验收
