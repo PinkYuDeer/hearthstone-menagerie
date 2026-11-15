@@ -1,4 +1,5 @@
-import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
+import { recordCurrentCommandObligations } from '#server/engine/rules/adapters/command-obligations.mjs';
+import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { archivedExecutionConfirmed } from '#server/engine/record-readers.mjs';
@@ -30,13 +31,36 @@ for (const source of ['native', 'copy', 'god']) {
 // 成就最低层：冻结归档中的执行/榜单证明只读；readers由调用方注入，不载全局规则集。
 test('lion归档成就：实际自裁有窗口与死亡时点证明；决赛需完整两人生效榜', () => {
   const results = new Map(ids.map((playerId, index) => [playerId, { playerId, rank: index + 1 }]));
-  const declaration = submittedUse({ id: 'archive-lion', playerId: 'A', animalKey: 'lion', payload: {} });
-  const instance = { instanceId: 'native-lion', subject: 'A', origin: 'native' };
-  const review = { id: declaration.id, status: 'approved', lionTargetState: 'bound' };
-  const snapshot = { players: ids.map(id => ({ id })), judges: [{ id: 'archive-judge' }], current: {
-    confirmedAt: '2026-11-13T00:00:00.000Z', skills: [{ id: declaration.id, collaboration: { playerIds: ['A', 'B'],
-      completions: ['A', 'B'].map(playerId => ({ playerId, completedAt: '2026-11-13T00:00:00.000Z',
-        completedBy: { role: 'judge', id: 'archive-judge' } })) } }] } };
+  const rules = createRuleSet([lion], { facts: FACT_DEFINITIONS, constraints: CONSTRAINT_DEFINITIONS });
+  const at = '2026-11-13T00:00:00.000Z', judge = { role: 'judge', id: 'archive-judge' };
+  function snapshotFor(targetId) {
+    const s = sourceScoreFixture('lion', 'native', { ruleSet: rules });
+    s.request('A', { gameRound: 10 }, { id: 'archive-lion', stage: 'during' });
+    const boardOrder = [...ids.filter(id => id !== targetId), targetId];
+    s.record('board.recruitStart', { gameRound: 11 }, { players: boardOrder.map((playerId, index) =>
+      ({ playerId, place: index + 1, health: 30 })) });
+    const room = structuredClone(s.productRoom()); room.judges = [judge];
+    room.current.obligations = structuredClone(deriveScores(rules, room).obligationState);
+    const row = Object.values(room.current.obligations).find(row => row.kind === 'confirmExecution'
+      && row.useId === 'archive-lion');
+    assert.ok(row, 'the real lion declaration and board publish their execution instruction');
+    const scope = roomScope(room), event = { kind: 'confirmExecution', key: row.key, digest: row.digest,
+      generation: row.generation, useId: row.useId, instanceId: row.instanceId, scope, audience: row.audience,
+      playerIds: [targetId], ...(row.content.executionRange ? { executionRange: row.content.executionRange } : {}) };
+    const recorded = recordCurrentCommandObligations({ room, events: [event], actor: judge, at,
+      id: `archive-lion-execution-${targetId}` });
+    const { generation, history: _history, receipts: _receipts, state: _state, ...definition } = row;
+    room.current.records.receipts.executionConfirmations = structuredClone(recorded.executionConfirmations);
+    room.current.records.receipts.obligations = { [row.key]: { generation,
+      receipts: structuredClone(recorded.obligations[row.key].receipts), history: [{
+        id: `archive-lion-definition-${targetId}`, kind: 'defined', at, scope, generation,
+        definition: structuredClone(definition) }] } };
+    delete room.current.obligations; room.current.confirmedAt = at;
+    return room;
+  }
+  const snapshot = snapshotFor('A'), declaration = snapshot.current.records.declarations.uses[0];
+  const instance = { instanceId: 'native:A:lion', subject: 'A', origin: 'native' };
+  const review = snapshot.current.records.decisions.declarationReviews.find(row => row.id === declaration.id);
   const context = { snapshot, results, declaration, instance, review, result: { playerId: 'A', rank: 2 }, data: {},
     fromRound: 9, finalRound: 15, ownerName: 'ArchiveLion', helpers: { readers: { archivedExecutionConfirmed,
       runtimeSkillEffect: () => ({ targetIds: ['A'], effectRound: 11 }),
@@ -51,7 +75,7 @@ test('lion归档成就：实际自裁有窗口与死亡时点证明；决赛需�
   const board = { gameRound: 11, phase: 'recruit', boundary: 'round_start', players: [] };
   const binding = { board, boardDigest: 'frozen-board', targetId: 'B' };
   const proof = { state: 'satisfied', boardDigest: 'frozen-board', targetId: 'B', livingPlayerIds: ['A', 'B'] };
-  const duel = { ...context, result: results.get('A'), helpers: { readers: { archivedExecutionConfirmed,
+  const duel = { ...context, snapshot: snapshotFor('B'), result: results.get('A'), helpers: { readers: { archivedExecutionConfirmed,
     runtimeSkillEffect: () => ({ targetIds: ['B'], effectRound: 11 }),
     eliminationRoundFor: (_snapshot, id) => id === 'B' ? 11 : 10,
     currentLionBinding: () => binding, evaluateLionSurvivorBoard: () => proof,

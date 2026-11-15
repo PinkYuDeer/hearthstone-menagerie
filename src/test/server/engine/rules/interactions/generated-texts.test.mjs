@@ -127,8 +127,7 @@ const room = (definition, { copy = false, roundNumber = 1 } = {}) => ({ players,
   records: { decisions: { ...createDecisionRecords(), declarationReviews: copy ? [{ id: 'copy-use', status: 'approved' }] : [] },  declarations: { ...createDeclarationRecords(), uses: copy ? [submittedUse({ id: 'copy-use', playerId: 'SOURCE', animalKey: copier.key, kind: 'copy',
     payload: { targetId: 'DONOR', copiedAnimalKey: definition.key } })] : [] }, draft: { ...createDraftRecords(), picks: { SOURCE: copy ? copier.key : definition.key, DONOR: definition.key },
     godAnimalKey: definition.key } }, god: { boundPlayerId: 'TARGET' },
-  skills: [],
-} });
+  } });
 for (const value of INTERACTION_POLICIES.copy) test(`generated copy.${value}: text agrees with actual copied grant eligibility`, () => {
   const definition = animal('test-signal', { copy: value });
   const rules = createRuleSet([definition, copier]);

@@ -113,7 +113,7 @@ test('the first-round teaching example and the deer refresh hook stay isolated t
 test('demo-facts registers simulated physical facts only, once per coordinate', () => {
   const players = ['a', 'b', 'c'].map(id => ({ id }));
   const room = (factInputs = {}) => ({ phase: 'playing', roundNumber: 1, players,
-    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: { ...createFactRecords(), physicalPlacements: [null, 'b', null], ...factInputs } }, skills: [], combatEvents: [], battleReports: [], combatReports: [],
+    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: { ...createFactRecords(), physicalPlacements: [null, 'b', null], ...factInputs } }, combatEvents: [], battleReports: [], combatReports: [],
       damageReports: [] } });
   assert.equal(demoOpeningFactPlan(room(), 'judge-token').payload.kind, 'armor.initial');
   assert.equal(demoOpeningFactPlan(room({ entries: [{ kind: 'armor.initial', status: 'accepted' }] }), 'judge-token'), null);

@@ -8,12 +8,12 @@ const viewers = ['judge', 'player-A', 'player-B', 'player-C', null];
 const secret = { state: 'active', authority: 'human', logicalKey: 'internal-source', evidenceRefs: [{ private: true }] };
 const provenance = () => ({ ingestCombat: structuredClone(secret), coverageBaseline: { privateDigest: 'internal-coverage' },
   ingestPufferfishTrigger: { private: true }, ingestPufferfish: { private: true }, ingestPufferfishManualTrigger: true });
-function use(id, animal, playerId, payload, evidencePayload = {}, god = false) {
+function use(id, animal, playerId, payload, god = false) {
   const identity = { playerId, ownerId: god ? 'GOD' : playerId, actorType: god ? 'god' : 'player', animalKey: animal };
   return { id, declaration: animal === 'hedgehog' ? null : submittedUse({ id, ...identity, submittedAt: at, payload }),
     review: { id, status: 'approved', resolvedAt: at, evidenceRevision: 0,
       ...(animal === 'hedgehog' ? { abilityRef: identity } : {}) },
-    execution: { id, payload: evidencePayload, replies: [] } };
+    execution: { id, replies: [] } };
 }
 function inputFor(phase = 'playing') {
   const input = room({ phase }); input.god = { id: 'GOD', name: 'Judge' };
@@ -24,7 +24,7 @@ function inputFor(phase = 'playing') {
   input.current.records.facts.physicalPlacements = [...ids];
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `place-${playerId}`);
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
-  const god = use('god-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }, {}, true);
+  const god = use('god-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }, true);
   const own = use('own-use', 'peacock', 'B', { gameRounds: [10, 12, 14], tribes: ['机械'] });
   const armor = use('armor-use', 'hedgehog', 'C', {});
   const reply = (id, playerId, role = 'player') => ({ id, playerId, name: playerId, role, note: `private-note-${id}`,
@@ -133,7 +133,7 @@ for (const phase of ['pregame', 'playing', 'postgame', 'settlement']) test(`skil
 test('real delivered notification grants collaborators only their own uploaded evidence, not judge evidenceForIds attachments', () => {
   const input = room({ cat: true, phase: 'playing' });
   const cat = { id: input.current.records.declarations.uses[0].id, replies: [] };
-  input.current.skills.push(cat);
+  input.current.records.receipts.declarationReceipts.push(cat);
   cat.replies = ['B', 'C', null].map(playerId => ({ id: `${playerId ?? 'judge'}-proof`, playerId,
     role: playerId ? 'player' : 'judge', note: 'private proof', evidenceRevision: 0, evidenceForIds: ['B'],
     attachments: [{ id: `${playerId ?? 'judge'}-image`, requestId: cat.id,
@@ -173,7 +173,7 @@ test('confirmed archive exposes referenced evidence and basic battle history wit
   const section = saved.rooms.room.current;
   saved.rooms.room.rounds = [{ ...structuredClone(section), number: 1, confirmedAt: at, results: structuredClone(section.skillResults) }];
   saved.rooms.room.phase = 'finished';
-  saved.rooms.room.current.skills[0].replies.push({ id: 'temporary-unreferenced', playerId: 'A', role: 'player',
+  saved.rooms.room.current.records.receipts.declarationReceipts[0].replies.push({ id: 'temporary-unreferenced', playerId: 'A', role: 'player',
     note: 'temporary-private-note', attachments: [{ id: 'temporary-image', requestId: 'god-use',
       uploadedBy: { role: 'player', playerId: 'A' } }] });
   const frozen = structuredClone(saved.rooms.room.rounds); f.engine.restore(saved); f.calls.length = 0;

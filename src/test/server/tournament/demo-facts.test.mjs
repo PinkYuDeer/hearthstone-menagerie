@@ -16,8 +16,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room({ picks = {}, declarations = [], facts = [], phase = 'playing', factInputs = {}, current = {} } = {}) {
   return { id: 'demo-facts-module', revision: 9, roundNumber: 2, phase,
     players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: declarations.map(row => row.review) }, declarations: { ...createDeclarationRecords(), uses: declarations.map(row => row.declaration) }, draft: { ...createDraftRecords(), picks } , facts: { ...createFactRecords(), entries: facts, physicalPlacements: [], eliminationRounds: {}, ...factInputs }}, skills: [],
-      combatEvents: [], battleReports: [], combatReports: [], damageReports: [], god: {}, ...current } };
+    current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: declarations.map(row => row.review) }, declarations: { ...createDeclarationRecords(), uses: declarations.map(row => row.declaration) }, draft: { ...createDraftRecords(), picks } , facts: { ...createFactRecords(), entries: facts, physicalPlacements: [], eliminationRounds: {}, ...factInputs }},       combatEvents: [], battleReports: [], combatReports: [], damageReports: [], god: {}, ...current } };
 }
 const request = (animalKey, payload = {}, extra = {}) => {
   const declaration = submittedUse({ id: `use-${animalKey}`, animalKey, playerId: 'A', kind: 'use', payload, ...extra });

@@ -14,7 +14,7 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const clone = structuredClone;
-const recordPaths = ['current.records.facts.entries', 'current.ruleFactOperations', 'current.records.decisions.ruleHistory'];
+const recordPaths = ['current.records.facts.entries', 'current.records.receipts.ruleFactOperations', 'current.records.decisions.ruleHistory'];
 const phases = ['pregame', 'playing', 'postgame', 'settlement'];
 function fields(payload, allowed) {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', 'expectedScope', 'version', ...allowed].includes(key))) fail('登记命令包含无效字段');
@@ -89,18 +89,19 @@ function pendingArmor(work, payload, ctx, value) {
     .find(row => row.status !== 'withdrawn' && sameRuleFactScope(row.scope, scope));
   if (record && (record.status !== 'pending' || payload.version !== record.version)) fail('已核实或已变更初甲只能由裁判以当前版本更正', 409);
   const operationId = payload.operationId ?? `manual-fact-${ctx.id()}-0`;
+/** @type {import('../records/receipt-record-types.js').PendingArmorOperation['actor']} */
   const by = { role: 'player', name: ctx.session.name, playerId: ctx.actor.playerId };
   if (!record) { record = /** @type {Extract<import('../records/fact-record-types.js').FactEntry, {kind:'armor.initial'}>} */ ({
     id: ctx.id(), kind: 'armor.initial', scope, ...clone(data), status: 'pending', version: 0, authority: 'human', createdAt: ctx.at, history: [] }); records.push(record); }
   Object.assign(record, clone(data), { version: record.version + 1, status: 'pending', updatedAt: ctx.at });
   appendFactHistory(record, { actor: by, at: ctx.at, note: note(payload), operationId });
   work.current.records.facts.entries = records;
-  work.current.ruleFactOperations = [...(work.current.ruleFactOperations ?? []), { id: operationId, actor: by, factId: record.id }];
+  work.current.records.receipts.ruleFactOperations = [...(work.current.records.receipts.ruleFactOperations ?? []), { id: operationId, actor: by, factId: record.id }];
   return { factId: record.id };
 }
 function patch(work) { return { patch: /** @satisfies {DraftRecordPatch} */ (
 { 'current.records.facts.entries': work.current.records.facts.entries ?? [],
-  'current.ruleFactOperations': work.current.ruleFactOperations ?? [],
+  'current.records.receipts.ruleFactOperations': work.current.records.receipts.ruleFactOperations ?? [],
      'current.records.decisions.ruleHistory': work.current.records.decisions.ruleHistory ?? [] }
 ) }; }
 /** @param {import('../records/room-record-types.js').DraftCommandCallback} mutate */

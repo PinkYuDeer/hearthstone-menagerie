@@ -62,7 +62,7 @@ test('reconcile entry: the ingest capability only admits the fixed raw snapshot,
   const admitted = fixture(), sealed = boardSnapshot(admitted), before = admitted.calls();
   assert.deepEqual(ingestFacts(admitted, sealed), { changed: true });
   assert.equal(admitted.calls() - before, 1);
-  assert.deepEqual(admitted.raw().current.records.decisions.declarationReviews, []); assert.deepEqual(admitted.raw().current.executionConfirmations ?? [], []);
+  assert.deepEqual(admitted.raw().current.records.decisions.declarationReviews, []); assert.deepEqual(admitted.raw().current.records.receipts.executionConfirmations ?? [], []);
   assert.equal(admitted.raw().current.ingestEvidence.snapshot.digest, sealed.digest);
   const f = fixture(), snapshot = boardSnapshot(f);
   unchanged(f, () => runIngestCommand(f.engine, 'room', { type: 'reconcile_rules', snapshot, verdict: 'satisfied' }, 'ingest_reconcile'), 400);

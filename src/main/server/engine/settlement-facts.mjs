@@ -89,7 +89,7 @@ function operationIdentity(payload, context, fail) {
 
 /** @param {DraftRoom} room */
 function replayedOperation(room, payload, { actorKey, fingerprint }, fail) {
-  const replay = [room.current, ...(room.rounds ?? [])].flatMap(section => section?.settlementFactOperations ?? [])
+  const replay = [room.current, ...(room.rounds ?? [])].flatMap(section => section?.records?.receipts?.settlementFactOperations ?? [])
     .find(operation => operation.id === payload.operationId);
   if (replay) {
     if (replay.actorKey !== actorKey || replay.digest !== fingerprint) fail('该事实操作编号已用于其他内容', 409);
@@ -111,7 +111,7 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
   const replay = replayedOperation(room, payload, operation, fail);
   if (replay) return replay;
   const { actor, actorKey, fingerprint } = operation;
-  const operations = room.current.settlementFactOperations ?? [];
+  const operations = room.current.records.receipts.settlementFactOperations ?? [];
   if (!['postgame', 'settlement'].includes(room.phase)) fail('请在局后或结算时补充事实', 409);
   const records = room.current.records.facts.settlementClaims;
   const decisions = room.current.records.decisions.reportReviews.settlementClaims ?? [];
@@ -162,7 +162,7 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
   operations.push({ id: payload.operationId, actorKey, digest: fingerprint, factId: record.id });
   room.current.records.facts.settlementClaims = records;
   room.current.records.decisions.reportReviews.settlementClaims = decisions;
-  room.current.settlementFactOperations = operations;
+  room.current.records.receipts.settlementFactOperations = operations;
   return { changed: true, factId: record.id };
 }
 

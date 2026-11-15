@@ -269,13 +269,13 @@ test('房间截图HTTP：原上传权限与字节/GET/HEAD头、Bearer优先quer
     headers: { 'Content-Type': 'image/png', 'x-skill-request': skill.id, 'x-file-name': encodeURIComponent("证据'().png") }, ...extra });
   assert.equal((await upload(s.players[2], { body: Buffer.from('not an image') })).status, 403);
   assert.equal((await h.request('/api/rooms/not-a-uuid/attachments', { method: 'POST' })).status, 404);
-  assert.equal(s.privateRoom().current.skills.some(row => row.id === skill.id), false);
+  assert.equal(s.privateRoom().current.records.receipts.declarationReceipts.some(row => row.id === skill.id), false);
   const created = await upload();
   assert.equal(created.status, 201);
-  assert.equal(s.privateRoom().current.skills.some(row => row.id === skill.id), false);
+  assert.equal(s.privateRoom().current.records.receipts.declarationReceipts.some(row => row.id === skill.id), false);
   const replied = await h.action(s.room, s.players[0], 'reply_skill', { requestId: skill.id, note: 'first reply through HTTP' });
   assert.equal(replied.status, 200);
-  const execution = s.privateRoom().current.skills.find(row => row.id === skill.id);
+  const execution = s.privateRoom().current.records.receipts.declarationReceipts.find(row => row.id === skill.id);
   assert.equal(execution.replies.length, 1);
   assert.equal(execution.replies[0].note, 'first reply through HTTP');
   assert.equal(execution.replies[0].playerId, s.id(0));

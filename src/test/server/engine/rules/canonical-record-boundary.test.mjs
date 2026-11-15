@@ -19,7 +19,7 @@ import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const physical = () => ({ id: 'physical', roundNumber: 1, phase: 'playing',
   players: roster.map(id => ({ id })), current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }),
-    facts: { ...createFactRecords(), physicalPlacements: roster, eliminationRounds: { B: 12 } } }, skills: [] } });
+    facts: { ...createFactRecords(), physicalPlacements: roster, eliminationRounds: { B: 12 } } } } });
 
 test('fact facade requires canonical coordinates and never exposes legacy timing queries', () => {
   const room = physical(), before = structuredClone(room), facts = createRoomFacts(room);

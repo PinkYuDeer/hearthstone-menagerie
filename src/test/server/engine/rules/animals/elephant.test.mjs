@@ -202,7 +202,7 @@ test('elephant 庇护: timing is cleared then factual timing restored → stable
   assert.equal(restored.effects[0].source.instanceId, initial.source.instanceId);
   assert.equal(restored.effects[0].key, initial.key);
   assert.equal(builder.persisted().current.records.facts.entries.find(row => row.id === 'death:A').status, 'withdrawn');
-  assert.equal(builder.persisted().current.skills.length, 0);
+  assert.equal(builder.persisted().current.records.receipts.declarationReceipts.length, 0);
 });
 
 test('elephant architecture §15.6: all eight contracts and nine interaction entries → real interceptor checks execute without pending', () => {

@@ -141,7 +141,7 @@ test('hawk window observation stores cumulative audit without inventing per-turn
     digest: 'a'.repeat(64), terminalKind: 'none', windowClosed: false, thirdChoiceRound: 4, note: 'three measured selections' };
   f.act(f.judge, 'record_hawk_manual_evidence', payload);
   assert.equal(f.raw().current.records.facts.entries.length, 0); assert.equal(f.raw().current.records.decisions.ruleHistory[0].observation.used, 3);
-  assert.equal(f.raw().current.executionConfirmations, undefined);
+  assert.deepEqual(f.raw().current.records.receipts.executionConfirmations, []);
   f.act(f.judge, 'record_hawk_manual_evidence', { ...payload, fromRound: 4, throughRound: 4 });
   assert.equal(facts(f).get('darkGift.count', { playerId: ids(f)[1], gameRound: 4 }).value.used, 3);
   assert.equal(f.raw().current.formalExecutionEvidence, undefined);

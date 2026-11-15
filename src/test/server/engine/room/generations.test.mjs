@@ -16,29 +16,29 @@ test('executor appends definition generations/history and real receipts, never c
   const capability = Symbol('delivery'), f = setup([edit, receipt], { capabilities: { delivery: capability } }, room({ cat: true }));
   let state = f.engine.getPrivateRoom('room'), row = currentWork(state), key = row.key;
   assert.equal(row.generation, 1); assert.equal(row.state, 'open');
-  const generation1 = structuredClone(state.current.obligationRecords[key].history);
+  const generation1 = structuredClone(state.current.records.receipts.obligations[key].history);
   f.act('receipt', { binding: binding(row) }, null, capability);
   state = f.engine.getPrivateRoom('room'); row = currentWork(state);
   assert.equal(row.state, 'completed'); assert.equal(row.receipts[0].actorRole, 'system');
-  assert.deepEqual(state.current.obligationRecords[key].history, generation1);
-  const oldReceipt = structuredClone(state.current.obligationRecords[key].receipts);
+  assert.deepEqual(state.current.records.receipts.obligations[key].history, generation1);
+  const oldReceipt = structuredClone(state.current.records.receipts.obligations[key].receipts);
   f.act('edit', { round: 3 });
   state = f.engine.getPrivateRoom('room'); row = currentWork(state);
   assert.equal(row.generation, 2); assert.equal(row.state, 'open'); assert.deepEqual(row.receipts, []);
-  assert.deepEqual(state.current.obligationRecords[key].history.slice(0, generation1.length), generation1);
-  assert.deepEqual(state.current.obligationRecords[key].receipts, oldReceipt);
-  const frozenOld = structuredClone(state.current.obligationRecords[key]);
+  assert.deepEqual(state.current.records.receipts.obligations[key].history.slice(0, generation1.length), generation1);
+  assert.deepEqual(state.current.records.receipts.obligations[key].receipts, oldReceipt);
+  const frozenOld = structuredClone(state.current.records.receipts.obligations[key]);
   f.act('edit', { round: 2 });
   state = f.engine.getPrivateRoom('room'); row = currentWork(state);
   assert.equal(row.generation, 3); assert.equal(row.state, 'open');
-  assert.deepEqual(state.current.obligationRecords[key].history.slice(0, frozenOld.history.length), frozenOld.history);
-  assert.deepEqual(state.current.obligationRecords[key].receipts, oldReceipt);
+  assert.deepEqual(state.current.records.receipts.obligations[key].history.slice(0, frozenOld.history.length), frozenOld.history);
+  assert.deepEqual(state.current.records.receipts.obligations[key].receipts, oldReceipt);
   const before = f.engine.serialize();
   assert.throws(() => f.act('receipt', { binding: { ...binding(row), generation: 1 } }, null, capability), { status: 409 });
   assert.deepEqual(f.engine.serialize(), before);
-  const current = structuredClone(state.current.obligationRecords[key]);
+  const current = structuredClone(state.current.records.receipts.obligations[key]);
   f.act('edit', { round: 2 });
-  assert.deepEqual(f.engine.getPrivateRoom('room').current.obligationRecords[key], current);
+  assert.deepEqual(f.engine.getPrivateRoom('room').current.records.receipts.obligations[key], current);
   assert.equal(f.calls.length, 4);
 });
 test('retirement and restoration allocate a fresh generation even when the former digest returns', () => {
@@ -51,13 +51,13 @@ test('retirement and restoration allocate a fresh generation even when the forme
   const first = currentWork(f.engine.getPrivateRoom('room'));
   f.act('edit', { remove: true });
   let state = f.engine.getPrivateRoom('room');
-  assert.equal(state.current.obligationRecords[first.key].history.at(-1).kind, 'retired');
-  const old = structuredClone(state.current.obligationRecords[first.key]);
+  assert.equal(state.current.records.receipts.obligations[first.key].history.at(-1).kind, 'retired');
+  const old = structuredClone(state.current.records.receipts.obligations[first.key]);
   f.act('restore_use'); state = f.engine.getPrivateRoom('room');
   const restored = currentWork(state);
   assert.equal(restored.digest, first.digest); assert.equal(restored.generation, 2);
   assert.equal(restored.state, 'open');
-  assert.deepEqual(state.current.obligationRecords[first.key].history.slice(0, old.history.length), old.history);
+  assert.deepEqual(state.current.records.receipts.obligations[first.key].history.slice(0, old.history.length), old.history);
 });
 test('a two-derive phase advance allocates only the final semantic generation, not the intermediate result', () => {
   const phaseEdit = { ...edit, type: 'advance_edit', advance: () => 'postgame' };
@@ -66,7 +66,7 @@ test('a two-derive phase advance allocates only the final semantic generation, n
   f.act('advance_edit', { round: 3 });
   const state = f.engine.getPrivateRoom('room'), final = currentWork(state);
   assert.equal(f.calls.length, 2); assert.equal(final.generation, first.generation + 1);
-  const history = state.current.obligationRecords[first.key].history;
+  const history = state.current.records.receipts.obligations[first.key].history;
   assert.deepEqual(history.map(row => row.kind), ['defined', 'retired', 'defined']);
   assert.equal(history.filter(row => row.kind === 'defined' && row.generation === 2).length, 1);
 });
@@ -75,11 +75,11 @@ test('restore rebuilds current definitions once without editing existing generat
   f.act('edit', { round: 3 }); const saved = f.engine.serialize();
   f.calls.length = 0; f.engine.restore(saved);
   assert.equal(f.calls.length, 1);
-  assert.deepEqual(f.engine.serialize().rooms.room.current.obligationRecords, saved.rooms.room.current.obligationRecords);
+  assert.deepEqual(f.engine.serialize().rooms.room.current.records.receipts.obligations, saved.rooms.room.current.records.receipts.obligations);
 });
 test('receipt actor and policy cannot be forged; command cannot rewrite generation, history or earlier receipts', () => {
   const attacks = [command('bad', { recordPaths: ['current.records.decisions.scoreNotes'], receipts: true, write: (r, p) => ({ receipts: [p.binding] }) }),
-    command('bad_record', { recordPaths: ['current.records.decisions.scoreNotes'], write: () => ({ patch: { 'current.obligationRecords': {} } }) })];
+    command('bad_record', { recordPaths: ['current.records.decisions.scoreNotes'], write: () => ({ patch: { 'current.records.receipts.obligations': {} } }) })];
   const f = setup(attacks, {}, room({ cat: true })), row = currentWork(f.engine.getPrivateRoom('room'));
   const before = f.engine.serialize();
   assert.throws(() => f.act('bad', { binding: binding(row) }), TypeError); // A judge cannot impersonate system delivery.

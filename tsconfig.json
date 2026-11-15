@@ -25,6 +25,36 @@
       ],
       "#server/engine/rules/shared/declaration-records.mjs": [
         "./src/main/server/engine/rules/shared/declaration-records.mjs"
+      ],
+      "#server/engine/room/command.mjs": [
+        "./src/main/server/engine/room/command.mjs"
+      ],
+      "#server/engine/rules/kernel/obligations.mjs": [
+        "./src/main/server/engine/rules/kernel/obligations.mjs"
+      ],
+      "#server/engine/rules/kernel/execution-obligations.mjs": [
+        "./src/main/server/engine/rules/kernel/execution-obligations.mjs"
+      ],
+      "#server/engine/rules/adapters/recorded-obligations.mjs": [
+        "./src/main/server/engine/rules/adapters/recorded-obligations.mjs"
+      ],
+      "#server/engine/rules/adapters/command-obligations.mjs": [
+        "./src/main/server/engine/rules/adapters/command-obligations.mjs"
+      ],
+      "#server/engine/rules/adapters/obligation-evidence.mjs": [
+        "./src/main/server/engine/rules/adapters/obligation-evidence.mjs"
+      ],
+      "#server/engine/rules/adapters/collaboration-projection.mjs": [
+        "./src/main/server/engine/rules/adapters/collaboration-projection.mjs"
+      ],
+      "#server/engine/rules/adapters/fact-readers/execution-confirmation.mjs": [
+        "./src/main/server/engine/rules/adapters/fact-readers/execution-confirmation.mjs"
+      ],
+      "#server/engine/record-readers.mjs": [
+        "./src/main/server/engine/record-readers.mjs"
+      ],
+      "#server/engine/rules/shared/receipt-records.mjs": [
+        "./src/main/server/engine/rules/shared/receipt-records.mjs"
       ]
     }
   },
@@ -68,6 +98,16 @@
     "src/main/server/engine/room/commands/postgame.mjs",
     "src/main/server/engine/room/commands/postgame-decisions.mjs",
     "src/main/server/engine/room/commands/ingest-reviews.mjs",
-    "src/main/server/engine/rules/kernel/execution-penalties.mjs"
+    "src/main/server/engine/rules/kernel/execution-penalties.mjs",
+    "src/main/server/engine/room/command.mjs",
+    "src/main/server/engine/rules/kernel/obligations.mjs",
+    "src/main/server/engine/rules/kernel/execution-obligations.mjs",
+    "src/main/server/engine/rules/adapters/recorded-obligations.mjs",
+    "src/main/server/engine/rules/adapters/command-obligations.mjs",
+    "src/main/server/engine/rules/adapters/obligation-evidence.mjs",
+    "src/main/server/engine/rules/adapters/collaboration-projection.mjs",
+    "src/main/server/engine/rules/adapters/fact-readers/execution-confirmation.mjs",
+    "src/main/server/engine/record-readers.mjs",
+    "src/main/server/engine/rules/shared/receipt-records.mjs"
   ]
 }

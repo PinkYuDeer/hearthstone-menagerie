@@ -1,6 +1,13 @@
 /** Stable obligations, generation-bound receipts and append-only retirement.
  * Source: architecture §7 / checklist 4.3, confirmed 2026-11-05. */
+/** @typedef {import('../../room/records/receipt-record-types.js').ObligationDefinition} ObligationDefinition */
+/** @typedef {import('../../room/records/receipt-record-types.js').SavedObligationDefinition} SavedObligationDefinition */
+/** @typedef {import('../../room/records/receipt-record-types.js').ReplayedObligationDefinition} ReplayedObligationDefinition */
+/** @typedef {import('../../room/records/receipt-record-types.js').RAMProjectedObligation} RAMProjectedObligation */
+/** @typedef {import('../../room/records/receipt-record-types.js').RAMProjectedObligations} RAMProjectedObligations */
+/** @typedef {import('../../room/records/receipt-record-types.js').ObligationReceipt} ObligationReceipt */
 import { createHash } from 'node:crypto';
+import { obligationEvidenceRevision } from '#server/engine/rules/shared/receipt-records.mjs';
 import { OBLIGATION_KINDS } from '#server/engine/rules/contracts.mjs';
 import { canonicalText, immutable, isImmutable } from '#server/engine/rules/shared/immutable.mjs';
 
@@ -44,15 +51,24 @@ function plain(value, ancestors = new Set()) {
 }
 
 /** Identity excludes semantic content. Reordering seats never changes it. */
-export function obligationKey({ useId = null, instanceId = null, kind, audience, slot = '' }) {
+/** @param {Pick<import('../../room/records/receipt-record-types.js').DefinitionInput,
+ * 'useId'|'instanceId'|'kind'|'audience'|'slot'>} input */
+export function obligationKey(input) {
+  const { useId = null, instanceId = null, kind, audience, slot = '' } = input;
   if (!text(useId ?? instanceId) || !OBLIGATION_KINDS.includes(kind) || !Array.isArray(audience)
     || !audience.length || !audience.every(identity) || typeof slot !== 'string')
     throw new TypeError('Invalid obligation identity');
   return encoded([useId ?? instanceId, kind, ordered(audience), slot]);
 }
 
-export function defineObligation({ useId = null, instanceId = null, kind, audience, slot = '',
-  content, blocks = [], visibility = ['judge'], receiptRole = null, resolved = false, resolution = null }) {
+/** @template {import('../../room/records/receipt-record-types.js').ObligationContent|
+ * import('../../room/records/receipt-record-types.js').HistoricalSignedObject} Content
+ * @param {import('../../room/records/receipt-record-types.js').DefinitionInput<Content>} input
+ * @returns {import('../../room/records/receipt-record-types.js').ObligationDefinitionEnvelope &
+ * {content: Content, resolved: boolean, resolution: import('../../room/records/receipt-record-types.js').HistoricalSignedObject|null}} */
+function constructDefinition(input) {
+  const { useId = null, instanceId = null, kind, audience, slot = '', content,
+    blocks = [], visibility = ['judge'], receiptRole = null, resolved = false, resolution = null } = input;
   const key = obligationKey({ useId, instanceId, kind, audience, slot });
   if (content == null || !plainTop(content) || !plainTop(resolution) || !Array.isArray(blocks) || !blocks.every(text) || !Array.isArray(visibility)
     || !visibility.every(identity) || ![null, 'judge', 'system', 'audience', 'evidence'].includes(receiptRole)
@@ -66,32 +82,48 @@ export function defineObligation({ useId = null, instanceId = null, kind, audien
     blocks: normalizedBlocks, visibility: normalizedVisibility, receiptRole, content, digest, resolved, resolution });
 }
 
-const retiredSnapshot = (row, state) => ({ ...Object.fromEntries(Object.entries(row)
-  .filter(([key]) => key !== 'history')), state, previousState: row.state });
+/** @param {RAMProjectedObligation} row @param {'withdrawn'|'superseded'} state
+ * @returns {import('../../room/records/receipt-record-types.js').RAMObligationRetirement} */
+const retiredSnapshot = (row, state) => {
+  const { history: _history, ...original } = row;
+  return { ...original, state, previousState: row.state };
+};
 
 /** One validation per stored definition identity. Stored history rows are
  * append-only, so a validated object cannot legitimately change afterwards. */
+/** @type {WeakMap<SavedObligationDefinition, SavedObligationDefinition>} */
 const verifiedDefinitions = new WeakMap();
+/** @type {WeakMap<SavedObligationDefinition, ReplayedObligationDefinition>} */
 const storedDefinitions = new WeakMap();
+/** Current definitions use finite content; historical replay keeps its original snapshot type.
+ * @param {import('../../room/records/receipt-record-types.js').DefinitionInput} input
+ * @returns {ObligationDefinition} */
+export function defineObligation(input) {
+  return constructDefinition(input);
+}
+
+/** @param {SavedObligationDefinition} input @returns {SavedObligationDefinition} */
 function verifiedDefinition(input) {
   const cached = verifiedDefinitions.get(input);
   if (cached !== undefined) return cached;
   // Validate by recomputing the digest from the semantic content; trusting a
   // frozen object's digest would let a tampered stored history row pass.
-  const row = defineObligation(input);
+  const row = constructDefinition(input);
   if (input.digest !== row.digest || input.key !== row.key)
     throw new TypeError('Obligation content does not match its digest');
   verifiedDefinitions.set(input, row);
   return row;
 }
 /** Replay one stored obligation definition (append-only history entry): it is
- * validated exactly once per object, then reused by later commands. */
+ * validated exactly once per object, then reused by later commands.
+ * @param {SavedObligationDefinition} definition @returns {ReplayedObligationDefinition} */
 export function verifiedStoredObligation(definition) {
   if (!definition || typeof definition !== 'object' || Array.isArray(definition))
     throw new TypeError('Stored obligation definition must be an object');
   const cached = storedDefinitions.get(definition);
   if (cached !== undefined) return cached;
   const verified = verifiedDefinition(definition);
+  /** @type {ReplayedObligationDefinition} */
   const replay = immutable({ ...verified, resolved: false, resolution: null });
   verifiedDefinitions.set(replay, replay);
   storedDefinitions.set(definition, replay);
@@ -99,15 +131,20 @@ export function verifiedStoredObligation(definition) {
 }
 
 /** Pure reconciliation. Retired generations never accept delayed receipts or
- * regain their old completion when their former content reappears. */
+ * regain their old completion when their former content reappears.
+ * @param {ReadonlyArray<ObligationDefinition|ReplayedObligationDefinition>} wanted
+ * @param {RAMProjectedObligations} [recorded] @returns {RAMProjectedObligations} */
 export function reconcileObligations(wanted, recorded = {}) {
   if (!Array.isArray(wanted) || !recorded || typeof recorded !== 'object' || Array.isArray(recorded))
     throw new TypeError('Obligations require wanted rows and a recorded map');
-  const next = {}, byKey = new Map();
+  /** @type {RAMProjectedObligations} */
+  const next = {};
+  /** @type {Map<string, SavedObligationDefinition>} */
+  const byKey = new Map();
   for (const input of wanted) {
     // A frozen definition is still validated once per object identity before it
     // is trusted; mutable callers are revalidated on every reconciliation.
-    const row = isImmutable(input) ? verifiedDefinition(input) : defineObligation(input);
+    const row = isImmutable(input) ? verifiedDefinition(input) : constructDefinition(input);
     if (input.digest !== row.digest || input.key !== row.key) throw new TypeError('Obligation content does not match its digest');
     const previous = byKey.get(row.key);
     if (previous && encoded(previous) !== encoded(row)) throw new TypeError('Conflicting wanted obligation identity');
@@ -134,7 +171,9 @@ export function reconcileObligations(wanted, recorded = {}) {
 }
 
 /** Called after authentication. Transport identities, never display names,
- * determine audience ownership. Every receipt names its exact generation. */
+ * determine audience ownership. Every receipt names its exact generation.
+ * @param {RAMProjectedObligations} recorded @param {ObligationReceipt} receipt
+ * @returns {RAMProjectedObligations} */
 export function recordObligationReceipt(recorded, receipt) {
   const row = recorded?.[receipt?.key];
   if (!row || !active(row) || row.digest !== receipt.digest || row.generation !== receipt.generation)
@@ -142,8 +181,8 @@ export function recordObligationReceipt(recorded, receipt) {
   if (!text(receipt.id) || receipt.kind !== row.kind || !text(receipt.at) || !row.receiptRole
     || row.receiptRole === 'audience' && !row.audience.includes(receipt.actorId)
     || row.receiptRole === 'evidence' && (receipt.actorRole !== 'judge' && !row.audience.includes(receipt.actorId)
-      || !text(receipt.evidence?.replyId) || receipt.evidence.evidenceRevision !== row.content.evidenceRevision
-      || !Array.isArray(receipt.evidence.attachmentRefs) || !receipt.evidence.attachmentRefs.length
+      || !text(receipt.evidence?.replyId) || receipt.evidence?.evidenceRevision !== obligationEvidenceRevision(row.content)
+      || !Array.isArray(receipt.evidence?.attachmentRefs) || !receipt.evidence.attachmentRefs.length
       || !receipt.evidence.attachmentRefs.every(text))
     || ['judge', 'system'].includes(row.receiptRole) && receipt.actorRole !== row.receiptRole)
     throw new TypeError('Receipt cannot complete this obligation');

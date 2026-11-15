@@ -23,7 +23,7 @@ function fixture() {
   const review = room.current.records.decisions.declarationReviews.find(row => row.id === declaration.id);
   review.evidenceRequired = true; review.evidenceRevision = 1;
   const request = { ...declaration, ...review };
-  room.current.skills = [...room.current.skills.filter(row => row.id !== request.id), request];
+  room.current.skills = [...(room.current.skills ?? []).filter(row => row.id !== request.id), request];
   // This detached old-ledger decoder intentionally receives an authored legacy timing field.
   request.payload = { gameRound: 1, effectiveRound: 2 };
   request.evidenceRequired = true; request.evidenceRevision = 1;
@@ -38,6 +38,28 @@ function fixture() {
   return { room, request, result, run };
 }
 const evidence = result => result.obligations.find(row => row.kind === 'evidence');
+
+// Modern screenshot proofs start with production declarations and their real Q
+// carrier. No old decoder reply, aggregate collaboration or signature is reused.
+function modernEvidenceFixture() {
+  const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  const s = scenario({ ruleSet: RULE_SET }).players(ids).pick('A', 'fox').pick('C', 'skunk').rankings(ids)
+    .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
+    .request('C', { targetId: 'D' }, { stage: 'pre' })
+    .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
+  const input = s.build(RULE_SET), room = structuredClone(s.productRoom());
+  const review = room.current.records.decisions.declarationReviews.find(row => row.id === 'use:A');
+  review.evidenceRequired = true; review.evidenceRevision = 1;
+  const result = runPipeline({ ...input, scoreInputs: { ...input.scoreInputs,
+    executionInputs: input.scoreInputs.executionInputs.map(row => row.useId === 'use:A'
+      ? { ...row, requireEvidence: true, evidenceRevision: 1 } : row) } });
+  const receipt = room.current.records.receipts.declarationReceipts.find(row => row.id === 'use:A');
+  receipt.replies = [{ id: 'screenshot', actorId: 'A', playerId: 'A', name: 'A', role: 'player', note: '',
+    evidenceForIds: [], evidenceRevision: 1, createdAt: '2026-11-14T00:00:00.000Z', obligationBindings: [],
+    attachments: [{ id: 'attachment', name: 'screenshot.png', url: '/attachments/attachment', mimeType: 'image/png',
+      size: 1, requestId: receipt.id, uploadedBy: { name: 'A', role: 'player', playerId: 'A' } }] }];
+  return { room, result, receipt };
+}
 
 test('§7 current matching legacy ledgers → import exact receipts and screenshot once, then project collaboration', () => {
   const f = fixture(), before = structuredClone(f.room);
@@ -171,18 +193,18 @@ test('§7 completed migration then changed requirement → fresh generation, nev
 });
 
 test('§7 evidence must match revision and covered player; judge may attach an actual screenshot for that player', () => {
-  const f = fixture(), row = evidence(f.result), reference = { key: row.key, digest: row.digest,
+  const f = modernEvidenceFixture(), row = evidence(f.result), reference = { key: row.key, digest: row.digest,
     generation: f.result.obligationState[row.key].generation, replyId: 'screenshot' };
   const scope = { roomId: f.room.id, roomRound: f.room.roundNumber, attemptId: null, gameUuid: null };
   f.room.judges = [{ id: 'J', name: 'Evidence judge' }];
-  const reply = f.request.replies[0];
+  const reply = f.receipt.replies[0];
   reply.actorId = 'A';
   reply.obligationBindings = [{ key: reference.key, digest: reference.digest, generation: reference.generation,
     useId: row.useId, instanceId: row.instanceId, scope, audience: [...row.audience] }];
   assert.equal(obligationEvidenceReceipt(f.room, f.result.obligationState, reference).actorId, 'A');
   for (const change of [reply => { reply.evidenceRevision = 0; }, reply => { reply.playerId = 'D'; },
     reply => { reply.attachments = []; }, reply => { reply.attachments = [{}]; }]) {
-    const room = structuredClone(f.room); change(room.current.skills.find(carrier => carrier.id === f.request.id).replies[0]);
+    const room = structuredClone(f.room); change(room.current.records.receipts.declarationReceipts.find(carrier => carrier.id === f.receipt.id).replies[0]);
     assert.throws(() => obligationEvidenceReceipt(room, f.result.obligationState, reference), TypeError);
   }
   reply.role = 'judge'; reply.actorId = 'J'; reply.playerId = null; reply.evidenceForIds = ['A'];
@@ -196,9 +218,9 @@ test('§7 evidence must match revision and covered player; judge may attach an a
 });
 
 test('§7 changed instruction with unchanged evidence revision → old screenshot cannot bind itself to the new digest', () => {
-  const f = fixture(), row = evidence(f.result), old = f.result.obligationState[row.key];
-  f.request.replies[0].actorId = 'A';
-  f.request.replies[0].obligationBindings = [{ key: row.key, digest: old.digest, generation: old.generation,
+  const f = modernEvidenceFixture(), row = evidence(f.result), old = f.result.obligationState[row.key];
+  f.receipt.replies[0].actorId = 'A';
+  f.receipt.replies[0].obligationBindings = [{ key: row.key, digest: old.digest, generation: old.generation,
     useId: row.useId, instanceId: row.instanceId, audience: [...row.audience],
     scope: { roomId: f.room.id, roomRound: f.room.roundNumber, attemptId: null, gameUuid: null } }];
   assert.equal(obligationEvidenceReceipt(f.room, f.result.obligationState, { key: row.key, digest: old.digest,
@@ -217,7 +239,7 @@ test('§7 legacy field-wide reflection has no per-player digest → preserve aud
   const result = runPipeline(s.build(RULE_SET)), room = structuredClone(s.productRoom());
   const declaration = room.current.records.declarations.uses[0];
   const request = { ...declaration, ...room.current.records.decisions.declarationReviews.find(row => row.id === declaration.id) };
-  room.current.skills = [...room.current.skills.filter(row => row.id !== request.id), request];
+  room.current.skills = [...(room.current.skills ?? []).filter(row => row.id !== request.id), request];
   // This old signature is identical whether C previously protected D or E;
   // neither the aggregate target set nor the reflector ID identifies the swap.
   request.runtimeEffectSignature = JSON.stringify({ targetIds: ids, reflectionRequestIds: ['use:C'],

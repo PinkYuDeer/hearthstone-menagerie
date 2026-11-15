@@ -28,8 +28,7 @@ function archivedRoom(rounds = [{}], extra = {}) {
       confirmedAt: `2026-11-${String(10 + index).padStart(2, '0')}T00:00:00.000Z`,
       records: { decisions: { ...createDecisionRecords(), declarationReviews: reviews ?? declarations.map(row => ({ id: row.id, status: 'approved' })) }, draft: { ...createDraftRecords(), picks: { A: 'probe' } },
         declarations: { ...createDeclarationRecords(), uses: declarations }, facts: createFactRecords() },
-      results: [result()], skills: [],
-      probeInstances: [grant()], ...round })), ...extra };
+      results: [result()],       probeInstances: [grant()], ...round })), ...extra };
 }
 
 test('achievement metadata: original 21 public objects and key order are unchanged, order is private assembly data', () => {

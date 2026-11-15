@@ -29,7 +29,7 @@ const record = chosen => ({ animalKey: 'elephant', actorType: 'player', options:
   chosenAnimalKey: chosen, status: 'confirmed' });
 const input = () => ({ phase: 'pregame', roundNumber: 1, players: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], god: { id: 'G' },
   current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'parrot', C: 'deer' },
-    bans: { A: ['deer'] }, abilitySelections: { A: record('deer') } }, declarations: createDeclarationRecords() }, god: {}, skills: [] } });
+    bans: { A: ['deer'] }, abilitySelections: { A: record('deer') } }, declarations: createDeclarationRecords() }, god: {} } });
 const submitted = input => ({ ownerId: input.playerId, actorType: 'player', kind: 'use', payload: {}, revision: 0, withdrawal: { active: false }, origin: 'human', ...input });
 const setUses = (room, uses, reviews) => { room.current.records.declarations.uses = uses; room.current.records.decisions.declarationReviews = reviews; };
 
@@ -132,7 +132,7 @@ test('跨局不重复目标按上一局确认形态而非公开原始选择身�
   room.roundNumber = 2;
   room.rounds = [{ number: 1, records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'archived-use', status: 'approved' }] },  draft: { ...createDraftRecords(), picks: { A: 'elephant' },
     abilitySelections: { A: record('deer') } }, declarations: { ...createDeclarationRecords(), uses: [submitted({ id: 'archived-use', playerId: 'A', animalKey: 'elephant', payload: { targetId: 'C' } })] } },
-    skills: [] }];
+     }];
   assert.throws(() => validateDeclaration(set, room, { playerId: 'A', payload: { targetId: 'C' } }), { status: 409 });
   assert.equal(validateDeclaration(set, room, { playerId: 'A', payload: { targetId: 'B' } }).animalKey, 'deer');
 });

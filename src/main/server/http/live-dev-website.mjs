@@ -34,7 +34,7 @@ export function websiteRecordsForDev(room, governance = []) {
       eliminationRounds: eliminationValues({ current: snapshot }), confirmedAt: snapshot.confirmedAt ?? null }, n, status);
     for (const declaration of snapshot.records.declarations.uses) {
       const review = snapshot.records.decisions.declarationReviews?.find(row => row.id === declaration.id);
-      const execution = (snapshot.skills ?? []).find(row => row.id === declaration.id);
+      const execution = (snapshot.records.receipts.declarationReceipts ?? []).find(row => row.id === declaration.id);
       const record = { declaration, review, execution };
       add('skills', 'animal_skill', declaration.id, record, n, review?.status);
       if (Object.keys(declaration.payload).some(key => /predict|guess|roll|random|dice|winnerId|lastId/i.test(key)))

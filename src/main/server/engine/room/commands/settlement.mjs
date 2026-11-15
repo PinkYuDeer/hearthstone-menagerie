@@ -15,10 +15,8 @@ const godFields = [];
 // Projections (including cached rankings and skill enums) are not new records.
 const archiveFields = ['records',
   'companionAttemptId', 'companionAttemptStartedAt',
-  'skills', 'combatEvents', 'combatReports', 'battleReports',
+  'combatEvents', 'combatReports', 'battleReports',
   'damageReports', 'achievementReports',
-  'ruleFactOperations', 'settlementFactOperations',
-  'notificationConfirmations', 'executionConfirmations', 'obligationRecords',
   'earlyGameEndObservations',
   'ingestRuleObservations', 'ingestFactPool', 'ingestSettlementLedger', 'ingestEvidence',
   'ingestCoinCapLedger', 'formalExecutionPenalties', ];
@@ -112,7 +110,7 @@ function restoredCurrent(round) {
   current.god = { ...emptyCurrent().god, ...select(round.god, godFields) };
   current.records.decisions.scoreAdjustments = Object.fromEntries((round.results ?? []).map(row => [row.playerId, row.adjustment ?? 0]));
   current.records.decisions.scoreNotes = Object.fromEntries((round.results ?? []).map(row => [row.playerId, row.note ?? '']));
-  delete current.obligationRecords;
+  current.records.receipts.obligations = {};
   return current;
 }
 const confirm = {

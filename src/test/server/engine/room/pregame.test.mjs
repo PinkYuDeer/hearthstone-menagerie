@@ -36,8 +36,8 @@ test('legal player declaration is automatically approved exactly once without ma
   assert.equal(review.status, 'approved'); assert.equal(review.autoAccepted, true); assert.equal(use.payload.targetId, ids(f)[1]);
   assert.equal(review.judgeUpdates[0].kind, 'automatic_acceptance'); assert.equal(review.judgeUpdates[0].recordedBy.role, 'system');
   assert.equal(f.derives() - count, 1); assert.deepEqual(raw.current.records.facts.entries, before.current.records.facts.entries);
-  assert.deepEqual(raw.current.notificationConfirmations, before.current.notificationConfirmations);
-  assert.deepEqual(raw.current.executionConfirmations, before.current.executionConfirmations);
+  assert.deepEqual(raw.current.records.receipts.notificationConfirmations, before.current.records.receipts.notificationConfirmations);
+  assert.deepEqual(raw.current.records.receipts.executionConfirmations, before.current.records.receipts.executionConfirmations);
   assert.equal(Object.hasOwn(use, 'targetIds'), false); assert.equal(Object.hasOwn(use, 'summary'), false);
   f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] }, operationId: 'pregame-deer-operation-0001' });
   assert.equal(f.raw().current.records.decisions.declarationReviews.length, 1); assert.equal(f.derives() - count, 1);
@@ -201,7 +201,7 @@ test('koi activation records one server lock and publishes the same roll without
   const roll = raw.current.records.declarations.diceRolls[0];
   assert.equal(roll.useId, declarationUses(raw)[0].id); assert.equal(roll.id, operationId);
   assert.deepEqual(roll.dice, [1, 1]);
-  assert.equal(raw.current.skills.find(row => row.id === declarationUses(raw)[0].id).operationId, operationId);
+  assert.equal(raw.current.records.receipts.declarationReceipts.find(row => row.id === declarationUses(raw)[0].id).operationId, operationId);
   assert.equal(declarationUses(raw)[0].koiRoll, undefined); assert.equal(declarationUses(raw)[0].payload.dice, undefined);
   assert.deepEqual(own.current.skills[0].koiRoll.dice, roll.dice);
   assert.deepEqual(anonymous.current.skills[0].koiRoll, own.current.skills[0].koiRoll);

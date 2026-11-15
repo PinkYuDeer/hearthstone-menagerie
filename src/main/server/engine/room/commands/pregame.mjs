@@ -1,3 +1,4 @@
+import { declarationPreparationContent } from '#server/engine/rules/shared/receipt-records.mjs';
 /** @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch */
 /** @typedef {import('../records/declaration-record-types.js').DeclarationRoom} DeclarationRoom
  * @typedef {import('../records/declaration-record-types.js').DeclarationUse} DeclarationUse */
@@ -179,9 +180,12 @@ function withdrawDependents(uses, reviews, copy, ctx, reason) {
 }
 /** @param {DeclarationRoom} room */
 function missingDeclarations(room, obligations = room.current.obligations ?? {}) {
-  return Object.values(obligations).filter(row => ['open', 'completed'].includes(row.state) && row.state !== 'completed'
-    && row.kind === 'review' && row.content?.purpose === 'declaration' && row.content.enforced
-    && row.blocks.includes('pregame->playing') && !row.content.uses.some(use => use.status === 'pending'));
+  return Object.values(obligations).flatMap(row => {
+    const content = declarationPreparationContent(row.content);
+    return ['open', 'completed'].includes(row.state) && row.state !== 'completed'
+      && row.kind === 'review' && content?.enforced && row.blocks.includes('pregame->playing')
+      && !content.uses.some(use => use.status === 'pending') ? [{ ...row, content }] : [];
+  });
 }
 /** @param {DeclarationRoom} room */
 function startGate(room, derivation, payload) {
@@ -203,7 +207,7 @@ function startGate(room, derivation, payload) {
  * @param {import('../records/room-record-types.js').DraftCommandCallback<import('../records/room-record-types.js').DraftCommandResult>} write
  * @param {import('../records/room-record-types.js').DraftCommandCallback} [advance] */
 function command(type, authority, validate, write, advance, allowedPhases = phases) {
-  return { type, authority, phases: allowedPhases, recordPaths: ['current.skills', 'current.records.decisions.declarationReviews',
+  return { type, authority, phases: allowedPhases, recordPaths: ['current.records.receipts.declarationReceipts', 'current.records.decisions.declarationReviews',
      'current.records.decisions.declarationWaivers', 'current.records.declarations.uses', 'current.records.declarations.diceRolls'],
     validate, write, ...(advance ? { advance } : {}) };
 }
@@ -219,7 +223,7 @@ const request = god => command(god ? 'request_god_skill' : 'request_skill', god 
 { 'current.records.declarations.uses': [...declarationUses(room), use],
       'current.records.decisions.declarationReviews': [...(room.current.records.decisions.declarationReviews ?? []), review] }
 );
-    if (payload.operationId) patch['current.skills'] = [...room.current.skills, { id: use.id, operationId: payload.operationId }];
+    if (payload.operationId) patch['current.records.receipts.declarationReceipts'] = [...room.current.records.receipts.declarationReceipts, { id: use.id, operationId: payload.operationId }];
     const random = randomFor(validated, ctx);
     if (random) {
       validateRandomRequest(room, payload, validated, ctx);

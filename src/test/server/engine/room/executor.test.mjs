@@ -136,8 +136,8 @@ test('deletion is limited to declared whole root records and cannot bypass locke
   assert.equal(g.engine.getPrivateRoom('room').formalCompanion, undefined);
 });
 test('write cannot smuggle projected skill leaves or mutate archives through its readonly argument', () => {
-  const f = setup([command('bad', { recordPaths: ['current.skills'], write: () => ({ patch: {
-    'current.skills': [{ id: 'fake', executionConfirmed: true }] } }) })]);
+  const f = setup([command('bad', { recordPaths: ['current.records.receipts.declarationReceipts'], write: () => ({ patch: {
+    'current.records.receipts.declarationReceipts': [{ id: 'fake', executionConfirmed: true }] } }) })]);
   assert.throws(() => f.act(), TypeError);
   const archive = setup([command('bad', { write: r => { r.rounds.push({ results: [] }); return {}; } })]);
   assert.throws(() => archive.act(), TypeError);
@@ -206,7 +206,7 @@ test('restoring tampered stored obligation definitions is rejected atomically an
   const f = setup([edit], {}, room({ cat: true }));
   f.act('edit_obligation_round', { round: 3 });
   const saved = f.engine.serialize();
-  const storedDefinition = state => Object.values(state.rooms.room.current.obligationRecords)[0]
+  const storedDefinition = state => Object.values(state.rooms.room.current.records.receipts.obligations)[0]
     .history.filter(row => row.kind === 'defined').at(-1).definition;
   const authentic = storedDefinition(saved).digest;
   const tampered = mutate => { const state = structuredClone(saved); mutate(storedDefinition(state)); return state; };
@@ -225,7 +225,7 @@ test('restoring tampered stored obligation definitions is rejected atomically an
   assert.deepEqual(storedDefinition({ rooms: { room: live } }), storedDefinition(saved));
   f.act('edit_obligation_round', { round: 4 });
   assert.equal(f.calls.length, 2);
-  const history = Object.values(f.engine.getPrivateRoom('room').current.obligationRecords)[0].history;
+  const history = Object.values(f.engine.getPrivateRoom('room').current.records.receipts.obligations)[0].history;
   assert.ok(history.some(row => row.kind === 'defined' && row.definition.digest === authentic));
   assert.equal(JSON.stringify(f.engine.serialize()).includes('ffffffff'), false);
 });

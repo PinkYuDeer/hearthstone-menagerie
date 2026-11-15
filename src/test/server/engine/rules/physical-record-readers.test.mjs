@@ -1,3 +1,4 @@
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
@@ -19,8 +20,7 @@ const at = '2026-11-08T11:30:00.000Z';
 function room() {
   return { id: 'physical-record-room', roundNumber: 1, phase: 'playing',
     baseScores: [9, 7, 6, 5, 4, 3, 2, 1], players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    rounds: [], settings: {}, current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) , facts: { ...createFactRecords(), physicalPlacements: [], eliminationRounds: {}, entries: [] }}, god: {}, skills: [],
-       rankings: [],   combatEvents: [], battleReports: [],
+    rounds: [], settings: {}, current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) , facts: { ...createFactRecords(), physicalPlacements: [], eliminationRounds: {}, entries: [] }}, god: {},        rankings: [],   combatEvents: [], battleReports: [],
       adjustments: {}, notes: {} } };
 }
 function fact(input, kind, key, value, id = kind) {
@@ -111,7 +111,8 @@ test('sealed physical placement and death pool determine terminal without a pers
 
 test('initial armor never derives a physical opening from approved declaration payload, even on an old query coordinate', () => {
   const input = room(); input.current.records.draft.picks.A = 'goshawk';
-  setDeclarations(input, { uses: [submittedUse({ id: 'hawk', playerId: 'A', animalKey: 'goshawk', kind: 'use', payload: {} })], reviews: [{ id: 'hawk', status: 'approved' }], executions: [{ id: 'hawk', payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) } }] });
+  setDeclarations(input, { uses: [submittedUse({ id: 'hawk', playerId: 'A', animalKey: 'goshawk', kind: 'use', payload: {} })], reviews: [{ id: 'hawk', status: 'approved' }] });
+  input.current.skills = [{ id: 'hawk', payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) } }];
   assert.equal(initialArmor.read(input, { requestId: 'hawk', compatibility: true }).state, 'unknown');
   fact(input, 'armor.initial', {}, { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) });
   assert.equal(createRoomFacts(input).get('armor.initial', { playerId: 'B' }).value, 3);

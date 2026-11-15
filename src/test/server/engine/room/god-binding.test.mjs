@@ -28,7 +28,7 @@ function setup({ roundNumber = 1, manual = null, order = null, withUse = false }
     { type, revision: engine.getPrivateRoom('room').revision, ...payload });
   return { engine, ids, act, raw: () => engine.getPrivateRoom('room') };
 }
-const notifyGenerations = raw => Object.values(raw.current.obligationRecords ?? {})
+const notifyGenerations = raw => Object.values(raw.current.records.receipts.obligations ?? {})
   .filter(record => record.history.some(row => row.kind === 'defined' && row.definition?.useId === 'god-use'
     && row.definition?.kind === 'notify')).map(record => record.generation);
 

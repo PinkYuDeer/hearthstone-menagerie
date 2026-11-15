@@ -1,3 +1,4 @@
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
@@ -39,15 +40,15 @@ export function commandTimingSpecimen(animalKey, rulesVersion) {
     judges: [{ id: 'J', name: 'Synthetic Judge', joinedAt: AT }], formerPlayers: [],
     seatHistory: {}, offlineDepartures: {}, rounds: [], betaGameAttempts: [],
     totals: Object.fromEntries(IDS.map(id => [id, 0])), winnerIds: [],
-    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion }), picks: { A: animalKey,
+    current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion }), picks: { A: animalKey,
         ...Object.fromEntries(IDS.slice(1).map((id, index) => [id, filler[index]])) } } , facts: { ...createFactRecords(), physicalPlacements: [...rankings], eliminationRounds: deaths, entries: [] }},
       draftTurnId: null, lockedPickIds: [...IDS],
       banOrder: [], pickOrder: [...IDS],  rankings,
 
       god: { boundPlayerId: null, effectStartRound: 1 },
-      skills: [], combatEvents: [], combatReports: [], battleReports: [], damageReports: [],
+      combatEvents: [], combatReports: [], battleReports: [], damageReports: [],
       postgameCombatChecks: [], achievementReports: [], notices: [], skillResults: [], skillTrace: [], godResult: null,
-       ruleFactOperations: [], settlementFacts: [], settlementFactOperations: [] } };
+       settlementFacts: [] } };
   // Native passives use their real draft grant; an armor report may retain a residual request anchor.
   if (animalKey === 'skunk') room.current.records.declarations.uses.push(use(`main-${animalKey}`, 'A', animalKey,
     { targetId: 'A' }, { submittedPhase: 'pre' }));

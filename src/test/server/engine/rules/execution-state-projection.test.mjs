@@ -23,7 +23,6 @@ function room(animal = 'cat', payload = { gameRound: 3, effectiveRound: 4 }, pic
   if (animal !== 'pangolin') builder.declare('A', payload);
   const value = builder.input;
   value.players.forEach((player, index) => { player.seat = index + 1; });
-  value.current.skills = value.current.records.declarations.uses.map(use => ({ id: use.id }));
   value.judges = [{ id: 'judge' }]; builders.set(value, builder);
   return value;
 }
@@ -81,8 +80,8 @@ function receipts(value, kinds, root = 'use:A') {
 
 test('04执行投影：定义通知不等于投递，旧完成flag不能伪造任何收条', () => {
   const value = room();
-  Object.assign(value.current.skills[0], { executionConfirmed: true, executionStatus: 'confirmed',
-    collaboration: { completedAt: at, playerIds: ids, completedPlayerIds: ids } });
+  value.current.skills = [{ id: value.current.records.declarations.uses[0].id, executionConfirmed: true, executionStatus: 'confirmed',
+    collaboration: { completedAt: at, playerIds: ids, completedPlayerIds: ids } }];
   const before = structuredClone(value), state = states(value)['use:A'];
   assert.equal(state.executionStatus, 'awaiting_notification');
   assert.equal(state.executionConfirmed, false);
@@ -232,7 +231,7 @@ test('04执行投影：无skills穿山甲grant通知使用instance根，狐狸�
   const d = derive(passive), notices = projectSkillNotices(passive, d, { isJudge: true });
   assert.equal(notices[0].requestId, 'native:A:pangolin');
   assert.equal(projectExecutionStates(passive, d)['native:A:pangolin'].executionStatus, 'awaiting_notification');
-  assert.equal(passive.current.skills.length, 0);
+  assert.equal(passive.current.records.receipts.declarationReceipts.length, 0);
   const value = room('fox', { gameRound: 3, effectiveRound: 4 });
   const forecast = fact(value, 'opponent.next', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: false });
   const before = derive(value);

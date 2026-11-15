@@ -166,7 +166,7 @@ test('replacement inherits frozen lineage totals, never writes an editable cumul
   const original = room.players[0]; room.phase = 'ban'; room.roundNumber = 2;
   room.rounds = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: at, rankings: room.players.map(player => player.id),
     results: room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index })),
-    skills: [], combatEvents: [], skillTrace: [], godResult: null }];
+    combatEvents: [], skillTrace: [], godResult: null }];
   f.engine.restore(saved); f.act(sessions[0], 'leave');
   const newcomer = f.player('Replacement#9');
   assert.throws(() => f.act(newcomer, 'join', { seat: 1 }), { status: 409 });

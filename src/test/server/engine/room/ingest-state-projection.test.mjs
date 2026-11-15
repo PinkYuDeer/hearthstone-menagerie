@@ -26,7 +26,7 @@ function room(confirmedTargetId = 'B') {
       god: {},
 
       combatEvents: [],
-      skills: [] } };
+       } };
 }
 function seal(value, { order = ids, health = 30, sourceId = 'source', gameRound = 4, incomplete = false } = {}) {
   const sourceContext = { gameUuid: 'game', gameType: 'friendly', localRole: 'player', localPlayerId: 1,

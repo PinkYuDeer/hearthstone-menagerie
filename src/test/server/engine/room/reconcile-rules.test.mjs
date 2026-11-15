@@ -56,7 +56,7 @@ test('reconcileRules multi-fact upload: original evidence, private coin cap and 
       trigger: 'player_terminal:LOST', stateQuality: 'observed_tag_state', final: true } }];
   const snapshot = seal(f.input, events), result = f.engine.reconcileRules('room', snapshot), after = f.raw();
   assert.equal(result.changed, true); assert.equal(f.calls() - beforeCalls, 1); assert.equal(after.revision, before.revision + 1);
-  assert.deepEqual(after.current.records.facts.entries, before.current.records.facts.entries); assert.deepEqual(after.current.skills, before.current.skills);
+  assert.deepEqual(after.current.records.facts.entries, before.current.records.facts.entries); assert.deepEqual(after.current.records.receipts.declarationReceipts, before.current.records.receipts.declarationReceipts);
   assert.deepEqual(after.current.ingestEvidence.snapshot, snapshot); assert.equal(after.current.ingestEvidence.history.length, 1);
   assert.equal(after.current.ingestFactPool.facts.find(row => row.kind === 'armor.initial').value.initialArmorByPlayer.A, 2);
   assert.equal(createRoomFacts(after).get('armor.initial', { playerId: 'A' }).value, 8);
@@ -87,7 +87,7 @@ test('reconcileRules trusted clock: rabbit declaration3/effect4 → active then 
   assert.equal(f.calls() - calls, 1); assert.equal(window(f).state, 'active'); assert.equal(window(f).gameRound, 4);
   events.push(recruit(5)); const count = f.calls(); f.engine.reconcileRules('room', seal(f.input, events));
   assert.equal(f.calls() - count, 1); assert.equal(window(f).state, 'expired'); assert.equal(window(f).receiptRequired, false);
-  assert.equal(f.raw().current.skills.find(row => row.id === 'rabbit-use')?.collaboration, undefined);
+  assert.equal(f.raw().current.records.receipts.declarationReceipts.find(row => row.id === 'rabbit-use')?.collaboration, undefined);
 });
 
 test('reconcileRules clock gap and manual priority: absent automatic boundary does not invent time or override judge clock', () => {

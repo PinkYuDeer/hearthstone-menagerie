@@ -1,3 +1,4 @@
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -18,9 +19,9 @@ function room() {
   return { id: 'god-binding', roundNumber: 1, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
     judges: [{ id: 'judge' }], baseScores: [9, 7, 6, 5, 4, 3, 2, 1], god: { id: 'god', name: 'God' },
-    current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords({ rulesVersion: '1013' }), godAnimalKey: 'cat' }, declarations: createDeclarationRecords() , facts: { ...createFactRecords(), physicalPlacements: [], entries: [] }},
+    current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  draft: { ...createDraftRecords({ rulesVersion: '1013' }), godAnimalKey: 'cat' }, declarations: createDeclarationRecords() , facts: { ...createFactRecords(), physicalPlacements: [], entries: [] }},
        god: {},
-       skills: [], combatEvents: [], battleReports: [] } };
+       combatEvents: [], battleReports: [] } };
 }
 function fact(value, key = { gameRound: GOD_BOARD_ROUND }, players = boardPlayers()) {
   const id = `board:${value.current.records.facts.entries.length}`;

@@ -18,7 +18,7 @@ function room() {
       declarations: { ...createDeclarationRecords(), uses: [
         submitted('grant', 'copy', { copiedAnimalKey: 'deer' }),
         submitted('declaration', 'use', { copiedAnimalKey: 'deer', targetId: 'C' }, 'grant'),
-      ] } }, god: {}, skills: [] }] };
+      ] } }, god: {} }] };
 }
 
 test('history copy origin uses the supplied provider definition and retains selection without rewriting an archive', () => {

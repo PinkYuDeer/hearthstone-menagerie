@@ -63,7 +63,7 @@ test('R1.5 retired blast metadata: pollution cannot create death or terminal, ac
   // Pure persisted-reader input: no old engine action is used to assert migration.
   const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   const copy = { id: 'physical-puffer-cache', roundNumber: 1, players: ids.map(id => ({ id })),
-    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) , facts: { ...createFactRecords(), physicalPlacements: [...ids], eliminationRounds: {}, entries: [] }}, skills: [],  rankings: [...ids].reverse(),
+    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) , facts: { ...createFactRecords(), physicalPlacements: [...ids], eliminationRounds: {}, entries: [] }},  rankings: [...ids].reverse(),
        combatEvents: [],  pufferfishAutomaticEliminations: { B: 10 },
       pufferfishEndedRound: 10, pufferfishEventId: 'missing-source' } };
   const before = structuredClone(copy), facts = createRoomFacts(copy);

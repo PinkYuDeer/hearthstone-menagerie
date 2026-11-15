@@ -32,7 +32,7 @@ function laterRound(f) {
   room.players.forEach((player, index) => { player.number = index + 1; });
   room.rounds = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: initial, rankings: room.players.map(player => player.id),
     results: room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index })),
-    skills: [], combatEvents: [], skillTrace: [], godResult: null }];
+    combatEvents: [], skillTrace: [], godResult: null }];
   f.engine.restore(saved); return f.raw();
 }
 function sessionFor(f, id) { return f.players.find(session => f.raw().players.find(player => player.id === id)?.sessionToken === session.token); }
@@ -64,7 +64,7 @@ test('first-game draw commits real random number/animal records once and transit
   const unused = available(f)[0], rawBeforeChoice = f.raw(), counts = f.calls();
   f.act(f.judge, 'choose_god_role', { animalKey: unused });
   const after = f.raw(); assert.equal(after.current.records.draft.godAnimalKey, unused);
-  assert.equal(after.current.records.draft.godChosenAt, initial); assert.deepEqual(after.current.skills, []);
+  assert.equal(after.current.records.draft.godChosenAt, initial); assert.deepEqual(after.current.records.receipts.declarationReceipts, []);
   assert.equal(f.calls() - counts, 1); assert.deepEqual(after.rounds, rawBeforeChoice.rounds);
 });
 

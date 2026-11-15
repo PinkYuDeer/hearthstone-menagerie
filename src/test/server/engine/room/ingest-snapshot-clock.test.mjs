@@ -14,7 +14,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], at = '2026-11-08T18:00:00.
 function room() {
   return { id: 'clock-room', phase: 'playing', revision: 100, roundNumber: 1, rounds: [],
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, accountId: `account-${id}` })),
-    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), entries: [] }}, skills: [], god: {}} };
+    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), entries: [] }}, god: {}} };
 }
 const recruit = round => ({ kind: 'player_snapshot', gameRound: round, phase: 'recruit',
   payload: { boundary: 'round_start', quality: 'observed_partial', players: ids.map((_, index) => ({ playerId: index + 1, health: 30, armor: 0 })) } });

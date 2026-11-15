@@ -1,6 +1,7 @@
 /** Runtime identities computed from S and explicit J state, never a legacy use. */
 /** @typedef {import('../../room/records/declaration-record-types.js').DeclarationRoom} DeclarationRoom */
 /** @typedef {import('../../room/records/declaration-record-types.js').DeclarationUse} DeclarationUse */
+import { declarationReceipt } from '#server/engine/rules/shared/receipt-records.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
@@ -36,7 +37,7 @@ export function declarationInputs(room, options = {}) {
   const diagnostics = [];
   const rows = declarationUses(room).flatMap(use => {
     try {
-      const review = declarationReview(room, use);
+      const review = declarationReview(room, use), receipt = declarationReceipt(room, use.id);
       return [{ ...declarationIdentity(room, use, options), sourceUseId: use.sourceUseId ?? null,
       kind: use.kind, payload: structuredClone(use.payload), revision: use.revision,
       status: review?.status ?? 'pending', approvedAt: review?.approvedAt ?? (review?.status === 'approved' ? review.resolvedAt ?? null
@@ -50,8 +51,8 @@ export function declarationInputs(room, options = {}) {
       ...(use.withdrawal?.actor != null ? { withdrawnBy: use.withdrawal.actor } : {}),
       ...(use.withdrawal?.reason != null ? { withdrawalReason: use.withdrawal.reason } : {}),
       ...(use.withdrawal?.causeUseId != null ? { withdrawnWithRequestId: use.withdrawal.causeUseId } : {}),
-      ...(room.current?.skills?.find(row => row.id === use.id)?.operationId != null
-         ? { operationId: room.current.skills.find(row => row.id === use.id).operationId } : {}),
+      ...(receipt?.operationId != null
+         ? { operationId: receipt.operationId } : {}),
       ...(review?.interruption != null ? { interruption: structuredClone(review.interruption) } : {}) }];
     } catch {
       diagnostics.push({ code: 'invalid_declaration_identity', useId: use.id });

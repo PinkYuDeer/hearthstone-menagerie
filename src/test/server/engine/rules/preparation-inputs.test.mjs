@@ -122,7 +122,7 @@ test('current declarations: approved inputs and enforcement retained; withdrawn 
 
 test('first-game timing: cached effect status cannot suppress a current accepted declaration or physical timing question', () => {
   const s = setup({ animal: 'mouse' }); s.request('god', { targetId: 'C' }, { stage: 'pre' });
-  const room = structuredClone(s.productRoom()); room.current.skills[0].effectStatus = 'ineffective';
+  const room = structuredClone(s.productRoom()); room.current.skills = [{ id: room.current.records.declarations.uses[0].id, effectStatus: 'ineffective' }];
   const derived = derive(RULE_SET, room);
   const value = readPreparationInputs(room, { ...derived, obligations: [] });
   assert.deepEqual(timings(value), ['B']);

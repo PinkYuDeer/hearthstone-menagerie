@@ -35,7 +35,7 @@ test('R1.5 lion: generic living leaderboard alone selects the last survivor', ()
   assert.equal(effects[0].recipient, 'H');
   assert.equal(effects[0].round, 11);
   assert.ok(effects[0].refs.some(ref => ref.kind === 'board.recruitStart' && ref.source === 'human'));
-  assert.equal(s.input.current.skills.some(row => row.lionTargetId != null), false);
+  assert.equal(s.input.current.records.receipts.declarationReceipts.some(row => row.lionTargetId != null), false);
   const row = ledger(s).at(-1), players = row.value.players.map(player => ({ ...player,
     place: player.place === 8 ? 7 : player.place === 7 ? 8 : player.place }));
   s.revise(row.id, row.key, { players });

@@ -48,7 +48,7 @@ test('postgame spider personal no-trigger: submit stays pending → genuine judg
   assert.equal(raw(f).current.postgamePreparation.combatChecks[0].status, 'pending');
   resolve(f);
   assert.equal(check(f).status, 'approved'); assert.equal(check(f).resolvedBy.role, 'judge');
-  assert.equal(work(f).state, 'completed'); assert.deepEqual(raw(f).current.executionConfirmations ?? [], []);
+  assert.equal(work(f).state, 'completed'); assert.deepEqual(raw(f).current.records.receipts.executionConfirmations ?? [], []);
 });
 
 test('spider delayed symbiosis: target eliminated before activation → no impossible empty-range review; corrected timing reopens it', () => {

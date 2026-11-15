@@ -21,7 +21,7 @@ const results = () => [
 ];
 const round = (trace, { picks = { p1: 'skunk', p2: 'mouse' }, ...extra } = {}) => ({ number: 2, rankings: ['p1', 'p2'],
   records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: request.id, status: 'approved' }] },  draft: { ...createDraftRecords(), picks }, declarations: { ...createDeclarationRecords(), uses: [request] }, facts: createFactRecords() },
-  skills: [], skillTrace: trace, results: results(), ...extra });
+  skillTrace: trace, results: results(), ...extra });
 
 test('skill impact: empty impact is all zero samples and null averages', () => {
   const impact = emptySkillImpact();

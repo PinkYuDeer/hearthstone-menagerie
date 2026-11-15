@@ -1,3 +1,4 @@
+import { receiptRecords } from '#server/engine/rules/shared/receipt-records.mjs';
 import { recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
 import { executionConfirmation } from '#server/engine/rules/adapters/fact-readers/execution-confirmation.mjs';
 import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
@@ -30,11 +31,9 @@ export const isReflectableKey = key => {
 };
 const GAME_ROUND_LIMIT = 100;
 
+/** @returns {never} */
 function fail(message, status = 400) {
-  const error = new Error(message);
-  error.status = status;
-  error.statusCode = status;
-  throw error;
+  throw Object.assign(new Error(message), { status, statusCode: status });
 }
 
 function animalKeyIn(value, label) {
@@ -234,7 +233,8 @@ export function reflectionScoreLedger(delta, layers) {
 function reflectionSkills(room, uses = null) {
   return (uses ?? declarationUses(room)).filter(skill => declarationReview(room, skill)?.status === 'approved'
     && skill.kind !== 'copy' && loadAnimal(roleForSkill(room, skill)).intercept?.slot === 'reflection'
-    && !isArmorSkill(room, skill) && !skill.awaitingBinding && skill.effectStatus !== 'ineffective')
+    && !isArmorSkill(room, skill) && !godSkillEffectState(room, skill).awaitingBinding
+    && godSkillEffectState(room, skill).effectStatus !== 'ineffective')
     .sort((a, b) => reflectionOrder(room, a, b));
 }
 
@@ -255,7 +255,9 @@ function recordContext() {
     sameLionScope, lionEvidenceDigest, lionScope };
 }
 
-/** Read actual execution from a confirmed archive; animal-specific readers own their original algorithms. */
+/** Read actual execution from a confirmed archive; animal-specific readers own their original algorithms.
+ * @param {{targetId?: import('./room/records/receipt-record-types.js').ReceiptIdentity|null,
+ * summary?: string, effectRound?: number}|null} [resolvedTarget] */
 export function runtimeSkillEffect(room, request, resolvedTarget = null) {
   assertArchivedRound(room, 'runtimeSkillEffect');
   const roleId = roleForSkill(room, request), data = request.payload ?? {};
@@ -308,15 +310,8 @@ export function runtimeSkillEffect(room, request, resolvedTarget = null) {
 /** A saved completion event is Q; an aggregate flag or a J audit is not. */
 export function archivedExecutionConfirmed(room, request) {
   assertArchivedRound(room, 'archivedExecutionConfirmed');
-  const judges = new Set((room.judges ?? []).map(judge => judge.id));
-  const collaboration = room.current.skills?.find(row => row.id === request.id)?.collaboration;
-  const completed = collaboration?.completions ?? [], audience = collaboration?.playerIds ?? [];
-  if (audience.length && new Set(audience).size === audience.length && audience.every(playerId =>
-    room.players.some(player => player.id === playerId) && completed.some(event => event.playerId === playerId
-      && typeof event.completedAt === 'string' && event.completedAt
-      && event.completedBy?.role === 'judge' && judges.has(event.completedBy.id)))) return true;
   try {
-    const ledger = recordedObligations(room.current.obligationRecords ?? {}, roomScope(room));
+    const ledger = recordedObligations(receiptRecords(room)?.obligations ?? {}, roomScope(room));
     return Object.values(ledger).some(row => row.useId === request.id && row.kind === 'confirmExecution'
       && row.audience.length && row.audience.every(playerId => executionConfirmation(room, {
         requestId: request.id, playerId, obligationKey: row.key, obligationDigest: row.digest,

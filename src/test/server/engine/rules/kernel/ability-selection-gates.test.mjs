@@ -16,7 +16,7 @@ const animals = [
 const room = () => ({ id: 'selection-gate', phase: 'pregame', roundNumber: 2,
   players: [{ id: 'A', name: 'Owner' }, { id: 'B', name: 'Other' }], god: { id: 'J', name: 'Judge' },
   current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' }, godAnimalKey: 'deer' }, declarations: createDeclarationRecords() },
-    skills: [], god: {} } });
+    god: {} } });
 const derivation = () => ({ instances: [], placements: [], obligations: [], obligationState: {}, records: { declarations: [] },
   scoreInputs: { activationInputs: [] } });
 

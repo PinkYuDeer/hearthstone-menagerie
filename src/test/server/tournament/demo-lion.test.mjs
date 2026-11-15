@@ -15,8 +15,7 @@ function fixture() {
     payload: { gameRound: 10, effectiveRound: 11 } });
   return { id: 'isolated-board-module', revision: 7, roundNumber: 1, phase: 'playing',
     players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: request.id, status: 'approved' }] }, declarations: { ...createDeclarationRecords(), uses: [request] }, draft: { ...createDraftRecords(), picks: { A: 'lion' } } , facts: { ...createFactRecords(), entries: [], physicalPlacements: [...ids].reverse(), eliminationRounds: { B: 10, C: 11 } }}, skills: [],
-       rankings: [...ids].reverse(),
+    current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: request.id, status: 'approved' }] }, declarations: { ...createDeclarationRecords(), uses: [request] }, draft: { ...createDraftRecords(), picks: { A: 'lion' } } , facts: { ...createFactRecords(), entries: [], physicalPlacements: [...ids].reverse(), eliminationRounds: { B: 10, C: 11 } }},        rankings: [...ids].reverse(),
       combatEvents: [], ruleProjection: { terminal: { state: 'unknown', value: null },
         executionStates: { [request.id]: { effectiveAnimalKey: 'lion', lionTargetState: 'awaiting_board' } } } } };
 }

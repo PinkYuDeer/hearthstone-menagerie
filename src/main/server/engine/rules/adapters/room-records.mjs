@@ -1,3 +1,4 @@
+import { declarationReceipt } from '#server/engine/rules/shared/receipt-records.mjs';
 import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import { factInput, factRecordRows, factRecords, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
@@ -47,8 +48,7 @@ function approvalIsAutomatic(use) {
 
 /** @param {Record<string, unknown>[]} output
  * @param {{id: string, evidenceRevision?: number}} use
- * @param {{acknowledgements?: unknown[], completions?: unknown[], events?: unknown[],
- * judgeNotificationConfirmation?: Record<string, unknown>}} collaboration
+ * @param {import('../../room/records/receipt-record-types.js').HistoricalCollaboration|undefined} collaboration
  * @param {{retired?: boolean, historyId?: string | null, evidenceRevision?: number}} [options] */
 function recordAcks(output, use, collaboration, { retired = false, historyId = null, evidenceRevision = use.evidenceRevision ?? 0 } = {}) {
   if (!collaboration) return;
@@ -134,7 +134,7 @@ export function roomRecords(room, { animals, instances } = {}) {
     const declaration = declarationUses(room).find(use => use.id === useId);
     const use = declarationReview(room, useId) ?? { id: useId };
     requestDecisions(room, declaration, use, id, result.decisions, options);
-    const carrier = list(current.skills).find(row => row.id === useId);
+    const carrier = declarationReceipt(room, useId);
     if (carrier) recordAcks(result.acks, { id: useId, evidenceRevision: use.evidenceRevision }, carrier.collaboration);
     if (carrier?.acknowledgedAt && use.status === 'pending' && !carrier.collaboration) result.acks.push({
       useId, kind: 'received', authority: 'human', acknowledgedAt: carrier.acknowledgedAt });

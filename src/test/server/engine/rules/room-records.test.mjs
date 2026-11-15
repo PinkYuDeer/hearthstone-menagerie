@@ -1,3 +1,4 @@
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -9,12 +10,12 @@ import { roomRecords, readRoomRecords, instanceIdFor } from '#server/engine/rule
 // Pure boundary-adapter units use persisted records, not a fabricated running
 // engine. Stale saved projections below prove that caches are never inputs.
 const at = '2026-11-03T12:00:00.000Z';
-function savedUse(animalKey, input = {}, review = {}, execution = null) {
+function savedUse(animalKey, input = {}, review = {}, execution = null, cache = null) {
   const declaration = { id: 'use', playerId: 'player', ownerId: input.ownerId ?? input.playerId ?? 'player',
     actorType: 'player', animalKey, kind: 'use', payload: {}, revision: 0, submittedAt: at,
     submittedPhase: 'pre', withdrawal: { active: false }, origin: 'human', ...input };
   return { declaration, review: { id: declaration.id, status: 'pending', ...review },
-    execution: execution ? { id: declaration.id, ...execution } : null };
+    execution: execution ? { id: declaration.id, ...execution } : null, cache: cache ? { id: declaration.id, ...cache } : null };
 }
 function savedAnchor(animalKey, review = {}, execution = null) {
   return { declaration: null, review: { id: 'use', status: 'approved',
@@ -24,8 +25,8 @@ function savedRoom(submissions = [], { picks = {}, abilitySelections = {}, diceR
   return { id: 'room', roundNumber: 1, players: ['player', 'target', 'other'].map(id => ({ id })),
     current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections },
       declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []), diceRolls },
-      facts: { ...createFactRecords(), ...factInputs } },
-      skills: submissions.flatMap(row => row.execution ? [row.execution] : []), ...current } };
+      facts: { ...createFactRecords(), ...factInputs }, receipts: { ...createReceiptRecords(), declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) } },
+      ...(submissions.some(row => row.cache) ? { skills: submissions.flatMap(row => row.cache ? [row.cache] : []) } : {}), ...current } };
 }
 function freeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -152,7 +153,7 @@ test('viper/checklist 1.6: target came from automatic evidence → no fabricated
 test('mouse/checklist 1.6: judge revises a submission → revision number and input audit survive without derived targeting caches', () => {
   const use = savedUse('mouse', { revision: 1, payload: { targetId: 'new' } }, { status: 'approved', resolvedAt: at, judgeUpdates: [{ id: 'revision', kind: 'request_revision', createdAt: at,
       previousPayload: { targetId: 'old', targetIds: ['cached'] },
-      payload: { targetId: 'new', reflected: true } }] }, { payload: { targetId: 'new', targetIds: ['derived'], reflected: true }, targetIds: ['derived'], runtimeEffectSignature: 'cached', summary: 'cached' });
+      payload: { targetId: 'new', reflected: true } }] }, null, { payload: { targetId: 'new', targetIds: ['derived'], reflected: true }, targetIds: ['derived'], runtimeEffectSignature: 'cached', summary: 'cached' });
   const records = roomRecords(savedRoom([use]));
   assert.equal(records.declarations[0].revision, 1);
   assert.deepEqual(records.declarations[0].payload, { targetId: 'new' });
@@ -164,12 +165,11 @@ test('mouse/checklist 1.6: judge revises a submission → revision number and in
 });
 
 test('rabbit/checklist 1.6: persisted receipts, completions and judge notification → retain actor ownership, never synthesize missing receipts', () => {
-  const use = savedUse('rabbit', { payload: { gameRound: 3, effectiveRound: 4 } }, { evidenceRevision: 2 }, { collaboration: { acknowledgedPlayerIds: ['player', 'missing'], completedPlayerIds: ['target', 'missing'],
-      acknowledgedAt: at, completedAt: at, receiptWindow: { state: 'active' },
-      acknowledgements: [{ playerId: 'player', acknowledgedAt: at, automatic: true, reason: 'own_declaration' },
+  const use = savedUse('rabbit', { payload: { gameRound: 3, effectiveRound: 4 } }, { evidenceRevision: 2 }, { collaboration: { acknowledgements: [{ playerId: 'player', acknowledgedAt: at, automatic: true, reason: 'own_declaration' },
         { playerId: 'target', acknowledgedAt: at }],
       completions: [{ playerId: 'target', completedAt: at, completedBy: { role: 'judge', name: 'Judge' } }],
-      judgeNotificationConfirmation: { confirmedAt: at, confirmedBy: { role: 'player', playerId: 'player' }, missingPlayerIds: ['other'] } } });
+      judgeNotificationConfirmation: { confirmedAt: at, confirmedBy: { role: 'player', playerId: 'player' }, missingPlayerIds: ['other'] } } }, { collaboration: { acknowledgedPlayerIds: ['player', 'missing'], completedPlayerIds: ['target', 'missing'],
+      acknowledgedAt: at, completedAt: at, receiptWindow: { state: 'active' } } });
   const records = roomRecords(savedRoom([use]));
   assert.deepEqual(records.acks.map(item => [item.kind, item.authority]), [
     ['acknowledge', 'system'], ['acknowledge', 'human'], ['complete', 'human'], ['notificationConfirmation', 'human'],

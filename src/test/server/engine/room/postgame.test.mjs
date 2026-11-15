@@ -54,7 +54,7 @@ test('exact postgame opt-out: stale or extra owner list rejected; matching decla
   const waived = Object.values(f.raw().current.obligations).find(row => row.kind === 'review'
     && row.content?.purpose === 'declaration' && row.content.ownerId === 'A' && row.content.stage === 'post');
   assert.equal(waived.state, 'completed'); assert.equal(waived.receipts[0].actorRole, 'judge');
-  assert.deepEqual(f.raw().current.executionConfirmations ?? [], []);
+  assert.deepEqual(f.raw().current.records.receipts.executionConfirmations ?? [], []);
 });
 
 test('prepare refuses missing skill evidence even when eight placements exist, and a return to postgame revalidates after real correction', () => {

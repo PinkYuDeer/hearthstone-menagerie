@@ -12,7 +12,7 @@ import { roomScope, sameScope, canonicalFactKey } from '#server/engine/rules/ada
 const clone = structuredClone;
 const same = (left, right) => isDeepStrictEqual(canonicalFactKey(left), canonicalFactKey(right));
 const phases = ['playing', 'postgame', 'settlement'];
-const recordPaths = ['current.records.facts.entries', 'current.ruleFactOperations', 'current.records.decisions.ruleHistory',
+const recordPaths = ['current.records.facts.entries', 'current.records.receipts.ruleFactOperations', 'current.records.decisions.ruleHistory',
    'current.records.decisions.observationReviews'];
 const categories = ['rule', 'combat', 'battle', 'settlement', 'board', 'combat_evidence'];
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);

@@ -1,9 +1,6 @@
 /** 狐狸：提前声明魅惑，在生效回合限制真实对手最多上六个随从，窗口闭合不补造事实。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
-function archivedFoxReview(room, request) {
-  if (!room.current?.confirmedAt) throw new TypeError('Fox cache reads confirmed archive rounds only');
-  return room.current.skills?.find(row => row.id === request.id) ?? null;
-}
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
   effectiveRound, emitTargets, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';
@@ -109,21 +106,52 @@ const registrations = [
     phases: ['playing', 'postgame', 'settlement'], command: 'bind_formal_fox_opponent', factKind: 'opponent.actual' },
 ];
 
-// 归档读取：旧配对、关闭和反弹记录仅用于解释保存结果，不登记或重算。
+// 真实配对和窗口解析由 live 与归档共同使用，不读取协作或效果缓存。
+function opponentResolution(facts, players, subjectId, gameRound, requestId, terminal) {
+  const key = { requestId, playerId: subjectId, gameRound };
+  const pending = (kind, observation) => ({ state: 'waiting', kind, key, observation });
+  if (terminal.state === 'known' && terminal.value < gameRound) return { state: 'notApplicable' };
+  const next = facts.get('opponent.next', key);
+  if (next.state === 'conflict') return pending('opponent.next', next);
+  const observed = facts.get('opponent.actual', key);
+  if (observed.state !== 'known') return pending('fox.opponent', observed);
+  const targetId = observed.value.opponentId;
+  if (targetId === subjectId || !players.some(player => player.id === targetId)) return pending('fox.opponent', {
+    state: 'conflict', source: 'resolution', reason: 'invalid_actual_opponent' });
+  if (observed.value?.ghost === true) return { state: 'notApplicable' };
+  if (next.state === 'known' && (next.value.opponentId !== targetId
+    || next.value.ghost !== (observed.value?.ghost === true))) return pending('opponent.actual', {
+      state: 'conflict', source: 'facts', reason: 'scheduled_actual_opponent_disagree', refs: [...next.refs, ...observed.refs] });
+  const clock = facts.get('game.clock');
+  const observedTerminal = terminal.state === 'known' && terminal.value >= gameRound
+    && terminal.refs.some(ref => ref.kind === 'game.terminal' && ['human', 'ingest_auto'].includes(ref.source));
+  const closed = observedTerminal || clock.state === 'known'
+    && (clock.value.gameRound > gameRound || clock.value.phase === 'complete' && clock.value.gameRound >= gameRound);
+  return { state: 'bound', value: { targetId, refs: [...(next.refs ?? []), ...(observed.refs ?? [])], closed } };
+}
+function archivedOpponent(room, request) {
+  if (!room.current?.confirmedAt) throw new TypeError('Fox facts read confirmed archive rounds only');
+  const facts = createRoomFacts(room, { uses: ['opponent.next', 'opponent.actual', 'game.clock', 'game.terminal'] });
+  const subjectId = request.actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : request.playerId;
+  const gameRound = request.payload.effectiveRound ?? request.payload.gameRound + 1;
+  return opponentResolution(facts, room.players ?? [], subjectId, gameRound, request.id,
+    facts.get('game.terminal', { kind: 'rules' }));
+}
+// 归档只解释真实声明与 F/O 事实，不登记配对、关闭时间或反弹缓存。
 function archivedEffectInput(room, request) {
-  const cache = archivedFoxReview(room, request);
-  return { targetId: cache?.payload?.targetId, summary: cache?.summary };
+  const binding = archivedOpponent(room, request);
+  return { targetId: binding.state === 'bound' ? binding.value.targetId : null };
 }
-function archivedEffectRound(room, request, { fromRound, data, candidates = [], godStartRound }) {
-  const effectRound = Math.max(Number(data.effectiveRound ?? fromRound), fromRound);
-  return !archivedFoxReview(room, request)?.foxWindow && candidates.some(skill => skill.actorType === 'god')
-    ? Math.max(effectRound, ...candidates.filter(skill => skill.actorType === 'god').map(skill => godStartRound(room, skill)))
-    : effectRound;
+function archivedEffectRound(_room, _request, { fromRound, data }) {
+  return Math.max(Number(data.effectiveRound ?? fromRound), fromRound);
 }
-function archivedPrepareEffect(_room, _request, { base, state, originalTargetId, effectRound }) {
-  return originalTargetId == null ? { ...base, ...state, targetIds: [], effectRound,
-    effectiveFromRound: effectRound, awaitingTarget: true, immune: false, ineffective: false,
-    summary: '狐狸已申报，等待裁判确认下回合实际对手；确认后该对手最多上 6 个随从。' } : null;
+function archivedPrepareEffect(room, request, { base, state, originalTargetId, effectRound }) {
+  if (originalTargetId != null) return null;
+  const inapplicable = archivedOpponent(room, request).state === 'notApplicable';
+  return { ...base, ...state, targetIds: [], effectRound, effectiveFromRound: effectRound,
+    awaitingTarget: !inapplicable, immune: false, ineffective: inapplicable,
+    summary: inapplicable ? '狐狸本次声明在真实对局中不适用。'
+      : '狐狸已申报，等待裁判确认下回合实际对手；确认后该对手最多上 6 个随从。' };
 }
 function archivedFinishEffect(room, request, {
   effect, candidates, name, actualId, reversed, effectRound, fromRound, sourceId, originalTargetId,
@@ -134,12 +162,12 @@ function archivedFinishEffect(room, request, {
     summary = `反弹 ${candidates.length} 次${reversed ? '，效果返回发动者' : '，恢复原效果'}：${instruction}${
       effectRound > fromRound ? `第 ${effectRound} 回合前仍按原声明执行。` : ''}`;
   }
-  const review = archivedFoxReview(room, request);
-  const foxClosed = !!review?.foxWindow?.closedAt;
-  const foxSuspended = review?.ingestFoxSuspended === true;
-  if (foxClosed) summary = `第 ${effectRound} 回合狐狸限制已于第 ${review.foxWindow.closeRound} 回合招募开始时结束；开战判定与违规处理记录保留。`;
-  return { ...effect, activeTargetIds: foxClosed || foxSuspended ? [] : [...effect.targetIds],
-    windowClosed: foxClosed, bindingSuspended: foxSuspended, summary };
+  const binding = archivedOpponent(room, request);
+  const closed = binding.state === 'bound' && binding.value.closed;
+  const suspended = binding.state !== 'bound';
+  if (closed) summary = `第 ${effectRound} 回合狐狸限制的真实窗口已结束；开战判定与违规处理记录保留。`;
+  return { ...effect, activeTargetIds: closed || suspended ? [] : [...effect.targetIds],
+    windowClosed: closed, bindingSuspended: suspended, summary };
 }
 
 // 计分：先确定真实窗口和作用对象，再交共同约束管线处理实际执行。
@@ -172,29 +200,9 @@ export default defineAnimal({
   window: timedWindow,
   // 按真实事实绑定作用对象，缺证与冲突保留待补。
   resolve(activation, ctx) {
-    const gameRound = effectiveRound(activation),
-      key = { requestId: activation.use.useId, playerId: activation.instance.subject, gameRound };
-    const terminal = ctx.timeline.finalRound();
-    if (terminal.state === 'known' && terminal.value < gameRound) return { state: 'notApplicable' };
-    const next = ctx.facts.get('opponent.next', key);
-    if (next.state === 'conflict') return waiting(activation, 'opponent.next', key, next);
-    const actual = ctx.facts.get('opponent.actual', key);
-    const observed = actual;
-    if (observed.state !== 'known') return waiting(activation, 'fox.opponent', key, observed);
-    const targetId = observed.value.opponentId;
-    if (targetId === activation.instance.subject || !ctx.players.some(player => player.id === targetId))
-      return waiting(activation, 'fox.opponent', key, { state: 'conflict', source: 'resolution', reason: 'invalid_actual_opponent' });
-    if (observed.value?.ghost === true) return { state: 'notApplicable' };
-    if (next.state === 'known' && (next.value.opponentId !== targetId
-      || next.value.ghost !== (observed.value?.ghost === true)))
-      return waiting(activation, 'opponent.actual', key, { state: 'conflict', source: 'facts',
-        reason: 'scheduled_actual_opponent_disagree', refs: [...next.refs, ...observed.refs] });
-    const clock = ctx.facts.get('game.clock');
-    const observedTerminal = terminal.state === 'known' && terminal.value >= gameRound
-      && terminal.refs.some(ref => ref.kind === 'game.terminal' && ['human', 'ingest_auto'].includes(ref.source));
-    const closed = observedTerminal || clock.state === 'known'
-      && (clock.value.gameRound > gameRound || clock.value.phase === 'complete' && clock.value.gameRound >= gameRound);
-    return { state: 'bound', value: { targetId, refs: [...(next.refs ?? []), ...(observed.refs ?? [])], closed } };
+    const binding = opponentResolution(ctx.facts, ctx.players, activation.instance.subject, effectiveRound(activation),
+      activation.use.useId, ctx.timeline.finalRound());
+    return binding.state === 'waiting' ? waiting(activation, binding.kind, binding.key, binding.observation) : binding;
   },
   // 只输出原有场内约束，实际违规与扣分由共同管线处理。
   emit(activation, _ctx, resolved) {

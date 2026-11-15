@@ -3,8 +3,15 @@
 import { isDeepStrictEqual } from 'node:util';
 import { reconcileObligations, verifiedStoredObligation } from '#server/engine/rules/kernel/obligations.mjs';
 
+/** @param {import('../../room/records/receipt-record-types.js').DurableObligationRecords} [recordMap]
+ * @param {import('../../room/records/receipt-record-types.js').ReceiptScope|null} [scope]
+ * @returns {import('../../room/records/receipt-record-types.js').RAMProjectedObligations} */
 export function recordedObligations(recordMap = {}, scope = null) {
-  const entries = Object.entries(recordMap), wanted = [], recorded = {}, withdrawn = new Set();
+  const entries = Object.entries(recordMap), withdrawn = new Set();
+  /** @type {import('../../room/records/receipt-record-types.js').ReplayedObligationDefinition[]} */
+  const wanted = [];
+  /** @type {import('../../room/records/receipt-record-types.js').RAMProjectedObligations} */
+  const recorded = {};
   for (const [key, record] of entries) {
     const last = record.history?.at(-1), defined = [...(record.history ?? [])].reverse().find(row => row.kind === 'defined');
     if (!defined) throw new TypeError('Obligation generation has no definition history');

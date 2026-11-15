@@ -52,7 +52,7 @@ function archivedPlayers(sourceRoom, game) {
 
 function archivedScope(room, game) {
   const entries = SCOPED.filter(field => game[field] != null).map(field => [field, game[field].scope]);
-  for (const [key, record] of Object.entries(game.obligationRecords ?? {})) {
+  for (const [key, record] of Object.entries(game.records?.receipts?.obligations ?? {})) {
     const defined = record?.history?.at(-1);
     if (defined?.kind === 'defined') entries.push([`obligationRecords.${key}.history.scope`, defined.scope]);
   }
@@ -88,7 +88,7 @@ function archivedExecutionContext(room, game) {
   room.judges = (referees ?? []).map(({ id }) => ({ id }));
   const scope = { roomId: room.id, roomRound: game.number, attemptId: room.current.companionAttemptId ?? null,
     gameUuid: room.formalCompanion?.gameUuid ?? null };
-  try { room.current.obligations = recordedObligations(game.obligationRecords, scope); }
+  try { room.current.obligations = recordedObligations(game.records?.receipts?.obligations, scope); }
   catch (_error) { invalid(['obligationRecords']); }
   const active = Object.values(room.current.obligations).filter(row => row.state !== 'withdrawn');
   const executions = active.filter(row => row.kind === 'confirmExecution');
@@ -157,7 +157,7 @@ export function reconstructArchivedGame(sourceRoom, index) {
     || !Array.isArray(game.records?.declarations?.uses) || !Array.isArray(game.records?.declarations?.diceRolls)
     || ['combatEvents', 'battleClaims', 'damageClaims'].some(field => !Array.isArray(game.records.facts[field]))) invalid(['archived-records']);
   archivedDraft(game, players);
-  if (game.obligationRecords != null && !object(game.obligationRecords)) invalid(['obligationRecords']);
+  if (game.records?.receipts?.obligations != null && !object(game.records?.receipts?.obligations)) invalid(['obligationRecords']);
   const current = clone(game);
   for (const field of ['results', 'number', 'confirmedAt', 'godResult', 'rankings', 'skillResults', 'skillTrace', 'settings', 'obligations']) delete current[field];
   // rankings/results are saved rule projections, not physical placement evidence.

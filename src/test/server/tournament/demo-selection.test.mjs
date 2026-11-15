@@ -16,7 +16,7 @@ function roomFor(actorType, record) {
     current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(),
       picks: { p1: actorType === 'god' ? 'turtle' : 'chameleon', p2: 'bear' },
       godAnimalKey: actorType === 'god' ? 'chameleon' : null, abilitySelections: record ? { [ownerId]: record } : {} } },
-      god: actorType === 'god' ? { boundPlayerId: 'p1' } : {}, skills: [] } };
+      god: actorType === 'god' ? { boundPlayerId: 'p1' } : {} } };
 }
 const selectionDriver = { internal: room => room, botToken: (_room, id) => `token-${id}`,
   frozen: () => false, choose: options => options[0] };

@@ -17,7 +17,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room() {
   return { id: 'sealed-admission-room', roundNumber: 1, revision: 10, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, membership: 'active' })),
-    rounds: [], current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), entries: [], physicalPlacements: [], eliminationRounds: {} }}, god: {}, skills: [],    combatEvents: [] } };
+    rounds: [], current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), entries: [], physicalPlacements: [], eliminationRounds: {} }}, god: {},    combatEvents: [] } };
 }
 function snapshot(input, captures = [{ sourceId: 'source-A', armor: 2, count: 1 }], revision = input.revision) {
   const sources = captures.map(({ sourceId, armor, count }) => {
@@ -199,7 +199,7 @@ test('direct battle uses the real granted skill subject and retains unknown ghos
   assert.equal(createRoomFacts(unlinked).get('battle.result', { playerId: 'A', gameRound: 4 }).value.outcome, 'win');
   assert.throws(() => observe(input, { ...payload, playerId: 'C' }), { status: 409 });
   assert.throws(() => observe(input, { ...payload, ghost: false, won: false }), { status: 403 });
-  assert.deepEqual(input, before); assert.deepEqual(known.current.skills, input.current.skills);
+  assert.deepEqual(input, before); assert.deepEqual(known.current.records.receipts, input.current.records.receipts);
 });
 
 test('direct skunk loss entries preserve real measurements and empty no-trigger observations create audit only, not zero/coverage proof', () => {

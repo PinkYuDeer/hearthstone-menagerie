@@ -10,7 +10,7 @@ import { createRoomFacts } from '#server/engine/rules/index.mjs';
 // only the public fact API, not command construction or animal verdict rules.
 const key = { playerId: 'p1', gameRound: 4 };
 const room = () => ({ id: 'measurement-room', roundNumber: 2, players: Array.from({ length: 8 }, (_, index) => ({ id: `p${index + 1}` })),
-  current: { records: { decisions: createDecisionRecords(),  facts: createFactRecords() }, skills: [], battleReports: [], formalExecutionEvidence: [], formalUpgradeAssessments: [] } });
+  current: { records: { decisions: createDecisionRecords(),  facts: createFactRecords() }, battleReports: [], formalExecutionEvidence: [], formalUpgradeAssessments: [] } });
 const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
 const get = (value, kind, query = key) => createRoomFacts(value).get(kind, query);
 const raw = (details, requirement) => ({ id: 'measurement', ...key, requirement, source: 'judge', details });

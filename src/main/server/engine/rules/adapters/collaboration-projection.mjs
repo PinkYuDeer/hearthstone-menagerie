@@ -1,8 +1,38 @@
+/** @typedef {import('../../room/records/receipt-record-types.js').RAMProjectedObligation} RAMProjectedObligation */
+/** @typedef {import('../../room/records/receipt-record-types.js').ReceiptIdentity} ReceiptIdentity */
+import { obligationExecutionMode, obligationExecutionRange, isFiniteExecutionRange }
+  from '#server/engine/rules/shared/receipt-records.mjs';
 /** Temporary collaboration DTO for stage 4; removed with its consumers in 5.6. */
+/** @param {ReceiptIdentity[]} values */
 const unique = values => [...new Set(values)];
-const latest = values => values.filter(Boolean).sort().at(-1) ?? null;
+/** @param {unknown} value @returns {value is string} */
+const time = value => typeof value === 'string' && value.length > 0;
+/** @param {(string|null|undefined)[]} values @returns {string|null} */
+const latest = values => values.filter(time).sort().at(-1) ?? null;
+/** @param {RAMProjectedObligation} row */
 const scope = row => JSON.stringify([row.instanceId, row.slot]);
+/** @type {(keyof import('../../room/records/receipt-record-types.js').ReceiptScope)[]} */
+const scopeFields = ['roomId', 'roomRound', 'attemptId', 'gameUuid'];
+/** @param {RAMProjectedObligation} row @param {string} key @returns {string|null} */
+const conclusionText = (row, key) => typeof row.resolution?.[key] === 'string' ? row.resolution[key] : null;
+/** @param {RAMProjectedObligation} row */
+function notificationConclusion(row) {
+  const value = row.resolution;
+  if (value?.kind !== 'notificationConfirmation' || typeof value.at !== 'string') return null;
+  const actor = value.actor;
+  if (!actor || typeof actor !== 'object' || Array.isArray(actor) || !('role' in actor) || !('id' in actor)
+      || typeof actor.role !== 'string' || typeof actor.id !== 'string') return null;
+  return { at: value.at, actor: { role: actor.role, id: actor.id } };
+}
+/** @param {RAMProjectedObligation} row @param {'mechanical'|'requireEvidence'} key */
+function executionFlag(row, key) {
+  const content = row.content;
+  return key === 'mechanical' ? 'mechanical' in content && !!content.mechanical
+    : 'requireEvidence' in content && !!content.requireEvidence;
+}
 
+/** @param {import('../../room/records/receipt-record-types.js').RAMProjectedObligations} recorded
+ * @param {string} useId @param {import('../../room/records/receipt-record-types.js').CollaborationProjectionOptions} [options] */
 export function projectCollaboration(recorded, useId, { at, prompt = '', receiptWindow,
   executionConfirmations = [], roomScope, judgeIds = [] } = {}) {
   const all = Object.values(recorded).filter(row => row.useId === useId && ['open', 'completed'].includes(row.state)
@@ -19,26 +49,29 @@ export function projectCollaboration(recorded, useId, { at, prompt = '', receipt
   const acknowledgedPlayerIds = playerIds.filter(id => acknowledgements.filter(row => row.audience.includes(id))
     .every(row => row.resolution?.kind === 'ownDeclaration' || row.receipts.some(receipt => receipt.actorId === id)));
   const sameValues = (left, right) => JSON.stringify([...(left ?? [])].sort()) === JSON.stringify([...(right ?? [])].sort());
+  /** @param {RAMProjectedObligation} row */
   const partial = row => executionConfirmations.filter(event => event.state === 'active' && event.kind === 'executionConfirmation'
     && event.source === 'complete_skill_collaboration' && event.key === row.key && event.digest === row.digest
     && event.generation === row.generation && event.useId === row.useId && event.instanceId === row.instanceId
-    && (!row.content.executionRange || row.content.executionRange.state === 'known'
-      && JSON.stringify(event.executionRange) === JSON.stringify(row.content.executionRange))
+    && (!obligationExecutionRange(row.content) || isFiniteExecutionRange(obligationExecutionRange(row.content))
+      && JSON.stringify(event.executionRange) === JSON.stringify(obligationExecutionRange(row.content)))
     && sameValues(event.audience, row.audience) && event.actor?.role === 'judge' && judgeIds.includes(event.actor.id)
-    && roomScope && ['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => (event.scope?.[key] ?? null) === (roomScope[key] ?? null))
+    && roomScope && scopeFields.every(key => (event.scope?.[key] ?? null) === (roomScope[key] ?? null))
     && typeof event.at === 'string' && event.at && Array.isArray(event.playerIds) && event.playerIds.length
     && new Set(event.playerIds).size === event.playerIds.length && event.playerIds.every(id => row.audience.includes(id)));
   const completedPlayerIds = playerIds.filter(id => executions.filter(row => row.audience.includes(id))
     .every(row => row.state === 'completed' || partial(row).some(event => event.playerIds.includes(id)))
     && evidence.filter(row => row.audience.includes(id)).every(row => row.state === 'completed'));
   const completed = completedPlayerIds.length === playerIds.length;
+  /** @param {RAMProjectedObligation} row @param {ReceiptIdentity} [playerId] @returns {string|null} */
   const receiptTime = (row, playerId) => {
-    const dependency = row.resolution?.kind === 'acknowledgement' ? recorded[row.resolution.key] : null;
+    const dependencyKey = row.resolution?.kind === 'acknowledgement' ? conclusionText(row, 'key') : null;
+    const dependency = dependencyKey == null ? null : recorded[dependencyKey];
     const declarationDelivery = row.resolution?.kind === 'ownDeclaration'
       ? deliveries.find(delivery => delivery.instanceId === row.instanceId && delivery.slot === row.slot) : null;
     const ownReceipts = row.kind === 'acknowledge' && playerId != null
       ? row.receipts.filter(receipt => receipt.actorId === playerId) : row.receipts;
-    return latest([...ownReceipts.map(receipt => receipt.at), row.resolution?.at,
+    return latest([...ownReceipts.map(receipt => receipt.at), conclusionText(row, 'at'),
       dependency ? receiptTime(dependency, playerId) : null,
       ...(declarationDelivery?.receipts ?? []).map(receipt => receipt.at)]);
   };
@@ -46,8 +79,8 @@ export function projectCollaboration(recorded, useId, { at, prompt = '', receipt
   // The command caller may pass that time; a read-only replay must leave it null.
   const completionRows = [...executions, ...evidence];
   const completedAt = completed ? latest(completionRows.map(row => receiptTime(row))) ?? at ?? null : null;
-  const mode = executions[0].content.mode === 'acknowledgement' ? 'acknowledgement' : 'two_step';
-  const confirmations = acknowledgements.filter(row => row.resolution?.kind === 'notificationConfirmation').map(row => row.resolution);
+  const mode = obligationExecutionMode(executions[0].content) === 'acknowledgement' ? 'acknowledgement' : 'two_step';
+  const confirmations = acknowledgements.map(notificationConclusion).filter(value => value !== null);
   const confirmation = confirmations.toSorted((left, right) => String(left.at).localeCompare(String(right.at))).at(-1);
   const deliveryId = deliveries.flatMap(row => row.receipts).map(receipt => receipt.sourceDeliveryId).filter(Boolean).at(-1);
   return { ...(deliveryId ? { deliveryId } : {}),
@@ -57,8 +90,8 @@ export function projectCollaboration(recorded, useId, { at, prompt = '', receipt
     playerIds, evidencePlayerIds: evidence.length ? unique(evidence.flatMap(row => row.audience)).sort() : playerIds,
     acknowledgedPlayerIds, completedPlayerIds, completedAt, mode, prompt,
     ...(receiptWindow ? { receiptWindow } : {}),
-    autoCompleteOnAcknowledgement: executions.every(row => ['notification', 'acknowledgement'].includes(row.content.mode)
-      && !row.content.mechanical && !row.content.requireEvidence), requireEvidence: evidence.length > 0,
+    autoCompleteOnAcknowledgement: executions.every(row => ['notification', 'acknowledgement'].includes(obligationExecutionMode(row.content) ?? '')
+      && !executionFlag(row, 'mechanical') && !executionFlag(row, 'requireEvidence')), requireEvidence: evidence.length > 0,
     notifiedAt: latest(deliveries.map(row => receiptTime(row))),
     acknowledgements: acknowledgedPlayerIds.map(playerId => ({ playerId, acknowledgedAt:
       // The acknowledgement time is the player's own receipt. A later command may

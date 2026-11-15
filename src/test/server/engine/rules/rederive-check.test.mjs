@@ -22,7 +22,7 @@ function archivedRoom() {
   const game = { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: RULES_VERSION }), picks },
     facts: { ...createFactRecords(), physicalPlacements: ids,
       eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])) } }, number: 1, rankings: ids,
-    god: {}, skills: [], combatEvents: [], battleReports: [], damageReports: [],
+    god: {}, combatEvents: [], battleReports: [], damageReports: [],
     results, confirmedAt: '2026-11-06T12:00:00.000Z' };
   const mismatch = { ...structuredClone(game), number: 2 };
   mismatch.results[0].finalScore++;

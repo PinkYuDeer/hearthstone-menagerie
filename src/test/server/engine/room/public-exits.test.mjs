@@ -16,11 +16,11 @@ const end = { authority: 'human', scope: factScope, gameRound: 20, evidenceDiges
   decision: 'withdraw', note: 'private judge decision', reviewedAt: at, reviewedBy: { role: 'judge', id: 'J' } };
 const ownUpdate = { id: 'own-update', kind: 'request_revision', createdAt: at,
   payload: { gameRounds: [10, 12, 14], tribes: ['野兽'] }, previousPayload: { tribes: ['机械'] }, note: 'own original audit' };
-function skill(id, animal, playerId, payload, evidencePayload = {}, god = false) {
+function skill(id, animal, playerId, payload, god = false) {
   return { declaration: submittedUse({ id, playerId, animalKey: animal, payload, submittedAt: at,
     ...(god ? { actorType: 'god', ownerId: 'GOD' } : {}) }),
   review: { id, status: 'approved', resolvedAt: at, judgeUpdates: [] },
-  execution: { id, payload: evidencePayload, replies: [] } };
+  execution: { id, replies: [] } };
 }
 function formalInput() {
   return { enabled: true, version: 2, roomRound: 1, gameUuid: 'private-game-id',
@@ -44,7 +44,7 @@ function input(phase) {
   value.formerPlayers = [{ id: 'OLD', name: 'Former', gameNameDisplay: { mode: 'game', gameName: 'Old game', evidenceFactId: 'former-choice' } }];
   value.current.records.draft.picks = { A: 'peacock', E: 'cat' };
   const declarations = [skill('own-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }),
-    skill('god-use', 'peacock', 'C', { gameRounds: [10, 12, 14], tribes: ['机械'] }, {}, true),
+    skill('god-use', 'peacock', 'C', { gameRounds: [10, 12, 14], tribes: ['机械'] }, true),
     skill('cat-use', 'cat', 'E', { gameRound: 1, effectiveRound: 2 })];
   setDeclarations(value, { uses: declarations.map(row => row.declaration), reviews: declarations.map(row => row.review), executions: declarations.map(row => row.execution) });
   value.current.records.facts.physicalPlacements = [...ids];
@@ -57,8 +57,8 @@ function fixture(phase = 'playing') {
   const delivery = Symbol('delivery');
   const write = command('record_public_exit_inputs', { recordPaths: ['current.records.decisions.earlyEndDecision', 'current.records.decisions.earlyEndHistory',
     'current.records.decisions.earlyEndGeneration', 'current.earlyGameEndObservations', 'current.records.facts.entries', 'current.records.facts.settlementClaims', 'current.records.decisions.reportReviews',
-    'current.skills', 'current.records.decisions.declarationReviews', 'current.records.decisions.scoreNotes', 'players'], write: previous => {
-    const skills = structuredClone(previous.current.skills), own = byId(skills, 'own-use');
+    'current.records.receipts.declarationReceipts', 'current.records.decisions.declarationReviews', 'current.records.decisions.scoreNotes', 'players'], write: previous => {
+    const skills = structuredClone(previous.current.records.receipts.declarationReceipts), own = byId(skills, 'own-use');
     const reviews = structuredClone(previous.current.records.decisions.declarationReviews);
     byId(reviews, 'own-use').judgeUpdates = [structuredClone(ownUpdate)];
     byId(skills, 'cat-use').replies = ['B', 'D', null].map(playerId => ({ id: `cat-reply:${playerId ?? 'judge'}`, playerId,
@@ -83,7 +83,7 @@ function fixture(phase = 'playing') {
       'current.records.decisions.earlyEndGeneration': 2, 'current.earlyGameEndObservations': { scope: factScope, knownRound: 20, sourceId: 'private-observation' },
       'current.records.facts.entries': facts, 'current.records.facts.settlementClaims': [settlement],
       'current.records.decisions.reportReviews': { ...previous.current.records.decisions.reportReviews, settlementClaims: [settlementReview] },
-      'current.skills': skills, 'current.records.decisions.declarationReviews': reviews,
+      'current.records.receipts.declarationReceipts': skills, 'current.records.decisions.declarationReviews': reviews,
       'current.records.decisions.scoreNotes': { A: 'canonical note' }, players: previous.players.map(player => player.id === 'A' ? { ...player,
         gameNameDisplay: { mode: 'game', gameName: 'Game A', evidenceFactId: 'name-proof-A' } } : player) } };
   } });
@@ -255,7 +255,7 @@ test('public exits frozen unknown schema defense: public root/current/companion 
   const f = fixture('settlement'), saved = f.engine.serialize(); saved.rooms.room.phase = 'finished';
   saved.rooms.room.unknownPrivate = { secret: 'root' }; saved.rooms.room.current.unknownPrivate = { secret: 'current' };
   saved.rooms.room.formalCompanion.unknownPrivate = { secret: 'formal' };
-  saved.rooms.room.current.skills[0].ingestHawkSuspended = 'private-old-marker';
+  saved.rooms.room.current.skills = [{ id: 'own-use', ingestHawkSuspended: 'private-old-marker' }];
   saved.rooms.room.current.skills[0].lionExecutionHistory = [{ at, reason: 'old audit', evidenceDigest: 'lion audit', unknownPrivate: 'not selected' }];
   saved.rooms.room.current.skills[0].formalTargetConflicts = [{ digest: 'private-target' }];
   f.engine.restore(saved); f.calls.length = 0;
@@ -263,7 +263,8 @@ test('public exits frozen unknown schema defense: public root/current/companion 
     // Old snapshots clone unrecognized root/current metadata; companion remains bounded.
     assert.equal(dto.formalCompanion.unknownPrivate, undefined); assert.equal(byId(dto.current.skills, 'own-use').ingestHawkSuspended, undefined);
     const skill = byId(dto.current.skills, 'own-use');
-    if (token === 'judge') assert.equal(skill.lionExecutionHistory[0].unknownPrivate, undefined);
+    if (token === 'judge') { assert.equal(skill.lionExecutionHistory?.[0]?.unknownPrivate, undefined);
+      assert.equal(skill.lionExecutionHistory, undefined); }
     else { assert.equal(skill.lionExecutionHistory, undefined); assert.equal(skill.formalTargetConflicts, undefined); }
   });
 });

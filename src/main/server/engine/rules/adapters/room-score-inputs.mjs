@@ -1,5 +1,6 @@
 /** Detached score inputs and explicit use/grant links, never cached effects.
  * Source: architecture §3/§5, facts-contract F6–F9, 1013/v2, 2026-11-03. */
+import { receiptRecords } from '#server/engine/rules/shared/receipt-records.mjs';
 import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
 import { readIngestFact } from '#server/engine/rules/adapters/ingest-facts.mjs';
@@ -152,7 +153,7 @@ export function readRoomScoreInputs(room, { instances, records, facts, animals }
     return { useId: id.useId, instanceId: id.instanceId, evidenceRevision: use?.evidenceRevision ?? 0,
       requireEvidence: use?.evidenceRequired === true, mechanical,
       godBinding: god?.boundPlayerId ? { ...select(god, ['boundPlayerId', 'bindingSource', 'boundAtGameRound']) } : null,
-      notificationConfirmations: list(room.current?.notificationConfirmations).filter(row => row.useId === id.useId
+      notificationConfirmations: (receiptRecords(room)?.notificationConfirmations ?? []).filter(row => row.useId === id.useId
         && row.instanceId === id.instanceId), judgeIds: list(room.judges).map(({ id }) => id) };
   });
   const result = { scope, matchRound: room.roundNumber ?? 0, players: list(room.players).map(({ id }) => ({ id })),

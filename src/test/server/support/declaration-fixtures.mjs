@@ -1,5 +1,6 @@
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 
 /** Explicit S inputs for pure record-reader and kernel unit fixtures. */
 export const submittedUse = input => ({
@@ -12,6 +13,7 @@ export function setDeclarations(room, { uses = [], reviews = [], diceRolls = [],
   room.current.records.declarations = { ...createDeclarationRecords(), uses, diceRolls };
   room.current.records.decisions ??= createDecisionRecords();
   room.current.records.decisions.declarationReviews = reviews;
-  room.current.skills = executions;
+  room.current.records.receipts ??= createReceiptRecords();
+  room.current.records.receipts.declarationReceipts = executions;
   return room;
 }

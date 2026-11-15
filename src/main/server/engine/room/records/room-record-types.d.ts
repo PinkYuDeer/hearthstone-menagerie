@@ -1,3 +1,4 @@
+import type { ReceiptRecords, InitializedReceiptRecords, ReceiptLeafPatch, RAMProjectedObligations } from './receipt-record-types.js';
 import type { DecisionRecords, InitializedDecisionRecords, DecisionLeafPatch } from './decision-record-types.js';
 import type { FactRecords, FactLeafPatch } from './fact-record-types.js';
 import type { DeclarationRecords } from './declaration-record-types.js';
@@ -28,33 +29,28 @@ export interface DraftRecords {
 }
 /** Other record classes are migrated in their own commits. */
 export interface DraftRound extends Omit<DraftRoom['current'], 'records'> {
-  records: { draft: DraftRecords; declarations: DeclarationRecords; facts: FactRecords; decisions: DecisionRecords };
-  number?: number; rankings?: PlayerId[]; results?: any[]; godResult?: any; skillTrace?: any[];
+  records: { draft: DraftRecords; declarations: DeclarationRecords; facts: FactRecords; decisions: DecisionRecords; receipts: ReceiptRecords };
+  number?: number; roundNumber?: number; rankings?: PlayerId[]; results?: any[]; godResult?: any; skillTrace?: any[];
   confirmedAt?: string; confirmation?: any;
 }
 export interface DraftRoom {
   rounds: DraftRound[];
-  current: { records: { draft: DraftRecords; declarations: DeclarationRecords; facts: FactRecords; decisions: InitializedDecisionRecords };
+  current: { records: { draft: DraftRecords; declarations: DeclarationRecords; facts: FactRecords; decisions: InitializedDecisionRecords;
+      receipts: InitializedReceiptRecords };
     god: { boundPlayerId?: string | null; boundAtGameRound?: number | null;
-      alivePlayerIds?: string[]; rankingsAtBinding?: string[]; effectStartRound?: number; judgeName?: string | null; automatic?: boolean };
-    obligations?: any;
-    obligationRecords?: any;
+      alivePlayerIds?: string[]; rankingsAtBinding?: string[]; effectStartRound?: number; bindingSource?: string; judgeName?: string | null; automatic?: boolean };
+    obligations?: RAMProjectedObligations;
     animalRefreshOpensAt?: any;
     ruleProjection?: any;
     postgameSkipped?: any;
     companionAttemptId?: any;
     companionAttemptStartedAt?: any;
-    skills?: any;
     /** Judge/observation residue only; human event inputs live in records.facts. */
     combatEvents?: any;
     combatReports?: any;
     battleReports?: any;
     damageReports?: any;
     achievementReports?: any;
-    ruleFactOperations?: any;
-    settlementFactOperations?: any;
-    notificationConfirmations?: any;
-    executionConfirmations?: any;
     combatCoverageRequirements?: any;
     earlyGameEndConfirmation?: { gameRound: number; evidenceDigest: string;
       scope?: import('./fact-record-types.js').FactScope };
@@ -90,7 +86,7 @@ export type DeclarationLeafPatch = {
   'current.records.declarations.uses'?: DeclarationRecords['uses'];
   'current.records.declarations.diceRolls'?: DeclarationRecords['diceRolls'];
 };
-export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafPatch & DecisionLeafPatch & Partial<Record<PendingCurrentPath | PendingRootPath, unknown>>
+export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafPatch & DecisionLeafPatch & ReceiptLeafPatch & Partial<Record<PendingCurrentPath | PendingRootPath, unknown>>
   & { current?: DraftRoom['current']; rounds?: DraftRound[] };
 export interface DraftCommandResult { patch?: DraftRecordPatch; changed?: boolean }
 

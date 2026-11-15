@@ -16,7 +16,7 @@ function room() {
   return { id: 'fact-room', roundNumber: 2, phase: 'postgame', players: ids.map((id, index) => ({ id, seat: index + 1 })),
     current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: '1013' }),
       picks: Object.fromEntries(ids.map(id => [id, 'deer'])) } , facts: { ...createFactRecords(), physicalPlacements: [], eliminationRounds: {} }},
-        skills: [], combatEvents: [], battleReports: [], damageReports: [],
+        combatEvents: [], battleReports: [], damageReports: [],
       formalExecutionEvidence: [], formalUpgradeAssessments: [] } };
 }
 const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
@@ -233,7 +233,7 @@ test('04初始护甲：动物申请不代观测；人工完整八人表 → 零�
   const value = room(), initialArmorByPlayer = Object.fromEntries(ids.map(id => [id, 0]));
   value.current.records.declarations.uses.push(submittedUse({ id: 'hawk', playerId: 'p1', animalKey: 'goshawk', payload: {} }));
   value.current.records.decisions.declarationReviews.push({ id: 'hawk', status: 'approved' });
-  value.current.skills.push({ id: 'hawk', payload: { initialArmorByPlayer } });
+  value.current.skills = [{ id: 'hawk', payload: { initialArmorByPlayer } }];
   const read = key => createRoomFacts(value).get('armor.initial', key);
   assert.equal(read({}).state, 'unknown');
   const observation = { id: 'armor', kind: 'armor.initial', status: 'accepted', scope: scope(value), version: 1,

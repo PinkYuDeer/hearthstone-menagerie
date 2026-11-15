@@ -1,3 +1,4 @@
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
@@ -27,8 +28,8 @@ const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}
   god: { id: 'G' }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), rounds: [],
   current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections, godAnimalKey },
     declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []) },
-    facts: { ...createFactRecords(), ...facts } },
-    skills: submissions.flatMap(row => row.execution ? [row.execution] : []), ...current }, ...extra });
+    facts: { ...createFactRecords(), ...facts }, receipts: { ...createReceiptRecords(), declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) } },
+    ...current }, ...extra });
 const scope = { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null };
 const ledger = registrations => ({ scope, registrations, ownership: { eliminations: {} } });
 const hashHit = hit => createHash('sha256').update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
@@ -116,7 +117,7 @@ test('architecture §5 passive instance without synthetic request → use remain
   assert.equal(result.activationInputs[0].useId, null);
   assert.equal(result.activationInputs[0].legacyRequestId, null);
   assert.deepEqual(result.provenance, []);
-  assert.deepEqual(input.current.skills, []);
+  assert.deepEqual(input.current.records.receipts.declarationReceipts, []);
 });
 
 test('architecture §5 passiveTrigger metadata without an existing passive animal key → activation needs no use', () => {
@@ -343,8 +344,8 @@ test('facts-contract F6 viper: only current accepted complete clock closes a nev
 
 const archive = (number, { submissions = [use('mouse', { payload: { targetId: 'C' } })], decisionInputs = {}, ...extra } = {}) => ({
   number, records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: 'mouse', B: 'parrot' } },
-    declarations: { ...createDeclarationRecords(), uses: submissions.map(row => row.declaration) }, facts: createFactRecords() }, confirmedAt: at,
-  skills: submissions.flatMap(row => row.execution ? [row.execution] : []), ...extra });
+    declarations: { ...createDeclarationRecords(), uses: submissions.map(row => row.declaration) }, facts: createFactRecords(), receipts: { ...createReceiptRecords(), declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) } }, confirmedAt: at,
+  ...extra });
 
 test('facts-contract F9 history: exact previous confirmed archive → minimal immutable choices and declarations without results', () => {
   const saved = archive(2, { results: [{ playerId: 'A', finalScore: 999 }] });

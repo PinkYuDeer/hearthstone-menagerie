@@ -1,3 +1,5 @@
+import { obligationExecutionMode, obligationEvidenceRevision, obligationExecutionRange, isFiniteExecutionRange }
+  from '#server/engine/rules/shared/receipt-records.mjs';
 /** @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch */
 /** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Authenticated execution events bind only the instruction last shown. No
@@ -80,7 +82,7 @@ function sameInstruction(event, row, ctx, room) {
   return event.state === 'active' && event.kind === 'executionConfirmation' && event.key === row.key
     && event.digest === row.digest && event.generation === row.generation && event.useId === row.useId && event.instanceId === row.instanceId
     && isDeepStrictEqual(event.scope, ctx.scope) && isDeepStrictEqual(event.audience, row.audience)
-    && isDeepStrictEqual(event.executionRange ?? null, row.content.executionRange ?? null)
+    && isDeepStrictEqual(event.executionRange ?? null, obligationExecutionRange(row.content) ?? null)
     && event.actor?.role === 'judge' && room.judges.some(judge => judge.id === event.actor.id)
     && typeof event.id === 'string' && event.id && typeof event.at === 'string' && event.at
     && Array.isArray(event.playerIds) && event.playerIds.length && new Set(event.playerIds).size === event.playerIds.length
@@ -93,7 +95,7 @@ function acknowledge(room, payload, ctx, complete = false) {
   const value = instruction(room, payload, ['acknowledge']); receiptWindow(value.state);
   const selected = value.rows.filter(row => row.audience.includes(ctx.actor.playerId));
   if (!selected.length) fail('当前选手不属于本次通知受众', 403);
-  if (complete && selected.some(row => !['notification', 'acknowledgement'].includes(row.content.mode))) fail('选手不能用知晓代替裁判执行确认', 403);
+  if (complete && selected.some(row => !['notification', 'acknowledgement'].includes(obligationExecutionMode(row.content) ?? ''))) fail('选手不能用知晓代替裁判执行确认', 403);
   requireDelivered(room, selected);
   return { patch: {}, receipts: selected.map(ref) };
 }
@@ -107,8 +109,8 @@ function notify(room, payload) {
   return { patch: {}, deliveries: value.rows.filter(row => row.state !== 'completed').map(row => ({ ...ref(row), kind: 'notify' })) };
 }
 function command(type, authority, operation, options = {}) {
-  return { type, authority, phases, recordPaths: ['current.records.decisions.declarationReviews', 'current.skills',
-     'current.notificationConfirmations', 'current.executionConfirmations'],
+  return { type, authority, phases, recordPaths: ['current.records.decisions.declarationReviews', 'current.records.receipts.declarationReceipts',
+     'current.records.receipts.notificationConfirmations', 'current.records.receipts.executionConfirmations'],
     ...options,
 /** @param {DraftRoom} room */
     validate(room, payload, ctx) { operation(room, payload, { ...ctx, id: () => 'validate-execution-event' }, true); },
@@ -120,7 +122,7 @@ function reply(room, payload, ctx, validating) {
   fields(payload, ['note', 'attachments', 'evidenceForIds']);
   const carrier = use(room, payload.requestId); if (!carrier) fail('当前自动被动实例没有技能回复载体', 409);
   const request = carrier.review, identity = carrier.identity;
-  const execution = room.current.skills.find(row => row.id === request.id);
+  const execution = room.current.records.receipts.declarationReceipts.find(row => row.id === request.id);
   const state = projection(room, payload.requestId), evidence = rows(room, payload.requestId, ['evidence']);
   const isJudge = ctx.actor.role === 'judge', own = ctx.actor.role === 'player' && identity.actorType !== 'god' && identity.playerId === ctx.actor.playerId;
   const selected = evidence.filter(row => row.audience.includes(ctx.actor.playerId));
@@ -142,7 +144,7 @@ function reply(room, payload, ctx, validating) {
     bindings = value.rows.filter(row => isJudge ? row.audience.every(id => evidenceForIds.includes(id)) : row.audience.every(id => id === ctx.actor.playerId));
     if (!bindings.length || bindings.length !== value.rows.length) fail('截图受众不属于本次合法代交或本人范围', 403);
     requireDelivered(room, bindings);
-    if (bindings.some(row => row.receiptRole !== 'evidence' || row.content.evidenceRevision !== (request.evidenceRevision ?? 0))) fail('证据要求尚未形成有限有效义务', 409);
+    if (bindings.some(row => row.receiptRole !== 'evidence' || obligationEvidenceRevision(row.content) !== (request.evidenceRevision ?? 0))) fail('证据要求尚未形成有限有效义务', 409);
     if (typeof ctx.options.attachmentResolver !== 'function') fail('截图上传服务尚未就绪', 400);
     if (!validating) {
       attachments = ctx.options.attachmentResolver(room, ctx.session, request, ids);
@@ -156,11 +158,11 @@ function reply(room, payload, ctx, validating) {
     evidenceRevision: request.evidenceRevision ?? 0, createdAt: ctx.at,
     obligationBindings: bindings.map(({ key, digest, generation, useId, instanceId, audience }) => ({ key, digest, generation,
       useId, instanceId, scope: clone(ctx.scope), audience: clone(audience) })) };
-  const skills = clone(room.current.skills);
+  const skills = clone(room.current.records.receipts.declarationReceipts);
   let target = skills.find(use => use.id === request.id);
   if (!target) { target = { id: request.id }; skills.push(target); }
   target.replies = [...(execution?.replies ?? []), item];
-  return { patch: { 'current.skills': skills }, receipts: bindings.map(row => ({ ...ref(row), evidence: {
+  return { patch: { 'current.records.receipts.declarationReceipts': skills }, receipts: bindings.map(row => ({ ...ref(row), evidence: {
     replyId: item.id, evidenceRevision: item.evidenceRevision, attachmentRefs: attachments.map(item => item.id) } })) };
 }
 
@@ -175,7 +177,7 @@ export const PLAYING_EXECUTION_COMMANDS = [
     requireDelivered(room, value.rows);
     if (validating) return { patch: {} };
     const events = value.rows.map(row => ({ ...confirmation(row, payload, ctx, 'notificationConfirmation'), allPlayersInformed: true }));
-    return { patch: { 'current.notificationConfirmations': [...(room.current.notificationConfirmations ?? []), ...events] } };
+    return { patch: { 'current.records.receipts.notificationConfirmations': [...(room.current.records.receipts.notificationConfirmations ?? []), ...events] } };
   }),
   command('complete_skill_collaboration', ['player', 'judge'], (room, payload, ctx, validating) => {
     if (ctx.actor.role === 'player') return acknowledge(room, payload, ctx, true);
@@ -183,18 +185,21 @@ export const PLAYING_EXECUTION_COMMANDS = [
     const value = instruction(room, payload, ['confirmExecution']); requireDelivered(room, value.rows);
     const selected = value.rows.filter(row => payload.playerId == null || row.audience.includes(payload.playerId));
     if (!selected.length) fail('执行确认受众不在当前指令中', 403);
-    for (const row of selected) if (row.receiptRole !== 'judge' || row.content.executionRange
-      && (row.content.executionRange.state !== 'known' || !Number.isSafeInteger(row.content.executionRange.throughRound))) fail('执行窗口未形成真实有限范围', 409);
+    for (const row of selected) {
+      const range = obligationExecutionRange(row.content);
+      if (row.receiptRole !== 'judge' || range && !isFiniteExecutionRange(range)) fail('执行窗口未形成真实有限范围', 409);
+    }
     if (validating) return { patch: {} };
-    const events = clone(room.current.executionConfirmations ?? []), receipts = [];
+    const events = clone(room.current.records.receipts.executionConfirmations ?? []), receipts = [];
     for (const row of selected) {
       const playerIds = payload.playerId == null ? [...row.audience] : [payload.playerId];
+      const range = obligationExecutionRange(row.content);
       events.push({ ...confirmation(row, payload, ctx, 'executionConfirmation'), playerIds,
-        ...(row.content.executionRange ? { executionRange: clone(row.content.executionRange) } : {}) });
+        ...(isFiniteExecutionRange(range) ? { executionRange: clone(range) } : {}) });
       const proofs = events.filter(event => sameInstruction(event, row, ctx, room));
       if (row.audience.every(id => proofs.some(event => event.playerIds.includes(id)))) receipts.push(ref(row));
     }
-    return { patch: { 'current.executionConfirmations': events }, receipts };
+    return { patch: { 'current.records.receipts.executionConfirmations': events }, receipts };
   }, { receipts: true }),
   command('require_skill_evidence', ['judge'], (room, payload, ctx, validating) => {
     fields(payload, ['requireEvidence']);

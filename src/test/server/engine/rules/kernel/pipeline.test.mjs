@@ -32,7 +32,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const saved = ({ picks = { A: 'elephant' }, godAnimalKey = null, uses = [], physicalPlacements = [...ids], eliminationRounds = {}, decisions = {}, ...current } = {}, extra = {}) => ({ id: 'pipeline-room', roundNumber: 1,
   players: ids.map(id => ({ id })), god: { id: 'GOD' }, rounds: [],
   current: { records: { decisions: { ...createDecisionRecords(), ...decisions },  declarations: { ...createDeclarationRecords(), uses }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, godAnimalKey },
-    facts: { ...createFactRecords(), physicalPlacements, eliminationRounds } }, skills: [], ...current }, ...extra });
+    facts: { ...createFactRecords(), physicalPlacements, eliminationRounds } }, ...current }, ...extra });
 const freeze = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     Object.values(value).forEach(freeze); Object.freeze(value);

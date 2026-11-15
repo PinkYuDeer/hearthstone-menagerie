@@ -57,8 +57,7 @@ test('restore is atomic across rooms and preserves frozen round/attempt bytes, n
 });
 test('cross-game canonical declarations reach the real history reader without reading archived score/puffer caches', () => {
   const input = room(); input.roundNumber = 2;
-  const archive = { number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: at, god: {}, skills: [],
-    results: [{ playerId: 'A', finalScore: 12 }], pufferfishEndedRound: 5 };
+  const archive = { number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: at, god: {},     results: [{ playerId: 'A', finalScore: 12 }], pufferfishEndedRound: 5 };
   input.rounds = [archive]; input.betaGameAttempts = [{ current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, pufferfishEndedRound: 4, arbitraryAudit: 'keep' } }];
   let previousGame;
   const f = setup([command()], { derive: (set, r) => {

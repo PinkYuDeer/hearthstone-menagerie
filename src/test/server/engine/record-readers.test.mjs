@@ -1,3 +1,5 @@
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
+import { applyProductionFact } from '#test/server/engine/rules/kit/production-facts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
@@ -16,8 +18,8 @@ function archivedRoom() {
   return { id: 'archive-readers', roundNumber: 2, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: id, number: index + 1 })),
     current: { number: 2, confirmedAt: '2026-11-08T00:00:00.000Z',
-      records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }), facts: { ...createFactRecords(), eliminationRounds: { B: 9 } } },
-      rankings: [...ids], skills: [], combatEvents: [], adjustments: {}, notes: {} } };
+      records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }), facts: { ...createFactRecords(), eliminationRounds: { B: 9 } } },
+      rankings: [...ids], combatEvents: [], adjustments: {}, notes: {} } };
 }
 const liveRoom = () => { const room = archivedRoom(); delete room.current.confirmedAt; delete room.current.number; return room; };
 const request = () => ({ id: 'archive-use', playerId: 'A', animalKey: 'elephant', kind: 'use',
@@ -69,11 +71,13 @@ test('archive lion: real round-start target and copied request stay detached whi
 test('archive fox and hawk: deferred target, window closure and original armor aggregation remain local read-only projections', () => {
   const room = archivedRoom();
   const fox = submittedUse({ id: 'fox-archive', playerId: 'A', animalKey: 'fox', payload: { gameRound: 3, effectiveRound: 4 } });
-  const foxReview = { id: fox.id, payload: {} };
-  setDeclarations(room, { uses: [fox], reviews: [{ id: fox.id, status: 'approved' }], executions: [foxReview] });
+  setDeclarations(room, { uses: [fox], reviews: [{ id: fox.id, status: 'approved' }] });
   assert.equal(runtimeSkillEffect(room, fox).awaitingTarget, true);
-  foxReview.payload.targetId = 'D';
-  foxReview.foxWindow = { closedAt: '2026-11-08T01:00:00.000Z', closeRound: 5 };
+  for (const [id, kind, key, value] of [
+    ['fox-opponent', 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'D', ghost: false }],
+    ['fox-clock', 'game.clock', {}, { gameRound: 5, phase: 'recruit' }],
+  ]) applyProductionFact(room, { type: 'record_rule_fact', operationId: `archive-reader-${id}`, kind, key, value },
+    { isJudge: true, name: 'Judge' }, { now: () => '2026-11-08T01:00:00.000Z', id: () => id });
   const closed = runtimeSkillEffect(room, fox);
   assert.deepEqual(closed.targetIds, ['D']);
   assert.deepEqual(closed.activeTargetIds, []);

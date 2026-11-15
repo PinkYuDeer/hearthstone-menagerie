@@ -15,7 +15,7 @@ export function confirmEntryNotices(engine, roomId, judge, action) {
     && ['pending', 'approved'].includes(declarationReview(currentRoom, request)?.status));
   for (const request of notices) {
     const room = engine.getPrivateRoom(roomId);
-    const current = room.current.skills.find(item => item.id === request.id);
+    const current = (room.current.records.receipts.declarationReceipts ?? []).find(item => item.id === request.id);
     const [type, payload] = declarationReview(room, request)?.status === 'pending'
       ? ['resolve_skill', { requestId: request.id, approved: true }]
       : current?.collaboration && !current.collaboration.completedAt && !current.collaboration.judgeNotificationConfirmation

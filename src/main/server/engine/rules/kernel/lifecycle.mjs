@@ -1,6 +1,7 @@
 /** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
 /** Pure game transitions and public-safe blockers. No command or score writes.
  * Source: architecture §4.2 / checklist 4.5, confirmed 2026-11-05. */
+import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { createHash } from 'node:crypto';
 import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { openObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
@@ -88,7 +89,8 @@ export function canAdvance(room, derivation, from, to, payload = {}) {
 
 /** Persist both returned fields in the authenticated transaction. The separate
  * operation ledger includes empty waivers, which have no obligation receipt. */
-/** @param {DraftRoom} room */
+/** @param {DraftRoom} room
+ * @param {{id:string,at:string,actorRole:'judge',actorId:string}} transaction */
 export function recordDeclarationWaivers(room, derivation, from, to, payload, transaction) {
   if (!transaction?.id || !transaction.at || transaction.actorRole !== 'judge') throw new TypeError('Declaration waiver requires a judge transaction');
   const edge = `${from}->${to}`;
@@ -102,7 +104,7 @@ export function recordDeclarationWaivers(room, derivation, from, to, payload, tr
     ({ key, digest, generation, active: ['open', 'completed'].includes(state) })).sort((a, b) => a.key.localeCompare(b.key));
   const field = edge === 'pregame->playing' ? 'skipPregamePlayerIds' : 'skipPostgamePlayerIds';
   const waiver = { id: transaction.id, at: transaction.at, actorRole: transaction.actorRole,
-    actorId: transaction.actorId ?? 'judge', edge, playerIds: Array.isArray(payload[field]) ? [...payload[field]].sort() : null, scope };
+    actorId: transaction.actorId, edge, playerIds: Array.isArray(payload[field]) ? [...payload[field]].sort() : null, scope };
   if (previous) {
     if (JSON.stringify(canonical(previous)) !== JSON.stringify(canonical(waiver)))
       throw new RangeError('Declaration waiver replay conflicts with its original scope');
@@ -114,7 +116,8 @@ export function recordDeclarationWaivers(room, derivation, from, to, payload, tr
     const row = state[key];
     state = recordObligationReceipt(state, { id: `${transaction.id}:${key}`, key, digest: row.digest,
       generation: row.generation, kind: row.kind, at: transaction.at,
-      actorRole: 'judge', actorId: transaction.actorId ?? 'judge', reason: 'declaredNotUsed', waiverId: waiver.id });
+      useId: row.useId, instanceId: row.instanceId, audience: [...row.audience], scope: roomScope(room),
+      actorRole: 'judge', actorId: transaction.actorId, reason: 'declaredNotUsed', waiverId: waiver.id });
   }
   return immutable({ obligations: state, declarationWaivers: { ...declarationWaivers, [waiver.id]: waiver } });
 }

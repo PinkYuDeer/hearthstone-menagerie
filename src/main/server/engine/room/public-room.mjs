@@ -478,7 +478,7 @@ function visibleDuckBindings(room, viewer, revealed) {
   };
   addBindings(room, revealed);
   // Duck pairings are a current-round visual effect. Once settlement confirms
-  // the round, nextRound() clears current.skills and the old pairing must not
+  // the round, nextRound() clears declaration receipts and the old pairing must not
   // leak into the following ban, pick, or pregame screens.
   return result;
 }
@@ -564,6 +564,8 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     section.eliminationRounds = clone(eliminationValues({ current: source }));
     section.ruleFacts = projectRuleFacts(source, viewer);
     pageDecisions(section, source);
+    for (const key of ['ruleFactOperations', 'settlementFactOperations'])
+      if (source.records.receipts?.[key] !== undefined) section[key] = clone(source.records.receipts[key]);
     const draft = source.records.draft;
     Object.assign(section, { rulesVersion: draft.rulesVersion, bans: clone(draft.bans), banConfirmed: clone(draft.banConfirmations),
       picks: clone(draft.picks), pickReady: clone(draft.pickConfirmations), drawStartedAt: draft.drawStartedAt,
@@ -762,9 +764,9 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   // Confirmation publishes archive references, never unrelated live audit input.
   if (confirmed && !viewer.isJudge) {
     const replies = new Set((room.rounds ?? []).filter(round => round.confirmedAt).flatMap(round =>
-      (round.skills ?? []).flatMap(use => (use.replies ?? []).map(reply => JSON.stringify([use.id, reply.id])))));
+      (round.records.receipts?.declarationReceipts ?? []).flatMap(use => (use.replies ?? []).map(reply => JSON.stringify([use.id, reply.id])))));
     const attachments = new Set((room.rounds ?? []).filter(round => round.confirmedAt).flatMap(round =>
-      (round.skills ?? []).flatMap(use => (use.replies ?? []).flatMap(reply => (reply.attachments ?? [])
+      (round.records.receipts?.declarationReceipts ?? []).flatMap(use => (use.replies ?? []).flatMap(reply => (reply.attachments ?? [])
         .filter(attachment => attachment.requestId === use.id).map(attachment => JSON.stringify([use.id, attachment.id]))))));
     for (const use of result.current.skills ?? []) {
       if (!ownsSkill(use, viewer)) use.replies = (use.replies ?? []).filter(reply => replies.has(JSON.stringify([use.id, reply.id])));
@@ -871,7 +873,7 @@ function recordSnapshot(room) {
   if (room.current?.formalExecutionPenalties) result.current.formalExecutionPenalties = room.current.formalExecutionPenalties
     .map(penalty => without(penalty, new Set(['suppressedByAssessment', 'suppressedByConflict', 'suppressedByTargetConflict', 'suppressedByLionTarget'])));
   result.current.god ??= {};
-  result.current.skills = (room.current?.skills ?? []).map(use => {
+  result.current.skills = (room.current?.records.receipts?.declarationReceipts ?? []).map(use => {
     const request = without(use, new Set([...deletedSkill, 'collaboration', 'foxWindow']));
     return request;
   });
@@ -888,7 +890,7 @@ function pageRole(room, request) {
 /** This module alone translates declaration and review records to the page DTO. */
 function pageSkills(room, options = {}) {
   const uses = declarationUses(room), reviews = room.current.records.decisions.declarationReviews ?? [];
-  const executions = room.current.skills ?? [];
+  const executions = room.current.records.receipts?.declarationReceipts ?? [];
   const requests = uses.map(use => {
     const review = declarationReview(room, use) ?? {};
     const execution = executions.find(row => row.id === use.id);
@@ -926,7 +928,7 @@ function pageSkills(room, options = {}) {
       'lionTargetId', 'hawkArmorState', 'foxWindow']) if (Object.hasOwn(state, key)) request[key] = clone(state[key]);
     const projected = obligationCollaboration(room.current.obligations ?? {}, request.id, {
       prompt: notice?.summary ?? state?.summary ?? '', receiptWindow: state?.receiptWindow ?? notice?.receiptWindow,
-      executionConfirmations: room.current.executionConfirmations ?? [],
+      executionConfirmations: room.current.records.receipts?.executionConfirmations ?? [],
       roomScope: { roomId: room.id, roomRound: room.roundNumber, attemptId: room.current.companionAttemptId ?? null,
         gameUuid: room.formalCompanion?.roomRound === room.roundNumber ? room.formalCompanion.gameUuid ?? null : null },
       judgeIds: (room.judges ?? []).map(judge => judge.id) });
@@ -964,7 +966,7 @@ export function canViewAttachment(room, attachment, viewer) {
     return ownsSkill(source, viewer) || (canCollaborate(current, viewer)
       && attachment.uploadedBy?.role === 'player' && attachment.uploadedBy.playerId === viewer.playerId);
   }
-  return (room.rounds ?? []).some(round => !!round.confirmedAt && (round.skills ?? []).some(request => request.id === attachment.requestId
+  return (room.rounds ?? []).some(round => !!round.confirmedAt && (round.records.receipts?.declarationReceipts ?? []).some(request => request.id === attachment.requestId
     && (request.replies ?? []).some(reply => (reply.attachments ?? []).some(item => item.id === attachment.id))));
 }
 

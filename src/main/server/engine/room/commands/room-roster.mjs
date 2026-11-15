@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { validateGameNameChoice } from '#server/tournament/room-game-names.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
@@ -28,8 +29,7 @@ export function integer(value, min, max, label) {
 /** @returns {DraftRoom['current']} */
 export function emptyCurrent() {
   return { records: { draft: createDraftRecords(), declarations: createDeclarationRecords(), facts: createFactRecords(),
-     decisions: createDecisionRecords() },
-    skills: [],
+     decisions: createDecisionRecords(), receipts: createReceiptRecords() },
     combatEvents: [], combatReports: [], battleReports: [], achievementReports: [],
     damageReports: [], god: {} };
 }
@@ -95,16 +95,15 @@ const decisionFields = ['declarationReviews','reportReviews','coverageReviewHist
   'pickReadinessOverride','godBinding','referees','declarationWaivers','earlyEndDecision','earlyEndHistory','earlyEndGeneration',
   'coverageDecisions','ruleHistory','observationReviews','phaseTransitions','executionPenaltyReviews'];
 const declarationPaths = ['current.records.declarations.uses', 'current.records.declarations.diceRolls'];
-const skillFields = ['id', 'operationId', 'replies', 'acknowledgedAt', 'obligationBindings', 'collaboration'];
+const declarationReceiptFields = ['id', 'operationId', 'replies', 'acknowledgedAt', 'obligationBindings', 'collaboration'];
+const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementFactOperations',
+  'notificationConfirmations', 'executionConfirmations', 'obligations'];
 const rootFields = ['title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
   'orderBasis', 'roundNumber', 'createdAt', 'settings', 'players', 'formerPlayers', 'judges',
   'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'betaTest'];
 const currentFields = ['companionAttemptId',
-  'companionAttemptStartedAt', 'skills',
+  'companionAttemptStartedAt',
   'combatEvents', 'combatReports', 'battleReports', 'damageReports', 'achievementReports',
-  'ruleFactOperations',
-  'settlementFactOperations', 'notificationConfirmations', 'executionConfirmations',
-
   'earlyGameEndObservations', 'formalExecutionEvidence', 'ingestSettlementReviews', 'ingestRuleObservations', 'ingestFactPool'];
 const godFields = [];
 /** @type {readonly (keyof import('../records/room-record-types.js').DraftRecords)[]} */
@@ -116,10 +115,11 @@ const select = (object, fields) => Object.fromEntries(fields.filter(key => Objec
 function recordValue(room, path) {
   const value = path.split('.').reduce((object, key) => object?.[key], room);
   if (path === 'players' || path === 'formerPlayers') return value?.map(player => select(player, playerFields));
-  if (path === 'current.skills') return value?.map(use => select(use, skillFields));
+  if (path === 'current.records.receipts.declarationReceipts') return value?.map(use => select(use, declarationReceiptFields));
   return value;
 }
-const recordPaths = [...decisionFields.map(key => `current.records.decisions.${key}`),
+const recordPaths = [...receiptFields.map(key => `current.records.receipts.${key}`),
+   ...decisionFields.map(key => `current.records.decisions.${key}`),
    ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields,
    ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
   ...godFields.map(key => `current.god.${key}`)];
@@ -280,11 +280,11 @@ function hasCurrentActivity(room, request) {
     && ['open', 'completed'].includes(row.state));
   for (const row of rows) {
     if ((row.receipts ?? []).some(receipt => receipt.generation === row.generation && receipt.key === row.key && receipt.digest === row.digest)) return true;
-    const record = room.current.obligationRecords?.[row.key], definition = record?.history?.at(-1);
+    const record = room.current.records.receipts.obligations?.[row.key], definition = record?.history?.at(-1);
     if (definition?.kind === 'defined' && sameScope(definition.scope) && record.generation === row.generation
         && definition.definition.digest === row.digest && (record.receipts ?? []).some(receipt => receipt.generation === row.generation
           && receipt.key === row.key && receipt.digest === row.digest)) return true;
-    for (const confirmation of [...(room.current.notificationConfirmations ?? []), ...(room.current.executionConfirmations ?? [])]) {
+    for (const confirmation of [...(room.current.records.receipts.notificationConfirmations ?? []), ...(room.current.records.receipts.executionConfirmations ?? [])]) {
       if (confirmation.state === 'active' && confirmation.useId === request.id && confirmation.key === row.key
           && confirmation.digest === row.digest && confirmation.generation === row.generation && sameScope(confirmation.scope)
           && confirmation.instanceId === row.instanceId && isDeepStrictEqual(confirmation.audience, row.audience)) return true;
@@ -295,7 +295,7 @@ function hasCurrentActivity(room, request) {
 /** @param {DraftRoom} room */
 function referencedPassiveActivity(room) {
   return room.current.records.decisions.declarationReviews.filter(review => {
-    const execution = room.current.skills.find(row => row.id === review.id);
+    const execution = room.current.records.receipts.declarationReceipts.find(row => row.id === review.id);
     return review.abilityRef && (hasCurrentActivity(room, review) || execution?.acknowledgedAt
       || review.evidenceRequired || execution?.replies?.length
       || !(review.judgeUpdates ?? []).every(update => ['automatic_entry_notice', 'automatic_passive'].includes(update.kind ?? '')));

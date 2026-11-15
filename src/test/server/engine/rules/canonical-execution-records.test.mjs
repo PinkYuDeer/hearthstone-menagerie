@@ -1,3 +1,4 @@
+import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
@@ -22,9 +23,9 @@ function fixture(kind = 'confirmExecution', audience = ['A', 'B'], range = null)
       ...(range ? { executionRange: range } : {}) } });
   const obligations = reconcileObligations([definition]), row = obligations[definition.key];
   const room = { id: 'room', roundNumber: 2, judges: [judge], players: ['A', 'B'].map(id => ({ id, sessionToken: `token-${id}` })),
-    current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'use', status: 'approved', evidenceRevision: 1 }] },  declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'use',
+    current: { records: { receipts: { ...createReceiptRecords(), declarationReceipts: [{ id: 'use', replies: [] }] }, decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'use', status: 'approved', evidenceRevision: 1 }] },  declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'use',
       playerId: 'A', animalKey: 'lion', payload: { gameRound: 10, effectiveRound: 11 } })] } },
-      obligations: structuredClone(obligations), skills: [{ id: 'use', replies: [] }] } };
+      obligations: structuredClone(obligations) } };
   const key = { requestId: row.useId, playerId: 'A', obligationKey: row.key, obligationDigest: row.digest,
     obligationGeneration: row.generation, instanceId: row.instanceId };
   const binding = { key: row.key, digest: row.digest, generation: row.generation, useId: row.useId,
@@ -37,16 +38,16 @@ const read = f => executionFact.read(f.room, f.key);
 
 test('execution canonical: unbound old completions/status → never prove execution or enumerate fact keys', () => {
   const f = fixture(); delete f.room.current.obligations;
-  Object.assign(f.room.current.skills[0], { executionStatus: 'completed', executionConfirmed: true,
-    collaboration: { playerIds: ['A'], completions: [{ playerId: 'A', completedAt: at, completedBy: judge }] } });
+  f.room.current.skills = [{ id: 'use', executionStatus: 'completed', executionConfirmed: true, collaboration: { playerIds: ['A'] } }];
+  f.room.current.records.receipts.declarationReceipts[0].collaboration = { completions: [{ playerId: 'A', completedAt: at, completedBy: judge }] };
   assert.equal(read(f).state, 'unknown');
   assert.deepEqual(executionFact.keys(f.room), []);
 });
 
 test('execution canonical: exact current judge event → known fact and immutable event audit', () => {
-  const f = fixture(); f.room.current.executionConfirmations = [f.event];
+  const f = fixture(); f.room.current.records.receipts.executionConfirmations = [f.event];
   // Passive instance roots require no fabricated skills[] use.
-  f.room.current.skills = [];
+  f.room.current.records.receipts.declarationReceipts = [];
   const before = structuredClone(f.room), result = read(f);
   assert.equal(result.state, 'known'); assert.equal(result.value.confirmed, true);
   assert.equal(result.refs[0].identity.eventId, 'event'); assert.deepEqual(f.room, before);
@@ -58,7 +59,7 @@ test('execution canonical: mismatched coordinates, scope, actor or range → ret
     { scope: { ...scope, attemptId: 'old' } }, { audience: ['A'] }, { actor: { role: 'judge', id: 'outsider' } },
     { source: 'notification' }, { state: 'withdrawn' }, { playerIds: ['A', 'A'] }, { playerIds: ['outsider'] }];
   for (const change of changes) {
-    const f = fixture(); f.room.current.executionConfirmations = [{ ...f.event, ...change }];
+    const f = fixture(); f.room.current.records.receipts.executionConfirmations = [{ ...f.event, ...change }];
     assert.equal(read(f).state, 'unknown', JSON.stringify(change));
   }
 });
@@ -67,7 +68,7 @@ test('execution canonical: partial recipient events → no all-audience receipt 
   const f = fixture();
   const first = recordCurrentCommandObligations({ room: f.room, events: [{ kind: 'confirmExecution', ...f.binding, playerIds: ['A'] }], actor: judge, at, id: 'partial' });
   assert.equal(first.obligations[f.row.key].state, 'open'); assert.equal(first.obligations[f.row.key].receipts.length, 0);
-  f.room.current.obligations = structuredClone(first.obligations); f.room.current.executionConfirmations = structuredClone(first.executionConfirmations);
+  f.room.current.obligations = structuredClone(first.obligations); f.room.current.records.receipts.executionConfirmations = structuredClone(first.executionConfirmations);
   assert.equal(read(f).state, 'known'); assert.equal(executionFact.read(f.room, { ...f.key, playerId: 'B' }).state, 'unknown');
   const last = recordCurrentCommandObligations({ room: f.room, events: [{ kind: 'confirmExecution', ...f.binding, playerIds: ['B'] }], actor: judge, at, id: 'last' });
   assert.equal(last.obligations[f.row.key].state, 'completed'); assert.equal(last.obligations[f.row.key].receipts.length, 1);
@@ -88,11 +89,11 @@ test('execution canonical: full judge receipt binds scope/use/instance/audience 
 
 test('execution canonical: continuous unknown/mismatched range → no execution; exact finite range can be confirmed', () => {
   const range = { kind: 'untilGameEnd', state: 'known', fromRound: 1, throughRound: 12 };
-  const f = fixture('confirmExecution', ['A'], range); f.room.current.executionConfirmations = [f.event];
+  const f = fixture('confirmExecution', ['A'], range); f.room.current.records.receipts.executionConfirmations = [f.event];
   assert.equal(read(f).state, 'known');
   f.event.executionRange = { ...range, throughRound: 11 }; assert.equal(read(f).state, 'unknown');
   const unknown = fixture('confirmExecution', ['A'], { ...range, state: 'unknown', throughRound: null });
-  unknown.room.current.executionConfirmations = [unknown.event]; assert.equal(read(unknown).state, 'unknown');
+  unknown.room.current.records.receipts.executionConfirmations = [unknown.event]; assert.equal(read(unknown).state, 'unknown');
 });
 
 test('execution events: explicit notification/ack events → receipt only for authenticated event, old before/after API rejected', () => {
@@ -112,21 +113,22 @@ test('execution events: replay or source mutation → idempotent exact event, co
   const f = fixture('confirmExecution', ['A']), options = { room: f.room, events: [{ kind: 'confirmExecution', ...f.binding, playerIds: ['A'] }], actor: judge, at, id: 'command' };
   const original = structuredClone(f.room), first = recordCurrentCommandObligations(options);
   assert.deepEqual(f.room, original);
-  f.room.current.obligations = structuredClone(first.obligations); f.room.current.executionConfirmations = structuredClone(first.executionConfirmations);
+  f.room.current.obligations = structuredClone(first.obligations); f.room.current.records.receipts.executionConfirmations = structuredClone(first.executionConfirmations);
   assert.deepEqual(recordCurrentCommandObligations(options), first);
   assert.throws(() => recordCurrentCommandObligations({ ...options, at: 'changed' }), /replay|重放/i);
 });
 
 test('execution evidence: exact bound reply → receipt; unbound screenshot or invalid judge cannot complete current evidence', () => {
   const f = fixture('evidence', ['A']);
-  f.room.current.skills[0].replies = [{ id: 'reply', role: 'judge', actorId: 'J', evidenceForIds: ['A'], createdAt: at,
-    evidenceRevision: 1, attachments: [{ id: 'attachment' }], obligationBindings: [f.binding] }];
+  f.room.current.records.receipts.declarationReceipts[0].replies = [{ id: 'reply', role: 'judge', actorId: 'J', playerId: null, name: 'Judge', note: '', evidenceForIds: ['A'], createdAt: at,
+    evidenceRevision: 1, attachments: [{ id: 'attachment', name: 'proof.png', url: '/proof', mimeType: 'image/png', size: 1,
+      requestId: 'use', uploadedBy: { role: 'judge' } }], obligationBindings: [f.binding] }];
   const reference = { ...f.binding, replyId: 'reply' };
   assert.equal(obligationEvidenceReceipt(f.room, f.room.current.obligations, reference).evidence.replyId, 'reply');
-  f.room.current.skills[0].replies[0].actorId = 'outsider';
+  f.room.current.records.receipts.declarationReceipts[0].replies[0].actorId = 'outsider';
   assert.throws(() => obligationEvidenceReceipt(f.room, f.room.current.obligations, reference), /prove|actor/i);
-  f.room.current.skills[0].replies[0].actorId = 'J';
-  f.room.current.skills[0].replies[0].obligationBindings = [];
+  f.room.current.records.receipts.declarationReceipts[0].replies[0].actorId = 'J';
+  f.room.current.records.receipts.declarationReceipts[0].replies[0].obligationBindings = [];
   assert.throws(() => obligationEvidenceReceipt(f.room, f.room.current.obligations, reference), /different|绑定/i);
 });
 

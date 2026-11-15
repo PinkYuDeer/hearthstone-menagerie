@@ -124,14 +124,15 @@ test('lion execution: exact current judge receipt → confirmed; notification/hi
   const { defineObligation, reconcileObligations, recordObligationReceipt } = await import('#server/engine/rules/kernel/obligations.mjs');
   // Pure authenticated-record boundary: a real judge confirms this exact finite instruction.
   const judge = { id: 'J', role: 'judge' }, scope = { roomId: 'lion-receipt', roomRound: 2, attemptId: null, gameUuid: null };
-  const executionRange = { kind: 'round', state: 'known', fromRound: 11, throughRound: 11 };
+  // Single-round production instructions carry their round in instructions;
+  // executionRange is reserved for continuous until-game-end instructions.
   const definition = defineObligation({ useId: 'use', instanceId: 'native:owner:lion', kind: 'confirmExecution',
-    slot: 'execution:target', audience: ['p'], receiptRole: 'judge', content: { mode: 'two_step', executionRange,
+    slot: 'execution:target', audience: ['p'], receiptRole: 'judge', content: { mode: 'two_step',
       instructions: [{ playerId: 'p', gameRound: 11, rule: 'elimination.adjudicate' }] } });
   const initial = reconcileObligations([definition]), row = initial[definition.key];
   const receipt = { id: 'judge-execution', key: row.key, digest: row.digest, generation: row.generation,
     useId: row.useId, instanceId: row.instanceId, kind: 'confirmExecution', actorId: judge.id, actorRole: judge.role,
-    scope, audience: [...row.audience], executionRange, at: 'recorded' };
+    scope, audience: [...row.audience], at: 'recorded' };
   const room = { id: scope.roomId, roundNumber: scope.roomRound, judges: [judge], players: [{ id: 'p' }],
     current: { obligations: recordObligationReceipt(initial, receipt), skills: [] } };
   const key = { requestId: row.useId, playerId: 'p', obligationKey: row.key, obligationDigest: row.digest,

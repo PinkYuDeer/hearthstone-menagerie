@@ -221,7 +221,7 @@ test('electric-eel confirmed interruption keeps the spent charge and does not le
   engine.action(snapshot.id, 'judge', { type: 'confirm_ability_interruptions', useIds: ['spent-cat'],
     revision: engine.getPrivateRoom(snapshot.id).revision, operationId: 'eel-confirm-interruption-001' });
   f.s.input.current.records.decisions = structuredClone(engine.storedRoom(snapshot.id).current.records.decisions);
-  f.s.input.current.skills = structuredClone(engine.storedRoom(snapshot.id).current.skills);
+  f.s.input.current.records.receipts = structuredClone(engine.storedRoom(snapshot.id).current.records.receipts);
   f.clock(6); f.request('B', { gameRound: 6 }, { id: 'second-cat' });
   f.clock(7); assert.throws(() => f.request('B', { gameRound: 7 }, { id: 'third-cat' }), { status: 409 });
 });

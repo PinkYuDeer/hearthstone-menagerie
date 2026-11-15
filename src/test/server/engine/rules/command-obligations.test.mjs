@@ -45,13 +45,15 @@ function fixture({ origin = 'native', animal = 'cat', evidence = false, mechanic
   const declaration = declarationUses(room).find(row => row.kind === 'use'), useId = declaration.id;
   const use = declarationReview(room, declaration);
   use.evidenceRequired = requireEvidence; use.evidenceRevision = evidenceRevision;
-  room.current.skills.push({ id: useId, replies: [] });
+  const receipt = room.current.records.receipts.declarationReceipts.find(row => row.id === useId);
+  if (receipt) receipt.replies = [];
+  else room.current.records.receipts.declarationReceipts.push({ id: useId, replies: [] });
   const run = current => runPipeline({ ...input, recordedObligations: current.current.obligations ?? {},
     scoreInputs: { ...input.scoreInputs, executionInputs: input.scoreInputs.executionInputs.map(row => ({ ...row,
       requireEvidence, mechanical, evidenceRevision, judgeIds: current.judges.map(judge => judge.id),
-      notificationConfirmations: current.current.notificationConfirmations ?? [] })) } });
+      notificationConfirmations: current.current.records.receipts.notificationConfirmations ?? [] })) } });
   room.current.obligations = structuredClone(run(room).obligationState);
-  return { room, useId, run, use: current => current.current.skills.find(row => row.id === useId) };
+  return { room, useId, run, use: current => current.current.records.receipts.declarationReceipts.find(row => row.id === useId) };
 }
 const get = (state, kind, audience = 'D') => Object.values(state).find(row => row.kind === kind
   && row.audience.includes(audience) && row.slot.startsWith('execution:'));
@@ -65,8 +67,8 @@ const events = (f, room, kind, extra = {}) => rows(f, room, kind === 'notificati
 const record = (room, input, actor = judge, id = 'command', time = at) => recordCurrentCommandObligations({ room, events: input, actor, at: time, id });
 function save(room, result) {
   room.current.obligations = structuredClone(result.obligations);
-  room.current.notificationConfirmations = structuredClone(result.notificationConfirmations);
-  room.current.executionConfirmations = structuredClone(result.executionConfirmations);
+  room.current.records.receipts.notificationConfirmations = structuredClone(result.notificationConfirmations);
+  room.current.records.receipts.executionConfirmations = structuredClone(result.executionConfirmations);
 }
 function informed(f, room, actor = judge, id = 'informed') {
   return record(room, events(f, room, 'notificationConfirmation', { allPlayersInformed: true }), actor, id);
@@ -105,7 +107,7 @@ for (const origin of ['native', 'copy', 'symbiosis'])
   });
 
 test('command unrelated correction: old collaboration ack/complete flags → reconciliation only', () => {
-  const f = fixture(), room = f.room; f.use(room).collaboration = { acknowledgedPlayerIds: ids, completedAt: at };
+  const f = fixture(), room = f.room; room.current.skills = [{ id: f.useId, collaboration: { acknowledgedPlayerIds: ids, completedAt: at } }];
   const result = reconcile(f, room, 'correction');
   assert.equal(get(result.obligations, 'notify').state, 'open'); assert.equal(get(result.obligations, 'acknowledge').receipts.length, 0);
 });
@@ -195,7 +197,7 @@ test('command generation history: content changes invalidate canonical confirmat
   const f = fixture(), room = f.room; save(room, informed(f, room));
   const completed = f.run(room); room.current.obligations = structuredClone(completed.obligationState);
   const newer = fixture({ round: 3 }), changed = newer.room;
-  changed.current.obligations = room.current.obligations; changed.current.notificationConfirmations = room.current.notificationConfirmations;
+  changed.current.obligations = room.current.obligations; changed.current.records.receipts.notificationConfirmations = room.current.records.receipts.notificationConfirmations;
   const derived = newer.run(changed), row = get(derived.obligationState, 'acknowledge'), previous = get(completed.obligationState, 'acknowledge');
   assert.equal(row.state, 'open'); assert.equal(row.generation, previous.generation + 1);
   assert.equal(row.history.at(-1).state, 'superseded'); assert.equal(row.history.at(-1).previousState, 'completed');
@@ -204,7 +206,7 @@ test('command generation history: content changes invalidate canonical confirmat
 test('command delivery: wrong audience and unrelated timestamp noise never create system receipts', () => {
   const f = fixture(), room = f.room, input = events(f, room, 'notify'); input[0].audience = ['outsider'];
   assert.throws(() => record(room, input, system), RangeError);
-  f.use(room).collaboration = { notifiedAt: 'later', playerIds: ids };
+  room.current.skills = [{ id: f.useId, collaboration: { notifiedAt: 'later', playerIds: ids } }];
   const result = record(room, [], player('A')); assert.equal(get(result.obligations, 'notify').state, 'open');
 });
 
@@ -309,13 +311,13 @@ for (const change of [{ terminal: 22 }, { evidenceRevision: 1 }, { reflection: f
   test(`S02-COMMAND-1 progress retirement ${JSON.stringify(change)} → previous partial is superseded and cannot revive`, () => {
     const f = splitGoshawk(), first = complete(f, f.room, 'D');
     const changed = splitGoshawk(change), room = changed.room;
-    room.current.obligations = structuredClone(first.obligations); room.current.executionConfirmations = structuredClone(first.executionConfirmations);
+    room.current.obligations = structuredClone(first.obligations); room.current.records.receipts.executionConfirmations = structuredClone(first.executionConfirmations);
     const result = reconcile(changed, room, 'correction'), event = result.executionConfirmations[0];
     const retired = change.reflection === false ? 'withdrawn' : 'superseded';
     assert.equal(event.state, retired); assert.equal(event.retiredBy, 'correction'); assert.equal(event.retiredAt, at);
     assert.equal(event.playerIds[0], 'D');
     const returned = splitGoshawk(), restored = returned.room;
-    restored.current.obligations = structuredClone(result.obligations); restored.current.executionConfirmations = structuredClone(result.executionConfirmations);
+    restored.current.obligations = structuredClone(result.obligations); restored.current.records.receipts.executionConfirmations = structuredClone(result.executionConfirmations);
     const current = reconcile(returned, restored, 'revert-content');
     assert.equal(current.executionConfirmations[0].state, retired); assert.equal(splitWork(current).state, 'open');
     assert.ok(splitWork(current).generation > first.executionConfirmations[0].generation);
@@ -340,12 +342,12 @@ test('S02-COMMAND-1 split aggregate never replaces a required screenshot obligat
 test('S02-COMMAND-1 full aggregate: evidence revision retires all progress and the completed receipt; restoring old content cannot revive it', () => {
   const f = splitGoshawk(), first = complete(f, f.room), old = splitWork(first);
   const revised = splitGoshawk({ evidenceRevision: 1 }), changed = revised.room;
-  changed.current.obligations = structuredClone(first.obligations); changed.current.executionConfirmations = structuredClone(first.executionConfirmations);
+  changed.current.obligations = structuredClone(first.obligations); changed.current.records.receipts.executionConfirmations = structuredClone(first.executionConfirmations);
   const correction = reconcile(revised, changed, 'new-evidence-revision');
   assert.equal(correction.executionConfirmations[0].state, 'superseded'); assert.equal(splitWork(correction).state, 'open');
   assert.deepEqual(splitWork(correction).receipts, []); assert.equal(splitWork(correction).history.at(-1).receipts[0].id, old.receipts[0].id);
   const restored = splitGoshawk(); restored.room.current.obligations = structuredClone(correction.obligations);
-  restored.room.current.executionConfirmations = structuredClone(correction.executionConfirmations);
+  restored.room.current.records.receipts.executionConfirmations = structuredClone(correction.executionConfirmations);
   const result = reconcile(restored, restored.room, 'restore-evidence-revision');
   assert.equal(splitWork(result).state, 'open'); assert.ok(splitWork(result).generation > old.generation);
   assert.deepEqual(splitWork(result).receipts, []); assert.equal(result.executionConfirmations[0].state, 'superseded');
@@ -353,12 +355,12 @@ test('S02-COMMAND-1 full aggregate: evidence revision retires all progress and t
 
 test('S02-COMMAND-1 progress preserves detached source event; changing operation actor/time is not an idempotent replay', () => {
   const f = splitGoshawk(), room = f.room, first = complete(f, room, 'D', 'event-identity'); save(room, first);
-  room.judges.push({ id: 'J2', name: 'OtherJudge' }); const original = structuredClone(room.current.executionConfirmations);
+  room.judges.push({ id: 'J2', name: 'OtherJudge' }); const original = structuredClone(room.current.records.receipts.executionConfirmations);
   const input = rows(f, room, 'confirmExecution').filter(row => row.audience.includes('D'))
     .map(row => ({ kind: 'confirmExecution', ...binding(room, row), playerIds: ['D'] }));
   assert.throws(() => record(room, input, { role: 'judge', id: 'J2' }, 'event-identity'), RangeError);
   assert.throws(() => record(room, input, judge, 'event-identity', 'changed-time'), RangeError);
-  assert.deepEqual(room.current.executionConfirmations, original);
+  assert.deepEqual(room.current.records.receipts.executionConfirmations, original);
 });
 
 for (const terminalState of ['unknown', 'conflict'])
@@ -368,7 +370,7 @@ for (const terminalState of ['unknown', 'conflict'])
     assert.equal(early.executionConfirmations[0].executionRange.state, terminalState);
     assert.equal(f.run(room).effects.some(row => row.nonScoreReflection), false);
     const closed = splitGoshawk(); closed.room.current.obligations = structuredClone(early.obligations);
-    closed.room.current.executionConfirmations = structuredClone(early.executionConfirmations);
+    closed.room.current.records.receipts.executionConfirmations = structuredClone(early.executionConfirmations);
     const reconciled = reconcile(closed, closed.room, 'first-terminal'); save(closed.room, reconciled);
     assert.equal(reconciled.executionConfirmations[0].state, 'superseded'); assert.equal(splitWork(reconciled).state, 'open');
     const noEvent = record(closed.room, [], judge, 'old-flags');
@@ -390,7 +392,7 @@ test('until-game-end notification correction: first terminal and later terminal2
   assert.equal(oldEvidence.state, 'completed');
   for (const terminal of [22, 20, null]) {
     const next = splitGoshawk({ terminal, reflection: false, requireEvidence: true });
-    next.room.current.obligations = structuredClone(previous.obligations); next.room.current.executionConfirmations = structuredClone(previous.executionConfirmations);
+    next.room.current.obligations = structuredClone(previous.obligations); next.room.current.records.receipts.executionConfirmations = structuredClone(previous.executionConfirmations);
     const changed = reconcile(next, next.room, `terminal:${terminal}`), ack = get(changed.obligations, 'acknowledge'), evidence = get(changed.obligations, 'evidence');
     assert.equal(ack.digest, oldAck.digest); assert.equal(ack.state, 'completed');
     assert.equal(evidence.state, 'open'); assert.deepEqual(evidence.receipts, []); assert.ok(evidence.generation > oldEvidence.generation);

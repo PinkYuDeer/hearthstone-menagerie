@@ -134,7 +134,7 @@ test('采集自动能力组 bear/turtle/pangolin/koi：真实免疫、护甲、�
   }
   {
     const g = evidenceGame('pangolin');
-    for (const request of g.raw().current.skills) for (const playerId of request.collaboration?.playerIds ?? [])
+    for (const request of g.engine.getRoom(g.roomId, g.actors[g.subjectIndex].token).current.skills) for (const playerId of request.collaboration?.playerIds ?? [])
       if (!request.collaboration.acknowledgedPlayerIds?.includes(playerId))
         g.act(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: request.id });
     g.start(); const target = otherIndex(g), opponent = g.subjectIndex;
@@ -152,7 +152,7 @@ test('采集自动能力组 bear/turtle/pangolin/koi：真实免疫、护甲、�
   {
     const g = evidenceGame('koi'); g.start(); finishPublic(g);
     g.act(g.actors[g.subjectIndex], 'request_skill', { payload: {}, operationId: 'ingest-koi-source-operation-0001' });
-    const useId = g.raw().current.skills.at(-1).id;
+    const useId = g.raw().current.records.declarations.uses.at(-1).id;
     const use = g.engine.getRoom(g.roomId, g.actors[g.subjectIndex].token).current.skills.find(row => row.id === useId);
     assert.deepEqual(use.koiRoll.dice, [6, 6]); assert.equal(use.koiRoll.source, 'server');
     const d = g.derive(), score = d.effects.find(effect => effect.source.useId === use.id && effect.kind === 'score');

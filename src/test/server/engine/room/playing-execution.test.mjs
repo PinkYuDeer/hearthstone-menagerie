@@ -40,7 +40,7 @@ test('explicit notify mints exact system delivery receipts once, does not invent
   assert.ok(f.all('notify').every(row => row.state === 'completed' && row.receipts.every(receipt => receipt.actorRole === 'system')));
   assert.ok(f.all('acknowledge').every(row => row.receipts.length === 0));
   assert.ok(f.all('confirmExecution').every(row => row.receipts.length === 0));
-  assert.deepEqual(f.raw().current.skills, before.current.skills);
+  assert.deepEqual(f.raw().current.records.receipts.declarationReceipts, before.current.records.receipts.declarationReceipts);
   const snapshot = f.engine.serialize();
   f.act(f.judge, 'notify_skill', { requestId: f.requestId, operationId: 'real-delivery-operation-0001' });
   assert.deepEqual(f.engine.serialize(), snapshot); assert.equal(f.calls() - count, 1);
@@ -63,7 +63,7 @@ test('only the real audience can acknowledge; notification completion cannot for
 test('all-informed declaration remains a separate actor event and never impersonates absent player clicks', () => {
   const f = setup(); f.act(f.judge, 'acknowledge_skill', { requestId: f.requestId });
   f.act(f.players[0], 'confirm_skill_notification', { requestId: f.requestId, allPlayersInformed: true });
-  const events = f.raw().current.notificationConfirmations;
+  const events = f.raw().current.records.receipts.notificationConfirmations;
   assert.equal(events.length, 8); assert.ok(events.every(event => event.kind === 'notificationConfirmation' && event.actor.role === 'player'));
   assert.ok(f.all('acknowledge').every(row => row.receipts.length === 0));
   const before = f.engine.serialize();
@@ -75,7 +75,7 @@ test('partial execution records only chosen audience, and full instruction proof
   const f = setup(); f.act(f.judge, 'notify_skill', { requestId: f.requestId });
   const execution = f.all('confirmExecution')[0];
   f.act(f.judge, 'complete_skill_collaboration', { requestId: f.requestId, playerId: execution.audience[0], obligationBindings: [binding(execution)] });
-  const event = f.raw().current.executionConfirmations[0];
+  const event = f.raw().current.records.receipts.executionConfirmations[0];
   assert.equal(event.kind, 'executionConfirmation'); assert.equal(event.source, 'complete_skill_collaboration');
   assert.deepEqual(event.scope, { roomId: f.room.id, roomRound: 1, attemptId: null, gameUuid: null });
   assert.equal(event.key, execution.key); assert.equal(event.digest, execution.digest); assert.equal(event.generation, execution.generation);
@@ -92,7 +92,7 @@ test('old acknowledgement bindings cannot complete a replacement evidence genera
   assert.throws(() => f.act(owned(f, old), 'acknowledge_skill_collaboration', { requestId: f.requestId, obligationBindings: [binding(old)] }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), state);
   assert.equal(f.raw().current.records.decisions.declarationReviews[0].evidenceRequired, true); assert.equal(f.raw().current.records.decisions.declarationReviews[0].evidenceRevision, 1);
-  assert.equal(f.raw().current.skills[0]?.executionStatus, undefined);
+  assert.equal(f.raw().current.records.receipts.declarationReceipts[0]?.executionStatus, undefined);
 });
 
 test('reply evidence is resolved by trusted upload service and binds exact current instruction, never arbitrary attachment refs', () => {
@@ -105,7 +105,7 @@ test('reply evidence is resolved by trusted upload service and binds exact curre
   assert.throws(() => f.act(session, 'reply_skill', { requestId: f.requestId, attachments: ['proof'] }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), before);
   f.act(session, 'reply_skill', { requestId: f.requestId, attachments: ['proof'], obligationBindings: [binding(row)] });
-  const receipt = f.raw().current.obligations[row.key].receipts[0], reply = f.raw().current.skills[0].replies[0];
+  const receipt = f.raw().current.obligations[row.key].receipts[0], reply = f.raw().current.records.receipts.declarationReceipts[0].replies[0];
   assert.equal(receipt.evidence.replyId, reply.id); assert.deepEqual(receipt.evidence.attachmentRefs, ['proof']);
   assert.deepEqual(reply.obligationBindings, [{ ...binding(row), useId: row.useId, instanceId: row.instanceId,
     scope: { roomId: f.room.id, roomRound: 1, attemptId: null, gameUuid: null }, audience: row.audience }]);
@@ -121,11 +121,11 @@ test('without attachment service, screenshots fail rather than being trusted, no
 });
 
 test('passive entry obligations accept genuine notification and audience ack by instance root without a fabricated skill record', () => {
-  const f = setup('pangolin'); assert.deepEqual(f.raw().current.skills, []);
+  const f = setup('pangolin'); assert.deepEqual(f.raw().current.records.receipts.declarationReceipts, []);
   f.act(f.judge, 'notify_skill', { requestId: f.requestId });
   const row = f.all('acknowledge')[0];
   f.act(owned(f, row), 'acknowledge_skill_collaboration', { requestId: f.requestId, obligationBindings: [binding(row)] });
-  assert.equal(f.raw().current.obligations[row.key].receipts.length, 1); assert.deepEqual(f.raw().current.skills, []);
+  assert.equal(f.raw().current.obligations[row.key].receipts.length, 1); assert.deepEqual(f.raw().current.records.receipts.declarationReceipts, []);
 });
 
 test('rabbit window changes only after a real clock-fact command; stale window denies receipts and queries stay pure', () => {

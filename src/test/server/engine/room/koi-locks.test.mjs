@@ -36,7 +36,7 @@ test('write locks two injected dice by operationId and the real animal derives t
   const f = setup(); f.act(f.players[0], 'request_skill', { payload: {}, operationId });
   const raw = f.raw(), use = declarationUses(raw)[0];
   assert.deepEqual(raw.current.records.declarations.diceRolls.find(row => row.useId === use.id).dice, [1, 6]); assert.equal(f.randomCalls(), 2);
-  assert.equal(raw.current.skills.find(row => row.id === use.id).operationId, operationId); assert.notEqual(use.id, operationId);
+  assert.equal(raw.current.records.receipts.declarationReceipts.find(row => row.id === use.id).operationId, operationId); assert.notEqual(use.id, operationId);
   assert.deepEqual(use.payload, {}); assert.equal(use.koiRoll, undefined);
   const lock = roomRecords(raw).locks[0];
   assert.equal(lock.useId, use.id); assert.equal(lock.id, operationId); assert.deepEqual(lock.dice, [1, 6]);

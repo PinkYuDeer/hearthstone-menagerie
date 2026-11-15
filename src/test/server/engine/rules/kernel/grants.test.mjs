@@ -14,7 +14,7 @@ const choice = (key, fields = {}) => ({ ownerId: fields.ownerId ?? fields.player
   origin: 'human', withdrawal: { active: false }, animalKey: key, ...fields });
 const room = () => ({ players: [{ id: 'A' }, { id: 'B' }], god: { id: 'G' }, roundNumber: 1,
   current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'parrot', B: 'bear' }, godAnimalKey: 'parrot' }, declarations: createDeclarationRecords() },
-    god: { boundPlayerId: null }, skills: [] } });
+    god: { boundPlayerId: null } } });
 
 test('grant provider comes from the supplied grants capability and preserves the original selected identity', () => {
   const provider = { ...RULE_SET.animals.find(row => row.key === 'parrot'), key: 'cat' };

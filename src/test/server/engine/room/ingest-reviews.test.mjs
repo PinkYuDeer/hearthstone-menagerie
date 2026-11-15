@@ -76,11 +76,11 @@ test('ingest review keep: explicit current human observation → no value/versio
   const f = fixture(), row = candidate(f), original = structuredClone(current(f).current.records.facts.entries);
   f.act('review_ingest_lion', body(row, 'keep'));
   const value = current(f);
-  assert.deepEqual(value.current.records.facts.entries, original); assert.deepEqual(value.current.ruleFactOperations ?? [], []);
+  assert.deepEqual(value.current.records.facts.entries, original); assert.deepEqual(value.current.records.receipts.ruleFactOperations ?? [], []);
   assert.equal(createRoomFacts(value).get('board.recruitStart', { gameRound: 4 }).value.players.find(player => player.place === 2).playerId, 'B');
   assert.equal(value.current.records.decisions.observationReviews.ingestReviewDecisions[0].decision, 'keep');
   assert.equal(value.current.records.decisions.ruleHistory[0].candidateDigest, row.digest);
-  assert.deepEqual(value.current.skills, []); assert.deepEqual(value.current.executionConfirmations ?? [], []);
+  assert.deepEqual(value.current.records.receipts.declarationReceipts, []); assert.deepEqual(value.current.records.receipts.executionConfirmations ?? [], []);
 });
 
 test('ingest review withdraw: current manual observation is retired with history; no-manual rejection records a scoped raw-source tombstone', () => {

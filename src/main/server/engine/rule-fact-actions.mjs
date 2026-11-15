@@ -28,7 +28,7 @@ function identity(payload, context, fail) {
 /** @param {DraftRoom} room */
 function replay(room, payload, operation, fail) {
   const found = [room.current, ...(room.rounds ?? []), ...(room.betaGameAttempts ?? []).map(row => row.current)]
-    .flatMap(section => section?.ruleFactOperations ?? []).find(row => row.id === payload.operationId);
+    .flatMap(section => section?.records?.receipts?.ruleFactOperations ?? []).find(row => row.id === payload.operationId);
   if (!found) return null;
   if (found.actorKey !== operation.actorKey || found.digest !== operation.fingerprint)
     fail('该事实操作编号已用于其他内容', 409);
@@ -79,7 +79,7 @@ export function applyRuleFactAction(room, payload, context, fail, { now = () => 
   record.updatedAt = at;
   appendFactHistory(record, { actor: operation.actor, at, note, operationId: payload.operationId });
   room.current.records.facts.entries = records;
-  room.current.ruleFactOperations = [...(room.current.ruleFactOperations ?? []),
+  room.current.records.receipts.ruleFactOperations = [...(room.current.records.receipts.ruleFactOperations ?? []),
     { id: payload.operationId, actorKey: operation.actorKey, digest: operation.fingerprint, factId: record.id }];
   return { changed: true, factId: record.id };
 }

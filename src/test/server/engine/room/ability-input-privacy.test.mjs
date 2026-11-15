@@ -25,7 +25,7 @@ const scope = { roomId: 'privacy', roomRound: 2, attemptId: null, gameUuid: null
 const context = () => ({ id: scope.roomId, roundNumber: 2, phase: 'playing',
   players: [{ id: 'A' }, { id: 'B' }], god: { id: 'J' },
   current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' },
-    godAnimalKey: 'elephant' } , facts: createFactRecords()}, skills: [], god: { boundPlayerId: 'B', effectStartRound: 1 } }, rounds: [] });
+    godAnimalKey: 'elephant' } , facts: createFactRecords()}, god: { boundPlayerId: 'B', effectStartRound: 1 } }, rounds: [] });
 const input = (registrationId, patch = {}) => ({ id: registrationId,
   instanceId: instanceIdFor('native', 'A', 'elephant'), useId: null, animalKey: 'elephant', registrationId,
   scope, participant: { id: 'B', kind: 'player' }, basis: { privateCoordinate: 'judge only' },

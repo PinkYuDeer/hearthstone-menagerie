@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, deriveScores, canAdvance, canDraft, evaluateLifecycleAction, projectPreparation,
   recordDeclarationWaivers, createRoomFacts } from '#server/engine/rules/index.mjs';
-import { migrateLegacyObligations } from '#scripts/dev/rules/legacy-obligations.mjs';
 import { sourceScenario, secondRound, declare, rank } from '#test/server/support/room.mjs';
 
 // Rule derivation and persisted records read the canonical room, not the
@@ -35,7 +34,7 @@ test('lifecycle G12/G13: current list permits start; stale list is rejected', ()
   const payload = { skipPregamePlayerIds: current.waitingIds };
   const before = JSON.stringify(raw(s));
   const state = recordDeclarationWaivers(raw(s), changed, 'pregame', 'playing', payload,
-    { id: 'start', at: 'command-time', actorRole: 'judge' });
+    { id: 'start', at: 'command-time', actorRole: 'judge', actorId: raw(s).judges[0].id });
   assert.equal(JSON.stringify(raw(s)), before);
   s.act('start_game', payload);
   assert.equal(raw(s).phase, 'playing'); assert.ok(Object.keys(state).length);
@@ -84,7 +83,7 @@ test('lifecycle G14/G15: real review and current waiver permit settlement and co
   // Pure shadow transaction output is handed to the next derivation; the real
   // engine remains on the old authority until release stage5a.
   const state = recordDeclarationWaivers(raw(s), approved, 'postgame', 'settlement', payload,
-    { id: 'prepare', at: 'command-time', actorRole: 'judge' });
+    { id: 'prepare', at: 'command-time', actorRole: 'judge', actorId: raw(s).judges[0].id });
   s.act('prepare_settlement', payload);
   assert.equal(evaluateLifecycleAction(raw(s), derive(s, state), 'confirm_settlement').ok, true);
   const back = evaluateLifecycleAction(raw(s), derive(s, state), 'back_to_results');
@@ -132,7 +131,7 @@ test('declaration waiver: empty first scope is recorded → command ID cannot la
   const s = secondRound(['deer', 'elephant', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog'],
     'turtle');
   const q = declare(s, { targetId: s.id(1) }), first = derive(s);
-  const tx = { id: 'empty-start-command', at: 'old-time', actorRole: 'judge' };
+  const tx = { id: 'empty-start-command', at: 'old-time', actorRole: 'judge', actorId: raw(s).judges[0].id };
   const state = recordDeclarationWaivers(raw(s), first, 'pregame', 'playing', { skipPregamePlayerIds: [] }, tx);
   s.act('withdraw_skill', { requestId: q.id }, s.players[0]);
   assert.throws(() => recordDeclarationWaivers(raw(s), derive(s, state), 'pregame', 'playing',
@@ -145,7 +144,7 @@ test('rabbit G11: genuine judge execution without digital acknowledgements → f
   // The judge must really deliver the instruction before recording its execution.
   s.act('notify_skill', { requestId: q.id });
   s.act('complete_skill_collaboration', { requestId: q.id }); rank(s);
-  const initial = derive(s), d = derive(s, migrateLegacyObligations(raw(s), initial.obligations));
+  const d = derive(s);
   const ack = Object.values(d.obligationState).filter(row => row.useId === q.id && row.kind === 'acknowledge');
   assert.ok(ack.some(row => row.state === 'open'));
   assert.equal(evaluateLifecycleAction(raw(s), d, 'finish_game').ok, true);
@@ -154,7 +153,7 @@ test('rabbit G11: genuine judge execution without digital acknowledgements → f
 test('rabbit optional receipts: absent digital acknowledgements → progression allowed; mechanical execution and screenshots still block', () => {
   const s = sourceScenario('rabbit', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 }); rank(s);
-  const first = derive(s), d = derive(s, migrateLegacyObligations(raw(s), first.obligations));
+  const d = derive(s);
   assert.ok(Object.values(d.obligationState).some(row => row.useId === q.id && row.kind === 'acknowledge'
     && row.state === 'open'));
   assert.equal(evaluateLifecycleAction(raw(s), d, 'finish_game').ok, true);
@@ -173,7 +172,7 @@ test('declaration waiver: same command replays unchanged; declaration then withd
   const s = secondRound(['deer', 'elephant', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog'],
     'turtle');
   const first = derive(s), payload = { skipPregamePlayerIds: [s.id(0)] };
-  const tx = { id: 'start-command', at: 'original-time', actorRole: 'judge' };
+  const tx = { id: 'start-command', at: 'original-time', actorRole: 'judge', actorId: raw(s).judges[0].id };
   const state = recordDeclarationWaivers(raw(s), first, 'pregame', 'playing', payload, tx);
   assert.deepEqual(recordDeclarationWaivers(raw(s), first, 'pregame', 'playing', payload, tx), state);
   assert.deepEqual(recordDeclarationWaivers(raw(s), derive(s, state), 'pregame', 'playing', payload, tx), state);

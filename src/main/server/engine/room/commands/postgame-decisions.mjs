@@ -132,7 +132,7 @@ function affordability(room, payload) {
 }
 const commands = [
   definition('review_formal_upgrade_affordability', ['judge'],
-    ['current.records.facts.entries', 'current.ruleFactOperations', 'current.records.decisions.ruleHistory'], affordability,
+    ['current.records.facts.entries', 'current.records.receipts.ruleFactOperations', 'current.records.decisions.ruleHistory'], affordability,
     (room, payload, ctx, value) => {
       const work = clone(room);
       const result = applyRuleFactAction(work, { type: 'revise_rule_fact', factId: value.record.id,
@@ -147,7 +147,7 @@ const commands = [
       work.current.records.decisions.ruleHistory = [...(work.current.records.decisions.ruleHistory ?? []), review];
       return /** @satisfies {DraftRecordPatch} */ (
 { 'current.records.facts.entries': work.current.records.facts.entries ?? [],
-        'current.ruleFactOperations': work.current.ruleFactOperations ?? [],
+        'current.records.receipts.ruleFactOperations': work.current.records.receipts.ruleFactOperations ?? [],
         'current.records.decisions.ruleHistory': work.current.records.decisions.ruleHistory }
 );
     }),
@@ -200,7 +200,7 @@ const commands = [
 for (const type of SETTLEMENT_FACT_ACTIONS) commands.push({ type,
   authority: type === 'review_settlement_fact' ? ['judge'] : type === 'submit_settlement_fact' ? ['player'] : ['player', 'judge'],
   phases: ['postgame', 'settlement'], recordPaths: ['current.records.facts.settlementClaims', 'current.records.decisions.reportReviews',
-     'current.settlementFactOperations'],
+     'current.records.receipts.settlementFactOperations'],
 /** @param {DraftRoom} room */
   validate(room, payload, ctx) { settlement(room, payload, { ...ctx, id: () => 'validate-settlement-fact' }); },
 /** @param {DraftRoom} room */
@@ -219,7 +219,7 @@ function settlement(room, payload, ctx) {
   return { patch: /** @satisfies {DraftRecordPatch} */ (
 { 'current.records.facts.settlementClaims': work.current.records.facts.settlementClaims,
     'current.records.decisions.reportReviews': work.current.records.decisions.reportReviews,
-    'current.settlementFactOperations': work.current.settlementFactOperations ?? [] }
+    'current.records.receipts.settlementFactOperations': work.current.records.receipts.settlementFactOperations ?? [] }
 ) };
 }
 export const POSTGAME_DECISION_COMMANDS = commands;

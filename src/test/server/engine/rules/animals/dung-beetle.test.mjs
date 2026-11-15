@@ -66,7 +66,7 @@ function correctRankings(f, ranks) {
   }
   const recorded = f.builder.productRoom();
   f.room.current.records.facts.entries = structuredClone(recorded.current.records.facts.entries);
-  f.room.current.ruleFactOperations = structuredClone(recorded.current.ruleFactOperations);
+  f.room.current.records.receipts.ruleFactOperations = structuredClone(recorded.current.records.receipts.ruleFactOperations);
   f.room.current.rankings = projectRoom(f.room, deriveScores(f.rules, f.room))['current.rankings'];
 }
 
