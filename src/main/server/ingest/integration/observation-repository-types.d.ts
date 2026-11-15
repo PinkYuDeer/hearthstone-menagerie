@@ -1,6 +1,7 @@
 export type ObservationJson = null | boolean | number | string | ObservationJson[]
   | { [key: string]: ObservationJson };
-export type ObservationSourceKind = 'sealed_snapshot' | 'direct_companion' | 'legacy_automatic' | 'legacy_unique_formal';
+export type ObservationSourceKind = 'sealed_snapshot' | 'direct_companion' | 'legacy_automatic' | 'legacy_unique_formal'
+  | 'penalty_inputs';
 export interface ObservationSourceRef { kind: ObservationSourceKind; documentHash: string }
 /** The original body is external to room records. Its own seals and timestamps are never rewritten. */
 export interface ObservationDocument { kind: ObservationSourceKind; payload: ObservationJson }

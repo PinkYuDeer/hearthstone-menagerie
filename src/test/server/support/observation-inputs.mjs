@@ -1,3 +1,4 @@
+import { compilePenaltyInputDocument } from '#server/engine/room/records/penalty-inputs.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { seedObservationSources, setObservationRecords } from '#test/server/support/observation-fixtures.mjs';
@@ -9,6 +10,9 @@ export function observationInputRoom(room, { scope, automatic = {}, formal = {} 
     ...Object.entries(formal).map(([field, value]) => ({ kind: 'legacy_unique_formal', payload: { scope, field, value } })),
   ];
   const sources = seedObservationSources(repository, documents);
+  for (const [index, document] of documents.entries()) if (document.kind === 'legacy_automatic'
+    && document.payload.field === 'formalExecutionPenalties')
+    sources.push(...seedObservationSources(repository, [compilePenaltyInputDocument(sources[index], document)]));
   setObservationRecords(room, { ...room.current.records.observations, scope: structuredClone(scope), sources });
   const resolved = resolvedObservationRoom(structuredClone(room), repository);
   return { ...room, observationInputs: structuredClone(resolved.observationInputs) };
@@ -31,10 +35,13 @@ export function authorAutomaticField(room, field, value, scope = room.current.re
     const retained = (room.current.records.observations?.sources ?? []).filter(reference => {
       const previous = repository.resolve(reference);
       if (!previous) throw new TypeError('Explicit observation fixture source is missing');
+      if (field === 'formalExecutionPenalties' && previous.kind === 'penalty_inputs') return false;
       return previous.kind !== document.kind || previous.payload.field !== field;
     });
     const [reference] = seedObservationSources(repository, [document]);
-    setObservationRecords(room, { ...room.current.records.observations, scope: structuredClone(scope), sources: [...retained, reference] });
+    const prepared = field === 'formalExecutionPenalties'
+      ? seedObservationSources(repository, [compilePenaltyInputDocument(reference, document)]) : [];
+    setObservationRecords(room, { ...room.current.records.observations, scope: structuredClone(scope), sources: [...retained, reference, ...prepared] });
     room.observationInputs = structuredClone(resolvedObservationRoom(structuredClone(room), repository).observationInputs);
     return room;
   }

@@ -21,7 +21,7 @@ export function appendObservationAdmission(room, scope, admission, watermarks) {
   const firstBinding = records.scope?.gameUuid === null && typeof scope.gameUuid === 'string'
     && ['roomId', 'roomRound', 'attemptId'].every(key => records.scope?.[key] === scope[key]);
   const inherited = retained ? records.sources : firstBinding
-    ? records.sources.filter(row => row.kind === 'legacy_automatic' || row.kind === 'legacy_unique_formal') : [];
+    ? records.sources.filter(row => ['legacy_automatic', 'legacy_unique_formal', 'penalty_inputs'].includes(row.kind)) : [];
   const sources = clone(inherited), reference = admission.document;
   if (!sources.some(row => row.documentHash === reference.documentHash && row.kind === reference.kind))
     sources.push(clone(reference));

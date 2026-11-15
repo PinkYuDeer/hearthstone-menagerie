@@ -5,6 +5,7 @@ import { sameObservationScope, sameObservationAttempt, parseLegacyObservationDoc
 import { contentHash } from '#server/ingest/service/store.mjs';
 import { readAdmittedSnapshotClock } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { reconstructCoinCapReports } from '#server/ingest/integration/ingest-coin-cap.mjs';
+import { isPenaltyInputDocument } from '#server/engine/room/records/penalty-inputs.mjs';
 import { ruleSnapshotRosterDigest } from '#server/ingest/service/rule-snapshot.mjs';
 
 /** @import { DraftRoom, DraftRound } from './room-record-types.js' */
@@ -101,7 +102,7 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
   const records = section.records.observations, expectedScope = selectedScope(room, records, roomRound);
   /** @type {ObservationInputs} */
   const inputs = { scope: records?.scope ?? null, snapshot: null, directObservations: [], factPool: null,
-    automatic: {}, formal: {}, diagnostics: [] };
+    automatic: {}, formal: {}, penalties: [], diagnostics: [] };
   if (!records?.scope || !sameObservationScope(records.scope, expectedScope)) {
     inputs.diagnostics.push({ code: records?.scope ? 'observation_scope_mismatch' : 'observation_scope_missing',
       expectedScope, actualScope: records?.scope ?? null });
@@ -112,6 +113,10 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
   let selectedAdmission, admittedDirect = false;
   /** @type {{reference: NonNullable<ObservationDiagnostic['reference']>, document: ObservationDocument}[]} */
   const legacy = [];
+  /** @type {{reference: NonNullable<ObservationDiagnostic['reference']>, document: ObservationDocument}[]} */
+  const penaltyDocuments = [];
+  let penaltyOriginal;
+  const validPenaltyOriginals = [];
   const seen = new Set();
   for (const reference of records.sources ?? []) {
     const key = `${reference.kind}:${reference.documentHash}`;
@@ -123,9 +128,14 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
     catch (error) {
       if (!(error instanceof Error) || !error.message.startsWith('invalid_observation_source:')) throw error;
       inputs.diagnostics.push({ code: 'observation_document_invalid', reference });
+      if (reference.kind === 'penalty_inputs') inputs.penalties = null;
       continue;
     }
-    if (!document) { inputs.diagnostics.push({ code: 'observation_document_missing', reference }); continue; }
+    if (!document) {
+      inputs.diagnostics.push({ code: 'observation_document_missing', reference });
+      if (reference.kind === 'penalty_inputs') inputs.penalties = null;
+      continue;
+    }
     if (document.kind === 'sealed_snapshot') {
       if (!sealedBody(document.payload) || !sameObservationScope(document.payload, expectedScope)) {
         inputs.diagnostics.push({ code: 'observation_document_invalid', reference }); continue;
@@ -147,13 +157,42 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
       }
       inputs.directObservations.push(...document.payload.observations);
       admittedDirect = true;
-    } else legacy.push({ reference, document });
+    } else if (document.kind === 'penalty_inputs') penaltyDocuments.push({ reference, document });
+    else legacy.push({ reference, document });
   }
   for (const { document, reference } of legacy) {
     const parsed = parseLegacyObservationDocument(document, expectedScope, { allowUnboundGame: inputs.snapshot !== null });
     inputs.diagnostics.push(...parsed.diagnostics.map(row => ({ ...row, reference })));
+    if (Object.hasOwn(parsed.automatic ?? {}, 'formalExecutionPenalties')) {
+      penaltyOriginal = { reference, document };
+      validPenaltyOriginals.push(penaltyOriginal);
+    }
     Object.assign(inputs.automatic, parsed.automatic);
     Object.assign(inputs.formal, parsed.formal);
+  }
+  // Canonical penalties have their own hash and an exact original reference. Never compile on read.
+  const matchingPenalties = [];
+  for (const { reference, document } of penaltyDocuments) {
+    const valid = isPenaltyInputDocument(document);
+    const original = valid && validPenaltyOriginals.find(row => sameReference(row.reference, document.payload.source));
+    const originalScope = original && object(original.document.payload) ? original.document.payload.scope : null;
+    const scope = valid ? document.payload.scope : null;
+    const eligibleScope = sameObservationScope(scope, expectedScope) || inputs.snapshot !== null
+      && object(scope) && scope.gameUuid === null && sameObservationAttempt(scope, expectedScope);
+    if (!valid || !original || !object(original.document.payload)
+      || original.document.payload.field !== 'formalExecutionPenalties'
+      || !object(originalScope) || !scope || !['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => scope[key] === originalScope[key])
+      || !eligibleScope) {
+      inputs.diagnostics.push({ code: 'observation_penalty_inputs_invalid', reference });
+      inputs.penalties = null;
+    } else if (penaltyOriginal && sameReference(document.payload.source, penaltyOriginal.reference))
+      matchingPenalties.push(document.payload.value);
+  }
+  if (penaltyOriginal) {
+    if (matchingPenalties.length !== 1 || inputs.penalties === null) {
+      inputs.penalties = null;
+      inputs.diagnostics.push({ code: 'observation_penalty_inputs_invalid', reference: penaltyOriginal.reference });
+    } else inputs.penalties = matchingPenalties[0];
   }
   if (selectedSnapshot && !inputs.snapshot && !inputs.diagnostics.some(row => sameReference(row.reference, selectedSnapshot)))
     inputs.diagnostics.push({ code: 'observation_document_missing', reference: selectedSnapshot });

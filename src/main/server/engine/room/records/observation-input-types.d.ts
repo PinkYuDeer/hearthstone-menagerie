@@ -93,13 +93,13 @@ export type DirectCompanionPayload = {
 };
 /** Each legacy value remains a complete original field, including omitted subfields and extra original audit data. */
 export type LegacyAutomaticDocument = {
-  kind: 'legacy_automatic'; payload: { field: LegacyAutomaticField; value: OriginalObservationValue };
+  kind: 'legacy_automatic'; payload: { scope: ObservationSourceScope; field: LegacyAutomaticField; value: OriginalObservationValue };
 };
 export type LegacyFormalDocument = {
-  kind: 'legacy_unique_formal'; payload: { field: LegacyUniqueFormalField; value: OriginalObservationValue };
+  kind: 'legacy_unique_formal'; payload: { scope: ObservationSourceScope; field: LegacyUniqueFormalField; value: OriginalObservationValue };
 };
 export type ObservationSourceDocument = { kind: 'sealed_snapshot'; payload: SealedRuleSnapshot }
-  | { kind: 'direct_companion'; payload: DirectCompanionPayload } | LegacyAutomaticDocument | LegacyFormalDocument;
+  | { kind: 'direct_companion'; payload: DirectCompanionPayload } | LegacyAutomaticDocument | LegacyFormalDocument | PenaltyInputDocument;
 
 /** These are historical input views, not assertions that an old row meets a current admission schema. */
 export type HistoricalAutomaticMetadata = {
@@ -149,6 +149,15 @@ export type HistoricalExecutionPenalty = HistoricalAutomaticMetadata & {
   sourceRequestIds?: string[]; animalKey?: string; sourceAnimalKeys?: string[];
   obligationBindings?: OriginalObservationValue[]; observationDigest?: string;
 };
+/** Normalized once by the original writer or conversion; no scope guessing at derivation. */
+export type CanonicalExecutionPenalty = Pick<HistoricalExecutionPenalty,
+  'id' | 'identity' | 'playerId' | 'gameRound' | 'requirement' | 'delta' | 'active' | 'source'
+  | 'sourceRequestIds' | 'createdAt' | 'obligationBindings' | 'observationDigest' | 'evidenceRefs'
+  | 'animalKey' | 'sourceAnimalKeys'> & { authority: 'human' | 'ingest_auto' };
+export type PenaltyInputDocument = { kind: 'penalty_inputs'; payload: {
+  version: 1; scope: ObservationSourceScope; source: ObservationSourceRef & { kind: 'legacy_automatic' };
+  field: 'formalExecutionPenalties'; value: CanonicalExecutionPenalty[];
+} };
 export type ObservationScopeTuple = [roomId: string, roomRound: number, attemptId: string | null, gameUuid: string | null];
 export type AutomaticObservationValues = {
   combatEvents: HistoricalAutomaticRow<CombatEvent>[]; combatReports: HistoricalAutomaticRow<CombatClaim>[];
@@ -177,7 +186,7 @@ export type FormalObservationValues = {
 export type ObservationDiagnosticCode = 'observation_inputs_missing' | 'observation_scope_missing' | 'observation_scope_mismatch'
   | 'observation_snapshot_scope_mismatch' | 'observation_pool_missing' | 'observation_pool_scope_mismatch'
   | 'observation_automatic_field_missing' | 'observation_formal_field_missing' | 'observation_document_missing'
-  | 'observation_document_invalid' | 'observation_legacy_value_unparsed';
+  | 'observation_document_invalid' | 'observation_legacy_value_unparsed' | 'observation_penalty_inputs_invalid';
 export type ObservationDiagnostic = {
   code: ObservationDiagnosticCode; reference?: ObservationSourceRef; field?: LegacyAutomaticField | LegacyUniqueFormalField;
   expectedScope?: FactScope; actualScope?: FactScope | null;
@@ -191,6 +200,8 @@ export type DerivedObservationClock = {
 export type ObservationInputs = {
   scope: FactScope | null; snapshot: SealedRuleSnapshot | null; directObservations: AutomaticObservation[];
   factPool: AutomaticFactPool | null;
+  /** null means a referenced original has no valid compiled counterpart; never silently score it as []. */
+  penalties: CanonicalExecutionPenalty[] | null;
   automatic: { [Field in keyof AutomaticObservationValues]?: AutomaticObservationValues[Field] | null };
   formal: { [Field in keyof FormalObservationValues]?: FormalObservationValues[Field] | null };
   diagnostics: ObservationDiagnostic[];
