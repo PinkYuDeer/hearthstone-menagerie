@@ -153,7 +153,8 @@ export default defineAnimal({
   archetype: 'declaredDeferredTarget', catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
   records: { payloadInput: archivedPayloadInput, effectRound: archivedEffectRound,
-    prepareEffect: archivedPrepareEffect, finishEffect: archivedFinishEffect },
+    prepareEffect: archivedPrepareEffect, finishEffect: archivedFinishEffect,
+    pendingState(need) { return need.query.kind === 'goshawk.armor' ? 'armor' : null; } },
   execution: { rules: ['darkGift.maxUses'], mode: 'two_step', audience: 'affected', pregameAcknowledgement: true,
     notice: { targets: 'aggregate', omitWithoutTargets: true } },
   // 按真实事实绑定作用对象，缺证与冲突保留待补。

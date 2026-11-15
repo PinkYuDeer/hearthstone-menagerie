@@ -188,6 +188,7 @@ export default defineAnimal({
   params, paramsSchema, declare, uses, interactions, registrations,
   records: { archiveEffectInput: archivedEffectInput, effectRound: archivedEffectRound,
     prepareEffect: archivedPrepareEffect, finishEffect: archivedFinishEffect,
+    pendingState(need) { return need.query.kind === 'fox.opponent' ? 'target' : null; },
     executionState(state, { use, notice }) {
       return { foxWindow: { closed: state.windowClosed,
         state: state.windowClosed ? 'closed' : state.awaitingTarget ? 'awaiting_target' : 'active',

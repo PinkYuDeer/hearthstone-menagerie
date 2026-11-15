@@ -246,6 +246,7 @@ const records = {
   registrationInput,
   reviewProof,
   proofMetadata,
+  pendingState(need) { return need.query.kind === 'viper.target' ? 'target' : null; },
   recordFields(site) { return site === 'declarationReview' ? ['viperTargetProof'] : []; },
   resolutions(room, use, { id, registration, review, diagnostic, readGameClock, readTargetBoard }) {
     return resolveTarget(room.players, use, { identity: id, registration, review, diagnostic, clock: readGameClock(room),

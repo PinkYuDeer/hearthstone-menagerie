@@ -82,6 +82,23 @@ function receipts(value, kinds, root = 'use:A', options) {
   value.current.obligations = recorded;
 }
 
+test('execution projection: a new definition classifies its own unresolved kind without a central animal table', () => {
+  const definition = { key: 'pending-probe', present: {}, records: {
+    pendingState(need) { return need.query.kind === 'probe.selection' ? 'target' : null; },
+  } };
+  const instance = { instanceId: 'native:A:pending-probe', animalKey: definition.key, definition,
+    state: 'active', origin: 'native', owner: 'A', subject: 'A', grantWindow: { from: 1 } };
+  const use = { id: 'probe-use', payload: {}, withdrawal: { active: false } };
+  const derivation = { instances: [instance], activations: [], effects: [], terminal: { state: 'unknown' },
+    links: { links: [{ use, review: { status: 'approved' }, identity: { instanceId: instance.instanceId, useId: use.id } }],
+      abilityReferences: [] },
+    needs: [{ key: 'probe-use:selection', state: 'unknown', query: { kind: 'probe.selection', key: { useId: use.id } } }] };
+  const state = projectExecutionStates({}, derivation, { notices: [] })[use.id];
+  assert.equal(state.awaitingTarget, true);
+  assert.equal(state.awaitingArmor, false);
+  assert.equal(state.executionStatus, 'awaiting_target');
+});
+
 test('04执行投影：定义通知不等于投递，旧完成flag不能伪造任何收条', () => {
   const value = room();
   value.current.skills = [{ id: value.current.records.declarations.uses[0].id, executionConfirmed: true, executionStatus: 'confirmed',

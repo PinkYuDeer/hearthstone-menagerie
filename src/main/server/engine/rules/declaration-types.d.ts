@@ -161,6 +161,7 @@ export interface AnimalRecords {
   isArmorSkill?: RuleCallback;
   reviewInputs?: RuleCallback;
   executionState?: RuleCallback;
+  pendingState?: (need: { query: { kind: string } }) => 'target' | 'armor' | null;
   registrationInput?: RuleCallback;
   reviewProof?: RuleCallback;
   recordFields?: RuleCallback;

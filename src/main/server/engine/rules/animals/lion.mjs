@@ -196,6 +196,7 @@ export default defineAnimal({
   draft: { firstGameDrawable: false }, catalog,
   params, paramsSchema, declare, uses, interactions, registrations,
   records: { effectRound: archivedEffectRound, prepareEffect: archivedPrepareEffect, finishEffect: archivedFinishEffect,
+    pendingState(need) { return need.query.kind === 'lion.board' ? 'target' : null; },
     executionState(state, { needs, constraints }) {
       return { lionSelection: 'last_survivor_at_recruit_start',
         lionTargetState: state.ineffective ? 'not_applicable'

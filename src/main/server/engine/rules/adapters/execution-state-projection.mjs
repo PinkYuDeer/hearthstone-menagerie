@@ -5,7 +5,7 @@ import { projectSkillNotices, projectionUses, needsForUse, godState } from '#ser
 
 const active = row => ['open', 'completed'].includes(row.state);
 const unique = values => [...new Set(values)];
-const targetKinds = new Set(['lion.board', 'fox.opponent', 'opponent.next', 'opponent.actual', 'viper.target']);
+const targetKinds = new Set(['opponent.next', 'opponent.actual']);
 const inactive = (instance, effects, terminal) => terminal.state === 'known' && terminal.value < instance.grantWindow.from
   || effects.length > 0 && effects.every(effect => effect.kind === 'note'
     && ['outsideWindow', ...(instance.definition.present.inactiveNoticeKeys ?? [])].includes(effect.label?.key));
@@ -61,8 +61,10 @@ export function projectExecutionStates(room, derivation, { notices } = {}) {
     const immune = notice?.immune === true || constraints.length > 0 && constraints.every(row => row.immune);
     const ineffective = use.withdrawal?.active || review?.status === 'rejected'
       || instance.state === 'revoked' || inactive(instance, effects, derivation.terminal) || notice?.ineffective === true && !immune;
-    const awaitingTarget = !ineffective && !immune && needs.some(row => targetKinds.has(row.query.kind));
-    const awaitingArmor = !ineffective && needs.some(row => row.query.kind === 'goshawk.armor');
+    const pending = ineffective ? [] : needs.map(row => targetKinds.has(row.query.kind)
+      ? 'target' : instance.definition.records?.pendingState?.(row));
+    const awaitingTarget = !ineffective && !immune && pending.includes('target');
+    const awaitingArmor = !ineffective && pending.includes('armor');
     const targetIds = notice?.targetIds ?? unique(effects.filter(row => row.kind !== 'note' && !row.immune).map(row => row.recipient));
     const executionStatus = statusFor({ use, review, declared, instance, effects, needs, work, groups, notice, god, ineffective, immune, awaitingTarget, awaitingArmor });
     const acknowledgements = work.filter(row => row.kind === 'acknowledge');
