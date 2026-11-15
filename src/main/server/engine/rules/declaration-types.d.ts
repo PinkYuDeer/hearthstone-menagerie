@@ -161,6 +161,9 @@ export interface AnimalRecords {
   isArmorSkill?: RuleCallback;
   reviewInputs?: RuleCallback;
   executionState?: RuleCallback;
+  registrationInput?: RuleCallback;
+  reviewProof?: RuleCallback;
+  recordFields?: RuleCallback;
 }
 export interface AnimalPresentation {
   catalogKey: string;

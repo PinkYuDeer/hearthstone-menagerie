@@ -14,8 +14,8 @@
       "#server/engine/rules/*": [
         "./run/typechecks/rules/*"
       ],
-      "#server/engine/room/records/room-record-types.js": [
-        "./src/main/server/engine/room/records/room-record-types.d.ts"
+      "#server/engine/room/records/*.js": [
+        "./src/main/server/engine/room/records/*.d.ts"
       ],
       "#server/engine/rules/adapters/fact-readers/common.mjs": [
         "./src/main/server/engine/rules/adapters/fact-readers/common.mjs"

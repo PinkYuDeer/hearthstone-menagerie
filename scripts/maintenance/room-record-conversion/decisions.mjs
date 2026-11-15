@@ -86,7 +86,7 @@ function normalizeReview(raw, context, section, options) {
     ? originalReviewDefinition(section, review, options, context) : null;
   if (relevantUpdates && (missingPanda || missingViper)) {
     const compiled = {};
-    for (const update of updates) if (object(update)) recordAnimalReviewProof(compiled, update, definition);
+    for (const update of updates) if (object(update)) Object.assign(compiled, recordAnimalReviewProof(compiled, update, definition));
     if (missingPanda && own(compiled, 'pandaRulingProof')) review.pandaRulingProof = compiled.pandaRulingProof;
     if (missingViper && own(compiled, 'viperTargetProof')) review.viperTargetProof = compiled.viperTargetProof;
   }

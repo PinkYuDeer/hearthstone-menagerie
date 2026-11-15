@@ -7,6 +7,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { isSourceTriggerEvidence } from '#server/engine/room/records/source-input-validation.mjs';
+import { declarationReviewFields } from '#server/engine/room/records/animal-review-proofs.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { obligationExecutionRange } from '#server/engine/rules/shared/receipt-records.mjs';
@@ -222,7 +223,7 @@ const recordShapes = {
   'current.records.decisions.godBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
   'current.records.receipts.declarationReceipts': declarationReceiptFields,
   'current.records.decisions.declarationReviews': ['id', 'abilityRef', 'payload', 'status', 'resolvedAt', 'approvedAt',
-    'judgeNote', 'judgeUpdates', 'evidenceRequired', 'evidenceRevision', 'reviewAuthority', 'approvedOrder', 'interruption', 'pandaRulingProof', 'viperTargetProof'],
+    'judgeNote', 'judgeUpdates', 'evidenceRequired', 'evidenceRevision', 'reviewAuthority', 'approvedOrder', 'interruption'],
   'current.records.declarations.uses': declarationFields,
   'current.records.declarations.diceRolls': ['useId', 'dice', 'authority', 'id', 'rolledAt', 'source'],
 };
@@ -303,7 +304,24 @@ function checkInputRecords(next, previous) {
     }
   }
 }
-function patchRecords(work, patch, command) {
+/** Only extensions need animal identity resolution; ordinary review fields remain universal. */
+function checkDeclarationReviewShapes(work, previous, options) {
+  const path = 'current.records.decisions.declarationReviews', base = recordShapes[path];
+  for (const row of work.current.records.decisions.declarationReviews ?? []) {
+    if (!row || typeof row !== 'object') throw new TypeError(`Record contains a projected field: ${path}`);
+    const originals = previous?.decisions?.declarationReviews?.filter(old => old.id === row.id) ?? [];
+    const original = originals.length === 1 ? originals[0] : null;
+    const extensions = new Set([...Object.keys(row), ...Object.keys(original ?? {})].filter(key => !base.includes(key)));
+    // Retaining an exact stored value is not a new grant, nor a reason to reinterpret an old copy FK.
+    const changed = [...extensions].filter(key => !original || own(row, key) !== own(original, key)
+      || !isDeepStrictEqual(row[key], original[key]));
+    if (!changed.length) continue;
+    const allowed = declarationReviewFields(work, row, { animals: options.ruleSet?.animals ?? options.animals });
+    if (allowed.some(key => base.includes(key)) || changed.some(key => !allowed.includes(key)))
+      throw new TypeError(`Record contains a projected field: ${path}`);
+  }
+}
+function patchRecords(work, patch, command, options) {
   const previousInputs = copy(work.current.records);
   for (const [path, value] of Object.entries(patch ?? {})) {
     if (!command.recordPaths.includes(path) || !writablePath(command, path)) throw new TypeError(`Not a registered record path: ${path}`);
@@ -314,7 +332,7 @@ function patchRecords(work, patch, command) {
       if (owner) delete owner[parts[parts.length - 1]];
       continue;
     }
-    checkRecordShape(path, value);
+    if (path !== 'current.records.decisions.declarationReviews') checkRecordShape(path, value);
     if (path === 'current.records.declarations.diceRolls'
       && !work.current.records.declarations.diceRolls.every((row, index) => isDeepStrictEqual(value[index], row)))
       throw new TypeError('A committed dice lock cannot be changed or removed');
@@ -322,6 +340,7 @@ function patchRecords(work, patch, command) {
     for (const part of parts.slice(0, -1)) target = target[part] ??= {};
     target[parts[parts.length - 1]] = copy(value);
   }
+  if (own(patch, 'current.records.decisions.declarationReviews') || own(patch, 'current')) checkDeclarationReviewShapes(work, previousInputs, options);
   checkInputRecords(work.current.records, command.resetCurrent && patch && own(patch, 'current') ? undefined : previousInputs);
   // Whole-collection writes may not smuggle projected skill fields.
   if (command.resetCurrent && patch && own(patch, 'current')) {
@@ -571,7 +590,7 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
     rt.state = { sessions: nextSessions, rooms: nextRooms, operations: nextOperations };
     return result;
   }
-  patchRecords(work, output.patch, command);
+  patchRecords(work, output.patch, command, rt.options);
   appendReceipts(work, previous, output.receipts, actor, command, ctx);
   appendDeliveries(work, previous, output.deliveries, command, ctx);
   let derivation = before.phase === 'finished' ? null : derive(rt, work);
@@ -624,7 +643,7 @@ function containerTransaction(engine, definition, payload) {
     if (!specification || Object.keys(specification).some(key => !['patch', 'phase'].includes(key)))
       throw new TypeError('Invalid container room patch');
     const work = copy(original);
-    patchRecords(work, specification.patch, { recordPaths: RECORD_PATHS });
+    patchRecords(work, specification.patch, { recordPaths: RECORD_PATHS }, rt.options);
     if (specification.phase != null) {
       if (!phases.has(specification.phase) || original.phase === 'finished' && specification.phase !== 'finished')
         throw new TypeError('Invalid container phase');
@@ -645,8 +664,9 @@ function containerTransaction(engine, definition, payload) {
       throw new TypeError('New room contains a projection field');
     for (const [path, fields] of Object.entries(recordShapes)) {
       const value = path.split('.').reduce((parent, key) => parent?.[key], record);
-      if (value != null && fields) checkRecordShape(path, value);
+      if (value != null && fields && path !== 'current.records.decisions.declarationReviews') checkRecordShape(path, value);
     }
+    checkDeclarationReviewShapes(record, null, rt.options);
     checkInputRecords(record.current.records);
     const work = { ...records(record), rounds: [], betaGameAttempts: [] };
     work.current.records.receipts.obligations = {};

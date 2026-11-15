@@ -133,6 +133,28 @@ const abilityArray: AbilityInput = { ...ability, payload: [1] };
 const badRegistration: AbilityInput = { ...ability, registrationId: 42 };
 void [battle, ability, battleBehavior, abilityBehavior, abilityArray, badRegistration, historicalPlayer];
 `);
+  files.set(canonical(path.join(root, 'src/test/server/dev/animal-review-records.typecheck.ts')), `
+import type { DeclarationReview } from '../../../main/server/engine/room/records/decision-record-types.js';
+import type { RegistrationInput } from '../../../main/server/engine/room/records/observation-input-types.js';
+import type { PandaReview } from '#server/engine/rules/animals/panda.mjs';
+import type { ViperRegistrationInput } from '#server/engine/rules/animals/viper.mjs';
+const review: DeclarationReview<{nextProof?: {recordId: string}}> = { id: 'review',
+  payload: { nextInput: [1, null, 'value'] }, nextProof: { recordId: 'proof' } };
+const local: PandaReview = { id: 'local', payload: { overrides: [], simultaneousPlayerIds: [] },
+  pandaRulingProof: { recordId: 'ruling' } };
+const registration: RegistrationInput<{kind: 'next-registration', measured: number}> = {
+  kind: 'next-registration', useId: 'use', registrationKey: 'registration', withdrawn: false,
+  proof: { recordType: 'settlementRegistration', recordId: 'original' }, measured: 7 };
+// @ts-expect-error: only payload is extensible JSON; current review fields remain finite.
+const unknownField: DeclarationReview = { id: 'bad', calculatedScore: 99 };
+// @ts-expect-error: current animal payloads are data, not behavior.
+const behavior: DeclarationReview = { id: 'bad', payload: { execute() {} } };
+// @ts-expect-error: animal-local proof coordinates remain typed.
+const badProof: PandaReview = { id: 'bad', pandaRulingProof: { recordId: 42 } };
+// @ts-expect-error: the animal owns the literal registration coordinate.
+const badIndex: ViperRegistrationInput = { ...registration, kind: 'viper', hitIndex: 1 };
+void [review, local, registration, unknownField, behavior, badProof, badIndex];
+`);
   const mutations = [
     ['animals/elephant.mjs', "copy: 'allowed'", "copy: 'copyTypo'", 2322],
     ['facts/armor-initial.mjs', '"scope":"game"', '"scope":"gameTypo"', 2322],

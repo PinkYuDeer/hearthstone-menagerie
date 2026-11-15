@@ -100,6 +100,75 @@ const registrations = [
     } },
 ];
 
+/** @typedef {import('#server/engine/room/records/observation-input-types.js').OriginalObservationValue} OriginalValue */
+/** @typedef {{gameRound: number, targetRank: number, targetId: string}} ViperRevisionBinding */
+/** @typedef {{explicitTargetHistory: boolean,
+ * lastRevision?: {recordId: string, binding?: ViperRevisionBinding}}} ViperTargetProof */
+/** @typedef {import('#server/engine/room/records/decision-record-types.js').DeclarationReview<{
+ * payload?: {targetId: string}, viperTargetProof?: ViperTargetProof
+ * }>} ViperReview */
+/** Historical flags retain original JSON; they never qualify the current target by themselves.
+ * @typedef {{recordType: 'settlementRegistration', recordId: OriginalValue, status?: OriginalValue,
+ * manual?: OriginalValue, automatic?: OriginalValue, withdrawn?: OriginalValue, appliedValue?: OriginalValue,
+ * declarationDigest?: OriginalValue, appliedDigest?: OriginalValue, reviewedDigest?: OriginalValue}} ViperRegistrationProof */
+/** @typedef {import('#server/engine/room/records/observation-input-types.js').RegistrationInput<{
+ * kind: 'viper', hitIndex: 0, proof: ViperRegistrationProof,
+ * source: 'manual-registration' | 'automatic-binding' | 'legacy-registration', declarationDigest?: OriginalValue,
+ * applied?: {requestId?: OriginalValue, hitIndex?: OriginalValue, gameRound?: OriginalValue,
+ * targetRank?: OriginalValue, targetId?: OriginalValue}
+ * }>} ViperRegistrationInput */
+const owns = (value, key) => value != null && Object.hasOwn(value, key);
+/** @param {unknown} value @returns {value is Record<string, OriginalValue>} */
+const inputObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const exactInput = (value, required, optional = []) => inputObject(value) && required.every(key => owns(value, key))
+  && Object.keys(value).every(key => [...required, ...optional].includes(key));
+/** @param {unknown} value @returns {boolean} */
+const inputJson = value => value === null || typeof value === 'string' || typeof value === 'boolean'
+  || typeof value === 'number' && Number.isFinite(value)
+  || Array.isArray(value) && value.every(inputJson) || inputObject(value) && Object.values(value).every(inputJson);
+/** @param {unknown} row @returns {row is ViperRegistrationInput} */
+function registrationInput(row) {
+  if (!exactInput(row, ['kind', 'useId', 'registrationKey', 'withdrawn', 'hitIndex', 'source', 'proof'],
+    ['declarationDigest', 'applied']) || row.kind !== 'viper' || typeof row.useId !== 'string' || !row.useId
+    || typeof row.withdrawn !== 'boolean' || row.hitIndex !== 0 || row.registrationKey !== `viper:${row.useId}:0`
+    || !['manual-registration', 'automatic-binding', 'legacy-registration'].includes(row.source)
+    || !exactInput(row.proof, ['recordType', 'recordId'], ['status', 'manual', 'automatic', 'withdrawn', 'appliedValue',
+      'declarationDigest', 'appliedDigest', 'reviewedDigest'])
+    || row.proof.recordType !== 'settlementRegistration' || !inputJson(row.proof)
+    || owns(row, 'declarationDigest') && !inputJson(row.declarationDigest)) return false;
+  return !owns(row, 'applied') || exactInput(row.applied, [], ['requestId', 'hitIndex', 'gameRound', 'targetRank', 'targetId'])
+    && inputJson(row.applied);
+}
+/** @param {import('#server/engine/room/records/decision-record-types.js').DecisionAuditRecord} update
+ * @returns {ViperRevisionBinding|null} */
+function revisionBinding(update) {
+  const payload = update.payload;
+  if (!inputObject(payload)) return null;
+  const hits = payload.hits;
+  const hit = Array.isArray(hits) ? hits.length === 1
+    ? { ...(inputObject(hits[0]) ? hits[0] : {}), ...Object.fromEntries(['gameRound', 'targetRank', 'targetId']
+      .filter(key => owns(payload, key)).map(key => [key, payload[key]])) } : hits[0] : payload;
+  if (!inputObject(hit) || typeof hit.gameRound !== 'number' || typeof hit.targetRank !== 'number'
+    || !Number.isSafeInteger(hit.gameRound) || !Number.isSafeInteger(hit.targetRank)
+    || typeof hit.targetId !== 'string' || hit.targetId === '') return null;
+  return { gameRound: hit.gameRound, targetRank: hit.targetRank, targetId: hit.targetId };
+}
+/** @param {Partial<ViperReview>} previous
+ * @param {import('#server/engine/room/records/decision-record-types.js').DecisionAuditRecord} update
+ * @returns {Pick<ViperReview, 'viperTargetProof'>} */
+function reviewProof(previous, update) {
+  const payload = update.payload;
+  const explicit = update.kind === 'viper_target_confirmation' || update.kind === 'request_revision'
+    && (owns(payload, 'targetId') || (inputObject(payload) && Array.isArray(payload.hits)
+      && payload.hits.some(hit => owns(hit, 'targetId'))));
+  const revision = update.kind === 'request_revision' && update.id != null;
+  if (!explicit && !revision) return {};
+  const binding = revision ? revisionBinding(update) : null;
+  return { viperTargetProof: { ...(previous.viperTargetProof ?? { explicitTargetHistory: false }),
+    ...(explicit ? { explicitTargetHistory: true } : {}),
+    ...(revision ? { lastRevision: { recordId: update.id, ...(binding ? { binding } : {}) } } : {}) } };
+}
+
 // 记录读取：原声明与目标来源解析在本定义内，不在评分时重验或补造来源。
 const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, value[key]]));
 
@@ -150,6 +219,9 @@ function resolveTarget(players, use, { identity, activation, registration, revie
   return [{ ...row, reason: 'awaiting_target' }];
 }
 const records = {
+  registrationInput,
+  reviewProof,
+  recordFields(site) { return site === 'declarationReview' ? ['viperTargetProof'] : []; },
   resolutions(room, use, { id, registration, review, diagnostic, readGameClock, readTargetBoard }) {
     return resolveTarget(room.players, use, { identity: id, registration, review, diagnostic, clock: readGameClock(room),
       readTargetBoard: gameRound => readTargetBoard(room, gameRound) }).map(row => serializeResolution(row.proof, row));

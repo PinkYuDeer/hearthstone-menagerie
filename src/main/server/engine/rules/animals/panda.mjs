@@ -105,6 +105,52 @@ const registrations = [
     } },
 ];
 
+/** @typedef {import('#server/engine/room/records/observation-input-types.js').OriginalObservationValue} OriginalValue */
+/** @typedef {{playerId: string, delta: -1 | 0 | 1, reason: string}} PandaOverride */
+/** @typedef {{overrides?: PandaOverride[], simultaneousPlayerIds?: string[]}} PandaReviewPayload */
+/** @typedef {import('#server/engine/room/records/decision-record-types.js').DeclarationReview<{
+ * payload?: PandaReviewPayload, pandaRulingProof?: {recordId: string}
+ * }>} PandaReview */
+/** Historical proof flags are audit-only; original JSON leaves are not current admission assertions.
+ * @typedef {{recordType: 'settlementRegistration', recordId: OriginalValue, status?: OriginalValue,
+ * automatic?: OriginalValue, initialized?: OriginalValue, reviewedDigest?: OriginalValue}} PandaRegistrationProof */
+/** @typedef {import('#server/engine/room/records/observation-input-types.js').RegistrationInput<{
+ * kind: 'panda', proof: PandaRegistrationProof, sourceWithdrawal: 'live' | 'withdrawn',
+ * input: {source: 'recorded-human', overrides: OriginalValue, simultaneousPlayerIds: OriginalValue}
+ * | {source: 'review-payload'} | {source: 'unattested-automatic'}
+ * }>} PandaRegistrationInput */
+const owns = (value, key) => value != null && Object.hasOwn(value, key);
+/** @param {unknown} value @returns {value is Record<string, OriginalValue>} */
+const inputObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const exactInput = (value, required, optional = []) => inputObject(value) && required.every(key => owns(value, key))
+  && Object.keys(value).every(key => [...required, ...optional].includes(key));
+/** @param {unknown} value @returns {boolean} */
+const inputJson = value => value === null || typeof value === 'string' || typeof value === 'boolean'
+  || typeof value === 'number' && Number.isFinite(value)
+  || Array.isArray(value) && value.every(inputJson) || inputObject(value) && Object.values(value).every(inputJson);
+/** Structural validation of the recorded input only; scoring still validates players and delta ranges.
+ * @param {unknown} row @returns {row is PandaRegistrationInput} */
+function registrationInput(row) {
+  if (!exactInput(row, ['kind', 'useId', 'registrationKey', 'withdrawn', 'sourceWithdrawal', 'input', 'proof'])
+    || row.kind !== 'panda' || typeof row.useId !== 'string' || !row.useId || typeof row.withdrawn !== 'boolean'
+    || row.registrationKey !== `panda:${row.useId}` || !['live', 'withdrawn'].includes(row.sourceWithdrawal)
+    || !exactInput(row.proof, ['recordType', 'recordId'], ['status', 'automatic', 'initialized', 'reviewedDigest'])
+    || row.proof.recordType !== 'settlementRegistration' || !inputJson(row.proof) || !inputObject(row.input)) return false;
+  const input = row.input;
+  if (input.source !== 'recorded-human') return ['review-payload', 'unattested-automatic'].includes(input.source)
+    && exactInput(input, ['source']);
+  return exactInput(input, ['source', 'overrides', 'simultaneousPlayerIds'])
+    && inputJson(input.overrides) && inputJson(input.simultaneousPlayerIds);
+}
+/** Authenticated writers apply this patch; neither the prior review nor the audit is mutated.
+ * @param {Partial<PandaReview>} _previous
+ * @param {import('#server/engine/room/records/decision-record-types.js').DecisionAuditRecord} update
+ * @returns {Pick<PandaReview, 'pandaRulingProof'>} */
+function reviewProof(_previous, update) {
+  return update.kind != null && ['panda_adjudication', 'request_revision'].includes(update.kind) && update.id != null
+    ? { pandaRulingProof: { recordId: update.id } } : {};
+}
+
 // 领域候选仍直接使用原 J/O；证明句柄仅在输出 refs 或回执见证时序列化。
 const list = value => Array.isArray(value) ? value : [];
 function rulingInput({ identity, activation, registration, review }) {
@@ -125,6 +171,9 @@ function rulingInput({ identity, activation, registration, review }) {
     proof: recordResolutionProof({ kind: 'pandaRuling', identity, activation, registration }) };
 }
 const records = {
+  registrationInput,
+  reviewProof,
+  recordFields(site) { return site === 'declarationReview' ? ['pandaRulingProof'] : []; },
   resolutions(_room, _declaration, { id, registration, review }) {
     const row = rulingInput({ identity: id, registration, review });
     const proof = row.proof ?? recordResolutionProof({ kind: 'pandaRuling', identity: id, registration });

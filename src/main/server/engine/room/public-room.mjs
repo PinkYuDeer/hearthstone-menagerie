@@ -967,7 +967,8 @@ function pageRole(room, request, options = {}) {
   return resolved.identity.animalKey;
 }
 function pageReview(review) {
-  return { ...clone(without(review, new Set([...deletedSkill, 'abilityRef', 'reviewAuthority', 'pandaRulingProof', 'viperTargetProof']))),
+  return { ...clone(selected(review, ['id', 'payload', 'status', 'resolvedAt', 'approvedAt', 'judgeNote', 'judgeUpdates',
+    'evidenceRequired', 'evidenceRevision', 'approvedOrder', 'interruption'])),
     ...(review.reviewAuthority != null ? { autoAccepted: review.reviewAuthority === 'system' } : {}) };
 }
 /** This module alone translates declaration and review records to the page DTO. */

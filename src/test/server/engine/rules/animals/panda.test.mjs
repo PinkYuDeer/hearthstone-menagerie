@@ -213,3 +213,31 @@ test('panda achievement: winner plus original saved trigger label earns the awar
   assert.deepEqual(panda.achievements.forUse({ ...context, trace: [{ label: '上帝共生 · 熊猫·团宠：自己第 1 名（已确认）' }] }),
     [{ name: 'Panda#1', id: 'panda_savior' }]);
 });
+
+function freezeProofInput(value) {
+  if (value && typeof value === 'object') { Object.values(value).forEach(freezeProofInput); Object.freeze(value); }
+  return value;
+}
+function applyReviewProof(helper, review, update) {
+  const before = structuredClone(update), bytes = JSON.stringify(update), prior = structuredClone(review);
+  const patch = helper(freezeProofInput(structuredClone(review)), freezeProofInput(update));
+  assert.deepEqual(review, prior);
+  assert.deepEqual(update, before); assert.equal(JSON.stringify(update), bytes);
+  Object.assign(review, patch);
+}
+
+// These helpers are authenticated write-time reducers, not score-time audit readers.
+test('Panda proof points to the last identified adjudication/revision, including an explicitly empty ruling', () => {
+  const review = { judgeUpdates: [{ id: 'unrelated-original-audit', payload: { untouched: null } }] };
+  const original = JSON.stringify(review.judgeUpdates);
+  applyReviewProof(panda.records.reviewProof, review, { id: 'first', kind: 'panda_adjudication', payload: { overrides: [{ playerId: 'B', delta: 1 }] } });
+  assert.deepEqual(review.pandaRulingProof, { recordId: 'first' });
+  applyReviewProof(panda.records.reviewProof, review, { id: 'empty', kind: 'request_revision', payload: { overrides: [], simultaneousPlayerIds: [] } });
+  assert.deepEqual(review.pandaRulingProof, { recordId: 'empty' });
+  for (const update of [{ kind: 'panda_adjudication' }, { id: null, kind: 'request_revision' },
+    { id: 'withdrawal', kind: 'withdrawal' }, { id: 'confirmation', kind: 'viper_target_confirmation' }]) {
+    applyReviewProof(panda.records.reviewProof, review, update);
+    assert.deepEqual(review.pandaRulingProof, { recordId: 'empty' });
+  }
+  assert.equal(JSON.stringify(review.judgeUpdates), original);
+});

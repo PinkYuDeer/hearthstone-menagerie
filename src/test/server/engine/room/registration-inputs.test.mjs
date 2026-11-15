@@ -258,7 +258,7 @@ for (const [name, change] of [
   ['extra proof field', payload => { payload.value[0].proof.futureStatus = 'known'; }],
   ['proof type', payload => { payload.value[0].proof.recordType = 'skill'; }],
   ['missing human input leaf', payload => { delete payload.value[0].input.overrides; }],
-]) test(`registration schema: rejects ${name} without invoking animals`, () => {
+]) test(`registration schema: rejects ${name} using animal-owned structural guards`, () => {
   const context = pair(), document = structuredClone(context.canonical.document);
   change(document.payload);
   assert.equal(isRegistrationInputDocument(document), false);
@@ -578,4 +578,16 @@ test('registration fixture authoring pairs raw and canonical, replaces only its 
   assert.deepEqual(input.observationInputs.registrations.map(row => row.useId), ['use-B']);
   assert.ok(retained.every(ref => input.current.records.observations.sources.some(row => row.documentHash === ref.documentHash)));
   assert.equal(input.current.records.observations.sources.filter(ref => ref.kind === 'registration_inputs').length, 1);
+});
+
+test('registration dispatch uses the supplied animal guard, and an explicit missing definition never falls back', () => {
+  const context = pair(), document = structuredClone(context.canonical.document);
+  document.payload.value = [{ kind: 'registration-probe', useId: 'use-probe', registrationKey: 'probe:use-probe',
+    withdrawn: false, proof: { recordType: 'settlementRegistration', recordId: 'original-probe' }, measured: 7 }];
+  let calls = 0;
+  const probe = { key: 'registration-probe', records: { registrationInput(row) { calls++; return row.measured === 7; } } };
+  assert.equal(isRegistrationInputDocument(document, { animals: [probe] }), true);
+  assert.equal(calls, 1);
+  assert.equal(isRegistrationInputDocument(document, { animals: [] }), false);
+  assert.equal(isRegistrationInputDocument(context.canonical.document, { animals: [] }), false);
 });

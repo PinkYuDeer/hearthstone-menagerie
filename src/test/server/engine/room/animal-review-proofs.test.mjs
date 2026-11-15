@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recordPandaReviewProof, recordViperReviewProof, recordAnimalReviewProof } from '#server/engine/room/records/animal-review-proofs.mjs';
+import { recordAnimalReviewProof } from '#server/engine/room/records/animal-review-proofs.mjs';
 import { convertDraftSection } from '#scripts/maintenance/room-record-conversion/draft.mjs';
 import { convertDeclarationsSection } from '#scripts/maintenance/room-record-conversion/declarations.mjs';
 import { convertDecisionsSection } from '#scripts/maintenance/room-record-conversion/decisions.mjs';
@@ -10,7 +10,7 @@ import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { POSTGAME_DECISION_COMMANDS } from '#server/engine/room/commands/postgame-decisions.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
-import { room, setup, physicalFact, ids, at } from '#test/server/engine/room/support/fixture.mjs';
+import { room, setup, physicalFact, ids, at, command } from '#test/server/engine/room/support/fixture.mjs';
 
 const own = (value, key) => Object.hasOwn(value, key);
 const clone = structuredClone;
@@ -18,71 +18,13 @@ function freeze(value) {
   if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value); }
   return value;
 }
-function applyProof(helper, review, update) {
-  const before = clone(update), bytes = JSON.stringify(update);
-  helper(review, freeze(update));
-  assert.deepEqual(update, before); assert.equal(JSON.stringify(update), bytes);
-}
 const definition = key => RULE_SET.animals.find(animal => animal.key === key);
-
-// These helpers are authenticated write-time reducers, not score-time audit readers.
-test('Panda proof points to the last identified adjudication/revision, including an explicitly empty ruling', () => {
-  const review = { judgeUpdates: [{ id: 'unrelated-original-audit', payload: { untouched: null } }] };
-  const original = JSON.stringify(review.judgeUpdates);
-  applyProof(recordPandaReviewProof, review, { id: 'first', kind: 'panda_adjudication', payload: { overrides: [{ playerId: 'B', delta: 1 }] } });
-  assert.deepEqual(review.pandaRulingProof, { recordId: 'first' });
-  applyProof(recordPandaReviewProof, review, { id: 'empty', kind: 'request_revision', payload: { overrides: [], simultaneousPlayerIds: [] } });
-  assert.deepEqual(review.pandaRulingProof, { recordId: 'empty' });
-  for (const update of [{ kind: 'panda_adjudication' }, { id: null, kind: 'request_revision' },
-    { id: 'withdrawal', kind: 'withdrawal' }, { id: 'confirmation', kind: 'viper_target_confirmation' }]) {
-    applyProof(recordPandaReviewProof, review, update);
-    assert.deepEqual(review.pandaRulingProof, { recordId: 'empty' });
-  }
-  assert.equal(JSON.stringify(review.judgeUpdates), original);
-});
-
-test('Viper last identified revision replaces even a valid older binding; confirmation never clears it', () => {
-  const review = {};
-  applyProof(recordViperReviewProof, review, { id: 'bound', kind: 'request_revision', payload: { gameRound: 6, targetRank: 2, targetId: 'B' } });
-  assert.deepEqual(review.viperTargetProof, { explicitTargetHistory: true,
-    lastRevision: { recordId: 'bound', binding: { gameRound: 6, targetRank: 2, targetId: 'B' } } });
-  applyProof(recordViperReviewProof, review, { id: 'no-target', kind: 'request_revision', payload: { gameRound: 7, targetRank: 3 } });
-  assert.deepEqual(review.viperTargetProof, { explicitTargetHistory: true, lastRevision: { recordId: 'no-target' } });
-  applyProof(recordViperReviewProof, review, { id: 'confirm', kind: 'viper_target_confirmation', payload: { targetId: 'C' } });
-  assert.deepEqual(review.viperTargetProof, { explicitTargetHistory: true, lastRevision: { recordId: 'no-target' } });
-  applyProof(recordViperReviewProof, review, { kind: 'request_revision', payload: { gameRound: 8, targetRank: 4, targetId: 'D' } });
-  assert.deepEqual(review.viperTargetProof.lastRevision, { recordId: 'no-target' });
-});
-
-for (const [label, payload] of [['null target', { targetId: null }], ['empty target', { targetId: '' }],
-  ['undefined target', { targetId: undefined }], ['nested null', { hits: [{ targetId: null }] }],
-  ['nested empty', { hits: [{ targetId: '' }] }], ['later nested hit', { hits: [{}, { targetId: 'B' }] }]]) {
-  test(`Viper explicit target history is sticky without an audit id: ${label}`, () => {
-    const review = {};
-    applyProof(recordViperReviewProof, review, { kind: 'request_revision', payload });
-    assert.deepEqual(review.viperTargetProof, { explicitTargetHistory: true });
-    applyProof(recordViperReviewProof, review, { id: 'later', kind: 'request_revision', payload: {} });
-    assert.deepEqual(review.viperTargetProof, { explicitTargetHistory: true, lastRevision: { recordId: 'later' } });
-  });
-}
-
-test('Viper historical single-hit binding honors own top-level coordinates and never invents missing proof', () => {
-  const review = {};
-  applyProof(recordViperReviewProof, review, { id: 'nested', kind: 'request_revision',
-    payload: { hits: [{ gameRound: 4, targetRank: 7, targetId: 'B' }], gameRound: 9, targetRank: 2, targetId: 'C' } });
-  assert.deepEqual(review.viperTargetProof.lastRevision, { recordId: 'nested', binding: { gameRound: 9, targetRank: 2, targetId: 'C' } });
-  for (const payload of [null, {}, { gameRound: '9', targetRank: 2, targetId: 'B' },
-    { gameRound: 9, targetRank: 2, targetId: '' }, { hits: [{ targetId: 'B' }] }]) {
-    applyProof(recordViperReviewProof, review, { id: 'incomplete', kind: 'request_revision', payload });
-    assert.deepEqual(review.viperTargetProof.lastRevision, { recordId: 'incomplete' });
-  }
-});
 
 test('definition dispatch and single-update reducers never inspect the previous judgeUpdates', () => {
   for (const key of ['panda', 'viper', 'deer']) {
     const review = {};
     Object.defineProperty(review, 'judgeUpdates', { get() { throw new Error('score-time history replay is forbidden'); } });
-    recordAnimalReviewProof(review, { id: 'new-original-command', kind: 'request_revision', payload: { targetId: null } }, definition(key));
+    Object.assign(review, recordAnimalReviewProof(review, { id: 'new-original-command', kind: 'request_revision', payload: { targetId: null } }, definition(key)));
     assert.equal(own(review, 'pandaRulingProof'), key === 'panda');
     assert.equal(own(review, 'viperTargetProof'), key === 'viper');
   }
@@ -395,4 +337,54 @@ test('native Panda without an existing J anchor records actual rule history only
   const before = f.engine.serialize();
   for (const token of ['player-A', 'judge']) assert.deepEqual(f.engine.getRoom('room', token).current.skills, []);
   assert.deepEqual(f.engine.serialize(), before);
+});
+
+// Extension permission is per original animal, not the union of every animal's fields.
+test('review record boundary accepts only owned extensions and hides future internal fields by default', () => {
+  const edit = command('edit_review', { recordPaths: ['current.records.decisions.declarationReviews'],
+    write(previous, payload) { return { patch: { 'current.records.decisions.declarationReviews':
+      previous.current.records.decisions.declarationReviews.map(review => ({ ...review, ...payload.fields })) } }; } });
+  const f = setup([edit], {}, pandaInput(true));
+  f.act('edit_review', { fields: { pandaRulingProof: { recordId: 'actual-ruling' } } });
+  assert.deepEqual(declarationReview(raw(f), 'original-passive-anchor').pandaRulingProof, { recordId: 'actual-ruling' });
+  for (const fields of [{ viperTargetProof: { explicitTargetHistory: true } }, { calculatedScore: 99 }]) {
+    const before = f.engine.serialize();
+    assert.throws(() => f.act('edit_review', { fields }), /Record contains a projected field/);
+    assert.deepEqual(f.engine.serialize(), before);
+  }
+  const ruleSet = { ...RULE_SET, animals: RULE_SET.animals.map(animal => animal.key !== 'panda' ? animal
+    : { ...animal, records: { ...animal.records, recordFields: () => ['futureReviewProof'] } }) };
+  const g = setup([edit], { ruleSet }, pandaInput(true));
+  g.act('edit_review', { fields: { futureReviewProof: { recordId: 'future-original' } } });
+  assert.deepEqual(declarationReview(raw(g), 'original-passive-anchor').futureReviewProof, { recordId: 'future-original' });
+  for (const token of ['judge', 'player-A', 'observer']) {
+    const dto = g.engine.getRoom('room', token).current.skills.find(row => row.id === 'original-passive-anchor');
+    assert.equal(own(dto, 'futureReviewProof'), false);
+  }
+});
+
+test('revising a copy retains its withdrawn dependent proof without granting that proof to the new animal', () => {
+  const input = room({ phase: 'pregame' });
+  input.current.records.draft.picks = { A: 'parrot', B: 'viper', C: 'cat', D: 'rabbit' };
+  const edit = command('edit_old_proof', { recordPaths: ['current.records.decisions.declarationReviews'],
+    write(previous, payload) { return { patch: { 'current.records.decisions.declarationReviews':
+      previous.current.records.decisions.declarationReviews.map(review => review.id === payload.requestId
+        ? { ...review, viperTargetProof: { explicitTargetHistory: true } } : review) } }; } });
+  const f = setup([...PREGAME_COMMANDS, edit], {}, input);
+  f.act('request_skill', { payload: { mode: 'copy', targetId: 'B' } }, 'player-A');
+  const copyId = declarationUses(raw(f))[0].id;
+  f.act('request_skill', { payload: { mode: 'use', gameRound: 6, targetRank: 2 } }, 'player-A');
+  const useId = declarationUses(raw(f)).find(use => use.kind !== 'copy').id;
+  f.act('revise_skill', { requestId: useId, version: 0, payload: { mode: 'use', gameRound: 7, targetRank: 3 } }, 'player-A');
+  const before = clone(declarationReview(raw(f), useId)), proof = before.viperTargetProof;
+  for (const [version, targetId] of [[0, 'C'], [1, 'D']]) {
+    f.act('revise_skill', { requestId: copyId, version, payload: { mode: 'copy', targetId } }, 'player-A');
+    const use = declarationUses(raw(f)).find(row => row.id === useId), review = declarationReview(raw(f), useId);
+    assert.equal(use.withdrawal.active, true); assert.equal(use.payload.copiedAnimalKey, 'viper');
+    assert.deepEqual(review.viperTargetProof, proof);
+    assert.deepEqual(review.judgeUpdates.slice(0, before.judgeUpdates.length), before.judgeUpdates);
+  }
+  const saved = f.engine.serialize();
+  assert.throws(() => f.act('edit_old_proof', { requestId: useId }), /Record contains a projected field/);
+  assert.deepEqual(f.engine.serialize(), saved);
 });

@@ -9,8 +9,8 @@ export type DecisionScope = FactScope;
 export type DecisionMetric = ManualFactValues['kill.coverage']['key']['metric'];
 export type DecisionPhase = 'lobby' | 'ban' | 'pick' | 'pregame' | 'playing' | 'postgame' | 'settlement' | 'finished';
 
-/** JSON extensions belong to immutable audit snapshots only, never current J payloads or Q receipts. */
-export type DecisionAuditValue = JsonValue | DecisionActor | DecisionScope | PandaOverride
+/** Only original audit snapshots admit arbitrary top-level keys; current J and Q fields stay finite. */
+export type DecisionAuditValue = JsonValue | DecisionActor | DecisionScope
   | DecisionAuditSnapshot | DecisionAuditValue[];
 export interface DecisionAuditSnapshot { [auditField: string]: DecisionAuditValue | undefined }
 export interface DecisionAuditPreviousState extends DecisionAuditSnapshot {
@@ -23,13 +23,8 @@ export interface DecisionAuditRecord extends DecisionAuditSnapshot {
   previousState?: DecisionAuditPreviousState;
 }
 
-export interface PandaOverride { playerId: string; delta: -1 | 0 | 1; reason: string }
-/** Only actual animal adjudications are allowed here; declarations and calculated ability state are separate. */
-export interface DeclarationReviewPayloadByAnimal {
-  panda: { overrides?: PandaOverride[]; simultaneousPlayerIds?: string[]; targetId?: never };
-  viper: { targetId: string; overrides?: never; simultaneousPlayerIds?: never };
-}
-export type DeclarationReviewPayload = DeclarationReviewPayloadByAnimal[keyof DeclarationReviewPayloadByAnimal];
+/** Current animal payloads are JSON validated by the animal's registration, not a central animal table. */
+export type DeclarationReviewPayload = Record<string, JsonValue>;
 export interface AbilityReviewReference {
   animalKey: string; playerId: string; ownerId?: string; actorType?: 'player' | 'god';
   /** Original historical copy FK only; absence is never inferred from current grants. */
@@ -40,12 +35,6 @@ export interface AbilityInterruption {
   targetId: string; gameRound: number; scope: DecisionScope; consumesCharge: true;
   audit: { id: string; at: string; actor: DecisionActor };
 }
-export interface PandaRulingProof { recordId: string }
-export interface ViperRevisionBinding { gameRound: number; targetRank: number; targetId: string }
-export interface ViperTargetProof {
-  explicitTargetHistory: boolean;
-  lastRevision?: { recordId: string; binding?: ViperRevisionBinding };
-}
 export interface DeclarationReviewState {
   id: string; status?: ReviewStatus; resolvedAt?: string | null; approvedAt?: string | null;
   judgeNote?: string; evidenceRequired?: boolean; evidenceRevision?: number;
@@ -53,13 +42,12 @@ export interface DeclarationReviewState {
   reviewAuthority?: 'human' | 'system';
   approvedOrder?: number; abilityRef?: AbilityReviewReference;
   interruption?: AbilityInterruption;
-  pandaRulingProof?: PandaRulingProof; viperTargetProof?: ViperTargetProof;
   /** Immutable original audit snapshots may include prior S/J/Q/O; they are never current inputs or receipts. */
   judgeUpdates?: DecisionAuditRecord[];
 }
-export type DeclarationReview = DeclarationReviewState & {
+export type DeclarationReview<Extra extends object = object> = DeclarationReviewState & {
   payload?: DeclarationReviewPayload;
-};
+} & Extra;
 
 /** A review may qualify either a same-id human claim or a same-id automatic observation, or both.
  * No current automatic authority, source or evidenceRefs is copied into a J review. */

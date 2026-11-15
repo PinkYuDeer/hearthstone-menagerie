@@ -273,7 +273,7 @@ export const PREGAME_COMMANDS = [request(false), request(true),
     review.judgeUpdates ??= [];
     const audit = mutationAudit(ctx, 'request_revision', { payload: clone(validated.payload), previousPayload, previousStatus: review.status });
     review.judgeUpdates.push(audit);
-    recordAnimalReviewProof(review, audit, ruleSetFor(ctx).animals.find(animal => animal.key === validated.animalKey));
+    Object.assign(review, recordAnimalReviewProof(review, audit, ruleSetFor(ctx).animals.find(animal => animal.key === validated.animalKey)));
     Object.assign(use, { payload: clone(validated.payload), revision: use.revision + 1 });
     delete review.payload;
     Object.assign(review, { status: 'approved', reviewAuthority: 'system', resolvedAt: ctx.at, approvedAt: review.approvedAt ?? ctx.at,
@@ -314,7 +314,7 @@ export const PREGAME_COMMANDS = [request(false), request(true),
       const audit = mutationAudit(ctx, server(ctx) ? 'automatic_acceptance' : 'request_revision',
         { previousPayload, payload: clone(validated.payload), note: payload.note ?? '' });
       (review.judgeUpdates ??= []).push(audit);
-      recordAnimalReviewProof(review, audit, ruleSetFor(ctx).animals.find(animal => animal.key === validated.animalKey));
+      Object.assign(review, recordAnimalReviewProof(review, audit, ruleSetFor(ctx).animals.find(animal => animal.key === validated.animalKey)));
     }
     return { patch: /** @satisfies {DraftRecordPatch} */ (
 { 'current.records.declarations.uses': uses, 'current.records.decisions.declarationReviews': skills }

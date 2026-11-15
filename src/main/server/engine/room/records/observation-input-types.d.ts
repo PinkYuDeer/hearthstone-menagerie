@@ -161,35 +161,11 @@ export type PenaltyInputDocument = { kind: 'penalty_inputs'; payload: {
   version: 1; scope: ObservationSourceScope; source: ObservationSourceRef & { kind: 'legacy_automatic' };
   field: 'formalExecutionPenalties'; value: CanonicalExecutionPenalty[];
 } };
-/** Historical flags are audit-only: candidate variants, not these fields, drive current rules. */
-export type PandaRegistrationProof = {
-  recordType: 'settlementRegistration'; recordId: ObservationJson;
-  status?: OriginalObservationValue; automatic?: OriginalObservationValue; initialized?: OriginalObservationValue;
-  reviewedDigest?: OriginalObservationValue;
-};
-export type ViperRegistrationProof = {
-  recordType: 'settlementRegistration'; recordId: ObservationJson;
-  status?: OriginalObservationValue; manual?: OriginalObservationValue; automatic?: OriginalObservationValue;
-  withdrawn?: OriginalObservationValue; appliedValue?: OriginalObservationValue; declarationDigest?: OriginalObservationValue;
-  appliedDigest?: OriginalObservationValue; reviewedDigest?: OriginalObservationValue;
-};
-export type PandaRegistrationInput = {
-  kind: 'panda'; useId: string; registrationKey: string; withdrawn: boolean; proof: PandaRegistrationProof;
-  /** Historical source truthiness blocks a ruling independently of strict output withdrawal. */
-  sourceWithdrawal: 'live' | 'withdrawn';
-  // Original JSON value leaves: the animal still validates arrays, players and delta ranges.
-  input: { source: 'recorded-human'; overrides: ObservationJson; simultaneousPlayerIds: ObservationJson }
-    | { source: 'review-payload' } | { source: 'unattested-automatic' };
-};
-export type ViperRegistrationInput = {
-  kind: 'viper'; useId: string; hitIndex: 0; registrationKey: string; withdrawn: boolean; proof: ViperRegistrationProof;
-  source: 'manual-registration' | 'automatic-binding' | 'legacy-registration';
-  /** Original seen values for strict comparisons; these do not assert a valid declaration or S coordinate. */
-  declarationDigest?: ObservationJson;
-  applied?: { requestId?: ObservationJson; hitIndex?: ObservationJson; gameRound?: ObservationJson;
-    targetRank?: ObservationJson; targetId?: ObservationJson };
-};
-export type RegistrationInput = PandaRegistrationInput | ViperRegistrationInput;
+/** Animal-owned guards qualify extensions; this shared carrier never enumerates animal inputs. */
+export type RegistrationInput<Extra extends object = object> = {
+  kind: string; useId: string; registrationKey: string; withdrawn: boolean;
+  proof: { recordType: 'settlementRegistration'; recordId: ObservationJson };
+} & Extra;
 export type RegistrationInputDocument = { kind: 'registration_inputs'; payload: {
   version: 1; scope: ObservationSourceScope; source: ObservationSourceRef & { kind: 'legacy_automatic' };
   field: 'ingestSettlementLedger'; value: RegistrationInput[];

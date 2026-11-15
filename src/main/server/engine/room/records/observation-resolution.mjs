@@ -126,7 +126,10 @@ function sourceValue(originals, pointer) {
 
 /** Resolve exact O dependencies and typed documents only. No legacy business parser or row compiler runs here.
  * @param {DraftRoom} room @param {DraftRoom['current'] | DraftRound} section @param {number} roomRound
- * @param {ObservationResolver} repository @param {{getVerifiedCardCatalog?: (...args: unknown[]) => unknown}} [options]
+ * @param {ObservationResolver} repository
+ * @param {{getVerifiedCardCatalog?: (...args: unknown[]) => unknown,
+ * animals?: readonly import('../../rules/declaration-types.js').AnimalDefinition[],
+ * ruleSet?: {animals: readonly import('../../rules/declaration-types.js').AnimalDefinition[]}}} [options]
  * @returns {ObservationInputs} */
 export function resolveObservationInputs(room, section, roomRound, repository, options = {}) {
   const records = section.records.observations, expected = selectedScope(room, records, roomRound), closed = new Map();
@@ -259,10 +262,10 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
   if (penalty.invalid) {
     inputs.penalties = null; inputs.diagnostics.push({ code: 'observation_penalty_inputs_invalid' });
   } else if (isPenaltyInputDocument(penalty.document)) inputs.penalties = penalty.document.payload.value;
-  const registration = selectedSidecar('registration_inputs', 'ingestSettlementLedger', isRegistrationInputDocument);
+  const registration = selectedSidecar('registration_inputs', 'ingestSettlementLedger', value => isRegistrationInputDocument(value, options));
   if (registration.invalid) {
     inputs.registrations = null; inputs.diagnostics.push({ code: 'observation_registration_inputs_invalid' });
-  } else if (isRegistrationInputDocument(registration.document)) inputs.registrations = registration.document.payload.value;
+  } else if (isRegistrationInputDocument(registration.document, options)) inputs.registrations = registration.document.payload.value;
   if (inputs.sourceInputs !== null) {
     const ordered = [...(conversion?.payload.inputs ?? [])];
     for (const admission of admissions) {

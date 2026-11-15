@@ -251,3 +251,52 @@ for (const source of ['native', 'copy', 'god']) {
     assert.equal(result.settlement.results.find(row => row.playerId === 'D').finalScore, 5);
   });
 }
+
+function freezeProofInput(value) {
+  if (value && typeof value === 'object') { Object.values(value).forEach(freezeProofInput); Object.freeze(value); }
+  return value;
+}
+function applyReviewProof(helper, review, update) {
+  const before = structuredClone(update), bytes = JSON.stringify(update), prior = structuredClone(review);
+  const patch = helper(freezeProofInput(structuredClone(review)), freezeProofInput(update));
+  assert.deepEqual(review, prior);
+  assert.deepEqual(update, before); assert.equal(JSON.stringify(update), bytes);
+  Object.assign(review, patch);
+}
+
+test('Viper last identified revision replaces even a valid older binding; confirmation never clears it', () => {
+  const review = {};
+  applyReviewProof(viper.records.reviewProof, review, { id: 'bound', kind: 'request_revision', payload: { gameRound: 6, targetRank: 2, targetId: 'B' } });
+  assert.deepEqual(review.viperTargetProof, { explicitTargetHistory: true,
+    lastRevision: { recordId: 'bound', binding: { gameRound: 6, targetRank: 2, targetId: 'B' } } });
+  applyReviewProof(viper.records.reviewProof, review, { id: 'no-target', kind: 'request_revision', payload: { gameRound: 7, targetRank: 3 } });
+  assert.deepEqual(review.viperTargetProof, { explicitTargetHistory: true, lastRevision: { recordId: 'no-target' } });
+  applyReviewProof(viper.records.reviewProof, review, { id: 'confirm', kind: 'viper_target_confirmation', payload: { targetId: 'C' } });
+  assert.deepEqual(review.viperTargetProof, { explicitTargetHistory: true, lastRevision: { recordId: 'no-target' } });
+  applyReviewProof(viper.records.reviewProof, review, { kind: 'request_revision', payload: { gameRound: 8, targetRank: 4, targetId: 'D' } });
+  assert.deepEqual(review.viperTargetProof.lastRevision, { recordId: 'no-target' });
+});
+
+for (const [label, payload] of [['null target', { targetId: null }], ['empty target', { targetId: '' }],
+  ['undefined target', { targetId: undefined }], ['nested null', { hits: [{ targetId: null }] }],
+  ['nested empty', { hits: [{ targetId: '' }] }], ['later nested hit', { hits: [{}, { targetId: 'B' }] }]]) {
+  test(`Viper explicit target history is sticky without an audit id: ${label}`, () => {
+    const review = {};
+    applyReviewProof(viper.records.reviewProof, review, { kind: 'request_revision', payload });
+    assert.deepEqual(review.viperTargetProof, { explicitTargetHistory: true });
+    applyReviewProof(viper.records.reviewProof, review, { id: 'later', kind: 'request_revision', payload: {} });
+    assert.deepEqual(review.viperTargetProof, { explicitTargetHistory: true, lastRevision: { recordId: 'later' } });
+  });
+}
+
+test('Viper historical single-hit binding honors own top-level coordinates and never invents missing proof', () => {
+  const review = {};
+  applyReviewProof(viper.records.reviewProof, review, { id: 'nested', kind: 'request_revision',
+    payload: { hits: [{ gameRound: 4, targetRank: 7, targetId: 'B' }], gameRound: 9, targetRank: 2, targetId: 'C' } });
+  assert.deepEqual(review.viperTargetProof.lastRevision, { recordId: 'nested', binding: { gameRound: 9, targetRank: 2, targetId: 'C' } });
+  for (const payload of [null, {}, { gameRound: '9', targetRank: 2, targetId: 'B' },
+    { gameRound: 9, targetRank: 2, targetId: '' }, { hits: [{ targetId: 'B' }] }]) {
+    applyReviewProof(viper.records.reviewProof, review, { id: 'incomplete', kind: 'request_revision', payload });
+    assert.deepEqual(review.viperTargetProof.lastRevision, { recordId: 'incomplete' });
+  }
+});

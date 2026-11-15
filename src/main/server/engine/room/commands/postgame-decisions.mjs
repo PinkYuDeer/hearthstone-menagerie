@@ -11,7 +11,7 @@ import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mj
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
-import { recordPandaReviewProof } from '#server/engine/room/records/animal-review-proofs.mjs';
+import { recordAnimalReviewProof } from '#server/engine/room/records/animal-review-proofs.mjs';
 import { bindExecutionPenalty, reviewExecutionPenalty } from '#server/engine/rules/kernel/execution-penalties.mjs';
 
 const clone = structuredClone;
@@ -181,7 +181,7 @@ const commands = [
         const audit = { id: saved.id, kind: saved.kind, payload: clone(use.payload),
           createdAt: ctx.at, scope: clone(ctx.scope), actor: actor(ctx), note: value.note };
         use.judgeUpdates = [...(use.judgeUpdates ?? []), audit];
-        recordPandaReviewProof(use, audit);
+        Object.assign(use, recordAnimalReviewProof(use, audit, RULE_SET.animals.find(row => row.key === value.grant.animalKey)));
       }
       return /** @satisfies {DraftRecordPatch} */ (
 { 'current.records.decisions.declarationReviews': reviews,
