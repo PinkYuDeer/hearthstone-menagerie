@@ -33,6 +33,16 @@ async function declarationProgram() {
     const filename = path.join(entry.parentPath, entry.name), relative = path.relative(rules, filename);
     files.set(canonical(path.join(target, relative)), await fs.readFile(filename, 'utf8'));
   }
+  const declarations = path.join(rules, 'declaration-types.d.ts');
+  files.set(canonical(declarations), await fs.readFile(declarations, 'utf8'));
+  const records = path.join(root, 'src/main/server/engine/room/records');
+  for (const name of await fs.readdir(records)) {
+    if (!name.endsWith('.d.ts')) continue;
+    const filename = path.join(records, name);
+    files.set(canonical(filename), await fs.readFile(filename, 'utf8'));
+  }
+  const repository = path.join(root, 'src/main/server/ingest/integration/observation-repository-types.d.ts');
+  files.set(canonical(repository), await fs.readFile(repository, 'utf8'));
   files.set(canonical(path.join(target, 'contracts.mjs')), await text('contracts.mjs'));
   return { files, sourceFiles };
 }
