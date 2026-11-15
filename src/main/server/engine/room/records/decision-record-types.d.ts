@@ -1,5 +1,4 @@
 import type { FactActor, FactKind, FactScope, JsonValue, ManualFactValues } from './fact-record-types.js';
-import type { DeclarationPayloadByAnimal } from './declaration-record-types.js';
 
 /** J contains recorded rulings. Missing historical leaves stay missing; factories create new games only. */
 export type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'revoked';
@@ -30,9 +29,7 @@ export interface DeclarationReviewPayloadByAnimal {
   panda: { overrides?: PandaOverride[]; simultaneousPlayerIds?: string[]; targetId?: never };
   viper: { targetId: string; overrides?: never; simultaneousPlayerIds?: never };
 }
-export type ReviewAnimal = keyof DeclarationPayloadByAnimal;
-export type DeclarationReviewPayload<K extends ReviewAnimal> =
-  K extends keyof DeclarationReviewPayloadByAnimal ? DeclarationReviewPayloadByAnimal[K] : never;
+export type DeclarationReviewPayload = DeclarationReviewPayloadByAnimal[keyof DeclarationReviewPayloadByAnimal];
 export interface AbilityReviewReference {
   animalKey: string; playerId: string; ownerId?: string; actorType?: 'player' | 'god';
   /** Original historical copy FK only; absence is never inferred from current grants. */
@@ -60,8 +57,8 @@ export interface DeclarationReviewState {
   /** Immutable original audit snapshots may include prior S/J/Q/O; they are never current inputs or receipts. */
   judgeUpdates?: DecisionAuditRecord[];
 }
-export type DeclarationReview<K extends ReviewAnimal = ReviewAnimal> = DeclarationReviewState & {
-  payload?: DeclarationReviewPayload<K>;
+export type DeclarationReview = DeclarationReviewState & {
+  payload?: DeclarationReviewPayload;
 };
 
 /** A review may qualify either a same-id human claim or a same-id automatic observation, or both.

@@ -73,7 +73,7 @@ function schemaValue(value, schema, path = 'payload') {
 export function validateSchemaValue(value, schema, path = 'payload') { return schemaValue(value, schema, path); }
 
 /** @param {DeclarationRoom} room
- * @param {{payload?: {targetId?: string | number}} | null} [copy] */
+ * @param {DeclarationUse | null} [copy] */
 function ignoresPool(ruleSet, room, selectedKey, copy = null) {
   const selected = animalDefinitionFor(selectedKey, ruleSet);
   const donor = copy?.payload?.targetId == null ? null : draftPick(room, copy.payload.targetId);

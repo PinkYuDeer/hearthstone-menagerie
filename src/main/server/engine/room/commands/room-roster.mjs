@@ -334,7 +334,7 @@ export function animalRefreshAvailability(room, playerId, { allowDemo = false } 
     if (copied && (data.targetId === playerId || data.copiedAnimalKey === expectedAnimalKey)) return unavailable('当前动物已被其他技能关联，不能再刷新');
     const effect = restrictions?.find(row => row.useId === request.id);
     if (!effect || effect.unknown) return unavailable('已有技能等待核对，暂时不能刷新动物');
-    if (data.targetId === playerId || data.targetIds?.includes(playerId)
+    if (data.targetId === playerId || Array.isArray(data.targetIds) && data.targetIds.includes(playerId)
       || effect.targetIds.includes(playerId) || effect.originalTargetIds.includes(playerId)) return unavailable('当前动物已被其他技能关联，不能再刷新');
   }
   if (!animalRefreshCandidates(room).length) return unavailable('当前没有可刷新的随机动物');

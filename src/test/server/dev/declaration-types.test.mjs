@@ -94,8 +94,21 @@ export default defineAnimal({ paramsSchema: ${expression} });`;
     /Unsupported declaration syntax/u);
 });
 
-test('all current declarations type-check; twelve intentional data errors fail while wrong behavior bodies stay opaque', async () => {
+test('all current declarations and generic record payloads type-check; twelve intentional data errors fail while behavior stays opaque', async () => {
   const { files, sourceFiles } = await declarationProgram();
+  files.set(canonical(path.join(root, 'src/test/server/dev/declaration-records.typecheck.ts')), `
+import type { DeclarationPayload, DeclarationUse } from '../../../main/server/engine/room/records/declaration-record-types.js';
+const empty: DeclarationPayload = {};
+const payload: DeclarationUse['payload'] = { nextInput: { enabled: true, values: [1, 'value', null] }, copiedAnimalKey: 'test-ability' };
+const copyKey: string | undefined = payload.copiedAnimalKey;
+// @ts-expect-error: persisted declaration content must be JSON data, not behavior.
+const behavior: DeclarationPayload = { nextInput: { execute() {} } };
+// @ts-expect-error: the copied ability coordinate remains a string, not an arbitrary JSON value.
+const badCopy: DeclarationPayload = { copiedAnimalKey: 42 };
+// @ts-expect-error: a declaration payload is an object, not a top-level array.
+const array: DeclarationPayload = [];
+void [empty, payload, copyKey, behavior, badCopy, array];
+`);
   const mutations = [
     ['animals/elephant.mjs', "copy: 'allowed'", "copy: 'copyTypo'", 2322],
     ['facts/armor-initial.mjs', '"scope":"game"', '"scope":"gameTypo"', 2322],
