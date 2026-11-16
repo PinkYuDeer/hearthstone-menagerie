@@ -2,7 +2,7 @@
 /** @typedef {import('./records/receipt-record-types.js').CommandReceiptInput} CommandReceiptInput */
 /** @typedef {import('./records/receipt-record-types.js').DeliveryReceiptInput} DeliveryReceiptInput */
 /** The sole derivation boundary. Commands return record patches, never results. */
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { ROOT_RECORD_FIELDS, persistentRoom } from '#server/engine/room/records/persistence.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
@@ -15,7 +15,7 @@ import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { canonicalText, isImmutable } from '#server/engine/rules/shared/immutable.mjs';
 import { deriveGodBinding } from '#server/engine/rules/adapters/god-binding.mjs';
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
-import { allocateObligationGenerations } from '#server/engine/room/records/receipts.mjs';
+import { allocateObligationGenerations, findCommandOperation } from '#server/engine/room/records/receipts.mjs';
 import { recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
 import { authenticate, authorize, reject, INGEST_CAPABILITY_COMMANDS, authorizeIngestEntry } from '#server/engine/room/authority.mjs';
 import { projectRoom, projectFinishedRoom, assertProjectionPatch, cumulativeTotals } from '#server/engine/room/projection.mjs';
@@ -189,6 +189,9 @@ function immutableArchives(before, work, command) {
     if (!command.appendArchives || !Array.isArray(nextValue) || nextValue.length !== oldValue.length + 1
         || !oldValue.every((row, index) => isDeepStrictEqual(row, nextValue[index])))
       throw new TypeError('Archived games cannot be changed by a record command');
+    const appended = nextValue.at(-1), section = name === 'rounds' ? appended : appended?.current;
+    if (!isDeepStrictEqual(section?.records?.receipts?.commandOperations, before.current.records.receipts.commandOperations))
+      throw new TypeError('Command operation receipts are executor-owned');
   }
 }
 const recordShapes = {
@@ -322,6 +325,13 @@ function patchRecords(work, patch, command, options) {
     for (const part of parts.slice(0, -1)) target = target[part] ??= {};
     target[parts[parts.length - 1]] = copy(value);
   }
+  if (own(patch, 'current')) {
+    const operations = work.current.records.receipts.commandOperations;
+    const fromArchive = command.type === 'finish_match' ? work.rounds?.at(-1)?.records?.receipts?.commandOperations : undefined;
+    if (!isDeepStrictEqual(operations, previousInputs.receipts.commandOperations)
+      && !(command.resetCurrent && (operations === undefined || isDeepStrictEqual(operations, fromArchive))))
+      throw new TypeError('Command operation receipts are executor-owned');
+  }
   if (own(patch, 'current.records.decisions.declarationReviews') || own(patch, 'current')) checkDeclarationReviewShapes(work, previousInputs, options);
   checkInputRecords(work.current.records, command.resetCurrent && patch && own(patch, 'current') ? undefined : previousInputs, options);
   // Whole-collection writes may not smuggle projected skill fields.
@@ -417,9 +427,10 @@ function revision(room, payload, replay = false) {
   if (!Number.isSafeInteger(payload.revision) || payload.revision < 0 || payload.revision > room.revision
       || payload.revision !== room.revision && !context && !replay) reject('房间已更新，请刷新后重试', 409);
 }
-function operationIdentity(room, actor, payload) {
-  return encoded({ actor: select(actor, ['role', 'id', 'playerId', 'capability']), type: payload.type, scope: scopeOf(room), content: Object.fromEntries(Object.entries(payload)
-    .filter(([key]) => !['revision', 'operationId'].includes(key))) });
+function operationDigest(room, actor, payload) {
+  const content = Object.fromEntries(Object.entries(payload).filter(([key]) => !['revision', 'operationId'].includes(key)));
+  return createHash('sha256').update(encoded({ actor: select(actor, ['role', 'id', 'playerId', 'capability']),
+    type: payload.type, scope: scopeOf(room), content })).digest('hex');
 }
 export function initializeEngine(engine, options = {}) {
   const observationRepository = options.observationRepository ?? createObservationRepository();
@@ -551,17 +562,19 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   const operationId = payload.operationId;
   if (operationId != null && (typeof operationId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(operationId)))
     reject('请提供有效的操作编号', 400);
-  const identity = operationIdentity(before, actor, payload);
+  const digest = operationId ? operationDigest(before, actor, payload) : null;
   const prior = operationId && lookup(lookup(rt.state.operations, roomId), operationId);
-  if (prior) {
-    if (prior.identity !== identity) reject('该操作编号已用于其他内容或对局', 409);
-    return copy(prior.result);
+  const saved = operationId && !prior && findCommandOperation(before, operationId);
+  const suppliedToken = typeof supplied === 'string' ? supplied : supplied?.token;
+  const viewer = { ...actor, token: suppliedToken ?? null };
+  if (prior || saved) {
+    if ((prior ?? saved).digest !== digest) reject('该操作编号已用于其他内容或对局', 409);
+    return prior ? copy(prior.result) : sync(rt.publicRoom(readonly(observationRoom(rt, before)), viewer));
   }
   revision(before, payload);
   if (command.phases && !command.phases.includes(before.phase)) reject(`当前阶段不能执行此操作（${before.phase}）`, 409);
   if (before.phase === 'finished' && !command.allowFinished) reject('已归档的对局不能修改', 409);
   const previous = readonly(observationRoom(rt, before)), work = copyRoom(before), frozenPayload = readonly(copy(payload));
-  const suppliedToken = typeof supplied === 'string' ? supplied : supplied?.token;
   const at = rt.now(), ctx = Object.freeze({ actor, at, id: rt.id, token: rt.token, randomInt: rt.randomInt,
     observationSources: rt.observationTransaction,
     session: suppliedToken == null ? null : readonly(copy(lookup(rt.state.sessions, suppliedToken))),
@@ -607,11 +620,19 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   else project(rt, work, derivation ?? derive(rt, work), at);
   if (command.resetCurrent && ['draw', 'ban', 'pick'].includes(work.phase)) work.current.records.receipts.obligations = {};
   immutableArchives(before, work, command);
+  // A reset with no archive (such as abandoning a game) must not free used IDs.
+  const carried = command.resetCurrent ? (before.current.records.receipts.commandOperations ?? [])
+    .filter(row => !findCommandOperation(work, row.id)) : [];
+  if (carried.length || operationId && digest) {
+    const receipts = work.current.records.receipts;
+    receipts.commandOperations = [...(receipts.commandOperations ?? []), ...carried,
+      ...(operationId && digest ? [{ id: operationId, digest }] : [])];
+  }
   work.revision = before.revision + 1;
   // Rendering and replay-result cloning must also succeed before either commit.
-  const rendered = sync(rt.publicRoom(readonly(observationRoom(rt, work)), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null }));
+  const rendered = sync(rt.publicRoom(readonly(observationRoom(rt, work)), viewer));
   const result = output.result === undefined ? rendered : copy(output.result);
-  const operation = operationId ? { identity, result: copy(result) } : null;
+  const operation = operationId ? { digest, result: copy(result) } : null;
   // Operation results are immutable values: a shallow copy is enough because the
   // prior results are never mutated, only read back through copy(prior.result).
   const committed = copyRoom(work), operations = { ...(lookup(rt.state.operations, roomId) ?? {}) };
@@ -669,6 +690,7 @@ function containerTransaction(engine, definition, payload) {
       const value = path.split('.').reduce((parent, key) => parent?.[key], record);
       if (value != null && fields && path !== 'current.records.decisions.declarationReviews') checkRecordShape(path, value, rt.options);
     }
+    if (own(record.current?.records?.receipts, 'commandOperations')) throw new TypeError('Command operation receipts are executor-owned');
     checkDeclarationReviewShapes(record, null, rt.options);
     checkInputRecords(record.current.records, undefined, rt.options);
     const work = { ...records(record), meta: { ...copyMeta(record.meta), discardedAttempts: [] }, rounds: [] };

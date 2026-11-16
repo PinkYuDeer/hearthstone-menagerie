@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { accountStats } from '#server/accounts/account-stats.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { temporaryRoot } from '#server/paths.mjs';
@@ -147,6 +148,54 @@ test('finished SQLite restart reconstructs all views from frozen results without
     assert.equal(JSON.stringify(rebuilt.storedRoom(id).rounds), archive);
     persistRoomTransition(reopened, id, reopened.state, rebuilt.checkpoint());
     assert.equal(reopened.db.prepare('SELECT state FROM rooms WHERE id = ?').get(id).state, storedBefore);
+  } finally { reopened.db.close(); }
+});
+
+test('SQLite operation receipts survive a failed save and replay after reopening without applying the command again', async t => {
+  const f = await fixture(t), id = f.first.id;
+  const payload = (title, operationId) => ({ type: 'rename_room', title, operationId, revision: f.engine.storedRoom(id).revision });
+  const applied = payload('First committed rename', 'store-rename-applied-01');
+  const first = await f.transaction(id, () => f.engine.action(id, f.judge.token, applied));
+  assert.equal(first.title, applied.title);
+  assert.equal(first.revision, applied.revision + 1);
+  // Make the currently authorized view visibly different from the original response.
+  await f.transaction(id, () => f.act(id, 'rename_room', { title: 'Current committed rename' }));
+  const before = f.engine.roomState(id), storedBefore = f.row(id);
+  const operations = room => room.current.records.receipts.commandOperations;
+  const [receipt, ...extras] = operations(JSON.parse(storedBefore));
+  assert.deepEqual(extras, []);
+  assert.deepEqual(receipt, { id: applied.operationId, digest: receipt.digest });
+  assert.match(receipt.digest, /^[a-f0-9]{64}$/);
+  const failed = payload('Retried after rollback', 'store-rename-failed-01'), error = new Error('operation save failed');
+  await assert.rejects(f.transaction(id, () => f.engine.action(id, f.judge.token, failed), () => assert.fail('failed save published'), {
+    persistExtra() { throw error; },
+  }), caught => caught === error);
+  assert.deepEqual(f.engine.roomState(id), before, 'failed save must not leave its credentials or command effects in RAM');
+  assert.equal(f.row(id), storedBefore, 'failed save must not replace the committed SQL receipt');
+  const current = f.engine.getRoom(id, f.judge.token);
+  assert.notEqual(current.title, first.title);
+  assert.deepEqual(await f.transaction(id, () => f.engine.action(id, f.judge.token, applied)), current);
+  assert.equal(f.row(id), storedBefore);
+  f.close();
+  const reopened = openRoomStore(f.sqliteFile, {});
+  try {
+    let derives = 0;
+    const engine = new RoomEngine(reopened.state, { now: () => '2026-11-11T12:00:00.000Z',
+      derive(set, room) { derives++; return deriveScores(set, room); } });
+    const { transaction } = createRoomTransactions({ engine, store: reopened });
+    const row = () => reopened.db.prepare('SELECT state FROM rooms WHERE id = ?').get(id).state;
+    const transact = action => transaction(id, () => engine.action(id, f.judge.token, action));
+    const baseline = derives, revision = engine.roomState(id).revision;
+    assert.deepEqual(await transact(applied), engine.getRoom(id, f.judge.token));
+    await assert.rejects(transact({ ...applied, revision, title: 'Conflicting reuse' }), { status: 409 });
+    assert.equal(derives, baseline);
+    assert.equal(engine.roomState(id).revision, revision);
+    assert.equal(row(), storedBefore);
+    const retried = await transact(failed);
+    assert.equal(retried.title, failed.title);
+    assert.equal(retried.revision, revision + 1);
+    assert.equal(derives, baseline + 1);
+    assert.deepEqual(operations(JSON.parse(row())).map(entry => entry.id), [applied.operationId, failed.operationId]);
   } finally { reopened.db.close(); }
 });
 

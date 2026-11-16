@@ -269,9 +269,12 @@ export interface CollaborationProjectionOptions {
   judgeIds?: string[]; receiptWindow?: {kind:string;firstRound:number;lastRound:number;gameRound:number|null;
     state:'closed'|'unknown'|'upcoming'|'expired'|'active';receiptRequired:boolean;blocksProgress:boolean};
 }
+export interface CommandOperation { id: string; digest: string }
+
 /** Each optional leaf reflects actual missing historical input; readers must never create missing receipts. */
 export interface ReceiptRecords {
   declarationReceipts?: DeclarationReceipt[];
+  commandOperations?: CommandOperation[];
   ruleFactOperations?: RuleFactOperation[];
   settlementFactOperations?: SettlementFactOperation[];
   notificationConfirmations?: NotificationConfirmation[];
@@ -279,5 +282,5 @@ export interface ReceiptRecords {
   obligations?: DurableObligationRecords;
 }
 /** New games only. No restore/conversion function may silently apply this initializer to saved records. */
-export type InitializedReceiptRecords = Required<ReceiptRecords>;
-export type ReceiptLeafPatch = { [K in keyof ReceiptRecords as `current.records.receipts.${K}`]?: ReceiptRecords[K] };
+export type InitializedReceiptRecords = Required<Omit<ReceiptRecords, 'commandOperations'>> & Pick<ReceiptRecords, 'commandOperations'>;
+export type ReceiptLeafPatch = { [K in Exclude<keyof ReceiptRecords, 'commandOperations'> as `current.records.receipts.${K}`]?: ReceiptRecords[K] };

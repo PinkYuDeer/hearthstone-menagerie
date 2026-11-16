@@ -18,6 +18,15 @@ export function createReceiptRecords() {
   };
 }
 
+/** @param {DraftRoom} room @param {string} id */
+export function findCommandOperation(room, id) {
+  for (const section of [room.current, ...(room.rounds ?? []), ...(room.meta?.discardedAttempts ?? []).map(attempt => attempt.current)]) {
+    const found = section?.records?.receipts?.commandOperations?.find(row => row.id === id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /** @param {import('./receipt-record-types.js').DurableObligationRecord | undefined} record */
 function lastDefinition(record) {
   const last = record?.history?.at(-1);
