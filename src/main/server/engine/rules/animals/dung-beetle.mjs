@@ -102,7 +102,7 @@ function eligibleVoters(room) {
   const rankings = room.current?.rankings ?? [];
   const ids = (room.players ?? []).map(player => player.id);
   if (rankings.length !== 8 || new Set(rankings).size !== 8 || rankings.some(id => !ids.includes(id))) return [];
-  return [{ kind: 'god', id: room.god?.id ?? 'god' },
+  return [{ kind: 'god', id: room.roster?.god?.id ?? 'god' },
     ...rankings.slice(0, params.topVoters).map(id => ({ kind: 'player', id }))];
 }
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
@@ -126,7 +126,7 @@ const registrations = [
 // 记录：只暴露当局真实上帝席身份，票和更正仍由通用 abilityInputs 审计读取。
 const records = {
   decisions(room, _use, { id }) {
-    return [{ kind: 'ballotAudience', useId: id.useId, instanceId: id.instanceId, godId: room.god?.id ?? 'god' }];
+    return [{ kind: 'ballotAudience', useId: id.useId, instanceId: id.instanceId, godId: room.roster?.god?.id ?? 'god' }];
   },
 };
 

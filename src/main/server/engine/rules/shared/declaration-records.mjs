@@ -1,7 +1,7 @@
 /** Direct readers for orthogonal declaration inputs and their review/receipt anchors.
  * No legacy declaration is reconstructed here. */
 /** Read-only records accept current and archived games without initializing historical J leaves.
- * @typedef {{current: import('../../room/records/room-record-types.js').DraftRound, god?:{id:string}}} DeclarationReadRoom */
+ * @typedef {{current: import('../../room/records/room-record-types.js').DraftRound, roster?:{god?:{id:string}|null}}} DeclarationReadRoom */
 /** @typedef {import('../../room/records/declaration-record-types.js').DeclarationUse} DeclarationUse */
 
 /** @param {DeclarationReadRoom} room

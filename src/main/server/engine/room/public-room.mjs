@@ -172,7 +172,7 @@ export function publicRoomSummary(room) {
   if (room.meta?.testRoom?.enabled) summary.betaTest = { enabled: true };
   if (phase === 'finished') {
     const stats = standingStats(room), winnerIds = new Set(room.winnerIds ?? []);
-    summary.winners = [...players, ...(room.god ? [room.god] : [])].filter(player => winnerIds.has(player.id))
+    summary.winners = [...players, ...(room.roster?.god ? [room.roster?.god] : [])].filter(player => winnerIds.has(player.id))
       .map(player => ({ id: player.id, name: player.name, score: stats[player.id].total }));
   }
   return summary;
@@ -188,7 +188,8 @@ function publicSnapshot(room, options = {}) {
     ...(Object.hasOwn(room.roster ?? {}, 'seatHistory') ? { seatHistory: room.roster.seatHistory } : {}),
     ...(Object.hasOwn(room.roster ?? {}, 'lastMembershipChange') ? { lastMembershipChange: room.roster.lastMembershipChange } : {}),
     ...(Object.hasOwn(room.roster ?? {}, 'judges') ? { judges: room.roster.judges } : {}),
-    ...(room.god && Object.hasOwn(room.roster?.god ?? {}, 'automatic') ? { god: { ...room.god, automatic: room.roster.god.automatic } } : {}),
+    ...(Object.hasOwn(room.roster ?? {}, 'god') ? { god: room.roster.god == null ? room.roster.god
+      : selected(room.roster.god, ['id', 'name', 'automatic']) } : {}),
     current: { ...room.current } }, room);
   delete result.meta;
   delete result.roster;
@@ -221,8 +222,8 @@ function postgamePreparation(room, options = {}) {
   const armorChecks = clone(projection?.armorChecks ?? null);
   const settlementPendingCount = projection?.settlementPendingCount ?? null;
   const participants = [], pandaReviews = [];
-  for (const participant of [...(room.players ?? []), room.god].filter(Boolean)) {
-    const god = participant.id === room.god?.id;
+  for (const participant of [...(room.players ?? []), room.roster?.god].filter(Boolean)) {
+    const god = participant.id === room.roster?.god?.id;
     const selected = god ? room.current?.records.draft.godAnimalKey : room.current?.records.draft.picks?.[participant.id];
     const source = {
       playerId: god ? room.current?.god?.boundPlayerId ?? null : participant.id,
@@ -258,7 +259,7 @@ function postgamePreparation(room, options = {}) {
     // waiting postgame check keeps the participant waiting but is not a missing declaration.
     const declarationWaiting = required && status === 'waiting';
     const ownChecks = [...(combatChecks ?? []), ...(armorChecks ?? [])].filter(check =>
-      (check.participantId ?? (check.kind === 'god' ? room.god?.id : check.playerId)) === participant.id);
+      (check.participantId ?? (check.kind === 'god' ? room.roster?.god?.id : check.playerId)) === participant.id);
     if (ownChecks.length) {
       required = true;
       if (ownChecks.some(check => check.status === 'pending') || status === 'pending') status = 'pending';
@@ -431,7 +432,7 @@ function projectSkill(room, request, viewer, confirmed, revealed, options = {}) 
 }
 
 function knowsParticipantAbility(room, participant, viewer, revealed, options) {
-  const god = participant.id === room.god?.id;
+  const god = participant.id === room.roster?.god?.id;
   const selectedRole = god ? room.current.records.draft.godAnimalKey : room.current.records.draft.picks?.[participant.id];
   const copy = pageSkills(room, options).find(request => request.status === 'approved'
     && request.kind === 'copy' && (god
@@ -444,8 +445,8 @@ function knowsParticipantAbility(room, participant, viewer, revealed, options) {
 
 function privatePreparation(preparation, room, viewer, revealed, options) {
   if (!preparation || viewer.isJudge || revealed) return preparation;
-  const hidden = new Set([...(room.players ?? []), room.god].filter(Boolean).filter(person => {
-    const selectedRole = person.id === room.god?.id ? room.current.records.draft.godAnimalKey : room.current.records.draft.picks?.[person.id];
+  const hidden = new Set([...(room.players ?? []), room.roster?.god].filter(Boolean).filter(person => {
+    const selectedRole = person.id === room.roster?.god?.id ? room.current.records.draft.godAnimalKey : room.current.records.draft.picks?.[person.id];
     return definitionForRole(selectedRole, options)?.selection
       && !knowsParticipantAbility(room, person, viewer, revealed, options);
   }).map(person => person.id));
@@ -460,7 +461,7 @@ function privatePreparation(preparation, room, viewer, revealed, options) {
   preparation.confirmedCount = required.filter(person => person.status === 'approved').length;
   preparation.pendingCount = required.filter(person => person.status === 'pending').length;
   preparation.waitingIds = preparation.waitingIds?.filter(id => !hidden.has(id)) ?? [];
-  const visibleCheck = check => !hidden.has(check.participantId ?? (check.kind === 'god' ? room.god?.id : check.playerId));
+  const visibleCheck = check => !hidden.has(check.participantId ?? (check.kind === 'god' ? room.roster?.god?.id : check.playerId));
   for (const field of ['combatChecks', 'armorChecks'])
     if (Array.isArray(preparation[field])) preparation[field] = preparation[field].filter(visibleCheck);
   if (Array.isArray(preparation.combatChecks)) {
@@ -478,8 +479,8 @@ function privatePreparation(preparation, room, viewer, revealed, options) {
 function publicSkillStates(room, viewer = {}, revealed = false, options = {}) {
   const result = {}, instances = deriveGrants(room, options);
   const stage = ({ pregame: 'pre', playing: 'during', postgame: 'post' })[room.phase];
-  for (const participant of [...room.players, room.god].filter(Boolean)) {
-    const god = participant.id === room.god?.id;
+  for (const participant of [...room.players, room.roster?.god].filter(Boolean)) {
+    const god = participant.id === room.roster?.god?.id;
     const requests = pageSkills(room, options).filter(request => god ? request.actorType === 'god' : request.actorType !== 'god' && request.playerId === participant.id);
     const selectedRole = god ? room.current.records.draft.godAnimalKey : room.current.records.draft.picks?.[participant.id];
     const copy = requests.find(request => request.status === 'approved' && request.kind === 'copy');
@@ -545,7 +546,7 @@ function damageReportSource(room, report, options = {}) {
     ? candidates.find(request => request.id === report.skillRequestId)
     : candidates.length === 1 ? candidates[0] : null;
   const referenced = pageSkills(room, options).find(request => request.id === report.skillRequestId);
-  const god = report.actorType === 'god' || report.ownerId === room.god?.id || referenced?.actorType === 'god' || source?.actorType === 'god' || (!source && !report.skillRequestId && candidates.some(request => request.actorType === 'god'));
+  const god = report.actorType === 'god' || report.ownerId === room.roster?.god?.id || referenced?.actorType === 'god' || source?.actorType === 'god' || (!source && !report.skillRequestId && candidates.some(request => request.actorType === 'god'));
   return { source, god };
 }
 
@@ -558,7 +559,7 @@ function projectDamageReport(room, report, viewer, revealed, options) {
   if (god) {
     delete result.playerId;
     result.actorType = 'god';
-    result.ownerId = room.god?.id;
+    result.ownerId = room.roster?.god?.id;
   }
   return result;
 }

@@ -151,7 +151,7 @@ test('room conversion upgrades archived actual windows without touching frozen o
 });
 
 test('grants use manual J God binding, preserve actual copy identity, and never repair explicit invalid windows', () => {
-  const input = room(); input.roundNumber = 2; input.god = { id: 'G' };
+  const input = room(); input.roundNumber = 2; (input.roster ??= {}).god = { id: 'G' };
   input.current.records.draft.godAnimalKey = 'parrot'; input.current.records.draft.picks = { A: 'deer', B: 'bear' };
   input.current.records.facts.physicalPlacements = ids;
   input.current.records.decisions.godBinding = { playerId: 'A', actor: judge, gameRound: 8 };

@@ -41,7 +41,7 @@ function server(ctx, kind = 'declaration') { return ctx.actor.role === 'companio
 /** @param {DeclarationRoom} room */
 function godOwner(room, ctx) {
   if (server(ctx)) return;
-  if (ctx.session?.role !== 'judge' || ctx.session.name !== room.god?.name || ctx.actor.role !== 'judge')
+  if (ctx.session?.role !== 'judge' || ctx.session.name !== room.roster?.god?.name || ctx.actor.role !== 'judge')
     fail('只有当前上帝本人可以提交自己的共生声明', 403);
 }
 /** @param {DeclarationRoom} room */
@@ -50,7 +50,7 @@ function source(room, payload, ctx, god) {
     godOwner(room, ctx);
     if (room.current.god?.boundPlayerId == null && !(room.roundNumber === 1 && room.phase === 'pregame'))
       fail('请先确认本局共生对象', 409);
-    return { actorType: 'god', ownerId: room.god?.id, playerId: room.current.god?.boundPlayerId ?? null,
+    return { actorType: 'god', ownerId: room.roster?.god?.id, playerId: room.current.god?.boundPlayerId ?? null,
       animalKey: room.current.records.draft.godAnimalKey, kind: payload.kind ?? payload.payload?.mode, payload: clone(payload.payload ?? {}) };
   }
   const own = player(room, ctx);
@@ -157,7 +157,7 @@ function findUse(room, requestId) { return findDeclaration(declarationUses(room)
 function owns(room, use, ctx, allowJudge = false) {
   if (server(ctx)) return;
   if (allowJudge && ctx.actor.role === 'judge' && use.actorType !== 'god') return;
-  if (use.actorType === 'god') { godOwner(room, ctx); if (use.ownerId !== room.god?.id) fail('共生声明所有者已变化', 403); }
+  if (use.actorType === 'god') { godOwner(room, ctx); if (use.ownerId !== room.roster?.god?.id) fail('共生声明所有者已变化', 403); }
   else if (player(room, ctx).id !== use.playerId) fail('只能更改自己的技能声明', 403);
 }
 function withdraw(use, review, ctx, reason, sourceUseId = null) {

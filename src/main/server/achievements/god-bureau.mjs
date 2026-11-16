@@ -36,7 +36,7 @@ export function godServiceEvents(history) {
       const earnedAt = timestamp(round.confirmedAt);
       if (!earnedAt) continue;
       const automaticGod = round.godResult?.automatic === true || round.god?.automatic === true;
-      const primaryName = round.godResult.judgeName ?? round.god?.judgeName ?? room.god?.name ?? room.roster?.creator?.name;
+      const primaryName = round.godResult.judgeName ?? round.god?.judgeName ?? room.roster?.god?.name ?? room.roster?.creator?.name;
       const referees = round.records?.decisions?.referees;
       const participants = Array.isArray(referees) ? referees : [
         { name: primaryName, role: 'god' },
@@ -95,7 +95,7 @@ export function godBureauParticipation(history) {
         const results = Array.isArray(round.results) ? round.results : round.skillResults;
         for (const result of Array.isArray(results) ? results : []) {
           if (!finiteScore(result?.finalScore) || result.kind === 'god'
-            || result.playerId && result.playerId === (round.godResult?.playerId ?? room.god?.id)) continue;
+            || result.playerId && result.playerId === (round.godResult?.playerId ?? room.roster?.god?.id)) continue;
           remember({ name: result.name ?? result.playerName ?? players.get(result.playerId)?.name,
             roomId: room.id, round: round.number, earnedAt, role: 'player' });
         }

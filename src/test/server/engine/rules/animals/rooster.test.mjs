@@ -423,7 +423,7 @@ test('rooster achievements: only a winner with all four positive virtues earns, 
   const entries = ['文', '武', '勇', '仁'].map(virtue => ({ animalKey: 'rooster', requestId: 'virtues',
     playerId: 'A', sourceId: 'A', actorType: 'player', label: `雄鸡·五德·${virtue}`, delta: 1 }));
   const result = { playerId: 'A', rank: 1, trace: entries }, round = { results: [result], records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'rooster' } } } };
-  const room = { god: { name: 'OldFallback#1001' } };
+  const room = { roster: { god: { name: 'OldFallback#1001' } } };
   const helpers = { nameOf: value => typeof value === 'string' ? value.trim().normalize('NFC') : '',
     positive: value => typeof value === 'number' && Number.isFinite(value) && value > 0,
     rawTrace: item => item.trace, traceEntryAllowed: () => true,

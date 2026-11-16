@@ -16,7 +16,7 @@ function create(input) {
   return { engine, actions, calls: () => calls, raw: () => engine.getPrivateRoom('room') };
 }
 function god(input, animal, host = 'D') {
-  input.god = { id: 'GOD', name: 'Judge' };
+  input.roster.god = { id: 'GOD', name: 'Judge' };
   input.current.records.draft.godAnimalKey = animal;
   input.current.records.decisions.godBinding = {
     playerId: host, gameRound: 8, alivePlayerIds: [...ids], rankings: [...ids] };

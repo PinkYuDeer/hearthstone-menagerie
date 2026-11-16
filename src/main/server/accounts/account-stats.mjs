@@ -63,7 +63,7 @@ function detailFor(room, round, result, god = false) {
 }
 
 function standingsFor(room, rounds) {
-  const participants = [...(room.players ?? []), ...(room.god ? [room.god] : [])];
+  const participants = [...(room.players ?? []), ...(room.roster?.god ? [room.roster?.god] : [])];
   const stats = new Map(participants.map(({ id }) => [id, { total: 0, highest: null, scores: Array(rounds.length).fill(null) }]));
   for (const [index, round] of rounds.entries()) {
     for (const result of [...round.results, ...(round.godResult ? [round.godResult] : [])]) {
@@ -87,8 +87,8 @@ function accountMatches(engine, name) {
     const players = allRoomPlayers(room).filter(player => normalizedName(player.name) === accountName);
     const playerIds = new Set(players.map(player => player.id));
     const rounds = settledRounds(room);
-    const ownedGodRounds = rounds.filter(round => round.godResult && normalizedName(round.godResult.judgeName ?? room.god?.name ?? room.roster?.creator?.name) === accountName);
-    const isGod = normalizedName(room.god?.name) === accountName || ownedGodRounds.length > 0;
+    const ownedGodRounds = rounds.filter(round => round.godResult && normalizedName(round.godResult.judgeName ?? room.roster?.god?.name ?? room.roster?.creator?.name) === accountName);
+    const isGod = normalizedName(room.roster?.god?.name) === accountName || ownedGodRounds.length > 0;
     const isJudge = (room.roster?.judges ?? []).some(judge => normalizedName(judge.name) === accountName) || normalizedName(room.roster?.creator?.name) === accountName
       || rounds.some(round => (round.records?.decisions?.referees ?? []).some(referee => normalizedName(referee.name) === accountName));
     if (!players.length && !isGod && !isJudge) continue;
@@ -112,7 +112,7 @@ function accountMatches(engine, name) {
     const totalScore = details.reduce((sum, detail) => sum + detail.finalScore, 0);
     const role = players.length ? 'player' : isGod ? 'god' : 'judge';
     const stats = standingsFor(room, rounds);
-    const participantId = players[0]?.id ?? (isGod ? room.god?.id : null);
+    const participantId = players[0]?.id ?? (isGod ? room.roster?.god?.id : null);
     const standing = stats.get(participantId);
     // A transferred God seat is one tournament participant, but its old and
     // new owners have separate personal histories. Do not give either owner's
@@ -129,12 +129,12 @@ function accountMatches(engine, name) {
     const rolePlaces = {
       player: roleDetails.player.length && stats.get(players[0]?.id)
         ? 1 + [...stats.values()].filter(other => compareStanding(other, stats.get(players[0].id)) > 0).length : null,
-      god: roleDetails.god.length && stats.get(room.god?.id) && !((isGod) && rounds.some(round => round.godResult && !ownedGodRounds.includes(round)))
-        ? 1 + [...stats.values()].filter(other => compareStanding(other, stats.get(room.god.id)) > 0).length : null,
+      god: roleDetails.god.length && stats.get(room.roster?.god?.id) && !((isGod) && rounds.some(round => round.godResult && !ownedGodRounds.includes(round)))
+        ? 1 + [...stats.values()].filter(other => compareStanding(other, stats.get(room.roster?.god?.id)) > 0).length : null,
     };
     const roleTieds = {
       player: rolePlaces.player !== null && [...stats.values()].filter(other => compareStanding(other, stats.get(players[0]?.id)) === 0).length > 1,
-      god: rolePlaces.god !== null && [...stats.values()].filter(other => compareStanding(other, stats.get(room.god?.id)) === 0).length > 1,
+      god: rolePlaces.god !== null && [...stats.values()].filter(other => compareStanding(other, stats.get(room.roster?.god?.id)) === 0).length > 1,
     };
     matches.push({
       roomId: room.id,

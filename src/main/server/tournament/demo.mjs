@@ -418,7 +418,7 @@ export class DemoController {
       playerId: player.id, animalKey: roleOf(room.current.records.draft.picks[player.id]), token: this.botToken(room, player.id),
     }));
     if (room.current.records.draft.godAnimalKey && (room.current.god.boundPlayerId || room.phase === 'pregame')) sources.push({
-      actorType: 'god', ownerId: room.god.id, playerId: room.current.god.boundPlayerId ?? null,
+      actorType: 'god', ownerId: room.roster?.god?.id, playerId: room.current.god.boundPlayerId ?? null,
       animalKey: room.current.records.draft.godAnimalKey, token: judgeToken,
       declarationPhase: phaseStage(room.phase), declaredBeforeBinding: !room.current.god.boundPlayerId,
     });

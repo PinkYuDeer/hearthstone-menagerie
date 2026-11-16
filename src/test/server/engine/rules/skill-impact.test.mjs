@@ -94,7 +94,7 @@ function turtleArchive(origin = 'copy') {
   const archived = { ...current, number: 2, skillTrace: trace,
     results: ids.map(playerId => ({ playerId, skillScore: 0, trace: [] })),
     ...(god ? { godResult: { playerId: 'archived-god', boundPlayerId: 'A', borrowedAnimalKey: current.records.draft.godAnimalKey } } : {}) };
-  return { room: { id: input.id, players: input.players, ...(input.god ? { god: input.god } : {}) }, round: archived };
+  return { room: { id: input.id, players: input.players, ...(input.roster?.god ? { roster: { god: input.roster.god } } : {}) }, round: archived };
 }
 const nativeRows = round => new Map(round.results.map(row => [row.playerId, row]));
 const impact = fixture => accountRoundSkillImpact(fixture.room, fixture.round, fixture.round.results[0]);

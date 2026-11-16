@@ -27,7 +27,7 @@ const copier = definition('test-copy-provider', { archetype: 'meta', copyProvide
 const selector = (symbiosis = 'window') => definition('test-selector', { archetype: 'meta', symbiosis,
   selection: { count: 1, excludeSelf: true, ignoreBans: true }, grants: () => [] });
 const room = (key, godKey = key) => ({ phase: 'pregame', roundNumber: 1, players: ['SOURCE', 'TARGET', 'DONOR'].map(id => ({ id })),
-  god: { id: 'GOD' }, current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { SOURCE: key }, godAnimalKey: godKey } },
+  roster: { god: { id: 'GOD' } }, current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { SOURCE: key }, godAnimalKey: godKey } },
     god: { boundPlayerId: 'TARGET' } } });
 const forbidden = action => assert.throws(action, error => error.status === 409 && error.code === 'symbiosis_forbidden');
 const missingGrant = action => assert.throws(action, error => error.status === 409 && /合法自动授予/.test(error.message));

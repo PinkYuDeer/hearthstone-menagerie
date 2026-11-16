@@ -52,7 +52,7 @@ function settlementArchive(room) {
     || results.some(row => !players.includes(row.playerId) || !Number.isFinite(row.finalScore)
       || !Number.isInteger(row.rank) || row.rank < 1 || row.rank > 8)
     || new Set(results.map(row => row.rank)).size !== 8) reject('结算结果不完整，不能归档空结果', 409);
-  if (room.god && (!snapshot.godResult || snapshot.godResult.playerId !== room.god.id
+  if (room.roster?.god && (!snapshot.godResult || snapshot.godResult.playerId !== room.roster?.god?.id
     || !Number.isFinite(snapshot.godResult.finalScore))) reject('上帝结算结果尚未完整', 409);
   return snapshot;
 }
@@ -69,10 +69,10 @@ function roundReferees(room) {
   const referees = [...(room.current.records.decisions.referees ?? [])];
   for (const judge of room.roster?.judges ?? []) {
     if (!referees.some(referee => referee.name === judge.name)) referees.push({ id: judge.id, name: judge.name,
-      role: judge.name === room.god?.name ? 'god' : 'auxiliary',
+      role: judge.name === room.roster?.god?.name ? 'god' : 'auxiliary',
       ...(judge.joinedAt ? { joinedAt: judge.joinedAt } : {}) });
   }
-  return referees.map(referee => ({ ...referee, role: referee.name === room.god?.name ? 'god' : 'auxiliary' }));
+  return referees.map(referee => ({ ...referee, role: referee.name === room.roster?.god?.name ? 'god' : 'auxiliary' }));
 }
 /** @param {DraftRoom} room
  * @returns {import('../records/room-record-types.js').DraftRound & { records: DraftRoom['current']['records'] }} */

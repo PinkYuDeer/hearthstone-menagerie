@@ -35,7 +35,7 @@ const anchor = (animalKey, input = {}, review = {}, execution = null) => ({ decl
   execution: execution ? { id: input.id ?? 'use', ...execution } : null });
 const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, decisionInputs = {}, automatic = {}, ...current } = {}, { formal = {}, ...extra } = {}, repository) => {
   const value = { id: 'room', roundNumber: 1, phase: 'playing', meta: { baseScores: [9, 7, 6, 5] },
-    god: { id: 'G' }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), rounds: [],
+    roster: { god: { id: 'G' } }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), rounds: [],
     current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections, godAnimalKey },
       declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []) }, facts: { ...createFactRecords(), ...facts },
       receipts: { ...createReceiptRecords(), declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) } }, ...current }, ...extra };
@@ -426,9 +426,9 @@ test('architecture §5 public actions: native/copy/God skunk → three independe
   g.start(); g.bind();
   const before = structuredClone(g.room()), active = runtime(g.room()).activations.filter(row => row.instance.animalKey === 'skunk');
   assert.deepEqual(active.map(({ source }) => [source.origin, source.useId, source.grantUseId]), [['native', nativeId, null], ['copy', copiedId, grantId], ['symbiosis', godId, null]]);
-  assert.equal(active[2].source.ownerId, g.room().god.id);
+  assert.equal(active[2].source.ownerId, g.room().roster.god.id);
   assert.equal(active[2].source.subjectId, g.subject);
-  assert.equal(active[2].instance.instanceId, instanceIdFor('symbiosis', g.room().god.id, 'skunk'));
+  assert.equal(active[2].instance.instanceId, instanceIdFor('symbiosis', g.room().roster.god.id, 'skunk'));
   assert.deepEqual(derive(RULE_SET, g.room()).links.diagnostics, []);
   assert.deepEqual(g.room(), before);
 });

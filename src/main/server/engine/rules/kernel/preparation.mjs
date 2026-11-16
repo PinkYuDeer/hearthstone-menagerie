@@ -17,9 +17,9 @@ export function projectPreparation(room, derivation, stage, viewer = {}) {
   const checkStatus = check => check.state === 'completed' ? 'approved'
     : metadata(check).pending ? 'pending' : 'waiting';
   const acknowledgements = open.filter(row => row.kind === 'acknowledge' && row.blocks.includes('pregame->playing'));
-  const godMissing = !!room.god && room.current?.records?.draft?.godAnimalKey == null;
-  const participants = [...(room.players ?? []), room.god].filter(Boolean).map(person => {
-    const kind = person.id === room.god?.id ? 'god' : 'player';
+  const godMissing = !!room.roster?.god && room.current?.records?.draft?.godAnimalKey == null;
+  const participants = [...(room.players ?? []), room.roster?.god].filter(Boolean).map(person => {
+    const kind = person.id === room.roster?.god?.id ? 'god' : 'player';
     const declarations = declarationWork.filter(row => row.content.ownerId === person.id);
     const ownChecks = checks.filter(row => row.visibility.includes(person.id));
     const selection = stage === 'pre' ? derivation.preparationInputs.selections?.find(row => row.ownerId === person.id) : null;

@@ -113,7 +113,7 @@ test('God owner submits only chosen ability; prebinding declaration remains orig
   const f = setup(), state = f.engine.serialize();
   state.rooms[f.room.id].current.records.draft.godAnimalKey = 'mouse'; f.engine.restore(state);
   f.act(f.judge, 'request_god_skill', { payload: { targetId: ids(f)[2] } });
-  const use = declarationUses(f.raw())[0]; assert.equal(use.actorType, 'god'); assert.equal(use.ownerId, f.raw().god.id);
+  const use = declarationUses(f.raw())[0]; assert.equal(use.actorType, 'god'); assert.equal(use.ownerId, f.raw().roster.god.id);
   assert.equal(use.playerId, null); assert.equal(use.beforeBinding, true); assert.equal(declarationReview(f.raw(), use).status, 'approved');
   assert.equal(f.raw().current.god.boundPlayerId, null); assert.deepEqual(f.raw().current.records.facts.entries ?? [], []);
 });

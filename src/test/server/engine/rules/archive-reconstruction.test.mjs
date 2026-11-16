@@ -267,13 +267,13 @@ test('archive canonical O scope alone → reconstruct identifiers from archive, 
   source.current = { records: { observations: { scope: { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }, attempt: { id: 'LIVE' } } },
     observationInputs: { scope: { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }, sourceInputs: [],
       snapshot: null, selectedSnapshotAdmission: null, admittedSnapshotAdmissions: [], penalties: [], registrations: [], diagnostics: [] } };
-  source.meta.settings = { skunkDamageMode: 'single' }; source.god = { id: 'LIVE' };
+  source.meta.settings = { skunkDamageMode: 'single' }; (source.roster ??= {}).god = { id: 'LIVE' };
   const before = copy(source), { room: input } = reconstructArchivedGame(source, 0);
   assert.deepEqual(input.observationInputs.scope, scope);
   assert.equal(input.observationInputs, game.observationInputs);
   assert.equal(Object.hasOwn(input.observationInputs, 'formal'), false);
   assert.equal(input.current.records.observations.attempt.id, scope.attemptId);
-  assert.deepEqual(input.meta.settings, {}); assert.equal(input.god, null);
+  assert.deepEqual(input.meta.settings, {}); assert.equal(input.roster.god, null);
   assert.deepEqual(source, before);
 });
 
@@ -370,11 +370,11 @@ test('archive missing archived facts → cannot borrow source current facts, god
   delete game.records.facts.physicalPlacements;
   source.current = copy(game); source.current.rankings = [...ids]; source.current.records.facts.physicalPlacements = [...ids];
   record(source.current, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'live-terminal');
-  source.god = { id: 'live-god' }; source.meta.settings = { skunkDamageMode: 'single' };
+  (source.roster ??= {}).god = { id: 'live-god' }; source.meta.settings = { skunkDamageMode: 'single' };
   source.formalCompanion = { roomRound: 1, gameUuid: 'live-game' };
   const { room: input } = reconstructArchivedGame(source, 0);
   assert.deepEqual(input.current.records.facts.entries, []); assert.equal(input.formalCompanion, undefined);
-  assert.equal(input.god, null); assert.deepEqual(input.meta.settings, {});
+  assert.equal(input.roster.god, null); assert.deepEqual(input.meta.settings, {});
   excluded(source, 'missing-archived-evidence');
 });
 
@@ -383,11 +383,11 @@ test('archive god grant → identity comes only from saved god result, missing i
   const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).god('cat', { bind: 'A' }).productRoom();
   game.god = copy(authored.current.god);
   game.records.draft.godAnimalKey = authored.current.records.draft.godAnimalKey;
-  source.god = { id: 'LIVE' };
+  (source.roster ??= {}).god = { id: 'LIVE' };
   excluded(source, 'missing-archived-input');
   game.godResult = { kind: 'god', playerId: 'archived-judge', judgeName: 'archived judge', automatic: false };
   const { room: input } = reconstructArchivedGame(source, 0);
-  assert.equal(input.god.id, 'archived-judge');
+  assert.equal(input.roster.god.id, 'archived-judge');
   assert.equal(deriveScores(RULE_SET, input).instances.find(row => row.origin === 'symbiosis').owner, 'archived-judge');
 });
 

@@ -70,7 +70,7 @@ function prepare(room, payload, ctx) {
   if (!registration || !registration.phases.includes(room.phase)) reject('当前阶段不支持该登记项', 409);
   const actor = actorRecord(ctx.actor);
   const allowed = registration.actors.some(role => role === 'judge' ? actor.role === 'judge'
-    : role === 'owner' ? instance.origin === 'symbiosis' ? actor.role === 'judge' && actor.name === room.god?.name
+    : role === 'owner' ? instance.origin === 'symbiosis' ? actor.role === 'judge' && actor.name === room.roster?.god?.name
       : actor.role === 'player' && actor.playerId === instance.owner
       : role === 'audience' && actor.role === 'player');
   if (!allowed) reject('没有权限登记本项能力输入', 403);

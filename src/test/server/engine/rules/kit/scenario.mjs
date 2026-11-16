@@ -78,7 +78,7 @@ export class RuleScenario {
     }
     if (type === 'pick') { current.records.draft.picks[player(data.actor)] = data.animalKey; return; }
     if (type === 'god') {
-      this.input.god = { id: data.owner };
+      (this.input.roster ??= {}).god = { id: data.owner };
       current.records.draft.godAnimalKey = data.animalKey;
       current.god = { boundPlayerId: data.bind == null ? null : player(data.bind),
         effectStartRound: data.fromRound, boundAtGameRound: data.fromRound - (this.input.roundNumber === 1 ? 1 : 0),
@@ -89,12 +89,12 @@ export class RuleScenario {
       if (declarationUses(this.input).some(row => row.id === data.id)) throw new TypeError('Declaration identity already exists');
       const god = data.actor === 'god';
       const phase = data.stage == null ? this.input.phase : { pre: 'pregame', during: 'playing', post: 'postgame' }[data.stage];
-      const actorId = god ? this.input.god?.id : player(data.actor);
+      const actorId = god ? this.input.roster?.god?.id : player(data.actor);
       const person = this.input.players.find(row => row.id === actorId);
       const token = `scenario-player:${actorId}`;
-      const name = god ? this.input.god?.name ?? actorId : person?.name;
+      const name = god ? this.input.roster?.god?.name ?? actorId : person?.name;
       const role = god ? 'judge' : 'player';
-      const room = { ...this.input, phase, god: god ? { ...this.input.god, name } : this.input.god,
+      const room = { ...this.input, phase, ...(god ? { roster: { ...this.input.roster, god: { ...this.input.roster?.god, name } } } : {}),
         players: god ? this.input.players : this.input.players.map(row => row === person ? { ...row, sessionToken: token } : row) };
       const commandType = god ? 'request_god_skill' : 'request_skill';
       const command = PREGAME_COMMANDS.find(row => row.type === commandType);
@@ -127,8 +127,8 @@ export class RuleScenario {
       return;
     }
     if (type === 'chooseGodForm') {
-      if (!this.ruleSet || !this.input.god?.id) throw new TypeError('Choose a God animal before selecting its form');
-      const ownerId = this.input.god.id;
+      if (!this.ruleSet || !this.input.roster?.god?.id) throw new TypeError('Choose a God animal before selecting its form');
+      const ownerId = this.input.roster.god.id;
       const [prepare, , confirm] = createAbilitySelectionCommands({ animals: this.ruleSet.animals });
       const ctx = { actor: { role: 'judge', id: ownerId }, at: this.at, randomInt: max => max - 1 };
       const room = { ...this.input, phase: 'pregame' };
@@ -172,8 +172,8 @@ export class RuleScenario {
     if (type === 'withdraw') {
       if (current.records.facts.entries?.some(row => row.id === data.id)) { this.execute('withdrawRecord', { id: data.id, operationId: `withdraw:${data.id}` }); return; }
       const row = use(data.id), command = PREGAME_COMMANDS.find(entry => entry.type === 'resolve_skill');
-      const name = row.actorType === 'god' ? this.input.god?.name ?? this.input.god?.id : 'judge';
-      const room = row.actorType === 'god' ? { ...this.input, god: { ...this.input.god, name } } : this.input;
+      const name = row.actorType === 'god' ? this.input.roster?.god?.name ?? this.input.roster?.god?.id : 'judge';
+      const room = row.actorType === 'god' ? { ...this.input, roster: { ...this.input.roster, god: { ...this.input.roster?.god, name } } } : this.input;
       let ids = 0;
       const ctx = { actor: { role: 'judge', id: name }, session: { role: 'judge', name },
         at: this.at, id: () => `${data.operationId}:audit:${++ids}`, ruleSet: this.ruleSet };
@@ -204,7 +204,7 @@ export class RuleScenario {
   /** Alias for a production request; its declared stage comes from the explicitly loaded animal. */
   declare(actor, payload = {}, { id = `use:${actor}`, operationId = id, status = 'approved', record } = {}) {
     if (status !== 'approved' || record != null) throw new TypeError('Scenario declarations cannot override production acceptance');
-    const god = actor === 'god', source = god ? { actorType: 'god', ownerId: this.input.god?.id,
+    const god = actor === 'god', source = god ? { actorType: 'god', ownerId: this.input.roster?.god?.id,
       playerId: this.input.current.god?.boundPlayerId, animalKey: this.input.current.records.draft.godAnimalKey }
       : { playerId: actor, animalKey: this.input.current.records.draft.picks[actor] };
     const grant = approvedCopy(this.input, source, null, this.ruleSet ?? {});

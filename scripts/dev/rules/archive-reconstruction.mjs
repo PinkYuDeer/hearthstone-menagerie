@@ -87,7 +87,7 @@ function archivedExecutionContext(room, game) {
   const referees = game.records?.decisions?.referees;
   if (referees != null && (!Array.isArray(referees) || referees.some(row => !identity(row?.id))
     || new Set(referees.map(row => row.id)).size !== referees.length)) invalid(['referees']);
-  (room.roster ??= {}).judges = (referees ?? []).map(({ id }) => ({ id }));
+  room.roster.judges = (referees ?? []).map(({ id }) => ({ id }));
   const scope = game.records.observations.scope;
   try { room.current.obligations = recordedObligations(game.records?.receipts?.obligations, scope); }
   catch (_error) { invalid(['obligationRecords']); }
@@ -179,11 +179,10 @@ export function reconstructArchivedGame(sourceRoom, index) {
   }
   // The archive does not save notes separately; notes affect explanation text only (D1).
   decisions.scoreNotes = {};
-  const archived = archivedGod(game), { automatic, ...god } = archived ?? {};
   const room = { id: sourceRoom.id, phase: 'settlement',
     meta: { ...clone(sourceRoom.meta ?? {}), settings: clone(game.settings ?? {}) },
     roundNumber: game.number, players: clone(players),
-    god: archived ? god : null, ...(automatic === undefined ? {} : { roster: { god: { automatic } } }),
+    roster: { god: archivedGod(game) },
     rounds: sourceRoom.rounds.slice(0, index).map(cloneObservationRoom), current };
   if (Object.hasOwn(game, 'observationInputs')) Object.defineProperty(room, 'observationInputs',
     { value: game.observationInputs, enumerable: false });

@@ -123,7 +123,7 @@ const copier = animal('test-copier', { copy: 'forbidden' }, { archetype: 'meta',
   grants: ({ choice, state, copies }) => copies.map(copy => ({ animalKey: copy.animalKey, owner: choice.owner,
     subject: choice.subject, origin: choice.origin === 'symbiosis' ? 'symbiosis' : 'copy',
     state: copy.current ? state : 'revoked', grantWindow: choice.window, sourceUseId: copy.useId })) });
-const room = (definition, { copy = false, roundNumber = 1 } = {}) => ({ players, roundNumber, god: { id: 'GOD' }, current: {
+const room = (definition, { copy = false, roundNumber = 1 } = {}) => ({ players, roundNumber, roster: { god: { id: 'GOD' } }, current: {
   records: { decisions: { ...createDecisionRecords(), declarationReviews: copy ? [{ id: 'copy-use', status: 'approved', reviewAuthority: 'human' }] : [] },  declarations: { ...createDeclarationRecords(), uses: copy ? [submittedUse({ id: 'copy-use', playerId: 'SOURCE', animalKey: copier.key, kind: 'copy',
     payload: { targetId: 'DONOR', copiedAnimalKey: definition.key } })] : [] }, draft: { ...createDraftRecords(), picks: { SOURCE: copy ? copier.key : definition.key, DONOR: definition.key },
     godAnimalKey: definition.key } }, god: { boundPlayerId: 'TARGET' },

@@ -108,7 +108,7 @@ test('chameleon actual commands: lock once across refresh/reconnect, owner propo
 
 test('chameleon actual first-game God choice: available unbound, judge only, host cannot see it, confirmed form keeps round9 window', () => {
   const f = fixture({ native: 'deer' }); f.act('choose_god_role', { animalKey: 'chameleon' });
-  const godId = f.raw().god.id;
+  const godId = f.raw().roster.god.id;
   assert.equal(f.raw().current.god.boundPlayerId ?? null, null);
   assert.throws(() => f.act('prepare_animal_choice', { ownerId: godId }, f.players[0]), { status: 403 });
   f.act('prepare_animal_choice', { ownerId: godId });

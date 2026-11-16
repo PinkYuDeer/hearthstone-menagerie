@@ -151,7 +151,7 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
       const isAutomaticGod = automaticGod(round);
       let savedContext, savedCombatEvents;
       const snapshotForRound = () => savedContext ??= { ...archivedRuleContext(room, round),
-        ...(round.godResult?.playerId ? { god: { id: round.godResult.playerId, name: round.godResult.judgeName } } : {}),
+        ...(round.godResult?.playerId ? { roster: { ...room.roster, god: { id: round.godResult.playerId, name: round.godResult.judgeName } } } : {}),
         players: [...results.keys()].map(id => players.get(id)).filter(Boolean) };
       const helpers = {
         nameOf, finite, positive,

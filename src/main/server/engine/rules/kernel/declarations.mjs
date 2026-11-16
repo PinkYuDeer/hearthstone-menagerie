@@ -83,7 +83,7 @@ function ignoresPool(ruleSet, room, selectedKey, copy = null) {
 /** @param {DeclarationRoom} room */
 function identity(ruleSet, room, declaration) {
   const god = declaration.actorType === 'god';
-  const ownerId = god ? room.god?.id : declaration.playerId;
+  const ownerId = god ? room.roster?.god?.id : declaration.playerId;
   if (god && (!ownerId || declaration.ownerId != null && declaration.ownerId !== ownerId)) fail('共生声明所有者无效', 403);
   if (!god && !room.players?.some(player => player.id === ownerId)) fail('声明选手不存在', 403);
   const selected = god ? room.current?.records?.draft?.godAnimalKey : draftPick(room, ownerId);

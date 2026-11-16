@@ -109,11 +109,11 @@ test('achievement use context: eligibility remains frozen, archived God owner an
     god: { boundPlayerId: 'A', effectStartRound: 9 },
     godResult: { playerId: 'old-god', boundPlayerId: 'A', borrowedAnimalKey: 'probe', judgeName: ' OldJudge#1 ' },
     skillTrace: [{ playerId: 'A', sourceId: 'A', requestId: 'use', animalKey: 'probe', actorType: 'god', ownerId: 'old-god', delta: 1 }],
-  }], { god: { id: 'later-god', name: 'LaterJudge#1' } });
+  }], { roster: { god: { id: 'later-god', name: 'LaterJudge#1' } } });
   const before = structuredClone(input);
   assert.equal(reader.events(input)[0].name, 'OldJudge#1');
   assert.equal(seen.length, 1);
-  assert.equal(seen[0].snapshot.god.id, 'old-god');
+  assert.equal(seen[0].snapshot.roster.god.id, 'old-god');
   assert.equal(seen[0].activeUses[0].declaration, input.rounds[0].records.declarations.uses[0]);
   assert.deepEqual(input, before);
   seen.length = 0;

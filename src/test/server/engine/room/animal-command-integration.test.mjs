@@ -249,7 +249,7 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     const effect = own(deriveScores(scoringRuleSet(spider, { opponents: [parrot] }), g.room())).find(row => row.source.useId === use);
     assert.equal(effect.recipient, g.ids[4]); assert.equal(effect.delta, spider.params.otherKillerPenalty);
     assert.equal(effect.source.origin, 'symbiosis'); assert.equal(effect.source.subjectId, g.ids[3]);
-    assert.equal(effect.source.ownerId, g.room().god.id); assert.equal(effect.source.grantUseId, grant);
+    assert.equal(effect.source.ownerId, g.room().roster.god.id); assert.equal(effect.source.grantUseId, grant);
   });
 }
 
@@ -311,7 +311,7 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     assert.equal(god.length, 3); assert.equal(god.filter(row => row.kind === 'note').length, 1);
     assert.deepEqual(new Set(god.filter(row => row.kind === 'score').map(row => row.delta)), new Set([wolf.params.killReward, wolf.params.deathPenalty]));
     assert.equal(god.every(row => row.source.origin === 'symbiosis' && row.source.grantUseId === grantId
-      && row.source.ownerId === g.room().god.id && row.source.subjectId === g.ids[0]), true);
+      && row.source.ownerId === g.room().roster.god.id && row.source.subjectId === g.ids[0]), true);
     assert.deepEqual(g.room(), before);
   });
 }

@@ -26,7 +26,7 @@ export function settledOutcome(room) {
 export function animalAssignments(room) {
   return (room.rounds ?? []).map(round => ({ game: round.number,
     players: round.results.map(({ playerId }) => ({ playerId, animalKey: round.records.draft.picks[playerId] })),
-    god: { ownerId: room.god.id, animalKey: round.records.draft.godAnimalKey, boundPlayerId: round.god.boundPlayerId ?? null },
+    god: { ownerId: room.roster.god.id, animalKey: round.records.draft.godAnimalKey, boundPlayerId: round.god.boundPlayerId ?? null },
     confirmedForms: Object.entries(round.records.draft.abilitySelections).filter(([, row]) => row.status === 'confirmed')
       .map(([ownerId, row]) => ({ ownerId, actorType: row.actorType, animalKey: row.chosenAnimalKey })),
   }));

@@ -27,7 +27,7 @@ const copier = { ...form('parrot', 7), copyProvider: true, interactions: { ...po
 const rules = createRuleSet([chooser, donor, another, copier]);
 const record = chosen => ({ animalKey: 'elephant', actorType: 'player', options: ['deer', 'mouse', 'parrot'],
   chosenAnimalKey: chosen, status: 'confirmed' });
-const input = () => ({ phase: 'pregame', roundNumber: 1, players: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], god: { id: 'G' },
+const input = () => ({ phase: 'pregame', roundNumber: 1, players: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], roster: { god: { id: 'G' } },
   current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'parrot', C: 'deer' },
     bans: { A: ['deer'] }, abilitySelections: { A: record('deer') } }, declarations: createDeclarationRecords() }, god: {} } });
 const submitted = input => ({ ownerId: input.playerId, actorType: 'player', kind: 'use', payload: {}, revision: 0, withdrawal: { active: false }, origin: 'human', ...input });

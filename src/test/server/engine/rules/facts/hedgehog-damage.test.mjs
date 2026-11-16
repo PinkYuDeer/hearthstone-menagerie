@@ -104,7 +104,7 @@ test('damage qualification: native and God copy → physical facts and pending s
   assert.deepEqual(read(g, native).items.map(row => row.value.gameRound), [2, 9]);
   const approved = effects(g); assert.equal(approved.length, 2);
   const copied = approved.find(row => row.source.origin === 'symbiosis');
-  assert.equal(copied.source.grantUseId, grant); assert.equal(copied.source.ownerId, g.room().god.id);
+  assert.equal(copied.source.grantUseId, grant); assert.equal(copied.source.ownerId, g.room().roster.god.id);
   assert.equal(copied.source.subjectId, g.ids[0]); assert.equal(copied.round, 9);
   assert.equal(copied.recipient, g.ids[7]); assert.equal(copied.delta, hedgehog.params.penalty);
   assert.deepEqual(new Set(copied.refs.map(ref => ref.identity.reportId).filter(Boolean)), new Set([foreign.id, pending.id]));

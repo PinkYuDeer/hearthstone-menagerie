@@ -240,7 +240,7 @@ test('survival.killable historical boundary: copied or God source withdrawal →
     const use = value.current.records.decisions.declarationReviews[0];
     use.abilityRef.animalKey = parrot; use.abilityRef.sourceUseId = 'copy-grant';
     if (god) {
-      value.god = { id: 'god-owner' };
+      (value.roster ??= {}).god = { id: 'god-owner' };
       value.current.records.draft.godAnimalKey = parrot;
       value.current.god = { boundPlayerId: 'p1', effectStartRound: 1 };
       Object.assign(use.abilityRef, { actorType: 'god', ownerId: 'god-owner' });

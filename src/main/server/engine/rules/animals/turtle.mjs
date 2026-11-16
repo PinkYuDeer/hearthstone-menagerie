@@ -89,7 +89,7 @@ function armorOwner(context, playerId, nativeRole, effectRound, {
   if (effectRound != null ? !contains(grant.grantWindow, effectRound) : !fullWindow) return null;
   if (god) {
     const binding = context.current.god;
-    if (context.god?.id !== grant.owner || binding?.boundPlayerId !== playerId
+    if (context.roster?.god?.id !== grant.owner || binding?.boundPlayerId !== playerId
       || !Number.isSafeInteger(binding.boundAtGameRound) || binding.boundAtGameRound < 0
       || (effectRound == null ? binding.boundAtGameRound > 1 : binding.boundAtGameRound > effectRound)
       || context.roundNumber === 1 && (grant.grantWindow.from < KERNEL_PARAMS.symbiosisFirstRound

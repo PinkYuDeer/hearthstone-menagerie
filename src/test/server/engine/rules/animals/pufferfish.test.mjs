@@ -387,7 +387,7 @@ test('puffer archive: unusable trigger throws only when consumed; inactive marke
 test('puffer archive: canonical God window does not revive a trigger before the first effective round', () => {
   for (const gameRound of [8, 10]) {
     const fixture = archiveTriggerRoom([archiveDeath({ manual: true }, { gameRound })], { picks: {} });
-    fixture.room.god = { id: 'J' }; fixture.room.current.god = { boundPlayerId: 'A', effectStartRound: 9 };
+    (fixture.room.roster ??= {}).god = { id: 'J' }; fixture.room.current.god = { boundPlayerId: 'A', effectStartRound: 9 };
     fixture.room.current.records.draft.godAnimalKey = 'pufferfish';
     assert.equal(readArchive(fixture), gameRound === 8 ? 20 : 10);
   }

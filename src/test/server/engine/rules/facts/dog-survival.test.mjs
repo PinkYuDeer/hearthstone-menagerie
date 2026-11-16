@@ -152,7 +152,7 @@ test('survival qualification: native and God copy on one host → same-turn evid
   assert.deepEqual(before.filter(row => row.source.origin === 'native').map(row => row.round).sort((a, b) => a - b), [2, 10]);
   assert.deepEqual(copied.map(row => row.round).sort((a, b) => a - b), [10]);
   for (const effect of copied) {
-    assert.equal(effect.source.subjectId, g.ids[0]); assert.equal(effect.source.ownerId, g.room().god.id);
+    assert.equal(effect.source.subjectId, g.ids[0]); assert.equal(effect.source.ownerId, g.room().roster.god.id);
     assert.equal(effect.source.grantUseId, grant); assert.equal(effect.delta, dog.params.reward);
     assert.equal(effect.recipient, g.ids[0]);
   }

@@ -20,7 +20,7 @@ const animals = [
   { key: 'deer', status: 'released', interactions: { symbiosis: 'window' } },
 ];
 const room = () => ({ id: 'selection-gate', phase: 'pregame', roundNumber: 2,
-  players: [{ id: 'A', name: 'Owner' }, { id: 'B', name: 'Other' }], god: { id: 'J', name: 'Judge' },
+  players: [{ id: 'A', name: 'Owner' }, { id: 'B', name: 'Other' }], roster: { god: { id: 'J', name: 'Judge' } },
   current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' }, godAnimalKey: 'deer' }, declarations: createDeclarationRecords(),
     facts: createFactRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() },
     god: {} } });

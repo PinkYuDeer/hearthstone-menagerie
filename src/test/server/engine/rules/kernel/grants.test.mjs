@@ -12,7 +12,7 @@ import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/share
 const choice = (key, fields = {}) => ({ ownerId: fields.ownerId ?? fields.playerId, actorType: 'player',
   kind: 'use', payload: {}, revision: 0, submittedAt: '2026-11-03T12:00:00.000Z', submittedPhase: 'pre',
   origin: 'human', withdrawal: { active: false }, animalKey: key, ...fields });
-const room = () => ({ players: [{ id: 'A' }, { id: 'B' }], god: { id: 'G' }, roundNumber: 1,
+const room = () => ({ players: [{ id: 'A' }, { id: 'B' }], roster: { god: { id: 'G' } }, roundNumber: 1,
   current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'parrot', B: 'bear' }, godAnimalKey: 'parrot' }, declarations: createDeclarationRecords() },
     god: { boundPlayerId: null } } });
 

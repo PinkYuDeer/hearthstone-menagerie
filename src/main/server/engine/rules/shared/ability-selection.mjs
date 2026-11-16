@@ -24,7 +24,7 @@ export function selectionRecord(room, ownerId) {
 /** @param {DeclarationReadRoom} room */
 export function resolveSelectedAbility(room, source, options = {}) {
   const god = source.actorType === 'god';
-  const ownerId = god ? source.ownerId ?? room.god?.id : source.playerId;
+  const ownerId = god ? source.ownerId ?? room.roster?.god?.id : source.playerId;
   const selected = source.animalKey ?? (god ? room.current?.records?.draft?.godAnimalKey : draftPick(room, ownerId));
   if (selected == null) return null;
   const definition = animalDefinitionFor(selected, options);
@@ -42,7 +42,7 @@ export function selectionHolders(room, options = {}) {
   const choices = (room.players ?? []).filter(player => draftPick(room, player.id) != null)
     .map(player => ({ ownerId: player.id, actorType: 'player', playerId: player.id,
       selectedAnimalKey: draftPick(room, player.id) }));
-  if (room.god?.id && room.current?.records?.draft?.godAnimalKey != null) choices.push({ ownerId: room.god.id,
+  if (room.roster?.god?.id && room.current?.records?.draft?.godAnimalKey != null) choices.push({ ownerId: room.roster?.god?.id,
     actorType: 'god', playerId: room.current.god?.boundPlayerId ?? null,
     selectedAnimalKey: room.current.records?.draft?.godAnimalKey });
   return choices.filter(holder => animalDefinitionFor(holder.selectedAnimalKey, options)?.selection);

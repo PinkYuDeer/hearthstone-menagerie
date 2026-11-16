@@ -113,7 +113,7 @@ function source(room, payload, ctx, allowed) {
       if (copies.length && copies[0].payload.copiedAnimalKey) add(copies[0].payload.copiedAnimalKey, actorType, ownerId);
     };
     choice(room.current.records.draft.picks[subjectId], 'player', subjectId);
-    if (godSubject === subjectId && room.god?.id) choice(room.current.records.draft.godAnimalKey, 'god', room.god.id);
+    if (godSubject === subjectId && room.roster?.god?.id) choice(room.current.records.draft.godAnimalKey, 'god', room.roster?.god?.id);
     for (const use of declarationUses(room).filter(row => activeUse(room, row)
       && (row.actorType === 'god' ? godSubject === subjectId : row.playerId === subjectId))) {
       const animalKey = animalForUse(room, use);

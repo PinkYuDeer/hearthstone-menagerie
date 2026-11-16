@@ -38,7 +38,7 @@ function playerAnimal(room, playerId) {
 }
 function borrowedAnimal(room) {
   return effectiveDefinition(room, room.current.records.draft.godAnimalKey,
-    { actorType: 'god', ownerId: room.god?.id, playerId: room.current.god?.boundPlayerId });
+    { actorType: 'god', ownerId: room.roster?.god?.id, playerId: room.current.god?.boundPlayerId });
 }
 function activeDefinitions(room) {
   return (room.players ?? []).map(player => playerAnimal(room, player.id)).concat(borrowedAnimal(room)).filter(Boolean);
@@ -172,7 +172,7 @@ export function demoAnimalInputPlan(room, judgeToken, { choose = items => items[
       && registration.phases.includes(room.phase));
     if (!registration) continue;
     const audience = [null, ...room.players.map(player => ({ kind: 'player', id: player.id })),
-      ...(room.god ? [{ kind: 'god', id: room.god.id }] : [])];
+      ...(room.roster?.god ? [{ kind: 'god', id: room.roster?.god?.id }] : [])];
     for (const participant of audience) {
       try {
         const basis = registration.basis?.({ room, instance, use, participant, params: definition.params }) ?? {};

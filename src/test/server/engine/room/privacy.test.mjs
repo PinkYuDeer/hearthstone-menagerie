@@ -7,7 +7,7 @@ import { room, setup, command, physicalFact, ids, at } from '#test/server/engine
 // Genuine input records, processed by the default real RULE_SET derivation and
 // public-room boundary. No injected projector or fabricated score output.
 function privateGod(animal, phase) {
-  const input = room({ phase }); input.god = { id: 'GOD', name: 'Judge' };
+  const input = room({ phase }); input.roster.god = { id: 'GOD', name: 'Judge' };
   input.current.records.draft.godAnimalKey = animal; input.current.records.draft.godChosenAt = at;
   input.current.records.decisions.godBinding = { playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at };
   input.current.records.facts.physicalPlacements = [...ids];

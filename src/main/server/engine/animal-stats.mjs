@@ -93,7 +93,7 @@ export function animalStats(engine, animalKey) {
       const godResultIds = new Set();
       for (const result of round.results) {
         if (!result) continue;
-        if (result.kind === 'god' || result.playerId === room.god?.id) {
+        if (result.kind === 'god' || result.playerId === room.roster?.god?.id) {
           godResultIds.add(result.playerId);
           continue;
         }
@@ -104,7 +104,7 @@ export function animalStats(engine, animalKey) {
       // skills never create another selection or score sample for that animal.
       const selectedIds = new Set();
       for (const [playerId, pick] of Object.entries(round.records.draft.picks ?? {})) {
-        if (playerId === room.god?.id || godResultIds.has(playerId) || (playerIds.size && !playerIds.has(playerId))) continue;
+        if (playerId === room.roster?.god?.id || godResultIds.has(playerId) || (playerIds.size && !playerIds.has(playerId))) continue;
         const result = nativeResults.get(playerId);
         if (!playerIds.size && !result) continue;
         if (roleNumber(pick) === requestedRole) selectedIds.add(playerId);
@@ -113,7 +113,7 @@ export function animalStats(engine, animalKey) {
       if (selectedIds.size) bucket.selectedRounds++;
       const effects = attributedEffects(room, round, nativeResults);
       const placementParticipants = new Set([...(playerIds.size ? playerIds : nativeResults.keys())]
-        .filter(id => id !== room.god?.id && !godResultIds.has(id)));
+        .filter(id => id !== room.roster?.god?.id && !godResultIds.has(id)));
       for (const playerId of selectedIds) {
         const result = nativeResults.get(playerId);
         const placement = placementOf(round, result, playerId, placementParticipants);

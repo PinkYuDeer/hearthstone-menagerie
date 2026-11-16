@@ -9,7 +9,7 @@ function fixture(t) {
   const NO_MUTATION = Symbol('shared-no-mutation');
   const player = { id: 'player', sessionToken: 'player-token', seat: 1, connected: true };
   const god = { id: 'god', name: 'God#1' }, helper = { id: 'helper', name: 'Helper#2' };
-  const room = { id: 'room', phase: 'lobby', players: [player], roster: { judges: [god, helper] }, god };
+  const room = { id: 'room', phase: 'lobby', players: [player], roster: { judges: [god, helper], god } };
   let current = room, stopping = false;
   t.mock.method(globalThis, 'setTimeout', (callback, delay) => {
     const timer = { callback, delay, unref() {} };

@@ -128,7 +128,7 @@ export function animalCase(key, source) {
       selfHealth: 40, opponentHealth: 30, damage: 5, ...fields });
     for (let seat = 0; seat < 8; seat++) if ((room.current.records.draft.picks[s.id(seat)]) === 'rooster') battle({ playerId: s.id(seat) });
     if (room.current.records.draft.godAnimalKey === 'rooster' && room.current.god.boundPlayerId)
-      battle({ playerId: room.current.god.boundPlayerId, actorType: 'god', ownerId: room.god.id });
+      battle({ playerId: room.current.god.boundPlayerId, actorType: 'god', ownerId: room.roster.god.id });
     const copied = (room.current.skills ?? []).find(use => use.status === 'approved'
       && (use.kind ?? use.payload?.mode) !== 'copy' && use.payload?.copiedAnimalKey === 'rooster');
     if (copied) battle({ skillRequestId: copied.id });

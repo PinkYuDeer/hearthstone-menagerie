@@ -24,10 +24,10 @@ const finite = (value, label) => {
 };
 
 function godRow(room, results) {
-  const god = room?.god;
+  const god = room?.roster?.god;
   if (!god) return null;
   const current = room.current?.god ?? {};
-  const automatic = room.roster?.god?.automatic;
+  const automatic = god.automatic;
   const source = automatic ? null : results.find(row => row.playerId === current.boundPlayerId);
   return immutable({
     ...(source ?? { rank: null, baseScore: 0, skillScore: 0, skillDelta: 0, adjustment: 0, penaltyScore: 0,
@@ -67,7 +67,7 @@ export function assertProjectionPatch(patch) {
 }
 const plainOutcome = outcome => ({ state: outcome.state, value: outcome.value, reason: outcome.reason ?? null });
 export function cumulativeTotals(room) {
-  const people = [...(room.players ?? []), ...(room.roster?.formerPlayers ?? []), ...(room.god ? [room.god] : [])];
+  const people = [...(room.players ?? []), ...(room.roster?.formerPlayers ?? []), ...(room.roster?.god ? [room.roster?.god] : [])];
   return Object.fromEntries(people.map(person => {
     const lineage = new Set([person.id, ...(person.lineageIds ?? [])]);
     let total = 0;

@@ -16,7 +16,7 @@ function fixture({ animal = 'spider', terminal = true, god = false } = {}) {
   if (animal === 'spider') { input.current.records.declarations.uses.push(submittedUse({ id: 'spider-use', playerId: 'A', animalKey: 'spider', kind: 'use', payload: { targetId: 'B' }, submittedAt: at }));
     input.current.records.decisions.declarationReviews.push({ id: 'spider-use', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] }); }
   if (god) {
-    input.god = { id: 'GOD', name: 'Judge' };
+    input.roster.god = { id: 'GOD', name: 'Judge' };
     input.current.records.draft.godAnimalKey = 'rooster';
     input.current.records.decisions.godBinding = { playerId: 'A', gameRound: 8,
       alivePlayerIds: [...ids] };
@@ -54,7 +54,7 @@ test('postgame spider personal no-trigger: submit stays pending → genuine judg
 test('spider delayed symbiosis: target eliminated before activation → no impossible empty-range review; corrected timing reopens it', () => {
   const input = room({ phase: 'postgame' });
   input.current.records.facts.physicalPlacements = [...ids];
-  input.god = { id: 'GOD', name: 'Judge' };
+  input.roster.god = { id: 'GOD', name: 'Judge' };
   input.current.records.draft.godAnimalKey = 'spider';
   input.current.records.decisions.godBinding = { playerId: 'A', gameRound: 8, alivePlayerIds: [...ids] };
   input.current.records.declarations.uses.push(submittedUse({ id: 'god-spider-use', actorType: 'god', ownerId: 'GOD', playerId: 'A', animalKey: 'spider', kind: 'use', payload: { targetId: 'B' }, submittedAt: at }));

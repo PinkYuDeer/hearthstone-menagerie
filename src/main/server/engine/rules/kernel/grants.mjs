@@ -86,7 +86,7 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
     .map(player => ({ owner: player.id, subject: player.id,
       animalKey: animalKeyOf(draftPick(room, player.id), { animals }), origin: 'native', window: whole() }));
   const god = room.current?.god;
-  if (room.god?.id != null && room.current?.records?.draft?.godAnimalKey != null) choices.push({ owner: room.god.id,
+  if (room.roster?.god?.id != null && room.current?.records?.draft?.godAnimalKey != null) choices.push({ owner: room.roster?.god?.id,
     subject: room.current?.records?.decisions?.godBinding?.playerId ?? god?.boundPlayerId ?? null, animalKey: animalKeyOf(room.current.records?.draft?.godAnimalKey, { animals }),
     origin: 'symbiosis', window: symbiosisWindow(room, params) });
   for (const originalChoice of choices) {

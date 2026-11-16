@@ -26,7 +26,7 @@ function inputFor(phase = 'playing') {
   const observationRepository = createObservationRepository();
   const input = room({ phase });
   const scope = { roomId: input.id, roomRound: input.roundNumber, attemptId: null, gameUuid: null };
-  const setReports = (...args) => setReportCases(...args, { observationRepository, scope }); input.god = { id: 'GOD', name: 'Judge' };
+  const setReports = (...args) => setReportCases(...args, { observationRepository, scope }); input.roster.god = { id: 'GOD', name: 'Judge' };
   input.current.records.draft.godAnimalKey = 'peacock';
   input.current.records.decisions.godBinding = {
     playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at };

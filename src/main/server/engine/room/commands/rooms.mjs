@@ -80,12 +80,11 @@ const createRoom = {
       if (options.fullCompanionTestOnly) room.meta.settings.scheduledSkillRounds = true;
       room.roster.hostName = actor.name;
       if (actor.role === 'player') {
-        room.god = { id: `god-${id}`, name: '自动裁判' };
-        room.roster.god = { automatic: true };
+        room.roster.god = { id: `god-${id}`, name: '自动裁判', automatic: true };
       }
     }
     if (options.allowedAnimalKeys) room.meta.settings.allowedAnimalKeys = [...options.allowedAnimalKeys];
-    room.god ??= { id: `god-${id}`, name: room.roster.creator.name };
+    room.roster.god ??= { id: `god-${id}`, name: room.roster.creator.name };
     return { createRooms: { [id]: room }, result: roomResult(id) };
   },
 };
@@ -112,7 +111,7 @@ const updateSessionIdentity = {
       for (const judge of room.roster?.judges ?? []) if (judge.name === previousName) judge.name = nextName;
       if (creator) room.roster.creator.name = nextName;
       if (host) room.roster.hostName = nextName;
-      if (room.god?.name === previousName) room.god.name = nextName;
+      if (room.roster?.god && room.roster.god.name === previousName) room.roster.god.name = nextName;
       for (const departure of Object.values(room.roster?.offlineDepartures ?? {})) if (departure.name === previousName) {
         departure.name = nextName;
         if (departure.playerSnapshot) departure.playerSnapshot.name = nextName;
@@ -139,7 +138,7 @@ const updateSessionIdentity = {
 const expireAuxiliaryJudge = {
   write(state, { id, judgeId }, ctx) {
     const existing = privateRoom(state, id), judge = existing.roster?.judges?.find(item => item.id === judgeId);
-    if (!judge || judge.name === existing.god?.name) return { result: () => null };
+    if (!judge || judge.name === existing.roster?.god?.name) return { result: () => null };
     const room = clone(existing);
     room.roster = { ...room.roster, judges: (room.roster?.judges ?? []).filter(item => item.id !== judgeId) };
     return { roomPatches: { [id]: onePatch(existing, room) }, result: roomResult(id) };

@@ -135,7 +135,7 @@ test('bear catalog target ruling: directed effects including duck cannot select 
 
 test('God prebinding declarations remain original records: matching target cancels whole mouse effect but wolf omits only bound self', () => {
   for (const animal of ['mouse', 'wolf']) {
-    const input = room('deer'); input.god = { id: 'GOD', name: 'Automatic God' };
+    const input = room('deer'); (input.roster ??= {}).god = { id: 'GOD', name: 'Automatic God' };
     input.current.records.draft.godAnimalKey = animal; input.current.god = {};
     const payload = animal === 'wolf' ? { targetIds: ['B', 'C', 'D'] } : { targetId: 'B' };
     const envelope = { actorType: 'god', ownerId: 'GOD', animalKey: animal, kind: 'use', payload };
@@ -153,7 +153,7 @@ test('God prebinding declarations remain original records: matching target cance
 });
 
 test('God passive and copied passive grants need no artificial approved skills, missing bound subject remains explicit', () => {
-  const input = room('deer'); input.god = { id: 'GOD' }; input.current.records.draft.godAnimalKey = 'bear'; input.current.god = {};
+  const input = room('deer'); (input.roster ??= {}).god = { id: 'GOD' }; input.current.records.draft.godAnimalKey = 'bear'; input.current.god = {};
   const grant = validatePassiveGrant(RULE_SET, input, { animalKey: 'bear', ownerId: 'GOD', origin: 'symbiosis' });
   assert.equal(grant.state, 'pendingBinding'); assert.equal(grant.subjectId, null); assert.deepEqual(input.current.records.decisions.declarationReviews, []);
 });
@@ -175,7 +175,7 @@ test('publication boundary: native/copy/God passive grants outside the room pool
       input.current.records.draft.picks.B = 'bear';
       save(input, { ...declaration('parrot', { targetId: 'B', copiedAnimalKey: 'bear' }, { kind: 'copy' }), id: 'copy' });
     } else if (origin === 'symbiosis') {
-      input.god = { id: 'GOD' }; input.current.records.draft.godAnimalKey = 'bear'; input.current.god = { boundPlayerId: 'A' }; ownerId = 'GOD';
+      (input.roster ??= {}).god = { id: 'GOD' }; input.current.records.draft.godAnimalKey = 'bear'; input.current.god = { boundPlayerId: 'A' }; ownerId = 'GOD';
     }
     const before = structuredClone(input);
     assert.throws(() => validatePassiveGrant(RULE_SET, input, { animalKey: 'bear', ownerId, origin }), { status: 409 });

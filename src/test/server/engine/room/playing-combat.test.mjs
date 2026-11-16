@@ -197,7 +197,7 @@ test('D6 peacock/owl: reports after terminal remain approved raw evidence → no
 
 function godPassive(animalKey, native = 'turtle') {
   const input = state({ A: native });
-  input.god = { id: 'GOD', name: 'Judge', animalKey: animalKey };
+  input.roster.god = { id: 'GOD', name: 'Judge', animalKey: animalKey };
   input.current.records.draft.godAnimalKey = animalKey;
   input.current.records.decisions.godBinding = { playerId: 'A', gameRound: 8,
     alivePlayerIds: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] };
@@ -322,7 +322,7 @@ test('confirmed selection: passive measurements use the effective native form, n
 
 test('confirmed God selection: only judge may register the bound passive source with its original owner', () => {
   const input = state({ A: 'mouse' });
-  input.god = { id: 'J', name: 'Judge' };
+  input.roster.god = { id: 'J', name: 'Judge' };
   input.current.records.draft.godAnimalKey = 'chameleon';
   input.current.records.decisions.godBinding = { playerId: 'A' };
   input.current.records.draft.abilitySelections = { J: { animalKey: 'chameleon', actorType: 'god', options: ['dog', 'deer', 'parrot'],

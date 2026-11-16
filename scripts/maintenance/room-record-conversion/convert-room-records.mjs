@@ -129,14 +129,17 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     delete room[from];
     changes.roster = (changes.roster ?? 0) + 1;
   }
-  if (own(room.god, 'automatic')) {
+  if (own(room, 'god')) {
     assert.ok(!own(room, 'roster') || plain(room.roster), `${label}: roster must be an object`);
-    const roster = room.roster ??= {};
-    assert.ok(!own(roster, 'god') || plain(roster.god), `${label}: roster.god must be an object`);
-    const god = roster.god ??= {};
-    assert.equal(own(god, 'automatic'), false, `${label}: both old and new god.automatic`);
-    god.automatic = room.god.automatic;
-    delete room.god.automatic;
+    const roster = room.roster ??= {}, god = room.god;
+    assert.ok(god === null || plain(god) && Object.keys(god).every(key => ['id', 'name', 'automatic'].includes(key)),
+      `${label}: invalid original god identity`);
+    if (own(roster, 'god')) {
+      assert.ok(plain(roster.god) && plain(god) && Object.keys(god).every(key => !own(roster.god, key)),
+        `${label}: both old and new god identity`);
+      roster.god = { ...roster.god, ...god };
+    } else roster.god = god;
+    delete room.god;
     changes.roster = (changes.roster ?? 0) + 1;
   }
   if (own(room, 'lastJudgeChange')) { delete room.lastJudgeChange; changes.deleted = 1; }

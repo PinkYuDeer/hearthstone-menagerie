@@ -1,7 +1,7 @@
 /** Durable inputs only. Live projection fields belong to the executor's RAM view. */
 export const ROOT_RECORD_FIELDS = Object.freeze([
   'id', 'meta', 'roster',
-  'roundNumber', 'phase', 'players', 'god',
+  'roundNumber', 'phase', 'players',
 ]);
 
 /** Select the confirmed game shown by a finished room, never a live score preview. */

@@ -82,7 +82,7 @@ test('kill cause qualification: earlier real death and explicit human correction
   assert.equal(scores(g)[0].round, 8); assert.equal(scores(g)[0].delta, spider.params.otherKillerPenalty);
   const god = original.find(row => row.source.useId === borrowed); assert.equal(god.kind, 'note');
   assert.equal(god.source.origin, 'symbiosis'); assert.equal(god.source.grantUseId, grant);
-  assert.equal(god.source.subjectId, g.ids[3]); assert.equal(god.source.ownerId, g.room().god.id);
+  assert.equal(god.source.subjectId, g.ids[3]); assert.equal(god.source.ownerId, g.room().roster.god.id);
   assert.ok(!original.some(row => row.refs.some(ref => ref.identity.eventId === later)));
   g.action(g.judge, 'set_elimination_round', { playerId: g.ids[2], gameRound: 12 });
   assert.deepEqual(read(g).items, []); assert.deepEqual(scores(g), []);
@@ -93,7 +93,7 @@ test('kill cause qualification: earlier real death and explicit human correction
   assert.equal(scores(g).find(row => row.source.useId === g.requestId).delta, spider.params.otherKillerPenalty);
   const godScore = scores(g).find(row => row.source.useId === borrowed);
   assert.equal(godScore.delta, spider.params.selfKillReward);
-  assert.equal(godScore.source.grantUseId, grant); assert.equal(godScore.source.ownerId, g.room().god.id);
+  assert.equal(godScore.source.grantUseId, grant); assert.equal(godScore.source.ownerId, g.room().roster.god.id);
   g.action(g.judge, 'set_elimination_round', { playerId: g.ids[2], gameRound: null });
   assert.equal(read(g).items[0].value.id, early); assert.deepEqual(effects(g), original);
   assert.deepEqual(g.room().current.records.facts.combatEvents, raw);

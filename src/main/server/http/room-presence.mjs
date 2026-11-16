@@ -81,7 +81,7 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
 
   function scheduleJudgeDeparture(roomId, judge) {
     const judgeId = judge.id;
-    if (isStopping() || roomState(roomId)?.phase === 'finished' || judge.name === roomState(roomId)?.god.name
+    if (isStopping() || roomState(roomId)?.phase === 'finished' || judge.name === roomState(roomId)?.roster?.god?.name
         || judgeConnectionCount(roomId, judgeId) || judgePresenceTimers.get(roomId)?.has(judgeId)) return;
     if (!judgePresenceTimers.has(roomId)) judgePresenceTimers.set(roomId, new Map());
     const departure = { judgeId, timer: null };
@@ -92,7 +92,7 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
             || judgeConnectionCount(roomId, judgeId)) return NO_MUTATION;
         const current = roomState(roomId);
         const member = current?.roster?.judges?.find(item => item.id === judgeId);
-        if (!member || current.phase === 'finished' || member.name === current.god.name) {
+        if (!member || current.phase === 'finished' || member.name === current.roster?.god?.name) {
           cancelJudgeDeparture(roomId, judgeId);
           return NO_MUTATION;
         }
@@ -152,12 +152,12 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
       else scheduleDeparture(roomId, player);
     }
     for (const [judgeId] of judgePresenceTimers.get(roomId) ?? []) {
-      if (!judges.has(judgeId) || judges.get(judgeId).name === current.god.name || judgeConnectionCount(roomId, judgeId)) {
+      if (!judges.has(judgeId) || judges.get(judgeId).name === current.roster?.god?.name || judgeConnectionCount(roomId, judgeId)) {
         cancelJudgeDeparture(roomId, judgeId);
       }
     }
     for (const [judgeId, judge] of judges) {
-      if (judge.name === current.god.name || judgeConnectionCount(roomId, judgeId)) cancelJudgeDeparture(roomId, judgeId);
+      if (judge.name === current.roster?.god?.name || judgeConnectionCount(roomId, judgeId)) cancelJudgeDeparture(roomId, judgeId);
       else scheduleJudgeDeparture(roomId, judge);
     }
   }

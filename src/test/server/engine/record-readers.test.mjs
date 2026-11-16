@@ -123,7 +123,7 @@ test('archive timing: blast-derived authority is ignored on live rooms', () => {
 
 
 test('archive God windows require canonical integers and never copy the old numeric-string alias', () => {
-  const room = archivedRoom(); room.god = { id: 'J' };
+  const room = archivedRoom(); (room.roster ??= {}).god = { id: 'J' };
   room.current.records.draft.godAnimalKey = 'lion'; room.current.god = { boundPlayerId: 'A', effectStartRound: 1 };
   const use = submittedUse({ id: 'god-window-use', playerId: 'A', ownerId: 'J', actorType: 'god',
     animalKey: 'lion', payload: { gameRound: 3, effectiveRound: 4 } });

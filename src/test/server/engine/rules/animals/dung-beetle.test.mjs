@@ -34,12 +34,12 @@ function fixture({ source = 'native', tier = 3, yes = 3, matchRound = 2, death =
   const instanceId = instanceIdFor(origin, source === 'god' ? 'god' : 'A', 'dung-beetle');
   const room = structuredClone(builder.productRoom());
   room.phase = 'postgame';
-  room.god ??= { id: 'God' };
+  (room.roster ??= {}).god ??= { id: 'God' };
   const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null };
   const f = { room, rules, instanceId, scope, builder };
   // The registration consumes the executor's projected rankings, never a hand-authored authority list.
   room.current.rankings = projectRoom(room, deriveScores(rules, room))['current.rankings'];
-  f.voters = [{ kind: 'god', id: room.god.id }, ...ranks.slice(0, 4).map(id => ({ kind: 'player', id }))];
+  f.voters = [{ kind: 'god', id: room.roster.god.id }, ...ranks.slice(0, 4).map(id => ({ kind: 'player', id }))];
   if (withVotes) for (const [index, participant] of f.voters.entries()) recordVote(f, participant, index < yes);
   return f;
 }
@@ -122,7 +122,7 @@ test('dung-beetle audit: latest changed vote wins; top-four swaps keep eligibili
   assert.equal(result.settlement.state, 'ready');
   // Detached identity-reader input: an unrelated God cannot inherit the previous participant's vote.
   const replaced = structuredClone(f.room);
-  replaced.god.id = 'new-god';
+  replaced.roster.god.id = 'new-god';
   result = deriveScores(f.rules, replaced);
   assert.equal(result.needs.filter(row => row.query.kind === 'ability.input').length, 1);
 });
@@ -133,9 +133,9 @@ test('dung-beetle authority: current finalists self-vote while judges can record
   const context = { room: f.room, instance, actor: { role: 'player', playerId: 'A' }, participant: { kind: 'player', id: 'A' } };
   assert.equal(registration.authorize({ vote: true }, context), true);
   assert.equal(registration.authorize({ vote: true }, { ...context, participant: { kind: 'player', id: 'B' } }), false);
-  assert.equal(registration.authorize({ vote: true }, { ...context, participant: { kind: 'god', id: f.room.god.id } }), false);
+  assert.equal(registration.authorize({ vote: true }, { ...context, participant: { kind: 'god', id: f.room.roster.god.id } }), false);
   const judge = { ...context, actor: { role: 'judge' } };
-  assert.equal(registration.authorize({ vote: false }, { ...judge, participant: { kind: 'god', id: f.room.god.id } }), true);
+  assert.equal(registration.authorize({ vote: false }, { ...judge, participant: { kind: 'god', id: f.room.roster.god.id } }), true);
   assert.equal(registration.authorize({ vote: false }, { ...judge, participant: { kind: 'player', id: 'D' } }), true);
   assert.equal(registration.authorize({ vote: false }, { ...judge, participant: { kind: 'player', id: 'H' } }), false);
   assert.equal(registration.visibility, 'public');

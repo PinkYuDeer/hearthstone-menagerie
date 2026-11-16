@@ -29,7 +29,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // boundary, not fabricated reachability. Public action coverage is named below.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const saved = ({ picks = { A: 'elephant' }, godAnimalKey = null, uses = [], physicalPlacements = [...ids], eliminationRounds = {}, decisions = {}, automatic = {}, ...current } = {}, extra = {}) => observationInputRoom({ id: 'pipeline-room', roundNumber: 1,
-  players: ids.map(id => ({ id })), meta: { baseScores: [9, 7, 6, 5, 4, 3, 2, 1] }, god: { id: 'GOD' }, rounds: [],
+  players: ids.map(id => ({ id })), meta: { baseScores: [9, 7, 6, 5, 4, 3, 2, 1] }, roster: { god: { id: 'GOD' } }, rounds: [],
   current: { records: { decisions: { ...createDecisionRecords(), ...decisions },  declarations: { ...createDeclarationRecords(), uses }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, godAnimalKey },
     facts: { ...createFactRecords(), physicalPlacements, eliminationRounds }, receipts: createReceiptRecords() }, ...current }, ...extra },
   { scope: { roomId: 'pipeline-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic });
@@ -99,7 +99,7 @@ for (const gameRound of [8, 9])
     const expected = gameRound < rules.KERNEL_PARAMS.symbiosisFirstRound ? 0
       : result.settlement.preview.find(item => item.rank === row.rank - animal.params.promote).baseScore - row.baseScore;
     assert.equal(result.settlement.state, 'ready'); assert.equal(row.skillScore, expected);
-    assert.equal(row.trace[0].actorType, 'god'); assert.equal(row.trace[0].ownerId, input.god.id);
+    assert.equal(row.trace[0].actorType, 'god'); assert.equal(row.trace[0].ownerId, input.roster.god.id);
     assert.equal(row.trace[0].sourceId, 'H');
   });
 

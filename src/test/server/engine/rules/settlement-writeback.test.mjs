@@ -34,7 +34,7 @@ test('settlement write-back: bound god row copies the bound player result; autom
   assert.equal(written.godResult.animalKey, undefined);
   assert.equal(written.godResult.boundPlayerId, 'A');
   assert.equal(written.godResult.finalScore, written.skillResults[0].finalScore);
-  const automaticRoom = { ...first.room, roster: { ...first.room.roster, god: { automatic: true } } };
+  const automaticRoom = { ...first.room, roster: { ...first.room.roster, god: { ...first.room.roster.god, automatic: true } } };
   const automatic = settlementWriteback(automaticRoom, deriveScores(ruleSet, automaticRoom));
   assert.equal(automatic.godResult.automatic, true);
   assert.equal(automatic.godResult.rank, null);

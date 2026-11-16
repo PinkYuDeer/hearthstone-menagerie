@@ -34,7 +34,7 @@ function fixture({ invalidUse = false } = {}) {
     emit: () => ({ effects: [], needs: [] }) };
   const ruleSet = createRuleSet([definition], { facts: FACT_DEFINITIONS });
   const input = room({ phase: 'settlement' });
-  input.god = { id: 'G', name: 'Judge' };
+  input.roster.god = { id: 'G', name: 'Judge' };
   input.meta.plannedGames = 1;
   input.current.records.draft.picks = { A: 'cat' };
   setDeclarations(input, { uses: [submittedUse({ id: 'input-use', playerId: 'A', animalKey: 'cat', submittedPhase: 'pre' })], reviews: [{ id: 'input-use', status: invalidUse ? 'pending' : 'approved', ...(invalidUse ? {} : { reviewAuthority: 'human' }), approvedAt: at }] });

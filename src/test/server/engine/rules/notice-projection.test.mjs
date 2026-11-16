@@ -110,7 +110,7 @@ test('God notice: first-game opening window is already closed → inactive notic
   assert.ok(use);
   const notice = notices.find(row => row.requestId === use.useId);
   assert.equal(notice.ineffective, true); assert.equal(notice.effectStatus, 'ineffective');
-  assert.ok(projectSkillNotices(room, d, { godId: room.god.id }).some(row => row.requestId === use.useId));
+  assert.ok(projectSkillNotices(room, d, { godId: room.roster.god.id }).some(row => row.requestId === use.useId));
   assert.equal(projectSkillNotices(room, d, { playerId: g.subject }).some(row => row.requestId === use.useId), false);
   assert.deepEqual(projectSkillNotices(room, d), []);
 });
