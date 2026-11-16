@@ -4,13 +4,13 @@ const tag = value => battleTagValue(value)?.normalize('NFC') ?? null;
 const active = player => (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8;
 
 export function resetBetaTestIdentities(room) {
-  if (!room.meta?.testRoom?.enabled || room.meta.testRoom.identityRound === room.roundNumber) return false;
+  if (!room.meta?.testRoom?.enabled || room.meta.testRoom.identityRound === room.meta?.gameNumber) return false;
   for (const [index, player] of room.players.filter(p => p.testBot).sort((a, b) => a.seat - b.seat).entries()) {
     player.betaPlaceholderName ??= `人机${index + 1}`;
     player.name = player.betaPlaceholderName;
     delete player.betaIdentityRound;
   }
-  room.meta.testRoom.identityRound = room.roundNumber;
+  room.meta.testRoom.identityRound = room.meta?.gameNumber;
   return true;
 }
 
@@ -43,7 +43,7 @@ export function bindBetaTestIdentities(room, state) {
     candidates.push(names);
   }
   const union = new Set(candidates.flat());
-  const bound = players.filter(p => p.testBot && p.betaIdentityRound === room.roundNumber);
+  const bound = players.filter(p => p.testBot && p.betaIdentityRound === room.meta?.gameNumber);
   for (const player of bound) union.add(tag(player.name));
   if (union.size > 8 || candidates.some(names => names.length === 8 && bound.some(p => !names.includes(tag(p.name))))) conflict = true;
   if (conflict) {
@@ -54,10 +54,10 @@ export function bindBetaTestIdentities(room, state) {
   if (state.issues.includes('beta_roster_conflict')) return;
   const occupied = new Set([...humanNames, ...bound.map(p => tag(p.name))]);
   const remaining = [...union].filter(name => !occupied.has(name)).sort();
-  const vacant = players.filter(p => p.testBot && p.betaIdentityRound !== room.roundNumber).sort((a, b) => a.seat - b.seat);
+  const vacant = players.filter(p => p.testBot && p.betaIdentityRound !== room.meta?.gameNumber).sort((a, b) => a.seat - b.seat);
   if (remaining.length > vacant.length) return;
   for (const [index, name] of remaining.entries()) {
     vacant[index].name = name;
-    vacant[index].betaIdentityRound = room.roundNumber;
+    vacant[index].betaIdentityRound = room.meta?.gameNumber;
   }
 }

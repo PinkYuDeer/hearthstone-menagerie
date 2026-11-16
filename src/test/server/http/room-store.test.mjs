@@ -425,7 +425,7 @@ test('physical conflict error retains the measured companion source alongside ma
   t.mock.method(console, 'error', (tag, entry) => logs.push([tag, JSON.parse(entry)]));
   const current = f.engine.storedRoom(f.physicalId);
   await f.transaction(f.physicalId, () => f.engine.reconcileRules(f.physicalId, createRuleSnapshot({
-    context: { roomId: current.id, roomRound: current.roundNumber, revision: current.meta.revision,
+    context: { roomId: current.id, roomRound: current.meta.gameNumber, revision: current.meta.revision,
       gameUuid: 'physical-conflict-measured-game', players: current.players }, sources: [],
   })));
   await f.transaction(f.physicalId, () => f.engine.applyCompanionAction(f.physicalId,

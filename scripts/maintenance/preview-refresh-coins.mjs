@@ -55,7 +55,9 @@ const pickAction = (actor, type, payload = {}) => engine.action(pickId, actor.to
 actors.forEach((actor, index) => pickAction(actor, 'join', {seat: index + 1}));
 pickAction(judge, 'draw');
 const pickIds = pickRoom().players.map(entry => entry.id);
-Object.assign(pickRoom(), {roundNumber: 2, phase: 'ban'});
+const pickDraftRoom = pickRoom();
+pickDraftRoom.meta.gameNumber = 2;
+pickDraftRoom.phase = 'ban';
 Object.assign(pickRoom().current.records.draft, {picks: {}, bans: {}, banConfirmations: {}});
 Object.assign(pickRoom().current, {lockedPickIds: [],
   pickOrder: [...pickIds].reverse(), banOrder: pickIds.slice(5).reverse(), draftTurnId: pickIds[7]});

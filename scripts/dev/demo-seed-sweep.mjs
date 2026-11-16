@@ -14,7 +14,7 @@ const option = (name, fallback) => { const index = args.indexOf(`--${name}`); re
 function where(f) {
   const room = f.raw(), lifecycle = room.current?.ruleProjection?.lifecycle;
   const needs = [...new Set((lifecycle?.needs ?? []).filter(row => row.state !== 'known').map(row => `${row.query?.kind}:${row.reason}`))];
-  return { round: room.roundNumber, phase: room.phase, needs };
+  return { round: room.meta.gameNumber, phase: room.phase, needs };
 }
 
 /** One room; null when it finished, otherwise where and why it stopped. */

@@ -10,7 +10,7 @@ import { declarationAvailable } from '#server/engine/rules/kernel/declarations.m
 
 function requiredTimings(room, derivation) {
   const host = room.current?.god?.boundPlayerId;
-  if (room.roundNumber !== 1 || !host) return [];
+  if (room.meta?.gameNumber !== 1 || !host) return [];
   const active = derivation.activations.filter(input => input.instance.state === 'active');
   const gods = active.filter(input => input.instance.origin === 'symbiosis');
   const godUse = gods.some(input => input.instance.definition?.records?.preparation?.(room, input.use,
@@ -53,7 +53,7 @@ export function preparationWork(room, derivation, options = {}) {
         uses: uses.map(({ use, review }) => ({ useId: use.id, status: review?.status ?? 'pending' })) });
     }
   }
-  return immutable({ declarations, selections: selectionWork, checks: readPreparationChecks(room, derivation), bindingNotRequired: room.roundNumber === 1
+  return immutable({ declarations, selections: selectionWork, checks: readPreparationChecks(room, derivation), bindingNotRequired: room.meta?.gameNumber === 1
       && derivation.terminal?.state === 'known' && derivation.terminal.value < KERNEL_PARAMS.symbiosisFirstRound,
     requiredTimings: requiredTimings(room, derivation) });
 }

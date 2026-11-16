@@ -151,7 +151,7 @@ test('room conversion upgrades archived actual windows without touching frozen o
 });
 
 test('grants use manual J God binding, preserve actual copy identity, and never repair explicit invalid windows', () => {
-  const input = room(); input.roundNumber = 2; (input.roster ??= {}).god = { id: 'G' };
+  const input = room(); input.meta.gameNumber = 2; (input.roster ??= {}).god = { id: 'G' };
   input.current.records.draft.godAnimalKey = 'parrot'; input.current.records.draft.picks = { A: 'deer', B: 'bear' };
   input.current.records.facts.physicalPlacements = ids;
   input.current.records.decisions.godBinding = { playerId: 'A', actor: judge, gameRound: 8 };
@@ -168,7 +168,7 @@ test('grants use manual J God binding, preserve actual copy identity, and never 
   assert.equal(actual.activations.find(row => row.instance.sourceUseId === 'god-copy')?.instance.subject, 'A');
   assert.deepEqual(actual.settlement, deriveScores(RULE_SET, automatic).settlement);
   assert.deepEqual(input, before); assert.equal(Object.hasOwn(input.current.god, 'boundPlayerId'), false);
-  assert.equal(symbiosisWindow(input).from, 1); input.roundNumber = 1; assert.equal(symbiosisWindow(input).from, 9);
+  assert.equal(symbiosisWindow(input).from, 1); input.meta.gameNumber = 1; assert.equal(symbiosisWindow(input).from, 9);
   for (const value of ['9', null, 0, 101, 1.5, undefined]) {
     input.current.god.effectStartRound = value;
     assert.throws(() => symbiosisWindow(input), /Window rounds/); assert.throws(() => deriveGrants(input), /Window rounds/);

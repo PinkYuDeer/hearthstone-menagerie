@@ -26,7 +26,7 @@ function identityFor(room, request, options) {
   return resolved.identity;
 }
 function godStartRound(room, request) {
-  const value = room.current?.god?.effectStartRound ?? (room.roundNumber === 1 ? KERNEL_PARAMS.symbiosisFirstRound : 1);
+  const value = room.current?.god?.effectStartRound ?? (room.meta?.gameNumber === 1 ? KERNEL_PARAMS.symbiosisFirstRound : 1);
   if (!Number.isSafeInteger(value) || value < 1 || value > 100)
     throw new TypeError('Archive God effectStartRound must be an integer from 1 to 100');
   return request.actorType === 'god' || request.abilityRef?.actorType === 'god' ? value : 1;
@@ -101,7 +101,7 @@ export function godSkillEffectState(room, request, options = {}) {
   const effectStartRound = godStartRound(room, request), awaitingBinding = !room.current?.god?.boundPlayerId;
   let ineffectiveReason = '';
   const finalRound = finishedGameRoundFor(room, options);
-  if (room.roundNumber === 1 && finalRound < effectStartRound)
+  if (room.meta?.gameNumber === 1 && finalRound < effectStartRound)
     ineffectiveReason = `本局在首局第 ${finalRound} 回合结束，未到共生技能第 ${effectStartRound} 回合生效时点。`;
   const definition = animalDefinitionFor(identity.animalKey, options);
   const local = definition.records?.godEffectState?.(room, request, { effectStartRound, awaitingBinding, eliminationRoundFor,

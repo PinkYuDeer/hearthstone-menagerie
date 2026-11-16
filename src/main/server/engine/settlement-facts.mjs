@@ -57,7 +57,7 @@ function eventKey(value) {
 /** @param {SettlementClaim[]} records @param {DraftRoom} room */
 function noDuplicate(records, room, ownerId, value, exceptId, fail) {
   const previous = records.find(record => record.id !== exceptId && record.submitter.playerId === ownerId
-    && record.roundNumber === room.roundNumber && record.rulesVersion === (room.current.records.draft.rulesVersion)
+    && record.roundNumber === room.meta?.gameNumber && record.rulesVersion === (room.current.records.draft.rulesVersion)
     && room.current.records.decisions.reportReviews.settlementClaims?.find(row => row.id === record.id)?.status !== 'withdrawn' &&
        eventKey(record.fact) === eventKey(value));
   if (previous) fail('这条事实已经提交，请更正原记录；同轮不同损失请使用不同次序', 409);
@@ -124,7 +124,7 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
     if (context.isJudge || !context.playerId) fail('补充事实须由本房间选手本人提交', 403);
     const fact = factValue(room, payload.fact, fail);
     noDuplicate(records, room, context.playerId, fact, null, fail);
-    record = { id: id(), schema: 1, source: 'player_supplement', roundNumber: room.roundNumber,
+    record = { id: id(), schema: 1, source: 'player_supplement', roundNumber: /** @type {number} */ (room.meta?.gameNumber),
       rulesVersion: room.current.records.draft.rulesVersion,
       submitter: actor, fact, version: 1, createdAt: at, updatedAt: at, history: [] };
     decision = { id: record.id, status: 'pending', history: [] }; decisions.push(decision);

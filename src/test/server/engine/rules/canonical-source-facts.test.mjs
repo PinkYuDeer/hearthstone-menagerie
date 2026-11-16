@@ -33,7 +33,7 @@ const make = (kind, data, { id = 'source', playerId = 'self', gameRound = 10, st
 const battleSource = options => make('battle-report', { metric: 'courage', opponentId: 'opponent',
   selfHealth: 10, opponentHealth: 20, damage: 10 }, options);
 function room(inputs, originals = new Map()) {
-  return { id: scope.roomId, roundNumber: 1, players: [{ id: 'self', seat: 1 }, { id: 'opponent', seat: 2 }],
+  return { id: scope.roomId, meta: { gameNumber: 1 }, players: [{ id: 'self', seat: 1 }, { id: 'opponent', seat: 2 }],
     current: { records: { facts: createFactRecords(), decisions: createDecisionRecords(), observations: { scope } } },
     observationInputs: { scope, sourceInputs: inputs, diagnostics: [], resolveSourceValue(pointer) {
       const key = JSON.stringify(pointer);

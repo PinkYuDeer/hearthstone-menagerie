@@ -11,13 +11,13 @@ import { createRoomFacts, loadRuleSet, registryErrors, BETA_SOURCE_CATALOG, at }
 import { sourceScenario } from '#test/server/support/room.mjs';
 
 // Explicit persisted adapter boundary; public approval workflows are covered by rooster-skills.
-const room = repository => (observationInputRoom({ id: 'courage-facts', roundNumber: 1, players: [{ id: 'self' }, { id: 'opponent' }],
+const room = repository => (observationInputRoom({ id: 'courage-facts', meta: { gameNumber: 1 }, players: [{ id: 'self' }, { id: 'opponent' }],
   current: { records: { decisions: createDecisionRecords(),  facts: { ...createFactRecords(), eliminationRounds: {} } }, battleReports: [], combatEvents: [], rankings: []} }, { scope: { roomId: 'courage-facts', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }, repository));
 const report = (id, { claim = {}, review = {}, observation = null } = {}) => ({
   claim: claim === null ? null : { id, skillRequestId: 'rooster-use', playerId: 'self', opponentId: 'opponent',
     metric: 'courage', gameRound: 10, selfHealth: 10, opponentHealth: 20, damage: 10, ...claim },
   review: review === null ? null : { id, status: 'approved', ...review }, observation: observation ? { id, ...observation } : null });
-const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
+const scope = value => ({ roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: null });
 const read = (value, key = {}) => createRoomFacts(value).get('battle.courage', key);
 
 test('courage source registration binds the real form, health/damage producer and private opening section', () => {

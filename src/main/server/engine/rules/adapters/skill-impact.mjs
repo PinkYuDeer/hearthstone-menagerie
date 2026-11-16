@@ -35,7 +35,7 @@ const completeScope = (scope, fields) => !!scope && fields.every(field => Object
  * borrowed and no saved score is evaluated again. */
 function archivedRuleContext(room, round) {
   const current = round;
-  const selected = { id: room.id, roundNumber: round.number, current, observationInputs: round.observationInputs };
+  const selected = { id: room.id, meta: { gameNumber: round.number }, current, observationInputs: round.observationInputs };
   const scope = observationScope(selected);
   const inputs = selected.observationInputs;
   const full = [round.records?.observations?.scope, inputs?.scope].filter(value => value != null);

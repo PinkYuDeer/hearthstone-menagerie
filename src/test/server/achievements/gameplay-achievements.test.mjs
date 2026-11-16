@@ -94,7 +94,7 @@ test('achievement use context: eligibility remains frozen, archived God owner an
       assert.equal(ctx.animalKey, 'probe');
       assert.equal(ctx.finalRound, 20);
       assert.equal(ctx.fromRound, 9);
-      assert.equal(ctx.snapshot.roundNumber, ctx.round.number);
+      assert.equal(ctx.snapshot.meta.gameNumber, ctx.round.number);
       assert.equal(ctx.snapshot.current, ctx.round);
       assert.ok(Array.isArray(ctx.helpers.combatEvents));
       assert.equal(ctx.helpers.rawTrace(ctx.result), ctx.round.skillTrace);

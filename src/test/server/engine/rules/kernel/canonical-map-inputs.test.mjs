@@ -33,7 +33,7 @@ const rules = createRuleSet([chooser, deer, copier]);
 const confirmation = () => ({ animalKey: 'elephant', actorType: 'player', options: ['deer'],
   chosenAnimalKey: 'deer', status: 'confirmed' });
 function room(ids, picks = {}, abilitySelections = {}) {
-  return { id: 'canonical-maps', phase: 'pregame', roundNumber: 1, games: [], meta: { settings: {} },
+  return { id: 'canonical-maps', phase: 'pregame',  games: [], meta: { gameNumber: 1,  settings: {} },
     players: ids.map(id => ({ id })), current: { records: {
       draft: { ...createDraftRecords(), picks, abilitySelections }, declarations: createDeclarationRecords(),
       facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(),

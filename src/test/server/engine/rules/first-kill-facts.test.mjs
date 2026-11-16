@@ -29,7 +29,7 @@ const kill = (builder, victimId, alivePlayerIds) => builder.record('kill', { vic
 // Historical accepted ingest rows are the reader's input, not an alternate manual write path.
 function savedIngestKill(builder, victimId, alivePlayerIds, coverageThrough = undefined) {
   const room = builder.input;
-  const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null };
+  const scope = { roomId: room.id, roomRound: room.meta.gameNumber, attemptId: null, gameUuid: null };
   appendReportCase(room, 'combatEvents', { observation: { id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7,
     lethal: true, ...(alivePlayerIds ? { alivePlayerIds } : {}), ingestEvidenceVersion: 2, authority: 'ingest_auto',
     ...(coverageThrough === undefined ? {} : { ingestKillCoverageThroughRound: coverageThrough }) } },
@@ -170,7 +170,7 @@ test('bound courage public scoring: native report stays isolated from its parrot
 });
 
 test('round armor: recorded round remains readable independently of endpoint and request identity', () => {
-  const room = { id: 'armor-boundary', roundNumber: 2, players: players.map(id => ({ id })), current: {
+  const room = { id: 'armor-boundary', meta: { gameNumber: 2 }, players: players.map(id => ({ id })), current: {
     records: { decisions: { ...createDecisionRecords(), reportReviews: { ...createDecisionRecords().reportReviews, battleClaims: [{ id: 'armor', status: 'approved' }] } }, facts: { ...createFactRecords(), eliminationRounds: { B: 20 }, battleClaims: [
       { id: 'armor', skillRequestId: 'own', playerId: 'A', metric: 'armored_win', gameRound: 18, armor: 1 }] } },
     rankings: players } };

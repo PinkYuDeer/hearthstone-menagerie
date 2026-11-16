@@ -42,8 +42,8 @@ export class RuleScenario {
     this.observationRepository = createObservationRepository();
     this.ruleSet = ruleSet;
     this.commandDefinitions = commandDefinitions;
-    this.input = { id, phase: 'playing', roundNumber: matchRound,
-      players: [], games: [], meta: { revision: 0, baseScores: copy(baseScores) }, judge: { id: 'judge' },
+    this.input = { id, phase: 'playing',
+      players: [], games: [], meta: { gameNumber: matchRound, revision: 0, baseScores: copy(baseScores) }, judge: { id: 'judge' },
       ...(judges === undefined ? {} : { roster: { judges: copy(judges) } }),
       current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() }, rankings: [], god: {},
         battleReports: [], damageReports: [], notices: [] } };
@@ -81,7 +81,7 @@ export class RuleScenario {
       (this.input.roster ??= {}).god = { id: data.owner };
       current.records.draft.godAnimalKey = data.animalKey;
       current.god = { boundPlayerId: data.bind == null ? null : player(data.bind),
-        effectStartRound: data.fromRound, boundAtGameRound: data.fromRound - (this.input.roundNumber === 1 ? 1 : 0),
+        effectStartRound: data.fromRound, boundAtGameRound: data.fromRound - (this.input.meta.gameNumber === 1 ? 1 : 0),
         alivePlayerIds: this.input.players.map(row => row.id) }; return;
     }
     if (type === 'request') {
@@ -195,7 +195,7 @@ export class RuleScenario {
   pick(actor, animalKey, { operationId = `pick:${actor}` } = {}) {
     return this.apply({ operationId, type: 'pick', data: { actor, animalKey } });
   }
-  god(animalKey, { bind = null, owner = 'god', fromRound = this.input.roundNumber === 1 ? 9 : 1, operationId = 'god' } = {}) {
+  god(animalKey, { bind = null, owner = 'god', fromRound = this.input.meta.gameNumber === 1 ? 9 : 1, operationId = 'god' } = {}) {
     return this.apply({ operationId, type: 'god', data: { animalKey, bind, owner, fromRound } });
   }
   chooseGodForm(animalKey, { operationId = `god-form:${animalKey}` } = {}) {

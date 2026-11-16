@@ -35,7 +35,7 @@ function fixture({ source = 'native', tier = 3, yes = 3, matchRound = 2, death =
   const room = structuredClone(builder.productRoom());
   room.phase = 'postgame';
   (room.roster ??= {}).god ??= { id: 'God' };
-  const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null };
+  const scope = { roomId: room.id, roomRound: room.meta.gameNumber, attemptId: null, gameUuid: null };
   const f = { room, rules, instanceId, scope, builder };
   // The registration consumes the executor's projected rankings, never a hand-authored authority list.
   room.current.rankings = projectRoom(room, deriveScores(rules, room))['current.rankings'];

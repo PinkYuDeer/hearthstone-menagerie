@@ -92,7 +92,7 @@ test('鸳鸯图鉴: copied connected group → one exact mean including skill an
     constraints: CONSTRAINT_DEFINITIONS.filter(row => ['tavern.mustUpgrade', 'tavern.noUpgrade'].includes(row.rule)) });
   authorAutomaticField(builder.input, 'formalExecutionPenalties', [{ playerId: 'A', active: true,
     requirement: 'upgrade_tavern', delta: -3, sourceRequestIds: ['execution'] }],
-  { roomId: builder.input.id, roomRound: builder.input.roundNumber, attemptId: null, gameUuid: null }, builder.observationRepository);
+  { roomId: builder.input.id, roomRound: builder.input.meta.gameNumber, attemptId: null, gameUuid: null }, builder.observationRepository);
   const input = arithmeticInput(builder, penaltyRules, { A: 0.1, C: -0.3 });
   const average = (9.1 + 7 + 5.7) / 3, result = runPipeline(input);
   finals(result, { A: average - 3, B: average, C: average });

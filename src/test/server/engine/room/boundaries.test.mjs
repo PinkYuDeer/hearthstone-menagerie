@@ -59,7 +59,7 @@ test('restore is atomic across rooms and preserves frozen round/attempt bytes, n
   assert.throws(() => f.engine.restore(next), /restore failed/); assert.deepEqual(f.engine.serialize(), previous);
 });
 test('cross-game canonical declarations reach the real history reader without reading archived score/puffer caches', () => {
-  const input = room({ phase: 'postgame' }); input.roundNumber = 2;
+  const input = room({ phase: 'postgame' }); input.meta.gameNumber = 2;
   const prior = scenario({ id: input.id, matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'weasel')
     .declare('A', { targetId: 'B' }).productRoom();
   const archive = { ...structuredClone(prior.current), number: 1, confirmedAt: at,

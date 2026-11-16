@@ -95,7 +95,7 @@ export function projectFinishedRoom(room) {
 }
 function draftProjection(room, totals) {
   const stats = standingStats({ ...room, totals });
-  const order = room.roundNumber > 1 ? [...room.players].sort((left, right) =>
+  const order = room.meta?.gameNumber > 1 ? [...room.players].sort((left, right) =>
     compareStanding(stats[left.id], stats[right.id]) || (left.number ?? left.seat ?? 0) - (right.number ?? right.seat ?? 0))
     .map(player => player.id) : [];
   const banOrder = order.slice(0, 3);
@@ -103,7 +103,7 @@ function draftProjection(room, totals) {
   return { 'current.pickOrder': order, 'current.banOrder': banOrder,
     'current.lockedPickIds': lockedPickIds,
     'current.draftTurnId': room.phase === 'ban' ? banOrder.find(id => !room.current.records.draft.banConfirmations?.[id]) ?? null : null,
-    'current.animalRefreshOpensAt': room.roundNumber === 1 && room.current.records.draft.drawStartedAt
+    'current.animalRefreshOpensAt': room.meta?.gameNumber === 1 && room.current.records.draft.drawStartedAt
       && !Number.isNaN(Date.parse(room.current.records.draft.drawStartedAt))
       ? new Date(Date.parse(room.current.records.draft.drawStartedAt) + 7200).toISOString() : null };
 }

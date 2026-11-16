@@ -183,7 +183,7 @@ export function projectReplaySnapshot(input, snapshot) {
     id: () => 'replay-admission', observationSources: sources }).patch);
   apply(snapshotClockPatch(room, snapshot).patch);
   apply(finalizeSnapshotSourceInputs(room, sources));
-  room.observationInputs = resolveObservationInputs(room, room.current, room.roundNumber, sources);
+  room.observationInputs = resolveObservationInputs(room, room.current, room.meta?.gameNumber, sources);
   sources.commit();
   return room;
 }

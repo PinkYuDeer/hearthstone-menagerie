@@ -25,7 +25,7 @@ function setup(commands, options, fixture) {
 function inputFor(phase = 'playing') {
   const observationRepository = createObservationRepository();
   const input = room({ phase });
-  const scope = { roomId: input.id, roomRound: input.roundNumber, attemptId: null, gameUuid: null };
+  const scope = { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null, gameUuid: null };
   const setReports = (...args) => setReportCases(...args, { observationRepository, scope }); input.roster.god = { id: 'GOD', name: 'Judge' };
   input.current.records.draft.godAnimalKey = 'peacock';
   input.current.records.decisions.godBinding = {

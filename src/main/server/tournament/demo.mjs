@@ -93,7 +93,7 @@ export class DemoEngine {
    * example at its preceding turn so visitors can practise the real receipt
    * control. The production room never uses this hook. */
   assignFirstRoundDraw(room) {
-    if (!this.tutorialExamples || room.roundNumber !== 1) return;
+    if (!this.tutorialExamples || room.meta?.gameNumber !== 1) return;
     const opening = room.players.find(player => player.id === this.demoOpeningPlayerId);
     const first = room.players.find(player => player.number === 1);
     if (opening && first) [opening.number, first.number] = [first.number, opening.number];
@@ -102,7 +102,7 @@ export class DemoEngine {
   }
 
   chooseAnimalRefreshIndex(room, player, candidates) {
-    if (this.tutorialExamples && room.roundNumber === 1 && player.id === this.demoOpeningPlayerId
+    if (this.tutorialExamples && room.meta?.gameNumber === 1 && player.id === this.demoOpeningPlayerId
         && !(room.current.records.draft.refreshes ?? []).some(receipt => receipt.playerId === player.id)) {
       return candidates.findIndex(key => definitionFor(key)?.demo?.opening?.refresh === true);
     }
@@ -280,7 +280,7 @@ export class DemoController {
     // Later guided rounds avoid repeating whole-table acknowledgements.
     // The novice player also skips hawk's whole-table armor lesson. Referee
     // teaching, manual picks, observer modes and the ordinary driver retain it.
-    return ['player', 'judge'].includes(this.mode) && [2, 3].includes(room.roundNumber)
+    return ['player', 'judge'].includes(this.mode) && [2, 3].includes(room.meta?.gameNumber)
       ? available.filter(role => !definitionFor(role)?.demo?.opening?.skipGuidedLater
         && (this.mode !== 'player' || !definitionFor(role)?.demo?.opening?.skipPlayerLater)) : available;
   }
@@ -318,13 +318,13 @@ export class DemoController {
         && !room.current.records.draft.picks[id] && this.botToken(room, id);
       const playerId = preferredPlayerId && eligible(preferredPlayerId) ? preferredPlayerId : room.current.pickOrder.find(eligible);
       if (!playerId) {
-        if (room.roundNumber < 2) return null;
+        if (room.meta?.gameNumber < 2) return null;
         const waiting = room.current.pickOrder.find(id => !(room.current.lockedPickIds ?? []).includes(id)
           && room.current.records.draft.picks[id] && this.botToken(room, id)
-          && (room.current.records.draft.pickConfirmations?.[id]?.roundNumber !== room.roundNumber
+          && (room.current.records.draft.pickConfirmations?.[id]?.roundNumber !== room.meta?.gameNumber
             || room.current.records.draft.pickConfirmations[id].animalKey !== room.current.records.draft.picks[id]));
         return waiting ? { token: this.botToken(room, waiting), playerId: waiting, animalKey: roleOf(room.current.records.draft.picks[waiting]),
-          payload: { type: 'confirm_pick_animal', draftRound: room.roundNumber, expectedAnimalKey: room.current.records.draft.picks[waiting] } } : null;
+          payload: { type: 'confirm_pick_animal', draftRound: room.meta?.gameNumber, expectedAnimalKey: room.current.records.draft.picks[waiting] } } : null;
       }
       const animalKey = this.chooseRole(room, pool.filter(role => !banned.includes(role) && !picked.includes(role)));
       return animalKey ? { token: this.botToken(room, playerId), playerId, animalKey, payload: { type: 'pick', animalKey } } : null;
@@ -333,7 +333,7 @@ export class DemoController {
       // The fixed opening tutorial teaches a normal elimination before the
       // settlement lesson. A borrowed pufferfish could end it prematurely;
       // later rounds and unrestricted observer modes retain the whole roster.
-      const guidedOpening = room.roundNumber === 1 && ['player', 'judge'].includes(this.mode);
+      const guidedOpening = room.meta?.gameNumber === 1 && ['player', 'judge'].includes(this.mode);
       const animalKey = this.chooseRole(room, pool.filter(role => !banned.includes(role) && !picked.includes(role)
         && (!guidedOpening || !definitionFor(role)?.demo?.opening?.skipOpeningGod)));
       return animalKey ? { token: judgeToken, animalKey, payload: { type: 'choose_god_role', animalKey } } : null;
@@ -479,7 +479,7 @@ export class DemoController {
     // The live room rolls koi dice server-side; only the declaration needs a
     // unique operation id so the command can lock that roll.
     if (definitionFor(effective)?.random) plan.payload.operationId =
-      `demo-random-${room.id.slice(0, 8)}-${room.roundNumber}-${++this.koiSerial}-physical`;
+      `demo-random-${room.id.slice(0, 8)}-${room.meta?.gameNumber}-${++this.koiSerial}-physical`;
     return plan;
   }
 
@@ -577,7 +577,7 @@ export class DemoController {
     const context = {
       room: readonlyDemo(room), source: readonlyDemo(identity), request: readonlyDemo(request), review: readonlyDemo(request ? declarationReview(room, request) : null),
       own: readonlyDemo(own), kind, purpose,
-      start: source.actorType === 'god' ? room.current.god?.effectStartRound ?? (room.roundNumber === 1 ? 9 : 1) : 1,
+      start: source.actorType === 'god' ? room.current.god?.effectStartRound ?? (room.meta?.gameNumber === 1 ? 9 : 1) : 1,
       times: own.filter(use => kindOf(use) === 'use').length,
       others: this.shuffle(room.players.filter(player => player.id !== source.playerId).map(player => player.id)),
       choose: items => this.choose(items), shuffle: items => this.shuffle(items), mode: this.mode, stage: room.phase,
@@ -782,7 +782,7 @@ export class DemoController {
     const rankings = this.state(room.id).simulationRankings ?? this.simulationRankings(room);
     return { token: judgeToken, payload: { type: 'record_rule_fact', kind: 'board.recruitStart', key: { gameRound },
       value: { players: demoBoardPlayers(room, gameRound, rankings.filter(Boolean)) },
-      operationId: `demo-recruit-board-${room.roundNumber}-${gameRound}-physical` } };
+      operationId: `demo-recruit-board-${room.meta?.gameNumber}-${gameRound}-physical` } };
   }
 
   simulationRankings(room) {
@@ -793,7 +793,7 @@ export class DemoController {
 
   drawReadyPlan(input, { excludePlayerId = null } = {}) {
     const room = this.internal(input);
-    if (!this.demoRefresh || !this.refreshEnabled || room.roundNumber !== 1 || room.phase !== 'draw') return null;
+    if (!this.demoRefresh || !this.refreshEnabled || room.meta?.gameNumber !== 1 || room.phase !== 'draw') return null;
     const player = numbered(room.players).find(item => item.id !== excludePlayerId
       && !room.current.records.draft.drawConfirmations?.[item.id] && room.current.records.draft.picks[item.id] && this.botToken(room, item.id));
     return player ? { token: this.botToken(room, player.id), playerId: player.id,

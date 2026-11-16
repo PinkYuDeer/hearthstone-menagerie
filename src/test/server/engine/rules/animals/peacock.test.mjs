@@ -57,7 +57,7 @@ function companionObservations(builder, observations) {
     ruleSet: rulesFor([bear, turtle, skunk, parrot]), id: () => `peacock-companion-${++sequence}`, now: () => builder.at,
   });
   engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
-    roomRound: room.roundNumber, revision: room.meta.revision, gameUuid: 'peacock-observed-game',
+    roomRound: room.meta.gameNumber, revision: room.meta.revision, gameUuid: 'peacock-observed-game',
     players: room.players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
   return engine.getPrivateRoom(room.id);
@@ -209,7 +209,7 @@ test('peacock 开屏: declaration shape → three distinct rounds and one or two
 });
 
 test('peacock records: preparation and God inactivity read only the declared rounds and original activation boundary', () => {
-  const room = { roundNumber: 1 }, use = { payload: { gameRounds: [6, 8, 10] } };
+  const room = { meta: { gameNumber: 1 } }, use = { payload: { gameRounds: [6, 8, 10] } };
   const before = structuredClone({ room, use });
   assert.equal(peacock.records.preparation(room, use, { start: 9 }), true);
   assert.equal(peacock.records.preparation(room, use, { start: 11 }), false);
@@ -217,7 +217,7 @@ test('peacock records: preparation and God inactivity read only the declared rou
   const inactive = peacock.records.godEffectState(room, { payload: { gameRounds: [3, 6, 8] } }, { effectStartRound: 9 });
   assert.deepEqual(Object.keys(inactive), ['ineffectiveReason']);
   assert.equal(typeof inactive.ineffectiveReason, 'string');
-  assert.deepEqual(peacock.records.godEffectState({ roundNumber: 2 }, { payload: { gameRounds: [3, 6, 8] } },
+  assert.deepEqual(peacock.records.godEffectState({ meta: { gameNumber: 2 } }, { payload: { gameRounds: [3, 6, 8] } },
     { effectStartRound: 9 }), {});
   assert.deepEqual({ room, use }, before);
 });

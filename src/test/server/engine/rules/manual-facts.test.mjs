@@ -254,7 +254,7 @@ test('R1.5 scope：同局首次伴侣gameUuid关联 → 既有裁判事实继续
   // Persisted binding boundary: initial linking supplies metadata, not a new attempt.
   const privateRoom = s.privateRoom();
   s.engine.reconcileRules(privateRoom.id, createRuleSnapshot({ context: { roomId: privateRoom.id,
-    roomRound: privateRoom.roundNumber, revision: privateRoom.meta.revision, gameUuid: 'first-link-game',
+    roomRound: privateRoom.meta.gameNumber, revision: privateRoom.meta.revision, gameUuid: 'first-link-game',
     attemptId: privateRoom.current.records.observations.attempt?.id ?? null, players: privateRoom.players }, sources: [] }));
   assert.equal(s.privateRoom().current.records.observations.scope.gameUuid, 'first-link-game');
   const row = s.room.current.ruleFacts[0];

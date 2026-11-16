@@ -19,7 +19,7 @@ const animals = [
   { key: 'elephant', status: 'released', selection: { count: 1, excludeSelf: true, ignoreBans: true } },
   { key: 'deer', status: 'released', interactions: { symbiosis: 'window' } },
 ];
-const room = () => ({ id: 'selection-gate', phase: 'pregame', roundNumber: 2,
+const room = () => ({ id: 'selection-gate', phase: 'pregame', meta: { gameNumber: 2 },
   players: [{ id: 'A', name: 'Owner' }, { id: 'B', name: 'Other' }], roster: { god: { id: 'J', name: 'Judge' } },
   current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' }, godAnimalKey: 'deer' }, declarations: createDeclarationRecords(),
     facts: createFactRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() },
@@ -61,7 +61,7 @@ test('explicit grant declaration availability is shared by validation and prepar
       targets: { count: 0 }, crossGame: {}, schema: { type: 'object', properties: {}, additionalProperties: false } } };
   const input = room();
   input.current.records.draft.picks = { A: 'deer', B: 'deer' };
-  input.roundNumber = 1;
+  input.meta.gameNumber = 1;
   input.current.records.draft.godAnimalKey = 'deer';
   input.current.god = { boundPlayerId: null };
   const instance = { instanceId: 'symbiosis:J:deer', animalKey: 'deer', definition,

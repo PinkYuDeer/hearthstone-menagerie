@@ -12,7 +12,7 @@ const scope = { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null };
 const boardFor = (ids, dead = 3) => ids.map((playerId, index) => ({ playerId, place: index + 1,
   health: index < ids.length - dead ? 20 : 0 }));
 function setup({ roundNumber = 1, manual = null, order = null, withUse = false } = {}) {
-  const input = room(); input.roundNumber = roundNumber;
+  const input = room(); input.meta.gameNumber = roundNumber;
   input.roster.god = { id: 'god', name: 'God' }; input.current.records.draft.godAnimalKey = 'cat';
   if (manual) input.current.records.decisions.godBinding = manual;
   if (withUse) { input.current.records.declarations.uses.push(submittedUse({ id: 'god-use', playerId: null, ownerId: 'god', actorType: 'god', animalKey: 'cat', kind: 'use', payload: { gameRound: 8, effectiveRound: 9 } }));

@@ -16,7 +16,7 @@ const definitions = { animals: [provider, donor] };
 const submitted = (id, kind, payload, sourceUseId) => ({ id, playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'cat', kind, payload,
   revision: 0, origin: 'human', withdrawal: { active: false }, ...(sourceUseId == null ? {} : { sourceUseId }) });
 function room() {
-  return { roundNumber: 2, current: { records: { draft: { ...createDraftRecords(), picks: { A: 'mouse' } } } }, games: [{ number: 1, confirmedAt: '2026-11-11T12:00:00.000Z',
+  return { meta: { gameNumber: 2 }, current: { records: { draft: { ...createDraftRecords(), picks: { A: 'mouse' } } } }, games: [{ number: 1, confirmedAt: '2026-11-11T12:00:00.000Z',
     records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'grant', status: 'approved', reviewAuthority: 'human' }, { id: 'declaration', status: 'approved', reviewAuthority: 'human' }] },
       draft: { ...createDraftRecords(), picks: { A: 'cat', B: 'deer' } }, declarations: { ...createDeclarationRecords(), uses: [
         submitted('grant', 'copy', { copiedAnimalKey: 'deer' }), submitted('declaration', 'use', { copiedAnimalKey: 'deer', targetId: 'C' }, 'grant'),
@@ -29,7 +29,7 @@ function freeze(value) {
 
 test('original archive: exact supplied provider/form and S foreign key survive without rewriting saved records/results', () => {
   const input = freeze(room()), before = structuredClone(input), archive = input.games[0];
-  const snapshot = { ...input, roundNumber: archive.number, current: archive }, use = archive.records.declarations.uses[1];
+  const snapshot = { ...input, meta: { ...input.meta, gameNumber: archive.number }, current: archive }, use = archive.records.declarations.uses[1];
   const result = resolveDeclarationIdentity(snapshot, use, definitions);
   assert.deepEqual(result.diagnostics, []);
   assert.equal(result.identity.animalKey, 'deer');
@@ -49,7 +49,7 @@ test('original archive: missing/ambiguous FK never guesses one of several histor
   delete use.sourceUseId;
   archive.records.declarations.uses.push({ ...archive.records.declarations.uses[0], id: 'second-grant' });
   archive.records.decisions.declarationReviews.push({ id: 'second-grant', status: 'approved', reviewAuthority: 'human' });
-  const snapshot = { ...input, roundNumber: 1, current: archive }, missing = resolveDeclarationIdentity(snapshot, use, definitions);
+  const snapshot = { ...input, meta: { ...input.meta, gameNumber: 1 }, current: archive }, missing = resolveDeclarationIdentity(snapshot, use, definitions);
   assert.equal(missing.identity.relationState, 'unknown');
   assert.equal(missing.identity.grantUseId, null);
   assert.deepEqual(missing.diagnostics, [{ code: 'missing_copy_grant', candidateUseIds: [], useId: 'declaration' }]);
@@ -63,7 +63,7 @@ test('original archive: missing/ambiguous FK never guesses one of several histor
 });
 
 test('original archive: missing definition/provider donor is invalid; explicit definitions never fall back to global registry', () => {
-  const input = room(), archive = input.games[0], snapshot = { ...input, roundNumber: 1, current: archive }, use = archive.records.declarations.uses[1];
+  const input = room(), archive = input.games[0], snapshot = { ...input, meta: { ...input.meta, gameNumber: 1 }, current: archive }, use = archive.records.declarations.uses[1];
   const missing = resolveDeclarationIdentity(snapshot, use, { animals: [provider] });
   assert.equal(missing.identity, null);
   assert.throws(() => runtimeSkillEffect(snapshot, use, null, { animals: [provider] }), /exact historical S or J identity/);
@@ -81,7 +81,7 @@ test('original archive: historical rejected/withdrawn grant identity is not repl
   archive.records.declarations.uses[0].withdrawal = { active: true, causeUseId: 'old-source' };
   archive.records.decisions.declarationReviews[0].status = 'rejected';
   archive.records.declarations.uses.push(submitted('later-grant', 'copy', { copiedAnimalKey: 'deer' }));
-  const snapshot = { ...input, roundNumber: 1, current: archive }, before = structuredClone(archive);
+  const snapshot = { ...input, meta: { ...input.meta, gameNumber: 1 }, current: archive }, before = structuredClone(archive);
   const result = resolveDeclarationIdentity(snapshot, use, definitions);
   assert.deepEqual(result.diagnostics, []);
   assert.equal(result.identity.grantUseId, 'grant');
@@ -95,7 +95,7 @@ test('original archive J reference: exact old copy source/owner is queried witho
   const review = { id: 'passive-alias', status: 'approved', reviewAuthority: 'human', abilityRef: {
     animalKey: 'cat', playerId: 'A', ownerId: 'A', actorType: 'player', sourceUseId: 'grant' } };
   archive.records.decisions.declarationReviews.push(review);
-  const snapshot = { ...input, roundNumber: 1, current: archive }, before = structuredClone(archive);
+  const snapshot = { ...input, meta: { ...input.meta, gameNumber: 1 }, current: archive }, before = structuredClone(archive);
   const result = resolveAbilityReferenceIdentity(snapshot, review, definitions);
   assert.deepEqual(result.diagnostics, []);
   assert.equal(result.identity.reviewId, 'passive-alias');
@@ -110,7 +110,7 @@ test('original archive J reference: exact old copy source/owner is queried witho
 });
 
 test('original archive: current choices cannot decode old S and returned effect is detached from later saved payload edits', () => {
-  const input = room(), archive = input.games[0], snapshot = { ...input, roundNumber: 1, current: archive }, use = archive.records.declarations.uses[1];
+  const input = room(), archive = input.games[0], snapshot = { ...input, meta: { ...input.meta, gameNumber: 1 }, current: archive }, use = archive.records.declarations.uses[1];
   input.current.records.draft.picks.A = 'weasel';
   const before = structuredClone(input), result = runtimeSkillEffect(snapshot, use, null, definitions);
   assert.equal(result.animalKey, 'deer');
@@ -130,7 +130,7 @@ test('original archive: God host/owner and copied actual animal use the exact hi
   archive.records.declarations.uses = [grant, use];
   archive.records.decisions.declarationReviews = [{ id: 'god-copy', status: 'approved', reviewAuthority: 'human' }, { id: 'god-use', status: 'approved', reviewAuthority: 'human' }];
   input.current.god = { boundPlayerId: 'A' };
-  const snapshot = { ...input, roundNumber: 1, current: archive }, before = structuredClone(input), result = resolveDeclarationIdentity(snapshot, use, { animals });
+  const snapshot = { ...input, meta: { ...input.meta, gameNumber: 1 }, current: archive }, before = structuredClone(input), result = resolveDeclarationIdentity(snapshot, use, { animals });
   assert.deepEqual(result.diagnostics, []);
   assert.equal(result.identity.ownerId, 'old-G');
   assert.equal(result.identity.subjectId, 'B');
@@ -142,13 +142,13 @@ test('original archive: God host/owner and copied actual animal use the exact hi
 });
 
 test('original archive: exact selected snapshot must be confirmed; no previous/legacy-round substitution is introduced', () => {
-  const input = room(), archive = input.games[0], use = archive.records.declarations.uses[1], snapshot = { ...input, roundNumber: 1, current: archive };
+  const input = room(), archive = input.games[0], use = archive.records.declarations.uses[1], snapshot = { ...input, meta: { ...input.meta, gameNumber: 1 }, current: archive };
   archive.confirmedAt = null;
   assert.throws(() => runtimeSkillEffect(snapshot, use, null, definitions), { name: 'TypeError', message: 'runtimeSkillEffect reads confirmed archive rounds only' });
   // Missing/duplicate archive numbers remain original metadata, not a reason for
   // a query to select an earlier game or assign a new number to a legacy archive.
   delete archive.number;
   assert.equal(Object.hasOwn(archive, 'number'), false);
-  assert.equal(input.roundNumber, 2);
+  assert.equal(input.meta.gameNumber, 2);
   assert.deepEqual(input.games, [archive]);
 });

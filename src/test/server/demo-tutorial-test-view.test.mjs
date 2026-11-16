@@ -41,7 +41,7 @@ test('test view navigates forward/back, changes drawn animals and keeps the post
     const room = f.raw();
     if (room.phase === 'finished') break;
     const plan = controller.plan(room, token) ?? controller.judgePlan(room, token) ?? controller.stagePlan(room, token);
-    assert.ok(plan, `no demo plan at ${room.roundNumber}:${room.phase} (${controller.waiting(room)})`);
+    assert.ok(plan, `no demo plan at ${room.meta.gameNumber}:${room.phase} (${controller.waiting(room)})`);
     if (plan.payload.type === 'finish_game') { finishPlan = plan; break; }
     controller.applyPlan(id, token, plan, room);
   }

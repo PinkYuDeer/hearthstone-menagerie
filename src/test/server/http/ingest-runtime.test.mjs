@@ -57,14 +57,14 @@ function sealed(f, { build = null } = {}) {
       ({ playerId: index + 1, placement: index + 1, health: 30, armor: index })) } }]);
   if (build) reducer.applyBatch([{ seq: 2, kind: 'game_build_observed', gameRound: 1, phase: 'recruit',
     visibility: 'public', observedAt: at, evidence: { eventId: 'runtime-build-event' }, payload: { build } }]);
-  const snapshot = createRuleSnapshot({ context: { roomId: room.id, roomRound: room.roundNumber,
+  const snapshot = createRuleSnapshot({ context: { roomId: room.id, roomRound: room.meta.gameNumber,
     gameUuid: 'runtime-game', revision: room.meta.revision, attemptId: room.current.records.observations.attempt?.id ?? null,
     players: room.players.map((player, index) => ({ ...player, accountId: `runtime-account-${index}` })),
     bindings: { [sourceId]: Object.fromEntries(room.players.map((player, index) => [index + 1, player.id])) } },
   sources: [{ sourceId, accountId: 'runtime-account-0', summary: structuredClone(reducer.getSummary()) }] });
   const snapshotId = `rules-${snapshot.digest}`;
   const event = { cursor: 1, roomId: room.id, roomRev: 1, eventId: 'runtime-sealed-event', sealId: 'runtime-seal',
-    contextRevision: room.meta.revision, key: [room.id, room.roundNumber, snapshot.gameUuid, 'game', 'rule.snapshot', 'game']
+    contextRevision: room.meta.revision, key: [room.id, room.meta.gameNumber, snapshot.gameUuid, 'game', 'rule.snapshot', 'game']
       .map(encodeURIComponent).join('/'), value: { snapshotId, digest: snapshot.digest }, evidence: [] };
   const encoded = encodeRuleSnapshotManifest(snapshot), chunks = new Map(encoded.chunks.map(row => [row.digest, row.json]));
   const requests = [];

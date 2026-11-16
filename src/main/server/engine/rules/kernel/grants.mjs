@@ -68,7 +68,7 @@ export function animalForUse(room, use, options = {}) {
 export function symbiosisWindow(room, params = KERNEL_PARAMS) {
   const god = room.current?.god;
   const start = god != null && Object.hasOwn(god, 'effectStartRound')
-    ? god.effectStartRound : room.roundNumber === 1 ? params.symbiosisFirstRound : 1;
+    ? god.effectStartRound : room.meta?.gameNumber === 1 ? params.symbiosisFirstRound : 1;
   return from(start);
 }
 

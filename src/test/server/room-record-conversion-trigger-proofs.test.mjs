@@ -30,7 +30,7 @@ function fixture(events, { existing = false, copied = false, bears = false } = {
     godResult: { finalScore: 0, originalHash: 'saved-result-hash' }, skillTrace: { original: ['untouched'] },
     records: { draft: { ...createDraftRecords(), picks }, declarations: { ...createDeclarationRecords(), uses: copied ? [use] : [] },
       observations: { ...createObservationRecords(), scope } } };
-  const room = { id: scope.roomId, roundNumber: 2, phase: 'finished', rounds: [],
+  const room = { id: scope.roomId, meta: { gameNumber: 2 }, phase: 'finished',
     players: ids.map((id, index) => ({ id, name: id, number: index + 1 })), current: section };
   if (existing) {
     section.records.facts = { eliminationRounds: { H: 20 }, combatEvents: events.map(row => Object.fromEntries(

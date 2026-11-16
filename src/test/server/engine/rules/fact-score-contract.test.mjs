@@ -13,13 +13,13 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 
 // Pure adapter boundary: explicit persisted records test the read-only contract.
 // These fixtures do not claim to exercise or certify a public approval workflow.
-const room = () => (observationInputRoom({ id: 'fact-ref-room', roundNumber: 1, players: ['p1', 'p2', 'p3'].map(id => ({ id })),
+const room = () => (observationInputRoom({ id: 'fact-ref-room', meta: { gameNumber: 1 }, players: ['p1', 'p2', 'p3'].map(id => ({ id })),
   current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), eliminationRounds: {} }}, rankings: [],  combatEvents: [], battleReports: [], damageReports: [] } }, { scope: { roomId: 'fact-ref-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));
 const report = (id, { claim = {}, review = {}, observation = null } = {}) => ({
   claim: claim === null ? null : { id, skillRequestId: `request-${id}`, playerId: 'p1', opponentId: 'p2',
     gameRound: 4, authority: 'human', ...claim },
   review: review === null ? null : { id, status: 'approved', ...review }, observation: observation ? { id, ...observation } : null });
-const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
+const scope = value => ({ roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: null });
 const identity = row => JSON.stringify(row.identity);
 // Persisted adapter counterexamples intentionally retain historical omitted fields.
 const historicalDog = () => {

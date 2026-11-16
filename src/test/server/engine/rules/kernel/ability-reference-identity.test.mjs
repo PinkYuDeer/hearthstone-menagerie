@@ -14,7 +14,7 @@ const copy = (id, donor = 'panda', fields = {}) => use(id, { kind: 'copy',
   payload: { copiedAnimalKey: donor, targetId: 'B' }, ...fields });
 const review = (id = 'ruling', ref = {}, fields = {}) => ({ id, status: 'approved',
   abilityRef: { animalKey: 'parrot', playerId: 'A', sourceUseId: 'old', ...ref }, ...fields });
-const room = (uses = [], reviews = [], draft = {}) => ({ id: 'historical-reference', roundNumber: 1,
+const room = (uses = [], reviews = [], draft = {}) => ({ id: 'historical-reference', meta: { gameNumber: 1 },
   players: ['A', 'B', 'C'].map(id => ({ id })), roster: { god: { id: 'G' } }, games: [],
   current: { god: { boundPlayerId: 'C' }, records: {
     draft: { ...createDraftRecords(), picks: { A: 'parrot' }, ...draft },

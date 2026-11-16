@@ -26,7 +26,7 @@ export function formalPlayerEvidenceStreams(room, projections, { allowObservatio
         || projection.issues !== undefined && !Array.isArray(projection.issues)
         || projection.bindings[projection.localGamePlayerId] !== projection.ownerPlayerId
         || projection.roomId !== undefined && projection.roomId !== room.id
-        || projection.roundNumber !== undefined && projection.roundNumber !== room.roundNumber
+        || projection.roundNumber !== undefined && projection.roundNumber !== room.meta?.gameNumber
         || expectedUuid && projection.gameUuid !== expectedUuid) continue;
     const bindings = projection.bindings, entries = Object.entries(bindings);
     if (entries.some(([gameId, playerId]) => !integer(Number(gameId), 1, 100) || !players.has(playerId))

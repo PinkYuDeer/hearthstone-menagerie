@@ -61,7 +61,7 @@ export const selectionsSignature = report => report ? JSON.stringify(report.even
 export function projectRoomSelections(room, reports, viewer, now = Date.now()) {
   const ownObservations = reports.map(({ playerId, selections }) => {
     const latest = selections.events.at(-1), localGamePlayerId = latest.data.playerId;
-    return { roomId: room.id, roundNumber: room.roundNumber, gameUuid: null, ownerPlayerId: playerId,
+    return { roomId: room.id, roundNumber: room.meta?.gameNumber, gameUuid: null, ownerPlayerId: playerId,
       localGamePlayerId, boundSessionId: latest.sessionId, identity: { status: 'verified' },
       bindings: { [localGamePlayerId]: playerId }, issues: [],
       _journal: selections.events.filter(event => event.sessionId === latest.sessionId && event.data.playerId === localGamePlayerId)

@@ -43,7 +43,7 @@ function seal(input, events, contextRevision = null) {
     perspectiveOwner: 1, intervalId: 'reconcile-interval' } });
   reducer.applyBatch(events.map((event, index) => ({ visibility: 'public', observedAt: at, ...event,
     seq: index + 1, evidence: { eventId: `reconcile-source-${index + 1}`, ...event.evidence } })));
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision: contextRevision ?? input.meta.revision,
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.meta.gameNumber, revision: contextRevision ?? input.meta.revision,
     attemptId: input.current.records.observations.attempt?.id ?? null, gameUuid: 'reconcile-game', players: input.players,
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'account-A', summary: structuredClone(reducer.getSummary()) }] });
@@ -157,8 +157,8 @@ test('reconcileRules exact same eventId/seal replay is a no-op with zero derivat
 test('review decisions can never create a game; only a later reconcile seals the game UUID', () => {
   const f = fixture(), before = f.engine.serialize();
   const review = { ...roomEvent('evt-review'), roomId: 'room', contextRevision: 10,
-    key: ['room', String(f.raw().roundNumber), 'reconcile-game', 'game', 'player.health_observed', 'all'].map(encodeURIComponent).join('/') };
-  assert.equal(ingestRoomEventRound(review), f.raw().roundNumber);
+    key: ['room', String(f.raw().meta.gameNumber), 'reconcile-game', 'game', 'player.health_observed', 'all'].map(encodeURIComponent).join('/') };
+  assert.equal(ingestRoomEventRound(review), f.raw().meta.gameNumber);
   const plan = planIngestRoomAdmission({ room: f.raw(), events: [review], snapshot: null, prepared: new Map() });
   assert.equal(plan.admitted.length, 0);
   assert.equal(plan.skipped[0].reason, 'no_sealed_snapshot');
@@ -166,7 +166,7 @@ test('review decisions can never create a game; only a later reconcile seals the
   assert.deepEqual(f.engine.serialize(), before);
   f.engine.reconcileRules('room', seal(f.input, [recruit(3)]));
   assert.equal(observationScope(f.raw()).gameUuid, 'reconcile-game');
-  assert.equal(observationScope(f.raw()).roomRound, f.raw().roundNumber);
+  assert.equal(observationScope(f.raw()).roomRound, f.raw().meta.gameNumber);
 });
 
 

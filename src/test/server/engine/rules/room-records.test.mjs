@@ -31,7 +31,7 @@ function savedAnchor(animalKey, review = {}, execution = null) {
     abilityRef: { playerId: 'player', ownerId: 'player', actorType: 'player', animalKey }, ...review }, execution: execution ? { id: review.id ?? 'use', ...execution } : null };
 }
 function savedRoom(submissions = [], { picks = {}, abilitySelections = {}, diceRolls = [], factInputs = {}, decisionInputs = {}, automatic = {}, ...current } = {}) {
-  return observationInputRoom({ id: 'room', roundNumber: 1, players: ['player', 'target', 'other'].map(id => ({ id })),
+  return observationInputRoom({ id: 'room', meta: { gameNumber: 1 }, players: ['player', 'target', 'other'].map(id => ({ id })),
     current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections },
       declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []), diceRolls },
       facts: { ...createFactRecords(), ...factInputs }, receipts: { ...createReceiptRecords(), declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) } },

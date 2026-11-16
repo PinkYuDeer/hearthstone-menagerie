@@ -253,7 +253,7 @@ async function fullGamePass({ plannedRounds, seed, pass, meter = null, deriveMet
     if (current.phase === 'finished') break;
     const plan = controller.plan(current, judge.token) ?? controller.judgePlan(current, judge.token)
       ?? controller.stagePlan(current, judge.token);
-    if (!plan) throw new Error(`full game: no plan at ${current.roundNumber}:${current.phase} (${controller.waiting(current)})`);
+    if (!plan) throw new Error(`full game: no plan at ${current.meta.gameNumber}:${current.phase} (${controller.waiting(current)})`);
     controller.applyPlan(room.id, judge.token, plan, current);
   }
   const finished = controller.privateRoom(room.id), rounds = finished.games ?? [];

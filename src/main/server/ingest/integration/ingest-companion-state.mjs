@@ -51,7 +51,7 @@ export function projectIngestCompanionContext({ rooms, account, resolution, cata
   // Archived totals alone omit the current round until its final confirmation.
   const currentResults = room.phase === 'settlement' ? resultsForRoom(room) : [];
   return { accountId: account.id, roomId: room.id, playerId: player.id,
-    roundNumber: room.roundNumber ?? 0, phase: room.phase, rulesVersion: rulesVersion(room),
+    roundNumber: room.meta?.gameNumber ?? 0, phase: room.phase, rulesVersion: rulesVersion(room),
     ...formalNativeContext({ room, playerId: player.id, currentResults }),
     animalKey: assigned?.key ?? null, animalName: assigned?.name ?? null,
     effectiveAnimalKey: effective?.key ?? null, effectiveAnimalName: effective?.name ?? null,
@@ -85,7 +85,7 @@ export function createIngestCompanionPresence({ rooms, now = Date.now, ttlMs = 2
     const room = rooms()[roomId];
     if (!room || room.phase === 'finished') return [];
     return [...devices.values()].filter(device => device.roomId === roomId && device.online && device[name]
-      && device.roundNumber === room.roundNumber
+      && device.roundNumber === room.meta?.gameNumber
       && device.seat === room.players?.find(player => player.id === device.playerId)?.seat
       && owns(room.players?.find(player => player.id === device.playerId), device.account))
       .map(device => ({ playerId: device.playerId, [name]: device[name] }))
@@ -114,7 +114,7 @@ export function createIngestCompanionPresence({ rooms, now = Date.now, ttlMs = 2
     const prior = devices.get(deviceId), roomId = resolution?.webState?.state === 'in_room' ? resolution.webState.roomId : null;
     const affected = new Set([prior?.roomId, roomId].filter(Boolean));
     const before = new Map([...affected].map(id => [id, signature(id)]));
-    const roundNumber = rooms()[roomId]?.roundNumber;
+    const roundNumber = rooms()[roomId]?.meta?.gameNumber;
     const seat = rooms()[roomId]?.players?.find(player => player.id === resolution?.webState?.playerId)?.seat;
     const scope = JSON.stringify([account.id, roomId, resolution?.webState?.playerId ?? null, roundNumber ?? null, seat ?? null]);
     const sameSeat = prior?.roomId === roomId && prior?.playerId === resolution?.webState?.playerId

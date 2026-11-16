@@ -67,7 +67,7 @@ export function validateIngestSnapshot(room, snapshot) {
     validateIngestRuleSnapshot(snapshot, { snapshotId: `rules-${snapshot.digest}`, digest: snapshot.digest,
       roomId: snapshot.roomId, roomRound: snapshot.roomRound, gameUuid: snapshot.gameUuid, contextRevision: snapshot.contextRevision });
   } catch (error) { fail(`采集快照封印无效：${error.message}`); }
-  if (snapshot.roomId !== room.id || snapshot.roomRound !== room.roundNumber
+  if (snapshot.roomId !== room.id || snapshot.roomRound !== room.meta?.gameNumber
     || snapshot.attemptId !== (room.current?.records.observations.attempt?.id ?? null)
     || snapshot.contextRevision > room.meta?.revision || snapshot.rosterDigest !== ruleSnapshotRosterDigest(players)) fail('采集快照范围与当前房间不符');
   for (const source of snapshot.sources) {
@@ -85,7 +85,7 @@ export function validateIngestSnapshot(room, snapshot) {
     }
   }
   const bound = room.current.records.observations.scope;
-  if (bound?.roomRound === room.roundNumber && text(bound.gameUuid) && bound.gameUuid !== snapshot.gameUuid) fail('采集快照属于另一场实际游戏');
+  if (bound?.roomRound === room.meta?.gameNumber && text(bound.gameUuid) && bound.gameUuid !== snapshot.gameUuid) fail('采集快照属于另一场实际游戏');
   const previous = previousEvidence(room, snapshot);
   if (!previous) return true;
   if (snapshot.digest === previous.digest) return true;

@@ -96,7 +96,7 @@ export function acceptCompanionObservation(room, payload, { at, id, observationS
   if (!['rank', 'set_elimination_round', 'record_combat', 'record_skill_battle', 'report_skunk_damage'].includes(payload.type))
     throw Object.assign(new Error('此伴侣能力不支持该物理观察类型'), { status: 403 });
   if (!room || !['playing', 'postgame', 'settlement'].includes(room.phase) || !text(room.current?.records.observations.scope?.gameUuid)
-    || room.current.records.observations.scope?.roomRound !== room.roundNumber) fail('伴侣物理观测尚未绑定当前实际游戏');
+    || room.current.records.observations.scope?.roomRound !== room.meta?.gameNumber) fail('伴侣物理观测尚未绑定当前实际游戏');
   const drafts = directFacts(room, payload), validated = drafts.map(draft => {
     const fact = FACT_DEFINITIONS.find(row => row.kind === draft.kind);
     try {

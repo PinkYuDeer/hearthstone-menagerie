@@ -24,7 +24,7 @@ const players = () => Array.from({ length: 8 }, (_, index) => ({ id: `p${index}`
   name: `Frozen player ${index}`, membership: 'active', accountId: `account-${index}` }));
 function room() {
   const observations = createObservationRecords(); observations.scope = scope;
-  return { id: scope.roomId, roundNumber: 1, meta: { revision: 0 }, phase: 'playing', players: players(), games: [],
+  return { id: scope.roomId, meta: { gameNumber: 1,  revision: 0 }, phase: 'playing', players: players(), games: [],
     current: { records: { facts: createFactRecords(), decisions: createDecisionRecords(), observations } } };
 }
 function snapshot(values = [25], { final = true, sourceId = 'coin-source', eventPrefix = 'coin-event', independentValue, roomId = scope.roomId, roomPlayers = players() } = {}) {
@@ -277,7 +277,7 @@ test('actual private-room clone preserves closed coin-cap and automatic-pool RAM
     const transaction = repository.begin(), at = index ? secondAt : firstAt;
     apply(acceptIngestSnapshot(input, seal, { at, id: () => `private-coin-admission-${index}`, observationSources: transaction }).patch);
     Object.defineProperty(input, 'observationInputs', { configurable: true,
-      value: resolveObservationInputs(input, input.current, input.roundNumber, transaction) });
+      value: resolveObservationInputs(input, input.current, input.meta.gameNumber, transaction) });
     apply(coinCapEvidencePatch(input, seal, { at, id: () => 'private-real-coin-report' }).patch);
     apply(finalizeSnapshotSourceInputs(input, transaction)); transaction.commit();
   }

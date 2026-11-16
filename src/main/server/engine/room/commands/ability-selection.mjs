@@ -26,7 +26,7 @@ function context(room, payload, ctx, supplied) {
     reject('只能选择自己的能力形态', 403);
   }
   if (holder.actorType === 'god') {
-    if (!(room.roundNumber === 1 && ['draw', 'pregame'].includes(room.phase)) && room.phase !== 'pregame') {
+    if (!(room.meta?.gameNumber === 1 && ['draw', 'pregame'].includes(room.phase)) && room.phase !== 'pregame') {
       reject('当前阶段不能选择能力形态', 409);
     }
   } else {

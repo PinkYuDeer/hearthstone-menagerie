@@ -51,7 +51,7 @@ const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk
 const productWithRegistration = (builder, registration) => {
   const room = structuredClone(builder.productRoom());
   room.current.records.facts.physicalPlacements = [...roster];
-  const scope = { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null };
+  const scope = { roomId: room.id, roomRound: room.meta.gameNumber, attemptId: null, gameUuid: null };
   return observationInputRoom(room, { scope, automatic: { ingestSettlementLedger: { scope,
     registrations: { 'viper:poison:0': registration }, ownership: { eliminations: {} } } } });
 };
@@ -143,9 +143,9 @@ test('viper 毒液: accepted completed clock precedes an unconfirmed hit → no 
   const builder = base().request('A', { gameRound: 10, targetRank: 3 }, { id: 'poison', stage: 'pre' });
   const authored = structuredClone(builder.productRoom());
   authored.current.records.facts.physicalPlacements = [...roster];
-  const scope = { roomId: authored.id, roomRound: authored.roundNumber, attemptId: null, gameUuid: 'game' };
-  const formal = { version: 2, roomRound: authored.roundNumber, gameUuid: 'game',
-    gameClockBinding: { roomRound: authored.roundNumber, gameUuid: 'game' }, gameClockRevision: 1,
+  const scope = { roomId: authored.id, roomRound: authored.meta.gameNumber, attemptId: null, gameUuid: 'game' };
+  const formal = { version: 2, roomRound: authored.meta.gameNumber, gameUuid: 'game',
+    gameClockBinding: { roomRound: authored.meta.gameNumber, gameUuid: 'game' }, gameClockRevision: 1,
     gameClock: { gameRound: 9, phase: 'complete', evidenceFactId: 'clock' } };
   const room = observationInputRoom(authored, { scope, formal });
   const before = structuredClone(room), result = deriveScores(ruleSet, room);

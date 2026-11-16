@@ -6,7 +6,7 @@ import { demoRefreshEnabled, definitionFor, effectiveRole } from '#server/tourna
 
 const roleName = animalKey => { try { return ANIMAL_NAMES[animalKeyOf(animalKey)] ?? ''; } catch { return ''; } };
 
-const phaseKey = room => `${room.roundNumber}:${room.phase}`;
+const phaseKey = room => `${room.meta?.gameNumber}:${room.phase}`;
 const ACTION_LABELS = {
   draw: '抽签分配身份', advance: '确认选角，进入赛前准备', start_game: '确认赛前准备，开始游戏',
   finish_game: '确认出局登记，结束本局', prepare_settlement: '核对本局积分', confirm_settlement: '确认结算',

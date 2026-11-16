@@ -31,7 +31,7 @@ function fixture({ review = { id: 'use-1', status: 'approved', reviewAuthority: 
     kind: 'use', payload: { gameRound: 3 }, revision: 2, submittedPhase: 'during', withdrawal: { active: false }, ...use };
   const records = { draft: {}, declarations: { uses: [declaration], diceRolls: [] }, facts,
     decisions: { declarationReviews: review ? [review] : [], reportReviews }, receipts: {}, observations: {} };
-  const room = { id: 'room', roundNumber: 2, current: { records, god: {} },
+  const room = { id: 'room', meta: { gameNumber: 2 }, current: { records, god: {} },
     observationInputs: { scope, diagnostics: [], sourceInputs, resolveSourceValue(pointer) {
       assert.deepEqual(pointer.source, originalReference);
       return pointer.path.reduce((value, key) => value[key], originalSource);

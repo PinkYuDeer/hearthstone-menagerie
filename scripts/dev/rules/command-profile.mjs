@@ -78,7 +78,7 @@ async function main() {
     controller.applyPlan(room.id, judge.token, plan, current);
     const wallMs = performance.now() - started;
     const { profile } = await post('Profiler.stop');
-    probes.set(command, { command, wallMs, profile, roundNumber: current.roundNumber, phase: current.phase });
+    probes.set(command, { command, wallMs, profile, roundNumber: current.meta.gameNumber, phase: current.phase });
   };
   await act('draw');
   await act('advance');
@@ -87,7 +87,7 @@ async function main() {
     if (current.phase === 'finished') break;
     const plan = controller.plan(current, judge.token) ?? controller.judgePlan(current, judge.token)
       ?? controller.stagePlan(current, judge.token);
-    assert.ok(plan, `no demo plan at ${current.roundNumber}:${current.phase} (${controller.waiting(current)})`);
+    assert.ok(plan, `no demo plan at ${current.meta.gameNumber}:${current.phase} (${controller.waiting(current)})`);
     await run(plan, current);
   }
   session.disconnect();

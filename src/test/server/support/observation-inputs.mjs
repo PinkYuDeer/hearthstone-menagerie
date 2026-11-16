@@ -39,7 +39,7 @@ export function observationInputRoom(room, { scope, automatic = {}, formal = {} 
 export function resolvedObservationRoom(room, repository, options = {}) {
   const resolved = { ...room, games: (room.games ?? []).map(round => attach({ ...round },
     resolveObservationInputs(room, round, round.number ?? round.roundNumber, repository, options), repository)) };
-  return attach(resolved, resolveObservationInputs(room, room.current, room.roundNumber, repository, options), repository);
+  return attach(resolved, resolveObservationInputs(room, room.current, room.meta.gameNumber, repository, options), repository);
 }
 
 /** Replace one explicitly authored field in its original repository; there is no detached raw-bag fallback. */
@@ -58,5 +58,5 @@ export function authorAutomaticField(room, field, value, scope = room.current.re
   const [reference] = seedObservationSources(repository, [document]);
   const sources = canonicalSources(repository, scope, [...retained, reference, ...preparedSources(repository, reference, document)]);
   setObservationRecords(room, { ...room.current.records.observations, scope: structuredClone(scope), sources });
-  return attach(room, resolveObservationInputs(room, room.current, room.roundNumber, repository), repository);
+  return attach(room, resolveObservationInputs(room, room.current, room.meta.gameNumber, repository), repository);
 }

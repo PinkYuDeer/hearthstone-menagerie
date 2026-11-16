@@ -43,7 +43,7 @@ export function selectedCompanionSnapshot(room) {
 export function projectIngestCompanionDisplay(room) {
   const snapshot = selectedCompanionSnapshot(room), context = sourcesOf(room, 'context')[0]?.data;
   if (!snapshot || !Array.isArray(snapshot.sources) || !context
-    || context.roomRound !== room.roundNumber || context.gameUuid !== room.observationInputs?.scope?.gameUuid) return null;
+    || context.roomRound !== room.meta?.gameNumber || context.gameUuid !== room.observationInputs?.scope?.gameUuid) return null;
   const players = new Map((room.players ?? []).map(player => [player.id, { playerId: player.id }]));
   const best = new Map(), battles = new Map();
   let gameRound = 0, observedAt = null, gameOver = null;

@@ -24,7 +24,7 @@ function fixture() {
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { ruleSet,
     derive(set, value) {
       calls++;
-      const scope = { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null };
+      const scope = { roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: null };
       return { ...deriveScores(set, value), suppression: { scope, windows: [], needs: [], interruptions: [{
         useId: 'blocked-use', instanceId: 'native:A:cat', sourceUseId: 'suppressing-use',
         sourceInstanceId: 'native:B:cat', targetId: 'A', gameRound: 4, scope, consumesCharge: true,

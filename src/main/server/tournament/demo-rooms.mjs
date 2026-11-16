@@ -139,13 +139,13 @@ export class DemoRooms {
     if (entry.mode === 'player') {
       // The visitor keeps number one while the real refresh changes their
       // animal. Introductions do not take over that player's seat.
-      const openingPlayer = room.roundNumber === 1 && ['draw', 'pregame'].includes(room.phase)
+      const openingPlayer = room.meta?.gameNumber === 1 && ['draw', 'pregame'].includes(room.phase)
         ? room.players.find(player => player.number === 1)?.id : null;
       if (openingPlayer) entry.openingPlayerId ??= openingPlayer;
       // Round two practices the eighth-place draft and the first/fifth-place
       // shared picks. Round three returns to the visitor's original seat.
-      const draftPractice = room.roundNumber === 2 && guide?.kind === 'draft' && (guide.manualDraft || guide.manualPick);
-      const fixedPlayer = room.roundNumber >= 3 ? entry.openingPlayerId : room.roundNumber === 2
+      const draftPractice = room.meta?.gameNumber === 2 && guide?.kind === 'draft' && (guide.manualDraft || guide.manualPick);
+      const fixedPlayer = room.meta?.gameNumber >= 3 ? entry.openingPlayerId : room.meta?.gameNumber === 2
         ? draftPractice ? guide.playerId : entry.viewerPlayerId || entry.openingPlayerId : openingPlayer;
       const practice = guide?.kind === 'player' && guide.step === 'operate' || ['draft', 'receipt'].includes(guide?.kind);
       const candidate = fixedPlayer || (automation?.manual && practice ? guide.playerId
@@ -165,7 +165,7 @@ export class DemoRooms {
     }
     const viewerPlayerId = entry.mode === 'player' || observer ? entry.viewerPlayerId : null;
     const animalRefresh = viewerPlayerId ? entry.engine.animalRefreshAvailability(room, viewerPlayerId) : null;
-    if (entry.mode === 'player' && room.roundNumber === 1 && animalRefresh?.available
+    if (entry.mode === 'player' && room.meta?.gameNumber === 1 && animalRefresh?.available
         && room.current.records.draft.refreshes?.some(receipt => receipt.playerId === viewerPlayerId)) {
       animalRefresh.available = false;
       animalRefresh.reason = '本次教程仅模拟一次刷新，请前往手动准备教学。';
@@ -202,7 +202,7 @@ export class DemoRooms {
     if (!entry.mode) return;
     const room = entry.engine.storedRoom(entry.roomId);
     try {
-      if (!entry.paused && room.phase === 'draw' && room.roundNumber === 1
+      if (!entry.paused && room.phase === 'draw' && room.meta?.gameNumber === 1
           && room.players.every(player => Date.parse(entry.engine.animalRefreshAvailability(room, player.id).opensAt) <= entry.engine.animalRefreshNow())) {
         // Bots use the ordinary readiness action. The visitor's seat remains
         // manual, including after polling, reconnecting or canceling readiness.
@@ -216,7 +216,7 @@ export class DemoRooms {
       // Rebuild the mandatory manual turn even while the bot clock is waiting.
       // Reloading the page must not expose an automatic substitute for teaching.
       if (entry.guide.manualDraftPlayer(room) || entry.guide.peek(room.id)?.kind === 'refresh'
-          || entry.mode === 'player' && room.roundNumber === 2 && room.phase === 'pick') entry.guide.sync(entry.roomId, entry.session.token);
+          || entry.mode === 'player' && room.meta?.gameNumber === 2 && room.phase === 'pick') entry.guide.sync(entry.roomId, entry.session.token);
       if (entry.paused || entry.waiting || this.now() < entry.nextAt) return;
       if (entry.filling && room.phase === 'lobby') {
         entry.controller.fillSeat(entry.roomId, entry.session.token);
@@ -372,7 +372,7 @@ export class DemoRooms {
       if (lesson) entry.taught.add(lesson);
       entry.guide.next(id, token);
       const current = entry.engine.storedRoom(id);
-      if (entry.mode === 'player' && current.roundNumber === 1 && current.phase === 'pregame') entry.guide.sync(id, token);
+      if (entry.mode === 'player' && current.meta?.gameNumber === 1 && current.phase === 'pregame') entry.guide.sync(id, token);
       entry.waiting = false;
       entry.nextAt = this.now() + Math.min(650, entry.guide.nextReceiptDelay(id) ?? 650);
     } else if (payload.type === 'demo_pause') entry.paused = true;
@@ -396,7 +396,7 @@ export class DemoRooms {
         throw new RoomError(`请先点击“刷新动物”，体验刷新为${name}后再准备就绪`, 409);
       }
       if (['refresh_animal', 'confirm_draw_animal'].includes(payload.type) && entry.paused) throw new RoomError('请先继续演示', 409);
-      if (entry.mode === 'player' && current.roundNumber === 1 && payload.type === 'refresh_animal'
+      if (entry.mode === 'player' && current.meta?.gameNumber === 1 && payload.type === 'refresh_animal'
           && current.current.records.draft.refreshes?.some(receipt => receipt.playerId === entry.viewerPlayerId && receipt.operationId !== payload.operationId)) {
         throw new RoomError('本次教程仅模拟一次刷新，请前往手动准备教学。', 409);
       }
@@ -413,7 +413,7 @@ export class DemoRooms {
         entry.guide.sync(id, token);
         return { room: this.snapshot(entry) };
       }
-      if (entry.mode === 'player' && current.roundNumber === 1 && current.phase === 'pregame' && payload.type === 'start_game') {
+      if (entry.mode === 'player' && current.meta?.gameNumber === 1 && current.phase === 'pregame' && payload.type === 'start_game') {
         throw new RoomError('请先完成赛前准备，在教程中点击“我已知晓”再继续', 409);
       }
       const stageTransition = ['advance', 'start_game', 'finish_game', 'prepare_settlement', 'confirm_settlement'].includes(payload.type)
@@ -422,7 +422,7 @@ export class DemoRooms {
         && ['start', 'seats', 'fill', 'room-setup', 'draw', 'pregame-ready'].includes(guide.step);
       const judgeOnboarding = entry.mode === 'judge' && current.phase === 'lobby' && guide?.kind === 'orientation'
         && ['start', 'fill'].includes(guide.step);
-      if (entry.mode === 'judge' && current.roundNumber === 1 && current.phase === 'draw'
+      if (entry.mode === 'judge' && current.meta?.gameNumber === 1 && current.phase === 'draw'
           && payload.type === 'choose_god_role' && (guide?.kind !== 'god' || guide.step !== 'operate')) {
         throw new RoomError('请先阅读上帝共生介绍，再点击“确认借用技能”', 409);
       }

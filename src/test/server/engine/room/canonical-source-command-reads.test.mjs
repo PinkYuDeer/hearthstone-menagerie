@@ -31,7 +31,7 @@ const original = (id, data = {}) => ({ id, authority: 'ingest_auto', source: 'or
 
 /** Real repository + saved finite protocol; no automatic-field fixture, decoder or fake RAM boundary. */
 function authored(input, specifications, repository = createObservationRepository()) {
-  const scope = { roomId: input.id, roomRound: input.roundNumber, attemptId: null, gameUuid: null };
+  const scope = { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null, gameUuid: null };
   const transaction = repository.begin(), originals = [], inputs = [], documents = [];
   for (const { kind, raw, data, binding = {}, coordinates = {}, status = 'approved', activity = 'active', version,
     identity = {}, metadata = { createdAt: originalAt, submittedBy: sourceActor } } of specifications) {
@@ -67,7 +67,7 @@ function coinSeal(input, caps) {
     evidence: { eventId: `command-coin-${index + 1}`, ownerPlayerId: 1 }, payload: { playerId: 1, coinCap,
       coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST',
       stateQuality: 'observed_tag_state', final: true } })));
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, attemptId: null,
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null,
     gameUuid: 'command-coin-game', revision: input.meta.revision,
     players: input.players.map(player => ({ ...player, accountId: `coin-account:${player.id}` })),
     bindings: { [sourceId]: Object.fromEntries(input.players.map((player, index) => [index + 1, player.id])) } },
@@ -80,7 +80,7 @@ function admitCoin(input, repository, caps, admittedAt) {
     observationSources: transaction });
   let output = applyPatch(input, admitted.patch);
   Object.defineProperty(output, 'observationInputs', { configurable: true,
-    value: resolveObservationInputs(output, output.current, output.roundNumber, transaction) });
+    value: resolveObservationInputs(output, output.current, output.meta.gameNumber, transaction) });
   output = applyPatch(output, coinCapEvidencePatch(output, seal,
     { at: admittedAt, id: () => 'admitted-cap-report' }).patch);
   output = applyPatch(output, finalizeSnapshotSourceInputs(output, transaction));
@@ -242,7 +242,7 @@ test('modern coin admissions feed command identity, frozen metadata, generation 
     const originalName = initial.players.find(player => player.id === 'A').name;
     const first = admitCoin(initial, repository, [25], originalAt), updatedAt = '2026-11-02T03:04:05.000Z';
     const second = admitCoin(first.input, repository, [25, 30], updatedAt), input = second.input;
-    const boundary = resolveObservationInputs(input, input.current, input.roundNumber, repository);
+    const boundary = resolveObservationInputs(input, input.current, input.meta.gameNumber, repository);
     const selected = { ...input, observationInputs: boundary }, rows = factRecordRows(selected, 'achievementClaims');
     assert.equal(rows.length, 1);
     const projected = factInput(rows[0]), previous = coinCapReportSignatureMaterial(selected, rows[0]);
@@ -289,7 +289,7 @@ test('demo physical plans and isolated HTTP projection select typed coordinates 
   input.current.records.facts.physicalPlacements = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   assert.equal(demoTerminalPlan(selected, 'judge').payload.value.gameRound, 9);
   const historical = { ...input.current, number: 1, confirmedAt: at, observationInputs: boundary };
-  const next = room(); next.roundNumber = 2;
+  const next = room(); next.meta.gameNumber = 2;
   const later = authored(next, [{ kind: 'coin-cap', raw: original('current-cap', { playerId: 'B', coinCap: 90 }),
     data: { coinCap: 90, revision: 2, playerName: 'B' }, binding: { playerId: 'B' } }], source.repository);
   const currentBoundary = resolveObservationInputs(next, next.current, 2, source.repository);

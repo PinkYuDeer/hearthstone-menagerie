@@ -47,7 +47,7 @@ function input(phase, observationRepository) {
   const value = room({ phase }); value.roster.god = { id: 'GOD', name: 'Judge' };
   value.current.records.draft.godAnimalKey = 'peacock'; value.current.records.draft.godChosenAt = at;
   value.current.records.decisions.godBinding = { playerId: 'C', gameRound: 8, alivePlayerIds: ids, actor: 'J', at, operationId: 'private-bind-operation' };
-  Object.assign(value, observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: 'private-game-id' }, formal: formalInput() }, observationRepository));
+  Object.assign(value, observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: 'private-game-id' }, formal: formalInput() }, observationRepository));
   value.roster = { ...value.roster, formerPlayers: [{ id: 'OLD', name: 'Former',
     gameNameDisplay: { mode: 'game', gameName: 'Old game', evidenceFactId: 'former-choice' } }] };
   value.current.records.draft.picks = { A: 'peacock', E: 'cat' };

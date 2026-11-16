@@ -36,9 +36,9 @@ function botRoomAtRoundTwoDraft() {
   controller.act(room.id, judge.token, { type: 'advance' });
   for (let step = 0; step < 400; step++) {
     const current = controller.privateRoom(room.id);
-    if (current.roundNumber === 2 && current.phase === 'ban') return { engine, room, controller, judge, humanId };
+    if (current.meta.gameNumber === 2 && current.phase === 'ban') return { engine, room, controller, judge, humanId };
     const plan = controller.plan(current, judge.token) ?? controller.judgePlan(current, judge.token) ?? controller.stagePlan(current, judge.token);
-    assert.ok(plan, `no plan at ${current.roundNumber}:${current.phase} (${controller.waiting(current)})`);
+    assert.ok(plan, `no plan at ${current.meta.gameNumber}:${current.phase} (${controller.waiting(current)})`);
     controller.applyPlan(room.id, judge.token, plan, current);
   }
   assert.fail('round two draft was not reached');
@@ -76,7 +76,7 @@ test('demo/tournament driver: allowed-pool room completes three archived rounds'
     const plan = f.controller.plan(current, f.judge.token)
       ?? f.controller.judgePlan(current, f.judge.token)
       ?? f.controller.stagePlan(current, f.judge.token);
-    assert.ok(plan, `no controller plan at ${current.roundNumber}:${current.phase} (${f.controller.waiting(current)})`);
+    assert.ok(plan, `no controller plan at ${current.meta.gameNumber}:${current.phase} (${f.controller.waiting(current)})`);
     assert.ok(!plan.payload.roles || inPool(plan.payload.roles), `off-pool ban plan: ${JSON.stringify(plan.payload.roles)}`);
     assert.ok(plan.payload.animalKey == null || inPool([plan.payload.animalKey]), `off-pool role plan: ${plan.payload.animalKey}`);
     f.controller.applyPlan(f.room.id, f.judge.token, plan, current);

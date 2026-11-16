@@ -14,10 +14,10 @@ import { room, at } from '#test/server/engine/room/support/fixture.mjs';
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
 
 const field = 'formalExecutionPenalties';
-const resolve = (input, repository) => resolveObservationInputs(input, input.current, input.roundNumber, repository);
+const resolve = (input, repository) => resolveObservationInputs(input, input.current, input.meta.gameNumber, repository);
 const codes = inputs => inputs.diagnostics.map(row => row.code);
 const convert = ({ input, view }) => convertObservationsSection(input.current, {
-  room: input, roomRound: input.roundNumber, label: 'synthetic-penalties', sourceView: view,
+  room: input, roomRound: input.meta.gameNumber, label: 'synthetic-penalties', sourceView: view,
 });
 
 function fixture({ gameUuid = 'ingest-game' } = {}) {
@@ -25,7 +25,7 @@ function fixture({ gameUuid = 'ingest-game' } = {}) {
   // The shared room fixture still includes old automatic leaves; this fixture is already converted O.
   for (const key of ['combatReports', 'battleReports', 'damageReports']) delete input.current[key];
   const records = input.current.records.observations;
-  records.scope = { roomId: input.id, roomRound: input.roundNumber, attemptId: null, gameUuid };
+  records.scope = { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null, gameUuid };
   return { input, repo, view, records, scope: records.scope };
 }
 
@@ -486,7 +486,7 @@ test('penalty reader: known canonical reference without supplied observation inp
 
 for (const [name, change] of [
   ['another room', input => { input.id = 'another-room'; }],
-  ['another round', input => { input.roundNumber++; }],
+  ['another round', input => { input.meta.gameNumber++; }],
   ['another attempt', input => { input.current.records.observations.scope.attemptId = 'another-attempt'; }],
   ['another game', input => { input.current.records.observations.scope.gameUuid = 'another-game'; }],
 ]) {

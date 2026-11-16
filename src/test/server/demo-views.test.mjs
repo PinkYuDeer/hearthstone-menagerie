@@ -47,7 +47,7 @@ test('G18 demo public driver → three archived rounds including postgame checks
     const plan = f.controller.plan(current, f.judge.token)
       ?? f.controller.judgePlan(current, f.judge.token)
       ?? f.controller.stagePlan(current, f.judge.token);
-    assert.ok(plan, `no demo plan at ${current.roundNumber}:${current.phase} (${f.controller.waiting(current)})`);
+    assert.ok(plan, `no demo plan at ${current.meta.gameNumber}:${current.phase} (${f.controller.waiting(current)})`);
     f.controller.applyPlan(f.room.id, f.judge.token, plan, current);
     const settled = f.raw();
     if (settled.phase === 'settlement') {

@@ -11,7 +11,7 @@ const recordFields = ['id', 'instanceId', 'useId', 'animalKey', 'registrationId'
   'payload', 'recordedAt', 'supersedesId'];
 const actorFields = ['role', 'id', 'playerId', 'name'];
 function sourceRoom(room, section) {
-  return { ...room, roundNumber: section.number ?? room.roundNumber, current: section,
+  return { ...room, meta: { ...room.meta, gameNumber: section.number ?? room.meta?.gameNumber }, current: section,
     observationInputs: section === room.current ? room.observationInputs : section.observationInputs };
 }
 function expectedScope(room, section) {

@@ -166,7 +166,7 @@ export default defineAnimal({
       const playerId = source.playerId ?? guide?.playerId;
       const uses = declarationUses(room).filter(use => use.actorType !== 'god' && use.playerId === playerId
         && use.animalKey === 'rabbit' && declarationReview(room, use)?.status !== 'rejected');
-      const practice = mode === 'player' && room.roundNumber === 1 && room.phase === 'playing'
+      const practice = mode === 'player' && room.meta?.gameNumber === 1 && room.phase === 'playing'
         && (source.number ?? guide?.number) === 2;
       if (purpose === 'action') {
         if (!practice || payload?.type !== 'request_skill') return {};

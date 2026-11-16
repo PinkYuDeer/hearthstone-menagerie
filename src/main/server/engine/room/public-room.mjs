@@ -154,6 +154,7 @@ function pageMeta(room, { summary = false } = {}) {
     ...(Object.hasOwn(room.meta ?? {}, 'joinCode') ? { joinCode: room.meta.joinCode } : {}),
     ...(!summary && Object.hasOwn(room.meta ?? {}, 'createdAt') ? { createdAt: room.meta.createdAt } : {}),
     ...(!summary && Object.hasOwn(room.meta ?? {}, 'revision') ? { revision: room.meta.revision } : {}),
+    ...(Object.hasOwn(room.meta ?? {}, 'gameNumber') ? { roundNumber: room.meta.gameNumber } : {}),
     ...(Object.hasOwn(room.meta ?? {}, 'plannedGames') ? { plannedRounds: room.meta.plannedGames } : {}),
     ...(!summary && Object.hasOwn(room.meta ?? {}, 'baseScores') ? { baseScores: room.meta.baseScores } : {}),
     ...(!summary && settings ? { settings: pageSettings, ...(Object.hasOwn(settings, 'orderBasis') ? { orderBasis } : {}) } : {}),
@@ -166,8 +167,8 @@ function pageMeta(room, { summary = false } = {}) {
 
 /** The retired page's room-list DTO shares this module's only metadata translation. */
 export function publicRoomSummary(room) {
-  const { id, phase, roundNumber, players } = room;
-  const { joinCode, title, ...metadata } = pageMeta(room, { summary: true });
+  const { id, phase, players } = room;
+  const { joinCode, title, roundNumber, ...metadata } = pageMeta(room, { summary: true });
   const summary = { id, joinCode, title, phase, roundNumber, occupied: players.filter(activePlayer).length, ...metadata };
   if (room.meta?.testRoom?.enabled) summary.betaTest = { enabled: true };
   if (phase === 'finished') {
@@ -207,7 +208,7 @@ function publicSnapshot(room, options = {}) {
   result.seatHistory = clone(result.seatHistory ?? {});
   result.judges = (result.judges ?? []).map(({ id, name, joinedAt }) => ({ id, name, joinedAt }));
 
-  const timingRelevant = room.roundNumber === 1 && !!room.current.god?.boundPlayerId;
+  const timingRelevant = room.meta?.gameNumber === 1 && !!room.current.god?.boundPlayerId;
   result.current.timingRequiredPlayerIds = timingRelevant ? clone(room.current.timingRequiredPlayerIds ?? []) : [];
   result.current.timingMissingPlayerIds = timingRelevant ? clone(room.current.timingMissingPlayerIds ?? []) : [];
   if (['postgame', 'settlement'].includes(room.phase)) result.current.postgamePreparation = postgamePreparation(room, options);
@@ -326,7 +327,7 @@ export function canSubmitSkillEvidence(room, request, viewer) {
 }
 
 function isConfirmed(room) {
-  return (room.games ?? []).some(round => round.number === room.roundNumber && !!round.confirmedAt);
+  return (room.games ?? []).some(round => round.number === room.meta?.gameNumber && !!round.confirmedAt);
 }
 
 function attachmentUrls(value, viewer) {
@@ -904,8 +905,8 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
       ...selected(item, ['requestId', 'slot', 'metric', 'animalKey', 'fromRound', 'throughRound', 'noTrigger', 'reason']),
       canConfirm: viewer.isJudge === true && item.canConfirm === true, confirmed: item.confirmed === true,
       ...(viewer.isJudge ? { digest: item.digest } : {}) }));
-  result.current.god.bindingNotRequired = room.roundNumber === 1 && room.current.god?.bindingNotRequired === true;
-  if (viewer.isJudge && room.roundNumber === 1 && ['playing', 'postgame', 'settlement'].includes(room.phase)
+  result.current.god.bindingNotRequired = room.meta?.gameNumber === 1 && room.current.god?.bindingNotRequired === true;
+  if (viewer.isJudge && room.meta?.gameNumber === 1 && ['playing', 'postgame', 'settlement'].includes(room.phase)
     && room.current.records.draft.godAnimalKey && !room.current.god?.boundPlayerId)
     result.current.earlyGameEndConfirmation = clone(room.current.earlyGameEndConfirmation ?? null);
   projectRoomDisplayNames(result, viewer, pageCompanion(room)?.gameNames ?? {});
@@ -1053,8 +1054,8 @@ function pageSkills(room, options = {}) {
     const projected = obligationCollaboration(room.current.obligations ?? {}, request.id, {
       prompt: notice?.summary ?? state?.summary ?? '', receiptWindow: state?.receiptWindow ?? notice?.receiptWindow,
       executionConfirmations: room.current.records.receipts?.executionConfirmations ?? [],
-      roomScope: { roomId: room.id, roomRound: room.roundNumber, attemptId: room.current.records.observations.attempt?.id ?? room.current.records.observations.scope?.attemptId ?? null,
-        gameUuid: room.current.records.observations.scope?.roomRound === room.roundNumber
+      roomScope: { roomId: room.id, roomRound: room.meta?.gameNumber, attemptId: room.current.records.observations.attempt?.id ?? room.current.records.observations.scope?.attemptId ?? null,
+        gameUuid: room.current.records.observations.scope?.roomRound === room.meta?.gameNumber
           ? room.current.records.observations.scope.gameUuid ?? null : null },
       judgeIds: (room.roster?.judges ?? []).map(judge => judge.id) });
     if (projected) {
@@ -1080,7 +1081,7 @@ export function publicRoom(room, actor = { role: 'observer' }, options = {}) {
   delete cloneSource.observationInputs;
   for (const key of PUBLIC_CLONE_OMIT) delete cloneSource.current[key];
   cloneSource.rounds = (games ?? []).map(round => { const { records: _records, observationInputs: _inputs, ...fields } = round; return fields; });
-  return projectVisibleRoom(carryObservationBoundary({ ...snapshot, roster: input.roster }, input), viewer, cloneSource, options);
+  return projectVisibleRoom(carryObservationBoundary({ ...snapshot, meta: input.meta, roster: input.roster }, input), viewer, cloneSource, options);
 }
 
 /** Evidence attachments stay private until the round is confirmed; a

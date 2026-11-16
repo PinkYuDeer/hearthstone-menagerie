@@ -31,9 +31,9 @@ function sameScoreRows(left, right) {
   return before !== null && saved !== null && isDeepStrictEqual(before, saved);
 }
 
-function verifyFinishedOutputs(room, games, label) {
+function verifyFinishedOutputs(room, games, gameNumber, label) {
   if (room.phase !== 'finished' || room.current == null) return;
-  const archive = (games ?? []).filter(round => round?.number === room.roundNumber && round.confirmedAt);
+  const archive = (games ?? []).filter(round => round?.number === gameNumber && round.confirmedAt);
   for (const field of [...frozenOutputs, 'skillResults']) {
     if (!own(room.current, field)) continue;
     const value = room.current[field];
@@ -53,7 +53,10 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   const originalGames = oldRounds ? input.rounds : input.games;
   assert.ok(originalGames == null || Array.isArray(originalGames), `${label}: invalid archived rounds`);
   assert.ok(input.betaGameAttempts == null || Array.isArray(input.betaGameAttempts), `${label}: invalid attempt snapshots`);
-  verifyFinishedOutputs(input, originalGames, label === 'room' ? `room:${input.id}` : label);
+  const oldGameNumber = own(input, 'roundNumber');
+  assert.ok(!oldGameNumber || !own(input.meta, 'gameNumber'), `${label}: both old roundNumber and new gameNumber`);
+  const gameNumber = oldGameNumber ? input.roundNumber : input.meta?.gameNumber;
+  verifyFinishedOutputs(input, originalGames, gameNumber, label === 'room' ? `room:${input.id}` : label);
   const room = structuredClone(input), discarded = [], references = [];
   const changes = Object.fromEntries(Object.keys(steps).map(key => [key, 0]));
   let sections = 0;
@@ -81,7 +84,7 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     assert.deepEqual(inputs.diagnostics, [], `${sectionLabel}: original observation would not resolve`);
     assert.equal(own(section, 'skills'), false, `${sectionLabel}: old declaration leaves not fully converted`);
   };
-  if (room.current != null) convert(room.current, room.roundNumber, room, `${label}.current`, 'current');
+  if (room.current != null) convert(room.current, gameNumber, room, `${label}.current`, 'current');
   else assert.equal(own(room, 'formalCompanion'), false, `${label}: formal record has no current round`);
   const games = oldRounds ? room.rounds : room.games;
   for (const [index, game] of (games ?? []).entries()) {
@@ -97,7 +100,7 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   for (const [from, to] of [
     ['plannedRounds', 'plannedGames'], ['baseScores', 'baseScores'], ['title', 'title'],
     ['joinCode', 'joinCode'], ['createdAt', 'createdAt'], ['settings', 'settings'], ['betaTest', 'testRoom'],
-    ['betaGameAttempts', 'discardedAttempts'], ['revision', 'revision'],
+    ['betaGameAttempts', 'discardedAttempts'], ['revision', 'revision'], ['roundNumber', 'gameNumber'],
   ]) if (own(room, from)) {
     assert.ok(!own(room, 'meta') || plain(room.meta), `${label}: meta must be an object`);
     assert.equal(own(room.meta, to), false, `${label}: both old and new ${to}`);

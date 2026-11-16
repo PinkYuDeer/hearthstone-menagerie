@@ -12,7 +12,7 @@ import { until, whole } from '#server/engine/rules/kernel/windows.mjs';
 // Read-only adapter contract inputs isolate projection propagation from room commands.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const known = value => ({ state: 'known', value, source: 'placement_projection', refs: [] });
-const room = () => (observationInputRoom({ id: 'projected-facts', roundNumber: 2, players: ids.map(id => ({ id })),
+const room = () => (observationInputRoom({ id: 'projected-facts', meta: { gameNumber: 2 }, players: ids.map(id => ({ id })),
   current: {   records: { decisions: { ...createDecisionRecords(), reportReviews: { ...createDecisionRecords().reportReviews, battleClaims: [{ id: 'armor', armorContext: JSON.stringify(['A', 'B', 12]), status: 'approved' }] } }, declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), physicalPlacements: [...ids], eliminationRounds: { B: 12 },
       combatEvents: [{ id: 'late-kill', killerId: 'C', victimId: 'D', gameRound: 11, lethal: true }],
       battleClaims: [{ id: 'armor', playerId: 'A', gameRound: 12, metric: 'armored_win', armor: 4 }] }},     combatEvents: [], battleReports: [], damageReports: [] } }, { scope: { roomId: 'projected-facts', roomRound: 2, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));

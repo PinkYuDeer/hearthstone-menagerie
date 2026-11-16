@@ -14,7 +14,7 @@ import { DemoEngine, DemoController } from '#server/tournament/demo.mjs';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // Pure plan inputs describe an isolated simulated stream, not an executable rule result.
 function room({ picks = {}, declarations = [], facts = [], phase = 'playing', factInputs = {}, current = {} } = {}) {
-  return { id: 'demo-facts-module', meta: { revision: 9 }, roundNumber: 2, phase,
+  return { id: 'demo-facts-module', meta: { revision: 9, gameNumber: 2 }, phase,
     players: ids.map((id, index) => ({ id, seat: index + 1 })),
     current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: declarations.map(row => row.review) }, declarations: { ...createDeclarationRecords(), uses: declarations.map(row => row.declaration) }, draft: { ...createDraftRecords(), picks } , facts: { ...createFactRecords(), entries: facts, physicalPlacements: [], eliminationRounds: {}, ...factInputs }},       combatEvents: [], battleReports: [], combatReports: [], damageReports: [], god: {}, ...current } };
 }

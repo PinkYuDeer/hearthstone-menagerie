@@ -27,7 +27,7 @@ const copier = { ...form('parrot', 7), copyProvider: true, interactions: { ...po
 const rules = createRuleSet([chooser, donor, another, copier]);
 const record = chosen => ({ animalKey: 'elephant', actorType: 'player', options: ['deer', 'mouse', 'parrot'],
   chosenAnimalKey: chosen, status: 'confirmed' });
-const input = () => ({ phase: 'pregame', roundNumber: 1, players: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], roster: { god: { id: 'G' } },
+const input = () => ({ phase: 'pregame', meta: { gameNumber: 1 }, players: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], roster: { god: { id: 'G' } },
   current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'parrot', C: 'deer' },
     bans: { A: ['deer'] }, abilitySelections: { A: record('deer') } }, declarations: createDeclarationRecords() }, god: {} } });
 const submitted = input => ({ ownerId: input.playerId, actorType: 'player', kind: 'use', payload: {}, revision: 0, withdrawal: { active: false }, origin: 'human', ...input });
@@ -129,7 +129,7 @@ test('跨局不重复目标按上一局确认形态而非公开原始选择身�
   const targeted = { ...donor, declare: { ...donor.declare, crossGame: { noRepeatTarget: true },
     targets: { count: 1, field: 'targetId', allowSelf: false }, schema: copier.declare.schema } };
   const set = createRuleSet([chooser, targeted, another, copier]), room = input();
-  room.roundNumber = 2;
+  room.meta.gameNumber = 2;
   room.games = [{ number: 1, records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'archived-use', status: 'approved', reviewAuthority: 'human' }] },  draft: { ...createDraftRecords(), picks: { A: 'elephant' },
     abilitySelections: { A: record('deer') } }, declarations: { ...createDeclarationRecords(), uses: [submitted({ id: 'archived-use', playerId: 'A', animalKey: 'elephant', payload: { targetId: 'C' } })] } },
      }];

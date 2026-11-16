@@ -86,7 +86,7 @@ function archivedFinishedGameRound(room, ctx) {
   const { combatScope, roleForSkill, godStartRound, bearImmunityWindows,
     isArmorSkill, reflectionLayerLedger, eliminationRoundFor, assertArchivedRound, loadAnimal } = ctx;
   function pufferfishDeathEvents(room, { includeUnproven = false } = {}) {
-    const requiresTrigger = sourcesOf(room, 'context')[0]?.data.roomRound === room.roundNumber;
+    const requiresTrigger = sourcesOf(room, 'context')[0]?.data.roomRound === room.meta?.gameNumber;
     const deaths = effectiveCombatEvents(room).filter(event => {
       const evidence = event.triggerEvidence;
       return event.lethal !== false && event.killerId !== event.victimId

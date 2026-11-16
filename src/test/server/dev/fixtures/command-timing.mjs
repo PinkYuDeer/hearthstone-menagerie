@@ -16,7 +16,7 @@ const TOKEN = COMMAND_TIMING_TOKEN;
 const IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 function fact(room, id, kind, key, value) {
-  return { id, kind, key, value, scope: { roomId: room.id, roomRound: room.roundNumber, attemptId: null },
+  return { id, kind, key, value, scope: { roomId: room.id, roomRound: room.meta.gameNumber, attemptId: null },
     status: 'accepted', authority: 'human', version: 1, createdAt: AT, history: [] };
 }
 function use(id, playerId, animalKey, payload = {}, extra = {}) {
@@ -33,8 +33,7 @@ export function commandTimingSpecimen(animalKey, rulesVersion) {
   const room = { id: `timing-${animalKey}`,
     roster: { creator: { name: 'Synthetic Judge', sessionToken: TOKEN }, formerPlayers: [], seatHistory: {}, offlineDepartures: {},
       judges: [{ id: 'J', name: 'Synthetic Judge', joinedAt: AT }] },
-    phase: 'settlement', roundNumber: 2,
-    meta: { revision: 0, title: `Synthetic ${animalKey} baseline`, joinCode: 'ABCDEF', createdAt: AT,
+    phase: 'settlement', meta: { gameNumber: 2,  revision: 0, title: `Synthetic ${animalKey} baseline`, joinCode: 'ABCDEF', createdAt: AT,
       plannedGames: 3, baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: { orderBasis: 'total' }, discardedAttempts: [] },
     players: IDS.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1,
       sessionToken: `synthetic-player-${id}`, membership: 'active', connected: true, number: index + 1 })),

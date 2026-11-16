@@ -68,7 +68,7 @@ test('demo fallback: injected choices are deterministic and caller validation al
   const ctx = context(), generated = demoDeclarationCandidates(def, ctx);
   assert.deepEqual(demoDeclarationCandidates(def, ctx), generated);
   assert.ok(generated.some(row => row.low >= row.high));
-  const room = { id: 'demo', phase: 'pregame', roundNumber: 2, players: ctx.room.players,
+  const room = { id: 'demo', phase: 'pregame', meta: { gameNumber: 2 }, players: ctx.room.players,
     current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'deer' } }, declarations: createDeclarationRecords() }, god: {} } };
   const rules = createRuleSet([def]);
   const rejected = [];

@@ -20,8 +20,8 @@ import { applyProductionFact } from '#test/server/engine/rules/kit/production-fa
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-08T11:30:00.000Z';
 function room() {
-  return observationInputRoom({ id: 'physical-record-room', roundNumber: 1, phase: 'playing',
-    meta: { baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {} }, players: ids.map((id, index) => ({ id, seat: index + 1 })),
+  return observationInputRoom({ id: 'physical-record-room',  phase: 'playing',
+    meta: { gameNumber: 1,  baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {} }, players: ids.map((id, index) => ({ id, seat: index + 1 })),
     games: [], current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) , facts: { ...createFactRecords(), physicalPlacements: [], eliminationRounds: {}, entries: [] }}, god: {},        rankings: [],   combatEvents: [], battleReports: [],
       adjustments: {}, notes: {} } }, { scope: { roomId: 'physical-record-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } });
 }

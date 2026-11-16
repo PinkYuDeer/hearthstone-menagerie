@@ -93,7 +93,7 @@ test('combat direct removal: preserve explicit audit tombstone without active ev
     const input = state(), observationRepository = createObservationRepository();
     if (automatic) authorAutomaticField(input, 'combatEvents', [{ id: 'original-auto-combat', ...combat, authority: 'ingest_auto',
       source: 'companion', ingestCombat: { authority: 'ingest_auto', state: 'active' } }],
-    { roomId: input.id, roomRound: input.roundNumber, attemptId: null, gameUuid: null }, observationRepository);
+    { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null, gameUuid: null }, observationRepository);
     const f = start(input, { observationRepository }); if (!automatic) f.act('record_combat', combat);
     const event = view(f).current.combatEvents[0];
     oneDerive(f, 'remove_combat', { eventId: event.id });

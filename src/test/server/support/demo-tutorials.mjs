@@ -61,7 +61,7 @@ export function fastForward(f, { stopBefore = null } = {}) {
     if (room.phase === 'finished') return { visitedPostgame, steps: step, finished: true };
     if (room.phase === 'postgame') visitedPostgame = true;
     const plan = controller.plan(room, token) ?? controller.judgePlan(room, token) ?? controller.stagePlan(room, token);
-    assert.ok(plan, `no demo plan at ${room.roundNumber}:${room.phase} (${controller.waiting(room)})`);
+    assert.ok(plan, `no demo plan at ${room.meta.gameNumber}:${room.phase} (${controller.waiting(room)})`);
     if (stopBefore && plan.payload.type === stopBefore) return { plan, room, visitedPostgame, finished: false };
     controller.applyPlan(id, token, plan, room);
   }

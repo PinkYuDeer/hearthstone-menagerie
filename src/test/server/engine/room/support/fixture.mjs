@@ -12,8 +12,7 @@ import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 export const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 export const at = '2026-11-07T12:10:00.000Z';
 export function room({ cat = false, phase = 'playing' } = {}) {
-  const input = { id: 'room', phase, roundNumber: 1,
-    meta: { revision: 0, title: 'synthetic executor room', baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {}, discardedAttempts: [] },
+  const input = { id: 'room', phase, meta: { gameNumber: 1,  revision: 0, title: 'synthetic executor room', baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {}, discardedAttempts: [] },
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1, sessionToken: `player-${id}`, membership: 'active' })),
     roster: { judges: [{ id: 'J', name: 'Judge' }] }, games: [],
     current: { records: { draft: { ...createDraftRecords(), picks: cat ? { A: 'cat' } : {} },
@@ -56,7 +55,7 @@ export function setup(commands = [command()], options = {}, input = room()) {
     } };
 }
 export function physicalFact(input, kind, key, value, id = kind) {
-  input.current.records.facts.entries.push({ id, kind, key, value, scope: { roomId: input.id, roomRound: input.roundNumber,
+  input.current.records.facts.entries.push({ id, kind, key, value, scope: { roomId: input.id, roomRound: input.meta.gameNumber,
     attemptId: null }, status: 'accepted', authority: 'human', version: 1, createdAt: at, history: [] });
   return input;
 }

@@ -31,7 +31,7 @@ function checked(room, payload, ctx, category) {
   const structured = payload.decision !== undefined;
   if (structured ? !['keep', 'withdraw', 'use_current'].includes(payload.decision) || payload.approved !== undefined
     : !boolean || typeof payload.approved !== 'boolean') fail('请明确选择采用当前、保留或撤回');
-  if (!phases.includes(room.phase) || room.games?.some(round => round.number === room.roundNumber && round.confirmedAt))
+  if (!phases.includes(room.phase) || room.games?.some(round => round.number === room.meta?.gameNumber && round.confirmedAt))
     fail('已归档的对局不能复核', 409);
   const scope = roomScope(room), pool = automaticFactPool(room);
   if (!pool || !sameScope(pool.scope, scope) || !/^[a-f0-9]{64}$/.test(pool.snapshotDigest ?? '')) fail('当前采集证据范围已变化', 409);

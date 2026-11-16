@@ -95,7 +95,7 @@ test('R1.5 capacity: legacy screenshot receipts cannot replace a physical assess
   const assessment = { ...key, canUpgrade: false, acceptedCannotUpgrade: true, reviewedAt: 'reviewed',
     availableCoins: 0, upgradeCost: 6, boardMinionCount: 0, handMinionCount: 0,
     coinSpellCount: 0, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 0, shortfall: 6 };
-  const withAssessment = assessment => observationInputRoom({ ...room, id: 'capacity', roundNumber: 1 }, {
+  const withAssessment = assessment => observationInputRoom({ ...room, id: 'capacity', meta: { ...room.meta, gameNumber: 1 } }, {
     scope: { roomId: 'capacity', roomRound: 1, attemptId: null, gameUuid: null }, formal: { upgradeAssessments: [assessment] } });
   assert.equal(read(withAssessment(assessment)).state, 'known');
   assert.equal(read(withAssessment({ ...assessment, availableCoins: assessment.upgradeCost, shortfall: 0 }))
@@ -136,7 +136,7 @@ test('lion execution: exact current judge receipt → confirmed; notification/hi
   const receipt = { id: 'judge-execution', key: row.key, digest: row.digest, generation: row.generation,
     useId: row.useId, instanceId: row.instanceId, kind: 'confirmExecution', actorId: judge.id, actorRole: judge.role,
     scope, audience: [...row.audience], at: 'recorded' };
-  const room = { id: scope.roomId, roundNumber: scope.roomRound, roster: { judges: [judge] }, players: [{ id: 'p' }],
+  const room = { id: scope.roomId, meta: { gameNumber: scope.roomRound }, roster: { judges: [judge] }, players: [{ id: 'p' }],
     current: { obligations: recordObligationReceipt(initial, receipt), skills: [] } };
   const key = { requestId: row.useId, playerId: 'p', obligationKey: row.key, obligationDigest: row.digest,
     obligationGeneration: row.generation, instanceId: row.instanceId };

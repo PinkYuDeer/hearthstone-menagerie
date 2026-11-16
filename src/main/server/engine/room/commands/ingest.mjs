@@ -79,7 +79,7 @@ const reconcile = { type: 'reconcile_rules', authority: ['capability:reconcile']
       }
     };
     apply(accepted.patch);
-    input.observationInputs = resolveObservationInputs(input, input.current, input.roundNumber, ctx.observationSources, ctx.options);
+    input.observationInputs = resolveObservationInputs(input, input.current, /** @type {number} */ (input.meta?.gameNumber), ctx.observationSources, ctx.options);
     const coin = coinCapEvidencePatch(input, payload.snapshot, { at: ctx.at, id: ctx.id });
     apply(coin.patch);
     const clock = snapshotClockPatch(input, payload.snapshot);

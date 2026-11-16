@@ -15,12 +15,12 @@ export function websiteRecordsForDev(room, governance = []) {
     id, type, source: 'website', roomId: room.id, siteGameNumber,
     ...(status ? { status } : {}), data: safe(data),
   });
-  const currentNumber = room.roundNumber ?? 1;
+  const currentNumber = room.meta?.gameNumber ?? 1;
   const snapshots = [...(room.games ?? []).map(round => ({ ...round, siteGameNumber: round.number, confirmed: true })),
     { ...room.current, siteGameNumber: currentNumber, confirmed: false }];
   for (const snapshot of snapshots) {
     const n = snapshot.siteGameNumber;
-    const selected = { id: room.id, roundNumber: n, current: snapshot,
+    const selected = { id: room.id, meta: { ...room.meta, gameNumber: n }, current: snapshot,
       observationInputs: snapshot.confirmed ? snapshot.observationInputs : room.observationInputs };
     // A committed current game also exists in history. Prefer its immutable copy.
     if (!snapshot.confirmed && (room.games ?? []).some(round => round.number === n && round.confirmedAt)) continue;

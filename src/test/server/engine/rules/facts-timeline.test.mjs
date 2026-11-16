@@ -19,13 +19,13 @@ import { FACT_DEFINITIONS, defineFact, createRoomFacts, buildRoomTimeline, KERNE
 // Pure adapter unit fixtures: persisted fields are the input contract under test.
 const ids = Array.from({ length: 8 }, (_, index) => `p${index + 1}`);
 function room() {
-  return observationInputRoom({ id: 'fact-room', roundNumber: 2, phase: 'postgame', players: ids.map((id, index) => ({ id, seat: index + 1 })),
+  return observationInputRoom({ id: 'fact-room', meta: { gameNumber: 2 }, phase: 'postgame', players: ids.map((id, index) => ({ id, seat: index + 1 })),
     current: { records: { receipts: createReceiptRecords(), observations: { scope: { roomId: 'fact-room', roomRound: 2, attemptId: null, gameUuid: null } }, decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: '1013' }),
       picks: Object.fromEntries(ids.map(id => [id, 'deer'])) } , facts: { ...createFactRecords(), physicalPlacements: [], eliminationRounds: {} }},
         combatEvents: [], battleReports: [], damageReports: [],
       formalExecutionEvidence: [], formalUpgradeAssessments: [] } }, { scope: { roomId: 'fact-room', roomRound: 2, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] }, formal: { upgradeAssessments: [] } });
 }
-const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
+const scope = value => ({ roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: null });
 const board = () => ({ gameRound: 4, phase: 'recruit', boundary: 'round_start',
   players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 - index })) });
 const accepted = (value, content) => ({ scope: scope(value), value: content, status: 'accepted', authority: 'ingest_auto',
@@ -430,8 +430,8 @@ test('timeline elimination: no observation → unknown; duplicate matching death
 test('timeline game.clock: bound complete clock → separate timing fact; rule terminal stays unknown', () => {
   const base = room(), currentScope = { ...scope(base), gameUuid: 'game' }, repository = createObservationRepository();
   const value = observationInputRoom(base, { scope: currentScope, formal: {
-    version: 2, roomRound: base.roundNumber, gameUuid: 'game', gameClockRevision: 1,
-    gameClockBinding: { roomRound: base.roundNumber, gameUuid: 'game' },
+    version: 2, roomRound: base.meta.gameNumber, gameUuid: 'game', gameClockRevision: 1,
+    gameClockBinding: { roomRound: base.meta.gameNumber, gameUuid: 'game' },
     gameClock: { gameRound: KERNEL_PARAMS.symbiosisFirstRound - 1, phase: 'complete', evidenceFactId: 'clock' },
   } }, repository);
   assert.equal(buildRoomTimeline(value).gameClock().value.phase, 'complete');
@@ -445,7 +445,7 @@ test('timeline game.clock: bound complete clock → separate timing fact; rule t
 });
 
 test('timeline early end: saved flag alone → unknown; matching current human evidence → known; corrected timing → unknown', () => {
-  const base = room(); base.roundNumber = 1; base.phase = 'playing';
+  const base = room(); base.meta.gameNumber = 1; base.phase = 'playing';
   const currentScope = { ...scope(base), gameUuid: 'game' };
   const value = observationInputRoom(base, { scope: currentScope,
     formal: { version: 2, roomRound: 1, gameUuid: 'game' } });
@@ -468,7 +468,7 @@ test('timeline early end: saved flag alone → unknown; matching current human e
 });
 
 test('timeline early end: eight independently accepted outcomes → known; later recruit boundary → unknown', () => {
-  const base = room(); base.roundNumber = 1;
+  const base = room(); base.meta.gameNumber = 1;
   const currentScope = { ...scope(base), gameUuid: 'game' };
   const value = observationInputRoom(base, { scope: currentScope,
     formal: { version: 2, roomRound: 1, gameUuid: 'game' } });

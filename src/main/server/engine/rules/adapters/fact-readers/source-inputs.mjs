@@ -43,7 +43,7 @@ export function currentSourceClock(room) {
   const selected = row => !admission || row.origin.source.kind === admission.document.kind
     && row.origin.source.documentHash === admission.document.documentHash;
   const context = sourcesOf(room, 'context').find(selected)?.data;
-  if (!context || context.version !== 2 || context.roomRound !== room.roundNumber
+  if (!context || context.version !== 2 || context.roomRound !== room.meta?.gameNumber
     || typeof context.gameUuid !== 'string' || !context.gameUuid.trim() || context.gameUuid.length > 256) return null;
   const value = sourcesOf(room, 'clock').find(selected)?.data, binding = value?.binding;
   const snapshot = admission && sourcesOf(room, 'snapshot').find(row => row.data.digest === binding?.snapshotDigest

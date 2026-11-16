@@ -28,7 +28,7 @@ function setup(extra = {}) {
 }
 function laterRound(f) {
   const saved = f.engine.serialize(), room = saved.rooms[f.room.id];
-  room.phase = 'ban'; room.roundNumber = 2;
+  room.phase = 'ban'; room.meta.gameNumber = 2;
   room.players.forEach((player, index) => { player.number = index + 1; });
   room.games = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: initial, rankings: room.players.map(player => player.id),
     results: room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index })),
@@ -44,7 +44,7 @@ function finishStages(f) {
   for (let index = 0; index < 3; index++) {
     const room = f.raw(), id = room.current.draftTurnId, choices = available(f);
     f.act(sessionFor(f, id), 'stage_draft', { playerId: id, animalKey: choices[0], roles: choices.slice(1, index + 2), confirmed: true,
-      draftRound: room.roundNumber, draftPhase: 'ban' });
+      draftRound: room.meta.gameNumber, draftPhase: 'ban' });
   }
 }
 

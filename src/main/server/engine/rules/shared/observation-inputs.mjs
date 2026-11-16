@@ -5,11 +5,11 @@
  * } from '../../room/records/observation-input-types.js' */
 
 /** Original coordinates only. A historical caller selects its own section before deriving the scope.
- * @param {{id:string,roundNumber?:number,current?:{records?:{observations?:ObservationRecords}}}} room
+ * @param {{id:string,meta?:{gameNumber?:number|null},current?:{records?:{observations?:ObservationRecords}}}} room
  * @returns {FactScope} */
 export function observationScope(room) {
   const original = room.current?.records?.observations;
-  return { roomId: room.id, roomRound: room.roundNumber ?? 0,
+  return { roomId: room.id, roomRound: room.meta?.gameNumber ?? 0,
     attemptId: original?.attempt?.id ?? original?.scope?.attemptId ?? null, gameUuid: original?.scope?.gameUuid ?? null };
 }
 

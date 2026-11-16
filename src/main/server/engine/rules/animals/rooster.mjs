@@ -276,7 +276,7 @@ function dustSource(round, entry, helpers) {
   return { owner, instanceId, useId: use?.id ?? null, god };
 }
 function dustConceded(room, round, source) {
-  const { attemptId, gameUuid } = observationScope({ id: room.id, roundNumber: round.number, current: round });
+  const { attemptId, gameUuid } = observationScope({ id: room.id, meta: { gameNumber: round.number }, current: round });
   const latest = (round.records?.facts?.abilityInputs ?? []).findLast(row => row.animalKey === 'rooster'
     && row.registrationId === 'concession' && row.instanceId === source.instanceId
     && (row.useId ?? null) === source.useId && row.participant == null && row.actor?.role === 'judge'

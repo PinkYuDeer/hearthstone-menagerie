@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { derive, RULE_SET } from '#server/engine/rules/index.mjs';
 
 // Pure kernel input represents persisted choices; no runtime cache is assembled (§N.1.3).
-const input = id => ({ id, roundNumber: 1,
+const input = id => ({ id, meta: { gameNumber: 1 },
   players: [{ id: 'A' }], current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: 'bear' } }, declarations: createDeclarationRecords() , facts: { ...createFactRecords(), eliminationRounds: {} }},
     rankings: []} });
 

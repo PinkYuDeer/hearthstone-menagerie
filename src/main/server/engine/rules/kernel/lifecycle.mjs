@@ -130,7 +130,7 @@ export function evaluateLifecycleAction(room, derivation, action, payload = {}, 
   if (action === 'finish_match') {
     const last = room.games?.at(-1);
     const valid = ['draft', 'pregame', 'playing', 'postgame', 'settlement'].includes(from)
-      && room.roundNumber >= 2 && !!last?.confirmedAt && Array.isArray(last.results);
+      && /** @type {number} */ (room.meta?.gameNumber) >= 2 && !!last?.confirmedAt && Array.isArray(last.results);
     return immutable({ ...result(valid ? [] : [blocker('archive', 'archive')]), to: 'finished' });
   }
   if (action === 'add_overtime') {

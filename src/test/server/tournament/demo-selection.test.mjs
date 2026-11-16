@@ -12,7 +12,7 @@ const choice = (status, chosenAnimalKey = null) => ({ animalKey: 'chameleon', st
   options: ['pufferfish', 'rabbit', 'lion'], chosenAnimalKey });
 function roomFor(actorType, record) {
   const ownerId = actorType === 'god' ? 'god' : 'p1';
-  return { phase: 'pregame', roundNumber: 1, players: [{ id: 'p1' }, { id: 'p2' }], roster: { god: { id: 'god' } },
+  return { phase: 'pregame', meta: { gameNumber: 1 }, players: [{ id: 'p1' }, { id: 'p2' }], roster: { god: { id: 'god' } },
     current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(),
       picks: { p1: actorType === 'god' ? 'turtle' : 'chameleon', p2: 'bear' },
       godAnimalKey: actorType === 'god' ? 'chameleon' : null, abilitySelections: record ? { [ownerId]: record } : {} } },

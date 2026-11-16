@@ -56,7 +56,7 @@ function originalReviewDefinition(section, review, { room, roomRound }, context)
   const matches = uses.filter(use => use.id === review.id);
   if (!matches.length && !review.abilityRef) return null;
   assert.ok(matches.length <= 1, `${context}: ambiguous original declaration for review ${review.id}`);
-  const view = { ...room, current: section, roundNumber: roomRound };
+  const view = { ...room, current: section, meta: { ...room?.meta, gameNumber: roomRound } };
   const resolved = matches.length ? resolveDeclarationIdentity(view, matches[0]) : resolveAbilityReferenceIdentity(view, review);
   assert.ok(resolved.identity && !resolved.identity.relationState && resolved.identity.animalKey != null,
     `${context}: unresolved original ability reference for review ${review.id}`);

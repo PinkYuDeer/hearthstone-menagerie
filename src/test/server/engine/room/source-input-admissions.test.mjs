@@ -26,7 +26,7 @@ const same = (left, right) => left.kind === right.kind && left.documentHash === 
 function fixture(repository = createObservationRepository()) {
   const input = room();
   for (const name of ['combatReports', 'battleReports', 'damageReports']) delete input.current[name];
-  const scope = { roomId: input.id, roomRound: input.roundNumber, attemptId: null, gameUuid: null };
+  const scope = { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null, gameUuid: null };
   Object.assign(input.current.records.observations, { scope });
   const stage = document => { const view = repository.begin(), reference = view.stage(document); view.commit(); return reference; };
   const add = (field, value, rawScope = scope, kind = 'legacy_automatic') => {
@@ -39,7 +39,7 @@ function fixture(repository = createObservationRepository()) {
     const reference = stage(document); records.sources.push(reference); return reference;
   };
   return { input, scope, repository, stage, add, pair,
-    resolve: (resolver = repository, options = {}) => resolveObservationInputs(input, input.current, input.roundNumber, resolver, options) };
+    resolve: (resolver = repository, options = {}) => resolveObservationInputs(input, input.current, input.meta.gameNumber, resolver, options) };
 }
 function apply(input, patch) {
   for (const [path, value] of Object.entries(patch)) {
@@ -250,7 +250,7 @@ function coinSeal(input) {
   reducer.applyBatch([{ seq: 1, kind: 'coin_cap_snapshot', gameRound: 8, phase: 'complete', visibility: 'owner_private', observedAt: at,
     evidence: { eventId: 'transaction-coin-event', ownerPlayerId: 1 }, payload: { playerId: 1, coinCap: 25,
       coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST', stateQuality: 'observed_tag_state', final: true } }]);
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, attemptId: null,
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null,
     gameUuid: 'transaction-coin-game', revision: input.meta.revision,
     players: input.players.map(player => ({ ...player, accountId: `transaction-account:${player.id}` })),
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },

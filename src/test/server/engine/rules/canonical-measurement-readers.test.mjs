@@ -11,9 +11,9 @@ import { createRoomFacts } from '#server/engine/rules/index.mjs';
 // Pure persisted-record adapter boundary: these synthetic raw observations exercise
 // only the public fact API, not command construction or animal verdict rules.
 const key = { playerId: 'p1', gameRound: 4 };
-const room = () => (observationInputRoom({ id: 'measurement-room', roundNumber: 2, phase: 'playing', players: Array.from({ length: 8 }, (_, index) => ({ id: `p${index + 1}` })),
+const room = () => (observationInputRoom({ id: 'measurement-room', meta: { gameNumber: 2 }, phase: 'playing', players: Array.from({ length: 8 }, (_, index) => ({ id: `p${index + 1}` })),
   current: { records: { receipts: createReceiptRecords(), observations: { scope: { roomId: 'measurement-room', roomRound: 2, attemptId: null, gameUuid: null } }, decisions: createDecisionRecords(),  facts: createFactRecords() }, battleReports: [], formalExecutionEvidence: [], formalUpgradeAssessments: [] } }, { scope: { roomId: 'measurement-room', roomRound: 2, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));
-const scope = value => ({ roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null });
+const scope = value => ({ roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: null });
 const get = (value, kind, query = key) => createRoomFacts(value).get(kind, query);
 const raw = (details, requirement) => ({ id: 'measurement', ...key, requirement, source: 'judge', details });
 

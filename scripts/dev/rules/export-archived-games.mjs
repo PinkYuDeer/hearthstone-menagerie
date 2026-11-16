@@ -89,7 +89,7 @@ export function readSnapshotRooms(database) {
       if (room.games != null && !Array.isArray(room.games)) throw new Error('Invalid archive collection in SQLite copy');
       const selectedInputs = (section, roomRound) => resolveObservationInputs(room, section, roomRound, repository);
       if (room.current?.records?.observations) Object.defineProperty(room, 'observationInputs',
-        { value: selectedInputs(room.current, room.roundNumber), enumerable: false });
+        { value: selectedInputs(room.current, room.meta?.gameNumber), enumerable: false });
       for (const round of room.games ?? []) {
         if (round.records?.observations) Object.defineProperty(round, 'observationInputs',
           { value: selectedInputs(round, round.number), enumerable: false });

@@ -13,7 +13,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function fixture() {
   const request = submittedUse({ id: 'independent-board', animalKey: 'lion', playerId: 'A',
     payload: { gameRound: 10, effectiveRound: 11 } });
-  return { id: 'isolated-board-module', meta: { revision: 7 }, roundNumber: 1, phase: 'playing',
+  return { id: 'isolated-board-module', meta: { revision: 7, gameNumber: 1 }, phase: 'playing',
     players: ids.map((id, index) => ({ id, seat: index + 1 })),
     current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: request.id, status: 'approved' }] }, declarations: { ...createDeclarationRecords(), uses: [request] }, draft: { ...createDraftRecords(), picks: { A: 'lion' } } , facts: { ...createFactRecords(), entries: [], physicalPlacements: [...ids].reverse(), eliminationRounds: { B: 10, C: 11 } }},        rankings: [...ids].reverse(),
       combatEvents: [], ruleProjection: { terminal: { state: 'unknown', value: null },

@@ -12,7 +12,7 @@ const initialChoice = event => event.gameRound === 0 || ['hero_select', 'hero_se
 export function projectRoomLiveStage(room, { selections = [], matchmaking = [] } = {}, previous = null, now = Date.now()) {
   if (!room || !['pregame', 'playing', 'postgame', 'settlement', 'finished'].includes(room.phase)) return null;
   const context = sourcesOf(room, 'context')[0]?.data;
-  const current = context && (context.roomRound === undefined || context.roomRound === room.roundNumber) ? context : null;
+  const current = context && (context.roomRound === undefined || context.roomRound === room.meta?.gameNumber) ? context : null;
   const display = projectIngestCompanionDisplay(room);
   const hasSnapshot = selectedCompanionSnapshot(room) !== null;
   const events = selections.flatMap(report => {
@@ -40,12 +40,12 @@ export function projectRoomLiveStage(room, { selections = [], matchmaking = [] }
   }
   const state = { stage, ...(stage === 'in_game' ? { gameRound } : {}) };
   const game = current?.gameUuid ?? null;
-  const same = previous?.roomRound === room.roundNumber && previous.game === game && previous.attempt === attempt
+  const same = previous?.roomRound === room.meta?.gameNumber && previous.game === game && previous.attempt === attempt
     && previous.value.stage === stage && previous.value.gameRound === state.gameRound;
   // Keep a phase clock stable across viewers, HTTP polls and duplicate beats.
   // An earlier explicit observation may refine the start, never a receipt time.
   state.since = earliest([since, same ? previous.value.since : null]) ?? new Date(now).toISOString();
-  return { roomRound: room.roundNumber, game, attempt, value: state };
+  return { roomRound: room.meta?.gameNumber, game, attempt, value: state };
 }
 
 export function createIngestLiveStageProjector({ now = Date.now } = {}) {

@@ -1,12 +1,12 @@
 /** Durable inputs only. Live projection fields belong to the executor's RAM view. */
 export const ROOT_RECORD_FIELDS = Object.freeze([
   'id', 'meta', 'roster',
-  'roundNumber', 'phase', 'players',
+  'phase', 'players',
 ]);
 
 /** Select the confirmed game shown by a finished room, never a live score preview. */
 export const confirmedRound = room => (room?.games ?? [])
-  .find(round => round.number === room?.roundNumber && round.confirmedAt) ?? null;
+  .find(round => round.number === room?.meta?.gameNumber && round.confirmedAt) ?? null;
 
 export function persistentRoom(room) {
   const fields = [...ROOT_RECORD_FIELDS, 'games'];

@@ -16,7 +16,7 @@ import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], at = '2026-11-08T18:00:00.000Z';
 function room() {
-  return { id: 'clock-room', phase: 'playing', meta: { revision: 100 }, roundNumber: 1, games: [],
+  return { id: 'clock-room', phase: 'playing', meta: { revision: 100, gameNumber: 1 }, games: [],
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, accountId: `account-${id}` })),
     current: { records: { observations: createObservationRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), entries: [] }}, god: {}} };
 }
@@ -37,7 +37,7 @@ function snapshot(input, captures) {
       seq: index + 1, evidence: { eventId: `${sourceId}-event-${index + 1}`, ...event.evidence } })));
     return { sourceId, accountId: `account-${ids[playerIndex]}`, summary: structuredClone(reducer.getSummary()) };
   });
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision: input.meta.revision,
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.meta.gameNumber, revision: input.meta.revision,
     attemptId: input.current.records.observations.attempt?.id ?? null, gameUuid: 'clock-game', players: input.players,
     bindings: Object.fromEntries(sources.map(source => [source.sourceId, Object.fromEntries(ids.map((id, index) => [index + 1, id]))])) }, sources });
 }

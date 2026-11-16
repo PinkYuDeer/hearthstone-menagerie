@@ -142,13 +142,13 @@ function mergeSelectionLocks(latest) {
  * pass only the authority's fresh ownRosterObservations, never a request body.
  */
 export function projectFormalSelectionPreviews(room, projections = [], { viewer = {}, ownObservations = [], now = Date.now } = {}) {
-  const result = { roomId: room?.id ?? null, roundNumber: room?.roundNumber ?? null, players: [] };
+  const result = { roomId: room?.id ?? null, roundNumber: room?.meta?.gameNumber ?? null, players: [] };
   if (!room || !['pregame', 'playing'].includes(room.phase) || !Array.isArray(room.players)) return result;
   const players = room.players.filter(active), ids = new Set(players.map(player => player.id));
   if (viewer.isJudge !== true && !ids.has(viewer.playerId)) return result;
   const instant = typeof now === 'function' ? now() : now, timestamp = typeof instant === 'string' ? Date.parse(instant) : instant;
   if (!Number.isFinite(timestamp)) return result;
-  const scoped = projection => projection?.roomId === room.id && projection?.roundNumber === room.roundNumber;
+  const scoped = projection => projection?.roomId === room.id && projection?.roundNumber === room.meta?.gameNumber;
   // Shared captures require the game UUID pinned by the formal authority. A
   // UUID-less capture cannot enter this route merely because the IDs coincide.
   const expectedUuid = room.current?.records?.observations?.scope?.gameUuid;

@@ -78,7 +78,7 @@ for (const [first, second] of [[automaticUrl, catalogUrl], [catalogUrl, automati
         assert.equal((await import(fact.sourceModule)).default, fact);
       }
       assert.deepEqual([...animals], []);
-      const room = { id: 'empty-catalog', roundNumber: 1, players: [], current: {} };
+      const room = { id: 'empty-catalog', meta: { gameNumber: 1 }, players: [], current: {} };
       const snapshot = { digest: 'empty', contextRevision: 0, sourceWatermarks: {}, sources: [] };
       const pool = extractAutomaticFactPool(room, snapshot);
       assert.deepEqual(pool, { scope: { roomId: 'empty-catalog', roomRound: 1, attemptId: null, gameUuid: null },

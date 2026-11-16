@@ -19,7 +19,7 @@ import { room, at, ids } from '#test/server/engine/room/support/fixture.mjs';
 // reducer and sealed snapshot. No achievement result or automatic state is mocked.
 function input() {
   const value = room();
-  value.current.records.observations.scope = { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: 'coin-game' };
+  value.current.records.observations.scope = { roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: 'coin-game' };
   return value;
 }
 function snapshot(value, { coinCap = 25, localRole = 'player', visibility = 'owner_private', subject = 1, priorCoinCaps = [] } = {}) {
@@ -33,7 +33,7 @@ function snapshot(value, { coinCap = 25, localRole = 'player', visibility = 'own
       playerId: subject, coinCap: observedCoinCap, coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST',
       stateQuality: 'observed_tag_state', final: true,
     } })));
-  return createRuleSnapshot({ context: { roomId: value.id, roomRound: value.roundNumber,
+  return createRuleSnapshot({ context: { roomId: value.id, roomRound: value.meta.gameNumber,
     attemptId: null, gameUuid: 'coin-game', revision: value.meta.revision,
     players: value.players.map(player => ({ ...player, accountId: player.id === 'A' ? 'coin-account' : `account:${player.id}` })),
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
@@ -107,7 +107,7 @@ test('coin-cap admission: invalid seal, scope, archive or failing injected id â†
   const value = input(), seal = snapshot(value), before = structuredClone(value);
   const corrupt = structuredClone(seal); corrupt.sources[0].throughSeq++;
   assert.throws(() => pipeline(value, corrupt, { at, id: () => 'unused' }), /invalid_ingest_rule_evidence/);
-  for (const mutate of [copy => { copy.roundNumber++; }, copy => { copy.current.records.observations.attempt = { id: 'other' }; },
+  for (const mutate of [copy => { copy.meta.gameNumber++; }, copy => { copy.current.records.observations.attempt = { id: 'other' }; },
     copy => { copy.current.records.observations.scope.gameUuid = 'other'; }, copy => { copy.phase = 'finished'; },
     copy => { copy.games = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() }, confirmedAt: at }]; }]) {
     const changed = structuredClone(value); mutate(changed); const original = structuredClone(changed);

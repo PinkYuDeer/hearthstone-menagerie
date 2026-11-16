@@ -29,10 +29,10 @@ export function formalNativeStandings(room, currentResults = []) {
   const people = [...(room.players ?? []), ...(room.roster?.god ? [{ ...room.roster?.god, kind: 'god' }] : [])].filter(person => person.name);
   const stats = standingStats(room);
   const provisional = room.phase === 'settlement' && !!room.current
-    && !(room.games ?? []).some(round => round.number === room.roundNumber);
+    && !(room.games ?? []).some(round => round.number === room.meta?.gameNumber);
   const currentScores = new Map((currentResults ?? []).filter(result => result?.playerId && finite(result.finalScore))
     .map(result => [result.playerId, result.finalScore]));
-  const archived = (room.games ?? []).find(round => round.number === room.roundNumber);
+  const archived = (room.games ?? []).find(round => round.number === room.meta?.gameNumber);
   const roundScores = provisional ? currentScores : new Map([
     ...(archived?.results ?? []), ...(archived?.godResult ? [archived.godResult] : []),
   ].filter(result => result?.playerId && finite(result.finalScore)).map(result => [result.playerId, result.finalScore]));

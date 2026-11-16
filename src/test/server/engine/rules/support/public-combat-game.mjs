@@ -43,7 +43,7 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
   const godRole = godAnimal ? godAnimal : 'lion';
   action(judge, 'choose_god_role', { animalKey: godRole });
   const bind = () => {
-    if (room().current.god.boundPlayerId || room().roundNumber !== 1) return;
+    if (room().current.god.boundPlayerId || room().meta.gameNumber !== 1) return;
     action(judge, 'bind_god', { gameRound: 8,
       rankings: [...ids.filter(id => id !== ids[godHost]), ids[godHost]] });
   };
@@ -69,7 +69,7 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
     if (room().phase === 'postgame') action(judge, 'prepare_settlement', { skipPostgamePlayerIds: room().current.postgamePreparation?.waitingIds });
     action(judge, 'confirm_settlement');
     assert.equal(room().games.length, 1);
-    assert.equal(room().roundNumber, 2);
+    assert.equal(room().meta.gameNumber, 2);
     // Round two uses the sequential draft: the lowest three stage their pick and
     // bans, then the remaining five pick in order and confirm crowd readiness.
     const banPartitions = banned.slice(0, 6), staged = new Set();
@@ -87,7 +87,7 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
     for (const player of room().players) {
       if (staged.has(player.id)) continue;
       const seat = ids.indexOf(player.id);
-      action(actors[seat], 'confirm_pick_animal', { draftRound: room().roundNumber, expectedAnimalKey: roles[seat] });
+      action(actors[seat], 'confirm_pick_animal', { draftRound: room().meta.gameNumber, expectedAnimalKey: roles[seat] });
     }
     action(judge, 'advance');
     assert.equal(room().current.god.boundPlayerId, ids[godHost]);

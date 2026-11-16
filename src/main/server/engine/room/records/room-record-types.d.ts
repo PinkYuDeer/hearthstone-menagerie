@@ -50,7 +50,7 @@ export interface DiscardedAttempt {
   current?: { records?: Partial<DraftRound['records']>; god?: DraftRoom['current']['god'] };
 }
 export interface RoomMeta {
-  revision?: number;
+  revision?: number; gameNumber?: number | null;
   plannedGames?: number; baseScores?: number[]; title?: string; joinCode?: string; createdAt?: string; settings?: RoomSettings; testMode?: RoomTestMode;
   testRoom?: RoomTestConfiguration; discardedAttempts?: DiscardedAttempt[];
 }
@@ -80,7 +80,7 @@ export interface RoomRoster {
   offlineDepartures?: Record<PlayerId, OfflineDeparture>; lastMembershipChange?: RosterMembershipChange; judges?: RosterJudge[];
 }
 export interface DraftRoom {
-  id: string; roundNumber: number;
+  id: string;
   meta?: RoomMeta;
   roster?: RoomRoster;
   observationInputs?: ObservationInputs;
@@ -112,13 +112,13 @@ export type DraftLeafPatch = {
   [K in keyof DraftRecords as `current.records.draft.${K}`]?: DraftRecords[K];
 };
 type PendingCurrentPath = `current.${Exclude<keyof DraftRoom['current'], 'records' | 'god'> & string}`;
-type PendingRootPath = 'roundNumber' | 'players';
+type PendingRootPath = 'players';
 export type DeclarationLeafPatch = {
   'current.records.declarations.uses'?: DeclarationRecords['uses'];
   'current.records.declarations.diceRolls'?: DeclarationRecords['diceRolls'];
 };
 export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafPatch & DecisionLeafPatch & ReceiptLeafPatch & ObservationLeafPatch & Partial<Record<PendingCurrentPath | PendingRootPath, unknown>>
-  & { 'meta.plannedGames'?: RoomMeta['plannedGames']; 'meta.baseScores'?: RoomMeta['baseScores'];
+  & { 'meta.gameNumber'?: RoomMeta['gameNumber']; 'meta.plannedGames'?: RoomMeta['plannedGames']; 'meta.baseScores'?: RoomMeta['baseScores'];
     'meta.title'?: RoomMeta['title']; 'meta.joinCode'?: RoomMeta['joinCode']; 'meta.createdAt'?: RoomMeta['createdAt'];
     'meta.discardedAttempts'?: RoomMeta['discardedAttempts'];
     'meta.settings'?: RoomMeta['settings']; 'meta.testMode'?: RoomMeta['testMode']; 'meta.testRoom'?: RoomMeta['testRoom'];

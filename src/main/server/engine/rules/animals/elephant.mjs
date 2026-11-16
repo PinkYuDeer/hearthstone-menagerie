@@ -85,7 +85,7 @@ export default defineAnimal({
       const rank = subjectId ? (room.current.rankings ?? []).indexOf(subjectId) + 1 : 0;
       const observedTiming = room.current.ruleProjection?.physicalEliminations?.find(row => row.playerId === subjectId)?.outcome;
       const timing = observedTiming?.state === 'known' ? observedTiming.value : null;
-      const firstGod = god && room.roundNumber === 1;
+      const firstGod = god && room.meta?.gameNumber === 1;
       const label = !subjectId && god ? room.phase === 'pregame' ? '无需发动' : '等待共生'
         : !rank ? '淘汰时自动生效' : rank < params.minRank ? '前 3 名不生效'
           : firstGod && timing == null ? '等待登记实际淘汰回合'
@@ -97,7 +97,7 @@ export default defineAnimal({
         && (input.instance.origin === 'symbiosis' || hasGodImmunity) ? [host] : [];
     },
     godEffectState(room, request, { effectStartRound, eliminationRoundFor }) {
-      if (room.roundNumber !== 1) return {};
+      if (room.meta?.gameNumber !== 1) return {};
       const elimination = request.origin === 'server' ? eliminationRoundFor(room, request.playerId)
         : request.payload?.gameRound ?? eliminationRoundFor(room, request.playerId);
       return Number(elimination) < effectStartRound

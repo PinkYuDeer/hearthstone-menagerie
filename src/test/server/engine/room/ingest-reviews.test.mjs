@@ -30,7 +30,7 @@ function input({ manual = true, incomplete = false, combatPartial = false, sourc
     evidence: { eventId: 'partial-combat' }, payload: { localPlayerId: 1, opponentPlayerId: 4, outcome: 'loss',
       ghost: false, healthLost: 8, armorLost: 2, damageApplied: 10, attackValue: 100, damageCap: 15,
       lethal: false, issues: [], quality: 'observed', source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' } } }] : [])]);
-  const snapshot = createRuleSnapshot({ context: { roomId: value.id, roomRound: value.roundNumber,
+  const snapshot = createRuleSnapshot({ context: { roomId: value.id, roomRound: value.meta.gameNumber,
     attemptId: null, gameUuid: 'review-game', revision: 0,
     players: value.players.map(player => ({ ...player, accountId: player.id === 'A' ? 'account' : `account:${player.id}` })),
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },

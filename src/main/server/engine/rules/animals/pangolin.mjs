@@ -91,7 +91,7 @@ export default defineAnimal({
   records: {
     preparation() { return false; },
     godEffectState(room, _request, { roleNameFor }) {
-      return room.roundNumber === 1
+      return room.meta?.gameNumber === 1
         ? { ineffectiveReason: `${roleNameFor('pangolin')}的开局时机位于首局前 8 回合，本局不产生效果。` } : {};
     },
     effectRound() { return 1; },
@@ -141,20 +141,20 @@ export default defineAnimal({
       if (purpose === 'lesson') {
         const notificationIntro = guide?.kind === 'review' && guide.step === 'intro' && room.phase === 'pregame';
         return { ...(notificationIntro ? { key: 'review:notification-intro' } : {}),
-          judgeOnboarding: mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
+          judgeOnboarding: mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame'
             && guide?.kind === 'review' && guide.step === 'intro' && guide.number === 8,
           quietPreparation: false };
       }
       if (purpose !== 'guide') return {};
-      const holdReviewIntro = mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
+      const holdReviewIntro = mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame'
         && guide?.kind === 'review' && guide.step === 'intro';
-      const notificationIntro = mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
+      const notificationIntro = mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame'
         && source.number === 8 && !!request;
       let recipientId = null;
       const review = request ? declarationReview(room, request) : null;
       const reference = review?.abilityRef ?? request;
       const collaboration = room.current.ruleProjection?.executionStates?.[request?.id]?.collaboration;
-      if (mode === 'player' && room.roundNumber === 1 && room.phase === 'pregame' && !source.receiptTaught
+      if (mode === 'player' && room.meta?.gameNumber === 1 && room.phase === 'pregame' && !source.receiptTaught
         && guide?.kind === 'review' && (source.number ?? guide.number) === 8 && source.atQueueCursor
         && reference?.playerId === source.playerId && reference.actorType !== 'god' && review?.status === 'approved'
         && collaboration) {

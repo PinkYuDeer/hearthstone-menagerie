@@ -45,7 +45,7 @@ const activeDefinition = { key: 'synthetic', archetype: 'declaredScore', uses: [
   interactions: {}, emit: () => ({ effects: [], needs: [] }) };
 const passiveDefinition = { ...activeDefinition, archetype: 'passiveTrigger' };
 function fixture(definition = activeDefinition, { origin = 'native', sourceUseId = null, subject = 'A' } = {}) {
-  const input = { id: 'room', roundNumber: 1, current: { god: {}, records: {
+  const input = { id: 'room', meta: { gameNumber: 1 }, current: { god: {}, records: {
     draft: createDraftRecords(), declarations: createDeclarationRecords(), facts: createFactRecords(),
     decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() } } },
     records = input.current.records;

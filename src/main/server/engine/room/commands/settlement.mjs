@@ -59,7 +59,7 @@ function settlementArchive(room) {
 /** @param {DraftRoom} room */
 function ready(room, payload) {
   exact(payload);
-  if ((room.games ?? []).length !== room.roundNumber - 1 || room.games?.some(round => round.number === room.roundNumber))
+  if ((room.games ?? []).length !== /** @type {number} */ (room.meta?.gameNumber) - 1 || room.games?.some(round => round.number === room.meta?.gameNumber))
     reject('本局归档序号已变化，不能重复确认', 409);
   return settlementArchive(room);
 }
@@ -84,7 +84,7 @@ function archivedRound(room, snapshot, referees, ctx) {
     && !Object.keys(observations.watermarks).length && observations.attempt === null) {
     observations.scope = clone(ctx.scope);
   }
-  return { ...record, number: room.roundNumber,
+  return { ...record, number: /** @type {number} */ (room.meta?.gameNumber),
     rankings: snapshot.results.toSorted((left, right) => left.rank - right.rank).map(row => row.playerId),
     results: clone(snapshot.results), godResult: clone(snapshot.godResult ?? null), skillTrace: clone(snapshot.skillTrace ?? []),
     god: { ...select(room.current.god, godFields),
@@ -107,7 +107,7 @@ function confirmPatch(room, snapshot, referees, ctx) {
     current.records.decisions.referees = clone(referees);
     current.records.observations.scope = clone(archived.records.observations.scope);
   }
-  return { games, roundNumber: next ? room.roundNumber + 1 : room.roundNumber, current };
+  return { games, 'meta.gameNumber': next ? /** @type {number} */ (room.meta?.gameNumber) + 1 : room.meta?.gameNumber, current };
 }
 /** Restore a frozen archive's records as the finished room's current snapshot. */
 /** @param {import('../records/room-record-types.js').DraftRound} round
@@ -122,7 +122,7 @@ function restoredCurrent(round) {
 }
 const confirm = {
   type: 'confirm_settlement', authority: ['judge'], phases: ['settlement'],
-  appendArchives: true, resetCurrent: true, recordPaths: ['games', 'roundNumber', 'current'],
+  appendArchives: true, resetCurrent: true, recordPaths: ['games', 'meta.gameNumber', 'current'],
   /** @param {DraftRoom} room */
   validate(room, payload) { ready(room, payload); },
   /** @param {DraftRoom} room */
@@ -156,7 +156,7 @@ const adjust = {
 const addOvertime = {
   type: 'add_overtime', authority: ['judge'], phases: ['settlement', 'finished'],
   allowFinished: true, reopenFinished: true, appendArchives: true, resetCurrent: true,
-  recordPaths: ['games', 'roundNumber', 'meta.plannedGames', 'current'],
+  recordPaths: ['games', 'meta.gameNumber', 'meta.plannedGames', 'current'],
   /** @param {DraftRoom} room */
   validate(room, payload) {
     exact(payload);
@@ -166,12 +166,12 @@ const addOvertime = {
   /** @param {DraftRoom} room */
   write(room, payload, ctx) {
     if (room.phase === 'finished') {
-      return { patch: { 'meta.plannedGames': (room.meta?.plannedGames ?? Number.NaN) + 1, roundNumber: (room.games ?? []).length + 1,
+      return { patch: { 'meta.plannedGames': (room.meta?.plannedGames ?? Number.NaN) + 1, 'meta.gameNumber': (room.games ?? []).length + 1,
         current: freshCurrent() } };
     }
     const snapshot = ready(room, payload);
     const games = [...archivedGames(room), archivedRound(room, snapshot, roundReferees(room), ctx)];
-    return { patch: { games, roundNumber: room.roundNumber + 1,
+    return { patch: { games, 'meta.gameNumber': /** @type {number} */ (room.meta?.gameNumber) + 1,
       'meta.plannedGames': (room.meta?.plannedGames ?? Number.NaN) + 1, current: freshCurrent() } };
   },
   advance() { return 'ban'; },
@@ -179,20 +179,20 @@ const addOvertime = {
 /** @param {DraftRoom} room */
 function lastCompletedRound(room) {
   const last = (room.games ?? []).at(-1);
-  if (room.roundNumber < 2 || !last?.confirmedAt || !Array.isArray(last.results))
+  if (/** @type {number} */ (room.meta?.gameNumber) < 2 || !last?.confirmedAt || !Array.isArray(last.results))
     reject('第二局起才可按上局已结算结果完赛房间', 409);
   return last;
 }
 const finishMatch = {
   type: 'finish_match', authority: ['judge'],
   phases: ['draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement'],
-  resetCurrent: true, recordPaths: ['current', 'roundNumber'],
+  resetCurrent: true, recordPaths: ['current', 'meta.gameNumber'],
   /** @param {DraftRoom} room */
   validate(room, payload) { exact(payload); lastCompletedRound(room); },
   /** @param {DraftRoom} room */
   write(room) {
     const last = lastCompletedRound(room);
-    return { patch: { current: restoredCurrent(last), roundNumber: last.number } };
+    return { patch: { current: restoredCurrent(last), 'meta.gameNumber': last.number } };
   },
   advance() { return 'finished'; },
 };
@@ -279,9 +279,9 @@ const settleMatch = {
 };
 /** @param {DraftRoom} room */
 function achievementPhase(room, payload) {
-  if ((room.games ?? []).some(round => round.number === room.roundNumber && round.confirmedAt))
+  if ((room.games ?? []).some(round => round.number === room.meta?.gameNumber && round.confirmedAt))
     reject('本局已经结算，不能再修改成就登记', 409);
-  if (payload.roundNumber !== undefined && payload.roundNumber !== room.roundNumber)
+  if (payload.roundNumber !== undefined && payload.roundNumber !== room.meta?.gameNumber)
     reject('成就登记所属对局已变化，请刷新后重试', 409);
 }
 const reportActor = ctx => ({ name: ctx.session?.name ?? ctx.actor.name, role: ctx.actor.role,
@@ -421,7 +421,7 @@ const restartBetaGame = {
   /** @param {DraftRoom} room */
   write(room, payload, ctx) {
     const previous = room.current;
-    const attempts = [...clone(room.meta?.discardedAttempts ?? []), { roundNumber: room.roundNumber,
+    const attempts = [...clone(room.meta?.discardedAttempts ?? []), { roundNumber: /** @type {number} */ (room.meta?.gameNumber),
       attemptId: previous.records.observations.attempt?.id ?? 'legacy', archivedAt: ctx.at,
       current: { ...select(previous, archiveFields), god: select(previous.god, godFields) } }];
     const current = freshCurrent();

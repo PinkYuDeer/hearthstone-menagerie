@@ -22,7 +22,7 @@ const definitions = [
   { key: 'deer', interactions, registrations: [{ id: 'secret', visibility: 'owner_private' }] },
 ];
 const scope = { roomId: 'privacy', roomRound: 2, attemptId: null, gameUuid: null };
-const context = () => ({ id: scope.roomId, roundNumber: 2, phase: 'playing',
+const context = () => ({ id: scope.roomId, meta: { gameNumber: 2 }, phase: 'playing',
   players: [{ id: 'A' }, { id: 'B' }], roster: { god: { id: 'J' } },
   current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' },
     godAnimalKey: 'elephant' } , facts: createFactRecords()}, god: { boundPlayerId: 'B', effectStartRound: 1 } }, games: [] });
@@ -55,7 +55,7 @@ test('registered input privacy is default-private, definition-owned and source-o
 });
 
 test('locked animal choices are visible only to their actual owner and judges, and become public in a confirmed archive', () => {
-  const room = fixtureRoom(); room.roundNumber = 2; room.roster.god = { id: 'J', name: 'Judge' };
+  const room = fixtureRoom(); room.meta.gameNumber = 2; room.roster.god = { id: 'J', name: 'Judge' };
   room.current.records.draft.picks = { A: 'elephant', B: 'deer' };
   room.current.records.draft.godAnimalKey = 'elephant';
   room.current.records.decisions.godBinding = { playerId: 'B', gameRound: 1 };

@@ -153,7 +153,7 @@ const commands = [
   { type: 'bind_god', authority: ['judge'], phases: ['playing'], recordPaths: ['current.records.decisions.godBinding'],
     validate(room, payload) {
       exact(payload, ['playerId', 'gameRound', 'rankings', 'alivePlayerIds']);
-      if (room.roundNumber !== 1) fail('后续局按累计总积分自动确定共生对象', 409);
+      if (room.meta?.gameNumber !== 1) fail('后续局按累计总积分自动确定共生对象', 409);
       if (room.current.records.decisions.godBinding || room.current.god?.boundPlayerId) fail('本局共生对象已经确认，不能更改', 409);
       if (payload.gameRound !== 8) fail('首局共生只能在第 8 回合开始时确认', 409);
       const order = payload.rankings ?? (payload.playerId == null ? payload.alivePlayerIds : undefined);

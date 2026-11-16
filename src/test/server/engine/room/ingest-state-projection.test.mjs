@@ -21,9 +21,9 @@ import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const scope = { roomId: 'ingest-state-room', roomRound: 1, attemptId: 'attempt', gameUuid: 'game' };
 function room(confirmedTargetId = 'B') {
-  const value = { id: scope.roomId, roundNumber: 1, phase: 'playing',
+  const value = { id: scope.roomId, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
-    meta: { revision: 1, baseScores: [9, 7, 6, 5, 4, 3, 2, 1] }, current: { records: { ...{ draft: { ...createDraftRecords(), picks: { A: 'viper' } } }, declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', payload: { gameRound: 4, targetRank: 2 } })] } , facts: { ...createFactRecords(), physicalPlacements: [...ids], entries: [] }, decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'viper-use', status: 'approved', payload: { targetId: confirmedTargetId }, judgeUpdates: [{ id: 'judge-confirmation', kind: 'request_revision',
+    meta: { gameNumber: 1, revision: 1, baseScores: [9, 7, 6, 5, 4, 3, 2, 1] }, current: { records: { ...{ draft: { ...createDraftRecords(), picks: { A: 'viper' } } }, declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', payload: { gameRound: 4, targetRank: 2 } })] } , facts: { ...createFactRecords(), physicalPlacements: [...ids], entries: [] }, decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'viper-use', status: 'approved', payload: { targetId: confirmedTargetId }, judgeUpdates: [{ id: 'judge-confirmation', kind: 'request_revision',
           payload: { gameRound: 4, targetRank: 2, targetId: confirmedTargetId } }] }] } },
 
 
@@ -33,7 +33,7 @@ function room(confirmedTargetId = 'B') {
        } };
   value.current.records.observations = createObservationRecords();
   value.current.records.observations.attempt = { id: 'attempt' };
-  Object.defineProperty(value, 'observationInputs', { value: resolveObservationInputs(value, value.current, value.roundNumber, createObservationRepository()),
+  Object.defineProperty(value, 'observationInputs', { value: resolveObservationInputs(value, value.current, value.meta.gameNumber, createObservationRepository()),
     writable: true, configurable: true, enumerable: false });
   return value;
 }
@@ -61,7 +61,7 @@ function evidence(value, options = [{}]) {
     target[leaf] = content;
   }
   observationSources.commit();
-  Object.defineProperty(value, 'observationInputs', { value: resolveObservationInputs(value, value.current, value.roundNumber, repository),
+  Object.defineProperty(value, 'observationInputs', { value: resolveObservationInputs(value, value.current, value.meta.gameNumber, repository),
     writable: true, configurable: true, enumerable: false });
   return snapshot;
 }
@@ -108,7 +108,7 @@ test('05蝮蛇投影：旧room/round/attempt/game scope与过时推导不能生�
     const value = room(); evidence(value, [{ order: ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H'] }]);
     const d = derive(value);
     if (name === 'roomId') value.id = 'other';
-    else if (name === 'roomRound') value.roundNumber = 2;
+    else if (name === 'roomRound') value.meta.gameNumber = 2;
     else if (name === 'attemptId') value.current.records.observations.attempt.id = 'other';
     else value.current.records.observations.scope = { ...value.current.records.observations.scope, gameUuid: 'other' };
     assert.deepEqual(projectIngestStates(value, d).viperTargetConflicts, [], name);

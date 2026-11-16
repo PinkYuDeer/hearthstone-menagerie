@@ -27,7 +27,7 @@ function completeBoard(room, board) {
  * is missing/incomplete/conflicting, or null when this rule does not apply
  * (later games, no borrowed role, or manual binding owned by the caller). */
 export function deriveGodBinding(room) {
-  if (room.roundNumber !== 1 || room.roster?.god?.id == null || room.current?.records?.draft?.godAnimalKey == null
+  if (room.meta?.gameNumber !== 1 || room.roster?.god?.id == null || room.current?.records?.draft?.godAnimalKey == null
     || decisionRecords(room)?.godBinding) return null;
   const board = createRoomFacts(room).get('board.recruitStart', { gameRound: GOD_BOARD_ROUND });
   const ordered = completeBoard(room, board);
@@ -44,7 +44,7 @@ export function deriveGodBinding(room) {
  * binding exists. Pure metadata; it never writes a record or a conclusion. */
 export function godBindingPendingEvidence(room, derivation) {
   const binding = derivation?.game?.binding;
-  if (room.roundNumber !== 1 || room.roster?.god?.id == null || room.current?.records?.draft?.godAnimalKey == null
+  if (room.meta?.gameNumber !== 1 || room.roster?.god?.id == null || room.current?.records?.draft?.godAnimalKey == null
     || decisionRecords(room)?.godBinding || binding?.boundPlayerId
     || derivation?.preparationInputs?.bindingNotRequired === true) return [];
   const board = derivation?.facts?.get('board.recruitStart', { gameRound: GOD_BOARD_ROUND });

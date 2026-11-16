@@ -280,7 +280,7 @@ const records = {
       ...(payload.targetRank == null ? {} : { targetRank: payload.targetRank }),
       ...(payload.targetId == null ? {} : { targetId: payload.targetId }) }]
       : payload.hits ?? [{ gameRound: payload.gameRound, targetRank: payload.targetRank, targetId: payload.targetId }];
-    return room.roundNumber === 1 && hits.every(hit => Number(hit.gameRound) < effectStartRound)
+    return room.meta?.gameNumber === 1 && hits.every(hit => Number(hit.gameRound) < effectStartRound)
       ? { ineffectiveReason: `毒液声明回合早于第 ${effectStartRound} 回合，本局不产生效果，无需补充目标。` } : {};
   },
 };
@@ -346,10 +346,10 @@ const animal = defineAnimal({
     },
     lesson({ purpose, room, request, guide, mode, payload }) {
       if (purpose === 'actionLabel') return payload?.type === 'confirm_viper_target' ? '裁判确认毒液目标' : null;
-      if (purpose === 'guide') return mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && request
+      if (purpose === 'guide') return mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame' && request
         ? { reviewStep: 'viper-live' } : {};
       if (purpose === 'lesson') return guide?.kind === 'review' && guide.step === 'viper-live'
-        ? { key: 'review:viper-live', judgeOnboarding: mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' }
+        ? { key: 'review:viper-live', judgeOnboarding: mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame' }
         : {};
       return {};
     },

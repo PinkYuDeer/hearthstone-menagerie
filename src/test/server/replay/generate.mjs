@@ -37,7 +37,7 @@ export function generateSample({ seed, mode, plannedRounds = 3, timedCoverage = 
     if (room.phase === 'finished') break;
     const plan = coveragePlan(controller.internal(room), judge.token, controller) ?? controller.plan(room, judge.token)
       ?? controller.judgePlan(room, judge.token) ?? controller.stagePlan(room, judge.token);
-    if (!plan) throw new Error(`${mode}-${seed}: no legal plan at ${room.roundNumber}:${room.phase}`);
+    if (!plan) throw new Error(`${mode}-${seed}: no legal plan at ${room.meta.gameNumber}:${room.phase}`);
     controller.applyPlan(first.id, judge.token, plan);
   }
   const view = recorder.finalView();

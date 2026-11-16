@@ -12,7 +12,7 @@ import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/share
 const choice = (key, fields = {}) => ({ ownerId: fields.ownerId ?? fields.playerId, actorType: 'player',
   kind: 'use', payload: {}, revision: 0, submittedAt: '2026-11-03T12:00:00.000Z', submittedPhase: 'pre',
   origin: 'human', withdrawal: { active: false }, animalKey: key, ...fields });
-const room = () => ({ players: [{ id: 'A' }, { id: 'B' }], roster: { god: { id: 'G' } }, roundNumber: 1,
+const room = () => ({ players: [{ id: 'A' }, { id: 'B' }], roster: { god: { id: 'G' } }, meta: { gameNumber: 1 },
   current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'parrot', B: 'bear' }, godAnimalKey: 'parrot' }, declarations: createDeclarationRecords() },
     god: { boundPlayerId: null } } });
 
@@ -114,7 +114,7 @@ test('god §5.1: parrot borrowed and bear copied → symbiosis window and owner 
   const instance = deriveGrants(input).find(item => item.origin === 'symbiosis' && item.animalKey === 'bear');
   assert.equal(instance.owner, 'G'); assert.equal(instance.subject, 'B');
   assert.equal(instance.grantWindow.from, KERNEL_PARAMS.symbiosisFirstRound);
-  input.roundNumber = 2;
+  input.meta.gameNumber = 2;
   assert.equal(deriveGrants(input).find(item => item.instanceId === instance.instanceId).grantWindow.from, 1);
 });
 

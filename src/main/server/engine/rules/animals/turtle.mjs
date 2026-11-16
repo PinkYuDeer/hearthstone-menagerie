@@ -64,7 +64,7 @@ const registrations = [];
 
 // 归档读取：只归因已保存trace的护甲差额，真实授予与历史声明必须互相印证；不重算保存分数。
 function archivedGodEffectState(room, request, { roleNameFor }) {
-  return room.roundNumber === 1 && request.payload?.targetId != null
+  return room.meta?.gameNumber === 1 && request.payload?.targetId != null
     ? { ineffectiveReason: `${roleNameFor('turtle')}的开局时机位于首局前 8 回合，本局不产生效果。` } : {};
 }
 function armorOwner(context, playerId, nativeRole, effectRound, {
@@ -92,7 +92,7 @@ function armorOwner(context, playerId, nativeRole, effectRound, {
     if (context.roster?.god?.id !== grant.owner || binding?.boundPlayerId !== playerId
       || !Number.isSafeInteger(binding.boundAtGameRound) || binding.boundAtGameRound < 0
       || (effectRound == null ? binding.boundAtGameRound > 1 : binding.boundAtGameRound > effectRound)
-      || context.roundNumber === 1 && (grant.grantWindow.from < KERNEL_PARAMS.symbiosisFirstRound
+      || context.meta?.gameNumber === 1 && (grant.grantWindow.from < KERNEL_PARAMS.symbiosisFirstRound
         || !Number.isSafeInteger(effectRound) || effectRound < KERNEL_PARAMS.symbiosisFirstRound)) return null;
   }
   if (native) return { sourceId: playerId, god: false };

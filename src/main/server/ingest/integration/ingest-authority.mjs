@@ -49,7 +49,7 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
   const bindings = capture.captureId && rawPlayerId != null && perspectivePlayer
     ? { [capture.captureId]: { [rawPlayerId]: perspectivePlayer.id } } : {};
   const context = {
-    roomId, roomRound: room.roundNumber ?? 0, gameUuid: capture.context?.gameUuid ?? null,
+    roomId, roomRound: room.meta?.gameNumber ?? 0, gameUuid: capture.context?.gameUuid ?? null,
     players: (room.players ?? []).filter(activeSeat).map(item => ({
       id: item.id, seat: item.seat, name: item.name,
       fullBattleTag: /^.+#[0-9]{4,10}$/.test(item.name ?? '') ? item.name : null,
@@ -74,13 +74,13 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
   return { webState: { state: 'in_room', roomId, playerId: player.id, accountId: account.id,
     ...(roundStartedAt ? { roundStartedAt } : {}),
     ...(finished ? { uploadRequired: false, uploadReason: 'game_finished',
-      roomRound: room.roundNumber ?? 0, attemptId: room.current?.records.observations.attempt?.id ?? null } : {}) },
+      roomRound: room.meta?.gameNumber ?? 0, attemptId: room.current?.records.observations.attempt?.id ?? null } : {}) },
     classification: player.role ?? 'player', context };
 }
 
 export function projectIngestRoomStatus(room) {
   if (!room) return { state: 'paired_idle' };
   return { state: room.phase === 'finished' ? 'paired_idle' : 'in_room', roomId: room.id,
-    roomRound: room.roundNumber ?? 0, phase: room.phase ?? 'waiting' };
+    roomRound: room.meta?.gameNumber ?? 0, phase: room.phase ?? 'waiting' };
 }
 

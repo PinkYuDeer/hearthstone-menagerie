@@ -33,13 +33,13 @@ const anchor = (animalKey, input = {}, review = {}, execution = null) => ({ decl
   id: input.id ?? 'use', status: 'approved', reviewAuthority: 'human', abilityRef: { playerId: input.playerId ?? 'A',
     ownerId: input.ownerId ?? input.playerId ?? 'A', actorType: input.actorType ?? 'player', animalKey }, ...review },
   execution: execution ? { id: input.id ?? 'use', ...execution } : null });
-const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, decisionInputs = {}, automatic = {}, ...current } = {}, { formal = {}, ...extra } = {}, repository) => {
-  const value = { id: 'room', roundNumber: 1, phase: 'playing', meta: { baseScores: [9, 7, 6, 5] },
+const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, decisionInputs = {}, automatic = {}, ...current } = {}, { formal = {}, meta = {}, ...extra } = {}, repository) => {
+  const value = { id: 'room',  phase: 'playing', meta: { gameNumber: 1, baseScores: [9, 7, 6, 5], ...meta },
     roster: { god: { id: 'G' } }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), games: [],
     current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections, godAnimalKey },
       declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []) }, facts: { ...createFactRecords(), ...facts },
       receipts: { ...createReceiptRecords(), declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) } }, ...current }, ...extra };
-  return observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: formal.gameUuid ?? null }, automatic, formal }, repository);
+  return observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: formal.gameUuid ?? null }, automatic, formal }, repository);
 };
 const scope = { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null };
 const ledger = registrations => ({ scope, registrations, ownership: { eliminations: {} } });
@@ -265,7 +265,7 @@ for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid']) test(`fact
   assert.equal(resolveViper(input).state, 'bound');
   assert.equal(derive(RULE_SET, input).observations.registrations.length, 2);
   if (field === 'roomId') input.id = 'stale';
-  else if (field === 'roomRound') input.roundNumber = 2;
+  else if (field === 'roomRound') input.meta.gameNumber = 2;
   else {
     input.current.records.observations.scope = { ...input.current.records.observations.scope, [field]: 'stale' };
     input = resolvedObservationRoom(input, repository);
@@ -519,7 +519,7 @@ test('facts-contract entry: only current automatic physical facts update entry, 
   assert.deepEqual(entry(value), ['A', 'B', 'C', 'D']);
   // The next round selects no prior admission. A stale saved pool is not an
   // alternate input path when its original current-game measurements are gone.
-  value.roundNumber = 2;
+  value.meta.gameNumber = 2;
   value.current.factPool = { scope: sourceScope, facts: [{ kind: 'eliminationRound', key: { playerId: 'D' },
     state: 'known', value: { gameRound: 12 }, source: 'ingest_auto', refs: [] }] };
   value.current.records.observations.scope = { ...sourceScope, roomRound: 2 };

@@ -22,7 +22,7 @@ function room(animalKey, gameRound) {
   s.declare('A', { gameRound, effectiveRound: gameRound + 1 }, { status: 'approved' });
   const value = structuredClone(s.productRoom());
   value.current.skills = [{ id: value.current.records.declarations.uses[0].id, payload: {} }]; // Explicit obsolete binding input under test, never S.
-  return observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null } });
+  return observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: null } });
 }
 function resolve(value, definition) {
   const derived = derive(RULE_SET, value);
@@ -86,7 +86,7 @@ for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid'])
     const boundary = value.observationInputs, resolveSourceValue = boundary.resolveSourceValue;
     // Keep the selected input and proof closure intact; change only its persisted room coordinates.
     if (field === 'roomId') value.id = 'other';
-    else if (field === 'roomRound') value.roundNumber = 99;
+    else if (field === 'roomRound') value.meta.gameNumber = 99;
     else value.current.records.observations.scope = { ...value.current.records.observations.scope, [field]: 'other' };
     value.current.skills[0].payload.targetId = 'H';
     const facts = createRoomFacts(value, { catalog: RULE_SET.facts });

@@ -18,15 +18,15 @@ import { room, at } from '#test/server/engine/room/support/fixture.mjs';
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
 
 const field = 'ingestSettlementLedger', invalid = 'observation_registration_inputs_invalid';
-const resolve = (context, repository = context.view) => resolveObservationInputs(context.input, context.input.current, context.input.roundNumber, repository);
+const resolve = (context, repository = context.view) => resolveObservationInputs(context.input, context.input.current, context.input.meta.gameNumber, repository);
 const convert = context => convertObservationsSection(context.input.current, {
-  room: context.input, roomRound: context.input.roundNumber, label: 'synthetic-registrations', sourceView: context.view,
+  room: context.input, roomRound: context.input.meta.gameNumber, label: 'synthetic-registrations', sourceView: context.view,
 });
 function fixture(gameUuid = 'ingest-game') {
   const input = room(), repo = createObservationRepository(), view = repo.begin();
   for (const key of ['combatReports', 'battleReports', 'damageReports']) delete input.current[key];
   const records = input.current.records.observations;
-  records.scope = { roomId: input.id, roomRound: input.roundNumber, attemptId: null, gameUuid };
+  records.scope = { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null, gameUuid };
   return { input, repo, view, records, scope: records.scope };
 }
 const ledger = (context, registrations) => ({ scope: structuredClone(context.scope), registrations });

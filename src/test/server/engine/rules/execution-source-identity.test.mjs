@@ -87,7 +87,7 @@ test('archived execution outlet authenticates the exact Q root, every audience a
     ...(row.content.executionRange ? { executionRange: row.content.executionRange } : {}),
     actorRole: 'judge', actorId: 'judge', at };
   const completed = recordObligationReceipt(reconcileObligations([row]), confirmation)[row.key];
-  const room = { id: scope.roomId, roundNumber: scope.roomRound, roster: { judges: [{ id: 'judge' }] },
+  const room = { id: scope.roomId, meta: { gameNumber: scope.roomRound }, roster: { judges: [{ id: 'judge' }] },
     current: { confirmedAt: at, records: { receipts: { executionConfirmations: [], obligations: {
       [row.key]: { generation: 1, receipts: completed.receipts,
         history: [{ kind: 'defined', generation: 1, scope, definition: row }] },
@@ -115,7 +115,7 @@ test('archived execution outlet authenticates the exact Q root, every audience a
   unproven.current.records.receipts.obligations[row.key].receipts = [];
   unproven.current.obligations = { [row.key]: { ...completed, state: 'completed', resolved: true } };
   assert.equal(archivedExecutionConfirmed(unproven, request), false);
-  const foreign = structuredClone(room); foreign.roundNumber++;
+  const foreign = structuredClone(room); foreign.meta.gameNumber++;
   assert.equal(archivedExecutionConfirmed(foreign, request), false);
   const live = structuredClone(room); delete live.current.confirmedAt;
   assert.throws(() => archivedExecutionConfirmed(live, request), /confirmed archive rounds only/);

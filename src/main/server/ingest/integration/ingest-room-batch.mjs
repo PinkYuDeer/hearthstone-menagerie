@@ -29,7 +29,7 @@ export function planIngestRoomAdmission({ room, events, snapshot, prepared }) {
   const admitted = [], skipped = [];
   const bound = room.current?.records.observations.scope?.gameUuid ?? null;
   for (const event of events) {
-    if (event.roomId !== room.id || ingestRoomEventRound(event) !== (room.roundNumber ?? 0)) {
+    if (event.roomId !== room.id || ingestRoomEventRound(event) !== (room.meta?.gameNumber ?? 0)) {
       skipped.push({ event, reason: 'stale_room_round' }); continue;
     }
     if (!integer(event.contextRevision, 0) || event.contextRevision > (room.meta?.revision ?? 0))

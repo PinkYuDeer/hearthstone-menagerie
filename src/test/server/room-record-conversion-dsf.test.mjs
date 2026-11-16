@@ -338,7 +338,7 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
   const skillResults = results.toReversed().map(row => ({ ...row, skillDelta: row.skillScore, note: 'Current display note' }));
   const godResult = { playerId: god.id, judgeName: god.name, automatic: true, finalScore: 0 };
   const current = { rulesVersion: '1013', skills: [], results, skillResults, godResult, rankings: playerIds, skillTrace: [] };
-  const original = { id: 'old-room', phase: 'finished', roundNumber: 1, players: playerIds.map(id => ({ id })),
+  const original = { id: 'old-room', phase: 'finished', players: playerIds.map(id => ({ id })),
     totals: Object.fromEntries(results.map(row => [row.playerId, row.finalScore])), winnerIds: [playerIds[0]], current };
   const archives = [{ number: 1, confirmedAt: description.createdAt, rulesVersion: '1013', skills: [],
     results, god: { automatic: true }, godResult, rankings: playerIds, skillTrace: [] }];
@@ -355,8 +355,11 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
       offlineDepartures: history.offlineDepartures, lastMembershipChange: history.lastMembershipChange, judges,
       god },
       expected: expectedMeta, moved: 8, roster: { ...expectedRoster, god: { ...god, automatic: null } }, rosterMoved: 7 },
-    { fields: { meta: expectedMeta, roster: expectedRoster, games: archives }, oldArchive: false,
-      expected: expectedMeta, moved: 0, roster: expectedRoster },
+    { fields: { meta: { ...expectedMeta, gameNumber: 1 }, roster: expectedRoster, games: archives },
+      oldArchive: false, oldGameNumber: false, expected: { ...expectedMeta, gameNumber: 1 }, moved: 0, roster: expectedRoster },
+    { fields: { meta: { gameNumber: 1 } }, reject: /both old roundNumber and new gameNumber/ },
+    { fields: { roundNumber: null, current: null }, oldArchive: false, moved: 0 },
+    { fields: { current: null }, oldArchive: false, oldGameNumber: false, moved: 0 },
     { fields: {}, expected: undefined, moved: 0, roster: undefined },
     { fields: { god: null }, moved: 0, roster: { god: null }, rosterMoved: 1 },
     { fields: { god, roster: { god: { id: 'different-god' } } }, reject: /both old and new god identity/ },
@@ -369,8 +372,10 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
       moved: 0, roster: undefined },
     { fields: { phase: 'playing', rounds: null }, moved: 0, roster: undefined },
   ];
-  for (const { fields, expected, moved, roster, rosterMoved = 0, deleted = 0, reject, oldArchive = true } of cases) {
-    const input = { ...clone(original), ...(oldArchive ? { rounds: clone(archives) } : {}), ...fields }, before = clone(input);
+  for (const { fields, expected, moved, roster, rosterMoved = 0, deleted = 0, reject,
+    oldArchive = true, oldGameNumber = true } of cases) {
+    const input = { ...clone(original), ...(oldArchive ? { rounds: clone(archives) } : {}),
+      ...(oldGameNumber ? { roundNumber: 1 } : {}), ...fields }, before = clone(input);
     const sourceView = createObservationRepository().begin();
     if (reject) {
       assert.throws(() => convertRoomRecords(input, { sourceView }), reject);
@@ -382,11 +387,12 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
     for (const key of ['plannedRounds', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings',
       'orderBasis', 'liveTest', 'demo', 'tutorial', 'betaTest', 'judgeName', 'judgeSessionToken',
       'hostPlayerName', 'lastJudgeChange', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange',
-      'judges', 'betaGameAttempts', 'revision', 'god', 'rounds'])
+      'judges', 'betaGameAttempts', 'revision', 'god', 'rounds', 'roundNumber'])
       assert.equal(Object.hasOwn(first.room, key), false);
-    assert.equal(Object.hasOwn(first.room, 'meta'), expected !== undefined);
-    assert.deepEqual(first.room.meta, expected);
-    assert.equal(first.changes.meta ?? 0, moved);
+    const meta = oldGameNumber ? { ...expected, gameNumber: before.roundNumber } : expected;
+    assert.equal(Object.hasOwn(first.room, 'meta'), meta !== undefined);
+    assert.deepEqual(first.room.meta, meta);
+    assert.equal(first.changes.meta ?? 0, moved + Number(oldGameNumber));
     assert.equal(Object.hasOwn(first.room, 'roster'), roster !== undefined);
     assert.deepEqual(first.room.roster, roster);
     assert.equal(first.changes.roster ?? 0, rosterMoved);
@@ -394,8 +400,12 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
     if (input.phase === 'finished') {
       assert.equal(Object.hasOwn(first.room, 'totals'), false);
       assert.equal(Object.hasOwn(first.room, 'winnerIds'), false);
-      assert.deepEqual(Object.keys(first.room.current), ['records']);
-      assert.equal(first.room.current.records.draft.rulesVersion, current.rulesVersion);
+      if (before.current === null) assert.equal(first.room.current, null);
+      else {
+        assert.deepEqual(Object.keys(first.room.current), ['records']);
+        assert.equal(first.room.current.records.draft.rulesVersion, current.rulesVersion);
+        assert.equal(first.room.current.records.observations.scope.roomRound, meta.gameNumber);
+      }
       assert.deepEqual(first.room.closedIncomplete, before.closedIncomplete);
     } else {
       assert.equal(first.room.phase, before.phase);

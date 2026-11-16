@@ -22,7 +22,7 @@ import { selectedCompanionSnapshot } from '#server/ingest/integration/ingest-com
 const at = '2026-11-08T16:00:00.000Z';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room() {
-  return { id: 'sealed-admission-room', roundNumber: 1, meta: { revision: 10 }, phase: 'playing',
+  return { id: 'sealed-admission-room', meta: { gameNumber: 1,  revision: 10 }, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, membership: 'active' })),
     games: [], current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , observations: createObservationRecords(), facts: { ...createFactRecords(), entries: [], physicalPlacements: [], eliminationRounds: {} }}, god: {},    combatEvents: [] } };
 }
@@ -37,7 +37,7 @@ function snapshot(input, captures = [{ sourceId: 'source-A', armor: 2, count: 1 
         armor: seat ? seat : armor, health: 30, placement: seat + 1 })) } })));
     return { sourceId, accountId: 'synthetic-account-A', summary: structuredClone(reducer.getSummary()) };
   });
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision,
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.meta.gameNumber, revision,
     gameUuid: 'synthetic-sealed-game', attemptId: input.current.records.observations.attempt?.id ?? null,
     players: input.players.map((player, index) => ({ ...player, accountId: `synthetic-account-${ids[index]}` })),
     bindings: Object.fromEntries(sources.map(source => [source.sourceId, Object.fromEntries(ids.map((id, index) => [index + 1, id]))])) }, sources });

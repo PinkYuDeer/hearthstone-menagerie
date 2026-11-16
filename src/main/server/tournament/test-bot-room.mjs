@@ -42,7 +42,7 @@ export function tickTestBotRoom(engine, room) {
 }
 
 export function vacantTestBots(room) {
-  return (room.players ?? []).filter(player => active(player) && player.testBot && player.betaIdentityRound !== room.roundNumber);
+  return (room.players ?? []).filter(player => active(player) && player.testBot && player.betaIdentityRound !== room.meta?.gameNumber);
 }
 
 /**
@@ -62,14 +62,14 @@ function bindObservedTags(room, observedTags) {
   const players = (room.players ?? []).filter(active), humans = players.filter(player => !player.testBot);
   const names = [...new Set((observedTags ?? []).map(tag).filter(Boolean))];
   if (!humans.length || names.length > 8 || humans.some(player => !names.includes(tag(player.name)))) return changed;
-  const occupied = new Set(players.filter(player => !player.testBot || player.betaIdentityRound === room.roundNumber)
+  const occupied = new Set(players.filter(player => !player.testBot || player.betaIdentityRound === room.meta?.gameNumber)
     .map(player => tag(player.name)));
   const remaining = names.filter(name => !occupied.has(name)).sort();
-  const vacant = players.filter(player => player.testBot && player.betaIdentityRound !== room.roundNumber).sort((a, b) => a.seat - b.seat);
+  const vacant = players.filter(player => player.testBot && player.betaIdentityRound !== room.meta?.gameNumber).sort((a, b) => a.seat - b.seat);
   let bound = changed;
   for (const [index, name] of remaining.slice(0, vacant.length).entries()) {
     vacant[index].name = name;
-    vacant[index].betaIdentityRound = room.roundNumber;
+    vacant[index].betaIdentityRound = room.meta?.gameNumber;
     bound = true;
   }
   return bound;

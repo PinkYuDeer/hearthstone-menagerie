@@ -20,7 +20,7 @@ export function acceptedEarlyEnd(room) {
     attestation = sourcesOf(room, 'settlement-attestation')[0];
   const proof = attestation?.data, facts = sourcesOf(room, 'accepted-physical'), ids = roster(room);
   const missing = () => unknown('accepted_early_end_unproven');
-  if (room.roundNumber !== 1 || ids.length !== 8 || !scope.gameUuid
+  if (room.meta?.gameNumber !== 1 || ids.length !== 8 || !scope.gameUuid
     || attestation?.data.container !== 'object' || attestation.data.scopeClaim.kind !== 'coordinates'
     || !assessmentScopeMatches(attestation.data.scopeClaim, scope) || !sameScope(proof?.scope, scope)
     || !/^[a-f0-9]{64}$/.test(proof?.snapshotRef?.digest ?? '') || !facts || proof.conflicts?.length) return missing();
@@ -48,7 +48,7 @@ export function manualEarlyGameEndCandidate(room) {
   const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room),
     attestation = sourcesOf(room, 'settlement-attestation')[0];
   const ids = roster(room), rankings = placementValues(room), manual = factRecords(room)?.settlementOwnership;
-  if (room.roundNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
+  if (room.meta?.gameNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
     || !room.current?.records?.draft?.godAnimalKey || room.current.god?.boundPlayerId || !scope.gameUuid
     || !sameScope(manual?.scope, scope) || attestation?.data.container === 'object'
       && (attestation.data.scopeClaim.kind !== 'coordinates' || !assessmentScopeMatches(attestation.data.scopeClaim, scope))

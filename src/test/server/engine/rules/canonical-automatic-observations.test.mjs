@@ -43,7 +43,7 @@ function fixture({ snapshot = null, direct = [] } = {}) {
       }
       return value;
     } };
-  const room = { id: scope.roomId, roundNumber: 1, players: players(), current: { records: {
+  const room = { id: scope.roomId, meta: { gameNumber: 1 }, players: players(), current: { records: {
     facts: { combatEvents: [], entries: [] }, decisions: { observationReviews: {} },
     observations: { scope, attempt: null } } } };
   Object.defineProperty(room, 'observationInputs', { value: boundary, enumerable: false });
@@ -183,7 +183,7 @@ test('physical continuity, account and observed-round checks remain live rather 
     snapshot => { snapshot.sources[0].rounds[0].sections.pairings[0].observedRound = 5; },
     snapshot => { snapshot.conflicts.push({ sourceId: 'agent', section: 'pairings', seq: 1 }); }]) {
     const snapshot = physical(); change(snapshot);
-    const pool = extractAutomaticFactPool({ id: scope.roomId, roundNumber: 1, players: players(),
+    const pool = extractAutomaticFactPool({ id: scope.roomId, meta: { gameNumber: 1 }, players: players(),
       current: { records: { observations: { scope } } } }, snapshot);
     assert.notEqual(row(pool, 'opponent.next')?.state, 'known');
   }

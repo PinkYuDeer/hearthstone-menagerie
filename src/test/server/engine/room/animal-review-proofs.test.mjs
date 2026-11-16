@@ -31,7 +31,7 @@ test('definition dispatch and single-update reducers never inspect the previous 
 });
 
 const conversionOptions = { label: 'proof.current', sectionKind: 'current', roomRound: 1,
-  room: { id: 'proof-room', players: ids.map(id => ({ id })), roundNumber: 1, phase: 'postgame' } };
+  room: { id: 'proof-room', players: ids.map(id => ({ id })), meta: { gameNumber: 1 }, phase: 'postgame' } };
 function legacySection(animal, payload, updates) {
   return { picks: { A: 'parrot', B: animal }, skills: [
     { id: 'old-copy', playerId: 'A', animalKey: 'parrot', kind: 'copy', createdAt: '2026-11-01T00:00:00Z',

@@ -26,11 +26,11 @@ export function projectRoomMatchmaking(room, reports, { hasSelections = false } 
   if (!['pregame', 'playing'].includes(room?.phase) || !reports.length || hasSelections
       || room.current?.rankings?.some(Boolean)) return null;
   const context = sourcesOf(room, 'context')[0]?.data;
-  const current = context && (context.roomRound === undefined || context.roomRound === room.roundNumber);
+  const current = context && (context.roomRound === undefined || context.roomRound === room.meta?.gameNumber);
   const display = projectIngestCompanionDisplay(room);
   if (current && (context.gameUuid || selectedCompanionSnapshot(room) !== null || Number.isInteger(display?.rosterStatus?.gameRound)
       || display?.rosterStatus?.players?.some(row => Object.keys(row).some(key => !['playerId', 'gameRank', 'eliminated'].includes(key))
         || row.gameRank != null || row.eliminated === true))) return null;
   const latest = latestMatchmakingReport(reports);
-  return { stage: latest.stage, roomId: room.id, roundNumber: room.roundNumber };
+  return { stage: latest.stage, roomId: room.id, roundNumber: room.meta?.gameNumber };
 }

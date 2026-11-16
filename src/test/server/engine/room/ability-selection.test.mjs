@@ -129,7 +129,7 @@ function interruptionFixture({ live = true } = {}) {
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { ruleSet,
     derive(set, value) {
       calls++;
-      const scope = { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: null };
+      const scope = { roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: null };
       const activeSource = live && value.current.records.decisions.declarationReviews.some(row => row.id === 'suppressing-use' && row.status === 'approved');
       const interrupted = value.current.records.decisions.declarationReviews.find(row => row.id === 'blocked-use')?.interruption;
       return { ...deriveScores(set, value), suppression: { scope, windows: [], needs: [], interruptions: activeSource && !interrupted ? [{

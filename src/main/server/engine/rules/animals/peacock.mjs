@@ -133,7 +133,7 @@ export default defineAnimal({
   records: {
     preparation(room, use, { start }) { return (use?.payload?.gameRounds ?? []).some(round => round >= start); },
     godEffectState(room, request, { effectStartRound }) {
-      return room.roundNumber === 1 && (request.payload?.gameRounds ?? []).every(value => Number(value) < effectStartRound)
+      return room.meta?.gameNumber === 1 && (request.payload?.gameRounds ?? []).every(value => Number(value) < effectStartRound)
         ? { ineffectiveReason: `开屏声明的 3 个回合均早于第 ${effectStartRound} 回合，本局不产生效果。` } : {};
     },
   },

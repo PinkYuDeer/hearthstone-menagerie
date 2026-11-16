@@ -93,7 +93,7 @@ function productionEngine(builder) {
     ...Object.fromEntries(room.players.map(player => [player.sessionToken, { token: player.sessionToken,
       id: player.id, playerId: player.id, role: 'player', name: player.name }])),
   } }, { ruleSet: declarationRules, id: () => `rooster-production-${++sequence}`, now: () => builder.at });
-  if (room.roundNumber === 1 && room.current.records.draft.godAnimalKey)
+  if (room.meta.gameNumber === 1 && room.current.records.draft.godAnimalKey)
     engine.action(room.id, 'judge', { type: 'bind_god', playerId: 'A', gameRound: 8,
       revision: engine.roomRevision(room.id) });
   return engine;
@@ -101,7 +101,7 @@ function productionEngine(builder) {
 function companionObservations(builder, observations) {
   const engine = productionEngine(builder), room = engine.storedRoom(builder.input.id);
   engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
-    roomRound: room.roundNumber, revision: room.meta.revision, gameUuid: 'rooster-observed-game',
+    roomRound: room.meta.gameNumber, revision: room.meta.revision, gameUuid: 'rooster-observed-game',
     players: room.players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
   return engine.getPrivateRoom(room.id);
@@ -188,7 +188,7 @@ test('rooster 图鉴: known courage beside an earlier unresolved battle → prev
           evidence: { ...event.evidence, eventId: `${sourceId}-event-${seq + 1}` } })));
         return { sourceId, accountId: 'courage-account-A', summary: structuredClone(reducer.getSummary()) };
       });
-      engine.reconcileRules(roomId, createRuleSnapshot({ context: { roomId, roomRound: room.roundNumber,
+      engine.reconcileRules(roomId, createRuleSnapshot({ context: { roomId, roomRound: room.meta.gameNumber,
         revision: room.meta.revision, gameUuid, players: room.players.map(player => ({ ...player, accountId: `courage-account-${player.id}` })),
         bindings: Object.fromEntries(sources.map(source => [source.sourceId,
           Object.fromEntries(players.map((playerId, index) => [index + 1, playerId]))])) }, sources }));
@@ -485,7 +485,7 @@ function dustArchive(mode = 'native', opponents = []) {
   const input = builder.build(set), outcome = runPipeline(input), current = input.room.current;
   const results = players.map((playerId, index) => ({ playerId, rank: playerId === 'A' ? 8 : index,
     trace: structuredClone(outcome.settlement.trace.filter(row => row.playerId === playerId)) }));
-  const round = { ...structuredClone(current), number: input.room.roundNumber, results,
+  const round = { ...structuredClone(current), number: input.room.meta.gameNumber, results,
     confirmedAt: '2026-11-13T12:00:00.000Z', skillTrace: outcome.settlement.trace,
     ...(mode.startsWith('god') ? { godResult: { playerId: 'God', boundPlayerId: 'A', judgeName: 'ArchivedGod',
       borrowedAnimalKey: current.records.draft.godAnimalKey } } : {}) };

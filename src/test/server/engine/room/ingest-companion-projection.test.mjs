@@ -23,7 +23,7 @@ function seal(input, events) {
     perspectiveOwner: 1, intervalId: 'projection-interval' } });
   reducer.applyBatch(events.map((event, index) => ({ visibility: 'public', observedAt: at, ...event,
     seq: index + 1, evidence: { eventId: `projection-source-${index + 1}`, ...event.evidence } })));
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision: input.meta.revision,
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.meta.gameNumber, revision: input.meta.revision,
     attemptId: input.current.records.observations.attempt?.id ?? null, gameUuid: 'projection-game', players: input.players,
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'account-A', summary: structuredClone(reducer.getSummary()) }] });

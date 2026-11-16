@@ -64,7 +64,7 @@ export function demoBoardNeeded(room) {
 }
 
 const pureFactPlan = (room, kind, key, value, suffix) => ({ actor: 'judge', payload: {
-  type: 'record_rule_fact', kind, key, value, operationId: `demo-physical-${room.roundNumber}-${suffix}` } });
+  type: 'record_rule_fact', kind, key, value, operationId: `demo-physical-${room.meta?.gameNumber}-${suffix}` } });
 const hasFact = (room, kind, key) => (factRecords(room)?.entries ?? []).some(row => row.status !== 'withdrawn'
   && row.kind === kind && Object.entries(key).every(([name, value]) => JSON.stringify(row.key?.[name]) === JSON.stringify(value)));
 function animalIntents(room, purpose, { mode = null, choose = items => items[0], shuffle = items => [...items] } = {}) {
@@ -84,10 +84,10 @@ const wrapIntent = (room, token, intent) => ({ token,
   payload: { ...intent.payload, revision: room.meta?.revision } });
 
 const factPlan = (room, token, kind, key, value, suffix) => ({ token, payload: {
-  type: 'record_rule_fact', kind, key, value, operationId: `demo-physical-${room.roundNumber}-${suffix}`, revision: room.meta?.revision } });
+  type: 'record_rule_fact', kind, key, value, operationId: `demo-physical-${room.meta?.gameNumber}-${suffix}`, revision: room.meta?.revision } });
 const revisePlan = (room, token, fact, value, suffix) => ({ token, payload: {
   type: 'revise_rule_fact', factId: fact.id, version: fact.version, key: fact.key, value,
-  note: '演示模拟的实际观测已推进', operationId: `demo-physical-${room.roundNumber}-${suffix}`, revision: room.meta?.revision } });
+  note: '演示模拟的实际观测已推进', operationId: `demo-physical-${room.meta?.gameNumber}-${suffix}`, revision: room.meta?.revision } });
 
 /** The isolated opening scenario has a fixed full-table initial armor frame. */
 export function demoOpeningFactPlan(room, judgeToken) {

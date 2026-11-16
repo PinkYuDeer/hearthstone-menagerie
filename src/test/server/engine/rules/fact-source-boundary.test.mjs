@@ -15,7 +15,7 @@ for (const kind of ['armor.initial', 'eliminationRound', 'tavern.affordability']
   const players = Array.from({ length: 8 }, (_, index) => ({ id: `p${index}` }));
   const initialArmorByPlayer = Object.fromEntries(players.map(({ id }) => [id, 2]));
   for (const status of ['approved', 'pending', 'withdrawn']) {
-    const room = { id: 'source-boundary', roundNumber: 2, players,
+    const room = { id: 'source-boundary', meta: { gameNumber: 2 }, players,
       current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'armor', status }, { id: 'death', status, abilityRef: { playerId: 'p1', ownerId: 'p1', actorType: 'player', animalKey: 'elephant' } }, { id: 'capacity', status, evidenceRevision: 1, judgeUpdates: [{ kind: 'rabbit_unable_to_upgrade', playerId: 'p2', gameRound: 4, evidenceRevision: 1 }] }] }, declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { p0: 'goshawk', p1: 'elephant', p2: 'rabbit' } } , facts: createFactRecords()}, skills: [
         { id: 'armor', payload: { initialArmorByPlayer } },
         { id: 'death', payload: { gameRound: 4 } },

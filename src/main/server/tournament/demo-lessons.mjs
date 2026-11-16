@@ -12,7 +12,7 @@ export function guideLesson(guide, room, mode = null) {
   if (guide.kind === 'receipt') return 'recipient:receipt';
   if (guide.kind === 'elimination') return 'player:elimination';
   if (guide.kind === 'settlement') return `settlement:${guide.step}`;
-  if (guide.kind === 'god') return guide.step === 'operate' && room.roundNumber === 1 && room.phase === 'draw'
+  if (guide.kind === 'god') return guide.step === 'operate' && room.meta?.gameNumber === 1 && room.phase === 'draw'
     ? 'god-choice:confirm' : 'god-choice';
   if (guide.kind === 'draft') return `draft:${guide.selectionPractice || `${guide.observingDraft ? 'observe-' : ''}${guide.actionType === 'stage_draft' ? 'ban-pick' : 'pick'}`}${(guide.manualDraft || guide.manualPick) && ['intro', 'ready'].includes(guide.step) ? `:${guide.step}` : ''}`;
   if (guide.kind === 'progress') return guide.actionType === 'request_skill' && guide.playerId ? 'progress:skill' : 'progress';
@@ -31,13 +31,13 @@ export function guideLesson(guide, room, mode = null) {
 
 export function actionLesson(plan, room) {
   if (!plan) return null;
-  return STAGE.has(plan.payload.type) ? `stage:${room.phase}${plan.payload.type === 'confirm_settlement' && room.roundNumber >= room.meta?.plannedGames ? ':final' : ''}` : `judge:${plan.lesson || plan.payload.type}`;
+  return STAGE.has(plan.payload.type) ? `stage:${room.phase}${plan.payload.type === 'confirm_settlement' && room.meta?.gameNumber >= room.meta?.plannedGames ? ':final' : ''}` : `judge:${plan.lesson || plan.payload.type}`;
 }
 
 function publicAction(entry, room, kind, plan = null, guide = null, manual = false, lesson = null) {
   entry.automationPlan = plan;
   const payload = plan?.payload ? structuredClone(plan.payload) : null;
-  const silentPlayer = entry.mode === 'player' && room.roundNumber === 1
+  const silentPlayer = entry.mode === 'player' && room.meta?.gameNumber === 1
     && room.players.find(player => player.id === (guide?.playerId || plan?.playerId))?.number > 4;
   const skill = ['player', 'review'].includes(guide?.kind) || guide?.kind === 'progress' && guide.actionType === 'request_skill'
     || ['request_skill', 'request_god_skill', 'record_skill_battle', 'report_skunk_damage', 'record_combat',
@@ -45,10 +45,10 @@ function publicAction(entry, room, kind, plan = null, guide = null, manual = fal
       'resolve_postgame_combat_check', 'acknowledge_skill', 'resolve_skill', 'complete_skill_collaboration'].includes(payload?.type);
   const animalKey = guide?.animalKey || plan?.animalKey || null;
   const playerDraw = entry.mode === 'player' && room.phase === 'draw' && ['god', 'progress'].includes(guide?.kind);
-  const silent = !manual && (playerDraw || entry.mode === 'player' && !!guide?.observingDraft || skill && (entry.mode === 'player' && (room.roundNumber > 1 || silentPlayer)
-    || entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
+  const silent = !manual && (playerDraw || entry.mode === 'player' && !!guide?.observingDraft || skill && (entry.mode === 'player' && (room.meta?.gameNumber > 1 || silentPlayer)
+    || entry.mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame'
     || entry.mode === 'auto' && !lessonPolicy(guide, room, entry.mode, animalKey).showAutomaticSkill
-      && !guide?.detailed || room.roundNumber >= 3));
+      && !guide?.detailed || room.meta?.gameNumber >= 3));
   return { key: `${room.meta?.revision}:${guide?.key || room.phase}:${kind}:${payload?.type || ''}`, kind, payload,
     guideKey: guide?.key || null, manual, lesson, silent: !!silent,
     fast: entry.mode === 'test' || silentPlayer || silent || !!guide?.observingDraft && !manual || !!lesson && entry.taught.has(lesson),
@@ -85,13 +85,13 @@ function buildAutomation(entry, room, guide) {
       const plan = entry.controller.judgePlan(room, entry.session.token, { requestId: guide.requestId });
       if (!plan) return null;
       const lesson = actionLesson(plan, room);
-      const quietPreparation = entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
+      const quietPreparation = entry.mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame'
         && policy.quietPreparation !== false;
       return publicAction(entry, room, 'judge', plan, guide,
-        entry.mode === 'judge' && room.roundNumber < 3 && !quietPreparation && !taught(lesson), lesson);
+        entry.mode === 'judge' && room.meta?.gameNumber < 3 && !quietPreparation && !taught(lesson), lesson);
     }
     const lesson = guideLesson(guide, room, entry.mode);
-    const practicePlayer = room.roundNumber === 1 && (guide.number == null || guide.number <= 4);
+    const practicePlayer = room.meta?.gameNumber === 1 && (guide.number == null || guide.number <= 4);
     const common = ['orientation', 'elimination', 'refresh'].includes(guide.kind);
     const testStage = entry.mode === 'test' && guide.kind === 'orientation' && ['room-setup', 'identities'].includes(guide.step);
     const playerOrientation = entry.mode === 'player' && guide.kind === 'orientation'
@@ -99,13 +99,13 @@ function buildAutomation(entry, room, guide) {
         || policy.playerOrientation === true);
     const judgeOnboarding = entry.mode === 'judge' && (guide.kind === 'orientation'
       && ['start', 'fill', 'room-setup', 'identities-confirm'].includes(guide.step)
-      || guide.kind === 'god' && guide.step === 'operate' && room.roundNumber === 1 && room.phase === 'draw'
+      || guide.kind === 'god' && guide.step === 'operate' && room.meta?.gameNumber === 1 && room.phase === 'draw'
       || guide.kind === 'review' && (guide.step === 'automatic' && guide.number === 1
         || policy.judgeOnboarding === true)
-        && room.roundNumber === 1 && room.phase === 'pregame');
-    const quietProgress = entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame' && guide.kind === 'progress';
+        && room.meta?.gameNumber === 1 && room.phase === 'pregame');
+    const quietProgress = entry.mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame' && guide.kind === 'progress';
     const manual = !quietProgress && (!!guide.manualDraft || !!guide.manualPick || guide.kind === 'refresh' || playerOrientation || judgeOnboarding || testStage || teacher && !taught(lesson) && (common || (entry.mode === 'judge'
-      ? (room.roundNumber < 3 || guide.kind === 'settlement') && ['god', 'progress', 'settlement'].includes(guide.kind)
+      ? (room.meta?.gameNumber < 3 || guide.kind === 'settlement') && ['god', 'progress', 'settlement'].includes(guide.kind)
       : guide.kind === 'draft' && !guide.observingDraft
         || ['receipt', 'settlement'].includes(guide.kind) || practicePlayer && (guide.kind === 'player' || guide.kind === 'progress' && lesson === 'progress:skill'))));
     return publicAction(entry, room, 'guide', null, guide, manual, lesson);
@@ -114,16 +114,16 @@ function buildAutomation(entry, room, guide) {
   if (bot) {
     const lesson = `bot:${bot.payload.type}`;
     const reporting = ['record_skill_battle', 'report_skunk_damage', 'record_combat', 'submit_postgame_combat_check'].includes(bot.payload.type);
-    const practicePlayer = room.roundNumber === 1 && room.players.find(player => player.id === bot.playerId)?.number <= 4;
+    const practicePlayer = room.meta?.gameNumber === 1 && room.players.find(player => player.id === bot.playerId)?.number <= 4;
     return publicAction(entry, room, 'bot', bot, null,
       entry.mode === 'player' && practicePlayer && reporting && bot.token !== entry.session.token && !taught(lesson), lesson);
   }
   const judge = entry.controller.judgePlan(room, entry.session.token);
   if (judge) {
     const lesson = actionLesson(judge, room);
-    const quietPreparation = entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame';
+    const quietPreparation = entry.mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame';
     return publicAction(entry, room, 'judge', judge, null,
-      entry.mode === 'judge' && room.roundNumber < 3 && !quietPreparation && !taught(lesson), lesson);
+      entry.mode === 'judge' && room.meta?.gameNumber < 3 && !quietPreparation && !taught(lesson), lesson);
   }
   const stage = entry.controller.stagePlan(room, entry.session.token);
   if (!stage) return null;

@@ -7,7 +7,7 @@ import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
 
 function clockPlan(room, judgeToken, value, suffix) {
   const fact = (room.current.records.facts.entries ?? []).find(row => row.kind === 'game.clock' && row.status !== 'withdrawn');
-  const shared = { key: {}, value, operationId: `replay-clock-${room.roundNumber}-${suffix}`,
+  const shared = { key: {}, value, operationId: `replay-clock-${room.meta.gameNumber}-${suffix}`,
     note: '隔离回放样本的受控观测，非炉石实战或伴侣采集' };
   return { token: judgeToken, payload: fact
     ? { ...shared, type: 'revise_rule_fact', factId: fact.id, version: fact.version }
@@ -20,7 +20,7 @@ export function timedCoveragePlanner() {
   const progress = new Map();
   return (room, judgeToken, controller) => {
     if (room.phase !== 'playing') return null;
-    const key = room.roundNumber;
+    const key = room.meta.gameNumber;
     let step = progress.get(key);
     if (step?.done) return null;
     if (!step) {

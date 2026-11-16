@@ -63,7 +63,8 @@ function copyRoom(room) {
 const select = (object, keys) => /** @type {Partial<T>} */ (
   Object.fromEntries(keys.filter(key => own(object, key)).map(key => [key, key === 'meta' ? copyMeta(object[key]) : copy(object[key])])));
 const encoded = value => canonicalText(value);
-const scopeOf = room => ({ roomId: room.id, roomRound: room.roundNumber,
+/** @param {DraftRoom} room */
+const scopeOf = room => ({ roomId: room.id, roomRound: /** @type {number} */ (room.meta?.gameNumber),
   attemptId: room.current?.records.observations.attempt?.id ?? room.current?.records.observations.scope?.attemptId ?? null,
   gameUuid: room.current?.records.observations.scope?.gameUuid ?? null });
 const currentFields = ['records'];
@@ -91,7 +92,7 @@ const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'r
 // leaves such as committed dice locks stay write-protected even for a deletion.
 /** @type {readonly string[]} */
 const DELETABLE_PATHS = Object.freeze([]);
-export const RECORD_PATHS = Object.freeze(['current', 'meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', 'roster.creator', 'roster.hostName', 'roster.formerPlayers', 'roster.seatHistory', 'roster.offlineDepartures', 'roster.lastMembershipChange', 'roster.judges', 'roster.god',
+export const RECORD_PATHS = Object.freeze(['current', 'meta.gameNumber', 'meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', 'roster.creator', 'roster.hostName', 'roster.formerPlayers', 'roster.seatHistory', 'roster.offlineDepartures', 'roster.lastMembershipChange', 'roster.judges', 'roster.god',
   ...rootFields.filter(key => !['id', 'phase', 'meta', 'roster'].includes(key)),
   ...observationFields.map(key => `current.records.observations.${key}`),
   ...receiptFields.map(key => `current.records.receipts.${key}`),
@@ -109,8 +110,8 @@ const runtime = engine => {
 };
 /** @param {DraftRoom} room */
 function records(room) {
-  /** @type {Partial<DraftRoom> & Pick<DraftRoom, 'id'|'roundNumber'> & { current: DraftRoom['current'] }} */
-  const result = { id: room.id, roundNumber: room.roundNumber, ...select(room, rootFields),
+  /** @type {Partial<DraftRoom> & Pick<DraftRoom, 'id'> & { current: DraftRoom['current'] }} */
+  const result = { id: room.id, ...select(room, rootFields),
     current: /** @type {DraftRoom['current']} */ (select(room.current, currentFields)) };
   result.current.god = select(room.current.god, godFields);
   if (own(room.current.records.receipts, 'declarationReceipts'))
@@ -129,11 +130,11 @@ function ruleInput(work) {
   } else if (work.phase === 'finished') {
     // A finished room reads the binding frozen with its confirmed archive; it is
     // never recomputed from totals that already include the settled round.
-    const archived = (work.games ?? []).find(round => round.number === work.roundNumber)?.god;
+    const archived = (work.games ?? []).find(round => round.number === work.meta?.gameNumber)?.god;
     if (archived?.boundPlayerId) Object.assign(god, { boundPlayerId: archived.boundPlayerId,
       boundAtGameRound: archived.boundAtGameRound ?? 1, effectStartRound: archived.effectStartRound ?? 1,
       bindingSource: archived.bindingSource ?? 'total-score' });
-  } else if (work.roundNumber === 1 && ['playing', 'postgame', 'settlement'].includes(work.phase)
+  } else if (work.meta?.gameNumber === 1 && ['playing', 'postgame', 'settlement'].includes(work.phase)
       && input.current.records.draft.godAnimalKey) {
     // First-game symbiosis host: the complete round-eight recruit board's last
     // place. Recomputed from facts every command so a corrected board moves the
@@ -142,11 +143,11 @@ function ruleInput(work) {
     if (binding?.boundPlayerId) Object.assign(god, { boundPlayerId: binding.boundPlayerId,
       boundAtGameRound: binding.boundAtGameRound, bindingSource: binding.bindingSource,
       alivePlayerIds: binding.alivePlayerIds, rankingsAtBinding: binding.rankingsAtBinding });
-  } else if (work.roundNumber > 1 && ['pregame', 'playing', 'postgame', 'settlement'].includes(work.phase)
+  } else if (/** @type {number} */ (work.meta?.gameNumber) > 1 && ['pregame', 'playing', 'postgame', 'settlement'].includes(work.phase)
       && work.players.length === 8) {
     // Only completed rounds feed the automatic binding: the round currently being
     // settled was played under the totals from before it was archived.
-    const completed = (work.games ?? []).filter(round => (round.number ?? round.roundNumber ?? Number.NaN) < work.roundNumber);
+    const completed = (work.games ?? []).filter(round => (round.number ?? round.roundNumber ?? Number.NaN) < /** @type {number} */ (work.meta?.gameNumber));
     const stats = standingStats({ ...work, totals: cumulativeTotals({ ...work, games: completed }) });
     const host = [...work.players].sort((left, right) => compareStanding(stats[left.id], stats[right.id])
       || (right.number ?? right.seat ?? 0) - (left.number ?? left.seat ?? 0))[0];
@@ -171,7 +172,7 @@ function observationOptions(runtime, section, current = false) {
 /** Resolve exact references into a detached RAM carrier. Persisted state never receives source bodies. */
 function observationRoom(runtime, work) {
   const sources = runtime.observationTransaction ?? runtime.observationRepository;
-  return { ...work, observationInputs: resolveObservationInputs(work, work.current, work.roundNumber, sources,
+  return { ...work, observationInputs: resolveObservationInputs(work, work.current, /** @type {number} */ (work.meta?.gameNumber), sources,
     observationOptions(runtime, work.current, true)),
   games: (work.games ?? []).map(round => round.records.observations ? { ...round,
     observationInputs: resolveObservationInputs(work, round, round.number ?? round.roundNumber, sources,
@@ -199,7 +200,7 @@ const recordShapes = {
   'roster.creator': ['name', 'sessionToken'],
   'roster.judges': ['id', 'name', 'joinedAt'],
   'roster.god': ['id', 'name', 'automatic'],
-  meta: ['revision', 'plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts'],
+  meta: ['revision', 'gameNumber', 'plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts'],
   'meta.testMode': ['live', 'demo', 'tutorial'],
   'meta.testRoom': ['enabled', 'started', 'fullCompanionTest', 'requiredCompanions', 'identityRound'],
   'meta.settings': ['orderBasis', 'skunkDamageMode', 'automaticReferee', 'scheduledSkillRounds', 'allowedAnimalKeys'],
@@ -336,7 +337,7 @@ function patchRecords(work, patch, command, options) {
   checkInputRecords(work.current.records, command.resetCurrent && patch && own(patch, 'current') ? undefined : previousInputs, options);
   // Whole-collection writes may not smuggle projected skill fields.
   if (command.resetCurrent && patch && own(patch, 'current')) {
-    if (Object.keys(patch).some(path => !['current', 'games', 'roundNumber', 'meta.discardedAttempts', 'meta.plannedGames', 'meta.testRoom', 'players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
+    if (Object.keys(patch).some(path => !['current', 'games', 'meta.discardedAttempts', 'meta.gameNumber', 'meta.plannedGames', 'meta.testRoom', 'players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
     if (Object.keys(patch.current ?? {}).some(key => ![...currentFields, 'god'].includes(key)))
       throw new TypeError('Reset command contains a projected field');
   }
@@ -429,7 +430,7 @@ function committedRevision(room) {
 function revision(room, payload, replay = false) {
   const staged = payload.type === 'stage_draft', draft = staged || ['ban', 'pick'].includes(payload.type);
   const context = draft && (payload.draftRound !== undefined || payload.draftPhase !== undefined);
-  if (context && (payload.draftRound !== room.roundNumber || payload.draftPhase !== room.phase
+  if (context && (payload.draftRound !== room.meta?.gameNumber || payload.draftPhase !== room.phase
       || payload.draftPhase !== (staged ? 'ban' : payload.type))) reject('禁用或选角阶段已变化，请刷新后重试', 409);
   const current = committedRevision(room);
   if (!Number.isSafeInteger(payload.revision) || payload.revision < 0 || payload.revision > current

@@ -11,7 +11,7 @@ test('G18 targeted God ability settles under automatic binding without a stale t
   for (let steps = 0; steps < 400; steps++) {
     const current = f.raw();
     if (current.phase === 'finished') break;
-    if (current.roundNumber === 2 && current.phase === 'pregame' && !current.current.records.draft.godAnimalKey) {
+    if (current.meta.gameNumber === 2 && current.phase === 'pregame' && !current.current.records.draft.godAnimalKey) {
       const banned = Object.values(current.current.records.draft.bans).flat();
       const picked = Object.values(current.current.records.draft.picks);
       // All candidates declare a real targetId; only choose an unbanned, unoccupied animal key.
@@ -23,7 +23,7 @@ test('G18 targeted God ability settles under automatic binding without a stale t
     const plan = f.controller.plan(current, f.judge.token)
       ?? f.controller.judgePlan(current, f.judge.token)
       ?? f.controller.stagePlan(current, f.judge.token);
-    assert.ok(plan, `no demo plan at ${current.roundNumber}:${current.phase} (${f.controller.waiting(current)})`);
+    assert.ok(plan, `no demo plan at ${current.meta.gameNumber}:${current.phase} (${f.controller.waiting(current)})`);
     f.controller.applyPlan(f.room.id, f.judge.token, plan, current);
   }
   const view = f.view();

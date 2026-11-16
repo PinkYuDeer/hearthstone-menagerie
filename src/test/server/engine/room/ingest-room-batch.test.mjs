@@ -13,7 +13,7 @@ const event = (eventId, { roomId = 'room', roomRound = 2, contextRevision = 10, 
   eventId, roomId, roomRound, cursor, roomRev: 1, contextRevision, sealId: `seal-${eventId}`, key: key(roomId, roomRound) });
 const snapshot = gameUuid => ({ digest, gameUuid, roomRound: 2 });
 const prepared = (eventId, value) => new Map([[eventId, { snapshot: value }]]);
-const room = (formal = null) => ({ id: 'room', roundNumber: 2, meta: { revision: 10 }, players: [], current: { records: { observations: { ...createObservationRecords(), scope: formal ? { roomId: 'room', roomRound: formal.roomRound, attemptId: null, gameUuid: formal.gameUuid } : null }, decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() } } });
+const room = (formal = null) => ({ id: 'room', meta: { gameNumber: 2,  revision: 10 }, players: [], current: { records: { observations: { ...createObservationRecords(), scope: formal ? { roomId: 'room', roomRound: formal.roomRound, attemptId: null, gameUuid: formal.gameUuid } : null }, decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() } } });
 
 test('a stale room-round batch is skipped without cursor writes, derivations or errors', () => {
   const value = room(), stale = event('evt-stale', { roomRound: 1 }), before = JSON.stringify(value);

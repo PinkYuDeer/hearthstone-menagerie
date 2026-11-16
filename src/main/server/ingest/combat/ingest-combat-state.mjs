@@ -77,9 +77,9 @@ export function effectiveCombatEvents(room) {
   return events.filter(event => !suppressed.has(event));
 }
 
-export const combatScope = room => ({ roomId: room.id, roomRound: room.roundNumber ?? 0,
+export const combatScope = room => ({ roomId: room.id, roomRound: room.meta?.gameNumber ?? 0,
   attemptId: room.current?.records.observations.attempt?.id ?? room.current?.records.observations.scope?.attemptId ?? null,
-  gameUuid: room.current?.records.observations.scope?.roomRound === room.roundNumber
+  gameUuid: room.current?.records.observations.scope?.roomRound === room.meta?.gameNumber
     ? room.current.records.observations.scope.gameUuid ?? null : null });
 export const sameCombatScope = (left, right) => !!left && !!right
   && ['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => left[key] === right[key]);
