@@ -65,16 +65,3 @@ export function deriveScores(ruleSet, room, options = {}) {
   return Object.freeze({ ...derivation, ...scores, records: derivation.records, instances: immutable(instances), facts,
     timeline: buildRoomTimeline(room, { facts }), qualifiedCoverageReviews, obligations, obligationState, preparationInputs, physicalConflicts });
 }
-
-/** Create a new scope for each command; no cache survives a command boundary.
- * Weak object identity also prevents different rooms with the same revision colliding. */
-export function createCommandDeriver(ruleSet) {
-  const cache = new WeakMap();
-  return room => {
-    const previous = cache.get(room);
-    if (previous && previous.revision === room.revision) return previous.value;
-    const value = derive(ruleSet, room);
-    cache.set(room, { revision: room.revision, value });
-    return value;
-  };
-}

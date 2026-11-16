@@ -12,7 +12,7 @@ export { FACT_TIMEPOINTS, factTimepoint } from '#server/engine/rules/fact-timepo
 export { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
 export { createTimeline } from '#server/engine/rules/kernel/timeline.mjs';
 export { loadRuleSet, RULE_SET, ANIMAL_KEYS, ANIMAL_NAMES, registryErrors, assertRegistry } from '#server/engine/rules/bootstrap.mjs';
-export { derive, deriveScores, createCommandDeriver } from '#server/engine/rules/kernel/derive.mjs';
+export { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 export { effectKey, score, note, constraint, need, validateEffect, uniqueEffects } from '#server/engine/rules/kernel/effects.mjs';
 export { defineAnimal, validateAnimalDefinition, animalDefinitionErrors, INTERACTION_POLICIES } from '#server/engine/rules/define-animal.mjs';
 export { ANIMAL_ARCHETYPES, ARCHETYPE_KEYS, IMPLEMENTED_ARCHETYPES, getArchetype } from '#server/engine/rules/archetypes.mjs';
