@@ -338,7 +338,7 @@ export const PREGAME_COMMANDS = [request(false), request(true),
 function clientError(error) { return Number.isInteger(error.status) && error.status >= 400 && error.status < 500; }
 export function acceptFormalDeclarations(engine, id, options = {}, runServer) {
   const actions = [], waiting = [], initial = engine.storedRoom(id);
-  if (!initial.settings?.automaticReferee || !phases.includes(initial.phase)) return { actions, waiting };
+  if (!initial.meta?.settings?.automaticReferee || !phases.includes(initial.phase)) return { actions, waiting };
   const pendingIds = declarationUses(initial).filter(use => declarationReview(initial, use)?.status === 'pending').map(use => use.id);
   for (const requestId of pendingIds) {
     const room = engine.storedRoom(id), use = declarationUses(room).find(use => use.id === requestId);
@@ -351,7 +351,7 @@ export function acceptFormalDeclarations(engine, id, options = {}, runServer) {
 export function advanceFormalRoom(engine, id, options = {}, runServer) {
   const actions = [], result = waiting => ({ room: engine.getRoom(id), advanced: actions.length > 0, actions, waiting });
   let room = engine.storedRoom(id);
-  if (!room.settings?.automaticReferee) return result({ code: 'automatic_referee_disabled', reason: '当前房间未启用自动流程' });
+  if (!room.meta?.settings?.automaticReferee) return result({ code: 'automatic_referee_disabled', reason: '当前房间未启用自动流程' });
   const accepted = acceptFormalDeclarations(engine, id, options, runServer);
   actions.push(...accepted.actions.map(action => action.type));
   if (accepted.waiting.length) return result(accepted.waiting[0]);

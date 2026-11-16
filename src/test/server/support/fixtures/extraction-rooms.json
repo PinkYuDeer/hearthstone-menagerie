@@ -17,9 +17,42 @@
     3,
     2,
     1
-   ]
+   ],
+   "settings": {
+    "orderBasis": "total",
+    "skunkDamageMode": "single",
+    "allowedAnimalKeys": [
+     "deer",
+     "weasel",
+     "mouse",
+     "fox",
+     "cat",
+     "rabbit",
+     "spider",
+     "mandarin-duck",
+     "lion",
+     "elephant",
+     "turtle",
+     "parrot",
+     "bear",
+     "skunk",
+     "viper",
+     "monkey",
+     "pangolin",
+     "goshawk",
+     "wolf",
+     "panda",
+     "hedgehog",
+     "peacock",
+     "owl",
+     "rooster",
+     "flamingo",
+     "pufferfish",
+     "dog",
+     "koi"
+    ]
+   }
   },
-  "orderBasis": "total",
   "revision": 47,
   "roundNumber": 2,
   "phase": "playing",
@@ -150,39 +183,6 @@
    "name": "GuardJudge#1001"
   },
   "seatHistory": {},
-  "settings": {
-   "skunkDamageMode": "single",
-   "allowedAnimalKeys": [
-    "deer",
-    "weasel",
-    "mouse",
-    "fox",
-    "cat",
-    "rabbit",
-    "spider",
-    "mandarin-duck",
-    "lion",
-    "elephant",
-    "turtle",
-    "parrot",
-    "bear",
-    "skunk",
-    "viper",
-    "monkey",
-    "pangolin",
-    "goshawk",
-    "wolf",
-    "panda",
-    "hedgehog",
-    "peacock",
-    "owl",
-    "rooster",
-    "flamingo",
-    "pufferfish",
-    "dog",
-    "koi"
-   ]
-  },
   "rounds": [
    {
     "records": {

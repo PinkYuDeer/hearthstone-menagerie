@@ -148,12 +148,14 @@ const selectedAbility = (room, source, options = {}) => {
 };
 
 function pageMeta(room, { summary = false } = {}) {
+  const settings = room.meta?.settings, { orderBasis, ...pageSettings } = settings ?? {};
   return {
     ...(Object.hasOwn(room.meta ?? {}, 'title') ? { title: room.meta.title } : {}),
     ...(Object.hasOwn(room.meta ?? {}, 'joinCode') ? { joinCode: room.meta.joinCode } : {}),
     ...(!summary && Object.hasOwn(room.meta ?? {}, 'createdAt') ? { createdAt: room.meta.createdAt } : {}),
     ...(Object.hasOwn(room.meta ?? {}, 'plannedGames') ? { plannedRounds: room.meta.plannedGames } : {}),
     ...(!summary && Object.hasOwn(room.meta ?? {}, 'baseScores') ? { baseScores: room.meta.baseScores } : {}),
+    ...(!summary && settings ? { settings: pageSettings, ...(Object.hasOwn(settings, 'orderBasis') ? { orderBasis } : {}) } : {}),
   };
 }
 

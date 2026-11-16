@@ -106,7 +106,7 @@ test('archive ready 1013/v2 → real current-engine results match, digest is can
   const before = copy(source);
   const found = inspectArchivedGame(source, 0, { metadata: { fixture: 'synthetic' } });
   assert.equal(found.status, 'matched');
-  assert.deepEqual(found.record.input.meta, source.meta);
+  assert.deepEqual(found.record.input.meta, { ...source.meta, settings: {} });
   assert.notEqual(found.record.input.meta, source.meta);
   assert.notEqual(found.record.input.meta.baseScores, source.meta.baseScores);
   assert.deepEqual(found.record.output.results, found.record.output.skillResults);
@@ -267,13 +267,13 @@ test('archive canonical O scope alone → reconstruct identifiers from archive, 
   source.current = { records: { observations: { scope: { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }, attempt: { id: 'LIVE' } } },
     observationInputs: { scope: { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }, sourceInputs: [],
       snapshot: null, selectedSnapshotAdmission: null, admittedSnapshotAdmissions: [], penalties: [], registrations: [], diagnostics: [] } };
-  source.settings = { skunkDamageMode: 'single' }; source.god = { id: 'LIVE' };
+  source.meta.settings = { skunkDamageMode: 'single' }; source.god = { id: 'LIVE' };
   const before = copy(source), { room: input } = reconstructArchivedGame(source, 0);
   assert.deepEqual(input.observationInputs.scope, scope);
   assert.equal(input.observationInputs, game.observationInputs);
   assert.equal(Object.hasOwn(input.observationInputs, 'formal'), false);
   assert.equal(input.current.records.observations.attempt.id, scope.attemptId);
-  assert.deepEqual(input.settings, {}); assert.equal(input.god, null);
+  assert.deepEqual(input.meta.settings, {}); assert.equal(input.god, null);
   assert.deepEqual(source, before);
 });
 
@@ -370,11 +370,11 @@ test('archive missing archived facts → cannot borrow source current facts, god
   delete game.records.facts.physicalPlacements;
   source.current = copy(game); source.current.rankings = [...ids]; source.current.records.facts.physicalPlacements = [...ids];
   record(source.current, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'live-terminal');
-  source.god = { id: 'live-god' }; source.settings = { skunkDamageMode: 'single' };
+  source.god = { id: 'live-god' }; source.meta.settings = { skunkDamageMode: 'single' };
   source.formalCompanion = { roomRound: 1, gameUuid: 'live-game' };
   const { room: input } = reconstructArchivedGame(source, 0);
   assert.deepEqual(input.current.records.facts.entries, []); assert.equal(input.formalCompanion, undefined);
-  assert.equal(input.god, null); assert.deepEqual(input.settings, {});
+  assert.equal(input.god, null); assert.deepEqual(input.meta.settings, {});
   excluded(source, 'missing-archived-evidence');
 });
 

@@ -60,7 +60,7 @@ const declare = { stages: ['during'], charges: params.charges, acceptance: 'auto
       const gameRound = payload.gameRound, effectiveRound = payload.effectiveRound ?? gameRound + 1;
       if (!Number.isSafeInteger(gameRound) || gameRound < ctx.params.minimumRound || gameRound > ctx.params.maximumRound
         || !Number.isSafeInteger(effectiveRound) || effectiveRound > ctx.params.maximumEffectiveRound || effectiveRound <= gameRound
-        || ctx.room?.settings?.scheduledSkillRounds !== true && effectiveRound !== gameRound + 1)
+        || ctx.room?.meta?.settings?.scheduledSkillRounds !== true && effectiveRound !== gameRound + 1)
         throw new TypeError('Cat requires a later effect by round 10, normally in the next round');
       return { gameRound, effectiveRound };
     } };

@@ -99,7 +99,7 @@ test('复制已确认出池形态的主动/被动能力沿用候选池豁免，�
   for (const passive of [false, true]) {
     const definition = passive ? { ...donor, activation: { kind: 'passive' } } : donor;
     const set = createRuleSet([chooser, definition, another, copier]), room = input();
-    room.settings = { allowedAnimalKeys: ['elephant', 'parrot', 'mouse'] };
+    room.meta = { settings: { allowedAnimalKeys: ['elephant', 'parrot', 'mouse'] } };
     const checked = validateDeclaration(set, room, { playerId: 'B', payload: { targetId: 'A' } });
     room.current.records.declarations.uses.push(submitted({ id: 'copy-form', playerId: 'B', animalKey: 'parrot', kind: 'copy', payload: checked.payload }));
     room.current.records.decisions.declarationReviews.push({ id: 'copy-form', status: 'approved', reviewAuthority: 'human' });

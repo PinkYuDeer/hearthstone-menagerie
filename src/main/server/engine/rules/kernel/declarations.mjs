@@ -38,7 +38,7 @@ export function declarationAvailable(definition, { origin, fromRound }) {
 function definitionFor(ruleSet, animalKey, room, ignorePool = false) {
   const definition = ruleSet.animals.find(animal => animal.key === animalKey);
   if (!definition || definition.status !== 'released') fail('该动物未纳入本次发布规则', 409);
-  const pool = room.settings?.allowedAnimalKeys;
+  const pool = room.meta?.settings?.allowedAnimalKeys;
   if (!ignorePool && pool && !pool.includes(animalKey)) fail('该动物未纳入本次测试发布池', 409);
   return definition;
 }

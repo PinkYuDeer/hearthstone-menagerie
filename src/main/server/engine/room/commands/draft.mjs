@@ -67,7 +67,7 @@ function now(ctx) {
 }
 /** @param {DraftRoom} room */
 function refreshEnabled(room, ctx) {
-  return (ctx.options.refreshAnimalEnabled || room.settings?.automaticReferee) && (!room.demo || ctx.options.demoAnimalRefreshEnabled);
+  return (ctx.options.refreshAnimalEnabled || room.meta?.settings?.automaticReferee) && (!room.demo || ctx.options.demoAnimalRefreshEnabled);
 }
 /** @param {DraftRoom} room */
 function assignFirstRoundDraw(room, payload, ctx) {

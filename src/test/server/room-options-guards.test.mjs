@@ -19,10 +19,10 @@ test('G25 可用动物池少于15只、重复或含非法身份时引擎启动�
   const engine = new RoomEngine({}, { allowedAnimalKeys: FIFTEEN });
   const judge = engine.createSession({ role: 'judge', name: 'PoolGuard#1001' });
   const room = engine.createRoom(judge.token, { title: 'pool guard', plannedRounds: 3 });
-  assert.deepEqual(engine.getPrivateRoom(room.id).settings.allowedAnimalKeys, FIFTEEN);
+  assert.deepEqual(engine.getPrivateRoom(room.id).meta.settings.allowedAnimalKeys, FIFTEEN);
   const open = new RoomEngine({}, {});
   const other = open.createRoom(open.createSession({ role: 'judge', name: 'PoolGuard#1002' }).token, { title: 'open pool' });
-  assert.equal(open.getPrivateRoom(other.id).settings?.allowedAnimalKeys, undefined, 'no configured pool keeps the full roster');
+  assert.equal(open.getPrivateRoom(other.id).meta.settings?.allowedAnimalKeys, undefined, 'no configured pool keeps the full roster');
 });
 
 test('G25 服务配置的可用动物池不足15只时服务启动失败', async t => {

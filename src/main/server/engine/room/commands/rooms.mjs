@@ -64,23 +64,24 @@ const createRoom = {
     if (!Array.isArray(baseScores) || baseScores.length !== 8 || baseScores.some(score => typeof score !== 'number' || !Number.isFinite(score) || score < -100 || score > 100)) reject('名次积分须为 8 项，且每项在 -100–100 之间');
     const orderBasis = payload.orderBasis ?? 'total';
     if (!['round', 'total'].includes(orderBasis)) reject('排序依据须为 round 或 total');
+    /** @type {import('../records/room-record-types.js').RoomSettings} */
+    const settings = { orderBasis, skunkDamageMode: 'single' };
     const id = ctx.id();
     const joinCode = createJoinCode(new Set(Object.values(state.rooms).map(room => room.meta?.joinCode)), options.joinCodeRandomInt ?? randomInt);
     const room = { id, judgeName: actor.role === 'judge' ? actor.name : '自动裁判',
-      judgeSessionToken: actor.role === 'judge' ? token : null, meta: { title, joinCode, createdAt: ctx.at, plannedGames, baseScores: [...baseScores] }, orderBasis,
-      settings: { skunkDamageMode: 'single' },
+      judgeSessionToken: actor.role === 'judge' ? token : null, meta: { title, joinCode, createdAt: ctx.at, plannedGames, baseScores: [...baseScores], settings },
       phase: 'lobby', revision: 0, roundNumber: 1, players: [], formerPlayers: [], seatHistory: {},
       rounds: [], current: emptyCurrent() };
     if (automaticReferee) {
-      room.settings.automaticReferee = true;
-      if (options.fullCompanionTestOnly) room.settings.scheduledSkillRounds = true;
+      room.meta.settings.automaticReferee = true;
+      if (options.fullCompanionTestOnly) room.meta.settings.scheduledSkillRounds = true;
       room.hostPlayerName = actor.name;
       if (actor.role === 'player') {
         room.judges = [];
         room.god = { id: `god-${id}`, name: '自动裁判', automatic: true };
       }
     }
-    if (options.allowedAnimalKeys) room.settings.allowedAnimalKeys = [...options.allowedAnimalKeys];
+    if (options.allowedAnimalKeys) room.meta.settings.allowedAnimalKeys = [...options.allowedAnimalKeys];
     if (payload.settings?.betaTest === true) room.betaTest = { enabled: true, started: actor.role === 'judge',
       ...(actor.role === 'judge' ? { fullCompanionTest: true, requiredCompanions: 8 } : {}) };
     room.judges ??= [{ id: `judge-${id}`, name: actor.name, joinedAt: ctx.at }];

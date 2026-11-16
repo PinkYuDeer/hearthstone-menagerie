@@ -99,7 +99,7 @@ const observationFields = ['scope', 'sources', 'admissions', 'watermarks', 'atte
 const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementFactOperations',
   'notificationConfirmations', 'executionConfirmations', 'obligations'];
 const rootFields = ['judgeName', 'judgeSessionToken',
-  'orderBasis', 'roundNumber', 'settings', 'players', 'formerPlayers', 'judges',
+  'roundNumber', 'players', 'formerPlayers', 'judges',
   'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'betaTest'];
 const currentFields = [];
 const godFields = [];
@@ -115,7 +115,7 @@ function recordValue(room, path) {
   if (path === 'current.records.receipts.declarationReceipts') return value?.map(use => select(use, declarationReceiptFields));
   return value;
 }
-const recordPaths = ['meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
+const recordPaths = ['meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
    ...decisionFields.map(key => `current.records.decisions.${key}`),
    ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields,
    ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
@@ -257,7 +257,7 @@ export const ANIMAL_REFRESH_REVEAL_MS = 2800;
 /** @param {DraftRoom} room
  * @returns {string[]} */
 export function allowedAnimals(room, firstGameDrawable = false) {
-  const configured = room.settings?.allowedAnimalKeys;
+  const configured = room.meta?.settings?.allowedAnimalKeys;
   const eligible = new Set(RULE_SET.animals.filter(animal => animal.status === 'released'
     && (!firstGameDrawable || animal.draft.firstGameDrawable)).map(animal => animal.key));
   const ordered = configured ?? RULE_SET.animals.map(animal => animal.key);

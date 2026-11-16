@@ -58,12 +58,20 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   assert.deepEqual(room.betaGameAttempts, input.betaGameAttempts, `${label}: deferred attempts changed`);
   for (const [from, to] of [
     ['plannedRounds', 'plannedGames'], ['baseScores', 'baseScores'], ['title', 'title'],
-    ['joinCode', 'joinCode'], ['createdAt', 'createdAt'],
+    ['joinCode', 'joinCode'], ['createdAt', 'createdAt'], ['settings', 'settings'],
   ]) if (own(room, from)) {
     assert.ok(!own(room, 'meta') || plain(room.meta), `${label}: meta must be an object`);
     assert.equal(own(room.meta, to), false, `${label}: both old and new ${to}`);
     room.meta = { ...room.meta, [to]: room[from] };
     delete room[from];
+    changes.meta = (changes.meta ?? 0) + 1;
+  }
+  if (own(room, 'orderBasis')) {
+    assert.ok(!own(room, 'meta') || plain(room.meta), `${label}: meta must be an object`);
+    assert.ok(!own(room.meta, 'settings') || plain(room.meta.settings), `${label}: meta.settings must be an object`);
+    assert.equal(own(room.meta?.settings, 'orderBasis'), false, `${label}: both old and new orderBasis`);
+    room.meta = { ...room.meta, settings: { ...room.meta?.settings, orderBasis: room.orderBasis } };
+    delete room.orderBasis;
     changes.meta = (changes.meta ?? 0) + 1;
   }
   return { room, sections, changes, discarded, references, deferredAttempts: room.betaGameAttempts?.length ?? 0,
