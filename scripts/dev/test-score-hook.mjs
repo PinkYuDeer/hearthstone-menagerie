@@ -16,7 +16,7 @@ const SCORE_FIELDS = ['rank', 'baseScore', 'skillScore', 'adjustment', 'penaltyS
 
 export function roomScores(room) {
   const names = new Map();
-  for (const player of [...room.players ?? [], ...room.formerPlayers ?? []])
+  for (const player of [...room.players ?? [], ...room.roster?.formerPlayers ?? []])
     if (player?.id && Number.isSafeInteger(player.seat) && !names.has(player.id)) names.set(player.id, `seat${player.seat}`);
   let unknown = 0;
   const name = id => {

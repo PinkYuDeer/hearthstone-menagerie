@@ -37,8 +37,8 @@ function validScope(scope, fields) {
 function archivedPlayers(sourceRoom, game) {
   if (!fullIds(game.rankings) || !Array.isArray(game.results) || !fullIds(game.results.map(row => row?.playerId))
     || !fullRanks(game.results) || game.results.some(row => !game.rankings.includes(row.playerId))) invalid(['rankings/results']);
-  if (!Array.isArray(sourceRoom.players) || !Array.isArray(sourceRoom.formerPlayers ?? [])) invalid(['players/formerPlayers']);
-  const candidates = [...sourceRoom.players, ...(sourceRoom.formerPlayers ?? [])];
+  if (!Array.isArray(sourceRoom.players) || !Array.isArray(sourceRoom.roster?.formerPlayers ?? [])) invalid(['players/formerPlayers']);
+  const candidates = [...sourceRoom.players, ...(sourceRoom.roster?.formerPlayers ?? [])];
   if (candidates.some(player => !identity(player?.id)) || new Set(candidates.map(player => player.id)).size !== candidates.length)
     invalid(['players.id']);
   const players = game.rankings.map(playerId => candidates.find(player => player.id === playerId));

@@ -88,9 +88,9 @@ export function godBureauParticipation(history) {
     for (const room of rooms) {
       if (!room || room.meta?.testMode?.demo || room.meta?.testMode?.live || room.meta?.testMode?.tutorial || room.meta?.testRoom?.enabled || typeof room.id !== 'string' || !room.id.trim()) continue;
       const players = new Map([
-        ...Object.values(room.seatHistory ?? {}).map(player => ({ id: player?.playerId, name: player?.name })),
-        ...Object.values(room.offlineDepartures ?? {}).map(departure => departure?.playerSnapshot),
-        ...(room.formerPlayers ?? []), ...(room.players ?? []),
+        ...Object.values(room.roster?.seatHistory ?? {}).map(player => ({ id: player?.playerId, name: player?.name })),
+        ...Object.values(room.roster?.offlineDepartures ?? {}).map(departure => departure?.playerSnapshot),
+        ...(room.roster?.formerPlayers ?? []), ...(room.players ?? []),
       ].filter(player => player?.id).map(player => [player.id, player]));
       const rounds = (Array.isArray(room.rounds) ? room.rounds : []).filter(round => round?.confirmedAt);
       if (room.phase === 'finished' && room.current && !rounds.some(round => round.number === room.roundNumber)) {

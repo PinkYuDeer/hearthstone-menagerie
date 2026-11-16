@@ -76,12 +76,12 @@ test('lobby disconnect releases and remembers a seat; correct token rejoin resto
   assert.deepEqual(f.engine.serialize(), state);
   const expired = f.engine.expirePlayer(f.room.id, original.id, alice.token);
   assert.equal(expired.players.length, 0);
-  const departure = f.engine.getPrivateRoom(f.room.id).offlineDepartures[original.id];
+  const departure = f.engine.getPrivateRoom(f.room.id).roster.offlineDepartures[original.id];
   assert.equal(departure.playerSnapshot.sessionToken, undefined);
   f.act(alice, 'rejoin');
   const returned = f.engine.getPrivateRoom(f.room.id).players[0];
   assert.equal(returned.id, original.id); assert.equal(returned.seat, 1); assert.equal(returned.connected, true);
-  assert.deepEqual(f.engine.getPrivateRoom(f.room.id).offlineDepartures, {});
+  assert.deepEqual(f.engine.getPrivateRoom(f.room.id).roster.offlineDepartures, {});
 });
 
 test('intentional leave does not permit automatic recovery; auxiliary judge expiry cannot remove God owner', () => {

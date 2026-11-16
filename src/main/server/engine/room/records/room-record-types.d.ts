@@ -50,7 +50,27 @@ export interface RoomMeta {
   testRoom?: RoomTestConfiguration;
 }
 export interface RoomCreator { name?: string; sessionToken?: string | null }
-export interface RoomRoster { creator?: RoomCreator; hostName?: string }
+export interface RosterPlayerSnapshot {
+  id: PlayerId; name: string; sessionToken?: string | null; seat?: number | null; lastSeat?: number | null;
+  membership?: 'active' | 'left' | 'kicked' | 'retired'; number?: number | null; connected?: boolean; pendingSeatRelease?: boolean;
+  autoDepartedAt?: string; lineageIds?: PlayerId[]; inheritedFromPlayerId?: PlayerId | null; joinedAt?: string;
+  gameNameDisplay?: { mode: 'website' | 'game'; gameName: string; evidenceFactId: string };
+  managed?: boolean; testBot?: boolean; betaPlaceholderName?: string; betaIdentityRound?: number;
+}
+export type MembershipChangeKind = 'leave' | 'kick' | 'disconnect' | 'rejoin' | 'move_seat' | 'restore_player';
+export interface RosterSeatHistory {
+  seat?: number; playerId?: PlayerId; name?: string; total?: number; lastRoundScore?: number | null; roundsPlayed?: number;
+  departedAt?: string; reason?: MembershipChangeKind; recoveryClearedAt?: string;
+  replacedByPlayerId?: PlayerId; replacedAt?: string; inheritedBy?: string;
+}
+export interface OfflineDeparture {
+  playerId: PlayerId; name: string; seat: number; departedAt: string; playerSnapshot: RosterPlayerSnapshot; total: number;
+}
+export interface RosterMembershipChange { type: MembershipChangeKind; playerId: PlayerId; name: string; at: string }
+export interface RoomRoster {
+  creator?: RoomCreator; hostName?: string; formerPlayers?: RosterPlayerSnapshot[]; seatHistory?: Record<string, RosterSeatHistory>;
+  offlineDepartures?: Record<PlayerId, OfflineDeparture>; lastMembershipChange?: RosterMembershipChange;
+}
 export interface DraftRoom {
   id: string; roundNumber: number;
   meta?: RoomMeta;
@@ -84,9 +104,7 @@ export type DraftLeafPatch = {
   [K in keyof DraftRecords as `current.records.draft.${K}`]?: DraftRecords[K];
 };
 type PendingCurrentPath = `current.${Exclude<keyof DraftRoom['current'], 'records' | 'god'> & string}`;
-type PendingRootPath = 'roundNumber' | 'players' | 'formerPlayers' | 'judges' | 'god'
-  | 'seatHistory' | 'offlineDepartures' | 'lastMembershipChange'
-  | 'betaGameAttempts';
+type PendingRootPath = 'roundNumber' | 'players' | 'judges' | 'god' | 'betaGameAttempts';
 export type DeclarationLeafPatch = {
   'current.records.declarations.uses'?: DeclarationRecords['uses'];
   'current.records.declarations.diceRolls'?: DeclarationRecords['diceRolls'];
@@ -96,6 +114,8 @@ export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafP
     'meta.title'?: RoomMeta['title']; 'meta.joinCode'?: RoomMeta['joinCode']; 'meta.createdAt'?: RoomMeta['createdAt'];
     'meta.settings'?: RoomMeta['settings']; 'meta.testMode'?: RoomMeta['testMode']; 'meta.testRoom'?: RoomMeta['testRoom'];
     'roster.creator'?: RoomRoster['creator']; 'roster.hostName'?: RoomRoster['hostName'];
+    'roster.formerPlayers'?: RoomRoster['formerPlayers']; 'roster.seatHistory'?: RoomRoster['seatHistory'];
+    'roster.offlineDepartures'?: RoomRoster['offlineDepartures']; 'roster.lastMembershipChange'?: RoomRoster['lastMembershipChange'];
     current?: DraftRoom['current']; rounds?: DraftRound[] };
 export interface DraftCommandResult { patch?: DraftRecordPatch; changed?: boolean }
 

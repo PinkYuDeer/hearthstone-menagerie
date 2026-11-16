@@ -16,7 +16,7 @@ import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 // Historical attribution moved from engine/skill-impact.mjs.
 // Source: beta-new-engine-20261107 stage 08 cutover missing interface.
 const players = [{ id: 'p1' }, { id: 'p2' }];
-const room = () => ({ id: 'room', players, formerPlayers: [] });
+const room = () => ({ id: 'room', players, roster: { formerPlayers: [] } });
 const request = submittedUse({ id: 's1', playerId: 'p1', animalKey: 'skunk' });
 const savedUses = round => declarationUses({ current: round });
 const results = () => [

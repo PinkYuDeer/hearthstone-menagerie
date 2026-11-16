@@ -154,7 +154,7 @@ test('observation resolution: inherited seats never invalidate the archived seal
   assert.deepEqual(live.diagnostics, []);
   const round = { ...structuredClone(input.current), number: input.roundNumber };
   const leaving = input.players.find(row => row.id === 'A');
-  input.formerPlayers = [{ ...leaving, seat: null, lastSeat: leaving.seat, membership: 'left' }];
+  input.roster = { ...input.roster, formerPlayers: [{ ...leaving, seat: null, lastSeat: leaving.seat, membership: 'left' }] };
   input.players = input.players.map(row => row === leaving ? { id: 'replacement-A', name: 'Replacement',
     seat: leaving.seat, membership: 'active', inheritedFromPlayerId: leaving.id } : row);
   input.rounds = [round];

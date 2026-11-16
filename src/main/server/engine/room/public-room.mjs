@@ -183,6 +183,9 @@ function publicSnapshot(room, options = {}) {
   const result = carryObservationBoundary({ ...room, ...pageMeta(room),
     ...(Object.hasOwn(room.roster?.creator ?? {}, 'name') ? { judgeName: room.roster.creator.name } : {}),
     ...(Object.hasOwn(room.roster ?? {}, 'hostName') ? { hostPlayerName: room.roster.hostName } : {}),
+    ...(Object.hasOwn(room.roster ?? {}, 'formerPlayers') ? { formerPlayers: room.roster.formerPlayers } : {}),
+    ...(Object.hasOwn(room.roster ?? {}, 'seatHistory') ? { seatHistory: room.roster.seatHistory } : {}),
+    ...(Object.hasOwn(room.roster ?? {}, 'lastMembershipChange') ? { lastMembershipChange: room.roster.lastMembershipChange } : {}),
     current: { ...room.current } }, room);
   delete result.meta;
   delete result.roster;

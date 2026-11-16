@@ -69,7 +69,7 @@ function traceFor(room, round, nativeResults, strict) {
         ...(Array.isArray(round.rankings) ? round.rankings.filter(Boolean) : []),
       ]);
       if (!participants.size) {
-        for (const player of [...(room.players ?? []), ...(room.formerPlayers ?? [])]) participants.add(player.id);
+        for (const player of [...(room.players ?? []), ...(room.roster?.formerPlayers ?? [])]) participants.add(player.id);
       }
       if ([...participants].some(id => !nativeResults.has(id))) return null;
     }
@@ -199,7 +199,7 @@ export const emptySkillImpact = () => ({
 export function accountRoundSkillImpact(room, round, result, god = false) {
   const nativeResults = new Map();
   const godId = round.godResult?.playerId ?? room.god?.id;
-  const knownPlayers = new Set([...(room.players ?? []), ...(room.formerPlayers ?? [])].map(player => player.id));
+  const knownPlayers = new Set([...(room.players ?? []), ...(room.roster?.formerPlayers ?? [])].map(player => player.id));
   for (const item of round.results ?? []) {
     if (!item?.playerId || item.kind === 'god' || item.playerId === godId) continue;
     if (knownPlayers.size && !knownPlayers.has(item.playerId)) continue;

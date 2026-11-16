@@ -133,7 +133,7 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
 
   function events(room) {
     if (!room || room.meta?.testMode?.demo || room.meta?.testMode?.tutorial || room.meta?.testRoom?.enabled) return [];
-    const players = new Map([...(room.formerPlayers ?? []), ...(room.players ?? [])]
+    const players = new Map([...(room.roster?.formerPlayers ?? []), ...(room.players ?? [])]
       .filter(player => player?.id).map(player => [player.id, player]));
     const rounds = confirmedRounds(room), found = new Map();
     const roomKey = room.id ?? room.meta?.joinCode ?? room.meta?.createdAt ?? 'legacy';

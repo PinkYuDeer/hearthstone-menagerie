@@ -202,7 +202,7 @@ export const DRAFT_COMMANDS = [
     if (payload.ready === false && ctx.actor.role === 'judge') fail('只能由选手本人取消准备就绪', 403);
     const player = ctx.actor.role === 'judge' ? playerById(room, payload.playerId) : ownPlayer(room, ctx);
     if (ctx.actor.role !== 'judge' && payload.playerId && payload.playerId !== player.id) fail('只能确认自己准备就绪', 403);
-    if (ctx.actor.role === 'judge' && player.connected !== false && !room.offlineDepartures?.[player.id]) fail('在线选手须自行确认准备就绪', 409);
+    if (ctx.actor.role === 'judge' && player.connected !== false && !room.roster?.offlineDepartures?.[player.id]) fail('在线选手须自行确认准备就绪', 409);
     if (Date.parse(animalRefreshAvailability(room, player.id, { allowDemo: ctx.options.demoAnimalRefreshEnabled }).opensAt ?? '') > now(ctx)) fail('请等待动物揭晓动画结束再准备就绪', 409);
     if (!room.current.records.draft.picks[player.id]) fail('请先等待抽签完成', 409);
     if (payload.expectedAnimalKey !== room.current.records.draft.picks[player.id]) fail('当前动物已变化，请重新确认', 409);

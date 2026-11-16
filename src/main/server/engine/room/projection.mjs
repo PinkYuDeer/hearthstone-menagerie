@@ -65,7 +65,7 @@ export function assertProjectionPatch(patch) {
 }
 const plainOutcome = outcome => ({ state: outcome.state, value: outcome.value, reason: outcome.reason ?? null });
 export function cumulativeTotals(room) {
-  const people = [...(room.players ?? []), ...(room.formerPlayers ?? []), ...(room.god ? [room.god] : [])];
+  const people = [...(room.players ?? []), ...(room.roster?.formerPlayers ?? []), ...(room.god ? [room.god] : [])];
   return Object.fromEntries(people.map(person => {
     const lineage = new Set([person.id, ...(person.lineageIds ?? [])]);
     let total = 0;

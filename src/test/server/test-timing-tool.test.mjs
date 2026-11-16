@@ -62,7 +62,8 @@ test('test timing: every file runs in its own process; a failing file is reporte
 });
 
 test('test score record: generated player ids become seats, god and unknown ids keep first-appearance names, rows sort by player', () => {
-  const room = { phase: 'settlement', roundNumber: 2, players: [{ id: 'p-9f', seat: 2 }, { id: 'p-1a', seat: 1 }], formerPlayers: [{ id: 'p-old', seat: 3 }],
+  const room = { phase: 'settlement', roundNumber: 2, players: [{ id: 'p-9f', seat: 2 }, { id: 'p-1a', seat: 1 }],
+    roster: { formerPlayers: [{ id: 'p-old', seat: 3 }] },
     rounds: [{ results: [{ playerId: 'p-9f', rank: 1, finalScore: 9, note: 'ignored', trace: [] }, { playerId: 'p-1a', rank: 2, finalScore: 7 }],
       godResult: { playerId: 'god-x', rank: 8, finalScore: 1 } }],
     current: { skillResults: [{ playerId: 'p-old', finalScore: 3 }, { playerId: 'stranger', finalScore: 0 }] }, totals: { 'p-1a': 7, 'p-9f': 9 } };

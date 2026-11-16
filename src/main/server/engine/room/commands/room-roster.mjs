@@ -37,21 +37,21 @@ export function emptyCurrent() {
 /** @param {DraftRoom} room */
 export function sortSeats(room) { room.players.sort((a, b) => (a.seat ?? 9) - (b.seat ?? 9)); }
 export const rosterLocked = room => (room.rounds ?? []).length > 0 || room.phase !== 'lobby';
-const ensureSeatHistory = room => room.seatHistory ??= {};
-const offlineDeparture = (room, name) => Object.values(room.offlineDepartures ?? {}).find(row => row.name === name);
+const ensureSeatHistory = room => (room.roster ??= {}).seatHistory ??= {};
+const offlineDeparture = (room, name) => Object.values(room.roster?.offlineDepartures ?? {}).find(row => row.name === name);
 /** @param {DraftRoom} room */
 const freshBanForReplacement = room => room.phase === 'lobby' || room.phase === 'ban'
   && !Object.keys(room.current.records.draft.bans ?? {}).length && !Object.keys(room.current.records.draft.picks ?? {}).length;
 /** @param {DraftRoom} room */
 function membershipChange(room, type, player, at) {
-  room.lastMembershipChange = { type, playerId: player.id, name: player.name, at };
+  (room.roster ??= {}).lastMembershipChange = { type, playerId: player.id, name: player.name, at };
 }
 /** @param {DraftRoom} room */
 export function clearOfflineDeparture(room, player, at) {
-  for (const [id, departure] of Object.entries(room.offlineDepartures ?? {})) {
-    if (id === player.id || departure.name === player.name) delete room.offlineDepartures[id];
+  for (const [id, departure] of Object.entries(room.roster?.offlineDepartures ?? {})) {
+    if (id === player.id || departure.name === player.name) delete room.roster?.offlineDepartures?.[id];
   }
-  for (const record of Object.values(room.seatHistory ?? {})) {
+  for (const record of Object.values(room.roster?.seatHistory ?? {})) {
     if (record.reason === 'disconnect' && (record.playerId === player.id || record.name === player.name)) record.recoveryClearedAt ??= at;
   }
 }
@@ -98,8 +98,7 @@ const declarationReceiptFields = ['id', 'operationId', 'replies', 'acknowledgedA
 const observationFields = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'];
 const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementFactOperations',
   'notificationConfirmations', 'executionConfirmations', 'obligations'];
-const rootFields = ['roundNumber', 'players', 'formerPlayers', 'judges',
-  'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange'];
+const rootFields = ['roundNumber', 'players', 'judges', 'god'];
 const currentFields = [];
 const godFields = [];
 /** @type {readonly (keyof import('../records/room-record-types.js').DraftRecords)[]} */
@@ -110,11 +109,11 @@ const select = (object, fields) => Object.fromEntries(fields.filter(key => Objec
 /** @param {DraftRoom} room */
 function recordValue(room, path) {
   const value = path.split('.').reduce((object, key) => object?.[key], room);
-  if (path === 'players' || path === 'formerPlayers') return value?.map(player => select(player, playerFields));
+  if (path === 'players' || path === 'roster.formerPlayers') return value?.map(player => select(player, playerFields));
   if (path === 'current.records.receipts.declarationReceipts') return value?.map(use => select(use, declarationReceiptFields));
   return value;
 }
-const recordPaths = ['meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', 'roster.creator', 'roster.hostName', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
+const recordPaths = ['meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', 'roster.creator', 'roster.hostName', 'roster.formerPlayers', 'roster.seatHistory', 'roster.offlineDepartures', 'roster.lastMembershipChange', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
    ...decisionFields.map(key => `current.records.decisions.${key}`),
    ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields,
    ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
@@ -176,11 +175,11 @@ function join(room, payload, ctx) {
         fail(`该席位此前由 ${previous?.name ?? vacant?.name ?? '上一位选手'} 参加，请确认继承其席位成绩`, 409);
       const old = vacant ? structuredClone(vacant) : null;
       if (old) {
-        room.formerPlayers ??= [];
-        room.formerPlayers.push({ ...old, seat: null, lastSeat: seat, membership: 'left', connected: false, sessionToken: null });
+        (room.roster ??= {}).formerPlayers ??= [];
+        room.roster.formerPlayers.push({ ...old, seat: null, lastSeat: seat, membership: 'left', connected: false, sessionToken: null });
         room.players = room.players.filter(item => item.id !== old.id);
         clearOfflineDeparture(room, old, ctx.at);
-      } else if (previous) delete room.offlineDepartures?.[previous.playerId];
+      } else if (previous) delete room.roster?.offlineDepartures?.[previous.playerId];
       const id = ctx.id();
       const lineageIds = [id, ...(old?.lineageIds ?? [previousId])].filter((value, index, values) => value && values.indexOf(value) === index);
       room.players.push({ id, name: actor.name, seat, lastSeat: null, number: null, connected: true,
@@ -197,7 +196,7 @@ function join(room, payload, ctx) {
       player.lineageIds = [...new Set([player.id, ...(player.lineageIds ?? [])])];
       room.players.push(player);
       clearOfflineDeparture(room, player, ctx.at);
-      if (previousId && previousId !== player.id) delete room.offlineDepartures?.[previousId];
+      if (previousId && previousId !== player.id) delete room.roster?.offlineDepartures?.[previousId];
       delete ensureSeatHistory(room)[String(seat)];
     }
   } else {
@@ -425,7 +424,7 @@ export const ROOM_ROSTER_COMMANDS = [
     const previousPlayerName = player.name;
     player.name = name;
     if (room.roster?.hostName && room.roster.hostName === previousPlayerName) room.roster.hostName = name;
-    const departure = room.offlineDepartures?.[player.id];
+    const departure = room.roster?.offlineDepartures?.[player.id];
     if (departure) { departure.name = name; departure.playerSnapshot.name = name; }
     const session = ctx.sessions[player.sessionToken];
     return { sessionPatches: session ? { [player.sessionToken]: { ...session, name } } : {} };

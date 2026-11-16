@@ -55,7 +55,9 @@
    "creator": {
     "name": "GuardJudge#1001",
     "sessionToken": "fixture-session-0001"
-   }
+   },
+   "formerPlayers": [],
+   "seatHistory": {}
   },
   "revision": 47,
   "roundNumber": 2,
@@ -174,7 +176,6 @@
     "joinedAt": "2026-01-01T08:00:18.000Z"
    }
   ],
-  "formerPlayers": [],
   "judges": [
    {
     "id": "judge-fixture-000001",
@@ -186,7 +187,6 @@
    "id": "god-fixture-000001",
    "name": "GuardJudge#1001"
   },
-  "seatHistory": {},
   "rounds": [
    {
     "records": {

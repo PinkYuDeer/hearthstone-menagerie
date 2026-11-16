@@ -88,7 +88,7 @@ export function animalStats(engine, animalKey) {
   for (const room of Object.values(roomStates(engine))) {
     if (room.meta?.testMode?.demo || room.meta?.testRoom?.enabled) continue;
     const playerIds = new Set([
-      ...(room.formerPlayers ?? []),
+      ...(room.roster?.formerPlayers ?? []),
       ...(room.players ?? []),
     ].map(player => player.id));
     for (const round of confirmedRounds(engine, room)) {

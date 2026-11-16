@@ -322,7 +322,14 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
   const expectedMeta = { plannedGames: 3, baseScores, ...description, settings: { ...settings, orderBasis },
     testMode: { live: liveTest, demo, tutorial }, testRoom: betaTest };
   const creator = { name: 'OriginalJudge#1', sessionToken: null }, hostName = 'OriginalHost#1';
-  const expectedRoster = { creator, hostName };
+  const formerPlayers = [{ id: 'former-a', name: 'Former#1', seat: null, lastSeat: 1, membership: 'left', sessionToken: null }];
+  const history = { formerPlayers,
+    seatHistory: { 1: { seat: 1, playerId: 'former-a', name: 'Former#1', total: 0, lastRoundScore: null,
+      roundsPlayed: 0, departedAt: 'original-left', reason: 'leave' } },
+    offlineDepartures: { 'offline-a': { playerId: 'offline-a', name: 'Offline#1', seat: 2, departedAt: 'original-offline',
+      playerSnapshot: { id: 'offline-a', name: 'Offline#1', membership: 'left', seat: null, connected: false, number: null }, total: 0 } },
+    lastMembershipChange: { type: 'leave', playerId: 'former-a', name: 'Former#1', at: 'original-left' } };
+  const expectedRoster = { creator, hostName, ...history };
   const results = playerIds.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: baseScores[index],
     skillScore: 0, adjustment: 0, finalScore: baseScores[index], trace: [] }));
   const original = { id: 'old-room', phase: 'finished', roundNumber: 1, players: playerIds.map(id => ({ id })),
@@ -331,13 +338,14 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
     betaGameAttempts: [{ roundNumber: 1, attemptId: 'discarded', current: { skills: [] } }] };
   const cases = [
     { fields: { plannedRounds: 3, baseScores, ...description, settings, orderBasis, liveTest, demo, tutorial, betaTest,
-      judgeName: creator.name, judgeSessionToken: creator.sessionToken, hostPlayerName: hostName,
+      judgeName: creator.name, judgeSessionToken: creator.sessionToken, hostPlayerName: hostName, ...history,
       lastJudgeChange: { type: 'leave', judgeId: 'J', name: 'OriginalJudge#1', at: 'original-change' } },
-      expected: expectedMeta, moved: 11, roster: expectedRoster, rosterMoved: 3, deleted: 1 },
+      expected: expectedMeta, moved: 11, roster: expectedRoster, rosterMoved: 7, deleted: 1 },
     { fields: { meta: { plannedGames: 3, settings, testMode: { live: liveTest } },
-      baseScores, ...description, orderBasis, demo, tutorial, betaTest, roster: { creator: { name: creator.name } },
-      judgeSessionToken: creator.sessionToken, hostPlayerName: hostName },
-      expected: expectedMeta, moved: 8, roster: expectedRoster, rosterMoved: 2 },
+      baseScores, ...description, orderBasis, demo, tutorial, betaTest, roster: { creator: { name: creator.name }, formerPlayers },
+      judgeSessionToken: creator.sessionToken, hostPlayerName: hostName, seatHistory: history.seatHistory,
+      offlineDepartures: history.offlineDepartures, lastMembershipChange: history.lastMembershipChange },
+      expected: expectedMeta, moved: 8, roster: expectedRoster, rosterMoved: 5 },
     { fields: { meta: expectedMeta, roster: expectedRoster }, expected: expectedMeta, moved: 0, roster: expectedRoster },
     { fields: {}, expected: undefined, moved: 0, roster: undefined },
   ];
@@ -348,7 +356,7 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
     assert.deepEqual(input, before);
     for (const key of ['plannedRounds', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings',
       'orderBasis', 'liveTest', 'demo', 'tutorial', 'betaTest', 'judgeName', 'judgeSessionToken',
-      'hostPlayerName', 'lastJudgeChange'])
+      'hostPlayerName', 'lastJudgeChange', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange'])
       assert.equal(Object.hasOwn(first.room, key), false);
     assert.equal(Object.hasOwn(first.room, 'meta'), expected !== undefined);
     assert.deepEqual(first.room.meta, expected);

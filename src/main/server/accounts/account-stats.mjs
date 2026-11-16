@@ -11,7 +11,7 @@ const average = (total, count) => count ? Math.round(total / count * 100) / 100 
 const normalizedName = value => typeof value === 'string' ? value.trim().normalize('NFC') : '';
 const allRoomPlayers = room => {
   const players = new Map();
-  for (const player of [...(room?.players ?? []), ...(room?.formerPlayers ?? [])]) {
+  for (const player of [...(room?.players ?? []), ...(room?.roster?.formerPlayers ?? [])]) {
     if (player?.id && !players.has(player.id)) players.set(player.id, player);
   }
   return [...players.values()];

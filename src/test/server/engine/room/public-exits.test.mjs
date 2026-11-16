@@ -48,7 +48,8 @@ function input(phase, observationRepository) {
   value.current.records.draft.godAnimalKey = 'peacock'; value.current.records.draft.godChosenAt = at;
   value.current.records.decisions.godBinding = { playerId: 'C', gameRound: 8, alivePlayerIds: ids, actor: 'J', at, operationId: 'private-bind-operation' };
   Object.assign(value, observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.roundNumber, attemptId: null, gameUuid: 'private-game-id' }, formal: formalInput() }, observationRepository));
-  value.formerPlayers = [{ id: 'OLD', name: 'Former', gameNameDisplay: { mode: 'game', gameName: 'Old game', evidenceFactId: 'former-choice' } }];
+  value.roster = { ...value.roster, formerPlayers: [{ id: 'OLD', name: 'Former',
+    gameNameDisplay: { mode: 'game', gameName: 'Old game', evidenceFactId: 'former-choice' } }] };
   value.current.records.draft.picks = { A: 'peacock', E: 'cat' };
   const declarations = [skill('own-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }),
     skill('god-use', 'peacock', 'C', { gameRounds: [10, 12, 14], tribes: ['机械'] }, true),
