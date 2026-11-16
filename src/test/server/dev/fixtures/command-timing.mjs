@@ -31,13 +31,13 @@ export function commandTimingSpecimen(animalKey, rulesVersion) {
   if (animalKey === 'rooster') deaths.H = 10;
   const filler = ['mouse', 'deer', 'weasel', 'monkey', 'viper', 'flamingo', 'owl'];
   const room = { id: `timing-${animalKey}`,
-    roster: { creator: { name: 'Synthetic Judge', sessionToken: TOKEN }, formerPlayers: [], seatHistory: {}, offlineDepartures: {} },
+    roster: { creator: { name: 'Synthetic Judge', sessionToken: TOKEN }, formerPlayers: [], seatHistory: {}, offlineDepartures: {},
+      judges: [{ id: 'J', name: 'Synthetic Judge', joinedAt: AT }] },
     phase: 'settlement', revision: 0, roundNumber: 2,
     meta: { title: `Synthetic ${animalKey} baseline`, joinCode: 'ABCDEF', createdAt: AT,
       plannedGames: 3, baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: { orderBasis: 'total' } },
     players: IDS.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1,
       sessionToken: `synthetic-player-${id}`, membership: 'active', connected: true, number: index + 1 })),
-    judges: [{ id: 'J', name: 'Synthetic Judge', joinedAt: AT }],
     rounds: [], betaGameAttempts: [],
     totals: Object.fromEntries(IDS.map(id => [id, 0])), winnerIds: [],
     current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion }), picks: { A: animalKey,

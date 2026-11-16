@@ -9,7 +9,7 @@ function fixture(t) {
   const NO_MUTATION = Symbol('shared-no-mutation');
   const player = { id: 'player', sessionToken: 'player-token', seat: 1, connected: true };
   const god = { id: 'god', name: 'God#1' }, helper = { id: 'helper', name: 'Helper#2' };
-  const room = { id: 'room', phase: 'lobby', players: [player], judges: [god, helper], god };
+  const room = { id: 'room', phase: 'lobby', players: [player], roster: { judges: [god, helper] }, god };
   let current = room, stopping = false;
   t.mock.method(globalThis, 'setTimeout', (callback, delay) => {
     const timer = { callback, delay, unref() {} };
@@ -37,7 +37,7 @@ function fixture(t) {
     },
     expireAuxiliaryJudge: (id, judgeId) => {
       calls.push(['expire-judge', id, judgeId]);
-      room.judges = room.judges.filter(judge => judge.id !== judgeId);
+      room.roster.judges = room.roster.judges.filter(judge => judge.id !== judgeId);
       return room;
     },
     resumePlayer: (...args) => { calls.push(['resume', ...args]); return null; },
@@ -96,7 +96,7 @@ test('construction is inert; multiple tabs share departure timers and disconnect
 
 test('a queued departure rechecks current token and stopping using the shared no-mutation sentinel', async t => {
   const f = fixture(t);
-  f.room.judges = [f.god];
+  f.room.roster.judges = [f.god];
   f.presence.synchronizePresence('room');
   f.fire([...f.timers][0]);
   f.player.sessionToken = 'replacement-token';
@@ -120,10 +120,10 @@ test('removed memberships revoke old streams; same token/name cannot keep restor
   f.presence.connected('room', f.judgeActor, judgeResponse);
   await f.flush();
   f.room.players = [];
-  f.room.judges = [f.god];
+  f.room.roster.judges = [f.god];
   f.presence.synchronizePresence('room');
   f.room.players = [{ ...f.player, id: 'restored-player' }];
-  f.room.judges = [f.god, { ...f.helper, id: 'restored-helper' }];
+  f.room.roster.judges = [f.god, { ...f.helper, id: 'restored-helper' }];
   f.presence.synchronizePresence('room');
   assert.equal(f.timers.size, 2);
   for (const timer of [...f.timers]) f.fire(timer);

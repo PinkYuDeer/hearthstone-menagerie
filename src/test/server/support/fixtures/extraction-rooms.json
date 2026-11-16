@@ -57,7 +57,14 @@
     "sessionToken": "fixture-session-0001"
    },
    "formerPlayers": [],
-   "seatHistory": {}
+   "seatHistory": {},
+   "judges": [
+    {
+     "id": "judge-fixture-000001",
+     "name": "GuardJudge#1001",
+     "joinedAt": "2026-01-01T08:00:02.000Z"
+    }
+   ]
   },
   "revision": 47,
   "roundNumber": 2,
@@ -174,13 +181,6 @@
      "fixture-000009"
     ],
     "joinedAt": "2026-01-01T08:00:18.000Z"
-   }
-  ],
-  "judges": [
-   {
-    "id": "judge-fixture-000001",
-    "name": "GuardJudge#1001",
-    "joinedAt": "2026-01-01T08:00:02.000Z"
    }
   ],
   "god": {

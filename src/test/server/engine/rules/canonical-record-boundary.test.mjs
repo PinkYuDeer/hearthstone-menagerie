@@ -153,7 +153,7 @@ test('coverage fingerprint: resealing unchanged observations with an unrelated f
 });
 
 function spider(room, noTrigger) {
-  room.judges = [{ id: 'J', name: 'Judge' }];
+  room.roster = { ...room.roster, judges: [{ id: 'J', name: 'Judge' }] };
   room.current.records.draft.picks.A = 'spider';
   setDeclarations(room, { uses: [submittedUse({ id: 'spider-use', animalKey: 'spider', playerId: 'A', kind: 'use', payload: { targetId: 'B' } })], reviews: [{ id: 'spider-use', status: 'approved', reviewAuthority: 'human' }] });
   const fingerprint = coverageFingerprint(room, postgameReviewDependencies('spider-use'));

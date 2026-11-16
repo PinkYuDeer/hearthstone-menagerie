@@ -44,7 +44,7 @@ export class RuleScenario {
     this.commandDefinitions = commandDefinitions;
     this.input = { id, phase: 'playing', roundNumber: matchRound,
       revision: 0, players: [], rounds: [], meta: { baseScores: copy(baseScores) }, judge: { id: 'judge' },
-      ...(judges === undefined ? {} : { judges: copy(judges) }),
+      ...(judges === undefined ? {} : { roster: { judges: copy(judges) } }),
       current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() }, rankings: [], god: {},
         battleReports: [], damageReports: [], notices: [] } };
     this.operations = new Map(); this.commands = [];
@@ -242,7 +242,7 @@ export class RuleScenario {
   clone({ judges } = {}) {
     const next = new RuleScenario({ at: this.at, ruleSet: this.ruleSet, commandDefinitions: this.commandDefinitions });
     next.input = copy(this.input); next.commands = copy(this.commands);
-    if (judges !== undefined) next.input.judges = copy(judges);
+    if (judges !== undefined) next.input.roster = { ...next.input.roster, judges: copy(judges) };
     next.operations = new Map(copy([...this.operations]));
     seedObservationSources(next.observationRepository, observationReferences(this.input).map(ref => this.observationRepository.resolve(ref)));
     return next;

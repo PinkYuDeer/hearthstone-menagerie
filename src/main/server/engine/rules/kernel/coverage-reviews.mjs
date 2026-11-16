@@ -13,7 +13,7 @@ import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 
 export const postgameReviewDependencies = useId => ({ requestId: useId, factKinds: ['kill'],
   definitionVersion: '1013', source: 'postgameCombatCheck' });
-const judge = (room, actor) => actor?.role === 'judge' && (room.judges ?? []).some(row => actor.id != null
+const judge = (room, actor) => actor?.role === 'judge' && (room.roster?.judges ?? []).some(row => actor.id != null
   ? row.id === actor.id : row.name === actor.name);
 const reviewDefinition = key => {
   const definition = loadAnimal(key);

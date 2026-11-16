@@ -69,7 +69,8 @@ const createRoom = {
     const id = ctx.id();
     const joinCode = createJoinCode(new Set(Object.values(state.rooms).map(room => room.meta?.joinCode)), options.joinCodeRandomInt ?? randomInt);
     const room = { id, roster: { creator: { name: actor.role === 'judge' ? actor.name : '自动裁判',
-      sessionToken: actor.role === 'judge' ? token : null }, formerPlayers: [], seatHistory: {} }, meta: { title, joinCode, createdAt: ctx.at, plannedGames, baseScores: [...baseScores], settings,
+      sessionToken: actor.role === 'judge' ? token : null }, formerPlayers: [], seatHistory: {},
+        judges: automaticReferee && actor.role === 'player' ? [] : [{ id: `judge-${id}`, name: actor.name, joinedAt: ctx.at }] }, meta: { title, joinCode, createdAt: ctx.at, plannedGames, baseScores: [...baseScores], settings,
         ...(payload.settings?.betaTest === true ? { testRoom: { enabled: true, started: actor.role === 'judge',
           ...(actor.role === 'judge' ? { fullCompanionTest: true, requiredCompanions: 8 } : {}) } } : {}) },
       phase: 'lobby', revision: 0, roundNumber: 1, players: [],
@@ -79,12 +80,10 @@ const createRoom = {
       if (options.fullCompanionTestOnly) room.meta.settings.scheduledSkillRounds = true;
       room.roster.hostName = actor.name;
       if (actor.role === 'player') {
-        room.judges = [];
         room.god = { id: `god-${id}`, name: '自动裁判', automatic: true };
       }
     }
     if (options.allowedAnimalKeys) room.meta.settings.allowedAnimalKeys = [...options.allowedAnimalKeys];
-    room.judges ??= [{ id: `judge-${id}`, name: actor.name, joinedAt: ctx.at }];
     room.god ??= { id: `god-${id}`, name: room.roster.creator.name };
     return { createRooms: { [id]: room }, result: roomResult(id) };
   },
@@ -98,18 +97,18 @@ const updateSessionIdentity = {
     const roomPatches = {}, changedIds = [];
     for (const existing of Object.values(state.rooms)) {
       const players = existing.players.filter(player => !player.testBot && (identityTokens.has(player.sessionToken) || player.name === previousName));
-      const judges = existing.judges.filter(judge => judge.name === previousName);
+      const judges = (existing.roster?.judges ?? []).filter(judge => judge.name === previousName);
       const departures = Object.values(existing.roster?.offlineDepartures ?? {}).filter(departure => departure.name === previousName);
       const creator = existing.roster?.creator?.name === previousName && (judges.length || identityTokens.has(existing.roster?.creator?.sessionToken));
       const host = existing.roster?.hostName === previousName;
       if (!players.length && !judges.length && !departures.length && !creator && !host) continue;
       if (existing.players.some(player => !players.some(owned => owned.id === player.id) && player.name === nextName)
-        || existing.judges.some(judge => !judges.some(owned => owned.id === judge.id) && judge.name === nextName)
+        || (existing.roster?.judges ?? []).some(judge => !judges.some(owned => owned.id === judge.id) && judge.name === nextName)
         || Object.values(existing.roster?.offlineDepartures ?? {}).some(departure => !departures.includes(departure) && departure.name === nextName)) reject('此战网 ID 已在房间中登记，请确认填写的是自己的 ID', 409);
       if (nextName === previousName) continue;
       const room = clone(existing), playerIds = new Set(players.map(player => player.id));
       for (const player of room.players) if (playerIds.has(player.id)) player.name = nextName;
-      for (const judge of room.judges) if (judge.name === previousName) judge.name = nextName;
+      for (const judge of room.roster?.judges ?? []) if (judge.name === previousName) judge.name = nextName;
       if (creator) room.roster.creator.name = nextName;
       if (host) room.roster.hostName = nextName;
       if (room.god?.name === previousName) room.god.name = nextName;
@@ -138,10 +137,10 @@ const updateSessionIdentity = {
 };
 const expireAuxiliaryJudge = {
   write(state, { id, judgeId }, ctx) {
-    const existing = privateRoom(state, id), judge = existing.judges.find(item => item.id === judgeId);
+    const existing = privateRoom(state, id), judge = existing.roster?.judges?.find(item => item.id === judgeId);
     if (!judge || judge.name === existing.god?.name) return { result: () => null };
     const room = clone(existing);
-    room.judges = room.judges.filter(item => item.id !== judgeId);
+    room.roster = { ...room.roster, judges: (room.roster?.judges ?? []).filter(item => item.id !== judgeId) };
     return { roomPatches: { [id]: onePatch(existing, room) }, result: roomResult(id) };
   },
 };

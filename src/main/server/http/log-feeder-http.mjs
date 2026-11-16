@@ -45,7 +45,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
     if (restart && request.method === 'POST') {
       const id = restart[1], room = engine.roomState(id);
       if (!testRoom(room)) { json(response, 404, { error: 'test_room_not_found' }); return true; }
-      const judgeName = (room.judges ?? []).find(judge => judge.name === room.god?.name)?.name ?? room.judges?.[0]?.name;
+      const judgeName = (room.roster?.judges ?? []).find(judge => judge.name === room.god?.name)?.name ?? room.roster?.judges?.[0]?.name;
       if (!judgeName) { json(response, 409, { error: 'room_has_no_judge' }); return true; }
       // The same action as the judge's "开始下一场测试", under a session that
       // exists only for this call and never reaches persisted sessions.

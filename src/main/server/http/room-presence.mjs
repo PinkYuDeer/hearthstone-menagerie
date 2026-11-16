@@ -91,7 +91,7 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
         if (isStopping() || judgePresenceTimers.get(roomId)?.get(judgeId) !== departure
             || judgeConnectionCount(roomId, judgeId)) return NO_MUTATION;
         const current = roomState(roomId);
-        const member = current?.judges.find(item => item.id === judgeId);
+        const member = current?.roster?.judges?.find(item => item.id === judgeId);
         if (!member || current.phase === 'finished' || member.name === current.god.name) {
           cancelJudgeDeparture(roomId, judgeId);
           return NO_MUTATION;
@@ -119,8 +119,8 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
     const claimed = new Map(current.players.filter(player => !player.testBot && activeClaimed(player)
       && findSession(player.sessionToken)?.role === 'player').map(player => [player.id, player]));
     const tokenOwners = new Map([...claimed.values()].map(player => [player.sessionToken, player]));
-    const judges = new Map(current.judges.map(judge => [judge.id, judge]));
-    const namedJudges = new Map(current.judges.map(judge => [judge.name, judge]));
+    const judges = new Map((current.roster?.judges ?? []).map(judge => [judge.id, judge]));
+    const namedJudges = new Map((current.roster?.judges ?? []).map(judge => [judge.name, judge]));
     for (const connection of presenceConnections.get(roomId)?.values() ?? []) {
       if (connection.playerId && !claimed.has(connection.playerId)) {
         // A departed/kicked seat cannot be kept alive by an old observing tab.
@@ -169,7 +169,7 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
       judgeName: actor.role === 'judge' ? actor.name : null, revoked: false });
     const owner = roomState(roomId)?.players.find(player => player.sessionToken === actor.token && activeClaimed(player));
     if (owner) cancelDeparture(roomId, owner.id);
-    const judge = actor.role === 'judge' && roomState(roomId)?.judges.find(member => member.name === actor.name);
+    const judge = actor.role === 'judge' && roomState(roomId)?.roster?.judges?.find(member => member.name === actor.name);
     if (judge) cancelJudgeDeparture(roomId, judge.id);
     // Same owned stream restores online state, never claims an observing seat.
     void transaction(roomId, () => {

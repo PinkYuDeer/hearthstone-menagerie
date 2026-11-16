@@ -55,7 +55,7 @@ test('operation replay returns original result without derive/write; actor, cont
   assert.deepEqual(replay, original); assert.equal(writes, 1); assert.equal(f.calls.length, 1);
   assert.throws(() => f.act('op', { operationId, note: 'two' }), status(409));
   assert.throws(() => f.act('op', { operationId, note: 'one' }, 'player-A'), status(403));
-  const state = f.engine.serialize(); state.rooms.room.judges.push({ id: 'J2', name: 'OtherJudge' }); f.engine.restore(state);
+  const state = f.engine.serialize(); state.rooms.room.roster.judges.push({ id: 'J2', name: 'OtherJudge' }); f.engine.restore(state);
   assert.throws(() => f.act('op', { operationId, note: 'one' }, 'judge2'), status(409));
   const changed = f.engine.serialize(); changed.rooms.room.current.records.observations.attempt = { id: 'new-game' }; f.engine.restore(changed);
   assert.throws(() => f.act('op', { operationId, note: 'one' }), status(409));
@@ -189,7 +189,7 @@ test('real facts + physicalRankings produce scores/notice/preparation without re
 });
 test('judge/player/observer DTO never exposes raw obligations, private facts, tokens or other player coin caps', () => {
   const input = room({ cat: true }); input.current.records.facts.achievementClaims = [{ playerId: 'A', coinCap: 99 }];
-  input.roster = { creator: { name: 'Judge', sessionToken: 'judge' } };
+  input.roster = { ...input.roster, creator: { name: 'Judge', sessionToken: 'judge' } };
   const f = setup([command()], {}, input); f.act();
   assert.equal(f.engine.storedRoom('room').roster.creator.sessionToken, 'judge');
   for (const token of ['judge', 'player-A', 'player-B', null]) {

@@ -87,7 +87,7 @@ function archivedExecutionContext(room, game) {
   const referees = game.records?.decisions?.referees;
   if (referees != null && (!Array.isArray(referees) || referees.some(row => !identity(row?.id))
     || new Set(referees.map(row => row.id)).size !== referees.length)) invalid(['referees']);
-  room.judges = (referees ?? []).map(({ id }) => ({ id }));
+  room.roster = { judges: (referees ?? []).map(({ id }) => ({ id })) };
   const scope = game.records.observations.scope;
   try { room.current.obligations = recordedObligations(game.records?.receipts?.obligations, scope); }
   catch (_error) { invalid(['obligationRecords']); }
@@ -100,7 +100,7 @@ function archivedExecutionContext(room, game) {
   // definitions retain the policy actually in force; never read live flags.
   const receipts = active.flatMap(row => row.receipts).filter(row => row.actorRole === 'judge');
   if (receipts.length && !referees?.length) missing(['referees']);
-  if (receipts.some(row => !room.judges.some(judge => judge.id === row.actorId)))
+  if (receipts.some(row => !room.roster.judges.some(judge => judge.id === row.actorId)))
     conflict(['referees', 'obligationRecords.receipts.actorId']);
   return Object.freeze(modes.size ? { mechanical: modes.has(true) } : {});
 }

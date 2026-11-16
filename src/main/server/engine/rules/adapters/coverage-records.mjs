@@ -16,7 +16,7 @@ export function currentCoverageConfirmation(room, candidate) {
   const identity = JSON.stringify([candidate.requestId, candidate.slot]);
   const saved = decisionRecords(room)?.coverageDecisions?.current?.[identity];
   return coverageActive(room) && candidate.canConfirm === true && !!saved && saved.decision === 'confirm' && !saved.invalidatedAt
-    && saved.reviewedBy?.role === 'judge' && (room.judges ?? []).some(judge => saved.reviewedBy.id != null
+    && saved.reviewedBy?.role === 'judge' && (room.roster?.judges ?? []).some(judge => saved.reviewedBy.id != null
       ? judge.id === saved.reviewedBy.id : judge.name === saved.reviewedBy.name)
     && Number.isSafeInteger(candidate.fromRound) && Number.isSafeInteger(candidate.throughRound)
     && candidate.fromRound >= 1 && candidate.throughRound >= candidate.fromRound && candidate.throughRound <= 100
@@ -39,7 +39,7 @@ export function recordedCoverage(room, bounds, { playerId, metric }) {
       'fromRound', 'throughRound', 'noTrigger', 'canConfirm', 'reason', 'scope', 'fingerprint', 'dependencies']
       .filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]]));
     return row.digest === coverageHash(original) && row.reviewedBy?.role === 'judge'
-      && (room.judges ?? []).some(judge => row.reviewedBy.id != null ? judge.id === row.reviewedBy.id : judge.name === row.reviewedBy.name);
+      && (room.roster?.judges ?? []).some(judge => row.reviewedBy.id != null ? judge.id === row.reviewedBy.id : judge.name === row.reviewedBy.name);
   });
   if (!candidates.length) return null;
   return { state: 'known', source: 'human', value: { fromRound: bounds.from, throughRound: bounds.until,

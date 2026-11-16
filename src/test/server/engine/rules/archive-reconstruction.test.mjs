@@ -526,7 +526,7 @@ test('real archived reflection receipt → replay uses archived referees/policy 
   assert.equal(Object.hasOwn(game, 'obligations'), false);
   assert.equal(game.results.find(row => row.playerId === skunk).skillScore, 0.5);
   // Root facts now belong to another game and must have no say over this archive.
-  source.judges = [{ id: 'unrelated-live-judge' }]; source.meta.testRoom = { fullCompanionTest: true };
+  source.roster.judges = [{ id: 'unrelated-live-judge' }]; source.meta.testRoom = { fullCompanionTest: true };
   source.formalCompanion = { enabled: true, gameUuid: 'live-game', roomRound: 99 }; source.current = {};
   const before = copy(source), found = inspectArchivedGame(source, 1);
   assert.equal(found.status, 'matched'); assert.deepEqual(source, before);
@@ -537,7 +537,7 @@ test('real archived reflection receipt → replay uses archived referees/policy 
   assert.equal(found.record.input.observationInputs.resolveSourceValue, game.observationInputs.resolveSourceValue);
   assert.equal(found.record.input.observationInputs.getVerifiedCardCatalog, game.observationInputs.getVerifiedCardCatalog);
   assert.equal(Object.hasOwn(found.record.input.observationInputs, 'formal'), false);
-  assert.deepEqual(found.record.input.judges, game.records.decisions.referees.map(({ id }) => ({ id })));
+  assert.deepEqual(found.record.input.roster.judges, game.records.decisions.referees.map(({ id }) => ({ id })));
   assert.equal(found.record.output.results.find(row => row.playerId === skunk).skillScore, 0.5);
   const without = copyResolvedRoom(source); delete without.rounds[1].records.receipts.obligations;
   without.rounds[1].obligations = found.record.input.current.obligations;

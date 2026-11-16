@@ -116,7 +116,7 @@ export interface PickReadinessOverride { playerIds: string[]; forcedAt: string; 
 export interface GodBindingDecision {
   playerId: string; gameRound: number; alivePlayerIds: string[]; rankings?: string[]; actor?: DecisionActor; at?: string;
 }
-export interface RefereeRecord { id: string; name: string; joinedAt?: string; role: 'god' | 'auxiliary' }
+export interface RefereeRecord { id: string; name?: string; joinedAt?: string; role: 'god' | 'auxiliary' }
 /** Signed approval of an edge is a judge decision; it is not an execution receipt. */
 export interface WaivedRequirement { key: string; digest: string; generation: number; active: boolean }
 export interface DeclarationWaiver {

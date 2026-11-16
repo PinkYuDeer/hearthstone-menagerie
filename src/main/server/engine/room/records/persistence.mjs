@@ -1,7 +1,7 @@
 /** Durable inputs only. Live projection fields belong to the executor's RAM view. */
 export const ROOT_RECORD_FIELDS = Object.freeze([
   'id', 'meta', 'roster',
-  'revision', 'roundNumber', 'phase', 'players', 'judges', 'god',
+  'revision', 'roundNumber', 'phase', 'players', 'god',
 ]);
 
 export function persistentRoom(room) {

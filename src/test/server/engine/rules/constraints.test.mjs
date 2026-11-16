@@ -136,7 +136,7 @@ test('lion execution: exact current judge receipt → confirmed; notification/hi
   const receipt = { id: 'judge-execution', key: row.key, digest: row.digest, generation: row.generation,
     useId: row.useId, instanceId: row.instanceId, kind: 'confirmExecution', actorId: judge.id, actorRole: judge.role,
     scope, audience: [...row.audience], at: 'recorded' };
-  const room = { id: scope.roomId, roundNumber: scope.roomRound, judges: [judge], players: [{ id: 'p' }],
+  const room = { id: scope.roomId, roundNumber: scope.roomRound, roster: { judges: [judge] }, players: [{ id: 'p' }],
     current: { obligations: recordObligationReceipt(initial, receipt), skills: [] } };
   const key = { requestId: row.useId, playerId: 'p', obligationKey: row.key, obligationDigest: row.digest,
     obligationGeneration: row.generation, instanceId: row.instanceId };

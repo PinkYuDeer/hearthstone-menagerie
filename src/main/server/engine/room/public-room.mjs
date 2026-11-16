@@ -186,6 +186,7 @@ function publicSnapshot(room, options = {}) {
     ...(Object.hasOwn(room.roster ?? {}, 'formerPlayers') ? { formerPlayers: room.roster.formerPlayers } : {}),
     ...(Object.hasOwn(room.roster ?? {}, 'seatHistory') ? { seatHistory: room.roster.seatHistory } : {}),
     ...(Object.hasOwn(room.roster ?? {}, 'lastMembershipChange') ? { lastMembershipChange: room.roster.lastMembershipChange } : {}),
+    ...(Object.hasOwn(room.roster ?? {}, 'judges') ? { judges: room.roster.judges } : {}),
     current: { ...room.current } }, room);
   delete result.meta;
   delete result.roster;
@@ -1052,7 +1053,7 @@ function pageSkills(room, options = {}) {
       roomScope: { roomId: room.id, roomRound: room.roundNumber, attemptId: room.current.records.observations.attempt?.id ?? room.current.records.observations.scope?.attemptId ?? null,
         gameUuid: room.current.records.observations.scope?.roomRound === room.roundNumber
           ? room.current.records.observations.scope.gameUuid ?? null : null },
-      judgeIds: (room.judges ?? []).map(judge => judge.id) });
+      judgeIds: (room.roster?.judges ?? []).map(judge => judge.id) });
     if (projected) {
       request.collaboration = projected;
       request.requiredEvidenceFromIds = projected.requireEvidence ? projected.evidencePlayerIds : [];
@@ -1075,7 +1076,7 @@ export function publicRoom(room, actor = { role: 'observer' }, options = {}) {
   delete cloneSource.observationInputs;
   for (const key of PUBLIC_CLONE_OMIT) delete cloneSource.current[key];
   cloneSource.rounds = (snapshot.rounds ?? []).map(round => { const { records: _records, observationInputs: _inputs, ...publicFields } = round; return publicFields; });
-  return projectVisibleRoom(snapshot, viewer, cloneSource, options);
+  return projectVisibleRoom(carryObservationBoundary({ ...snapshot, roster: input.roster }, input), viewer, cloneSource, options);
 }
 
 /** Evidence attachments stay private until the round is confirmed; a

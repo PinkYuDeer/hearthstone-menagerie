@@ -18,7 +18,7 @@ export function gameContext(room, { facts, mechanical } = {}) {
     binding: binding ? immutable({ ...binding, confirmedAlivePlayerIds: symbiosisEntryAlivePlayerIds(room, facts) }) : null,
     mechanical: typeof mechanical === 'boolean' ? mechanical
        : sourcesOf(room, 'context')[0]?.data.enabled === true || room.meta?.testRoom?.fullCompanionTest === true,
-    judgeIds: immutable((room.judges ?? []).map(({ id }) => id)) });
+    judgeIds: immutable((room.roster?.judges ?? []).map(({ id }) => id)) });
 }
 
 export function gameObservations(room) {

@@ -98,7 +98,7 @@ const declarationReceiptFields = ['id', 'operationId', 'replies', 'acknowledgedA
 const observationFields = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'];
 const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementFactOperations',
   'notificationConfirmations', 'executionConfirmations', 'obligations'];
-const rootFields = ['roundNumber', 'players', 'judges', 'god'];
+const rootFields = ['roundNumber', 'players', 'god'];
 const currentFields = [];
 const godFields = [];
 /** @type {readonly (keyof import('../records/room-record-types.js').DraftRecords)[]} */
@@ -113,7 +113,7 @@ function recordValue(room, path) {
   if (path === 'current.records.receipts.declarationReceipts') return value?.map(use => select(use, declarationReceiptFields));
   return value;
 }
-const recordPaths = ['meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', 'roster.creator', 'roster.hostName', 'roster.formerPlayers', 'roster.seatHistory', 'roster.offlineDepartures', 'roster.lastMembershipChange', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
+const recordPaths = ['meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', 'roster.creator', 'roster.hostName', 'roster.formerPlayers', 'roster.seatHistory', 'roster.offlineDepartures', 'roster.lastMembershipChange', 'roster.judges', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
    ...decisionFields.map(key => `current.records.decisions.${key}`),
    ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields,
    ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
@@ -356,12 +356,13 @@ export const ROOM_ROSTER_COMMANDS = [
   command('join', entrants, join), command('rejoin', entrants, rejoin),
   command('join_judge', entrants, (room, payload, ctx) => {
     if (ctx.session?.role !== 'judge') fail('请选择裁判身份后加入', 403);
-    if (!room.judges.some(judge => judge.name === ctx.session.name))
-      room.judges.push({ id: ctx.id(), name: ctx.session.name, joinedAt: ctx.at });
+    const judges = (room.roster ??= {}).judges ??= [];
+    if (!judges.some(judge => judge.name === ctx.session.name))
+      judges.push({ id: ctx.id(), name: ctx.session.name, joinedAt: ctx.at });
   }),
   command('transfer_god', ['judge'], (room, payload) => {
     const name = cleanName(payload.judgeName);
-    if (!room.judges.some(judge => judge.name === name)) fail('只能把上帝积分席位交给已进入本房间的裁判', 409);
+    if (!(room.roster?.judges ?? []).some(judge => judge.name === name)) fail('只能把上帝积分席位交给已进入本房间的裁判', 409);
     room.god.name = name;
   }),
   command('rename_room', ['judge'], (room, payload) => { (room.meta ??= {}).title = cleanTitle(payload.title); }),

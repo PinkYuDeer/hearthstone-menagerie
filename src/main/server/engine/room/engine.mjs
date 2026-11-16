@@ -51,7 +51,7 @@ export class RoomEngine {
   get options() { return queryOptions(this); }
   confirmUnavailableDrawAnimals(room, options = {}) { return runContainer(this, ROOM_CONTAINER_COMMANDS.confirmUnavailableDrawAnimals, { id: room.id, ...options }); }
   chooseAnimalRefreshIndex(room, player, candidates) { return (queryOptions(this).randomInt ?? randomInt)(candidates.length); }
-  isJudge(room, actor) { return actor?.role === 'judge' && (room.judges ?? []).some(judge => judge.name === actor.name); }
+  isJudge(room, actor) { return actor?.role === 'judge' && (room.roster?.judges ?? []).some(judge => judge.name === actor.name); }
   judge(room, actor) { if (!this.isJudge(room, actor)) reject('只有本房间裁判可以执行此操作', 403); }
   ownedPlayer(room, actor) {
     const player = room.players.find(item => item.sessionToken === actor?.token && activePlayer(item));

@@ -19,7 +19,7 @@ test('literal original payload replay survives serialize/restore, same-scope pha
   const saved = f.engine.serialize(); f.engine.restore(saved); f.calls.length = 0;
   assert.deepEqual(f.engine.action('room', 'judge', payload), first);
   const renamed = f.engine.serialize(); renamed.sessions.judge.name = 'Renamed';
-  renamed.rooms.room.judges[0].name = 'Renamed'; f.engine.restore(renamed); f.calls.length = 0;
+  renamed.rooms.room.roster.judges[0].name = 'Renamed'; f.engine.restore(renamed); f.calls.length = 0;
   assert.deepEqual(f.engine.action('room', 'judge', payload), first);
   assert.equal(f.calls.length, 0); assert.equal(f.engine.getPrivateRoom('room').revision, 1);
 });
@@ -31,7 +31,7 @@ test('operation replay never bypasses current authority, valid revision, exact d
   for (const patch of [{ revision: -1 }, { revision: 1.1 }, { revision: 2 }, { draftRound: 2 }, { draftPhase: 'pick' },
     { note: 'changed' }, { type: 'pick', draftPhase: 'pick' }])
     assert.throws(() => f.engine.action('room', 'judge', { ...p, ...patch }), { status: 409 });
-  const revoked = f.engine.serialize(); revoked.rooms.room.judges = []; f.engine.restore(revoked);
+  const revoked = f.engine.serialize(); revoked.rooms.room.roster.judges = []; f.engine.restore(revoked);
   assert.throws(() => f.engine.action('room', 'judge', p), { status: 403 });
 });
 test('advance and projector cannot mutate this derivation or room inputs, including nested frozen-root children', () => {

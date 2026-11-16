@@ -79,7 +79,7 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   }
   for (const [from, path] of [
     ['judgeName', ['creator', 'name']], ['judgeSessionToken', ['creator', 'sessionToken']], ['hostPlayerName', ['hostName']],
-    ['formerPlayers', ['formerPlayers']], ['seatHistory', ['seatHistory']],
+    ['formerPlayers', ['formerPlayers']], ['seatHistory', ['seatHistory']], ['judges', ['judges']],
     ['offlineDepartures', ['offlineDepartures']], ['lastMembershipChange', ['lastMembershipChange']],
   ]) if (own(room, from)) {
     assert.ok(!own(room, 'roster') || plain(room.roster), `${label}: roster must be an object`);

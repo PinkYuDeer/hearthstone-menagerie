@@ -67,7 +67,7 @@ function ready(room, payload) {
 /** @param {DraftRoom} room */
 function roundReferees(room) {
   const referees = [...(room.current.records.decisions.referees ?? [])];
-  for (const judge of room.judges ?? []) {
+  for (const judge of room.roster?.judges ?? []) {
     if (!referees.some(referee => referee.name === judge.name)) referees.push({ id: judge.id, name: judge.name,
       role: judge.name === room.god?.name ? 'god' : 'auxiliary',
       ...(judge.joinedAt ? { joinedAt: judge.joinedAt } : {}) });

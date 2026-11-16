@@ -27,7 +27,7 @@ export function authenticate(sessions, room, supplied, capability, capabilities)
   if (!session) reject('请先选择身份登录', 403);
   const player = session.role === 'player' && room.players?.find(row => row.sessionToken === token
     && (row.membership ?? 'active') === 'active');
-  const judge = session.role === 'judge' && room.judges?.find(row => row.id === session.id
+  const judge = session.role === 'judge' && room.roster?.judges?.find(row => row.id === session.id
     || row.name === session.name);
   return Object.freeze({ role: judge ? 'judge' : player ? 'player' : 'observer',
     id: judge?.id ?? player?.id ?? session.id ?? token, name: session.name,

@@ -45,7 +45,7 @@ export function godServiceEvents(history) {
       const referees = round.records?.decisions?.referees;
       const participants = Array.isArray(referees) ? referees : [
         { name: primaryName, role: 'god' },
-        ...(Array.isArray(room.judges) ? room.judges : []).filter(judge => {
+        ...(Array.isArray(room.roster?.judges) ? room.roster.judges : []).filter(judge => {
           const joinedAt = timestamp(judge?.joinedAt);
           return !joinedAt || joinedAt <= earnedAt;
         }).map(judge => ({ name: judge?.name, role: 'auxiliary' })),

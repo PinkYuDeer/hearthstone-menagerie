@@ -39,7 +39,7 @@ test('lifecycle G12/G13: current list permits start; stale list is rejected', ()
   const payload = { skipPregamePlayerIds: current.waitingIds };
   const before = JSON.stringify(raw(s));
   const state = recordDeclarationWaivers(raw(s), changed, 'pregame', 'playing', payload,
-    { id: 'start', at: 'command-time', actorRole: 'judge', actorId: raw(s).judges[0].id });
+    { id: 'start', at: 'command-time', actorRole: 'judge', actorId: raw(s).roster.judges[0].id });
   assert.equal(JSON.stringify(raw(s)), before);
   s.act('start_game', payload);
   assert.equal(raw(s).phase, 'playing'); assert.ok(Object.keys(state).length);
@@ -88,7 +88,7 @@ test('lifecycle G14/G15: real review and current waiver permit settlement and co
   // Pure shadow transaction output is handed to the next derivation; the real
   // engine remains on the old authority until release stage5a.
   const state = recordDeclarationWaivers(raw(s), approved, 'postgame', 'settlement', payload,
-    { id: 'prepare', at: 'command-time', actorRole: 'judge', actorId: raw(s).judges[0].id });
+    { id: 'prepare', at: 'command-time', actorRole: 'judge', actorId: raw(s).roster.judges[0].id });
   s.act('prepare_settlement', payload);
   assert.equal(evaluateLifecycleAction(raw(s), derive(s, state), 'confirm_settlement').ok, true);
   const back = evaluateLifecycleAction(raw(s), derive(s, state), 'back_to_results');
@@ -136,7 +136,7 @@ test('declaration waiver: empty first scope is recorded → command ID cannot la
   const s = secondRound(['deer', 'elephant', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog'],
     'turtle');
   const q = declare(s, { targetId: s.id(1) }), first = derive(s);
-  const tx = { id: 'empty-start-command', at: 'old-time', actorRole: 'judge', actorId: raw(s).judges[0].id };
+  const tx = { id: 'empty-start-command', at: 'old-time', actorRole: 'judge', actorId: raw(s).roster.judges[0].id };
   const state = recordDeclarationWaivers(raw(s), first, 'pregame', 'playing', { skipPregamePlayerIds: [] }, tx);
   s.act('withdraw_skill', { requestId: q.id }, s.players[0]);
   assert.throws(() => recordDeclarationWaivers(raw(s), derive(s, state), 'pregame', 'playing',
@@ -177,7 +177,7 @@ test('declaration waiver: same command replays unchanged; declaration then withd
   const s = secondRound(['deer', 'elephant', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog'],
     'turtle');
   const first = derive(s), payload = { skipPregamePlayerIds: [s.id(0)] };
-  const tx = { id: 'start-command', at: 'original-time', actorRole: 'judge', actorId: raw(s).judges[0].id };
+  const tx = { id: 'start-command', at: 'original-time', actorRole: 'judge', actorId: raw(s).roster.judges[0].id };
   const state = recordDeclarationWaivers(raw(s), first, 'pregame', 'playing', payload, tx);
   assert.deepEqual(recordDeclarationWaivers(raw(s), first, 'pregame', 'playing', payload, tx), state);
   assert.deepEqual(recordDeclarationWaivers(raw(s), derive(s, state), 'pregame', 'playing', payload, tx), state);

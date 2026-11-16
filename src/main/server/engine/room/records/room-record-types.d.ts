@@ -67,9 +67,10 @@ export interface OfflineDeparture {
   playerId: PlayerId; name: string; seat: number; departedAt: string; playerSnapshot: RosterPlayerSnapshot; total: number;
 }
 export interface RosterMembershipChange { type: MembershipChangeKind; playerId: PlayerId; name: string; at: string }
+export interface RosterJudge { id: string; name?: string; joinedAt?: string }
 export interface RoomRoster {
   creator?: RoomCreator; hostName?: string; formerPlayers?: RosterPlayerSnapshot[]; seatHistory?: Record<string, RosterSeatHistory>;
-  offlineDepartures?: Record<PlayerId, OfflineDeparture>; lastMembershipChange?: RosterMembershipChange;
+  offlineDepartures?: Record<PlayerId, OfflineDeparture>; lastMembershipChange?: RosterMembershipChange; judges?: RosterJudge[];
 }
 export interface DraftRoom {
   id: string; roundNumber: number;
@@ -104,7 +105,7 @@ export type DraftLeafPatch = {
   [K in keyof DraftRecords as `current.records.draft.${K}`]?: DraftRecords[K];
 };
 type PendingCurrentPath = `current.${Exclude<keyof DraftRoom['current'], 'records' | 'god'> & string}`;
-type PendingRootPath = 'roundNumber' | 'players' | 'judges' | 'god' | 'betaGameAttempts';
+type PendingRootPath = 'roundNumber' | 'players' | 'god' | 'betaGameAttempts';
 export type DeclarationLeafPatch = {
   'current.records.declarations.uses'?: DeclarationRecords['uses'];
   'current.records.declarations.diceRolls'?: DeclarationRecords['diceRolls'];
@@ -116,6 +117,7 @@ export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafP
     'roster.creator'?: RoomRoster['creator']; 'roster.hostName'?: RoomRoster['hostName'];
     'roster.formerPlayers'?: RoomRoster['formerPlayers']; 'roster.seatHistory'?: RoomRoster['seatHistory'];
     'roster.offlineDepartures'?: RoomRoster['offlineDepartures']; 'roster.lastMembershipChange'?: RoomRoster['lastMembershipChange'];
+    'roster.judges'?: RoomRoster['judges'];
     current?: DraftRoom['current']; rounds?: DraftRound[] };
 export interface DraftCommandResult { patch?: DraftRecordPatch; changed?: boolean }
 

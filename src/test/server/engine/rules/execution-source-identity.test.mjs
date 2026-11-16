@@ -87,7 +87,7 @@ test('archived execution outlet authenticates the exact Q root, every audience a
     ...(row.content.executionRange ? { executionRange: row.content.executionRange } : {}),
     actorRole: 'judge', actorId: 'judge', at };
   const completed = recordObligationReceipt(reconcileObligations([row]), confirmation)[row.key];
-  const room = { id: scope.roomId, roundNumber: scope.roomRound, judges: [{ id: 'judge' }],
+  const room = { id: scope.roomId, roundNumber: scope.roomRound, roster: { judges: [{ id: 'judge' }] },
     current: { confirmedAt: at, records: { receipts: { executionConfirmations: [], obligations: {
       [row.key]: { generation: 1, receipts: completed.receipts,
         history: [{ kind: 'defined', generation: 1, scope, definition: row }] },

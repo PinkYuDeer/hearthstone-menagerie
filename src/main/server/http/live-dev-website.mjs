@@ -64,7 +64,7 @@ export function websiteRecordsForDev(room, governance = []) {
     for (const [i, notice] of (snapshot.notices ?? []).entries()) add('provenance', 'notification', notice.id ?? `notice:${n}:${i}`, notice, n, notice.status);
   }
   add('scoring', 'tournament_totals', `totals:${room.id}`, { totals: room.totals ?? {}, baseScores: room.meta?.baseScores ?? [], winnerIds: room.winnerIds ?? [] }, currentNumber, room.phase === 'finished' ? 'confirmed' : 'current');
-  for (const judge of room.judges ?? []) add('governance', 'room_judge', judge.id, {
+  for (const judge of room.roster?.judges ?? []) add('governance', 'room_judge', judge.id, {
     id: judge.id, name: judge.name, joinedAt: judge.joinedAt,
     qualification: null, note: '房间身份不证明有效裁判证或等级。',
   }, currentNumber, 'observed');

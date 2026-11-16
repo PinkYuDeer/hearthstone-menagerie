@@ -83,7 +83,7 @@ function sameInstruction(event, row, ctx, room) {
     && event.digest === row.digest && event.generation === row.generation && event.useId === row.useId && event.instanceId === row.instanceId
     && isDeepStrictEqual(event.scope, ctx.scope) && isDeepStrictEqual(event.audience, row.audience)
     && isDeepStrictEqual(event.executionRange ?? null, obligationExecutionRange(row.content) ?? null)
-    && event.actor?.role === 'judge' && room.judges.some(judge => judge.id === event.actor.id)
+    && event.actor?.role === 'judge' && (room.roster?.judges ?? []).some(judge => judge.id === event.actor.id)
     && typeof event.id === 'string' && event.id && typeof event.at === 'string' && event.at
     && Array.isArray(event.playerIds) && event.playerIds.length && new Set(event.playerIds).size === event.playerIds.length
     && event.playerIds.every(id => row.audience.includes(id)) && event.source === 'complete_skill_collaboration';

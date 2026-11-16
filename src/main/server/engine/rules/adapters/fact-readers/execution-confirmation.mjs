@@ -40,7 +40,7 @@ function bound(room, row, evidence) {
     && sameScope(evidence.scope, roomScope(room)) && same(evidence.audience, row.audience)
     && (obligationExecutionRange(row.content) ? same(evidence.executionRange, obligationExecutionRange(row.content)) : evidence.executionRange == null);
 }
-const judge = (room, id) => text(id) && (room.judges ?? []).some(row => row.id === id);
+const judge = (room, id) => text(id) && (room.roster?.judges ?? []).some(row => row.id === id);
 /** @param {DraftRoom} room @param {RAMProjectedObligation} row @param {ExecutionConfirmation} event */
 export function executionEventMatches(room, row, event) {
   return bound(room, row, event) && event.state === 'active' && event.kind === 'executionConfirmation'

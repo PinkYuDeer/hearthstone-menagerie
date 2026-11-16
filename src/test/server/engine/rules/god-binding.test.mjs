@@ -18,7 +18,7 @@ const boardPlayers = (order = ids) => order.map((playerId, index) => ({ playerId
 function room() {
   return { id: 'god-binding', roundNumber: 1, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
-    judges: [{ id: 'judge' }], meta: { baseScores: [9, 7, 6, 5, 4, 3, 2, 1] }, god: { id: 'god', name: 'God' },
+    roster: { judges: [{ id: 'judge' }] }, meta: { baseScores: [9, 7, 6, 5, 4, 3, 2, 1] }, god: { id: 'god', name: 'God' },
     current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  draft: { ...createDraftRecords({ rulesVersion: '1013' }), godAnimalKey: 'cat' }, declarations: createDeclarationRecords() , facts: { ...createFactRecords(), physicalPlacements: [], entries: [] }},
        god: {},
        combatEvents: [], battleReports: [] } };
