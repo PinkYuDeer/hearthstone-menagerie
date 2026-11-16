@@ -22,7 +22,7 @@ function botRoomAtRoundTwoDraft() {
   const judge = engine.createSession({ role: 'judge', name: 'PoolJudge#1111' });
   const room = engine.createRoom(judge.token, { title: 'allowed pool draft', plannedRounds: 3 });
   const human = engine.createSession({ role: 'player', name: 'PoolHuman#2222' });
-  engine.action(room.id, human.token, { type: 'join', seat: 8, revision: engine.getPrivateRoom(room.id).revision });
+  engine.action(room.id, human.token, { type: 'join', seat: 8, revision: engine.roomRevision(room.id) });
   startJudgeTestBots(engine, room.id, judge);
   assert.deepEqual(engine.getPrivateRoom(room.id).meta.settings.allowedAnimalKeys, POOL);
   const controller = new DemoController(engine, { random });

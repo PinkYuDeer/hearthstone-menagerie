@@ -295,7 +295,7 @@ test('stored interruption is excluded by score adapter and record review project
     'player-B': { token: 'player-B', id: 'B', name: 'B', role: 'player' },
   } }, { ruleSet: f.rules, id: () => `interruption-audit-${++auditId}`, now: () => f.s.at });
   const command = { type: 'confirm_ability_interruptions', useIds: ['interrupted'],
-    revision: engine.getPrivateRoom(room.id).revision, operationId: 'confirm-interruption-audit-01' };
+    revision: engine.roomRevision(room.id), operationId: 'confirm-interruption-audit-01' };
   assert.throws(() => engine.action(room.id, 'player-B', command), { status: 403 });
   engine.action(room.id, 'judge', command);
   const interruption = engine.storedRoom(room.id).current.records.decisions.declarationReviews.find(row => row.id === 'interrupted').interruption;
@@ -303,7 +303,7 @@ test('stored interruption is excluded by score adapter and record review project
   assert.equal(interruption.sourceUseId, 'suppress');
   assert.equal(interruption.audit.actor.role, 'judge');
   engine.action(room.id, 'judge', { type: 'resolve_skill', requestId: 'suppress', approved: false,
-    revision: engine.getPrivateRoom(room.id).revision, operationId: 'withdraw-suppression-source-01' });
+    revision: engine.roomRevision(room.id), operationId: 'withdraw-suppression-source-01' });
   const stored = engine.storedRoom(room.id), result = deriveScores(f.rules, stored);
   assert.deepEqual(result.activations, []);
   assert.equal(result.records.declarations.uses.filter(row => row.id === 'interrupted').length, 1);

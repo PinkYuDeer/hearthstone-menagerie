@@ -96,7 +96,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
       if (payload.type !== 'start_beta_test') throw new RoomError('不支持的伴侣操作', 400);
       const actor = engine.session(bearer(request));
       const result = await transaction(id, () => {
-        if (payload.revision !== storedRoom(id).revision) throw new RoomError('房间已更新，请核对后重试', 409);
+        if (payload.revision !== engine.roomRevision(id)) throw new RoomError('房间已更新，请核对后重试', 409);
         startJudgeTestBots(engine, id, actor);
         return engine.getRoom(id);
       }, room => publish(room), { trackSessions: true });

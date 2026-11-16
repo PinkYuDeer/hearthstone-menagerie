@@ -64,7 +64,7 @@ export function fillBetaTestSeats(engine, room, actor) {
     // A hidden room-specific session identity avoids name-based seat recovery
     // accidentally merging two rooms' 人机1. Only the player label is public.
     const session = engine.createSession({ role: 'player', name: `测试${randomBytes(7).toString('hex')}#${seat}` });
-    try { engine.action(roomId, session.token, { type: 'join', seat, revision: engine.storedRoom(roomId).revision }); }
+    try { engine.action(roomId, session.token, { type: 'join', seat, revision: engine.roomRevision(roomId) }); }
     catch (error) { throw error; }
     let playerId = null;
     editRoom(engine, roomId, record => {
@@ -125,7 +125,7 @@ export function tickBetaTestBots(engine, room, projections = []) {
       waiting.push({ playerId: plan.playerId, type: plan.payload.type, reason: error.message });
     }
   }
-  return { changed: roomChanged || engine.storedRoom(roomId).revision !== initialRevision, actions, waiting };
+  return { changed: roomChanged || engine.roomRevision(roomId) !== initialRevision, actions, waiting };
 }
 
 export function vacantTestBots(room) {

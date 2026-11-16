@@ -21,7 +21,7 @@ function game({ plannedRounds = 1, guard = false, beta = false } = {}) {
   const roomId = engine.createRoom(judge.token, { title: 'Synthetic public settlement flow', plannedRounds }).id;
   const players = [];
   const raw = () => engine.getPrivateRoom(roomId);
-  const act = (type, payload = {}, session = judge) => engine.action(roomId, session.token, { type, revision: raw().revision, ...payload });
+  const act = (type, payload = {}, session = judge) => engine.action(roomId, session.token, { type, revision: engine.roomRevision(roomId), ...payload });
   for (let seat = 1; seat <= 8; seat++) {
     const session = engine.createSession({ name: `SettlementPlayer${seat}#1`, role: 'player' }); players.push(session); act('join', { seat }, session);
   }
@@ -297,7 +297,7 @@ test('a room restored without its stored projection cannot be validated into a s
     derive(set, input) { calls++; if (armed) throw new Error('validation must not derive'); return deriveScores(set, input); } });
   armed = true; const before = calls;
   assert.equal(other.getPrivateRoom(f.roomId).current.ruleProjection, undefined);
-  assert.throws(() => other.action(f.roomId, f.judge.token, { type: 'confirm_settlement', revision: other.getPrivateRoom(f.roomId).revision }), { status: 409 });
+  assert.throws(() => other.action(f.roomId, f.judge.token, { type: 'confirm_settlement', revision: other.roomRevision(f.roomId) }), { status: 409 });
   assert.equal(calls, before);
 });
 

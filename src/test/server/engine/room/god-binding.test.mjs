@@ -25,7 +25,7 @@ function setup({ roundNumber = 1, manual = null, order = null, withUse = false }
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { now: () => at,
     id: () => `god-event-${++sequence}`, derive: (set, value) => deriveScores(set, value) });
   const act = (type, payload = {}) => engine.action('room', 'judge',
-    { type, revision: engine.getPrivateRoom('room').revision, ...payload });
+    { type, revision: engine.roomRevision('room'), ...payload });
   return { engine, ids, act, raw: () => engine.getPrivateRoom('room') };
 }
 const notifyGenerations = raw => Object.values(raw.current.records.receipts.obligations ?? {})

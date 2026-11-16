@@ -26,7 +26,7 @@ export function roomReader(engine) {
     return view;
   };
   return {
-    revision: id => engine.roomState(id)?.revision ?? engine.getPrivateRoom(id).revision,
+    revision: id => engine.roomRevision(id),
     room: (id, token = null) => read(id, `public:${token}`, () => engine.getRoom(id, token)),
     privateRoom: id => read(id, 'private', () => engine.getPrivateRoom(id)),
   };

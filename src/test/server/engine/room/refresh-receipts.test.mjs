@@ -30,16 +30,17 @@ test('real notification receipts make an automatic entry declaration ineligible 
   const f = fixture(), raw = () => f.engine.getPrivateRoom('room');
   assert.equal(f.engine.animalRefreshAvailability(raw(), 'A').available, true);
   const beforeQueries = f.calls();
-  f.engine.action('room', null, { type: 'deliver_refresh_test', revision: raw().revision }, f.delivery);
+  f.engine.action('room', null, { type: 'deliver_refresh_test', revision: f.engine.roomRevision('room') }, f.delivery);
   assert.equal(f.calls() - beforeQueries, 1);
   const work = Object.values(raw().current.obligations).filter(row => row.useId === 'entry-use' && row.kind === 'notify');
   assert.equal(work.length, 7);
   assert.ok(work.every(row => row.state === 'completed' && row.receipts.length === 1));
   const before = f.engine.serialize(), calls = f.calls(), rolls = f.rolls();
-  assert.equal(f.engine.animalRefreshAvailability(raw(), 'A').available, false);
+  const current = raw();
+  assert.equal(f.engine.animalRefreshAvailability(current, 'A').available, false);
   assert.equal(f.calls(), calls);
-  assert.throws(() => f.engine.action('room', 'player-A', { type: 'refresh_animal', revision: raw().revision,
-    expectedAnimalKey: raw().current.records.draft.picks.A, operationId: 'refresh-after-delivery-0001' }), { status: 409 });
+  assert.throws(() => f.engine.action('room', 'player-A', { type: 'refresh_animal', revision: current.revision,
+    expectedAnimalKey: current.current.records.draft.picks.A, operationId: 'refresh-after-delivery-0001' }), { status: 409 });
   assert.equal(f.calls(), calls); assert.equal(f.rolls(), rolls);
   assert.deepEqual(f.engine.serialize(), before);
 });

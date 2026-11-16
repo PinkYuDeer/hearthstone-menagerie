@@ -12,7 +12,7 @@ function create(input) {
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { derive(set, value) {
     calls++; return deriveScores(set, value);
   } });
-  const actions = (type, payload = {}) => engine.action('room', 'judge', { type, revision: engine.getPrivateRoom('room').revision, ...payload });
+  const actions = (type, payload = {}) => engine.action('room', 'judge', { type, revision: engine.roomRevision('room'), ...payload });
   return { engine, actions, calls: () => calls, raw: () => engine.getPrivateRoom('room') };
 }
 function god(input, animal, host = 'D') {

@@ -18,7 +18,7 @@ function setup(extra = {}) {
   const room = engine.createRoom(judge.token, { title: 'Synthetic rooms', plannedRounds: 3 });
   const player = name => engine.createSession({ name, role: 'player' });
   const act = (session, type, payload = {}, id = room.id) => engine.action(id, session.token,
-    { type, revision: engine.getPrivateRoom(id).revision, ...payload });
+    { type, revision: engine.roomRevision(id), ...payload });
   return { engine, judge, room, player, act, calls: () => calls };
 }
 

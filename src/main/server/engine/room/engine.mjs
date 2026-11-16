@@ -1,7 +1,7 @@
 /** Minimal new command container; business commands are registered in steps 5–12.
  * It neither subclasses nor delegates to the retired old room engine. */
 import { initializeEngine, restoreEngine, snapshotEngine, snapshotPersistentEngine, rollbackEngineState,
-  queryRoom, querySession, queryRoomIds, queryRoomState,
+  queryRoom, querySession, queryRoomIds, queryRoomRevision, queryRoomState,
   queryRoomStates, queryStoredRoom, querySessionStates, queryOptionalSession, rollbackRoomState, rollbackSessionStates,
   runCommand, runContainer, queryOptions, runServerCommand, runIngestCommand } from '#server/engine/room/command.mjs';
 import { randomInt } from 'node:crypto';
@@ -84,6 +84,7 @@ export class RoomEngine {
   }
   getPrivateRoom(id) { return queryRoom(this, id, null, true); }
   getRoom(id, token = null) { return queryRoom(this, id, token); }
+  roomRevision(id) { return queryRoomRevision(this, id); }
   /** Frozen RAM views retain the last committed projection for reads and rollback. */
   roomIds() { return queryRoomIds(this); }
   roomState(id) { return queryRoomState(this, id); }

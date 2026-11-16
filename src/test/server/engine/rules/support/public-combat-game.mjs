@@ -17,7 +17,7 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `公开战斗选手${index + 1}`, role: 'player' }));
   const roomId = engine.createRoom(judge.token, { title: '公开战斗规则场景', plannedRounds, settings }).id;
   const room = () => engine.getPrivateRoom(roomId);
-  const action = (actor, type, payload = {}) => engine.action(roomId, actor.token, { type, ...payload, revision: room().revision });
+  const action = (actor, type, payload = {}) => engine.action(roomId, actor.token, { type, ...payload, revision: engine.roomRevision(roomId) });
   for (const [index, actor] of actors.entries()) action(actor, 'join', { seat: index + 1 });
   const ids = room().players.map(player => player.id), used = new Set([...Object.values(picks), godAnimal]);
   const animalKeys = ids.map((_id, index) => {

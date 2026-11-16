@@ -21,7 +21,7 @@ function fixture({ viper = false } = {}) {
     derive(set, value) { calls++; return deriveScores(set, value); }, now: () => at, id: () => `ingest-server-${++counter}` });
   const raw = () => engine.getPrivateRoom('room');
   const act = (type, payload = {}, token = 'judge', capability = null) => engine.action('room', token,
-    { type, revision: raw().revision, ...payload }, capability);
+    { type, revision: engine.roomRevision('room'), ...payload }, capability);
   if (viper) for (const [index, playerId] of ids.entries()) act('record_rule_fact', {
     kind: 'placement.final', key: { playerId }, value: { rank: index + 1 },
     operationId: `ingest-score-placement-${playerId}-0001` });

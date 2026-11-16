@@ -13,7 +13,7 @@ function setup() {
   const judge = engine.createSession({ role: 'judge', name: 'PlayingJudge#1' });
   const room = engine.createRoom(judge.token, { title: 'Synthetic physical playing' });
   const players = [], act = (type, payload = {}, actor = judge) => engine.action(room.id, actor.token,
-    { type, revision: engine.getPrivateRoom(room.id).revision, ...payload });
+    { type, revision: engine.roomRevision(room.id), ...payload });
   for (let seat = 1; seat <= 8; seat++) {
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session);
     act('join', { seat }, session);

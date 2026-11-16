@@ -139,7 +139,7 @@ function interruptionFixture({ live = true } = {}) {
     }, now: () => at, id: () => `selected-interruption-${++sequence}` });
   calls = 0;
   const act = (type, payload, token = 'judge') => engine.action('room', token,
-    { type, revision: engine.getPrivateRoom('room').revision, ...payload });
+    { type, revision: engine.roomRevision('room'), ...payload });
   return { engine, act, ruleSet, calls: () => calls, raw: () => engine.getPrivateRoom('room') };
 }
 

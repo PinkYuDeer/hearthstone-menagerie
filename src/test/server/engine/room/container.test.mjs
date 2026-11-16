@@ -79,6 +79,10 @@ test('frozen read interfaces expose no-copy room/session views without blocking 
   assert.deepEqual(f.engine.roomIds(), [created.id]);
   assert.equal(JSON.stringify(f.engine.roomState(created.id)), JSON.stringify(snapshot.rooms[created.id]));
   assert.equal(f.engine.roomState('missing'), null);
+  const derives = f.calls();
+  assert.equal(f.engine.roomRevision(created.id), created.revision);
+  assert.throws(() => f.engine.roomRevision('missing'), { status: 404 });
+  assert.equal(f.calls(), derives);
   assert.equal(f.engine.findSession('missing'), null);
   assert.ok(Object.isFrozen(f.engine.roomState(created.id)));
   assert.ok(Object.isFrozen(f.engine.roomState(created.id).current));

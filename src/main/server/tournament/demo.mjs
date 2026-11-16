@@ -75,6 +75,7 @@ export class DemoEngine {
   getPrivateRoom(id) { return this.engine.getPrivateRoom(id); }
   roomState(id) { return this.engine.roomState(id); }
   storedRoom(id) { return this.engine.storedRoom(id); }
+  roomRevision(id) { return this.engine.roomRevision(id); }
   findSession(token) { return this.engine.findSession(token); }
   isJudge(room, actor) { return this.engine.isJudge(room, actor); }
   judge(room, actor) { return this.engine.judge(room, actor); }
@@ -179,7 +180,7 @@ export class DemoController {
   act(roomId, token, payload) {
     let revision = this.revisions.get(roomId);
     if (revision == null) {
-      revision = this.engine.storedRoom(roomId).revision;
+      revision = this.engine.roomRevision(roomId);
       this.revisions.set(roomId, revision);
     }
     const result = this.engine.action(roomId, token, { ...payload, revision });

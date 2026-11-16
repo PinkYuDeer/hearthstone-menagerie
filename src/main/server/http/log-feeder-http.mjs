@@ -53,7 +53,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
       let blocked = null;
       try {
         await transaction(id, () => {
-          engine.action(id, token, { type: 'restart_beta_game', revision: engine.storedRoom(id).revision });
+          engine.action(id, token, { type: 'restart_beta_game', revision: engine.roomRevision(id) });
           return engine.getRoom(id);
         }, result => publish(result));
         // Then the judge's "确认赛前准备，进入游戏" with the current not-yet-used

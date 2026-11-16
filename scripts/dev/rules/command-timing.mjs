@@ -60,9 +60,6 @@ function roomEngine(animal, probe, wrappedDerive) {
   return new RoomEngine({ sessions: sessions(), rooms: { [room.id]: room } },
     { ...options(), commands, ...(wrappedDerive ? { derive: wrappedDerive } : {}) });
 }
-function revision(engine, id) {
-  return engine.getPrivateRoom(id).revision;
-}
 function payload(index, probe = false) {
   return probe ? { type: PROBE, note: `Synthetic probe note ${index + 1}` }
     : { type: 'revise_rule_fact', operationId: `synthetic-clock-revision-${String(index + 1).padStart(3, '0')}`,
@@ -76,7 +73,7 @@ function runSequence(engine, animal, kind, meter = null) {
   const id = `timing-${animal}`, rows = [];
   for (let index = 0; index < COUNT; index++) {
     const command = payload(index, kind === 'synthetic-probe');
-    command.revision = revision(engine, id);
+    command.revision = engine.roomRevision(id);
     const before = meter?.value ?? 0, start = performance.now();
     try {
       engine.action(id, TOKEN, command);

@@ -521,6 +521,12 @@ export function querySession(engine, token) {
 export function queryRoomIds(engine) {
   return Object.freeze(Object.keys(runtime(engine).state.rooms));
 }
+/** A version check needs neither a room snapshot nor resolved observations. */
+export function queryRoomRevision(engine, roomId) {
+  const room = lookup(runtime(engine).state.rooms, roomId);
+  if (!room) reject('房间不存在', 404);
+  return room.revision;
+}
 /** The stored record itself, frozen, for read-only callers; a missing room is the same 404 as a full read. */
 export function queryStoredRoom(engine, roomId) {
   const room = lookup(runtime(engine).state.rooms, roomId); if (!room) reject('房间不存在', 404); return readonly(room);

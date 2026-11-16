@@ -126,7 +126,7 @@ test('reconcileRules actual board extractor exception: prepared catalog card loo
 test('reconcileRules private server entry: browser roles, forged options and wrong scope cannot admit evidence', () => {
   const f = fixture(), snapshot = seal(f.input, [recruit(3)]), before = f.engine.serialize(), calls = f.calls();
   for (const token of ['judge', 'player-A']) assert.throws(() => f.engine.action('room', token,
-    { type: 'reconcile_rules', revision: f.raw().revision, snapshot }), { status: 403 });
+    { type: 'reconcile_rules', revision: f.engine.roomRevision('room'), snapshot }), { status: 403 });
   assert.throws(() => f.engine.reconcileRules('room', snapshot, { actor: 'judge' }), TypeError);
   assert.throws(() => f.engine.reconcileRules('room', snapshot, { getVerifiedCardCatalog: {} }), TypeError);
   const bad = structuredClone(snapshot); bad.digest = '0'.repeat(64);

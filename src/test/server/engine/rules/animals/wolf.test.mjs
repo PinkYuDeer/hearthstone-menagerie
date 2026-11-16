@@ -187,7 +187,7 @@ test('wolf production registrations: pending report → preserve unknown need an
   } }, { ruleSet: declarationRules, id: () => `pending-report-${++sequence}`, now: () => builder.at });
   engine.action(seeded.id, 'player-C', { type: 'record_combat', skillRequestId: 'pending-source',
     killerId: 'A', victimId: 'B', gameRound: 10, lethal: true,
-    revision: engine.getPrivateRoom(seeded.id).revision, operationId: 'pending-wolf-physical-kill-01' });
+    revision: engine.roomRevision(seeded.id), operationId: 'pending-wolf-physical-kill-01' });
   const room = engine.storedRoom(seeded.id), report = room.current.records.decisions.reportReviews.combatClaims[0];
   assert.equal(report.status, 'pending');
   const before = structuredClone(room), result = deriveScores(declarationRules, room);

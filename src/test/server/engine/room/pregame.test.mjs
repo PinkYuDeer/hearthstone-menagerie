@@ -13,7 +13,7 @@ function setup(animal = 'deer', extra = {}) {
   const room = engine.createRoom(judge.token, { title: 'Synthetic pregame' });
   const players = [];
   const act = (session, type, payload = {}) => engine.action(room.id, session?.token ?? null,
-    { type, revision: engine.getPrivateRoom(room.id).revision, ...payload });
+    { type, revision: engine.roomRevision(room.id), ...payload });
   for (let seat = 1; seat <= 8; seat++) {
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session); act(session, 'join', { seat });
   }

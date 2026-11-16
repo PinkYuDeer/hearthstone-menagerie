@@ -23,7 +23,7 @@ function setup({ seed = 29, clock = Date.parse(at), options = {} } = {}) {
   const controller = new DemoController(engine, { random });
   for (let seat = 0; seat < 8; seat++) controller.fillSeat(room.id, judge.token);
   const view = () => engine.getRoom(room.id, judge.token);
-  const act = (type, payload = {}, token = judge.token) => engine.action(room.id, token, { type, revision: engine.getPrivateRoom(room.id).revision, ...payload });
+  const act = (type, payload = {}, token = judge.token) => engine.action(room.id, token, { type, revision: engine.roomRevision(room.id), ...payload });
   const advance = milliseconds => { clock += milliseconds; };
   return { engine, judge, room, controller, view, act, advance };
 }
@@ -134,7 +134,7 @@ test('the recorded game clock opens the rabbit receipt window for a real acknowl
   const players = [];
   for (let seat = 1; seat <= 8; seat++) {
     const session = engine.createSession({ role: 'player', name: `Rabbit${seat}#${seat}` }); players.push(session);
-    engine.action(room.id, session.token, { type: 'join', seat, revision: engine.getPrivateRoom(room.id).revision });
+    engine.action(room.id, session.token, { type: 'join', seat, revision: engine.roomRevision(room.id) });
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id];
   raw.phase = 'playing';
@@ -142,7 +142,7 @@ test('the recorded game clock opens the rabbit receipt window for a real acknowl
   setDeclarations(raw, { uses: [submittedUse({ id: 'rabbit-use', playerId: raw.players[0].id, animalKey: 'rabbit', kind: 'use', payload: { gameRound: 3, effectiveRound: 4 }, submittedAt: at })], reviews: [{ id: 'rabbit-use', status: 'approved', reviewAuthority: 'system', approvedAt: at, resolvedAt: at, judgeUpdates: [], evidenceRevision: 0 }] });
   engine.restore(saved);
   const act = (session, type, payload = {}) => engine.action(room.id, session.token,
-    { type, revision: engine.getPrivateRoom(room.id).revision, ...payload });
+    { type, revision: engine.roomRevision(room.id), ...payload });
   const privateRoom = () => engine.getPrivateRoom(room.id);
   act(judge, 'notify_skill', { requestId: 'rabbit-use' });
   assert.throws(() => act(players[1], 'acknowledge_skill_collaboration', { requestId: 'rabbit-use' }), { status: 409 });

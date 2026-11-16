@@ -32,7 +32,7 @@ export function evidenceGame(animalKey, {
   const roomId = engine.createRoom(judge.token, { title: `Synthetic evidence ${animalKey}` }).id;
   const actors = [];
   const raw = () => engine.getPrivateRoom(roomId);
-  const act = (actor, type, payload = {}) => engine.action(roomId, actor.token, { type, ...payload, revision: raw().revision });
+  const act = (actor, type, payload = {}) => engine.action(roomId, actor.token, { type, ...payload, revision: engine.roomRevision(roomId) });
   for (let index = 0; index < 8; index++) {
     const actor = engine.createSession({ role: 'player', name: `EvidencePlayer${index + 1}#1` }); actors.push(actor); act(actor, 'join', { seat: index + 1 });
   }

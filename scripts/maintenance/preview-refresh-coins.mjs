@@ -33,7 +33,7 @@ const id = engine.createRoom(judge.token, {title: '刷新币 · 交互预览', p
 const room = () => engine.getPrivateRoom(id);
 // Keep the browser's preview link valid when resetting the disposable fixture.
 room().meta.joinCode = '98N74R';
-const action = (actor, type, payload = {}) => engine.action(id, actor.token, {type, ...payload, revision: room().revision});
+const action = (actor, type, payload = {}) => engine.action(id, actor.token, {type, ...payload, revision: engine.roomRevision(id)});
 actors.forEach((actor, index) => action(actor, 'join', {seat: index + 1}));
 action(judge, 'draw');
 room().current.records.draft.drawStartedAt = new Date(Date.now() - 15000).toISOString();
@@ -50,7 +50,7 @@ const pickId = engine.createRoom(judge.token, {title: '众选 · 就绪交互预
 const pickRoom = () => engine.getPrivateRoom(pickId);
 pickRoom().meta.joinCode = 'P1CK02';
 const pickAction = (actor, type, payload = {}) => engine.action(pickId, actor.token, {
-  type, ...payload, revision: pickRoom().revision,
+  type, ...payload, revision: engine.roomRevision(pickId),
 });
 actors.forEach((actor, index) => pickAction(actor, 'join', {seat: index + 1}));
 pickAction(judge, 'draw');

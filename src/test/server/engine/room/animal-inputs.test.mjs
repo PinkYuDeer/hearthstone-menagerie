@@ -47,7 +47,7 @@ function fixture({ invalidUse = false } = {}) {
   const instanceId = instanceIdFor('native', 'A', 'cat');
   const payload = { instanceId, useId: 'input-use', registrationId: 'ballot', participant: { kind: 'player', id: 'A' }, payload: { vote: true } };
   const action = (fields = {}, token = 'player-A') => engine.action('room', token, { type: 'record_animal_input',
-    revision: engine.getPrivateRoom('room').revision, ...payload, ...fields });
+    revision: engine.roomRevision('room'), ...payload, ...fields });
   return { engine, action, payload, instanceId, registration, observedContexts, ruleSet };
 }
 
@@ -95,7 +95,7 @@ test('registered animal input: invalid active source fails; qualified inputs sur
   const snapshot = f.engine.serialize();
   assert.equal(f.engine.getRoom('room', 'observer').current.abilityInputs?.length ?? 0, 0);
   assert.deepEqual(f.engine.serialize(), snapshot);
-  f.engine.action('room', 'judge', { type: 'confirm_settlement', revision: f.engine.getPrivateRoom('room').revision });
+  f.engine.action('room', 'judge', { type: 'confirm_settlement', revision: f.engine.roomRevision('room') });
   const finished = f.engine.getPrivateRoom('room');
   assert.equal(finished.phase, 'finished');
   assert.equal(finished.rounds[0].records.facts.abilityInputs.length, 1);

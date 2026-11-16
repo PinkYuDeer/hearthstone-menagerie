@@ -24,7 +24,7 @@ test('concession registered input: judge-only bool correction survives real arch
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, options);
   const action = (payload = {}, token = 'judge') => engine.action('room', token, { type: 'record_animal_input',
     instanceId: 'native:H:rooster', registrationId: 'concession', payload: { conceded: true },
-    revision: engine.getPrivateRoom('room').revision, ...payload });
+    revision: engine.roomRevision('room'), ...payload });
   const before = engine.serialize();
   assert.throws(() => action({}, 'player-H'), { status: 403 });
   assert.throws(() => action({ payload: { conceded: 'yes' } }), { status: 400 });
@@ -34,7 +34,7 @@ test('concession registered input: judge-only bool correction survives real arch
   const rows = engine.getPrivateRoom('room').current.records.facts.abilityInputs;
   assert.equal(rows.length, 2); assert.equal(rows[1].supersedesId, rows[0].id);
   assert.equal(rows[0].payload.conceded, true); assert.equal(rows[1].payload.conceded, false);
-  engine.action('room', 'judge', { type: 'confirm_settlement', revision: engine.getPrivateRoom('room').revision });
+  engine.action('room', 'judge', { type: 'confirm_settlement', revision: engine.roomRevision('room') });
   const finished = engine.getPrivateRoom('room'); assert.equal(finished.phase, 'finished');
   assert.equal(finished.rounds[0].records.facts.abilityInputs.length, 2);
   const reader = createGameplayAchievementReader({ animals: [rooster] });

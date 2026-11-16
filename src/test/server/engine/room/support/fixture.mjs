@@ -52,7 +52,7 @@ export function setup(commands = [command()], options = {}, input = room()) {
   const restoredCalls = calls.splice(0);
   return { engine, calls, seen, restoredCalls,
     act(type = commands[0].type, payload = {}, token = 'judge', capability = null) {
-      return engine.action('room', token, { type, revision: engine.getPrivateRoom('room').revision, ...payload }, capability);
+      return engine.action('room', token, { type, revision: engine.roomRevision('room'), ...payload }, capability);
     } };
 }
 export function physicalFact(input, kind, key, value, id = kind) {

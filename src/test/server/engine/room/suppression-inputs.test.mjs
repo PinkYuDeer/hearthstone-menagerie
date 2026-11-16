@@ -32,7 +32,7 @@ function fixture() {
     }, now: () => at, id: () => `interruption-${++sequence}` });
   calls = 0;
   const action = (fields = {}, token = 'judge') => engine.action('room', token, {
-    type: 'confirm_ability_interruptions', revision: engine.getPrivateRoom('room').revision,
+    type: 'confirm_ability_interruptions', revision: engine.roomRevision('room'),
     useIds: ['blocked-use'], ...fields });
   return { engine, action, calls: () => calls };
 }
