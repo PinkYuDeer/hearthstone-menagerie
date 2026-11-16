@@ -36,7 +36,7 @@ export function createCommunityHttp({ discussionStore, discussionDb, engine, can
     };
     for (const roomId of engine.roomIds()) {
       const room = engine.roomState(roomId);
-      if (room.betaTest?.enabled) continue;
+      if (room.meta?.testRoom?.enabled) continue;
       for (const round of room.rounds ?? []) {
         const confirmed = Date.parse(round.confirmedAt || '');
         if (Number.isFinite(confirmed) && confirmed >= since && confirmed < next) countDraft(round.records.draft);

@@ -17,22 +17,22 @@ export function startJudgeTestBots(engine, roomId, actor) {
   const session = engine.findSession(actor?.token);
   if (session?.role !== 'judge' || !engine.isJudge(room, session)) fail(403, '请由本房间裁判补齐人机');
   if (room.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
-  if (!room.betaTest) {
+  if (!room.meta?.testRoom) {
     // The judge's explicit request opens the test room; a room that was created
     // as another kind of beta room must never be converted here.
     editRoom(engine, roomId, record => {
-      record.betaTest ??= { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
+      (record.meta ??= {}).testRoom ??= { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
       return true;
     });
   }
   const current = engine.storedRoom(roomId);
-  if (current.betaTest?.enabled !== true || current.betaTest?.fullCompanionTest !== true) fail(409, '该房间不是裁判伴侣测试房');
+  if (current.meta?.testRoom?.enabled !== true || current.meta?.testRoom?.fullCompanionTest !== true) fail(409, '该房间不是裁判伴侣测试房');
   return fillBetaTestSeats(engine, current, actor);
 }
 
 export function testBotRoomsActive(engine) {
   return betaTestRoomsEnabled(engine)
-    ? Object.values(engine.roomStates()).filter(room => room.betaTest?.started === true
+    ? Object.values(engine.roomStates()).filter(room => room.meta?.testRoom?.started === true
       && room.phase !== 'finished' && room.players?.some(player => player.testBot && active(player))) : [];
 }
 
@@ -52,7 +52,7 @@ export function vacantTestBots(room) {
  * engine writes through restore; without it the caller owns the live record.
  */
 export function bindTestBotsFromObservedTags(room, observedTags, engine = null) {
-  if (!room.betaTest?.enabled || !room.betaTest.started) return false;
+  if (!room.meta?.testRoom?.enabled || !room.meta.testRoom.started) return false;
   if (engine) return editRoom(engine, room.id, record => bindObservedTags(record, observedTags));
   return bindObservedTags(room, observedTags);
 }

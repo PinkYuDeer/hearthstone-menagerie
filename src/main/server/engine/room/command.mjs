@@ -85,7 +85,7 @@ const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'r
 // leaves such as committed dice locks stay write-protected even for a deletion.
 /** @type {readonly string[]} */
 const DELETABLE_PATHS = Object.freeze([]);
-export const RECORD_PATHS = Object.freeze(['current', 'meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings',
+export const RECORD_PATHS = Object.freeze(['current', 'meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom',
   ...rootFields.filter(key => !['id', 'revision', 'phase', 'meta'].includes(key)),
   ...observationFields.map(key => `current.records.observations.${key}`),
   ...receiptFields.map(key => `current.records.receipts.${key}`),
@@ -217,7 +217,9 @@ function immutableArchives(before, work, command) {
   }
 }
 const recordShapes = {
-  meta: ['plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings'],
+  meta: ['plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom'],
+  'meta.testMode': ['live', 'demo', 'tutorial'],
+  'meta.testRoom': ['enabled', 'started', 'fullCompanionTest', 'requiredCompanions', 'identityRound'],
   'meta.settings': ['orderBasis', 'skunkDamageMode', 'automaticReferee', 'scheduledSkillRounds', 'allowedAnimalKeys'],
   players: ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
     'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
@@ -346,7 +348,7 @@ function patchRecords(work, patch, command, options) {
   checkInputRecords(work.current.records, command.resetCurrent && patch && own(patch, 'current') ? undefined : previousInputs, options);
   // Whole-collection writes may not smuggle projected skill fields.
   if (command.resetCurrent && patch && own(patch, 'current')) {
-    if (Object.keys(patch).some(path => !['current', 'rounds', 'roundNumber', 'betaGameAttempts', 'meta.plannedGames', 'betaTest', 'players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
+    if (Object.keys(patch).some(path => !['current', 'rounds', 'roundNumber', 'betaGameAttempts', 'meta.plannedGames', 'meta.testRoom', 'players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
     if (Object.keys(patch.current ?? {}).some(key => ![...currentFields, 'god'].includes(key)))
       throw new TypeError('Reset command contains a projected field');
   }

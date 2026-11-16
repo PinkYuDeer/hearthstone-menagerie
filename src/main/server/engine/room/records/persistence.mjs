@@ -3,7 +3,6 @@ export const ROOT_RECORD_FIELDS = Object.freeze([
   'id', 'judgeName', 'judgeSessionToken', 'meta',
   'revision', 'roundNumber', 'phase', 'players', 'formerPlayers', 'judges', 'god',
   'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName',
-  'betaTest', 'liveTest', 'demo', 'tutorial',
 ]);
 
 export function persistentRoom(room) {

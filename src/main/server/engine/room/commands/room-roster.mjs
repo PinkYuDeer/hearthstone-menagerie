@@ -100,7 +100,7 @@ const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementF
   'notificationConfirmations', 'executionConfirmations', 'obligations'];
 const rootFields = ['judgeName', 'judgeSessionToken',
   'roundNumber', 'players', 'formerPlayers', 'judges',
-  'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'betaTest'];
+  'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName'];
 const currentFields = [];
 const godFields = [];
 /** @type {readonly (keyof import('../records/room-record-types.js').DraftRecords)[]} */
@@ -115,7 +115,7 @@ function recordValue(room, path) {
   if (path === 'current.records.receipts.declarationReceipts') return value?.map(use => select(use, declarationReceiptFields));
   return value;
 }
-const recordPaths = ['meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
+const recordPaths = ['meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
    ...decisionFields.map(key => `current.records.decisions.${key}`),
    ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields,
    ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
@@ -310,7 +310,7 @@ export function animalRefreshAvailability(room, playerId, { allowDemo = false } 
   const deadline = Math.max(Date.parse(drawOpensAt) || 0, refreshOpensAt), opensAt = deadline ? new Date(deadline).toISOString() : null;
   const fields = { expectedAnimalKey, remaining, confirmed, opensAt };
   const unavailable = reason => ({ available: false, reason, ...fields });
-  if (!room || room.demo && !allowDemo || room.roundNumber !== 1 || room.phase !== 'draw') return unavailable('仅可在第一局抽签确认前刷新动物');
+  if (!room || room.meta?.testMode?.demo && !allowDemo || room.roundNumber !== 1 || room.phase !== 'draw') return unavailable('仅可在第一局抽签确认前刷新动物');
   if (!room.players.some(player => player.id === playerId && activePlayer(player))) return unavailable('请先以选手身份入座');
   if (!expectedAnimalKey || room.players.length !== 8 || !room.players.every(player => room.current.records.draft.picks?.[player.id])) return unavailable('请先等待首局随机动物完成');
   if (confirmed) return unavailable('已准备就绪，等待进入赛前准备');
@@ -433,7 +433,7 @@ export const ROOM_ROSTER_COMMANDS = [
   }),
   command('refresh_animal', ['player'], (room, payload, ctx) => {
     if (!ctx.options.refreshAnimalEnabled) fail('刷新币暂未开放', 404);
-    if (room.betaTest?.enabled) fail('缺人测试房不使用账户刷新币', 403);
+    if (room.meta?.testRoom?.enabled) fail('缺人测试房不使用账户刷新币', 403);
     const player = ownedPlayer(room, ctx);
     const availability = animalRefreshAvailability(room, player.id, { allowDemo: ctx.options.demoAnimalRefreshEnabled });
     if (!availability.available) fail(availability.reason, 409);
@@ -460,8 +460,8 @@ export const ROOM_ROSTER_COMMANDS = [
     if (!ctx.options.betaTestRoomsEnabled) fail('本站未开放人机补位', 403);
     if (ctx.session?.role !== 'judge') fail('请由本房间裁判补齐人机', 403);
     if (room.phase !== 'lobby') fail('仅可在等待入座时补齐人机', 409);
-    room.betaTest ??= { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
-    if (room.betaTest.enabled !== true || room.betaTest.fullCompanionTest !== true) fail('该房间不是裁判伴侣测试房', 409);
+    (room.meta ??= {}).testRoom ??= { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
+    if (room.meta.testRoom.enabled !== true || room.meta.testRoom.fullCompanionTest !== true) fail('该房间不是裁判伴侣测试房', 409);
     const humans = room.players.filter(player => activePlayer(player) && !player.testBot);
     if (!humans.length) fail('至少需要一位真实选手', 409);
     const sessionPatches = {};
@@ -479,7 +479,7 @@ export const ROOM_ROSTER_COMMANDS = [
       player.betaPlaceholderName = `人机${number}`;
       player.name = player.betaPlaceholderName;
     }
-    room.betaTest.started = true;
+    room.meta.testRoom.started = true;
     return { sessionPatches };
   }),
   command('set_game_display_name', ['player'], (room, payload, ctx) => {

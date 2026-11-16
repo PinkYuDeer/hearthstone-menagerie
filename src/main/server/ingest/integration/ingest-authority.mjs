@@ -15,7 +15,7 @@ const nfc = value => typeof value === 'string' ? value.normalize('NFC') : value;
 export function feederAccount(id, rooms = {}) {
   const match = /^feeder:([A-Za-z0-9_-]{1,64}):(.{1,40}#[0-9]{4,10})$/u.exec(typeof id === 'string' ? id : '');
   const room = match && rooms[match[1]];
-  if (!room || room.phase === 'finished' || room.betaTest?.enabled !== true || room.betaTest.fullCompanionTest !== true) return null;
+  if (!room || room.phase === 'finished' || room.meta?.testRoom?.enabled !== true || room.meta?.testRoom?.fullCompanionTest !== true) return null;
   return { id, name: nfc(match[2]), feeder: { roomId: room.id, battleTag: nfc(match[2]) } };
 }
 

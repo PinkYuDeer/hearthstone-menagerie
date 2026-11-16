@@ -17,7 +17,7 @@ export function gameContext(room, { facts, mechanical } = {}) {
     baseScores: immutable(room.meta?.baseScores), godId: room.god?.id ?? 'god',
     binding: binding ? immutable({ ...binding, confirmedAlivePlayerIds: symbiosisEntryAlivePlayerIds(room, facts) }) : null,
     mechanical: typeof mechanical === 'boolean' ? mechanical
-       : sourcesOf(room, 'context')[0]?.data.enabled === true || room.betaTest?.fullCompanionTest === true,
+       : sourcesOf(room, 'context')[0]?.data.enabled === true || room.meta?.testRoom?.fullCompanionTest === true,
     judgeIds: immutable((room.judges ?? []).map(({ id }) => id)) });
 }
 

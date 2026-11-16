@@ -21,8 +21,8 @@ const result = (extra = {}) => ({ playerId: 'A', rank: 1, baseScore: 9, finalSco
 const use = (extra = {}) => submittedUse({ id: 'use', playerId: 'A', animalKey: 'probe', ...extra });
 const grant = (extra = {}) => ({ instanceId: 'native:A:probe', animalKey: 'probe', selectedAnimalKey: 'probe',
   owner: 'A', subject: 'A', origin: 'native', state: 'active', grantWindow: { from: 1, until: 100, rounds: null, boundaries: null }, ...extra });
-function archivedRoom(rounds = [{}], extra = {}) {
-  return { id: 'achievement-dispatch-probe', phase: 'playing', meta: { plannedGames: rounds.length },
+function archivedRoom(rounds = [{}], { meta = {}, ...extra } = {}) {
+  return { id: 'achievement-dispatch-probe', phase: 'playing', meta: { plannedGames: rounds.length, ...meta },
     players: [{ id: 'A', name: ' Player#1 ' }], rounds: rounds.map(({ declarations = [use()], reviews, ...round }, index) => ({ number: index + 1,
       confirmedAt: `2026-11-${String(10 + index).padStart(2, '0')}T00:00:00.000Z`,
       records: { decisions: { ...createDecisionRecords(), declarationReviews: reviews ?? declarations.map(row => ({ id: row.id, status: 'approved', reviewAuthority: 'human' })) }, draft: { ...createDraftRecords(), picks: { A: 'probe' } },
@@ -129,7 +129,9 @@ test('achievement boundaries: demo/tutorial/beta and unconfirmed games are suppr
     definitions: [own('probe-award', 1)], perRound() { rounds++; return []; },
     forUse() { uses++; return [{ name: 'Player#1', id: 'probe-award' }]; },
   } }], readers });
-  for (const flag of [{ demo: true }, { tutorial: true }, { betaTest: { enabled: true } }]) {
+  for (const flag of [
+    { meta: { testMode: { demo: true } } }, { meta: { testMode: { tutorial: true } } }, { meta: { testRoom: { enabled: true } } },
+  ]) {
     assert.deepEqual(reader.events(archivedRoom([{}], flag)), []);
   }
   assert.deepEqual(reader.events(archivedRoom([{ confirmedAt: null }])), []);

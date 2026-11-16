@@ -166,7 +166,7 @@ test('rabbit optional receipts: absent digital acknowledgements → progression 
   for (const extra of ['evidence', 'mechanical']) {
     const room = cloneObservationRoom(raw(s));
     if (extra === 'evidence') room.current.records.decisions.declarationReviews.find(row => row.id === q.id).evidenceRequired = true;
-    else room.betaTest = { ...room.betaTest, fullCompanionTest: true };
+    else room.meta.testRoom = { ...room.meta.testRoom, fullCompanionTest: true };
     const blocked = evaluateLifecycleAction(room, deriveScores(RULE_SET, room), 'finish_game');
     assert.equal(blocked.ok, false, extra);
     assert.ok(blocked.blockers.some(row => row.code === (extra === 'evidence' ? 'evidence' : 'confirmExecution')));

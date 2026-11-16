@@ -4,6 +4,7 @@ import type { ReceiptRecords, InitializedReceiptRecords, ReceiptLeafPatch, RAMPr
 import type { DecisionRecords, InitializedDecisionRecords, DecisionLeafPatch } from './decision-record-types.js';
 import type { FactRecords, FactLeafPatch } from './fact-record-types.js';
 import type { DeclarationRecords } from './declaration-record-types.js';
+import type { JsonValue } from './fact-record-types.js';
 
 export type AnimalKey = string;
 export type PlayerId = string;
@@ -40,8 +41,13 @@ export interface RoomSettings {
   orderBasis?: 'round' | 'total'; skunkDamageMode?: 'single'; automaticReferee?: boolean;
   scheduledSkillRounds?: boolean; allowedAnimalKeys?: AnimalKey[];
 }
+export interface RoomTestMode { live?: JsonValue; demo?: boolean; tutorial?: boolean }
+export interface RoomTestConfiguration {
+  enabled?: boolean; started?: boolean; fullCompanionTest?: boolean; requiredCompanions?: number; identityRound?: number | null;
+}
 export interface RoomMeta {
-  plannedGames?: number; baseScores?: number[]; title?: string; joinCode?: string; createdAt?: string; settings?: RoomSettings;
+  plannedGames?: number; baseScores?: number[]; title?: string; joinCode?: string; createdAt?: string; settings?: RoomSettings; testMode?: RoomTestMode;
+  testRoom?: RoomTestConfiguration;
 }
 export interface DraftRoom {
   id: string; roundNumber: number;
@@ -77,7 +83,7 @@ export type DraftLeafPatch = {
 type PendingCurrentPath = `current.${Exclude<keyof DraftRoom['current'], 'records' | 'god'> & string}`;
 type PendingRootPath = 'judgeName' | 'judgeSessionToken'
   | 'roundNumber' | 'players' | 'formerPlayers' | 'judges' | 'god'
-  | 'seatHistory' | 'offlineDepartures' | 'lastMembershipChange' | 'lastJudgeChange' | 'hostPlayerName' | 'betaTest'
+  | 'seatHistory' | 'offlineDepartures' | 'lastMembershipChange' | 'lastJudgeChange' | 'hostPlayerName'
   | 'betaGameAttempts';
 export type DeclarationLeafPatch = {
   'current.records.declarations.uses'?: DeclarationRecords['uses'];
@@ -86,7 +92,7 @@ export type DeclarationLeafPatch = {
 export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafPatch & DecisionLeafPatch & ReceiptLeafPatch & ObservationLeafPatch & Partial<Record<PendingCurrentPath | PendingRootPath, unknown>>
   & { 'meta.plannedGames'?: RoomMeta['plannedGames']; 'meta.baseScores'?: RoomMeta['baseScores'];
     'meta.title'?: RoomMeta['title']; 'meta.joinCode'?: RoomMeta['joinCode']; 'meta.createdAt'?: RoomMeta['createdAt'];
-    'meta.settings'?: RoomMeta['settings'];
+    'meta.settings'?: RoomMeta['settings']; 'meta.testMode'?: RoomMeta['testMode']; 'meta.testRoom'?: RoomMeta['testRoom'];
     current?: DraftRoom['current']; rounds?: DraftRound[] };
 export interface DraftCommandResult { patch?: DraftRecordPatch; changed?: boolean }
 

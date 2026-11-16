@@ -5,8 +5,8 @@
 const ROOM = /^\/internal\/feeder\/rooms\/([A-Za-z0-9_-]{1,64})\/restart$/;
 const BATTLE_TAG = /^.{1,40}#[0-9]{4,10}$/u;
 
-const testRoom = room => room && room.phase !== 'finished' && room.betaTest?.enabled === true
-  && room.betaTest.fullCompanionTest === true;
+const testRoom = room => room && room.phase !== 'finished' && room.meta?.testRoom?.enabled === true
+  && room.meta.testRoom.fullCompanionTest === true;
 
 export function createLogFeederHttp({ engine, feederToken, ingestOrigin, internalToken, sameSecret,
   readBodyJson, json, transaction, publish, presence, publishPresenceEdges, fetchImpl = fetch }) {

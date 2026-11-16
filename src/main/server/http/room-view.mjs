@@ -43,8 +43,8 @@ export function createRoomView({ storedRoom, session, isJudge, getRoom, getPriva
     if (matchmaking) projected.formalCompanion = { ...projected.formalCompanion, matchmaking };
     const liveStage = projectLiveStage(room, { selections, matchmaking: matchmakingReports });
     if (liveStage) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, liveStage };
-    if (betaTestRoomsEnabled && viewer.isJudge && room.phase === 'lobby' && !room.betaTest) projected.testBotsAvailable = true;
-    if (refreshCoinsEnabled && viewer.playerId && !room.betaTest?.enabled) {
+    if (betaTestRoomsEnabled && viewer.isJudge && room.phase === 'lobby' && !room.meta?.testRoom) projected.testBotsAvailable = true;
+    if (refreshCoinsEnabled && viewer.playerId && !room.meta?.testRoom?.enabled) {
       projected.animalRefresh = animalRefreshAvailability(storedRoom(room.id), viewer.playerId);
     }
     // Receipts are an internal retry contract; only their owner needs the key.

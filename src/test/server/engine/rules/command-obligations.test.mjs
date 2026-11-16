@@ -41,7 +41,7 @@ function fixture({ origin = 'native', animal = 'cat', evidence = false, mechanic
     sourceRoom.current.records.facts.entries.find(row => row.kind === 'game.terminal').value.gameRound = 0;
   }
   const room = cloneObservationRoom(sourceRoom); room.judges = [{ id: 'J', name: 'Judge' }];
-  if (mechanical) room.betaTest = { ...room.betaTest, fullCompanionTest: true };
+  if (mechanical) room.meta.testRoom = { ...room.meta.testRoom, fullCompanionTest: true };
   room.players.forEach(row => { row.sessionToken = `token:${row.id}`; });
   const declaration = declarationUses(room).find(row => row.kind === 'use'), useId = declaration.id;
   const use = declarationReview(room, declaration);

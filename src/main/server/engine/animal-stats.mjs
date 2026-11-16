@@ -86,7 +86,7 @@ export function animalStats(engine, animalKey) {
     return { animalKey: requestedRole, versions: [], unversioned: finish(unversioned) };
   }
   for (const room of Object.values(roomStates(engine))) {
-    if (room.demo || room.betaTest?.enabled) continue;
+    if (room.meta?.testMode?.demo || room.meta?.testRoom?.enabled) continue;
     const playerIds = new Set([
       ...(room.formerPlayers ?? []),
       ...(room.players ?? []),

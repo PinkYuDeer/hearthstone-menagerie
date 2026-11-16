@@ -69,7 +69,9 @@ const createRoom = {
     const id = ctx.id();
     const joinCode = createJoinCode(new Set(Object.values(state.rooms).map(room => room.meta?.joinCode)), options.joinCodeRandomInt ?? randomInt);
     const room = { id, judgeName: actor.role === 'judge' ? actor.name : '自动裁判',
-      judgeSessionToken: actor.role === 'judge' ? token : null, meta: { title, joinCode, createdAt: ctx.at, plannedGames, baseScores: [...baseScores], settings },
+      judgeSessionToken: actor.role === 'judge' ? token : null, meta: { title, joinCode, createdAt: ctx.at, plannedGames, baseScores: [...baseScores], settings,
+        ...(payload.settings?.betaTest === true ? { testRoom: { enabled: true, started: actor.role === 'judge',
+          ...(actor.role === 'judge' ? { fullCompanionTest: true, requiredCompanions: 8 } : {}) } } : {}) },
       phase: 'lobby', revision: 0, roundNumber: 1, players: [], formerPlayers: [], seatHistory: {},
       rounds: [], current: emptyCurrent() };
     if (automaticReferee) {
@@ -82,8 +84,6 @@ const createRoom = {
       }
     }
     if (options.allowedAnimalKeys) room.meta.settings.allowedAnimalKeys = [...options.allowedAnimalKeys];
-    if (payload.settings?.betaTest === true) room.betaTest = { enabled: true, started: actor.role === 'judge',
-      ...(actor.role === 'judge' ? { fullCompanionTest: true, requiredCompanions: 8 } : {}) };
     room.judges ??= [{ id: `judge-${id}`, name: actor.name, joinedAt: ctx.at }];
     room.god ??= { id: `god-${id}`, name: room.judgeName };
     return { createRooms: { [id]: room }, result: roomResult(id) };
@@ -178,7 +178,7 @@ const resumePlayer = {
 const confirmUnavailableDrawAnimals = {
   write(state, { id, pendingRefreshPlayerId = null }, ctx) {
     const room = privateRoom(state, id), options = ctx.options;
-    if (!options.refreshAnimalEnabled || room.demo && !options.demoAnimalRefreshEnabled
+    if (!options.refreshAnimalEnabled || room.meta?.testMode?.demo && !options.demoAnimalRefreshEnabled
       || room.roundNumber !== 1 || room.phase !== 'draw' || room.players.length !== 8
       || !room.players.every(player => room.current.records.draft.picks?.[player.id])) return { result: () => false };
     const confirmations = clone(room.current.records.draft.drawConfirmations ?? {});

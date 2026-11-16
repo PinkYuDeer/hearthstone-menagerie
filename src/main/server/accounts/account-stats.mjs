@@ -96,7 +96,7 @@ function accountMatches(engine, name) {
   const accountName = normalizedName(name);
   const rooms = Object.values(roomStates(engine)).sort((a, b) => String(b.meta?.createdAt ?? '').localeCompare(String(a.meta?.createdAt ?? '')) || String(a.id).localeCompare(String(b.id)));
   for (const room of rooms) {
-    if (room.betaTest?.enabled) continue;
+    if (room.meta?.testRoom?.enabled) continue;
     const players = allRoomPlayers(room).filter(player => normalizedName(player.name) === accountName);
     const playerIds = new Set(players.map(player => player.id));
     const rounds = settledRounds(engine, room);
@@ -320,7 +320,7 @@ export function accountPlayerRounds(engine, name) {
   if (!accountName || !engine || engine.options?.isolatedDemo === true) return 0;
   let count = 0;
   for (const room of Object.values(roomStates(engine))) {
-    if (room.demo || room.betaTest?.enabled) continue;
+    if (room.meta?.testMode?.demo || room.meta?.testRoom?.enabled) continue;
     const playerIds = new Set(allRoomPlayers(room)
       .filter(player => normalizedName(player.name) === accountName)
       .map(player => player.id));

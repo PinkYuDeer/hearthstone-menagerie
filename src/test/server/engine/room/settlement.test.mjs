@@ -48,7 +48,7 @@ function unchanged(f, action, status = 409) {
 }
 function markBeta(f, { fullCompanionTest = true, bots = 2 } = {}) {
   const state = f.engine.serialize(), room = state.rooms[f.roomId];
-  room.betaTest = { enabled: true, started: true, fullCompanionTest, requiredCompanions: 8 };
+  room.meta.testRoom = { enabled: true, started: true, fullCompanionTest, requiredCompanions: 8 };
   room.players.forEach((player, index) => {
     if (index >= bots) return;
     player.testBot = true; player.betaPlaceholderName = `人机${index + 1}`;
@@ -246,7 +246,7 @@ test('restart_beta_game archives the discarded attempt as records only and start
   assert.equal(after.current.records.observations.attempt.startedAt, at);
   assert.deepEqual(after.current.records.receipts.declarationReceipts, []); assert.deepEqual(after.current.records.facts.physicalPlacements, Array(8).fill(null));
   assert.equal(after.formalCompanion, undefined);
-  assert.equal(after.betaTest.identityRound, null);
+  assert.equal(after.meta.testRoom.identityRound, null);
   assert.deepEqual(after.players.filter(player => player.testBot).map(player => player.name),
     before.players.filter(player => player.testBot).map((player, index) => `人机${index + 1}`));
   assert.deepEqual(f.engine.serialize().rooms[f.roomId].betaGameAttempts, after.betaGameAttempts);

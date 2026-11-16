@@ -7,7 +7,7 @@ import { betaTestRoomsEnabled } from './demo-rules.mjs';
 const controllers = new WeakMap();
 const active = player => !player.managed && (player.membership ?? 'active') === 'active'
   && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8;
-const enabled = (engine, room) => betaTestRoomsEnabled(engine) && room.betaTest?.enabled === true && room.betaTest?.started === true;
+const enabled = (engine, room) => betaTestRoomsEnabled(engine) && room.meta?.testRoom?.enabled === true && room.meta?.testRoom?.started === true;
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
 /** Room records are written through the engine's public state interface so the
@@ -48,12 +48,12 @@ function controllerFor(engine, room) {
 }
 
 export function fillBetaTestSeats(engine, room, actor) {
-  if (!betaTestRoomsEnabled(engine) || !room.betaTest?.enabled) fail(403, '当前房间未开启缺人测试');
+  if (!betaTestRoomsEnabled(engine) || !room.meta?.testRoom?.enabled) fail(403, '当前房间未开启缺人测试');
   if (room.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
   const roomId = room.id;
   const humans = room.players.filter(player => active(player) && !player.testBot);
   const sessionActor = engine.findSession(actor?.token);
-  const judgeHost = room.betaTest.fullCompanionTest === true && sessionActor?.role === 'judge' && engine.isJudge(room, sessionActor);
+  const judgeHost = room.meta.testRoom.fullCompanionTest === true && sessionActor?.role === 'judge' && engine.isJudge(room, sessionActor);
   if (!judgeHost && (sessionActor?.role !== 'player' || sessionActor.name !== room.hostPlayerName
       || !humans.some(player => player.sessionToken === sessionActor.token))) fail(403, '请由本房间裁判或已入座房主补齐人机');
   if (!humans.length) fail(409, '至少需要一位真实选手');
@@ -79,8 +79,8 @@ export function fillBetaTestSeats(engine, room, actor) {
     });
     if (playerId) playerIds.push(playerId);
   }
-  const started = !engine.storedRoom(roomId).betaTest.started;
-  if (started) editRoom(engine, roomId, record => { record.betaTest.started = true; return true; });
+  const started = !engine.storedRoom(roomId).meta.testRoom.started;
+  if (started) editRoom(engine, roomId, record => { record.meta.testRoom.started = true; return true; });
   room = engine.storedRoom(roomId);
   controllerFor(engine, room);
   return { changed: playerIds.length > 0 || started, playerIds };
@@ -138,7 +138,7 @@ export function vacantTestBots(room) {
  * roster (so it is this room's game); otherwise nothing changes.
  */
 export function bindTestBotsFromObservedTags(room, observedTags, engine = null) {
-  if (!room.betaTest?.enabled || !room.betaTest.started) return false;
+  if (!room.meta?.testRoom?.enabled || !room.meta.testRoom.started) return false;
   if (engine) return editRoom(engine, room.id, record => bindTestBots(record, observedTags));
   return bindTestBots(room, observedTags);
 }

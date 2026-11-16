@@ -300,7 +300,7 @@ test('actual private-room clone preserves closed coin-cap and automatic-pool RAM
 test('actual restart_beta_game starts an empty observation attempt that remains readable privately and publicly', () => {
   const input = engineRoom(), animals = ['mouse', 'deer', 'weasel', 'cat', 'rabbit', 'fox', 'peacock', 'viper'];
   input.current.records.draft.picks = Object.fromEntries(input.players.map((player, index) => [player.id, animals[index]]));
-  input.betaTest = { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
+  input.meta.testRoom = { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
   let id = 0;
   const engine = new RoomEngine({ rooms: { [input.id]: input }, sessions: sessions() }, {
     betaTestRoomsEnabled: true, now: () => secondAt, id: () => `restart-empty-coin-${++id}` });

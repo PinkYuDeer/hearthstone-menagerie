@@ -408,11 +408,11 @@ function betaPlayers(room) {
 const restartBetaGame = {
   type: 'restart_beta_game', authority: ['judge'], phases: ['pregame', 'playing'],
   appendArchives: true, resetCurrent: true,
-  recordPaths: ['betaGameAttempts', 'betaTest', 'players', 'current'],
+  recordPaths: ['betaGameAttempts', 'meta.testRoom', 'players', 'current'],
   /** @param {DraftRoom} room */
   validate(room, payload, ctx) {
     exact(payload);
-    if (ctx.options.betaTestRoomsEnabled !== true || room.betaTest?.enabled !== true || room.betaTest.fullCompanionTest !== true)
+    if (ctx.options.betaTestRoomsEnabled !== true || room.meta?.testRoom?.enabled !== true || room.meta?.testRoom?.fullCompanionTest !== true)
       reject('仅完整伴侣测试房可以重开当前测试局', 403);
     const seats = canDraft(room);
     if (!seats.ok) reject(seats.blockers[0]?.message ?? '需要 8 位选手才能重开测试局', 409);
@@ -432,7 +432,7 @@ const restartBetaGame = {
     if (previous.records.decisions.pickReadinessOverride !== undefined) current.records.decisions.pickReadinessOverride = clone(previous.records.decisions.pickReadinessOverride);
     current.records.observations.attempt = { id: ctx.id(), startedAt: ctx.at };
     current.god = { ...emptyCurrent().god };
-    return { patch: { betaGameAttempts: attempts, current, betaTest: { ...room.betaTest, identityRound: null },
+    return { patch: { betaGameAttempts: attempts, current, 'meta.testRoom': { ...room.meta?.testRoom, identityRound: null },
       players: betaPlayers(room) } };
   },
   // A fresh attempt starts before the draft only: declarations, notices and

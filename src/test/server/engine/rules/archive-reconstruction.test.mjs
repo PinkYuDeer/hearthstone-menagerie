@@ -526,7 +526,7 @@ test('real archived reflection receipt → replay uses archived referees/policy 
   assert.equal(Object.hasOwn(game, 'obligations'), false);
   assert.equal(game.results.find(row => row.playerId === skunk).skillScore, 0.5);
   // Root facts now belong to another game and must have no say over this archive.
-  source.judges = [{ id: 'unrelated-live-judge' }]; source.betaTest = { fullCompanionTest: true };
+  source.judges = [{ id: 'unrelated-live-judge' }]; source.meta.testRoom = { fullCompanionTest: true };
   source.formalCompanion = { enabled: true, gameUuid: 'live-game', roomRound: 99 }; source.current = {};
   const before = copy(source), found = inspectArchivedGame(source, 1);
   assert.equal(found.status, 'matched'); assert.deepEqual(source, before);
@@ -572,13 +572,13 @@ test('archive verified Q policy → explicit true and false override opposing or
     ] } };
     const { room, options } = reconstructArchivedGame(source, 0);
     assert.deepEqual(options, { mechanical });
-    room.betaTest = { fullCompanionTest: !mechanical };
+    room.meta.testRoom = { fullCompanionTest: !mechanical };
     assert.equal(deriveScores(RULE_SET, room).game.mechanical, !mechanical);
     assert.equal(deriveScores(RULE_SET, room, options).game.mechanical, mechanical);
   }
   const { room, options } = reconstructArchivedGame(archive(), 0);
   assert.deepEqual(options, {});
-  room.betaTest = { fullCompanionTest: true };
+  room.meta.testRoom = { fullCompanionTest: true };
   assert.equal(deriveScores(RULE_SET, room, options).game.mechanical, true);
 });
 

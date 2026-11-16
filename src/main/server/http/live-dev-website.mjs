@@ -30,7 +30,7 @@ export function websiteRecordsForDev(room, governance = []) {
     for (const player of room.players ?? []) add('identity', 'animal_assignment', `player:${n}:${player.id}`, {
       playerId: player.id, name: player.name, seat: player.seat, animalKey: snapshot.records.draft.picks?.[player.id] ?? null,
       bans: snapshot.records.draft.bans?.[player.id] ?? null,
-      binding: !snapshot.confirmed ? Object.values(room.liveTest?.automation?.participants ?? {}).find(p => p.roomPlayerId === player.id) ?? null : null,
+      binding: !snapshot.confirmed ? Object.values(room.meta?.testMode?.live?.automation?.participants ?? {}).find(p => p.roomPlayerId === player.id) ?? null : null,
     }, n, status);
     add('ranking', 'site_rankings', `ranks:${n}`, { rankings: snapshot.rankings ?? [],
       eliminationRounds: eliminationValues(selected), confirmedAt: snapshot.confirmedAt ?? null }, n, status);
@@ -71,7 +71,7 @@ export function websiteRecordsForDev(room, governance = []) {
   for (const row of governance) add('governance', row.type, row.id, row, null, row.status);
   add('provenance', 'room_revision', `revision:${room.id}:${room.revision}`, {
     revision: room.revision, createdAt: room.meta?.createdAt, rulesVersion: room.current?.records.draft.rulesVersion ?? null,
-    reviewedAt: room.liveTest?.reviewedAt ?? null, acceptedIncomplete: room.liveTest?.acceptedIncomplete ?? null,
+    reviewedAt: room.meta?.testMode?.live?.reviewedAt ?? null, acceptedIncomplete: room.meta?.testMode?.live?.acceptedIncomplete ?? null,
   }, currentNumber, 'observed');
   return records;
 }

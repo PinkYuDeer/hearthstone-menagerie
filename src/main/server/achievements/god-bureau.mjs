@@ -29,7 +29,7 @@ export function godServiceEvents(history) {
   const rooms = Array.isArray(source) ? source : source?.id ? [source] : Object.values(source ?? {});
   const events = new Map();
   for (const room of rooms) {
-    if (!room || room.demo || room.liveTest || room.tutorial || room.betaTest?.enabled || typeof room.id !== 'string' || !room.id.trim()) continue;
+    if (!room || room.meta?.testMode?.demo || room.meta?.testMode?.live || room.meta?.testMode?.tutorial || room.meta?.testRoom?.enabled || typeof room.id !== 'string' || !room.id.trim()) continue;
     const rounds = (Array.isArray(room.rounds) ? room.rounds : []).filter(round => round?.confirmedAt);
     if (room.phase === 'finished' && room.current
       && !rounds.some(round => round.number === room.roundNumber)) {
@@ -86,7 +86,7 @@ export function godBureauParticipation(history) {
     const source = history?.rooms ?? history;
     const rooms = Array.isArray(source) ? source : source?.id ? [source] : Object.values(source ?? {});
     for (const room of rooms) {
-      if (!room || room.demo || room.liveTest || room.tutorial || room.betaTest?.enabled || typeof room.id !== 'string' || !room.id.trim()) continue;
+      if (!room || room.meta?.testMode?.demo || room.meta?.testMode?.live || room.meta?.testMode?.tutorial || room.meta?.testRoom?.enabled || typeof room.id !== 'string' || !room.id.trim()) continue;
       const players = new Map([
         ...Object.values(room.seatHistory ?? {}).map(player => ({ id: player?.playerId, name: player?.name })),
         ...Object.values(room.offlineDepartures ?? {}).map(departure => departure?.playerSnapshot),

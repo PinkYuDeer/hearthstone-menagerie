@@ -138,7 +138,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
         }
       }
       const archive = payload.type === 'dissolve_room' ? structuredClone(storedRoom(id)) : null;
-      if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account || storedRoom(id).betaTest?.enabled)) {
+      if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account || storedRoom(id).meta?.testRoom?.enabled)) {
         throw new RoomError('当前房间不使用账户刷新币', 403);
       }
       const applyAction = async () => {
