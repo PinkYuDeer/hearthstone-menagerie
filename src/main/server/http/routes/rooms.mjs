@@ -171,7 +171,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
             grantRoomAchievements(storedRoom(id));
           }
           if (archive && result.deleted) {
-            archive.phase = 'disbanded';
+            archive.meta = { ...archive.meta, phase: 'disbanded' };
             archiveRoom(id, archive);
           }
         } });

@@ -66,7 +66,7 @@ function finishPublic(g) {
     }
   }
   g.act(g.judge, 'finish_game');
-  assert.equal(g.raw().phase, 'postgame');
+  assert.equal(g.raw().meta.phase, 'postgame');
   return order;
 }
 

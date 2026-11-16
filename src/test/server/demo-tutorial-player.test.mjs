@@ -9,7 +9,7 @@ test('player tutorial entry and three-round graduation', () => {
   const result = fastForward(f);
   assert.equal(result.finished, true);
   const finished = f.raw();
-  assert.equal(finished.phase, 'finished');
+  assert.equal(finished.meta.phase, 'finished');
   assert.equal(finished.games.length, 3);
   assert.ok(finished.games.every(round => round.results.length === 8));
   assert.ok(result.visitedPostgame, 'the player tutorial still shows the postgame lesson');

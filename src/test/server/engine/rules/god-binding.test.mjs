@@ -16,9 +16,8 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const health = index => index < 5 ? 20 : 0;
 const boardPlayers = (order = ids) => order.map((playerId, index) => ({ playerId, place: index + 1, health: health(index) }));
 function room() {
-  return { id: 'god-binding', phase: 'playing',
-    players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
-    roster: { judges: [{ id: 'judge' }], god: { id: 'god', name: 'God' } }, meta: { gameNumber: 1, baseScores: [9, 7, 6, 5, 4, 3, 2, 1] },
+  return { id: 'god-binding', players: ids.map((id, index) => ({ id, name: id, seat: index + 1 })),
+    roster: { judges: [{ id: 'judge' }], god: { id: 'god', name: 'God' } }, meta: { phase: 'playing', gameNumber: 1, baseScores: [9, 7, 6, 5, 4, 3, 2, 1] },
     current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  draft: { ...createDraftRecords({ rulesVersion: '1013' }), godAnimalKey: 'cat' }, declarations: createDeclarationRecords() , facts: { ...createFactRecords(), physicalPlacements: [], entries: [] }},
        god: {},
        combatEvents: [], battleReports: [] } };

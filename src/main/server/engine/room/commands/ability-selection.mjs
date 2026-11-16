@@ -26,11 +26,11 @@ function context(room, payload, ctx, supplied) {
     reject('只能选择自己的能力形态', 403);
   }
   if (holder.actorType === 'god') {
-    if (!(room.meta?.gameNumber === 1 && ['draw', 'pregame'].includes(room.phase)) && room.phase !== 'pregame') {
+    if (!(room.meta?.gameNumber === 1 && ['draw', 'pregame'].includes(room.meta?.phase)) && room.meta?.phase !== 'pregame') {
       reject('当前阶段不能选择能力形态', 409);
     }
   } else {
-    if (room.phase !== 'pregame') reject('当前阶段不能选择能力形态', 409);
+    if (room.meta?.phase !== 'pregame') reject('当前阶段不能选择能力形态', 409);
     if (room.players.length !== 8 || room.players.some(player => draftPick(room, player.id) == null)) {
       reject('请先完成全部选手的动物选择', 409);
     }

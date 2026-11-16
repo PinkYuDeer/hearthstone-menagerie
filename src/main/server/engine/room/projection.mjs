@@ -102,7 +102,7 @@ function draftProjection(room, totals) {
   const lockedPickIds = banOrder.filter(id => room.current.records.draft.banConfirmations?.[id]);
   return { 'current.pickOrder': order, 'current.banOrder': banOrder,
     'current.lockedPickIds': lockedPickIds,
-    'current.draftTurnId': room.phase === 'ban' ? banOrder.find(id => !room.current.records.draft.banConfirmations?.[id]) ?? null : null,
+    'current.draftTurnId': room.meta?.phase === 'ban' ? banOrder.find(id => !room.current.records.draft.banConfirmations?.[id]) ?? null : null,
     'current.animalRefreshOpensAt': room.meta?.gameNumber === 1 && room.current.records.draft.drawStartedAt
       && !Number.isNaN(Date.parse(room.current.records.draft.drawStartedAt))
       ? new Date(Date.parse(room.current.records.draft.drawStartedAt) + 7200).toISOString() : null };
@@ -163,7 +163,7 @@ export function projectRoom(room, derivation) {
     boundPlayerId: binding?.boundPlayerId ?? null } } };
   const written = settlementWriteback(godRoom, derivation);
   const prepared = { ...derivation, obligationState: derivation.obligationState };
-  const incompleteLobby = room.phase === 'lobby' && room.players.length < 8;
+  const incompleteLobby = room.meta?.phase === 'lobby' && room.players.length < 8;
   const pre = { ...projectPreparation(godRoom, prepared, 'pre', { isJudge: true }),
     ...(incompleteLobby ? { ready: false } : {}) };
   const post = { ...projectPreparation(godRoom, prepared, 'post', { isJudge: true }),
@@ -190,10 +190,10 @@ export function projectRoom(room, derivation) {
     'current.combatCoverageRequirements': projectCombatCoverageCandidates(room, derivation)
       .map(candidate => ({ ...candidate, confirmed: currentCoverageConfirmation(room, candidate) })),
     'current.earlyGameEndConfirmation': earlyEnd ? { ...earlyEnd, confirmed: manualEarlyEnd(room).state === 'known' } : null,
-    winnerIds: room.phase === 'finished' ? standingWinners({ ...room, totals }) : [],
+    winnerIds: room.meta?.phase === 'finished' ? standingWinners({ ...room, totals }) : [],
     'current.obligations': derivation.obligationState,
     'current.notices': notices,
-    'current.postgameSkipped': room.phase === 'settlement' && room.current.records.decisions.phaseTransitions?.at(-1)?.to === 'settlement'
+    'current.postgameSkipped': room.meta?.phase === 'settlement' && room.current.records.decisions.phaseTransitions?.at(-1)?.to === 'settlement'
       && room.current.records.decisions.phaseTransitions.at(-1).from === 'playing',
     'current.preparation': pre, 'current.postgamePreparation': post,
     'current.rankings': rankings, 'current.skillResults': written.skillResults,

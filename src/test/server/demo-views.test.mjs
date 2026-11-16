@@ -42,15 +42,15 @@ test('G18 demo public driver → three archived rounds including postgame checks
   let visitedPostgame = false, checkedPufferBoard = false, steps = 0;
   for (; steps < 600; steps++) {
     const current = f.raw();
-    if (current.phase === 'finished') break;
-    if (current.phase === 'postgame') visitedPostgame = true;
+    if (current.meta.phase === 'finished') break;
+    if (current.meta.phase === 'postgame') visitedPostgame = true;
     const plan = f.controller.plan(current, f.judge.token)
       ?? f.controller.judgePlan(current, f.judge.token)
       ?? f.controller.stagePlan(current, f.judge.token);
-    assert.ok(plan, `no demo plan at ${current.meta.gameNumber}:${current.phase} (${f.controller.waiting(current)})`);
+    assert.ok(plan, `no demo plan at ${current.meta.gameNumber}:${current.meta.phase} (${f.controller.waiting(current)})`);
     f.controller.applyPlan(f.room.id, f.judge.token, plan, current);
     const settled = f.raw();
-    if (settled.phase === 'settlement') {
+    if (settled.meta.phase === 'settlement') {
       assert.equal(settled.current.skillResults.length, 8);
       checkedPufferBoard ||= assertPufferBoard(f.view(), settled);
     }

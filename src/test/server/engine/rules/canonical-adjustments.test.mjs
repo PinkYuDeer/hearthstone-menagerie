@@ -17,8 +17,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const baseScores = [9, 7, 6, 5, 4, 3, 2, 1];
 const ruleSet = createRuleSet([], { facts: FACT_DEFINITIONS });
 function savedRoom({ players = ids, scoreAdjustments = {}, scoreNotes = {} } = {}) {
-  return { id: 'canonical-adjustments', phase: 'settlement',
-    players: players.map(id => ({ id })), meta: { gameNumber: 1, baseScores: [...baseScores] }, games: [],
+  return { id: 'canonical-adjustments', players: players.map(id => ({ id })), meta: { phase: 'settlement', gameNumber: 1, baseScores: [...baseScores] }, games: [],
     current: { records: {
       draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: Object.fromEntries(players.map(id => [id, null])) },
       declarations: createDeclarationRecords(),

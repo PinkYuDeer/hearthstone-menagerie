@@ -42,7 +42,7 @@ test('incomplete lobby guard preserves malformed-identity, score-table and decla
   assert.throws(() => deriveScores(RULE_SET, badScores), /eight finite scores/);
   const prematureChoice = structuredClone(input); prematureChoice.current.records.draft.picks = { A: 'cat' };
   assert.throws(() => deriveScores(RULE_SET, prematureChoice), /cannot contain animal choices/);
-  const nonLobby = structuredClone(input); nonLobby.phase = 'playing';
+  const nonLobby = structuredClone(input); nonLobby.meta.phase = 'playing';
   assert.throws(() => deriveScores(RULE_SET, nonLobby), /unique identities/);
 });
 

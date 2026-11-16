@@ -10,7 +10,7 @@ const initialChoice = event => event.gameRound === 0 || ['hero_select', 'hero_se
 /** Public progress only. Choice content and source/account identities never
  * leave this reducer. Reports have already been scoped to online seat owners. */
 export function projectRoomLiveStage(room, { selections = [], matchmaking = [] } = {}, previous = null, now = Date.now()) {
-  if (!room || !['pregame', 'playing', 'postgame', 'settlement', 'finished'].includes(room.phase)) return null;
+  if (!room || !['pregame', 'playing', 'postgame', 'settlement', 'finished'].includes(room.meta?.phase)) return null;
   const context = sourcesOf(room, 'context')[0]?.data;
   const current = context && (context.roomRound === undefined || context.roomRound === room.meta?.gameNumber) ? context : null;
   const display = projectIngestCompanionDisplay(room);

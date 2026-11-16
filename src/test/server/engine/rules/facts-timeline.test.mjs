@@ -19,7 +19,7 @@ import { FACT_DEFINITIONS, defineFact, createRoomFacts, buildRoomTimeline, KERNE
 // Pure adapter unit fixtures: persisted fields are the input contract under test.
 const ids = Array.from({ length: 8 }, (_, index) => `p${index + 1}`);
 function room() {
-  return observationInputRoom({ id: 'fact-room', meta: { gameNumber: 2 }, phase: 'postgame', players: ids.map((id, index) => ({ id, seat: index + 1 })),
+  return observationInputRoom({ id: 'fact-room', meta: { phase: 'postgame', gameNumber: 2 }, players: ids.map((id, index) => ({ id, seat: index + 1 })),
     current: { records: { receipts: createReceiptRecords(), observations: { scope: { roomId: 'fact-room', roomRound: 2, attemptId: null, gameUuid: null } }, decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: '1013' }),
       picks: Object.fromEntries(ids.map(id => [id, 'deer'])) } , facts: { ...createFactRecords(), physicalPlacements: [], eliminationRounds: {} }},
         combatEvents: [], battleReports: [], damageReports: [],
@@ -445,7 +445,7 @@ test('timeline game.clock: bound complete clock → separate timing fact; rule t
 });
 
 test('timeline early end: saved flag alone → unknown; matching current human evidence → known; corrected timing → unknown', () => {
-  const base = room(); base.meta.gameNumber = 1; base.phase = 'playing';
+  const base = room(); base.meta.gameNumber = 1; base.meta.phase = 'playing';
   const currentScope = { ...scope(base), gameUuid: 'game' };
   const value = observationInputRoom(base, { scope: currentScope,
     formal: { version: 2, roomRound: 1, gameUuid: 'game' } });

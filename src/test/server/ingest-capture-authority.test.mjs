@@ -15,8 +15,7 @@ import { secondRound, declare } from '#test/server/support/room.mjs';
 // Retired display caches are not authoritative. Only the command layer's current
 // terminal and complete placements may end capture work (user agreement 2026-11-10).
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const room = { id: 'live-capture-room', meta: { gameNumber: 2 }, phase: 'playing',
-  players: [{ id: 'p1', name: 'Live#1234', seat: 1, membership: 'active', accountId: 'account-live' }],
+const room = { id: 'live-capture-room', meta: { phase: 'playing', gameNumber: 2 }, players: [{ id: 'p1', name: 'Live#1234', seat: 1, membership: 'active', accountId: 'account-live' }],
   current: { records: { observations: { ...createObservationRecords(), attempt: { id: 'attempt-live' } }, decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() }, pufferfishPreRankings: [...ids], pufferfishAutomaticEliminations: { p2: 1 },
     rankings: [...ids] } };
 const account = { id: 'account-live', name: 'Live#1234' };

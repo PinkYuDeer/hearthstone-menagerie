@@ -19,7 +19,7 @@ function setup(sequence = [0, 5], extra = {}, animal = 'koi') {
   for (let seat = 1; seat <= 8; seat++) {
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session); act(session, 'join', { seat });
   }
-  const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'postgame';
+  const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.meta.phase = 'postgame';
   raw.current.records.draft.picks[raw.players[0].id] = animal;
   const scope = { roomId: room.id, roomRound: 1, attemptId: null };
   raw.current.records.facts.entries = [{ id: 'real-terminal', kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 20 },
@@ -68,16 +68,16 @@ test('copy withdrawal and replacement copy of koi do not reset the same owner hi
   const f = setup([2, 3], {}, 'parrot'), saved = f.engine.serialize(), raw = saved.rooms[f.room.id];
   const donor = raw.players[1].id;
   raw.current.records.draft.picks[donor] = 'koi';
-  raw.phase = 'pregame'; f.engine.restore(saved);
+  raw.meta.phase = 'pregame'; f.engine.restore(saved);
   f.act(f.players[0], 'request_skill', { payload: { mode: 'copy', targetId: donor } });
   const firstCopy = declarationUses(f.raw()).at(-1);
-  const playing = f.engine.serialize(); playing.rooms[f.room.id].phase = 'postgame'; f.engine.restore(playing);
+  const playing = f.engine.serialize(); playing.rooms[f.room.id].meta.phase = 'postgame'; f.engine.restore(playing);
   f.act(f.players[0], 'request_skill', { kind: 'use', payload: { mode: 'use', copiedAnimalKey: 'koi' }, operationId });
   f.act(f.judge, 'resolve_skill', { requestId: firstCopy.id, approved: false });
-  const next = f.engine.serialize(), current = next.rooms[f.room.id]; current.phase = 'pregame';
+  const next = f.engine.serialize(), current = next.rooms[f.room.id]; current.meta.phase = 'pregame';
   f.engine.restore(next);
   f.act(f.players[0], 'request_skill', { kind: 'copy', payload: { mode: 'copy', targetId: donor } });
-  const post = f.engine.serialize(); post.rooms[f.room.id].phase = 'postgame'; f.engine.restore(post);
+  const post = f.engine.serialize(); post.rooms[f.room.id].meta.phase = 'postgame'; f.engine.restore(post);
   const before = f.engine.serialize();
   assert.throws(() => f.act(f.players[0], 'request_skill', { kind: 'use', payload: { mode: 'use', copiedAnimalKey: 'koi' },
     operationId: 'koi-lock-operation-00003' }), { status: 409 });

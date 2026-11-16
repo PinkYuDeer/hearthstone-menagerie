@@ -197,7 +197,7 @@ test('房间HTTP：rename清洗后trackSessions持久化，提交后presence再p
   assert.equal(dissolved.status, 200);
   assert.deepEqual(dissolved.data, { deleted: true, roomId: room.id });
   assert.deepEqual(JSON.parse(h.db.prepare('SELECT state FROM account_match_history WHERE room_id=?').get(room.id).state),
-    { ...before, phase: 'disbanded' });
+    { ...before, meta: { ...before.meta, phase: 'disbanded' } });
   assert.deepEqual(h.calls.slice(-2), [['archive', room.id, true], ['deleted', room.id, false]]);
 });
 

@@ -12,7 +12,7 @@ const players = 'ABCDEFGH'.split('');
 const at = '2026-11-14T17:45:00.000Z';
 function fixture() {
   let nextFact = 0, nextOperation = 0;
-  const room = { id: 'fact-command-fixture', phase: 'playing', meta: { gameNumber: 2 },
+  const room = { id: 'fact-command-fixture', meta: { phase: 'playing', gameNumber: 2 },
     players: players.map(id => ({ id })), games: [], current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  facts: createFactRecords() } } };
   const judge = { isJudge: true, name: 'Fact command judge' };
   const write = (payload, actor = judge) => applyProductionFact(room,
@@ -90,7 +90,7 @@ test('the real command rejects unauthorized, stale-scope, malformed and derived 
   for (const kind of ['kill.first', 'kill.cause', 'execution.confirmed', 'custom.fact'])
     assert.throws(() => f.record(kind, {}, {}), { status: 400 });
   assert.deepEqual(f.room, before);
-  f.room.phase = 'finished';
+  f.room.meta.phase = 'finished';
   assert.throws(() => f.write(input), { status: 409 });
   assert.equal(f.room.current.records?.facts?.entries, undefined);
 });
@@ -165,7 +165,7 @@ test('the fact helper loads no animal and preserves an explicitly imported one-a
     if (loaded.size) throw new Error('Fact helper loaded animals: ' + [...loaded]);
     const { default: elephant } = await import('#server/engine/rules/animals/elephant.mjs');
     const { createRuleSet } = await import('#server/engine/rules/ruleset.mjs');
-    const room = { id: 'one-animal', phase: 'playing', meta: { gameNumber: 1 }, players: [{id:'A'}], current: { records: { receipts: createReceiptRecords(), facts: createFactRecords() } }, games: [] };
+    const room = { id: 'one-animal', meta: { phase: 'playing', gameNumber: 1 }, players: [{id:'A'}], current: { records: { receipts: createReceiptRecords(), facts: createFactRecords() } }, games: [] };
     applyProductionFact(room, { type: 'record_rule_fact', kind: 'eliminationRound', key: {playerId:'A'},
       value: {gameRound:12}, operationId: 'one-animal-fact-operation-0001' }, {isJudge:true,name:'Judge'},
       { now: () => '${at}', id: () => 'one-animal-ledger-id' });

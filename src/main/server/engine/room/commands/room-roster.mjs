@@ -36,11 +36,11 @@ export function emptyCurrent() {
 }
 /** @param {DraftRoom} room */
 export function sortSeats(room) { room.players.sort((a, b) => (a.seat ?? 9) - (b.seat ?? 9)); }
-export const rosterLocked = room => (room.games ?? []).length > 0 || room.phase !== 'lobby';
+export const rosterLocked = room => (room.games ?? []).length > 0 || room.meta?.phase !== 'lobby';
 const ensureSeatHistory = room => (room.roster ??= {}).seatHistory ??= {};
 const offlineDeparture = (room, name) => Object.values(room.roster?.offlineDepartures ?? {}).find(row => row.name === name);
 /** @param {DraftRoom} room */
-const freshBanForReplacement = room => room.phase === 'lobby' || room.phase === 'ban'
+const freshBanForReplacement = room => room.meta?.phase === 'lobby' || room.meta?.phase === 'ban'
   && !Object.keys(room.current.records.draft.bans ?? {}).length && !Object.keys(room.current.records.draft.picks ?? {}).length;
 /** @param {DraftRoom} room */
 function membershipChange(room, type, player, at) {
@@ -77,7 +77,7 @@ export function departPlayer(room, player, type, at) {
     room.players = room.players.filter(item => item.id !== player.id);
     room.players.forEach(item => { item.number = null; });
     room.current = emptyCurrent();
-    room.phase = 'lobby';
+    room.meta = { ...room.meta, phase: 'lobby' };
   } else {
     Object.assign(player, { membership: type === 'kick' ? 'kicked' : 'left', seat: null,
       sessionToken: null, connected: false, pendingSeatRelease: false });
@@ -149,12 +149,12 @@ function playerSession(ctx) {
 }
 /** @param {DraftRoom} room */
 function requirePhase(room, ...allowed) {
-  if (!allowed.includes(room.phase)) fail(`当前阶段不能执行此操作（${room.phase}）`, 409);
+  if (!allowed.includes(room.meta?.phase)) fail(`当前阶段不能执行此操作（${room.meta?.phase}）`, 409);
 }
 /** @param {DraftRoom} room */
 function join(room, payload, ctx) {
   const actor = playerSession(ctx), token = actor.token;
-  if (room.phase === 'finished') fail('赛事已完赛，不能重新入座', 409);
+  if (room.meta?.phase === 'finished') fail('赛事已完赛，不能重新入座', 409);
   const seat = integer(payload.seat, 1, 8, '座位');
   const owned = room.players.find(item => item.sessionToken === token && activePlayer(item));
   if (owned && owned.seat !== seat) fail('每位选手只能占一个座位', 409);
@@ -168,7 +168,7 @@ function join(room, payload, ctx) {
     const previous = ensureSeatHistory(room)[String(seat)] ?? null;
     const vacant = room.players.find(item => !activePlayer(item) && item.lastSeat === seat) ?? null;
     const previousId = vacant?.id ?? previous?.playerId ?? null;
-    const isInheritance = room.phase !== 'lobby' && Boolean(previousId);
+    const isInheritance = room.meta?.phase !== 'lobby' && Boolean(previousId);
     if (isInheritance) {
       if (!freshBanForReplacement(room)) fail('当前阶段不能继承空缺席位，请等待本局结算后再入座', 409);
       if (payload.confirmInheritance !== true || payload.inheritPlayerId !== previousId)
@@ -210,7 +210,7 @@ function join(room, payload, ctx) {
 /** @param {DraftRoom} room */
 function rejoin(room, payload, ctx) {
   const actor = playerSession(ctx), token = actor.token;
-  if (room.phase === 'finished') return;
+  if (room.meta?.phase === 'finished') return;
   const owned = room.players.find(item => item.sessionToken === token && activePlayer(item));
   const named = owned ?? room.players.find(item => item.name === actor.name);
   if (named?.testBot && named.sessionToken !== token) fail('该席位由测试人机控制', 403);
@@ -308,7 +308,7 @@ export function animalRefreshAvailability(room, playerId, { allowDemo = false } 
   const deadline = Math.max(Date.parse(drawOpensAt) || 0, refreshOpensAt), opensAt = deadline ? new Date(deadline).toISOString() : null;
   const fields = { expectedAnimalKey, remaining, confirmed, opensAt };
   const unavailable = reason => ({ available: false, reason, ...fields });
-  if (!room || room.meta?.testMode?.demo && !allowDemo || room.meta?.gameNumber !== 1 || room.phase !== 'draw') return unavailable('仅可在第一局抽签确认前刷新动物');
+  if (!room || room.meta?.testMode?.demo && !allowDemo || room.meta?.gameNumber !== 1 || room.meta?.phase !== 'draw') return unavailable('仅可在第一局抽签确认前刷新动物');
   if (!room.players.some(player => player.id === playerId && activePlayer(player))) return unavailable('请先以选手身份入座');
   if (!expectedAnimalKey || room.players.length !== 8 || !room.players.every(player => room.current.records.draft.picks?.[player.id])) return unavailable('请先等待首局随机动物完成');
   if (confirmed) return unavailable('已准备就绪，等待进入赛前准备');
@@ -365,7 +365,7 @@ export const ROOM_ROSTER_COMMANDS = [
     if (!room.roster?.god || !(room.roster.judges ?? []).some(judge => judge.name === name)) fail('只能把上帝积分席位交给已进入本房间的裁判', 409);
     room.roster.god.name = name;
   }),
-  command('rename_room', ['judge'], (room, payload) => { (room.meta ??= {}).title = cleanTitle(payload.title); }),
+  command('rename_room', ['judge'], (room, payload) => { room.meta.title = cleanTitle(payload.title); }),
   command('dissolve_room', ['judge'], () => ({ removeRoom: true })),
   command('move_seat', ['player', 'judge'], (room, payload, ctx) => {
     const own = ctx.actor.role === 'judge' ? null : ownedPlayer(room, ctx);
@@ -458,8 +458,8 @@ export const ROOM_ROSTER_COMMANDS = [
   command('start_beta_test', ['judge'], (room, payload, ctx) => {
     if (!ctx.options.betaTestRoomsEnabled) fail('本站未开放人机补位', 403);
     if (ctx.session?.role !== 'judge') fail('请由本房间裁判补齐人机', 403);
-    if (room.phase !== 'lobby') fail('仅可在等待入座时补齐人机', 409);
-    (room.meta ??= {}).testRoom ??= { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
+    if (room.meta?.phase !== 'lobby') fail('仅可在等待入座时补齐人机', 409);
+    room.meta.testRoom ??= { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
     if (room.meta.testRoom.enabled !== true || room.meta.testRoom.fullCompanionTest !== true) fail('该房间不是裁判伴侣测试房', 409);
     const humans = room.players.filter(player => activePlayer(player) && !player.testBot);
     if (!humans.length) fail('至少需要一位真实选手', 409);

@@ -5,7 +5,7 @@ import { createRoomView } from '#server/http/room-view.mjs';
 // HTTP overlay stubs deliberately contain no rule engine or persistence.
 function fixture(extra = {}) {
   const calls = [];
-  const privateRoom = { id: 'room', phase: 'lobby', players: [
+  const privateRoom = { id: 'room', meta: { phase: 'lobby' }, players: [
     { id: 'owner', seat: 1, sessionToken: 'owner-token' },
     { id: 'departed', seat: 2, membership: 'left', sessionToken: 'departed-token' },
     { id: 'unseated', seat: null, sessionToken: 'unseated-token' },

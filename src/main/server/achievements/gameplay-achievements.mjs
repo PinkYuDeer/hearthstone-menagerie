@@ -67,7 +67,7 @@ function confirmedRounds(room) {
 
 function npcMatchNames(room, rounds, players) {
   const planned = Number(room.meta?.plannedGames);
-  if (room.phase !== 'finished' || !Number.isInteger(planned) || planned < 2) return [];
+  if (room.meta?.phase !== 'finished' || !Number.isInteger(planned) || planned < 2) return [];
   const games = new Map();
   for (const round of rounds) {
     if (!Number.isInteger(round.number) || round.number < 1 || round.number > planned) return [];
@@ -254,7 +254,7 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
         }
       }
     }
-    if (room.phase === 'finished' && Number(room.meta?.plannedGames) >= 2 && rounds.length >= 2) {
+    if (room.meta?.phase === 'finished' && Number(room.meta?.plannedGames) >= 2 && rounds.length >= 2) {
       const names = new Set([...players.values()].map(player => nameOf(player.name))
         .concat(rounds.filter(round => !automaticGod(round)).map(round => nameOf(round.godResult?.judgeName))).filter(Boolean));
       for (const name of names) {

@@ -9,7 +9,7 @@ function fixture(t) {
   const NO_MUTATION = Symbol('shared-no-mutation');
   const player = { id: 'player', sessionToken: 'player-token', seat: 1, connected: true };
   const god = { id: 'god', name: 'God#1' }, helper = { id: 'helper', name: 'Helper#2' };
-  const room = { id: 'room', phase: 'lobby', players: [player], roster: { judges: [god, helper], god } };
+  const room = { id: 'room', meta: { phase: 'lobby' }, players: [player], roster: { judges: [god, helper], god } };
   let current = room, stopping = false;
   t.mock.method(globalThis, 'setTimeout', (callback, delay) => {
     const timer = { callback, delay, unref() {} };
@@ -145,12 +145,12 @@ test('judge rename retains pending connections; finished/missing rooms clear tim
   await f.flush();
   assert.equal(f.timers.size, 1);
   const departure = [...f.timers][0];
-  f.room.phase = 'finished';
+  f.room.meta.phase = 'finished';
   f.fire(departure);
   await f.flush();
   assert.equal(f.results.at(-1), f.NO_MUTATION);
   assert.equal(f.timers.size, 0);
-  f.room.phase = 'lobby';
+  f.room.meta.phase = 'lobby';
   f.presence.synchronizePresence('room');
   assert.equal(f.timers.size, 1);
   f.removeRoom();

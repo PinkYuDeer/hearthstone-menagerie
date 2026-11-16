@@ -15,7 +15,7 @@ const nfc = value => typeof value === 'string' ? value.normalize('NFC') : value;
 export function feederAccount(id, rooms = {}) {
   const match = /^feeder:([A-Za-z0-9_-]{1,64}):(.{1,40}#[0-9]{4,10})$/u.exec(typeof id === 'string' ? id : '');
   const room = match && rooms[match[1]];
-  if (!room || room.phase === 'finished' || room.meta?.testRoom?.enabled !== true || room.meta?.testRoom?.fullCompanionTest !== true) return null;
+  if (!room || room.meta?.phase === 'finished' || room.meta?.testRoom?.enabled !== true || room.meta?.testRoom?.fullCompanionTest !== true) return null;
   return { id, name: nfc(match[2]), feeder: { roomId: room.id, battleTag: nfc(match[2]) } };
 }
 
@@ -30,7 +30,7 @@ const matches = ownsIngestSeat;
 
 export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {}) {
   if (!account?.id || !account?.name) return { webState: { state: 'unpaired' }, classification: 'unknown' };
-  const candidates = Object.values(rooms).filter(room => room && room.phase !== 'finished'
+  const candidates = Object.values(rooms).filter(room => room && room.meta?.phase !== 'finished'
       && (!account.feeder || room.id === account.feeder.roomId))
     .map(room => ({ room, player: room.players?.find(player => matches(player, account)) }))
     .filter(item => item.player);
@@ -80,7 +80,7 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
 
 export function projectIngestRoomStatus(room) {
   if (!room) return { state: 'paired_idle' };
-  return { state: room.phase === 'finished' ? 'paired_idle' : 'in_room', roomId: room.id,
-    roomRound: room.meta?.gameNumber ?? 0, phase: room.phase ?? 'waiting' };
+  return { state: room.meta?.phase === 'finished' ? 'paired_idle' : 'in_room', roomId: room.id,
+    roomRound: room.meta?.gameNumber ?? 0, phase: room.meta?.phase ?? 'waiting' };
 }
 

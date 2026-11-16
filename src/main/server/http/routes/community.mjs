@@ -44,7 +44,7 @@ export function createCommunityHttp({ discussionStore, discussionDb, engine, can
       // Include an in-progress draft when its draw timestamp is available;
       // settled rounds above remain the authoritative historical record.
       const currentAt = Date.parse(room.current?.records.draft.drawStartedAt || room.meta?.createdAt || '');
-      if (room.phase !== 'lobby' && Number.isFinite(currentAt) && currentAt >= since && currentAt < next) countDraft(room.current.records.draft);
+      if (room.meta?.phase !== 'lobby' && Number.isFinite(currentAt) && currentAt >= since && currentAt < next) countDraft(room.current.records.draft);
     }
     return { roleId, selectedCount, bannedCount, since: sinceValue };
   };

@@ -46,7 +46,7 @@ function drive(f, { limit = 3000, until = 'finished' } = {}) {
   const actions = [];
   for (let step = 0; step < limit; step++) {
     const room = f.engine.getPrivateRoom(f.room.id);
-    if (until === 'finished' ? room.phase === 'finished' : room.phase === until) {
+    if (until === 'finished' ? room.meta.phase === 'finished' : room.meta.phase === until) {
       return { reached: true, actions, steps: step, room };
     }
     const plan = f.controller.plan(room, f.judge.token)
@@ -63,7 +63,7 @@ test('the demo driver runs the whole draft and pre-game through public commands'
   const f = setup();
   openDraw(f);
   const result = drive(f, { limit: 60, until: 'playing' });
-  assert.equal(result.reached, true, JSON.stringify({ phase: result.room.phase, tail: result.actions.slice(-6) }));
+  assert.equal(result.reached, true, JSON.stringify({ phase: result.room.meta.phase, tail: result.actions.slice(-6) }));
   assert.ok(result.actions.includes('choose_god_role'));
   assert.ok(result.actions.includes('request_skill'));
   assert.ok(result.actions.includes('start_game'));
@@ -112,7 +112,7 @@ test('the first-round teaching example and the deer refresh hook stay isolated t
 
 test('demo-facts registers simulated physical facts only, once per coordinate', () => {
   const players = ['a', 'b', 'c'].map(id => ({ id }));
-  const room = (factInputs = {}) => ({ phase: 'playing', meta: { gameNumber: 1 }, players,
+  const room = (factInputs = {}) => ({ meta: { phase: 'playing', gameNumber: 1 }, players,
     current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: { ...createFactRecords(), physicalPlacements: [null, 'b', null], ...factInputs } }, combatEvents: [], battleReports: [], combatReports: [],
       damageReports: [] } });
   assert.equal(demoOpeningFactPlan(room(), 'judge-token').payload.kind, 'armor.initial');
@@ -137,7 +137,7 @@ test('the recorded game clock opens the rabbit receipt window for a real acknowl
     engine.action(room.id, session.token, { type: 'join', seat, revision: engine.roomRevision(room.id) });
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id];
-  raw.phase = 'playing';
+  raw.meta.phase = 'playing';
   raw.current.records.draft.picks = Object.fromEntries(raw.players.map((player, index) => [player.id, index === 0 ? 'rabbit' : 'turtle']));
   setDeclarations(raw, { uses: [submittedUse({ id: 'rabbit-use', playerId: raw.players[0].id, animalKey: 'rabbit', kind: 'use', payload: { gameRound: 3, effectiveRound: 4 }, submittedAt: at })], reviews: [{ id: 'rabbit-use', status: 'approved', reviewAuthority: 'system', approvedAt: at, resolvedAt: at, judgeUpdates: [], evidenceRevision: 0 }] });
   engine.restore(saved);
@@ -165,6 +165,6 @@ test('the test view time-travels through serialize and restore, not direct room 
   assert.equal(f.view().phase, 'playing');
   f.engine.restore(checkpoint);
   assert.equal(f.view().phase, 'pregame');
-  assert.equal(f.engine.getPrivateRoom(f.room.id).phase, 'pregame');
+  assert.equal(f.engine.getPrivateRoom(f.room.id).meta.phase, 'pregame');
 });
 

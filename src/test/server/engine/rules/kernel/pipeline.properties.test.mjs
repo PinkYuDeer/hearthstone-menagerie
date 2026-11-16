@@ -56,8 +56,8 @@ function rulesFor({ amounts, gameRound, protection }) {
 }
 
 function roomFor(data, { id = 'property-room', roundNumber = 2 } = {}) {
-  const room = { id, phase: 'playing', games: [],
-    players: ids.map(playerId => ({ id: playerId, name: playerId })), meta: { gameNumber: roundNumber, revision: 0, baseScores: [...data.bases] },
+  const room = { id, games: [],
+    players: ids.map(playerId => ({ id: playerId, name: playerId })), meta: { phase: 'playing', gameNumber: roundNumber, revision: 0, baseScores: [...data.bases] },
     current: { god: {}, records: {
       draft: { ...createDraftRecords(), picks: Object.fromEntries(ids.map((playerId, index) =>
         [playerId, index === 0 ? 'property-emitter' : index === 1 ? 'property-shield' : 'property-neutral'])) },

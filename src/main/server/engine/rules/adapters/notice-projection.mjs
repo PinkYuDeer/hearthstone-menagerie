@@ -107,7 +107,7 @@ function constraintNotice(input, derivation, room, { includeClosed = false, cloc
   if (policy.receipt) {
     const lastRound = declaredRound(use), firstRound = lastRound - policy.receipt.leadRounds;
     const gameRound = clock.state === 'known' ? clock.value.gameRound : null;
-    const state = room.phase !== 'playing' ? 'closed' : gameRound == null ? 'unknown'
+    const state = room.meta?.phase !== 'playing' ? 'closed' : gameRound == null ? 'unknown'
       : gameRound < firstRound ? 'upcoming' : gameRound > lastRound ? 'expired' : 'active';
     receiptWindow = { kind: policy.receipt.kind, firstRound, lastRound, gameRound,
       state, receiptRequired: state === 'active', blocksProgress: false };

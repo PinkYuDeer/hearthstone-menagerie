@@ -35,7 +35,7 @@ function checkSkip(room, derivation, payload) {
 /** @param {DraftRoom} room */
 function gate(room, derivation, to, payload) {
   if (to === 'settlement') checkSkip(room, derivation, payload);
-  const outcome = canAdvance(room, derivation, room.phase, to, payload);
+  const outcome = canAdvance(room, derivation, room.meta?.phase, to, payload);
   if (!outcome.ok) reject(outcome.blockers[0]?.message ?? '请先完成当前赛后义务', 409);
   if (derivation.terminal?.state !== 'known') reject('请先登记真实终局回合', 409);
   if (to === 'settlement' && (derivation.settlement?.state !== 'ready'
@@ -47,7 +47,7 @@ function finishTarget(derivation, ctx) {
 }
 /** @param {DraftRoom} room */
 function dispatch(room, to, payload, ctx) {
-  const event = { id: ctx.id(), at: ctx.at, from: room.phase, to, action: payload.type,
+  const event = { id: ctx.id(), at: ctx.at, from: room.meta?.phase, to, action: payload.type,
     actor: { role: ctx.actor.role, id: ctx.actor.id }, scope: structuredClone(ctx.scope) };
   return /** @satisfies {DraftRecordPatch} */ (
 { 'current.records.decisions.phaseTransitions': [...(room.current.records.decisions.phaseTransitions ?? []), event] }
@@ -65,8 +65,8 @@ const prepare = { type: 'prepare_settlement', authority: ['judge'], phases: ['po
 /** @param {DraftRoom} room */
   validate(room, payload) {
     exact(payload, ['skipPostgamePlayerIds']);
-    if (room.phase === 'settlement' && !room.current.postgameSkipped) reject('请先返回赛后核对', 409);
-    gate(room.phase === 'settlement' ? { ...room, phase: 'postgame' } : room, lastDerivation(room), 'settlement', payload);
+    if (room.meta?.phase === 'settlement' && !room.current.postgameSkipped) reject('请先返回赛后核对', 409);
+    gate(room.meta?.phase === 'settlement' ? { ...room, meta: { ...room.meta, phase: 'postgame' } } : room, lastDerivation(room), 'settlement', payload);
   },
 /** @param {DraftRoom} room */
   write(room, payload, ctx) {
@@ -87,7 +87,7 @@ const prepare = { type: 'prepare_settlement', authority: ['judge'], phases: ['po
     // Fresh reconciliation must see no NEW missing declarations, not replay the
     // consumed owner list against obligations now completed by those receipts.
     const current = payload.skipPostgamePlayerIds === undefined ? payload : { ...payload, skipPostgamePlayerIds: [] };
-    gate(room.phase === 'settlement' ? { ...room, phase: 'postgame' } : room, ctx.derivation, 'settlement', current);
+    gate(room.meta?.phase === 'settlement' ? { ...room, meta: { ...room.meta, phase: 'postgame' } } : room, ctx.derivation, 'settlement', current);
     return 'settlement';
   } };
 const back = { type: 'back_to_results', authority: ['judge'], phases: ['settlement'],

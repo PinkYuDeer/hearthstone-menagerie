@@ -91,7 +91,7 @@ const revisePlan = (room, token, fact, value, suffix) => ({ token, payload: {
 
 /** The isolated opening scenario has a fixed full-table initial armor frame. */
 export function demoOpeningFactPlan(room, judgeToken) {
-  if (!['pregame', 'playing'].includes(room.phase)
+  if (!['pregame', 'playing'].includes(room.meta?.phase)
       || (factRecords(room)?.entries ?? []).some(row => row.kind === 'armor.initial' && row.status !== 'withdrawn')) return null;
   return factPlan(room, judgeToken, 'armor.initial', {}, {
     initialArmorByPlayer: Object.fromEntries(room.players.map((player, index) => [player.id, index * 2])) }, 'initial-armor');
@@ -107,7 +107,7 @@ export function demoClockRound(room, options = {}) {
 }
 
 export function demoClockPlan(room, judgeToken, options = {}) {
-  if (!['playing', 'postgame'].includes(room.phase)) return null;
+  if (!['playing', 'postgame'].includes(room.meta?.phase)) return null;
   const desired = demoClockRound(room, options);
   if (desired == null) return null;
   const fact = (factRecords(room)?.entries ?? []).find(row => row.kind === 'game.clock' && row.status !== 'withdrawn');
@@ -133,7 +133,7 @@ function decisionPayload(schema, hints, choose = null) {
 /** Only the isolated driver owns these simulated judge observations. Ordinary
  * rooms still require a real explicit record_animal_input command. */
 export function demoAnimalInputPlan(room, judgeToken, { choose = items => items[0] } = {}) {
-  if (!judgeToken || !['playing', 'postgame', 'settlement'].includes(room.phase)) return null;
+  if (!judgeToken || !['playing', 'postgame', 'settlement'].includes(room.meta?.phase)) return null;
   const instances = deriveGrants(room);
   for (const row of Object.values(room.current.obligations ?? {})) {
     if (row.state !== 'open' || row.kind !== 'decide') continue;
@@ -143,7 +143,7 @@ export function demoAnimalInputPlan(room, judgeToken, { choose = items => items[
       .filter(value => value && typeof value === 'object' && !Array.isArray(value))) };
     for (const registration of definition?.registrations ?? []) {
       if (registration.command !== 'record_animal_input' || !registration.actors.includes('judge')
-        || !registration.phases.includes(room.phase)) continue;
+        || !registration.phases.includes(room.meta?.phase)) continue;
       try {
         const payload = decisionPayload(registration.schema, hints);
         return { token: judgeToken, playerId: instance.subject, animalKey: definition.key, payload: {
@@ -169,7 +169,7 @@ export function demoAnimalInputPlan(room, judgeToken, { choose = items => items[
     const instance = candidates[0], definition = definitionFor(instance.animalKey);
     const registration = definition?.registrations?.find(registration => registration.id === query.key.registrationId
       && registration.command === 'record_animal_input' && registration.actors.includes('judge')
-      && registration.phases.includes(room.phase));
+      && registration.phases.includes(room.meta?.phase));
     if (!registration) continue;
     const audience = [null, ...room.players.map(player => ({ kind: 'player', id: player.id })),
       ...(room.roster?.god ? [{ kind: 'god', id: room.roster?.god?.id }] : [])];
@@ -191,7 +191,7 @@ export function demoAnimalInputPlan(room, judgeToken, { choose = items => items[
 
 /** Execution windows that run until the game ends need this boundary first. */
 export function demoTerminalPlan(room, judgeToken) {
-  if (!['playing', 'postgame', 'settlement'].includes(room.phase)) return null;
+  if (!['playing', 'postgame', 'settlement'].includes(room.meta?.phase)) return null;
   if ((placementValues(room)).filter(Boolean).length < room.players.length - 1) return null;
   if ((factRecords(room)?.entries ?? []).some(row => row.kind === 'game.terminal' && row.status !== 'withdrawn')) return null;
   const rounds = [...Object.values(eliminationValues(room)).map(Number),
@@ -239,7 +239,7 @@ function simulatedValue(spec, room, key, choose) {
  * Coverage, fox opponents, boards and the result flow have their own plans above; this is the
  * generic remainder, never a per-animal rule. */
 export function demoEvidencePlan(room, judgeToken, { choose = items => items[0] } = {}) {
-  if (!['playing', 'postgame', 'settlement'].includes(room.phase)) return null;
+  if (!['playing', 'postgame', 'settlement'].includes(room.meta?.phase)) return null;
   // Open checks and reports come first: any new fact makes a pending attestation stale (its
   // fingerprint covers every rule fact), so the referee settles those before registering more.
   const prep = room.current.postgamePreparation ?? {};
@@ -269,7 +269,7 @@ export function demoEvidencePlan(room, judgeToken, { choose = items => items[0] 
  * explicitly attests that generated stream; approval alone never proves it. */
 export function demoFactPlan(room, judgeToken, { choose = () => null, mode = null,
   shuffle = items => [...items] } = {}) {
-  if (!['playing', 'postgame', 'settlement'].includes(room.phase)) return null;
+  if (!['playing', 'postgame', 'settlement'].includes(room.meta?.phase)) return null;
   const has = (kind, key) => hasFact(room, kind, key);
   const plan = (kind, key, value, suffix) => factPlan(room, judgeToken, kind, key, value, suffix);
   const intent = animalIntents(room, 'fact', { choose, mode, shuffle }).find(row => row.actor === 'judge');

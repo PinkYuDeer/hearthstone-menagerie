@@ -31,8 +31,8 @@ function sameScoreRows(left, right) {
   return before !== null && saved !== null && isDeepStrictEqual(before, saved);
 }
 
-function verifyFinishedOutputs(room, games, gameNumber, label) {
-  if (room.phase !== 'finished' || room.current == null) return;
+function verifyFinishedOutputs(room, games, gameNumber, phase, label) {
+  if (phase !== 'finished' || room.current == null) return;
   const archive = (games ?? []).filter(round => round?.number === gameNumber && round.confirmedAt);
   for (const field of [...frozenOutputs, 'skillResults']) {
     if (!own(room.current, field)) continue;
@@ -56,7 +56,10 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   const oldGameNumber = own(input, 'roundNumber');
   assert.ok(!oldGameNumber || !own(input.meta, 'gameNumber'), `${label}: both old roundNumber and new gameNumber`);
   const gameNumber = oldGameNumber ? input.roundNumber : input.meta?.gameNumber;
-  verifyFinishedOutputs(input, originalGames, gameNumber, label === 'room' ? `room:${input.id}` : label);
+  const oldPhase = own(input, 'phase');
+  assert.ok(!oldPhase || !own(input.meta, 'phase'), `${label}: both old and new room phase`);
+  const phase = oldPhase ? input.phase : input.meta?.phase;
+  verifyFinishedOutputs(input, originalGames, gameNumber, phase, label === 'room' ? `room:${input.id}` : label);
   const room = structuredClone(input), discarded = [], references = [];
   const changes = Object.fromEntries(Object.keys(steps).map(key => [key, 0]));
   let sections = 0;
@@ -100,7 +103,7 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   for (const [from, to] of [
     ['plannedRounds', 'plannedGames'], ['baseScores', 'baseScores'], ['title', 'title'],
     ['joinCode', 'joinCode'], ['createdAt', 'createdAt'], ['settings', 'settings'], ['betaTest', 'testRoom'],
-    ['betaGameAttempts', 'discardedAttempts'], ['revision', 'revision'], ['roundNumber', 'gameNumber'],
+    ['betaGameAttempts', 'discardedAttempts'], ['revision', 'revision'], ['roundNumber', 'gameNumber'], ['phase', 'phase'],
   ]) if (own(room, from)) {
     assert.ok(!own(room, 'meta') || plain(room.meta), `${label}: meta must be an object`);
     assert.equal(own(room.meta, to), false, `${label}: both old and new ${to}`);
@@ -155,7 +158,7 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     changes.games = 1;
   }
   if (own(room, 'lastJudgeChange')) { delete room.lastJudgeChange; changes.deleted = 1; }
-  if (room.phase === 'finished') {
+  if (phase === 'finished') {
     const caches = ['totals', 'winnerIds'].filter(field => own(room, field));
     const currentCaches = Object.keys(room.current ?? {}).filter(field => field !== 'records');
     if (caches.length + currentCaches.length) changes.projections = caches.length + currentCaches.length;

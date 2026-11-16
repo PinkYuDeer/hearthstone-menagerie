@@ -23,8 +23,7 @@ import { coverageFingerprint } from '#server/engine/rules/adapters/coverage-reco
 import { qualifyCoverageReviews, postgameReviewDependencies } from '#server/engine/rules/kernel/coverage-reviews.mjs';
 
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const physical = () => ({ id: 'physical', meta: { gameNumber: 1 }, phase: 'playing',
-  players: roster.map(id => ({ id })), current: { records: { decisions: createDecisionRecords(),
+const physical = () => ({ id: 'physical', meta: { phase: 'playing', gameNumber: 1 }, players: roster.map(id => ({ id })), current: { records: { decisions: createDecisionRecords(),
     declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }),
     facts: { ...createFactRecords(), physicalPlacements: roster, eliminationRounds: { B: 12 } },
     receipts: createReceiptRecords(), observations: createObservationRecords() } },

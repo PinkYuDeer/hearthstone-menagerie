@@ -28,7 +28,7 @@ export function pendingOwnFormalInformation(requirements, playerId) {
 export function formalNativeStandings(room, currentResults = []) {
   const people = [...(room.players ?? []), ...(room.roster?.god ? [{ ...room.roster?.god, kind: 'god' }] : [])].filter(person => person.name);
   const stats = standingStats(room);
-  const provisional = room.phase === 'settlement' && !!room.current
+  const provisional = room.meta?.phase === 'settlement' && !!room.current
     && !(room.games ?? []).some(round => round.number === room.meta?.gameNumber);
   const currentScores = new Map((currentResults ?? []).filter(result => result?.playerId && finite(result.finalScore))
     .map(result => [result.playerId, result.finalScore]));
@@ -57,7 +57,7 @@ export function formalNativeContext({ room, playerId, requirements = [], current
   const rankings = room.current?.rankings ?? [];
   const positions = Array.isArray(rankings) ? rankings.flatMap((id, index) => id === playerId && index < 8 ? [index + 1] : []) : [];
   const ownPlacement = positions.length === 1 ? positions[0] : null;
-  const pendingOwnInformationCount = room.phase === 'finished' ? 0 : pendingOwnFormalInformation(requirements, playerId);
+  const pendingOwnInformationCount = room.meta?.phase === 'finished' ? 0 : pendingOwnFormalInformation(requirements, playerId);
   let eliminated = ownPlacement !== null && ownPlacement > 1;
   // A current rank of one is a surviving winner. Rank-at-start snapshots and
   // client health guesses never establish elimination; the physical fact query
@@ -65,9 +65,9 @@ export function formalNativeContext({ room, playerId, requirements = [], current
   if (!eliminated && ownPlacement !== 1) {
     try { eliminated = createRoomFacts(room).get('eliminationRound', { playerId }).state === 'known'; } catch { /* Invalid saved timing is not evidence. */ }
   }
-  const lifecycleState = room.phase === 'playing' && eliminated
+  const lifecycleState = room.meta?.phase === 'playing' && eliminated
     ? pendingOwnInformationCount > 0 ? 'eliminated_needs_info' : 'waiting_players'
-    : room.phase;
+    : room.meta?.phase;
   return { lifecycleState, ownPlacement, pendingOwnInformationCount,
     ...formalNativeStandings(room, currentResults) };
 }

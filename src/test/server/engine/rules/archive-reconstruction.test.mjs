@@ -44,7 +44,7 @@ function archive() {
       god: {}, confirmedAt: at }] };
 }
 function record(game, kind, key, value, suffix) {
-  const room = { id: 'archive-only', meta: { gameNumber: game.number }, phase: 'playing', players: ids.map(id => ({ id })), current: game };
+  const room = { id: 'archive-only', meta: { phase: 'playing', gameNumber: game.number }, players: ids.map(id => ({ id })), current: game };
   applyRuleFactAction(room, { type: 'record_rule_fact', kind, key, value, operationId: `archive-fixture-${suffix}` },
     { isJudge: true, name: 'synthetic judge' }, message => { throw new Error(message); }, { now: () => at, id: () => suffix });
 }
@@ -106,7 +106,7 @@ test('archive ready 1013/v2 → real current-engine results match, digest is can
   const before = copy(source);
   const found = inspectArchivedGame(source, 0, { metadata: { fixture: 'synthetic' } });
   assert.equal(found.status, 'matched');
-  assert.deepEqual(found.record.input.meta, { ...source.meta, gameNumber: source.games[0].number, settings: {} });
+  assert.deepEqual(found.record.input.meta, { ...source.meta, gameNumber: source.games[0].number, phase: 'settlement', settings: {} });
   assert.notEqual(found.record.input.meta, source.meta);
   assert.notEqual(found.record.input.meta.baseScores, source.meta.baseScores);
   assert.deepEqual(found.record.output.results, found.record.output.skillResults);

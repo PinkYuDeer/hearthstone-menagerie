@@ -55,7 +55,7 @@ test('executor property: rejected commands are atomic, draw replay is single-eff
 
       const plan = controller.plan(room, judge.token) ?? controller.judgePlan(room, judge.token)
         ?? controller.stagePlan(room, judge.token);
-      assert.ok(plan, `missing opening plan at step ${index + 1}, ${room.phase}`);
+      assert.ok(plan, `missing opening plan at step ${index + 1}, ${room.meta.phase}`);
       if (index === 0) {
         assert.equal(plan.payload.type, 'draw');
         const payload = { ...plan.payload, operationId: drawOperationId, revision: room.meta.revision };

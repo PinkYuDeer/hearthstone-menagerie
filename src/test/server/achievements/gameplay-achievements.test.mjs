@@ -22,7 +22,7 @@ const use = (extra = {}) => submittedUse({ id: 'use', playerId: 'A', animalKey: 
 const grant = (extra = {}) => ({ instanceId: 'native:A:probe', animalKey: 'probe', selectedAnimalKey: 'probe',
   owner: 'A', subject: 'A', origin: 'native', state: 'active', grantWindow: { from: 1, until: 100, rounds: null, boundaries: null }, ...extra });
 function archivedRoom(rounds = [{}], { meta = {}, ...extra } = {}) {
-  return { id: 'achievement-dispatch-probe', phase: 'playing', meta: { plannedGames: rounds.length, ...meta },
+  return { id: 'achievement-dispatch-probe', meta: { phase: 'playing', plannedGames: rounds.length, ...meta },
     players: [{ id: 'A', name: ' Player#1 ' }], games: rounds.map(({ declarations = [use()], reviews, ...round }, index) => ({ number: index + 1,
       confirmedAt: `2026-11-${String(10 + index).padStart(2, '0')}T00:00:00.000Z`,
       records: { decisions: { ...createDecisionRecords(), declarationReviews: reviews ?? declarations.map(row => ({ id: row.id, status: 'approved', reviewAuthority: 'human' })) }, draft: { ...createDraftRecords(), picks: { A: 'probe' } },
@@ -171,7 +171,7 @@ test('generic achievements: approved coin caps keep thresholds; complete zero-le
   ]);
   assert.deepEqual(reader.events(input).map(event => event.id), ['golden_miner', 'million_pounds']);
   const zero = archivedRoom([{ declarations: [], probeInstances: [], results: [result({ rank: 8, finalScore: -1 })] },
-    { declarations: [], probeInstances: [], results: [result({ rank: 8, finalScore: -1 })] }], { phase: 'finished' });
+    { declarations: [], probeInstances: [], results: [result({ rank: 8, finalScore: -1 })] }], { meta: { phase: 'finished' } });
   assert.deepEqual(reader.events(zero).map(event => event.id), ['being_targeted', 'hello_npc']);
   zero.games[0].results[0].trace = [{ playerId: 'A', delta: 1 }, { playerId: 'A', delta: -1 }];
   assert.deepEqual(reader.events(zero).map(event => event.id), ['being_targeted']);

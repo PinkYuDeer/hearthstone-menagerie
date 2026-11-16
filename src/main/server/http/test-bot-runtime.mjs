@@ -11,10 +11,10 @@ export function createTestBotRuntime({ enabled, engine, transaction, NO_MUTATION
     testBotTickRunning = true;
     try {
       for (const room of testBotRoomsActive(engine)) {
-        const id = room.id, key = JSON.stringify([room.meta.revision, room.meta?.gameNumber, room.phase,
-          room.phase === 'draw' && Date.parse(room.current?.animalRefreshOpensAt) <= engine.animalRefreshNow()]);
+        const id = room.id, key = JSON.stringify([room.meta.revision, room.meta?.gameNumber, room.meta?.phase,
+          room.meta?.phase === 'draw' && Date.parse(room.current?.animalRefreshOpensAt) <= engine.animalRefreshNow()]);
         let observed = null;
-        if (ingestOrigin && vacantTestBots(room).length && ['pregame', 'playing', 'postgame'].includes(room.phase)
+        if (ingestOrigin && vacantTestBots(room).length && ['pregame', 'playing', 'postgame'].includes(room.meta?.phase)
             && Date.now() - (testBotBindAt.get(id) ?? 0) >= 3000) {
           testBotBindAt.set(id, Date.now());
           try {
@@ -27,7 +27,7 @@ export function createTestBotRuntime({ enabled, engine, transaction, NO_MUTATION
         if (!observed?.length && testBotIdle.get(id) === key) continue;
         await transaction(id, () => {
           const fresh = engine.storedRoom(id);
-          if (isStopping() || !fresh || fresh.phase === 'finished') return NO_MUTATION;
+          if (isStopping() || !fresh || fresh.meta?.phase === 'finished') return NO_MUTATION;
           // Bind through the engine write boundary, then run bot commands against the new room.
           const bound = observed?.length ? bindTestBotsFromObservedTags(fresh, observed, engine) : false;
           const ticked = tickTestBotRoom(engine, engine.storedRoom(id));

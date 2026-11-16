@@ -22,7 +22,7 @@ const active = (room, use) => ['approved', 'pending'].includes(declarationReview
 const kindOf = use => use.kind;
 /** @param {DeclarationRoom} room */
 function requirePhase(room, allowed = phases) {
-  if (!allowed.includes(room.phase)) fail(`当前阶段不能执行此操作（${room.phase}）`, 409);
+  if (!allowed.includes(room.meta?.phase)) fail(`当前阶段不能执行此操作（${room.meta?.phase}）`, 409);
 }
 function object(value, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail(`${label}必须是对象`);
@@ -48,7 +48,7 @@ function godOwner(room, ctx) {
 function source(room, payload, ctx, god) {
   if (god) {
     godOwner(room, ctx);
-    if (room.current.god?.boundPlayerId == null && !(room.meta?.gameNumber === 1 && room.phase === 'pregame'))
+    if (room.current.god?.boundPlayerId == null && !(room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame'))
       fail('请先确认本局共生对象', 409);
     return { actorType: 'god', ownerId: room.roster?.god?.id, playerId: room.current.god?.boundPlayerId ?? null,
       animalKey: room.current.records.draft.godAnimalKey, kind: payload.kind ?? payload.payload?.mode, payload: clone(payload.payload ?? {}) };
@@ -338,7 +338,7 @@ export const PREGAME_COMMANDS = [request(false), request(true),
 function clientError(error) { return Number.isInteger(error.status) && error.status >= 400 && error.status < 500; }
 export function acceptFormalDeclarations(engine, id, options = {}, runServer) {
   const actions = [], waiting = [], initial = engine.storedRoom(id);
-  if (!initial.meta?.settings?.automaticReferee || !phases.includes(initial.phase)) return { actions, waiting };
+  if (!initial.meta?.settings?.automaticReferee || !phases.includes(initial.meta?.phase)) return { actions, waiting };
   const pendingIds = declarationUses(initial).filter(use => declarationReview(initial, use)?.status === 'pending').map(use => use.id);
   for (const requestId of pendingIds) {
     const room = engine.storedRoom(id), use = declarationUses(room).find(use => use.id === requestId);
@@ -361,24 +361,24 @@ export function advanceFormalRoom(engine, id, options = {}, runServer) {
       && Number.isInteger(person.seat) && person.seat >= 1 && person.seat <= 8 && engine.findSession(person.sessionToken)?.role === 'player');
     if (actual.length !== 8 || new Set(actual.map(person => person.seat)).size !== 8) return result({ code: 'players_required', reason: '等待八位真实选手入座' });
     let payload;
-    if (room.phase === 'lobby') payload = { type: 'begin_ban' };
-    else if (room.phase === 'draw') {
+    if (room.meta?.phase === 'lobby') payload = { type: 'begin_ban' };
+    else if (room.meta?.phase === 'draw') {
       const waiting = actual.filter(person => !room.current.records.draft.drawConfirmations?.[person.id]);
       if (waiting.length) return result({ code: 'draw_ready', playerIds: waiting.map(person => person.id), reason: '等待选手确认抽签动物' });
       payload = { type: 'advance' };
-    } else if (room.phase === 'ban') return result({ code: 'draft_choices', playerIds: [room.current.draftTurnId].filter(Boolean), reason: '等待选手依次确认选择与禁用' });
-    else if (room.phase === 'pick') {
+    } else if (room.meta?.phase === 'ban') return result({ code: 'draft_choices', playerIds: [room.current.draftTurnId].filter(Boolean), reason: '等待选手依次确认选择与禁用' });
+    else if (room.meta?.phase === 'pick') {
       const waiting = actual.filter(person => !room.current.records.draft.picks[person.id] || !(room.current.lockedPickIds ?? []).includes(person.id)
         && !(room.current.records.draft.pickConfirmations?.[person.id]?.roundNumber === room.meta?.gameNumber && room.current.records.draft.pickConfirmations[person.id].animalKey === room.current.records.draft.picks[person.id]));
       if (waiting.length) return result({ code: 'pick_ready', playerIds: waiting.map(person => person.id), reason: '等待选手选择动物并确认准备' });
       payload = { type: 'advance' };
-    } else if (room.phase === 'pregame') {
+    } else if (room.meta?.phase === 'pregame') {
       const missing = [...new Set(missingDeclarations(room).map(row => row.content.ownerId))];
       const supplied = options.pregameReadyPlayerIds ?? [];
       if (!Array.isArray(supplied) || new Set(supplied).size !== supplied.length || supplied.some(value => !actual.some(person => person.id === value))
         || missing.some(value => !supplied.includes(value))) return result({ code: 'pregame_confirmation', playerIds: missing, reason: '等待本人声明或确认本局不发动' });
       payload = { type: 'start_game', ...(missing.length ? { skipPregamePlayerIds: missing } : {}) };
-    } else return result({ code: room.phase === 'playing' ? 'game_facts' : 'round_review', reason: '等待真实对局事实与回执' });
+    } else return result({ code: room.meta?.phase === 'playing' ? 'game_facts' : 'round_review', reason: '等待真实对局事实与回执' });
     try { runServer(id, { ...payload, revision: room.meta.revision }, 'setup'); actions.push(payload.type); }
     catch (error) { if (!clientError(error)) throw error; return result({ code: 'validation_required', reason: error.message }); }
   }

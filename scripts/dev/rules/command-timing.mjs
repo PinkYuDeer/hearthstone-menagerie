@@ -44,7 +44,7 @@ function describeSpecimen(animal) {
   const instanceIds = new Set(instances.map(instance => instance.instanceId));
   const effects = derivation.effects.filter(effect => instanceIds.has(effect.source?.instanceId));
   assert.ok(effects.length || derivation.blasts.length, `${animal}: fixture must exercise a real animal effect or blast`);
-  emit({ type: 'specimen', animal, phase: input.phase, physicalRankings: input.current.physicalRankings,
+  emit({ type: 'specimen', animal, phase: input.meta.phase, physicalRankings: input.current.physicalRankings,
     eliminationRounds: input.current.records.facts.eliminationRounds, declaredAnimals: input.current.records.declarations.uses.map(use => animalKeyOf(use.animalKey)),
     animalInstances: instances.length, animalEffects: effects.length, blasts: derivation.blasts.length,
     needs: derivation.needs.map(row => ({ kind: row.query.kind, reason: row.reason })),
@@ -250,14 +250,14 @@ async function fullGamePass({ plannedRounds, seed, pass, meter = null, deriveMet
   let steps = 0;
   for (; steps < 800; steps++) {
     const current = controller.privateRoom(room.id);
-    if (current.phase === 'finished') break;
+    if (current.meta.phase === 'finished') break;
     const plan = controller.plan(current, judge.token) ?? controller.judgePlan(current, judge.token)
       ?? controller.stagePlan(current, judge.token);
-    if (!plan) throw new Error(`full game: no plan at ${current.meta.gameNumber}:${current.phase} (${controller.waiting(current)})`);
+    if (!plan) throw new Error(`full game: no plan at ${current.meta.gameNumber}:${current.meta.phase} (${controller.waiting(current)})`);
     controller.applyPlan(room.id, judge.token, plan, current);
   }
   const finished = controller.privateRoom(room.id), rounds = finished.games ?? [];
-  assert.equal(finished.phase, 'finished', 'full game must reach finished');
+  assert.equal(finished.meta.phase, 'finished', 'full game must reach finished');
   assert.equal(rounds.length, plannedRounds, 'full game must archive every planned round');
   assert.ok(rounds.every(round => round.results?.length === 8
     && round.results.every(row => Number.isFinite(row.finalScore))),

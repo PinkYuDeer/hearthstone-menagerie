@@ -33,8 +33,8 @@ export function projectIngestCompanionContext({ rooms, account, resolution, cata
   if (resolution?.webState?.state !== 'in_room' || !account?.id) return null;
   const room = rooms[resolution.webState.roomId];
   const player = room?.players?.find(person => person.id === resolution.webState.playerId);
-  if (!room || room.phase === 'finished' || !owns(player, account)) return null;
-  const ended = formalNativeRoundEnded(room.phase);
+  if (!room || room.meta?.phase === 'finished' || !owns(player, account)) return null;
+  const ended = formalNativeRoundEnded(room.meta?.phase);
   const pick = room.current?.records.draft.picks?.[player.id];
   const assigned = ended ? null : animal(room, pick, catalog);
   const copy = declarationUses(room).find(request => request.playerId === player.id
@@ -49,9 +49,9 @@ export function projectIngestCompanionContext({ rooms, account, resolution, cata
   const passive = !!definition && isPassiveAnimal(definition);
   // Use the same engine results as the website, including God's shared score.
   // Archived totals alone omit the current round until its final confirmation.
-  const currentResults = room.phase === 'settlement' ? resultsForRoom(room) : [];
+  const currentResults = room.meta?.phase === 'settlement' ? resultsForRoom(room) : [];
   return { accountId: account.id, roomId: room.id, playerId: player.id,
-    roundNumber: room.meta?.gameNumber ?? 0, phase: room.phase, rulesVersion: rulesVersion(room),
+    roundNumber: room.meta?.gameNumber ?? 0, phase: room.meta?.phase, rulesVersion: rulesVersion(room),
     ...formalNativeContext({ room, playerId: player.id, currentResults }),
     animalKey: assigned?.key ?? null, animalName: assigned?.name ?? null,
     effectiveAnimalKey: effective?.key ?? null, effectiveAnimalName: effective?.name ?? null,
@@ -71,7 +71,7 @@ export function createIngestCompanionPresence({ rooms, now = Date.now, ttlMs = 2
   let nextEdgeVersion = 0;
   function connections(roomId) {
     const room = rooms()[roomId], players = new Map();
-    if (!room || room.phase === 'finished') return [];
+    if (!room || room.meta?.phase === 'finished') return [];
     for (const device of devices.values()) {
       const person = room.players?.find(player => player.id === device.playerId);
       if (device.roomId !== roomId || !owns(person, device.account)) continue;
@@ -83,7 +83,7 @@ export function createIngestCompanionPresence({ rooms, now = Date.now, ttlMs = 2
   }
   function reports(roomId, name) {
     const room = rooms()[roomId];
-    if (!room || room.phase === 'finished') return [];
+    if (!room || room.meta?.phase === 'finished') return [];
     return [...devices.values()].filter(device => device.roomId === roomId && device.online && device[name]
       && device.roundNumber === room.meta?.gameNumber
       && device.seat === room.players?.find(player => player.id === device.playerId)?.seat

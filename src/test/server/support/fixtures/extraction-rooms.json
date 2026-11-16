@@ -4,6 +4,7 @@
   "meta": {
    "revision": 47,
    "gameNumber": 2,
+   "phase": "playing",
    "title": "guard public actions",
    "joinCode": "999999",
    "createdAt": "2026-01-01T08:00:02.000Z",
@@ -73,7 +74,6 @@
     "name": "GuardJudge#1001"
    }
   },
-  "phase": "playing",
   "players": [
    {
     "id": "fixture-000002",

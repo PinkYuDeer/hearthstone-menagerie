@@ -22,7 +22,7 @@ function participant(room, id) {
 function registrar(room, ctx) {
   if (ctx.actor.role === 'judge') return;
   if (ctx.actor.role !== 'player' || !room.players.some(player => player.id === ctx.actor.playerId)) fail('请先以选手身份加入本房间', 403);
-  if (room.phase !== 'playing') fail('对局后更正须由本房间裁判登记', 403);
+  if (room.meta?.phase !== 'playing') fail('对局后更正须由本房间裁判登记', 403);
 }
 /** @param {DraftRoom} room */
 const orderOf = room => [...(room.current.records.facts.physicalPlacements ?? Array(8).fill(null))];

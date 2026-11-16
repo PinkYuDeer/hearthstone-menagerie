@@ -81,7 +81,7 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
 
   function scheduleJudgeDeparture(roomId, judge) {
     const judgeId = judge.id;
-    if (isStopping() || roomState(roomId)?.phase === 'finished' || judge.name === roomState(roomId)?.roster?.god?.name
+    if (isStopping() || roomState(roomId)?.meta?.phase === 'finished' || judge.name === roomState(roomId)?.roster?.god?.name
         || judgeConnectionCount(roomId, judgeId) || judgePresenceTimers.get(roomId)?.has(judgeId)) return;
     if (!judgePresenceTimers.has(roomId)) judgePresenceTimers.set(roomId, new Map());
     const departure = { judgeId, timer: null };
@@ -92,7 +92,7 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
             || judgeConnectionCount(roomId, judgeId)) return NO_MUTATION;
         const current = roomState(roomId);
         const member = current?.roster?.judges?.find(item => item.id === judgeId);
-        if (!member || current.phase === 'finished' || member.name === current.roster?.god?.name) {
+        if (!member || current.meta?.phase === 'finished' || member.name === current.roster?.god?.name) {
           cancelJudgeDeparture(roomId, judgeId);
           return NO_MUTATION;
         }

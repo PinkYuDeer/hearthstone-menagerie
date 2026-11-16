@@ -114,7 +114,7 @@ test('鸳鸯图鉴: mouse, theft, panda and judge corrections → completed ordi
   const builder = base({ ruleSet: rulesFor([mouse, weasel, panda]) }).request('A', { targetId: 'C' }, { stage: 'pre' })
     .pick('C', 'mouse').request('C', { targetId: 'B' }, { stage: 'pre' })
     .pick('D', 'weasel').request('D', { targetId: 'C' }, { stage: 'post' }).pick('H', 'panda');
-  builder.input.phase = 'settlement';
+  builder.input.meta.phase = 'settlement';
   builder.command('adjust', { playerId: 'A', value: 2, note: 'judge correction' });
   const rules = rulesFor([mouse, weasel, panda]);
   const input = arithmeticInput(builder, rules, { C: -0.5 });

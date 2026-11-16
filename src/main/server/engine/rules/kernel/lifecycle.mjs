@@ -44,7 +44,7 @@ function waiveDeclarations(room, rows, edge, payload) {
 /** @param {DraftRoom} room */
 export function canAdvance(room, derivation, from, to, payload = {}) {
   const edge = `${from}->${to}`, blockers = [];
-  if (normalize(room.phase) !== from || !transitions.includes(edge)) return result([blocker('phase', 'phase')]);
+  if (normalize(room.meta?.phase) !== from || !transitions.includes(edge)) return result([blocker('phase', 'phase')]);
   if (edge === 'settlement->postgame') return result([]);
   const open = openObligations(derivation.obligationState ?? {});
   const ids = (room.players ?? []).map(row => row.id);
@@ -126,7 +126,7 @@ export function recordDeclarationWaivers(room, derivation, from, to, payload, tr
  * their ordinary writes after this result succeeds at authority cutover. */
 /** @param {DraftRoom} room */
 export function evaluateLifecycleAction(room, derivation, action, payload = {}, { forcePostgame = false } = {}) {
-  const from = normalize(room.phase);
+  const from = normalize(room.meta?.phase);
   if (action === 'finish_match') {
     const last = room.games?.at(-1);
     const valid = ['draft', 'pregame', 'playing', 'postgame', 'settlement'].includes(from)
@@ -148,7 +148,7 @@ export function evaluateLifecycleAction(room, derivation, action, payload = {}, 
   else if (['prepare_settlement', 'settle_match'].includes(action) && from === 'settlement'
     && (action === 'settle_match' || room.current?.postgameSkipped)) {
     // A redundant prepare after the automatic skip revalidates its exit gates.
-    const check = canAdvance({ ...room, phase: 'postgame' }, derivation, 'postgame', 'settlement', payload);
+    const check = canAdvance({ ...room, meta: { ...room.meta, phase: 'postgame' } }, derivation, 'postgame', 'settlement', payload);
     return immutable({ ...check, to: 'settlement' });
   } else return immutable({ ...result([blocker('phase', 'phase')]), to: null });
   return immutable({ ...canAdvance(room, derivation, from, to, payload), to });
@@ -159,7 +159,7 @@ export const hasPostgameObligations = hasPostgame;
 export const validSeat = seat => Number.isInteger(seat) && seat >= 1 && seat <= 8;
 export const activePlayer = player => (player.membership ?? 'active') === 'active' && validSeat(player.seat);
 const rosterLocked = room => (room.games?.length ?? 0) > 0
-  || room.phase !== 'lobby';
+  || room.meta?.phase !== 'lobby';
 
 /** Draft actions (draw/ban/pick) need a full active roster until an event
  * locks its eight-player roster. Replaces tournament.requireFullSeats. */

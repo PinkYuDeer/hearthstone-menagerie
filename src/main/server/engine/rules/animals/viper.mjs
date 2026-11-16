@@ -336,7 +336,7 @@ const animal = defineAnimal({
         targetRank: choose([1, 2, 3, 4, 5, 6, 7, 8]) }];
     },
     plans({ purpose, room, request, choose }) {
-      if (purpose !== 'target' || !['playing', 'postgame'].includes(room.phase) || !request
+      if (purpose !== 'target' || !['playing', 'postgame'].includes(room.meta?.phase) || !request
         || declarationReview(room, request)?.status !== 'approved'
         || declarationIsWithdrawn(request)
         || request.kind === 'copy'
@@ -346,10 +346,10 @@ const animal = defineAnimal({
     },
     lesson({ purpose, room, request, guide, mode, payload }) {
       if (purpose === 'actionLabel') return payload?.type === 'confirm_viper_target' ? '裁判确认毒液目标' : null;
-      if (purpose === 'guide') return mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame' && request
+      if (purpose === 'guide') return mode === 'judge' && room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame' && request
         ? { reviewStep: 'viper-live' } : {};
       if (purpose === 'lesson') return guide?.kind === 'review' && guide.step === 'viper-live'
-        ? { key: 'review:viper-live', judgeOnboarding: mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame' }
+        ? { key: 'review:viper-live', judgeOnboarding: mode === 'judge' && room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame' }
         : {};
       return {};
     },

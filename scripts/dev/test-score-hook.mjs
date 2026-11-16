@@ -27,9 +27,9 @@ export function roomScores(room) {
   const rows = list => (Array.isArray(list) ? list : []).map(row).sort((a, b) => a.player.localeCompare(b.player));
   const totals = room.totals && typeof room.totals === 'object'
     ? Object.fromEntries(Object.entries(room.totals).map(([id, value]) => [name(id), value]).sort(([a], [b]) => a.localeCompare(b))) : null;
-  return { phase: room.phase, roundNumber: room.meta?.gameNumber,
+  return { phase: room.meta?.phase, roundNumber: room.meta?.gameNumber,
     rounds: (room.games ?? []).map(round => ({ results: rows(round.results), god: round.godResult ? row(round.godResult) : null })),
-    current: room.phase === 'finished' ? null : rows(room.current?.skillResults),
+    current: room.meta?.phase === 'finished' ? null : rows(room.current?.skillResults),
     totals };
 }
 

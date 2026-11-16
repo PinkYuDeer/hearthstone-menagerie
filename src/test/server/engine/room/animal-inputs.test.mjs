@@ -97,7 +97,7 @@ test('registered animal input: invalid active source fails; qualified inputs sur
   assert.deepEqual(f.engine.serialize(), snapshot);
   f.engine.action('room', 'judge', { type: 'confirm_settlement', revision: f.engine.roomRevision('room') });
   const finished = f.engine.getPrivateRoom('room');
-  assert.equal(finished.phase, 'finished');
+  assert.equal(finished.meta.phase, 'finished');
   assert.equal(finished.games[0].records.facts.abilityInputs.length, 1);
   assert.deepEqual(finished.games[0].records.facts.abilityInputs[0].payload, { vote: true });
   assert.equal(f.engine.getRoom('room', 'observer').rounds[0].abilityInputs?.length ?? 0, 0);

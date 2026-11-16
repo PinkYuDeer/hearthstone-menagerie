@@ -16,7 +16,7 @@ test('G27 公开读取不复制也不改动存储房间；每次输出是调用�
   const stored = () => JSON.stringify(f.engine.serialize().rooms[f.room.id]);
   let lastPhase = null, samples = 0;
   const check = () => {
-    const raw = f.raw(), key = `${raw.meta.gameNumber}:${raw.phase}`;
+    const raw = f.raw(), key = `${raw.meta.gameNumber}:${raw.meta.phase}`;
     if (key === lastPhase) return;
     lastPhase = key; samples++;
     // judge, every seated player (the bound God included) and an anonymous observer
@@ -38,15 +38,15 @@ test('G27 公开读取不复制也不改动存储房间；每次输出是调用�
     assert.equal(stored(), before, `${key}: public reads changed the stored room`);
   };
   f.act('draw'); f.act('advance');
-  for (let step = 0; step < 600 && f.raw().phase !== 'finished'; step++) {
+  for (let step = 0; step < 600 && f.raw().meta.phase !== 'finished'; step++) {
     check();
     const current = f.raw();
     const plan = f.controller.plan(current, f.judge.token) ?? f.controller.judgePlan(current, f.judge.token)
       ?? f.controller.stagePlan(current, f.judge.token);
-    assert.ok(plan, `no plan at ${current.meta.gameNumber}:${current.phase} (${f.controller.waiting(current)})`);
+    assert.ok(plan, `no plan at ${current.meta.gameNumber}:${current.meta.phase} (${f.controller.waiting(current)})`);
     f.controller.applyPlan(f.room.id, f.judge.token, plan, current);
   }
   check();
-  assert.equal(f.raw().phase, 'finished');
+  assert.equal(f.raw().meta.phase, 'finished');
   assert.ok(samples >= 15, `sampled ${samples} phases`);
 });

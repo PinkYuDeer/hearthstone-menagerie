@@ -19,7 +19,7 @@ function clockPlan(room, judgeToken, value, suffix) {
 export function timedCoveragePlanner() {
   const progress = new Map();
   return (room, judgeToken, controller) => {
-    if (room.phase !== 'playing') return null;
+    if (room.meta.phase !== 'playing') return null;
     const key = room.meta.gameNumber;
     let step = progress.get(key);
     if (step?.done) return null;

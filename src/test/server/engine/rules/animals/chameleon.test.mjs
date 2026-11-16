@@ -103,7 +103,7 @@ test('chameleon actual commands: lock once across refresh/reconnect, owner propo
   assert.ok(projectPublicRoom(f.raw(), { isJudge: true }, undefined, rules).current.abilitySelections[f.ownerId]);
   const restored = new RoomEngine(f.engine.serialize(), f.options).storedRoom(f.created.id);
   assert.deepEqual(restored.current.records.draft.abilitySelections[f.ownerId], f.raw().current.records.draft.abilitySelections[f.ownerId]);
-  assert.ok(projectPublicRoom({ ...restored, phase: 'settlement' }, undefined, undefined, rules).current.abilitySelections[f.ownerId]);
+  assert.ok(projectPublicRoom({ ...restored, meta: { ...restored.meta, phase: 'settlement' } }, undefined, undefined, rules).current.abilitySelections[f.ownerId]);
 });
 
 test('chameleon actual first-game God choice: available unbound, judge only, host cannot see it, confirmed form keeps round9 window', () => {

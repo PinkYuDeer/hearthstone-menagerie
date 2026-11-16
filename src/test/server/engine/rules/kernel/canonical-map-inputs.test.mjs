@@ -33,7 +33,7 @@ const rules = createRuleSet([chooser, deer, copier]);
 const confirmation = () => ({ animalKey: 'elephant', actorType: 'player', options: ['deer'],
   chosenAnimalKey: 'deer', status: 'confirmed' });
 function room(ids, picks = {}, abilitySelections = {}) {
-  return { id: 'canonical-maps', phase: 'pregame',  games: [], meta: { gameNumber: 1,  settings: {} },
+  return { id: 'canonical-maps', games: [], meta: { phase: 'pregame', gameNumber: 1,  settings: {} },
     players: ids.map(id => ({ id })), current: { records: {
       draft: { ...createDraftRecords(), picks, abilitySelections }, declarations: createDeclarationRecords(),
       facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(),
@@ -145,17 +145,17 @@ test('own missing/null/empty values are not defaulted or borrowed from the proto
 });
 
 test('draft -> pregame requires eight own choices even when all player names are prototype keys', () => {
-  const input = room(prototypeIds); input.phase = 'pick';
+  const input = room(prototypeIds); input.meta.phase = 'pick';
   const before = structuredClone(input), state = { obligationState: {} };
   const blocked = canAdvance(input, state, 'draft', 'pregame');
   assert.equal(blocked.ok, false);
   assert.deepEqual(blocked.blockers.map(row => row.code), ['roster']);
   assert.deepEqual(input, before);
   const partial = room(prototypeIds, ownMap(prototypeIds.slice(0, -1).map(id => [id, 'deer'])));
-  partial.phase = 'pick';
+  partial.meta.phase = 'pick';
   assert.equal(canAdvance(partial, state, 'draft', 'pregame').ok, false);
   const complete = room(prototypeIds, ownMap(prototypeIds.map(id => [id, 'deer'])));
-  complete.phase = 'pick';
+  complete.meta.phase = 'pick';
   const snapshot = structuredClone(complete);
   assert.equal(canAdvance(immutable(complete), state, 'draft', 'pregame').ok, true);
   assert.deepEqual(complete, snapshot);

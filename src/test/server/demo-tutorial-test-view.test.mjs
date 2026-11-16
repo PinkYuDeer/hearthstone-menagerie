@@ -39,9 +39,9 @@ test('test view navigates forward/back, changes drawn animals and keeps the post
   let finishPlan = null;
   for (let step = 0; step < 900; step++) {
     const room = f.raw();
-    if (room.phase === 'finished') break;
+    if (room.meta.phase === 'finished') break;
     const plan = controller.plan(room, token) ?? controller.judgePlan(room, token) ?? controller.stagePlan(room, token);
-    assert.ok(plan, `no demo plan at ${room.meta.gameNumber}:${room.phase} (${controller.waiting(room)})`);
+    assert.ok(plan, `no demo plan at ${room.meta.gameNumber}:${room.meta.phase} (${controller.waiting(room)})`);
     if (plan.payload.type === 'finish_game') { finishPlan = plan; break; }
     controller.applyPlan(id, token, plan, room);
   }
@@ -50,7 +50,7 @@ test('test view navigates forward/back, changes drawn animals and keeps the post
   entry.observer.prepare();
   assert.equal(entry.observer.pendingPlan?.payload?.type, 'finish_game');
   f.action({ type: 'demo_observer_step', direction: 1 });
-  assert.equal(f.raw().phase, 'postgame', 'the test view keeps the postgame page instead of empty settlement');
+  assert.equal(f.raw().meta.phase, 'postgame', 'the test view keeps the postgame page instead of empty settlement');
 });
 
 test('observer labels read the explicitly selected animal lesson and keep generic command labels', () => {

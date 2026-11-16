@@ -33,7 +33,7 @@ function fixture({ source = 'native', tier = 3, yes = 3, matchRound = 2, death =
   const origin = source === 'god' ? 'symbiosis' : source;
   const instanceId = instanceIdFor(origin, source === 'god' ? 'god' : 'A', 'dung-beetle');
   const room = structuredClone(builder.productRoom());
-  room.phase = 'postgame';
+  room.meta.phase = 'postgame';
   (room.roster ??= {}).god ??= { id: 'God' };
   const scope = { roomId: room.id, roomRound: room.meta.gameNumber, attemptId: null, gameUuid: null };
   const f = { room, rules, instanceId, scope, builder };

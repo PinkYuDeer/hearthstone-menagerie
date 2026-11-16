@@ -14,7 +14,7 @@ const option = (name, fallback) => { const index = args.indexOf(`--${name}`); re
 function where(f) {
   const room = f.raw(), lifecycle = room.current?.ruleProjection?.lifecycle;
   const needs = [...new Set((lifecycle?.needs ?? []).filter(row => row.state !== 'known').map(row => `${row.query?.kind}:${row.reason}`))];
-  return { round: room.meta.gameNumber, phase: room.phase, needs };
+  return { round: room.meta.gameNumber, phase: room.meta.phase, needs };
 }
 
 /** One room; null when it finished, otherwise where and why it stopped. */
@@ -24,11 +24,11 @@ async function runSeed(mode, seed) {
   f.action({ type: 'demo_mode', mode });
   try {
     if (mode === 'auto') {
-      for (let guard = 0; guard < 4000 && f.raw().phase !== 'finished'; guard++) {
+      for (let guard = 0; guard < 4000 && f.raw().meta.phase !== 'finished'; guard++) {
         f.clock.now += 1_000; f.entry.nextAt = 0; f.entry.observer.tick();
         if (f.entry.error) break;
       }
-      if (f.raw().phase === 'finished' && !f.entry.error) return null;
+      if (f.raw().meta.phase === 'finished' && !f.entry.error) return null;
       return { mode, seed, message: f.entry.error || 'auto demo did not finish', ...where(f) };
     }
     entryLessons(f, mode);

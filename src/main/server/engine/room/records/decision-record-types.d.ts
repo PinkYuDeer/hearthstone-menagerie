@@ -7,7 +7,7 @@ export type ObservationDecision = 'keep' | 'withdraw' | 'use_current';
 export type DecisionActor = FactActor;
 export type DecisionScope = FactScope;
 export type DecisionMetric = ManualFactValues['kill.coverage']['key']['metric'];
-export type DecisionPhase = 'lobby' | 'ban' | 'pick' | 'pregame' | 'playing' | 'postgame' | 'settlement' | 'finished';
+export type DecisionPhase = 'lobby' | 'draw' | 'ban' | 'pick' | 'pregame' | 'playing' | 'postgame' | 'settlement' | 'finished';
 
 /** Only original audit snapshots admit arbitrary top-level keys; current J and Q fields stay finite. */
 export type DecisionAuditValue = JsonValue | DecisionActor | DecisionScope

@@ -13,8 +13,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function fixture() {
   const request = submittedUse({ id: 'independent-board', animalKey: 'lion', playerId: 'A',
     payload: { gameRound: 10, effectiveRound: 11 } });
-  return { id: 'isolated-board-module', meta: { revision: 7, gameNumber: 1 }, phase: 'playing',
-    players: ids.map((id, index) => ({ id, seat: index + 1 })),
+  return { id: 'isolated-board-module', meta: { phase: 'playing', revision: 7, gameNumber: 1 }, players: ids.map((id, index) => ({ id, seat: index + 1 })),
     current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: request.id, status: 'approved' }] }, declarations: { ...createDeclarationRecords(), uses: [request] }, draft: { ...createDraftRecords(), picks: { A: 'lion' } } , facts: { ...createFactRecords(), entries: [], physicalPlacements: [...ids].reverse(), eliminationRounds: { B: 10, C: 11 } }},        rankings: [...ids].reverse(),
       combatEvents: [], ruleProjection: { terminal: { state: 'unknown', value: null },
         executionStates: { [request.id]: { effectiveAnimalKey: 'lion', lionTargetState: 'awaiting_board' } } } } };
@@ -43,7 +42,7 @@ test('demo board: independent seats and physical death rounds produce the comple
 test('demo board: wrong request, closed boundary, withdrawn declaration or non-eight roster yields no synthetic observation', () => {
   assert.equal(demoBoardPlan(fixture(), 'isolated-judge', 'another-request'), null);
   for (const change of [
-    room => { room.phase = 'pregame'; },
+    room => { room.meta.phase = 'pregame'; },
     room => { room.players.pop(); },
     room => { room.current.records.declarations.uses[0].withdrawal.active = true; },
     room => { room.current.records.declarations.uses[0].kind = 'copy'; },

@@ -19,7 +19,7 @@ const animals = [
   { key: 'elephant', status: 'released', selection: { count: 1, excludeSelf: true, ignoreBans: true } },
   { key: 'deer', status: 'released', interactions: { symbiosis: 'window' } },
 ];
-const room = () => ({ id: 'selection-gate', phase: 'pregame', meta: { gameNumber: 2 },
+const room = () => ({ id: 'selection-gate', meta: { phase: 'pregame', gameNumber: 2 },
   players: [{ id: 'A', name: 'Owner' }, { id: 'B', name: 'Other' }], roster: { god: { id: 'J', name: 'Judge' } },
   current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' }, godAnimalKey: 'deer' }, declarations: createDeclarationRecords(),
     facts: createFactRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() },
@@ -95,7 +95,7 @@ test('声明抑制只读实际时钟与同scope当前回合，payload不能伪�
   const definition = { key: 'deer', status: 'released', archetype: 'declaredScore', params: {},
     interactions: { copy: 'allowed' }, declare: { stages: ['during'], charges: 1, acceptance: 'auto',
       targets: { count: 0 }, crossGame: {}, schema: { type: 'object', properties: { gameRound: { type: 'integer' } }, additionalProperties: false } } };
-  const input = room(), set = createRuleSet([definition]); input.phase = 'playing'; input.current.records.draft.picks.A = 'deer';
+  const input = room(), set = createRuleSet([definition]); input.meta.phase = 'playing'; input.current.records.draft.picks.A = 'deer';
   input.current.god.boundPlayerId = 'A';
   const scope = { roomId: input.id, roomRound: 2, attemptId: null, gameUuid: null };
   const suppression = { scope, windows: [{ scope, targetId: 'A', gameRound: 4 }] };

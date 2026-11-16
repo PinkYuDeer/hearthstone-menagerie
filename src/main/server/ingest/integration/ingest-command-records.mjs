@@ -59,7 +59,7 @@ function sourceDigests(snapshot) {
  * Return false for an obsolete source watermark; malformed/conflicting input
  * throws. This function does not consume ids or perform extraction/derivation. */
 export function validateIngestSnapshot(room, snapshot) {
-  if (!room || !['playing', 'postgame', 'settlement'].includes(room.phase)) fail('当前房间不能接纳对局证据');
+  if (!room || !['playing', 'postgame', 'settlement'].includes(room.meta?.phase)) fail('当前房间不能接纳对局证据');
   const players = roster(room);
   if (players.length !== 8 || new Set(players.map(player => player.id)).size !== 8) fail('采集证据需要完整八人名单');
   if (!plainData(snapshot) || snapshot.version !== RULE_SNAPSHOT_VERSION || !text(snapshot.gameUuid)) fail('采集快照结构无效');

@@ -34,10 +34,10 @@ export function generateSample({ seed, mode, plannedRounds = 3, timedCoverage = 
   let steps = 0;
   for (; steps < 1500; steps++) {
     const room = controller.room(first.id, judge.token);
-    if (room.phase === 'finished') break;
+    if (room.meta.phase === 'finished') break;
     const plan = coveragePlan(controller.internal(room), judge.token, controller) ?? controller.plan(room, judge.token)
       ?? controller.judgePlan(room, judge.token) ?? controller.stagePlan(room, judge.token);
-    if (!plan) throw new Error(`${mode}-${seed}: no legal plan at ${room.meta.gameNumber}:${room.phase}`);
+    if (!plan) throw new Error(`${mode}-${seed}: no legal plan at ${room.meta.gameNumber}:${room.meta.phase}`);
     controller.applyPlan(first.id, judge.token, plan);
   }
   const view = recorder.finalView();

@@ -98,7 +98,7 @@ function validateBoundary(payload, { use, room, fail }) {
   if (payload.observedRound !== expected.observedRound || payload.boundary !== expected.boundary) {
     fail('请在沉睡的真实公布边界核对，不以当前回合推测战斗前3秒', 409);
   }
-  if (room.phase !== 'playing') fail('请在开局或局中真实公布边界核对', 409);
+  if (room.meta?.phase !== 'playing') fail('请在开局或局中真实公布边界核对', 409);
   return payload;
 }
 /** @param {boolean} subjectAlive

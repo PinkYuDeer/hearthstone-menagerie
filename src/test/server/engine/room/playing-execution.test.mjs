@@ -17,7 +17,7 @@ function setup(animal = 'cat', options = {}) {
   for (let seat = 1; seat <= 8; seat++) {
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session); act(session, 'join', { seat });
   }
-  const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = animal === 'pangolin' ? 'pregame' : 'playing';
+  const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.meta.phase = animal === 'pangolin' ? 'pregame' : 'playing';
   raw.current.records.draft.picks = { [raw.players[0].id]: animal };
   if (animal !== 'pangolin') setDeclarations(raw, { uses: [submittedUse({ id: 'execution-use', playerId: raw.players[0].id,
     animalKey: animal, payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at, submittedPhase: 'during', submittedGameRound: 1 })], reviews: [{ id: 'execution-use', status: 'approved', reviewAuthority: 'system', approvedAt: at, resolvedAt: at, judgeUpdates: [], evidenceRevision: 0 }] });

@@ -51,7 +51,7 @@ class OwnedScenario extends RuleScenario {
     if (!use) throw new RangeError('Unknown declaration');
     const god = use.actorType === 'god', ownerId = god ? use.ownerId : use.playerId;
     const token = `self-test-owner:${ownerId}`, name = god ? ownerId : this.input.players.find(row => row.id === ownerId).name;
-    const room = { ...this.input, phase: 'pregame', ...(god ? { roster: { ...this.input.roster, god: { ...this.input.roster?.god, name } } } : {}),
+    const room = { ...this.input, meta: { ...this.input.meta, phase: 'pregame' }, ...(god ? { roster: { ...this.input.roster, god: { ...this.input.roster?.god, name } } } : {}),
       players: this.input.players.map(row => row.id === ownerId ? { ...row, sessionToken: token } : row) };
     let sequence = 0;
     const ctx = { actor: { role: god ? 'judge' : 'player', id: ownerId }, at: this.at,

@@ -6,14 +6,14 @@ test('automatic demo polls its observer to a finished three-round room', () => {
   const f = fixture({ accountId: 'acc-auto', seed: 31 });
   f.action({ type: 'demo_mode', mode: 'auto' });
   assert.ok(f.entry.observer, 'auto mode owns an observer controller');
-  for (let guard = 0; guard < 4000 && f.raw().phase !== 'finished'; guard++) {
+  for (let guard = 0; guard < 4000 && f.raw().meta.phase !== 'finished'; guard++) {
     f.clock.now += 1_000;
     f.entry.nextAt = 0;
     f.entry.observer.tick();
   }
   assert.equal(f.entry.error, '');
   const finished = f.raw();
-  assert.equal(finished.phase, 'finished');
+  assert.equal(finished.meta.phase, 'finished');
   assert.equal(finished.games.length, 3);
   const snapshot = f.read().room;
   assert.equal(snapshot.demo.mode, 'auto');

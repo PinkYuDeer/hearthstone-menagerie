@@ -36,9 +36,9 @@ function botRoomAtRoundTwoDraft() {
   controller.act(room.id, judge.token, { type: 'advance' });
   for (let step = 0; step < 400; step++) {
     const current = controller.privateRoom(room.id);
-    if (current.meta.gameNumber === 2 && current.phase === 'ban') return { engine, room, controller, judge, humanId };
+    if (current.meta.gameNumber === 2 && current.meta.phase === 'ban') return { engine, room, controller, judge, humanId };
     const plan = controller.plan(current, judge.token) ?? controller.judgePlan(current, judge.token) ?? controller.stagePlan(current, judge.token);
-    assert.ok(plan, `no plan at ${current.meta.gameNumber}:${current.phase} (${controller.waiting(current)})`);
+    assert.ok(plan, `no plan at ${current.meta.gameNumber}:${current.meta.phase} (${controller.waiting(current)})`);
     controller.applyPlan(room.id, judge.token, plan, current);
   }
   assert.fail('round two draft was not reached');
@@ -51,7 +51,7 @@ test('test-bot room: round-two draft only uses the room allowed animal pool', ()
   for (let step = 0; step < 20; step++) {
     waiting.push(...tickBetaTestBots(engine, engine.getPrivateRoom(room.id)).waiting);
     const current = engine.getPrivateRoom(room.id);
-    if (!['ban', 'pick'].includes(current.phase) || Object.values(current.current.records.draft.picks).filter(Boolean).length === 8) break;
+    if (!['ban', 'pick'].includes(current.meta.phase) || Object.values(current.current.records.draft.picks).filter(Boolean).length === 8) break;
     controller.invalidated(room.id);
     const plan = controller.draftPlan(current, judge.token, { preferredPlayerId: humanId });
     if (plan?.playerId === humanId) controller.applyPlan(room.id, judge.token, plan, current);
@@ -72,11 +72,11 @@ test('demo/tournament driver: allowed-pool room completes three archived rounds'
   f.act('draw'); f.act('advance');
   for (let step = 0; step < 600; step++) {
     const current = f.raw();
-    if (current.phase === 'finished') break;
+    if (current.meta.phase === 'finished') break;
     const plan = f.controller.plan(current, f.judge.token)
       ?? f.controller.judgePlan(current, f.judge.token)
       ?? f.controller.stagePlan(current, f.judge.token);
-    assert.ok(plan, `no controller plan at ${current.meta.gameNumber}:${current.phase} (${f.controller.waiting(current)})`);
+    assert.ok(plan, `no controller plan at ${current.meta.gameNumber}:${current.meta.phase} (${f.controller.waiting(current)})`);
     assert.ok(!plan.payload.roles || inPool(plan.payload.roles), `off-pool ban plan: ${JSON.stringify(plan.payload.roles)}`);
     assert.ok(plan.payload.animalKey == null || inPool([plan.payload.animalKey]), `off-pool role plan: ${plan.payload.animalKey}`);
     f.controller.applyPlan(f.room.id, f.judge.token, plan, current);

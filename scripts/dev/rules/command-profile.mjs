@@ -78,16 +78,16 @@ async function main() {
     controller.applyPlan(room.id, judge.token, plan, current);
     const wallMs = performance.now() - started;
     const { profile } = await post('Profiler.stop');
-    probes.set(command, { command, wallMs, profile, roundNumber: current.meta.gameNumber, phase: current.phase });
+    probes.set(command, { command, wallMs, profile, roundNumber: current.meta.gameNumber, phase: current.meta.phase });
   };
   await act('draw');
   await act('advance');
   for (let steps = 0; steps < 800 && probes.size < TARGETS.length; steps++) {
     const current = controller.privateRoom(room.id);
-    if (current.phase === 'finished') break;
+    if (current.meta.phase === 'finished') break;
     const plan = controller.plan(current, judge.token) ?? controller.judgePlan(current, judge.token)
       ?? controller.stagePlan(current, judge.token);
-    assert.ok(plan, `no demo plan at ${current.meta.gameNumber}:${current.phase} (${controller.waiting(current)})`);
+    assert.ok(plan, `no demo plan at ${current.meta.gameNumber}:${current.meta.phase} (${controller.waiting(current)})`);
     await run(plan, current);
   }
   session.disconnect();

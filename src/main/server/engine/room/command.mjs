@@ -93,7 +93,7 @@ const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'r
 /** @type {readonly string[]} */
 const DELETABLE_PATHS = Object.freeze([]);
 export const RECORD_PATHS = Object.freeze(['current', 'meta.gameNumber', 'meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', 'roster.creator', 'roster.hostName', 'roster.formerPlayers', 'roster.seatHistory', 'roster.offlineDepartures', 'roster.lastMembershipChange', 'roster.judges', 'roster.god',
-  ...rootFields.filter(key => !['id', 'phase', 'meta', 'roster'].includes(key)),
+  ...rootFields.filter(key => !['id', 'meta', 'roster'].includes(key)),
   ...observationFields.map(key => `current.records.observations.${key}`),
   ...receiptFields.map(key => `current.records.receipts.${key}`),
   ...decisionFields.map(key => `current.records.decisions.${key}`), ...factFields.map(key => `current.records.facts.${key}`),
@@ -110,8 +110,8 @@ const runtime = engine => {
 };
 /** @param {DraftRoom} room */
 function records(room) {
-  /** @type {Partial<DraftRoom> & Pick<DraftRoom, 'id'> & { current: DraftRoom['current'] }} */
-  const result = { id: room.id, ...select(room, rootFields),
+  /** @type {Partial<DraftRoom> & Pick<DraftRoom, 'id' | 'meta'> & { current: DraftRoom['current'] }} */
+  const result = { id: room.id, meta: copyMeta(room.meta), ...select(room, rootFields.filter(key => key !== 'meta')),
     current: /** @type {DraftRoom['current']} */ (select(room.current, currentFields)) };
   result.current.god = select(room.current.god, godFields);
   if (own(room.current.records.receipts, 'declarationReceipts'))
@@ -127,14 +127,14 @@ function ruleInput(work) {
     const { playerId, gameRound, alivePlayerIds, rankings } = input.current.records.decisions.godBinding;
     Object.assign(god, { boundPlayerId: playerId, boundAtGameRound: gameRound,
       ...(alivePlayerIds ? { alivePlayerIds } : {}), ...(rankings ? { rankingsAtBinding: rankings } : {}) });
-  } else if (work.phase === 'finished') {
+  } else if (work.meta?.phase === 'finished') {
     // A finished room reads the binding frozen with its confirmed archive; it is
     // never recomputed from totals that already include the settled round.
     const archived = (work.games ?? []).find(round => round.number === work.meta?.gameNumber)?.god;
     if (archived?.boundPlayerId) Object.assign(god, { boundPlayerId: archived.boundPlayerId,
       boundAtGameRound: archived.boundAtGameRound ?? 1, effectStartRound: archived.effectStartRound ?? 1,
       bindingSource: archived.bindingSource ?? 'total-score' });
-  } else if (work.meta?.gameNumber === 1 && ['playing', 'postgame', 'settlement'].includes(work.phase)
+  } else if (work.meta?.gameNumber === 1 && ['playing', 'postgame', 'settlement'].includes(work.meta?.phase)
       && input.current.records.draft.godAnimalKey) {
     // First-game symbiosis host: the complete round-eight recruit board's last
     // place. Recomputed from facts every command so a corrected board moves the
@@ -143,7 +143,7 @@ function ruleInput(work) {
     if (binding?.boundPlayerId) Object.assign(god, { boundPlayerId: binding.boundPlayerId,
       boundAtGameRound: binding.boundAtGameRound, bindingSource: binding.bindingSource,
       alivePlayerIds: binding.alivePlayerIds, rankingsAtBinding: binding.rankingsAtBinding });
-  } else if (/** @type {number} */ (work.meta?.gameNumber) > 1 && ['pregame', 'playing', 'postgame', 'settlement'].includes(work.phase)
+  } else if (/** @type {number} */ (work.meta?.gameNumber) > 1 && ['pregame', 'playing', 'postgame', 'settlement'].includes(work.meta?.phase)
       && work.players.length === 8) {
     // Only completed rounds feed the automatic binding: the round currently being
     // settled was played under the totals from before it was archived.
@@ -200,7 +200,7 @@ const recordShapes = {
   'roster.creator': ['name', 'sessionToken'],
   'roster.judges': ['id', 'name', 'joinedAt'],
   'roster.god': ['id', 'name', 'automatic'],
-  meta: ['revision', 'gameNumber', 'plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts'],
+  meta: ['revision', 'gameNumber', 'phase', 'plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts'],
   'meta.testMode': ['live', 'demo', 'tutorial'],
   'meta.testRoom': ['enabled', 'started', 'fullCompanionTest', 'requiredCompanions', 'identityRound'],
   'meta.settings': ['orderBasis', 'skunkDamageMode', 'automaticReferee', 'scheduledSkillRounds', 'allowedAnimalKeys'],
@@ -430,7 +430,7 @@ function committedRevision(room) {
 function revision(room, payload, replay = false) {
   const staged = payload.type === 'stage_draft', draft = staged || ['ban', 'pick'].includes(payload.type);
   const context = draft && (payload.draftRound !== undefined || payload.draftPhase !== undefined);
-  if (context && (payload.draftRound !== room.meta?.gameNumber || payload.draftPhase !== room.phase
+  if (context && (payload.draftRound !== room.meta?.gameNumber || payload.draftPhase !== room.meta?.phase
       || payload.draftPhase !== (staged ? 'ban' : payload.type))) reject('禁用或选角阶段已变化，请刷新后重试', 409);
   const current = committedRevision(room);
   if (!Number.isSafeInteger(payload.revision) || payload.revision < 0 || payload.revision > current
@@ -473,7 +473,7 @@ export function initializeEngine(engine, options = {}) {
 function rebuildEngine(engine, state = {}) {
   const rt = runtime(engine), next = { sessions: copy(state.sessions ?? {}), rooms: {}, operations: { ...(state.operations ?? {}) } };
   for (const [key, input] of Object.entries(state.rooms ?? {})) {
-    if (input.phase === 'finished') {
+    if (input.meta?.phase === 'finished') {
       const work = persistentRoom(input);
       setOwn(next.rooms, key, { ...work, ...projectFinishedRoom(work) });
       continue;
@@ -587,8 +587,8 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
     return prior ? copy(prior.result) : sync(rt.publicRoom(readonly(observationRoom(rt, before)), viewer));
   }
   revision(before, payload);
-  if (command.phases && !command.phases.includes(before.phase)) reject(`当前阶段不能执行此操作（${before.phase}）`, 409);
-  if (before.phase === 'finished' && !command.allowFinished) reject('已归档的对局不能修改', 409);
+  if (command.phases && !command.phases.includes(before.meta?.phase)) reject(`当前阶段不能执行此操作（${before.meta?.phase}）`, 409);
+  if (before.meta?.phase === 'finished' && !command.allowFinished) reject('已归档的对局不能修改', 409);
   const previous = readonly(observationRoom(rt, before)), work = copyRoom(before), frozenPayload = readonly(copy(payload));
   const at = rt.now(), ctx = Object.freeze({ actor, at, id: rt.id, token: rt.token, randomInt: rt.randomInt,
     observationSources: rt.observationTransaction,
@@ -619,21 +619,21 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   patchRecords(work, output.patch, command, rt.options);
   appendReceipts(work, previous, output.receipts, actor, command, ctx);
   appendDeliveries(work, previous, output.deliveries, command, ctx);
-  let derivation = before.phase === 'finished' || command.resetCurrent ? null : derive(rt, work);
+  let derivation = before.meta?.phase === 'finished' || command.resetCurrent ? null : derive(rt, work);
   if (command.advance) {
     const nextPhase = sync(command.advance(readonly(observationRoom(rt, copy(work))), frozenPayload, Object.freeze({ ...ctx, derivation })));
     if (nextPhase != null && !['lobby', 'draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement', 'finished'].includes(nextPhase))
       throw new TypeError('Advance can only return a valid phase');
-    if (nextPhase != null && nextPhase !== work.phase) {
-      work.phase = nextPhase;
-      derivation = work.phase === 'finished' ? null : derive(rt, work);
+    if (nextPhase != null && nextPhase !== work.meta?.phase) {
+      work.meta = { ...work.meta, phase: nextPhase };
+      derivation = work.meta?.phase === 'finished' ? null : derive(rt, work);
     }
   }
-  if (before.phase === 'finished' && work.phase !== 'finished' && !(command.reopenFinished && work.phase === 'ban'))
+  if (before.meta?.phase === 'finished' && work.meta?.phase !== 'finished' && !(command.reopenFinished && work.meta?.phase === 'ban'))
     throw new TypeError('Archived room phase cannot change');
-  if (work.phase === 'finished') Object.assign(work, projectFinishedRoom(work));
+  if (work.meta?.phase === 'finished') Object.assign(work, projectFinishedRoom(work));
   else project(rt, work, derivation ?? derive(rt, work), at);
-  if (command.resetCurrent && ['draw', 'ban', 'pick'].includes(work.phase)) work.current.records.receipts.obligations = {};
+  if (command.resetCurrent && ['draw', 'ban', 'pick'].includes(work.meta?.phase)) work.current.records.receipts.obligations = {};
   immutableArchives(before, work, command);
   // A reset with no archive (such as abandoning a game) must not free used IDs.
   const carried = command.resetCurrent ? (before.current.records.receipts.commandOperations ?? [])
@@ -683,11 +683,11 @@ function containerTransaction(engine, definition, payload) {
     const work = copy(original);
     patchRecords(work, specification.patch, { recordPaths: RECORD_PATHS }, rt.options);
     if (specification.phase != null) {
-      if (!phases.has(specification.phase) || original.phase === 'finished' && specification.phase !== 'finished')
+      if (!phases.has(specification.phase) || original.meta?.phase === 'finished' && specification.phase !== 'finished')
         throw new TypeError('Invalid container phase');
-      work.phase = specification.phase;
+      work.meta = { ...work.meta, phase: specification.phase };
     }
-    if (work.phase === 'finished') Object.assign(work, projectFinishedRoom(work));
+    if (work.meta?.phase === 'finished') Object.assign(work, projectFinishedRoom(work));
     else project(rt, work, derive(rt, work), ctx.at);
     immutableArchives(original, work);
     work.meta = { ...work.meta, revision: committedRevision(original) + 1 };
@@ -695,7 +695,7 @@ function containerTransaction(engine, definition, payload) {
   }
   for (const [id, record] of Object.entries(output.createRooms ?? {})) {
     if (own(rt.state.rooms, id) || removed.has(id) || own(output.roomPatches, id)) throw new TypeError('Room identity already exists');
-    if (!record || record.id !== id || !phases.has(record.phase) || record.phase === 'finished'
+    if (!record || record.id !== id || !phases.has(record.meta?.phase) || record.meta?.phase === 'finished'
         || record.meta?.revision !== 0 || (record.games?.length ?? 0) || (record.meta?.discardedAttempts?.length ?? 0))
       throw new TypeError('Invalid new room record');
     if (Object.keys(record).some(key => !rootFields.includes(key) && !['current', 'games'].includes(key))

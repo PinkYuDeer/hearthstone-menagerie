@@ -275,7 +275,7 @@ function archiveTriggerRoom(events, { contextRound, picks = { A: 'pufferfish' },
   const playerIds = ['A', 'B1', 'C', 'D', 'E', 'F', 'G', 'H'];
   const scope = { roomId: 'puffer-trigger-archive', roomRound: 2, attemptId: null, gameUuid: 'archive-game' };
   const state = { activity: 'active', status: null, withdrawal: 'live', reportedDispute: 'none' };
-  const room = { id: scope.roomId, meta: { gameNumber: 2 }, phase: 'finished', players: playerIds.map((id, index) =>
+  const room = { id: scope.roomId, meta: { phase: 'finished', gameNumber: 2 }, players: playerIds.map((id, index) =>
     ({ id, name: id, number: index + 1 })), current: { number: 2, confirmedAt: '2026-11-15T12:00:00.000Z',
     rankings: ['C', 'H', 'A', 'B1', 'D', 'E', 'F', 'G'], records: {
       draft: { ...createDraftRecords(), picks: structuredClone(picks) }, declarations: createDeclarationRecords(), facts: createFactRecords(),

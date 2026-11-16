@@ -12,7 +12,7 @@ import { guideLesson, demoAutomation } from '#server/tournament/demo-lessons.mjs
 // cannot confirm it during play; the review lesson waited for that confirmation forever.
 const guide = new DemoGuideController(null);
 const request = { id: 'review', status: 'approved' };
-const playing = (executionStatus, acknowledged = ['a', 'b']) => ({ phase: 'playing', current: { ruleProjection: {
+const playing = (executionStatus, acknowledged = ['a', 'b']) => ({ meta: { phase: 'playing' }, current: { ruleProjection: {
   executionStates: { review: { executionStatus, collaboration: { mode: 'two_step', playerIds: ['a', 'b'],
     acknowledgedPlayerIds: acknowledged, completedAt: null } } } } } });
 
@@ -26,7 +26,7 @@ test('demo review lesson: execution the referee can confirm now, or missing rece
 });
 
 test('demo lesson strategies keep second-use data, manual notification review and declaration timing without room writes', () => {
-  const room = { id: 'lesson-room', meta: { revision: 1, gameNumber: 1 }, phase: 'playing', players: [
+  const room = { id: 'lesson-room', meta: { phase: 'playing', revision: 1, gameNumber: 1 }, players: [
     { id: 'owner', number: 2 }, { id: 'recipient', number: 3 },
   ], current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'first', status: 'approved' }] }, declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'first', animalKey: 'rabbit', playerId: 'owner', payload: { effectiveRound: 4 } })] }, draft: { ...createDraftRecords(), picks: { owner: 'rabbit' } } } } };
   const controller = { botToken: () => 'bot-token' };
@@ -42,7 +42,7 @@ test('demo lesson strategies keep second-use data, manual notification review an
   assert.equal(driver.lesson(room, active, null, 'action', { type: 'request_skill', payload: { effectiveRound: 5 } }).error, undefined);
   assert.equal(guideLesson({ kind: 'player', step: 'intro', animalKey: 'weasel' }, room), 'timing:post');
   assert.equal(guideLesson({ kind: 'player', step: 'intro', animalKey: 'lion' }, room), 'timing:during');
-  const notificationRoom = { ...room, phase: 'pregame' };
+  const notificationRoom = { ...room, meta: { ...room.meta, phase: 'pregame' } };
   const notification = { kind: 'review', step: 'intro', animalKey: 'pangolin', number: 8, waiting: false };
   assert.equal(guideLesson(notification, notificationRoom, 'judge'), 'review:notification-intro');
   const entry = { mode: 'judge', session: { token: 'judge-token' }, taught: new Set(),

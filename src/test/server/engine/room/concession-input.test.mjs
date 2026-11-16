@@ -35,7 +35,7 @@ test('concession registered input: judge-only bool correction survives real arch
   assert.equal(rows.length, 2); assert.equal(rows[1].supersedesId, rows[0].id);
   assert.equal(rows[0].payload.conceded, true); assert.equal(rows[1].payload.conceded, false);
   engine.action('room', 'judge', { type: 'confirm_settlement', revision: engine.roomRevision('room') });
-  const finished = engine.getPrivateRoom('room'); assert.equal(finished.phase, 'finished');
+  const finished = engine.getPrivateRoom('room'); assert.equal(finished.meta.phase, 'finished');
   assert.equal(finished.games[0].records.facts.abilityInputs.length, 2);
   const reader = createGameplayAchievementReader({ animals: [rooster] });
   assert.deepEqual(reader.events(finished).filter(row => row.id === 'eight_sided_dust').map(row => row.name), ['H']);

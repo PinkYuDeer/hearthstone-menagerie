@@ -230,7 +230,7 @@ export class DemoController {
 
   frozen(input, playerId) {
     const room = this.internal(input);
-    if (room.phase !== 'playing') return false;
+    if (room.meta?.phase !== 'playing') return false;
     const states = room.current.ruleProjection?.executionStates ?? {};
     return declarationUses(room).some(request => {
       if (declarationReview(room, request)?.status !== 'approved' || kindOf(request) === 'copy'
@@ -247,8 +247,8 @@ export class DemoController {
     const explicit = requestedSeat !== undefined;
     const seat = explicit ? Number(requestedSeat) : this.choose(Array.from({ length: 8 }, (_, index) => index + 1).filter(value => !occupied.has(value)));
     if (explicit && (!Number.isSafeInteger(seat) || seat < 1 || seat > 8)) throw new RoomError('座位必须是 1–8 的整数');
-    if (explicit && (room.phase !== 'lobby' || occupied.has(seat))) throw new RoomError('这个座位暂时不能入座，请选择空座位', 409);
-    if (room.phase !== 'lobby' || seat == null) return this.result(room, false, false, null);
+    if (explicit && (room.meta?.phase !== 'lobby' || occupied.has(seat))) throw new RoomError('这个座位暂时不能入座，请选择空座位', 409);
+    if (room.meta?.phase !== 'lobby' || seat == null) return this.result(room, false, false, null);
     const takenNames = new Set(room.players.map(player => player.name));
     let name;
     for (let attempt = 0; attempt < 20; attempt++) {
@@ -297,7 +297,7 @@ export class DemoController {
     const room = this.internal(input), pool = allowedAnimals(room);
     const banned = Object.values(room.current.records.draft.bans ?? {}).flat();
     const picked = Object.values(room.current.records.draft.picks ?? {}).map(roleOf);
-    if (room.phase === 'ban' && room.current.draftTurnId) {
+    if (room.meta?.phase === 'ban' && room.current.draftTurnId) {
       const playerId = room.current.draftTurnId, token = this.botToken(room, playerId);
       if (!token) return null;
       const available = pool.filter(role => !banned.includes(role) && !picked.includes(role));
@@ -313,7 +313,7 @@ export class DemoController {
         : this.shuffle(leftovers);
       return { token, playerId, animalKey, payload: { type: 'stage_draft', animalKey, roles: choices.slice(0, count), confirmed: true } };
     }
-    if (room.phase === 'pick') {
+    if (room.meta?.phase === 'pick') {
       const eligible = id => room.current.pickOrder.includes(id) && !(room.current.lockedPickIds ?? []).includes(id)
         && !room.current.records.draft.picks[id] && this.botToken(room, id);
       const playerId = preferredPlayerId && eligible(preferredPlayerId) ? preferredPlayerId : room.current.pickOrder.find(eligible);
@@ -329,7 +329,7 @@ export class DemoController {
       const animalKey = this.chooseRole(room, pool.filter(role => !banned.includes(role) && !picked.includes(role)));
       return animalKey ? { token: this.botToken(room, playerId), playerId, animalKey, payload: { type: 'pick', animalKey } } : null;
     }
-    if (['draw', 'pregame'].includes(room.phase) && !room.current.records.draft.godAnimalKey && room.players.length === 8 && room.players.every(player => room.current.records.draft.picks[player.id])) {
+    if (['draw', 'pregame'].includes(room.meta?.phase) && !room.current.records.draft.godAnimalKey && room.players.length === 8 && room.players.every(player => room.current.records.draft.picks[player.id])) {
       // The fixed opening tutorial teaches a normal elimination before the
       // settlement lesson. A borrowed pufferfish could end it prematurely;
       // later rounds and unrestricted observer modes retain the whole roster.
@@ -345,7 +345,7 @@ export class DemoController {
    * before the selected animal's ordinary declaration plans can be read. */
   selectionPlan(input, judgeToken) {
     const room = this.internal(input);
-    if (room.phase !== 'pregame') return null;
+    if (room.meta?.phase !== 'pregame') return null;
     for (const holder of selectionHolders(room, RULE_SET)) {
       const token = holder.actorType === 'god' ? judgeToken : this.botToken(room, holder.ownerId);
       if (!token || this.frozen(room, holder.ownerId)) continue;
@@ -417,10 +417,10 @@ export class DemoController {
     const sources = numbered(room.players).filter(player => this.botToken(room, player.id) && !this.frozen(room, player.id)).map(player => ({
       playerId: player.id, animalKey: roleOf(room.current.records.draft.picks[player.id]), token: this.botToken(room, player.id),
     }));
-    if (room.current.records.draft.godAnimalKey && (room.current.god.boundPlayerId || room.phase === 'pregame')) sources.push({
+    if (room.current.records.draft.godAnimalKey && (room.current.god.boundPlayerId || room.meta?.phase === 'pregame')) sources.push({
       actorType: 'god', ownerId: room.roster?.god?.id, playerId: room.current.god.boundPlayerId ?? null,
       animalKey: room.current.records.draft.godAnimalKey, token: judgeToken,
-      declarationPhase: phaseStage(room.phase), declaredBeforeBinding: !room.current.god.boundPlayerId,
+      declarationPhase: phaseStage(room.meta?.phase), declaredBeforeBinding: !room.current.god.boundPlayerId,
     });
     return sources;
   }
@@ -498,15 +498,15 @@ export class DemoController {
       const lionBoard = demoBoardPlan(this.internal(room), judgeToken, request.id,
         { mode: this.mode, choose: items => this.choose(items), shuffle: items => this.shuffle(items) });
       if (lionBoard) return lionBoard;
-      const execution = EXECUTION_PHASES.has(room.phase)
+      const execution = EXECUTION_PHASES.has(room.meta?.phase)
         ? this.deliveryPlan(room, judgeToken, request.id) ?? this.confirmationPlan(room, judgeToken, request.id) : null;
       if (execution) return { ...execution, playerId: request.playerId, animalKey: effectiveRole(room, request) };
     }
     // An active skill guide must never accidentally confirm another request.
     if (requestId) return null;
-    const delivery = EXECUTION_PHASES.has(room.phase) ? this.deliveryPlan(room, judgeToken) : null;
+    const delivery = EXECUTION_PHASES.has(room.meta?.phase) ? this.deliveryPlan(room, judgeToken) : null;
     if (delivery) return delivery;
-    const confirmation = EXECUTION_PHASES.has(room.phase) ? this.confirmationPlan(room, judgeToken) : null;
+    const confirmation = EXECUTION_PHASES.has(room.meta?.phase) ? this.confirmationPlan(room, judgeToken) : null;
     if (confirmation) return confirmation;
     for (const [collection, type, lesson] of [
       ['damageReports', 'resolve_skunk_damage', 'damage-report'],
@@ -517,12 +517,12 @@ export class DemoController {
       if (record) return plan({ type, reportId: factId(record), approved: true }, lesson,
         declarationUses(room).find(request => request.id === factRequestId(record)));
     }
-    if (['postgame', 'settlement'].includes(room.phase)) {
+    if (['postgame', 'settlement'].includes(room.meta?.phase)) {
       const check = (postgame(room).combatChecks ?? []).find(item => item.status === 'pending');
       if (check) return plan({ type: 'resolve_postgame_combat_check', skillRequestId: check.skillRequestId, approved: true },
         'postgame-combat-check', declarationUses(room).find(request => request.id === check.skillRequestId));
     }
-    if (room.phase === 'playing') {
+    if (room.meta?.phase === 'playing') {
       if (room.current.records.draft.godAnimalKey && !room.current.god.boundPlayerId) {
         // Independent teaching rankings include eliminated players. This is a
         // referee fallback rehearsal, not evidence submitted by a collector.
@@ -531,7 +531,7 @@ export class DemoController {
         if (player) return { ...plan({ type: 'bind_god', gameRound: 8, playerId: player.id }, 'god-binding'), playerId: player.id };
       }
     }
-    if (['playing', 'postgame'].includes(room.phase)) {
+    if (['playing', 'postgame'].includes(room.meta?.phase)) {
       const pendingTarget = awaitingViperTargets(room)[0];
       if (pendingTarget) {
         const source = { playerId: pendingTarget.playerId, ownerId: pendingTarget.ownerId,
@@ -554,20 +554,20 @@ export class DemoController {
     const room = this.internal(input);
     const pending = declarationReviews(room).some(request => request.status === 'pending')
       || ['damageClaims', 'combatClaims', 'battleClaims'].some(key => factRecordRows(room, key).some(report => factReviewState(report) === 'pending'));
-    const executing = this.executionRows(room).some(row => (row.blocks ?? []).some(edge => edge.startsWith(`${room.phase}->`)));
+    const executing = this.executionRows(room).some(row => (row.blocks ?? []).some(edge => edge.startsWith(`${room.meta?.phase}->`)));
     let type = null;
-    if (room.phase === 'lobby' && room.players.length === 8) type = 'draw';
-    else if (['draw', 'pick'].includes(room.phase) && room.players.length === 8
-        && room.players.every(player => room.current.records.draft.picks[player.id]) && (room.phase === 'pick' || room.current.records.draft.godAnimalKey)
-        && (room.phase !== 'pick' || !this.draftPlan(room, judgeToken))
-        && (room.phase !== 'draw' || !this.demoRefresh || room.players.every(player => room.current.records.draft.drawConfirmations?.[player.id])
+    if (room.meta?.phase === 'lobby' && room.players.length === 8) type = 'draw';
+    else if (['draw', 'pick'].includes(room.meta?.phase) && room.players.length === 8
+        && room.players.every(player => room.current.records.draft.picks[player.id]) && (room.meta?.phase === 'pick' || room.current.records.draft.godAnimalKey)
+        && (room.meta?.phase !== 'pick' || !this.draftPlan(room, judgeToken))
+        && (room.meta?.phase !== 'draw' || !this.demoRefresh || room.players.every(player => room.current.records.draft.drawConfirmations?.[player.id])
           && room.players.every(player => Date.parse(this.engine.animalRefreshAvailability(room, player.id).opensAt) <= this.engine.animalRefreshNow()))) type = 'advance';
-    else if (room.phase === 'pregame' && !pending && prep(room).ready) type = 'start_game';
-    else if (room.phase === 'playing' && this.physicalRankings(room).filter(Boolean).length >= room.players.length - 1 && !pending && !executing
+    else if (room.meta?.phase === 'pregame' && !pending && prep(room).ready) type = 'start_game';
+    else if (room.meta?.phase === 'playing' && this.physicalRankings(room).filter(Boolean).length >= room.players.length - 1 && !pending && !executing
         && (!room.current.records.draft.godAnimalKey || room.current.god.boundPlayerId) && !awaitingViperTargets(room).length
         && (room.current.timingMissingPlayerIds ?? []).length === 0) type = 'finish_game';
-    else if (room.phase === 'postgame' && !pending && !executing && postgame(room).ready) type = 'prepare_settlement';
-    else if (room.phase === 'settlement' && !pending && !executing
+    else if (room.meta?.phase === 'postgame' && !pending && !executing && postgame(room).ready) type = 'prepare_settlement';
+    else if (room.meta?.phase === 'settlement' && !pending && !executing
         && postgame(room).combatReady !== false && postgame(room).armorReady !== false) type = 'confirm_settlement';
     return type ? { token: judgeToken, payload: { type } } : null;
   }
@@ -580,7 +580,7 @@ export class DemoController {
       start: source.actorType === 'god' ? room.current.god?.effectStartRound ?? (room.meta?.gameNumber === 1 ? 9 : 1) : 1,
       times: own.filter(use => kindOf(use) === 'use').length,
       others: this.shuffle(room.players.filter(player => player.id !== source.playerId).map(player => player.id)),
-      choose: items => this.choose(items), shuffle: items => this.shuffle(items), mode: this.mode, stage: room.phase,
+      choose: items => this.choose(items), shuffle: items => this.shuffle(items), mode: this.mode, stage: room.meta?.phase,
       helpers: {
         deathRoundOf: playerId => deathRoundOf(room, playerId), deathRounds: () => deathRounds(room),
         latestBoardRound: () => latestBoardRound(room), isPlacementDeath: (playerId, gameRound) => isPlacementDeath(room, playerId, gameRound),
@@ -657,7 +657,7 @@ export class DemoController {
   }
 
   combatCheckPlan(room, judgeToken) {
-    if (!['postgame', 'settlement'].includes(room.phase)
+    if (!['postgame', 'settlement'].includes(room.meta?.phase)
         || factRecordRows(room, 'combatClaims').some(report => factReviewState(report) === 'pending')) return null;
     for (const check of postgame(room).combatChecks ?? []) {
       if (check.status !== 'waiting') continue;
@@ -680,7 +680,7 @@ export class DemoController {
   }
 
   armorCheckPlan(room, judgeToken) {
-    if (!['postgame', 'settlement'].includes(room.phase)) return null;
+    if (!['postgame', 'settlement'].includes(room.meta?.phase)) return null;
     const preparation = postgame(room);
     if (preparation.combatReady === false) return null;
     for (const check of preparation.armorChecks ?? []) {
@@ -699,32 +699,32 @@ export class DemoController {
 
   waiting(input) {
     const room = this.internal(input);
-    if (room.phase === 'finished') return '演示结束';
-    if (['postgame', 'settlement'].includes(room.phase)) {
+    if (room.meta?.phase === 'finished') return '演示结束';
+    if (['postgame', 'settlement'].includes(room.meta?.phase)) {
       const preparation = postgame(room);
       if (preparation.combatPendingCount) return '等待裁判确认局后战斗核对';
       if (preparation.combatWaitingIds?.length) return '等待选手登记局后战斗核对';
       if (preparation.armorChecks?.some(check => check.required && check.status === 'pending')) return '等待裁判确认夺冠护甲';
       if (preparation.armorChecks?.some(check => check.required && check.status === 'waiting')) return '等待选手登记夺冠护甲';
     }
-    if (room.phase === 'settlement') return '等待手动确认结算';
-    if (room.phase === 'draw' || room.phase === 'pick') return '等待手动确认进入赛前准备';
-    if (room.phase === 'lobby') return '等待手动开始抽签';
+    if (room.meta?.phase === 'settlement') return '等待手动确认结算';
+    if (room.meta?.phase === 'draw' || room.meta?.phase === 'pick') return '等待手动确认进入赛前准备';
+    if (room.meta?.phase === 'lobby') return '等待手动开始抽签';
     if (declarationReviews(room).some(request => request.status === 'pending')) return '等待裁判确认技能';
-    if (room.phase === 'playing' && room.current.records.draft.godAnimalKey && !room.current.god.boundPlayerId) return '等待补录第 8 回合完整八人排名末位（含已淘汰选手）';
-    if (room.phase === 'playing' && awaitingViperTargets(room).length) return '等待裁判确认毒液目标';
+    if (room.meta?.phase === 'playing' && room.current.records.draft.godAnimalKey && !room.current.god.boundPlayerId) return '等待补录第 8 回合完整八人排名末位（含已淘汰选手）';
+    if (room.meta?.phase === 'playing' && awaitingViperTargets(room).length) return '等待裁判确认毒液目标';
     const states = Object.values(room.current.ruleProjection?.executionStates ?? {});
     if (states.some(state => state.awaitingAcknowledgement)) return '等待相关选手确认收到';
     if (states.some(state => state.executionStatus === 'awaiting_execution')) return '等待裁判确认技能实际生效';
     if (['damageClaims', 'combatClaims', 'battleClaims'].flatMap(key => factRecordRows(room, key)).some(report => factReviewState(report) === 'pending')) return '等待裁判确认战斗登记';
-    return room.phase === 'pregame' ? '等待手动开始对局' : room.phase === 'postgame' ? '等待手动确认局后技能并结算' : '等待手动确认完赛';
+    return room.meta?.phase === 'pregame' ? '等待手动开始对局' : room.meta?.phase === 'postgame' ? '等待手动确认局后技能并结算' : '等待手动确认完赛';
   }
 
   eliminationPlan(room, judgeToken) {
     // Let visitors review applications, notifications and battle facts before
     // generating the eliminations. An execution window that only closes at the
     // real game end is confirmed after the terminal, never before it.
-    if (room.phase !== 'playing') return null;
+    if (room.meta?.phase !== 'playing') return null;
     // The first-game symbiosis host is fixed at round 8, before any simulated death (round 10+);
     // a God-borrowed pufferfish's blast is only derivable once it is bound.
     if (room.current.records.draft.godAnimalKey && !room.current.god.boundPlayerId) return null;
@@ -764,7 +764,7 @@ export class DemoController {
   }
 
   terminalRankingPlan(room, judgeToken) {
-    if (!['playing', 'postgame'].includes(room.phase)) return null;
+    if (!['playing', 'postgame'].includes(room.meta?.phase)) return null;
     if (!demoBoardNeeded(room)) return null;
     // A pending lethal report is a death not yet in the facts; the board waits for it.
     if (factRecordRows(room, 'combatClaims').some(report => factReviewState(report) === 'pending' && factInput(report).lethal !== false)) return null;
@@ -793,7 +793,7 @@ export class DemoController {
 
   drawReadyPlan(input, { excludePlayerId = null } = {}) {
     const room = this.internal(input);
-    if (!this.demoRefresh || !this.refreshEnabled || room.meta?.gameNumber !== 1 || room.phase !== 'draw') return null;
+    if (!this.demoRefresh || !this.refreshEnabled || room.meta?.gameNumber !== 1 || room.meta?.phase !== 'draw') return null;
     const player = numbered(room.players).find(item => item.id !== excludePlayerId
       && !room.current.records.draft.drawConfirmations?.[item.id] && room.current.records.draft.picks[item.id] && this.botToken(room, item.id));
     return player ? { token: this.botToken(room, player.id), playerId: player.id,
@@ -810,10 +810,10 @@ export class DemoController {
     if (selection) return selection;
     const choose = items => this.choose(items);
     const internal = this.internal(room);
-    if (room.phase === 'settlement') return demoAnimalInputPlan(internal, judgeToken, { choose })
+    if (room.meta?.phase === 'settlement') return demoAnimalInputPlan(internal, judgeToken, { choose })
       ?? demoFactPlan(internal, judgeToken, { choose })
       ?? this.combatCheckPlan(room, judgeToken) ?? this.armorCheckPlan(room, judgeToken) ?? demoEvidencePlan(internal, judgeToken, { choose });
-    if (!SKILL_PHASES.has(room.phase)) return null;
+    if (!SKILL_PHASES.has(room.meta?.phase)) return null;
     const openingFact = demoOpeningFactPlan(internal, judgeToken);
     if (openingFact) return openingFact;
     const decision = demoAnimalInputPlan(internal, judgeToken, { choose });
@@ -837,7 +837,7 @@ export class DemoController {
     const lionBoard = demoBoardPlan(this.internal(room), judgeToken, null,
       { mode: this.mode, choose: items => this.choose(items), shuffle: items => this.shuffle(items) });
     if (lionBoard) return lionBoard;
-    if (room.phase === 'playing' || room.phase === 'postgame') {
+    if (room.meta?.phase === 'playing' || room.meta?.phase === 'postgame') {
       const report = this.reportPlan(room, judgeToken);
       if (report) return report;
     }
@@ -845,13 +845,13 @@ export class DemoController {
     if (terminalFact) return terminalFact;
     const fact = demoFactPlan(internal, judgeToken, { choose });
     if (fact) return fact;
-    if (room.phase === 'postgame') return this.combatCheckPlan(room, judgeToken) ?? this.armorCheckPlan(room, judgeToken)
+    if (room.meta?.phase === 'postgame') return this.combatCheckPlan(room, judgeToken) ?? this.armorCheckPlan(room, judgeToken)
       ?? demoEvidencePlan(internal, judgeToken, { choose });
-    return room.phase === 'playing' ? this.eliminationPlan(room, judgeToken) : null;
+    return room.meta?.phase === 'playing' ? this.eliminationPlan(room, judgeToken) : null;
   }
 
   result(room, changed, more, action) {
-    return { changed, more, phase: room.phase, action, waitingForJudge: !more && room.phase !== 'finished', message: more ? '选手正在演示操作' : this.waiting(room) };
+    return { changed, more, phase: room.meta?.phase, action, waitingForJudge: !more && room.meta?.phase !== 'finished', message: more ? '选手正在演示操作' : this.waiting(room) };
   }
 
   step(roomId, judgeToken) {

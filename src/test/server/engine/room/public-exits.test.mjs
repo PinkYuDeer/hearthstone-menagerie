@@ -289,7 +289,7 @@ test('public exits confirmed archives: manual/fact/supplement/binding permission
 test('public exits frozen unknown schema defense: public root/current/companion children are bounded, private stored values remain intact', () => {
   const f = fixture('settlement'), saved = f.engine.checkpoint(), room = saved.rooms.room;
   const current = room.current;
-  room.phase = 'finished';
+  room.meta.phase = 'finished';
   room.games = [{ number: 1, confirmedAt: at, records: structuredClone(current.records),
     rankings: structuredClone(current.rankings), results: structuredClone(current.skillResults),
     skillTrace: structuredClone(current.skillTrace), god: structuredClone(current.god), godResult: structuredClone(current.godResult) }];

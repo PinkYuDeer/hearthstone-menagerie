@@ -196,7 +196,7 @@ test('postgame payload boundary: forged actor, source, verdict, unknown aliases 
     unchanged(f, () => submit(f, 'judge', true, extra), 400);
   submit(f); resolve(f, false); assert.equal(check(f).status, 'rejected'); assert.equal(work(f).state, 'open');
   unchanged(f, () => resolve(f));
-  const saved = f.engine.serialize(); saved.rooms.room.phase = 'finished'; f.engine.restore(saved);
+  const saved = f.engine.serialize(); saved.rooms.room.meta.phase = 'finished'; f.engine.restore(saved);
   unchanged(f, () => f.act('submit_postgame_combat_check', { skillRequestId: 'spider-use', noTrigger: true }), 409);
   assert.equal(createRoomFacts(raw(f)).get('kill', { victimId: 'B' }).state, 'unknown');
 });

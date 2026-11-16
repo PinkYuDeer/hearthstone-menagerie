@@ -127,7 +127,7 @@ function fullRoster(f) {
   return sessions;
 }
 function restorePhase(f, phase) {
-  const saved = f.engine.serialize(), room = saved.rooms[f.room.id]; room.phase = phase;
+  const saved = f.engine.serialize(), room = saved.rooms[f.room.id]; room.meta.phase = phase;
   if (phase === 'draw') {
     const animals = ['deer', 'mouse', 'weasel', 'viper', 'flamingo', 'owl', 'peacock', 'wolf'];
     room.current.records.draft.picks = Object.fromEntries(room.players.map((player, index) => [player.id, animals[index]]));
@@ -151,7 +151,7 @@ test('locked presence retains seat and records; exact token resumes without touc
 
 test('finished metadata actions leave every archived result byte unchanged and do not derive', () => {
   const f = setup(), sessions = fullRoster(f), saved = f.engine.serialize(), room = saved.rooms[f.room.id];
-  room.phase = 'finished'; const rankings = room.players.map(player => player.id);
+  room.meta.phase = 'finished'; const rankings = room.players.map(player => player.id);
   const results = room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index }));
   room.games = [{ number: 1, records: structuredClone(room.current.records), confirmedAt: at, rankings, results, skillTrace: [], godResult: null }];
   const archive = structuredClone(room.games); f.engine.restore(saved); const calls = f.calls();
@@ -163,7 +163,7 @@ test('finished metadata actions leave every archived result byte unchanged and d
 
 test('replacement inherits frozen lineage totals, never writes an editable cumulative score', () => {
   const f = setup(), sessions = fullRoster(f), saved = f.engine.serialize(), room = saved.rooms[f.room.id];
-  const original = room.players[0]; room.phase = 'ban'; room.meta.gameNumber = 2;
+  const original = room.players[0]; room.meta.phase = 'ban'; room.meta.gameNumber = 2;
   room.games = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: at, rankings: room.players.map(player => player.id),
     results: room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index })),
     combatEvents: [], skillTrace: [], godResult: null }];

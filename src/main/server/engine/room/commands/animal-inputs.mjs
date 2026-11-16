@@ -67,7 +67,7 @@ function prepare(room, payload, ctx) {
   const { instance, definition, use } = selectedSource(room, payload, ruleSet);
   const registration = definition.registrations?.find(row => row.id === payload.registrationId
     && row.command === 'record_animal_input');
-  if (!registration || !registration.phases.includes(room.phase)) reject('当前阶段不支持该登记项', 409);
+  if (!registration || !registration.phases.includes(room.meta?.phase)) reject('当前阶段不支持该登记项', 409);
   const actor = actorRecord(ctx.actor);
   const allowed = registration.actors.some(role => role === 'judge' ? actor.role === 'judge'
     : role === 'owner' ? instance.origin === 'symbiosis' ? actor.role === 'judge' && actor.name === room.roster?.god?.name

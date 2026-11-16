@@ -5,7 +5,7 @@
 const ROOM = /^\/internal\/feeder\/rooms\/([A-Za-z0-9_-]{1,64})\/restart$/;
 const BATTLE_TAG = /^.{1,40}#[0-9]{4,10}$/u;
 
-const testRoom = room => room && room.phase !== 'finished' && room.meta?.testRoom?.enabled === true
+const testRoom = room => room && room.meta?.phase !== 'finished' && room.meta?.testRoom?.enabled === true
   && room.meta.testRoom.fullCompanionTest === true;
 
 export function createLogFeederHttp({ engine, feederToken, ingestOrigin, internalToken, sameSecret,
@@ -19,7 +19,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
     }
     if (path === '/internal/feeder/rooms' && request.method === 'GET') {
       const rooms = Object.values(engine.roomStates()).filter(testRoom).map(room => ({
-        id: room.id, title: room.meta?.title, phase: room.phase, roundNumber: room.meta?.gameNumber,
+        id: room.id, title: room.meta?.title, phase: room.meta?.phase, roundNumber: room.meta?.gameNumber,
         players: (room.players ?? []).filter(player => (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8)
           .map(player => ({ seat: player.seat, name: player.name, testBot: player.testBot === true }))
           .sort((a, b) => a.seat - b.seat),
@@ -59,7 +59,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
         // Then the judge's "确认赛前准备，进入游戏" with the current not-yet-used
         // list, so the room waits for matchmaking again. Any other open
         // pregame item stays for the judge; the feeder waits for playing.
-        if (engine.storedRoom(id).phase === 'pregame') try {
+        if (engine.storedRoom(id).meta?.phase === 'pregame') try {
           await transaction(id, () => {
             const room = engine.storedRoom(id);
             const skipped = room.current?.preparation?.waitingIds;
@@ -69,7 +69,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
         } catch (error) { blocked = String(error?.message ?? error); }
       } finally { engine.deleteSession(token); }
       await publishPresenceEdges(presence.forget(id, account => account.id.startsWith('feeder:')));
-      json(response, 200, { restarted: true, phase: engine.roomState(id)?.phase, ...(blocked ? { blocked } : {}) }); return true;
+      json(response, 200, { restarted: true, phase: engine.roomState(id)?.meta?.phase, ...(blocked ? { blocked } : {}) }); return true;
     }
     json(response, 404, { error: 'not_found' }); return true;
   };

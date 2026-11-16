@@ -16,8 +16,7 @@ import { combatEliminationTiming } from '#server/ingest/combat/ingest-combat-sta
 // rule pipeline; these tests prove the boundary instead of silently reading it.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function archivedRoom() {
-  return { id: 'archive-readers', meta: { gameNumber: 2 }, phase: 'playing',
-    players: ids.map((id, index) => ({ id, name: id, number: index + 1 })),
+  return { id: 'archive-readers', meta: { phase: 'playing', gameNumber: 2 }, players: ids.map((id, index) => ({ id, name: id, number: index + 1 })),
     current: { number: 2, confirmedAt: '2026-11-08T00:00:00.000Z',
       records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }), facts: { ...createFactRecords(), eliminationRounds: { B: 9 } } },
       rankings: [...ids], combatEvents: [], adjustments: {}, notes: {} } };

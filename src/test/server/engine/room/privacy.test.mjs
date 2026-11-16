@@ -73,7 +73,7 @@ for (const phase of ['settlement', 'finished']) for (const animal of ['skunk', '
   test(`privacy ${animal}/${phase}: revealed scores and frozen archive stay public; coin caps remain private`, () => {
     const f = setup([command()], {}, privateGod(animal, 'settlement'));
     const saved = f.engine.checkpoint(), current = saved.rooms.room.current;
-    saved.rooms.room.phase = phase;
+    saved.rooms.room.meta.phase = phase;
     saved.rooms.room.games = [{ number: 1, records: structuredClone(current.records), confirmedAt: at,
       rankings: [...ids], results: structuredClone(current.skillResults), skillTrace: structuredClone(current.skillTrace),
       god: structuredClone(current.god), godResult: structuredClone(current.godResult),

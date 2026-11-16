@@ -57,7 +57,7 @@ pickAction(judge, 'draw');
 const pickIds = pickRoom().players.map(entry => entry.id);
 const pickDraftRoom = pickRoom();
 pickDraftRoom.meta.gameNumber = 2;
-pickDraftRoom.phase = 'ban';
+pickDraftRoom.meta.phase = 'ban';
 Object.assign(pickRoom().current.records.draft, {picks: {}, bans: {}, banConfirmations: {}});
 Object.assign(pickRoom().current, {lockedPickIds: [],
   pickOrder: [...pickIds].reverse(), banOrder: pickIds.slice(5).reverse(), draftTurnId: pickIds[7]});

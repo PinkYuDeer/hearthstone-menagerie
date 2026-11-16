@@ -23,7 +23,7 @@ export const latestMatchmakingReport = reports => [...reports].sort((a, b) => Da
 // A known current-game fact closes the pre-game status for every viewer.
 // Reports from a previous website round cannot block a new match.
 export function projectRoomMatchmaking(room, reports, { hasSelections = false } = {}) {
-  if (!['pregame', 'playing'].includes(room?.phase) || !reports.length || hasSelections
+  if (!['pregame', 'playing'].includes(room?.meta?.phase) || !reports.length || hasSelections
       || room.current?.rankings?.some(Boolean)) return null;
   const context = sourcesOf(room, 'context')[0]?.data;
   const current = context && (context.roomRound === undefined || context.roomRound === room.meta?.gameNumber);

@@ -139,22 +139,22 @@ export default defineAnimal({
     plans() { return null; },
     lesson({ purpose, room, source = {}, request, guide, mode, helpers }) {
       if (purpose === 'lesson') {
-        const notificationIntro = guide?.kind === 'review' && guide.step === 'intro' && room.phase === 'pregame';
+        const notificationIntro = guide?.kind === 'review' && guide.step === 'intro' && room.meta?.phase === 'pregame';
         return { ...(notificationIntro ? { key: 'review:notification-intro' } : {}),
-          judgeOnboarding: mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame'
+          judgeOnboarding: mode === 'judge' && room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame'
             && guide?.kind === 'review' && guide.step === 'intro' && guide.number === 8,
           quietPreparation: false };
       }
       if (purpose !== 'guide') return {};
-      const holdReviewIntro = mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame'
+      const holdReviewIntro = mode === 'judge' && room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame'
         && guide?.kind === 'review' && guide.step === 'intro';
-      const notificationIntro = mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame'
+      const notificationIntro = mode === 'judge' && room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame'
         && source.number === 8 && !!request;
       let recipientId = null;
       const review = request ? declarationReview(room, request) : null;
       const reference = review?.abilityRef ?? request;
       const collaboration = room.current.ruleProjection?.executionStates?.[request?.id]?.collaboration;
-      if (mode === 'player' && room.meta?.gameNumber === 1 && room.phase === 'pregame' && !source.receiptTaught
+      if (mode === 'player' && room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame' && !source.receiptTaught
         && guide?.kind === 'review' && (source.number ?? guide.number) === 8 && source.atQueueCursor
         && reference?.playerId === source.playerId && reference.actorType !== 'god' && review?.status === 'approved'
         && collaboration) {

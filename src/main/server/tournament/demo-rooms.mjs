@@ -131,7 +131,7 @@ export class DemoRooms {
   snapshot(entry) {
     const room = entry.engine.storedRoom(entry.roomId);
     if (!entry.graduation?.earnedAt && entry.accountId && this.onGraduate && ['player', 'judge'].includes(entry.mode)
-        && entry.certificationMode === entry.mode && room.phase === 'finished' && room.games.length >= 3) {
+        && entry.certificationMode === entry.mode && room.meta?.phase === 'finished' && room.games.length >= 3) {
       entry.graduation = this.onGraduate(entry.accountId, entry.mode);
     }
     const observer = entry.observer?.snapshot();
@@ -139,7 +139,7 @@ export class DemoRooms {
     if (entry.mode === 'player') {
       // The visitor keeps number one while the real refresh changes their
       // animal. Introductions do not take over that player's seat.
-      const openingPlayer = room.meta?.gameNumber === 1 && ['draw', 'pregame'].includes(room.phase)
+      const openingPlayer = room.meta?.gameNumber === 1 && ['draw', 'pregame'].includes(room.meta?.phase)
         ? room.players.find(player => player.number === 1)?.id : null;
       if (openingPlayer) entry.openingPlayerId ??= openingPlayer;
       // Round two practices the eighth-place draft and the first/fifth-place
@@ -202,7 +202,7 @@ export class DemoRooms {
     if (!entry.mode) return;
     const room = entry.engine.storedRoom(entry.roomId);
     try {
-      if (!entry.paused && room.phase === 'draw' && room.meta?.gameNumber === 1
+      if (!entry.paused && room.meta?.phase === 'draw' && room.meta?.gameNumber === 1
           && room.players.every(player => Date.parse(entry.engine.animalRefreshAvailability(room, player.id).opensAt) <= entry.engine.animalRefreshNow())) {
         // Bots use the ordinary readiness action. The visitor's seat remains
         // manual, including after polling, reconnecting or canceling readiness.
@@ -216,16 +216,16 @@ export class DemoRooms {
       // Rebuild the mandatory manual turn even while the bot clock is waiting.
       // Reloading the page must not expose an automatic substitute for teaching.
       if (entry.guide.manualDraftPlayer(room) || entry.guide.peek(room.id)?.kind === 'refresh'
-          || entry.mode === 'player' && room.meta?.gameNumber === 2 && room.phase === 'pick') entry.guide.sync(entry.roomId, entry.session.token);
+          || entry.mode === 'player' && room.meta?.gameNumber === 2 && room.meta?.phase === 'pick') entry.guide.sync(entry.roomId, entry.session.token);
       if (entry.paused || entry.waiting || this.now() < entry.nextAt) return;
-      if (entry.filling && room.phase === 'lobby') {
+      if (entry.filling && room.meta?.phase === 'lobby') {
         entry.controller.fillSeat(entry.roomId, entry.session.token);
         entry.filling = entry.engine.storedRoom(entry.roomId).players.length < 8;
         entry.lastAction = '随机选手入座';
         entry.message = entry.filling ? '选手陆续入座中' : '等待手动开始抽签';
         entry.nextAt = this.now() + this.seatDelay(entry, entry.engine.storedRoom(entry.roomId).players.length);
         if (!entry.filling) entry.guide.sync(entry.roomId, entry.session.token);
-      } else if (room.phase !== 'lobby') {
+      } else if (room.meta?.phase !== 'lobby') {
         entry.filling = false;
         const guide = entry.guide.sync(entry.roomId, entry.session.token);
         if (guide) {
@@ -266,7 +266,7 @@ export class DemoRooms {
     if (DEMO_PANEL_ACTIONS.has(payload.type)) return this.companion(id, token, payload, accountId);
     if (payload.type === 'demo_mode') {
       if (!['judge', 'player', 'test', 'auto'].includes(payload.mode)) throw new RoomError('请选择一种演示视角');
-      if (entry.mode && entry.engine.storedRoom(id).phase !== 'lobby') throw new RoomError('重新演示后可以选择其他视角', 409);
+      if (entry.mode && entry.engine.storedRoom(id).meta?.phase !== 'lobby') throw new RoomError('重新演示后可以选择其他视角', 409);
       if (entry.accountId && entry.mode && entry.mode !== payload.mode) throw new RoomError('教程视角已固定，请重新创建演示房间切换视角', 409);
       entry.mode = payload.mode;
       entry.certificationMode ??= payload.mode;
@@ -322,7 +322,7 @@ export class DemoRooms {
       entry.waiting = false;
       entry.nextAt = this.now() + 180;
     } else if (payload.type === 'demo_fill') {
-      if (entry.engine.storedRoom(id).phase !== 'lobby') throw new RoomError('仅入座阶段可以一键上人', 409);
+      if (entry.engine.storedRoom(id).meta?.phase !== 'lobby') throw new RoomError('仅入座阶段可以一键上人', 409);
       if (['player', 'judge'].includes(entry.mode)) {
         const guide = entry.guide.sync(id, token);
         if (entry.mode === 'judge' && (guide?.kind !== 'orientation' || guide.step !== 'fill')) {
@@ -372,7 +372,7 @@ export class DemoRooms {
       if (lesson) entry.taught.add(lesson);
       entry.guide.next(id, token);
       const current = entry.engine.storedRoom(id);
-      if (entry.mode === 'player' && current.meta?.gameNumber === 1 && current.phase === 'pregame') entry.guide.sync(id, token);
+      if (entry.mode === 'player' && current.meta?.gameNumber === 1 && current.meta?.phase === 'pregame') entry.guide.sync(id, token);
       entry.waiting = false;
       entry.nextAt = this.now() + Math.min(650, entry.guide.nextReceiptDelay(id) ?? 650);
     } else if (payload.type === 'demo_pause') entry.paused = true;
@@ -401,7 +401,7 @@ export class DemoRooms {
         throw new RoomError('本次教程仅模拟一次刷新，请前往手动准备教学。', 409);
       }
       if (entry.mode === 'player' && payload.type === 'join') {
-        if (current.phase !== 'lobby' || guide?.kind !== 'orientation' || guide.step !== 'seats'
+        if (current.meta?.phase !== 'lobby' || guide?.kind !== 'orientation' || guide.step !== 'seats'
             || entry.openingPlayerId || entry.filling) throw new RoomError('你已入座或教程步骤已变化，请查看当前提示', 409);
         if (payload.seat == null) throw new RoomError('请选择 1–8 的空座位');
         const joined = entry.controller.fillSeat(id, token, payload.seat);
@@ -413,16 +413,16 @@ export class DemoRooms {
         entry.guide.sync(id, token);
         return { room: this.snapshot(entry) };
       }
-      if (entry.mode === 'player' && current.meta?.gameNumber === 1 && current.phase === 'pregame' && payload.type === 'start_game') {
+      if (entry.mode === 'player' && current.meta?.gameNumber === 1 && current.meta?.phase === 'pregame' && payload.type === 'start_game') {
         throw new RoomError('请先完成赛前准备，在教程中点击“我已知晓”再继续', 409);
       }
       const stageTransition = ['advance', 'start_game', 'finish_game', 'prepare_settlement', 'confirm_settlement'].includes(payload.type)
-        || payload.type === 'draw' && current.phase === 'lobby';
+        || payload.type === 'draw' && current.meta?.phase === 'lobby';
       const playerOrientation = entry.mode === 'player' && guide?.kind === 'orientation'
         && ['start', 'seats', 'fill', 'room-setup', 'draw', 'pregame-ready'].includes(guide.step);
-      const judgeOnboarding = entry.mode === 'judge' && current.phase === 'lobby' && guide?.kind === 'orientation'
+      const judgeOnboarding = entry.mode === 'judge' && current.meta?.phase === 'lobby' && guide?.kind === 'orientation'
         && ['start', 'fill'].includes(guide.step);
-      if (entry.mode === 'judge' && current.meta?.gameNumber === 1 && current.phase === 'draw'
+      if (entry.mode === 'judge' && current.meta?.gameNumber === 1 && current.meta?.phase === 'draw'
           && payload.type === 'choose_god_role' && (guide?.kind !== 'god' || guide.step !== 'operate')) {
         throw new RoomError('请先阅读上帝共生介绍，再点击“确认借用技能”', 409);
       }

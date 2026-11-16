@@ -26,7 +26,7 @@ export function websiteRecordsForDev(room, governance = []) {
     if (!snapshot.confirmed && (room.games ?? []).some(round => round.number === n && round.confirmedAt)) continue;
     const status = snapshot.confirmed ? 'confirmed' : 'current';
     add('rounds', 'site_game', `round:${n}`, { rulesVersion: snapshot.records.draft.rulesVersion ?? null,
-      phase: snapshot.confirmed ? 'settled' : room.phase, confirmedAt: snapshot.confirmedAt ?? null }, n, status);
+      phase: snapshot.confirmed ? 'settled' : room.meta?.phase, confirmedAt: snapshot.confirmedAt ?? null }, n, status);
     for (const player of room.players ?? []) add('identity', 'animal_assignment', `player:${n}:${player.id}`, {
       playerId: player.id, name: player.name, seat: player.seat, animalKey: snapshot.records.draft.picks?.[player.id] ?? null,
       bans: snapshot.records.draft.bans?.[player.id] ?? null,
@@ -63,7 +63,7 @@ export function websiteRecordsForDev(room, governance = []) {
     }
     for (const [i, notice] of (snapshot.notices ?? []).entries()) add('provenance', 'notification', notice.id ?? `notice:${n}:${i}`, notice, n, notice.status);
   }
-  add('scoring', 'tournament_totals', `totals:${room.id}`, { totals: room.totals ?? {}, baseScores: room.meta?.baseScores ?? [], winnerIds: room.winnerIds ?? [] }, currentNumber, room.phase === 'finished' ? 'confirmed' : 'current');
+  add('scoring', 'tournament_totals', `totals:${room.id}`, { totals: room.totals ?? {}, baseScores: room.meta?.baseScores ?? [], winnerIds: room.winnerIds ?? [] }, currentNumber, room.meta?.phase === 'finished' ? 'confirmed' : 'current');
   for (const judge of room.roster?.judges ?? []) add('governance', 'room_judge', judge.id, {
     id: judge.id, name: judge.name, joinedAt: judge.joinedAt,
     qualification: null, note: '房间身份不证明有效裁判证或等级。',

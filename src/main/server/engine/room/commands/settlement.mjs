@@ -161,11 +161,11 @@ const addOvertime = {
   validate(room, payload) {
     exact(payload);
     if ((room.meta?.plannedGames ?? Number.NaN) >= 99) reject('总局数最多为 99 局', 409);
-    if (room.phase === 'settlement') ready(room, payload);
+    if (room.meta?.phase === 'settlement') ready(room, payload);
   },
   /** @param {DraftRoom} room */
   write(room, payload, ctx) {
-    if (room.phase === 'finished') {
+    if (room.meta?.phase === 'finished') {
       return { patch: { 'meta.plannedGames': (room.meta?.plannedGames ?? Number.NaN) + 1, 'meta.gameNumber': (room.games ?? []).length + 1,
         current: freshCurrent() } };
     }
@@ -201,7 +201,7 @@ function transition(room, to, payload, ctx) {
   return /** @satisfies {DraftRecordPatch} */ (
 { 'current.records.decisions.phaseTransitions': [...(room.current.records.decisions.phaseTransitions ?? []), { id: ctx.id(),
      at: ctx.at,
-    from: room.phase, to, action: payload.type, actor: { role: ctx.actor.role, id: ctx.actor.id }, scope: clone(ctx.scope) }] }
+    from: room.meta?.phase, to, action: payload.type, actor: { role: ctx.actor.role, id: ctx.actor.id }, scope: clone(ctx.scope) }] }
 );
 }
 function missingDeclarations(derivation) {
@@ -224,8 +224,8 @@ function targetOf(derivation, ctx) {
 }
 /** @param {DraftRoom} room */
 function gate(room, derivation, to, payload) {
-  if (to === 'settlement' && room.phase === 'postgame') checkSkip(room, derivation, payload);
-  const outcome = canAdvance(room, derivation, room.phase, to, payload);
+  if (to === 'settlement' && room.meta?.phase === 'postgame') checkSkip(room, derivation, payload);
+  const outcome = canAdvance(room, derivation, room.meta?.phase, to, payload);
   if (!outcome.ok) reject(outcome.blockers[0]?.message ?? '请先完成当前赛后义务', 409);
   if (derivation.terminal?.state !== 'known') reject('请先登记真实终局回合', 409);
   if (to === 'settlement' && (derivation.settlement?.state !== 'ready'
@@ -239,20 +239,20 @@ const settleMatch = {
   validate(room, payload, ctx) {
     exact(payload, ['skipPostgamePlayerIds']);
     const derivation = lastDerivation(room);
-    if (room.phase === 'settlement') {
-      const outcome = canAdvance({ ...room, phase: 'postgame' }, derivation, 'postgame', 'settlement', payload);
+    if (room.meta?.phase === 'settlement') {
+      const outcome = canAdvance({ ...room, meta: { ...room.meta, phase: 'postgame' } }, derivation, 'postgame', 'settlement', payload);
       if (!outcome.ok) reject(outcome.blockers[0]?.message ?? '请先补齐当前结算事实', 409);
       if (derivation.terminal?.state !== 'known') reject('请先登记真实终局回合', 409);
       return;
     }
-    gate(room, derivation, room.phase === 'playing' ? targetOf(derivation, ctx) : 'settlement', payload);
+    gate(room, derivation, room.meta?.phase === 'playing' ? targetOf(derivation, ctx) : 'settlement', payload);
   },
   /** @param {DraftRoom} room */
   write(room, payload, ctx) {
-    if (room.phase === 'settlement') return { patch: {} };
-    const derivation = lastDerivation(room), to = room.phase === 'playing' ? targetOf(derivation, ctx) : 'settlement',
+    if (room.meta?.phase === 'settlement') return { patch: {} };
+    const derivation = lastDerivation(room), to = room.meta?.phase === 'playing' ? targetOf(derivation, ctx) : 'settlement',
       patch = transition(room, to, payload, ctx);
-    const waived = room.phase === 'postgame'
+    const waived = room.meta?.phase === 'postgame'
       && Array.isArray(payload.skipPostgamePlayerIds) ? missingDeclarations(derivation) : [];
     if (waived.length) {
       const waiver = { id: ctx.id(), at: ctx.at, actorRole: 'judge', actorId: ctx.actor.id,
@@ -264,8 +264,8 @@ const settleMatch = {
     return { patch, receipts: waived.map(row => ({ key: row.key, digest: row.digest, generation: row.generation, kind: row.kind })) };
   },
   advance(room, payload, ctx) {
-    if (room.phase === 'settlement') return 'settlement';
-    if (room.phase === 'postgame') {
+    if (room.meta?.phase === 'settlement') return 'settlement';
+    if (room.meta?.phase === 'postgame') {
       // The validated owner list was consumed by authentic waiver receipts; the
       // fresh reconciliation must only check that no new declaration appeared.
       const current = payload.skipPostgamePlayerIds === undefined ? payload : { ...payload, skipPostgamePlayerIds: [] };

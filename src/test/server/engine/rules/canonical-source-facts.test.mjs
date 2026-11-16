@@ -198,7 +198,7 @@ test('F same-id source proof attaches without replacing F identity or query key'
 
 function earlyRoom(inputs, originals) {
   const value = room(inputs, originals), ids = Array.from({ length: 8 }, (_, index) => `p${index}`);
-  value.phase = 'postgame'; value.players = ids.map((id, index) => ({ id, seat: index + 1 }));
+  value.meta.phase = 'postgame'; value.players = ids.map((id, index) => ({ id, seat: index + 1 }));
   value.current.records.draft = { rulesVersion: 2, godAnimalKey: 'turtle' };
   value.current.records.facts.physicalPlacements = ids;
   value.current.records.facts.eliminationRounds = Object.fromEntries(ids.slice(1).map(id => [id, 7]));

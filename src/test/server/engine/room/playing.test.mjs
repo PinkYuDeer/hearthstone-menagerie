@@ -18,7 +18,7 @@ function setup() {
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session);
     act('join', { seat }, session);
   }
-  const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'playing';
+  const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.meta.phase = 'playing';
   raw.players.forEach(player => { raw.current.records.draft.picks[player.id] = 'turtle'; });
   raw.current.records.draft.godAnimalKey = 'bear'; engine.restore(saved);
   return { engine, room, judge, players, act, count: () => derives, raw: () => engine.getPrivateRoom(room.id),

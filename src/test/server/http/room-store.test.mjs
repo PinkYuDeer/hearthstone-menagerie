@@ -111,17 +111,17 @@ test('finished SQLite restart reconstructs all views from frozen results without
   act('record_rule_fact', { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 20 },
     operationId: 'finished-store-terminal' });
   act('finish_game');
-  if (privateRoom().phase === 'postgame') act('prepare_settlement', { skipPostgamePlayerIds: privateRoom().current.postgamePreparation.waitingIds });
+  if (privateRoom().meta.phase === 'postgame') act('prepare_settlement', { skipPostgamePlayerIds: privateRoom().current.postgamePreparation.waitingIds });
   act('adjust', { playerId: playerIds[0], value: 2, note: 'Frozen manual adjustment' });
   act('report_achievement', { playerId: playerIds[0], coinCap: 18 });
-  assert.equal(privateRoom().phase, 'settlement');
+  assert.equal(privateRoom().meta.phase, 'settlement');
   const expected = privateRoom().current;
   const f = await sqliteFixture(t, engine);
   await f.transaction(id, () => act('confirm_settlement', { operationId: 'finished-store-confirm' }));
   const views = server => ({ private: server.getPrivateRoom(id), judge: server.getRoom(id, judge.token),
     player: server.getRoom(id, players[0].token), observer: server.getRoom(id) });
   const before = views(engine), storedBefore = f.row(id), stored = JSON.parse(storedBefore);
-  assert.equal(stored.phase, 'finished');
+  assert.equal(stored.meta.phase, 'finished');
   assert.deepEqual(Object.keys(stored.current), ['records']);
   assert.equal(Object.hasOwn(stored, 'totals'), false);
   assert.equal(Object.hasOwn(stored, 'winnerIds'), false);

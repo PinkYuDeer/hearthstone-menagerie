@@ -49,7 +49,7 @@ function controllerFor(engine, room) {
 
 export function fillBetaTestSeats(engine, room, actor) {
   if (!betaTestRoomsEnabled(engine) || !room.meta?.testRoom?.enabled) fail(403, '当前房间未开启缺人测试');
-  if (room.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
+  if (room.meta?.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
   const roomId = room.id;
   const humans = room.players.filter(player => active(player) && !player.testBot);
   const sessionActor = engine.findSession(actor?.token);
@@ -97,16 +97,16 @@ export function tickBetaTestBots(engine, room, projections = []) {
   for (let step = 0; step < 32; step++) {
     room = engine.storedRoom(roomId);
     let plans = [];
-    if (room.phase === 'draw') {
+    if (room.meta?.phase === 'draw') {
       plans = room.players.filter(player => active(player) && player.testBot && controller.botToken(room, player.id)
         && room.current.records.draft.picks[player.id] && !room.current.records.draft.drawConfirmations?.[player.id]
         && !(Date.parse(engine.animalRefreshAvailability(room, player.id).opensAt) > engine.animalRefreshNow()))
         .map(player => ({ token: controller.botToken(room, player.id), playerId: player.id,
           payload: { type: 'confirm_draw_animal', expectedAnimalKey: room.current.records.draft.picks[player.id] } }));
-    } else if (['ban', 'pick'].includes(room.phase)) {
+    } else if (['ban', 'pick'].includes(room.meta?.phase)) {
       const plan = controller.draftPlan(room, null);
       if (plan) plans.push(plan);
-    } else if (['pregame', 'playing', 'postgame'].includes(room.phase)) {
+    } else if (['pregame', 'playing', 'postgame'].includes(room.meta?.phase)) {
       const selection = controller.selectionPlan(room, null);
       if (selection?.token && selection.playerId) plans.push(selection);
       const acknowledgement = controller.acknowledgementPlan(room);

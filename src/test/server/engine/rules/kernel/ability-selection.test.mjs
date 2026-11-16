@@ -27,7 +27,7 @@ const copier = { ...form('parrot', 7), copyProvider: true, interactions: { ...po
 const rules = createRuleSet([chooser, donor, another, copier]);
 const record = chosen => ({ animalKey: 'elephant', actorType: 'player', options: ['deer', 'mouse', 'parrot'],
   chosenAnimalKey: chosen, status: 'confirmed' });
-const input = () => ({ phase: 'pregame', meta: { gameNumber: 1 }, players: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], roster: { god: { id: 'G' } },
+const input = () => ({ meta: { phase: 'pregame', gameNumber: 1 }, players: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], roster: { god: { id: 'G' } },
   current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'parrot', C: 'deer' },
     bans: { A: ['deer'] }, abilitySelections: { A: record('deer') } }, declarations: createDeclarationRecords() }, god: {} } });
 const submitted = input => ({ ownerId: input.playerId, actorType: 'player', kind: 'use', payload: {}, revision: 0, withdrawal: { active: false }, origin: 'human', ...input });
@@ -99,7 +99,7 @@ test('复制已确认出池形态的主动/被动能力沿用候选池豁免，�
   for (const passive of [false, true]) {
     const definition = passive ? { ...donor, activation: { kind: 'passive' } } : donor;
     const set = createRuleSet([chooser, definition, another, copier]), room = input();
-    room.meta = { settings: { allowedAnimalKeys: ['elephant', 'parrot', 'mouse'] } };
+    room.meta = { ...room.meta, settings: { allowedAnimalKeys: ['elephant', 'parrot', 'mouse'] } };
     const checked = validateDeclaration(set, room, { playerId: 'B', payload: { targetId: 'A' } });
     room.current.records.declarations.uses.push(submitted({ id: 'copy-form', playerId: 'B', animalKey: 'parrot', kind: 'copy', payload: checked.payload }));
     room.current.records.decisions.declarationReviews.push({ id: 'copy-form', status: 'approved', reviewAuthority: 'human' });

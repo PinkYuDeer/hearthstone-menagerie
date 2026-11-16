@@ -40,7 +40,7 @@ export class DemoGuideController {
 
   manualDraftPlayer(room) {
     const playerId = room.current.banOrder?.[0];
-    return this.mode === 'player' && room.meta?.gameNumber === 2 && room.phase === 'ban'
+    return this.mode === 'player' && room.meta?.gameNumber === 2 && room.meta?.phase === 'ban'
       && playerId && !room.current.records.draft.banConfirmations[playerId] ? playerId : null;
   }
 
@@ -48,7 +48,7 @@ export class DemoGuideController {
     const seats = this.mode === 'player' ? room.players.length === 8 ? 'full'
       : this.controller.botToken(room, this.controller.openingPlayerId) ? 'seating' : 'empty'
       : this.mode === 'judge' ? room.players.length === 8 ? 'full' : 'seating' : room.players.length;
-    return `${this.mode ?? ''}:${room.meta?.gameNumber}:${room.phase}:${room.phase === 'draw' ? room.current.records.draft.drawStartedAt ?? '' : room.phase === 'lobby' ? seats : ''}`;
+    return `${this.mode ?? ''}:${room.meta?.gameNumber}:${room.meta?.phase}:${room.meta?.phase === 'draw' ? room.current.records.draft.drawStartedAt ?? '' : room.meta?.phase === 'lobby' ? seats : ''}`;
   }
 
   state(room, judgeToken) {
@@ -56,11 +56,11 @@ export class DemoGuideController {
     let state = this.states.get(room.id);
     if (state?.scope === scope) return state;
     const queue = numbered(room.players).filter(player => this.controller.botToken(room, player.id));
-    state = { scope, roundNumber: room.meta?.gameNumber, phase: room.phase, queue: ['pregame', 'settlement'].includes(room.phase) ? queue.map(player => player.id)
+    state = { scope, roundNumber: room.meta?.gameNumber, phase: room.meta?.phase, queue: ['pregame', 'settlement'].includes(room.meta?.phase) ? queue.map(player => player.id)
       : queue.filter(player => this.controller.playerPlan(room, judgeToken, player.id) || this.reviewFor(room, player.id)).map(player => player.id),
-    cursor: 0, serial: 0, active: null, done: !PHASES.has(room.phase) || room.phase === 'settlement'
+    cursor: 0, serial: 0, active: null, done: !PHASES.has(room.meta?.phase) || room.meta?.phase === 'settlement'
       && (!this.teachSettlement || room.meta?.gameNumber !== 1 && !(this.mode === 'player' && room.meta?.gameNumber === 2)) };
-    if (this.mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame') {
+    if (this.mode === 'judge' && room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame') {
       state.queue = [...queue.filter(player => player.number === 1 || player.number === 8),
         ...queue.filter(player => player.number !== 1 && player.number !== 8)].map(player => player.id);
     }
@@ -77,13 +77,13 @@ export class DemoGuideController {
   }
 
   reviewFor(room, playerId) {
-    return this.pendingFor(room, playerId) ?? (room.phase === 'playing' ? declarationReviews(room).find(request =>
+    return this.pendingFor(room, playerId) ?? (room.meta?.phase === 'playing' ? declarationReviews(room).find(request =>
       referenceFor(room, request)?.actorType !== 'god'
       && referenceFor(room, request)?.playerId === playerId && request.status === 'approved'
       && collaborationFor(room, request)?.mode === 'two_step'
       && !collaborationFor(room, request).completedAt
       && !['immune', 'ineffective'].includes(runtimeFor(room, request)?.executionStatus)) : null)
-      ?? (room.phase === 'pregame' ? this.entryNoticeFor(room, playerId) : null) ?? null;
+      ?? (room.meta?.phase === 'pregame' ? this.entryNoticeFor(room, playerId) : null) ?? null;
   }
 
   // Notification abilities take effect without the referee and notify the
@@ -192,7 +192,7 @@ export class DemoGuideController {
     // Directed declarations need recipients to know the rule before play;
     // the referee confirms their actual execution later. Field-wide notices
     // are already completed by the engine when their last receipt arrives.
-    if (room.phase === 'pregame' && collaboration.mode === 'two_step') return true;
+    if (room.meta?.phase === 'pregame' && collaboration.mode === 'two_step') return true;
     // A mechanical restriction whose range only closes later (e.g. goshawk dark gifts until the game
     // end) cannot be confirmed yet: nothing waits on the referee now, so the lesson moves on and the
     // execution is confirmed once its range closes.
@@ -212,7 +212,7 @@ export class DemoGuideController {
 
   begin(state, room, judgeToken) {
     if (state.done) return;
-    if (room.phase === 'lobby') {
+    if (room.meta?.phase === 'lobby') {
       const started = this.orientationTaught.has(`${room.id}:${this.mode}:start`);
       if (this.mode === 'judge' && (!started || room.players.length !== 8)) {
         this.set(state, room, { kind: 'orientation', step: started ? 'fill' : 'start',
@@ -232,15 +232,15 @@ export class DemoGuideController {
       state.active.waiting = this.mode === 'judge';
       return;
     }
-    if (room.phase === 'settlement') {
+    if (room.meta?.phase === 'settlement') {
       const results = room.current.skillResults ?? [];
       const playerId = results.find(result => result.trace?.some(item => Number(item.delta ?? item.score ?? 0) !== 0))?.playerId ?? state.queue[0];
       this.set(state, room, { kind: 'settlement', step: this.mode === 'player' && room.meta?.gameNumber === 2 ? 'overview' : 'details',
         playerId, detailed: true });
       return;
     }
-    if (['ban', 'pick'].includes(room.phase)) {
-      if (this.mode === 'judge' && room.meta?.gameNumber === 2 && room.phase === 'pick'
+    if (['ban', 'pick'].includes(room.meta?.phase)) {
+      if (this.mode === 'judge' && room.meta?.gameNumber === 2 && room.meta?.phase === 'pick'
           && !this.orientationTaught.has(`${room.id}:crowd-ready`)) {
         this.set(state, room, { kind: 'orientation', step: 'crowd-ready', detailed: true });
         return;
@@ -250,7 +250,7 @@ export class DemoGuideController {
         return;
       }
       let selectionPractice = null, preferredPlayerId = null;
-      if (this.mode === 'player' && room.phase === 'pick') {
+      if (this.mode === 'player' && room.meta?.phase === 'pick') {
         if (room.meta?.gameNumber === 2 && !state.sharedFirstAnimalKey) {
           selectionPractice = 'shared-first';
           preferredPlayerId = room.current.pickOrder.at(-1);
@@ -263,7 +263,7 @@ export class DemoGuideController {
       let plan = selectionPractice && practicedAnimalKey ? {
         token: this.controller.botToken(room, preferredPlayerId), playerId: preferredPlayerId, animalKey: practicedAnimalKey,
         payload: { type: 'pick', animalKey: practicedAnimalKey },
-      } : this.controller.draftPlan(room, judgeToken, { firstChoice: room.meta?.gameNumber === 2 && room.phase === 'ban', preferredPlayerId });
+      } : this.controller.draftPlan(room, judgeToken, { firstChoice: room.meta?.gameNumber === 2 && room.meta?.phase === 'ban', preferredPlayerId });
       if (!plan) { state.done = true; return; }
       if (selectionPractice === 'shared-priority') plan = { ...plan, animalKey: state.sharedFirstAnimalKey,
         payload: { ...plan.payload, animalKey: state.sharedFirstAnimalKey } };
@@ -274,7 +274,7 @@ export class DemoGuideController {
         targetAnimalKey: selectionPractice === 'shared-priority' ? state.sharedFirstAnimalKey : null });
       return;
     }
-    if (room.phase === 'draw') {
+    if (room.meta?.phase === 'draw') {
       if (this.mode === 'player' && !state.drawAcknowledged) {
         this.set(state, room, { kind: 'orientation', step: 'draw', detailed: true });
         return;
@@ -296,7 +296,7 @@ export class DemoGuideController {
       this.set(state, room, { kind: 'god', plan, payload: room.current.records.draft.godAnimalKey ? { animalKey: room.current.records.draft.godAnimalKey } : null, actionType: 'choose_god_role' });
       return;
     }
-    if (this.mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame') {
+    if (this.mode === 'judge' && room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame') {
       if (!state.pregameIntroduced) {
         this.set(state, room, { kind: 'orientation', step: 'pregame-progress', detailed: true });
         return;
@@ -311,7 +311,7 @@ export class DemoGuideController {
         }
       }
     }
-    if (this.mode === 'player' && room.meta?.gameNumber === 1 && room.phase === 'playing'
+    if (this.mode === 'player' && room.meta?.gameNumber === 1 && room.meta?.phase === 'playing'
         && !this.orientationTaught.has(`${room.id}:playing-start`)) {
       this.set(state, room, { kind: 'orientation', step: 'playing-start', detailed: true });
       return;
@@ -334,7 +334,7 @@ export class DemoGuideController {
       state.active = null;
     }
     if (!state.active) this.begin(state, room, judgeToken);
-    if (this.mode === 'player' && room.meta?.gameNumber === 1 && room.phase === 'pregame') {
+    if (this.mode === 'player' && room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame') {
       // Finish the required declarations and referee receipts before teaching the
       // ready state. A withdrawn or revised declaration invalidates its key.
       const readyGate = state.active?.kind === 'orientation' && state.active.step === 'pregame-ready';
@@ -343,7 +343,7 @@ export class DemoGuideController {
         this.set(state, room, { kind: 'orientation', step: 'pregame-ready', actionType: 'start_game', detailed: true });
       }
     }
-    if (!state.active && state.done && room.phase === 'playing' && room.meta?.gameNumber === 1 && !state.eliminationDone) {
+    if (!state.active && state.done && room.meta?.phase === 'playing' && room.meta?.gameNumber === 1 && !state.eliminationDone) {
       const plan = this.controller.plan(room, judgeToken);
       if (plan?.payload.type === 'record_elimination') {
         this.set(state, room, { kind: 'elimination', playerId: plan.playerId, plan, detailed: true });
@@ -591,7 +591,7 @@ export class DemoGuideController {
       return { changed: false, guide: this.guide(state) };
     }
     if (active.kind === 'review') {
-      if (this.mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame' && active.step === 'intro') {
+      if (this.mode === 'judge' && room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame' && active.step === 'intro') {
         // The notice went out on declaration; the simulated recipients now
         // confirm receipt one by one, as the field does in a real room.
         const request = declarationReviews(room).find(item => item.id === active.requestId);
@@ -600,7 +600,7 @@ export class DemoGuideController {
         state.active.waiting = !this.reviewReady(room, request);
         return { changed: false, guide: this.sync(roomId, judgeToken) };
       }
-      if (this.mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame' && active.step === 'automatic') {
+      if (this.mode === 'judge' && room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame' && active.step === 'automatic') {
         state.active = null;
         state.cursor++;
         this.begin(state, room, judgeToken);
@@ -611,17 +611,17 @@ export class DemoGuideController {
       return { changed: false, guide: this.guide(state) };
     }
     if (active.kind === 'progress') {
-      if (room.phase === 'draw' && this.mode === 'player') {
+      if (room.meta?.phase === 'draw' && this.mode === 'player') {
         const plan = this.controller.stagePlan(room, judgeToken);
         if (!plan || plan.payload.type !== 'advance') return { changed: false, guide: this.guide(state) };
         const result = this.controller.applyPlan(roomId, judgeToken, plan);
         return { ...result, guide: this.sync(roomId, judgeToken) };
       }
-      if (active.playerId && !['ban', 'pick'].includes(room.phase) && this.controller.playerPlan(room, judgeToken, active.playerId)) {
+      if (active.playerId && !['ban', 'pick'].includes(room.meta?.phase) && this.controller.playerPlan(room, judgeToken, active.playerId)) {
         this.set(state, room, { kind: 'player', playerId: active.playerId, plan: this.controller.playerPlan(room, judgeToken, active.playerId) });
       } else {
         state.active = null;
-        if (room.phase === 'draw') {
+        if (room.meta?.phase === 'draw') {
           this.set(state, room, { kind: 'orientation', step: 'identities', actionType: this.mode === 'judge' ? null : 'advance', detailed: true });
         }
         else { state.cursor++; this.begin(state, room, judgeToken); }
@@ -629,7 +629,7 @@ export class DemoGuideController {
       return { changed: false, guide: this.guide(state) };
     }
     if (active.kind === 'god') {
-      if (this.mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'draw' && active.step === 'intro') {
+      if (this.mode === 'judge' && room.meta?.gameNumber === 1 && room.meta?.phase === 'draw' && active.step === 'intro') {
         this.set(state, room, { kind: 'god', step: 'operate', plan: active.plan,
           payload: copy(active.payload), actionType: 'choose_god_role', detailed: true });
         state.active.waiting = true;
@@ -715,7 +715,7 @@ export class DemoGuideController {
       return { changed, more, nextInMs, guide: this.sync(roomId, judgeToken) };
     }
     // Receipts start once the referee lesson has introduced the notice.
-    const introducing = this.mode === 'judge' && room.meta?.gameNumber === 1 && room.phase === 'pregame' && guide.step === 'intro'
+    const introducing = this.mode === 'judge' && room.meta?.gameNumber === 1 && room.meta?.phase === 'pregame' && guide.step === 'intro'
       && request?.reviewAuthority === 'system' && !!collaborationFor(room, request);
     const plan = request?.status === 'approved' && !introducing ? this.controller.acknowledgementPlan(room, request.id) : null;
     if (!plan) return { changed: false, more: false, guide };

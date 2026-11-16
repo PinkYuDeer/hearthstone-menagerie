@@ -48,7 +48,7 @@ export function manualEarlyGameEndCandidate(room) {
   const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room),
     attestation = sourcesOf(room, 'settlement-attestation')[0];
   const ids = roster(room), rankings = placementValues(room), manual = factRecords(room)?.settlementOwnership;
-  if (room.meta?.gameNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
+  if (room.meta?.gameNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.meta?.phase)
     || !room.current?.records?.draft?.godAnimalKey || room.current.god?.boundPlayerId || !scope.gameUuid
     || !sameScope(manual?.scope, scope) || attestation?.data.container === 'object'
       && (attestation.data.scopeClaim.kind !== 'coordinates' || !assessmentScopeMatches(attestation.data.scopeClaim, scope))

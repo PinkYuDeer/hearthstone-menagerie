@@ -31,7 +31,7 @@ test('definition dispatch and single-update reducers never inspect the previous 
 });
 
 const conversionOptions = { label: 'proof.current', sectionKind: 'current', roomRound: 1,
-  room: { id: 'proof-room', players: ids.map(id => ({ id })), meta: { gameNumber: 1 }, phase: 'postgame' } };
+  room: { id: 'proof-room', players: ids.map(id => ({ id })), meta: { phase: 'postgame', gameNumber: 1 },  } };
 function legacySection(animal, payload, updates) {
   return { picks: { A: 'parrot', B: animal }, skills: [
     { id: 'old-copy', playerId: 'A', animalKey: 'parrot', kind: 'copy', createdAt: '2026-11-01T00:00:00Z',
@@ -296,7 +296,7 @@ test('real Viper pregame revision/resolve/withdraw and later playing confirmatio
   assertPublicProofBoundary(f, use.id, dto);
   // Branch from the actual approved record into a saved playing carrier. The
   // confirmation command has never been legal in pregame, nor withdrawal in playing.
-  const playing = clone(beforeWithdrawal); playing.rooms.room.phase = 'playing'; f.engine.restore(playing);
+  const playing = clone(beforeWithdrawal); playing.rooms.room.meta.phase = 'playing'; f.engine.restore(playing);
   review = declarationReview(raw(f), use.id);
   auditBytes = JSON.stringify(review.judgeUpdates); auditLength = review.judgeUpdates.length;
   dto = f.act('confirm_viper_target', { requestId: use.id, payload: { targetId: 'B' } });

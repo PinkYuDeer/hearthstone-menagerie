@@ -28,7 +28,7 @@ function roomResult(id) {
   return (state, ctx) => ctx.publicRoom(privateRoom(state, id));
 }
 function onePatch(previous, next) {
-  return { patch: roomRecordPatch(previous, next), ...(next.phase !== previous.phase ? { phase: next.phase } : {}) };
+  return { patch: roomRecordPatch(previous, next), ...(next.meta?.phase !== previous.meta?.phase ? { phase: next.meta?.phase } : {}) };
 }
 
 const createSession = {
@@ -70,10 +70,10 @@ const createRoom = {
     const joinCode = createJoinCode(new Set(Object.values(state.rooms).map(room => room.meta?.joinCode)), options.joinCodeRandomInt ?? randomInt);
     const room = { id, roster: { creator: { name: actor.role === 'judge' ? actor.name : '自动裁判',
       sessionToken: actor.role === 'judge' ? token : null }, formerPlayers: [], seatHistory: {},
-        judges: automaticReferee && actor.role === 'player' ? [] : [{ id: `judge-${id}`, name: actor.name, joinedAt: ctx.at }] }, meta: { revision: 0, gameNumber: 1, title, joinCode, createdAt: ctx.at, plannedGames, baseScores: [...baseScores], settings,
+        judges: automaticReferee && actor.role === 'player' ? [] : [{ id: `judge-${id}`, name: actor.name, joinedAt: ctx.at }] }, meta: { revision: 0, gameNumber: 1, phase: 'lobby', title, joinCode, createdAt: ctx.at, plannedGames, baseScores: [...baseScores], settings,
         ...(payload.settings?.betaTest === true ? { testRoom: { enabled: true, started: actor.role === 'judge',
           ...(actor.role === 'judge' ? { fullCompanionTest: true, requiredCompanions: 8 } : {}) } } : {}) },
-      phase: 'lobby', players: [],
+      players: [],
       games: [], current: emptyCurrent() };
     if (automaticReferee) {
       room.meta.settings.automaticReferee = true;
@@ -177,7 +177,7 @@ const confirmUnavailableDrawAnimals = {
   write(state, { id, pendingRefreshPlayerId = null }, ctx) {
     const room = privateRoom(state, id), options = ctx.options;
     if (!options.refreshAnimalEnabled || room.meta?.testMode?.demo && !options.demoAnimalRefreshEnabled
-      || room.meta?.gameNumber !== 1 || room.phase !== 'draw' || room.players.length !== 8
+      || room.meta?.gameNumber !== 1 || room.meta?.phase !== 'draw' || room.players.length !== 8
       || !room.players.every(player => room.current.records.draft.picks?.[player.id])) return { result: () => false };
     const confirmations = clone(room.current.records.draft.drawConfirmations ?? {});
     let changed = false;

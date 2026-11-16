@@ -74,10 +74,10 @@ test('validate reads last projection only; ordinary command derives real RULE_SE
 });
 for (const next of [null, 'playing', 'postgame']) test(`advance returning ${next}: real derive count is ${next === 'postgame' ? 2 : 1}`, () => {
   const f = setup([command('phase', { advance: (r, p, ctx) => {
-    assert.ok(ctx.derivation.terminal); assert.throws(() => { r.phase = 'finished'; }, TypeError); return next;
+    assert.ok(ctx.derivation.terminal); assert.throws(() => { r.meta.phase = 'finished'; }, TypeError); return next;
   } })]);
   f.act(); assert.equal(f.calls.length, next === 'postgame' ? 2 : 1);
-  assert.equal(f.engine.getPrivateRoom('room').phase, next ?? 'playing');
+  assert.equal(f.engine.getPrivateRoom('room').meta.phase, next ?? 'playing');
 });
 for (const stage of ['validate', 'write', 'derive', 'advance', 'project', 'return']) test(`original error and whole state survive ${stage} failure`, () => {
   const error = new Error(`failure-${stage}`), c = command('fail');
@@ -119,7 +119,7 @@ test('only add_overtime may reopen a finished room, and only back into the draft
   const reopen = command('add_overtime', { allowFinished: true, reopenFinished: true,
     write: () => ({}), advance: () => 'ban' });
   const f = setup([reopen], {}, finished);
-  f.act(); assert.equal(f.engine.getPrivateRoom('room').phase, 'ban');
+  f.act(); assert.equal(f.engine.getPrivateRoom('room').meta.phase, 'ban');
 });
 test('record deletion rejects obsolete roots and registered observation leaves without bypassing locked dice records', () => {
   const locked = room(); locked.current.records.draft.picks.A = 'koi';

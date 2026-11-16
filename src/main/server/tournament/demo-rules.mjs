@@ -36,7 +36,7 @@ export function openingGodRole(mode) {
 export const kindOf = request => request?.kind;
 export const activeUse = (room, request) => !!request && declarationReview(room, request)?.status !== 'rejected'
   && !declarationIsWithdrawn(request);
-export const stageFor = room => ({ pregame: 'pre', playing: 'during', postgame: 'post' })[room?.phase] ?? null;
+export const stageFor = room => ({ pregame: 'pre', playing: 'during', postgame: 'post' })[room?.meta?.phase] ?? null;
 
 /** Effective animal identity of a public skill row: parrot copies borrow their
  * donor's animal, the God borrows the declared round role. */

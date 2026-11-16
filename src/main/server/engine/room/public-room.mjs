@@ -154,6 +154,7 @@ function pageMeta(room, { summary = false } = {}) {
     ...(Object.hasOwn(room.meta ?? {}, 'joinCode') ? { joinCode: room.meta.joinCode } : {}),
     ...(!summary && Object.hasOwn(room.meta ?? {}, 'createdAt') ? { createdAt: room.meta.createdAt } : {}),
     ...(!summary && Object.hasOwn(room.meta ?? {}, 'revision') ? { revision: room.meta.revision } : {}),
+    ...(Object.hasOwn(room.meta ?? {}, 'phase') ? { phase: room.meta.phase } : {}),
     ...(Object.hasOwn(room.meta ?? {}, 'gameNumber') ? { roundNumber: room.meta.gameNumber } : {}),
     ...(Object.hasOwn(room.meta ?? {}, 'plannedGames') ? { plannedRounds: room.meta.plannedGames } : {}),
     ...(!summary && Object.hasOwn(room.meta ?? {}, 'baseScores') ? { baseScores: room.meta.baseScores } : {}),
@@ -167,8 +168,8 @@ function pageMeta(room, { summary = false } = {}) {
 
 /** The retired page's room-list DTO shares this module's only metadata translation. */
 export function publicRoomSummary(room) {
-  const { id, phase, players } = room;
-  const { joinCode, title, roundNumber, ...metadata } = pageMeta(room, { summary: true });
+  const { id, players } = room;
+  const { joinCode, title, roundNumber, phase, ...metadata } = pageMeta(room, { summary: true });
   const summary = { id, joinCode, title, phase, roundNumber, occupied: players.filter(activePlayer).length, ...metadata };
   if (room.meta?.testRoom?.enabled) summary.betaTest = { enabled: true };
   if (phase === 'finished') {
@@ -195,11 +196,11 @@ function publicSnapshot(room, options = {}) {
   delete result.meta;
   delete result.roster;
   delete result.judgeSessionToken;
-  if (room.phase === 'finished') {
+  if (room.meta?.phase === 'finished') {
     const archived = confirmedRound(room);
     Object.assign(result.current, { rankings: clone(archived?.rankings ?? []), results: clone(archived?.results ?? []),
       skillResults: clone(archived?.results ?? []), skillTrace: clone(archived?.skillTrace ?? []), godResult: clone(archived?.godResult ?? null) });
-  } else if (room.phase === 'settlement') result.current.rankings = room.current.skillResults.toSorted((left, right) => left.rank - right.rank).map(row => row.playerId);
+  } else if (room.meta?.phase === 'settlement') result.current.rankings = room.current.skillResults.toSorted((left, right) => left.rank - right.rank).map(row => row.playerId);
   result.standingStats = standingStats(room);
   delete result.offlineDepartures;
   delete result.betaGameAttempts;
@@ -211,7 +212,7 @@ function publicSnapshot(room, options = {}) {
   const timingRelevant = room.meta?.gameNumber === 1 && !!room.current.god?.boundPlayerId;
   result.current.timingRequiredPlayerIds = timingRelevant ? clone(room.current.timingRequiredPlayerIds ?? []) : [];
   result.current.timingMissingPlayerIds = timingRelevant ? clone(room.current.timingMissingPlayerIds ?? []) : [];
-  if (['postgame', 'settlement'].includes(room.phase)) result.current.postgamePreparation = postgamePreparation(room, options);
+  if (['postgame', 'settlement'].includes(room.meta?.phase)) result.current.postgamePreparation = postgamePreparation(room, options);
   return result;
 }
 
@@ -396,7 +397,7 @@ function projectSkill(room, request, viewer, confirmed, revealed, options = {}) 
   // roll to every player so each browser can show the same animation and
   // result, while retaining the usual private audit fields for other skills.
   const publicKoiRoll = definitionForRole(effectiveRole, options)?.random?.dice && request.status === 'approved'
-    && ['postgame', 'settlement'].includes(room.phase) && request.koiRoll;
+    && ['postgame', 'settlement'].includes(room.meta?.phase) && request.koiRoll;
   if (publicKoiRoll) {
     return { ...structuredClone(request), visibility: 'full', replies: [], judgeUpdates: [] };
   }
@@ -479,7 +480,7 @@ function privatePreparation(preparation, room, viewer, revealed, options) {
 
 function publicSkillStates(room, viewer = {}, revealed = false, options = {}) {
   const result = {}, instances = deriveGrants(room, options);
-  const stage = ({ pregame: 'pre', playing: 'during', postgame: 'post' })[room.phase];
+  const stage = ({ pregame: 'pre', playing: 'during', postgame: 'post' })[room.meta?.phase];
   for (const participant of [...room.players, room.roster?.god].filter(Boolean)) {
     const god = participant.id === room.roster?.god?.id;
     const requests = pageSkills(room, options).filter(request => god ? request.actorType === 'god' : request.actorType !== 'god' && request.playerId === participant.id);
@@ -513,14 +514,14 @@ function publicSkillStates(room, viewer = {}, revealed = false, options = {}) {
       const canDeclare = !!stage && !passive && definition?.declare?.stages.includes(stage)
         && declarationAvailable(definition, { origin: god ? 'symbiosis' : 'native',
           fromRound: god ? symbiosisWindow(room, options.params).from : 1 })
-        && !(god && room.phase !== 'pregame' && !subjectId);
-      status = canDeclare ? room.phase === 'playing' ? 'unused' : 'ready' : 'unnecessary';
+        && !(god && room.meta?.phase !== 'pregame' && !subjectId);
+      status = canDeclare ? room.meta?.phase === 'playing' ? 'unused' : 'ready' : 'unnecessary';
     }
-    const awaitingAcknowledgement = room.phase === 'pregame' && requests.some(request => request.status === 'approved' && collaborationAwaitingAcknowledgement(request, room.current.obligations));
+    const awaitingAcknowledgement = room.meta?.phase === 'pregame' && requests.some(request => request.status === 'approved' && collaborationAwaitingAcknowledgement(request, room.current.obligations));
     if (awaitingAcknowledgement) status = 'pending';
     let label = awaitingAcknowledgement ? '等待目标确认收到' : { pending: '待裁判确认', approved: '已经发动', ready: '等待发动', unused: '未发动', unnecessary: '无需发动' }[status];
     if (status === 'approved' && god && !room.current.god?.boundPlayerId) label = '等待共生';
-    else if (passive && knowsAbility && status === 'approved') label = room.phase === 'pregame' ? '无需发动' : '已生效';
+    else if (passive && knowsAbility && status === 'approved') label = room.meta?.phase === 'pregame' ? '无需发动' : '已生效';
     if (knowsAbility && definition?.records?.skillState) {
       const subjectId = god ? room.current.god?.boundPlayerId : participant.id;
       const state = definition.records.skillState(room, null, { god, subjectId });
@@ -671,7 +672,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     // lists keep their DTO shape as empty projections until the page forms move
     // to ruleFactForms/coverage requirements (stage 08 batch 3).
     ...(projectIngestCompanionDisplay(room) ?? {}),
-    requirements: [], registrations: [], manualReceipts: [], upgradeAssessments: [] }, viewer, { phase: room.phase });
+    requirements: [], registrations: [], manualReceipts: [], upgradeAssessments: [] }, viewer, { phase: room.meta?.phase });
   for (const section of [result.current, ...result.rounds ?? []]) {
     if (!section) continue;
     const source = section === result.current ? room.current
@@ -709,7 +710,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     else if (section.ingestLionReviews) section.ingestLionReviews = section.ingestLionReviews.map(review => selected(review,
       ['id', 'requestId', 'playerId', 'gameRound', 'state', 'status', 'reason', 'evidenceDigest', 'currentTargetId', 'previousTargetId', 'canUseCurrent', 'canKeep']));
     if (section.formalCompanion) section.formalCompanion = projectIngestCompanion(section.formalCompanion, viewer,
-      section === result.current ? { phase: room.phase } : {});
+      section === result.current ? { phase: room.meta?.phase } : {});
     for (const key of ['ingestCombatReviews', 'ingestBattleReviews', 'ingestRuleReviews', 'ingestSettlementReviews']) {
       if (!viewer.isJudge) delete section[key];
       else if (section[key]) section[key] = section[key].map(record => {
@@ -725,7 +726,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     if(section?.[key]) section[key]=section[key].filter(record=>viewer.isJudge || record.playerId===viewer.playerId);
   }
   const confirmed = isConfirmed(room);
-  const revealed = confirmed || room.phase === 'settlement';
+  const revealed = confirmed || room.meta?.phase === 'settlement';
   const ownRequestIds = new Set(pageSkills(room, options).filter(request => ownsSkill(request, viewer)).map(request => request.id));
   result.current.skills = pageSkills(room, options).map(request => {
     const projected = projectSkill(room, request, viewer, confirmed, revealed, options);
@@ -776,9 +777,9 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     delete result.current.skillTargetImmunityOutcomes;
     delete result.current.duckBindingsState;
   }
-  if (room.phase === 'pregame') result.current.preparation = clone(room.current.preparation);
+  if (room.meta?.phase === 'pregame') result.current.preparation = clone(room.current.preparation);
   delete result.current.postgameCombatChecks;
-  if (['postgame', 'settlement'].includes(room.phase)) {
+  if (['postgame', 'settlement'].includes(room.meta?.phase)) {
     result.current.postgamePreparation = postgamePreparation(room, options);
   }
   // The new layer stores this projection in every phase. Its private review
@@ -906,7 +907,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
       canConfirm: viewer.isJudge === true && item.canConfirm === true, confirmed: item.confirmed === true,
       ...(viewer.isJudge ? { digest: item.digest } : {}) }));
   result.current.god.bindingNotRequired = room.meta?.gameNumber === 1 && room.current.god?.bindingNotRequired === true;
-  if (viewer.isJudge && room.meta?.gameNumber === 1 && ['playing', 'postgame', 'settlement'].includes(room.phase)
+  if (viewer.isJudge && room.meta?.gameNumber === 1 && ['playing', 'postgame', 'settlement'].includes(room.meta?.phase)
     && room.current.records.draft.godAnimalKey && !room.current.god?.boundPlayerId)
     result.current.earlyGameEndConfirmation = clone(room.current.earlyGameEndConfirmation ?? null);
   projectRoomDisplayNames(result, viewer, pageCompanion(room)?.gameNames ?? {});
@@ -1106,7 +1107,7 @@ export function projectAttachment(attachment, viewer) {
 
 /** The page DTO is the sole output translation of draft records. */
 function projectAbilitySelections(room, section, viewer = {}) {
-  const revealed = !!section.confirmedAt || section === room.current && ['settlement', 'finished'].includes(room.phase);
+  const revealed = !!section.confirmedAt || section === room.current && ['settlement', 'finished'].includes(room.meta?.phase);
   return Object.fromEntries(Object.entries(section.records.draft.abilitySelections).filter(([ownerId, record]) =>
     viewer.isJudge || revealed || record.actorType !== 'god' && viewer.playerId === ownerId).map(([ownerId, record]) => [ownerId, {
     ...selected(record, ['animalKey', 'actorType', 'options', 'chosenAnimalKey', 'status', 'drawnAt', 'chosenAt', 'confirmedAt', 'confirmedBy']),

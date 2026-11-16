@@ -42,7 +42,7 @@ test('lifecycle G12/G13: current list permits start; stale list is rejected', ()
     { id: 'start', at: 'command-time', actorRole: 'judge', actorId: raw(s).roster.judges[0].id });
   assert.equal(JSON.stringify(raw(s)), before);
   s.act('start_game', payload);
-  assert.equal(raw(s).phase, 'playing'); assert.ok(Object.keys(state).length);
+  assert.equal(raw(s).meta.phase, 'playing'); assert.ok(Object.keys(state).length);
 });
 
 // 2026-11-08 约定：合法赛前声明经服务端校验后自动接受，不再产生“待审声明”。
@@ -94,7 +94,7 @@ test('lifecycle G14/G15: real review and current waiver permit settlement and co
   const back = evaluateLifecycleAction(raw(s), derive(s, state), 'back_to_results');
   assert.equal(back.ok, true); assert.equal(back.to, 'postgame');
   s.act('back_to_results');
-  assert.equal(raw(s).phase, back.to);
+  assert.equal(raw(s).meta.phase, back.to);
 });
 
 test('lifecycle early finish G24: existing confirmed archive → abandon current game; overtime and stale phase remain guarded', () => {
@@ -210,13 +210,13 @@ test('G14/G24 pending supplemental fact → preparation allowed, archive confirm
 
 test('lifecycle roster gate: draft actions need eight active unique seats until the roster locks', () => {
   const player = (seat, membership = 'active') => ({ id: `p${seat}`, seat, membership });
-  const room = (players, extra = {}) => ({ players, games: [], phase: 'lobby', ...extra });
+  const room = (players, extra = {}) => ({ players, games: [], meta: { phase: 'lobby' }, ...extra });
   const eight = Array.from({ length: 8 }, (_, index) => player(index + 1));
   assert.equal(canDraft(room(eight)).ok, true);
   assert.equal(canDraft(room(eight.slice(0, 7))).ok, false);
   assert.equal(canDraft(room([...eight.slice(0, 7), player(1)])).ok, false);
   assert.equal(canDraft(room([...eight.slice(0, 7), player(8, 'left')])).ok, false);
   assert.ok(canDraft(room(eight.slice(0, 7))).blockers.some(row => row.category === 'invariant'));
-  const locked = { players: [player(1, 'left'), ...eight.slice(1)], games: [{ number: 1 }], phase: 'playing' };
+  const locked = { players: [player(1, 'left'), ...eight.slice(1)], games: [{ number: 1 }], meta: { phase: 'playing' } };
   assert.equal(canDraft(locked).ok, true);
 });

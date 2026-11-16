@@ -130,8 +130,8 @@ function source(room, payload, ctx, allowed) {
 }
 /** @param {DraftRoom} room @param {{animalKey:string}|null} selected */
 function reportPhase(room, selected = null, command = 'record_combat') {
-  if (room.phase === 'settlement' && (!selected || !registrationsFor(definition(selected.animalKey), command)
-    .some(row => row.phases.includes(room.phase)))) fail('当前阶段不能登记本项战斗事实', 409);
+  if (room.meta?.phase === 'settlement' && (!selected || !registrationsFor(definition(selected.animalKey), command)
+    .some(row => row.phases.includes(room.meta?.phase)))) fail('当前阶段不能登记本项战斗事实', 409);
 }
 function registrationFor(selected, command, metric) {
   const rows = registrationsFor(selected.definition ?? definition(selected.animalKey), command);
@@ -168,7 +168,7 @@ function validateRegistration(registration, fields, room, selected, ctx = {}) {
   const selectedView = { use: selected.use ?? null, playerId: selected.playerId,
     actorType: selected.actorType, ownerId: selected.ownerId };
   const context = immutable({ selected: selectedView, players: room.players, params: selected.definition?.params ?? {},
-    phase: room.phase, rankings: room.current.rankings, terminal: ctx.projection?.terminal, fail });
+    phase: room.meta?.phase, rankings: room.current.rankings, terminal: ctx.projection?.terminal, fail });
   return registration?.validate ? registration.validate(immutable(cleaned), context) : cleaned;
 }
 const combatFields = ['skillRequestId', 'killerId', 'victimId', 'gameRound', 'damage', 'lethal',
@@ -490,7 +490,7 @@ export const PLAYING_COMBAT_COMMANDS = [
   }, (room, payload, ctx) => { withdrawReport(room, 'battleClaims', findReport(room, 'battleClaims', payload.reportId), ctx); }),
   command('report_skunk_damage', ['judge', 'player'], (room, payload, ctx) => {
     exact(payload, ['skillRequestId', 'playerId', 'actorType', 'ownerId', 'entries', 'noTrigger']);
-    if (room.phase === 'settlement') fail('当前阶段不能新增伤害申报', 409);
+    if (room.meta?.phase === 'settlement') fail('当前阶段不能新增伤害申报', 409);
     const selected = damageSource(room, payload, ctx), noTrigger = bool(payload.noTrigger ?? false, '无触发确认');
     damageEntries(room, selected, payload.entries ?? (noTrigger ? [] : undefined), noTrigger);
   }, (room, payload, ctx) => {
@@ -503,7 +503,7 @@ export const PLAYING_COMBAT_COMMANDS = [
   }),
   command('resolve_skunk_damage', ['judge'], (room, payload, ctx) => {
     exact(payload, ['reportId', 'approved', 'note']); const record = pending(room, payload, 'damageClaims');
-    if (room.phase === 'settlement') fail('当前阶段不能审批伤害申报', 409);
+    if (room.meta?.phase === 'settlement') fail('当前阶段不能审批伤害申报', 409);
     const input = factInput(record);
     if (payload.approved) damageEntries(room, reportSource(room, record, ctx, damageAnimals), damageMeasurements(record), input.noTrigger);
   }, (room, payload, ctx) => {

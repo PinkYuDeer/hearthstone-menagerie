@@ -86,7 +86,7 @@ export default defineAnimal({
       const observedTiming = room.current.ruleProjection?.physicalEliminations?.find(row => row.playerId === subjectId)?.outcome;
       const timing = observedTiming?.state === 'known' ? observedTiming.value : null;
       const firstGod = god && room.meta?.gameNumber === 1;
-      const label = !subjectId && god ? room.phase === 'pregame' ? '无需发动' : '等待共生'
+      const label = !subjectId && god ? room.meta?.phase === 'pregame' ? '无需发动' : '等待共生'
         : !rank ? '淘汰时自动生效' : rank < params.minRank ? '前 3 名不生效'
           : firstGod && timing == null ? '等待登记实际淘汰回合'
             : firstGod && timing < KERNEL_PARAMS.symbiosisFirstRound ? '本局未生效' : '已生效';

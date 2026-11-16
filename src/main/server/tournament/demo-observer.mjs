@@ -6,7 +6,7 @@ import { demoRefreshEnabled, definitionFor, effectiveRole } from '#server/tourna
 
 const roleName = animalKey => { try { return ANIMAL_NAMES[animalKeyOf(animalKey)] ?? ''; } catch { return ''; } };
 
-const phaseKey = room => `${room.meta?.gameNumber}:${room.phase}`;
+const phaseKey = room => `${room.meta?.gameNumber}:${room.meta?.phase}`;
 const ACTION_LABELS = {
   draw: '抽签分配身份', advance: '确认选角，进入赛前准备', start_game: '确认赛前准备，开始游戏',
   finish_game: '确认出局登记，结束本局', prepare_settlement: '核对本局积分', confirm_settlement: '确认结算',
@@ -77,7 +77,7 @@ export class DemoObserverController {
 
   drawDeadline() {
     const room = this.room();
-    if (room.phase !== 'draw') return 0;
+    if (room.meta?.phase !== 'draw') return 0;
     const current = room.current;
     return Math.max(Date.parse(current.animalRefreshOpensAt) || 0,
       ...(current.records.draft.refreshes ?? []).map(item => (Date.parse(item.createdAt) || 0) + ANIMAL_REFRESH_REVEAL_MS));
@@ -90,7 +90,7 @@ export class DemoObserverController {
   }
 
   skipReveal() {
-    if (!demoRefreshEnabled(this.entry.engine) || this.room().phase !== 'draw') return;
+    if (!demoRefreshEnabled(this.entry.engine) || this.room().meta?.phase !== 'draw') return;
     // Explicit test navigation may skip an animation, while native player
     // actions still pass through the ordinary reveal-time validation.
     this.entry.engine.demoAnimalRefreshClockOffset += Math.max(0, this.drawDeadline() - this.drawClock());
@@ -102,7 +102,7 @@ export class DemoObserverController {
   retainPostgame(type) {
     if (this.entry.mode !== 'test' || type !== 'finish_game') return;
     const room = this.room();
-    if (room.phase === 'settlement' && room.current.postgameSkipped) {
+    if (room.meta?.phase === 'settlement' && room.current.postgameSkipped) {
       const token = this.entry.session.token;
       this.entry.engine.action(this.entry.roomId, token, { type: 'back_to_results', revision: room.meta.revision });
       this.entry.controller.invalidated(this.entry.roomId);
@@ -139,7 +139,7 @@ export class DemoObserverController {
     this.retainPostgame(payload.type);
     this.entry.paused = true;
     this.entry.error = '';
-    this.entry.filling = this.room().phase === 'lobby' && this.room().players.length < 8;
+    this.entry.filling = this.room().meta?.phase === 'lobby' && this.room().players.length < 8;
     this.syncReveal(payload.type);
     this.pendingPlan = null;
     this.prepare();
@@ -152,15 +152,15 @@ export class DemoObserverController {
   prepare() {
     if (this.pendingPlan) return this.pendingPlan;
     const room = this.room(), { controller, session } = this.entry;
-    this.pendingPlan = room.phase === 'lobby' && room.players.length < 8 ? { fill: true }
+    this.pendingPlan = room.meta?.phase === 'lobby' && room.players.length < 8 ? { fill: true }
       : controller.plan(room, session.token) ?? controller.judgePlan(room, session.token) ?? controller.stagePlan(room, session.token);
     return this.pendingPlan;
   }
 
   label(plan = this.pendingPlan) {
-    if (!plan) return this.room().phase === 'finished' ? '模拟结束' : '等待可执行操作';
+    if (!plan) return this.room().meta?.phase === 'finished' ? '模拟结束' : '等待可执行操作';
     if (plan.fill) return this.entry.mode === 'test' ? '一键上人' : `第 ${this.room().players.length + 1} 名选手入座`;
-    if (plan.payload.type === 'advance' && this.room().phase === 'draw') return '确认身份，进入赛前准备';
+    if (plan.payload.type === 'advance' && this.room().meta?.phase === 'draw') return '确认身份，进入赛前准备';
     const player = this.room().players.find(item => item.id === plan.playerId);
     const actor = player ? `${player.number ?? player.seat} 号选手 · ` : '';
     const role = plan.animalKey ? `${roleName(plan.animalKey)} · ` : '';
@@ -213,7 +213,7 @@ export class DemoObserverController {
     this.entry.snapshotKey = null;
     this.entry.error = '';
     this.entry.lastAction = checkpoint.label;
-    this.entry.filling = this.room().phase === 'lobby' && this.room().players.length < 8;
+    this.entry.filling = this.room().meta?.phase === 'lobby' && this.room().players.length < 8;
     this.entry.waiting = false;
   }
 
@@ -233,7 +233,7 @@ export class DemoObserverController {
     if (this.index + 1 < this.history.length) { this.restore(this.index + 1); return true; }
     const plan = this.prepare();
     if (!plan) {
-      if (this.room().phase !== 'finished') throw new RoomError('当前模拟没有合法的后续操作', 409);
+      if (this.room().meta?.phase !== 'finished') throw new RoomError('当前模拟没有合法的后续操作', 409);
       return false;
     }
     const label = plan.fill && !fillAll ? `第 ${this.room().players.length + 1} 名选手入座` : this.label(plan);
@@ -249,7 +249,7 @@ export class DemoObserverController {
     this.retainPostgame(plan.payload?.type);
     this.syncReveal(plan.payload?.type);
     this.pendingPlan = null;
-    this.entry.filling = this.room().phase === 'lobby' && this.room().players.length < 8;
+    this.entry.filling = this.room().meta?.phase === 'lobby' && this.room().players.length < 8;
     this.prepare();
     this.save(label);
     return true;
@@ -257,16 +257,16 @@ export class DemoObserverController {
 
   tick() {
     const entry = this.entry;
-    if (entry.paused || this.now() < entry.nextAt || this.room().phase === 'finished'
-        || this.room().phase === 'draw' && this.now() < this.revealUntil) return;
+    if (entry.paused || this.now() < entry.nextAt || this.room().meta?.phase === 'finished'
+        || this.room().meta?.phase === 'draw' && this.now() < this.revealUntil) return;
     try {
       this.forward();
       const count = this.room().players.length;
       const candidate = Math.round((400 - count * 250 / 8) * (0.9 + this.random() * 0.2));
       const seatDelay = this.lastSeatDelay == null ? candidate : Math.min(candidate, this.lastSeatDelay - 12);
       if (entry.filling) this.lastSeatDelay = Math.max(120, seatDelay);
-      entry.nextAt = Math.max(this.now() + (entry.filling ? this.lastSeatDelay : 650), this.room().phase === 'draw' ? this.revealUntil : 0);
-      entry.message = this.room().phase === 'finished' ? '模拟结束' : '正在模拟比赛流程';
+      entry.nextAt = Math.max(this.now() + (entry.filling ? this.lastSeatDelay : 650), this.room().meta?.phase === 'draw' ? this.revealUntil : 0);
+      entry.message = this.room().meta?.phase === 'finished' ? '模拟结束' : '正在模拟比赛流程';
     } catch (error) { entry.error = error.message; entry.paused = true; }
   }
 
@@ -311,7 +311,7 @@ export class DemoObserverController {
   chooseAnimal(playerId, animalKey) {
     this.assertTest();
     const room = this.room();
-    if (room.phase !== 'draw') throw new RoomError('仅随机结果展示阶段可以重选动物', 409);
+    if (room.meta?.phase !== 'draw') throw new RoomError('仅随机结果展示阶段可以重选动物', 409);
     if (!room.players.some(player => player.id === playerId)) throw new RoomError('该选手不存在');
     if (!isAnimalKey(animalKey)) throw new RoomError('请选择有效动物');
     const before = this.entry.engine.serialize(), previousPlan = this.pendingPlan, wasPaused = this.entry.paused;
@@ -351,7 +351,7 @@ export class DemoObserverController {
   }
 
   snapshot() {
-    const canNext = this.room().phase !== 'finished';
+    const canNext = this.room().meta?.phase !== 'finished';
     const canPrevious = this.entry.mode === 'test' && this.index > 0 && !!this.history[this.index - 1]?.data;
     return { view: this.viewer(), viewLabel: this.entry.mode === 'auto' ? '辅助裁判' : this.viewer() === 'judge' ? '裁判' : '选手',
       viewerRole: this.entry.mode === 'auto' ? 'assistant' : this.viewer() === 'judge' ? 'judge' : 'player', stepIndex: this.offset + this.index,
@@ -359,7 +359,7 @@ export class DemoObserverController {
       nextLabel: this.index + 1 < this.history.length ? this.history[this.index + 1].label : this.label(),
       canPrevious, canNext,
       canPreviousPage: this.history.slice(0, this.index).some(item => item.data && item.page !== phaseKey(this.room())),
-      canNextPage: canNext, canChooseAnimals: this.entry.mode === 'test' && this.room().phase === 'draw',
-      drawRemainingMs: this.room().phase === 'draw' ? Math.max(0, this.revealUntil - this.now()) : 0 };
+      canNextPage: canNext, canChooseAnimals: this.entry.mode === 'test' && this.room().meta?.phase === 'draw',
+      drawRemainingMs: this.room().meta?.phase === 'draw' ? Math.max(0, this.revealUntil - this.now()) : 0 };
   }
 }

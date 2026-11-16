@@ -14,8 +14,7 @@ import { DemoEngine, DemoController } from '#server/tournament/demo.mjs';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // Pure plan inputs describe an isolated simulated stream, not an executable rule result.
 function room({ picks = {}, declarations = [], facts = [], phase = 'playing', factInputs = {}, current = {} } = {}) {
-  return { id: 'demo-facts-module', meta: { revision: 9, gameNumber: 2 }, phase,
-    players: ids.map((id, index) => ({ id, seat: index + 1 })),
+  return { id: 'demo-facts-module', meta: { phase, revision: 9, gameNumber: 2 }, players: ids.map((id, index) => ({ id, seat: index + 1 })),
     current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: declarations.map(row => row.review) }, declarations: { ...createDeclarationRecords(), uses: declarations.map(row => row.declaration) }, draft: { ...createDraftRecords(), picks } , facts: { ...createFactRecords(), entries: facts, physicalPlacements: [], eliminationRounds: {}, ...factInputs }},       combatEvents: [], battleReports: [], combatReports: [], damageReports: [], god: {}, ...current } };
 }
 const request = (animalKey, payload = {}, extra = {}) => {
@@ -74,7 +73,7 @@ test('demo clock: animal intents select latest physical lesson boundary and exis
   assert.equal(revision.payload.version, 2);
   input.current.records.facts.entries[0].value.gameRound = 11;
   assert.equal(demoClockPlan(input, 'isolated-judge'), null);
-  assert.equal(demoClockPlan({ ...input, phase: 'pregame' }, 'isolated-judge'), null);
+  assert.equal(demoClockPlan({ ...input, meta: { ...input.meta, phase: 'pregame' } }, 'isolated-judge'), null);
 });
 
 test('demo fact intent: actual opponent is chosen once, judge identity and revision are added only outside the animal', () => {

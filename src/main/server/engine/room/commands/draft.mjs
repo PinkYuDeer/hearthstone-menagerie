@@ -21,7 +21,7 @@ function requireFullSeats(room) {
 }
 /** @param {DraftRoom} room */
 function phase(room, ...allowed) {
-  if (!allowed.includes(room.phase)) fail(`当前阶段不能执行此操作（${room.phase}）`, 409);
+  if (!allowed.includes(room.meta?.phase)) fail(`当前阶段不能执行此操作（${room.meta?.phase}）`, 409);
 }
 /** @param {DraftRoom} room */
 function ownPlayer(room, ctx) {
@@ -232,8 +232,8 @@ export const DRAFT_COMMANDS = [
   }),
   command('advance', ['judge'], (room, payload, ctx) => {
     phase(room, 'ban', 'pick', 'draw'); requireFullSeats(room);
-    if (room.phase === 'ban') fail('请等待第八、第七、第六名依次确认选择与禁用', 409);
-    if (room.phase === 'draw') {
+    if (room.meta?.phase === 'ban') fail('请等待第八、第七、第六名依次确认选择与禁用', 409);
+    if (room.meta?.phase === 'draw') {
       if (new Set(room.players.map(player => player.number)).size !== 8 || room.players.some(player => !validSeat(player.number))
         || !room.players.every(player => room.current.records.draft.picks[player.id])) fail('请先抽签分配序号与角色', 409);
       if (refreshEnabled(room, ctx)) {
@@ -251,8 +251,8 @@ export const DRAFT_COMMANDS = [
         || skipped.some(id => !waitingIds.includes(id))) fail(waitingIds.length ? '仍有选手未准备就绪，请确认当前未就绪名单后强制下一步' : '众选准备状态已更新，请重新核对', 409);
     }
   }, (room, payload, ctx) => {
-    if (room.phase === 'draw' && refreshEnabled(room, ctx)) room.current.records.draft.drawConfirmations = automaticDrawConfirmations(room, ctx);
-    if (room.phase === 'pick' && payload.skipPickReadyPlayerIds?.length) room.current.records.decisions.pickReadinessOverride = {
+    if (room.meta?.phase === 'draw' && refreshEnabled(room, ctx)) room.current.records.draft.drawConfirmations = automaticDrawConfirmations(room, ctx);
+    if (room.meta?.phase === 'pick' && payload.skipPickReadyPlayerIds?.length) room.current.records.decisions.pickReadinessOverride = {
       playerIds: [...payload.skipPickReadyPlayerIds], forcedAt: ctx.at, judgeName: ctx.session.name };
   }, () => 'pregame'),
   command('choose_god_role', ['judge'], (room, payload) => {

@@ -12,7 +12,7 @@ import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 export const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 export const at = '2026-11-07T12:10:00.000Z';
 export function room({ cat = false, phase = 'playing' } = {}) {
-  const input = { id: 'room', phase, meta: { gameNumber: 1,  revision: 0, title: 'synthetic executor room', baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {}, discardedAttempts: [] },
+  const input = { id: 'room', meta: { phase, gameNumber: 1,  revision: 0, title: 'synthetic executor room', baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {}, discardedAttempts: [] },
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1, sessionToken: `player-${id}`, membership: 'active' })),
     roster: { judges: [{ id: 'J', name: 'Judge' }] }, games: [],
     current: { records: { draft: { ...createDraftRecords(), picks: cat ? { A: 'cat' } : {} },
@@ -20,7 +20,7 @@ export function room({ cat = false, phase = 'playing' } = {}) {
       god: {}, combatReports: [],
       battleReports: [], damageReports: [] } };
   if (cat) {
-    input.phase = 'playing';
+    input.meta.phase = 'playing';
     const request = PREGAME_COMMANDS.find(row => row.type === 'request_skill');
     const payload = { type: 'request_skill', payload: { gameRound: 1, effectiveRound: 2 } };
     const ctx = { at, actor: { id: 'A', role: 'player', name: 'A' },
@@ -32,7 +32,7 @@ export function room({ cat = false, phase = 'playing' } = {}) {
       target[names.at(-1)] = structuredClone(value);
     }
   }
-  input.phase = phase;
+  input.meta.phase = phase;
   return input;
 }
 export const sessions = () => ({ judge: { token: 'judge', id: 'J', name: 'Judge', role: 'judge' },
@@ -44,7 +44,7 @@ export const command = (type = 'record_note', extra = {}) => ({ type, authority:
     'current.records.decisions.scoreNotes': { ...previous.current.records.decisions.scoreNotes, A: payload.note ?? 'true record' } } }), ...extra });
 export function setup(commands = [command()], options = {}, input = room()) {
   const calls = [], seen = [];
-  const real = (set, value) => { calls.push({ phase: value.phase }); seen.push(value); return deriveScores(set, value); };
+  const real = (set, value) => { calls.push({ phase: value.meta.phase }); seen.push(value); return deriveScores(set, value); };
   let index = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, {
     commands, derive: real, now: () => at, id: () => `server-event-${++index}`, ...options });

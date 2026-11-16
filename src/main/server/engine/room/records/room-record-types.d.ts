@@ -1,7 +1,7 @@
 import type { ObservationInputs } from './observation-input-types.js';
 import type { ObservationRecords, InitializedObservationRecords, ObservationLeafPatch } from './observation-record-types.js';
 import type { ReceiptRecords, InitializedReceiptRecords, ReceiptLeafPatch, RAMProjectedObligations } from './receipt-record-types.js';
-import type { DecisionRecords, InitializedDecisionRecords, DecisionLeafPatch } from './decision-record-types.js';
+import type { DecisionRecords, InitializedDecisionRecords, DecisionLeafPatch, DecisionPhase } from './decision-record-types.js';
 import type { FactRecords, FactLeafPatch } from './fact-record-types.js';
 import type { DeclarationRecords } from './declaration-record-types.js';
 import type { JsonValue } from './fact-record-types.js';
@@ -50,7 +50,7 @@ export interface DiscardedAttempt {
   current?: { records?: Partial<DraftRound['records']>; god?: DraftRoom['current']['god'] };
 }
 export interface RoomMeta {
-  revision?: number; gameNumber?: number | null;
+  revision?: number; gameNumber?: number | null; phase: DecisionPhase;
   plannedGames?: number; baseScores?: number[]; title?: string; joinCode?: string; createdAt?: string; settings?: RoomSettings; testMode?: RoomTestMode;
   testRoom?: RoomTestConfiguration; discardedAttempts?: DiscardedAttempt[];
 }
@@ -81,7 +81,7 @@ export interface RoomRoster {
 }
 export interface DraftRoom {
   id: string;
-  meta?: RoomMeta;
+  meta: RoomMeta;
   roster?: RoomRoster;
   observationInputs?: ObservationInputs;
   games: DraftRound[];

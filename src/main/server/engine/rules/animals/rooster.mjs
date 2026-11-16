@@ -457,7 +457,7 @@ export default defineAnimal({
     plans(ctx) {
       if (ctx.purpose !== 'armor') return null;
       const { room, choose, helpers } = ctx, check = helpers.check;
-      if (!['postgame', 'settlement'].includes(room.phase)
+      if (!['postgame', 'settlement'].includes(room.meta?.phase)
         || room.current.postgamePreparation?.combatReady === false
         || !check?.required || check.status !== 'waiting') return null;
       // 被动授予没有声明行，须用实际主体及共生拥有者区分同一名选手的记录。

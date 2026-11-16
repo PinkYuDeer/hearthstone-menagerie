@@ -40,7 +40,8 @@ function fixture({ gameRound = 5, death = null, matchRound = 2, source = 'native
     const registration = koala.registrations.find(row => row.id === registrationId);
     const payload = { confirmed: true, subjectAlive: registrationId === 'released',
       observedRound: gameRound === 1 ? 1 : gameRound - 1, boundary: gameRound === 1 ? 'game_start' : 'before_combat_3s', ...fields };
-    const room = { ...s.productRoom(), phase: 'playing' };
+    const source = s.productRoom();
+    const room = { ...source, meta: { ...source.meta, phase: 'playing' } };
     const originalUse = declarationUses(room).find(row => row.id === 'koala-use');
     const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
     const ctx = { room, use: originalUse, fail };

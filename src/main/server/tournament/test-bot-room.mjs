@@ -16,7 +16,7 @@ export function startJudgeTestBots(engine, roomId, actor) {
   const room = engine.storedRoom(roomId);
   const session = engine.findSession(actor?.token);
   if (session?.role !== 'judge' || !engine.isJudge(room, session)) fail(403, '请由本房间裁判补齐人机');
-  if (room.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
+  if (room.meta?.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
   if (!room.meta?.testRoom) {
     // The judge's explicit request opens the test room; a room that was created
     // as another kind of beta room must never be converted here.
@@ -33,7 +33,7 @@ export function startJudgeTestBots(engine, roomId, actor) {
 export function testBotRoomsActive(engine) {
   return betaTestRoomsEnabled(engine)
     ? Object.values(engine.roomStates()).filter(room => room.meta?.testRoom?.started === true
-      && room.phase !== 'finished' && room.players?.some(player => player.testBot && active(player))) : [];
+      && room.meta?.phase !== 'finished' && room.players?.some(player => player.testBot && active(player))) : [];
 }
 
 /** Runs the bots' legal website choices; returns true when the room changed. */

@@ -102,7 +102,8 @@ test('mouse 图鉴: fractional custom placement scores → exchange retains full
   const builder = scenario({ baseScores: scores, ruleSet: declarationRules })
     .players(roster).pick('A', 'mouse').rankings(order)
     .request('A', { targetId: 'E' }, { id: 'fractional', stage: 'pre' });
-  const room = { ...builder.productRoom(), phase: 'settlement' };
+  const source = builder.productRoom();
+  const room = { ...source, meta: { ...source.meta, phase: 'settlement' } };
   const command = SETTLEMENT_COMMANDS.find(row => row.type === 'adjust');
   const payload = { playerId: 'A', value: 2, note: 'judge-adjustment' };
   command.validate(room, payload);

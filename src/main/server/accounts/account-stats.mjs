@@ -140,7 +140,7 @@ function accountMatches(engine, name) {
       roomId: room.id,
       joinCode: room.meta?.joinCode ?? null,
       title: room.meta?.title,
-      status: room.phase,
+      status: room.meta?.phase,
       role,
       roles: [players.length ? 'player' : null, isGod ? 'god' : null].filter(Boolean),
       rounds: details.length,

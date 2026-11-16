@@ -42,8 +42,7 @@ export class RuleScenario {
     this.observationRepository = createObservationRepository();
     this.ruleSet = ruleSet;
     this.commandDefinitions = commandDefinitions;
-    this.input = { id, phase: 'playing',
-      players: [], games: [], meta: { gameNumber: matchRound, revision: 0, baseScores: copy(baseScores) }, judge: { id: 'judge' },
+    this.input = { id, players: [], games: [], meta: { phase: 'playing', gameNumber: matchRound, revision: 0, baseScores: copy(baseScores) }, judge: { id: 'judge' },
       ...(judges === undefined ? {} : { roster: { judges: copy(judges) } }),
       current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() }, rankings: [], god: {},
         battleReports: [], damageReports: [], notices: [] } };
@@ -88,13 +87,13 @@ export class RuleScenario {
       if (!this.ruleSet) throw new TypeError('Scenario request requires an explicitly bound ruleSet');
       if (declarationUses(this.input).some(row => row.id === data.id)) throw new TypeError('Declaration identity already exists');
       const god = data.actor === 'god';
-      const phase = data.stage == null ? this.input.phase : { pre: 'pregame', during: 'playing', post: 'postgame' }[data.stage];
+      const phase = data.stage == null ? this.input.meta.phase : { pre: 'pregame', during: 'playing', post: 'postgame' }[data.stage];
       const actorId = god ? this.input.roster?.god?.id : player(data.actor);
       const person = this.input.players.find(row => row.id === actorId);
       const token = `scenario-player:${actorId}`;
       const name = god ? this.input.roster?.god?.name ?? actorId : person?.name;
       const role = god ? 'judge' : 'player';
-      const room = { ...this.input, phase, ...(god ? { roster: { ...this.input.roster, god: { ...this.input.roster?.god, name } } } : {}),
+      const room = { ...this.input, meta: { ...this.input.meta, phase }, ...(god ? { roster: { ...this.input.roster, god: { ...this.input.roster?.god, name } } } : {}),
         players: god ? this.input.players : this.input.players.map(row => row === person ? { ...row, sessionToken: token } : row) };
       const commandType = god ? 'request_god_skill' : 'request_skill';
       const command = PREGAME_COMMANDS.find(row => row.type === commandType);
@@ -131,7 +130,7 @@ export class RuleScenario {
       const ownerId = this.input.roster.god.id;
       const [prepare, , confirm] = createAbilitySelectionCommands({ animals: this.ruleSet.animals });
       const ctx = { actor: { role: 'judge', id: ownerId }, at: this.at, randomInt: max => max - 1 };
-      const room = { ...this.input, phase: 'pregame' };
+      const room = { ...this.input, meta: { ...this.input.meta, phase: 'pregame' } };
       for (const [command, fields] of [[prepare, { ownerId }], [confirm, { ownerId, animalKey: data.animalKey }]]) {
         const payload = { type: command.type, ...fields };
         command.validate(room, payload, ctx);
@@ -144,7 +143,7 @@ export class RuleScenario {
       // A production command's own validate/write on this input; no executor, engine or derivation.
       const definition = this.commandDefinitions.find(row => row.type === data.type);
       if (!definition) throw new RangeError('Unknown production command');
-      if (!definition.phases.includes(this.input.phase)) throw new RangeError(`Command not allowed in phase ${this.input.phase}`);
+      if (!definition.phases.includes(this.input.meta.phase)) throw new RangeError(`Command not allowed in phase ${this.input.meta.phase}`);
       let ids = 0;
       const observationSources = this.observationRepository.begin();
       const ctx = { ...data.ctx, observationSources, ruleSet: this.ruleSet, options: { ruleSet: this.ruleSet },

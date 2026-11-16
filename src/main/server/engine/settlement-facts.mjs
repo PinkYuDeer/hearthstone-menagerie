@@ -112,7 +112,7 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
   if (replay) return replay;
   const { actor, actorKey, fingerprint } = operation;
   const operations = room.current.records.receipts.settlementFactOperations ?? [];
-  if (!['postgame', 'settlement'].includes(room.phase)) fail('请在局后或结算时补充事实', 409);
+  if (!['postgame', 'settlement'].includes(room.meta?.phase)) fail('请在局后或结算时补充事实', 409);
   const records = room.current.records.facts.settlementClaims;
   const decisions = room.current.records.decisions.reportReviews.settlementClaims ?? [];
   /** @type {SettlementClaim|undefined} */

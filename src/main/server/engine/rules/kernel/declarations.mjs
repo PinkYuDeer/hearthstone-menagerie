@@ -24,7 +24,7 @@ const sameOwner = (use, owner) => owner.actorType === 'god'
   ? use.actorType === 'god' && use.ownerId === owner.ownerId : use.actorType !== 'god' && use.playerId === owner.playerId;
 const plain = value => value && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const stageFor = room => ({ pregame: 'pre', playing: 'during', postgame: 'post' })[room.phase];
+const stageFor = room => ({ pregame: 'pre', playing: 'during', postgame: 'post' })[room.meta?.phase];
 export const isPassiveAnimal = definition => definition.activation?.kind === 'passive'
   || ANIMAL_ARCHETYPES[definition.archetype]?.declaration == null;
 

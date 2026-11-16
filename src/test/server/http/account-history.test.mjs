@@ -49,8 +49,8 @@ test('账号历史存储：归档沿用调用方事务并可回滚，不改phase
   assert.equal(h.db.isTransaction, false);
   h.archiveRoom(h.room.id, snapshot);
   assert.equal(h.db.isTransaction, false);
-  assert.equal(JSON.parse(h.db.prepare('SELECT state FROM account_match_history WHERE room_id=?').get(h.room.id).state).phase,
-    snapshot.phase);
+  assert.equal(JSON.parse(h.db.prepare('SELECT state FROM account_match_history WHERE room_id=?').get(h.room.id).state).meta.phase,
+    snapshot.meta.phase);
   assert.doesNotThrow(() => h.migrateDiscussionIdentity('HistoryJudge#1001', 'HistoryJudge#1001'));
   assert.equal(h.db.isTransaction, false);
 });

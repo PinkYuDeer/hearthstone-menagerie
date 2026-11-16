@@ -19,7 +19,7 @@ function setup(animal = 'deer', extra = {}) {
   }
   // A completed synthetic draft is restored through the real immutable boundary;
   // all subsequent declarations use public commands, not injected business state.
-  const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.phase = 'pregame';
+  const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.meta.phase = 'pregame';
   const keys = [animal, 'elephant', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog', 'bear'];
   raw.players.forEach((player, index) => { raw.current.records.draft.picks[player.id] = keys[index]; player.number = index + 1; });
   raw.current.records.draft.godAnimalKey = 'turtle'; raw.current.records.draft.godChosenAt = at;
@@ -249,7 +249,7 @@ test('empty-schema declaration: only the empty payload is accepted; activate and
 });
 
 test('koi activation records one server lock and publishes the same roll without storing a dice copy in skills', () => {
-  const f = setup('koi'), saved = f.engine.serialize(); saved.rooms[f.room.id].phase = 'postgame'; f.engine.restore(saved);
+  const f = setup('koi'), saved = f.engine.serialize(); saved.rooms[f.room.id].meta.phase = 'postgame'; f.engine.restore(saved);
   const operationId = 'pregame-koi-operation-0001';
   f.act(f.players[0], 'request_skill', { payload: {}, operationId });
   const raw = f.raw(), own = f.engine.getRoom(f.room.id, f.players[0].token), anonymous = f.engine.getRoom(f.room.id);

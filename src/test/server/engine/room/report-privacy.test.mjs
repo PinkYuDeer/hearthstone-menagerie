@@ -196,7 +196,7 @@ test('confirmed archive exposes referenced evidence and basic battle history wit
   const f = setup([command()], {}, inputFor('settlement')), saved = f.engine.serialize();
   const section = saved.rooms.room.current;
   saved.rooms.room.games = [{ ...structuredClone(section), number: 1, confirmedAt: at, results: structuredClone(section.skillResults) }];
-  saved.rooms.room.phase = 'finished';
+  saved.rooms.room.meta.phase = 'finished';
   saved.rooms.room.current.records.receipts.declarationReceipts[0].replies.push({ id: 'temporary-unreferenced', playerId: 'A', role: 'player',
     note: 'temporary-private-note', attachments: [{ id: 'temporary-image', requestId: 'god-use',
       uploadedBy: { role: 'player', playerId: 'A' } }] });

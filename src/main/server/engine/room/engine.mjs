@@ -77,10 +77,10 @@ export class RoomEngine {
   /** Public result reads: frozen archive when finished, last projection otherwise.
    * Pure reads — they never derive, refresh or write the room record. */
   results(room) {
-    return structuredClone((room?.phase === 'finished' ? confirmedRound(room)?.results : room?.current?.skillResults) ?? []);
+    return structuredClone((room?.meta?.phase === 'finished' ? confirmedRound(room)?.results : room?.current?.skillResults) ?? []);
   }
   godResult(room) {
-    return structuredClone((room?.phase === 'finished' ? confirmedRound(room)?.godResult : room?.current?.godResult) ?? null);
+    return structuredClone((room?.meta?.phase === 'finished' ? confirmedRound(room)?.godResult : room?.current?.godResult) ?? null);
   }
   getPrivateRoom(id) { return queryRoom(this, id, null, true); }
   getRoom(id, token = null) { return queryRoom(this, id, token); }

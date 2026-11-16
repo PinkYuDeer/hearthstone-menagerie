@@ -28,7 +28,7 @@ function setup(extra = {}) {
 }
 function laterRound(f) {
   const saved = f.engine.serialize(), room = saved.rooms[f.room.id];
-  room.phase = 'ban'; room.meta.gameNumber = 2;
+  room.meta.phase = 'ban'; room.meta.gameNumber = 2;
   room.players.forEach((player, index) => { player.number = index + 1; });
   room.games = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: initial, rankings: room.players.map(player => player.id),
     results: room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index })),
@@ -106,7 +106,7 @@ test('latest sequential order derives from frozen score records; only current tu
     const room = f.raw(), pick = available(f);
     f.act(sessionFor(f, room.current.draftTurnId), 'stage_draft', { animalKey: pick[0], roles: pick.slice(1, index + 2), confirmed: true });
   }
-  assert.equal(f.raw().phase, 'pick'); assert.equal(f.raw().current.draftTurnId, null);
+  assert.equal(f.raw().meta.phase, 'pick'); assert.equal(f.raw().current.draftTurnId, null);
   assert.equal(f.raw().current.lockedPickIds.length, 3); assert.deepEqual(f.raw().games, archive);
   assert.throws(() => f.act(f.judge, 'stageDraft', {}), { status: 400 });
 });

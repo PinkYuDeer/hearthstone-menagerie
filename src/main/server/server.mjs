@@ -251,7 +251,7 @@ export async function createServer(options = {}) {
       // Presence is transport state, not room state: push an update without
       // rewriting the room or its revision.
       const room = storedRoom(roomId);
-      if (room && room.phase !== 'finished') { bumpAuxiliaryVersion(roomId); publish(room); }
+      if (room && room.meta?.phase !== 'finished') { bumpAuxiliaryVersion(roomId); publish(room); }
       ingestCompanionPresence.acknowledge(roomId, edgeVersion);
     }
   }

@@ -33,7 +33,7 @@ export function commandTimingSpecimen(animalKey, rulesVersion) {
   const room = { id: `timing-${animalKey}`,
     roster: { creator: { name: 'Synthetic Judge', sessionToken: TOKEN }, formerPlayers: [], seatHistory: {}, offlineDepartures: {},
       judges: [{ id: 'J', name: 'Synthetic Judge', joinedAt: AT }] },
-    phase: 'settlement', meta: { gameNumber: 2,  revision: 0, title: `Synthetic ${animalKey} baseline`, joinCode: 'ABCDEF', createdAt: AT,
+    meta: { phase: 'settlement', gameNumber: 2,  revision: 0, title: `Synthetic ${animalKey} baseline`, joinCode: 'ABCDEF', createdAt: AT,
       plannedGames: 3, baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: { orderBasis: 'total' }, discardedAttempts: [] },
     players: IDS.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1,
       sessionToken: `synthetic-player-${id}`, membership: 'active', connected: true, number: index + 1 })),

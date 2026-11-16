@@ -22,8 +22,7 @@ const definitions = [
   { key: 'deer', interactions, registrations: [{ id: 'secret', visibility: 'owner_private' }] },
 ];
 const scope = { roomId: 'privacy', roomRound: 2, attemptId: null, gameUuid: null };
-const context = () => ({ id: scope.roomId, meta: { gameNumber: 2 }, phase: 'playing',
-  players: [{ id: 'A' }, { id: 'B' }], roster: { god: { id: 'J' } },
+const context = () => ({ id: scope.roomId, meta: { phase: 'playing', gameNumber: 2 }, players: [{ id: 'A' }, { id: 'B' }], roster: { god: { id: 'J' } },
   current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' },
     godAnimalKey: 'elephant' } , facts: createFactRecords()}, god: { boundPlayerId: 'B', effectStartRound: 1 } }, games: [] });
 const input = (registrationId, patch = {}) => ({ id: registrationId,
@@ -79,7 +78,7 @@ test('locked animal choices are visible only to their actual owner and judges, a
   saved.games = [{ ...structuredClone(saved.current), number: 2, confirmedAt: '2026-11-13T00:00:00Z' }];
   engine.restore(archivedState);
   assert.deepEqual(Object.keys(engine.getRoom('room', 'observer').rounds[0].abilitySelections), ['A', 'J']);
-  const revealedState = engine.serialize(); revealedState.rooms.room.phase = 'settlement';
+  const revealedState = engine.serialize(); revealedState.rooms.room.meta.phase = 'settlement';
   engine.restore(revealedState);
   assert.deepEqual(Object.keys(engine.getRoom('room', 'observer').current.abilitySelections), ['A', 'J']);
 });
@@ -120,7 +119,8 @@ test('private forms have identical preparation views for observers and non-owner
     const before = right.engine.serialize();
     right.observer();
     assert.deepEqual(right.engine.serialize(), before);
-    const revealed = publicRoom({ ...right.engine.getPrivateRoom('room'), phase: 'settlement' }, { role: 'observer' }, right.ruleSet);
+    const raw = right.engine.getPrivateRoom('room');
+    const revealed = publicRoom({ ...raw, meta: { ...raw.meta, phase: 'settlement' } }, { role: 'observer' }, right.ruleSet);
     assert.equal(revealed.current.abilitySelections.A.chosenAnimalKey, forms[1]);
     assert.notEqual(revealed.current.postgamePreparation.participants.find(row => row.id === 'A').status, 'private');
   }

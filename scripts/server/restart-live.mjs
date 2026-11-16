@@ -91,7 +91,7 @@ async function precheckChild() {
 function requireIdle() {
   const database = new DatabaseSync(layout.dataPath('live/website.sqlite'), { readOnly: true });
   try {
-    if (database.prepare('SELECT state FROM rooms').all().some(row => !['lobby', 'finished'].includes(JSON.parse(row.state).phase)))
+    if (database.prepare('SELECT state FROM rooms').all().some(row => !['lobby', 'finished'].includes(JSON.parse(row.state).meta?.phase)))
       throw new Error('Active beta room; restart postponed');
   } finally { database.close(); }
 }
