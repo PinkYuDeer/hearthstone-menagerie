@@ -86,8 +86,7 @@ const copied = () => closed(closed(peaceful().pick('D', 'parrot')
 'battle.courage', 'D'), 'kill.coverage', 'D', 20, 'kills');
 const borrowed = (terminal, matchRound = 1) => peaceful({ god: true, terminal, matchRound });
 function productionEngine(builder) {
-  const room = structuredClone(builder.productRoom()); let sequence = 0;
-  room.judges = [{ id: 'judge', name: 'judge' }];
+  const room = structuredClone(builder.clone({ judges: [{ id: 'judge', name: 'judge' }] }).productRoom()); let sequence = 0;
   room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active', sessionToken: `player-${player.id}` }));
   const engine = new RoomEngine({ rooms: { [room.id]: room }, sessions: {
     judge: { token: 'judge', id: 'judge', role: 'judge', name: 'judge' },

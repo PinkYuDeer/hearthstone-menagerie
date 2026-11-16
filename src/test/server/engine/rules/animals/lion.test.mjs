@@ -43,7 +43,7 @@ test('lion归档成就：实际自裁有窗口与死亡时点证明；决赛需�
     const boardOrder = [...living.filter(id => id !== targetId), targetId, ...ids.filter(id => !living.includes(id))];
     s.record('board.recruitStart', { gameRound: 11 }, { players: boardOrder.map((playerId, index) =>
       ({ playerId, place: index + 1, health: living.includes(playerId) ? 30 : 0 })) });
-    const room = structuredClone(s.productRoom()); room.judges = [judge];
+    const room = structuredClone(s.clone({ judges: [judge] }).productRoom());
     let sequence = 0;
     const scope = roomScope(room), ctx = { actor: judge, scope, at, id: () => `archive-lion-${targetId}-${++sequence}` };
     const derivation = deriveScores(rules, room);

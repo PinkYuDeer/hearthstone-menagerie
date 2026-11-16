@@ -14,10 +14,9 @@ import { projectRoomStates } from '#server/engine/rules/adapters/room-state-proj
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-08T12:00:00.000Z';
 function room(matchRound = 2) {
-  const value = scenario({ id: 'room-states', matchRound, at, ruleSet: RULE_SET }).players(ids).input;
-  value.players.forEach((player, index) => { player.seat = index + 1; });
-  value.judges = [{ id: 'judge' }];
-  return value;
+  const builder = scenario({ id: 'room-states', matchRound, at, ruleSet: RULE_SET }).players(ids);
+  builder.input.players.forEach((player, index) => { player.seat = index + 1; });
+  return builder.clone({ judges: [{ id: 'judge' }] }).input;
 }
 function author(value) {
   const builder = scenario({ at, ruleSet: RULE_SET }); builder.input = value; return builder;

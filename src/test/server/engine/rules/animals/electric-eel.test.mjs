@@ -25,7 +25,7 @@ const fixture = (others = [], matchRound = 2) => {
   const rules = rulesFor(...others), s = scenario({ ruleSet: rules, matchRound }).players()
     .rankings(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']).pick('A', 'electric-eel');
   let clockId = null, clockNumber = 0, recorded = {};
-  const room = () => ({ ...structuredClone(s.productRoom()), judges: [{ id: 'judge' }],
+  const room = () => ({ ...structuredClone(s.clone({ judges: [{ id: 'judge' }] }).productRoom()),
     current: { ...structuredClone(s.productRoom().current), obligations: recorded } });
   const clock = (gameRound, phase = 'combat', state = 'known') => {
     if (state === 'unknown') { if (clockId) s.withdraw(clockId); clockId = null; return; }

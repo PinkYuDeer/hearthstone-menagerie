@@ -286,8 +286,7 @@ test('stored interruption is excluded by score adapter and record review project
   const f = suppressedScenario([target]);
   f.s.pick('B', 'fox').request('B', { gameRound: 4, effectiveRound: 5 }, { id: 'interrupted', stage: 'during' })
     .revise('clock', {}, { gameRound: 5, phase: 'recruit' });
-  const room = structuredClone(f.s.productRoom());
-  room.judges = [{ id: 'J', name: 'Judge' }];
+  const room = structuredClone(f.s.clone({ judges: [{ id: 'J', name: 'Judge' }] }).productRoom());
   room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, active: true,
     sessionToken: `player-${player.id}` }));
   let auditId = 0;

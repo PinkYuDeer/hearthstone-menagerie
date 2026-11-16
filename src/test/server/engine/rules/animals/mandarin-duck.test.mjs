@@ -175,7 +175,7 @@ test('鸳鸯图鉴: prebinding target becomes host → entire edge inactive; reg
     .god('mandarin-duck', { bind: null }).request('god', { targetId: 'C' }, { stage: 'pre' })
     .record('eliminationRound', { playerId: 'B' }, { gameRound: 12 });
   let sequence = 0;
-  const snapshot = structuredClone(bound.productRoom()); snapshot.judges = [{ id: 'judge', name: 'judge' }];
+  const snapshot = structuredClone(bound.clone({ judges: [{ id: 'judge', name: 'judge' }] }).productRoom());
   const engine = new RoomEngine({ rooms: { [bound.input.id]: snapshot }, sessions: {
     judge: { id: 'judge', name: 'judge', role: 'judge', token: 'judge' },
   } }, { ruleSet, now: () => bound.at, id: () => `duck-binding-${++sequence}` });

@@ -22,9 +22,9 @@ function room(animal = 'cat', payload = { gameRound: 3, effectiveRound: 4 }, pic
   const builder = scenario({ id: 'execution-projection', ruleSet: RULE_SET, at }).players(ids).pick('A', animal);
   for (const [playerId, key] of Object.entries(picks)) builder.pick(playerId, key);
   if (animal !== 'pangolin') builder.declare('A', payload);
-  const value = builder.input;
+  const judged = builder.clone({ judges: [{ id: 'judge' }] }), value = judged.input;
   value.players.forEach((player, index) => { player.seat = index + 1; });
-  value.judges = [{ id: 'judge' }]; builders.set(value, builder);
+  builders.set(value, judged);
   return value;
 }
 function fact(value, kind, key, data) {

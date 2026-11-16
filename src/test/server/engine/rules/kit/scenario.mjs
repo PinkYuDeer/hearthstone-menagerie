@@ -37,13 +37,14 @@ const freeze = value => {
 };
 export class RuleScenario {
   constructor({ id = 'scenario', matchRound = 2, baseScores = [9, 7, 6, 5, 4, 3, 2, 1], at = fixedAt,
-    ruleSet = null, commandDefinitions = [] } = {}) {
+    ruleSet = null, commandDefinitions = [], judges } = {}) {
     this.at = at;
     this.observationRepository = createObservationRepository();
     this.ruleSet = ruleSet;
     this.commandDefinitions = commandDefinitions;
     this.input = { id, phase: 'playing', roundNumber: matchRound,
       revision: 0, players: [], rounds: [], meta: { baseScores: copy(baseScores) }, judge: { id: 'judge' },
+      ...(judges === undefined ? {} : { judges: copy(judges) }),
       current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() }, rankings: [], god: {},
         battleReports: [], damageReports: [], notices: [] } };
     this.operations = new Map(); this.commands = [];
@@ -238,9 +239,10 @@ export class RuleScenario {
   withdraw(id, { operationId = `withdraw:${id}` } = {}) {
     return this.apply({ operationId, type: 'withdraw', data: { id } });
   }
-  clone() {
+  clone({ judges } = {}) {
     const next = new RuleScenario({ at: this.at, ruleSet: this.ruleSet, commandDefinitions: this.commandDefinitions });
     next.input = copy(this.input); next.commands = copy(this.commands);
+    if (judges !== undefined) next.input.judges = copy(judges);
     next.operations = new Map(copy([...this.operations]));
     seedObservationSources(next.observationRepository, observationReferences(this.input).map(ref => this.observationRepository.resolve(ref)));
     return next;
