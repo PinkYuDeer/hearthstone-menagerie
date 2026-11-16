@@ -22,7 +22,6 @@ export { defineConstraint, constraintDefinitionErrors, evaluateConstraint } from
 export { CONSTRAINT_DEFINITIONS, constraintRegistryErrors, createConstraintCatalog } from '#server/engine/rules/constraints/catalog.mjs';
 export { obligationKey, defineObligation, reconcileObligations, recordObligationReceipt,
   verifiedStoredObligation, needObligations, openObligations, deriveRecordObligations } from '#server/engine/rules/kernel/obligations.mjs';
-export { obligationEvidenceReceipt } from '#server/engine/rules/adapters/obligation-evidence.mjs';
 export { projectCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 export { bindExecutionPenalty, reviewExecutionPenalty, assessExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';
 export { canAdvance, canDraft, evaluateLifecycleAction, hasPostgameObligations, recordDeclarationWaivers } from '#server/engine/rules/kernel/lifecycle.mjs';

@@ -6,8 +6,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import executionFact from '#server/engine/rules/facts/execution-confirmed.mjs';
 import { defineObligation, reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
-import { recordCurrentCommandObligations } from '#server/engine/rules/adapters/command-obligations.mjs';
-import { obligationEvidenceReceipt } from '#server/engine/rules/adapters/obligation-evidence.mjs';
 import { isExecutionRequest, isTwoStepRequest, isGlobalNotificationRequest,
   collaborationAwaitingAcknowledgement } from '#server/engine/rules/kernel/execution-requests.mjs';
 
@@ -64,16 +62,6 @@ test('execution canonical: mismatched coordinates, scope, actor or range → ret
   }
 });
 
-test('execution canonical: partial recipient events → no all-audience receipt until each recipient is actually confirmed', () => {
-  const f = fixture();
-  const first = recordCurrentCommandObligations({ room: f.room, events: [{ kind: 'confirmExecution', ...f.binding, playerIds: ['A'] }], actor: judge, at, id: 'partial' });
-  assert.equal(first.obligations[f.row.key].state, 'open'); assert.equal(first.obligations[f.row.key].receipts.length, 0);
-  f.room.current.obligations = structuredClone(first.obligations); f.room.current.records.receipts.executionConfirmations = structuredClone(first.executionConfirmations);
-  assert.equal(read(f).state, 'known'); assert.equal(executionFact.read(f.room, { ...f.key, playerId: 'B' }).state, 'unknown');
-  const last = recordCurrentCommandObligations({ room: f.room, events: [{ kind: 'confirmExecution', ...f.binding, playerIds: ['B'] }], actor: judge, at, id: 'last' });
-  assert.equal(last.obligations[f.row.key].state, 'completed'); assert.equal(last.obligations[f.row.key].receipts.length, 1);
-});
-
 test('execution canonical: full judge receipt binds scope/use/instance/audience → missing binding or retired generation cannot execute', () => {
   const f = fixture(), receipt = { id: 'receipt', kind: 'confirmExecution', at, actorId: 'J', actorRole: 'judge', ...f.binding };
   f.room.current.obligations[f.row.key].receipts = [receipt];
@@ -94,42 +82,6 @@ test('execution canonical: continuous unknown/mismatched range → no execution;
   f.event.executionRange = { ...range, throughRound: 11 }; assert.equal(read(f).state, 'unknown');
   const unknown = fixture('confirmExecution', ['A'], { ...range, state: 'unknown', throughRound: null });
   unknown.room.current.records.receipts.executionConfirmations = [unknown.event]; assert.equal(read(unknown).state, 'unknown');
-});
-
-test('execution events: explicit notification/ack events → receipt only for authenticated event, old before/after API rejected', () => {
-  const f = fixture('notify', ['A']);
-  const result = recordCurrentCommandObligations({ room: f.room, events: [{ kind: 'notify', ...f.binding }], actor: { role: 'system', id: 'system' }, at, id: 'delivery' });
-  assert.equal(result.obligations[f.row.key].state, 'completed');
-  assert.equal(result.obligations[f.row.key].receipts[0].source, 'commandDelivery');
-  assert.throws(() => recordCurrentCommandObligations({ room: f.room, events: [{ kind: 'notify', ...f.binding }], actor: judge, at, id: 'forged' }), /actor|system|通知/i);
-  assert.throws(() => recordCurrentCommandObligations({ beforeRoom: f.room, room: f.room, derivation: { obligations: [] }, action: { type: 'resolve_skill' }, actor: judge, at, id: 'old' }), /event|事件/i);
-  const ack = fixture('acknowledge', ['A']);
-  const acknowledged = recordCurrentCommandObligations({ room: ack.room, events: [{ kind: 'acknowledge', ...ack.binding }],
-    actor: { role: 'player', id: 'A', playerId: 'A', token: 'token-A' }, at, id: 'ack' });
-  assert.equal(acknowledged.obligations[ack.row.key].state, 'completed');
-});
-
-test('execution events: replay or source mutation → idempotent exact event, conflicting replay rejected without input mutation', () => {
-  const f = fixture('confirmExecution', ['A']), options = { room: f.room, events: [{ kind: 'confirmExecution', ...f.binding, playerIds: ['A'] }], actor: judge, at, id: 'command' };
-  const original = structuredClone(f.room), first = recordCurrentCommandObligations(options);
-  assert.deepEqual(f.room, original);
-  f.room.current.obligations = structuredClone(first.obligations); f.room.current.records.receipts.executionConfirmations = structuredClone(first.executionConfirmations);
-  assert.deepEqual(recordCurrentCommandObligations(options), first);
-  assert.throws(() => recordCurrentCommandObligations({ ...options, at: 'changed' }), /replay|重放/i);
-});
-
-test('execution evidence: exact bound reply → receipt; unbound screenshot or invalid judge cannot complete current evidence', () => {
-  const f = fixture('evidence', ['A']);
-  f.room.current.records.receipts.declarationReceipts[0].replies = [{ id: 'reply', role: 'judge', actorId: 'J', playerId: null, name: 'Judge', note: '', evidenceForIds: ['A'], createdAt: at,
-    evidenceRevision: 1, attachments: [{ id: 'attachment', name: 'proof.png', url: '/proof', mimeType: 'image/png', size: 1,
-      requestId: 'use', uploadedBy: { role: 'judge' } }], obligationBindings: [f.binding] }];
-  const reference = { ...f.binding, replyId: 'reply' };
-  assert.equal(obligationEvidenceReceipt(f.room, f.room.current.obligations, reference).evidence.replyId, 'reply');
-  f.room.current.records.receipts.declarationReceipts[0].replies[0].actorId = 'outsider';
-  assert.throws(() => obligationEvidenceReceipt(f.room, f.room.current.obligations, reference), /prove|actor/i);
-  f.room.current.records.receipts.declarationReceipts[0].replies[0].actorId = 'J';
-  f.room.current.records.receipts.declarationReceipts[0].replies[0].obligationBindings = [];
-  assert.throws(() => obligationEvidenceReceipt(f.room, f.room.current.obligations, reference), /different|绑定/i);
 });
 
 test('execution requests: definition metadata and projected acknowledgements → no animal whitelist/workflow/completion fallback', () => {

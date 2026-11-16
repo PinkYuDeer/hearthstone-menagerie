@@ -1,4 +1,7 @@
-import { recordCurrentCommandObligations } from '#server/engine/rules/adapters/command-obligations.mjs';
+import { PLAYING_EXECUTION_COMMANDS } from '#server/engine/room/commands/playing-execution.mjs';
+import { allocateObligationGenerations } from '#server/engine/room/records/receipts.mjs';
+import { projectRoom } from '#server/engine/room/projection.mjs';
+import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,22 +44,30 @@ test('lion归档成就：实际自裁有窗口与死亡时点证明；决赛需�
     s.record('board.recruitStart', { gameRound: 11 }, { players: boardOrder.map((playerId, index) =>
       ({ playerId, place: index + 1, health: living.includes(playerId) ? 30 : 0 })) });
     const room = structuredClone(s.productRoom()); room.judges = [judge];
-    room.current.obligations = structuredClone(deriveScores(rules, room).obligationState);
-    const row = Object.values(room.current.obligations).find(row => row.kind === 'confirmExecution'
-      && row.useId === 'archive-lion');
-    assert.ok(row, 'the real lion declaration and board publish their execution instruction');
-    const scope = roomScope(room), event = { kind: 'confirmExecution', key: row.key, digest: row.digest,
-      generation: row.generation, useId: row.useId, instanceId: row.instanceId, scope, audience: row.audience,
-      playerIds: [targetId], ...(row.content.executionRange ? { executionRange: row.content.executionRange } : {}) };
-    const recorded = recordCurrentCommandObligations({ room, events: [event], actor: judge, at,
-      id: `archive-lion-execution-${targetId}` });
-    const { generation, history: _history, receipts: _receipts, state: _state, ...definition } = row;
-    room.current.records.receipts.executionConfirmations = structuredClone(recorded.executionConfirmations);
-    room.current.records.receipts.obligations = { [row.key]: { generation,
-      receipts: structuredClone(recorded.obligations[row.key].receipts), history: [{
-        id: `archive-lion-definition-${targetId}`, kind: 'defined', at, scope, generation,
-        definition: structuredClone(definition) }] } };
-    delete room.current.obligations; room.current.confirmedAt = at;
+    let sequence = 0;
+    const scope = roomScope(room), ctx = { actor: judge, scope, at, id: () => `archive-lion-${targetId}-${++sequence}` };
+    const derivation = deriveScores(rules, room);
+    const obligationState = allocateObligationGenerations(room, derivation.obligations, scope, at, ctx.id);
+    const projected = projectRoom(room, { ...derivation, obligationState });
+    room.current.obligations = projected['current.obligations'];
+    room.current.ruleProjection = projected['current.ruleProjection'];
+    assert.ok(Object.values(room.current.obligations).some(row => row.kind === 'confirmExecution'
+      && row.useId === 'archive-lion'), 'the real lion declaration and board publish their execution instruction');
+    const notify = PLAYING_EXECUTION_COMMANDS.find(command => command.type === 'notify_skill');
+    const notification = { type: notify.type, requestId: 'archive-lion' };
+    notify.validate(room, notification, ctx);
+    for (const delivery of notify.write(room, notification, ctx).deliveries) {
+      const row = room.current.obligations[delivery.key];
+      room.current.obligations = recordObligationReceipt(room.current.obligations, { ...delivery,
+        id: ctx.id(), at, actorId: 'notification-dispatcher', actorRole: 'system', source: notify.type,
+        useId: row.useId, instanceId: row.instanceId, scope, audience: row.audience });
+    }
+    const complete = PLAYING_EXECUTION_COMMANDS.find(command => command.type === 'complete_skill_collaboration');
+    const execution = { type: complete.type, requestId: 'archive-lion', playerId: targetId };
+    complete.validate(room, execution, ctx);
+    room.current.records.receipts.executionConfirmations = complete.write(room, execution, ctx)
+      .patch['current.records.receipts.executionConfirmations'];
+    delete room.current.obligations; delete room.current.ruleProjection; room.current.confirmedAt = at;
     return room;
   }
   const snapshot = snapshotFor('A'), declaration = snapshot.current.records.declarations.uses[0];

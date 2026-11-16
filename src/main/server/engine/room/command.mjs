@@ -1,5 +1,4 @@
 /** @typedef {import('./records/room-record-types.js').DraftRoom} DraftRoom */
-/** @typedef {import('./records/receipt-record-types.js').ObligationDefinition} ObligationDefinition */
 /** @typedef {import('./records/receipt-record-types.js').CommandReceiptInput} CommandReceiptInput */
 /** @typedef {import('./records/receipt-record-types.js').DeliveryReceiptInput} DeliveryReceiptInput */
 /** The sole derivation boundary. Commands return record patches, never results. */
@@ -15,7 +14,8 @@ import { obligationExecutionRange } from '#server/engine/rules/shared/receipt-re
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { canonicalText, isImmutable } from '#server/engine/rules/shared/immutable.mjs';
 import { deriveGodBinding } from '#server/engine/rules/adapters/god-binding.mjs';
-import { reconcileObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
+import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
+import { allocateObligationGenerations } from '#server/engine/room/records/receipts.mjs';
 import { recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
 import { authenticate, authorize, reject, INGEST_CAPABILITY_COMMANDS, authorizeIngestEntry } from '#server/engine/room/authority.mjs';
 import { projectRoom, assertProjectionPatch, cumulativeTotals } from '#server/engine/room/projection.mjs';
@@ -112,11 +112,6 @@ function records(room) {
       /** @type {import('./records/receipt-record-types.js').DeclarationReceipt} */ (select(row, declarationReceiptFields)));
   return result;
 }
-/** @param {import('./records/receipt-record-types.js').DurableObligationRecord | undefined} record */
-function lastDefinition(record) {
-  const last = record?.history?.at(-1);
-  return last?.kind === 'defined' ? last : null;
-}
 /** Detached coordinates for the existing rules readers; no output is read back. */
 /** @param {DraftRoom} work */
 function ruleInput(work) {
@@ -180,33 +175,6 @@ function derive(runtime, work) {
   return readonly(sync(runtime.derive(runtime.options.ruleSet ?? RULE_SET, ruleInput(observationRoom(runtime, work)))));
 }
 
-/** Only the final definition of a transaction receives a generation. */
-/** @param {DraftRoom} work
- * @param {ObligationDefinition[]} wanted
- * @param {string} at
- * @param {() => string} id */
-function allocateGenerations(work, wanted, at, id) {
-  const old = work.current.records.receipts.obligations ?? {}, next = copy(old);
-  const scope = scopeOf(work), projected = reconcileObligations(wanted, recordedObligations(old, scope));
-  for (const [key, row] of Object.entries(projected)) {
-    const previous = old[key], live = lastDefinition(previous), active = ['open', 'completed'].includes(row.state);
-    const retained = active && live?.definition.digest === row.digest && isDeepStrictEqual(live?.scope, scope);
-    if (!previous && !active) continue;
-    const record = next[key] ?? { generation: 0, receipts: [], history: [] };
-    if (live && !retained) record.history.push({ id: id(), kind: 'retired', at, generation: record.generation,
-      digest: live.definition.digest });
-    if (active && !retained) {
-      record.generation += 1;
-      const { generation: _generation, history: _history, receipts: _receipts, state: _state, ...definition } = row;
-      record.history.push({ id: id(), kind: 'defined', at, scope, generation: record.generation, definition: copy(definition) });
-    }
-    next[key] = record;
-    if (record.generation !== row.generation) throw new TypeError('Obligation generation diverged');
-  }
-  work.current.records.receipts.obligations = next;
-  // Project the committed ledger, not the reconciliation's transient retirement snapshots.
-  return reconcileObligations(wanted, recordedObligations(next, scope));
-}
 function immutableArchives(before, work, command) {
   const checks = [['rounds', before.rounds ?? [], work.rounds ?? []], ['betaGameAttempts', before.betaGameAttempts ?? [], work.betaGameAttempts ?? []]];
   for (const [name, oldValue, nextValue] of checks) {
@@ -414,7 +382,7 @@ function appendDeliveries(work, previous, deliveries, command, ctx) {
 }
 /** @param {DraftRoom} work */
 function project(runtime, work, derivation, at) {
-  const obligations = allocateGenerations(work, derivation.obligations, at, runtime.id);
+  const obligations = allocateObligationGenerations(work, derivation.obligations, scopeOf(work), at, runtime.id);
   const final = Object.freeze({ ...derivation, obligationState: obligations });
   // Frozen archives are read-only for the projector and can be shared; only the
   // detached record view needs its own top-level containers.

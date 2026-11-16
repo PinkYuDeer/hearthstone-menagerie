@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { migrateLegacyObligations } from '#scripts/dev/rules/legacy-obligations.mjs';
 import { RULE_SET, runPipeline, defineObligation, projectCollaboration,
-  obligationEvidenceReceipt, recordObligationReceipt, reconcileObligations } from '#server/engine/rules/index.mjs';
+  recordObligationReceipt, reconcileObligations } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
 import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
@@ -37,28 +37,6 @@ function fixture() {
     createdAt: '2026-11-05T10:02:00Z', attachments: [{ id: 'attachment' }] }];
   return { room, request, result, run };
 }
-const evidence = result => result.obligations.find(row => row.kind === 'evidence');
-
-// Modern screenshot proofs start with production declarations and their real Q
-// carrier. No old decoder reply, aggregate collaboration or signature is reused.
-function modernEvidenceFixture() {
-  const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  const s = scenario({ ruleSet: RULE_SET }).players(ids).pick('A', 'fox').pick('C', 'skunk').rankings(ids)
-    .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
-    .request('C', { targetId: 'D' }, { stage: 'pre' })
-    .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
-  const room = cloneObservationRoom(s.build(RULE_SET).room);
-  const review = room.current.records.decisions.declarationReviews.find(row => row.id === 'use:A');
-  review.evidenceRequired = true; review.evidenceRevision = 1;
-  const result = runPipeline({ ruleSet: RULE_SET, ...derive(RULE_SET, room) });
-  const receipt = room.current.records.receipts.declarationReceipts.find(row => row.id === 'use:A');
-  receipt.replies = [{ id: 'screenshot', actorId: 'A', playerId: 'A', name: 'A', role: 'player', note: '',
-    evidenceForIds: [], evidenceRevision: 1, createdAt: '2026-11-14T00:00:00.000Z', obligationBindings: [],
-    attachments: [{ id: 'attachment', name: 'screenshot.png', url: '/attachments/attachment', mimeType: 'image/png',
-      size: 1, requestId: receipt.id, uploadedBy: { name: 'A', role: 'player', playerId: 'A' } }] }];
-  return { room, result, receipt };
-}
-
 test('§7 current matching legacy ledgers → import exact receipts and screenshot once, then project collaboration', () => {
   const f = fixture(), before = structuredClone(f.room);
   const migrated = migrateLegacyObligations(f.room, f.result.obligations);
@@ -188,45 +166,6 @@ test('§7 completed migration then changed requirement → fresh generation, nev
     content: { ...row.content, evidenceRevision: 2 } }));
   const next = migrateLegacyObligations(f.room, changed);
   assert.ok(Object.values(next.obligations).every(row => row.state === 'open' && row.receipts.length === 0 && row.generation === 2));
-});
-
-test('§7 evidence must match revision and covered player; judge may attach an actual screenshot for that player', () => {
-  const f = modernEvidenceFixture(), row = evidence(f.result), reference = { key: row.key, digest: row.digest,
-    generation: f.result.obligationState[row.key].generation, replyId: 'screenshot' };
-  const scope = { roomId: f.room.id, roomRound: f.room.roundNumber, attemptId: null, gameUuid: null };
-  f.room.judges = [{ id: 'J', name: 'Evidence judge' }];
-  const reply = f.receipt.replies[0];
-  reply.actorId = 'A';
-  reply.obligationBindings = [{ key: reference.key, digest: reference.digest, generation: reference.generation,
-    useId: row.useId, instanceId: row.instanceId, scope, audience: [...row.audience] }];
-  assert.equal(obligationEvidenceReceipt(f.room, f.result.obligationState, reference).actorId, 'A');
-  for (const change of [reply => { reply.evidenceRevision = 0; }, reply => { reply.playerId = 'D'; },
-    reply => { reply.attachments = []; }, reply => { reply.attachments = [{}]; }]) {
-    const room = structuredClone(f.room); change(room.current.records.receipts.declarationReceipts.find(carrier => carrier.id === f.receipt.id).replies[0]);
-    assert.throws(() => obligationEvidenceReceipt(room, f.result.obligationState, reference), TypeError);
-  }
-  reply.role = 'judge'; reply.actorId = 'J'; reply.playerId = null; reply.evidenceForIds = ['A'];
-  const receipt = obligationEvidenceReceipt(f.room, f.result.obligationState, reference);
-  assert.equal(receipt.actorId, 'J');
-  assert.equal(receipt.useId, row.useId); assert.equal(receipt.instanceId, row.instanceId);
-  assert.deepEqual(receipt.scope, scope); assert.deepEqual(receipt.audience, row.audience);
-  const map = recordObligationReceipt(f.result.obligationState, receipt);
-  assert.equal(map[row.key].state, 'completed');
-  assert.throws(() => obligationEvidenceReceipt(f.room, map, { ...reference, digest: 'previous' }), /stale/);
-});
-
-test('§7 changed instruction with unchanged evidence revision → old screenshot cannot bind itself to the new digest', () => {
-  const f = modernEvidenceFixture(), row = evidence(f.result), old = f.result.obligationState[row.key];
-  f.receipt.replies[0].actorId = 'A';
-  f.receipt.replies[0].obligationBindings = [{ key: row.key, digest: old.digest, generation: old.generation,
-    useId: row.useId, instanceId: row.instanceId, audience: [...row.audience],
-    scope: { roomId: f.room.id, roomRound: f.room.roundNumber, attemptId: null, gameUuid: null } }];
-  assert.equal(obligationEvidenceReceipt(f.room, f.result.obligationState, { key: row.key, digest: old.digest,
-    generation: old.generation, replyId: 'screenshot' }).evidence.replyId, 'screenshot');
-  const revised = defineObligation({ ...row, content: { ...row.content, instructions: [{ changed: true }] } });
-  const map = reconcileObligations([revised], f.result.obligationState), next = map[row.key];
-  assert.throws(() => obligationEvidenceReceipt(f.room, map, { key: next.key, digest: next.digest,
-    generation: next.generation, replyId: 'screenshot' }), /instruction/);
 });
 
 test('§7 legacy field-wide reflection has no per-player digest → preserve audit without promoting ambiguous receipts', () => {

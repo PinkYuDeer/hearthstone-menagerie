@@ -49,19 +49,6 @@ export interface ExecutionConfirmationKey {
   requestId?: string | null; playerId?: ReceiptIdentity; obligationKey?: string; obligationDigest?: string;
   obligationGeneration?: number; instanceId?: string | null;
 }
-export type AuthenticatedCommandEvent = ObligationBinding & { executionRange?: ExecutionRange } & (
-  | { kind: 'notify' | 'acknowledge' }
-  | { kind: 'notificationConfirmation'; allPlayersInformed: true }
-  | { kind: 'confirmExecution'; playerIds: ReceiptIdentity[] }
-  | { kind: 'evidence'; replyId: string }
-);
-export interface EvidenceBinding {
-  requestId: string | null; replyId: string; obligationBindings: ObligationBinding[];
-}
-export interface AuthenticatedCommandEventResult {
-  obligations: RAMProjectedObligations; notificationConfirmations: NotificationConfirmation[];
-  executionConfirmations: ExecutionConfirmationEvent[]; evidenceBindings: EvidenceBinding[];
-}
 export interface NotificationConfirmation extends ObligationBinding {
   id: string; at: string; kind: 'notificationConfirmation'; state?: 'active';
   actor: Exclude<AuthenticatedReceiptActor, { role: 'system' }>;
