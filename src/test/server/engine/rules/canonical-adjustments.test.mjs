@@ -18,7 +18,7 @@ const baseScores = [9, 7, 6, 5, 4, 3, 2, 1];
 const ruleSet = createRuleSet([], { facts: FACT_DEFINITIONS });
 function savedRoom({ players = ids, scoreAdjustments = {}, scoreNotes = {} } = {}) {
   return { id: 'canonical-adjustments', phase: 'settlement', roundNumber: 1,
-    players: players.map(id => ({ id })), baseScores: [...baseScores], rounds: [],
+    players: players.map(id => ({ id })), meta: { baseScores: [...baseScores] }, rounds: [],
     current: { records: {
       draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: Object.fromEntries(players.map(id => [id, null])) },
       declarations: createDeclarationRecords(),
@@ -185,7 +185,7 @@ test('canonical adjustments: finite base score and original J value cannot overf
   // A single canonical J map cannot hold duplicate adjustment rows. Exercise
   // the genuine total overflow boundary instead of reviving that retired shape.
   const input = savedRoom({ scoreAdjustments: { A: Number.MAX_VALUE } });
-  input.baseScores[0] = Number.MAX_VALUE;
+  input.meta.baseScores[0] = Number.MAX_VALUE;
   const before = structuredClone(input);
   assert.throws(() => deriveScores(ruleSet, freeze(input)),
     { name: 'TypeError', message: 'Settlement total must be finite' });

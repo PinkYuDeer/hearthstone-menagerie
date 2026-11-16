@@ -66,7 +66,7 @@ const createRoom = {
     if (!['round', 'total'].includes(orderBasis)) reject('排序依据须为 round 或 total');
     const id = ctx.id();
     const room = { id, title, judgeName: actor.role === 'judge' ? actor.name : '自动裁判',
-      judgeSessionToken: actor.role === 'judge' ? token : null, meta: { plannedGames }, baseScores: [...baseScores], orderBasis,
+      judgeSessionToken: actor.role === 'judge' ? token : null, meta: { plannedGames, baseScores: [...baseScores] }, orderBasis,
       settings: { skunkDamageMode: 'single' },
       phase: 'lobby', revision: 0, roundNumber: 1, players: [], formerPlayers: [], seatHistory: {},
       rounds: [], current: emptyCurrent(), createdAt: ctx.at };

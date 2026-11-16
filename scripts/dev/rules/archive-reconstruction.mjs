@@ -148,12 +148,13 @@ export function reconstructArchivedGame(sourceRoom, index) {
     return false;
   }).map(([label]) => label);
   if (!Number.isSafeInteger(game.number) || game.number < 1) absent.push('number');
-  if (!Array.isArray(sourceRoom.players) || !Array.isArray(sourceRoom.baseScores)) absent.push('players/baseScores');
+  const baseScores = sourceRoom.meta?.baseScores;
+  if (!Array.isArray(sourceRoom.players) || !Array.isArray(baseScores)) absent.push('players/baseScores');
   if (absent.length) missing(absent);
   const shapeIssues = archivedResultShapeIssues(game.results);
   if (shapeIssues.length) throw new ArchivedInputError('invalid-archived-input', shapeIssues.map(issue => issue.field), shapeIssues);
   const players = archivedPlayers(sourceRoom, game);
-  if (sourceRoom.baseScores.length !== SEATS || sourceRoom.baseScores.some(value => typeof value !== 'number' || !Number.isFinite(value))) invalid(['baseScores']);
+  if (baseScores.length !== SEATS || baseScores.some(value => typeof value !== 'number' || !Number.isFinite(value))) invalid(['baseScores']);
   if (!object(game.records?.facts?.eliminationRounds) || !object(game.god)
     || !Array.isArray(game.records?.declarations?.uses) || !Array.isArray(game.records?.declarations?.diceRolls)
     || ['combatEvents', 'battleClaims', 'damageClaims'].some(field => !Array.isArray(game.records.facts[field]))) invalid(['archived-records']);
@@ -176,7 +177,7 @@ export function reconstructArchivedGame(sourceRoom, index) {
   // The archive does not save notes separately; notes affect explanation text only (D1).
   decisions.scoreNotes = {};
   const room = { id: sourceRoom.id, phase: 'settlement', meta: clone(sourceRoom.meta ?? {}),
-    roundNumber: game.number, baseScores: clone(sourceRoom.baseScores), players: clone(players),
+    roundNumber: game.number, players: clone(players),
     settings: clone(game.settings ?? {}), god: archivedGod(game), rounds: sourceRoom.rounds.slice(0, index).map(cloneObservationRoom), current };
   if (Object.hasOwn(game, 'observationInputs')) Object.defineProperty(room, 'observationInputs',
     { value: game.observationInputs, enumerable: false });

@@ -14,7 +14,7 @@ export function gameContext(room, { facts, mechanical } = {}) {
   const binding = decision ? { ...god, boundPlayerId: decision.playerId, boundAtGameRound: decision.gameRound,
     alivePlayerIds: decision.alivePlayerIds, ...(decision.rankings ? { rankingsAtBinding: decision.rankings } : {}) } : god;
   return Object.freeze({ scope, matchRound: room.roundNumber, players: immutable(room.players.map(({ id }) => ({ id }))),
-    baseScores: immutable(room.baseScores), godId: room.god?.id ?? 'god',
+    baseScores: immutable(room.meta?.baseScores), godId: room.god?.id ?? 'god',
     binding: binding ? immutable({ ...binding, confirmedAlivePlayerIds: symbiosisEntryAlivePlayerIds(room, facts) }) : null,
     mechanical: typeof mechanical === 'boolean' ? mechanical
        : sourcesOf(room, 'context')[0]?.data.enabled === true || room.betaTest?.fullCompanionTest === true,

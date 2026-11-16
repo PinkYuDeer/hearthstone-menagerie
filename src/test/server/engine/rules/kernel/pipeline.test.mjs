@@ -29,7 +29,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // boundary, not fabricated reachability. Public action coverage is named below.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const saved = ({ picks = { A: 'elephant' }, godAnimalKey = null, uses = [], physicalPlacements = [...ids], eliminationRounds = {}, decisions = {}, automatic = {}, ...current } = {}, extra = {}) => observationInputRoom({ id: 'pipeline-room', roundNumber: 1,
-  players: ids.map(id => ({ id })), baseScores: [9, 7, 6, 5, 4, 3, 2, 1], god: { id: 'GOD' }, rounds: [],
+  players: ids.map(id => ({ id })), meta: { baseScores: [9, 7, 6, 5, 4, 3, 2, 1] }, god: { id: 'GOD' }, rounds: [],
   current: { records: { decisions: { ...createDecisionRecords(), ...decisions },  declarations: { ...createDeclarationRecords(), uses }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, godAnimalKey },
     facts: { ...createFactRecords(), physicalPlacements, eliminationRounds }, receipts: createReceiptRecords() }, ...current }, ...extra },
   { scope: { roomId: 'pipeline-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic });
@@ -74,7 +74,7 @@ test('pipeline architecture §6 Placement: duplicate persisted player rank → r
 
 test('pipeline Placement contract: invalid score table → reject before partial totals', () => {
   for (const baseScores of [[1], [NaN, 7, 6, 5, 4, 3, 2, 1]])
-    assert.throws(() => pipeline(saved({}, { baseScores }), [definition()]), TypeError);
+    assert.throws(() => pipeline(saved({}, { meta: { baseScores } }), [definition()]), TypeError);
 });
 
 test('elephant catalog 庇护: native rank eight with unknown death → promotion uses immutable placement without unrelated timing gate', () => {
@@ -115,7 +115,7 @@ test('pipeline precision contract: fractional effects, base and adjustment → r
   const portions = [1 / 3, 1 / 7], adjustment = 1 / 11;
   const animal = definition({ emit: activation => ({ effects: portions.map((delta, index) =>
     rules.score(activation, `portion-${index}`, 'A', delta)), needs: [] }) });
-  const result = pipeline(saved({ decisions: { scoreAdjustments: { A: adjustment } } }, { baseScores: ids.map((_id, index) => 1 / (index + 2)) }), [animal]);
+  const result = pipeline(saved({ decisions: { scoreAdjustments: { A: adjustment } } }, { meta: { baseScores: ids.map((_id, index) => 1 / (index + 2)) } }), [animal]);
   const row = person(result), sum = portions.reduce((value, portion) => value + portion, 0);
   assert.equal(row.skillScore, sum); assert.equal(row.skillDelta, sum); assert.equal(row.adjustment, adjustment);
   assert.equal(row.finalScore, row.baseScore + sum + adjustment);

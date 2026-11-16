@@ -312,7 +312,7 @@ test('D/S/F together: a hand-stored old attempt keeps its own coordinates, resul
   for (const convert of [convertDraftSection, convertDeclarationsSection, convertFactsSection]) secondPass(convert, section);
 });
 
-test('root meta: stored plan moves once; absent input stays absent and frozen scores do not change', () => {
+test('root meta: stored plan and base scores move once; absent input stays absent and frozen scores do not change', () => {
   const playerIds = [...'abcdefgh'], baseScores = [9, 7, 6, 5, 4, 3, 2, 1];
   const results = playerIds.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: baseScores[index],
     skillScore: 0, adjustment: 0, finalScore: baseScores[index], trace: [] }));
@@ -321,9 +321,10 @@ test('root meta: stored plan moves once; absent input stays absent and frozen sc
     rounds: [{ number: 1, rulesVersion: '1013', skills: [], results, godResult: null, rankings: playerIds }],
     betaGameAttempts: [{ roundNumber: 1, attemptId: 'discarded', current: { skills: [] } }] };
   const cases = [
-    { fields: { plannedRounds: 3 }, expected: { plannedGames: 3 }, moved: true },
-    { fields: { meta: { plannedGames: 3 } }, expected: { plannedGames: 3 }, moved: false },
-    { fields: {}, expected: undefined, moved: false },
+    { fields: { plannedRounds: 3, baseScores }, expected: { plannedGames: 3, baseScores }, moved: 2 },
+    { fields: { meta: { plannedGames: 3 }, baseScores }, expected: { plannedGames: 3, baseScores }, moved: 1 },
+    { fields: { meta: { plannedGames: 3, baseScores } }, expected: { plannedGames: 3, baseScores }, moved: 0 },
+    { fields: {}, expected: undefined, moved: 0 },
   ];
   for (const { fields, expected, moved } of cases) {
     const input = { ...clone(original), ...fields }, before = clone(input);
@@ -331,9 +332,10 @@ test('root meta: stored plan moves once; absent input stays absent and frozen sc
     const first = convertRoomRecords(input, { sourceView });
     assert.deepEqual(input, before);
     assert.equal(Object.hasOwn(first.room, 'plannedRounds'), false);
+    assert.equal(Object.hasOwn(first.room, 'baseScores'), false);
     assert.equal(Object.hasOwn(first.room, 'meta'), expected !== undefined);
     assert.deepEqual(first.room.meta, expected);
-    assert.equal(first.changes.meta ?? 0, moved ? 1 : 0);
+    assert.equal(first.changes.meta ?? 0, moved);
     assert.deepEqual(first.room.totals, before.totals);
     for (const key of ['results', 'godResult', 'rankings'])
       assert.deepEqual(first.room.rounds[0][key], before.rounds[0][key]);

@@ -16,7 +16,7 @@ import { projectAbilityInputs } from '#server/engine/rules/adapters/ability-inpu
 import { projectIngestCompanionDisplay } from '#server/ingest/integration/ingest-companion-projection.mjs';
 import { projectHeroSelectionVisibility } from '#server/engine/hero-selection-visibility.mjs';
 import { projectRoomDisplayNames, projectRoomGameNames } from '#server/tournament/room-game-names.mjs';
-import { activePlayer } from '#server/engine/room/commands/room-roster.mjs';
+import { activePlayer } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { standingStats, standingWinners } from '#server/engine/standings.mjs';
 import { coverageActive } from '#server/engine/rules/adapters/coverage-records.mjs';
 import { projectCollaboration as obligationCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
@@ -147,14 +147,17 @@ const selectedAbility = (room, source, options = {}) => {
   try { return resolveSelectedAbility(room, abilitySource(room, source), options); } catch { return null; }
 };
 
-function pageMeta(room) {
-  return Object.hasOwn(room.meta ?? {}, 'plannedGames') ? { plannedRounds: room.meta.plannedGames } : {};
+function pageMeta(room, { summary = false } = {}) {
+  return {
+    ...(Object.hasOwn(room.meta ?? {}, 'plannedGames') ? { plannedRounds: room.meta.plannedGames } : {}),
+    ...(!summary && Object.hasOwn(room.meta ?? {}, 'baseScores') ? { baseScores: room.meta.baseScores } : {}),
+  };
 }
 
 /** The retired page's room-list DTO shares this module's only metadata translation. */
 export function publicRoomSummary(room) {
   const { id, joinCode, title, phase, roundNumber, players } = room;
-  const summary = { id, joinCode, title, phase, roundNumber, occupied: players.filter(activePlayer).length, ...pageMeta(room) };
+  const summary = { id, joinCode, title, phase, roundNumber, occupied: players.filter(activePlayer).length, ...pageMeta(room, { summary: true }) };
   if (room.betaTest?.enabled) summary.betaTest = { enabled: true };
   if (phase === 'finished') {
     const stats = standingStats(room), winnerIds = new Set(standingWinners(room, stats));

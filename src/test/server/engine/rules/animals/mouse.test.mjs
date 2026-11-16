@@ -109,7 +109,7 @@ test('mouse 图鉴: fractional custom placement scores → exchange retains full
   builder.input.current.records.decisions.scoreAdjustments = command.write(room, payload).patch['current.records.decisions.scoreAdjustments'];
   const result = evaluate(builder), own = result.settlement.results.find(row => row.playerId === 'A');
   assert.equal(own.skillScore, scores[4] - scores[3]); assert.equal(own.finalScore, scores[4] + 2);
-  assert.deepEqual(builder.persisted().baseScores, scores);
+  assert.deepEqual(builder.persisted().meta.baseScores, scores);
 });
 
 test('mouse 图鉴: production record adapter → authored native and copy arithmetic is preserved', () => {

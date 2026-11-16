@@ -34,7 +34,7 @@ const anchor = (animalKey, input = {}, review = {}, execution = null) => ({ decl
     ownerId: input.ownerId ?? input.playerId ?? 'A', actorType: input.actorType ?? 'player', animalKey }, ...review },
   execution: execution ? { id: input.id ?? 'use', ...execution } : null });
 const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, decisionInputs = {}, automatic = {}, ...current } = {}, { formal = {}, ...extra } = {}, repository) => {
-  const value = { id: 'room', roundNumber: 1, phase: 'playing', baseScores: [9, 7, 6, 5],
+  const value = { id: 'room', roundNumber: 1, phase: 'playing', meta: { baseScores: [9, 7, 6, 5] },
     god: { id: 'G' }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), rounds: [],
     current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections, godAnimalKey },
       declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []) }, facts: { ...createFactRecords(), ...facts },
@@ -105,17 +105,17 @@ test('selection score identity: pending/omitted form stays inactive; small sets 
 });
 
 test('architecture §5: explicit roster/base scores → detached immutable production game context without invented defaults', () => {
-  const input = frozen(room([], {}, { baseScores: [8, 7, 6, 5] })), before = structuredClone(input), result = derive(RULE_SET, input).game;
+  const input = frozen(room([], {}, { meta: { baseScores: [8, 7, 6, 5] } })), before = structuredClone(input), result = derive(RULE_SET, input).game;
   assert.deepEqual(result.scope, scope);
   assert.equal(result.matchRound, 1);
   assert.deepEqual(result.players, input.players);
   assert.deepEqual(result.baseScores, [8, 7, 6, 5]);
-  assert.notEqual(result.baseScores, input.baseScores);
+  assert.notEqual(result.baseScores, input.meta.baseScores);
   assert.throws(() => result.baseScores.push(0), TypeError);
   assert.throws(() => { result.players[0].id = 'other'; }, TypeError);
   assert.deepEqual(input, before);
   assert.deepEqual(derive(RULE_SET, input).links, derive(RULE_SET, input).links);
-  const missing = room(); delete missing.baseScores;
+  const missing = room(); delete missing.meta.baseScores;
   assert.equal(derive(RULE_SET, missing).game.baseScores, undefined);
   assert.throws(() => deriveScores(RULE_SET, missing), { name: 'TypeError', message: 'Placement score table must contain one finite score per player' });
 });

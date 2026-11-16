@@ -39,7 +39,7 @@ function archive() {
   const current = { ...room.current, records: { ...room.current.records,
     observations: { ...room.current.records.observations, scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null } }, facts: { ...room.current.records.facts,
     physicalPlacements: [...ids], eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])) } } };
-  return { id: room.id, players: room.players, baseScores,
+  return { id: room.id, players: room.players, meta: { baseScores },
     rounds: [{ ...current, number: 1, rankings: [...ids], results: scores(),
       god: {}, confirmedAt: at }] };
 }
@@ -102,12 +102,13 @@ const excluded = (source, category) => {
 };
 
 test('archive ready 1013/v2 → real current-engine results match, digest is canonical and input is unchanged', () => {
-  const source = archive(); source.meta = { plannedGames: 3 };
+  const source = archive(); source.meta.plannedGames = 3;
   const before = copy(source);
   const found = inspectArchivedGame(source, 0, { metadata: { fixture: 'synthetic' } });
   assert.equal(found.status, 'matched');
   assert.deepEqual(found.record.input.meta, source.meta);
   assert.notEqual(found.record.input.meta, source.meta);
+  assert.notEqual(found.record.input.meta.baseScores, source.meta.baseScores);
   assert.deepEqual(found.record.output.results, found.record.output.skillResults);
   assert.deepEqual(compareArchivedResults(source.rounds[0].results, found.record.output.results), []);
   assert.equal(found.record.inputDigest, createHash('sha256').update(JSON.stringify(canonical({ kind: 'calcSettlement', input: found.record.input }))).digest('hex'));

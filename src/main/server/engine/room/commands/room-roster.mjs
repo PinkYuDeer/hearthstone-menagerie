@@ -11,6 +11,8 @@ import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { validSeat, activePlayer } from '#server/engine/rules/kernel/lifecycle.mjs';
+export { validSeat, activePlayer };
 
 export function cleanName(value) {
   if (typeof value !== 'string') fail('名字必须是文字');
@@ -32,8 +34,6 @@ export function emptyCurrent() {
   return { records: { draft: createDraftRecords(), declarations: createDeclarationRecords(), facts: createFactRecords(),
      decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() }, god: {} };
 }
-export const validSeat = seat => Number.isInteger(seat) && seat >= 1 && seat <= 8;
-export const activePlayer = player => (player.membership ?? 'active') === 'active' && validSeat(player.seat);
 /** @param {DraftRoom} room */
 export function sortSeats(room) { room.players.sort((a, b) => (a.seat ?? 9) - (b.seat ?? 9)); }
 export const rosterLocked = room => (room.rounds ?? []).length > 0 || room.phase !== 'lobby';
@@ -98,7 +98,7 @@ const declarationReceiptFields = ['id', 'operationId', 'replies', 'acknowledgedA
 const observationFields = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'];
 const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementFactOperations',
   'notificationConfirmations', 'executionConfirmations', 'obligations'];
-const rootFields = ['title', 'joinCode', 'judgeName', 'judgeSessionToken', 'baseScores',
+const rootFields = ['title', 'joinCode', 'judgeName', 'judgeSessionToken',
   'orderBasis', 'roundNumber', 'createdAt', 'settings', 'players', 'formerPlayers', 'judges',
   'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'betaTest'];
 const currentFields = [];
@@ -115,7 +115,7 @@ function recordValue(room, path) {
   if (path === 'current.records.receipts.declarationReceipts') return value?.map(use => select(use, declarationReceiptFields));
   return value;
 }
-const recordPaths = ['meta.plannedGames', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
+const recordPaths = ['meta.plannedGames', 'meta.baseScores', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
    ...decisionFields.map(key => `current.records.decisions.${key}`),
    ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields,
    ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),

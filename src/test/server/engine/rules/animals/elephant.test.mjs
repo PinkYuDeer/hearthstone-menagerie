@@ -128,8 +128,8 @@ const suite = describeAnimal(elephant, {
 for (const rank of roster.map((_, index) => index + 1))
   test(`elephant 庇护: actual rank ${rank} → only skill difference changes, actual place and base stay intact`, () => {
     const builder = native({ rank }), before = builder.persisted(), result = evaluate(builder), actual = playerResult(result);
-    const base = before.baseScores[rank - 1];
-    const delta = rank < elephant.params.minRank ? 0 : before.baseScores[rank - elephant.params.promote - 1] - base;
+    const base = before.meta.baseScores[rank - 1];
+    const delta = rank < elephant.params.minRank ? 0 : before.meta.baseScores[rank - elephant.params.promote - 1] - base;
     assert.equal(actual.rank, rank); assert.equal(actual.baseScore, base);
     assert.equal(actual.skillScore, delta); assert.equal(actual.skillDelta, delta); assert.equal(actual.finalScore, base + delta);
     assert.deepEqual(builder.persisted().current.rankings, before.current.rankings);

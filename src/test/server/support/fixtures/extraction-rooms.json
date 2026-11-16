@@ -6,18 +6,18 @@
   "judgeName": "GuardJudge#1001",
   "judgeSessionToken": "fixture-session-0001",
   "meta": {
-   "plannedGames": 3
+   "plannedGames": 3,
+   "baseScores": [
+    9,
+    7,
+    6,
+    5,
+    4,
+    3,
+    2,
+    1
+   ]
   },
-  "baseScores": [
-   9,
-   7,
-   6,
-   5,
-   4,
-   3,
-   2,
-   1
-  ],
   "orderBasis": "total",
   "revision": 47,
   "roundNumber": 2,

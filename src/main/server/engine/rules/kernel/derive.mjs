@@ -34,7 +34,7 @@ export function deriveScores(ruleSet, room, options = {}) {
     const ids = room.players.map(player => player?.id);
     if (ids.some(id => !(typeof id === 'string' && id || typeof id === 'number' && Number.isFinite(id)))
         || new Set(ids).size !== ids.length) throw new TypeError('Lobby players must have unique identities');
-    if (!Array.isArray(room.baseScores) || room.baseScores.length !== 8 || room.baseScores.some(score => !Number.isFinite(score)))
+    if (!Array.isArray(room.meta?.baseScores) || room.meta.baseScores.length !== 8 || room.meta.baseScores.some(score => !Number.isFinite(score)))
       throw new TypeError('Lobby placement score table must contain eight finite scores');
     if (Object.values(room.current?.records?.draft?.picks ?? {}).some(value => value != null)
         || declarationUses(room).length || room.current?.records?.draft?.godAnimalKey != null)

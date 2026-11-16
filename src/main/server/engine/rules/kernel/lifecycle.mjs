@@ -156,8 +156,8 @@ export function evaluateLifecycleAction(room, derivation, action, payload = {}, 
 
 export const hasPostgameObligations = hasPostgame;
 
-const validSeat = seat => Number.isInteger(seat) && seat >= 1 && seat <= 8;
-const activePlayer = player => (player.membership ?? 'active') === 'active' && validSeat(player.seat);
+export const validSeat = seat => Number.isInteger(seat) && seat >= 1 && seat <= 8;
+export const activePlayer = player => (player.membership ?? 'active') === 'active' && validSeat(player.seat);
 const rosterLocked = room => (room.rounds?.length ?? 0) > 0
   || room.phase !== 'lobby';
 
