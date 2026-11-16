@@ -319,8 +319,9 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
   const liveTest = { reviewedAt: 'original-review', automation: { participants: { a: { roomPlayerId: 'a' } } } };
   const demo = false, tutorial = true;
   const betaTest = { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8, identityRound: 1 };
+  const discardedAttempts = [{ roundNumber: 1, attemptId: 'discarded', current: { skills: [] } }];
   const expectedMeta = { plannedGames: 3, baseScores, ...description, settings: { ...settings, orderBasis },
-    testMode: { live: liveTest, demo, tutorial }, testRoom: betaTest };
+    testMode: { live: liveTest, demo, tutorial }, testRoom: betaTest, discardedAttempts };
   const creator = { name: 'OriginalJudge#1', sessionToken: null }, hostName = 'OriginalHost#1';
   const formerPlayers = [{ id: 'former-a', name: 'Former#1', seat: null, lastSeat: 1, membership: 'left', sessionToken: null }];
   const history = { formerPlayers,
@@ -335,14 +336,14 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
     skillScore: 0, adjustment: 0, finalScore: baseScores[index], trace: [] }));
   const original = { id: 'old-room', phase: 'finished', roundNumber: 1, players: playerIds.map(id => ({ id })),
     totals: Object.fromEntries(results.map(row => [row.playerId, row.finalScore])), current: { rulesVersion: '1013', skills: [] },
-    rounds: [{ number: 1, rulesVersion: '1013', skills: [], results, godResult: null, rankings: playerIds }],
-    betaGameAttempts: [{ roundNumber: 1, attemptId: 'discarded', current: { skills: [] } }] };
+    rounds: [{ number: 1, rulesVersion: '1013', skills: [], results, godResult: null, rankings: playerIds }] };
   const cases = [
     { fields: { plannedRounds: 3, baseScores, ...description, settings, orderBasis, liveTest, demo, tutorial, betaTest,
       judgeName: creator.name, judgeSessionToken: creator.sessionToken, hostPlayerName: hostName, ...history, judges,
+      betaGameAttempts: discardedAttempts,
       lastJudgeChange: { type: 'leave', judgeId: 'J', name: 'OriginalJudge#1', at: 'original-change' } },
-      expected: expectedMeta, moved: 11, roster: expectedRoster, rosterMoved: 8, deleted: 1 },
-    { fields: { meta: { plannedGames: 3, settings, testMode: { live: liveTest } },
+      expected: expectedMeta, moved: 12, roster: expectedRoster, rosterMoved: 8, deleted: 1 },
+    { fields: { meta: { plannedGames: 3, settings, testMode: { live: liveTest }, discardedAttempts },
       baseScores, ...description, orderBasis, demo, tutorial, betaTest, roster: { creator: { name: creator.name }, formerPlayers },
       judgeSessionToken: creator.sessionToken, hostPlayerName: hostName, seatHistory: history.seatHistory,
       offlineDepartures: history.offlineDepartures, lastMembershipChange: history.lastMembershipChange, judges },
@@ -357,7 +358,8 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
     assert.deepEqual(input, before);
     for (const key of ['plannedRounds', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings',
       'orderBasis', 'liveTest', 'demo', 'tutorial', 'betaTest', 'judgeName', 'judgeSessionToken',
-      'hostPlayerName', 'lastJudgeChange', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'judges'])
+      'hostPlayerName', 'lastJudgeChange', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange',
+      'judges', 'betaGameAttempts'])
       assert.equal(Object.hasOwn(first.room, key), false);
     assert.equal(Object.hasOwn(first.room, 'meta'), expected !== undefined);
     assert.deepEqual(first.room.meta, expected);
@@ -369,7 +371,8 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
     assert.deepEqual(first.room.totals, before.totals);
     for (const key of ['results', 'godResult', 'rankings'])
       assert.deepEqual(first.room.rounds[0][key], before.rounds[0][key]);
-    assert.deepEqual(first.room.betaGameAttempts, before.betaGameAttempts);
+    assert.deepEqual(first.room.meta?.discardedAttempts, expected?.discardedAttempts);
+    assert.equal(first.deferredAttempts, expected?.discardedAttempts?.length ?? 0);
     const second = convertRoomRecords(first.room, { sourceView });
     assert.equal(second.changed, false);
     assert.ok(Object.values(second.changes).every(count => count === 0));

@@ -65,7 +65,7 @@ test('cross-game canonical declarations reach the real history reader without re
   const archive = { ...structuredClone(prior.current), number: 1, confirmedAt: at,
     results: [{ playerId: 'A', finalScore: 12 }], pufferfishEndedRound: 5 };
   input.current.records.draft.picks.A = 'weasel';
-  input.rounds = [archive]; input.betaGameAttempts = [{ current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, pufferfishEndedRound: 4, arbitraryAudit: 'keep' } }];
+  input.rounds = [archive]; input.meta.discardedAttempts = [{ current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, pufferfishEndedRound: 4, arbitraryAudit: 'keep' } }];
   const f = setup([command()], {}, input), current = f.engine.getPrivateRoom('room');
   assert.equal(current.rounds[0].number, 1); assert.equal(current.rounds[0].confirmedAt, at);
   const declaration = targetId => ({ actorType: 'player', playerId: 'A', kind: 'use', payload: { targetId } });
@@ -73,7 +73,7 @@ test('cross-game canonical declarations reach the real history reader without re
     /连续两局不能指定同一名目标选手/);
   assert.doesNotThrow(() => validateDeclaration(RULE_SET, current, declaration('C')));
   f.act(); assert.deepEqual(f.engine.serialize().rooms.room.rounds, input.rounds);
-  assert.deepEqual(f.engine.serialize().rooms.room.betaGameAttempts, input.betaGameAttempts);
+  assert.deepEqual(f.engine.serialize().rooms.room.meta.discardedAttempts, input.meta.discardedAttempts);
 });
 test('manual binding record reaches rules once and bound output never becomes the next input', () => {
   const input = room(); input.god = { id: 'G', name: 'Judge' };

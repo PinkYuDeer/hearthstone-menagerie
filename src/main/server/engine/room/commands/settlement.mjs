@@ -408,7 +408,7 @@ function betaPlayers(room) {
 const restartBetaGame = {
   type: 'restart_beta_game', authority: ['judge'], phases: ['pregame', 'playing'],
   appendArchives: true, resetCurrent: true,
-  recordPaths: ['betaGameAttempts', 'meta.testRoom', 'players', 'current'],
+  recordPaths: ['meta.discardedAttempts', 'meta.testRoom', 'players', 'current'],
   /** @param {DraftRoom} room */
   validate(room, payload, ctx) {
     exact(payload);
@@ -421,7 +421,7 @@ const restartBetaGame = {
   /** @param {DraftRoom} room */
   write(room, payload, ctx) {
     const previous = room.current;
-    const attempts = [...clone(room.betaGameAttempts ?? []), { roundNumber: room.roundNumber,
+    const attempts = [...clone(room.meta?.discardedAttempts ?? []), { roundNumber: room.roundNumber,
       attemptId: previous.records.observations.attempt?.id ?? 'legacy', archivedAt: ctx.at,
       current: { ...select(previous, archiveFields), god: select(previous.god, godFields) } }];
     const current = freshCurrent();
@@ -432,7 +432,7 @@ const restartBetaGame = {
     if (previous.records.decisions.pickReadinessOverride !== undefined) current.records.decisions.pickReadinessOverride = clone(previous.records.decisions.pickReadinessOverride);
     current.records.observations.attempt = { id: ctx.id(), startedAt: ctx.at };
     current.god = { ...emptyCurrent().god };
-    return { patch: { betaGameAttempts: attempts, current, 'meta.testRoom': { ...room.meta?.testRoom, identityRound: null },
+    return { patch: { 'meta.discardedAttempts': attempts, current, 'meta.testRoom': { ...room.meta?.testRoom, identityRound: null },
       players: betaPlayers(room) } };
   },
   // A fresh attempt starts before the draft only: declarations, notices and

@@ -133,9 +133,9 @@ test('six-class pipeline: input/scores/archive results/attempt snapshots are imm
   const input = oldRoom(), before = structuredClone(input), view = createObservationRepository().begin();
   const first = convertRoomRecords(input, { sourceView: view });
   assert.deepEqual(input, before);
-  assert.deepEqual(first.changes, { draft: 2, declarations: 2, facts: 2, decisions: 2, receipts: 2, observations: 2 });
+  assert.deepEqual(first.changes, { draft: 2, declarations: 2, facts: 2, decisions: 2, receipts: 2, observations: 2, meta: 1 });
   assert.deepEqual(first.room.rounds[0].results, input.rounds[0].results);
-  assert.deepEqual(first.room.betaGameAttempts, input.betaGameAttempts);
+  assert.deepEqual(first.room.meta.discardedAttempts, input.betaGameAttempts);
   const second = convertRoomRecords(first.room, { sourceView: view });
   assert.equal(second.changed, false);
   assert.ok(Object.values(second.changes).every(count => count === 0));

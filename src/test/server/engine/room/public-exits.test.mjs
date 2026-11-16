@@ -58,7 +58,7 @@ function input(phase, observationRepository) {
   value.current.records.facts.physicalPlacements = [...ids];
   for (const [index, playerId] of ids.entries()) physicalFact(value, 'placement.final', { playerId }, { rank: index + 1 }, `place:${playerId}`);
   physicalFact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
-  value.betaGameAttempts = [{ attemptId: 'old', current: { records: { decisions: { ...createDecisionRecords(), earlyEndDecision: structuredClone(end) }, declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() } } }];
+  value.meta.discardedAttempts = [{ attemptId: 'old', current: { records: { decisions: { ...createDecisionRecords(), earlyEndDecision: structuredClone(end) }, declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() } } }];
   return value;
 }
 function fixture(phase = 'playing') {

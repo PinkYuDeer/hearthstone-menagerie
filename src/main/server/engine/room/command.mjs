@@ -44,18 +44,24 @@ const own = (object, key) => Object.hasOwn(object ?? {}, key);
 const lookup = (object, key) => own(object, key) ? object[key] : undefined;
 const setOwn = (object, key, value) => Object.defineProperty(object, key, {
   value, writable: true, enumerable: true, configurable: true });
-const ARCHIVE_KEYS = new Set(['rounds', 'betaGameAttempts']);
+const ARCHIVE_KEYS = new Set(['rounds']);
+/** Only discarded attempts are shared inside otherwise detached metadata. */
+function copyMeta(meta) {
+  if (!meta || !own(meta, 'discardedAttempts')) return copy(meta);
+  const { discardedAttempts, ...fields } = meta;
+  return { ...copy(fields), discardedAttempts: readonly(discardedAttempts) };
+}
 /** Frozen game archives are shared, never cloned: only live records are copied. */
 /** @param {DraftRoom} room */
 function copyRoom(room) {
   const result = { ...room };
-  for (const [key, value] of Object.entries(room ?? {})) result[key] = ARCHIVE_KEYS.has(key) ? value : copy(value);
+  for (const [key, value] of Object.entries(room ?? {})) result[key] = ARCHIVE_KEYS.has(key) ? value : key === 'meta' ? copyMeta(value) : copy(value);
   for (const key of ARCHIVE_KEYS) if (own(result, key)) readonly(result[key]);
   return result;
 }
 /** @template T @param {T} object @param {readonly string[]} keys @returns {Partial<T>} */
 const select = (object, keys) => /** @type {Partial<T>} */ (
-  Object.fromEntries(keys.filter(key => own(object, key)).map(key => [key, copy(object[key])])));
+  Object.fromEntries(keys.filter(key => own(object, key)).map(key => [key, key === 'meta' ? copyMeta(object[key]) : copy(object[key])])));
 const encoded = value => canonicalText(value);
 const scopeOf = room => ({ roomId: room.id, roomRound: room.roundNumber,
   attemptId: room.current?.records.observations.attempt?.id ?? room.current?.records.observations.scope?.attemptId ?? null,
@@ -77,7 +83,7 @@ const declarationReceiptFields = ['id', 'operationId', 'replies', 'acknowledgedA
 const observationFields = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'];
 const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementFactOperations',
   'notificationConfirmations', 'executionConfirmations', 'obligations'];
-const ARCHIVE_PATHS = Object.freeze(['rounds', 'betaGameAttempts']);
+const ARCHIVE_PATHS = Object.freeze(['rounds', 'meta.discardedAttempts']);
 // Frozen game archives may only grow by the two real archive transitions: the
 // settlement commit (including the overtime shortcut) and the next-game reset.
 const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'restart_beta_game']);
@@ -176,7 +182,8 @@ function derive(runtime, work) {
 }
 
 function immutableArchives(before, work, command) {
-  const checks = [['rounds', before.rounds ?? [], work.rounds ?? []], ['betaGameAttempts', before.betaGameAttempts ?? [], work.betaGameAttempts ?? []]];
+  const checks = [['rounds', before.rounds ?? [], work.rounds ?? []],
+    ['meta.discardedAttempts', before.meta?.discardedAttempts ?? [], work.meta?.discardedAttempts ?? []]];
   for (const [name, oldValue, nextValue] of checks) {
     if (isDeepStrictEqual(oldValue, nextValue)) continue;
     if (!command.appendArchives || !Array.isArray(nextValue) || nextValue.length !== oldValue.length + 1
@@ -188,7 +195,7 @@ const recordShapes = {
   roster: ['creator', 'hostName', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'judges'],
   'roster.creator': ['name', 'sessionToken'],
   'roster.judges': ['id', 'name', 'joinedAt'],
-  meta: ['plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom'],
+  meta: ['plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts'],
   'meta.testMode': ['live', 'demo', 'tutorial'],
   'meta.testRoom': ['enabled', 'started', 'fullCompanionTest', 'requiredCompanions', 'identityRound'],
   'meta.settings': ['orderBasis', 'skunkDamageMode', 'automaticReferee', 'scheduledSkillRounds', 'allowedAnimalKeys'],
@@ -319,7 +326,7 @@ function patchRecords(work, patch, command, options) {
   checkInputRecords(work.current.records, command.resetCurrent && patch && own(patch, 'current') ? undefined : previousInputs, options);
   // Whole-collection writes may not smuggle projected skill fields.
   if (command.resetCurrent && patch && own(patch, 'current')) {
-    if (Object.keys(patch).some(path => !['current', 'rounds', 'roundNumber', 'betaGameAttempts', 'meta.plannedGames', 'meta.testRoom', 'players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
+    if (Object.keys(patch).some(path => !['current', 'rounds', 'roundNumber', 'meta.discardedAttempts', 'meta.plannedGames', 'meta.testRoom', 'players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
     if (Object.keys(patch.current ?? {}).some(key => ![...currentFields, 'god'].includes(key)))
       throw new TypeError('Reset command contains a projected field');
   }
@@ -446,7 +453,8 @@ function rebuildEngine(engine, state = {}) {
   const rt = runtime(engine), next = { sessions: copy(state.sessions ?? {}), rooms: {}, operations: { ...(state.operations ?? {}) } };
   for (const [key, input] of Object.entries(state.rooms ?? {})) {
     if (input.phase === 'finished') { setOwn(next.rooms, key, copy(input)); continue; }
-    const work = { ...records(input), rounds: copy(input.rounds ?? []), betaGameAttempts: copy(input.betaGameAttempts ?? []) };
+    const detached = own(input, 'meta') ? { ...input, meta: copy(input.meta) } : input;
+    const work = { ...records(detached), rounds: copy(input.rounds ?? []) };
     work.current.records.receipts.obligations = copy(input.current?.records?.receipts?.obligations ?? {});
     const derivation = derive(rt, work);
     project(rt, work, derivation, rt.now());
@@ -642,9 +650,9 @@ function containerTransaction(engine, definition, payload) {
   for (const [id, record] of Object.entries(output.createRooms ?? {})) {
     if (own(rt.state.rooms, id) || removed.has(id) || own(output.roomPatches, id)) throw new TypeError('Room identity already exists');
     if (!record || record.id !== id || !phases.has(record.phase) || record.phase === 'finished'
-        || record.revision !== 0 || (record.rounds?.length ?? 0) || (record.betaGameAttempts?.length ?? 0))
+        || record.revision !== 0 || (record.rounds?.length ?? 0) || (record.meta?.discardedAttempts?.length ?? 0))
       throw new TypeError('Invalid new room record');
-    if (Object.keys(record).some(key => !rootFields.includes(key) && !['current', 'rounds', 'betaGameAttempts'].includes(key))
+    if (Object.keys(record).some(key => !rootFields.includes(key) && !['current', 'rounds'].includes(key))
         || Object.keys(record.current ?? {}).some(key => !currentFields.includes(key) && key !== 'god'))
       throw new TypeError('New room contains a projection field');
     for (const [path, fields] of Object.entries(recordShapes)) {
@@ -653,7 +661,7 @@ function containerTransaction(engine, definition, payload) {
     }
     checkDeclarationReviewShapes(record, null, rt.options);
     checkInputRecords(record.current.records, undefined, rt.options);
-    const work = { ...records(record), rounds: [], betaGameAttempts: [] };
+    const work = { ...records(record), meta: { ...copyMeta(record.meta), discardedAttempts: [] }, rounds: [] };
     work.current.records.receipts.obligations = {};
     project(rt, work, derive(rt, work), ctx.at);
     setOwn(next.rooms, id, copy(work));

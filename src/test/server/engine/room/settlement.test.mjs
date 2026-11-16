@@ -231,8 +231,8 @@ test('restart_beta_game archives the discarded attempt as records only and start
   f.act('restart_beta_game');
   const after = f.raw();
   assert.equal(after.phase, 'pregame'); assert.equal(after.roundNumber, 1);
-  assert.equal(after.betaGameAttempts.length, 1);
-  const attempt = after.betaGameAttempts[0];
+  assert.equal(after.meta.discardedAttempts.length, 1);
+  const attempt = after.meta.discardedAttempts[0];
   assert.equal(attempt.roundNumber, 1); assert.equal(attempt.attemptId, 'legacy'); assert.equal(attempt.archivedAt, at);
   for (const key of projectedFields) assert.equal(key in attempt.current, false, key);
   assert.deepEqual(attempt.current.records.draft.picks, before.current.records.draft.picks);
@@ -249,7 +249,7 @@ test('restart_beta_game archives the discarded attempt as records only and start
   assert.equal(after.meta.testRoom.identityRound, null);
   assert.deepEqual(after.players.filter(player => player.testBot).map(player => player.name),
     before.players.filter(player => player.testBot).map((player, index) => `人机${index + 1}`));
-  assert.deepEqual(f.engine.serialize().rooms[f.roomId].betaGameAttempts, after.betaGameAttempts);
+  assert.deepEqual(f.engine.serialize().rooms[f.roomId].meta.discardedAttempts, after.meta.discardedAttempts);
 });
 
 test('restart_beta_game rejects non-test rooms, other phases, incomplete drafts and non-judges without writing', () => {

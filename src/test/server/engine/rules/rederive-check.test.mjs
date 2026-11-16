@@ -33,8 +33,8 @@ function archivedRoom() {
   const unsupported = { ...structuredClone(game), number: 4 };
   unsupported.records.draft.rulesVersion = 'legacy';
   for (const archived of [mismatch, missing, unsupported]) archived.records.observations.scope.roomRound = archived.number;
-  return { id: 'synthetic', phase: 'ban', privateNote: 'not-in-audit-report', players, meta: { baseScores },
-    rounds: [game, mismatch, missing, unsupported], current: game, betaGameAttempts: [{ current: game }] };
+  return { id: 'synthetic', phase: 'ban', privateNote: 'not-in-audit-report', players, meta: { baseScores, discardedAttempts: [{ current: game }] },
+    rounds: [game, mismatch, missing, unsupported], current: game };
 }
 
 async function fixture(t) {

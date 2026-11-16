@@ -7,7 +7,7 @@ export const ROOT_RECORD_FIELDS = Object.freeze([
 export function persistentRoom(room) {
   // Finished-room restoration moves to frozen results in the next task-4 segment.
   if (room.phase === 'finished') return structuredClone(room);
-  const fields = [...ROOT_RECORD_FIELDS, 'rounds', 'betaGameAttempts'];
+  const fields = [...ROOT_RECORD_FIELDS, 'rounds'];
   return structuredClone({
     ...Object.fromEntries(fields.filter(key => Object.hasOwn(room, key)).map(key => [key, room[key]])),
     current: { records: room.current.records },

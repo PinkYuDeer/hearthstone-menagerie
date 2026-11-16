@@ -91,7 +91,7 @@ for (const stage of ['validate', 'write', 'derive', 'advance', 'project', 'retur
   assert.throws(() => f.act('fail', { operationId: 'failed_operation_0001' }), e => e === error);
   assert.deepEqual(f.engine.serialize(), before);
 });
-for (const path of ['current.rankings', 'current.obligations', 'current.god.boundPlayerId', 'rounds', 'betaGameAttempts', 'revision'])
+for (const path of ['current.rankings', 'current.obligations', 'current.god.boundPlayerId', 'rounds', 'meta.discardedAttempts', 'revision'])
   test(`write cannot register or smuggle protected path ${path}`, () => {
     assert.throws(() => setup([command('bad', { recordPaths: [path] })]), TypeError);
     const f = setup([command('bad', { write: () => ({ patch: { [path]: [] } }) })]);
@@ -101,11 +101,11 @@ test('only the settlement, overtime and next-game commands may append one frozen
   assert.throws(() => setup([command('bad', { appendArchives: true, recordPaths: ['rounds'] })]), TypeError);
   assert.throws(() => setup([command('bad', { appendArchives: false, recordPaths: ['rounds'] })]), TypeError);
   const grow = (type, path, row) => command(type, { appendArchives: true, recordPaths: [path],
-    write: room => ({ patch: { [path]: [...room[path], row] } }) });
+    write: room => ({ patch: { [path]: [...path.split('.').reduce((source, key) => source[key], room), row] } }) });
   const settled = setup([grow('confirm_settlement', 'rounds', { number: 2, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: createFactRecords()}, results: [] })]);
   settled.act(); assert.equal(settled.engine.getPrivateRoom('room').rounds.length, 1);
-  const restarted = setup([grow('restart_beta_game', 'betaGameAttempts', { attemptId: 'attempt-2', current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: createFactRecords()} } })]);
-  restarted.act(); assert.equal(restarted.engine.getPrivateRoom('room').betaGameAttempts.at(-1).attemptId, 'attempt-2');
+  const restarted = setup([grow('restart_beta_game', 'meta.discardedAttempts', { attemptId: 'attempt-2', current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: createFactRecords()} } })]);
+  restarted.act(); assert.equal(restarted.engine.getPrivateRoom('room').meta.discardedAttempts.at(-1).attemptId, 'attempt-2');
   const frozen = room(); frozen.rounds.push({ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: createFactRecords()}, results: [] });
   const rewrite = command('confirm_settlement', { appendArchives: true, recordPaths: ['rounds'],
     write: room => ({ patch: { rounds: [{ number: 9 }, ...room.rounds] } }) });

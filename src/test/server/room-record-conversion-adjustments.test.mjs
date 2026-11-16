@@ -219,7 +219,7 @@ test('room orchestrator supplies current/archive identity explicitly and preserv
   assert.deepEqual(first.room.rounds[0].records.decisions, { scoreAdjustments: { 'old-A': -0.5 }, scoreNotes: { 'old-A': 'original' } });
   for (const key of ['results', 'rankings', 'godResult']) assert.deepEqual(first.room.rounds[0][key], original.rounds[0][key]);
   assert.deepEqual(first.room.totals, original.totals);
-  assert.deepEqual(first.room.betaGameAttempts, original.betaGameAttempts);
+  assert.deepEqual(first.room.meta.discardedAttempts, original.betaGameAttempts);
   const second = convertRoomRecords(first.room, { sourceView });
   assert.equal(second.changed, false);
   assert.deepEqual(second.room, first.room);

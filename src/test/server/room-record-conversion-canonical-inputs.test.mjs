@@ -142,7 +142,7 @@ test('room conversion upgrades archived actual windows without touching frozen o
   const first = convertRoomRecords(input, { sourceView }); assert.deepEqual(input, before);
   assert.equal(first.room.rounds[0].god.effectStartRound, 9);
   for (const key of ['results', 'rankings', 'godResult']) assert.deepEqual(first.room.rounds[0][key], before.rounds[0][key]);
-  assert.deepEqual(first.room.totals, before.totals); assert.deepEqual(first.room.betaGameAttempts, before.betaGameAttempts);
+  assert.deepEqual(first.room.totals, before.totals); assert.deepEqual(first.room.meta.discardedAttempts, before.betaGameAttempts);
   const second = convertRoomRecords(first.room, { sourceView }); assert.equal(second.changed, false); assert.deepEqual(second.discarded, []);
   for (const value of [null, '0', 101, 1.5]) {
     const invalid = clone(input); invalid.rounds[0].god.effectStartRound = value;

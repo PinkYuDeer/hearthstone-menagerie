@@ -59,6 +59,7 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   for (const [from, to] of [
     ['plannedRounds', 'plannedGames'], ['baseScores', 'baseScores'], ['title', 'title'],
     ['joinCode', 'joinCode'], ['createdAt', 'createdAt'], ['settings', 'settings'], ['betaTest', 'testRoom'],
+    ['betaGameAttempts', 'discardedAttempts'],
   ]) if (own(room, from)) {
     assert.ok(!own(room, 'meta') || plain(room.meta), `${label}: meta must be an object`);
     assert.equal(own(room.meta, to), false, `${label}: both old and new ${to}`);
@@ -95,6 +96,6 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     changes.roster = (changes.roster ?? 0) + 1;
   }
   if (own(room, 'lastJudgeChange')) { delete room.lastJudgeChange; changes.deleted = 1; }
-  return { room, sections, changes, discarded, references, deferredAttempts: room.betaGameAttempts?.length ?? 0,
+  return { room, sections, changes, discarded, references, deferredAttempts: room.meta?.discardedAttempts?.length ?? 0,
     changed: JSON.stringify(room) !== JSON.stringify(input) };
 }

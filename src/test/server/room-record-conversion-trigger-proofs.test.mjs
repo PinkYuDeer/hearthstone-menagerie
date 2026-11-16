@@ -220,7 +220,7 @@ test('complete room conversion changes only the finite input/proof, preserves sa
   assert.deepEqual(result.room.rounds[0].rankings, before.rounds[0].rankings);
   assert.deepEqual(result.room.rounds[0].skillTrace, before.rounds[0].skillTrace);
   assert.deepEqual(result.room.rounds[0].records.observations, before.rounds[0].records.observations);
-  assert.deepEqual(result.room.totals, before.totals); assert.deepEqual(result.room.betaGameAttempts, before.betaGameAttempts);
+  assert.deepEqual(result.room.totals, before.totals); assert.deepEqual(result.room.meta.discardedAttempts, before.meta.discardedAttempts);
   assert.deepEqual(result.references, baseline.references);
   const second = convertRoomRecords(result.room, { sourceView: repository });
   assert.equal(second.changed, false); assert.deepEqual(second.discarded, []);

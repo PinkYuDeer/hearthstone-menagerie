@@ -45,9 +45,13 @@ export interface RoomTestMode { live?: JsonValue; demo?: boolean; tutorial?: boo
 export interface RoomTestConfiguration {
   enabled?: boolean; started?: boolean; fullCompanionTest?: boolean; requiredCompanions?: number; identityRound?: number | null;
 }
+export interface DiscardedAttempt {
+  roundNumber?: number; attemptId?: string; archivedAt?: string;
+  current?: { records?: Partial<DraftRound['records']>; god?: DraftRoom['current']['god'] };
+}
 export interface RoomMeta {
   plannedGames?: number; baseScores?: number[]; title?: string; joinCode?: string; createdAt?: string; settings?: RoomSettings; testMode?: RoomTestMode;
-  testRoom?: RoomTestConfiguration;
+  testRoom?: RoomTestConfiguration; discardedAttempts?: DiscardedAttempt[];
 }
 export interface RoomCreator { name?: string; sessionToken?: string | null }
 export interface RosterPlayerSnapshot {
@@ -105,7 +109,7 @@ export type DraftLeafPatch = {
   [K in keyof DraftRecords as `current.records.draft.${K}`]?: DraftRecords[K];
 };
 type PendingCurrentPath = `current.${Exclude<keyof DraftRoom['current'], 'records' | 'god'> & string}`;
-type PendingRootPath = 'roundNumber' | 'players' | 'god' | 'betaGameAttempts';
+type PendingRootPath = 'roundNumber' | 'players' | 'god';
 export type DeclarationLeafPatch = {
   'current.records.declarations.uses'?: DeclarationRecords['uses'];
   'current.records.declarations.diceRolls'?: DeclarationRecords['diceRolls'];
@@ -113,6 +117,7 @@ export type DeclarationLeafPatch = {
 export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafPatch & DecisionLeafPatch & ReceiptLeafPatch & ObservationLeafPatch & Partial<Record<PendingCurrentPath | PendingRootPath, unknown>>
   & { 'meta.plannedGames'?: RoomMeta['plannedGames']; 'meta.baseScores'?: RoomMeta['baseScores'];
     'meta.title'?: RoomMeta['title']; 'meta.joinCode'?: RoomMeta['joinCode']; 'meta.createdAt'?: RoomMeta['createdAt'];
+    'meta.discardedAttempts'?: RoomMeta['discardedAttempts'];
     'meta.settings'?: RoomMeta['settings']; 'meta.testMode'?: RoomMeta['testMode']; 'meta.testRoom'?: RoomMeta['testRoom'];
     'roster.creator'?: RoomRoster['creator']; 'roster.hostName'?: RoomRoster['hostName'];
     'roster.formerPlayers'?: RoomRoster['formerPlayers']; 'roster.seatHistory'?: RoomRoster['seatHistory'];
