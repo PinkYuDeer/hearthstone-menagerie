@@ -1,6 +1,6 @@
 /** Durable inputs only. Live projection fields belong to the executor's RAM view. */
 export const ROOT_RECORD_FIELDS = Object.freeze([
-  'id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
+  'id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'meta', 'baseScores',
   'orderBasis', 'revision', 'roundNumber', 'phase', 'createdAt', 'players', 'formerPlayers', 'judges', 'god',
   'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'settings',
   'betaTest', 'liveTest', 'demo', 'tutorial',

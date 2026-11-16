@@ -205,7 +205,7 @@ test('add_overtime in settlement freezes the played round, extends the plan and 
   const f = game(); f.settle(); const before = f.raw(), results = before.current.skillResults;
   f.act('add_overtime');
   const after = f.raw();
-  assert.equal(after.phase, 'ban'); assert.equal(after.plannedRounds, 2);
+  assert.equal(after.phase, 'ban'); assert.equal(after.meta.plannedGames, 2);
   assert.equal(after.roundNumber, 2); assert.equal(after.rounds.length, 1);
   assert.deepEqual(after.rounds[0].results, results);
   assert.equal(after.current.records.receipts.declarationReceipts.length, 0); assert.equal(after.current.records.draft.picks && Object.keys(after.current.records.draft.picks).length, 0);
@@ -219,10 +219,10 @@ test('add_overtime from the finished archive only extends the plan and reopens t
   assert.equal(before.phase, 'finished');
   f.act('add_overtime');
   const after = f.raw();
-  assert.equal(after.phase, 'ban'); assert.equal(after.plannedRounds, 2); assert.equal(after.roundNumber, 2);
+  assert.equal(after.phase, 'ban'); assert.equal(after.meta.plannedGames, 2); assert.equal(after.roundNumber, 2);
   assert.equal(JSON.stringify(after.rounds), archive); assert.deepEqual(after.totals, before.totals);
   assert.equal(after.current.records.receipts.declarationReceipts.length, 0);
-  const state = f.engine.serialize(), room = state.rooms[f.roomId]; room.plannedRounds = 99; room.phase = 'finished'; f.engine.restore(state);
+  const state = f.engine.serialize(), room = state.rooms[f.roomId]; room.meta.plannedGames = 99; room.phase = 'finished'; f.engine.restore(state);
   unchanged(f, () => f.act('add_overtime'));
 });
 

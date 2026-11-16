@@ -134,7 +134,7 @@ export function evaluateLifecycleAction(room, derivation, action, payload = {}, 
     return immutable({ ...result(valid ? [] : [blocker('archive', 'archive')]), to: 'finished' });
   }
   if (action === 'add_overtime') {
-    if (!['settlement', 'finished'].includes(from) || room.plannedRounds >= 99)
+    if (!['settlement', 'finished'].includes(from) || (room.meta?.plannedGames ?? Number.NaN) >= 99)
       return immutable({ ...result([blocker('overtime', 'overtime')]), to: 'draft' });
     return immutable({ ...(from === 'finished' ? result([]) : canAdvance(room, derivation, from, 'committed', payload)), to: 'draft' });
   }

@@ -5,7 +5,9 @@
   "joinCode": "999999",
   "judgeName": "GuardJudge#1001",
   "judgeSessionToken": "fixture-session-0001",
-  "plannedRounds": 3,
+  "meta": {
+   "plannedGames": 3
+  },
   "baseScores": [
    9,
    7,

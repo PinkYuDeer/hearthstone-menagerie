@@ -16,6 +16,7 @@ import { projectAbilityInputs } from '#server/engine/rules/adapters/ability-inpu
 import { projectIngestCompanionDisplay } from '#server/ingest/integration/ingest-companion-projection.mjs';
 import { projectHeroSelectionVisibility } from '#server/engine/hero-selection-visibility.mjs';
 import { projectRoomDisplayNames, projectRoomGameNames } from '#server/tournament/room-game-names.mjs';
+import { activePlayer } from '#server/engine/room/commands/room-roster.mjs';
 import { standingStats, standingWinners } from '#server/engine/standings.mjs';
 import { coverageActive } from '#server/engine/rules/adapters/coverage-records.mjs';
 import { projectCollaboration as obligationCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
@@ -146,10 +147,28 @@ const selectedAbility = (room, source, options = {}) => {
   try { return resolveSelectedAbility(room, abilitySource(room, source), options); } catch { return null; }
 };
 
+function pageMeta(room) {
+  return Object.hasOwn(room.meta ?? {}, 'plannedGames') ? { plannedRounds: room.meta.plannedGames } : {};
+}
+
+/** The retired page's room-list DTO shares this module's only metadata translation. */
+export function publicRoomSummary(room) {
+  const { id, joinCode, title, phase, roundNumber, players } = room;
+  const summary = { id, joinCode, title, phase, roundNumber, occupied: players.filter(activePlayer).length, ...pageMeta(room) };
+  if (room.betaTest?.enabled) summary.betaTest = { enabled: true };
+  if (phase === 'finished') {
+    const stats = standingStats(room), winnerIds = new Set(standingWinners(room, stats));
+    summary.winners = [...players, ...(room.god ? [room.god] : [])].filter(player => winnerIds.has(player.id))
+      .map(player => ({ id: player.id, name: player.name, score: stats[player.id].total }));
+  }
+  return summary;
+}
+
 function publicSnapshot(room, options = {}) {
   // The single deep clone happens in projectVisibleRoom(); this pass only builds
   // a shallow record-shaped view and never mutates nested values.
-  const result = carryObservationBoundary({ ...room, current: { ...room.current } }, room);
+  const result = carryObservationBoundary({ ...room, ...pageMeta(room), current: { ...room.current } }, room);
+  delete result.meta;
   const archived = confirmedCurrentRound(room);
   if (archived) result.current = { ...result.current, rankings: clone(archived.rankings), results: clone(archived.results),
     skillResults: clone(archived.results), skillTrace: clone(archived.skillTrace), godResult: clone(archived.godResult) };

@@ -175,7 +175,7 @@ export function reconstructArchivedGame(sourceRoom, index) {
   }
   // The archive does not save notes separately; notes affect explanation text only (D1).
   decisions.scoreNotes = {};
-  const room = { id: sourceRoom.id, phase: 'settlement',
+  const room = { id: sourceRoom.id, phase: 'settlement', meta: clone(sourceRoom.meta ?? {}),
     roundNumber: game.number, baseScores: clone(sourceRoom.baseScores), players: clone(players),
     settings: clone(game.settings ?? {}), god: archivedGod(game), rounds: sourceRoom.rounds.slice(0, index).map(cloneObservationRoom), current };
   if (Object.hasOwn(game, 'observationInputs')) Object.defineProperty(room, 'observationInputs',

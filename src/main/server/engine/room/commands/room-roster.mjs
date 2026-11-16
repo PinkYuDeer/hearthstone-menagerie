@@ -98,7 +98,7 @@ const declarationReceiptFields = ['id', 'operationId', 'replies', 'acknowledgedA
 const observationFields = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'];
 const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementFactOperations',
   'notificationConfirmations', 'executionConfirmations', 'obligations'];
-const rootFields = ['title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
+const rootFields = ['title', 'joinCode', 'judgeName', 'judgeSessionToken', 'baseScores',
   'orderBasis', 'roundNumber', 'createdAt', 'settings', 'players', 'formerPlayers', 'judges',
   'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'betaTest'];
 const currentFields = [];
@@ -115,7 +115,7 @@ function recordValue(room, path) {
   if (path === 'current.records.receipts.declarationReceipts') return value?.map(use => select(use, declarationReceiptFields));
   return value;
 }
-const recordPaths = [...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
+const recordPaths = ['meta.plannedGames', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
    ...decisionFields.map(key => `current.records.decisions.${key}`),
    ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields,
    ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),

@@ -22,7 +22,7 @@ const use = (extra = {}) => submittedUse({ id: 'use', playerId: 'A', animalKey: 
 const grant = (extra = {}) => ({ instanceId: 'native:A:probe', animalKey: 'probe', selectedAnimalKey: 'probe',
   owner: 'A', subject: 'A', origin: 'native', state: 'active', grantWindow: { from: 1, until: 100, rounds: null, boundaries: null }, ...extra });
 function archivedRoom(rounds = [{}], extra = {}) {
-  return { id: 'achievement-dispatch-probe', phase: 'playing', plannedRounds: rounds.length,
+  return { id: 'achievement-dispatch-probe', phase: 'playing', meta: { plannedGames: rounds.length },
     players: [{ id: 'A', name: ' Player#1 ' }], rounds: rounds.map(({ declarations = [use()], reviews, ...round }, index) => ({ number: index + 1,
       confirmedAt: `2026-11-${String(10 + index).padStart(2, '0')}T00:00:00.000Z`,
       records: { decisions: { ...createDecisionRecords(), declarationReviews: reviews ?? declarations.map(row => ({ id: row.id, status: 'approved', reviewAuthority: 'human' })) }, draft: { ...createDraftRecords(), picks: { A: 'probe' } },

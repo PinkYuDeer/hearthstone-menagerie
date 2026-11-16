@@ -4,7 +4,7 @@ import { reject } from '#server/engine/room/authority.mjs';
 import { randomInt } from 'node:crypto';
 import { RULES_VERSION } from '#server/engine/rules/ruleset.mjs';
 import { cleanBattleTag } from '#server/accounts/battletag.mjs';
-import { standingStats, standingWinners } from '#server/engine/standings.mjs';
+import { publicRoomSummary } from '#server/engine/room/public-room.mjs';
 import { ROOM_ROSTER_COMMANDS, activePlayer, cleanName, cleanTitle, integer, emptyCurrent,
   rosterLocked, clearOfflineDeparture, departPlayer, roomRecordPatch, animalRefreshAvailability } from '#server/engine/room/commands/room-roster.mjs';
 
@@ -59,14 +59,14 @@ const createRoom = {
     if (payload.settings?.betaTest === true && (!options.betaTestRoomsEnabled || !automaticReferee || !['player', 'judge'].includes(actor.role))) reject('测试房仅供内测站创建', 403);
     if (actor.role !== 'judge' && !(automaticReferee && actor.role === 'player')) reject('只有裁判可以创建房间', 403);
     const title = cleanTitle(payload.title);
-    const plannedRounds = integer(payload.plannedRounds ?? 3, 1, 99, '计划局数');
+    const plannedGames = integer(payload.plannedRounds ?? 3, 1, 99, '计划局数');
     const baseScores = payload.baseScores ?? DEFAULT_SCORES;
     if (!Array.isArray(baseScores) || baseScores.length !== 8 || baseScores.some(score => typeof score !== 'number' || !Number.isFinite(score) || score < -100 || score > 100)) reject('名次积分须为 8 项，且每项在 -100–100 之间');
     const orderBasis = payload.orderBasis ?? 'total';
     if (!['round', 'total'].includes(orderBasis)) reject('排序依据须为 round 或 total');
     const id = ctx.id();
     const room = { id, title, judgeName: actor.role === 'judge' ? actor.name : '自动裁判',
-      judgeSessionToken: actor.role === 'judge' ? token : null, plannedRounds, baseScores: [...baseScores], orderBasis,
+      judgeSessionToken: actor.role === 'judge' ? token : null, meta: { plannedGames }, baseScores: [...baseScores], orderBasis,
       settings: { skunkDamageMode: 'single' },
       phase: 'lobby', revision: 0, roundNumber: 1, players: [], formerPlayers: [], seatHistory: {},
       rounds: [], current: emptyCurrent(), createdAt: ctx.at };
@@ -209,17 +209,7 @@ export function resolveRoomId(state, reference) {
   reject('房间不存在', 404);
 }
 export function listRooms(state) {
-  return Object.values(state.rooms).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(room => {
-    const { id, joinCode, title, phase, roundNumber, players, plannedRounds } = room;
-    const summary = { id, joinCode, title, phase, roundNumber, occupied: players.filter(activePlayer).length, plannedRounds };
-    if (room.betaTest?.enabled) summary.betaTest = { enabled: true };
-    if (phase === 'finished') {
-      const stats = standingStats(room), winnerIds = new Set(standingWinners(room, stats));
-      summary.winners = [...players, ...(room.god ? [room.god] : [])].filter(player => winnerIds.has(player.id))
-        .map(player => ({ id: player.id, name: player.name, score: stats[player.id].total }));
-    }
-    return summary;
-  });
+  return Object.values(state.rooms).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(publicRoomSummary);
 }
 export function shuffle(values, randomInt) {
   const result = [...values];

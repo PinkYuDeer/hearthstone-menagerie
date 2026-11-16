@@ -56,6 +56,13 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   }
   assert.deepEqual(room.totals, input.totals, `${label}: totals changed`);
   assert.deepEqual(room.betaGameAttempts, input.betaGameAttempts, `${label}: deferred attempts changed`);
+  if (own(room, 'plannedRounds')) {
+    assert.ok(!own(room, 'meta') || plain(room.meta), `${label}: meta must be an object`);
+    assert.equal(own(room.meta, 'plannedGames'), false, `${label}: both old and new planned game counts`);
+    room.meta = { ...room.meta, plannedGames: room.plannedRounds };
+    delete room.plannedRounds;
+    changes.meta = 1;
+  }
   return { room, sections, changes, discarded, references, deferredAttempts: room.betaGameAttempts?.length ?? 0,
     changed: JSON.stringify(room) !== JSON.stringify(input) };
 }

@@ -36,8 +36,10 @@ export interface DraftRound extends Omit<DraftRoom['current'], 'records'> {
   number?: number; roundNumber?: number; rankings?: PlayerId[]; results?: any[]; godResult?: any; skillTrace?: any[];
   confirmedAt?: string; confirmation?: any; observationInputs?: ObservationInputs;
 }
+export interface RoomMeta { plannedGames?: number }
 export interface DraftRoom {
   id: string; roundNumber: number;
+  meta?: RoomMeta;
   observationInputs?: ObservationInputs;
   rounds: DraftRound[];
   current: { records: { draft: DraftRecords; declarations: DeclarationRecords; facts: FactRecords; decisions: InitializedDecisionRecords;
@@ -67,7 +69,7 @@ export type DraftLeafPatch = {
   [K in keyof DraftRecords as `current.records.draft.${K}`]?: DraftRecords[K];
 };
 type PendingCurrentPath = `current.${Exclude<keyof DraftRoom['current'], 'records' | 'god'> & string}`;
-type PendingRootPath = 'title' | 'joinCode' | 'judgeName' | 'judgeSessionToken' | 'plannedRounds' | 'baseScores'
+type PendingRootPath = 'title' | 'joinCode' | 'judgeName' | 'judgeSessionToken' | 'baseScores'
   | 'orderBasis' | 'roundNumber' | 'createdAt' | 'settings' | 'players' | 'formerPlayers' | 'judges' | 'god'
   | 'seatHistory' | 'offlineDepartures' | 'lastMembershipChange' | 'lastJudgeChange' | 'hostPlayerName' | 'betaTest'
   | 'betaGameAttempts';
@@ -76,6 +78,6 @@ export type DeclarationLeafPatch = {
   'current.records.declarations.diceRolls'?: DeclarationRecords['diceRolls'];
 };
 export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafPatch & DecisionLeafPatch & ReceiptLeafPatch & ObservationLeafPatch & Partial<Record<PendingCurrentPath | PendingRootPath, unknown>>
-  & { current?: DraftRoom['current']; rounds?: DraftRound[] };
+  & { 'meta.plannedGames'?: RoomMeta['plannedGames']; current?: DraftRoom['current']; rounds?: DraftRound[] };
 export interface DraftCommandResult { patch?: DraftRecordPatch; changed?: boolean }
 

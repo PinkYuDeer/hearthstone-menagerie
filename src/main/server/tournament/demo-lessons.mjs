@@ -31,7 +31,7 @@ export function guideLesson(guide, room, mode = null) {
 
 export function actionLesson(plan, room) {
   if (!plan) return null;
-  return STAGE.has(plan.payload.type) ? `stage:${room.phase}${plan.payload.type === 'confirm_settlement' && room.roundNumber >= room.plannedRounds ? ':final' : ''}` : `judge:${plan.lesson || plan.payload.type}`;
+  return STAGE.has(plan.payload.type) ? `stage:${room.phase}${plan.payload.type === 'confirm_settlement' && room.roundNumber >= room.meta?.plannedGames ? ':final' : ''}` : `judge:${plan.lesson || plan.payload.type}`;
 }
 
 function publicAction(entry, room, kind, plan = null, guide = null, manual = false, lesson = null) {

@@ -14,7 +14,7 @@ test('concession registered input: judge-only bool correction survives real arch
   const definition = { ...rooster, execution: undefined, coverageRequests: undefined,
     emit(activation, ctx) { const result = rooster.emit(activation, ctx); return { effects: result.effects, needs: [] }; } };
   const ruleSet = createRuleSet([definition], { facts: FACT_DEFINITIONS });
-  const input = room({ phase: 'settlement' }); input.plannedRounds = 1;
+  const input = room({ phase: 'settlement' }); input.meta = { plannedGames: 1 };
   input.current.records.draft.picks = { H: 'rooster' };
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `rank:${playerId}`);
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });

@@ -100,7 +100,7 @@ const freshCurrent = () => emptyCurrent();
 function confirmPatch(room, snapshot, referees, ctx) {
   const archived = archivedRound(room, snapshot, referees, ctx);
   const rounds = [...archivedRounds(room), archived];
-  const next = rounds.length < room.plannedRounds;
+  const next = rounds.length < (room.meta?.plannedGames ?? Number.NaN);
   const current = next ? freshCurrent()
     : { ...select(room.current, archiveFields), records: clone(room.current.records), god: select(room.current.god, godFields) };
   if (!next) {
@@ -130,7 +130,7 @@ const confirm = {
     const snapshot = ready(room, payload);
     return { patch: confirmPatch(room, snapshot, roundReferees(room), ctx) };
   },
-  advance(room) { return room.rounds.length >= room.plannedRounds ? 'finished' : 'ban'; },
+  advance(room) { return room.rounds.length >= (room.meta?.plannedGames ?? Number.NaN) ? 'finished' : 'ban'; },
 };
 const adjust = {
   type: 'adjust', authority: ['judge'], phases: ['settlement'],
@@ -156,23 +156,23 @@ const adjust = {
 const addOvertime = {
   type: 'add_overtime', authority: ['judge'], phases: ['settlement', 'finished'],
   allowFinished: true, reopenFinished: true, appendArchives: true, resetCurrent: true,
-  recordPaths: ['rounds', 'roundNumber', 'plannedRounds', 'current'],
+  recordPaths: ['rounds', 'roundNumber', 'meta.plannedGames', 'current'],
   /** @param {DraftRoom} room */
   validate(room, payload) {
     exact(payload);
-    if (room.plannedRounds >= 99) reject('总局数最多为 99 局', 409);
+    if ((room.meta?.plannedGames ?? Number.NaN) >= 99) reject('总局数最多为 99 局', 409);
     if (room.phase === 'settlement') ready(room, payload);
   },
   /** @param {DraftRoom} room */
   write(room, payload, ctx) {
     if (room.phase === 'finished') {
-      return { patch: { plannedRounds: room.plannedRounds + 1, roundNumber: (room.rounds ?? []).length + 1,
+      return { patch: { 'meta.plannedGames': (room.meta?.plannedGames ?? Number.NaN) + 1, roundNumber: (room.rounds ?? []).length + 1,
         current: freshCurrent() } };
     }
     const snapshot = ready(room, payload);
     const rounds = [...archivedRounds(room), archivedRound(room, snapshot, roundReferees(room), ctx)];
     return { patch: { rounds, roundNumber: room.roundNumber + 1,
-      plannedRounds: room.plannedRounds + 1, current: freshCurrent() } };
+      'meta.plannedGames': (room.meta?.plannedGames ?? Number.NaN) + 1, current: freshCurrent() } };
   },
   advance() { return 'ban'; },
 };
