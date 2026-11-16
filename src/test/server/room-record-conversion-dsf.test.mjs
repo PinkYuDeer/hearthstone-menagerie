@@ -312,8 +312,9 @@ test('D/S/F together: a hand-stored old attempt keeps its own coordinates, resul
   for (const convert of [convertDraftSection, convertDeclarationsSection, convertFactsSection]) secondPass(convert, section);
 });
 
-test('root meta: stored plan and base scores move once; absent input stays absent and frozen scores do not change', () => {
+test('root meta: stored room inputs move once; absent input stays absent and frozen scores do not change', () => {
   const playerIds = [...'abcdefgh'], baseScores = [9, 7, 6, 5, 4, 3, 2, 1];
+  const description = { title: 'Original room', joinCode: 'ROOT01', createdAt: '2026-11-11T00:00:00.000Z' };
   const results = playerIds.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: baseScores[index],
     skillScore: 0, adjustment: 0, finalScore: baseScores[index], trace: [] }));
   const original = { id: 'old-room', phase: 'finished', roundNumber: 1, players: playerIds.map(id => ({ id })),
@@ -321,9 +322,11 @@ test('root meta: stored plan and base scores move once; absent input stays absen
     rounds: [{ number: 1, rulesVersion: '1013', skills: [], results, godResult: null, rankings: playerIds }],
     betaGameAttempts: [{ roundNumber: 1, attemptId: 'discarded', current: { skills: [] } }] };
   const cases = [
-    { fields: { plannedRounds: 3, baseScores }, expected: { plannedGames: 3, baseScores }, moved: 2 },
-    { fields: { meta: { plannedGames: 3 }, baseScores }, expected: { plannedGames: 3, baseScores }, moved: 1 },
-    { fields: { meta: { plannedGames: 3, baseScores } }, expected: { plannedGames: 3, baseScores }, moved: 0 },
+    { fields: { plannedRounds: 3, baseScores, ...description }, expected: { plannedGames: 3, baseScores, ...description }, moved: 5 },
+    { fields: { meta: { plannedGames: 3 }, baseScores, ...description },
+      expected: { plannedGames: 3, baseScores, ...description }, moved: 4 },
+    { fields: { meta: { plannedGames: 3, baseScores, ...description } },
+      expected: { plannedGames: 3, baseScores, ...description }, moved: 0 },
     { fields: {}, expected: undefined, moved: 0 },
   ];
   for (const { fields, expected, moved } of cases) {
@@ -331,8 +334,8 @@ test('root meta: stored plan and base scores move once; absent input stays absen
     const sourceView = createObservationRepository().begin();
     const first = convertRoomRecords(input, { sourceView });
     assert.deepEqual(input, before);
-    assert.equal(Object.hasOwn(first.room, 'plannedRounds'), false);
-    assert.equal(Object.hasOwn(first.room, 'baseScores'), false);
+    for (const key of ['plannedRounds', 'baseScores', 'title', 'joinCode', 'createdAt'])
+      assert.equal(Object.hasOwn(first.room, key), false);
     assert.equal(Object.hasOwn(first.room, 'meta'), expected !== undefined);
     assert.deepEqual(first.room.meta, expected);
     assert.equal(first.changes.meta ?? 0, moved);

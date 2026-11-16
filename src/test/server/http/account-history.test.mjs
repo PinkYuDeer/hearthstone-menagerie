@@ -26,10 +26,10 @@ test('账号历史存储：同id归档upsert，live覆盖归档；每次读入�
   assert.equal(h.db.prepare('SELECT COUNT(*) AS count FROM account_match_history').get().count, 1);
   h.action('rename_room', { title: 'Live room wins' });
   const live = h.accountHistory();
-  assert.equal(live.rooms[h.room.id].title, 'Live room wins');
+  assert.equal(live.rooms[h.room.id].meta.title, 'Live room wins');
   h.action('dissolve_room');
   assert.deepEqual(h.accountHistory().rooms[h.room.id], updated);
-  assert.equal(live.rooms[h.room.id].title, 'Live room wins');
+  assert.equal(live.rooms[h.room.id].meta.title, 'Live room wins');
   h.archiveRoom(h.room.id, original);
   assert.deepEqual(h.accountHistory().rooms[h.room.id], original);
 });

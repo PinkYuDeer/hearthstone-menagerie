@@ -149,6 +149,9 @@ const selectedAbility = (room, source, options = {}) => {
 
 function pageMeta(room, { summary = false } = {}) {
   return {
+    ...(Object.hasOwn(room.meta ?? {}, 'title') ? { title: room.meta.title } : {}),
+    ...(Object.hasOwn(room.meta ?? {}, 'joinCode') ? { joinCode: room.meta.joinCode } : {}),
+    ...(!summary && Object.hasOwn(room.meta ?? {}, 'createdAt') ? { createdAt: room.meta.createdAt } : {}),
     ...(Object.hasOwn(room.meta ?? {}, 'plannedGames') ? { plannedRounds: room.meta.plannedGames } : {}),
     ...(!summary && Object.hasOwn(room.meta ?? {}, 'baseScores') ? { baseScores: room.meta.baseScores } : {}),
   };
@@ -156,8 +159,9 @@ function pageMeta(room, { summary = false } = {}) {
 
 /** The retired page's room-list DTO shares this module's only metadata translation. */
 export function publicRoomSummary(room) {
-  const { id, joinCode, title, phase, roundNumber, players } = room;
-  const summary = { id, joinCode, title, phase, roundNumber, occupied: players.filter(activePlayer).length, ...pageMeta(room, { summary: true }) };
+  const { id, phase, roundNumber, players } = room;
+  const { joinCode, title, ...metadata } = pageMeta(room, { summary: true });
+  const summary = { id, joinCode, title, phase, roundNumber, occupied: players.filter(activePlayer).length, ...metadata };
   if (room.betaTest?.enabled) summary.betaTest = { enabled: true };
   if (phase === 'finished') {
     const stats = standingStats(room), winnerIds = new Set(standingWinners(room, stats));

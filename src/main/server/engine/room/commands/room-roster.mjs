@@ -98,8 +98,8 @@ const declarationReceiptFields = ['id', 'operationId', 'replies', 'acknowledgedA
 const observationFields = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'];
 const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementFactOperations',
   'notificationConfirmations', 'executionConfirmations', 'obligations'];
-const rootFields = ['title', 'joinCode', 'judgeName', 'judgeSessionToken',
-  'orderBasis', 'roundNumber', 'createdAt', 'settings', 'players', 'formerPlayers', 'judges',
+const rootFields = ['judgeName', 'judgeSessionToken',
+  'orderBasis', 'roundNumber', 'settings', 'players', 'formerPlayers', 'judges',
   'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'betaTest'];
 const currentFields = [];
 const godFields = [];
@@ -115,7 +115,7 @@ function recordValue(room, path) {
   if (path === 'current.records.receipts.declarationReceipts') return value?.map(use => select(use, declarationReceiptFields));
   return value;
 }
-const recordPaths = ['meta.plannedGames', 'meta.baseScores', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
+const recordPaths = ['meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
    ...decisionFields.map(key => `current.records.decisions.${key}`),
    ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields,
    ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
@@ -366,7 +366,7 @@ export const ROOM_ROSTER_COMMANDS = [
     if (!room.judges.some(judge => judge.name === name)) fail('只能把上帝积分席位交给已进入本房间的裁判', 409);
     room.god.name = name;
   }),
-  command('rename_room', ['judge'], (room, payload) => { room.title = cleanTitle(payload.title); }),
+  command('rename_room', ['judge'], (room, payload) => { (room.meta ??= {}).title = cleanTitle(payload.title); }),
   command('dissolve_room', ['judge'], () => ({ removeRoom: true })),
   command('move_seat', ['player', 'judge'], (room, payload, ctx) => {
     const own = ctx.actor.role === 'judge' ? null : ownedPlayer(room, ctx);

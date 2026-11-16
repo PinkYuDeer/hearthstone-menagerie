@@ -65,11 +65,12 @@ const createRoom = {
     const orderBasis = payload.orderBasis ?? 'total';
     if (!['round', 'total'].includes(orderBasis)) reject('排序依据须为 round 或 total');
     const id = ctx.id();
-    const room = { id, title, judgeName: actor.role === 'judge' ? actor.name : '自动裁判',
-      judgeSessionToken: actor.role === 'judge' ? token : null, meta: { plannedGames, baseScores: [...baseScores] }, orderBasis,
+    const joinCode = createJoinCode(new Set(Object.values(state.rooms).map(room => room.meta?.joinCode)), options.joinCodeRandomInt ?? randomInt);
+    const room = { id, judgeName: actor.role === 'judge' ? actor.name : '自动裁判',
+      judgeSessionToken: actor.role === 'judge' ? token : null, meta: { title, joinCode, createdAt: ctx.at, plannedGames, baseScores: [...baseScores] }, orderBasis,
       settings: { skunkDamageMode: 'single' },
       phase: 'lobby', revision: 0, roundNumber: 1, players: [], formerPlayers: [], seatHistory: {},
-      rounds: [], current: emptyCurrent(), createdAt: ctx.at };
+      rounds: [], current: emptyCurrent() };
     if (automaticReferee) {
       room.settings.automaticReferee = true;
       if (options.fullCompanionTestOnly) room.settings.scheduledSkillRounds = true;
@@ -82,7 +83,6 @@ const createRoom = {
     if (options.allowedAnimalKeys) room.settings.allowedAnimalKeys = [...options.allowedAnimalKeys];
     if (payload.settings?.betaTest === true) room.betaTest = { enabled: true, started: actor.role === 'judge',
       ...(actor.role === 'judge' ? { fullCompanionTest: true, requiredCompanions: 8 } : {}) };
-    room.joinCode = createJoinCode(new Set(Object.values(state.rooms).map(room => room.joinCode)), options.joinCodeRandomInt ?? randomInt);
     room.judges ??= [{ id: `judge-${id}`, name: actor.name, joinedAt: ctx.at }];
     room.god ??= { id: `god-${id}`, name: room.judgeName };
     return { createRooms: { [id]: room }, result: roomResult(id) };
@@ -203,13 +203,13 @@ export function resolveRoomId(state, reference) {
   if (Object.hasOwn(state.rooms, reference)) return reference;
   const code = reference.toUpperCase();
   if (/^[A-Z0-9]{6}$/.test(code)) {
-    const room = Object.values(state.rooms).find(room => room.joinCode === code);
+    const room = Object.values(state.rooms).find(room => room.meta?.joinCode === code);
     if (room) return room.id;
   }
   reject('房间不存在', 404);
 }
 export function listRooms(state) {
-  return Object.values(state.rooms).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(publicRoomSummary);
+  return Object.values(state.rooms).sort((a, b) => (b.meta?.createdAt ?? '').localeCompare(a.meta?.createdAt ?? '')).map(publicRoomSummary);
 }
 export function shuffle(values, randomInt) {
   const result = [...values];

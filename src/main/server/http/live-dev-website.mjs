@@ -70,7 +70,7 @@ export function websiteRecordsForDev(room, governance = []) {
   }, currentNumber, 'observed');
   for (const row of governance) add('governance', row.type, row.id, row, null, row.status);
   add('provenance', 'room_revision', `revision:${room.id}:${room.revision}`, {
-    revision: room.revision, createdAt: room.createdAt, rulesVersion: room.current?.records.draft.rulesVersion ?? null,
+    revision: room.revision, createdAt: room.meta?.createdAt, rulesVersion: room.current?.records.draft.rulesVersion ?? null,
     reviewedAt: room.liveTest?.reviewedAt ?? null, acceptedIncomplete: room.liveTest?.acceptedIncomplete ?? null,
   }, currentNumber, 'observed');
   return records;

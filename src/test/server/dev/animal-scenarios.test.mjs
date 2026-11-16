@@ -23,7 +23,7 @@ test('显式命令夹具保持四个原样本的名次、死亡与专属观察�
     const key = COMMAND_TIMING_ANIMALS[index];
     assert.equal(sample.id, `timing-${key}`);
     assert.equal(sample.phase, 'settlement');
-    assert.equal(sample.createdAt, COMMAND_TIMING_AT);
+    assert.equal(sample.meta.createdAt, COMMAND_TIMING_AT);
     assert.equal(sample.judgeSessionToken, COMMAND_TIMING_TOKEN);
     assert.equal(sample.current.records.draft.rulesVersion, 'fixture-rules');
     assert.equal(sample.current.records.draft.picks.A, key);

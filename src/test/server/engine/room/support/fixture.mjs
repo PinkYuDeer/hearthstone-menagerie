@@ -12,8 +12,8 @@ import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 export const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 export const at = '2026-11-07T12:10:00.000Z';
 export function room({ cat = false, phase = 'playing' } = {}) {
-  const input = { id: 'room', title: 'synthetic executor room', phase, revision: 0, roundNumber: 1,
-    meta: { baseScores: [9, 7, 6, 5, 4, 3, 2, 1] }, settings: {},
+  const input = { id: 'room', phase, revision: 0, roundNumber: 1,
+    meta: { title: 'synthetic executor room', baseScores: [9, 7, 6, 5, 4, 3, 2, 1] }, settings: {},
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1, sessionToken: `player-${id}`, membership: 'active' })),
     judges: [{ id: 'J', name: 'Judge' }], rounds: [], betaGameAttempts: [],
     current: { records: { draft: { ...createDraftRecords(), picks: cat ? { A: 'cat' } : {} },

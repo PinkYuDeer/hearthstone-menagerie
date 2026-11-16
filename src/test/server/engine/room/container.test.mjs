@@ -54,7 +54,7 @@ test('container transaction render failure rolls back every room and session aft
   const error = new Error('container result failed');
   const operation = { write(state) {
     return { sessions: { [f.judge.token]: { ...state.sessions[f.judge.token], name: 'ChangedJudge#2' } },
-      roomPatches: { [first.id]: { patch: { title: 'Changed first' } }, [second.id]: { patch: { title: 'Changed second' } } },
+      roomPatches: { [first.id]: { patch: { 'meta.title': 'Changed first' } }, [second.id]: { patch: { 'meta.title': 'Changed second' } } },
       result() { throw error; } };
   } };
   assert.throws(() => runContainer(f.engine, operation), thrown => thrown === error);
@@ -86,7 +86,7 @@ test('frozen read interfaces expose no-copy room/session views without blocking 
   assert.ok(Object.isFrozen(f.engine.roomStates()[created.id]));
   assert.ok(Object.isFrozen(f.engine.sessionStates()));
   assert.ok(Object.isFrozen(f.engine.findSession(f.judge.token)));
-  assert.throws(() => { f.engine.roomState(created.id).title = 'mutated'; }, TypeError);
+  assert.throws(() => { f.engine.roomState(created.id).meta.title = 'mutated'; }, TypeError);
   assert.throws(() => { f.engine.findSession(f.judge.token).name = 'mutated'; }, TypeError);
   // Read views are frozen in place, but command writes still operate on their own copies.
   const player = f.engine.createSession({ role: 'player', name: 'ReaderPlayer#1' });

@@ -19,7 +19,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
     }
     if (path === '/internal/feeder/rooms' && request.method === 'GET') {
       const rooms = Object.values(engine.roomStates()).filter(testRoom).map(room => ({
-        id: room.id, title: room.title, phase: room.phase, roundNumber: room.roundNumber,
+        id: room.id, title: room.meta?.title, phase: room.phase, roundNumber: room.roundNumber,
         players: (room.players ?? []).filter(player => (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8)
           .map(player => ({ seat: player.seat, name: player.name, testBot: player.testBot === true }))
           .sort((a, b) => a.seat - b.seat),

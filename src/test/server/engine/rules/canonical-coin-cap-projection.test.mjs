@@ -291,7 +291,7 @@ test('actual private-room clone preserves closed coin-cap and automatic-pool RAM
   const original = boundary.sourceInputs.filter(value => value.kind === 'snapshot').at(-1);
   const closed = sourceValue(privateRoom, original.origin);
   assert.deepEqual(closed, original.data); assert.strictEqual(sourceValue(privateRoom, original.origin), closed);
-  privateRoom.title = 'Local clone title'; privateRoom.players[0].name = 'Local clone player';
+  privateRoom.meta.title = 'Local clone title'; privateRoom.players[0].name = 'Local clone player';
   assert.deepEqual(engine.serialize(), before); assert.strictEqual(privateRoom.observationInputs, boundary);
   assert.equal(JSON.stringify(privateRoom).includes('resolveSourceValue'), false);
   assert.equal(JSON.stringify(privateRoom).includes('admittedSnapshotAdmissions'), false);

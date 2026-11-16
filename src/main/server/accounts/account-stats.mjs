@@ -94,7 +94,7 @@ function accountMatches(engine, name) {
   const matches = [];
   if (typeof name !== 'string' || !name.trim() || engine?.options?.isolatedDemo === true) return matches;
   const accountName = normalizedName(name);
-  const rooms = Object.values(roomStates(engine)).sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')) || String(a.id).localeCompare(String(b.id)));
+  const rooms = Object.values(roomStates(engine)).sort((a, b) => String(b.meta?.createdAt ?? '').localeCompare(String(a.meta?.createdAt ?? '')) || String(a.id).localeCompare(String(b.id)));
   for (const room of rooms) {
     if (room.betaTest?.enabled) continue;
     const players = allRoomPlayers(room).filter(player => normalizedName(player.name) === accountName);
@@ -151,8 +151,8 @@ function accountMatches(engine, name) {
     };
     matches.push({
       roomId: room.id,
-      joinCode: room.joinCode ?? null,
-      title: room.title,
+      joinCode: room.meta?.joinCode ?? null,
+      title: room.meta?.title,
       status: room.phase,
       role,
       roles: [players.length ? 'player' : null, isGod ? 'god' : null].filter(Boolean),

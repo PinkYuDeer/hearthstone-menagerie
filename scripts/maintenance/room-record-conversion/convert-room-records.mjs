@@ -56,7 +56,10 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   }
   assert.deepEqual(room.totals, input.totals, `${label}: totals changed`);
   assert.deepEqual(room.betaGameAttempts, input.betaGameAttempts, `${label}: deferred attempts changed`);
-  for (const [from, to] of [['plannedRounds', 'plannedGames'], ['baseScores', 'baseScores']]) if (own(room, from)) {
+  for (const [from, to] of [
+    ['plannedRounds', 'plannedGames'], ['baseScores', 'baseScores'], ['title', 'title'],
+    ['joinCode', 'joinCode'], ['createdAt', 'createdAt'],
+  ]) if (own(room, from)) {
     assert.ok(!own(room, 'meta') || plain(room.meta), `${label}: meta must be an object`);
     assert.equal(own(room.meta, to), false, `${label}: both old and new ${to}`);
     room.meta = { ...room.meta, [to]: room[from] };

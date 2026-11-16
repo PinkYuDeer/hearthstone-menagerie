@@ -74,7 +74,7 @@ export function extractionScenario(name = 'deer-playing') {
     player: index => room.players.find(player => player.seat === index + 1),
     id: index => scenario.player(index).id,
     admit(snapshot, options = {}) {
-      const at = new Date(Date.parse(room.createdAt) + 3_600_000 + 1000 * ++counter).toISOString();
+      const at = new Date(Date.parse(room.meta.createdAt) + 3_600_000 + 1000 * ++counter).toISOString();
       const result = admitSnapshot(room, snapshot, { at, id: () => `extraction-${++ids}`, observationRepository, ...options });
       room = result.room;
       return { changed: result.changed };

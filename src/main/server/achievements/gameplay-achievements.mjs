@@ -136,7 +136,7 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
     const players = new Map([...(room.formerPlayers ?? []), ...(room.players ?? [])]
       .filter(player => player?.id).map(player => [player.id, player]));
     const rounds = confirmedRounds(room), found = new Map();
-    const roomKey = room.id ?? room.joinCode ?? room.createdAt ?? 'legacy';
+    const roomKey = room.id ?? room.meta?.joinCode ?? room.meta?.createdAt ?? 'legacy';
     const remember = ({ name, id }, eventKey, earnedAt) => {
       if (!name) return;
       const definition = definitions[id];

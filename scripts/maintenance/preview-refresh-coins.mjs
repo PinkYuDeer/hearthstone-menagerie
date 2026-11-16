@@ -32,7 +32,7 @@ const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({
 const id = engine.createRoom(judge.token, {title: '刷新币 · 交互预览', plannedRounds: 3}).id;
 const room = () => engine.getPrivateRoom(id);
 // Keep the browser's preview link valid when resetting the disposable fixture.
-room().joinCode = '98N74R';
+room().meta.joinCode = '98N74R';
 const action = (actor, type, payload = {}) => engine.action(id, actor.token, {type, ...payload, revision: room().revision});
 actors.forEach((actor, index) => action(actor, 'join', {seat: index + 1}));
 action(judge, 'draw');
@@ -48,7 +48,7 @@ actors.slice(1).forEach(actor => action(actor, 'confirm_draw_animal', {
 // without advancing the first-round refresh preview that the user is reviewing.
 const pickId = engine.createRoom(judge.token, {title: '众选 · 就绪交互预览', plannedRounds: 3}).id;
 const pickRoom = () => engine.getPrivateRoom(pickId);
-pickRoom().joinCode = 'P1CK02';
+pickRoom().meta.joinCode = 'P1CK02';
 const pickAction = (actor, type, payload = {}) => engine.action(pickId, actor.token, {
   type, ...payload, revision: pickRoom().revision,
 });
@@ -87,7 +87,7 @@ const topic = discussions.create({...judge, name: developer.account.name}, {
 });
 const origin = `http://127.0.0.1:${port}`;
 const details = {
-  origin, room: `${origin}/arena?r=${room().joinCode}`, pickRoom: `${origin}/arena?r=${pickRoom().joinCode}`,
+  origin, room: `${origin}/arena?r=${room().meta.joinCode}`, pickRoom: `${origin}/arena?r=${pickRoom().meta.joinCode}`,
   coins: `${origin}/refresh-coins`,
   discussions: `${origin}/discussions?topic=${topic.id}`,
   accounts: {player: player.account.name, developer: developer.account.name, password},

@@ -1,11 +1,12 @@
 {
  "deer-playing": {
   "id": "fixture-000001",
-  "title": "guard public actions",
-  "joinCode": "999999",
   "judgeName": "GuardJudge#1001",
   "judgeSessionToken": "fixture-session-0001",
   "meta": {
+   "title": "guard public actions",
+   "joinCode": "999999",
+   "createdAt": "2026-01-01T08:00:02.000Z",
    "plannedGames": 3,
    "baseScores": [
     9,
@@ -22,7 +23,6 @@
   "revision": 47,
   "roundNumber": 2,
   "phase": "playing",
-  "createdAt": "2026-01-01T08:00:02.000Z",
   "players": [
    {
     "id": "fixture-000002",

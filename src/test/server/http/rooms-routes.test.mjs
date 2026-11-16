@@ -132,7 +132,7 @@ test('房间HTTP：列表/建房/短码读取与Bearer优先query、stream cooki
   const created = await h.request('/api/rooms', { actor: judge, body: { title: 'Created through HTTP' } });
   assert.equal(created.status, 201);
   const room = created.data.room;
-  assert.equal(JSON.parse(h.db.prepare('SELECT state FROM rooms WHERE id=?').get(room.id).state).title, room.title);
+  assert.equal(JSON.parse(h.db.prepare('SELECT state FROM rooms WHERE id=?').get(room.id).state).meta.title, room.title);
   assert.deepEqual(h.calls.slice(-2), [['presence', room.id, false], 'view']);
   const read = await h.request(`/api/rooms/${room.joinCode}?token=wrong-token`, { actor: judge });
   assert.equal(read.status, 200);

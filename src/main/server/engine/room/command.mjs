@@ -85,7 +85,7 @@ const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'r
 // leaves such as committed dice locks stay write-protected even for a deletion.
 /** @type {readonly string[]} */
 const DELETABLE_PATHS = Object.freeze([]);
-export const RECORD_PATHS = Object.freeze(['current', 'meta.plannedGames', 'meta.baseScores',
+export const RECORD_PATHS = Object.freeze(['current', 'meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt',
   ...rootFields.filter(key => !['id', 'revision', 'phase', 'meta'].includes(key)),
   ...observationFields.map(key => `current.records.observations.${key}`),
   ...receiptFields.map(key => `current.records.receipts.${key}`),
@@ -217,7 +217,7 @@ function immutableArchives(before, work, command) {
   }
 }
 const recordShapes = {
-  meta: ['plannedGames', 'baseScores'],
+  meta: ['plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt'],
   players: ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
     'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
   god: ['id', 'name', 'automatic'],

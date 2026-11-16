@@ -34,7 +34,7 @@ export function godServiceEvents(history) {
     if (room.phase === 'finished' && room.current
       && !rounds.some(round => round.number === room.roundNumber)) {
       rounds.push({ ...room.current, number: room.roundNumber,
-        confirmedAt: room.current.confirmedAt ?? room.finishedAt ?? room.updatedAt ?? room.createdAt });
+        confirmedAt: room.current.confirmedAt ?? room.finishedAt ?? room.updatedAt ?? room.meta?.createdAt });
     }
     for (const round of rounds) {
       if (!Number.isSafeInteger(round.number) || round.number < 1 || !finiteScore(round.godResult?.finalScore)) continue;
@@ -95,7 +95,7 @@ export function godBureauParticipation(history) {
       const rounds = (Array.isArray(room.rounds) ? room.rounds : []).filter(round => round?.confirmedAt);
       if (room.phase === 'finished' && room.current && !rounds.some(round => round.number === room.roundNumber)) {
         rounds.push({ ...room.current, number: room.roundNumber,
-          confirmedAt: room.current.confirmedAt ?? room.finishedAt ?? room.updatedAt ?? room.createdAt });
+          confirmedAt: room.current.confirmedAt ?? room.finishedAt ?? room.updatedAt ?? room.meta?.createdAt });
       }
       for (const round of rounds) {
         if (!Number.isSafeInteger(round.number) || round.number < 1) continue;

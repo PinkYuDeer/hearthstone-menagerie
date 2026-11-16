@@ -158,7 +158,7 @@ test('finished metadata actions leave every archived result byte unchanged and d
   f.act(f.judge, 'rename_room', { title: 'Finished renamed' });
   f.act(sessions[0], 'rename', { name: 'FinishedPlayer#1' });
   assert.deepEqual(f.engine.getPrivateRoom(f.room.id).rounds, archive); assert.equal(f.calls(), calls);
-  assert.equal(f.engine.getPrivateRoom(f.room.id).title, 'Finished renamed');
+  assert.equal(f.engine.getPrivateRoom(f.room.id).meta.title, 'Finished renamed');
 });
 
 test('replacement inherits frozen lineage totals, never writes an editable cumulative score', () => {

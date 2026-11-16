@@ -211,7 +211,7 @@ test('overlapping lock sets wait for every predecessor while an independent key 
   secondGate.resolve();
   await Promise.all([second, joined, following]);
   assert.deepEqual(order, ['a-start', 'b-start', 'c', 'a-fail', 'b-end', 'ab', 'a-next']);
-  assert.equal(f.engine.storedRoom(f.first.id).title, 'Joined lock operation');
+  assert.equal(f.engine.storedRoom(f.first.id).meta.title, 'Joined lock operation');
   assert.equal(f.mutationQueues.size, 0);
 });
 
@@ -229,7 +229,7 @@ test('the instance NO_MUTATION skips persistence and callbacks, and the function
   const created = await f.transaction(
     () => f.engine.createRoom(f.judge.token, { title: 'Function overload room' }), value => { committed = value.id; });
   assert.equal(committed, created.id);
-  assert.equal(JSON.parse(f.row(created.id)).title, 'Function overload room');
+  assert.equal(JSON.parse(f.row(created.id)).meta.title, 'Function overload room');
   // Full-state persistence is the existing startup path; it writes public-command-created state only.
   await f.transaction(null, () => f.engine.deleteSession(f.player.token), () => {}, { scope: 'sessions' });
   persistFullState(f.store, f.engine.serialize());
