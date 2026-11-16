@@ -233,6 +233,7 @@ room
   | `source_inputs`、`registration_inputs`、`penalty_inputs` 的来源文档与闭包校验 | 采集相关 | 阶段 05 任务 2；重新规定协议与存储，不迁旧采集数据。 |
   | `automatic-observations.mjs`、`automatic-coin-cap.mjs`、`kernel/execution-penalties.mjs` 的历史签名域旧来源字面值 | 采集相关；只用于维持旧证明，不参与业务来源判断 | 阶段 05；保留的具体位置在 3c 结果中单列。 |
   | `adapters/symbiosis-entry.mjs`、`adapters/coverage-records.mjs` | 非采集的内核运行算法 | 本阶段任务 7 搬入内核，不加入采集例外。 |
+  | `adapters/lion-evidence.mjs`（及 `rules/index.mjs` 的转出）、`room/commands/ingest.mjs` 的 `confirm_viper_target` 命令 | 阶段 03 之前就有的动物专属残留（2026-11-15 核验时点名） | 任务 7 判断：能归到狮子、蝮蛇各自定义的现在就搬；依赖页面登记方式的留阶段 04 任务 1，表里写明。 |
   | `kernel/coverage-reviews.mjs:18–26` 的 `loadAnimal` | 非采集的定义查找绕过了本次规则集，公开推导虚构定义时会抛错 | 本阶段任务 7 改为读取本次显式定义；性质测试没有借真实动物键绕过。 |
 
   - 在 `check-rules-boundaries.mjs` 加一条检查：`rules/kernel/` 和 `rules/animals/` 不导入 `rules/adapters/`。阶段 05 才处理的采集文件写成例外名单（见 3c 的调整 2），名单以外的导入一律算错。
