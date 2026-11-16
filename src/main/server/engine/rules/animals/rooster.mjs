@@ -431,7 +431,7 @@ export default defineAnimal({
             if (round.godResult?.boundPlayerId !== result.playerId
               || (confirmedForm ?? borrowed) !== 'rooster') continue;
             // 保留原归档的裁判名字回退，不套用猴子成就的更严格所有者门禁。
-            name = helpers.nameOf(round.godResult.judgeName ?? room.god?.name ?? room.judgeName);
+            name = helpers.nameOf(round.godResult.judgeName ?? room.god?.name ?? room.roster?.creator?.name);
             id = 'faux_five_virtues_rooster';
           } else {
             const picked = round.records?.draft?.picks?.[result.playerId];

@@ -1,8 +1,6 @@
 {
  "deer-playing": {
   "id": "fixture-000001",
-  "judgeName": "GuardJudge#1001",
-  "judgeSessionToken": "fixture-session-0001",
   "meta": {
    "title": "guard public actions",
    "joinCode": "999999",
@@ -51,6 +49,12 @@
      "dog",
      "koi"
     ]
+   }
+  },
+  "roster": {
+   "creator": {
+    "name": "GuardJudge#1001",
+    "sessionToken": "fixture-session-0001"
    }
   },
   "revision": 47,

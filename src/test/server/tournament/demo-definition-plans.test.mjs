@@ -23,7 +23,9 @@ test('动物demo上下文是无认证信息的只读快照，命令意图的owne
     own: [], purpose: 'report',
   });
   assert.equal(context.source.token, undefined);
+  assert.equal(f.input.roster.creator.sessionToken, f.judge.token);
   assert.equal(context.room.judgeSessionToken, undefined);
+  assert.equal(context.room.roster.creator.sessionToken, undefined);
   assert.ok(context.room.players.every(player => player.sessionToken === undefined));
   assert.equal(context.helpers.state, undefined);
   assert.equal(context.helpers.marked('unwritten'), false);

@@ -189,11 +189,14 @@ test('real facts + physicalRankings produce scores/notice/preparation without re
 });
 test('judge/player/observer DTO never exposes raw obligations, private facts, tokens or other player coin caps', () => {
   const input = room({ cat: true }); input.current.records.facts.achievementClaims = [{ playerId: 'A', coinCap: 99 }];
+  input.roster = { creator: { name: 'Judge', sessionToken: 'judge' } };
   const f = setup([command()], {}, input); f.act();
+  assert.equal(f.engine.storedRoom('room').roster.creator.sessionToken, 'judge');
   for (const token of ['judge', 'player-A', 'player-B', null]) {
     const dto = f.engine.getRoom('room', token);
     assert.equal(dto.current.obligationRecords, undefined); assert.equal(dto.current.obligations, undefined);
     assert.equal(dto.current.ruleProjection, undefined); assert.deepEqual(dto.current.ruleFacts, token === 'judge' ? input.current.records.facts.entries : []);
+    assert.equal(dto.roster, undefined); assert.equal(dto.judgeSessionToken, undefined);
     assert.equal(dto.players.some(row => row.sessionToken), false);
     assert.deepEqual(dto.current.achievementReports, token === 'judge' || token === 'player-A' ? [{ playerId: 'A', coinCap: 99, visibility: 'full' }] : []);
   }

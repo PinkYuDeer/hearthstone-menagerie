@@ -180,15 +180,19 @@ export function publicRoomSummary(room) {
 function publicSnapshot(room, options = {}) {
   // The single deep clone happens in projectVisibleRoom(); this pass only builds
   // a shallow record-shaped view and never mutates nested values.
-  const result = carryObservationBoundary({ ...room, ...pageMeta(room), current: { ...room.current } }, room);
+  const result = carryObservationBoundary({ ...room, ...pageMeta(room),
+    ...(Object.hasOwn(room.roster?.creator ?? {}, 'name') ? { judgeName: room.roster.creator.name } : {}),
+    ...(Object.hasOwn(room.roster ?? {}, 'hostName') ? { hostPlayerName: room.roster.hostName } : {}),
+    current: { ...room.current } }, room);
   delete result.meta;
+  delete result.roster;
+  delete result.judgeSessionToken;
   const archived = confirmedCurrentRound(room);
   if (archived) result.current = { ...result.current, rankings: clone(archived.rankings), results: clone(archived.results),
     skillResults: clone(archived.results), skillTrace: clone(archived.skillTrace), godResult: clone(archived.godResult) };
   else if (room.phase === 'settlement') result.current.rankings = room.current.skillResults.toSorted((left, right) => left.rank - right.rank).map(row => row.playerId);
   result.standingStats = standingStats(room);
   if (room.phase === 'finished') result.winnerIds = standingWinners(room, result.standingStats);
-  delete result.judgeSessionToken;
   delete result.offlineDepartures;
   delete result.betaGameAttempts;
   result.players = (result.players ?? []).map(({ sessionToken, ...player }) => player);

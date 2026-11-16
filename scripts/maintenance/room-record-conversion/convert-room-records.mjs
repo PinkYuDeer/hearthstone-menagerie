@@ -77,6 +77,22 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     delete room[from];
     changes.meta = (changes.meta ?? 0) + 1;
   }
+  for (const [from, path] of [
+    ['judgeName', ['creator', 'name']], ['judgeSessionToken', ['creator', 'sessionToken']], ['hostPlayerName', ['hostName']],
+  ]) if (own(room, from)) {
+    assert.ok(!own(room, 'roster') || plain(room.roster), `${label}: roster must be an object`);
+    let target = room.roster ??= {};
+    for (const key of path.slice(0, -1)) {
+      assert.ok(!own(target, key) || plain(target[key]), `${label}: roster.${key} must be an object`);
+      target = target[key] ??= {};
+    }
+    const key = path.at(-1);
+    assert.equal(own(target, key), false, `${label}: both old and new ${from}`);
+    target[key] = room[from];
+    delete room[from];
+    changes.roster = (changes.roster ?? 0) + 1;
+  }
+  if (own(room, 'lastJudgeChange')) { delete room.lastJudgeChange; changes.deleted = 1; }
   return { room, sections, changes, discarded, references, deferredAttempts: room.betaGameAttempts?.length ?? 0,
     changed: JSON.stringify(room) !== JSON.stringify(input) };
 }

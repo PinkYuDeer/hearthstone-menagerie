@@ -49,9 +49,12 @@ export interface RoomMeta {
   plannedGames?: number; baseScores?: number[]; title?: string; joinCode?: string; createdAt?: string; settings?: RoomSettings; testMode?: RoomTestMode;
   testRoom?: RoomTestConfiguration;
 }
+export interface RoomCreator { name?: string; sessionToken?: string | null }
+export interface RoomRoster { creator?: RoomCreator; hostName?: string }
 export interface DraftRoom {
   id: string; roundNumber: number;
   meta?: RoomMeta;
+  roster?: RoomRoster;
   observationInputs?: ObservationInputs;
   rounds: DraftRound[];
   current: { records: { draft: DraftRecords; declarations: DeclarationRecords; facts: FactRecords; decisions: InitializedDecisionRecords;
@@ -81,9 +84,8 @@ export type DraftLeafPatch = {
   [K in keyof DraftRecords as `current.records.draft.${K}`]?: DraftRecords[K];
 };
 type PendingCurrentPath = `current.${Exclude<keyof DraftRoom['current'], 'records' | 'god'> & string}`;
-type PendingRootPath = 'judgeName' | 'judgeSessionToken'
-  | 'roundNumber' | 'players' | 'formerPlayers' | 'judges' | 'god'
-  | 'seatHistory' | 'offlineDepartures' | 'lastMembershipChange' | 'lastJudgeChange' | 'hostPlayerName'
+type PendingRootPath = 'roundNumber' | 'players' | 'formerPlayers' | 'judges' | 'god'
+  | 'seatHistory' | 'offlineDepartures' | 'lastMembershipChange'
   | 'betaGameAttempts';
 export type DeclarationLeafPatch = {
   'current.records.declarations.uses'?: DeclarationRecords['uses'];
@@ -93,6 +95,7 @@ export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafP
   & { 'meta.plannedGames'?: RoomMeta['plannedGames']; 'meta.baseScores'?: RoomMeta['baseScores'];
     'meta.title'?: RoomMeta['title']; 'meta.joinCode'?: RoomMeta['joinCode']; 'meta.createdAt'?: RoomMeta['createdAt'];
     'meta.settings'?: RoomMeta['settings']; 'meta.testMode'?: RoomMeta['testMode']; 'meta.testRoom'?: RoomMeta['testRoom'];
+    'roster.creator'?: RoomRoster['creator']; 'roster.hostName'?: RoomRoster['hostName'];
     current?: DraftRoom['current']; rounds?: DraftRound[] };
 export interface DraftCommandResult { patch?: DraftRecordPatch; changed?: boolean }
 

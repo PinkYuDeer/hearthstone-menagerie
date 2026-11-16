@@ -85,8 +85,8 @@ const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'r
 // leaves such as committed dice locks stay write-protected even for a deletion.
 /** @type {readonly string[]} */
 const DELETABLE_PATHS = Object.freeze([]);
-export const RECORD_PATHS = Object.freeze(['current', 'meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom',
-  ...rootFields.filter(key => !['id', 'revision', 'phase', 'meta'].includes(key)),
+export const RECORD_PATHS = Object.freeze(['current', 'meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', 'roster.creator', 'roster.hostName',
+  ...rootFields.filter(key => !['id', 'revision', 'phase', 'meta', 'roster'].includes(key)),
   ...observationFields.map(key => `current.records.observations.${key}`),
   ...receiptFields.map(key => `current.records.receipts.${key}`),
   ...decisionFields.map(key => `current.records.decisions.${key}`), ...factFields.map(key => `current.records.facts.${key}`),
@@ -217,6 +217,8 @@ function immutableArchives(before, work, command) {
   }
 }
 const recordShapes = {
+  roster: ['creator', 'hostName'],
+  'roster.creator': ['name', 'sessionToken'],
   meta: ['plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom'],
   'meta.testMode': ['live', 'demo', 'tutorial'],
   'meta.testRoom': ['enabled', 'started', 'fullCompanionTest', 'requiredCompanions', 'identityRound'],

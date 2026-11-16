@@ -222,7 +222,7 @@ test('automatic test-room creation gates site options and human creator role wit
   const alice = f.player('Alice#1');
   const room = f.engine.createRoom(alice.token, { title: 'Synthetic automatic', settings: { betaTest: true } });
   const raw = f.engine.getPrivateRoom(room.id);
-  assert.equal(raw.hostPlayerName, alice.name); assert.equal(raw.god.automatic, true);
+  assert.equal(raw.roster.hostName, alice.name); assert.equal(raw.god.automatic, true);
   assert.deepEqual(raw.judges, []); assert.equal(raw.meta.testRoom.enabled, true);
   assert.equal(raw.meta.testRoom.started, false);
   assert.equal(raw.current.god.boundPlayerId, null);

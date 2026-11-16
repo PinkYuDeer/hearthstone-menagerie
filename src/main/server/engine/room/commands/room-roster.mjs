@@ -98,9 +98,8 @@ const declarationReceiptFields = ['id', 'operationId', 'replies', 'acknowledgedA
 const observationFields = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'];
 const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementFactOperations',
   'notificationConfirmations', 'executionConfirmations', 'obligations'];
-const rootFields = ['judgeName', 'judgeSessionToken',
-  'roundNumber', 'players', 'formerPlayers', 'judges',
-  'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName'];
+const rootFields = ['roundNumber', 'players', 'formerPlayers', 'judges',
+  'god', 'seatHistory', 'offlineDepartures', 'lastMembershipChange'];
 const currentFields = [];
 const godFields = [];
 /** @type {readonly (keyof import('../records/room-record-types.js').DraftRecords)[]} */
@@ -115,7 +114,7 @@ function recordValue(room, path) {
   if (path === 'current.records.receipts.declarationReceipts') return value?.map(use => select(use, declarationReceiptFields));
   return value;
 }
-const recordPaths = ['meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
+const recordPaths = ['meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', 'roster.creator', 'roster.hostName', ...observationFields.map(key => `current.records.observations.${key}`), ...receiptFields.map(key => `current.records.receipts.${key}`),
    ...decisionFields.map(key => `current.records.decisions.${key}`),
    ...factFields.map(key => `current.records.facts.${key}`), ...declarationPaths, ...rootFields,
    ...currentFields.map(key => `current.${key}`), ...draftFields.map(key => `current.records.draft.${key}`),
@@ -425,7 +424,7 @@ export const ROOM_ROSTER_COMMANDS = [
     if (room.players.some(item => item.id !== player.id && item.name === name)) fail('选手名字不能重复', 409);
     const previousPlayerName = player.name;
     player.name = name;
-    if (room.hostPlayerName && room.hostPlayerName === previousPlayerName) room.hostPlayerName = name;
+    if (room.roster?.hostName && room.roster.hostName === previousPlayerName) room.roster.hostName = name;
     const departure = room.offlineDepartures?.[player.id];
     if (departure) { departure.name = name; departure.playerSnapshot.name = name; }
     const session = ctx.sessions[player.sessionToken];

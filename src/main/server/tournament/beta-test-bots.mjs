@@ -54,7 +54,7 @@ export function fillBetaTestSeats(engine, room, actor) {
   const humans = room.players.filter(player => active(player) && !player.testBot);
   const sessionActor = engine.findSession(actor?.token);
   const judgeHost = room.meta.testRoom.fullCompanionTest === true && sessionActor?.role === 'judge' && engine.isJudge(room, sessionActor);
-  if (!judgeHost && (sessionActor?.role !== 'player' || sessionActor.name !== room.hostPlayerName
+  if (!judgeHost && (sessionActor?.role !== 'player' || sessionActor.name !== room.roster?.hostName
       || !humans.some(player => player.sessionToken === sessionActor.token))) fail(403, '请由本房间裁判或已入座房主补齐人机');
   if (!humans.length) fail(409, '至少需要一位真实选手');
   const playerIds = [];

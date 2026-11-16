@@ -174,7 +174,7 @@ test('persistExtra shares the room/session SQLite transaction; its failure resto
     assert.equal(f.reader.prepare('SELECT COUNT(*) AS count FROM acceptance_extras').get().count, 1);
   }, { persistExtra: extra(false) });
   assert.equal(result.session.name, 'RenamedJudge#3001');
-  for (const id of [f.first.id, f.second.id]) assert.equal(JSON.parse(f.row(id)).judgeName, 'RenamedJudge#3001');
+  for (const id of [f.first.id, f.second.id]) assert.equal(JSON.parse(f.row(id)).roster.creator.name, 'RenamedJudge#3001');
   assert.equal(published, 1);
 });
 

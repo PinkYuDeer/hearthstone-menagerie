@@ -31,7 +31,7 @@ export function commandTimingSpecimen(animalKey, rulesVersion) {
   if (animalKey === 'rooster') deaths.H = 10;
   const filler = ['mouse', 'deer', 'weasel', 'monkey', 'viper', 'flamingo', 'owl'];
   const room = { id: `timing-${animalKey}`,
-    judgeName: 'Synthetic Judge', judgeSessionToken: TOKEN,
+    roster: { creator: { name: 'Synthetic Judge', sessionToken: TOKEN } },
     phase: 'settlement', revision: 0, roundNumber: 2,
     meta: { title: `Synthetic ${animalKey} baseline`, joinCode: 'ABCDEF', createdAt: AT,
       plannedGames: 3, baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: { orderBasis: 'total' } },
