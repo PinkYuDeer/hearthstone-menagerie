@@ -1,6 +1,7 @@
 /** Minimal new command container; business commands are registered in steps 5–12.
  * It neither subclasses nor delegates to the retired old room engine. */
-import { initializeEngine, restoreEngine, snapshotEngine, queryRoom, querySession, queryRoomIds, queryRoomState,
+import { initializeEngine, restoreEngine, snapshotEngine, snapshotPersistentEngine, rollbackEngineState,
+  queryRoom, querySession, queryRoomIds, queryRoomState,
   queryRoomStates, queryStoredRoom, querySessionStates, queryOptionalSession, rollbackRoomState, rollbackSessionStates,
   runCommand, runContainer, queryOptions, runServerCommand, runIngestCommand } from '#server/engine/room/command.mjs';
 import { randomInt } from 'node:crypto';
@@ -24,7 +25,11 @@ export class RoomEngine {
     Object.preventExtensions(this);
   }
   action(id, token, payload = {}, capability = null) { return runCommand(this, id, token, payload, capability); }
-  serialize() { return { version: 1, ...snapshotEngine(this) }; }
+  /** Save inputs only; projections are rebuilt when durable state is restored. */
+  serialize() { return { version: 1, ...snapshotPersistentEngine(this) }; }
+  /** Failed-save checkpoint includes the last committed in-memory projections. */
+  checkpoint() { return { version: 1, ...snapshotEngine(this) }; }
+  rollback(state) { rollbackEngineState(this, state); }
   restore(state) { restoreEngine(this, state); }
   session(token) { return querySession(this, token); }
   createSession(payload = {}) { return runContainer(this, ROOM_CONTAINER_COMMANDS.createSession, payload); }
@@ -82,8 +87,7 @@ export class RoomEngine {
   }
   getPrivateRoom(id) { return queryRoom(this, id, null, true); }
   getRoom(id, token = null) { return queryRoom(this, id, token); }
-  /** Frozen, no-copy reads. Mutating these views throws instead of silently
-   * changing a discarded copy; persistence may serialize them directly. */
+  /** Frozen RAM views retain the last committed projection for reads and rollback. */
   roomIds() { return queryRoomIds(this); }
   roomState(id) { return queryRoomState(this, id); }
   /** Frozen stored record without a copy; never edit it (write through commands). */

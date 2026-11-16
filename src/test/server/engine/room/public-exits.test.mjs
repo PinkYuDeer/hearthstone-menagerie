@@ -106,16 +106,16 @@ function fixture(phase = 'playing') {
   const f = setup([write, deliver], { capabilities: { delivery }, observationRepository }, input(phase, observationRepository));
   f.act('record_public_exit_inputs', { operationId: 'public-exit-record-operation' });
   f.act('deliver_public_exit', {}, null, delivery); f.calls.length = 0;
-  const state = f.engine.serialize();
-  assert.ok(Object.values(state.rooms.room.current.obligations).some(row => row.useId === 'cat-use' && row.kind === 'notify'
+  const state = f.engine.roomState('room');
+  assert.ok(Object.values(state.current.obligations).some(row => row.useId === 'cat-use' && row.kind === 'notify'
     && row.state === 'completed' && row.audience.includes('B')), 'the collaborator has a genuine delivered canonical notification');
   return f;
 }
 const identity = token => token?.startsWith('player-') ? token.slice(7) : null;
 function immutableQueries(f, check) {
-  const before = f.engine.serialize();
+  const before = f.engine.checkpoint();
   for (const token of actors) check(f.engine.getRoom('room', token), token, before.rooms.room);
-  assert.equal(f.calls.length, 0, 'public queries do not derive'); assert.deepEqual(f.engine.serialize(), before);
+  assert.equal(f.calls.length, 0, 'public queries do not derive'); assert.deepEqual(f.engine.checkpoint(), before);
 }
 
 for (const phase of phases) for (const token of ['player-D', null])
@@ -126,7 +126,7 @@ for (const phase of phases) for (const token of ['player-D', null])
   });
 for (const token of ['player-D', null])
   test(`ROOM3 direct confirmed/${token ?? 'anonymous'}: a real archived reference does not disclose the judge input`, () => {
-    const f = fixture('settlement'), saved = f.engine.serialize();
+    const f = fixture('settlement'), saved = f.engine.checkpoint();
     saved.rooms.room.rounds.push({ ...structuredClone(saved.rooms.room.current), number: 1, confirmedAt: at });
     f.engine.restore(saved); f.calls.length = 0;
     const before = f.engine.serialize(), dto = f.engine.getRoom('room', token);
@@ -267,7 +267,7 @@ test('public exits live page selection preview: owner selected metadata stays us
 });
 
 test('public exits confirmed archives: manual/fact/supplement/binding permissions still apply and raw archive/current/attempt never change', () => {
-  const f = fixture('settlement'), saved = f.engine.serialize(), current = saved.rooms.room.current;
+  const f = fixture('settlement'), saved = f.engine.checkpoint(), current = saved.rooms.room.current;
   saved.rooms.room.rounds.push({ ...structuredClone(current), number: 1, confirmedAt: at, results: structuredClone(current.skillResults) });
   f.engine.restore(saved); f.calls.length = 0;
   immutableQueries(f, (dto, token, raw) => {
@@ -286,7 +286,7 @@ test('public exits confirmed archives: manual/fact/supplement/binding permission
 });
 
 test('public exits frozen unknown schema defense: public root/current/companion children are bounded, private stored values remain intact', () => {
-  const f = fixture('settlement'), saved = f.engine.serialize(); saved.rooms.room.phase = 'finished';
+  const f = fixture('settlement'), saved = f.engine.checkpoint(); saved.rooms.room.phase = 'finished';
   saved.rooms.room.unknownPrivate = { secret: 'root' }; saved.rooms.room.current.unknownPrivate = { secret: 'current' };
   saved.rooms.room.formalCompanion = { unknownPrivate: { secret: 'formal' } };
   saved.rooms.room.current.skills = [{ id: 'own-use', ingestHawkSuspended: 'private-old-marker' }];

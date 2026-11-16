@@ -4,6 +4,7 @@
 /** @typedef {import('./records/receipt-record-types.js').DeliveryReceiptInput} DeliveryReceiptInput */
 /** The sole derivation boundary. Commands return record patches, never results. */
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { ROOT_RECORD_FIELDS, persistentRoom } from '#server/engine/room/records/persistence.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { isSourceTriggerEvidence } from '#server/engine/room/records/source-input-validation.mjs';
@@ -52,7 +53,7 @@ function copyRoom(room) {
   for (const key of ARCHIVE_KEYS) if (own(result, key)) readonly(result[key]);
   return result;
 }
-/** @template T @param {T} object @param {string[]} keys @returns {Partial<T>} */
+/** @template T @param {T} object @param {readonly string[]} keys @returns {Partial<T>} */
 const select = (object, keys) => /** @type {Partial<T>} */ (
   Object.fromEntries(keys.filter(key => own(object, key)).map(key => [key, copy(object[key])])));
 const encoded = value => canonicalText(value);
@@ -60,10 +61,7 @@ const scopeOf = room => ({ roomId: room.id, roomRound: room.roundNumber,
   attemptId: room.current?.records.observations.attempt?.id ?? room.current?.records.observations.scope?.attemptId ?? null,
   gameUuid: room.current?.records.observations.scope?.gameUuid ?? null });
 const currentFields = ['records'];
-const rootFields = ['id', 'title', 'joinCode', 'judgeName', 'judgeSessionToken', 'plannedRounds', 'baseScores',
-  'orderBasis', 'revision', 'roundNumber', 'phase', 'createdAt', 'players', 'formerPlayers', 'judges', 'god',
-  'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'lastJudgeChange', 'hostPlayerName', 'settings',
-  'betaTest', 'liveTest', 'demo', 'tutorial'];
+const rootFields = ROOT_RECORD_FIELDS;
 const godFields = [];
 const draftFields = ['rulesVersion', 'bans', 'banConfirmations', 'picks', 'pickConfirmations', 'drawStartedAt',
   'drawConfirmations', 'refreshes', 'abilitySelections', 'godAnimalKey', 'godChosenAt'];
@@ -205,7 +203,8 @@ function allocateGenerations(work, wanted, at, id) {
     if (record.generation !== row.generation) throw new TypeError('Obligation generation diverged');
   }
   work.current.records.receipts.obligations = next;
-  return projected;
+  // Project the committed ledger, not the reconciliation's transient retirement snapshots.
+  return reconcileObligations(wanted, recordedObligations(next, scope));
 }
 function immutableArchives(before, work, command) {
   const checks = [['rounds', before.rounds ?? [], work.rounds ?? []], ['betaGameAttempts', before.betaGameAttempts ?? [], work.betaGameAttempts ?? []]];
@@ -480,7 +479,17 @@ function rebuildEngine(engine, state = {}) {
   }
   rt.state = next;
 }
+/** Detached last-committed RAM state for read consumers and failed-commit rollback. */
 export function snapshotEngine(engine) { return copy(runtime(engine).state); }
+/** Durable room inputs; live projection fields never cross the save boundary. */
+export function snapshotPersistentEngine(engine) {
+  const { rooms, ...state } = runtime(engine).state;
+  return { ...copy(state), rooms: Object.fromEntries(Object.entries(rooms).map(([id, room]) => [id, persistentRoom(room)])) };
+}
+/** Roll back a trusted RAM checkpoint without deriving or allocating new inputs. */
+export function rollbackEngineState(engine, state) {
+  runtime(engine).state = copy({ sessions: state.sessions, rooms: state.rooms, operations: state.operations });
+}
 export function queryOptions(engine) { return Object.freeze({ ...runtime(engine).options }); }
 function patchSessions(previous, changes = {}) {
   if (!Object.keys(changes ?? {}).length) return previous;
@@ -508,7 +517,7 @@ function readRoom(engine, roomId, supplied = null, privateView = false) {
 export function querySession(engine, token) {
   const session = lookup(runtime(engine).state.sessions, token); if (!session) reject('请先选择身份登录', 403); return copy(session);
 }
-/** Frozen, no-copy read views for the server's persistence/scan paths. */
+/** Frozen, no-copy RAM views for server reads, rollback and post-commit diagnostics. */
 export function queryRoomIds(engine) {
   return Object.freeze(Object.keys(runtime(engine).state.rooms));
 }

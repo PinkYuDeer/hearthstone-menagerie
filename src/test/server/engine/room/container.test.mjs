@@ -75,7 +75,7 @@ test('container definitions cannot smuggle root projections or archived edits th
 
 test('frozen read interfaces expose no-copy room/session views without blocking later commands', () => {
   const f = setup(), created = f.engine.createRoom(f.judge.token, { title: 'Read view room' });
-  const snapshot = f.engine.serialize();
+  const snapshot = f.engine.checkpoint();
   assert.deepEqual(f.engine.roomIds(), [created.id]);
   assert.equal(JSON.stringify(f.engine.roomState(created.id)), JSON.stringify(snapshot.rooms[created.id]));
   assert.equal(f.engine.roomState('missing'), null);

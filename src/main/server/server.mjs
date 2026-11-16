@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
-import { loadState, openRoomStore, persistRoomTransition, persistFullState, createRoomTransactions }
+import { loadState, openRoomStore, persistRoomTransition, createRoomTransactions }
   from '#server/http/room-store.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { RoomEngine } from "#server/engine/room/engine.mjs";
@@ -130,18 +130,6 @@ export async function createServer(options = {}) {
   const { queueMutation, transaction, NO_MUTATION, mutationQueues } = createRoomTransactions({ engine, store });
   // Read-only paths use the frozen stored record instead of a full private copy.
   const storedRoom = id => engine.storedRoom(id);
-  // Persist aliases and repaired legacy seats/draft rosters before sharing a room.
-  if (Object.values(savedState.rooms ?? {}).some(room => {
-    const restored = storedRoom(room.id);
-    const rosterChanged = ['pickOrder', 'banOrder'].some(key => {
-      const before = room.current?.[key] ?? [], after = restored.current?.[key] ?? [];
-      return before.length !== after.length || before.some((id, index) => id !== after[index]);
-    });
-    const draftTurnChanged = room.current?.draftTurnId !== restored.current?.draftTurnId
-      || JSON.stringify(room.current?.lockedPickIds ?? []) !== JSON.stringify(restored.current?.lockedPickIds ?? []);
-    return room.joinCode !== restored.joinCode || rosterChanged || draftTurnChanged || room.players?.some(player =>
-      player.pendingSeatRelease || player.membership === 'left' && restored.players.some(item => item.id === player.id && item.membership === 'active'));
-  })) persistFullState(store, engine.serialize());
   // Discussions, accounts and the other stores share the room database.
   const discussionDb = store.db;
   const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed);

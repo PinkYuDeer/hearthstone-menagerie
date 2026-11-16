@@ -7,14 +7,14 @@ import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { temporaryRoot } from '#server/paths.mjs';
 import { room as physicalRoom, sessions as physicalSessions } from '#test/server/engine/room/support/fixture.mjs';
-import { loadState, openRoomStore, persistFullState, createRoomTransactions } from '#server/http/room-store.mjs';
+import { loadState, openRoomStore, persistRoomTransition, persistFullState, createRoomTransactions } from '#server/http/room-store.mjs';
 
-async function fixture(t) {
+async function fixture(t, state = {}) {
   const root = join(temporaryRoot, 'tmp', 'beta-room-store');
   await mkdir(root, { recursive: true });
   const directory = await mkdtemp(join(root, 'case-'));
   let ids = 0, codes = 0;
-  const engine = new RoomEngine({}, {
+  const engine = new RoomEngine(state, {
     id: () => `store-event-${++ids}`, joinCodeRandomInt: max => codes++ % max,
     now: () => '2026-11-11T12:00:00.000Z',
   });
@@ -24,13 +24,19 @@ async function fixture(t) {
   const player = engine.createSession({ role: 'player', name: 'StorePlayer#1002' });
   engine.action(first.id, player.token, { type: 'join', seat: 1, revision: first.revision });
   const dataFile = join(directory, 'rooms.json');
-  await writeFile(dataFile, JSON.stringify(engine.serialize()));
+  await writeFile(dataFile, JSON.stringify(engine.checkpoint()));
   const sqliteFile = join(directory, 'rooms.sqlite');
   const store = openRoomStore(sqliteFile, await loadState(dataFile));
   const reader = new DatabaseSync(sqliteFile, { readOnly: true });
-  t.after(async () => {
+  let closed = false;
+  const close = () => {
+    if (closed) return;
     reader.close();
     store.db.close();
+    closed = true;
+  };
+  t.after(async () => {
+    close();
     if (!resolve(directory).startsWith(resolve(root) + sep)) throw new Error('Test cleanup escaped its own root');
     await rm(directory, { recursive: true, force: true });
   });
@@ -39,8 +45,43 @@ async function fixture(t) {
     { type, ...fields, revision: engine.storedRoom(id).revision });
   const row = id => reader.prepare('SELECT state FROM rooms WHERE id = ?').get(id)?.state;
   const session = token => reader.prepare('SELECT state FROM sessions WHERE token = ?').get(token)?.state;
-  return { engine, judge, player, first, second, store, reader, act, row, session, ...unit };
+  return { engine, judge, player, first, second, store, reader, sqliteFile, close, act, row, session, ...unit };
 }
+
+test('active room persistence shares one input-only boundary across import, incremental and full writes; restart restores every view', async t => {
+  const input = physicalRoom({ cat: true });
+  const f = await fixture(t, { rooms: { [input.id]: input }, sessions: physicalSessions() });
+  const inputOnly = path => {
+    const saved = JSON.parse(f.row(input.id));
+    assert.deepEqual(Object.keys(saved.current), ['records'], path);
+    assert.equal(Object.hasOwn(saved, 'totals'), false, path);
+    assert.equal(Object.hasOwn(saved, 'winnerIds'), false, path);
+    assert.deepEqual(saved.current.records, f.engine.storedRoom(input.id).current.records, path);
+    return saved;
+  };
+  inputOnly('initial import');
+  await f.transaction(input.id, () => f.engine.action(input.id, 'judge',
+    { type: 'rank', playerId: 'A', rank: 1, revision: f.engine.storedRoom(input.id).revision }));
+  inputOnly('incremental commit');
+  persistFullState(f.store, f.engine.checkpoint());
+  const saved = inputOnly('full write');
+  const views = engine => ({ private: engine.getPrivateRoom(input.id), judge: engine.getRoom(input.id, 'judge'),
+    player: engine.getRoom(input.id, 'player-A'), public: engine.getRoom(input.id) });
+  const before = views(f.engine), storedBefore = f.row(input.id);
+  assert.equal(before.private.current.rankings[0], 'A');
+  assert.ok(before.private.current.notices.length > 0);
+  f.store.db.exec(`CREATE TRIGGER reject_projection_only_update BEFORE UPDATE ON rooms
+    BEGIN SELECT RAISE(ABORT, 'restoring projections rewrote room inputs'); END`);
+  f.close();
+  const reopened = openRoomStore(f.sqliteFile, {});
+  try {
+    assert.deepEqual(reopened.state.rooms[input.id], saved);
+    const rebuilt = new RoomEngine(reopened.state, { now: () => '2026-11-11T12:00:00.000Z' });
+    assert.deepEqual(views(rebuilt), before);
+    persistRoomTransition(reopened, null, reopened.state, rebuilt.checkpoint());
+    assert.equal(reopened.db.prepare('SELECT state FROM rooms WHERE id = ?').get(input.id).state, storedBefore);
+  } finally { reopened.db.close(); }
+});
 
 // These checks cover SQLite/queue orchestration, not the engine's own command rollback.
 test('session-only commits create/delete sessions without rewriting rooms; failed extra restores sessions and the queue continues', async t => {
@@ -108,7 +149,7 @@ test('trackSessions persists the renamed player session with its one room and le
 test('persistExtra shares the room/session SQLite transaction; its failure restores global memory and its callback runs only after commit', async t => {
   const f = await fixture(t);
   f.store.db.exec('CREATE TABLE acceptance_extras (value TEXT NOT NULL)');
-  const before = f.engine.serialize();
+  const before = f.engine.checkpoint(), visibleBefore = f.engine.getRoom(f.first.id, f.judge.token);
   const rowsBefore = [f.row(f.first.id), f.row(f.second.id), f.session(f.judge.token)];
   const error = new Error('persistExtra original error');
   let published = 0;
@@ -122,7 +163,8 @@ test('persistExtra shares the room/session SQLite transaction; its failure resto
     if (fail) throw error;
   };
   await assert.rejects(f.transaction(null, rename, () => { published++; }, { persistExtra: extra(true) }), thrown => thrown === error);
-  assert.deepEqual(f.engine.serialize(), before);
+  assert.deepEqual(f.engine.checkpoint(), before, 'global rollback restores the complete RAM projection');
+  assert.deepEqual(f.engine.getRoom(f.first.id, f.judge.token), visibleBefore);
   assert.deepEqual([f.row(f.first.id), f.row(f.second.id), f.session(f.judge.token)], rowsBefore);
   assert.equal(f.reader.prepare('SELECT COUNT(*) AS count FROM acceptance_extras').get().count, 0);
   assert.equal(published, 0);
@@ -214,7 +256,9 @@ test('physical conflict logging follows committed facts, deduplicates unchanged 
   const f = await conflictFixture(t), logs = [];
   t.mock.method(console, 'error', (...args) => {
     const stored = JSON.parse(f.row(f.physicalId));
-    assert.equal(stored.current.ruleProjection.lifecycle.physicalConflicts.length, 1, 'log sees a committed row');
+    const committed = f.engine.storedRoom(f.physicalId);
+    assert.equal(stored.revision, committed.revision, 'log sees the committed revision');
+    assert.deepEqual(stored.current.records.facts, committed.current.records.facts, 'log sees the committed raw facts');
     logs.push([args[0], JSON.parse(args[1])]);
   });
   await f.transact('set_elimination_round', { playerId: 'C', gameRound: 20 });

@@ -47,7 +47,7 @@ if (directory && testFile && selected.has(testFile) && process.env.NODE_TEST_CON
     for (const engine of engines) {
       if (builders?.has(engine)) continue; // only built a shared test save
       let rooms;
-      try { rooms = Object.values(engine.serialize().rooms ?? {}); } catch { continue; }
+      try { rooms = Object.values(engine.roomStates()); } catch { continue; }
       snapshot.push(rooms.map(roomScores));
     }
     const key = relative(repositoryRoot, testFile).split('\\').join('/');

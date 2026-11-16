@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { persistRoomTransition } from '#server/http/room-store.mjs';
+import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 
@@ -143,8 +144,11 @@ for (const failurePoint of ['source insert', 'after source insert']) {
     const { repo, db } = fixture(t, true), checkpoint = repo.checkpoint(), document = directDocument();
     const reference = committed(repo, document);
     db.exec('CREATE TABLE rooms(id TEXT PRIMARY KEY,state TEXT NOT NULL)');
-    const before = { rooms: { room: { id: 'room', revision: 1 } } };
-    const after = { rooms: { room: { id: 'room', revision: 2, sourceRefs: [reference] } } };
+    const before = { rooms: { room: { id: 'room', phase: 'playing', revision: 1,
+      current: { records: { observations: createObservationRecords() } } } } };
+    const after = structuredClone(before);
+    after.rooms.room.revision++;
+    after.rooms.room.current.records.observations.sources.push(reference);
     db.prepare('INSERT INTO rooms(id,state) VALUES(?,?)').run('room', JSON.stringify(before.rooms.room));
     if (failurePoint === 'source insert') db.exec(`CREATE TRIGGER reject_observation BEFORE INSERT ON room_observation_sources
       BEGIN SELECT RAISE(ABORT, 'observation source write failed'); END`);

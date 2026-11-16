@@ -40,7 +40,7 @@ function assertScoresHidden(dto) {
 for (const phase of ['pregame', 'playing', 'postgame']) for (const animal of ['skunk', 'panda'])
   test(`privacy ${animal}/${phase}: all nonjudge views hide current scores, God identity and secret trace; judge retains results`, () => {
     const f = setup([command()], {}, privateGod(animal, phase));
-    const state = f.engine.serialize(), privateRoom = state.rooms.room;
+    const state = f.engine.serialize(), privateRoom = f.engine.roomState('room');
     assert.equal(privateRoom.current.skillResults.length, 8, 'the real score output exists before redaction');
     assert.ok(privateRoom.current.skillTrace.length > 0, 'the real rule trace is not a missing-value fixture');
     assert.equal(privateRoom.current.godResult.borrowedAnimalKey, animal);
@@ -72,7 +72,7 @@ for (const phase of ['pregame', 'playing', 'postgame']) for (const animal of ['s
 for (const phase of ['settlement', 'finished']) for (const animal of ['skunk', 'panda'])
   test(`privacy ${animal}/${phase}: revealed scores and frozen archive stay public; coin caps remain private`, () => {
     const f = setup([command()], {}, privateGod(animal, 'settlement'));
-    const saved = f.engine.serialize(), current = saved.rooms.room.current;
+    const saved = f.engine.checkpoint(), current = saved.rooms.room.current;
     saved.rooms.room.phase = phase;
     saved.rooms.room.rounds = [{ number: 1, records: structuredClone(current.records), confirmedAt: at,
       rankings: [...ids], results: structuredClone(current.skillResults), skillTrace: structuredClone(current.skillTrace),
