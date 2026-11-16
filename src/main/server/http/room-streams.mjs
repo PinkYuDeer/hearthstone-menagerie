@@ -41,7 +41,7 @@ export function createRoomStreams({ getRoom, storedRoom, actorForToken, viewerFo
       // The token is only needed in private attachment URLs. Cache the marker
       // for all tabs of the same viewer and restore their own token on wire.
       const projectedRoom = getRoom(room.id, token ?? null);
-      const projected = refreshRoomProjection(projectedRoom, projectedRoom, viewer);
+      const projected = refreshRoomProjection(projectedRoom, room.id, viewer);
       data = JSON.stringify({ room: projected });
       if (token) data = data.replaceAll(token, SSE_TOKEN_MARKER);
       roomCache.views.set(key, data);

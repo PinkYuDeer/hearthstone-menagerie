@@ -18,34 +18,34 @@ export function createRoomView({ storedRoom, session, isJudge, getRoom, getPriva
     return { isJudge: judge, playerId: player?.id ?? null, token: actor.token ?? null };
   }
 
-  function viewRoom(room, token) {
-    const id = room.id, privateRoom = storedRoom(id), actor = actorForToken(token);
+  function viewRoom(id, token) {
+    const privateRoom = storedRoom(id), actor = actorForToken(token);
     const viewer = viewerFor(privateRoom, actor);
     // The command layer already projects visibility (including private
     // attachment token URLs); only presence/live overlays are added here.
     const projected = getRoom(id, token ?? null);
-    return refreshRoomProjection(projected, projected, viewer);
+    return refreshRoomProjection(projected, id, viewer);
   }
 
-  function refreshRoomProjection(projected, room, viewer) {
-    room = getPrivateRoom(room.id);
-    const selections = companionSelections(room.id);
+  function refreshRoomProjection(projected, id, viewer) {
+    const room = getPrivateRoom(id);
+    const selections = companionSelections(id);
     const selectionPreviews = selections.length && (viewer.isJudge || room.players.some(player => player.id === viewer.playerId
       && (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8))
       ? projectRoomSelections(room, selections, viewer) : undefined;
-    const connections = companionConnections(room.id);
+    const connections = companionConnections(id);
     if (connections.length) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, connections };
-    const party = projectRoomParty(companionParty(room.id), room, viewer);
+    const party = projectRoomParty(companionParty(id), room, viewer);
     if (party) projected.formalCompanion = { ...projected.formalCompanion, party };
     if (selectionPreviews) projected.formalCompanion = { ...projected.formalCompanion, selectionPreviews };
-    const matchmakingReports = companionMatchmaking(room.id);
+    const matchmakingReports = companionMatchmaking(id);
     const matchmaking = projectRoomMatchmaking(room, matchmakingReports, { hasSelections: selections.length > 0 });
     if (matchmaking) projected.formalCompanion = { ...projected.formalCompanion, matchmaking };
     const liveStage = projectLiveStage(room, { selections, matchmaking: matchmakingReports });
     if (liveStage) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, liveStage };
     if (betaTestRoomsEnabled && viewer.isJudge && room.meta?.phase === 'lobby' && !room.meta?.testRoom) projected.testBotsAvailable = true;
     if (refreshCoinsEnabled && viewer.playerId && !room.meta?.testRoom?.enabled) {
-      projected.animalRefresh = animalRefreshAvailability(storedRoom(room.id), viewer.playerId);
+      projected.animalRefresh = animalRefreshAvailability(storedRoom(id), viewer.playerId);
     }
     // Receipts are an internal retry contract; only their owner needs the key.
     for (const receipt of projected.current?.animalRefreshes ?? []) {

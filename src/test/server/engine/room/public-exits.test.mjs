@@ -258,7 +258,7 @@ test('public exits live page selection preview: owner selected metadata stays us
   const view = createRoomView({ storedRoom: id => f.engine.storedRoom(id), session: token => f.engine.session(token),
     isJudge: (_room, actor) => actor.role === 'judge', getRoom: (id, token) => f.engine.getRoom(id, token), getPrivateRoom: id => f.engine.getPrivateRoom(id),
     companionSelections: () => selections, companionConnections: () => [], companionParty: () => null, companionMatchmaking: () => [], projectLiveStage: () => null });
-  const before = f.engine.serialize(), own = view.viewRoom({ id: 'room' }, 'player-A'), anonymous = view.viewRoom({ id: 'room' }, null);
+  const before = f.engine.serialize(), own = view.viewRoom('room', 'player-A'), anonymous = view.viewRoom('room', null);
   assert.equal(own.formalCompanion.rosterStatus.players.find(row => row.playerId === 'B').heroCardId, 'HERO_B');
   assert.deepEqual(own.formalCompanion.selectionPreviews.players.map(row => row.playerId), ['A']);
   // The old owner preview preserves synthetic unknown card metadata.

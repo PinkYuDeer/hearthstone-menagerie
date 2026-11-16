@@ -51,19 +51,19 @@ test('view construction does not call injected dependencies; only an active clai
 
 test('HTTP view overlays the public projection only; retry keys remain owner-only and god reset remains judge-only', () => {
   const f = fixture(), before = structuredClone(f.privateRoom);
-  const owner = f.view.viewRoom({ id: 'room' }, 'owner-token');
+  const owner = f.view.viewRoom('room', 'owner-token');
   assert.deepEqual(owner.formalCompanion, { enabled: true,
     connections: [{ playerId: 'owner', connected: true }], liveStage: { stage: 'waiting_start' } });
   assert.deepEqual(owner.current.animalRefreshes, [
     { playerId: 'owner', operationId: 'own-retry' }, { playerId: 'other' },
   ]);
   assert.equal(owner.testBotsAvailable, undefined);
-  const judge = f.view.viewRoom({ id: 'room' }, 'judge-token');
+  const judge = f.view.viewRoom('room', 'judge-token');
   assert.deepEqual(judge.current.animalRefreshes, [
     { playerId: 'owner', godSelectionReset: true }, { playerId: 'other', godSelectionReset: true },
   ]);
   assert.equal(judge.testBotsAvailable, true);
-  const observer = f.view.viewRoom({ id: 'room' });
+  const observer = f.view.viewRoom('room');
   assert.deepEqual(observer.current.animalRefreshes, [{ playerId: 'owner' }, { playerId: 'other' }]);
   assert.deepEqual(f.privateRoom, before);
   const liveRooms = f.calls.filter(call => call[0] === 'live').map(call => call[1]);

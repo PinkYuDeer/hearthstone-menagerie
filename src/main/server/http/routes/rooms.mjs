@@ -27,7 +27,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
         requireBattleTag(engine.session(bearer(request)));
         const payload = await bodyJson(request);
         const room = await transaction(() => engine.createRoom(bearer(request), payload), room => synchronizePresence(room.id));
-        json(response, 201, { room: viewRoom(room, bearer(request)) });
+        json(response, 201, { room: viewRoom(room.id, bearer(request)) });
         return true;
       }
       json(response, 405, { error: '请求方法不支持' });
@@ -100,12 +100,12 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
         startJudgeTestBots(engine, id, actor);
         return engine.getRoom(id);
       }, room => publish(room), { trackSessions: true });
-      json(response, 200, { room: viewRoom(result, bearer(request)) });
+      json(response, 200, { room: viewRoom(id, bearer(request)) });
       return true;
     }
     if (!subroute && request.method === 'GET') {
       const token = bearer(request) ?? url.searchParams.get('token');
-      const room = viewRoom(engine.getRoom(id), token);
+      const room = viewRoom(id, token);
       const streamId = setStreamCookie(request, response, id, token);
       json(response, 200, { room, ...(streamId ? { streamId } : {}) });
       return true;
@@ -175,7 +175,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
             archiveRoom(id, archive);
           }
         } });
-        json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: viewRoom(result, bearer(request)),
+        json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: viewRoom(id, bearer(request)),
           ...(payload.type === 'refresh_animal' ? { refreshCoinWallet: refreshCoins.wallet(request.account.id) } : {}) });
         return true;
       };

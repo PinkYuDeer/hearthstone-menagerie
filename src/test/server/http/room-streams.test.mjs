@@ -41,8 +41,8 @@ function fixture(t, extra = {}) {
     storedRoom: id => { calls.push(['stored', id]); return current; },
     actorForToken: token => token ? { token, role: token.startsWith('judge') ? 'judge' : 'player' } : null,
     viewerFor: (_room, actor) => ({ isJudge: actor?.role === 'judge', playerId: actor?.role === 'player' ? 'owner' : null }),
-    refreshRoomProjection: (projected, room, viewer) => {
-      assert.equal(projected, room);
+    refreshRoomProjection: (projected, id, viewer) => {
+      assert.equal(projected.id, id);
       calls.push(['overlay', viewer]);
       return { ...projected, overlay };
     },

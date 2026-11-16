@@ -58,7 +58,7 @@ async function fixture(t, { authenticated = false, engine = new RoomEngine(), re
       return () => null;
     },
     loadRuleEvidence: () => undefined,
-    viewRoom: (room, token) => { calls.push('view'); return view.viewRoom(room, token); },
+    viewRoom: (id, token) => { calls.push('view'); return view.viewRoom(id, token); },
     viewerFor: view.viewerFor, actorForToken: view.actorForToken,
     synchronizePresence: id => calls.push(['presence', id, db.isTransaction]),
     publish: room => calls.push(['publish', room.id, db.isTransaction]),
@@ -134,7 +134,9 @@ test('房间HTTP：列表/建房/短码读取与Bearer优先query、stream cooki
   const room = created.data.room;
   assert.equal(JSON.parse(h.db.prepare('SELECT state FROM rooms WHERE id=?').get(room.id).state).meta.title, room.title);
   assert.deepEqual(h.calls.slice(-2), [['presence', room.id, false], 'view']);
+  const projection = t.mock.method(RoomEngine.prototype, 'getRoom');
   const read = await h.request(`/api/rooms/${room.joinCode}?token=wrong-token`, { actor: judge });
+  assert.deepEqual(projection.mock.calls.map(call => call.arguments), [[room.id, judge.token]]);
   assert.equal(read.status, 200);
   assert.equal(read.data.room.id, room.id);
   assert.match(read.data.streamId, /^[a-f0-9]{24}$/);
