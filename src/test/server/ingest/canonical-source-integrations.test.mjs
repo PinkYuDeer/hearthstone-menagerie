@@ -28,7 +28,7 @@ const ids = [...'ABCDEFGH'], at = '2026-11-15T12:00:00.000Z';
 const scope = { roomId: 'canonical-integration', roomRound: 1, attemptId: null, gameUuid: 'canonical-game' };
 const state = { activity: 'active', status: null, withdrawal: 'live', reportedDispute: 'none' };
 function room() {
-  return { id: scope.roomId, roundNumber: 1, meta: { revision: 1 }, phase: 'playing', rounds: [],
+  return { id: scope.roomId, roundNumber: 1, meta: { revision: 1 }, phase: 'playing', games: [],
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1,
       accountId: id === 'A' ? 'owner-account' : `account:${id}` })),
     current: { god: {}, records: { draft: createDraftRecords(), declarations: createDeclarationRecords(),

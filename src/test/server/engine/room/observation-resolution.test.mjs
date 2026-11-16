@@ -132,10 +132,10 @@ test('observation resolution: two histories with the same scope cannot borrow ea
 
 test('observation resolution: a selected archive reads its own references and an empty current round borrows nothing', () => {
   const { input, repo, snapshot } = sealedFixture();
-  input.rounds = [{ number: 1, records: structuredClone(input.current.records) }];
+  input.games = [{ number: 1, records: structuredClone(input.current.records) }];
   input.roundNumber = 2;
   input.current.records.observations = createObservationRecords();
-  const historical = resolveSection(input, input.rounds[0], 1, repo), current = resolve(input, repo);
+  const historical = resolveSection(input, input.games[0], 1, repo), current = resolve(input, repo);
   assert.deepEqual(historical.snapshot, snapshot);
   assert.deepEqual(historical.diagnostics, []);
   assert.equal(current.snapshot, null);
@@ -157,7 +157,7 @@ test('observation resolution: inherited seats never invalidate the archived seal
   input.roster = { ...input.roster, formerPlayers: [{ ...leaving, seat: null, lastSeat: leaving.seat, membership: 'left' }] };
   input.players = input.players.map(row => row === leaving ? { id: 'replacement-A', name: 'Replacement',
     seat: leaving.seat, membership: 'active', inheritedFromPlayerId: leaving.id } : row);
-  input.rounds = [round];
+  input.games = [round];
   input.roundNumber++;
   input.current = freshRoom().current;
   const historical = resolveSection(input, round, round.number, repo);

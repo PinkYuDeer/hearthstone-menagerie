@@ -85,11 +85,12 @@ export function readSnapshotRooms(database) {
     return db.prepare('SELECT id, state FROM rooms ORDER BY id').all().map(row => {
       const room = JSON.parse(row.state);
       if (room?.id !== row.id) throw new Error('Snapshot room ID differs from its stored key');
-      if (room.rounds != null && !Array.isArray(room.rounds)) throw new Error('Invalid archive collection in SQLite copy');
+      if (Object.hasOwn(room, 'rounds')) throw new Error('Convert the archived rounds in this SQLite copy before reading games');
+      if (room.games != null && !Array.isArray(room.games)) throw new Error('Invalid archive collection in SQLite copy');
       const selectedInputs = (section, roomRound) => resolveObservationInputs(room, section, roomRound, repository);
       if (room.current?.records?.observations) Object.defineProperty(room, 'observationInputs',
         { value: selectedInputs(room.current, room.roundNumber), enumerable: false });
-      for (const round of room.rounds ?? []) {
+      for (const round of room.games ?? []) {
         if (round.records?.observations) Object.defineProperty(round, 'observationInputs',
           { value: selectedInputs(round, round.number), enumerable: false });
       }
@@ -113,7 +114,7 @@ export async function exportArchivedGames({ backupDirectory, snapshot = null, sh
   const report = { format: 'zoo-rules-archive-export-v1', dryRun, snapshot: copied, output: destination,
     roomCount: rooms.length, archivedCount: 0, matchedCount: 0, excludedCount: 0, unsupportedCount: 0, games: [] };
   const records = new Map();
-  for (const room of rooms) for (let index = 0; index < (room.rounds?.length ?? 0); index++) {
+  for (const room of rooms) for (let index = 0; index < (room.games?.length ?? 0); index++) {
     const inspected = inspectArchivedGame(room, index, { metadata: { snapshotSha256: copied.sourceSha256 } });
     const { record, ...entry } = inspected;
     report.archivedCount++;

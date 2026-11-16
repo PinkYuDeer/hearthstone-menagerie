@@ -99,12 +99,12 @@ test('lifecycle G14/G15: real review and current waiver permit settlement and co
 
 test('lifecycle early finish G24: existing confirmed archive → abandon current game; overtime and stale phase remain guarded', () => {
   const s = sourceScenario('deer', 'native');
-  const before = JSON.stringify(raw(s).rounds), initial = derive(s);
+  const before = JSON.stringify(raw(s).games), initial = derive(s);
   assert.equal(evaluateLifecycleAction(raw(s), initial, 'finish_match').ok, true);
   assert.equal(evaluateLifecycleAction(raw(s), initial, 'add_overtime').ok, false);
   assert.equal(canAdvance(raw(s), initial, 'playing', 'settlement').ok, false);
   s.act('finish_match');
-  assert.equal(JSON.stringify(raw(s).rounds), before);
+  assert.equal(JSON.stringify(raw(s).games), before);
   assert.equal(evaluateLifecycleAction(raw(s), derive(s), 'add_overtime').ok, true);
 });
 
@@ -210,13 +210,13 @@ test('G14/G24 pending supplemental fact → preparation allowed, archive confirm
 
 test('lifecycle roster gate: draft actions need eight active unique seats until the roster locks', () => {
   const player = (seat, membership = 'active') => ({ id: `p${seat}`, seat, membership });
-  const room = (players, extra = {}) => ({ players, rounds: [], phase: 'lobby', ...extra });
+  const room = (players, extra = {}) => ({ players, games: [], phase: 'lobby', ...extra });
   const eight = Array.from({ length: 8 }, (_, index) => player(index + 1));
   assert.equal(canDraft(room(eight)).ok, true);
   assert.equal(canDraft(room(eight.slice(0, 7))).ok, false);
   assert.equal(canDraft(room([...eight.slice(0, 7), player(1)])).ok, false);
   assert.equal(canDraft(room([...eight.slice(0, 7), player(8, 'left')])).ok, false);
   assert.ok(canDraft(room(eight.slice(0, 7))).blockers.some(row => row.category === 'invariant'));
-  const locked = { players: [player(1, 'left'), ...eight.slice(1)], rounds: [{ number: 1 }], phase: 'playing' };
+  const locked = { players: [player(1, 'left'), ...eight.slice(1)], games: [{ number: 1 }], phase: 'playing' };
   assert.equal(canDraft(locked).ok, true);
 });

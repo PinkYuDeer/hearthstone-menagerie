@@ -27,7 +27,7 @@ const ANIMAL_ORDER = Object.keys(ANIMAL_NAMES);
 const animalOrder = key => { const index = ANIMAL_ORDER.indexOf(key); return index < 0 ? Infinity : index; };
 
 function settledRounds(room) {
-  return (room.rounds ?? []).filter(round => round.confirmedAt && Array.isArray(round.results))
+  return (room.games ?? []).filter(round => round.confirmedAt && Array.isArray(round.results))
     .sort((a, b) => a.number - b.number);
 }
 

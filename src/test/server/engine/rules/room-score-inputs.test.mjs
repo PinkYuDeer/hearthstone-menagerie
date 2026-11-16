@@ -35,7 +35,7 @@ const anchor = (animalKey, input = {}, review = {}, execution = null) => ({ decl
   execution: execution ? { id: input.id ?? 'use', ...execution } : null });
 const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, decisionInputs = {}, automatic = {}, ...current } = {}, { formal = {}, ...extra } = {}, repository) => {
   const value = { id: 'room', roundNumber: 1, phase: 'playing', meta: { baseScores: [9, 7, 6, 5] },
-    roster: { god: { id: 'G' } }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), rounds: [],
+    roster: { god: { id: 'G' } }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), games: [],
     current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections, godAnimalKey },
       declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []) }, facts: { ...createFactRecords(), ...facts },
       receipts: { ...createReceiptRecords(), declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) } }, ...current }, ...extra };

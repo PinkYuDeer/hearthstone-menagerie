@@ -29,9 +29,9 @@ export function unusedCopyPath(path) {
   assert.ok(![path, ...sidecars.map(suffix => path + suffix)].some(existing), '输出已存在；不会覆盖');
 }
 
-function savedScores(room) {
+function savedScores(games) {
   const summary = { rows: 0, finalScore: 0 };
-  for (const round of room.rounds ?? []) {
+  for (const round of games ?? []) {
     const rows = Array.isArray(round.results) ? round.results : [];
     for (const row of [...rows, round.godResult]) {
       if (!Number.isFinite(row?.finalScore)) continue;
@@ -52,7 +52,8 @@ function convertCopy(db) {
       const input = JSON.parse(row.state), label = `${table}:${row.id}`;
       assert.equal(input.id, row.id, `${label}: room identity differs from its key`);
       const converted = convertRoomRecords(input, { sourceView: view, label, convertedBoards });
-      const before = savedScores(input), after = savedScores(converted.room);
+      const before = savedScores(Object.hasOwn(input, 'rounds') ? input.rounds : input.games);
+      const after = savedScores(converted.room.games);
       assert.deepEqual(after, before, `${label}: saved archived scores changed`);
       for (const [side, scores] of Object.entries({ before, after })) {
         summary.savedScores[side].rows += scores.rows;

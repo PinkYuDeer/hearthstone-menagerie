@@ -24,7 +24,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room() {
   return { id: 'sealed-admission-room', roundNumber: 1, meta: { revision: 10 }, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, membership: 'active' })),
-    rounds: [], current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , observations: createObservationRecords(), facts: { ...createFactRecords(), entries: [], physicalPlacements: [], eliminationRounds: {} }}, god: {},    combatEvents: [] } };
+    games: [], current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , observations: createObservationRecords(), facts: { ...createFactRecords(), entries: [], physicalPlacements: [], eliminationRounds: {} }}, god: {},    combatEvents: [] } };
 }
 function snapshot(input, captures = [{ sourceId: 'source-A', armor: 2, count: 1 }], revision = input.meta.revision) {
   const sources = captures.map(({ sourceId, armor, count }) => {

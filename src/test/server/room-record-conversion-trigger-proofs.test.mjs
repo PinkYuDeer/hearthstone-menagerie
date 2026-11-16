@@ -212,14 +212,14 @@ test('complete room conversion changes only the finite input/proof, preserves sa
   const baseline = convertRoomRecords({ ...value.room, current: null, rounds: [value.section],
     totals: [{ playerId: 'A', total: 7 }], betaGameAttempts: [{ originalHash: 'deferred-attempt' }] }, { sourceView: repository });
   const input = clone(baseline.room);
-  input.rounds[0].records.decisions.reportReviews.combatEvents[0].ingestPufferfishManualTrigger = true;
+  input.games[0].records.decisions.reportReviews.combatEvents[0].ingestPufferfishManualTrigger = true;
   const before = clone(input), result = convertRoomRecords(input, { sourceView: repository });
   assert.equal(result.changed, true); assert.deepEqual(input, before);
-  assert.deepEqual(result.room.rounds[0].results, before.rounds[0].results);
-  assert.deepEqual(result.room.rounds[0].godResult, before.rounds[0].godResult);
-  assert.deepEqual(result.room.rounds[0].rankings, before.rounds[0].rankings);
-  assert.deepEqual(result.room.rounds[0].skillTrace, before.rounds[0].skillTrace);
-  assert.deepEqual(result.room.rounds[0].records.observations, before.rounds[0].records.observations);
+  assert.deepEqual(result.room.games[0].results, before.games[0].results);
+  assert.deepEqual(result.room.games[0].godResult, before.games[0].godResult);
+  assert.deepEqual(result.room.games[0].rankings, before.games[0].rankings);
+  assert.deepEqual(result.room.games[0].skillTrace, before.games[0].skillTrace);
+  assert.deepEqual(result.room.games[0].records.observations, before.games[0].records.observations);
   assert.deepEqual(result.room.totals, before.totals); assert.deepEqual(result.room.meta.discardedAttempts, before.meta.discardedAttempts);
   assert.deepEqual(result.references, baseline.references);
   const second = convertRoomRecords(result.room, { sourceView: repository });

@@ -109,7 +109,7 @@ test('coin-cap admission: invalid seal, scope, archive or failing injected id â†
   assert.throws(() => pipeline(value, corrupt, { at, id: () => 'unused' }), /invalid_ingest_rule_evidence/);
   for (const mutate of [copy => { copy.roundNumber++; }, copy => { copy.current.records.observations.attempt = { id: 'other' }; },
     copy => { copy.current.records.observations.scope.gameUuid = 'other'; }, copy => { copy.phase = 'finished'; },
-    copy => { copy.rounds = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() }, confirmedAt: at }]; }]) {
+    copy => { copy.games = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() }, confirmedAt: at }]; }]) {
     const changed = structuredClone(value); mutate(changed); const original = structuredClone(changed);
     assert.throws(() => pipeline(changed, seal, { at, id: () => 'unused' }), { status: 409 });
     assert.deepEqual(changed, original);

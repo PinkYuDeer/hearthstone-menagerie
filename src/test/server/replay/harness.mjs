@@ -24,7 +24,7 @@ export function settledOutcome(room) {
 
 /** Full dealt identities and confirmed forms from frozen draft records. */
 export function animalAssignments(room) {
-  return (room.rounds ?? []).map(round => ({ game: round.number,
+  return (room.games ?? []).map(round => ({ game: round.number,
     players: round.results.map(({ playerId }) => ({ playerId, animalKey: round.records.draft.picks[playerId] })),
     god: { ownerId: room.roster.god.id, animalKey: round.records.draft.godAnimalKey, boundPlayerId: round.god.boundPlayerId ?? null },
     confirmedForms: Object.entries(round.records.draft.abilitySelections).filter(([, row]) => row.status === 'confirmed')

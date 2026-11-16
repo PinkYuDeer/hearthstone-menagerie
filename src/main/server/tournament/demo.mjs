@@ -267,7 +267,7 @@ export class DemoController {
 
   seenRoles(room) {
     const seen = new Set();
-    for (const round of [...(room.rounds ?? []), room.current]) {
+    for (const round of [...(room.games ?? []), room.current]) {
       for (const pick of Object.values(round.records.draft.picks ?? {})) seen.add(roleOf(pick));
       const borrowed = round.records.draft.godAnimalKey;
       if (borrowed) seen.add(roleOf(borrowed));

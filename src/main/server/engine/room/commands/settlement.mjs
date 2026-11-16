@@ -17,7 +17,7 @@ const godFields = [];
 const archiveFields = ['records'];
 /** Strip the detached observation view when copying an existing frozen archive. */
 /** @param {DraftRoom} room */
-const archivedRounds = room => (room.rounds ?? []).map(({ observationInputs: _inputs, ...round }) => clone(round));
+const archivedGames = room => (room.games ?? []).map(({ observationInputs: _inputs, ...round }) => clone(round));
 const select = (value, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(value ?? {}, key)).map(key => [key, clone(value[key])]));
 function exact(payload, allowed = []) {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', ...allowed].includes(key))) reject('结算动作包含无效字段');
@@ -59,7 +59,7 @@ function settlementArchive(room) {
 /** @param {DraftRoom} room */
 function ready(room, payload) {
   exact(payload);
-  if ((room.rounds ?? []).length !== room.roundNumber - 1 || room.rounds?.some(round => round.number === room.roundNumber))
+  if ((room.games ?? []).length !== room.roundNumber - 1 || room.games?.some(round => round.number === room.roundNumber))
     reject('本局归档序号已变化，不能重复确认', 409);
   return settlementArchive(room);
 }
@@ -99,15 +99,15 @@ const freshCurrent = () => emptyCurrent();
 /** @param {DraftRoom} room */
 function confirmPatch(room, snapshot, referees, ctx) {
   const archived = archivedRound(room, snapshot, referees, ctx);
-  const rounds = [...archivedRounds(room), archived];
-  const next = rounds.length < (room.meta?.plannedGames ?? Number.NaN);
+  const games = [...archivedGames(room), archived];
+  const next = games.length < (room.meta?.plannedGames ?? Number.NaN);
   const current = next ? freshCurrent()
     : { ...select(room.current, archiveFields), records: clone(room.current.records), god: select(room.current.god, godFields) };
   if (!next) {
     current.records.decisions.referees = clone(referees);
     current.records.observations.scope = clone(archived.records.observations.scope);
   }
-  return { rounds, roundNumber: next ? room.roundNumber + 1 : room.roundNumber, current };
+  return { games, roundNumber: next ? room.roundNumber + 1 : room.roundNumber, current };
 }
 /** Restore a frozen archive's records as the finished room's current snapshot. */
 /** @param {import('../records/room-record-types.js').DraftRound} round
@@ -122,7 +122,7 @@ function restoredCurrent(round) {
 }
 const confirm = {
   type: 'confirm_settlement', authority: ['judge'], phases: ['settlement'],
-  appendArchives: true, resetCurrent: true, recordPaths: ['rounds', 'roundNumber', 'current'],
+  appendArchives: true, resetCurrent: true, recordPaths: ['games', 'roundNumber', 'current'],
   /** @param {DraftRoom} room */
   validate(room, payload) { ready(room, payload); },
   /** @param {DraftRoom} room */
@@ -130,7 +130,7 @@ const confirm = {
     const snapshot = ready(room, payload);
     return { patch: confirmPatch(room, snapshot, roundReferees(room), ctx) };
   },
-  advance(room) { return room.rounds.length >= (room.meta?.plannedGames ?? Number.NaN) ? 'finished' : 'ban'; },
+  advance(room) { return room.games.length >= (room.meta?.plannedGames ?? Number.NaN) ? 'finished' : 'ban'; },
 };
 const adjust = {
   type: 'adjust', authority: ['judge'], phases: ['settlement'],
@@ -156,7 +156,7 @@ const adjust = {
 const addOvertime = {
   type: 'add_overtime', authority: ['judge'], phases: ['settlement', 'finished'],
   allowFinished: true, reopenFinished: true, appendArchives: true, resetCurrent: true,
-  recordPaths: ['rounds', 'roundNumber', 'meta.plannedGames', 'current'],
+  recordPaths: ['games', 'roundNumber', 'meta.plannedGames', 'current'],
   /** @param {DraftRoom} room */
   validate(room, payload) {
     exact(payload);
@@ -166,19 +166,19 @@ const addOvertime = {
   /** @param {DraftRoom} room */
   write(room, payload, ctx) {
     if (room.phase === 'finished') {
-      return { patch: { 'meta.plannedGames': (room.meta?.plannedGames ?? Number.NaN) + 1, roundNumber: (room.rounds ?? []).length + 1,
+      return { patch: { 'meta.plannedGames': (room.meta?.plannedGames ?? Number.NaN) + 1, roundNumber: (room.games ?? []).length + 1,
         current: freshCurrent() } };
     }
     const snapshot = ready(room, payload);
-    const rounds = [...archivedRounds(room), archivedRound(room, snapshot, roundReferees(room), ctx)];
-    return { patch: { rounds, roundNumber: room.roundNumber + 1,
+    const games = [...archivedGames(room), archivedRound(room, snapshot, roundReferees(room), ctx)];
+    return { patch: { games, roundNumber: room.roundNumber + 1,
       'meta.plannedGames': (room.meta?.plannedGames ?? Number.NaN) + 1, current: freshCurrent() } };
   },
   advance() { return 'ban'; },
 };
 /** @param {DraftRoom} room */
 function lastCompletedRound(room) {
-  const last = (room.rounds ?? []).at(-1);
+  const last = (room.games ?? []).at(-1);
   if (room.roundNumber < 2 || !last?.confirmedAt || !Array.isArray(last.results))
     reject('第二局起才可按上局已结算结果完赛房间', 409);
   return last;
@@ -279,7 +279,7 @@ const settleMatch = {
 };
 /** @param {DraftRoom} room */
 function achievementPhase(room, payload) {
-  if ((room.rounds ?? []).some(round => round.number === room.roundNumber && round.confirmedAt))
+  if ((room.games ?? []).some(round => round.number === room.roundNumber && round.confirmedAt))
     reject('本局已经结算，不能再修改成就登记', 409);
   if (payload.roundNumber !== undefined && payload.roundNumber !== room.roundNumber)
     reject('成就登记所属对局已变化，请刷新后重试', 409);

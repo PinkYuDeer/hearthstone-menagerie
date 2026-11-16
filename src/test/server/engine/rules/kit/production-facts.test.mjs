@@ -13,7 +13,7 @@ const at = '2026-11-14T17:45:00.000Z';
 function fixture() {
   let nextFact = 0, nextOperation = 0;
   const room = { id: 'fact-command-fixture', phase: 'playing', roundNumber: 2,
-    players: players.map(id => ({ id })), rounds: [], current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  facts: createFactRecords() } } };
+    players: players.map(id => ({ id })), games: [], current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  facts: createFactRecords() } } };
   const judge = { isJudge: true, name: 'Fact command judge' };
   const write = (payload, actor = judge) => applyProductionFact(room,
     { operationId: `production-fact-operation-${++nextOperation}`, ...payload }, actor,
@@ -165,7 +165,7 @@ test('the fact helper loads no animal and preserves an explicitly imported one-a
     if (loaded.size) throw new Error('Fact helper loaded animals: ' + [...loaded]);
     const { default: elephant } = await import('#server/engine/rules/animals/elephant.mjs');
     const { createRuleSet } = await import('#server/engine/rules/ruleset.mjs');
-    const room = { id: 'one-animal', phase: 'playing', roundNumber: 1, players: [{id:'A'}], current: { records: { receipts: createReceiptRecords(), facts: createFactRecords() } }, rounds: [] };
+    const room = { id: 'one-animal', phase: 'playing', roundNumber: 1, players: [{id:'A'}], current: { records: { receipts: createReceiptRecords(), facts: createFactRecords() } }, games: [] };
     applyProductionFact(room, { type: 'record_rule_fact', kind: 'eliminationRound', key: {playerId:'A'},
       value: {gameRound:12}, operationId: 'one-animal-fact-operation-0001' }, {isJudge:true,name:'Judge'},
       { now: () => '${at}', id: () => 'one-animal-ledger-id' });

@@ -41,7 +41,7 @@ function history(origin = 'copy') {
     ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', borrowedAnimalKey: authored.current.records.draft.godAnimalKey,
       boundPlayerId: 'A', judgeName: 'God#1234', rank: 1, baseScore: 9, skillScore: 0, adjustment: 0, finalScore: 9, trace: copy(trace) } } : {}) };
   const room = { id: authored.id, meta: { title: 'synthetic history' }, phase: 'settlement', roundNumber: 2,
-    players: ids.map(id => ({ id, name: playerName(id) })), roster: { god: { id: 'god-seat', name: 'God#1234' } }, rounds: [round] };
+    players: ids.map(id => ({ id, name: playerName(id) })), roster: { god: { id: 'god-seat', name: 'God#1234' } }, games: [round] };
   return { rooms: { [room.id]: room }, results() { throw new Error('Confirmed archive must not read live result projection'); } };
 }
 const archivedRoom = engine => Object.values(engine.rooms)[0];
@@ -74,7 +74,7 @@ test('consumer account/animal stats: native/copy/symbiosis ownership stays separ
 
 test('consumer stats: bad copy target or pregrant God protection stays unknown without losing recorded score samples', () => {
   for (const origin of ['copy', 'symbiosis', 'god-copy']) {
-    const engine = history(origin), room = archivedRoom(engine), round = room.rounds[0];
+    const engine = history(origin), room = archivedRoom(engine), round = room.games[0];
     if (origin === 'copy') round.records.declarations.uses.find(use => use.id === 'saved-copy').payload.targetId = 'D';
     else round.skillTrace[0].effectRound = 8;
     const before = copy(room), account = accountStats(engine, playerName('A'));
@@ -89,7 +89,7 @@ test('consumer stats: bad copy target or pregrant God protection stays unknown w
 });
 
 test('consumer unbound God: archived scoped manual early terminal → known zero; conflicting proof → unknown, never live-derived score', () => {
-  const engine = history('symbiosis'), room = archivedRoom(engine), round = room.rounds[0];
+  const engine = history('symbiosis'), room = archivedRoom(engine), round = room.games[0];
   round.skillTrace = []; round.results[0].trace = [];
   round.god.boundPlayerId = null; round.godResult.boundPlayerId = null; round.godResult.trace = [];
   round.records.facts.eliminationRounds = { B: 10 };
@@ -107,7 +107,7 @@ test('consumer unbound God: archived scoped manual early terminal → known zero
 });
 
 test('consumer unknown role/history: invalid IDs preserve boundary results, missing versions stay unversioned', () => {
-  const engine = history('native'), room = archivedRoom(engine), round = room.rounds[0];
+  const engine = history('native'), room = archivedRoom(engine), round = room.games[0];
   delete round.records.draft.rulesVersion;
   assert.equal(animalStats(engine, 'turtle').unversioned.selections, 1);
   for (const value of [0, 1, 'unknown', 'god']) assert.throws(() => animalStats(engine, value), RangeError);

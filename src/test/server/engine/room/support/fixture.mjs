@@ -15,7 +15,7 @@ export function room({ cat = false, phase = 'playing' } = {}) {
   const input = { id: 'room', phase, roundNumber: 1,
     meta: { revision: 0, title: 'synthetic executor room', baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {}, discardedAttempts: [] },
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1, sessionToken: `player-${id}`, membership: 'active' })),
-    roster: { judges: [{ id: 'J', name: 'Judge' }] }, rounds: [],
+    roster: { judges: [{ id: 'J', name: 'Judge' }] }, games: [],
     current: { records: { draft: { ...createDraftRecords(), picks: cat ? { A: 'cat' } : {} },
       declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() },
       god: {}, combatReports: [],

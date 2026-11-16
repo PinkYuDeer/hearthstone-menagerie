@@ -4,7 +4,7 @@ const finiteScore = (value) => typeof value === 'number' && Number.isFinite(valu
 // editable current-game preview is deliberately never read here.
 export function standingStats(room) {
   const participants = [...(room.players ?? []), ...(room.roster?.god ? [room.roster?.god] : [])];
-  const rounds = room.rounds ?? [];
+  const rounds = room.games ?? [];
   const stats = Object.fromEntries(participants.map(({ id }) => [id, {
     total: finiteScore(room.totals?.[id]) ? room.totals[id] : 0,
     highest: null,

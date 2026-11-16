@@ -132,7 +132,7 @@ test('成就装配：结算回调不另开事务，沿用persistExtra调用方�
   const achievements = f.create({ accounts, accountHistory: () => { reads++; return { rooms: {} }; } });
   f.db.exec('BEGIN IMMEDIATE');
   try {
-    achievements.grantRoomAchievements({ id: 'orchestration-only', rounds: [] });
+    achievements.grantRoomAchievements({ id: 'orchestration-only', games: [] });
     assert.equal(f.db.isTransaction, true);
     assert.deepEqual(calls.slice(0, 2), ['gameplay', 'god']);
     assert.deepEqual(new Set(calls.slice(2)), new Set([f.account.id, second.id]));

@@ -126,11 +126,11 @@ test('finished SQLite restart reconstructs all views from frozen results without
   assert.equal(Object.hasOwn(stored, 'totals'), false);
   assert.equal(Object.hasOwn(stored, 'winnerIds'), false);
   assert.deepEqual(stored.current.records, before.private.current.records);
-  const archive = JSON.stringify(engine.storedRoom(id).rounds);
-  assert.equal(JSON.stringify(stored.rounds), archive);
-  assert.deepEqual(stored.rounds[0].results, expected.skillResults);
-  assert.deepEqual(stored.rounds[0].godResult, expected.godResult);
-  assert.deepEqual(stored.rounds[0].skillTrace, expected.skillTrace);
+  const archive = JSON.stringify(engine.storedRoom(id).games);
+  assert.equal(JSON.stringify(stored.games), archive);
+  assert.deepEqual(stored.games[0].results, expected.skillResults);
+  assert.deepEqual(stored.games[0].godResult, expected.godResult);
+  assert.deepEqual(stored.games[0].skillTrace, expected.skillTrace);
   const stats = accountStats(engine, players[0].name);
   assert.equal(stats.summary.rounds, 1);
   assert.equal(stats.summary.totalScore, expected.skillResults.find(row => row.playerId === playerIds[0]).finalScore);
@@ -145,7 +145,7 @@ test('finished SQLite restart reconstructs all views from frozen results without
     assert.deepEqual(views(rebuilt), before);
     assert.equal(derives, 0);
     assert.deepEqual(accountStats(rebuilt, players[0].name), stats);
-    assert.equal(JSON.stringify(rebuilt.storedRoom(id).rounds), archive);
+    assert.equal(JSON.stringify(rebuilt.storedRoom(id).games), archive);
     persistRoomTransition(reopened, id, reopened.state, rebuilt.checkpoint());
     assert.equal(reopened.db.prepare('SELECT state FROM rooms WHERE id = ?').get(id).state, storedBefore);
   } finally { reopened.db.close(); }

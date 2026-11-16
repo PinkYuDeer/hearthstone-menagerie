@@ -25,7 +25,7 @@ const scope = { roomId: 'privacy', roomRound: 2, attemptId: null, gameUuid: null
 const context = () => ({ id: scope.roomId, roundNumber: 2, phase: 'playing',
   players: [{ id: 'A' }, { id: 'B' }], roster: { god: { id: 'J' } },
   current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'elephant', B: 'deer' },
-    godAnimalKey: 'elephant' } , facts: createFactRecords()}, god: { boundPlayerId: 'B', effectStartRound: 1 } }, rounds: [] });
+    godAnimalKey: 'elephant' } , facts: createFactRecords()}, god: { boundPlayerId: 'B', effectStartRound: 1 } }, games: [] });
 const input = (registrationId, patch = {}) => ({ id: registrationId,
   instanceId: instanceIdFor('native', 'A', 'elephant'), useId: null, animalKey: 'elephant', registrationId,
   scope, participant: { id: 'B', kind: 'player' }, basis: { privateCoordinate: 'judge only' },
@@ -76,7 +76,7 @@ test('locked animal choices are visible only to their actual owner and judges, a
   assert.deepEqual(Object.keys(choices('judge')), ['A', 'J']);
   assert.deepEqual(engine.serialize(), before);
   const archivedState = engine.serialize(), saved = archivedState.rooms.room;
-  saved.rounds = [{ ...structuredClone(saved.current), number: 2, confirmedAt: '2026-11-13T00:00:00Z' }];
+  saved.games = [{ ...structuredClone(saved.current), number: 2, confirmedAt: '2026-11-13T00:00:00Z' }];
   engine.restore(archivedState);
   assert.deepEqual(Object.keys(engine.getRoom('room', 'observer').rounds[0].abilitySelections), ['A', 'J']);
   const revealedState = engine.serialize(); revealedState.rooms.room.phase = 'settlement';

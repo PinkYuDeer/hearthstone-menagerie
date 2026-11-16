@@ -29,7 +29,7 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // boundary, not fabricated reachability. Public action coverage is named below.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const saved = ({ picks = { A: 'elephant' }, godAnimalKey = null, uses = [], physicalPlacements = [...ids], eliminationRounds = {}, decisions = {}, automatic = {}, ...current } = {}, extra = {}) => observationInputRoom({ id: 'pipeline-room', roundNumber: 1,
-  players: ids.map(id => ({ id })), meta: { baseScores: [9, 7, 6, 5, 4, 3, 2, 1] }, roster: { god: { id: 'GOD' } }, rounds: [],
+  players: ids.map(id => ({ id })), meta: { baseScores: [9, 7, 6, 5, 4, 3, 2, 1] }, roster: { god: { id: 'GOD' } }, games: [],
   current: { records: { decisions: { ...createDecisionRecords(), ...decisions },  declarations: { ...createDeclarationRecords(), uses }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, godAnimalKey },
     facts: { ...createFactRecords(), physicalPlacements, eliminationRounds }, receipts: createReceiptRecords() }, ...current }, ...extra },
   { scope: { roomId: 'pipeline-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic });

@@ -60,31 +60,31 @@ function markBeta(f, { fullCompanionTest = true, bots = 2 } = {}) {
 test('real public finish and preparation → confirmation freezes eight results and the God result without deriving again', () => {
   const f = game(); f.settle(); const previous = f.raw(), results = previous.current.skillResults, god = previous.current.godResult, count = f.calls();
   f.act('confirm_settlement', { operationId: 'settlement-confirm-operation-0001' });
-  const current = f.raw(); assert.equal(current.phase, 'finished'); assert.equal(current.rounds.length, 1);
-  assert.deepEqual(current.rounds[0].results, results); assert.deepEqual(current.rounds[0].godResult, god);
-  assert.deepEqual(current.rounds[0].records.facts.physicalPlacements, previous.current.records.facts.physicalPlacements);
-  assert.equal(current.rounds[0].confirmedAt, at); assert.equal(f.calls(), count);
-  assert.equal(current.rounds[0].results.length, 8);
+  const current = f.raw(); assert.equal(current.phase, 'finished'); assert.equal(current.games.length, 1);
+  assert.deepEqual(current.games[0].results, results); assert.deepEqual(current.games[0].godResult, god);
+  assert.deepEqual(current.games[0].records.facts.physicalPlacements, previous.current.records.facts.physicalPlacements);
+  assert.equal(current.games[0].confirmedAt, at); assert.equal(f.calls(), count);
+  assert.equal(current.games[0].results.length, 8);
   assert.equal(current.totals[f.ids[0]], results.find(row => row.playerId === f.ids[0]).finalScore);
   assert.equal(current.totals[god.playerId], god.finalScore); assert.ok(current.winnerIds.length > 0);
-  const archive = JSON.stringify(current.rounds), snapshot = f.engine.serialize();
+  const archive = JSON.stringify(current.games), snapshot = f.engine.serialize();
   f.engine.getRoom(f.roomId, f.judge.token); f.engine.getRoom(f.roomId); assert.deepEqual(f.engine.serialize(), snapshot);
-  f.engine.restore(snapshot); assert.equal(JSON.stringify(f.raw().rounds), archive);
-  assert.deepEqual(f.raw().rounds[0].results, results); assert.deepEqual(f.raw().rounds[0].godResult, god);
+  f.engine.restore(snapshot); assert.equal(JSON.stringify(f.raw().games), archive);
+  assert.deepEqual(f.raw().games[0].results, results); assert.deepEqual(f.raw().games[0].godResult, god);
 });
 
 test('confirmation before the planned last round resets only live inputs and enters the real next draft; prior archive stays byte-identical', () => {
   const f = game({ plannedRounds: 2 }); f.settle(); f.act('confirm_settlement');
-  assert.equal(f.raw().phase, 'ban'); assert.equal(f.raw().roundNumber, 2); assert.equal(f.raw().rounds.length, 1);
-  const archive = JSON.stringify(f.raw().rounds);
+  assert.equal(f.raw().phase, 'ban'); assert.equal(f.raw().roundNumber, 2); assert.equal(f.raw().games.length, 1);
+  const archive = JSON.stringify(f.raw().games);
   assert.deepEqual(f.raw().current.records.receipts.declarationReceipts, []); assert.deepEqual(f.raw().current.records.facts.entries ?? [], []);
   assert.deepEqual(f.raw().current.records.draft.picks, {}); assert.equal(f.raw().current.records.decisions.godBinding, null);
   assert.equal(Object.keys(f.raw().current.records.receipts.obligations ?? {}).length, 0);
   const playerId = f.raw().current.draftTurnId;
   assert.ok(playerId && f.ids.includes(playerId));
   assert.throws(() => f.act('pick', { playerId, animalKey: 'mouse' }), { status: 409 });
-  assert.equal(JSON.stringify(f.raw().rounds), archive);
-  const state = f.engine.serialize(); f.engine.restore(state); assert.equal(JSON.stringify(f.raw().rounds), archive);
+  assert.equal(JSON.stringify(f.raw().games), archive);
+  const state = f.engine.serialize(); f.engine.restore(state); assert.equal(JSON.stringify(f.raw().games), archive);
 });
 
 test('non-judge, client-forged result fields and changed facts cannot bypass the settlement commit gate or mutate archives', () => {
@@ -94,7 +94,7 @@ test('non-judge, client-forged result fields and changed facts cannot bypass the
   assert.deepEqual(f.engine.serialize(), state); assert.equal(f.calls(), count);
   f.act('rank', { rank: 2, playerId: null });
   const missing = f.engine.serialize(); assert.throws(() => f.act('confirm_settlement'), { status: 409 });
-  assert.deepEqual(f.engine.serialize(), missing); assert.deepEqual(f.raw().rounds, []);
+  assert.deepEqual(f.engine.serialize(), missing); assert.deepEqual(f.raw().games, []);
 });
 
 test('the same authenticated confirmation operation replays without another archive or any derivation', () => {
@@ -102,7 +102,7 @@ test('the same authenticated confirmation operation replays without another arch
   f.act('confirm_settlement', { operationId: 'settlement-once-operation-00001' });
   const state = f.engine.serialize(), count = f.calls();
   f.act('confirm_settlement', { operationId: 'settlement-once-operation-00001' });
-  assert.deepEqual(f.engine.serialize(), state); assert.equal(f.calls(), count); assert.equal(f.raw().rounds.length, 1);
+  assert.deepEqual(f.engine.serialize(), state); assert.equal(f.calls(), count); assert.equal(f.raw().games.length, 1);
   assert.throws(() => f.act('rank', { rank: 1, playerId: null }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), state);
 });
@@ -184,15 +184,15 @@ test('settle_match is the judge header shortcut: playing follows the finish gate
 
 test('finish_match restores the last frozen archive as the finished current without rewriting it', () => {
   const f = game({ plannedRounds: 2 }); f.settle(); f.act('confirm_settlement');
-  const before = f.raw(), archive = JSON.stringify(before.rounds), totals = before.totals, count = f.calls();
+  const before = f.raw(), archive = JSON.stringify(before.games), totals = before.totals, count = f.calls();
   f.act('finish_match');
   const after = f.raw();
-  assert.equal(after.phase, 'finished'); assert.equal(after.roundNumber, before.rounds.at(-1).number);
-  assert.equal(JSON.stringify(after.rounds), archive);
+  assert.equal(after.phase, 'finished'); assert.equal(after.roundNumber, before.games.at(-1).number);
+  assert.equal(JSON.stringify(after.games), archive);
   assert.deepEqual(after.totals, totals);
-  assert.deepEqual(after.current.records.facts.physicalPlacements, before.rounds.at(-1).records.facts.physicalPlacements);
-  assert.deepEqual(after.current.records.decisions.scoreAdjustments, Object.fromEntries(before.rounds.at(-1).results.map(row => [row.playerId, row.adjustment ?? 0])));
-  assert.deepEqual(after.current.skillResults, before.rounds.at(-1).results);
+  assert.deepEqual(after.current.records.facts.physicalPlacements, before.games.at(-1).records.facts.physicalPlacements);
+  assert.deepEqual(after.current.records.decisions.scoreAdjustments, Object.fromEntries(before.games.at(-1).results.map(row => [row.playerId, row.adjustment ?? 0])));
+  assert.deepEqual(after.current.skillResults, before.games.at(-1).results);
   assert.ok(after.winnerIds.length > 0);
   assert.equal(f.calls(), count);
   const state = f.engine.serialize(); f.engine.restore(state); assert.deepEqual(f.engine.serialize(), state);
@@ -207,8 +207,8 @@ test('add_overtime in settlement freezes the played round, extends the plan and 
   f.act('add_overtime');
   const after = f.raw();
   assert.equal(after.phase, 'ban'); assert.equal(after.meta.plannedGames, 2);
-  assert.equal(after.roundNumber, 2); assert.equal(after.rounds.length, 1);
-  assert.deepEqual(after.rounds[0].results, results);
+  assert.equal(after.roundNumber, 2); assert.equal(after.games.length, 1);
+  assert.deepEqual(after.games[0].results, results);
   assert.equal(after.current.records.receipts.declarationReceipts.length, 0); assert.equal(after.current.records.draft.picks && Object.keys(after.current.records.draft.picks).length, 0);
   unchanged(f, () => f.act('add_overtime', {}, f.players[0]), 403);
   const g = game();
@@ -216,12 +216,12 @@ test('add_overtime in settlement freezes the played round, extends the plan and 
 });
 
 test('add_overtime from the finished archive only extends the plan and reopens the draft; rounds stay frozen', () => {
-  const f = game(); f.settle(); f.act('confirm_settlement'); const before = f.raw(), archive = JSON.stringify(before.rounds);
+  const f = game(); f.settle(); f.act('confirm_settlement'); const before = f.raw(), archive = JSON.stringify(before.games);
   assert.equal(before.phase, 'finished');
   f.act('add_overtime');
   const after = f.raw();
   assert.equal(after.phase, 'ban'); assert.equal(after.meta.plannedGames, 2); assert.equal(after.roundNumber, 2);
-  assert.equal(JSON.stringify(after.rounds), archive); assert.deepEqual(after.totals, before.totals);
+  assert.equal(JSON.stringify(after.games), archive); assert.deepEqual(after.totals, before.totals);
   assert.equal(after.current.records.receipts.declarationReceipts.length, 0);
   const state = f.engine.serialize(), room = state.rooms[f.roomId]; room.meta.plannedGames = 99; room.phase = 'finished'; f.engine.restore(state);
   unchanged(f, () => f.act('add_overtime'));
@@ -275,11 +275,11 @@ test('results and godResult read the frozen archive when finished and the last p
   assert.equal(f.calls(), count);
   f.act('confirm_settlement');
   const finished = f.raw(), countFinished = f.calls();
-  assert.deepEqual(f.engine.results(finished), finished.rounds[0].results);
-  assert.deepEqual(f.engine.godResult(finished), finished.rounds[0].godResult);
+  assert.deepEqual(f.engine.results(finished), finished.games[0].results);
+  assert.deepEqual(f.engine.godResult(finished), finished.games[0].godResult);
   assert.equal(f.calls(), countFinished);
   const detached = f.engine.results(finished); detached[0].finalScore = 12345;
-  assert.notEqual(f.raw().rounds[0].results[0]?.finalScore, 12345);
+  assert.notEqual(f.raw().games[0].results[0]?.finalScore, 12345);
 });
 
 test('gates validate against the last stored projection: no derivation happens during rejected settlement commands', () => {

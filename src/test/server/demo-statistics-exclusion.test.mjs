@@ -18,7 +18,7 @@ test('演示局不进入账号统计、动物统计和上帝服务：演示引�
   assert.equal(fastForward(f).finished, true);
   const demo = f.entry.engine, finished = f.raw();
   assert.equal(demo.options.isolatedDemo, true, 'isolated demos carry an explicit construction marker');
-  const name = finished.players[0].name, roleId = roleOf(finished.rounds[0].records.draft.picks[finished.players[0].id]);
+  const name = finished.players[0].name, roleId = roleOf(finished.games[0].records.draft.picks[finished.players[0].id]);
 
   // Control: the very same finished rooms, read as ordinary history, would be counted.
   const plain = { rooms: structuredClone(demo.rooms) };

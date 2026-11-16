@@ -19,7 +19,7 @@ const use = (animalKey, extra = {}, review = {}, execution = null) => {
   return { declaration, review: { id: declaration.id, status: 'approved', reviewAuthority: 'human', judgeUpdates: [], ...review }, execution: execution ? { id: declaration.id, ...execution } : null };
 };
 function input(submissions, { automatic = {}, ...current } = {}) {
-  const room = { id: scope.roomId, roundNumber: scope.roomRound, phase: 'playing', rounds: [],
+  const room = { id: scope.roomId, roundNumber: scope.roomRound, phase: 'playing', games: [],
     players: ['A', 'B', 'C', 'D'].map(id => ({ id })), current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: submissions.map(row => row.review) }, declarations: { ...createDeclarationRecords(), uses: submissions.map(row => row.declaration) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }),
       picks: Object.fromEntries(submissions.map(row => [row.declaration.playerId, row.declaration.animalKey])) } },
       skills: submissions.flatMap(row => row.execution ? [row.execution] : []), ...current } };

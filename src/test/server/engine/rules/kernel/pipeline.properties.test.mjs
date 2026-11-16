@@ -56,7 +56,7 @@ function rulesFor({ amounts, gameRound, protection }) {
 }
 
 function roomFor(data, { id = 'property-room', roundNumber = 2 } = {}) {
-  const room = { id, roundNumber, phase: 'playing', rounds: [],
+  const room = { id, roundNumber, phase: 'playing', games: [],
     players: ids.map(playerId => ({ id: playerId, name: playerId })), meta: { revision: 0, baseScores: [...data.bases] },
     current: { god: {}, records: {
       draft: { ...createDraftRecords(), picks: Object.fromEntries(ids.map((playerId, index) =>
@@ -142,7 +142,7 @@ test('kernel property: A-B-A derivation and an unrelated archived game cannot co
     assert.equal(priorScores.settlement.state, 'ready');
     const archived = { ...prior.current, number: 1, confirmedAt: at, rankings: [...right.ranks],
       results: priorScores.settlement.results };
-    const withHistory = { ...a, rounds: [archived] }, beforeHistory = structuredClone(withHistory);
+    const withHistory = { ...a, games: [archived] }, beforeHistory = structuredClone(withHistory);
     assert.deepEqual(semantics(execute(withHistory)), expected);
     assert.deepEqual(a, beforeA);
     assert.deepEqual(b, beforeB);

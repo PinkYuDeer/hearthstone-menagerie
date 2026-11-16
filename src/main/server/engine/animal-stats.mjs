@@ -10,7 +10,7 @@ const roleNumber = value => isAnimalKey(value) ? value : null;
 function confirmedRounds(room) {
   const rounds = [];
   const numbers = new Set();
-  for (const round of room.rounds ?? []) {
+  for (const round of room.games ?? []) {
     if (!round?.confirmedAt || !Array.isArray(round.results)) continue;
     if (round.number != null && numbers.has(round.number)) continue;
     if (round.number != null) numbers.add(round.number);

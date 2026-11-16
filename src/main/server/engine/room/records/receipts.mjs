@@ -20,7 +20,7 @@ export function createReceiptRecords() {
 
 /** @param {DraftRoom} room @param {string} id */
 export function findCommandOperation(room, id) {
-  for (const section of [room.current, ...(room.rounds ?? []), ...(room.meta?.discardedAttempts ?? []).map(attempt => attempt.current)]) {
+  for (const section of [room.current, ...(room.games ?? []), ...(room.meta?.discardedAttempts ?? []).map(attempt => attempt.current)]) {
     const found = section?.records?.receipts?.commandOperations?.find(row => row.id === id);
     if (found) return found;
   }

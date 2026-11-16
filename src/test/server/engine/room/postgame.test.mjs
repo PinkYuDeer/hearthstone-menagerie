@@ -108,5 +108,5 @@ test('canonical manual facts cannot bypass the physical finish or archive gate',
   assert.deepEqual(f.engine.getRoom('room', 'judge').current.physicalConflicts.map(({ registrations, ...value }) => value),
     [{ code: 'elimination_after_terminal', playerId: 'C', rank: 3, gameRound: 21, terminalRound: 20 }]);
   unchanged(f, () => f.act('confirm_settlement'));
-  assert.deepEqual(f.raw().rounds, []);
+  assert.deepEqual(f.raw().games, []);
 });

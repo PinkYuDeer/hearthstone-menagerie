@@ -48,7 +48,7 @@ export function recordedCoverage(room, bounds, { playerId, metric }) {
     identity: { confirmationId: row.id }, key: { requestId: row.requestId, slot: row.slot } })) };
 }
 export const coverageActive = room => ['playing', 'postgame', 'settlement'].includes(room.phase)
-  && !room.rounds?.some(row => row.number === room.roundNumber && row.confirmedAt);
+  && !room.games?.some(row => row.number === room.roundNumber && row.confirmedAt);
 const select = (value, keys) => Object.fromEntries(keys.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]));
 const rows = values => (values ?? []).map(value => canonical(value)).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 // A full-upload seal can change while its individual physical observations do not.

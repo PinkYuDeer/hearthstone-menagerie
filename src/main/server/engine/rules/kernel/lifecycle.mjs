@@ -128,7 +128,7 @@ export function recordDeclarationWaivers(room, derivation, from, to, payload, tr
 export function evaluateLifecycleAction(room, derivation, action, payload = {}, { forcePostgame = false } = {}) {
   const from = normalize(room.phase);
   if (action === 'finish_match') {
-    const last = room.rounds?.at(-1);
+    const last = room.games?.at(-1);
     const valid = ['draft', 'pregame', 'playing', 'postgame', 'settlement'].includes(from)
       && room.roundNumber >= 2 && !!last?.confirmedAt && Array.isArray(last.results);
     return immutable({ ...result(valid ? [] : [blocker('archive', 'archive')]), to: 'finished' });
@@ -158,7 +158,7 @@ export const hasPostgameObligations = hasPostgame;
 
 export const validSeat = seat => Number.isInteger(seat) && seat >= 1 && seat <= 8;
 export const activePlayer = player => (player.membership ?? 'active') === 'active' && validSeat(player.seat);
-const rosterLocked = room => (room.rounds?.length ?? 0) > 0
+const rosterLocked = room => (room.games?.length ?? 0) > 0
   || room.phase !== 'lobby';
 
 /** Draft actions (draw/ban/pick) need a full active roster until an event

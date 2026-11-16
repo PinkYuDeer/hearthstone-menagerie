@@ -256,7 +256,7 @@ async function fullGamePass({ plannedRounds, seed, pass, meter = null, deriveMet
     if (!plan) throw new Error(`full game: no plan at ${current.roundNumber}:${current.phase} (${controller.waiting(current)})`);
     controller.applyPlan(room.id, judge.token, plan, current);
   }
-  const finished = controller.privateRoom(room.id), rounds = finished.rounds ?? [];
+  const finished = controller.privateRoom(room.id), rounds = finished.games ?? [];
   assert.equal(finished.phase, 'finished', 'full game must reach finished');
   assert.equal(rounds.length, plannedRounds, 'full game must archive every planned round');
   assert.ok(rounds.every(round => round.results?.length === 8

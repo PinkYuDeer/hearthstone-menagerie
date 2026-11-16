@@ -34,7 +34,7 @@ function archivedRoom() {
   unsupported.records.draft.rulesVersion = 'legacy';
   for (const archived of [mismatch, missing, unsupported]) archived.records.observations.scope.roomRound = archived.number;
   return { id: 'synthetic', phase: 'ban', privateNote: 'not-in-audit-report', players, meta: { baseScores, discardedAttempts: [{ current: game }] },
-    rounds: [game, mismatch, missing, unsupported], current: game };
+    games: [game, mismatch, missing, unsupported], current: game };
 }
 
 async function fixture(t) {
@@ -50,7 +50,7 @@ async function fixture(t) {
     const add = db.prepare('INSERT INTO rooms (id, state) VALUES (?, ?)');
     const room = archivedRoom();
     add.run(room.id, JSON.stringify(room));
-    add.run('empty', JSON.stringify({ id: 'empty', rounds: [] }));
+    add.run('empty', JSON.stringify({ id: 'empty', games: [] }));
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   } finally {
     db.close();

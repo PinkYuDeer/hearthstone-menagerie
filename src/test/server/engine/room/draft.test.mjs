@@ -30,7 +30,7 @@ function laterRound(f) {
   const saved = f.engine.serialize(), room = saved.rooms[f.room.id];
   room.phase = 'ban'; room.roundNumber = 2;
   room.players.forEach((player, index) => { player.number = index + 1; });
-  room.rounds = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: initial, rankings: room.players.map(player => player.id),
+  room.games = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: initial, rankings: room.players.map(player => player.id),
     results: room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index })),
     combatEvents: [], skillTrace: [], godResult: null }];
   f.engine.restore(saved); return f.raw();
@@ -65,7 +65,7 @@ test('first-game draw commits real random number/animal records once and transit
   f.act(f.judge, 'choose_god_role', { animalKey: unused });
   const after = f.raw(); assert.equal(after.current.records.draft.godAnimalKey, unused);
   assert.equal(after.current.records.draft.godChosenAt, initial); assert.deepEqual(after.current.records.receipts.declarationReceipts, []);
-  assert.equal(f.calls() - counts, 1); assert.deepEqual(after.rounds, rawBeforeChoice.rounds);
+  assert.equal(f.calls() - counts, 1); assert.deepEqual(after.games, rawBeforeChoice.games);
 });
 
 test('configured release-pool order stays the deterministic draw input rather than catalog order', () => {
@@ -91,7 +91,7 @@ test('first draw readiness enforces shared reveal deadline, real owner confirmat
 });
 
 test('latest sequential order derives from frozen score records; only current turn can confirm one/two/three bans', () => {
-  const f = setup(), initialRoom = laterRound(f), archive = structuredClone(initialRoom.rounds);
+  const f = setup(), initialRoom = laterRound(f), archive = structuredClone(initialRoom.games);
   assert.deepEqual(initialRoom.current.pickOrder, initialRoom.players.map(player => player.id).reverse());
   assert.deepEqual(initialRoom.current.banOrder, initialRoom.current.pickOrder.slice(0, 3));
   const turn = initialRoom.current.draftTurnId, wrong = initialRoom.current.banOrder[1], choices = available(f);
@@ -107,7 +107,7 @@ test('latest sequential order derives from frozen score records; only current tu
     f.act(sessionFor(f, room.current.draftTurnId), 'stage_draft', { animalKey: pick[0], roles: pick.slice(1, index + 2), confirmed: true });
   }
   assert.equal(f.raw().phase, 'pick'); assert.equal(f.raw().current.draftTurnId, null);
-  assert.equal(f.raw().current.lockedPickIds.length, 3); assert.deepEqual(f.raw().rounds, archive);
+  assert.equal(f.raw().current.lockedPickIds.length, 3); assert.deepEqual(f.raw().games, archive);
   assert.throws(() => f.act(f.judge, 'stageDraft', {}), { status: 400 });
 });
 
@@ -133,13 +133,13 @@ test('locked eight-player roster survives a released seat through judge advance 
   for (const id of f.raw().current.pickOrder.slice(3)) f.act(sessionFor(f, id), 'pick', { animalKey: available(f)[0] });
   const leaver = f.raw().current.pickOrder.at(-1), session = sessionFor(f, leaver);
   f.act(session, 'leave');
-  const raw = f.raw(), archived = structuredClone(raw.rounds), waiting = raw.players.filter(player => !raw.current.lockedPickIds.includes(player.id)).map(player => player.id);
+  const raw = f.raw(), archived = structuredClone(raw.games), waiting = raw.players.filter(player => !raw.current.lockedPickIds.includes(player.id)).map(player => player.id);
   assert.equal(raw.players.length, 8); assert.equal(raw.players.find(player => player.id === leaver).seat, null);
   assert.equal(f.act(f.judge, 'advance', { skipPickReadyPlayerIds: waiting }).phase, 'pregame');
   const chosen = available(f)[0];
   f.act(f.judge, 'choose_god_role', { animalKey: chosen });
   assert.equal(f.raw().current.records.draft.godAnimalKey, chosen);
-  assert.deepEqual(f.raw().rounds, archived);
+  assert.deepEqual(f.raw().games, archived);
 });
 
 test('God choice is an authenticated input only; ordinary animals cannot duplicate picked/banned roles except skunk', () => {

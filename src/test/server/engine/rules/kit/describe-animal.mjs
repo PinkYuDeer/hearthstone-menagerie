@@ -154,7 +154,7 @@ export function describeAnimal(definition, { ruleSet = createRuleSet([definition
     else { assert.equal(typeof entry.recordId, 'string'); builder.withdraw(entry.recordId); }
     const after = builder.persisted(), result = evaluate(builder, entry);
     expectResult(result, entry.expected, 'withdrawal');
-    assert.deepEqual(after.rounds, before.rounds);
+    assert.deepEqual(after.games, before.games);
     for (const previous of before.current.records.declarations.uses) assert.ok(after.current.records.declarations.uses.some(row => row.id === previous.id), 'Withdrawal must retain declaration history');
     for (const previous of before.current.records.decisions.declarationReviews) assert.ok(after.current.records.decisions.declarationReviews.some(row => row.id === previous.id), 'Withdrawal must retain review history');
     const afterFacts = new Set(builder.factHistoryIds());

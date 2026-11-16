@@ -24,7 +24,7 @@ const players = () => Array.from({ length: 8 }, (_, index) => ({ id: `p${index}`
   name: `Frozen player ${index}`, membership: 'active', accountId: `account-${index}` }));
 function room() {
   const observations = createObservationRecords(); observations.scope = scope;
-  return { id: scope.roomId, roundNumber: 1, meta: { revision: 0 }, phase: 'playing', players: players(), rounds: [],
+  return { id: scope.roomId, roundNumber: 1, meta: { revision: 0 }, phase: 'playing', players: players(), games: [],
     current: { records: { facts: createFactRecords(), decisions: createDecisionRecords(), observations } } };
 }
 function snapshot(values = [25], { final = true, sourceId = 'coin-source', eventPrefix = 'coin-event', independentValue, roomId = scope.roomId, roomPlayers = players() } = {}) {

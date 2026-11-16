@@ -293,7 +293,7 @@ test('demo physical plans and isolated HTTP projection select typed coordinates 
   const later = authored(next, [{ kind: 'coin-cap', raw: original('current-cap', { playerId: 'B', coinCap: 90 }),
     data: { coinCap: 90, revision: 2, playerName: 'B' }, binding: { playerId: 'B' } }], source.repository);
   const currentBoundary = resolveObservationInputs(next, next.current, 2, source.repository);
-  const records = websiteRecordsForDev({ ...next, rounds: [historical], observationInputs: currentBoundary });
+  const records = websiteRecordsForDev({ ...next, games: [historical], observationInputs: currentBoundary });
   assert.deepEqual(records.economy.map(row => [row.id, row.siteGameNumber, row.data.playerId, row.data.coinCap]), [
     ['historical-cap', 1, 'A', 70], ['current-cap', 2, 'B', 90],
   ]);

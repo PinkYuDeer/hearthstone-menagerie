@@ -23,7 +23,7 @@ const grant = (extra = {}) => ({ instanceId: 'native:A:probe', animalKey: 'probe
   owner: 'A', subject: 'A', origin: 'native', state: 'active', grantWindow: { from: 1, until: 100, rounds: null, boundaries: null }, ...extra });
 function archivedRoom(rounds = [{}], { meta = {}, ...extra } = {}) {
   return { id: 'achievement-dispatch-probe', phase: 'playing', meta: { plannedGames: rounds.length, ...meta },
-    players: [{ id: 'A', name: ' Player#1 ' }], rounds: rounds.map(({ declarations = [use()], reviews, ...round }, index) => ({ number: index + 1,
+    players: [{ id: 'A', name: ' Player#1 ' }], games: rounds.map(({ declarations = [use()], reviews, ...round }, index) => ({ number: index + 1,
       confirmedAt: `2026-11-${String(10 + index).padStart(2, '0')}T00:00:00.000Z`,
       records: { decisions: { ...createDecisionRecords(), declarationReviews: reviews ?? declarations.map(row => ({ id: row.id, status: 'approved', reviewAuthority: 'human' })) }, draft: { ...createDraftRecords(), picks: { A: 'probe' } },
         declarations: { ...createDeclarationRecords(), uses: declarations }, facts: createFactRecords() },
@@ -114,12 +114,12 @@ test('achievement use context: eligibility remains frozen, archived God owner an
   assert.equal(reader.events(input)[0].name, 'OldJudge#1');
   assert.equal(seen.length, 1);
   assert.equal(seen[0].snapshot.roster.god.id, 'old-god');
-  assert.equal(seen[0].activeUses[0].declaration, input.rounds[0].records.declarations.uses[0]);
+  assert.equal(seen[0].activeUses[0].declaration, input.games[0].records.declarations.uses[0]);
   assert.deepEqual(input, before);
   seen.length = 0;
-  input.rounds[0].godResult.borrowedAnimalKey = 'parrot';
+  input.games[0].godResult.borrowedAnimalKey = 'parrot';
   assert.deepEqual(reader.events(input), [], 'do not silently fix the frozen string-copy eligibility bug');
-  input.rounds[0].godResult.borrowedAnimalKey = 7;
+  input.games[0].godResult.borrowedAnimalKey = 7;
   assert.equal(reader.events(input).length, 1, 'the old numeric gate is preserved for a separate change');
 });
 
@@ -157,14 +157,14 @@ test('achievement event ledger: each confirmed game repeats once, firstUnlocks k
   assert.notEqual(events[0].eventKey, events[1].eventKey);
   const first = reader.firstUnlocks(input);
   assert.equal(first.length, 1);
-  assert.equal(first[0].earnedAt, input.rounds[0].confirmedAt);
+  assert.equal(first[0].earnedAt, input.games[0].confirmedAt);
   assert.equal(Object.hasOwn(first[0], 'eventKey'), false);
 });
 
 test('generic achievements: approved coin caps keep thresholds; complete zero-ledger match earns NPC but missing or offsetting evidence does not', () => {
   const reader = createGameplayAchievementReader({ readers });
   const input = archivedRoom([{ declarations: [], probeInstances: [] }]);
-  setReportCases({ current: input.rounds[0] }, 'achievementClaims', [
+  setReportCases({ current: input.games[0] }, 'achievementClaims', [
     { claim: { id: 'pending-cap', playerId: 'A', coinCap: 99 }, review: { id: 'pending-cap', status: 'pending' } },
     { claim: { id: 'approved-cap-17', playerId: 'A', coinCap: 17 }, review: { id: 'approved-cap-17', status: 'approved' } },
     { claim: { id: 'approved-cap-99', playerId: 'A', coinCap: 99 }, review: { id: 'approved-cap-99', status: 'approved' } },
@@ -173,9 +173,9 @@ test('generic achievements: approved coin caps keep thresholds; complete zero-le
   const zero = archivedRoom([{ declarations: [], probeInstances: [], results: [result({ rank: 8, finalScore: -1 })] },
     { declarations: [], probeInstances: [], results: [result({ rank: 8, finalScore: -1 })] }], { phase: 'finished' });
   assert.deepEqual(reader.events(zero).map(event => event.id), ['being_targeted', 'hello_npc']);
-  zero.rounds[0].results[0].trace = [{ playerId: 'A', delta: 1 }, { playerId: 'A', delta: -1 }];
+  zero.games[0].results[0].trace = [{ playerId: 'A', delta: 1 }, { playerId: 'A', delta: -1 }];
   assert.deepEqual(reader.events(zero).map(event => event.id), ['being_targeted']);
-  zero.rounds[0].results[0].trace = undefined;
+  zero.games[0].results[0].trace = undefined;
   assert.deepEqual(reader.events(zero).map(event => event.id), ['being_targeted']);
 });
 
@@ -194,7 +194,7 @@ test('real archive achievement outlets never rebind original S or J to a same-an
         : [{ playerId: 'A', sourceId: 'A', requestId: use.id, actorType: 'god', animalKey,
           label: '上帝共生 · 锦鲤·好运来：两颗骰子均为 6，触发隐藏彩蛋，直接 +6 分', delta: 6, effectRound: 20 }] })],
     }], { players: [{ id: 'A', name: 'Player' }, { id: 'B', name: 'RunnerUp' }] });
-    const round = input.rounds[0]; round.records.draft.picks = {};
+    const round = input.games[0]; round.records.draft.picks = {};
     round.records.draft.godAnimalKey = 'parrot'; round.records.facts.eliminationRounds.B = 20;
     round.records.declarations.diceRolls = passive ? [] : [{ id: 'locked-dice', useId: use.id, dice: [6, 6] }];
     if (passive) round.records.decisions.declarationReviews.push({ id: use.id, status: 'approved',
@@ -207,14 +207,14 @@ test('real archive achievement outlets never rebind original S or J to a same-an
     assert.equal(earned(input).length, 1, animalKey);
     assert.equal(earned(input)[0].name, 'OriginalJudge');
     assert.deepEqual(input, before);
-    const retired = structuredClone(input), round = retired.rounds[0];
+    const retired = structuredClone(input), round = retired.games[0];
     round.records.declarations.uses[0].withdrawal = { active: true, at: round.confirmedAt };
     round.records.decisions.declarationReviews[0].status = 'rejected';
     round.records.declarations.uses.push(submittedUse({ ...round.records.declarations.uses[0],
       id: 'copy-replacement', withdrawal: null }));
     round.records.decisions.declarationReviews.push({ id: 'copy-replacement', status: 'approved' });
     assert.deepEqual(earned(retired), [], `${animalKey}: old original source must not acquire the current same-animal grant`);
-    const missing = structuredClone(retired); missing.rounds[0].records.declarations.uses.shift();
+    const missing = structuredClone(retired); missing.games[0].records.declarations.uses.shift();
     assert.deepEqual(earned(missing), [], `${animalKey}: missing original source`);
     if (passive) round.records.decisions.declarationReviews.find(row => row.abilityRef).abilityRef.sourceUseId = 'copy-replacement';
     else round.records.declarations.uses.find(row => row.id === 'ability-original').sourceUseId = 'copy-replacement';

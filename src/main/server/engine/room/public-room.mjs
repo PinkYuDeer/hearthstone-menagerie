@@ -326,7 +326,7 @@ export function canSubmitSkillEvidence(room, request, viewer) {
 }
 
 function isConfirmed(room) {
-  return (room.rounds ?? []).some(round => round.number === room.roundNumber && !!round.confirmedAt);
+  return (room.games ?? []).some(round => round.number === room.roundNumber && !!round.confirmedAt);
 }
 
 function attachmentUrls(value, viewer) {
@@ -674,7 +674,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   for (const section of [result.current, ...result.rounds ?? []]) {
     if (!section) continue;
     const source = section === result.current ? room.current
-      : (room.rounds ?? []).find(round => round.number === section.number && round.confirmedAt === section.confirmedAt);
+      : (room.games ?? []).find(round => round.number === section.number && round.confirmedAt === section.confirmedAt);
     const observed = observationCarrier(room, source);
     const observations = source.records.observations;
     if (observations?.attempt?.id !== undefined) section.companionAttemptId = observations.attempt.id;
@@ -749,7 +749,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     return projected;
   });
   for (const round of result.rounds ?? []) {
-    const source = room.rounds.find(item => item.number === round.number && item.confirmedAt === round.confirmedAt);
+    const source = room.games.find(item => item.number === round.number && item.confirmedAt === round.confirmedAt);
     round.skills = pageSkills(observationCarrier(room, source), options).map(request => {
       projectLionExecutionAudit(request, viewer);
       if(!viewer.isJudge) delete request.formalTargetConflicts;
@@ -850,7 +850,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
     delete section.ingestEvidence;
     delete section.ingestReviewDecisions;
     const source = section === result.current ? room.current
-      : room.rounds.find(round => round.number === section.number && round.confirmedAt === section.confirmedAt);
+      : room.games.find(round => round.number === section.number && round.confirmedAt === section.confirmedAt);
     section.settlementFacts = projectSettlementFacts(room, source, viewer, { revealed: section !== result.current || revealed });
     delete section.settlementFactOperations;
     delete section.ingestRuleObservations;
@@ -882,9 +882,9 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   // Old code already leaked unreferenced temporary replies after confirmation.
   // Confirmation publishes archive references, never unrelated live audit input.
   if (confirmed && !viewer.isJudge) {
-    const replies = new Set((room.rounds ?? []).filter(round => round.confirmedAt).flatMap(round =>
+    const replies = new Set((room.games ?? []).filter(round => round.confirmedAt).flatMap(round =>
       (round.records.receipts?.declarationReceipts ?? []).flatMap(use => (use.replies ?? []).map(reply => JSON.stringify([use.id, reply.id])))));
-    const attachments = new Set((room.rounds ?? []).filter(round => round.confirmedAt).flatMap(round =>
+    const attachments = new Set((room.games ?? []).filter(round => round.confirmedAt).flatMap(round =>
       (round.records.receipts?.declarationReceipts ?? []).flatMap(use => (use.replies ?? []).flatMap(reply => (reply.attachments ?? [])
         .filter(attachment => attachment.requestId === use.id).map(attachment => JSON.stringify([use.id, attachment.id]))))));
     for (const use of result.current.skills ?? []) {
@@ -1075,10 +1075,11 @@ export function publicRoom(room, actor = { role: 'observer' }, options = {}) {
   const input = recordSnapshot(room);
   const viewer = { isJudge: actor.role === 'judge', playerId: actor.playerId ?? null, token: actor.token ?? null };
   const snapshot = publicSnapshot(input, options);
-  const cloneSource = { ...snapshot, current: { ...snapshot.current } };
+  const { games, ...publicFields } = snapshot;
+  const cloneSource = { ...publicFields, current: { ...snapshot.current } };
   delete cloneSource.observationInputs;
   for (const key of PUBLIC_CLONE_OMIT) delete cloneSource.current[key];
-  cloneSource.rounds = (snapshot.rounds ?? []).map(round => { const { records: _records, observationInputs: _inputs, ...publicFields } = round; return publicFields; });
+  cloneSource.rounds = (games ?? []).map(round => { const { records: _records, observationInputs: _inputs, ...fields } = round; return fields; });
   return projectVisibleRoom(carryObservationBoundary({ ...snapshot, roster: input.roster }, input), viewer, cloneSource, options);
 }
 
@@ -1092,7 +1093,7 @@ export function canViewAttachment(room, attachment, viewer) {
     return ownsSkill(source, viewer) || (canCollaborate(current, viewer)
       && attachment.uploadedBy?.role === 'player' && attachment.uploadedBy.playerId === viewer.playerId);
   }
-  return (room.rounds ?? []).some(round => !!round.confirmedAt && (round.records.receipts?.declarationReceipts ?? []).some(request => request.id === attachment.requestId
+  return (room.games ?? []).some(round => !!round.confirmedAt && (round.records.receipts?.declarationReceipts ?? []).some(request => request.id === attachment.requestId
     && (request.replies ?? []).some(reply => (reply.attachments ?? []).some(item => item.id === attachment.id))));
 }
 

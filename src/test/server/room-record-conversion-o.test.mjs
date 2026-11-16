@@ -135,10 +135,10 @@ test('six-class pipeline: input/scores/archive results/attempt snapshots are imm
   assert.deepEqual(input, before);
   const { projections, ...recordChanges } = first.changes;
   assert.ok(projections >= 1);
-  assert.deepEqual(recordChanges, { draft: 2, declarations: 2, facts: 2, decisions: 2, receipts: 2, observations: 2, meta: 1 });
+  assert.deepEqual(recordChanges, { draft: 2, declarations: 2, facts: 2, decisions: 2, receipts: 2, observations: 2, meta: 1, games: 1 });
   assert.equal(Object.hasOwn(first.room, 'totals'), false);
   assert.deepEqual(Object.keys(first.room.current), ['records']);
-  assert.deepEqual(first.room.rounds[0].results, input.rounds[0].results);
+  assert.deepEqual(first.room.games[0].results, input.rounds[0].results);
   assert.deepEqual(first.room.meta.discardedAttempts, input.betaGameAttempts);
   const second = convertRoomRecords(first.room, { sourceView: view });
   assert.equal(second.changed, false);
@@ -174,7 +174,7 @@ test('copy conversion: never opens source for writing, retains unrelated tables 
   try {
     assert.deepEqual({ ...db.prepare('SELECT * FROM accounts').get() }, { id: 'account', name: 'unchanged' });
     const stored = JSON.parse(db.prepare('SELECT state FROM rooms').get().state);
-    assert.deepEqual(stored.rounds[0].results, oldRoom().rounds[0].results);
+    assert.deepEqual(stored.games[0].results, oldRoom().rounds[0].results);
     const repository = createObservationRepository({ db });
     assert.deepEqual(resolveObservationInputs(stored, stored.current, 1, repository).diagnostics, []);
   } finally { db.close(); }

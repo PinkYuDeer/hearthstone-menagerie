@@ -22,7 +22,7 @@ const copy = (id, animalKey = 'mouse', fields = {}) => use(id, 'parrot', { kind:
   payload: { copiedAnimalKey: animalKey, targetId: 'B' }, ...fields });
 const review = (id, fields = {}) => ({ id, status: 'approved', approvedAt: at, reviewAuthority: 'human', ...fields });
 const room = (uses = [], reviews = uses.map(row => review(row.id)), draft = {}) => ({
-  id: 'links', roundNumber: 1, meta: { baseScores: [9, 7] }, players: ['A', 'B'].map(id => ({ id })), roster: { god: { id: 'G' } }, rounds: [],
+  id: 'links', roundNumber: 1, meta: { baseScores: [9, 7] }, players: ['A', 'B'].map(id => ({ id })), roster: { god: { id: 'G' } }, games: [],
   current: { god: { boundPlayerId: 'B' }, records: {
     draft: { ...createDraftRecords(), picks: { A: 'mouse' }, ...draft },
     declarations: { ...createDeclarationRecords(), uses },

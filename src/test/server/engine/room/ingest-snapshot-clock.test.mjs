@@ -16,7 +16,7 @@ import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], at = '2026-11-08T18:00:00.000Z';
 function room() {
-  return { id: 'clock-room', phase: 'playing', meta: { revision: 100 }, roundNumber: 1, rounds: [],
+  return { id: 'clock-room', phase: 'playing', meta: { revision: 100 }, roundNumber: 1, games: [],
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, accountId: `account-${id}` })),
     current: { records: { observations: createObservationRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), entries: [] }}, god: {}} };
 }

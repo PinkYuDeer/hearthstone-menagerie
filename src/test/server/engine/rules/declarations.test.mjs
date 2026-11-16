@@ -12,7 +12,7 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room(animalKey, phase = 'pregame') {
   return { id: 'declaration-room', phase, roundNumber: 1,
-    meta: { revision: 0, baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {} }, players: ids.map(id => ({ id, name: id })), rounds: [],
+    meta: { revision: 0, baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {} }, players: ids.map(id => ({ id, name: id })), games: [],
     current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: animalKey } }, declarations: createDeclarationRecords() , facts: { ...createFactRecords(), physicalPlacements: [], entries: [] }}, god: {},        rankings: [],  combatEvents: [], adjustments: {}, notes: {} } };
 }
 const declaration = (animalKey, payload = {}, extra = {}) => ({ playerId: 'A', animalKey: animalKey, kind: 'use', payload, ...extra });
@@ -115,12 +115,12 @@ test('copied active ability inherits its own stage, payload and charge count rat
 
 test('cross-game target policy follows the same owner and actual animal through native↔copy, only the immediately previous game', () => {
   const input = room('mouse'); input.roundNumber = 3;
-  input.rounds = [{ number: 2, records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'old-copy', status: 'approved', reviewAuthority: 'human' }, { id: 'old-mouse', status: 'approved', reviewAuthority: 'human' }] },  draft: { ...createDraftRecords(), picks: { A: 'parrot', C: 'mouse' } }, declarations: { ...createDeclarationRecords(), uses: [
+  input.games = [{ number: 2, records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'old-copy', status: 'approved', reviewAuthority: 'human' }, { id: 'old-mouse', status: 'approved', reviewAuthority: 'human' }] },  draft: { ...createDraftRecords(), picks: { A: 'parrot', C: 'mouse' } }, declarations: { ...createDeclarationRecords(), uses: [
     submittedUse({ ...declaration('parrot', { targetId: 'C', copiedAnimalKey: 'mouse' }, { kind: 'copy' }), id: 'old-copy' }),
     submittedUse({ ...declaration('parrot', { targetId: 'B' }), id: 'old-mouse', sourceUseId: 'old-copy' })] } } }];
   assert.throws(() => validateDeclaration(RULE_SET, input, declaration('mouse', { targetId: 'B' })), { status: 409 });
   assert.equal(validateDeclaration(RULE_SET, input, declaration('mouse', { targetId: 'C' })).targetIds[0], 'C');
-  input.rounds[0].number = 1;
+  input.games[0].number = 1;
   assert.equal(validateDeclaration(RULE_SET, input, declaration('mouse', { targetId: 'B' })).targetIds[0], 'B');
 });
 

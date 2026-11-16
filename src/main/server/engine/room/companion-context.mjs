@@ -29,10 +29,10 @@ export function formalNativeStandings(room, currentResults = []) {
   const people = [...(room.players ?? []), ...(room.roster?.god ? [{ ...room.roster?.god, kind: 'god' }] : [])].filter(person => person.name);
   const stats = standingStats(room);
   const provisional = room.phase === 'settlement' && !!room.current
-    && !(room.rounds ?? []).some(round => round.number === room.roundNumber);
+    && !(room.games ?? []).some(round => round.number === room.roundNumber);
   const currentScores = new Map((currentResults ?? []).filter(result => result?.playerId && finite(result.finalScore))
     .map(result => [result.playerId, result.finalScore]));
-  const archived = (room.rounds ?? []).find(round => round.number === room.roundNumber);
+  const archived = (room.games ?? []).find(round => round.number === room.roundNumber);
   const roundScores = provisional ? currentScores : new Map([
     ...(archived?.results ?? []), ...(archived?.godResult ? [archived.godResult] : []),
   ].filter(result => result?.playerId && finite(result.finalScore)).map(result => [result.playerId, result.finalScore]));
@@ -45,7 +45,7 @@ export function formalNativeStandings(room, currentResults = []) {
   const compare = (a, b) => -compareStanding(stats[a.id], stats[b.id]);
   const position = person => person.kind === 'god' ? 9 : person.number || person.seat || 9;
   people.sort((a, b) => compare(a, b) || position(a) - position(b));
-  const hasScores = (room.rounds ?? []).length > 0 || provisional;
+  const hasScores = (room.games ?? []).length > 0 || provisional;
   return { standings: people.map((person, index) => ({ playerId: person.id, name: person.name,
     rank: hasScores ? 1 + people.filter(other => compare(other, person) < 0).length : index + 1,
     total: stats[person.id].total,

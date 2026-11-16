@@ -131,7 +131,7 @@ export class DemoRooms {
   snapshot(entry) {
     const room = entry.engine.storedRoom(entry.roomId);
     if (!entry.graduation?.earnedAt && entry.accountId && this.onGraduate && ['player', 'judge'].includes(entry.mode)
-        && entry.certificationMode === entry.mode && room.phase === 'finished' && room.rounds.length >= 3) {
+        && entry.certificationMode === entry.mode && room.phase === 'finished' && room.games.length >= 3) {
       entry.graduation = this.onGraduate(entry.accountId, entry.mode);
     }
     const observer = entry.observer?.snapshot();

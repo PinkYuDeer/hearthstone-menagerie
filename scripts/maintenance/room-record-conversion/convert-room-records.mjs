@@ -31,9 +31,9 @@ function sameScoreRows(left, right) {
   return before !== null && saved !== null && isDeepStrictEqual(before, saved);
 }
 
-function verifyFinishedOutputs(room, label) {
+function verifyFinishedOutputs(room, games, label) {
   if (room.phase !== 'finished' || room.current == null) return;
-  const archive = (room.rounds ?? []).filter(round => round?.number === room.roundNumber && round.confirmedAt);
+  const archive = (games ?? []).filter(round => round?.number === room.roundNumber && round.confirmedAt);
   for (const field of [...frozenOutputs, 'skillResults']) {
     if (!own(room.current, field)) continue;
     const value = room.current[field];
@@ -48,9 +48,12 @@ function verifyFinishedOutputs(room, label) {
 /** Convert live and archived sections. Attempt snapshots are deliberately deferred to task 6. */
 export function convertRoomRecords(input, { sourceView, label = 'room', convertedBoards = new Map() } = {}) {
   assert.ok(plain(input) && typeof input.id === 'string', `${label}: invalid room`);
-  assert.ok(input.rounds == null || Array.isArray(input.rounds), `${label}: invalid archived rounds`);
+  const oldRounds = own(input, 'rounds');
+  assert.ok(!oldRounds || !own(input, 'games'), `${label}: both old rounds and new games`);
+  const originalGames = oldRounds ? input.rounds : input.games;
+  assert.ok(originalGames == null || Array.isArray(originalGames), `${label}: invalid archived rounds`);
   assert.ok(input.betaGameAttempts == null || Array.isArray(input.betaGameAttempts), `${label}: invalid attempt snapshots`);
-  verifyFinishedOutputs(input, label === 'room' ? `room:${input.id}` : label);
+  verifyFinishedOutputs(input, originalGames, label === 'room' ? `room:${input.id}` : label);
   const room = structuredClone(input), discarded = [], references = [];
   const changes = Object.fromEntries(Object.keys(steps).map(key => [key, 0]));
   let sections = 0;
@@ -80,8 +83,9 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   };
   if (room.current != null) convert(room.current, room.roundNumber, room, `${label}.current`, 'current');
   else assert.equal(own(room, 'formalCompanion'), false, `${label}: formal record has no current round`);
-  for (const [index, game] of (room.rounds ?? []).entries()) {
-    const original = input.rounds[index];
+  const games = oldRounds ? room.rounds : room.games;
+  for (const [index, game] of (games ?? []).entries()) {
+    const original = originalGames[index];
     convert(game, game?.number, game, `${label}.rounds[${index}]`, 'archive');
     for (const key of frozenOutputs) {
       assert.equal(own(game, key), own(original, key), `${label}: ${key} presence changed`);
@@ -141,6 +145,11 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     } else roster.god = god;
     delete room.god;
     changes.roster = (changes.roster ?? 0) + 1;
+  }
+  if (oldRounds) {
+    room.games = games;
+    delete room.rounds;
+    changes.games = 1;
   }
   if (own(room, 'lastJudgeChange')) { delete room.lastJudgeChange; changes.deleted = 1; }
   if (room.phase === 'finished') {

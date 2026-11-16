@@ -30,7 +30,7 @@ export function godServiceEvents(history) {
   const events = new Map();
   for (const room of rooms) {
     if (!room || room.meta?.testMode?.demo || room.meta?.testMode?.live || room.meta?.testMode?.tutorial || room.meta?.testRoom?.enabled || typeof room.id !== 'string' || !room.id.trim()) continue;
-    const rounds = (Array.isArray(room.rounds) ? room.rounds : []).filter(round => round?.confirmedAt);
+    const rounds = (Array.isArray(room.games) ? room.games : []).filter(round => round?.confirmedAt);
     for (const round of rounds) {
       if (!Number.isSafeInteger(round.number) || round.number < 1 || !finiteScore(round.godResult?.finalScore)) continue;
       const earnedAt = timestamp(round.confirmedAt);
@@ -87,7 +87,7 @@ export function godBureauParticipation(history) {
         ...Object.values(room.roster?.offlineDepartures ?? {}).map(departure => departure?.playerSnapshot),
         ...(room.roster?.formerPlayers ?? []), ...(room.players ?? []),
       ].filter(player => player?.id).map(player => [player.id, player]));
-      const rounds = (Array.isArray(room.rounds) ? room.rounds : []).filter(round => round?.confirmedAt);
+      const rounds = (Array.isArray(room.games) ? room.games : []).filter(round => round?.confirmedAt);
       for (const round of rounds) {
         if (!Number.isSafeInteger(round.number) || round.number < 1) continue;
         const earnedAt = timestamp(round.confirmedAt);

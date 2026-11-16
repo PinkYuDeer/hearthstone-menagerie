@@ -34,7 +34,7 @@ async function copyInfo(path) {
 function inspectGame(room, archiveIndex) {
   const { status, category, differences, fields, issues, needs, diagnostics, terminal, settlementState } =
     inspectArchivedGame(room, archiveIndex);
-  const game = room.rounds[archiveIndex];
+  const game = room.games[archiveIndex];
   const entry = { roomId: room.id, archiveIndex, matchRound: game?.number ?? null, rulesVersion: game?.records?.draft?.rulesVersion ?? null };
   if (status === 'matched') return { ...entry, status };
   if (category === 'archived-result-mismatch') return { ...entry, status: 'mismatch', category, differences };
@@ -60,7 +60,7 @@ export async function rederiveCheck(database) {
   const games = [];
   for (const room of readSnapshotRooms(path)) {
     counts.rooms++;
-    for (let index = 0; index < (room.rounds?.length ?? 0); index++) {
+    for (let index = 0; index < (room.games?.length ?? 0); index++) {
       const game = inspectGame(room, index);
       counts.archived++;
       counts[game.status]++;

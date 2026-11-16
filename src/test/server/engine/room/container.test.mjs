@@ -65,7 +65,7 @@ test('container transaction render failure rolls back every room and session aft
 test('container definitions cannot smuggle root projections or archived edits through record patches', () => {
   const f = setup(), first = f.engine.createRoom(f.judge.token, { title: 'Protected room' });
   const before = f.engine.serialize();
-  for (const path of ['totals', 'rounds', 'current.rankings']) {
+  for (const path of ['totals', 'games', 'current.rankings']) {
     assert.throws(() => runContainer(f.engine, { write() {
       return { roomPatches: { [first.id]: { patch: { [path]: [] } } } };
     } }), /Not a registered record path/);

@@ -40,7 +40,7 @@ function archive() {
     observations: { ...room.current.records.observations, scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null } }, facts: { ...room.current.records.facts,
     physicalPlacements: [...ids], eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])) } } };
   return { id: room.id, players: room.players, meta: { baseScores },
-    rounds: [{ ...current, number: 1, rankings: [...ids], results: scores(),
+    games: [{ ...current, number: 1, rankings: [...ids], results: scores(),
       god: {}, confirmedAt: at }] };
 }
 function record(game, kind, key, value, suffix) {
@@ -59,7 +59,7 @@ function savedInputs(game, { savedScope = scope } = {}) {
 }
 function copyResolvedRoom(source) {
   const room = cloneObservationRoom(source);
-  room.rounds = (source.rounds ?? []).map(cloneObservationRoom);
+  room.games = (source.games ?? []).map(cloneObservationRoom);
   return room;
 }
 // Write explicit raw measurements and their finite canonical inputs once. No
@@ -110,7 +110,7 @@ test('archive ready 1013/v2 → real current-engine results match, digest is can
   assert.notEqual(found.record.input.meta, source.meta);
   assert.notEqual(found.record.input.meta.baseScores, source.meta.baseScores);
   assert.deepEqual(found.record.output.results, found.record.output.skillResults);
-  assert.deepEqual(compareArchivedResults(source.rounds[0].results, found.record.output.results), []);
+  assert.deepEqual(compareArchivedResults(source.games[0].results, found.record.output.results), []);
   assert.equal(found.record.inputDigest, createHash('sha256').update(JSON.stringify(canonical({ kind: 'calcSettlement', input: found.record.input }))).digest('hex'));
   assert.equal(found.record.metadata.fixture, 'synthetic');
   assert.deepEqual(source, before);
@@ -123,7 +123,7 @@ test('archive malformed saved result rows/traces → per-game invalid input with
     ...[null, 7, 'entry', true, [], undefined].map(value => ({ change: game => { game.results[0].trace = [value]; }, field: 'results[0].trace[0]' })),
   ];
   for (const { change, field } of cases) {
-    const source = archive(); change(source.rounds[0]);
+    const source = archive(); change(source.games[0]);
     const found = excluded(source, 'invalid-archived-input');
     assert.deepEqual(found.fields, [field]);
     assert.equal(found.issues[0].field, field);
@@ -148,7 +148,7 @@ test('archive comparator malformed row/trace entry → structured shape differen
 });
 
 test('archive saved nonzero results.adjustment → independent human input restored without changing archive', () => {
-  const source = archive(), row = source.rounds[0].results.find(row => row.playerId === 'C');
+  const source = archive(), row = source.games[0].results.find(row => row.playerId === 'C');
   row.adjustment = 2.5; row.finalScore += row.adjustment;
   const before = copy(source), found = inspectArchivedGame(source, 0);
   assert.equal(found.status, 'matched');
@@ -160,7 +160,7 @@ test('archive saved nonzero results.adjustment → independent human input resto
 
 test('archive prototype-named saved adjustment → restored as an own input without invoking object setters', () => {
   for (const id of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
-    const source = archive(), game = source.rounds[0];
+    const source = archive(), game = source.games[0];
     source.players[0].id = id;
     game.rankings[0] = id; game.results[0].playerId = id;
     game.results[0].adjustment = 1.25; game.results[0].finalScore += 1.25;
@@ -176,16 +176,16 @@ test('archive prototype-named saved adjustment → restored as an own input with
 });
 
 test('archive missing/non-finite/non-number saved adjustment → explicit missing/invalid input, never inferred from totals', () => {
-  const absent = archive(); delete absent.rounds[0].results[0].adjustment;
+  const absent = archive(); delete absent.games[0].results[0].adjustment;
   assert.deepEqual(excluded(absent, 'missing-archived-input').fields, ['results.adjustment']);
   for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, '0', null, {}, undefined]) {
-    const source = archive(); source.rounds[0].results[0].adjustment = value;
+    const source = archive(); source.games[0].results[0].adjustment = value;
     assert.deepEqual(excluded(source, 'invalid-archived-input').fields, ['results.adjustment']);
   }
 });
 
 test('archive physical rankings → stay separate from corrected derived rankings/results (human physical correction)', () => {
-  const source = archive(), game = source.rounds[0], order = ['B', 'A', ...ids.slice(2)];
+  const source = archive(), game = source.games[0], order = ['B', 'A', ...ids.slice(2)];
   record(game, 'placement.final', { playerId: 'A' }, { rank: 2 }, 'correct-A');
   record(game, 'placement.final', { playerId: 'B' }, { rank: 1 }, 'correct-B');
   record(game, 'eliminationRound', { playerId: 'A' }, { gameRound: 20 }, 'death-A');
@@ -198,7 +198,7 @@ test('archive physical rankings → stay separate from corrected derived ranking
 });
 
 test('archive without physical rankings → never infer physical facts from archived rankings or result ranks', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   delete game.records.facts.physicalPlacements;
   const { room: input } = reconstructArchivedGame(source, 0);
   assert.equal(input.current.records.facts.physicalPlacements, undefined);
@@ -210,7 +210,7 @@ test('archive without physical rankings → never infer physical facts from arch
 });
 
 test('old archive without physical rankings but explicit original manual facts → derive without fallback', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   delete game.records.facts.physicalPlacements;
   for (const [index, playerId] of ids.entries()) record(game, 'placement.final', { playerId }, { rank: index + 1 }, `rank-${playerId}`);
   const found = inspectArchivedGame(source, 0);
@@ -220,7 +220,7 @@ test('old archive without physical rankings but explicit original manual facts �
 });
 
 test('archive missing terminal → explicit missing evidence, never matched via injected calculate', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   delete game.records.facts.eliminationRounds.B;
   let calls = 0;
   const found = inspectArchivedGame(source, 0, { calculate: () => { calls++; return { results: game.results }; } });
@@ -231,7 +231,7 @@ test('archive missing terminal → explicit missing evidence, never matched via 
 });
 
 test('archive two players temporarily corrected to one rank → conflict classification, not score mismatch', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   record(game, 'placement.final', { playerId: 'B' }, { rank: 1 }, 'conflicting-B');
   const found = excluded(source, 'conflicting-archived-evidence');
   assert.ok(found.needs.some(row => row.state === 'conflict'));
@@ -239,7 +239,7 @@ test('archive two players temporarily corrected to one rank → conflict classif
 });
 
 test('archive blocked animal missing evidence → excluded before comparison', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'fox')
     .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved', id: 'archived-fox' }).productRoom();
   game.records.draft.picks.A = authored.current.records.draft.picks.A;
@@ -249,7 +249,7 @@ test('archive blocked animal missing evidence → excluded before comparison', (
 });
 
 test('archive diagnostics (duplicate accepted declaration identity) → explicit blocked derivation', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'weasel')
     .declare('A', { targetId: 'H' }, { status: 'approved', id: 'ambiguous-use' }).productRoom();
   game.records.draft.picks.A = authored.current.records.draft.picks.A;
@@ -262,7 +262,7 @@ test('archive diagnostics (duplicate accepted declaration identity) → explicit
 });
 
 test('archive canonical O scope alone → reconstruct identifiers from archive, not current companion or settings', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   savedInputs(game);
   source.current = { records: { observations: { scope: { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }, attempt: { id: 'LIVE' } } },
     observationInputs: { scope: { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }, sourceInputs: [],
@@ -278,7 +278,7 @@ test('archive canonical O scope alone → reconstruct identifiers from archive, 
 });
 
 test('archive original typed placement/elimination measurements → real engine consumes only in-scope saved facts', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   delete game.records.facts.physicalPlacements;
   authorPhysical(game, [
     ...ids.map((playerId, index) => ({ raw: { type: 'rank', playerId, rank: index + 1 },
@@ -301,7 +301,7 @@ test('archive original typed placement/elimination measurements → real engine 
 test('synthetic SQLite archive → exact canonical proof remains closed and usable after the reader closes SQLite', async t => {
   const parent = join(workRoot(), 'tmp', 'rule-engine'); await mkdir(parent, { recursive: true });
   const root = await mkdtemp(join(parent, 'archive-proof-')); t.after(() => rm(root, { recursive: true, force: true }));
-  const database = join(root, 'synthetic-proof.sqlite'), source = archive(), game = source.rounds[0];
+  const database = join(root, 'synthetic-proof.sqlite'), source = archive(), game = source.games[0];
   delete game.records.facts.physicalPlacements;
   const db = new DatabaseSync(database);
   try {
@@ -313,10 +313,10 @@ test('synthetic SQLite archive → exact canonical proof remains closed and usab
     db.prepare('INSERT INTO rooms (id,state) VALUES (?,?)').run(source.id, JSON.stringify(source));
   } finally { db.close(); }
   const before = await readFile(database), [restored] = readSnapshotRooms(database);
-  const boundary = restored.rounds[0].observationInputs, envelope = reconstructArchivedGame(restored, 0);
+  const boundary = restored.games[0].observationInputs, envelope = reconstructArchivedGame(restored, 0);
   assert.deepEqual(boundary.diagnostics, []); assert.equal(boundary.sourceInputs.length, ids.length);
-  assert.equal(Object.getOwnPropertyDescriptor(restored.rounds[0], 'observationInputs').enumerable, false);
-  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(restored.rounds[0])), 'observationInputs'), false);
+  assert.equal(Object.getOwnPropertyDescriptor(restored.games[0], 'observationInputs').enumerable, false);
+  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(restored.games[0])), 'observationInputs'), false);
   assert.equal(envelope.room.observationInputs, boundary);
   assert.deepEqual(envelope.room.observationInputs.resolveSourceValue(boundary.sourceInputs[0].origin),
     { type: 'rank', playerId: 'A', rank: 1 });
@@ -327,7 +327,7 @@ test('synthetic SQLite archive → exact canonical proof remains closed and usab
 test('archive canonical O/snapshot/companion attempt inconsistent → conflicting archived scope', () => {
   for (const carrier of ['boundary', 'snapshot', 'admittedSnapshot']) {
     for (const mismatch of ['roomId', 'roomRound', 'attemptId', 'gameUuid', 'companionAttemptId']) {
-      const source = archive(), game = source.rounds[0]; savedInputs(game);
+      const source = archive(), game = source.games[0]; savedInputs(game);
       const changed = { ...scope, ...(mismatch === 'companionAttemptId' ? {} : { [mismatch]: mismatch === 'roomRound' ? 2 : 'different' }) };
       if (carrier === 'boundary') game.observationInputs.scope = changed;
       else if (carrier === 'snapshot') game.observationInputs.snapshot = changed;
@@ -341,7 +341,7 @@ test('archive canonical O/snapshot/companion attempt inconsistent → conflictin
 test('archive incomplete canonical O/snapshot scope → missing input, not silently discarded', () => {
   for (const carrier of ['boundary', 'snapshot', 'admittedSnapshot', 'scope']) {
     for (const coordinate of ['roomId', 'roomRound', 'attemptId', 'gameUuid']) {
-      const source = archive(), game = source.rounds[0], incomplete = { ...scope }; delete incomplete[coordinate];
+      const source = archive(), game = source.games[0], incomplete = { ...scope }; delete incomplete[coordinate];
       savedInputs(game);
       if (carrier === 'scope') game.records.observations.scope = incomplete;
       else if (carrier === 'boundary') game.observationInputs.scope = incomplete;
@@ -353,20 +353,20 @@ test('archive incomplete canonical O/snapshot scope → missing input, not silen
 });
 
 test('archive manual ruleFacts scope → room/round/attempt checked; gameUuid attachment may differ', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   record(game, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'terminal-original');
   game.records.facts.entries[0].scope.gameUuid = 'later-attachment';
   assert.equal(inspectArchivedGame(source, 0).status, 'matched');
   for (const field of ['roomId', 'roomRound', 'attemptId']) {
-    const wrong = copy(source); wrong.rounds[0].records.facts.entries[0].scope[field] = field === 'roomRound' ? 2 : 'different';
+    const wrong = copy(source); wrong.games[0].records.facts.entries[0].scope[field] = field === 'roomRound' ? 2 : 'different';
     excluded(wrong, 'conflicting-archived-scope');
-    const missing = copy(source); delete missing.rounds[0].records.facts.entries[0].scope[field];
+    const missing = copy(source); delete missing.games[0].records.facts.entries[0].scope[field];
     excluded(missing, 'missing-archived-input');
   }
 });
 
 test('archive missing archived facts → cannot borrow source current facts, god identity or settings', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   delete game.records.facts.physicalPlacements;
   source.current = copy(game); source.current.rankings = [...ids]; source.current.records.facts.physicalPlacements = [...ids];
   record(source.current, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'live-terminal');
@@ -379,7 +379,7 @@ test('archive missing archived facts → cannot borrow source current facts, god
 });
 
 test('archive god grant → identity comes only from saved god result, missing identity is excluded', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).god('cat', { bind: 'A' }).productRoom();
   game.god = copy(authored.current.god);
   game.records.draft.godAnimalKey = authored.current.records.draft.godAnimalKey;
@@ -392,7 +392,7 @@ test('archive god grant → identity comes only from saved god result, missing i
 });
 
 test('archive unsupported versions → unsupported; malformed IDs/physical/result ranks → invalid input', () => {
-  const other = archive(); other.rounds[0].records.draft.rulesVersion = 'other';
+  const other = archive(); other.games[0].records.draft.rulesVersion = 'other';
   assert.equal(inspectArchivedGame(other, 0).status, 'unsupported');
   for (const corrupt of [
     game => { game.rankings[1] = game.rankings[0]; },
@@ -403,14 +403,14 @@ test('archive unsupported versions → unsupported; malformed IDs/physical/resul
     game => { game.results[0].rank = 1.5; },
     game => { game.results.pop(); },
   ]) {
-    const source = archive(); corrupt(source.rounds[0]); excluded(source, 'invalid-archived-input');
+    const source = archive(); corrupt(source.games[0]); excluded(source, 'invalid-archived-input');
   }
   const duplicateRoster = archive(); duplicateRoster.players.push(copy(duplicateRoster.players[0]));
   excluded(duplicateRoster, 'invalid-archived-input');
 });
 
 test('archive approved weasel original declaration → real engine preserves scored numeric and trace structure', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('D', 'weasel')
     .declare('D', { targetId: 'H' }, { status: 'approved', id: 'saved-weasel' }).productRoom();
   game.records.declarations = copy(authored.current.records.declarations);
@@ -426,24 +426,24 @@ test('archive approved weasel original declaration → real engine preserves sco
   assert.deepEqual(compareArchivedResults(game.results, found.record.output.results), []);
   const original = copy(source);
   for (const [field, value] of [['requestId', 'different-request'], ['delta', 2], ['sourceId', 'different-source'], ['effectRound', 19]]) {
-    const changed = copy(original); changed.rounds[0].results.find(row => row.playerId === 'D').trace[0][field] = value;
+    const changed = copy(original); changed.games[0].results.find(row => row.playerId === 'D').trace[0][field] = value;
     assert.ok(excluded(changed, 'archived-result-mismatch').differences.some(row => row.category === 'trace'));
   }
 });
 
 test('archive missing animal choice or malformed archived scope values → excluded rather than no-skill success', () => {
-  const missingPick = archive(); delete missingPick.rounds[0].records.draft.picks.A;
+  const missingPick = archive(); delete missingPick.games[0].records.draft.picks.A;
   excluded(missingPick, 'missing-archived-input');
-  const invalidPick = archive(); invalidPick.rounds[0].records.draft.picks.A = 'not-an-animal';
+  const invalidPick = archive(); invalidPick.games[0].records.draft.picks.A = 'not-an-animal';
   excluded(invalidPick, 'invalid-archived-input');
   for (const value of [undefined, {}, false]) {
-    const source = archive(); savedInputs(source.rounds[0]); source.rounds[0].observationInputs.scope.gameUuid = value;
+    const source = archive(); savedInputs(source.games[0]); source.games[0].observationInputs.scope.gameUuid = value;
     excluded(source, 'invalid-archived-input');
   }
 });
 
 test('archive saved original manual facts with attempt but no ledger → require saved companionAttemptId, never infer it', () => {
-  const source = archive(), game = source.rounds[0];
+  const source = archive(), game = source.games[0];
   savedInputs(game);
   record(game, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'terminal-attempt');
   assert.equal(inspectArchivedGame(source, 0).status, 'matched');
@@ -461,19 +461,19 @@ test('synthetic export copy → only matched archive emitted, blocked/unsupporte
   try {
     const backups = join(root, 'backups'); await mkdir(backups);
     const database = join(backups, 'pre-start-synthetic.sqlite'), db = new DatabaseSync(database);
-    const source = archive(), blocked = copy(source.rounds[0]), unsupported = copy(source.rounds[0]);
+    const source = archive(), blocked = copy(source.games[0]), unsupported = copy(source.games[0]);
     blocked.number = 2; blocked.records.observations.scope.roomRound = 2; delete blocked.records.facts.physicalPlacements;
     unsupported.number = 3; unsupported.records.observations.scope.roomRound = 3; unsupported.records.draft.rulesVersion = 'unsupported';
-    source.rounds.push(blocked, unsupported);
+    source.games.push(blocked, unsupported);
     const badShapes = [
       game => { game.results[0] = null; }, game => { game.results[0] = false; },
       game => { game.results[0].trace = null; }, game => { game.results[0].trace = [null]; },
       game => { game.results[0].trace = ['bad']; },
     ];
     for (const change of badShapes) {
-      const game = copy(source.rounds[0]); game.number = source.rounds.length + 1; game.records.observations.scope.roomRound = game.number; change(game); source.rounds.push(game);
+      const game = copy(source.games[0]); game.number = source.games.length + 1; game.records.observations.scope.roomRound = game.number; change(game); source.games.push(game);
     }
-    const finalGood = copy(source.rounds[0]); finalGood.number = source.rounds.length + 1; finalGood.records.observations.scope.roomRound = finalGood.number; source.rounds.push(finalGood);
+    const finalGood = copy(source.games[0]); finalGood.number = source.games.length + 1; finalGood.records.observations.scope.roomRound = finalGood.number; source.games.push(finalGood);
     const sourceBefore = copy(source);
     try {
       db.exec('CREATE TABLE rooms (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
@@ -494,13 +494,13 @@ test('synthetic export copy → only matched archive emitted, blocked/unsupporte
     assert.deepEqual(source, sourceBefore);
     const emitted = JSON.parse(await readFile(join(report.output, report.games[0].file), 'utf8'));
     assert.equal(emitted.metadata.snapshotSha256, report.snapshot.sourceSha256);
-    assert.deepEqual(compareArchivedResults(source.rounds[0].results, emitted.output.results), []);
+    assert.deepEqual(compareArchivedResults(source.games[0].results, emitted.output.results), []);
     assert.deepEqual(await readFile(database), before);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test('archive ready with numeric/trace change → mismatch; only labels/notes/trace order are excluded', () => {
-  const source = archive(); source.rounds[0].results[0].finalScore += 1;
+  const source = archive(); source.games[0].results[0].finalScore += 1;
   assert.ok(excluded(source, 'archived-result-mismatch').differences.some(row => row.field === 'finalScore'));
   const before = scores(), after = scores();
   before[0].trace = [{ playerId: 'A', requestId: 'saved', animalKey: 'cat', delta: 1, effectRound: 2, label: 'old' },
@@ -522,7 +522,7 @@ function executionArchive() {
 }
 
 test('real archived reflection receipt → replay uses archived referees/policy only and preserves half-point reward', () => {
-  const { source, skunk } = executionArchive(), game = source.rounds[1];
+  const { source, skunk } = executionArchive(), game = source.games[1];
   assert.equal(Object.hasOwn(game, 'obligations'), false);
   assert.equal(game.results.find(row => row.playerId === skunk).skillScore, 0.5);
   // Root facts now belong to another game and must have no say over this archive.
@@ -533,14 +533,14 @@ test('real archived reflection receipt → replay uses archived referees/policy 
   assert.equal(reconstructArchivedGame(source, 1).options.mechanical, false);
   assert.equal(found.record.metadata.reconstruction.mechanical, false);
   assert.equal(found.record.input.observationInputs, game.observationInputs);
-  assert.equal(found.record.input.rounds[0].observationInputs, source.rounds[0].observationInputs);
+  assert.equal(found.record.input.games[0].observationInputs, source.games[0].observationInputs);
   assert.equal(found.record.input.observationInputs.resolveSourceValue, game.observationInputs.resolveSourceValue);
   assert.equal(found.record.input.observationInputs.getVerifiedCardCatalog, game.observationInputs.getVerifiedCardCatalog);
   assert.equal(Object.hasOwn(found.record.input.observationInputs, 'formal'), false);
   assert.deepEqual(found.record.input.roster.judges, game.records.decisions.referees.map(({ id }) => ({ id })));
   assert.equal(found.record.output.results.find(row => row.playerId === skunk).skillScore, 0.5);
-  const without = copyResolvedRoom(source); delete without.rounds[1].records.receipts.obligations;
-  without.rounds[1].obligations = found.record.input.current.obligations;
+  const without = copyResolvedRoom(source); delete without.games[1].records.receipts.obligations;
+  without.games[1].obligations = found.record.input.current.obligations;
   assert.deepEqual(reconstructArchivedGame(without, 1).room.current.obligations, {});
 });
 
@@ -563,7 +563,7 @@ test('archive verified Q policy → explicit true and false override opposing or
     Object.defineProperty(game, 'observationInputs', { value: boundary, enumerable: false, configurable: true });
   };
   for (const mechanical of [false, true]) {
-    const source = archive(), game = source.rounds[0]; authorContext(game, !mechanical);
+    const source = archive(), game = source.games[0]; authorContext(game, !mechanical);
     const savedScope = game.records.observations.scope;
     const definition = defineObligation({ instanceId: 'saved-policy', kind: 'confirmExecution', audience: ['A'],
       receiptRole: 'judge', content: { mechanical } });
@@ -584,16 +584,16 @@ test('archive verified Q policy → explicit true and false override opposing or
 
 test('archive ledger context rejects missing referees, mixed policy, altered definition/generation and conflicting scope', () => {
   const { source } = executionArchive();
-  const rowKey = Object.keys(source.rounds[1].records.receipts.obligations).find(key =>
-    source.rounds[1].records.receipts.obligations[key].history.at(-1).definition?.kind === 'confirmExecution');
+  const rowKey = Object.keys(source.games[1].records.receipts.obligations).find(key =>
+    source.games[1].records.receipts.obligations[key].history.at(-1).definition?.kind === 'confirmExecution');
   assert.ok(rowKey);
   const cases = [
-    [room => { delete room.rounds[1].records.decisions.referees; }, 'missing-archived-input', 'referees'],
-    [room => { room.rounds[1].records.receipts.obligations[rowKey].generation++; }, 'invalid-archived-input', 'obligationRecords'],
-    [room => { room.rounds[1].records.receipts.obligations[rowKey].history.at(-1).scope.roomRound = 99; }, 'conflicting-archived-scope', null],
-    [room => { room.rounds[1].records.receipts.obligations[rowKey].history.at(-1).definition.content.mechanical = true; },
+    [room => { delete room.games[1].records.decisions.referees; }, 'missing-archived-input', 'referees'],
+    [room => { room.games[1].records.receipts.obligations[rowKey].generation++; }, 'invalid-archived-input', 'obligationRecords'],
+    [room => { room.games[1].records.receipts.obligations[rowKey].history.at(-1).scope.roomRound = 99; }, 'conflicting-archived-scope', null],
+    [room => { room.games[1].records.receipts.obligations[rowKey].history.at(-1).definition.content.mechanical = true; },
       'invalid-archived-input', 'obligationRecords'],
-    [room => { const row = room.rounds[1].records.receipts.obligations[rowKey].history.at(-1);
+    [room => { const row = room.games[1].records.receipts.obligations[rowKey].history.at(-1);
       row.definition = defineObligation({ ...row.definition, content: { ...row.definition.content, mechanical: true } }); },
       'conflicting-archived-scope', 'obligationRecords.content.mechanical'],
   ];

@@ -74,7 +74,7 @@ const createRoom = {
         ...(payload.settings?.betaTest === true ? { testRoom: { enabled: true, started: actor.role === 'judge',
           ...(actor.role === 'judge' ? { fullCompanionTest: true, requiredCompanions: 8 } : {}) } } : {}) },
       phase: 'lobby', roundNumber: 1, players: [],
-      rounds: [], current: emptyCurrent() };
+      games: [], current: emptyCurrent() };
     if (automaticReferee) {
       room.meta.settings.automaticReferee = true;
       if (options.fullCompanionTestOnly) room.meta.settings.scheduledSkillRounds = true;

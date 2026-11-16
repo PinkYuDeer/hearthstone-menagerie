@@ -146,25 +146,25 @@ test('locked presence retains seat and records; exact token resumes without touc
   assert.equal(f.engine.resumePlayer(f.room.id, player.id, 'stale'), null);
   f.engine.resumePlayer(f.room.id, player.id, sessions[0].token);
   assert.equal(f.engine.getPrivateRoom(f.room.id).players[0].connected, true);
-  assert.deepEqual(f.engine.getPrivateRoom(f.room.id).rounds, before.rounds);
+  assert.deepEqual(f.engine.getPrivateRoom(f.room.id).games, before.games);
 });
 
 test('finished metadata actions leave every archived result byte unchanged and do not derive', () => {
   const f = setup(), sessions = fullRoster(f), saved = f.engine.serialize(), room = saved.rooms[f.room.id];
   room.phase = 'finished'; const rankings = room.players.map(player => player.id);
   const results = room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index }));
-  room.rounds = [{ number: 1, records: structuredClone(room.current.records), confirmedAt: at, rankings, results, skillTrace: [], godResult: null }];
-  const archive = structuredClone(room.rounds); f.engine.restore(saved); const calls = f.calls();
+  room.games = [{ number: 1, records: structuredClone(room.current.records), confirmedAt: at, rankings, results, skillTrace: [], godResult: null }];
+  const archive = structuredClone(room.games); f.engine.restore(saved); const calls = f.calls();
   f.act(f.judge, 'rename_room', { title: 'Finished renamed' });
   f.act(sessions[0], 'rename', { name: 'FinishedPlayer#1' });
-  assert.deepEqual(f.engine.storedRoom(f.room.id).rounds, archive); assert.equal(f.calls(), calls);
+  assert.deepEqual(f.engine.storedRoom(f.room.id).games, archive); assert.equal(f.calls(), calls);
   assert.equal(f.engine.getPrivateRoom(f.room.id).meta.title, 'Finished renamed');
 });
 
 test('replacement inherits frozen lineage totals, never writes an editable cumulative score', () => {
   const f = setup(), sessions = fullRoster(f), saved = f.engine.serialize(), room = saved.rooms[f.room.id];
   const original = room.players[0]; room.phase = 'ban'; room.roundNumber = 2;
-  room.rounds = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: at, rankings: room.players.map(player => player.id),
+  room.games = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: at, rankings: room.players.map(player => player.id),
     results: room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index })),
     combatEvents: [], skillTrace: [], godResult: null }];
   f.engine.restore(saved); f.act(sessions[0], 'leave');
@@ -173,7 +173,7 @@ test('replacement inherits frozen lineage totals, never writes an editable cumul
   f.act(newcomer, 'join', { seat: 1, confirmInheritance: true, inheritPlayerId: original.id });
   const after = f.engine.getPrivateRoom(f.room.id), replacement = after.players.find(player => player.name === newcomer.name);
   assert.equal(replacement.inheritedFromPlayerId, original.id); assert.ok(replacement.lineageIds.includes(original.id));
-  assert.equal(after.totals[replacement.id], 8); assert.deepEqual(after.rounds, room.rounds);
+  assert.equal(after.totals[replacement.id], 8); assert.deepEqual(after.games, room.games);
 });
 
 test('judge companion test start fills only missing seats with atomic private sessions', () => {

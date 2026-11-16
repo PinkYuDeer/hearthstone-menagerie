@@ -5,11 +5,11 @@ export const ROOT_RECORD_FIELDS = Object.freeze([
 ]);
 
 /** Select the confirmed game shown by a finished room, never a live score preview. */
-export const confirmedRound = room => (room?.rounds ?? [])
+export const confirmedRound = room => (room?.games ?? [])
   .find(round => round.number === room?.roundNumber && round.confirmedAt) ?? null;
 
 export function persistentRoom(room) {
-  const fields = [...ROOT_RECORD_FIELDS, 'rounds'];
+  const fields = [...ROOT_RECORD_FIELDS, 'games'];
   return structuredClone({
     ...Object.fromEntries(fields.filter(key => Object.hasOwn(room, key)).map(key => [key, room[key]])),
     current: { records: room.current.records },

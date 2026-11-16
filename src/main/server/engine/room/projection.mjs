@@ -71,7 +71,7 @@ export function cumulativeTotals(room) {
   return Object.fromEntries(people.map(person => {
     const lineage = new Set([person.id, ...(person.lineageIds ?? [])]);
     let total = 0;
-    for (const round of room.rounds ?? []) {
+    for (const round of room.games ?? []) {
       const scores = [...(round.results ?? []), ...(round.godResult ? [round.godResult] : [])];
       for (const score of scores) if (lineage.has(score.playerId) && Number.isFinite(score.finalScore)) total += score.finalScore;
     }
@@ -84,9 +84,9 @@ export function projectFinishedRoom(room) {
   const god = archived?.god, godResult = archived?.godResult ?? null;
   const boundPlayerId = Object.hasOwn(godResult ?? {}, 'boundPlayerId') ? godResult.boundPlayerId
     : Object.hasOwn(god ?? {}, 'boundPlayerId') ? god.boundPlayerId : binding?.playerId ?? null;
-  const rounds = (room.rounds ?? []).filter(round => round.confirmedAt && Array.isArray(round.results) && round.results.length);
-  const totals = rounds.length ? cumulativeTotals({ ...room, rounds }) : {};
-  return { totals, winnerIds: rounds.length ? standingWinners({ ...room, rounds, totals }) : [],
+  const games = (room.games ?? []).filter(round => round.confirmedAt && Array.isArray(round.results) && round.results.length);
+  const totals = games.length ? cumulativeTotals({ ...room, games }) : {};
+  return { totals, winnerIds: games.length ? standingWinners({ ...room, games, totals }) : [],
     current: { records: room.current.records, obligations: {}, notices: [],
       rankings: archived?.rankings ?? [], skillResults: archived?.results ?? [], skillTrace: archived?.skillTrace ?? [], godResult,
       god: { boundPlayerId,

@@ -43,7 +43,7 @@ export class RuleScenario {
     this.ruleSet = ruleSet;
     this.commandDefinitions = commandDefinitions;
     this.input = { id, phase: 'playing', roundNumber: matchRound,
-      players: [], rounds: [], meta: { revision: 0, baseScores: copy(baseScores) }, judge: { id: 'judge' },
+      players: [], games: [], meta: { revision: 0, baseScores: copy(baseScores) }, judge: { id: 'judge' },
       ...(judges === undefined ? {} : { roster: { judges: copy(judges) } }),
       current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() }, rankings: [], god: {},
         battleReports: [], damageReports: [], notices: [] } };

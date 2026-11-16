@@ -130,7 +130,7 @@ test('跨局不重复目标按上一局确认形态而非公开原始选择身�
     targets: { count: 1, field: 'targetId', allowSelf: false }, schema: copier.declare.schema } };
   const set = createRuleSet([chooser, targeted, another, copier]), room = input();
   room.roundNumber = 2;
-  room.rounds = [{ number: 1, records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'archived-use', status: 'approved', reviewAuthority: 'human' }] },  draft: { ...createDraftRecords(), picks: { A: 'elephant' },
+  room.games = [{ number: 1, records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'archived-use', status: 'approved', reviewAuthority: 'human' }] },  draft: { ...createDraftRecords(), picks: { A: 'elephant' },
     abilitySelections: { A: record('deer') } }, declarations: { ...createDeclarationRecords(), uses: [submitted({ id: 'archived-use', playerId: 'A', animalKey: 'elephant', payload: { targetId: 'C' } })] } },
      }];
   assert.throws(() => validateDeclaration(set, room, { playerId: 'A', payload: { targetId: 'C' } }), { status: 409 });

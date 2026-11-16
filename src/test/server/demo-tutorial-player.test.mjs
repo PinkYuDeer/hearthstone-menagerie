@@ -10,8 +10,8 @@ test('player tutorial entry and three-round graduation', () => {
   assert.equal(result.finished, true);
   const finished = f.raw();
   assert.equal(finished.phase, 'finished');
-  assert.equal(finished.rounds.length, 3);
-  assert.ok(finished.rounds.every(round => round.results.length === 8));
+  assert.equal(finished.games.length, 3);
+  assert.ok(finished.games.every(round => round.results.length === 8));
   assert.ok(result.visitedPostgame, 'the player tutorial still shows the postgame lesson');
   const snapshot = f.rooms.snapshot(f.entry);
   assert.equal(snapshot.demo.mode, 'player');

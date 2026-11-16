@@ -37,7 +37,7 @@ export function observationInputRoom(room, { scope, automatic = {}, formal = {} 
 
 /** The required pointer resolver remains RAM-only and references only validated closed originals. */
 export function resolvedObservationRoom(room, repository, options = {}) {
-  const resolved = { ...room, rounds: (room.rounds ?? []).map(round => attach({ ...round },
+  const resolved = { ...room, games: (room.games ?? []).map(round => attach({ ...round },
     resolveObservationInputs(room, round, round.number ?? round.roundNumber, repository, options), repository)) };
   return attach(resolved, resolveObservationInputs(room, room.current, room.roundNumber, repository, options), repository);
 }

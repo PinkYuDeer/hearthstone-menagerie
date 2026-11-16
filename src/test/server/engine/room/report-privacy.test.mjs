@@ -195,12 +195,12 @@ test('settlement reveals real reports, not private revisions or all unconfirmed 
 test('confirmed archive exposes referenced evidence and basic battle history without mutating saved records or exposing private source metadata', () => {
   const f = setup([command()], {}, inputFor('settlement')), saved = f.engine.serialize();
   const section = saved.rooms.room.current;
-  saved.rooms.room.rounds = [{ ...structuredClone(section), number: 1, confirmedAt: at, results: structuredClone(section.skillResults) }];
+  saved.rooms.room.games = [{ ...structuredClone(section), number: 1, confirmedAt: at, results: structuredClone(section.skillResults) }];
   saved.rooms.room.phase = 'finished';
   saved.rooms.room.current.records.receipts.declarationReceipts[0].replies.push({ id: 'temporary-unreferenced', playerId: 'A', role: 'player',
     note: 'temporary-private-note', attachments: [{ id: 'temporary-image', requestId: 'god-use',
       uploadedBy: { role: 'player', playerId: 'A' } }] });
-  const frozen = structuredClone(saved.rooms.room.rounds); f.engine.restore(saved); f.calls.length = 0;
+  const frozen = structuredClone(saved.rooms.room.games); f.engine.restore(saved); f.calls.length = 0;
   const before = f.engine.serialize();
   for (const token of viewers) {
     const dto = f.engine.getRoom('room', token);
@@ -212,7 +212,7 @@ test('confirmed archive exposes referenced evidence and basic battle history wit
       if (token !== 'judge') for (const row of section.combatEvents) assert.equal(row.reportId, undefined);
     }
   }
-  assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(before.rooms.room.rounds, frozen); assert.equal(f.calls.length, 0);
+  assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(before.rooms.room.games, frozen); assert.equal(f.calls.length, 0);
 });
 
 test('combat audit policy permits exact retention but rejects additions, changes and removals in both directions', () => {

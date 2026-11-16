@@ -14,7 +14,7 @@ test('automatic demo polls its observer to a finished three-round room', () => {
   assert.equal(f.entry.error, '');
   const finished = f.raw();
   assert.equal(finished.phase, 'finished');
-  assert.equal(finished.rounds.length, 3);
+  assert.equal(finished.games.length, 3);
   const snapshot = f.read().room;
   assert.equal(snapshot.demo.mode, 'auto');
   assert.equal(snapshot.demo.observer?.viewLabel, '辅助裁判');

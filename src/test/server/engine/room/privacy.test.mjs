@@ -74,11 +74,11 @@ for (const phase of ['settlement', 'finished']) for (const animal of ['skunk', '
     const f = setup([command()], {}, privateGod(animal, 'settlement'));
     const saved = f.engine.checkpoint(), current = saved.rooms.room.current;
     saved.rooms.room.phase = phase;
-    saved.rooms.room.rounds = [{ number: 1, records: structuredClone(current.records), confirmedAt: at,
+    saved.rooms.room.games = [{ number: 1, records: structuredClone(current.records), confirmedAt: at,
       rankings: [...ids], results: structuredClone(current.skillResults), skillTrace: structuredClone(current.skillTrace),
       god: structuredClone(current.god), godResult: structuredClone(current.godResult),
       pufferfishEndedRound: 13 }];
-    const archive = structuredClone(saved.rooms.room.rounds);
+    const archive = structuredClone(saved.rooms.room.games);
     if (phase === 'finished') saved.rooms.room.current = { records: current.records };
     f.engine.restore(saved); f.calls.length = 0;
     const before = f.engine.serialize();
@@ -93,7 +93,7 @@ for (const phase of ['settlement', 'finished']) for (const animal of ['skunk', '
         : token === 'player-A' ? [current.records.facts.achievementClaims[0]] : [];
       assert.deepEqual(dto.rounds[0].achievementReports, expectedReports.map(report => ({ ...report, visibility: 'full' })));
     }
-    assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(before.rooms.room.rounds, archive);
+    assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(before.rooms.room.games, archive);
     assert.equal(f.calls.length, 0);
   });
 test('God panda review and God rooster check details stay private while safe participant progress keeps the legacy shape', () => {

@@ -14,7 +14,7 @@ import { room, ids, at } from '#test/server/engine/room/support/fixture.mjs';
 const actors = [{ role: 'judge' }, { role: 'player', playerId: 'A' }, { role: 'player', playerId: 'B' }, { role: 'observer' }];
 const scopeFor = (value, number = value.roundNumber) => ({ roomId: value.id, roomRound: number, attemptId: null, gameUuid: 'public-game:' + number });
 function attach(value, repository) {
-  for (const section of value.rounds ?? []) Object.defineProperty(section, 'observationInputs', {
+  for (const section of value.games ?? []) Object.defineProperty(section, 'observationInputs', {
     value: resolveObservationInputs(value, section, section.number, repository), enumerable: false, configurable: true });
   Object.defineProperty(value, 'observationInputs', { value: resolveObservationInputs(value, value.current, value.roundNumber, repository),
     enumerable: false, configurable: true });
@@ -101,7 +101,7 @@ test('invalid or foreign unclosed history is never a page fallback; empty source
 test('archives use their exact selected boundary, not the later current formal or player state', () => {
   const value = room(), repository = createObservationRepository();
   const archive = { ...structuredClone(value.current), number: 1, confirmedAt: at, results: [], rankings: [] };
-  value.rounds.push(archive); value.roundNumber = 2;
+  value.games.push(archive); value.roundNumber = 2;
   converted(value, repository, { section: archive, number: 1, formal: formal(1), automatic: {
     achievementReports: [{ id: 'old-cap', playerId: 'A', coinCap: 25, authority: 'ingest_auto' }] } });
   const current = formal(2); current.gameClock.gameRound = 19; current.gameNames.A.gameName = 'Later A';

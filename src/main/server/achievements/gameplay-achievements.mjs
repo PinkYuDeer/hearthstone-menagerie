@@ -61,7 +61,7 @@ function publicDefinitions(animals) {
 }
 
 function confirmedRounds(room) {
-  return (room.rounds ?? []).filter(round => round.confirmedAt && Array.isArray(round.results))
+  return (room.games ?? []).filter(round => round.confirmedAt && Array.isArray(round.results))
     .slice().sort((a, b) => String(a.confirmedAt).localeCompare(String(b.confirmedAt)) || (a.number ?? 0) - (b.number ?? 0));
 }
 

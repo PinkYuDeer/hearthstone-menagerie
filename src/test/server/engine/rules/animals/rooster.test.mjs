@@ -489,7 +489,7 @@ function dustArchive(mode = 'native', opponents = []) {
     confirmedAt: '2026-11-13T12:00:00.000Z', skillTrace: outcome.settlement.trace,
     ...(mode.startsWith('god') ? { godResult: { playerId: 'God', boundPlayerId: 'A', judgeName: 'ArchivedGod',
       borrowedAnimalKey: current.records.draft.godAnimalKey } } : {}) };
-  const room = { ...input.room, rounds: [round] };
+  const room = { ...input.room, games: [round] };
   return { room, round, outcome, winners: () => dustReader.events(room).filter(row => row.id === 'eight_sided_dust').map(row => row.name) };
 }
 

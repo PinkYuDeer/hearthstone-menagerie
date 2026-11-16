@@ -89,7 +89,7 @@ function operationIdentity(payload, context, fail) {
 
 /** @param {DraftRoom} room */
 function replayedOperation(room, payload, { actorKey, fingerprint }, fail) {
-  const replay = [room.current, ...(room.rounds ?? [])].flatMap(section => section?.records?.receipts?.settlementFactOperations ?? [])
+  const replay = [room.current, ...(room.games ?? [])].flatMap(section => section?.records?.receipts?.settlementFactOperations ?? [])
     .find(operation => operation.id === payload.operationId);
   if (replay) {
     if (replay.actorKey !== actorKey || replay.digest !== fingerprint) fail('该事实操作编号已用于其他内容', 409);

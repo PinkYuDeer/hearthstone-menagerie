@@ -84,7 +84,7 @@ export interface DraftRoom {
   meta?: RoomMeta;
   roster?: RoomRoster;
   observationInputs?: ObservationInputs;
-  rounds: DraftRound[];
+  games: DraftRound[];
   current: { records: { draft: DraftRecords; declarations: DeclarationRecords; facts: FactRecords; decisions: InitializedDecisionRecords;
       receipts: InitializedReceiptRecords; observations: InitializedObservationRecords };
     god: { boundPlayerId?: string | null; boundAtGameRound?: number | null;
@@ -126,6 +126,6 @@ export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafP
     'roster.formerPlayers'?: RoomRoster['formerPlayers']; 'roster.seatHistory'?: RoomRoster['seatHistory'];
     'roster.offlineDepartures'?: RoomRoster['offlineDepartures']; 'roster.lastMembershipChange'?: RoomRoster['lastMembershipChange'];
     'roster.judges'?: RoomRoster['judges']; 'roster.god'?: RoomRoster['god'];
-    current?: DraftRoom['current']; rounds?: DraftRound[] };
+    current?: DraftRoom['current']; games?: DraftRound[] };
 export interface DraftCommandResult { patch?: DraftRecordPatch; changed?: boolean }
 

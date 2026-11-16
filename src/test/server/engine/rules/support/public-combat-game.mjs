@@ -68,7 +68,7 @@ export function publicCombatGame({ picks = {}, godAnimal = null, godHost = 3, ma
     action(judge, 'finish_game');
     if (room().phase === 'postgame') action(judge, 'prepare_settlement', { skipPostgamePlayerIds: room().current.postgamePreparation?.waitingIds });
     action(judge, 'confirm_settlement');
-    assert.equal(room().rounds.length, 1);
+    assert.equal(room().games.length, 1);
     assert.equal(room().roundNumber, 2);
     // Round two uses the sequential draft: the lowest three stage their pick and
     // bans, then the remaining five pick in order and confirm crowd readiness.

@@ -36,7 +36,7 @@ export function emptyCurrent() {
 }
 /** @param {DraftRoom} room */
 export function sortSeats(room) { room.players.sort((a, b) => (a.seat ?? 9) - (b.seat ?? 9)); }
-export const rosterLocked = room => (room.rounds ?? []).length > 0 || room.phase !== 'lobby';
+export const rosterLocked = room => (room.games ?? []).length > 0 || room.phase !== 'lobby';
 const ensureSeatHistory = room => (room.roster ??= {}).seatHistory ??= {};
 const offlineDeparture = (room, name) => Object.values(room.roster?.offlineDepartures ?? {}).find(row => row.name === name);
 /** @param {DraftRoom} room */
@@ -59,11 +59,11 @@ export function clearOfflineDeparture(room, player, at) {
 function rememberVacantSeat(room, player, reason, at) {
   const seat = validSeat(player?.seat) ? player.seat : validSeat(player?.lastSeat) ? player.lastSeat : null;
   if (!seat || !player?.name) return null;
-  const result = room.rounds?.at(-1)?.results?.find(item => item.playerId === player.id);
+  const result = room.games?.at(-1)?.results?.find(item => item.playerId === player.id);
   const record = { seat, playerId: player.id, name: player.name,
     total: Number.isFinite(room.totals?.[player.id]) ? room.totals[player.id] : 0,
     lastRoundScore: Number.isFinite(result?.finalScore) ? result.finalScore : null,
-    roundsPlayed: room.rounds?.filter(round => (round.results ?? []).some(item => item.playerId === player.id)).length ?? 0,
+    roundsPlayed: room.games?.filter(round => (round.results ?? []).some(item => item.playerId === player.id)).length ?? 0,
     departedAt: at, reason };
   ensureSeatHistory(room)[String(seat)] = record;
   return record;

@@ -25,7 +25,7 @@ export function projectCoinCapStates(room) {
 export function coinCapEvidencePatch(room, snapshot, { at, id } = {}) {
   if (typeof at !== 'string' || !at || typeof id !== 'function') throw new TypeError('Coin-cap admission requires injected time and id');
   if (!room || !snapshot || !ingestRuleSnapshotMatchesRoom(snapshot, room)
-    || room.rounds?.some(round => (round.number ?? round.roundNumber) === room.roundNumber && round.confirmedAt))
+    || room.games?.some(round => (round.number ?? round.roundNumber) === room.roundNumber && round.confirmedAt))
     throw Object.assign(new Error('铸币原始证据不属于当前进行中的对局'), { status: 409 });
   validateIngestRuleSnapshot(snapshot, { ...snapshot, snapshotId: `rules-${snapshot.digest}` });
   const records = room.current.records.observations, currentScope = scope(room), ledger = records.watermarks.coinCap;

@@ -140,7 +140,7 @@ function archivedGod(game) {
 
 /** Read only fields saved with this game; never borrow the live current or companion. */
 export function reconstructArchivedGame(sourceRoom, index) {
-  const game = sourceRoom.rounds?.[index];
+  const game = sourceRoom.games?.[index];
   if (!game || game.records?.draft?.rulesVersion !== '1013') throw new ArchivedInputError('unsupported-version', ['rulesVersion']);
   const absent = Object.entries(REQUIRED).filter(([, path]) => {
     let value = game;
@@ -183,7 +183,7 @@ export function reconstructArchivedGame(sourceRoom, index) {
     meta: { ...clone(sourceRoom.meta ?? {}), settings: clone(game.settings ?? {}) },
     roundNumber: game.number, players: clone(players),
     roster: { god: archivedGod(game) },
-    rounds: sourceRoom.rounds.slice(0, index).map(cloneObservationRoom), current };
+    games: sourceRoom.games.slice(0, index).map(cloneObservationRoom), current };
   if (Object.hasOwn(game, 'observationInputs')) Object.defineProperty(room, 'observationInputs',
     { value: game.observationInputs, enumerable: false });
   archivedScope(room, game);
@@ -207,7 +207,7 @@ function derivationIssue(input, derivation) {
 
 /** An unequal or incomplete archive is diagnostic data, never a golden fixture. */
 export function inspectArchivedGame(sourceRoom, index, { metadata = {} } = {}) {
-  const game = sourceRoom.rounds?.[index], identity = { roomId: sourceRoom.id, matchRound: game?.number ?? null };
+  const game = sourceRoom.games?.[index], identity = { roomId: sourceRoom.id, matchRound: game?.number ?? null };
   if (game?.records?.draft?.rulesVersion !== '1013')
     return { ...identity, status: 'unsupported', category: 'unsupported-version', rulesVersion: game?.records?.draft?.rulesVersion ?? null };
   let input, options;

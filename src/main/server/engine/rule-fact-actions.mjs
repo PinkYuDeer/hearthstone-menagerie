@@ -27,7 +27,7 @@ function identity(payload, context, fail) {
 }
 /** @param {DraftRoom} room */
 function replay(room, payload, operation, fail) {
-  const found = [room.current, ...(room.rounds ?? []), ...(room.meta?.discardedAttempts ?? []).map(row => row.current)]
+  const found = [room.current, ...(room.games ?? []), ...(room.meta?.discardedAttempts ?? []).map(row => row.current)]
     .flatMap(section => section?.records?.receipts?.ruleFactOperations ?? []).find(row => row.id === payload.operationId);
   if (!found) return null;
   if (found.actorKey !== operation.actorKey || found.digest !== operation.fingerprint)
