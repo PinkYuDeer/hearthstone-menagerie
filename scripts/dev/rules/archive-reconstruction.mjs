@@ -87,7 +87,7 @@ function archivedExecutionContext(room, game) {
   const referees = game.records?.decisions?.referees;
   if (referees != null && (!Array.isArray(referees) || referees.some(row => !identity(row?.id))
     || new Set(referees.map(row => row.id)).size !== referees.length)) invalid(['referees']);
-  room.roster = { judges: (referees ?? []).map(({ id }) => ({ id })) };
+  (room.roster ??= {}).judges = (referees ?? []).map(({ id }) => ({ id }));
   const scope = game.records.observations.scope;
   try { room.current.obligations = recordedObligations(game.records?.receipts?.obligations, scope); }
   catch (_error) { invalid(['obligationRecords']); }
@@ -131,8 +131,11 @@ function archivedGod(game) {
   const saved = game.godResult;
   if (saved?.playerId != null && !identity(saved.playerId)) invalid(['godResult.playerId']);
   if (game.records.draft.godAnimalKey != null && !identity(saved?.playerId)) missing(['godResult.playerId']);
-  return saved?.playerId == null ? null : { id: saved.playerId, name: saved.judgeName ?? game.god?.judgeName ?? null,
-    automatic: saved.automatic === true || game.god?.automatic === true };
+  if (saved?.playerId == null) return null;
+  const automatic = saved.automatic === true || game.god?.automatic === true ? true
+    : Object.hasOwn(saved, 'automatic') ? saved.automatic : game.god?.automatic;
+  return { id: saved.playerId, name: saved.judgeName ?? game.god?.judgeName ?? null,
+    ...(automatic === undefined ? {} : { automatic }) };
 }
 
 /** Read only fields saved with this game; never borrow the live current or companion. */
@@ -176,10 +179,12 @@ export function reconstructArchivedGame(sourceRoom, index) {
   }
   // The archive does not save notes separately; notes affect explanation text only (D1).
   decisions.scoreNotes = {};
+  const archived = archivedGod(game), { automatic, ...god } = archived ?? {};
   const room = { id: sourceRoom.id, phase: 'settlement',
     meta: { ...clone(sourceRoom.meta ?? {}), settings: clone(game.settings ?? {}) },
     roundNumber: game.number, players: clone(players),
-    god: archivedGod(game), rounds: sourceRoom.rounds.slice(0, index).map(cloneObservationRoom), current };
+    god: archived ? god : null, ...(automatic === undefined ? {} : { roster: { god: { automatic } } }),
+    rounds: sourceRoom.rounds.slice(0, index).map(cloneObservationRoom), current };
   if (Object.hasOwn(game, 'observationInputs')) Object.defineProperty(room, 'observationInputs',
     { value: game.observationInputs, enumerable: false });
   archivedScope(room, game);

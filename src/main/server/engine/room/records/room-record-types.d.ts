@@ -73,6 +73,7 @@ export interface OfflineDeparture {
 export interface RosterMembershipChange { type: MembershipChangeKind; playerId: PlayerId; name: string; at: string }
 export interface RosterJudge { id: string; name?: string; joinedAt?: string }
 export interface RoomRoster {
+  god?: { automatic?: boolean };
   creator?: RoomCreator; hostName?: string; formerPlayers?: RosterPlayerSnapshot[]; seatHistory?: Record<string, RosterSeatHistory>;
   offlineDepartures?: Record<PlayerId, OfflineDeparture>; lastMembershipChange?: RosterMembershipChange; judges?: RosterJudge[];
 }

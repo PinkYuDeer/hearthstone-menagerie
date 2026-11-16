@@ -89,7 +89,7 @@ function archivedRound(room, snapshot, referees, ctx) {
     results: clone(snapshot.results), godResult: clone(snapshot.godResult ?? null), skillTrace: clone(snapshot.skillTrace ?? []),
     god: { ...select(room.current.god, godFields),
       boundPlayerId: snapshot.godResult?.boundPlayerId ?? null, judgeName: snapshot.godResult?.judgeName ?? null,
-      ...(room.god?.automatic ? { automatic: true } : {}) },
+      ...(room.roster?.god?.automatic ? { automatic: true } : {}) },
     confirmedAt: ctx.at, confirmation: { id: ctx.id(), actor: { role: ctx.actor.role, id: ctx.actor.id },
       scope: clone(ctx.scope), ...(ctx.operationId ? { operationId: ctx.operationId } : {}) } };
 }

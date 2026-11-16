@@ -50,7 +50,7 @@ export function canAdvance(room, derivation, from, to, payload = {}) {
   const ids = (room.players ?? []).map(row => row.id);
   if (to === 'pregame' && (ids.length !== 8 || new Set(ids).size !== 8
     || ids.some(id => draftPick(room, id) == null))) blockers.push(blocker('invariant', 'roster'));
-  if (to === 'playing' && !room.god?.automatic
+  if (to === 'playing' && !room.roster?.god?.automatic
     && room.current?.records?.draft?.godAnimalKey == null) blockers.push(blocker('invariant', 'god_choice'));
   if (to === 'playing' && derivation.preparationInputs?.selections?.some(row => !row.confirmed)) {
     blockers.push(blocker('invariant', 'ability_selection'));

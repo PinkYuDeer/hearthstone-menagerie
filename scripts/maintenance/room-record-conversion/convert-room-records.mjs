@@ -129,6 +129,16 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     delete room[from];
     changes.roster = (changes.roster ?? 0) + 1;
   }
+  if (own(room.god, 'automatic')) {
+    assert.ok(!own(room, 'roster') || plain(room.roster), `${label}: roster must be an object`);
+    const roster = room.roster ??= {};
+    assert.ok(!own(roster, 'god') || plain(roster.god), `${label}: roster.god must be an object`);
+    const god = roster.god ??= {};
+    assert.equal(own(god, 'automatic'), false, `${label}: both old and new god.automatic`);
+    god.automatic = room.god.automatic;
+    delete room.god.automatic;
+    changes.roster = (changes.roster ?? 0) + 1;
+  }
   if (own(room, 'lastJudgeChange')) { delete room.lastJudgeChange; changes.deleted = 1; }
   if (room.phase === 'finished') {
     const caches = ['totals', 'winnerIds'].filter(field => own(room, field));

@@ -195,16 +195,17 @@ function immutableArchives(before, work, command) {
   }
 }
 const recordShapes = {
-  roster: ['creator', 'hostName', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'judges'],
+  roster: ['creator', 'hostName', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'judges', 'god'],
   'roster.creator': ['name', 'sessionToken'],
   'roster.judges': ['id', 'name', 'joinedAt'],
+  'roster.god': ['automatic'],
   meta: ['plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts'],
   'meta.testMode': ['live', 'demo', 'tutorial'],
   'meta.testRoom': ['enabled', 'started', 'fullCompanionTest', 'requiredCompanions', 'identityRound'],
   'meta.settings': ['orderBasis', 'skunkDamageMode', 'automaticReferee', 'scheduledSkillRounds', 'allowedAnimalKeys'],
   players: ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
     'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
-  god: ['id', 'name', 'automatic'],
+  god: ['id', 'name'],
   'current.records.decisions.godBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
   'current.records.receipts.declarationReceipts': declarationReceiptFields,
   'current.records.decisions.declarationReviews': ['id', 'abilityRef', 'payload', 'status', 'resolvedAt', 'approvedAt',

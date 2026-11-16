@@ -187,6 +187,7 @@ function publicSnapshot(room, options = {}) {
     ...(Object.hasOwn(room.roster ?? {}, 'seatHistory') ? { seatHistory: room.roster.seatHistory } : {}),
     ...(Object.hasOwn(room.roster ?? {}, 'lastMembershipChange') ? { lastMembershipChange: room.roster.lastMembershipChange } : {}),
     ...(Object.hasOwn(room.roster ?? {}, 'judges') ? { judges: room.roster.judges } : {}),
+    ...(room.god && Object.hasOwn(room.roster?.god ?? {}, 'automatic') ? { god: { ...room.god, automatic: room.roster.god.automatic } } : {}),
     current: { ...room.current } }, room);
   delete result.meta;
   delete result.roster;

@@ -27,13 +27,14 @@ function godRow(room, results) {
   const god = room?.god;
   if (!god) return null;
   const current = room.current?.god ?? {};
-  const source = god.automatic ? null : results.find(row => row.playerId === current.boundPlayerId);
+  const automatic = room.roster?.god?.automatic;
+  const source = automatic ? null : results.find(row => row.playerId === current.boundPlayerId);
   return immutable({
     ...(source ?? { rank: null, baseScore: 0, skillScore: 0, skillDelta: 0, adjustment: 0, penaltyScore: 0,
       finalScore: 0, note: '本局未确认共生，不计积分', trace: [] }),
     kind: 'god', playerId: god.id, judgeName: god.name ?? null,
     borrowedAnimalKey: room.current?.records?.draft?.godAnimalKey ?? null, boundPlayerId: current.boundPlayerId ?? null,
-    ...(god.automatic ? { automatic: true } : {}),
+    ...(automatic ? { automatic: true } : {}),
   });
 }
 

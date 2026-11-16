@@ -80,7 +80,8 @@ const createRoom = {
       if (options.fullCompanionTestOnly) room.meta.settings.scheduledSkillRounds = true;
       room.roster.hostName = actor.name;
       if (actor.role === 'player') {
-        room.god = { id: `god-${id}`, name: '自动裁判', automatic: true };
+        room.god = { id: `god-${id}`, name: '自动裁判' };
+        room.roster.god = { automatic: true };
       }
     }
     if (options.allowedAnimalKeys) room.meta.settings.allowedAnimalKeys = [...options.allowedAnimalKeys];
