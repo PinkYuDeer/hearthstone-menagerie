@@ -163,8 +163,8 @@ export class DemoController {
     if (cached && cached.revision === revision) return cached.room;
     const room = this.engine.getPrivateRoom(roomId);
     this.engine.judge(room, this.engine.session(judgeToken));
-    this.views.set(roomId, { revision: room.revision, room });
-    this.revisions.set(roomId, room.revision);
+    this.views.set(roomId, { revision: room.meta.revision, room });
+    this.revisions.set(roomId, room.meta.revision);
     return room;
   }
 
@@ -207,7 +207,7 @@ export class DemoController {
   }
   /** The executor's stored projection for work the public room redacts
    * (open obligations, rule terminal, physical placements). Never re-derived. */
-  internal(room) { return this.privateRoom(room.id, room.revision); }
+  internal(room) { return this.privateRoom(room.id, room.meta?.revision); }
 
   /** Private planning record cached per committed revision. */
   privateRoom(roomId, revision = null) {
@@ -215,15 +215,15 @@ export class DemoController {
     const cached = this.internals.get(roomId);
     if (cached && (known == null || cached.revision === known)) return cached.room;
     const value = this.engine.storedRoom(roomId);
-    this.internals.set(roomId, { revision: value.revision, room: value });
-    this.revisions.set(roomId, value.revision);
+    this.internals.set(roomId, { revision: value.meta.revision, room: value });
+    this.revisions.set(roomId, value.meta.revision);
     return value;
   }
 
   botToken(room, playerId) {
     const token = this.state(room.id).bots.get(playerId);
     if (!token) return null;
-    const identity = this.identity(room.id, room.revision);
+    const identity = this.identity(room.id, room.meta?.revision);
     const player = (identity.players ?? []).find(item => item.id === playerId);
     return player && player.sessionToken === token && (player.membership ?? 'active') !== 'left' ? token : null;
   }
@@ -259,7 +259,7 @@ export class DemoController {
     const actor = this.engine.createSession({ name, role: 'player' });
     this.act(roomId, actor.token, { type: 'join', seat });
     const updated = this.room(roomId, judgeToken);
-    const identity = this.identity(roomId, updated.revision);
+    const identity = this.identity(roomId, updated.meta.revision);
     const player = (identity.players ?? []).find(item => item.sessionToken === actor.token);
     this.state(roomId).bots.set(player.id, actor.token);
     return { ...this.result(updated, true, updated.players.filter(item => item.membership !== 'left').length < 8, 'join'), playerId: player.id, name };

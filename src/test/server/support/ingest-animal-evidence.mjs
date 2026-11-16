@@ -99,7 +99,7 @@ export function evidenceGame(animalKey, {
     assert.deepEqual(selected.map(event => event.seq).toSorted((a, b) => a - b),
       selected.map((_, index) => index + 1), 'snapshot events must have contiguous real source sequences');
     reducer.applyBatch(selected);
-    const context = { roomId, roomRound: 1, gameUuid, revision: raw().revision,
+    const context = { roomId, roomRound: 1, gameUuid, revision: raw().meta.revision,
       attemptId: raw().current.records.observations.attempt?.id ?? null,
       players: raw().players.map((player, index) => ({ ...player, accountId: `evidence-account-${index}` })),
       bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } };

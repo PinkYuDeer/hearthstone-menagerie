@@ -46,7 +46,7 @@ export function fastForward(f, { stopBefore = null } = {}) {
   if (entry.mode === 'player' && entry.viewerPlayerId) {
     const room = raw(), viewer = entry.viewerPlayerId, bot = controller.state(id).bots.get(viewer);
     assert.ok(bot, 'the visitor seat owns a real player session');
-    engine.action(id, bot, { type: 'confirm_draw_animal', expectedAnimalKey: room.current.records.draft.picks[viewer], revision: room.revision });
+    engine.action(id, bot, { type: 'confirm_draw_animal', expectedAnimalKey: room.current.records.draft.picks[viewer], revision: room.meta.revision });
     controller.invalidated(id);
   }
   for (let guard = 0; guard < 8; guard++) {

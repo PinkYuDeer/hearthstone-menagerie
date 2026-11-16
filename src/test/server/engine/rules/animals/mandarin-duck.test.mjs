@@ -181,7 +181,7 @@ test('鸳鸯图鉴: prebinding target becomes host → entire edge inactive; reg
   } }, { ruleSet, now: () => bound.at, id: () => `duck-binding-${++sequence}` });
   engine.action(bound.input.id, 'judge', { type: 'bind_god', playerId: 'C', gameRound: 8,
     rankings: ['A', 'B', 'D', 'E', 'F', 'G', 'H', 'C'], alivePlayerIds: ids,
-    revision: engine.storedRoom(bound.input.id).revision });
+    revision: engine.roomRevision(bound.input.id) });
   finals(deriveScores(ruleSet, engine.storedRoom(bound.input.id)), { B: 7, C: 6 });
   finals(deriveScores(ruleSet, native().productRoom()), { A: 8, B: 8 });
 });

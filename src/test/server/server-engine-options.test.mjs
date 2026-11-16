@@ -45,7 +45,7 @@ test('刷新币开启时，余额为 0 的选手自动准备且不能取消准�
   const judge = engine.createSession({ name: developer.account.name, role: 'judge' });
   const id = engine.createRoom(judge.token, { title: 'refresh coin guard', plannedRounds: 1 }).id;
   const raw = () => engine.getPrivateRoom(id);
-  const act = (session, type, payload = {}) => engine.action(id, session.token, { type, revision: raw().revision, ...payload });
+  const act = (session, type, payload = {}) => engine.action(id, session.token, { type, revision: engine.roomRevision(id), ...payload });
   const names = [autoZero.name, manualZero.name, rich.name, ...Array.from({ length: 5 }, (_, index) => `CoinGuest${index}#200${index}`)];
   const sessions = names.map(name => engine.createSession({ name, role: 'player' }));
   sessions.forEach((session, index) => act(session, 'join', { seat: index + 1 }));

@@ -69,8 +69,8 @@ export function websiteRecordsForDev(room, governance = []) {
     qualification: null, note: '房间身份不证明有效裁判证或等级。',
   }, currentNumber, 'observed');
   for (const row of governance) add('governance', row.type, row.id, row, null, row.status);
-  add('provenance', 'room_revision', `revision:${room.id}:${room.revision}`, {
-    revision: room.revision, createdAt: room.meta?.createdAt, rulesVersion: room.current?.records.draft.rulesVersion ?? null,
+  add('provenance', 'room_revision', `revision:${room.id}:${room.meta?.revision}`, {
+    revision: room.meta?.revision, createdAt: room.meta?.createdAt, rulesVersion: room.current?.records.draft.rulesVersion ?? null,
     reviewedAt: room.meta?.testMode?.live?.reviewedAt ?? null, acceptedIncomplete: room.meta?.testMode?.live?.acceptedIncomplete ?? null,
   }, currentNumber, 'observed');
   return records;

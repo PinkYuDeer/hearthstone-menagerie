@@ -104,7 +104,7 @@ export class DemoObserverController {
     const room = this.room();
     if (room.phase === 'settlement' && room.current.postgameSkipped) {
       const token = this.entry.session.token;
-      this.entry.engine.action(this.entry.roomId, token, { type: 'back_to_results', revision: room.revision });
+      this.entry.engine.action(this.entry.roomId, token, { type: 'back_to_results', revision: room.meta.revision });
       this.entry.controller.invalidated(this.entry.roomId);
     }
   }
@@ -328,7 +328,7 @@ export class DemoObserverController {
         delete raw.current.records.draft.drawConfirmations[playerId];
         if (otherId) delete raw.current.records.draft.drawConfirmations[otherId];
       }
-      raw.revision = (raw.revision ?? 0) + 1;
+      raw.meta.revision = raw.meta.revision + 1;
       this.entry.engine.restore(saved);
       this.entry.controller.invalidated(this.entry.roomId);
       const updated = this.room();

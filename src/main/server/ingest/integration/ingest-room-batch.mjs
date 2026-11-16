@@ -32,7 +32,7 @@ export function planIngestRoomAdmission({ room, events, snapshot, prepared }) {
     if (event.roomId !== room.id || ingestRoomEventRound(event) !== (room.roundNumber ?? 0)) {
       skipped.push({ event, reason: 'stale_room_round' }); continue;
     }
-    if (!integer(event.contextRevision, 0) || event.contextRevision > (room.revision ?? 0))
+    if (!integer(event.contextRevision, 0) || event.contextRevision > (room.meta?.revision ?? 0))
       throw admissionError('ingest_room_event_context_ahead');
     const row = prepared?.get(event.eventId);
     if (!row?.snapshot || !snapshot || row.snapshot.digest !== snapshot.digest) {

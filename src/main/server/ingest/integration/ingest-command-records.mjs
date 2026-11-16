@@ -69,7 +69,7 @@ export function validateIngestSnapshot(room, snapshot) {
   } catch (error) { fail(`采集快照封印无效：${error.message}`); }
   if (snapshot.roomId !== room.id || snapshot.roomRound !== room.roundNumber
     || snapshot.attemptId !== (room.current?.records.observations.attempt?.id ?? null)
-    || snapshot.contextRevision > room.revision || snapshot.rosterDigest !== ruleSnapshotRosterDigest(players)) fail('采集快照范围与当前房间不符');
+    || snapshot.contextRevision > room.meta?.revision || snapshot.rosterDigest !== ruleSnapshotRosterDigest(players)) fail('采集快照范围与当前房间不符');
   for (const source of snapshot.sources) {
     if (!text(source.accountId)) fail('采集来源账号无效');
     const rounds = new Set();

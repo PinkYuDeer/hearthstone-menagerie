@@ -31,7 +31,7 @@ function validateRoomEvent(room, value) {
     || typeof value.eventId !== 'string' || !value.eventId
     || typeof value.sealId !== 'string' || !value.sealId) reject('采集房间事件元数据无效');
   // A future context cannot be admitted; the consumer plans/rolls back the batch.
-  if (value.contextRevision > (room.revision ?? 0)) reject('采集房间事件上下文超前', 409);
+  if (value.contextRevision > (room.meta?.revision ?? 0)) reject('采集房间事件上下文超前', 409);
 }
 function roomEventNoop(room, payload) {
   const previous = room.current?.records.observations.watermarks, event = payload.roomEvent;

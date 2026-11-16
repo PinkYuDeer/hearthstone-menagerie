@@ -17,7 +17,7 @@ export function editRoom(engine, roomId, edit) {
   const room = state.rooms?.[roomId];
   if (!room) return false;
   if (edit(room) === false) return false;
-  room.revision = (room.revision ?? 0) + 1;
+  room.meta.revision = room.meta.revision + 1;
   engine.restore(state);
   return true;
 }
@@ -91,7 +91,7 @@ export function fillBetaTestSeats(engine, room, actor) {
 export function tickBetaTestBots(engine, room, projections = []) {
   if (!enabled(engine, room)) return { changed: false, actions: [], waiting: [] };
   const roomId = room.id;
-  const initialRevision = room.revision, actions = [], waiting = [];
+  const initialRevision = room.meta.revision, actions = [], waiting = [];
   let roomChanged = editRoom(engine, roomId, record => resetBetaTestIdentities(record) ? true : false);
   const controller = controllerFor(engine, room), failed = new Set();
   for (let step = 0; step < 32; step++) {
@@ -117,7 +117,7 @@ export function tickBetaTestBots(engine, room, projections = []) {
     const plan = plans.find(item => item.token && controller.botToken(room, item.playerId) === item.token && !failed.has(key(item)));
     if (!plan) break;
     try {
-      engine.action(roomId, plan.token, { ...plan.payload, revision: room.revision });
+      engine.action(roomId, plan.token, { ...plan.payload, revision: room.meta.revision });
       actions.push({ playerId: plan.playerId, type: plan.payload.type });
     } catch (error) {
       if (!Number.isInteger(error.status) || error.status < 400 || error.status >= 500) throw error;

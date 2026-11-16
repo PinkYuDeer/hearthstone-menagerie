@@ -14,7 +14,7 @@ import { DemoEngine, DemoController } from '#server/tournament/demo.mjs';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // Pure plan inputs describe an isolated simulated stream, not an executable rule result.
 function room({ picks = {}, declarations = [], facts = [], phase = 'playing', factInputs = {}, current = {} } = {}) {
-  return { id: 'demo-facts-module', revision: 9, roundNumber: 2, phase,
+  return { id: 'demo-facts-module', meta: { revision: 9 }, roundNumber: 2, phase,
     players: ids.map((id, index) => ({ id, seat: index + 1 })),
     current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: declarations.map(row => row.review) }, declarations: { ...createDeclarationRecords(), uses: declarations.map(row => row.declaration) }, draft: { ...createDraftRecords(), picks } , facts: { ...createFactRecords(), entries: facts, physicalPlacements: [], eliminationRounds: {}, ...factInputs }},       combatEvents: [], battleReports: [], combatReports: [], damageReports: [], god: {}, ...current } };
 }
@@ -64,7 +64,7 @@ test('demo clock: animal intents select latest physical lesson boundary and exis
   assert.equal(first.payload.type, 'record_rule_fact');
   assert.equal(first.payload.kind, 'game.clock');
   assert.deepEqual(first.payload.value, { gameRound: 11, phase: 'recruit' });
-  assert.equal(first.payload.revision, input.revision);
+  assert.equal(first.payload.revision, input.meta.revision);
   assert.deepEqual(input, before);
   input.current.records.facts.entries.push({ id: 'clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
     version: 2, status: 'accepted' });
@@ -82,7 +82,7 @@ test('demo fact intent: actual opponent is chosen once, judge identity and revis
   const before = structuredClone(input);
   const plan = demoFactPlan(input, 'isolated-judge', { choose: values => values.at(-1), mode: 'player' });
   assert.equal(plan.token, 'isolated-judge');
-  assert.equal(plan.payload.revision, input.revision);
+  assert.equal(plan.payload.revision, input.meta.revision);
   assert.equal(plan.payload.type, 'record_rule_fact');
   assert.equal(plan.payload.kind, 'opponent.actual');
   assert.deepEqual(plan.payload.key, { playerId: 'A', gameRound: 4 });

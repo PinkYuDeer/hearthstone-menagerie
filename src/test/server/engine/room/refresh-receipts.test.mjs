@@ -39,7 +39,7 @@ test('real notification receipts make an automatic entry declaration ineligible 
   const current = raw();
   assert.equal(f.engine.animalRefreshAvailability(current, 'A').available, false);
   assert.equal(f.calls(), calls);
-  assert.throws(() => f.engine.action('room', 'player-A', { type: 'refresh_animal', revision: current.revision,
+  assert.throws(() => f.engine.action('room', 'player-A', { type: 'refresh_animal', revision: current.meta.revision,
     expectedAnimalKey: current.current.records.draft.picks.A, operationId: 'refresh-after-delivery-0001' }), { status: 409 });
   assert.equal(f.calls(), calls); assert.equal(f.rolls(), rolls);
   assert.deepEqual(f.engine.serialize(), before);

@@ -58,9 +58,9 @@ test('registered animal input: real player authority, schema and immutable callb
   assert.equal(saved.length, 1);
   assert.equal(saved[0].payload.vote, true);
   assert.deepEqual(saved[0].actor, { role: 'player', id: 'A', playerId: 'A', name: 'A' });
-  const revision = f.engine.getPrivateRoom('room').revision;
+  const revision = f.engine.getPrivateRoom('room').meta.revision;
   f.action({ operationId: 'input-operation-0001', revision: revision - 1 });
-  assert.equal(f.engine.getPrivateRoom('room').revision, revision);
+  assert.equal(f.engine.getPrivateRoom('room').meta.revision, revision);
   assert.equal(f.engine.getPrivateRoom('room').current.records.facts.abilityInputs.length, 1);
   assert.equal((first.current?.abilityInputs ?? first.abilityInputs ?? []).length, 1);
   assert.equal((first.current?.abilityInputs ?? first.abilityInputs)[0].payload.vote, true);

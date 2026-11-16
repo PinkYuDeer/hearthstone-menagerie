@@ -242,10 +242,10 @@ function prepareReplayRoom(engine, game) {
   const names = identity.players.toSorted((a, b) => a.playerId - b.playerId).map(player => player.name);
   for (let seat = 1; seat <= 8; seat++) {
     const actor = engine.createSession({ name: names[seat - 1] ?? `ReplayUnknown${seat}#1001`, role: 'player' });
-    engine.action(room.id, actor.token, { type: 'join', seat, revision: engine.storedRoom(room.id).revision });
+    engine.action(room.id, actor.token, { type: 'join', seat, revision: engine.roomRevision(room.id) });
   }
   const act = (type, fields = {}) => engine.action(room.id, judge.token,
-    { type, ...fields, revision: engine.storedRoom(room.id).revision });
+    { type, ...fields, revision: engine.roomRevision(room.id) });
   act('start_beta_test');
   act('draw');
   act('advance');

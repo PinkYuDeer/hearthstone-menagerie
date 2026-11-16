@@ -156,7 +156,7 @@ export class DemoRooms {
     if (observer) entry.viewerPlayerId = observer.view === 'judge' ? null : observer.view;
     const actor = observer ? entry.mode === 'auto' ? entry.observerSession : entry.engine.findSession(entry.observer.actorToken())
       : entry.mode === 'player' ? entry.engine.findSession(entry.controller.botToken(room, entry.viewerPlayerId)) : entry.session;
-    const snapshotKey = `${room.revision}:${entry.mode}:${actor?.token || ''}`;
+    const snapshotKey = `${room.meta.revision}:${entry.mode}:${actor?.token || ''}`;
     if (entry.snapshotKey !== snapshotKey) {
       // The new layer owns viewer filtering; pass the resolved viewer's token
       // instead of projecting an unfiltered snapshot again.
@@ -386,7 +386,7 @@ export class DemoRooms {
         throw new RoomError('请完成三局教程流程后获得毕业认证', 409);
       }
       const current = entry.engine.storedRoom(id);
-      if (!Number.isSafeInteger(payload.revision) || payload.revision < 0 || payload.revision > current.revision) throw new RoomError('演示操作版本无效', 409);
+      if (!Number.isSafeInteger(payload.revision) || payload.revision < 0 || payload.revision > current.meta.revision) throw new RoomError('演示操作版本无效', 409);
       const guide = entry.guide.sync(id, token);
       if (guide?.kind === 'refresh' && !['refresh_animal', 'confirm_draw_animal'].includes(payload.type)) {
         throw new RoomError('请先使用动物卡上的刷新和准备就绪按钮完成练习', 409);
@@ -445,7 +445,7 @@ export class DemoRooms {
           animalKey: current.current.records.draft.picks[playerId] }, null, 'action', payload);
         if (policy.error) throw new RoomError(policy.error);
       }
-      const result = entry.engine.action(id, actorToken, { ...payload, revision: current.revision });
+      const result = entry.engine.action(id, actorToken, { ...payload, revision: current.meta.revision });
       entry.controller.invalidated(id);
       if (result.deleted) { this.rooms.delete(id); return { deleted: true, roomId: id }; }
       const taughtAction = planned?.payload?.type === payload.type ? planned.lesson : null;

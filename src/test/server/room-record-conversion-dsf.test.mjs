@@ -320,7 +320,7 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
   const demo = false, tutorial = true;
   const betaTest = { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8, identityRound: 1 };
   const discardedAttempts = [{ roundNumber: 1, attemptId: 'discarded', current: { skills: [] } }];
-  const expectedMeta = { plannedGames: 3, baseScores, ...description, settings: { ...settings, orderBasis },
+  const expectedMeta = { plannedGames: 3, baseScores, revision: 0, ...description, settings: { ...settings, orderBasis },
     testMode: { live: liveTest, demo, tutorial }, testRoom: betaTest, discardedAttempts };
   const creator = { name: 'OriginalJudge#1', sessionToken: null }, hostName = 'OriginalHost#1';
   const formerPlayers = [{ id: 'former-a', name: 'Former#1', seat: null, lastSeat: 1, membership: 'left', sessionToken: null }];
@@ -345,10 +345,10 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
   const cases = [
     { fields: { plannedRounds: 3, baseScores, ...description, settings, orderBasis, liveTest, demo, tutorial, betaTest,
       judgeName: creator.name, judgeSessionToken: creator.sessionToken, hostPlayerName: hostName, ...history, judges,
-      betaGameAttempts: discardedAttempts, god: { ...god, automatic: false },
+      betaGameAttempts: discardedAttempts, revision: 0, god: { ...god, automatic: false },
       lastJudgeChange: { type: 'leave', judgeId: 'J', name: 'OriginalJudge#1', at: 'original-change' } },
-      expected: expectedMeta, moved: 12, roster: expectedRoster, rosterMoved: 9, deleted: 1 },
-    { fields: { meta: { plannedGames: 3, settings, testMode: { live: liveTest }, discardedAttempts },
+      expected: expectedMeta, moved: 13, roster: expectedRoster, rosterMoved: 9, deleted: 1 },
+    { fields: { meta: { plannedGames: 3, revision: 0, settings, testMode: { live: liveTest }, discardedAttempts },
       baseScores, ...description, orderBasis, demo, tutorial, betaTest, roster: { creator: { name: creator.name }, formerPlayers },
       judgeSessionToken: creator.sessionToken, hostPlayerName: hostName, seatHistory: history.seatHistory,
       offlineDepartures: history.offlineDepartures, lastMembershipChange: history.lastMembershipChange, judges,
@@ -376,7 +376,7 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
     for (const key of ['plannedRounds', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings',
       'orderBasis', 'liveTest', 'demo', 'tutorial', 'betaTest', 'judgeName', 'judgeSessionToken',
       'hostPlayerName', 'lastJudgeChange', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange',
-      'judges', 'betaGameAttempts'])
+      'judges', 'betaGameAttempts', 'revision'])
       assert.equal(Object.hasOwn(first.room, key), false);
     assert.equal(Object.hasOwn(first.room, 'meta'), expected !== undefined);
     assert.deepEqual(first.room.meta, expected);

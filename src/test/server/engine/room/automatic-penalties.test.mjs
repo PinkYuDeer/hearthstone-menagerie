@@ -17,7 +17,7 @@ function fixture({ doubled = false } = {}) {
     { upgraded: id === 'B', fromTier: 2, toTier: id === 'B' ? 3 : 2, explicitEvent: id === 'B' }, `upgrade-${id}`);
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { now: () => at });
   const raw = () => engine.getPrivateRoom('room');
-  const act = (type, payload = {}) => engine.action('room', 'judge', { type, revision: raw().revision, ...payload });
+  const act = (type, payload = {}) => engine.action('room', 'judge', { type, revision: engine.roomRevision('room'), ...payload });
   return { engine, raw, act };
 }
 const score = f => f.raw().current.skillResults.find(row => row.playerId === 'B');

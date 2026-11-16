@@ -174,7 +174,8 @@ test('settle_match is the judge header shortcut: playing follows the finish gate
   assert.equal(f.raw().current.postgameSkipped, false);
   const records = f.engine.serialize();
   f.act('settle_match'); assert.equal(f.raw().phase, 'settlement');
-  assert.deepEqual({ ...f.engine.serialize().rooms[f.roomId], revision: records.rooms[f.roomId].revision },
+  const after = f.engine.serialize().rooms[f.roomId];
+  assert.deepEqual({ ...after, meta: { ...after.meta, revision: records.rooms[f.roomId].meta.revision } },
     records.rooms[f.roomId]);
   const h = game(); h.act('rank', { rank: 2, playerId: null });
   unchanged(h, () => h.act('settle_match'));

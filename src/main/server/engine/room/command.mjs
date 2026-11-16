@@ -92,7 +92,7 @@ const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'r
 /** @type {readonly string[]} */
 const DELETABLE_PATHS = Object.freeze([]);
 export const RECORD_PATHS = Object.freeze(['current', 'meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', 'roster.creator', 'roster.hostName', 'roster.formerPlayers', 'roster.seatHistory', 'roster.offlineDepartures', 'roster.lastMembershipChange', 'roster.judges',
-  ...rootFields.filter(key => !['id', 'revision', 'phase', 'meta', 'roster'].includes(key)),
+  ...rootFields.filter(key => !['id', 'phase', 'meta', 'roster'].includes(key)),
   ...observationFields.map(key => `current.records.observations.${key}`),
   ...receiptFields.map(key => `current.records.receipts.${key}`),
   ...decisionFields.map(key => `current.records.decisions.${key}`), ...factFields.map(key => `current.records.facts.${key}`),
@@ -199,7 +199,7 @@ const recordShapes = {
   'roster.creator': ['name', 'sessionToken'],
   'roster.judges': ['id', 'name', 'joinedAt'],
   'roster.god': ['automatic'],
-  meta: ['plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts'],
+  meta: ['revision', 'plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts'],
   'meta.testMode': ['live', 'demo', 'tutorial'],
   'meta.testRoom': ['enabled', 'started', 'fullCompanionTest', 'requiredCompanions', 'identityRound'],
   'meta.settings': ['orderBasis', 'skunkDamageMode', 'automaticReferee', 'scheduledSkillRounds', 'allowedAnimalKeys'],
@@ -420,13 +420,21 @@ function project(runtime, work, derivation, at) {
     target[parts[parts.length - 1]] = isImmutable(value) ? value : copy(value);
   }
 }
+/** @param {DraftRoom} room */
+function committedRevision(room) {
+  const value = room.meta?.revision;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+    throw new TypeError('Invalid room revision');
+  return value;
+}
 function revision(room, payload, replay = false) {
   const staged = payload.type === 'stage_draft', draft = staged || ['ban', 'pick'].includes(payload.type);
   const context = draft && (payload.draftRound !== undefined || payload.draftPhase !== undefined);
   if (context && (payload.draftRound !== room.roundNumber || payload.draftPhase !== room.phase
       || payload.draftPhase !== (staged ? 'ban' : payload.type))) reject('禁用或选角阶段已变化，请刷新后重试', 409);
-  if (!Number.isSafeInteger(payload.revision) || payload.revision < 0 || payload.revision > room.revision
-      || payload.revision !== room.revision && !context && !replay) reject('房间已更新，请刷新后重试', 409);
+  const current = committedRevision(room);
+  if (!Number.isSafeInteger(payload.revision) || payload.revision < 0 || payload.revision > current
+      || payload.revision !== current && !context && !replay) reject('房间已更新，请刷新后重试', 409);
 }
 function operationDigest(room, actor, payload) {
   const content = Object.fromEntries(Object.entries(payload).filter(([key]) => !['revision', 'operationId'].includes(key)));
@@ -526,7 +534,7 @@ export function queryRoomIds(engine) {
 export function queryRoomRevision(engine, roomId) {
   const room = lookup(runtime(engine).state.rooms, roomId);
   if (!room) reject('房间不存在', 404);
-  return room.revision;
+  return committedRevision(room);
 }
 /** The stored record itself, frozen, for read-only callers; a missing room is the same 404 as a full read. */
 export function queryStoredRoom(engine, roomId) {
@@ -635,7 +643,7 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
     receipts.commandOperations = [...(receipts.commandOperations ?? []), ...carried,
       ...(operationId && digest ? [{ id: operationId, digest }] : [])];
   }
-  work.revision = before.revision + 1;
+  work.meta = { ...work.meta, revision: committedRevision(before) + 1 };
   // Rendering and replay-result cloning must also succeed before either commit.
   const rendered = sync(rt.publicRoom(readonly(observationRoom(rt, work)), viewer));
   const result = output.result === undefined ? rendered : copy(output.result);
@@ -682,13 +690,13 @@ function containerTransaction(engine, definition, payload) {
     if (work.phase === 'finished') Object.assign(work, projectFinishedRoom(work));
     else project(rt, work, derive(rt, work), ctx.at);
     immutableArchives(original, work);
-    work.revision = original.revision + 1;
+    work.meta = { ...work.meta, revision: committedRevision(original) + 1 };
     setOwn(next.rooms, id, copy(work));
   }
   for (const [id, record] of Object.entries(output.createRooms ?? {})) {
     if (own(rt.state.rooms, id) || removed.has(id) || own(output.roomPatches, id)) throw new TypeError('Room identity already exists');
     if (!record || record.id !== id || !phases.has(record.phase) || record.phase === 'finished'
-        || record.revision !== 0 || (record.rounds?.length ?? 0) || (record.meta?.discardedAttempts?.length ?? 0))
+        || record.meta?.revision !== 0 || (record.rounds?.length ?? 0) || (record.meta?.discardedAttempts?.length ?? 0))
       throw new TypeError('Invalid new room record');
     if (Object.keys(record).some(key => !rootFields.includes(key) && !['current', 'rounds'].includes(key))
         || Object.keys(record.current ?? {}).some(key => !currentFields.includes(key) && key !== 'god'))
@@ -731,7 +739,7 @@ export function runServerCommand(engine, roomId, payload, kind) {
   if (!['setup', 'declaration'].includes(kind)) throw new TypeError('Unknown server command authority');
   const rt = runtime(engine), room = lookup(rt.state.rooms, roomId);
   if (!room) reject('房间不存在', 404);
-  return runCommand(engine, roomId, null, { ...payload, revision: room.revision }, rt.capabilities[kind]);
+  return runCommand(engine, roomId, null, { ...payload, revision: committedRevision(room) }, rt.capabilities[kind]);
 }
 export function runIngestCommand(engine, roomId, payload, capability, options = {}) {
   authorizeIngestEntry(capability, payload?.type);
@@ -743,7 +751,7 @@ export function runIngestCommand(engine, roomId, payload, capability, options = 
     if (!room) reject('房间不存在', 404);
     rt.admissionOptions = options;
     try {
-      const result = executeCommand(engine, roomId, null, { ...payload, revision: room.revision }, rt.capabilities[capability]);
+      const result = executeCommand(engine, roomId, null, { ...payload, revision: committedRevision(room) }, rt.capabilities[capability]);
       if (result?.changed === true && payload.snapshot?.digest && options.getVerifiedCardCatalog)
         rt.catalogProviders.set(payload.snapshot.digest, options.getVerifiedCardCatalog);
       return result;

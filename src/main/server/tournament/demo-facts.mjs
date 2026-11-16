@@ -81,13 +81,13 @@ function animalIntents(room, purpose, { mode = null, choose = items => items[0],
 const wrapIntent = (room, token, intent) => ({ token,
   ...(intent.lesson ? { lesson: intent.lesson } : {}),
   ...(intent.priority !== undefined ? { priority: intent.priority } : {}),
-  payload: { ...intent.payload, revision: room.revision } });
+  payload: { ...intent.payload, revision: room.meta?.revision } });
 
 const factPlan = (room, token, kind, key, value, suffix) => ({ token, payload: {
-  type: 'record_rule_fact', kind, key, value, operationId: `demo-physical-${room.roundNumber}-${suffix}`, revision: room.revision } });
+  type: 'record_rule_fact', kind, key, value, operationId: `demo-physical-${room.roundNumber}-${suffix}`, revision: room.meta?.revision } });
 const revisePlan = (room, token, fact, value, suffix) => ({ token, payload: {
   type: 'revise_rule_fact', factId: fact.id, version: fact.version, key: fact.key, value,
-  note: '演示模拟的实际观测已推进', operationId: `demo-physical-${room.roundNumber}-${suffix}`, revision: room.revision } });
+  note: '演示模拟的实际观测已推进', operationId: `demo-physical-${room.roundNumber}-${suffix}`, revision: room.meta?.revision } });
 
 /** The isolated opening scenario has a fixed full-table initial armor frame. */
 export function demoOpeningFactPlan(room, judgeToken) {

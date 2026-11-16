@@ -11,7 +11,7 @@ export function createTestBotRuntime({ enabled, engine, transaction, NO_MUTATION
     testBotTickRunning = true;
     try {
       for (const room of testBotRoomsActive(engine)) {
-        const id = room.id, key = JSON.stringify([room.revision, room.roundNumber, room.phase,
+        const id = room.id, key = JSON.stringify([room.meta.revision, room.roundNumber, room.phase,
           room.phase === 'draw' && Date.parse(room.current?.animalRefreshOpensAt) <= engine.animalRefreshNow()]);
         let observed = null;
         if (ingestOrigin && vacantTestBots(room).length && ['pregame', 'playing', 'postgame'].includes(room.phase)

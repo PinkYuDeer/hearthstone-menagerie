@@ -2,6 +2,7 @@
  "deer-playing": {
   "id": "fixture-000001",
   "meta": {
+   "revision": 47,
    "title": "guard public actions",
    "joinCode": "999999",
    "createdAt": "2026-01-01T08:00:02.000Z",
@@ -67,7 +68,6 @@
     }
    ]
   },
-  "revision": 47,
   "roundNumber": 2,
   "phase": "playing",
   "players": [

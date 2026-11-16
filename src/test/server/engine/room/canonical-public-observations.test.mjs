@@ -129,7 +129,7 @@ test('the actual modern sealed writer, real resolver and public read never need 
   { seq: 2, kind: 'coin_cap_snapshot', gameRound: 8, phase: 'complete', visibility: 'owner_private', observedAt: at,
     evidence: { eventId: 'modern-cap-proof', ownerPlayerId: 1 }, payload: { playerId: 1, coinCap: 25,
       coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST', stateQuality: 'observed_tag_state', final: true } }]);
-  const snapshot = createRuleSnapshot({ context: { ...scope, revision: value.revision, players: value.players,
+  const snapshot = createRuleSnapshot({ context: { ...scope, revision: value.meta.revision, players: value.players,
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: value.players[0].accountId, summary: structuredClone(reducer.getSummary()) }] });
   const transaction = repository.begin(), admitted = acceptIngestSnapshot(value, snapshot, { at, id: () => 'real-admission', observationSources: transaction });

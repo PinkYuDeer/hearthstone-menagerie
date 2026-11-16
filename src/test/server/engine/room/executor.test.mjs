@@ -91,7 +91,7 @@ for (const stage of ['validate', 'write', 'derive', 'advance', 'project', 'retur
   assert.throws(() => f.act('fail', { operationId: 'failed_operation_0001' }), e => e === error);
   assert.deepEqual(f.engine.serialize(), before);
 });
-for (const path of ['current.rankings', 'current.obligations', 'current.god.boundPlayerId', 'rounds', 'meta.discardedAttempts', 'revision'])
+for (const path of ['current.rankings', 'current.obligations', 'current.god.boundPlayerId', 'rounds', 'meta.discardedAttempts', 'meta.revision'])
   test(`write cannot register or smuggle protected path ${path}`, () => {
     assert.throws(() => setup([command('bad', { recordPaths: [path] })]), TypeError);
     const f = setup([command('bad', { write: () => ({ patch: { [path]: [] } }) })]);
@@ -207,7 +207,7 @@ test('judge/player/observer DTO never exposes raw obligations, private facts, to
 });
 test('runCommand public entry has the same transaction contract as RoomEngine.action', () => {
   const f = setup([command()]); runCommand(f.engine, 'room', 'judge', { type: 'record_note', revision: 0 });
-  assert.equal(f.calls.length, 1); assert.equal(f.engine.getPrivateRoom('room').revision, 1);
+  assert.equal(f.calls.length, 1); assert.equal(f.engine.getPrivateRoom('room').meta.revision, 1);
 });
 
 test('restoring tampered stored obligation definitions is rejected atomically and never silently used', () => {

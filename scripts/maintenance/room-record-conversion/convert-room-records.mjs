@@ -93,7 +93,7 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   for (const [from, to] of [
     ['plannedRounds', 'plannedGames'], ['baseScores', 'baseScores'], ['title', 'title'],
     ['joinCode', 'joinCode'], ['createdAt', 'createdAt'], ['settings', 'settings'], ['betaTest', 'testRoom'],
-    ['betaGameAttempts', 'discardedAttempts'],
+    ['betaGameAttempts', 'discardedAttempts'], ['revision', 'revision'],
   ]) if (own(room, from)) {
     assert.ok(!own(room, 'meta') || plain(room.meta), `${label}: meta must be an object`);
     assert.equal(own(room.meta, to), false, `${label}: both old and new ${to}`);

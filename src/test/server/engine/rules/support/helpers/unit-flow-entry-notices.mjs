@@ -7,8 +7,7 @@ import assert from 'node:assert/strict';
 export function confirmEntryNotices(engine, roomId, judge, action) {
   const act = (type, payload) => {
     if (action) return action(type, payload);
-    const room = engine.getPrivateRoom(roomId);
-    return engine.action(roomId, judge.token, { type, ...payload, revision: room.revision });
+    return engine.action(roomId, judge.token, { type, ...payload, revision: engine.roomRevision(roomId) });
   };
   const currentRoom = engine.getPrivateRoom(roomId);
   const notices = declarationUses(currentRoom).filter(request => request.originReason === 'entry_execution'

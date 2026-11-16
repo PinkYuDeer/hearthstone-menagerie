@@ -31,7 +31,7 @@ function botRoomAtRoundTwoDraft() {
   clock += 10_000; // past the first-round draw reveal of this automatic-referee room
   tickBetaTestBots(engine, engine.getPrivateRoom(room.id));
   const drawn = engine.getPrivateRoom(room.id), humanId = drawn.players.find(player => !player.testBot).id;
-  engine.action(room.id, human.token, { type: 'confirm_draw_animal', expectedAnimalKey: drawn.current.records.draft.picks[humanId], revision: drawn.revision });
+  engine.action(room.id, human.token, { type: 'confirm_draw_animal', expectedAnimalKey: drawn.current.records.draft.picks[humanId], revision: drawn.meta.revision });
   controller.invalidated(room.id);
   controller.act(room.id, judge.token, { type: 'advance' });
   for (let step = 0; step < 400; step++) {
@@ -100,7 +100,7 @@ test('真实beta机器人只做声明和本人回执，不运行动物模拟战�
   const created = engine.createRoom(judge.token, { title: 'Real beta choices, no simulated facts', plannedRounds: 1 });
   const human = engine.createSession({ role: 'player', name: 'SafetyHuman#1002' });
   const act = (type, fields = {}, actor = judge) => engine.action(created.id, actor.token,
-    { type, revision: engine.storedRoom(created.id).revision, ...fields });
+    { type, revision: engine.roomRevision(created.id), ...fields });
   act('join', { seat: 8 }, human);
   startJudgeTestBots(engine, created.id, judge);
   act('draw');
@@ -136,7 +136,7 @@ test('真实beta机器人提出选择形态但等待裁判确认，不替裁判�
   const created = engine.createRoom(judge.token, { title: 'Real beta selection ownership', plannedRounds: 1 });
   const human = engine.createSession({ role: 'player', name: 'SelectionHuman#1002' });
   const act = (type, fields = {}, actor = judge) => engine.action(created.id, actor.token,
-    { type, revision: engine.storedRoom(created.id).revision, ...fields });
+    { type, revision: engine.roomRevision(created.id), ...fields });
   act('join', { seat: 8 }, human);
   startJudgeTestBots(engine, created.id, judge);
   act('draw'); clock += 10_000;

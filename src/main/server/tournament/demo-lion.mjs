@@ -22,7 +22,7 @@ export function demoBoardPlan(room, judgeToken, requestId = null,
       return { token: judgeToken, playerId: source.playerId, animalKey,
         ...(intent.lesson ? { lesson: intent.lesson } : {}),
         ...(intent.priority !== undefined ? { priority: intent.priority } : {}),
-        payload: { ...intent.payload, revision: room.revision } };
+        payload: { ...intent.payload, revision: room.meta?.revision } };
     }
   }
   return null;

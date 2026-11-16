@@ -48,7 +48,7 @@ function fixture({ native = 'chameleon' } = {}) {
   const engine = new RoomEngine({}, options), judge = engine.createSession({ role: 'judge', name: 'FormJudge#1001' });
   const created = engine.createRoom(judge.token, { title: 'Actual chameleon', plannedRounds: 1 }), players = [];
   const raw = () => engine.storedRoom(created.id);
-  const act = (type, payload = {}, actor = judge) => engine.action(created.id, actor.token, { type, revision: raw().revision, ...payload });
+  const act = (type, payload = {}, actor = judge) => engine.action(created.id, actor.token, { type, revision: engine.roomRevision(created.id), ...payload });
   for (let seat = 1; seat <= 8; seat++) {
     const player = engine.createSession({ role: 'player', name: `FormPlayer${seat}#1001` }); players.push(player); act('join', { seat }, player);
   }
@@ -86,9 +86,9 @@ test('chameleon actual commands: lock once across refresh/reconnect, owner propo
   assert.equal(f.calls() - before, 3);
   const record = f.raw().current.records.draft.abilitySelections[f.ownerId];
   assert.deepEqual(record.options, ['deer', 'parrot', 'dog']);
-  const revision = f.raw().revision, calls = f.calls();
+  const revision = f.raw().meta.revision, calls = f.calls();
   f.act('prepare_animal_choice', { ownerId: f.ownerId }, f.players[0]);
-  assert.equal(f.raw().revision, revision); assert.equal(f.calls(), calls);
+  assert.equal(f.raw().meta.revision, revision); assert.equal(f.calls(), calls);
   assert.throws(() => f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: 'deer' }, f.players[1]), { status: 403 });
   assert.throws(() => f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: '' }, f.players[0]), { status: 409 });
   f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: 'deer' }, f.players[0]);

@@ -11,8 +11,8 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room(animalKey, phase = 'pregame') {
-  return { id: 'declaration-room', phase, revision: 0, roundNumber: 1,
-    meta: { baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {} }, players: ids.map(id => ({ id, name: id })), rounds: [],
+  return { id: 'declaration-room', phase, roundNumber: 1,
+    meta: { revision: 0, baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {} }, players: ids.map(id => ({ id, name: id })), rounds: [],
     current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { A: animalKey } }, declarations: createDeclarationRecords() , facts: { ...createFactRecords(), physicalPlacements: [], entries: [] }}, god: {},        rankings: [],  combatEvents: [], adjustments: {}, notes: {} } };
 }
 const declaration = (animalKey, payload = {}, extra = {}) => ({ playerId: 'A', animalKey: animalKey, kind: 'use', payload, ...extra });

@@ -144,10 +144,10 @@ for (const failurePoint of ['source insert', 'after source insert']) {
     const { repo, db } = fixture(t, true), checkpoint = repo.checkpoint(), document = directDocument();
     const reference = committed(repo, document);
     db.exec('CREATE TABLE rooms(id TEXT PRIMARY KEY,state TEXT NOT NULL)');
-    const before = { rooms: { room: { id: 'room', phase: 'playing', revision: 1,
+    const before = { rooms: { room: { id: 'room', phase: 'playing', meta: { revision: 1 },
       current: { records: { observations: createObservationRecords() } } } } };
     const after = structuredClone(before);
-    after.rooms.room.revision++;
+    after.rooms.room.meta.revision++;
     after.rooms.room.current.records.observations.sources.push(reference);
     db.prepare('INSERT INTO rooms(id,state) VALUES(?,?)').run('room', JSON.stringify(before.rooms.room));
     if (failurePoint === 'source insert') db.exec(`CREATE TRIGGER reject_observation BEFORE INSERT ON room_observation_sources

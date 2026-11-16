@@ -13,7 +13,7 @@ function fixture({ forcePostgame = false, weasel = false, incomplete = false } =
     id: () => `postgame-server-${++counter}`, ...(forcePostgame ? { formalSettlementGuard() {} } : {}),
     derive(set, value) { calls++; return deriveScores(set, value); } });
   const raw = () => engine.getPrivateRoom('room');
-  const act = (type, payload = {}, token = 'judge') => engine.action('room', token, { type, revision: raw().revision, ...payload });
+  const act = (type, payload = {}, token = 'judge') => engine.action('room', token, { type, revision: engine.roomRevision('room'), ...payload });
   return { engine, raw, act, calls: () => calls };
 }
 function unchanged(f, action, status = 409) {

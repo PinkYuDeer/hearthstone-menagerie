@@ -21,7 +21,7 @@ test('literal original payload replay survives serialize/restore, same-scope pha
   const renamed = f.engine.serialize(); renamed.sessions.judge.name = 'Renamed';
   renamed.rooms.room.roster.judges[0].name = 'Renamed'; f.engine.restore(renamed); f.calls.length = 0;
   assert.deepEqual(f.engine.action('room', 'judge', payload), first);
-  assert.equal(f.calls.length, 0); assert.equal(f.engine.getPrivateRoom('room').revision, 1);
+  assert.equal(f.calls.length, 0); assert.equal(f.engine.getPrivateRoom('room').meta.revision, 1);
 });
 test('operation replay never bypasses current authority, valid revision, exact draft context, type/content/scope', () => {
   const f = setup([command('ban'), command('pick')], {}, room({ phase: 'ban' }));

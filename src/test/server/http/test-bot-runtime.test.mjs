@@ -26,7 +26,7 @@ function fixture(t, { playing = false } = {}) {
   const room = engine.createRoom(judge.token, { title: 'Bot runtime orchestration' });
   engine.action(room.id, human.token, { type: 'join', seat: 1, revision: room.revision });
   const act = (type, fields = {}) => engine.action(room.id, judge.token,
-    { type, ...fields, revision: engine.storedRoom(room.id).revision });
+    { type, ...fields, revision: engine.roomRevision(room.id) });
   act('start_beta_test');
   if (playing) {
     act('draw');
@@ -49,8 +49,8 @@ function fixture(t, { playing = false } = {}) {
       return unit.transaction(id, operation, committed, settings);
     },
     publish(updated) {
-      assert.equal(JSON.parse(db.prepare('SELECT state FROM rooms WHERE id=?').get(updated.id).state).revision,
-        engine.storedRoom(updated.id).revision);
+      assert.equal(JSON.parse(db.prepare('SELECT state FROM rooms WHERE id=?').get(updated.id).state).meta.revision,
+        engine.storedRoom(updated.id).meta.revision);
       published.push(updated);
     } };
   return { engine, roomId: room.id, options, calls, published, db,

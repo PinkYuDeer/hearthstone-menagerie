@@ -12,7 +12,7 @@ export function sealedBoard(current, order = ids, seq = 1) {
     payload: { boundary: 'round_start', quality: 'observed_partial', players: order.map((playerId, place) => ({
       playerId: ids.indexOf(playerId) + 1, placement: place + 1, health: 30 })) } })));
   return createRuleSnapshot({ context: { roomId: current.id, roomRound: current.roundNumber, attemptId: null,
-    gameUuid: 'ingest-game', revision: current.revision, players: current.players.map(player => ({ ...player,
+    gameUuid: 'ingest-game', revision: current.meta.revision, players: current.players.map(player => ({ ...player,
       accountId: player.id === 'A' ? 'source-account' : `account-${player.id}` })),
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'source-account', summary: structuredClone(reducer.getSummary()) }] });

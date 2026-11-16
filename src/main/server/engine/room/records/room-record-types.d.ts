@@ -50,6 +50,7 @@ export interface DiscardedAttempt {
   current?: { records?: Partial<DraftRound['records']>; god?: DraftRoom['current']['god'] };
 }
 export interface RoomMeta {
+  revision?: number;
   plannedGames?: number; baseScores?: number[]; title?: string; joinCode?: string; createdAt?: string; settings?: RoomSettings; testMode?: RoomTestMode;
   testRoom?: RoomTestConfiguration; discardedAttempts?: DiscardedAttempt[];
 }

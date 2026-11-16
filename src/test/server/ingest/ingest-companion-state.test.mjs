@@ -17,7 +17,7 @@ function fixture() {
   const created = engine.createRoom(judge.token, { title: 'Definition-owned companion presentation', plannedRounds: 1 });
   const players = [];
   const act = (type, fields = {}, actor = judge) => engine.action(created.id, actor.token,
-    { type, revision: engine.storedRoom(created.id).revision, ...fields });
+    { type, revision: engine.roomRevision(created.id), ...fields });
   for (let seat = 1; seat <= 8; seat++) {
     const actor = engine.createSession({ role: 'player', name: `CompanionPlayer${seat}#1001` });
     players.push(actor);

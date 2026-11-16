@@ -51,9 +51,9 @@ test('real interruption confirmation: judge authority, prior-list identity, one 
   assert.equal(use.interruption.consumesCharge, true);
   assert.equal(use.interruption.sourceUseId, 'suppressing-use');
   assert.deepEqual(use.interruption.audit.actor, { role: 'judge', id: 'J' });
-  const revision = f.engine.getPrivateRoom('room').revision;
+  const revision = f.engine.getPrivateRoom('room').meta.revision;
   f.action({ operationId: 'confirm-interruption-01', revision: revision - 1 });
-  assert.equal(f.engine.getPrivateRoom('room').revision, revision);
+  assert.equal(f.engine.getPrivateRoom('room').meta.revision, revision);
   assert.equal(f.calls(), 1);
   assert.deepEqual(f.engine.getPrivateRoom('room').current.records.decisions.declarationReviews[0], use);
 });

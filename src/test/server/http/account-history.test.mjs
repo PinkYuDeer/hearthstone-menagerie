@@ -12,7 +12,7 @@ function fixture(t) {
   const room = engine.createRoom(judge.token, { title: 'Original history room' });
   const history = createAccountHistory({ db, roomStates: () => engine.roomStates() });
   const action = (type, payload = {}) => engine.action(room.id, judge.token,
-    { type, ...payload, revision: engine.storedRoom(room.id).revision });
+    { type, ...payload, revision: engine.roomRevision(room.id) });
   return { db, engine, room, action, ...history };
 }
 

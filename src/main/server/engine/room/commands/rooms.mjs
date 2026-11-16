@@ -70,10 +70,10 @@ const createRoom = {
     const joinCode = createJoinCode(new Set(Object.values(state.rooms).map(room => room.meta?.joinCode)), options.joinCodeRandomInt ?? randomInt);
     const room = { id, roster: { creator: { name: actor.role === 'judge' ? actor.name : '自动裁判',
       sessionToken: actor.role === 'judge' ? token : null }, formerPlayers: [], seatHistory: {},
-        judges: automaticReferee && actor.role === 'player' ? [] : [{ id: `judge-${id}`, name: actor.name, joinedAt: ctx.at }] }, meta: { title, joinCode, createdAt: ctx.at, plannedGames, baseScores: [...baseScores], settings,
+        judges: automaticReferee && actor.role === 'player' ? [] : [{ id: `judge-${id}`, name: actor.name, joinedAt: ctx.at }] }, meta: { revision: 0, title, joinCode, createdAt: ctx.at, plannedGames, baseScores: [...baseScores], settings,
         ...(payload.settings?.betaTest === true ? { testRoom: { enabled: true, started: actor.role === 'judge',
           ...(actor.role === 'judge' ? { fullCompanionTest: true, requiredCompanions: 8 } : {}) } } : {}) },
-      phase: 'lobby', revision: 0, roundNumber: 1, players: [],
+      phase: 'lobby', roundNumber: 1, players: [],
       rounds: [], current: emptyCurrent() };
     if (automaticReferee) {
       room.meta.settings.automaticReferee = true;

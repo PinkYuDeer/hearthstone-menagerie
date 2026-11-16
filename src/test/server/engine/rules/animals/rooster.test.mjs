@@ -95,13 +95,13 @@ function productionEngine(builder) {
   } }, { ruleSet: declarationRules, id: () => `rooster-production-${++sequence}`, now: () => builder.at });
   if (room.roundNumber === 1 && room.current.records.draft.godAnimalKey)
     engine.action(room.id, 'judge', { type: 'bind_god', playerId: 'A', gameRound: 8,
-      revision: engine.storedRoom(room.id).revision });
+      revision: engine.roomRevision(room.id) });
   return engine;
 }
 function companionObservations(builder, observations) {
   const engine = productionEngine(builder), room = engine.storedRoom(builder.input.id);
   engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
-    roomRound: room.roundNumber, revision: room.revision, gameUuid: 'rooster-observed-game',
+    roomRound: room.roundNumber, revision: room.meta.revision, gameUuid: 'rooster-observed-game',
     players: room.players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
   return engine.getPrivateRoom(room.id);
@@ -173,7 +173,7 @@ test('rooster 图鉴: known courage beside an earlier unresolved battle → prev
     const engine = productionEngine(builder), roomId = builder.input.id;
     const report = { type: 'record_skill_battle', playerId: 'A', gameRound: 4, metric: 'courage',
       opponentId: 'B', selfHealth: 10, opponentHealth: 20, damage: rooster.params.minCourageDamage };
-    if (state === 'unknown') engine.action(roomId, 'player-A', { ...report, revision: engine.storedRoom(roomId).revision });
+    if (state === 'unknown') engine.action(roomId, 'player-A', { ...report, revision: engine.roomRevision(roomId) });
     else {
       const room = engine.storedRoom(roomId), gameUuid = 'rooster-courage-game';
       const sources = [10, 11].map((selfHealth, index) => {
@@ -189,7 +189,7 @@ test('rooster 图鉴: known courage beside an earlier unresolved battle → prev
         return { sourceId, accountId: 'courage-account-A', summary: structuredClone(reducer.getSummary()) };
       });
       engine.reconcileRules(roomId, createRuleSnapshot({ context: { roomId, roomRound: room.roundNumber,
-        revision: room.revision, gameUuid, players: room.players.map(player => ({ ...player, accountId: `courage-account-${player.id}` })),
+        revision: room.meta.revision, gameUuid, players: room.players.map(player => ({ ...player, accountId: `courage-account-${player.id}` })),
         bindings: Object.fromEntries(sources.map(source => [source.sourceId,
           Object.fromEntries(players.map((playerId, index) => [index + 1, playerId]))])) }, sources }));
     }

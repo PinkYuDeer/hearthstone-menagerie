@@ -19,7 +19,7 @@ import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/
 // Single-command integration boundary: canonical existing room inputs are
 // restored; source evidence is always extracted from actual reducer events.
 function fixture({ rabbit = false, manualClock = null } = {}) {
-  const input = room(); input.revision = 10;
+  const input = room(); input.meta.revision = 10;
   input.players.forEach(player => { player.accountId = `account-${player.id}`; });
   if (rabbit) {
     input.current.records.draft.picks.A = 'rabbit';
@@ -43,7 +43,7 @@ function seal(input, events, contextRevision = null) {
     perspectiveOwner: 1, intervalId: 'reconcile-interval' } });
   reducer.applyBatch(events.map((event, index) => ({ visibility: 'public', observedAt: at, ...event,
     seq: index + 1, evidence: { eventId: `reconcile-source-${index + 1}`, ...event.evidence } })));
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision: contextRevision ?? input.revision,
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, revision: contextRevision ?? input.meta.revision,
     attemptId: input.current.records.observations.attempt?.id ?? null, gameUuid: 'reconcile-game', players: input.players,
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'account-A', summary: structuredClone(reducer.getSummary()) }] });
@@ -60,7 +60,7 @@ test('reconcileRules multi-fact upload: original evidence, private coin cap and 
     evidence: { ownerPlayerId: 1 }, payload: { playerId: 1, coinCap: 25, coinCapEvidence: 'battlegrounds_gold_cap:3148',
       trigger: 'player_terminal:LOST', stateQuality: 'observed_tag_state', final: true } }];
   const snapshot = seal(f.input, events), result = f.engine.reconcileRules('room', snapshot), after = f.raw();
-  assert.equal(result.changed, true); assert.equal(f.calls() - beforeCalls, 1); assert.equal(after.revision, before.revision + 1);
+  assert.equal(result.changed, true); assert.equal(f.calls() - beforeCalls, 1); assert.equal(after.meta.revision, before.meta.revision + 1);
   assert.deepEqual(after.current.records.facts.entries, before.current.records.facts.entries); assert.deepEqual(after.current.records.receipts.declarationReceipts, before.current.records.receipts.declarationReceipts);
   assert.deepEqual(selectedCompanionSnapshot(after), snapshot); assert.equal(after.current.records.observations.admissions.length, 1);
   assert.equal(automaticFactPool(after).facts.find(row => row.kind === 'armor.initial').value.initialArmorByPlayer.A, 2);

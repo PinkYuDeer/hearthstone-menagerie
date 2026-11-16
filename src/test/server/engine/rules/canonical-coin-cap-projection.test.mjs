@@ -24,7 +24,7 @@ const players = () => Array.from({ length: 8 }, (_, index) => ({ id: `p${index}`
   name: `Frozen player ${index}`, membership: 'active', accountId: `account-${index}` }));
 function room() {
   const observations = createObservationRecords(); observations.scope = scope;
-  return { id: scope.roomId, roundNumber: 1, revision: 0, phase: 'playing', players: players(), rounds: [],
+  return { id: scope.roomId, roundNumber: 1, meta: { revision: 0 }, phase: 'playing', players: players(), rounds: [],
     current: { records: { facts: createFactRecords(), decisions: createDecisionRecords(), observations } } };
 }
 function snapshot(values = [25], { final = true, sourceId = 'coin-source', eventPrefix = 'coin-event', independentValue, roomId = scope.roomId, roomPlayers = players() } = {}) {
@@ -304,7 +304,7 @@ test('actual restart_beta_game starts an empty observation attempt that remains 
   let id = 0;
   const engine = new RoomEngine({ rooms: { [input.id]: input }, sessions: sessions() }, {
     betaTestRoomsEnabled: true, now: () => secondAt, id: () => `restart-empty-coin-${++id}` });
-  engine.action(input.id, 'judge', { type: 'restart_beta_game', revision: input.revision });
+  engine.action(input.id, 'judge', { type: 'restart_beta_game', revision: input.meta.revision });
   const after = engine.getPrivateRoom(input.id), records = after.current.records.observations;
   assert.equal(after.phase, 'pregame'); assert.equal(typeof records.attempt.id, 'string');
   assert.equal(records.attempt.startedAt, secondAt); assert.equal(records.scope, null);

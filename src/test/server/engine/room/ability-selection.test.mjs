@@ -33,7 +33,7 @@ function fixture() {
   const created = engine.createRoom(judge.token, { title: 'Selection capability command fixture', plannedRounds: 1 });
   const players = [];
   const act = (type, payload = {}, actor = judge) => engine.action(created.id, actor.token,
-    { type, revision: engine.storedRoom(created.id).revision, ...payload });
+    { type, revision: engine.roomRevision(created.id), ...payload });
   for (let seat = 1; seat <= 8; seat++) {
     const player = engine.createSession({ role: 'player', name: `SelectionPlayer${seat}#1001` });
     players.push(player); act('join', { seat }, player);
@@ -55,10 +55,10 @@ test('真实选择命令：服务端候选只在write锁一次，owner提议不�
   assert.equal(f.randomCalls() - beforeCalls, 3, 'validate cannot consume randomness');
   assert.equal(new Set(drawn.options).size, 3);
   assert.equal(drawn.options.includes('elephant'), false);
-  const calls = f.randomCalls(), revision = f.raw().revision;
+  const calls = f.randomCalls(), revision = f.raw().meta.revision;
   f.act('prepare_animal_choice', { ownerId: f.ownerId }, f.players[0]);
   assert.equal(f.randomCalls(), calls);
-  assert.equal(f.raw().revision, revision);
+  assert.equal(f.raw().meta.revision, revision);
   assert.throws(() => f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: drawn.options[0] }, f.players[1]), { status: 403 });
   assert.throws(() => f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: 'elephant' }, f.players[0]), { status: 409 });
   f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: drawn.options[0] }, f.players[0]);

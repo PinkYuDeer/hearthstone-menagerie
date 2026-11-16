@@ -66,7 +66,7 @@ export function ingestRuleSnapshotMatchesRoom(snapshot, room) {
   return !!room && ['playing', 'postgame', 'settlement'].includes(room.phase)
     && snapshot.roomId === room.id && snapshot.roomRound === (room.roundNumber ?? 0)
     && snapshot.attemptId === (observations?.attempt?.id ?? scope?.attemptId ?? null)
-    && snapshot.contextRevision <= (room.revision ?? 0)
+    && snapshot.contextRevision <= (room.meta?.revision ?? 0)
     && snapshot.rosterDigest === rosterDigest(room)
     && (!scope?.gameUuid || scope.roomRound !== snapshot.roomRound || scope.gameUuid === snapshot.gameUuid);
 }

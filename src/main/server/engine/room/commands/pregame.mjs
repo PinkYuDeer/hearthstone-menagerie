@@ -343,7 +343,7 @@ export function acceptFormalDeclarations(engine, id, options = {}, runServer) {
   for (const requestId of pendingIds) {
     const room = engine.storedRoom(id), use = declarationUses(room).find(use => use.id === requestId);
     if (!use || declarationReview(room, use)?.status !== 'pending') continue;
-    try { runServer(id, { type: 'resolve_skill', requestId, approved: true, revision: room.revision }, 'declaration'); actions.push({ type: 'resolve_skill', requestId }); }
+    try { runServer(id, { type: 'resolve_skill', requestId, approved: true, revision: room.meta.revision }, 'declaration'); actions.push({ type: 'resolve_skill', requestId }); }
     catch (error) { if (!clientError(error)) throw error; waiting.push({ requestId, code: 'declaration_validation', reason: error.message }); }
   }
   return { actions, waiting };
@@ -379,7 +379,7 @@ export function advanceFormalRoom(engine, id, options = {}, runServer) {
         || missing.some(value => !supplied.includes(value))) return result({ code: 'pregame_confirmation', playerIds: missing, reason: '等待本人声明或确认本局不发动' });
       payload = { type: 'start_game', ...(missing.length ? { skipPregamePlayerIds: missing } : {}) };
     } else return result({ code: room.phase === 'playing' ? 'game_facts' : 'round_review', reason: '等待真实对局事实与回执' });
-    try { runServer(id, { ...payload, revision: room.revision }, 'setup'); actions.push(payload.type); }
+    try { runServer(id, { ...payload, revision: room.meta.revision }, 'setup'); actions.push(payload.type); }
     catch (error) { if (!clientError(error)) throw error; return result({ code: 'validation_required', reason: error.message }); }
   }
   return result({ code: 'next_event', reason: '等待下一次真实事件' });

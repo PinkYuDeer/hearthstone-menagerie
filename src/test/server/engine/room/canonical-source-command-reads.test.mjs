@@ -68,7 +68,7 @@ function coinSeal(input, caps) {
       coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST',
       stateQuality: 'observed_tag_state', final: true } })));
   return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.roundNumber, attemptId: null,
-    gameUuid: 'command-coin-game', revision: input.revision,
+    gameUuid: 'command-coin-game', revision: input.meta.revision,
     players: input.players.map(player => ({ ...player, accountId: `coin-account:${player.id}` })),
     bindings: { [sourceId]: Object.fromEntries(input.players.map((player, index) => [index + 1, player.id])) } },
   sources: [{ sourceId, accountId: 'coin-account:A', summary: structuredClone(reducer.getSummary()) }] });

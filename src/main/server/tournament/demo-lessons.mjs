@@ -49,7 +49,7 @@ function publicAction(entry, room, kind, plan = null, guide = null, manual = fal
     || entry.mode === 'judge' && room.roundNumber === 1 && room.phase === 'pregame'
     || entry.mode === 'auto' && !lessonPolicy(guide, room, entry.mode, animalKey).showAutomaticSkill
       && !guide?.detailed || room.roundNumber >= 3));
-  return { key: `${room.revision}:${guide?.key || room.phase}:${kind}:${payload?.type || ''}`, kind, payload,
+  return { key: `${room.meta?.revision}:${guide?.key || room.phase}:${kind}:${payload?.type || ''}`, kind, payload,
     guideKey: guide?.key || null, manual, lesson, silent: !!silent,
     fast: entry.mode === 'test' || silentPlayer || silent || !!guide?.observingDraft && !manual || !!lesson && entry.taught.has(lesson),
     animalKey, playerId: guide?.playerId || plan?.playerId || null };
@@ -66,7 +66,7 @@ export function demoAutomation(entry, room) {
     entry.automationPlan = null;
     return null;
   }
-  const cacheKey = `${room.revision}:${guide?.key || ''}:${guide?.waiting}:${entry.mode}:${entry.filling}:${entry.paused}:${entry.taught.size}`;
+  const cacheKey = `${room.meta?.revision}:${guide?.key || ''}:${guide?.waiting}:${entry.mode}:${entry.filling}:${entry.paused}:${entry.taught.size}`;
   if (entry.automationCacheKey !== cacheKey) {
     entry.automationPlan = null;
     entry.automationCache = buildAutomation(entry, room, guide);

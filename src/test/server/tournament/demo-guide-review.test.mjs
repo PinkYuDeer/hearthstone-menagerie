@@ -26,7 +26,7 @@ test('demo review lesson: execution the referee can confirm now, or missing rece
 });
 
 test('demo lesson strategies keep second-use data, manual notification review and declaration timing without room writes', () => {
-  const room = { id: 'lesson-room', revision: 1, roundNumber: 1, phase: 'playing', players: [
+  const room = { id: 'lesson-room', meta: { revision: 1 }, roundNumber: 1, phase: 'playing', players: [
     { id: 'owner', number: 2 }, { id: 'recipient', number: 3 },
   ], current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'first', status: 'approved' }] }, declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'first', animalKey: 'rabbit', playerId: 'owner', payload: { effectiveRound: 4 } })] }, draft: { ...createDraftRecords(), picks: { owner: 'rabbit' } } } } };
   const controller = { botToken: () => 'bot-token' };

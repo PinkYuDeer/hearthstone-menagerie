@@ -56,7 +56,7 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
       accountId: item.id === player.id ? account.id : item.accountId ?? null,
     })),
     bindings,
-    revision: room.revision ?? 0,
+    revision: room.meta?.revision ?? 0,
     // A judge's test restart begins a new attempt in the same website round.
     ...(room.current?.records.observations.attempt?.id ? { attemptId: room.current.records.observations.attempt.id } : {}),
   };

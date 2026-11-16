@@ -43,7 +43,7 @@ function applyPatch(value, patch) {
 function terminalConflict(value) {
   author(value).rankings(ids);
   const snapshot = createRuleSnapshot({ context: { roomId: value.id, roomRound: value.roundNumber,
-    revision: value.revision, gameUuid: 'projection-game', players: value.players }, sources: [] });
+    revision: value.meta.revision, gameUuid: 'projection-game', players: value.players }, sources: [] });
   const repository = createObservationRepository(), view = repository.begin();
   applyPatch(value, acceptIngestSnapshot(value, snapshot, { at, id: () => 'seal', observationSources: view }).patch);
   for (const gameRound of [11, 12]) applyPatch(value, acceptCompanionObservation(value,

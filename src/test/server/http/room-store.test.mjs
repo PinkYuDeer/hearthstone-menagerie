@@ -49,7 +49,7 @@ async function fixture(t, state = {}) {
   const player = engine.createSession({ role: 'player', name: 'StorePlayer#1002' });
   engine.action(first.id, player.token, { type: 'join', seat: 1, revision: first.revision });
   const act = (id, type, fields = {}, actor = judge) => engine.action(id, actor.token,
-    { type, ...fields, revision: engine.storedRoom(id).revision });
+    { type, ...fields, revision: engine.roomRevision(id) });
   return { engine, judge, player, first, second, act, ...await sqliteFixture(t, engine) };
 }
 
@@ -66,7 +66,7 @@ test('active room persistence shares one input-only boundary across import, incr
   };
   inputOnly('initial import');
   await f.transaction(input.id, () => f.engine.action(input.id, 'judge',
-    { type: 'rank', playerId: 'A', rank: 1, revision: f.engine.storedRoom(input.id).revision }));
+    { type: 'rank', playerId: 'A', rank: 1, revision: f.engine.roomRevision(input.id) }));
   inputOnly('incremental commit');
   persistFullState(f.store, f.engine.checkpoint());
   const saved = inputOnly('full write');
@@ -99,7 +99,7 @@ test('finished SQLite restart reconstructs all views from frozen results without
   const { id } = engine.createRoom(judge.token, { title: 'Frozen stored room', plannedRounds: 1 });
   const privateRoom = () => engine.getPrivateRoom(id);
   const act = (type, fields = {}, actor = judge) => engine.action(id, actor.token,
-    { type, revision: engine.storedRoom(id).revision, ...fields });
+    { type, revision: engine.roomRevision(id), ...fields });
   const players = Array.from({ length: 8 }, (_, index) => engine.createSession({ role: 'player', name: `FinishedPlayer${index + 1}#1001` }));
   for (const [index, player] of players.entries()) act('join', { seat: index + 1 }, player);
   act('draw'); act('advance'); act('choose_god_role', { animalKey: 'monkey' });
@@ -153,7 +153,7 @@ test('finished SQLite restart reconstructs all views from frozen results without
 
 test('SQLite operation receipts survive a failed save and replay after reopening without applying the command again', async t => {
   const f = await fixture(t), id = f.first.id;
-  const payload = (title, operationId) => ({ type: 'rename_room', title, operationId, revision: f.engine.storedRoom(id).revision });
+  const payload = (title, operationId) => ({ type: 'rename_room', title, operationId, revision: f.engine.roomRevision(id) });
   const applied = payload('First committed rename', 'store-rename-applied-01');
   const first = await f.transaction(id, () => f.engine.action(id, f.judge.token, applied));
   assert.equal(first.title, applied.title);
@@ -185,11 +185,11 @@ test('SQLite operation receipts survive a failed save and replay after reopening
     const { transaction } = createRoomTransactions({ engine, store: reopened });
     const row = () => reopened.db.prepare('SELECT state FROM rooms WHERE id = ?').get(id).state;
     const transact = action => transaction(id, () => engine.action(id, f.judge.token, action));
-    const baseline = derives, revision = engine.roomState(id).revision;
+    const baseline = derives, revision = engine.roomRevision(id);
     assert.deepEqual(await transact(applied), engine.getRoom(id, f.judge.token));
     await assert.rejects(transact({ ...applied, revision, title: 'Conflicting reuse' }), { status: 409 });
     assert.equal(derives, baseline);
-    assert.equal(engine.roomState(id).revision, revision);
+    assert.equal(engine.roomRevision(id), revision);
     assert.equal(row(), storedBefore);
     const retried = await transact(failed);
     assert.equal(retried.title, failed.title);
@@ -359,7 +359,7 @@ async function conflictFixture(t) {
     sessions: { ...state.sessions, ...physicalSessions() } });
   persistFullState(f.store, f.engine.serialize());
   const action = (type, payload = {}) => f.engine.action(input.id, 'judge',
-    { type, revision: f.engine.storedRoom(input.id).revision, ...payload });
+    { type, revision: f.engine.roomRevision(input.id), ...payload });
   const transact = (type, payload = {}, options = {}) => f.transaction(input.id, () => action(type, payload), () => {}, options);
   for (const [index, playerId] of ['A', 'B', 'C'].entries()) await transact('rank', { rank: index + 1, playerId });
   await transact('record_rule_fact', { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 30 },
@@ -373,7 +373,7 @@ test('physical conflict logging follows committed facts, deduplicates unchanged 
   t.mock.method(console, 'error', (...args) => {
     const stored = JSON.parse(f.row(f.physicalId));
     const committed = f.engine.storedRoom(f.physicalId);
-    assert.equal(stored.revision, committed.revision, 'log sees the committed revision');
+    assert.equal(stored.meta.revision, committed.meta.revision, 'log sees the committed revision');
     assert.deepEqual(stored.current.records.facts, committed.current.records.facts, 'log sees the committed raw facts');
     logs.push([args[0], JSON.parse(args[1])]);
   });
@@ -425,7 +425,7 @@ test('physical conflict error retains the measured companion source alongside ma
   t.mock.method(console, 'error', (tag, entry) => logs.push([tag, JSON.parse(entry)]));
   const current = f.engine.storedRoom(f.physicalId);
   await f.transaction(f.physicalId, () => f.engine.reconcileRules(f.physicalId, createRuleSnapshot({
-    context: { roomId: current.id, roomRound: current.roundNumber, revision: current.revision,
+    context: { roomId: current.id, roomRound: current.roundNumber, revision: current.meta.revision,
       gameUuid: 'physical-conflict-measured-game', players: current.players }, sources: [],
   })));
   await f.transaction(f.physicalId, () => f.engine.applyCompanionAction(f.physicalId,

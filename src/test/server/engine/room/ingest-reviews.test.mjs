@@ -126,7 +126,7 @@ test('ingest review stale candidate: digest/id/coordinate/source/scope changes â
   unchanged(f, () => f.act('review_ingest_lion', { ...body(row), evidenceDigest: '0'.repeat(64) }));
   unchanged(f, () => f.act('review_ingest_lion', { ...body(row), reviewId: 'old-candidate' }));
   const command = INGEST_REVIEW_COMMANDS.find(item => item.type === 'review_ingest_lion');
-  const previous = current(f), payload = { type: command.type, revision: previous.revision, ...body(row) };
+  const previous = current(f), payload = { type: command.type, revision: previous.meta.revision, ...body(row) };
   const ctx = { actor: { role: 'judge' }, projection: previous.current.ruleProjection };
   const scopeChanged = cloneObservationRoom(previous);
   scopeChanged.current.records.observations.scope.gameUuid = 'old-game';
@@ -154,14 +154,14 @@ test('withdrawn coordinate survives an unrelated sealed turn update; a genuine n
         players: ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H'].map((id, index) => ({
           playerId: ids.indexOf(id) + 1, placement: index + 1, health })) } });
     reducer.applyBatch([board(1, 4), ...(unrelated ? [board(2, 5)] : []), ...(replaced ? [board(3, 4, 29)] : [])]);
-    return createRuleSnapshot({ context: { roomId: 'room', roomRound: 1, gameUuid: 'review-game', revision: raw().revision,
+    return createRuleSnapshot({ context: { roomId: 'room', roomRound: 1, gameUuid: 'review-game', revision: raw().meta.revision,
       attemptId: null, players: raw().players.map(player => ({ ...player, accountId: player.id === 'A' ? 'account' : `account:${player.id}` })),
       bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
     sources: [{ sourceId, accountId: 'account', summary: structuredClone(reducer.getSummary()) }] });
   }
   engine.reconcileRules('room', seal());
   const candidate = raw().current.ruleProjection.ingestReviews.find(row => row.kind === 'board.recruitStart' && row.key.gameRound === 4);
-  engine.action('room', 'judge', { type: 'review_ingest_lion', revision: raw().revision, ...body(candidate, 'withdraw') });
+  engine.action('room', 'judge', { type: 'review_ingest_lion', revision: engine.roomRevision('room'), ...body(candidate, 'withdraw') });
   assert.equal(createRoomFacts(raw()).get('board.recruitStart', { gameRound: 4 }).reason, 'automatic_observation_withdrawn');
   const decisions = structuredClone(raw().current.records.decisions.observationReviews.ingestReviewDecisions);
   engine.reconcileRules('room', seal({ unrelated: true }));

@@ -17,7 +17,7 @@ export function driver({ plannedRounds = 3, seed = 29, title = 'public demo guar
   let snapshot = null, snapshotRevision = -1;
   const raw = () => controller.privateRoom(room.id);
   const view = () => {
-    const revision = raw().revision;
+    const revision = engine.roomRevision(room.id);
     if (revision !== snapshotRevision) { snapshot = engine.getRoom(room.id, judge.token); snapshotRevision = revision; }
     return snapshot;
   };

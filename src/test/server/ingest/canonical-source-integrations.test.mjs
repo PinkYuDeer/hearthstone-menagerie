@@ -28,7 +28,7 @@ const ids = [...'ABCDEFGH'], at = '2026-11-15T12:00:00.000Z';
 const scope = { roomId: 'canonical-integration', roomRound: 1, attemptId: null, gameUuid: 'canonical-game' };
 const state = { activity: 'active', status: null, withdrawal: 'live', reportedDispute: 'none' };
 function room() {
-  return { id: scope.roomId, roundNumber: 1, revision: 1, phase: 'playing', rounds: [],
+  return { id: scope.roomId, roundNumber: 1, meta: { revision: 1 }, phase: 'playing', rounds: [],
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1,
       accountId: id === 'A' ? 'owner-account' : `account:${id}` })),
     current: { god: {}, records: { draft: createDraftRecords(), declarations: createDeclarationRecords(),
@@ -91,7 +91,7 @@ function seal(value, coinCap = 25) {
     observedAt: at, evidence: { eventId: `original-cap-${coinCap}`, ownerPlayerId: 1 }, payload: {
       playerId: 1, coinCap, coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST',
       stateQuality: 'observed_tag_state', final: true } }]);
-  return createRuleSnapshot({ context: { ...scope, revision: value.revision, players: value.players,
+  return createRuleSnapshot({ context: { ...scope, revision: value.meta.revision, players: value.players,
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'owner-account', summary: structuredClone(reducer.getSummary()) }] });
 }

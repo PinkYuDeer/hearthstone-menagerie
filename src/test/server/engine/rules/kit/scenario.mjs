@@ -43,7 +43,7 @@ export class RuleScenario {
     this.ruleSet = ruleSet;
     this.commandDefinitions = commandDefinitions;
     this.input = { id, phase: 'playing', roundNumber: matchRound,
-      revision: 0, players: [], rounds: [], meta: { baseScores: copy(baseScores) }, judge: { id: 'judge' },
+      players: [], rounds: [], meta: { revision: 0, baseScores: copy(baseScores) }, judge: { id: 'judge' },
       ...(judges === undefined ? {} : { roster: { judges: copy(judges) } }),
       current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() }, rankings: [], god: {},
         battleReports: [], damageReports: [], notices: [] } };
@@ -60,7 +60,7 @@ export class RuleScenario {
     const before = copy(this.input), checkpoint = this.observationRepository.checkpoint();
     try { this.execute(command.type, copy(command.data)); }
     catch (error) { this.input = before; this.observationRepository.rollback(checkpoint); throw error; }
-    this.operations.set(command.operationId, copy(command)); this.commands.push(copy(command)); this.input.revision++;
+    this.operations.set(command.operationId, copy(command)); this.commands.push(copy(command)); this.input.meta.revision++;
     return this;
   }
 

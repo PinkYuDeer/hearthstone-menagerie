@@ -22,11 +22,11 @@ import { selectedCompanionSnapshot } from '#server/ingest/integration/ingest-com
 const at = '2026-11-08T16:00:00.000Z';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room() {
-  return { id: 'sealed-admission-room', roundNumber: 1, revision: 10, phase: 'playing',
+  return { id: 'sealed-admission-room', roundNumber: 1, meta: { revision: 10 }, phase: 'playing',
     players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, membership: 'active' })),
     rounds: [], current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , observations: createObservationRecords(), facts: { ...createFactRecords(), entries: [], physicalPlacements: [], eliminationRounds: {} }}, god: {},    combatEvents: [] } };
 }
-function snapshot(input, captures = [{ sourceId: 'source-A', armor: 2, count: 1 }], revision = input.revision) {
+function snapshot(input, captures = [{ sourceId: 'source-A', armor: 2, count: 1 }], revision = input.meta.revision) {
   const sources = captures.map(({ sourceId, armor, count }) => {
     const reducer = createSourceReducer({ captureId: sourceId, verify: true, sourceContext: {
       gameUuid: 'synthetic-sealed-game', gameType: 'friendly', localRole: 'player', localPlayerId: 1,
@@ -171,7 +171,7 @@ test('extraction exceptions propagate atomically rather than logging-and-retaini
       friendlyBoard: [boardUnit('DUAL', 1, 1)], opponentBoard: [] })];
   reducer.applyBatch(events.map((event, index) => ({ visibility: 'public', observedAt: at, ...event,
     seq: index + 1, evidence: { eventId: `throwing-board-${index + 1}`, ...event.evidence } })));
-  const sealed = createRuleSnapshot({ context: { roomId: input.id, roomRound: 1, revision: input.revision,
+  const sealed = createRuleSnapshot({ context: { roomId: input.id, roomRound: 1, revision: input.meta.revision,
     gameUuid: 'synthetic-sealed-game', attemptId: null,
     players: input.players.map((player, index) => ({ ...player, accountId: `synthetic-account-${ids[index]}` })),
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },

@@ -55,7 +55,7 @@ function companionObservations(builder, observations) {
   });
   // Admit a real empty seal to bind the game, then submit raw measured values.
   engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
-    roomRound: room.roundNumber, revision: room.revision, gameUuid: 'wolf-observed-game',
+    roomRound: room.roundNumber, revision: room.meta.revision, gameUuid: 'wolf-observed-game',
     players: room.players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
   return engine.getPrivateRoom(room.id);

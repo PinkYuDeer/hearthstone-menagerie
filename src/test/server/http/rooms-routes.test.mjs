@@ -115,7 +115,7 @@ async function fixture(t, { authenticated = false, engine = new RoomEngine(), re
     return { account: result.account, cookie: `zoo_account=${result.token}` };
   }
   const action = (room, actor, type, payload = {}, extra = {}) => request(`/api/rooms/${room.id}/actions`, {
-    actor, body: { type, revision: engine.storedRoom(room.id).revision, ...payload }, ...extra });
+    actor, body: { type, revision: engine.roomRevision(room.id), ...payload }, ...extra });
   return { engine, db, accounts, root, attachments, request, register, action, calls, options, events };
 }
 
@@ -183,7 +183,7 @@ test('房间HTTP：rename清洗后trackSessions持久化，提交后presence再p
   const h = await fixture(t);
   const { room, judge } = lobby(h.engine);
   const player = h.engine.createSession({ name: 'RoomsPlayer#1', role: 'player' });
-  h.engine.action(room.id, player.token, { type: 'join', seat: 1, revision: h.engine.storedRoom(room.id).revision });
+  h.engine.action(room.id, player.token, { type: 'join', seat: 1, revision: h.engine.roomRevision(room.id) });
   persistFullState({ db: h.db }, h.engine.serialize());
   const renamed = await h.action(room, judge, 'rename', { playerId: h.engine.storedRoom(room.id).players[0].id,
     name: '  Renamed#1  ' });
@@ -205,13 +205,13 @@ test('房间HTTP：companion只接受原操作并检查revision，成功传track
   const h = await fixture(t, { engine: new RoomEngine({}, { betaTestRoomsEnabled: true, formalSettlementGuard() {} }) });
   const { room, judge } = lobby(h.engine);
   const human = h.engine.createSession({ name: 'CompanionHuman#1', role: 'player' });
-  h.engine.action(room.id, human.token, { type: 'join', seat: 1, revision: h.engine.storedRoom(room.id).revision });
+  h.engine.action(room.id, human.token, { type: 'join', seat: 1, revision: h.engine.roomRevision(room.id) });
   persistFullState({ db: h.db }, h.engine.serialize());
   const path = `/api/rooms/${room.id}/companion`;
   assert.equal((await h.request(path, { actor: judge, body: { type: 'unknown' } })).status, 400);
   assert.equal((await h.request(path, { actor: judge, body: { type: 'start_beta_test', revision: -1 } })).status, 409);
   const started = await h.request(path, { actor: judge,
-    body: { type: 'start_beta_test', revision: h.engine.storedRoom(room.id).revision } });
+    body: { type: 'start_beta_test', revision: h.engine.roomRevision(room.id) } });
   assert.equal(started.status, 200, JSON.stringify(started.data));
   assert.equal(started.data.room.players.length, 8);
   assert.equal(h.options.at(-1).trackSessions, true);
@@ -228,9 +228,9 @@ test('房间HTTP：刷新账户门禁先于transaction，withOperationTime包裹
   for (let seat = 1; seat <= 8; seat++) {
     const actor = engine.createSession({ name: `Refresh${seat}#1`, role: 'player' });
     players.push(actor);
-    engine.action(room.id, actor.token, { type: 'join', seat, revision: engine.storedRoom(room.id).revision });
+    engine.action(room.id, actor.token, { type: 'join', seat, revision: engine.roomRevision(room.id) });
   }
-  engine.action(room.id, judge.token, { type: 'draw', revision: engine.storedRoom(room.id).revision });
+  engine.action(room.id, judge.token, { type: 'draw', revision: engine.roomRevision(room.id) });
   const debit = [], order = [];
   let h;
   const refreshCoins = { withOperationTime: async operation => {

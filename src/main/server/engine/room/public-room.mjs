@@ -153,6 +153,7 @@ function pageMeta(room, { summary = false } = {}) {
     ...(Object.hasOwn(room.meta ?? {}, 'title') ? { title: room.meta.title } : {}),
     ...(Object.hasOwn(room.meta ?? {}, 'joinCode') ? { joinCode: room.meta.joinCode } : {}),
     ...(!summary && Object.hasOwn(room.meta ?? {}, 'createdAt') ? { createdAt: room.meta.createdAt } : {}),
+    ...(!summary && Object.hasOwn(room.meta ?? {}, 'revision') ? { revision: room.meta.revision } : {}),
     ...(Object.hasOwn(room.meta ?? {}, 'plannedGames') ? { plannedRounds: room.meta.plannedGames } : {}),
     ...(!summary && Object.hasOwn(room.meta ?? {}, 'baseScores') ? { baseScores: room.meta.baseScores } : {}),
     ...(!summary && settings ? { settings: pageSettings, ...(Object.hasOwn(settings, 'orderBasis') ? { orderBasis } : {}) } : {}),

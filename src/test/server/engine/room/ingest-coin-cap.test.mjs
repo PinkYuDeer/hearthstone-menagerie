@@ -34,7 +34,7 @@ function snapshot(value, { coinCap = 25, localRole = 'player', visibility = 'own
       stateQuality: 'observed_tag_state', final: true,
     } })));
   return createRuleSnapshot({ context: { roomId: value.id, roomRound: value.roundNumber,
-    attemptId: null, gameUuid: 'coin-game', revision: value.revision,
+    attemptId: null, gameUuid: 'coin-game', revision: value.meta.revision,
     players: value.players.map(player => ({ ...player, accountId: player.id === 'A' ? 'coin-account' : `account:${player.id}` })),
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'coin-account', summary: structuredClone(source.getSummary()) }] });

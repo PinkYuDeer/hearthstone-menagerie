@@ -63,7 +63,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
           await transaction(id, () => {
             const room = engine.storedRoom(id);
             const skipped = room.current?.preparation?.waitingIds;
-            engine.action(id, token, { type: 'start_game', revision: room.revision, ...(skipped ? { skipPregamePlayerIds: skipped } : {}) });
+            engine.action(id, token, { type: 'start_game', revision: room.meta.revision, ...(skipped ? { skipPregamePlayerIds: skipped } : {}) });
             return engine.getRoom(id);
           }, result => publish(result));
         } catch (error) { blocked = String(error?.message ?? error); }

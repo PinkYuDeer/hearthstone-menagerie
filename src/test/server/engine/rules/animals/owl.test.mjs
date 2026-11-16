@@ -55,7 +55,7 @@ function companionObservations(builder, observations) {
     ruleSet: rulesFor([bear, turtle, skunk, parrot]), id: () => `owl-companion-${++sequence}`, now: () => builder.at,
   });
   engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
-    roomRound: room.roundNumber, revision: room.revision, gameUuid: 'owl-observed-game',
+    roomRound: room.roundNumber, revision: room.meta.revision, gameUuid: 'owl-observed-game',
     players: room.players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
   return engine.getPrivateRoom(room.id);
