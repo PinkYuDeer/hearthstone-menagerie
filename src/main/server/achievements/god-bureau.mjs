@@ -31,11 +31,6 @@ export function godServiceEvents(history) {
   for (const room of rooms) {
     if (!room || room.meta?.testMode?.demo || room.meta?.testMode?.live || room.meta?.testMode?.tutorial || room.meta?.testRoom?.enabled || typeof room.id !== 'string' || !room.id.trim()) continue;
     const rounds = (Array.isArray(room.rounds) ? room.rounds : []).filter(round => round?.confirmedAt);
-    if (room.phase === 'finished' && room.current
-      && !rounds.some(round => round.number === room.roundNumber)) {
-      rounds.push({ ...room.current, number: room.roundNumber,
-        confirmedAt: room.current.confirmedAt ?? room.finishedAt ?? room.updatedAt ?? room.meta?.createdAt });
-    }
     for (const round of rounds) {
       if (!Number.isSafeInteger(round.number) || round.number < 1 || !finiteScore(round.godResult?.finalScore)) continue;
       const earnedAt = timestamp(round.confirmedAt);
@@ -93,10 +88,6 @@ export function godBureauParticipation(history) {
         ...(room.roster?.formerPlayers ?? []), ...(room.players ?? []),
       ].filter(player => player?.id).map(player => [player.id, player]));
       const rounds = (Array.isArray(room.rounds) ? room.rounds : []).filter(round => round?.confirmedAt);
-      if (room.phase === 'finished' && room.current && !rounds.some(round => round.number === room.roundNumber)) {
-        rounds.push({ ...room.current, number: room.roundNumber,
-          confirmedAt: room.current.confirmedAt ?? room.finishedAt ?? room.updatedAt ?? room.meta?.createdAt });
-      }
       for (const round of rounds) {
         if (!Number.isSafeInteger(round.number) || round.number < 1) continue;
         const earnedAt = timestamp(round.confirmedAt);

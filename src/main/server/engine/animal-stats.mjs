@@ -7,7 +7,7 @@ const finite = value => typeof value === 'number' && Number.isFinite(value);
 const roomStates = engine => typeof engine?.roomStates === 'function' ? engine.roomStates() : engine?.rooms ?? {};
 const roleNumber = value => isAnimalKey(value) ? value : null;
 
-function confirmedRounds(engine, room) {
+function confirmedRounds(room) {
   const rounds = [];
   const numbers = new Set();
   for (const round of room.rounds ?? []) {
@@ -15,19 +15,6 @@ function confirmedRounds(engine, room) {
     if (round.number != null && numbers.has(round.number)) continue;
     if (round.number != null) numbers.add(round.number);
     rounds.push(round);
-  }
-  // Earlier saves sometimes kept the final confirmed settlement only in current.
-  // A live settlement preview does not qualify for this compatibility path.
-  if (room.phase === 'finished' && room.current && !numbers.has(room.roundNumber)) {
-    let results = room.current.results;
-    if (!Array.isArray(results) && Array.isArray(room.current.skillResults) && room.current.skillResults.length) {
-      if (typeof engine.results === 'function') {
-        try { results = engine.results(room); } catch { /* Incomplete legacy data. */ }
-      } else results = room.current.skillResults;
-    }
-    if (Array.isArray(results) && results.some(result => finite(result.finalScore))) {
-      rounds.push({ ...room.current, number: room.roundNumber, results });
-    }
   }
   return rounds;
 }
@@ -91,7 +78,7 @@ export function animalStats(engine, animalKey) {
       ...(room.roster?.formerPlayers ?? []),
       ...(room.players ?? []),
     ].map(player => player.id));
-    for (const round of confirmedRounds(engine, room)) {
+    for (const round of confirmedRounds(room)) {
       const version = versionOf(round);
       const bucket = version == null ? unversioned : versions.get(version) ?? empty();
       if (version != null) versions.set(version, bucket);

@@ -26,22 +26,9 @@ const roleNumber = value => isAnimalKey(value) ? value : null;
 const ANIMAL_ORDER = Object.keys(ANIMAL_NAMES);
 const animalOrder = key => { const index = ANIMAL_ORDER.indexOf(key); return index < 0 ? Infinity : index; };
 
-function settledRounds(engine, room) {
-  const rounds = (room.rounds ?? []).filter(round => round.confirmedAt && Array.isArray(round.results));
-  // Current is usually a duplicate of the final archived round. Older saved
-  // finished rooms can instead retain the final settlement only in current.
-  if (room.phase === 'finished' && room.current && !rounds.some(round => round.number === room.roundNumber)) {
-    let results = room.current.results;
-    if (!Array.isArray(results) && Array.isArray(room.current.skillResults) && room.current.skillResults.length) {
-      if (typeof engine.results === 'function') {
-        try { results = engine.results(room); } catch { /* An incomplete legacy current is not a result. */ }
-      } else results = room.current.skillResults;
-    }
-    if (Array.isArray(results) && results.some(result => finite(result.finalScore))) {
-      rounds.push({ ...room.current, number: room.roundNumber, results });
-    }
-  }
-  return [...rounds].sort((a, b) => a.number - b.number);
+function settledRounds(room) {
+  return (room.rounds ?? []).filter(round => round.confirmedAt && Array.isArray(round.results))
+    .sort((a, b) => a.number - b.number);
 }
 
 function ownSkillDetails(result) {
@@ -99,7 +86,7 @@ function accountMatches(engine, name) {
     if (room.meta?.testRoom?.enabled) continue;
     const players = allRoomPlayers(room).filter(player => normalizedName(player.name) === accountName);
     const playerIds = new Set(players.map(player => player.id));
-    const rounds = settledRounds(engine, room);
+    const rounds = settledRounds(room);
     const ownedGodRounds = rounds.filter(round => round.godResult && normalizedName(round.godResult.judgeName ?? room.god?.name ?? room.roster?.creator?.name) === accountName);
     const isGod = normalizedName(room.god?.name) === accountName || ownedGodRounds.length > 0;
     const isJudge = (room.roster?.judges ?? []).some(judge => normalizedName(judge.name) === accountName) || normalizedName(room.roster?.creator?.name) === accountName
@@ -326,7 +313,7 @@ export function accountPlayerRounds(engine, name) {
       .map(player => player.id));
     if (!playerIds.size) continue;
     const countedRounds = new Set();
-    for (const round of settledRounds(engine, room)) {
+    for (const round of settledRounds(room)) {
       if (!Number.isInteger(round.number) || round.number < 1 || countedRounds.has(round.number)) continue;
       const played = round.results.some(result => playerIds.has(result.playerId)
         && finite(result.finalScore) && result.kind !== 'god');
