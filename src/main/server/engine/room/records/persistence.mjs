@@ -4,9 +4,11 @@ export const ROOT_RECORD_FIELDS = Object.freeze([
   'revision', 'roundNumber', 'phase', 'players', 'god',
 ]);
 
+/** Select the confirmed game shown by a finished room, never a live score preview. */
+export const confirmedRound = room => (room?.rounds ?? [])
+  .find(round => round.number === room?.roundNumber && round.confirmedAt) ?? null;
+
 export function persistentRoom(room) {
-  // Finished-room restoration moves to frozen results in the next task-4 segment.
-  if (room.phase === 'finished') return structuredClone(room);
   const fields = [...ROOT_RECORD_FIELDS, 'rounds'];
   return structuredClone({
     ...Object.fromEntries(fields.filter(key => Object.hasOwn(room, key)).map(key => [key, room[key]])),

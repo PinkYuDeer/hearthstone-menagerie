@@ -16,6 +16,7 @@ import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { standingStats, compareStanding, standingWinners } from '#server/engine/standings.mjs';
 import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+import { confirmedRound } from '#server/engine/room/records/persistence.mjs';
 
 const finite = (value, label) => {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError(`Settlement ${label} must be finite`);
@@ -75,6 +76,21 @@ export function cumulativeTotals(room) {
     }
     return [person.id, total];
   }));
+}
+/** A finished room has no live gates. Its immutable settlements are the only score source. */
+export function projectFinishedRoom(room) {
+  const archived = confirmedRound(room), binding = archived?.records?.decisions?.godBinding;
+  const god = archived?.god, godResult = archived?.godResult ?? null;
+  const boundPlayerId = Object.hasOwn(godResult ?? {}, 'boundPlayerId') ? godResult.boundPlayerId
+    : Object.hasOwn(god ?? {}, 'boundPlayerId') ? god.boundPlayerId : binding?.playerId ?? null;
+  const rounds = (room.rounds ?? []).filter(round => round.confirmedAt && Array.isArray(round.results) && round.results.length);
+  const totals = rounds.length ? cumulativeTotals({ ...room, rounds }) : {};
+  return { totals, winnerIds: rounds.length ? standingWinners({ ...room, rounds, totals }) : [],
+    current: { records: room.current.records, obligations: {}, notices: [],
+      rankings: archived?.rankings ?? [], skillResults: archived?.results ?? [], skillTrace: archived?.skillTrace ?? [], godResult,
+      god: { boundPlayerId,
+        boundAtGameRound: god?.boundAtGameRound ?? binding?.gameRound ?? null,
+        ...(Object.hasOwn(god ?? {}, 'effectStartRound') ? { effectStartRound: god.effectStartRound } : {}) } } };
 }
 function draftProjection(room, totals) {
   const stats = standingStats({ ...room, totals });

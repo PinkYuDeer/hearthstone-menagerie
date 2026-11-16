@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { convertDraftSection } from './draft.mjs';
 import { convertDeclarationsSection } from './declarations.mjs';
 import { convertFactsSection } from './facts.mjs';
@@ -11,12 +12,45 @@ const steps = { draft: convertDraftSection, declarations: convertDeclarationsSec
   decisions: convertDecisionsSection, receipts: convertReceiptsSection, observations: convertObservationsSection };
 const own = (value, key) => value != null && Object.hasOwn(value, key);
 const plain = value => value != null && typeof value === 'object' && !Array.isArray(value);
+const frozenOutputs = ['results', 'godResult', 'rankings', 'skillTrace'];
+const scoreFields = ['playerId', 'rank', 'baseScore', 'skillScore', 'adjustment', 'penaltyScore', 'finalScore', 'trace'];
+
+// Duplicate current scores may use seat order, omit the alias and format the note differently.
+function coreScoreRows(rows) {
+  const result = new Map();
+  for (const row of rows) {
+    if (!plain(row) || !own(row, 'playerId') || result.has(row.playerId)) return null;
+    result.set(row.playerId, Object.fromEntries(scoreFields.filter(field => own(row, field)).map(field => [field, row[field]])));
+  }
+  return result;
+}
+
+function sameScoreRows(left, right) {
+  if (!Array.isArray(left) || !Array.isArray(right)) return isDeepStrictEqual(left, right);
+  const before = coreScoreRows(left), saved = coreScoreRows(right);
+  return before !== null && saved !== null && isDeepStrictEqual(before, saved);
+}
+
+function verifyFinishedOutputs(room, label) {
+  if (room.phase !== 'finished' || room.current == null) return;
+  const archive = (room.rounds ?? []).filter(round => round?.number === room.roundNumber && round.confirmedAt);
+  for (const field of [...frozenOutputs, 'skillResults']) {
+    if (!own(room.current, field)) continue;
+    const value = room.current[field];
+    if (archive.length === 0 && (value == null || Array.isArray(value) && value.length === 0)) continue;
+    assert.ok(archive.length === 1, `${label}: cannot drop current.${field} without one matching confirmed archive`);
+    const target = field === 'skillResults' ? 'results' : field, archived = archive[0][target];
+    const matches = target === 'results' ? sameScoreRows(value, archived) : isDeepStrictEqual(value, archived);
+    assert.ok(matches, `${label}: current.${field} differs from its frozen archive`);
+  }
+}
 
 /** Convert live and archived sections. Attempt snapshots are deliberately deferred to task 6. */
 export function convertRoomRecords(input, { sourceView, label = 'room', convertedBoards = new Map() } = {}) {
   assert.ok(plain(input) && typeof input.id === 'string', `${label}: invalid room`);
   assert.ok(input.rounds == null || Array.isArray(input.rounds), `${label}: invalid archived rounds`);
   assert.ok(input.betaGameAttempts == null || Array.isArray(input.betaGameAttempts), `${label}: invalid attempt snapshots`);
+  verifyFinishedOutputs(input, label === 'room' ? `room:${input.id}` : label);
   const room = structuredClone(input), discarded = [], references = [];
   const changes = Object.fromEntries(Object.keys(steps).map(key => [key, 0]));
   let sections = 0;
@@ -49,9 +83,9 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
   for (const [index, game] of (room.rounds ?? []).entries()) {
     const original = input.rounds[index];
     convert(game, game?.number, game, `${label}.rounds[${index}]`, 'archive');
-    for (const key of ['results', 'godResult', 'rankings']) {
+    for (const key of frozenOutputs) {
       assert.equal(own(game, key), own(original, key), `${label}: ${key} presence changed`);
-      assert.deepEqual(game[key], original[key], `${label}: ${key} changed`);
+      assert.ok(isDeepStrictEqual(game[key], original[key]), `${label}: ${key} changed`);
     }
   }
   assert.deepEqual(room.totals, input.totals, `${label}: totals changed`);
@@ -96,6 +130,13 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     changes.roster = (changes.roster ?? 0) + 1;
   }
   if (own(room, 'lastJudgeChange')) { delete room.lastJudgeChange; changes.deleted = 1; }
+  if (room.phase === 'finished') {
+    const caches = ['totals', 'winnerIds'].filter(field => own(room, field));
+    const currentCaches = Object.keys(room.current ?? {}).filter(field => field !== 'records');
+    if (caches.length + currentCaches.length) changes.projections = caches.length + currentCaches.length;
+    for (const field of caches) delete room[field];
+    if (currentCaches.length) room.current = { records: room.current.records };
+  }
   return { room, sections, changes, discarded, references, deferredAttempts: room.meta?.discardedAttempts?.length ?? 0,
     changed: JSON.stringify(room) !== JSON.stringify(input) };
 }

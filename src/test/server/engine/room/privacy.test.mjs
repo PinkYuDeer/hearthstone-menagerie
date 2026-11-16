@@ -79,6 +79,7 @@ for (const phase of ['settlement', 'finished']) for (const animal of ['skunk', '
       god: structuredClone(current.god), godResult: structuredClone(current.godResult),
       pufferfishEndedRound: 13 }];
     const archive = structuredClone(saved.rooms.room.rounds);
+    if (phase === 'finished') saved.rooms.room.current = { records: current.records };
     f.engine.restore(saved); f.calls.length = 0;
     const before = f.engine.serialize();
     for (const [token] of viewers) {

@@ -4,25 +4,16 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { accountStats } from '#server/accounts/account-stats.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { temporaryRoot } from '#server/paths.mjs';
 import { room as physicalRoom, sessions as physicalSessions } from '#test/server/engine/room/support/fixture.mjs';
 import { loadState, openRoomStore, persistRoomTransition, persistFullState, createRoomTransactions } from '#server/http/room-store.mjs';
 
-async function fixture(t, state = {}) {
+async function sqliteFixture(t, engine) {
   const root = join(temporaryRoot, 'tmp', 'beta-room-store');
   await mkdir(root, { recursive: true });
   const directory = await mkdtemp(join(root, 'case-'));
-  let ids = 0, codes = 0;
-  const engine = new RoomEngine(state, {
-    id: () => `store-event-${++ids}`, joinCodeRandomInt: max => codes++ % max,
-    now: () => '2026-11-11T12:00:00.000Z',
-  });
-  const judge = engine.createSession({ role: 'judge', name: 'StoreJudge#1001' });
-  const first = engine.createRoom(judge.token, { title: 'First stored room' });
-  const second = engine.createRoom(judge.token, { title: 'Second stored room' });
-  const player = engine.createSession({ role: 'player', name: 'StorePlayer#1002' });
-  engine.action(first.id, player.token, { type: 'join', seat: 1, revision: first.revision });
   const dataFile = join(directory, 'rooms.json');
   await writeFile(dataFile, JSON.stringify(engine.checkpoint()));
   const sqliteFile = join(directory, 'rooms.sqlite');
@@ -40,12 +31,25 @@ async function fixture(t, state = {}) {
     if (!resolve(directory).startsWith(resolve(root) + sep)) throw new Error('Test cleanup escaped its own root');
     await rm(directory, { recursive: true, force: true });
   });
-  const unit = createRoomTransactions({ engine, store });
-  const act = (id, type, fields = {}, actor = judge) => engine.action(id, actor.token,
-    { type, ...fields, revision: engine.storedRoom(id).revision });
   const row = id => reader.prepare('SELECT state FROM rooms WHERE id = ?').get(id)?.state;
   const session = token => reader.prepare('SELECT state FROM sessions WHERE token = ?').get(token)?.state;
-  return { engine, judge, player, first, second, store, reader, sqliteFile, close, act, row, session, ...unit };
+  return { store, reader, sqliteFile, close, row, session, ...createRoomTransactions({ engine, store }) };
+}
+
+async function fixture(t, state = {}) {
+  let ids = 0, codes = 0;
+  const engine = new RoomEngine(state, {
+    id: () => `store-event-${++ids}`, joinCodeRandomInt: max => codes++ % max,
+    now: () => '2026-11-11T12:00:00.000Z',
+  });
+  const judge = engine.createSession({ role: 'judge', name: 'StoreJudge#1001' });
+  const first = engine.createRoom(judge.token, { title: 'First stored room' });
+  const second = engine.createRoom(judge.token, { title: 'Second stored room' });
+  const player = engine.createSession({ role: 'player', name: 'StorePlayer#1002' });
+  engine.action(first.id, player.token, { type: 'join', seat: 1, revision: first.revision });
+  const act = (id, type, fields = {}, actor = judge) => engine.action(id, actor.token,
+    { type, ...fields, revision: engine.storedRoom(id).revision });
+  return { engine, judge, player, first, second, act, ...await sqliteFixture(t, engine) };
 }
 
 test('active room persistence shares one input-only boundary across import, incremental and full writes; restart restores every view', async t => {
@@ -80,6 +84,69 @@ test('active room persistence shares one input-only boundary across import, incr
     assert.deepEqual(views(rebuilt), before);
     persistRoomTransition(reopened, null, reopened.state, rebuilt.checkpoint());
     assert.equal(reopened.db.prepare('SELECT state FROM rooms WHERE id = ?').get(input.id).state, storedBefore);
+  } finally { reopened.db.close(); }
+});
+
+test('finished SQLite restart reconstructs all views from frozen results without derivation or rewriting rows', async t => {
+  const at = '2026-11-11T12:00:00.000Z';
+  let sequence = 0;
+  const engine = new RoomEngine({}, { now: () => at, id: () => `finished-store-${++sequence}`,
+    randomInt: max => max - 1, joinCodeRandomInt: max => max - 1,
+    allowedAnimalKeys: ['mouse', 'deer', 'weasel', 'cat', 'rabbit', 'fox', 'peacock', 'viper',
+      'owl', 'goshawk', 'spider', 'flamingo', 'monkey', 'elephant', 'turtle'] });
+  const judge = engine.createSession({ role: 'judge', name: 'FinishedJudge#1001' });
+  const { id } = engine.createRoom(judge.token, { title: 'Frozen stored room', plannedRounds: 1 });
+  const privateRoom = () => engine.getPrivateRoom(id);
+  const act = (type, fields = {}, actor = judge) => engine.action(id, actor.token,
+    { type, revision: engine.storedRoom(id).revision, ...fields });
+  const players = Array.from({ length: 8 }, (_, index) => engine.createSession({ role: 'player', name: `FinishedPlayer${index + 1}#1001` }));
+  for (const [index, player] of players.entries()) act('join', { seat: index + 1 }, player);
+  act('draw'); act('advance'); act('choose_god_role', { animalKey: 'monkey' });
+  act('start_game', { skipPregamePlayerIds: privateRoom().current.preparation.waitingIds });
+  const playerIds = privateRoom().players.map(player => player.id);
+  act('bind_god', { gameRound: 8, rankings: playerIds });
+  for (const [index, playerId] of playerIds.entries()) act('rank', { rank: index + 1, playerId });
+  for (const playerId of playerIds.slice(1)) act('set_elimination_round', { playerId, gameRound: 20 });
+  act('record_rule_fact', { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 20 },
+    operationId: 'finished-store-terminal' });
+  act('finish_game');
+  if (privateRoom().phase === 'postgame') act('prepare_settlement', { skipPostgamePlayerIds: privateRoom().current.postgamePreparation.waitingIds });
+  act('adjust', { playerId: playerIds[0], value: 2, note: 'Frozen manual adjustment' });
+  act('report_achievement', { playerId: playerIds[0], coinCap: 18 });
+  assert.equal(privateRoom().phase, 'settlement');
+  const expected = privateRoom().current;
+  const f = await sqliteFixture(t, engine);
+  await f.transaction(id, () => act('confirm_settlement', { operationId: 'finished-store-confirm' }));
+  const views = server => ({ private: server.getPrivateRoom(id), judge: server.getRoom(id, judge.token),
+    player: server.getRoom(id, players[0].token), observer: server.getRoom(id) });
+  const before = views(engine), storedBefore = f.row(id), stored = JSON.parse(storedBefore);
+  assert.equal(stored.phase, 'finished');
+  assert.deepEqual(Object.keys(stored.current), ['records']);
+  assert.equal(Object.hasOwn(stored, 'totals'), false);
+  assert.equal(Object.hasOwn(stored, 'winnerIds'), false);
+  assert.deepEqual(stored.current.records, before.private.current.records);
+  const archive = JSON.stringify(engine.storedRoom(id).rounds);
+  assert.equal(JSON.stringify(stored.rounds), archive);
+  assert.deepEqual(stored.rounds[0].results, expected.skillResults);
+  assert.deepEqual(stored.rounds[0].godResult, expected.godResult);
+  assert.deepEqual(stored.rounds[0].skillTrace, expected.skillTrace);
+  const stats = accountStats(engine, players[0].name);
+  assert.equal(stats.summary.rounds, 1);
+  assert.equal(stats.summary.totalScore, expected.skillResults.find(row => row.playerId === playerIds[0]).finalScore);
+  f.store.db.exec(`CREATE TRIGGER reject_finished_rewrite BEFORE UPDATE ON rooms
+    BEGIN SELECT RAISE(ABORT, 'finished restore rewrote a room'); END`);
+  f.close();
+  const reopened = openRoomStore(f.sqliteFile, {});
+  try {
+    let derives = 0;
+    const rebuilt = new RoomEngine(reopened.state, { derive() { derives++; assert.fail('finished restore must not derive'); },
+      id() { assert.fail('finished restore must not allocate a record ID'); } });
+    assert.deepEqual(views(rebuilt), before);
+    assert.equal(derives, 0);
+    assert.deepEqual(accountStats(rebuilt, players[0].name), stats);
+    assert.equal(JSON.stringify(rebuilt.storedRoom(id).rounds), archive);
+    persistRoomTransition(reopened, id, reopened.state, rebuilt.checkpoint());
+    assert.equal(reopened.db.prepare('SELECT state FROM rooms WHERE id = ?').get(id).state, storedBefore);
   } finally { reopened.db.close(); }
 });
 

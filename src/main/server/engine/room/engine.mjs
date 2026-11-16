@@ -9,10 +9,9 @@ import { ROOM_CONTAINER_COMMANDS, resolveRoomId, listRooms, shuffle } from '#ser
 import { animalRefreshAvailability, activePlayer } from '#server/engine/room/commands/room-roster.mjs';
 import { validateAllowedAnimalKeys } from '#server/engine/room/commands/draft.mjs';
 import { reject } from '#server/engine/room/authority.mjs';
+import { confirmedRound } from '#server/engine/room/records/persistence.mjs';
 import { acceptFormalDeclarations, advanceFormalRoom } from '#server/engine/room/commands/pregame.mjs';
 export { RoomError } from '#server/engine/room/authority.mjs';
-
-const confirmedRound = room => (room?.rounds ?? []).find(round => round.number === room?.roundNumber && round.confirmedAt) ?? null;
 
 export class RoomEngine {
   constructor(state = {}, options = {}) {
@@ -78,12 +77,10 @@ export class RoomEngine {
   /** Public result reads: frozen archive when finished, last projection otherwise.
    * Pure reads — they never derive, refresh or write the room record. */
   results(room) {
-    const archived = room?.phase === 'finished' ? confirmedRound(room) : null;
-    return structuredClone(archived ? archived.results ?? [] : room?.current?.skillResults ?? []);
+    return structuredClone((room?.phase === 'finished' ? confirmedRound(room)?.results : room?.current?.skillResults) ?? []);
   }
   godResult(room) {
-    const archived = room?.phase === 'finished' ? confirmedRound(room) : null;
-    return structuredClone(archived ? archived.godResult ?? null : room?.current?.godResult ?? null);
+    return structuredClone((room?.phase === 'finished' ? confirmedRound(room)?.godResult : room?.current?.godResult) ?? null);
   }
   getPrivateRoom(id) { return queryRoom(this, id, null, true); }
   getRoom(id, token = null) { return queryRoom(this, id, token); }

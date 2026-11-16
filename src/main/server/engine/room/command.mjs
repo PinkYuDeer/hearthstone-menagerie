@@ -18,7 +18,7 @@ import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations
 import { allocateObligationGenerations } from '#server/engine/room/records/receipts.mjs';
 import { recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
 import { authenticate, authorize, reject, INGEST_CAPABILITY_COMMANDS, authorizeIngestEntry } from '#server/engine/room/authority.mjs';
-import { projectRoom, assertProjectionPatch, cumulativeTotals } from '#server/engine/room/projection.mjs';
+import { projectRoom, projectFinishedRoom, assertProjectionPatch, cumulativeTotals } from '#server/engine/room/projection.mjs';
 import { publicRoom } from '#server/engine/room/public-room.mjs';
 import { ROOM_COMMANDS } from '#server/engine/room/commands/rooms.mjs';
 import { DRAFT_COMMANDS } from '#server/engine/room/commands/draft.mjs';
@@ -344,11 +344,12 @@ function patchRecords(work, patch, command, options) {
  * @param {CommandReceiptInput[] | undefined} receipts
  * @param {{id: string, role: 'judge'|'player'|'companion'|'system'}} actor */
 function appendReceipts(work, previous, receipts, actor, command, ctx) {
-  if (receipts?.length && !command.receipts) throw new TypeError('Command cannot write obligation receipts');
+  if (!receipts?.length) return;
+  if (!command.receipts) throw new TypeError('Command cannot write obligation receipts');
   let state = recordedObligations(previous.current.records.receipts.obligations, scopeOf(previous));
-  if (receipts?.length && !isDeepStrictEqual(scopeOf(work), scopeOf(previous)))
+  if (!isDeepStrictEqual(scopeOf(work), scopeOf(previous)))
     reject('义务确认已变化，请刷新后重试', 409);
-  for (const input of receipts ?? []) {
+  for (const input of receipts) {
     const row = previous.current.obligations?.[input.key];
     if (!row || !['open', 'completed'].includes(row.state) || row.digest !== input.digest || row.generation !== input.generation)
       reject('义务确认已变化，请刷新后重试', 409);
@@ -452,7 +453,11 @@ export function initializeEngine(engine, options = {}) {
 function rebuildEngine(engine, state = {}) {
   const rt = runtime(engine), next = { sessions: copy(state.sessions ?? {}), rooms: {}, operations: { ...(state.operations ?? {}) } };
   for (const [key, input] of Object.entries(state.rooms ?? {})) {
-    if (input.phase === 'finished') { setOwn(next.rooms, key, copy(input)); continue; }
+    if (input.phase === 'finished') {
+      const work = persistentRoom(input);
+      setOwn(next.rooms, key, { ...work, ...projectFinishedRoom(work) });
+      continue;
+    }
     const detached = own(input, 'meta') ? { ...input, meta: copy(input.meta) } : input;
     const work = { ...records(detached), rounds: copy(input.rounds ?? []) };
     work.current.records.receipts.obligations = copy(input.current?.records?.receipts?.obligations ?? {});
@@ -586,16 +591,20 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   patchRecords(work, output.patch, command, rt.options);
   appendReceipts(work, previous, output.receipts, actor, command, ctx);
   appendDeliveries(work, previous, output.deliveries, command, ctx);
-  let derivation = before.phase === 'finished' ? null : derive(rt, work);
+  let derivation = before.phase === 'finished' || command.resetCurrent ? null : derive(rt, work);
   if (command.advance) {
     const nextPhase = sync(command.advance(readonly(observationRoom(rt, copy(work))), frozenPayload, Object.freeze({ ...ctx, derivation })));
     if (nextPhase != null && !['lobby', 'draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement', 'finished'].includes(nextPhase))
       throw new TypeError('Advance can only return a valid phase');
-    if (nextPhase != null && nextPhase !== work.phase) { work.phase = nextPhase; derivation = derive(rt, work); }
+    if (nextPhase != null && nextPhase !== work.phase) {
+      work.phase = nextPhase;
+      derivation = work.phase === 'finished' ? null : derive(rt, work);
+    }
   }
   if (before.phase === 'finished' && work.phase !== 'finished' && !(command.reopenFinished && work.phase === 'ban'))
     throw new TypeError('Archived room phase cannot change');
-  if (derivation) project(rt, work, derivation, at);
+  if (work.phase === 'finished') Object.assign(work, projectFinishedRoom(work));
+  else project(rt, work, derivation ?? derive(rt, work), at);
   if (command.resetCurrent && ['draw', 'ban', 'pick'].includes(work.phase)) work.current.records.receipts.obligations = {};
   immutableArchives(before, work, command);
   work.revision = before.revision + 1;
@@ -642,7 +651,8 @@ function containerTransaction(engine, definition, payload) {
         throw new TypeError('Invalid container phase');
       work.phase = specification.phase;
     }
-    if (work.phase !== 'finished') project(rt, work, derive(rt, work), ctx.at);
+    if (work.phase === 'finished') Object.assign(work, projectFinishedRoom(work));
+    else project(rt, work, derive(rt, work), ctx.at);
     immutableArchives(original, work);
     work.revision = original.revision + 1;
     setOwn(next.rooms, id, copy(work));

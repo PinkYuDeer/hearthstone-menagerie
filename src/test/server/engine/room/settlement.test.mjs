@@ -57,13 +57,13 @@ function markBeta(f, { fullCompanionTest = true, bots = 2 } = {}) {
   f.engine.restore(state);
 }
 
-test('real public finish and preparation → confirmation freezes eight results and the God result with at most two derivations', () => {
+test('real public finish and preparation → confirmation freezes eight results and the God result without deriving again', () => {
   const f = game(); f.settle(); const previous = f.raw(), results = previous.current.skillResults, god = previous.current.godResult, count = f.calls();
   f.act('confirm_settlement', { operationId: 'settlement-confirm-operation-0001' });
   const current = f.raw(); assert.equal(current.phase, 'finished'); assert.equal(current.rounds.length, 1);
   assert.deepEqual(current.rounds[0].results, results); assert.deepEqual(current.rounds[0].godResult, god);
   assert.deepEqual(current.rounds[0].records.facts.physicalPlacements, previous.current.records.facts.physicalPlacements);
-  assert.equal(current.rounds[0].confirmedAt, at); assert.ok(f.calls() - count <= 2);
+  assert.equal(current.rounds[0].confirmedAt, at); assert.equal(f.calls(), count);
   assert.equal(current.rounds[0].results.length, 8);
   assert.equal(current.totals[f.ids[0]], results.find(row => row.playerId === f.ids[0]).finalScore);
   assert.equal(current.totals[god.playerId], god.finalScore); assert.ok(current.winnerIds.length > 0);
@@ -193,7 +193,7 @@ test('finish_match restores the last frozen archive as the finished current with
   assert.deepEqual(after.current.records.decisions.scoreAdjustments, Object.fromEntries(before.rounds.at(-1).results.map(row => [row.playerId, row.adjustment ?? 0])));
   assert.deepEqual(after.current.skillResults, before.rounds.at(-1).results);
   assert.ok(after.winnerIds.length > 0);
-  assert.equal(f.calls() - count, 2);
+  assert.equal(f.calls(), count);
   const state = f.engine.serialize(); f.engine.restore(state); assert.deepEqual(f.engine.serialize(), state);
   unchanged(f, () => f.act('finish_match'));
   const g = game();

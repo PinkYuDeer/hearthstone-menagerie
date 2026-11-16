@@ -157,13 +157,17 @@ test('projection is readonly and can return only projected fields; a malicious p
 test('public queries return detached values and execute no derives; restore exactly one per active room and zero per archive', () => {
   const a = room(), b = room(); b.id = 'second'; const frozen = room({ phase: 'finished' }); frozen.id = 'archive';
   frozen.current.rankings = ['old']; frozen.current.pufferfishEndedRound = 4;
-  frozen.rounds = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: createFactRecords()}, results: [{ playerId: 'A', finalScore: 7 }], pufferfishEndedRound: 4 }];
+  frozen.rounds = [{ number: 1, confirmedAt: '2026-11-07T12:10:00.000Z', records: structuredClone(frozen.current.records),
+    rankings: ['A'], results: [{ playerId: 'A', finalScore: 7 }], pufferfishEndedRound: 4 }];
+  const frozenInputs = { ...frozen, current: { records: frozen.current.records } };
   let count = 0;
   const state = { sessions: sessions(), rooms: { room: a, second: b, archive: frozen } }, before = structuredClone(state);
   const engine = new RoomEngine(state, { derive: (set, r) => { count++; return deriveScores(set, r); } });
   assert.equal(count, 2); assert.deepEqual(state, before);
-  assert.deepEqual(engine.serialize().rooms.archive, frozen);
+  assert.deepEqual(engine.serialize().rooms.archive, frozenInputs);
   count = 0;
+  assert.deepEqual(engine.getPrivateRoom('archive').current.skillResults, frozen.rounds[0].results);
+  assert.equal(engine.getPrivateRoom('archive').current.pufferfishEndedRound, undefined);
   const snapshot = engine.serialize(); snapshot.rooms.room.current.records.decisions.scoreNotes.A = 'not committed';
   engine.getPrivateRoom('room').current.records.decisions.scoreNotes.A = 'not committed';
   engine.getRoom('room', 'judge').current.notes.A = 'not committed';
@@ -171,7 +175,7 @@ test('public queries return detached values and execute no derives; restore exac
   assert.equal(engine.serialize().rooms.room.current.records.decisions.scoreNotes.A, undefined); assert.equal(engine.session('judge').name, 'Judge');
   assert.equal(count, 0);
   const serialized = engine.serialize(); engine.restore(serialized); assert.equal(count, 2);
-  assert.deepEqual(engine.serialize().rooms.archive, frozen);
+  assert.deepEqual(engine.serialize().rooms.archive, frozenInputs);
 });
 test('real facts + physicalRankings produce scores/notice/preparation without reading old output caches', () => {
   const input = room({ cat: true }); input.current.records.facts.physicalPlacements = [...ids];

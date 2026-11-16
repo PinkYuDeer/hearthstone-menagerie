@@ -17,7 +17,8 @@ import { projectIngestCompanionDisplay } from '#server/ingest/integration/ingest
 import { projectHeroSelectionVisibility } from '#server/engine/hero-selection-visibility.mjs';
 import { projectRoomDisplayNames, projectRoomGameNames } from '#server/tournament/room-game-names.mjs';
 import { activePlayer } from '#server/engine/rules/kernel/lifecycle.mjs';
-import { standingStats, standingWinners } from '#server/engine/standings.mjs';
+import { standingStats } from '#server/engine/standings.mjs';
+import { confirmedRound } from '#server/engine/room/records/persistence.mjs';
 import { coverageActive } from '#server/engine/rules/adapters/coverage-records.mjs';
 import { projectCollaboration as obligationCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
@@ -136,7 +137,6 @@ function projectSettlementFacts(room, section, viewer, { revealed = false } = {}
 const validAnimal = value => { try { animalKeyOf(value); return true; } catch { return false; } };
 const grantsAbilities = (key, options = {}) => validAnimal(key) && isGrantProvider(key, options);
 const requestKind = request => request.kind;
-const confirmedCurrentRound = room => room.phase === 'finished' ? (room.rounds ?? []).find(round => round.number === room.roundNumber && round.confirmedAt) : null;
 const definitionForRole = (role, options = {}) => {
   try { return animalDefinitionFor(role, options); } catch { return null; }
 };
@@ -170,7 +170,7 @@ export function publicRoomSummary(room) {
   const summary = { id, joinCode, title, phase, roundNumber, occupied: players.filter(activePlayer).length, ...metadata };
   if (room.meta?.testRoom?.enabled) summary.betaTest = { enabled: true };
   if (phase === 'finished') {
-    const stats = standingStats(room), winnerIds = new Set(standingWinners(room, stats));
+    const stats = standingStats(room), winnerIds = new Set(room.winnerIds ?? []);
     summary.winners = [...players, ...(room.god ? [room.god] : [])].filter(player => winnerIds.has(player.id))
       .map(player => ({ id: player.id, name: player.name, score: stats[player.id].total }));
   }
@@ -191,12 +191,12 @@ function publicSnapshot(room, options = {}) {
   delete result.meta;
   delete result.roster;
   delete result.judgeSessionToken;
-  const archived = confirmedCurrentRound(room);
-  if (archived) result.current = { ...result.current, rankings: clone(archived.rankings), results: clone(archived.results),
-    skillResults: clone(archived.results), skillTrace: clone(archived.skillTrace), godResult: clone(archived.godResult) };
-  else if (room.phase === 'settlement') result.current.rankings = room.current.skillResults.toSorted((left, right) => left.rank - right.rank).map(row => row.playerId);
+  if (room.phase === 'finished') {
+    const archived = confirmedRound(room);
+    Object.assign(result.current, { rankings: clone(archived?.rankings ?? []), results: clone(archived?.results ?? []),
+      skillResults: clone(archived?.results ?? []), skillTrace: clone(archived?.skillTrace ?? []), godResult: clone(archived?.godResult ?? null) });
+  } else if (room.phase === 'settlement') result.current.rankings = room.current.skillResults.toSorted((left, right) => left.rank - right.rank).map(row => row.playerId);
   result.standingStats = standingStats(room);
-  if (room.phase === 'finished') result.winnerIds = standingWinners(room, result.standingStats);
   delete result.offlineDepartures;
   delete result.betaGameAttempts;
   result.players = (result.players ?? []).map(({ sessionToken, ...player }) => player);

@@ -29,15 +29,35 @@ export function unusedCopyPath(path) {
   assert.ok(![path, ...sidecars.map(suffix => path + suffix)].some(existing), '输出已存在；不会覆盖');
 }
 
+function savedScores(room) {
+  const summary = { rows: 0, finalScore: 0 };
+  for (const round of room.rounds ?? []) {
+    const rows = Array.isArray(round.results) ? round.results : [];
+    for (const row of [...rows, round.godResult]) {
+      if (!Number.isFinite(row?.finalScore)) continue;
+      summary.rows++;
+      summary.finalScore += row.finalScore;
+    }
+  }
+  return summary;
+}
+
 function convertCopy(db) {
   const repository = createObservationRepository({ db }), view = repository.begin();
   const convertedBoards = new Map(), tables = [], references = [], discarded = [], updates = [];
   for (const [table, key] of targets) {
-    const summary = { table, rows: 0, changedRows: 0, sections: 0, deferredAttempts: 0, changes: {} };
+    const summary = { table, rows: 0, changedRows: 0, sections: 0, deferredAttempts: 0, changes: {},
+      savedScores: { before: { rows: 0, finalScore: 0 }, after: { rows: 0, finalScore: 0 } } };
     for (const row of db.prepare(`SELECT ${key} AS id, state FROM ${table} ORDER BY ${key}`).iterate()) {
       const input = JSON.parse(row.state), label = `${table}:${row.id}`;
       assert.equal(input.id, row.id, `${label}: room identity differs from its key`);
       const converted = convertRoomRecords(input, { sourceView: view, label, convertedBoards });
+      const before = savedScores(input), after = savedScores(converted.room);
+      assert.deepEqual(after, before, `${label}: saved archived scores changed`);
+      for (const [side, scores] of Object.entries({ before, after })) {
+        summary.savedScores[side].rows += scores.rows;
+        summary.savedScores[side].finalScore += scores.finalScore;
+      }
       summary.rows++;
       summary.sections += converted.sections;
       summary.deferredAttempts += converted.deferredAttempts;

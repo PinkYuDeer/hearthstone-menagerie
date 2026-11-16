@@ -334,9 +334,12 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
   const expectedRoster = { creator, hostName, ...history, judges };
   const results = playerIds.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: baseScores[index],
     skillScore: 0, adjustment: 0, finalScore: baseScores[index], trace: [] }));
+  const skillResults = results.toReversed().map(row => ({ ...row, skillDelta: row.skillScore, note: 'Current display note' }));
+  const current = { rulesVersion: '1013', skills: [], results, skillResults, godResult: null, rankings: playerIds, skillTrace: [] };
   const original = { id: 'old-room', phase: 'finished', roundNumber: 1, players: playerIds.map(id => ({ id })),
-    totals: Object.fromEntries(results.map(row => [row.playerId, row.finalScore])), current: { rulesVersion: '1013', skills: [] },
-    rounds: [{ number: 1, rulesVersion: '1013', skills: [], results, godResult: null, rankings: playerIds }] };
+    totals: Object.fromEntries(results.map(row => [row.playerId, row.finalScore])), winnerIds: [playerIds[0]], current,
+    rounds: [{ number: 1, confirmedAt: description.createdAt, rulesVersion: '1013', skills: [],
+      results, godResult: null, rankings: playerIds, skillTrace: [] }] };
   const cases = [
     { fields: { plannedRounds: 3, baseScores, ...description, settings, orderBasis, liveTest, demo, tutorial, betaTest,
       judgeName: creator.name, judgeSessionToken: creator.sessionToken, hostPlayerName: hostName, ...history, judges,
@@ -350,10 +353,21 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
       expected: expectedMeta, moved: 8, roster: expectedRoster, rosterMoved: 6 },
     { fields: { meta: expectedMeta, roster: expectedRoster }, expected: expectedMeta, moved: 0, roster: expectedRoster },
     { fields: {}, expected: undefined, moved: 0, roster: undefined },
+    { fields: { rounds: [] }, reject: /without one matching confirmed archive/ },
+    { fields: { current: { ...current, skillResults: [{ ...results[0], finalScore: 99 }, ...results.slice(1)] } },
+      reject: /current.skillResults differs from its frozen archive/ },
+    { fields: { rounds: [], closedIncomplete: { at: description.createdAt }, current: { rulesVersion: '1013', skills: [] } },
+      moved: 0, roster: undefined },
+    { fields: { phase: 'playing', rounds: [] }, moved: 0, roster: undefined },
   ];
-  for (const { fields, expected, moved, roster, rosterMoved = 0, deleted = 0 } of cases) {
+  for (const { fields, expected, moved, roster, rosterMoved = 0, deleted = 0, reject } of cases) {
     const input = { ...clone(original), ...fields }, before = clone(input);
     const sourceView = createObservationRepository().begin();
+    if (reject) {
+      assert.throws(() => convertRoomRecords(input, { sourceView }), reject);
+      assert.deepEqual(input, before);
+      continue;
+    }
     const first = convertRoomRecords(input, { sourceView });
     assert.deepEqual(input, before);
     for (const key of ['plannedRounds', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings',
@@ -368,9 +382,21 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
     assert.deepEqual(first.room.roster, roster);
     assert.equal(first.changes.roster ?? 0, rosterMoved);
     assert.equal(first.changes.deleted ?? 0, deleted);
-    assert.deepEqual(first.room.totals, before.totals);
-    for (const key of ['results', 'godResult', 'rankings'])
-      assert.deepEqual(first.room.rounds[0][key], before.rounds[0][key]);
+    if (input.phase === 'finished') {
+      assert.equal(Object.hasOwn(first.room, 'totals'), false);
+      assert.equal(Object.hasOwn(first.room, 'winnerIds'), false);
+      assert.deepEqual(Object.keys(first.room.current), ['records']);
+      assert.equal(first.room.current.records.draft.rulesVersion, current.rulesVersion);
+      assert.deepEqual(first.room.closedIncomplete, before.closedIncomplete);
+    } else {
+      assert.equal(first.room.phase, before.phase);
+      assert.deepEqual(first.room.totals, before.totals);
+      assert.deepEqual(first.room.winnerIds, before.winnerIds);
+      assert.deepEqual(first.room.current.results, before.current.results);
+    }
+    assert.equal(first.room.rounds.length, before.rounds.length);
+    for (const key of ['results', 'godResult', 'rankings', 'skillTrace'])
+      assert.deepEqual(first.room.rounds[0]?.[key], before.rounds[0]?.[key]);
     assert.deepEqual(first.room.meta?.discardedAttempts, expected?.discardedAttempts);
     assert.equal(first.deferredAttempts, expected?.discardedAttempts?.length ?? 0);
     const second = convertRoomRecords(first.room, { sourceView });

@@ -151,13 +151,13 @@ test('locked presence retains seat and records; exact token resumes without touc
 
 test('finished metadata actions leave every archived result byte unchanged and do not derive', () => {
   const f = setup(), sessions = fullRoster(f), saved = f.engine.serialize(), room = saved.rooms[f.room.id];
-  room.phase = 'finished'; room.current.rankings = room.players.map(player => player.id);
+  room.phase = 'finished'; const rankings = room.players.map(player => player.id);
   const results = room.players.map((player, index) => ({ playerId: player.id, rank: index + 1, finalScore: 8 - index }));
-  room.rounds = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() }, confirmedAt: at, rankings: room.current.rankings, results, skillTrace: [], godResult: null }];
+  room.rounds = [{ number: 1, records: structuredClone(room.current.records), confirmedAt: at, rankings, results, skillTrace: [], godResult: null }];
   const archive = structuredClone(room.rounds); f.engine.restore(saved); const calls = f.calls();
   f.act(f.judge, 'rename_room', { title: 'Finished renamed' });
   f.act(sessions[0], 'rename', { name: 'FinishedPlayer#1' });
-  assert.deepEqual(f.engine.getPrivateRoom(f.room.id).rounds, archive); assert.equal(f.calls(), calls);
+  assert.deepEqual(f.engine.storedRoom(f.room.id).rounds, archive); assert.equal(f.calls(), calls);
   assert.equal(f.engine.getPrivateRoom(f.room.id).meta.title, 'Finished renamed');
 });
 
