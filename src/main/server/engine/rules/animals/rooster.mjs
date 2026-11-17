@@ -105,6 +105,7 @@ const interactions = { targeting: 'notDirected', immunity: 'perRecipient', refle
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：沿用现有真实命令；声明不执行审批，也不生成不存在的回执。
+const killParticipant = selected => selected.playerId;
 /** @type {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'concession', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
@@ -123,8 +124,10 @@ const registrations = [
       return { ...fields, metric: 'courage' };
     }},
   { id: 'kills', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'record_combat', factKind: 'kill' , validate(fields, { selected, fail }) {
-      if (fields.killerId !== selected.playerId) fail('五德·仁只能登记主体真正击杀');
+    command: 'record_combat', factKind: 'kill',
+    form: ({ selected }) => ({ type: 'object', properties: { killerId: { type: 'string', enum: [killParticipant(selected)] } } }),
+    validate(fields, { selected, fail }) {
+      if (fields.killerId !== killParticipant(selected)) fail('五德·仁只能登记主体真正击杀');
       return fields;
     }},
   { id: 'courage-coverage', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
@@ -138,12 +141,12 @@ const registrations = [
   { id: 'terminal-armor', kind: 'fact-record', actors: ['judge'], phases: ['postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'armor.terminal', when: { subjectRank: 1 } },
   { id: 'armor-battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['postgame', 'settlement'],
-    command: 'record_skill_battle', factKind: 'armor.terminal', metric: 'armored_win', when: { subjectRank: 1 },
+    command: 'record_skill_battle', factKind: 'armor.terminal', metric: 'armored_win', obligationSlot: 'armor', when: { subjectRank: 1 },
     schema: { type: 'object', required: ['armor'], properties: {
       armor: { type: 'integer', minimum: 0, maximum: 1000000, title: '终局护甲' } } },
-    validate(fields, { selected, phase, rankings, terminal, fail }) {
-      if (!['postgame', 'settlement'].includes(phase)) fail('夺冠护甲须在局后登记', 409);
-      if (rankings?.[0] !== selected.playerId) fail('武只能登记已确认第一名的主体', 409);
+    form: ({ terminal }) => ({ type: 'object', title: '夺冠护甲', properties: terminal?.state === 'known'
+      ? { gameRound: { type: 'integer', enum: [terminal.value] } } : {} }),
+    validate(fields, { rankings, terminal, fail }) {
       if (terminal?.state === 'known' && fields.gameRound !== terminal.value) fail('夺冠护甲须登记终局回合', 409);
       return { ...fields, metric: 'armored_win', armorContext: JSON.stringify([rankings?.[0] ?? null, rankings?.[1] ?? null,
         terminal?.state === 'known' ? terminal.value : null]) };

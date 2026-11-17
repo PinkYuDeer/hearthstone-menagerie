@@ -74,6 +74,7 @@ const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflec
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：仅声明已有命令入口，不自动批准或制造真实回执。
+const huntTargets = selected => selected.use?.payload?.targetIds ?? [];
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declare', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
@@ -83,8 +84,14 @@ const registrations = [
   { id: 'terminal', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'game.terminal' },
   { id: 'combat', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame'],
-    command: 'record_combat', factKind: 'kill' , validate(fields, { selected, fail }) {
-      const { use, playerId } = selected, targets = use?.payload?.targetIds ?? [];
+    command: 'record_combat', factKind: 'kill',
+    form({ selected }) {
+      const participant = { type: 'string', enum: [selected.playerId, ...huntTargets(selected)] };
+      return { type: 'object', description: '登记本人击杀狩猎目标，或狩猎目标击杀本人。',
+        properties: { killerId: participant, victimId: participant } };
+    },
+    validate(fields, { selected, fail }) {
+      const { playerId } = selected, targets = huntTargets(selected);
       if (!(fields.killerId === playerId && targets.includes(fields.victimId)
           || fields.victimId === playerId && targets.includes(fields.killerId))) fail('狩猎只能登记本人和狩猎目标之间的真实击杀');
       return fields;

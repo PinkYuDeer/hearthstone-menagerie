@@ -77,6 +77,7 @@ const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflec
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：仅声明现有真实命令，不执行审批或保存完成状态。
+const killParticipant = selected => selected.use.payload.targetId;
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
@@ -84,8 +85,10 @@ const registrations = [
   { id: 'god-declaration', kind: 'declaration', actors: ['judge'], phases: ['pregame'],
     command: 'request_god_skill' },
   { id: 'kills', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'record_combat', factKind: 'kill' , validate(fields, { selected, fail }) {
-      if (fields.killerId !== selected.use.payload.targetId) fail('操纵只能登记被操纵者的真实击杀');
+    command: 'record_combat', factKind: 'kill',
+    form: ({ selected }) => ({ type: 'object', properties: { killerId: { type: 'string', enum: [killParticipant(selected)] } } }),
+    validate(fields, { selected, fail }) {
+      if (fields.killerId !== killParticipant(selected)) fail('操纵只能登记被操纵者的真实击杀');
       return fields;
     }},
   { id: 'kill-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],

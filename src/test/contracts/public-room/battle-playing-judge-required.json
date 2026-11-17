@@ -1,0 +1,35 @@
+{
+  "registrations": [
+    {
+      "id": "battle:record:combatClaims:page-id-41:resolve:true",
+      "subject": {
+        "playerId": "page-id-4",
+        "animalKey": "spider",
+        "useId": "page-id-32",
+        "gameRound": 5
+      },
+      "blocking": "须核对击杀登记",
+      "kind": "review",
+      "title": "确认击杀登记",
+      "status": "required",
+      "form": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "title": "说明",
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
+      "command": {
+        "type": "resolve_combat_report",
+        "payload": {
+          "reportId": "page-id-41",
+          "approved": true
+        }
+      }
+    }
+  ]
+}

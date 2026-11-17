@@ -77,6 +77,7 @@ const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflec
     armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };
 
 // 登记与核对：只声明已有真实命令入口，不生成审批或补造完成回执。
+const killParticipant = selected => selected.use.payload.targetId;
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declare', kind: 'declaration', actors: ['owner'], phases: ['pregame'],
@@ -84,8 +85,10 @@ const registrations = [
   { id: 'god-declare', kind: 'declaration', actors: ['judge'], phases: ['pregame'],
     command: 'request_god_skill', schema: declare.schema },
   { id: 'combat', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'record_combat', factKind: 'kill' , validate(fields, { selected, fail }) {
-      if (fields.victimId !== selected.use.payload.targetId) fail('投毒只能登记投毒目标被击杀');
+    command: 'record_combat', factKind: 'kill',
+    form: ({ selected }) => ({ type: 'object', properties: { victimId: { type: 'string', enum: [killParticipant(selected)] } } }),
+    validate(fields, { selected, fail }) {
+      if (fields.victimId !== killParticipant(selected)) fail('投毒只能登记投毒目标被击杀');
       return fields;
     }},
   { id: 'combat-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],

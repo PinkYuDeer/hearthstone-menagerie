@@ -4,6 +4,7 @@ import { declarationUses, declarationReview, declarationIsWithdrawn } from '#ser
 /** 蝮蛇：赛前声明一组回合与当时名次，裁判核定真实目标；毒到别人扣分，命中自己加分。
  * 已确认目标与声明坐标共同决定计分；早于共生生效的命中不追溯。
  * 依据：图鉴「毒液」、D3/清单 2.6，1013/v2；最后确认：2026-11-11（仅整理，不改分）。 */
+import { objectFields, playerChoice } from '#server/engine/rules/shared/observation-forms.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { createHash } from 'node:crypto';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
@@ -85,7 +86,16 @@ const interactions = { targeting: 'bearBlocks', immunity: 'perRecipient', reflec
 const registrations = [
   { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['pregame'], command: 'request_skill' },
   { id: 'god-declaration', kind: 'declaration', actors: ['judge'], phases: ['pregame'], command: 'request_god_skill' },
-  { id: 'target', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
+  { id: 'target', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
+    basis({ use, review, state, firstRound }) {
+      const { gameRound } = use.payload;
+      const targetId = review.payload?.targetId;
+      const completed = targetId != null || ['confirmed', 'immune'].includes(state?.executionStatus);
+      return gameRound < firstRound ? [] : [{ gameRound, completed: completed && !state?.awaitingTarget,
+        needKind: 'viper.target', ...(targetId && { values: { payload: { targetId } } }) }];
+    },
+    form: ({ players, use }) => objectFields(`确认第${use.payload.gameRound}回合第${use.payload.targetRank}名的实际目标`,
+      { payload: objectFields('实际命中', { targetId: playerChoice('选手', players) }) }),
     command: 'confirm_viper_target', validate(payload, { selected, players, fail }) {
       if (!payload.payload || Object.keys(payload.payload).some(key => !['targetId', 'hits'].includes(key)))
         fail('毒液只补充实际目标');

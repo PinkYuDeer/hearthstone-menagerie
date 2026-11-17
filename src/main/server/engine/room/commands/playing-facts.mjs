@@ -12,6 +12,7 @@ import { roomScope, integer } from '#server/engine/rules/adapters/fact-readers/c
 import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+import { resourceFields } from '#server/engine/rules/shared/observation-forms.mjs';
 
 const clone = structuredClone;
 const recordPaths = ['current.records.facts.entries', 'current.records.receipts.ruleFactOperations', 'current.records.decisions.ruleHistory'];
@@ -25,36 +26,57 @@ function note(payload) {
 }
 function actor(ctx) { return { isJudge: ctx.actor.role === 'judge', name: ctx.session?.name ?? ctx.actor.name }; }
 /** @param {DraftRoom} room */
-function request(room, id, commandType) {
-  const use = declarationUses(room).find(row => row.id === id);
-  if (!use || declarationReview(room, use)?.status !== 'approved' || use.withdrawal.active || use.kind === 'copy')
-    fail('请选择本局有效动物声明', 409);
-  let definition;
-  try { definition = animalDefinitionFor(animalForUse(room, use)); }
-  catch { fail('动物声明授予关系无效', 409); }
-  if (!definition?.registrations?.some(registration => registration.command === commandType)) fail('动物声明类型不符', 409);
-  return use;
+export function observationSource(room, use, rules = {}) {
+  const review = use && declarationReview(room, use);
+  if (review?.status !== 'approved' || use.withdrawal.active || use.kind === 'copy') return null;
+  try {
+    const definition = animalDefinitionFor(animalForUse(room, use, rules), rules);
+    return definition ? { use, definition, review } : null;
+  } catch (error) { if (error instanceof RangeError) return null; throw error; }
 }
 /** @param {DraftRoom} room */
+export function requireObservationSource(room, id, commandType, rules = {}) {
+  const source = observationSource(room, declarationUses(room).find(row => row.id === id), rules);
+  if (!source) return fail('请选择本局有效动物声明', 409);
+  const registration = source.definition.registrations?.find(row => row.command === commandType);
+  if (!registration) return fail('动物声明类型不符', 409);
+  return { ...source, registration };
+}
+function request(room, payload, ctx) { return requireObservationSource(room, payload.requestId, payload.type, ctx.ruleSet).use; }
+export const observationSubject = (room, use) => use.actorType === 'god' ? room.current.god?.boundPlayerId : use.playerId;
+export const observationOwner = (use, playerId, viewer) => use.actorType !== 'god' && viewer.role === 'player' && viewer.playerId === playerId;
+/** @param {DraftRoom} room */
 function subject(room, use) {
-  const id = use.actorType === 'god' ? room.current.god?.boundPlayerId : use.playerId;
+  const id = observationSubject(room, use);
   if (id == null || !room.roster.players.some(player => player.id === id)) fail('请先完成技能实际主体绑定', 409);
   return id;
 }
 /** @param {DraftRoom} room */
 function player(room, id) { if (!room.roster.players.some(player => player.id === id)) fail('选手不存在'); return id; }
+export const observationEffectRound = use => use.payload.effectiveRound ?? use.payload.gameRound + 1;
 function effectRound(use) {
-  const value = use.payload.effectiveRound ?? use.payload.gameRound + 1;
+  const value = observationEffectRound(use);
   if (!integer(value)) fail('声明生效回合无效', 409); return value;
 }
 /** @param {DraftRoom} room */
+function observationClockLimit(room) {
+  const clocks = room.current.records.facts.entries.filter(row => row.kind === 'game.clock' && row.status === 'accepted'
+    && sameRuleFactScope(row.scope, roomScope(room)));
+  return Math.min(100, ...clocks.map(row => row.kind === 'game.clock' ? row.value.gameRound : 100));
+}
+export function lastObservableRound(room) {
+  const terminal = room.current.ruleProjection?.terminal;
+  return Math.min(observationClockLimit(room), terminal?.state === 'known' ? terminal.value : 100);
+}
 function checkObservedRound(room, gameRound) {
   if (!integer(gameRound)) fail('实际游戏回合无效');
   const terminal = room.current.ruleProjection?.terminal;
   if (terminal?.state === 'known' && terminal.value < gameRound) fail('不能登记真实终局之后的观察', 409);
-  const clocks = (room.current.records.facts.entries ?? []).filter(row => row.kind === 'game.clock' && row.status === 'accepted'
-    && sameRuleFactScope(row.scope, roomScope(room)));
-  if (clocks.some(row => row.kind === 'game.clock' && row.value.gameRound < gameRound)) fail('尚未到实际观察回合', 409);
+  if (gameRound > observationClockLimit(room)) fail('尚未到实际观察回合', 409);
+}
+export function currentObservationEntry(entries, kind, key, scope) {
+  return entries.find(row => row.kind === kind && row.status !== 'withdrawn' && sameRuleFactScope(row.scope, scope)
+    && isDeepStrictEqual(row.key, key));
 }
 /** @param {DraftRoom} work */
 function audit(work, payload, ctx, facts = [], detail = {}) {
@@ -69,8 +91,7 @@ function audit(work, payload, ctx, facts = [], detail = {}) {
 /** @param {DraftRoom} work */
 function factOperation(work, payload, ctx, fact, ordinal = 0) {
   const operationId = payload.operationId ? `${payload.operationId}${ordinal ? `-${ordinal}` : ''}` : `manual-fact-${ctx.id()}-${ordinal}`;
-  const existing = (work.current.records.facts.entries ?? []).find(row => row.kind === fact.kind && row.status !== 'withdrawn'
-    && sameRuleFactScope(row.scope, roomScope(work)) && isDeepStrictEqual(row.key, fact.key));
+  const existing = currentObservationEntry(work.current.records.facts.entries, fact.kind, fact.key, roomScope(work));
   if (existing && payload.version !== existing.version) fail('事实已变化，请刷新后以当前版本更正', 409);
   const action = { type: existing ? 'revise_rule_fact' : 'record_rule_fact', operationId,
     ...(payload.expectedScope ? { expectedScope: payload.expectedScope } : {}),
@@ -118,7 +139,7 @@ export const PLAYING_FACT_COMMANDS = [...generic,
   command('record_lion_survivor_board', (room, payload, ctx) => {
     fields(payload, ['requestId', 'gameRound', 'players', 'confirmed', 'note']);
     if (payload.confirmed !== true || typeof payload.note !== 'string') fail('请明确确认真实招募开始的完整榜并填写说明');
-    const use = request(room, payload.requestId, 'record_lion_survivor_board'); subject(room, use);
+    const use = request(room, payload, ctx); subject(room, use);
     const gameRound = effectRound(use);
     if (payload.gameRound !== gameRound) fail('存活榜必须对应声明的下一回合', 409);
     checkObservedRound(room, gameRound);
@@ -129,7 +150,7 @@ export const PLAYING_FACT_COMMANDS = [...generic,
   command('bind_formal_fox_opponent', (room, payload, ctx) => {
     fields(payload, ['requestId', 'targetId', 'gameRound', 'source', 'evidenceFactIds', 'ghost', 'note']);
     if (payload.source !== undefined && payload.source !== 'manual') fail('人工补录不能冒充伴侣采集来源', 403);
-    const use = request(room, payload.requestId, 'bind_formal_fox_opponent'), playerId = subject(room, use), gameRound = effectRound(use);
+    const use = request(room, payload, ctx), playerId = subject(room, use), gameRound = effectRound(use);
     if (payload.gameRound !== gameRound) fail('实际对手必须对应原声明生效回合', 409);
     checkObservedRound(room, gameRound); const opponentId = player(room, payload.targetId);
     if (opponentId === playerId) fail('请选择另一位真实对手');
@@ -143,8 +164,8 @@ export const PLAYING_FACT_COMMANDS = [...generic,
   }, ['judge'], ['playing', 'postgame', 'settlement']),
   command('declare_hawk_armor', (room, payload, ctx) => {
     fields(payload, ['requestId', 'payload', 'note']);
-    const use = request(room, payload.requestId, 'declare_hawk_armor'), playerId = subject(room, use);
-    if (ctx.actor.role !== 'judge' && (ctx.actor.playerId !== playerId || use.actorType === 'god')) fail('只能登记自己的鹰眼初始护甲', 403);
+    const use = request(room, payload, ctx), playerId = subject(room, use);
+    if (ctx.actor.role !== 'judge' && !observationOwner(use, playerId, ctx.actor)) fail('只能登记自己的鹰眼初始护甲', 403);
     if (!payload.payload || Object.keys(payload.payload).some(key => key !== 'initialArmorByPlayer')) fail('请填写规范全员初始护甲');
     const value = { initialArmorByPlayer: payload.payload.initialArmorByPlayer };
     const result = ctx.actor.role === 'judge' ? factOperation(room, payload, ctx, { kind: 'armor.initial', key: {}, value })
@@ -153,8 +174,9 @@ export const PLAYING_FACT_COMMANDS = [...generic,
   }, ['judge', 'player'], ['playing', 'postgame', 'settlement']),
   command('record_hawk_manual_evidence', (room, payload, ctx) => {
     fields(payload, ['requestId', 'playerId', 'digest', 'fromRound', 'throughRound', 'used', 'windowClosed', 'terminalKind', 'thirdChoiceRound', 'note']);
-    request(room, payload.requestId, 'record_hawk_manual_evidence'); player(room, payload.playerId);
-    if (!/^[a-f0-9]{64}$/.test(payload.digest ?? '') || !integer(payload.fromRound) || !integer(payload.throughRound)
+    request(room, payload, ctx); player(room, payload.playerId);
+    if (payload.digest !== undefined && (typeof payload.digest !== 'string' || !/^[a-f0-9]{64}$/.test(payload.digest))
+      || !integer(payload.fromRound) || !integer(payload.throughRound)
       || payload.fromRound > payload.throughRound || !integer(payload.used, 0, 10000) || typeof payload.windowClosed !== 'boolean'
       || !['none', 'player_eliminated', 'game_ended'].includes(payload.terminalKind)) fail('请填写实际完整窗口及主动使用次数');
     if (payload.used > 2 && !integer(payload.thirdChoiceRound, payload.fromRound, payload.throughRound)
@@ -165,17 +187,16 @@ export const PLAYING_FACT_COMMANDS = [...generic,
     // A cumulative manual observation is an audit input, never invented per-turn counts.
     audit(room, payload, ctx, results, { playerId: payload.playerId, fromRound: payload.fromRound, throughRound: payload.throughRound,
       used: payload.used, terminalKind: payload.terminalKind, windowClosed: payload.windowClosed,
-      thirdChoiceRound: payload.thirdChoiceRound ?? null, evidenceDigest: payload.digest });
+      thirdChoiceRound: payload.thirdChoiceRound ?? null, ...(payload.digest !== undefined && { evidenceDigest: payload.digest }) });
   }, ['judge'], ['playing', 'postgame', 'settlement']),
   command('record_formal_upgrade_affordability', (room, payload, ctx) => {
     fields(payload, ['requestId', 'playerId', 'gameRound', 'assessment', 'acceptedCannotUpgrade', 'note']);
-    const use = request(room, payload.requestId, 'record_formal_upgrade_affordability');
+    const use = request(room, payload, ctx);
     player(room, payload.playerId);
     if (payload.gameRound !== effectRound(use)) fail('资源观察须对应声明生效回合', 409);
     checkObservedRound(room, payload.gameRound);
     const value = payload.assessment;
     if (!value || typeof value !== 'object' || Array.isArray(value)) fail('请填写真实资源观测');
-    const resourceFields = ['upgradeCost', 'availableCoins', 'boardMinionCount', 'handMinionCount', 'coinSpellCount', 'bloodCoinSpellCount', 'corruptedCoinSpellCount'];
     const resources = resourceFields.every(name => integer(value[name], 0, 1000));
     const maximum = value.atMaximumTier === true && integer(value.tavernTier, 1, 7) && integer(value.maximumTavernTier, 1, 7)
       && value.tavernTier >= value.maximumTavernTier;

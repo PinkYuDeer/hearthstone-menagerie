@@ -2,6 +2,7 @@ import { factRecords } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 苍鹰：赛前发动，以完整八人初始护甲筛选受限者，真实黑暗之赐累计次数供上限核对。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
+import { objectFields, integerField, observationNote } from '#server/engine/rules/shared/observation-forms.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { CONSTRAINT_INTERACTIONS, continuousConstraints, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';
 
@@ -65,6 +66,34 @@ const uses = [
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['interactions']} */
 const interactions = CONSTRAINT_INTERACTIONS;
 
+// A one-turn observation revises a physical fact; a longer window is only an audit input.
+// Keep starts with an existing fact separate so a correction carries its true version.
+function giftWindows({ participant, entries, history, firstRound, lastRound }) {
+  const playerId = participant.id;
+  const singles = entries.filter(row => row.key.playerId === playerId && row.key.gameRound >= firstRound && row.key.gameRound <= lastRound);
+  const starts = Array.from({ length: Math.max(0, lastRound - firstRound + 1) }, (_, i) => firstRound + i)
+    .filter(round => !singles.some(row => row.key.gameRound === round));
+  const previous = history.findLast(row => row.observation.playerId === playerId && starts.includes(row.observation.fromRound));
+  const latest = previous?.observation;
+  const values = latest && { fromRound: latest.fromRound, throughRound: latest.throughRound, used: latest.used,
+    terminalKind: latest.terminalKind, windowClosed: latest.windowClosed,
+    ...(latest.thirdChoiceRound != null && { thirdChoiceRound: latest.thirdChoiceRound }) };
+  return [...(starts.length ? [{ fixed: { playerId }, starts, completed: !!latest, values }] : []),
+    ...singles.map(({ key }) => ({ id: key.gameRound, key, fixed: { playerId, fromRound: key.gameRound }, starts: [key.gameRound] }))];
+}
+function giftWindowForm({ basis, firstRound, lastRound }) {
+  const start = basis.fixed.fromRound;
+  const range = title => integerField(title, start ?? firstRound, lastRound);
+  return objectFields('登记黑暗之赐观察窗口', {
+    ...(!start && { fromRound: { ...range('起始回合'), ...(basis.starts.length < lastRound - firstRound + 1 && { enum: basis.starts }) } }),
+    throughRound: range('结束回合（不早于起始回合）'), used: integerField('窗口内实际使用次数', 0, 10000),
+    windowClosed: { type: 'boolean', title: '窗口已关闭' }, terminalKind: { type: 'string', title: '终止原因',
+      enum: ['none', 'player_eliminated', 'game_ended'], optionLabels: { none: '无', player_eliminated: '选手出局', game_ended: '本局结束' } },
+    thirdChoiceRound: range('第三次使用回合（超过两次时必填，且在窗口内）'),
+    note: observationNote,
+  }, [...(!start ? ['fromRound'] : []), 'throughRound', 'used', 'windowClosed', 'terminalKind']);
+}
+
 // 登记与核对：仅声明真实命令与统一 kind，不保存完成态或页面分支。
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
@@ -83,9 +112,14 @@ const registrations = [
   { id: 'execution-confirm', kind: 'execution', actors: ['audience', 'judge'],
     phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'complete_skill_collaboration' },
   { id: 'initial-armor', kind: 'fact-record', actors: ['owner', 'judge'],
-    phases: ['playing', 'postgame', 'settlement'], command: 'declare_hawk_armor', factKind: 'armor.initial' },
+    phases: ['playing', 'postgame', 'settlement'], command: 'declare_hawk_armor', factKind: 'armor.initial',
+    basis: ({ players }) => players.length === 8 ? [{ key: {}, recordValues: value => ({ payload: value }) }] : [],
+    form: ({ players }) => objectFields('登记全员初始护甲', { payload: objectFields('开局护甲', {
+      initialArmorByPlayer: objectFields('全员初始护甲', Object.fromEntries(players.map(({ id, name }) =>
+        [id, integerField(name, 0, 1_000_000)]))) }), note: observationNote }, ['payload']) },
   { id: 'gift-window', kind: 'fact-record', actors: ['judge'],
-    phases: ['playing', 'postgame', 'settlement'], command: 'record_hawk_manual_evidence', factKind: 'darkGift.count' },
+    phases: ['playing', 'postgame', 'settlement'], command: 'record_hawk_manual_evidence', factKind: 'darkGift.count',
+    participants: ({ state }) => (state?.targetIds ?? []).map(id => ({ kind: 'player', id })), basis: giftWindows, form: giftWindowForm },
 ];
 
 // 归档读取：保留原初甲目标展开与反弹展示，只有确认归档调用，不改历史记录。

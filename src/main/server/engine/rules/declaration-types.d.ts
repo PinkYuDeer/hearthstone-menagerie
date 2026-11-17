@@ -91,6 +91,7 @@ export interface Registration {
   phases: readonly RegistrationPhase[];
   command: string;
   factKind?: string;
+  obligationSlot?: string;
   metric?: string;
   schema?: Schema;
   when?: { activationFromAfter?: number; subjectRank?: number };

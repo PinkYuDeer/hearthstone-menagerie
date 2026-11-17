@@ -1,0 +1,56 @@
+{
+  "registrations": [
+    {
+      "id": "battle:record:combatClaims:page-id-41",
+      "subject": {
+        "playerId": "page-id-4",
+        "animalKey": "spider",
+        "useId": "page-id-32",
+        "gameRound": 5
+      },
+      "blocking": "须核对击杀登记",
+      "form": {
+        "type": "object",
+        "properties": {
+          "killerId": {
+            "type": "string",
+            "choicesFrom": "participants",
+            "title": "击杀者"
+          },
+          "victimId": {
+            "type": "string",
+            "choicesFrom": "participants",
+            "title": "被击杀者"
+          },
+          "gameRound": {
+            "type": "integer",
+            "title": "实际游戏回合",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "lethal": {
+            "type": "boolean",
+            "title": "实际出局"
+          },
+          "note": {
+            "type": "string",
+            "title": "说明",
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
+      "values": {
+        "killerId": "page-id-8",
+        "victimId": "page-id-6",
+        "gameRound": 5,
+        "lethal": true,
+        "note": ""
+      },
+      "kind": "battle-record",
+      "status": "waiting",
+      "title": "击杀登记（待核对）",
+      "command": null
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 兔子：提前声明生效回合，全场包括自己在该回合必须升级酒馆，可靠资金不足例外另核对。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
+import { upgradeObservation } from '#server/engine/rules/shared/observation-forms.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { archivedGlobalConstraint } from '#server/engine/rules/shared/archived-constraint.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
@@ -101,7 +102,8 @@ const registrations = [
   { id: 'upgrade', kind: 'fact-record', actors: ['judge'],
     phases: ['playing', 'postgame', 'settlement'], command: 'record_rule_fact', factKind: 'tavern.upgrade' },
   { id: 'affordability', kind: 'fact-record', actors: ['judge'],
-    phases: ['playing', 'postgame', 'settlement'], command: 'record_formal_upgrade_affordability', factKind: 'tavern.affordability' },
+    phases: ['playing', 'postgame', 'settlement'], command: 'record_formal_upgrade_affordability',
+    factKind: 'tavern.affordability', ...upgradeObservation },
   { id: 'affordability-review', kind: 'review', actors: ['judge'],
     phases: ['playing', 'postgame', 'settlement'], command: 'review_formal_upgrade_affordability', factKind: 'tavern.affordability' },
 ];

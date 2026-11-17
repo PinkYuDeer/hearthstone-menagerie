@@ -9,8 +9,7 @@ import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-c
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
-import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
-import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
+import { requireObservationSource } from '#server/engine/room/commands/playing-facts.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { recordAnimalReviewProof } from '#server/engine/room/records/animal-review-proofs.mjs';
 
@@ -98,20 +97,17 @@ const companion = { type: 'apply_companion_observation', authority: ['capability
     const accepted = acceptCompanionObservation(room, payload.observation, { at: ctx.at, id: ctx.id, observationSources: ctx.observationSources });
     return { ...accepted, result: { changed: accepted.changed } };
   } };
-function confirmedTargetUse(room, payload, commandType = 'confirm_viper_target') {
+function confirmedTargetUse(room, payload, ctx) {
   exact(payload, ['requestId', 'payload']);
-  const use = declarationUses(room).find(row => row.id === payload.requestId && declarationReview(room, row)?.status === 'approved' && !row.withdrawal.active);
-  if (!use || use.kind === 'copy') reject('请选择当前已接受的目标声明', 409);
-  const definition = animalDefinitionFor(animalForUse(room, use));
-  const registration = definition.registrations?.find(row => row.command === commandType);
-  if (!registration?.validate) reject('当前技能不支持本项目标确认', 409);
-  return { use, ...registration.validate(payload, { selected: { use }, players: room.roster.players, fail: reject }) };
+  const { use, definition, registration } = requireObservationSource(room, payload.requestId, viper.type, ctx.ruleSet);
+  if (!registration.validate) reject('当前技能不支持本项目标确认', 409);
+  return { use, definition, ...registration.validate(payload, { selected: { use }, players: room.roster.players, fail: reject }) };
 }
 const viper = { type: 'confirm_viper_target', authority: ['judge'], phases,
   recordPaths: ['current.records.decisions.declarationReviews', 'current.records.declarations.uses'],
-  validate(room, payload) { confirmedTargetUse(room, payload); },
+  validate(room, payload, ctx) { confirmedTargetUse(room, payload, ctx); },
   write(room, payload, ctx) {
-    const { use, targetId } = confirmedTargetUse(room, payload),
+    const { use, targetId, definition } = confirmedTargetUse(room, payload, ctx),
        skills = structuredClone(room.current.records.decisions.declarationReviews);
     const uses = structuredClone(declarationUses(room)), declaration = uses[declarationUses(room).indexOf(use)];
     const previousTargetId = declarationReview(room, use)?.payload?.targetId ?? null;
@@ -122,7 +118,7 @@ const viper = { type: 'confirm_viper_target', authority: ['judge'], phases,
     const audit = { id: ctx.id(), kind: 'viper_target_confirmation', createdAt: ctx.at,
       payload: { targetId }, actor: { role: 'judge', id: ctx.actor.id }, previousTargetId };
     (next.judgeUpdates ??= []).push(audit);
-    Object.assign(next, recordAnimalReviewProof(next, audit, animalDefinitionFor(animalForUse(room, use))));
+    Object.assign(next, recordAnimalReviewProof(next, audit, definition));
     return { patch: /** @satisfies {DraftRecordPatch} */ (
 { 'current.records.decisions.declarationReviews': skills, 'current.records.declarations.uses': uses }
 ) };

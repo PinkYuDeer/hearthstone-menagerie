@@ -1,0 +1,67 @@
+{
+  "registrations": [
+    {
+      "id": "observation:[\"observed-use\",\"target\",null,null]",
+      "kind": "fact-record",
+      "title": "确认第3回合第2名的实际目标",
+      "subject": {
+        "playerId": "A",
+        "animalKey": "viper",
+        "useId": "observed-use",
+        "gameRound": 3
+      },
+      "status": "required",
+      "form": {
+        "type": "object",
+        "title": "确认第3回合第2名的实际目标",
+        "properties": {
+          "payload": {
+            "type": "object",
+            "title": "实际命中",
+            "properties": {
+              "targetId": {
+                "type": "string",
+                "title": "选手",
+                "enum": [
+                  "A",
+                  "B",
+                  "C",
+                  "D",
+                  "E",
+                  "F",
+                  "G",
+                  "H"
+                ],
+                "optionLabels": {
+                  "A": "A",
+                  "B": "B",
+                  "C": "C",
+                  "D": "D",
+                  "E": "E",
+                  "F": "F",
+                  "G": "G",
+                  "H": "H"
+                }
+              }
+            },
+            "required": [
+              "targetId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "payload"
+        ],
+        "additionalProperties": false
+      },
+      "command": {
+        "type": "confirm_viper_target",
+        "payload": {
+          "requestId": "observed-use"
+        }
+      },
+      "blocking": "待登记：确认第3回合第2名的实际目标"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "registrations": [
+    {
+      "id": "observation:[\"observed-use\",\"initial-armor\",null,null]",
+      "title": "登记全员初始护甲",
+      "kind": "fact-record",
+      "subject": {
+        "playerId": "A",
+        "animalKey": "goshawk",
+        "useId": "observed-use",
+        "factKind": "armor.initial"
+      },
+      "status": "completed",
+      "command": null,
+      "blocking": null
+    }
+  ]
+}

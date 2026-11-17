@@ -184,7 +184,7 @@ function registrationErrors(registrations, errors) {
     return;
   }
   const ids = new Set();
-  const fields = ['id', 'kind', 'actors', 'phases', 'command', 'factKind', 'metric', 'schema', 'when',
+  const fields = ['id', 'kind', 'actors', 'phases', 'command', 'factKind', 'metric', 'obligationSlot', 'schema', 'when',
     'validate', 'authorize', 'participants', 'form', 'basis', 'visibility'];
   for (const [index, registration] of registrations.entries()) {
     const path = `registrations[${index}]`;
@@ -206,7 +206,9 @@ function registrationErrors(registrations, errors) {
       errors.push(`${path}.command must name one command`);
     }
     if (own(registration, 'factKind') && !factKind(registration.factKind)) errors.push(`${path}.factKind is invalid`);
-    if (own(registration, 'metric') && !text(registration.metric)) errors.push(`${path}.metric must be text`);
+    for (const key of ['metric', 'obligationSlot']) {
+      if (own(registration, key) && !text(registration[key])) errors.push(`${path}.${key} must be text`);
+    }
     if (own(registration, 'schema')) schemaErrors(registration.schema, `${path}.schema`, errors);
     if (own(registration, 'validate') && typeof registration.validate !== 'function') {
       errors.push(`${path}.validate must be a function`);

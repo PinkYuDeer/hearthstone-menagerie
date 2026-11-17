@@ -1,0 +1,59 @@
+{
+  "registrations": [
+    {
+      "id": "battle:event:0",
+      "kind": "battle-record",
+      "title": "已记录的战斗事件",
+      "status": "completed",
+      "blocking": null,
+      "subject": {
+        "factKind": "kill",
+        "gameRound": 6
+      },
+      "form": {
+        "type": "object",
+        "properties": {
+          "killerId": {
+            "type": "string",
+            "choicesFrom": "participants",
+            "title": "击杀者"
+          },
+          "victimId": {
+            "type": "string",
+            "choicesFrom": "participants",
+            "title": "被击杀者"
+          },
+          "gameRound": {
+            "type": "integer",
+            "title": "实际游戏回合",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "damage": {
+            "type": "number",
+            "minimum": 0,
+            "title": "实际伤害"
+          },
+          "lethal": {
+            "type": "boolean",
+            "title": "实际出局"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "记录时间"
+          }
+        },
+        "additionalProperties": false
+      },
+      "values": {
+        "killerId": "page-id-7",
+        "victimId": "page-id-5",
+        "gameRound": 6,
+        "damage": 12,
+        "lethal": true,
+        "createdAt": "2026-11-17T12:00:00Z"
+      },
+      "command": null
+    }
+  ]
+}

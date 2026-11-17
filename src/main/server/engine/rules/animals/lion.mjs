@@ -9,6 +9,7 @@ const lionEvidenceDigest = value => createHash('sha256').update(canonicalText(va
 import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 狮子：第 10 回合起声明一次，下一回合招募开始按仍存活者的真实榜单末位确定裁决对象。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
+import { objectFields, playerChoice, integerField, observationNote } from '#server/engine/rules/shared/observation-forms.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
   effectiveRound, emitTargets, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';
@@ -107,7 +108,14 @@ const registrations = [
   { id: 'execution-confirm', kind: 'execution', actors: ['audience', 'judge'],
     phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'complete_skill_collaboration' },
   { id: 'survivor-board', kind: 'fact-record', actors: ['judge'],
-    phases: ['playing', 'postgame', 'settlement'], command: 'record_lion_survivor_board', factKind: 'board.recruitStart' },
+    phases: ['playing', 'postgame', 'settlement'], command: 'record_lion_survivor_board', factKind: 'board.recruitStart',
+    basis: ({ effectiveRound: gameRound, players }) => players.length === 8 ? [{ key: { gameRound }, fixed: { gameRound }, gameRound,
+      recordValues: value => ({ players: value.players }) }] : [],
+    form: ({ players }) => objectFields('登记招募开始时的完整存活榜', {
+      players: { type: 'array', title: '同一时点的八名选手（选手、榜位均不重复）', minItems: 8, maxItems: 8,
+        items: objectFields('榜单行', { playerId: playerChoice('选手', players), place: integerField('榜位', 1, 8),
+          health: integerField('生命值', -1_000_000, 1_000_000) }) },
+      confirmed: { type: 'boolean', title: '已核实完整榜单', enum: [true] }, note: observationNote }) },
 ];
 
 // 归档读取：只解释已确认记录的目标与执行展示，不运行规则重算已存分数。

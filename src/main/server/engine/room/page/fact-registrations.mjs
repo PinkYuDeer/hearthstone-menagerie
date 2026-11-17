@@ -64,13 +64,15 @@ function formsFor(manual) {
 const definitions = manuals.map(({ kind, manual }) => ({ kind, manual, form: formsFor(manual) }));
 
 /** @param {(type: string, payload?: object) => boolean} offer @returns {PageRegistration[]} */
-export function factRegistrations(room, offer) {
+export function factRegistrations(room, offer, observations = []) {
   if (!offer('record_rule_fact')) return [];
   const { roomId, roomRound, attemptId } = observationScope(room);
   const expectedScope = { roomId, roomRound, attemptId };
   const records = room.current.records.facts.entries.filter(row =>
     row.status !== 'withdrawn' && sameRuleFactScope(row.scope, expectedScope));
-  const needs = evidenceNeeds(room);
+  const needs = evidenceNeeds(room).filter(need => !observations.some(row => row.command && row.subject.factKind === need.factKind
+    && (!need.requestId || need.requestId === row.subject.useId)
+    && Object.entries(need.key).every(([key, value]) => row.subject[key] === value)));
   /** @type {PageRegistration[]} */
   const rows = [];
   for (const { kind: factKind, manual, form } of definitions) {

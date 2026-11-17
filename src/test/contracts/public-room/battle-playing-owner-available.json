@@ -1,0 +1,75 @@
+{
+  "registrations": [
+    {
+      "id": "battle:new:[\"record_skill_battle\",\"page-id-2\",null,\"courage\"]",
+      "kind": "battle-record",
+      "title": "雄鸡 · 技能战报",
+      "status": "available",
+      "command": {
+        "type": "record_skill_battle",
+        "payload": {
+          "playerId": "page-id-2",
+          "actorType": "player",
+          "ownerId": "page-id-2",
+          "metric": "courage"
+        }
+      },
+      "subject": {
+        "playerId": "page-id-2",
+        "animalKey": "rooster",
+        "factKind": "battle.courage"
+      },
+      "blocking": null,
+      "form": {
+        "type": "object",
+        "properties": {
+          "gameRound": {
+            "type": "integer",
+            "title": "实际游戏回合",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "note": {
+            "type": "string",
+            "title": "说明",
+            "maxLength": 500
+          },
+          "opponentId": {
+            "type": "string",
+            "choicesFrom": "participants",
+            "title": "实际对手"
+          },
+          "selfHealth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000,
+            "title": "本人开场生命"
+          },
+          "opponentHealth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000,
+            "title": "对手开场生命"
+          },
+          "damage": {
+            "type": "number",
+            "minimum": 0,
+            "title": "实际伤害"
+          },
+          "ghost": {
+            "type": "boolean",
+            "title": "幽灵标记"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "opponentId",
+          "selfHealth",
+          "opponentHealth",
+          "damage",
+          "gameRound"
+        ]
+      }
+    }
+  ]
+}

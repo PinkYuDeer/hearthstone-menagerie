@@ -1,0 +1,47 @@
+{
+  "registrations": [
+    {
+      "id": "battle:new:[\"record_skill_battle\",\"page-id-2\",null,\"armor-battle\"]",
+      "kind": "battle-record",
+      "title": "雄鸡 · 夺冠护甲",
+      "status": "required",
+      "command": {
+        "type": "record_skill_battle",
+        "payload": {
+          "playerId": "page-id-2",
+          "actorType": "player",
+          "ownerId": "page-id-2",
+          "metric": "armored_win",
+          "gameRound": 20
+        }
+      },
+      "subject": {
+        "playerId": "page-id-2",
+        "animalKey": "rooster",
+        "factKind": "armor.terminal"
+      },
+      "blocking": "请完成夺冠护甲",
+      "form": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "title": "说明",
+            "maxLength": 500
+          },
+          "armor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "title": "终局护甲"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "armor"
+        ],
+        "title": "夺冠护甲"
+      }
+    }
+  ]
+}

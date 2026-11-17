@@ -1,6 +1,7 @@
 /** 狐狸：提前声明魅惑，在生效回合限制真实对手最多上六个随从，窗口闭合不补造事实。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
+import { objectFields, playerChoice, observationNote } from '#server/engine/rules/shared/observation-forms.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, timedWindow,
   effectiveRound, emitTargets, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';
@@ -103,7 +104,14 @@ const registrations = [
   { id: 'execution-confirm', kind: 'execution', actors: ['audience', 'judge'],
     phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'complete_skill_collaboration' },
   { id: 'actual-opponent', kind: 'fact-record', actors: ['judge'],
-    phases: ['playing', 'postgame', 'settlement'], command: 'bind_formal_fox_opponent', factKind: 'opponent.actual' },
+    phases: ['playing', 'postgame', 'settlement'], command: 'bind_formal_fox_opponent', factKind: 'opponent.actual',
+    basis({ effectiveRound: gameRound, subjectId }) {
+      return [{ key: { playerId: subjectId, gameRound }, fixed: { gameRound }, gameRound,
+        recordValues: value => ({ targetId: value.opponentId, ghost: value.ghost }) }];
+    },
+    form: ({ players, subjectId }) => objectFields('登记实际对手', {
+      targetId: playerChoice('实际对手', players.filter(p => p.id !== subjectId)), ghost: { type: 'boolean', title: '幽灵对手' },
+      note: observationNote }, ['targetId']) },
 ];
 
 // 真实配对和窗口解析由 live 与归档共同使用，不读取协作或效果缓存。
