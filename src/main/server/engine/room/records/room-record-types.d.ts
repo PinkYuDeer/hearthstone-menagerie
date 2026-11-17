@@ -55,6 +55,8 @@ export interface RoomMeta {
   revision?: number; gameNumber?: number | null; phase: DecisionPhase;
   plannedGames?: number; baseScores?: number[]; title?: string; joinCode?: string; createdAt?: string; settings?: RoomSettings; testMode?: RoomTestMode;
   testRoom?: RoomTestConfiguration; discardedAttempts?: DiscardedAttempt[];
+  /** Set once by the data conversion when it closed a game that was still in progress. */
+  closedIncomplete?: { at: string; reason: string };
 }
 export interface RoomCreator { name?: string; sessionToken?: string | null }
 export interface RosterPlayerSnapshot {

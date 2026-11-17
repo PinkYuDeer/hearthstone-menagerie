@@ -42,7 +42,17 @@ function savedScores(games) {
   return summary;
 }
 
-function convertCopy(db) {
+const TERMINAL = ['finished', 'disbanded'];
+/** A room still in progress is closed as unfinished: beta keeps no compatibility for an old live game. */
+function closeUnfinished(room, now) {
+  if (room.meta == null || TERMINAL.includes(room.meta.phase)) return false;
+  room.meta = { ...room.meta, phase: 'finished', closedIncomplete: { at: now.toISOString(), reason: '数据转换：未完赛房间关闭归档' } };
+  room.current = room.current == null ? room.current : { records: room.current.records };
+  return true;
+}
+
+/** The record conversion of every room row in this open database, inside the caller's transaction. */
+export function convertRecordRows(db, { now = new Date() } = {}) {
   const repository = createObservationRepository({ db }), view = repository.begin();
   const convertedBoards = new Map(), tables = [], references = [], discarded = [], updates = [];
   for (const [table, key] of targets) {
@@ -52,6 +62,9 @@ function convertCopy(db) {
       const input = JSON.parse(row.state), label = `${table}:${row.id}`;
       assert.equal(input.id, row.id, `${label}: room identity differs from its key`);
       const converted = convertRoomRecords(input, { sourceView: view, label, convertedBoards });
+      if (table === 'rooms' && closeUnfinished(converted.room, now)) {
+        converted.changes.closed = 1; converted.changed = true;
+      }
       const before = savedScores(Object.hasOwn(input, 'rounds') ? input.rounds : input.games);
       const after = savedScores(converted.room.games);
       assert.deepEqual(after, before, `${label}: saved archived scores changed`);
@@ -79,7 +92,8 @@ function convertCopy(db) {
   }
   const observationDocuments = db.prepare('SELECT COUNT(*) AS count FROM room_observation_sources').get().count;
   assert.equal(db.prepare('PRAGMA quick_check').get().quick_check, 'ok');
-  return { tables, changedRows: updates.length, observationReferences: references.length, observationDocuments, discarded };
+  return { tables, changedRows: updates.length, changedIds: updates.map(row => `${row.table}:${row.id}`),
+    observationReferences: references.length, observationDocuments, discarded };
 }
 
 /** Diagnostic path for replay only. Always writes a newly copied file; never opens the source in SQLite. */
@@ -96,7 +110,7 @@ export function convertRoomRecordsCopy(sourcePath, destinationPath) {
     try {
       db.exec('PRAGMA journal_mode=DELETE; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
       try {
-        report = convertCopy(db);
+        report = convertRecordRows(db);
         assert.deepEqual(copySource(source), before, '源副本在转换期间变化');
         db.exec('COMMIT');
       } catch (error) {
@@ -111,5 +125,6 @@ export function convertRoomRecordsCopy(sourcePath, destinationPath) {
       && rejected.dev === created.dev && rejected.birthtimeNs === created.birthtimeNs) unlinkSync(database);
     throw error;
   }
-  return { format: 'zoo-room-records-copy-v1', source, database, ...report };
+  const { changedIds: _ids, ...summary } = report;
+  return { format: 'zoo-room-records-copy-v1', source, database, ...summary };
 }

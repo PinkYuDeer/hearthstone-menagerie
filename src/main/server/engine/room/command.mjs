@@ -200,7 +200,7 @@ const recordShapes = {
   'roster.creator': ['name', 'sessionToken'],
   'roster.judges': ['id', 'name', 'joinedAt'],
   'roster.god': ['id', 'name', 'automatic'],
-  meta: ['revision', 'gameNumber', 'phase', 'plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts'],
+  meta: ['revision', 'gameNumber', 'phase', 'plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts', 'closedIncomplete'],
   'meta.testMode': ['live', 'demo', 'tutorial'],
   'meta.testRoom': ['enabled', 'started', 'fullCompanionTest', 'requiredCompanions', 'identityRound'],
   'meta.settings': ['orderBasis', 'skunkDamageMode', 'automaticReferee', 'scheduledSkillRounds', 'allowedAnimalKeys'],

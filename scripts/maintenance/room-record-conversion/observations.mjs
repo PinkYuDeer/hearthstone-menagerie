@@ -181,6 +181,9 @@ function convertInputDocuments(observations, sourceView, label, room, section, r
     && sourceView.resolve(reference)?.payload?.owner?.kind === 'conversion')
     .map(reference => [reference.kind + ':' + reference.documentHash, reference])).values()];
   assert.ok(existing.length <= 1, label + ': conflicting compiled source inputs');
+  // Rooms written by today's engine carry no legacy leaves; there is nothing to compile for them.
+  if (!existing.length && !sources.some(reference => reference.kind === 'legacy_automatic' || reference.kind === 'legacy_unique_formal'))
+    return admissionChanged || penaltyChanged || registrationChanged;
   const originalScope = existing.length ? sourceView.resolve(existing[0]).payload.scope : null;
   // A real seal may bind an attempt after conversion. Its original compiled
   // document remains immutable; reconversion verifies the same original scope.

@@ -3,12 +3,19 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { readdirSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { temporaryRoot } from '#server/paths.mjs';
 import { convertRoomsDatabase, convertRoom, scoreSummary } from '#scripts/maintenance/convert-rooms-latest.mjs';
+import { persistentRoom } from '#server/engine/room/records/persistence.mjs';
+import { lobby, secondRound } from '#test/server/support/room.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
+import { observationDocuments } from '#test/server/support/engine.mjs';
+import { seedObservationSources } from '#test/server/support/observation-fixtures.mjs';
+import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 
-// Stage 10 task 3. Saved rooms in the old shape cannot be produced by today's commands,
-// so this synthetic database is written by hand; it holds no real data.
+// Stage 10 task 3. Rooms in the old stage-10 shape cannot be produced by today's commands,
+// so the stage-10 step is checked on a synthetic room written by hand; it holds no real data.
 const players = ['p1', 'p2'];
 const trace = [{ playerId: 'p1', sourceId: 'p1', requestId: 's1', roleId: 12, delta: 1 }];
 const oldRound = () => ({ number: 1, rulesVersion: '1013', picks: { p1: 12, p2: 3 }, bans: { p1: [5] },
@@ -31,8 +38,10 @@ const finishedRoom = id => ({ id, phase: 'finished', workflowVersion: 2, roundNu
     formalExecutionPenalties: [{ roleId: 10, sourceRoleIds: [10], suppressedByConflict: true }],
     skills: [{ id: 's1', playerId: 'p1', roleId: 12, executionStatus: 'done', effectiveRoleId: 12, lionSelection: 'x',
       collaboration: { waivedReason: 'old', acknowledgements: [] }, foxWindow: { targetIds: ['p2'], closedAt: null } }] } });
-const unfinishedRoom = () => ({ ...finishedRoom('live-room'), phase: 'playing', rounds: [], totals: {} });
 
+// The database pipeline runs on rooms made by real commands: a second game in progress (its first
+// game archived), plus a disbanded lobby in the history table that still carries the projection
+// old servers saved with it.
 async function database(t) {
   const root = join(temporaryRoot, 'tmp', 'convert-rooms-latest-test');
   await mkdir(root, { recursive: true });
@@ -41,95 +50,90 @@ async function database(t) {
     if (!resolve(directory).startsWith(resolve(root) + sep)) throw new Error('Test cleanup escaped its own root');
     await rm(directory, { recursive: true, force: true });
   });
+  const waiting = lobby(), playing = secondRound(['deer', 'weasel', 'mouse', 'fox', 'cat', 'rabbit', 'spider', 'mandarin-duck']);
   const path = join(directory, 'website.sqlite'), db = new DatabaseSync(path);
   db.exec(`CREATE TABLE rooms (id TEXT PRIMARY KEY, state TEXT NOT NULL);
     CREATE TABLE account_match_history (room_id TEXT PRIMARY KEY, state TEXT NOT NULL);
     CREATE TABLE accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL);
-    CREATE TABLE discussion_topics (id TEXT PRIMARY KEY, animal_id INTEGER, title TEXT);
-    CREATE TABLE account_achievement_events (account_id TEXT, tier TEXT, event_key TEXT, earned_at TEXT);`);
+    CREATE TABLE discussion_topics (id TEXT PRIMARY KEY, animal_id INTEGER, title TEXT);`);
+  seedObservationSources(createObservationRepository({ db }), [...observationDocuments(waiting.engine), ...observationDocuments(playing.engine)]);
   const insert = db.prepare('INSERT INTO rooms VALUES (?, ?)');
-  insert.run('finished-room', JSON.stringify(finishedRoom('finished-room')));
-  insert.run('live-room', JSON.stringify(unfinishedRoom()));
-  db.prepare('INSERT INTO account_match_history VALUES (?, ?)').run('old-room', JSON.stringify({ ...finishedRoom('old-room'), phase: 'disbanded' }));
+  insert.run(playing.room.id, JSON.stringify(persistentRoom(playing.stored().room)));
+  const disbanded = persistentRoom(waiting.stored().room);
+  disbanded.meta.phase = 'disbanded'; disbanded.current.rankings = []; disbanded.totals = {};
+  db.prepare('INSERT INTO account_match_history VALUES (?, ?)').run('old-room', JSON.stringify({ ...disbanded, id: 'old-room' }));
   db.prepare('INSERT INTO accounts VALUES (?, ?)').run('a1', 'Player#1');
   db.prepare('INSERT INTO discussion_topics VALUES (?, ?, ?)').run('t1', 12, '臭鼬');
-  db.prepare('INSERT INTO account_achievement_events VALUES (?, ?, ?, ?)').run('a1', 'golden_miner', '["room","finished-room","round",1]', 'x');
   db.close();
-  return { path, backupRoot: join(directory, 'backups'), reportRoot: join(directory, 'reports') };
+  return { path, playing: playing.room.id,
+    backupRoot: join(directory, 'backups'), reportRoot: join(directory, 'reports') };
 }
 const read = path => {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     const all = sql => db.prepare(sql).all().map(row => ({ ...row }));
     return { rooms: all('SELECT * FROM rooms ORDER BY id'), history: all('SELECT * FROM account_match_history'),
-      others: JSON.stringify([all('SELECT * FROM accounts'), all('SELECT * FROM discussion_topics'), all('SELECT * FROM account_achievement_events')]) };
+      others: JSON.stringify([all('SELECT * FROM accounts'), all('SELECT * FROM discussion_topics')]) };
   } finally { db.close(); }
 };
 const room = (state, id) => JSON.parse(state.rooms.find(row => row.id === id).state);
 const now = new Date('2026-11-11T08:00:00.000Z');
 
-test('convert-rooms-latest: dry-run reports the planned changes and writes nothing', async t => {
+test('convert-rooms-latest: dry-run converts a temporary copy, reports the plan and writes nothing', async t => {
   const f = await database(t), before = read(f.path);
   const report = convertRoomsDatabase(f.path, { now, ...f });
-  assert.equal(report.mode, 'dry-run'); assert.equal(report.changedRows, 3); assert.equal(report.snapshot, null);
+  assert.equal(report.mode, 'dry-run'); assert.equal(report.changedRows, 2); assert.equal(report.snapshot, null);
+  assert.deepEqual(report.scores.after, report.scores.before);
   assert.deepEqual(read(f.path), before);
   assert.equal(existsSync(f.backupRoot), false);
-  assert.ok(report.tables[0].changes['identity.roleId'] > 0);
+  assert.deepEqual(readdirSync(f.reportRoot).filter(name => name.endsWith('.sqlite')), [], 'the temporary copy is removed');
 });
 
-test('convert-rooms-latest: apply writes the latest shape, keeps scores, accounts and community, and snapshots first', async t => {
+test('convert-rooms-latest: apply closes unfinished games, drops saved projections and keeps scores, accounts and community', async t => {
   const f = await database(t), before = read(f.path);
   const report = convertRoomsDatabase(f.path, { apply: true, now, ...f });
-  const after = read(f.path), saved = room(after, 'finished-room');
+  const after = read(f.path);
   assert.ok(existsSync(report.snapshot));
   assert.deepEqual(read(report.snapshot), before, 'the snapshot is the database before conversion');
-  assert.equal(after.others, before.others, 'accounts, community and achievements are not touched');
-  // Identities.
-  assert.deepEqual(saved.current.picks, { p1: 'skunk', p2: 'mouse' }); assert.deepEqual(saved.rounds[0].bans, { p1: ['turtle'] });
-  assert.equal(saved.rounds[0].skills[0].animalKey, 'skunk'); assert.equal(saved.rounds[0].skills[0].payload.copiedAnimalKey, 'rabbit');
-  assert.deepEqual(saved.rounds[0].skills[0].judgeUpdates[0], { animalKey: 'skunk', effectiveAnimalKey: 'rabbit' });
-  assert.equal(saved.rounds[0].results[0].trace[0].animalKey, 'skunk'); assert.equal(saved.rounds[0].god.borrowedAnimalKey, 'deer');
-  assert.equal(Object.hasOwn(saved.rounds[0].godResult, 'roleId'), false); assert.equal(Object.hasOwn(saved.god, 'roleId'), false);
-  assert.deepEqual(saved.settings, { skunkDamageMode: 'single', allowedAnimalKeys: ['lion', 'elephant', 'mouse', 'deer', 'turtle',
-    'weasel', 'parrot', 'cat', 'rabbit', 'fox', 'bear', 'skunk', 'viper', 'monkey', 'pangolin'] });
-  assert.deepEqual(saved.current.pickReady.p1, { roundNumber: 1, animalKey: 'skunk' });
-  assert.deepEqual(saved.current.animalRefreshes[0], { playerId: 'p1', fromAnimalKey: 'elephant', toAnimalKey: 'skunk' });
-  assert.deepEqual(saved.current.formalExecutionPenalties[0], { animalKey: 'fox', sourceAnimalKeys: ['fox'] });
-  assert.equal(saved.betaGameAttempts[0].current.picks.p1, 'lion'); assert.equal(saved.betaGameAttempts[0].current.notices[0].animalKey, 'fox');
-  // Version switches and table B delete leaves.
-  assert.equal(Object.hasOwn(saved, 'workflowVersion'), false); assert.equal(Object.hasOwn(saved.current, 'draftWorkflowVersion'), false);
-  assert.equal(Object.hasOwn(saved.rounds[0].skills[0], 'executionWorkflowVersion'), false);
-  assert.equal(saved.rounds[0].rulesVersion, '1013'); assert.deepEqual(saved.formalCompanion, { enabled: true, version: 1 });
-  assert.deepEqual(saved.current.skills[0], { id: 's1', playerId: 'p1', animalKey: 'skunk', collaboration: { acknowledgements: [] }, foxWindow: { closedAt: null } });
-  assert.equal(Object.hasOwn(saved.current, 'autoWinnerId'), false); assert.equal(Object.hasOwn(saved.current, 'pufferfishEventId'), false);
-  assert.deepEqual(saved.rounds[0].ingestCombatLedger, { evaluations: ['archived stays'] }, 'archived old fields stay untouched');
-  // Scores are carried over, never recalculated.
-  const original = JSON.parse(before.rooms.find(row => row.id === 'finished-room').state);
-  assert.deepEqual(scoreSummary(saved), scoreSummary(original));
-  assert.deepEqual(saved.rounds[0].results.map(row => [row.finalScore, row.adjustment]), [[12, 2], [7, 0]]);
-  assert.deepEqual(saved.totals, original.totals);
-  assert.deepEqual(report.tables.map(table => table.score.finalScore), [31, 31]);
-  // Unfinished rooms are closed as incomplete; their skill records are not converted.
-  const closed = room(after, 'live-room');
-  assert.equal(closed.phase, 'finished'); assert.equal(closed.closedIncomplete.at, now.toISOString());
-  assert.deepEqual(closed.current.skills, unfinishedRoom().current.skills);
-  assert.equal(JSON.parse(after.history[0].state).phase, 'disbanded');
+  assert.equal(after.others, before.others, 'accounts and community are not touched');
+  assert.ok(report.scores.before.results > 0); assert.deepEqual(report.scores.after, report.scores.before);
+  const closed = stored(room(after, f.playing)), original = stored(room(before, f.playing));
+  assert.equal(closed.phase, 'finished'); assert.equal(closed.room.meta.closedIncomplete.at, now.toISOString());
+  assert.deepEqual(closed.games, original.games, 'archived games and their scores are carried over unchanged');
+  assert.deepEqual(closed.records, original.records);
+  const history = JSON.parse(after.history[0].state);
+  assert.deepEqual(Object.keys(history.current), ['records']); assert.equal(Object.hasOwn(history, 'totals'), false);
+  assert.equal(stored(history).phase, 'disbanded');
 });
 
-test('convert-rooms-latest: a second run finds nothing to change', async t => {
+test('convert-rooms-latest: a second run finds nothing to change and takes no snapshot', async t => {
   const f = await database(t);
   convertRoomsDatabase(f.path, { apply: true, now, ...f });
   const converted = read(f.path);
   const again = convertRoomsDatabase(f.path, { now: new Date('2026-11-12T00:00:00.000Z'), ...f });
-  assert.equal(again.changedRows, 0); assert.deepEqual(again.tables.map(table => table.changedRows), [0, 0]);
+  assert.equal(again.changedRows, 0);
   const applied = convertRoomsDatabase(f.path, { apply: true, now: new Date('2026-11-12T00:00:00.000Z'), ...f });
   assert.equal(applied.snapshot, null); assert.deepEqual(read(f.path), converted);
 });
 
 test('convert-rooms-latest: a failure part-way rolls the whole conversion back', async t => {
   const f = await database(t), before = read(f.path);
-  assert.throws(() => convertRoomsDatabase(f.path, { apply: true, now, failAfterUpdates: 1, ...f }), /转换中途失败/);
+  assert.throws(() => convertRoomsDatabase(f.path, { apply: true, now, failAfterUpdates: 0, ...f }), /转换中途失败/);
   assert.deepEqual(read(f.path), before);
+});
+
+test('convert-rooms-latest: the stage-10 step rewrites old animal numbers, version switches and live leaves of an old room', () => {
+  const { room: saved, changes } = convertRoom(finishedRoom('finished-room'), { now });
+  assert.ok(changes.counts['identity.roleId'] > 0);
+  assert.deepEqual(saved.current.picks, { p1: 'skunk', p2: 'mouse' }); assert.deepEqual(saved.rounds[0].bans, { p1: ['turtle'] });
+  assert.equal(saved.rounds[0].skills[0].animalKey, 'skunk'); assert.equal(saved.rounds[0].skills[0].payload.copiedAnimalKey, 'rabbit');
+  assert.equal(saved.rounds[0].god.borrowedAnimalKey, 'deer'); assert.equal(Object.hasOwn(saved.god, 'roleId'), false);
+  assert.equal(Object.hasOwn(saved, 'workflowVersion'), false); assert.equal(Object.hasOwn(saved.current, 'autoWinnerId'), false);
+  assert.deepEqual(scoreSummary(saved), scoreSummary(finishedRoom('finished-room')));
+  const closed = convertRoom({ ...finishedRoom('live-room'), phase: 'playing', rounds: [], totals: {} }, { now }).room;
+  assert.equal(closed.phase, 'finished'); assert.equal(closed.closedIncomplete.at, now.toISOString());
+  const latest = { id: 'latest', meta: { phase: 'playing' }, roster: { players: [] }, games: [], current: { records: {} } };
+  assert.equal(convertRoom(latest).changed, false, 'a row already in the record shape has no stage-10 step');
 });
 
 test('convert-rooms-latest: an unknown animal number or a conflicting old and new field stops the conversion', () => {

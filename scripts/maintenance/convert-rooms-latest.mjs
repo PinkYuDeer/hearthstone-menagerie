@@ -17,15 +17,15 @@
  * then writes every change in one transaction (any failure rolls everything back).
  */
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isAnimalKey } from '#server/engine/rules/ruleset.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 const ANIMAL_KEYS = Object.freeze(loadAllAnimals().map(animal => animal.key));
 import { backupsRoot, logsRoot } from '#server/paths.mjs';
 import { restoreKnownAssistantReferees } from '#server/migrations/assistant-referees.mjs';
-import { convertRoomRecordsCopy, unusedCopyPath } from '#scripts/maintenance/room-record-conversion/convert-copy.mjs';
+import { convertRecordRows, convertRoomRecordsCopy, unusedCopyPath } from '#scripts/maintenance/room-record-conversion/convert-copy.mjs';
 
 export { convertRoomRecords } from '#scripts/maintenance/room-record-conversion/convert-room-records.mjs';
 export { convertRoomRecordsCopy } from '#scripts/maintenance/room-record-conversion/convert-copy.mjs';
@@ -158,6 +158,8 @@ export function scoreSummary(room) {
 /** Converts one saved room. Returns a new room; the input is not modified. */
 export function convertRoom(input, { table = 'rooms', now = new Date() } = {}) {
   const changes = new Changes();
+  // A row already in the record shape (meta instead of the old root phase) has no stage-10 step left.
+  if (own(input, 'meta') && !own(input, 'phase')) return { room: input, changes, score: scoreSummary(input), changed: false };
   const room = structuredClone(input);
   const unfinished = table === 'rooms' && room.phase !== 'finished';
   const incomplete = unfinished || !!room.closedIncomplete;
@@ -230,46 +232,81 @@ function snapshotDatabase(db, backupRoot, stamp) {
   return path;
 }
 
+/** Saved archived scores of every room row, summed for the before/after report. */
+function savedScoreTotals(db) {
+  const totals = { rows: 0, results: 0, finalScore: 0 };
+  for (const table of TABLES) for (const row of db.prepare(`SELECT state FROM ${table.name}`).iterate()) {
+    const room = JSON.parse(row.state);
+    totals.rows++;
+    for (const game of room.games ?? room.rounds ?? [])
+      for (const result of [...(Array.isArray(game.results) ? game.results : []), game.godResult])
+        if (finite(result?.finalScore)) { totals.results++; totals.finalScore += result.finalScore; }
+  }
+  return totals;
+}
+
+/** The whole conversion on one open database inside the caller's transaction: rows still in the
+ * stage-10 shape get that step first, then every row gets the record conversion. */
+function convertOpenDatabase(db, now, failAfterUpdates = null) {
+  const old = convertTables(db, now);
+  let written = 0;
+  for (const update of old.updates) {
+    if (failAfterUpdates !== null && written >= failAfterUpdates) throw new Error('测试注入：转换中途失败');
+    db.prepare(`UPDATE ${update.table.name} SET state = ? WHERE ${update.table.id} = ?`).run(update.state, update.id);
+    written++;
+  }
+  const records = convertRecordRows(db, { now });
+  if (failAfterUpdates !== null && written >= failAfterUpdates) throw new Error('测试注入：转换中途失败');
+  return { stage10: old.tables, records: records.tables, changedRows: new Set([...old.updates.map(row => `${row.table.name}:${row.id}`),
+    ...records.changedIds]).size, observationReferences: records.observationReferences };
+}
+
 /**
- * Converts the rooms of one website database. Dry run unless `apply`. Returns the report
- * that is also written to `reportRoot`. `failAfterUpdates` is a test hook for rollback.
+ * Converts the rooms of one website database. Dry run unless `apply`: the dry run converts a
+ * temporary copy and deletes it. `apply` snapshots first, converts in one transaction, checks that
+ * a second pass changes nothing and that the saved scores are equal, then commits.
  */
 export function convertRoomsDatabase(dbPath, { apply = false, now = new Date(),
   backupRoot = join(backupsRoot, 'convert-rooms-latest'), reportRoot = join(logsRoot, 'maintenance', 'convert-rooms-latest'),
   failAfterUpdates = null } = {}) {
   const database = resolve(dbPath), stamp = localStamp(now);
-  const db = new DatabaseSync(database, apply ? {} : { readOnly: true });
+  let target = database, scratch = null;
+  if (!apply) {
+    scratch = join(reportRoot, `${stamp}-dry-run.sqlite`);
+    mkdirSync(reportRoot, { recursive: true });
+    const source = new DatabaseSync(database, { readOnly: true });
+    try { source.prepare('VACUUM INTO ?').run(scratch); } finally { source.close(); }
+    target = scratch;
+  }
+  const db = new DatabaseSync(target);
   let report;
   try {
     db.exec('PRAGMA busy_timeout = 5000');
     const achievementRows = achievementAnimalRows(db);
     if (achievementRows) throw new Error(`成就表有 ${achievementRows} 行含动物编号，需另行设计转换`);
-    const { tables, updates } = convertTables(db, now);
-    report = { mode: apply ? 'apply' : 'dry-run', database, at: now.toISOString(), tables,
-      changedRows: updates.length, achievementAnimalRows: achievementRows, snapshot: null };
-    if (apply && updates.length) {
-      report.snapshot = snapshotDatabase(db, backupRoot, stamp);
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        let written = 0;
-        for (const update of updates) {
-          if (failAfterUpdates !== null && written >= failAfterUpdates) throw new Error('测试注入：转换中途失败');
-          db.prepare(`UPDATE ${update.table.name} SET state = ? WHERE ${update.table.id} = ?`).run(update.state, update.id);
-          written++;
-        }
-        const after = convertTables(db, now);
-        if (after.updates.length) throw new Error(`写入后仍有 ${after.updates.length} 行未转换`);
-        for (const [index, table] of after.tables.entries())
-          if (JSON.stringify(table.score) !== JSON.stringify(tables[index].score)) throw new Error(`${table.table} 分数汇总在写入后变化`);
-        db.exec('COMMIT');
-      } catch (error) {
-        try { db.exec('ROLLBACK'); } catch { /* keep the original failure */ }
-        throw error;
-      }
+    const before = savedScoreTotals(db);
+    report = { mode: apply ? 'apply' : 'dry-run', database, at: now.toISOString(), scores: { before }, snapshot: null };
+    if (apply) report.snapshot = snapshotDatabase(db, backupRoot, stamp);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      Object.assign(report, convertOpenDatabase(db, now, failAfterUpdates));
+      const again = convertOpenDatabase(db, now);
+      if (again.changedRows) throw new Error(`转换后再跑一遍仍有 ${again.changedRows} 行改动`);
+      report.scores.after = savedScoreTotals(db);
+      if (JSON.stringify(report.scores.after) !== JSON.stringify(before)) throw new Error('保存的分数汇总在转换后变化');
+      db.exec(apply ? 'COMMIT' : 'ROLLBACK');
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch { /* keep the original failure */ }
+      throw error;
     }
-  } finally { db.close(); }
+  } finally {
+    db.close();
+    if (scratch) for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(scratch + suffix, { force: true });
+  }
+  if (apply && !report.changedRows) { rmSync(dirname(report.snapshot), { recursive: true, force: true }); report.snapshot = null; }
   mkdirSync(reportRoot, { recursive: true });
-  writeFileSync(join(reportRoot, `${stamp}-${report.mode}.json`), `${JSON.stringify(report, null, 2)}\n`);
+  writeFileSync(join(reportRoot, `${stamp}-${report.mode}.json`), `${JSON.stringify(report, null, 2)}
+`);
   return report;
 }
 
@@ -299,8 +336,10 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
       console.log(`records-copy：${report.changedRows} 行；${report.observationReferences} 来源引用，${report.observationDocuments} 原文；报告 ${options.report}`);
     } else {
       const report = convertRoomsDatabase(options.dbPath, { apply: options.apply });
-      for (const table of report.tables)
-        console.log(`${table.table}: ${table.rows} 行，改动 ${table.changedRows} 行；分数 ${table.score.finalScore}（${table.score.results} 条），累计 ${table.score.totals}`);
+      for (const table of report.records)
+        console.log(`${table.table}: ${table.rows} 行，改动 ${table.changedRows} 行；${JSON.stringify(table.changes)}`);
+      const { before, after } = report.scores;
+      console.log(`保存的分数：转换前 ${before.finalScore}（${before.results} 条），转换后 ${after.finalScore}（${after.results} 条）`);
       console.log(`${report.mode}：共改动 ${report.changedRows} 行${report.snapshot ? `；快照 ${report.snapshot}` : ''}`);
     }
   } catch (error) { console.error(error.message); process.exitCode = 1; }

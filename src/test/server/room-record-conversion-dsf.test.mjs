@@ -372,7 +372,7 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
     { fields: { current: { ...current, skillResults: [{ ...results[0], finalScore: 99 }, ...results.slice(1)] } },
       reject: /current.skillResults differs from its frozen archive/ },
     { fields: { closedIncomplete: { at: description.createdAt }, current: { rulesVersion: '1013', skills: [] } }, oldArchive: false,
-      moved: 0, roster: undefined },
+      expected: { closedIncomplete: { at: description.createdAt } }, moved: 1, roster: undefined },
     { fields: { phase: 'playing', rounds: null }, moved: 0, roster: undefined },
   ];
   for (const { fields, expected, moved, roster, rosterMoved = 0, deleted = 0, reject,
@@ -390,7 +390,7 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
     for (const key of ['plannedRounds', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings',
       'orderBasis', 'liveTest', 'demo', 'tutorial', 'betaTest', 'judgeName', 'judgeSessionToken',
       'hostPlayerName', 'lastJudgeChange', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange',
-      'judges', 'betaGameAttempts', 'revision', 'god', 'rounds', 'roundNumber', 'phase', 'players'])
+      'judges', 'betaGameAttempts', 'revision', 'god', 'rounds', 'roundNumber', 'phase', 'players', 'closedIncomplete'])
       assert.equal(Object.hasOwn(first.room, key), false);
     let meta = oldGameNumber ? { ...expected, gameNumber: before.roundNumber } : expected;
     if (oldPhase) meta = { ...meta, phase: before.phase };
@@ -410,7 +410,7 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
         assert.equal(first.room.current.records.draft.rulesVersion, current.rulesVersion);
         assert.equal(first.room.current.records.observations.scope.roomRound, meta.gameNumber);
       }
-      assert.deepEqual(first.room.closedIncomplete, before.closedIncomplete);
+      assert.deepEqual(first.room.meta.closedIncomplete, before.closedIncomplete);
     } else {
       assert.equal(first.room.meta?.phase, before.phase);
       assert.deepEqual(first.room.totals, before.totals);

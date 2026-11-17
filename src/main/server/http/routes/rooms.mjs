@@ -1,3 +1,4 @@
+import { persistentRoom } from '#server/engine/room/records/persistence.mjs';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { RoomError } from '#server/engine/room/engine.mjs';
@@ -137,7 +138,8 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
           throw new RoomError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
         }
       }
-      const archive = payload.type === 'dissolve_room' ? structuredClone(storedRoom(id)) : null;
+      // A disbanded room keeps only its saved record; the in-memory projection is never archived.
+      const archive = payload.type === 'dissolve_room' ? persistentRoom(storedRoom(id)) : null;
       if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account || storedRoom(id).meta?.testRoom?.enabled)) {
         throw new RoomError('当前房间不使用账户刷新币', 403);
       }

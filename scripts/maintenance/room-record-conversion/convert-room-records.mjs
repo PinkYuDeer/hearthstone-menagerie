@@ -84,8 +84,12 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
       assert.ok(sourceView.resolve(reference), `${sectionLabel}: missing original observation`);
       references.push(reference);
     }
-    const inputs = resolveObservationInputs(room, section, roomRound, sourceView);
-    assert.deepEqual(inputs.diagnostics, [], `${sectionLabel}: original observation would not resolve`);
+    // A game the companion never reached has no scope and no sources; there is nothing to resolve.
+    const observations = section.records.observations;
+    if (observations.scope !== null || observations.sources.length) {
+      const inputs = resolveObservationInputs(room, section, roomRound, sourceView);
+      assert.deepEqual(inputs.diagnostics, [], `${sectionLabel}: original observation would not resolve`);
+    }
     assert.equal(own(section, 'skills'), false, `${sectionLabel}: old declaration leaves not fully converted`);
   };
   if (room.current != null) convert(room.current, gameNumber, room, `${label}.current`, 'current');
@@ -105,6 +109,7 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     ['plannedRounds', 'plannedGames'], ['baseScores', 'baseScores'], ['title', 'title'],
     ['joinCode', 'joinCode'], ['createdAt', 'createdAt'], ['settings', 'settings'], ['betaTest', 'testRoom'],
     ['betaGameAttempts', 'discardedAttempts'], ['revision', 'revision'], ['roundNumber', 'gameNumber'], ['phase', 'phase'],
+    ['closedIncomplete', 'closedIncomplete'],
   ]) if (own(room, from)) {
     assert.ok(!own(room, 'meta') || plain(room.meta), `${label}: meta must be an object`);
     assert.equal(own(room.meta, to), false, `${label}: both old and new ${to}`);
@@ -168,7 +173,7 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     game.statistics = gameStatistics(room, resolved);
     changes.statistics = (changes.statistics ?? 0) + 1;
   }
-  if (phase === 'finished') {
+  if (phase === 'finished' || phase === 'disbanded') {
     const caches = ['totals', 'winnerIds'].filter(field => own(room, field));
     const currentCaches = Object.keys(room.current ?? {}).filter(field => field !== 'records');
     if (caches.length + currentCaches.length) changes.projections = caches.length + currentCaches.length;

@@ -209,7 +209,8 @@ test('observations conversion: original and already-converted admissions rename 
       target[parts.at(-1)] = structuredClone(value);
     }
     const options = { room, roomRound: 1, label: 'stored.current', sourceView: view };
-    if (precompiled) assert.equal(convertObservationsSection(current, options), true);
+    // Only modern sealed admissions, no legacy leaves: there is nothing to compile.
+    if (precompiled) assert.equal(convertObservationsSection(current, options), false);
     const records = current.records.observations;
     records.admissions[0].kind = 'ingest_reconcile';
     const expected = structuredClone(records.admissions); expected[0].kind = 'reconcile';

@@ -1,3 +1,4 @@
+import { persistentRoom } from '#server/engine/room/records/persistence.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -200,7 +201,7 @@ test('房间HTTP：rename清洗后trackSessions持久化，提交后presence再p
   assert.equal(dissolved.status, 200);
   assert.deepEqual(dissolved.data, { deleted: true, roomId: room.id });
   assert.deepEqual(JSON.parse(h.db.prepare('SELECT state FROM account_match_history WHERE room_id=?').get(room.id).state),
-    setStored(structuredClone(before), 'phase', 'disbanded'));
+    setStored(persistentRoom(before), 'phase', 'disbanded'), 'the archive is the saved record, without the in-memory projection');
   assert.deepEqual(h.calls.slice(-2), [['archive', room.id, true], ['deleted', room.id, false]]);
 });
 
