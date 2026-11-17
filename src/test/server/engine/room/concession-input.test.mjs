@@ -39,9 +39,11 @@ test('concession registered input: judge-only bool correction survives real arch
   const finished = engine.getPrivateRoom('room'); assert.equal(stored(finished).phase, 'finished');
   assert.equal(stored(finished).games[0].records.facts.abilityInputs.length, 2);
   const reader = createGameplayAchievementReader({ animals: [rooster] });
-  assert.deepEqual(reader.events(finished).filter(row => row.id === 'eight_sided_dust').map(row => row.name), ['H']);
-  const conceded = structuredClone(finished); stored(conceded).games[0].records.facts.abilityInputs.pop();
-  assert.deepEqual(reader.events(conceded).filter(row => row.id === 'eight_sided_dust'), []);
+  // Ended games are read as production reads them: the saved room with its observation inputs resolved.
+  const saved = engine.storedRoom('room');
+  assert.deepEqual(reader.events(engine.observedRoom(saved)).filter(row => row.id === 'eight_sided_dust').map(row => row.name), ['H']);
+  const conceded = structuredClone(saved); stored(conceded).games[0].records.facts.abilityInputs.pop();
+  assert.deepEqual(reader.events(engine.observedRoom(conceded)).filter(row => row.id === 'eight_sided_dust'), []);
   const restored = new RoomEngine(engine.serialize(), options);
   assert.equal(stored(restored.getPrivateRoom('room')).games[0].records.facts.abilityInputs.length, 2);
 });

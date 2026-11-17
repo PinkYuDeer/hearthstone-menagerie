@@ -17,9 +17,9 @@ export function achievementNotification({ name, achievement, eventKey, dedupePre
   };
 }
 
-export function createAchievements({ accounts, db, accountHistory, refreshCoins }) {
+export function createAchievements({ accounts, db, accountHistory, refreshCoins, observe }) {
   const reconcileGameplayAchievements = (name = null) => {
-    const candidates = Object.values(accountHistory().rooms).flatMap(room => gameplayAchievementEvents(room))
+    const candidates = Object.values(accountHistory().rooms).flatMap(room => gameplayAchievementEvents(observe(room)))
       .filter(candidate => name === null || candidate.name.normalize('NFC') === name.normalize('NFC'))
       .sort((a, b) => Date.parse(a.earnedAt) - Date.parse(b.earnedAt));
     db.exec('BEGIN IMMEDIATE');
@@ -92,7 +92,7 @@ export function createAchievements({ accounts, db, accountHistory, refreshCoins 
   // The room command's persistExtra owns this transaction, including notification
   // callbacks. Starting another transaction here would break settlement atomicity.
   function grantRoomAchievements(room) {
-    accounts.grantGameplayAchievements(gameplayAchievementEvents(room));
+    accounts.grantGameplayAchievements(gameplayAchievementEvents(observe(room)));
     accounts.grantGodService(godServiceEvents(room));
     reconcileJudgeCertifications();
   }

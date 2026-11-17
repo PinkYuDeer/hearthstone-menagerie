@@ -26,7 +26,7 @@ async function fixture(t, { coins = false } = {}) {
   const account = await register('AchievementPlayer#1001');
   const accountHistory = () => ({ rooms: {} });
   return { db, accounts, notifications, refreshCoins, developer, account, register,
-    create: overrides => createAchievements({ accounts, db, accountHistory, refreshCoins, ...overrides }) };
+    create: overrides => createAchievements({ accounts, db, accountHistory, refreshCoins, observe: room => room, ...overrides }) };
 }
 
 test('成就装配：通知保留来源目录说明、收件人和去重键，不执行发送副作用', () => {

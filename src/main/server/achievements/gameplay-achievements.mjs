@@ -178,7 +178,7 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
         ? !isAutomaticGod && round.godResult?.boundPlayerId === instance.subject
             && instance.owner === round.godResult.playerId ? nameOf(round.godResult.judgeName) : ''
         : nameOf(players.get(instance.subject)?.name);
-      for (const row of factRecordRows({ current: round }, 'achievementClaims')) {
+      for (const row of factRecordRows(snapshot, 'achievementClaims')) {
         const report = factInput(row);
         if (factReviewState(row) === 'approved' && Number.isInteger(report.coinCap) && report.coinCap >= 18 && results.has(report.playerId)) {
           const name = nameOf(players.get(report.playerId)?.name);

@@ -185,7 +185,7 @@ export async function createServer(options = {}) {
     db: discussionDb, roomStates: () => engine.roomStates() });
   const { reconcileGameplayAchievements, reconcileCommemorativeAchievements, reconcileGodService,
     reconcileJudgeCertifications, graduateTutorial, grantRoomAchievements } = createAchievements({
-    accounts, db: discussionDb, accountHistory, refreshCoins });
+    accounts, db: discussionDb, accountHistory, refreshCoins, observe: room => engine.observedRoom(room) });
   if (authEnabled) { reconcileGameplayAchievements(); reconcileCommemorativeAchievements(); reconcileGodService(); }
   if (authEnabled) { reconcileJudgeCertifications(); accounts.reconcileAchievementNotifications(); }
   const oracleGate = createOracleGate({ ...oracleOptions, db: discussionDb });

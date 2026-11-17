@@ -12,6 +12,8 @@ import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { room, at, ids } from '#test/server/engine/room/support/fixture.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
+import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { gameplayAchievementEvents } from '#server/achievements/gameplay-achievements.mjs';
 
 // Pure admission boundary: all observations pass through the real source
 // reducer and sealed snapshot. No achievement result or automatic state is mocked.
@@ -114,4 +116,15 @@ test('coin-cap admission: invalid seal, scope, archive or failing injected id â†
   }
   assert.throws(() => pipeline(value, seal, { at, id: () => { throw new Error('injected failure'); } }), /injected failure/);
   assert.deepEqual(value, before);
+});
+
+test('archived coin cap: an ended game is read through the engine-resolved observation inputs, never the bare stored record', () => {
+  const repository = createObservationRepository(), value = input();
+  const live = stored(pipeline(value, snapshot(value), undefined, repository).room);
+  const archived = buildRoom({ id: live.id, phase: 'finished', game: live.game, players: live.players,
+    games: [{ number: live.game, confirmedAt: at, records: structuredClone(live.records),
+      results: [{ playerId: 'A', rank: 1, finalScore: 9 }] }] });
+  assert.throws(() => gameplayAchievementEvents(archived), /Invalid canonical coin-cap boundary/);
+  const engine = new RoomEngine({ rooms: { [archived.id]: archived }, sessions: {} }, { observationRepository: repository });
+  assert.deepEqual(gameplayAchievementEvents(engine.observedRoom(archived)).map(event => event.id), ['golden_miner']);
 });

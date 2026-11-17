@@ -543,6 +543,8 @@ export function queryStoredRoom(engine, roomId) {
 export function queryRoomState(engine, roomId) {
   const room = lookup(runtime(engine).state.rooms, roomId); return room ? readonly(room) : null;
 }
+/** A saved room (live or archived) with its observation inputs resolved, for readers of ended games. */
+export function queryObservedRoom(engine, room) { return observationRoom(runtime(engine), room); }
 export function queryRoomStates(engine) {
   return readonly({ ...runtime(engine).state.rooms });
 }

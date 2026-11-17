@@ -2,7 +2,7 @@
  * It neither subclasses nor delegates to the retired old room engine. */
 import { initializeEngine, restoreEngine, snapshotEngine, snapshotPersistentEngine, rollbackEngineState,
   queryRoom, querySession, queryRoomIds, queryRoomRevision, queryRoomState,
-  queryRoomStates, queryStoredRoom, querySessionStates, queryOptionalSession, rollbackRoomState, rollbackSessionStates,
+  queryRoomStates, queryObservedRoom, queryStoredRoom, querySessionStates, queryOptionalSession, rollbackRoomState, rollbackSessionStates,
   runCommand, runContainer, queryOptions, runServerCommand, runIngestCommand } from '#server/engine/room/command.mjs';
 import { randomInt } from 'node:crypto';
 import { ROOM_CONTAINER_COMMANDS, resolveRoomId, listRooms, shuffle } from '#server/engine/room/commands/rooms.mjs';
@@ -91,6 +91,7 @@ export class RoomEngine {
   /** Frozen stored record without a copy; never edit it (write through commands). */
   storedRoom(id) { return queryStoredRoom(this, id); }
   roomStates() { return queryRoomStates(this); }
+  observedRoom(room) { return queryObservedRoom(this, room); }
   findSession(token) { return queryOptionalSession(this, token); }
   sessionStates() { return querySessionStates(this); }
   /** Failed-commit rollback: restore one room (or delete) and optional sessions. */
