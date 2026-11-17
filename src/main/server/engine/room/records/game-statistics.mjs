@@ -1,8 +1,7 @@
 import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 import { observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
-/** Historical skill-impact attribution for settled rounds. Moved out of the
- * old engine so deleting skills.mjs leaves account and animal statistics
- * intact. Source: beta-new-engine-20261107 stage 08 cutover. */
+/** Skill attribution for one finished game. Settlement runs it once and freezes
+ * the numbers on the archived game (`statistics`); statistics pages only read them. */
 import { isAnimalKey, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
@@ -47,9 +46,11 @@ function archivedRuleContext(room, round) {
   if (!identifier(attemptId) || scopes.some(scope => scope.attemptId !== attemptId)
     || full.some(scope => scope.gameUuid !== full[0].gameUuid)) return null;
   const godId = round.godResult?.playerId;
-  return { ...selected,
+  /** @type {any} An archived game read as a one-game room context. */
+  const context = { ...selected,
     roster: { players: [...new Set(Object.keys(round.records?.draft?.picks ?? {}))].map(id => ({ id })),
       god: godId == null ? null : { id: godId } } };
+  return context;
 }
 
 /** Current grant semantics identify protection; a payload alone is not proof of
@@ -180,21 +181,6 @@ export function attributedEffects(room, round, nativeResults, { includeGod = fal
   return effects;
 }
 
-export const emptySkillImpact = () => ({
-  samples: 0, unknownSamples: 0, opponentSamples: 0,
-  selfPositiveSamples: 0, opponentNegativeSamples: 0,
-  averageSelfPositiveWhenScoring: null, averageOpponentNegativeWhenPenalizing: null,
-  averageSelfPositive: null, averageSelfNegative: null,
-  averageSelfNet: null,
-  averageReceivedPositive: null, averageReceivedNegative: null,
-  averageReceivedNet: null,
-  averageOpponentPositive: null, averageOpponentNegative: null,
-  averageOpponentNet: null,
-  averageOpponentPerPersonPositive: null, averageOpponentPerPersonNegative: null,
-  averageOpponentPerPersonNet: null,
-  averageOpponentCount: null,
-});
-
 /** Account impacts contain only numbers; source/recipient IDs stay internal. */
 export function accountRoundSkillImpact(room, round, result, god = false) {
   const nativeResults = new Map();
@@ -254,4 +240,23 @@ export function accountRoundSkillImpact(room, round, result, god = false) {
   impact.selfPositiveCount = impact.selfPositive > 0 ? 1 : 0;
   impact.opponentNegativeCount = penalizedOpponents.size;
   return impact;
+}
+
+/** The frozen statistics of one archived game: per-player and God account impacts and
+ * the God-free attribution used by animal statistics. `null` means the archive cannot tell. */
+export function gameStatistics(room, round) {
+  const godId = room.roster?.god?.id;
+  const known = new Set([...room.roster.players, ...(room.roster.formerPlayers ?? [])].map(player => player.id));
+  const native = new Map();
+  for (const result of round.results ?? []) {
+    if (!result || result.kind === 'god' || result.playerId === godId) continue;
+    if (known.size && !known.has(result.playerId)) continue;
+    if (!native.has(result.playerId)) native.set(result.playerId, result);
+  }
+  return {
+    effects: attributedEffects(room, round, native),
+    impacts: Object.fromEntries((round.results ?? []).filter(result => result?.playerId)
+      .map(result => [result.playerId, accountRoundSkillImpact(room, round, result)])),
+    godImpact: round.godResult?.playerId ? accountRoundSkillImpact(room, round, round.godResult, true) : null,
+  };
 }

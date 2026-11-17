@@ -1,3 +1,4 @@
+import { gameStatistics } from '#server/engine/room/records/game-statistics.mjs';
 /** @typedef {import('../records/room-record-types.js').DraftRecordPatch} DraftRecordPatch */
 /** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Settlement confirmation freezes a completed projection as a new record.
@@ -84,7 +85,7 @@ function archivedRound(room, snapshot, referees, ctx) {
     && !Object.keys(observations.watermarks).length && observations.attempt === null) {
     observations.scope = clone(ctx.scope);
   }
-  return { ...record, number: /** @type {number} */ (room.meta?.gameNumber),
+  const round = { ...record, number: /** @type {number} */ (room.meta?.gameNumber),
     rankings: snapshot.results.toSorted((left, right) => left.rank - right.rank).map(row => row.playerId),
     results: clone(snapshot.results), godResult: clone(snapshot.godResult ?? null), skillTrace: clone(snapshot.skillTrace ?? []),
     god: { ...select(room.current.god, godFields),
@@ -92,6 +93,8 @@ function archivedRound(room, snapshot, referees, ctx) {
       ...(room.roster?.god?.automatic ? { automatic: true } : {}) },
     confirmedAt: ctx.at, confirmation: { id: ctx.id(), actor: { role: ctx.actor.role, id: ctx.actor.id },
       scope: clone(ctx.scope), ...(ctx.operationId ? { operationId: ctx.operationId } : {}) } };
+  // Statistics read these frozen numbers; a finished game is never attributed again.
+  return { ...round, statistics: gameStatistics(room, round) };
 }
 /** A new round starts from pristine records; every displayed result is projected. */
 /** @returns {DraftRoom['current']} */

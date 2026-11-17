@@ -7,6 +7,7 @@ import { convertDecisionsSection } from './decisions.mjs';
 import { convertReceiptsSection } from './receipts.mjs';
 import { convertObservationsSection } from './observations.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
+import { gameStatistics } from '#server/engine/room/records/game-statistics.mjs';
 
 const steps = { draft: convertDraftSection, declarations: convertDeclarationsSection, facts: convertFactsSection,
   decisions: convertDecisionsSection, receipts: convertReceiptsSection, observations: convertObservationsSection };
@@ -158,6 +159,15 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     changes.games = 1;
   }
   if (own(room, 'lastJudgeChange')) { delete room.lastJudgeChange; changes.deleted = 1; }
+  // Statistics pages only read numbers frozen on the game; older archives get them once here,
+  // computed by the same settlement function over the game's own resolved observations.
+  for (const game of room.games ?? []) if (game?.confirmedAt && Array.isArray(game.results) && !own(game, 'statistics')) {
+    const resolved = { ...game };
+    Object.defineProperty(resolved, 'observationInputs', { value: resolveObservationInputs(room, game, game.number, sourceView),
+      enumerable: false });
+    game.statistics = gameStatistics(room, resolved);
+    changes.statistics = (changes.statistics ?? 0) + 1;
+  }
   if (phase === 'finished') {
     const caches = ['totals', 'winnerIds'].filter(field => own(room, field));
     const currentCaches = Object.keys(room.current ?? {}).filter(field => field !== 'records');

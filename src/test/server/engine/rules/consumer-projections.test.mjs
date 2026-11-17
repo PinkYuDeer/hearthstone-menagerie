@@ -11,6 +11,7 @@ import { RULES_VERSION } from '#server/engine/rules/ruleset.mjs';
 import { catalogAnimalId, CATALOG_ANIMAL_COUNT as ANIMAL_ROLE_COUNT } from '#server/engine/animal-catalog.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
+import { gameStatistics } from '#server/engine/room/records/game-statistics.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-06T12:00:00.000Z';
@@ -40,9 +41,12 @@ function history(origin = 'copy') {
     ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', borrowedAnimalKey: stored(authored).draft.godAnimalKey,
       boundPlayerId: 'A', judgeName: 'God#1234', rank: 1, baseScore: 9, skillScore: 0, adjustment: 0, finalScore: 9, trace: copy(trace) } } : {}) };
   const room = buildRoom({ id: authored.id, phase: 'settlement', title: 'synthetic history', game: 2, players: ids.map(id => ({ id, name: playerName(id) })), god: { id: 'god-seat', name: 'God#1234' }, games: [round] });
+  freeze(room);
   return { rooms: { [room.id]: room }, results() { throw new Error('Confirmed archive must not read live result projection'); } };
 }
 const archivedRoom = engine => Object.values(engine.rooms)[0];
+// Settlement freezes each game's statistics; a fixture that edits an archive freezes it again the same way.
+const freeze = room => { for (const game of stored(room).games) game.statistics = gameStatistics(room, game); return room; };
 
 test('consumer account/animal stats: native/copy/symbiosis ownership stays separate while saved totals and input remain frozen', () => {
   for (const origin of ['native', 'copy', 'symbiosis', 'god-copy']) {
@@ -75,6 +79,7 @@ test('consumer stats: bad copy target or pregrant God protection stays unknown w
     const engine = history(origin), room = archivedRoom(engine), round = stored(room).games[0];
     if (origin === 'copy') round.records.declarations.uses.find(use => use.id === 'saved-copy').payload.targetId = 'D';
     else round.skillTrace[0].effectRound = 8;
+    freeze(room);
     const before = copy(room), account = accountStats(engine, playerName('A'));
     assert.equal(account.summary.totalScore, 9);
     assert.equal(account.roleSummaries.player.skillImpact.samples, 0);
@@ -96,11 +101,13 @@ test('consumer unbound God: archived scoped manual early terminal → known zero
     scope: { roomId: room.id, roomRound: 1, attemptId: 'saved-attempt', gameUuid: null }, history: [] }];
   stored(room).records.observations = { scope: { roomId: room.id, roomRound: 1, attemptId: 'LIVE', gameUuid: 'LIVE' }, attempt: { id: 'LIVE' } };
   room.observationInputs = { scope: { roomId: room.id, roomRound: 1, attemptId: 'LIVE', gameUuid: 'LIVE' }, formal: { roomRound: 1, gameUuid: 'LIVE' } };
+  freeze(room);
   const before = copy(room), known = accountStats(engine, 'God#1234');
   assert.equal(known.roleSummaries.god.skillImpact.samples, 1);
   assert.equal(known.roleSummaries.god.skillImpact.averageSelfPositive, 0);
   assert.equal(known.summary.totalScore, 9); assert.deepEqual(room, before);
   round.records.facts.entries.push({ ...copy(round.records.facts.entries[0]), id: 'conflicting-terminal', value: { gameRound: 6 } });
+  freeze(room);
   assert.equal(accountStats(engine, 'God#1234').roleSummaries.god.skillImpact.unknownSamples, 1);
 });
 

@@ -10,7 +10,8 @@ import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, accountRoundSkillImpact, attributedEffects, emptySkillImpact } from '#server/engine/rules/index.mjs';
+import { RULE_SET } from '#server/engine/rules/index.mjs';
+import { accountRoundSkillImpact, attributedEffects } from '#server/engine/room/records/game-statistics.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 
@@ -27,13 +28,6 @@ const results = () => [
 const round = (trace, { picks = { p1: 'skunk', p2: 'mouse' }, ...extra } = {}) => ({ number: 2, rankings: ['p1', 'p2'],
   records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: request.id, status: 'approved' }] },  draft: { ...createDraftRecords(), picks }, declarations: { ...createDeclarationRecords(), uses: [request] }, facts: createFactRecords() },
   skillTrace: trace, results: results(), ...extra });
-
-test('skill impact: empty impact is all zero samples and null averages', () => {
-  const impact = emptySkillImpact();
-  assert.equal(impact.samples, 0);
-  assert.equal(impact.averageSelfPositive, null);
-  assert.equal(impact.averageOpponentNet, null);
-});
 
 test('skill impact: own positive scores and opponent penalties are attributed', () => {
   const self = accountRoundSkillImpact(room(), round([{ playerId: 'p1', delta: 2, sourceId: 'p1', requestId: 's1' }]),

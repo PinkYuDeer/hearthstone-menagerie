@@ -2,10 +2,23 @@ import { isAnimalKey } from "#server/engine/rules/ruleset.mjs";
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 const ANIMAL_NAMES = Object.freeze(Object.fromEntries(loadAllAnimals().map(animal => [animal.key, animal.catalog.name])));
 import { compareStanding } from "#server/engine/standings.mjs";
-import { accountRoundSkillImpact, emptySkillImpact } from "#server/engine/rules/adapters/skill-impact.mjs";
 
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
+const emptySkillImpact = () => ({
+  samples: 0, unknownSamples: 0, opponentSamples: 0,
+  selfPositiveSamples: 0, opponentNegativeSamples: 0,
+  averageSelfPositiveWhenScoring: null, averageOpponentNegativeWhenPenalizing: null,
+  averageSelfPositive: null, averageSelfNegative: null,
+  averageSelfNet: null,
+  averageReceivedPositive: null, averageReceivedNegative: null,
+  averageReceivedNet: null,
+  averageOpponentPositive: null, averageOpponentNegative: null,
+  averageOpponentNet: null,
+  averageOpponentPerPersonPositive: null, averageOpponentPerPersonNegative: null,
+  averageOpponentPerPersonNet: null,
+  averageOpponentCount: null,
+});
 const score = value => finite(value) ? value : 0;
 const average = (total, count) => count ? Math.round(total / count * 100) / 100 : 0;
 const normalizedName = value => typeof value === 'string' ? value.trim().normalize('NFC') : '';
@@ -58,7 +71,9 @@ function detailFor(room, round, result, god = false) {
   // Keep this attribution available to the aggregate builder without adding
   // an implementation field to the public match-detail JSON shape.
   Object.defineProperty(detail, 'kind', { value: god ? 'god' : 'player', enumerable: false });
-  Object.defineProperty(detail, 'skillImpact', { value: accountRoundSkillImpact(room, round, result, god), enumerable: false });
+  // Frozen when the game was archived; this page never re-attributes a finished game.
+  Object.defineProperty(detail, 'skillImpact', { value: (god ? round.statistics?.godImpact : round.statistics?.impacts?.[result.playerId]) ?? null,
+    enumerable: false });
   return detail;
 }
 

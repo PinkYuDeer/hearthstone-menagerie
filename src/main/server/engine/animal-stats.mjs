@@ -1,5 +1,4 @@
 import { isAnimalKey } from "#server/engine/rules/ruleset.mjs";
-import { attributedEffects } from "#server/engine/rules/adapters/skill-impact.mjs";
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 /** Read-only consumers also receive serialized state objects (test kits), not
@@ -111,7 +110,7 @@ export function animalStats(engine, animalKey) {
       }
       bucket.selections += selectedIds.size;
       if (selectedIds.size) bucket.selectedRounds++;
-      const effects = attributedEffects(room, round, nativeResults);
+      const effects = round.statistics?.effects ?? null;
       const placementParticipants = new Set([...(playerIds.size ? playerIds : nativeResults.keys())]
         .filter(id => id !== room.roster?.god?.id && !godResultIds.has(id)));
       for (const playerId of selectedIds) {

@@ -2061,6 +2061,110 @@
       "attemptId": null,
       "gameUuid": null
      }
+    },
+    "statistics": {
+     "effects": [],
+     "impacts": {
+      "fixture-000002": {
+       "selfPositive": 0,
+       "selfNegative": 0,
+       "receivedPositive": 0,
+       "receivedNegative": 0,
+       "opponentPositive": 0,
+       "opponentNegative": 0,
+       "opponentCount": 0,
+       "selfPositiveCount": 0,
+       "opponentNegativeCount": 0
+      },
+      "fixture-000003": {
+       "selfPositive": 0,
+       "selfNegative": 0,
+       "receivedPositive": 0,
+       "receivedNegative": 0,
+       "opponentPositive": 0,
+       "opponentNegative": 0,
+       "opponentCount": 0,
+       "selfPositiveCount": 0,
+       "opponentNegativeCount": 0
+      },
+      "fixture-000004": {
+       "selfPositive": 0,
+       "selfNegative": 0,
+       "receivedPositive": 0,
+       "receivedNegative": 0,
+       "opponentPositive": 0,
+       "opponentNegative": 0,
+       "opponentCount": 0,
+       "selfPositiveCount": 0,
+       "opponentNegativeCount": 0
+      },
+      "fixture-000005": {
+       "selfPositive": 0,
+       "selfNegative": 0,
+       "receivedPositive": 0,
+       "receivedNegative": 0,
+       "opponentPositive": 0,
+       "opponentNegative": 0,
+       "opponentCount": 0,
+       "selfPositiveCount": 0,
+       "opponentNegativeCount": 0
+      },
+      "fixture-000006": {
+       "selfPositive": 0,
+       "selfNegative": 0,
+       "receivedPositive": 0,
+       "receivedNegative": 0,
+       "opponentPositive": 0,
+       "opponentNegative": 0,
+       "opponentCount": 0,
+       "selfPositiveCount": 0,
+       "opponentNegativeCount": 0
+      },
+      "fixture-000007": {
+       "selfPositive": 0,
+       "selfNegative": 0,
+       "receivedPositive": 0,
+       "receivedNegative": 0,
+       "opponentPositive": 0,
+       "opponentNegative": 0,
+       "opponentCount": 0,
+       "selfPositiveCount": 0,
+       "opponentNegativeCount": 0
+      },
+      "fixture-000008": {
+       "selfPositive": 0,
+       "selfNegative": 0,
+       "receivedPositive": 0,
+       "receivedNegative": 0,
+       "opponentPositive": 0,
+       "opponentNegative": 0,
+       "opponentCount": 0,
+       "selfPositiveCount": 0,
+       "opponentNegativeCount": 0
+      },
+      "fixture-000009": {
+       "selfPositive": 0,
+       "selfNegative": 0,
+       "receivedPositive": 0,
+       "receivedNegative": 0,
+       "opponentPositive": 0,
+       "opponentNegative": 0,
+       "opponentCount": 0,
+       "selfPositiveCount": 0,
+       "opponentNegativeCount": 0
+      }
+     },
+     "godImpact": {
+      "selfPositive": 0,
+      "selfNegative": 0,
+      "receivedPositive": 0,
+      "receivedNegative": 0,
+      "opponentPositive": 0,
+      "opponentNegative": 0,
+      "opponentCount": 0,
+      "selfPositiveCount": 0,
+      "opponentNegativeCount": 0
+     }
     }
    }
   ],

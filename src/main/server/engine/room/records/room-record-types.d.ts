@@ -36,6 +36,8 @@ export interface DraftRound extends Omit<DraftRoom['current'], 'records'> {
     observations: ObservationRecords };
   number?: number; roundNumber?: number; rankings?: PlayerId[]; results?: any[]; godResult?: any; skillTrace?: any[];
   confirmedAt?: string; confirmation?: any; observationInputs?: ObservationInputs;
+  /** Frozen at settlement: account impacts and animal attribution, `null` where the archive cannot tell. */
+  statistics?: { effects: any[] | null; impacts: Record<PlayerId, any>; godImpact: any };
 }
 export interface RoomSettings {
   orderBasis?: 'round' | 'total'; skunkDamageMode?: 'single'; automaticReferee?: boolean;
