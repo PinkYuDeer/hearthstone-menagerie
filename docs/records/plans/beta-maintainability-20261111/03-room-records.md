@@ -230,6 +230,7 @@ room
   - **核验（2026-11-17，独立核验 `c376208a`）**：六项静态检查通过，冒烟 17/17，从原始副本转换再重推与基线逐字节相同；全量 3679/3682，三条红：`src/test/web/room-judge-forms.test.mjs` 的 W13、`src/test/web/room-views.test.mjs`（都用 `s.privateRoom().revision` 取版本号，`revision` 已搬进 `meta`，送上去是 `undefined`，服务端回 409），`src/test/server/dev/animal-scenarios.test.mjs`（断言 `sample.phase`，已搬进 `meta`）。不是产品问题，是测试还读旧字段；接手先修这三条，跑全量确认 0 失败。
   - **剩下的两个根字段（2026-11-17 定）**：房间号 `id` 是数据库行的主键，留在根上，不搬；验收那条按此改写。选手名单 `players` 搬进 `roster`，这是任务 4 最后一段，一个提交改完，提交前跑全量。
   - 第二十五段结果：本提交让 HTTP 视图接收路由已知的房间号，不再先取无用匿名视图；原权限、cookie 和 SSE 合同保留，六项静态与定向 47/47 通过。
+  - 核验修复结果（2026-11-17）：本提交修正三处测试读取旧版本号或阶段的位置，原断言和整局期望未改；六项静态通过，全量 3686/3686（280 文件），0 失败、取消或跳过。
 
 - [ ] **任务 5. 已结束的局**
   - 范围：归档与读取已结束局的代码（历史对局、个人战绩、动物统计、成就）；`rules/adapters/room-history.mjs`、`skill-impact.mjs`。

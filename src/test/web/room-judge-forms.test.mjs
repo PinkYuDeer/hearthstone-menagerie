@@ -99,7 +99,7 @@ test('W13 a God declaration is revoked only by the current God (transfer_god)', 
   const godJudge = s.engine.createSession({ name: 'GodJudge#1001', role: 'judge' });
   s.act('join_judge', {}, godJudge);
   s.act('transfer_god', { judgeName: godJudge.name });
-  s.engine.action(s.room.id, godJudge.token, { type: 'request_god_skill', revision: s.privateRoom().revision,
+  s.engine.action(s.room.id, godJudge.token, { type: 'request_god_skill', revision: s.privateRoom().meta.revision,
     payload: { gameRounds: [10, 12, 14], tribes: ['野兽'] } });
   const godUse = s.room.current.skills.find(use => use.actorType === 'god');
   const selector = `[data-action="revoke-skill"][data-request="${godUse.id}"]`;
