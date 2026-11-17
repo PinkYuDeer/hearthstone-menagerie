@@ -1,0 +1,48 @@
+{
+  "registrations": [
+    {
+      "id": "rank:8",
+      "kind": "fact-record",
+      "title": "实际第 8 名",
+      "status": "required",
+      "form": {
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "选手",
+            "enum": [
+              "page-id-2",
+              "page-id-3",
+              "page-id-4",
+              "page-id-5",
+              "page-id-6",
+              "page-id-7",
+              "page-id-8",
+              "page-id-9",
+              null
+            ],
+            "choicesFrom": "participants"
+          }
+        },
+        "required": [
+          "playerId"
+        ]
+      },
+      "command": {
+        "type": "rank",
+        "payload": {
+          "rank": 8
+        }
+      },
+      "values": {
+        "playerId": null
+      },
+      "subject": {},
+      "blocking": "请补全实际名次"
+    }
+  ]
+}

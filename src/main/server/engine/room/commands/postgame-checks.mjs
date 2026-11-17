@@ -39,14 +39,18 @@ function candidate(room, root) {
       || typeof row.hasTrigger !== 'boolean') fail('请先处理矛盾或待确认击杀事实', 409);
   return row;
 }
+export function canSeeCombatCheck(row, actor) {
+  return actor.role === 'judge' || actor.role === 'player' && row.ownerId === actor.playerId
+    && row.actorType !== 'god' && !row.instanceId.startsWith('symbiosis:');
+}
 /** @param {DraftRoom} room */
 function owns(room, row, ctx) {
   if (ctx.actor.role === 'judge') return;
   const owner = room.roster.players.find(player => player.id === ctx.actor.playerId && player.sessionToken === ctx.session?.token
     && (player.membership ?? 'active') === 'active');
-  if (!owner || row.ownerId !== owner.id || row.actorType === 'god' || row.instanceId.startsWith('symbiosis:')) fail('只能核对本人非上帝技能', 403);
+  if (!owner || !canSeeCombatCheck(row, ctx.actor)) fail('只能核对本人非上帝技能', 403);
 }
-function currentCheck(record, row) {
+export function currentCombatCheck(record, row) {
   const check = record && factInput(record);
   // The range is part of what the obligation accepts: a moved endpoint makes the earlier check stale.
   return check && !record.review?.invalidatedAt && check.fingerprint === row.fingerprint
@@ -82,15 +86,48 @@ function approveCoverage(work, row, check, decision, ctx) {
   writeCoverage(work, candidate, 'confirm', ctx, decision.judgeNote || '裁判核对实际击杀与完整范围', check.id);
 }
 /** @param {DraftRoom} work */
-function mutate(work, payload, ctx) {
+export function checkPostgameAction(work, payload, ctx) {
   note(payload);
   if (payload.type === 'submit_postgame_combat_check') {
     fields(payload, ['skillRequestId', 'noTrigger']);
-    const row = candidate(work, payload.skillRequestId); owns(work, row, ctx);
+    const row = candidate(work, payload.skillRequestId);
+    if (!canSeeCombatCheck(row, ctx.actor)) fail('只能核对本人非上帝技能', 403);
     if (typeof payload.noTrigger !== 'boolean' || payload.noTrigger !== !row.hasTrigger) fail('请明确核对实际触发情况', 409);
-    const claims = work.current.records.facts.coverageClaims;
     const previous = factRecordRows(work, 'coverageClaims').find(record => factInput(record).skillRequestId === row.useId);
-    if (currentCheck(previous, row) && ['pending', 'approved'].includes(factReviewState(previous))) fail('本项局后核对已提交', 409);
+    if (currentCombatCheck(previous, row) && ['pending', 'approved'].includes(factReviewState(previous))) fail('本项局后核对已提交', 409);
+    return { row, previous };
+  } else if (payload.type === 'resolve_postgame_combat_check') {
+    fields(payload, ['skillRequestId', 'approved', 'note']);
+    if (ctx.actor.role !== 'judge') fail('只有裁判可以审核赛后核对', 403);
+    const record = factRecordRows(work, 'coverageClaims').find(record => factInput(record).skillRequestId === payload.skillRequestId
+      && factReviewState(record) === 'pending');
+    const check = record?.claim, decision = record?.review;
+    if (!check || !decision) fail('没有待确认的局后击杀核对', 409);
+    if (typeof payload.approved !== 'boolean') fail('请明确确认或退回');
+    const row = payload.approved ? candidate(work, payload.skillRequestId) : null;
+    if (payload.approved && !currentCombatCheck(record, row)) fail('击杀事实或目标已更新，请重新核对', 409);
+    return { row, record };
+  } else {
+    fields(payload, ['requestId', 'slot', 'digest', 'decision', 'confirmedComplete', 'noTrigger', 'note']);
+    if (ctx.actor.role !== 'judge') fail('只有裁判可以核对完整范围', 403);
+    if (!['confirm', 'withdraw'].includes(payload.decision)) fail('请选择确认或撤回');
+    const key = JSON.stringify([payload.requestId, payload.slot]),
+       previous = work.current.records.decisions.coverageDecisions?.current?.[key];
+    const row = payload.decision === 'withdraw' && previous?.digest === payload.digest ? previous : coverageCandidate(work, payload);
+    if (coverageHash(row.scope) !== coverageHash(coverageScope(work))) fail('核对属于其他对局', 409);
+    if (payload.decision === 'confirm' && (!row.canConfirm || payload.confirmedComplete !== true
+      || typeof payload.noTrigger !== 'boolean' || payload.noTrigger !== row.noTrigger)) fail('请先补齐有限范围并明确确认触发情况', 409);
+    return { row };
+  }
+}
+/** @param {DraftRoom} work */
+function mutate(work, payload, ctx) {
+  const checked = checkPostgameAction(work, payload, ctx);
+  const { row } = checked;
+  if (payload.type === 'submit_postgame_combat_check') {
+    owns(work, row, ctx);
+    const { previous } = checked;
+    const claims = work.current.records.facts.coverageClaims;
     const id = ctx.id();
     /** @type {CoverageClaim} */
     const check = { id, skillRequestId: row.useId, instanceId: row.instanceId, playerId: row.subjectId,
@@ -117,28 +154,11 @@ function mutate(work, payload, ctx) {
     } else { claims.push(check); checks.push(decision); }
     if (ctx.actor.role === 'judge') approveCoverage(work, row, check, decision, ctx);
   } else if (payload.type === 'resolve_postgame_combat_check') {
-    fields(payload, ['skillRequestId', 'approved', 'note']);
-    if (ctx.actor.role !== 'judge') fail('只有裁判可以审核赛后核对', 403);
-    const record = factRecordRows(work, 'coverageClaims').find(record => factInput(record).skillRequestId === payload.skillRequestId
-      && factReviewState(record) === 'pending');
-    const check = record?.claim, decision = record?.review;
-    if (!check || !decision) fail('没有待确认的局后击杀核对', 409);
-    if (typeof payload.approved !== 'boolean') fail('请明确确认或退回');
-    const row = payload.approved ? candidate(work, payload.skillRequestId) : null;
-    if (payload.approved && !currentCheck(record, row)) fail('击杀事实或目标已更新，请重新核对', 409);
+    const check = checked.record.claim, decision = checked.record.review;
     Object.assign(decision, { status: payload.approved ? 'approved' : 'rejected', resolvedAt: ctx.at,
       resolvedBy: by(ctx), judgeNote: note(payload) });
     if (payload.approved) approveCoverage(work, row, check, decision, ctx);
   } else {
-    fields(payload, ['requestId', 'slot', 'digest', 'decision', 'confirmedComplete', 'noTrigger', 'note']);
-    if (ctx.actor.role !== 'judge') fail('只有裁判可以核对完整范围', 403);
-    if (!['confirm', 'withdraw'].includes(payload.decision)) fail('请选择确认或撤回');
-    const key = JSON.stringify([payload.requestId, payload.slot]),
-       previous = work.current.records.decisions.coverageDecisions?.current?.[key];
-    const row = payload.decision === 'withdraw' && previous?.digest === payload.digest ? previous : coverageCandidate(work, payload);
-    if (coverageHash(row.scope) !== coverageHash(coverageScope(work))) fail('核对属于其他对局', 409);
-    if (payload.decision === 'confirm' && (!row.canConfirm || payload.confirmedComplete !== true
-      || typeof payload.noTrigger !== 'boolean' || payload.noTrigger !== row.noTrigger)) fail('请先补齐有限范围并明确确认触发情况', 409);
     writeCoverage(work, row, payload.decision, ctx, note(payload));
     if (payload.decision === 'withdraw') for (const record of factRecordRows(work, 'coverageClaims')) {
       const check = record.review;
@@ -152,7 +172,10 @@ function mutate(work, payload, ctx) {
 function command(type, authority, allowedPhases = phases) {
   return { type, authority, phases: allowedPhases, recordPaths,
     /** @param {DraftRoom} room */
-    validate(room, payload, ctx) { mutate(cloneObservationRoom(room), payload, { ...ctx, id: () => 'validate-postgame-event' }); },
+    validate(room, payload, ctx) {
+      const { row } = checkPostgameAction(room, payload, ctx);
+      if (type === 'submit_postgame_combat_check') owns(room, row, ctx);
+    },
     /** @param {DraftRoom} room */
     write(room, payload, ctx) {
       const work = cloneObservationRoom(room); mutate(work, payload, ctx);

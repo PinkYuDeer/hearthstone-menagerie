@@ -174,6 +174,9 @@ export function projectRoom(room, derivation) {
   const transitions = [['draft', 'pregame'], ['pregame', 'playing'], ['playing', 'postgame'],
     ['playing', 'settlement'], ['postgame', 'settlement'], ['settlement', 'committed']];
   const gates = Object.fromEntries(transitions.map(([from, to]) => [`${from}->${to}`, canAdvance(godRoom, prepared, from, to)]));
+  const physical = derivation.facts.withProjection({ eliminations: [], placements: [], terminal: null });
+  const physicalReadings = kind => room.roster.players.map(({ id: playerId }) =>
+    ({ playerId, outcome: plainOutcome(physical.get(kind, { playerId })) }));
   const projectedNotices = projectSkillNotices(room, derivation, { isJudge: true, includeClosed: true });
   const executionStates = projectExecutionStates(room, derivation, { notices: projectedNotices });
   const notices = projectedNotices.filter(notice => !notice.windowClosed);
@@ -219,8 +222,7 @@ export function projectRoom(room, derivation) {
       god: { boundPlayerId: binding?.boundPlayerId ?? null, boundAtGameRound: binding?.boundAtGameRound ?? null,
         bindingSource: binding?.bindingSource ?? null, alivePlayerIds: binding?.alivePlayerIds ?? null,
         rankingsAtBinding: binding?.rankingsAtBinding ?? null, pendingEvidence: roomStates.god.pendingEvidence },
-      physicalEliminations: room.roster.players.map(player => ({ playerId: player.id, outcome: plainOutcome(
-        derivation.facts.withProjection({ eliminations: [], placements: [], terminal: null }).get('eliminationRound', { playerId: player.id })) })),
+      physicalEliminations: physicalReadings('eliminationRound'), physicalPlacements: physicalReadings('placement.final'),
       refreshRestrictions: refreshRestrictions(room, derivation, notices),
       obligations: derivation.obligationState } };
 }

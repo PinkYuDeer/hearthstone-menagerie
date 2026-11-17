@@ -1,0 +1,44 @@
+{
+  "registrations": [
+    {
+      "id": "settle:adjust:A",
+      "kind": "settlement",
+      "status": "completed",
+      "title": "裁判修正本局积分",
+      "blocking": null,
+      "subject": {
+        "playerId": "A"
+      },
+      "command": {
+        "type": "adjust",
+        "payload": {
+          "playerId": "A"
+        }
+      },
+      "form": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "title": "额外积分（可为负数）",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "note": {
+            "type": "string",
+            "title": "修正说明",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "values": {
+        "value": -1,
+        "note": "裁判修正"
+      }
+    }
+  ]
+}

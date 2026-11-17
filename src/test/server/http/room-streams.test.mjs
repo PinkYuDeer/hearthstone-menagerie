@@ -1,3 +1,4 @@
+import { buildRoom } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -155,4 +156,18 @@ test('quiet changes publish immediately and bursts merge; heartbeat rechecks aut
   assert.equal(closing.writableEnded, true);
   assert.equal(f.timeouts.size, 0);
   assert.equal(f.intervals.size, 0);
+});
+
+
+test('新房间事件按真实裁判身份发清单，不和另一位裁判或旧页面共享缓存', t => {
+  const f = fixture(t, { storedRoom: () => buildRoom({ revision: 4 }),
+    getRoomPage: (_id, token) => ({ command: token === 'judge-god' ? 'request_god_skill' : null }) });
+  const live = token => f.open(token, {}, {}, '?view=page');
+  const god = live('judge-god'), auxiliary = live('judge-helper'), retired = f.open('judge-god');
+  assert.equal(payload(god).room.command, 'request_god_skill');
+  assert.equal(payload(auxiliary).room.command, null);
+  assert.ok(!Object.hasOwn(payload(retired).room, 'command'));
+  f.streams.publish(buildRoom({ revision: 5 }));
+  assert.match(god.messages.at(-1), /^id: 5\n/);
+  assert.equal(payload(auxiliary).room.command, null);
 });

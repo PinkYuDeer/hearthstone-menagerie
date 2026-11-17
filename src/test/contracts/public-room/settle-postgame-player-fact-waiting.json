@@ -1,0 +1,108 @@
+{
+  "registrations": [
+    {
+      "subject": {
+        "playerId": "C",
+        "gameRound": 12,
+        "participant": {
+          "kind": "player",
+          "id": "A"
+        }
+      },
+      "blocking": null,
+      "id": "settle:fact:1:sample-1:edit",
+      "title": "第 1 局 · 真实击杀（待裁判核对）",
+      "kind": "fact-record",
+      "status": "waiting",
+      "command": {
+        "type": "revise_settlement_fact",
+        "payload": {
+          "factId": "sample-1",
+          "version": 1
+        }
+      },
+      "form": {
+        "type": "object",
+        "properties": {
+          "fact": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "kill",
+                  "health_loss",
+                  "armor_loss"
+                ],
+                "title": "事实类型",
+                "optionLabels": {
+                  "kill": "真实击杀",
+                  "health_loss": "实际扣血",
+                  "armor_loss": "实际扣甲"
+                }
+              },
+              "subjectId": {
+                "type": "string",
+                "choicesFrom": "participants",
+                "title": "击杀者或损失者"
+              },
+              "targetId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "choicesFrom": "participants",
+                "title": "被击杀者（击杀必填）或伤害来源"
+              },
+              "gameRound": {
+                "type": "integer",
+                "title": "游戏回合",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "value": {
+                "type": "integer",
+                "title": "实际损失；击杀填 1",
+                "minimum": 1,
+                "maximum": 999
+              },
+              "occurrence": {
+                "type": "integer",
+                "title": "同轮第几次；击杀填 1",
+                "minimum": 1,
+                "maximum": 99
+              },
+              "note": {
+                "type": "string",
+                "title": "事实说明（结算公开时可见）",
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "type",
+              "subjectId",
+              "gameRound",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "fact"
+        ],
+        "additionalProperties": false
+      },
+      "values": {
+        "fact": {
+          "type": "kill",
+          "subjectId": "C",
+          "targetId": "D",
+          "gameRound": 12,
+          "value": 1,
+          "occurrence": 1,
+          "note": "unconfirmed detail"
+        }
+      }
+    }
+  ]
+}

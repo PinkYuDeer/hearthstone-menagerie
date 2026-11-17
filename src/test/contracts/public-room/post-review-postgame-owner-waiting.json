@@ -1,0 +1,23 @@
+{
+  "registrations": [
+    {
+      "id": "review:combat:page-id-24",
+      "kind": "review",
+      "title": "核对局后击杀",
+      "subject": {
+        "playerId": "page-id-8",
+        "animalKey": "spider",
+        "useId": "page-id-24"
+      },
+      "form": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "第1–20回合；没有登记触发，请确认是否确实未触发。"
+      },
+      "blocking": "须完成局后击杀核对",
+      "status": "waiting",
+      "command": null
+    }
+  ]
+}

@@ -19,7 +19,7 @@ const recordPaths = ['current.records.facts.entries', 'current.records.receipts.
 const categories = ['rule', 'combat', 'battle', 'settlement', 'board', 'combat_evidence'];
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 /** @param {DraftRoom} room */
-function checked(room, payload, ctx, category) {
+export function checkedIngestReview(room, payload, ctx, category) {
   if (ctx.actor.role !== 'judge') fail('只有本房间裁判可以复核采集证据', 403);
   const digestField = ['board', 'combat_evidence'].includes(category) ? 'evidenceDigest' : 'digest';
   const boolean = ['combat', 'battle'].includes(category);
@@ -66,7 +66,7 @@ function checked(room, payload, ctx, category) {
 }
 /** @param {DraftRoom} work */
 function mutate(work, payload, ctx, category) {
-  const { candidate, existing, decision, data, scope, snapshotDigest, observationDigest, note } = checked(work, payload, ctx, category);
+  const { candidate, existing, decision, data, scope, snapshotDigest, observationDigest, note } = checkedIngestReview(work, payload, ctx, category);
   let factId = existing?.id ?? null;
   if (decision === 'use_current' || decision === 'withdraw' && existing) {
     const action = { operationId: payload.operationId ?? `ingest-review-${ctx.id()}`,
@@ -85,10 +85,11 @@ function mutate(work, payload, ctx, category) {
   work.current.records.decisions.ruleHistory = [...(work.current.records.decisions.ruleHistory ?? []), { ...clone(recorded),
      source: 'judge' }];
 }
+export const ingestReviewType = category => category === 'board' ? 'review_ingest_lion' : `review_ingest_${category}`;
 function command(category) {
-  return { type: category === 'board' ? 'review_ingest_lion' : `review_ingest_${category}`, authority: ['judge'], phases, recordPaths,
+  return { type: ingestReviewType(category), authority: ['judge'], phases, recordPaths,
 /** @param {DraftRoom} room */
-    validate(room, payload, ctx) { checked(room, payload, ctx, category); },
+    validate(room, payload, ctx) { checkedIngestReview(room, payload, ctx, category); },
 /** @param {DraftRoom} room */
     write(room, payload, ctx) {
       const work = cloneObservationRoom(room); mutate(work, payload, ctx, category);

@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { contractRoom, publicRoomSample } from '#test/server/support/public-room-contract.mjs';
+import { confirmEntryNotices } from '#test/server/support/room.mjs';
+
+test('实际名次按清单登记，次序与清空同步，裁判能看见冠军淘汰矛盾而观战只看到公开结果', () => {
+  const s = contractRoom();
+  s.act('draw');
+  s.act('advance');
+  s.act('choose_god_role', { animalKey: 'bear' });
+  confirmEntryNotices(s);
+  s.start();
+  const player = s.players[0], me = s.id(0), judge = s.judge;
+  const page = actor => s.engine.getRoomPage(s.room.id, actor?.token);
+  const find = (actor, id) => page(actor).registrations.find(row => row.id === id);
+  const send = (actor, row, answers = {}) => s.act(row.command.type, { ...row.command.payload, ...answers }, actor);
+  assert.ok(!find(null, 'rank:8'));
+  const rank = find(player, 'rank:8');
+  assert.equal(rank.status, 'required');
+  publicRoomSample('rank-playing-player-required', { registrations: [rank] });
+  send(player, find(player, `out:${me}`));
+  assert.equal(find(player, 'rank:8').status, 'completed');
+  assert.equal(find(player, 'rank:8').values.playerId, me);
+  assert.ok(!find(player, 'rank:1').form.properties.playerId.enum.includes(me));
+  send(judge, find(judge, `death-round:${me}`), { gameRound: 7 });
+  assert.ok(!find(player, `death-round:${me}`));
+  send(player, find(player, `undo-out:${me}`));
+  send(player, find(player, 'rank:1'), { playerId: me });
+  send(judge, find(judge, 'fact:eliminationRound'), { key: { playerId: me }, value: { gameRound: 7 }, operationId: 'rank-page-death-001' });
+  const [problem] = page(judge).display.resultConflicts;
+  assert.deepEqual(problem, { code: 'winner_eliminated', playerId: me, rank: 1, gameRound: 7 });
+  assert.deepEqual(page(null).display.resultConflicts, []);
+  send(judge, find(judge, `death-round:${me}`), { gameRound: null });
+  assert.deepEqual(page(judge).display.resultConflicts, []);
+});

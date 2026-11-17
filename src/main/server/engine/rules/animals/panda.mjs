@@ -83,7 +83,16 @@ const registrations = [
   { id: 'terminal', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'game.terminal' },
   { id: 'simultaneous-ruling', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'adjudicate_panda', validate(data, { selected, players, params, previous, fail, note }) {
+    command: 'adjudicate_panda', form({ players, playerId }) {
+       const choice = ids => ({ type: 'string', enum: ids.map(row => row.id),
+         optionLabels: Object.fromEntries(ids.map(row => [row.id, row.name])) });
+       return { type: 'object', title: '团宠同时淘汰裁定', required: ['simultaneousPlayerIds', 'overrides'], properties: {
+         simultaneousPlayerIds: { type: 'array', title: '与技能主体同时出局的选手', maxItems: 8, uniqueItems: true, items: choice(players) },
+         overrides: { type: 'array', title: '逐人修正', maxItems: 8, items: { type: 'object', required: ['playerId', 'delta'], properties: {
+           playerId: { ...choice(players.filter(row => row.id !== playerId)), title: '作用选手' },
+           delta: { type: 'integer', enum: [params.penalty, 0, params.reward], title: '修正分数' },
+           reason: { type: 'string', title: '修正原因', maxLength: 300 } } } } } };
+     }, validate(data, { selected, players, params, previous, fail, note }) {
       if (Object.keys(data).some(key => !['overrides', 'simultaneousPlayerIds'].includes(key)))
         fail('团宠仅接受同时淘汰名单及人工修正');
       const use = selected.use;

@@ -141,6 +141,10 @@ test('房间HTTP：列表/建房/短码读取与Bearer优先query、stream cooki
   assert.deepEqual(projection.mock.calls.map(call => call.arguments), [[room.id, judge.token]]);
   assert.equal(read.status, 200);
   assert.equal(read.data.room.id, room.id);
+  const page = await h.request(`/api/rooms/${room.joinCode}?view=page`, { actor: judge });
+  assert.deepEqual(page.data.room, h.engine.getRoomPage(room.id, judge.token));
+  assert.equal(page.data.streamId, read.data.streamId);
+  assert.equal(projection.mock.callCount(), 1, 'the new room endpoint does not reconstruct the retired page');
   assert.match(read.data.streamId, /^[a-f0-9]{24}$/);
   const cookie = read.headers.getSetCookie()[0];
   assert.ok(cookie.includes(`Path=/api/rooms/${room.id}/events; HttpOnly; SameSite=Lax`));

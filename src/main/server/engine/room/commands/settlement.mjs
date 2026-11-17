@@ -248,12 +248,19 @@ const settleMatch = {
   },
 };
 /** @param {DraftRoom} room */
+export function achievementOpen(room) {
+  return !(room.games ?? []).some(round => round.number === room.meta.gameNumber && round.confirmedAt);
+}
 function achievementPhase(room, payload) {
-  if ((room.games ?? []).some(round => round.number === room.meta?.gameNumber && round.confirmedAt))
-    reject('本局已经结算，不能再修改成就登记', 409);
+  if (!achievementOpen(room)) reject('本局已经结算，不能再修改成就登记', 409);
   if (payload.roundNumber !== undefined && payload.roundNumber !== room.meta?.gameNumber)
     reject('成就登记所属对局已变化，请刷新后重试', 409);
 }
+export function achievementOwner(viewer, playerId) {
+  return viewer.role === 'judge' || viewer.role === 'player' && !!viewer.playerId && viewer.playerId === playerId;
+}
+export function achievementPending(report) { return report != null && factReviewState(report) === 'pending'; }
+export function knownCoinCap(value) { return Number.isSafeInteger(value) && value >= 0 && value <= 1000; }
 const reportActor = ctx => ({ name: ctx.session?.name ?? ctx.actor.name, role: ctx.actor.role,
   playerId: ctx.actor.role === 'player' ? ctx.actor.playerId : null });
 function achievementRows(room) { return factRecordRows(room, 'achievementClaims'); }
@@ -285,7 +292,7 @@ const reportAchievement = {
     exact(payload, ['playerId', 'coinCap', 'roundNumber']); achievementPhase(room, payload);
     const own = ctx.actor.role === 'judge' ? null : participant(room, ctx.actor.playerId);
     const playerId = payload.playerId ?? own?.id;
-    if (own && playerId !== own.id) reject('只能登记自己的完赛铸币上限', 403);
+    if (!achievementOwner(ctx.actor, playerId)) reject('只能登记自己的完赛铸币上限', 403);
     if (playerId == null) reject('请选择要登记成就的选手');
     participant(room, playerId); integer(payload.coinCap, 0, 1000, '完赛铸币上限');
   },
@@ -332,7 +339,8 @@ const resolveAchievement = {
   validate(room, payload) {
     exact(payload, ['reportId', 'reportRevision', 'approved', 'note', 'roundNumber']); achievementPhase(room, payload);
     const report = achievementRows(room).find(row => factId(row) === payload.reportId);
-    if (!report || factReviewState(report) !== 'pending') reject('没有待确认的成就登记', 409);
+    if (!achievementPending(report)) reject('没有待确认的成就登记', 409);
+    if (payload.approved === true && !knownCoinCap(factInput(report).coinCap)) reject('上限数值尚未核实，请先补录实际数值', 409);
     if (payload.reportRevision !== undefined && payload.reportRevision !== factInput(report).revision)
       reject('成就登记已修改，请核对最新铸币上限后重试', 409);
     if (typeof payload.approved !== 'boolean') reject('请明确确认或退回成就登记'); noteText(payload.note);

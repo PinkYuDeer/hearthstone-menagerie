@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { observationScope, sameObservationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 /** @typedef {import('./room/records/room-record-types.js').DraftRoom} DraftRoom */
 /** @typedef {import('./room/records/fact-record-types.js').SettlementClaim} SettlementClaim */
 /** @typedef {import('./room/records/fact-record-types.js').SettlementInput} SettlementInput */
@@ -104,6 +105,21 @@ export function replaySettlementFactAction(room, payload, context, fail) {
   return replayedOperation(room, payload, operationIdentity(payload, context, fail), fail);
 }
 
+/** The page and admission use the same value-independent gate. Versions and user answers are checked at submission.
+ * @param {DraftRoom} room
+ * @param {SettlementClaim | undefined} record */
+export function supplementRefusal(room, context, type, record, decision) {
+  if (!['postgame', 'settlement'].includes(room.meta.phase)) return [409, '请在局后或结算时补充事实'];
+  if (room.games.some(game => game.number === room.meta.gameNumber && game.confirmedAt)) return [409, '本局已经归档'];
+  if (type === 'submit_settlement_fact') return context.isJudge || !context.playerId ? [403, '补充事实须由本房间选手本人提交'] : null;
+  if (!record) return [404, '补充事实不存在'];
+  if (!context.isJudge && (!context.playerId || record.submitter.playerId !== context.playerId)) return [403, '只能更正或撤回自己提交的事实'];
+  if (record.scope && !sameObservationScope(record.scope, observationScope(room))) return [409, '结算补充事实范围已变化'];
+  if (decision?.status === 'withdrawn') return [409, '已撤回的事实不能再修改，请重新提交'];
+  if (type === 'review_settlement_fact' && !context.isJudge) return [403, '只有本房间裁判可以核对事实'];
+  return null;
+}
+
 /** Manual claims are deliberately outside the automatic evidence and scoring arrays. */
 /** @param {DraftRoom} room */
 export function applySettlementFactAction(room, payload, context, fail, { now = () => new Date().toISOString(), id = randomUUID } = {}) {
@@ -112,16 +128,14 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
   if (replay) return replay;
   const { actor, actorKey, fingerprint } = operation;
   const operations = room.current.records.receipts.settlementFactOperations ?? [];
-  if (!['postgame', 'settlement'].includes(room.meta?.phase)) fail('请在局后或结算时补充事实', 409);
   const records = room.current.records.facts.settlementClaims;
   const decisions = room.current.records.decisions.reportReviews.settlementClaims ?? [];
-  /** @type {SettlementClaim|undefined} */
-  let record;
-  /** @type {import('./room/records/decision-record-types.js').SettlementClaimReview | undefined} */
-  let decision;
+  let record = records.find(value => value.id === payload.factId);
+  let decision = decisions.find(row => row.id === payload.factId);
+  const refused = supplementRefusal(room, context, payload.type, record, decision);
+  if (refused) return fail(refused[1], refused[0]);
   const at = now();
   if (payload.type === 'submit_settlement_fact') {
-    if (context.isJudge || !context.playerId) fail('补充事实须由本房间选手本人提交', 403);
     const fact = factValue(room, payload.fact, fail);
     noDuplicate(records, room, context.playerId, fact, null, fail);
     record = { id: id(), schema: 1, source: 'player_supplement', roundNumber: /** @type {number} */ (room.meta?.gameNumber),
@@ -131,17 +145,10 @@ export function applySettlementFactAction(room, payload, context, fail, { now = 
     audit(record, decision, 'submitted', actor, at, '', id);
     records.push(record);
   } else {
-    record = records.find(value => value.id === payload.factId);
-    if (!record) return fail('补充事实不存在', 404);
-    const factId = record.id;
-    decision = decisions.find(row => row.id === factId);
-    if (!decision) throw new Error('Supplemental fact is missing its decision record');
-    if (!context.isJudge && record.submitter.playerId !== context.playerId) fail('只能更正或撤回自己提交的事实', 403);
+    if (!record || !decision) throw new Error('Supplemental fact is missing its claim or decision record');
     if (!Number.isSafeInteger(payload.version) || payload.version !== record.version) fail('这条事实已更新，请刷新后重新核对', 409);
-    if (decision.status === 'withdrawn') fail('已撤回的事实不能再修改，请重新提交', 409);
     const nextFact = payload.fact === undefined ? record.fact : factValue(room, payload.fact, fail);
     if (payload.type === 'revise_settlement_fact' && payload.fact === undefined) fail('请填写更正后的事实');
-    if (payload.type === 'review_settlement_fact' && !context.isJudge) fail('只有本房间裁判可以核对事实', 403);
     if (payload.type === 'review_settlement_fact' && typeof payload.approved !== 'boolean') fail('请选择确认或退回事实');
     const note = cleanText(payload.note, '核对或撤回说明', fail,
       { required: payload.type === 'review_settlement_fact' || payload.type === 'withdraw_settlement_fact' });

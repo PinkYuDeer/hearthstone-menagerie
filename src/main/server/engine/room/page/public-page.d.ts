@@ -9,7 +9,12 @@ export interface PageScore {
   penalty: number | null; total: number | null;
   details: { label: string; delta: number }[]; note: string;
 }
+interface PlacementMeasurement { playerId: string; rank: number | null; gameRound: number }
+export type ResultConflict = { code: 'winner_eliminated'; playerId: string; rank: number; gameRound: number }
+  | ({ code: 'elimination_after_terminal'; terminalRound: number } & PlacementMeasurement)
+  | { code: 'elimination_order_disagrees'; earlier: PlacementMeasurement; later: PlacementMeasurement };
 export interface PageDisplay {
+  resultConflicts: ResultConflict[];
   viewingAs: { role: PageViewer['role']; playerId: string | null };
   roomId: string; title: string; stage: DecisionPhase; gameNumber: number | null; plannedGames: number | null; revision: number;
   participants: { id: string; name: string; seat: number | null; number: number | null; connected: boolean; animalKey: string | null;

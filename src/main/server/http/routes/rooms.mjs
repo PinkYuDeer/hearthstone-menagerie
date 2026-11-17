@@ -19,6 +19,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
 
   return async function handle(request, response, url) {
     const path = url.pathname;
+    const render = url.searchParams.get('view') === 'page' ? (id, token) => engine.getRoomPage(id, token) : viewRoom;
     if (path === '/api/rooms') {
       if (request.method === 'GET') {
         json(response, 200, { rooms: engine.listRooms() });
@@ -28,7 +29,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
         requireBattleTag(engine.session(bearer(request)));
         const payload = await bodyJson(request);
         const room = await transaction(() => engine.createRoom(bearer(request), payload), room => synchronizePresence(room.id));
-        json(response, 201, { room: viewRoom(room.id, bearer(request)) });
+        json(response, 201, { room: render(room.id, bearer(request)) });
         return true;
       }
       json(response, 405, { error: '请求方法不支持' });
@@ -101,12 +102,12 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
         startJudgeTestBots(engine, id, actor);
         return engine.getRoom(id);
       }, room => publish(room), { trackSessions: true });
-      json(response, 200, { room: viewRoom(id, bearer(request)) });
+      json(response, 200, { room: render(id, bearer(request)) });
       return true;
     }
     if (!subroute && request.method === 'GET') {
       const token = bearer(request) ?? url.searchParams.get('token');
-      const room = viewRoom(id, token);
+      const room = render(id, token);
       const streamId = setStreamCookie(request, response, id, token);
       json(response, 200, { room, ...(streamId ? { streamId } : {}) });
       return true;
@@ -177,7 +178,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
             archiveRoom(id, archive);
           }
         } });
-        json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: viewRoom(id, bearer(request)),
+        json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: render(id, bearer(request)),
           ...(payload.type === 'refresh_animal' ? { refreshCoinWallet: refreshCoins.wallet(request.account.id) } : {}) });
         return true;
       };

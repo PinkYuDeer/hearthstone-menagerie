@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { room, physicalFact, ids, sessions, at } from '#test/server/engine/room/support/fixture.mjs';
+import { setStored } from '#test/server/support/room-builder.mjs';
+import { publicRoomSample } from '#test/server/support/public-room-contract.mjs';
+
+function fixture() {
+  const input = room({ phase: 'postgame' });
+  setStored(input, 'plannedGames', 1);
+  for (const [i, playerId] of ids.entries()) {
+    physicalFact(input, 'placement.final', { playerId }, { rank: i + 1 }, `rank-${playerId}`);
+    if (i) physicalFact(input, 'eliminationRound', { playerId }, { gameRound: 20 - i }, `death-${playerId}`);
+  }
+  physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 19 });
+  let serial = 0, requests = 0;
+  const engine = new RoomEngine({ rooms: { room: input }, sessions: sessions() }, { now: () => at, id: () => `sample-${++serial}` });
+  const page = token => engine.getRoomPage('room', token);
+  const rows = token => page(token).registrations.filter(row => row.id.startsWith('settle:'));
+  const find = (token, type, playerId) => rows(token).find(row => row.command?.type === type && (!playerId || row.subject.playerId === playerId));
+  const send = (token, { type, payload }, fields = {}) => engine.action('room', token, { type, ...payload, ...fields,
+    revision: engine.roomRevision('room'), operationId: `settle-page-command-${++requests}` });
+  return { page, rows, find, send };
+}
+const judge = 'judge', owner = 'player-A', peer = 'player-B';
+
+test('supplement submission → private review → public approved fact; edit and withdrawal change only the current version', () => {
+  const f = fixture();
+  const add = f.rows(owner).find(row => row.command?.type === 'submit_settlement_fact' && row.values.fact.type === 'kill');
+  assert.equal(add.status, 'available');
+  assert.ok(add.form.properties.fact.required.includes('targetId'));
+  assert.equal(f.find(judge, 'submit_settlement_fact'), undefined);
+  f.send(owner, add.command, { fact: { ...add.values.fact, subjectId: 'C', targetId: 'D', gameRound: 12, note: 'unconfirmed detail' } });
+  const edit = f.find(owner, 'revise_settlement_fact');
+  assert.equal(edit.status, 'waiting');
+  assert.deepEqual(edit.subject.participant, { kind: 'player', id: 'A' });
+  publicRoomSample('settle-postgame-player-fact-waiting', { registrations: [edit] });
+  for (const token of [peer, null]) assert.doesNotMatch(JSON.stringify(f.rows(token)), /unconfirmed detail/);
+  f.send(judge, f.page(judge).control.command);
+  const review = f.find(judge, 'review_settlement_fact');
+  assert.equal(review.status, 'required');
+  assert.ok(review.blocking);
+  assert.equal(f.page(judge).control.command, null);
+  assert.equal(f.find(judge, 'add_overtime'), undefined);
+  f.send(judge, review.command, { fact: { ...review.values.fact, note: 'verified detail' }, approved: true, note: 'internal review note' });
+  const visible = f.rows(null).find(row => row.values?.fact?.note === 'verified detail');
+  assert.equal(visible.status, 'completed');
+  assert.equal(visible.command, null);
+  const { subject, title, status, values, command } = visible;
+  publicRoomSample('settle-settlement-observer-approved-fact', { registrations: [{ subject, title, status, values, command }] });
+  assert.doesNotMatch(JSON.stringify(f.rows(null)), /unconfirmed detail|internal review note|history|sessionToken/);
+  const change = f.find(owner, 'revise_settlement_fact');
+  assert.deepEqual(change.form.properties.fact.properties.type.enum, ['kill', 'health_loss', 'armor_loss']);
+  f.send(owner, change.command, { fact: { ...change.values.fact, type: 'armor_loss', value: 6, gameRound: 13 } });
+  assert.doesNotMatch(JSON.stringify(f.rows(null)), /verified detail/);
+  f.send(judge, f.find(judge, 'review_settlement_fact').command, { approved: false, note: 'needs proof' });
+  const rejected = f.find(owner, 'revise_settlement_fact');
+  assert.equal(rejected.status, 'available');
+  assert.match(rejected.title, /实际扣甲（已退回）：needs proof/);
+  f.send(owner, f.find(owner, 'withdraw_settlement_fact').command, { note: 'wrong game' });
+  assert.equal(f.find(owner, 'withdraw_settlement_fact'), undefined);
+  assert.match(f.rows(owner).find(row => row.values?.fact?.note === 'verified detail').title, /撤回/);
+});
+
+test('optional coin cap remains owner/judge-only after confirmation and after archival; explicit settlement choices really run', () => {
+  const f = fixture();
+  assert.equal(f.find(judge, 'adjust'), undefined);
+  const cap = f.find(owner, 'report_achievement');
+  assert.equal(cap.blocking, null);
+  f.send(owner, cap.command, { coinCap: 873 });
+  assert.equal(f.find(owner, 'report_achievement').status, 'waiting');
+  assert.equal(f.find(owner, 'resolve_achievement_report'), undefined);
+  for (const token of [peer, null]) assert.doesNotMatch(JSON.stringify(f.rows(token)), /873/);
+  f.send(judge, f.page(judge).control.command);
+  assert.equal(f.page(judge).control.command.type, 'confirm_settlement', 'optional coin cap never blocks the archive');
+  const resolve = f.find(judge, 'resolve_achievement_report');
+  assert.match(resolve.title, /873/);
+  f.send(judge, resolve.command, { approved: true, note: 'reviewed' });
+  const confirmed = f.find(owner, 'report_achievement');
+  assert.equal(confirmed.status, 'completed');
+  publicRoomSample('settle-settlement-player-coin-completed', { registrations: [confirmed] });
+  assert.equal(f.find(peer, 'adjust'), undefined);
+  const adjust = f.find(judge, 'adjust', 'A');
+  assert.equal(adjust.kind, 'settlement');
+  assert.equal(adjust.status, 'available');
+  publicRoomSample('settle-settlement-judge-adjust-available', { registrations: [adjust] });
+  f.send(judge, adjust.command, { value: -1, note: '裁判修正' });
+  const adjusted = f.find(judge, 'adjust', 'A');
+  assert.equal(adjusted.status, 'completed');
+  assert.deepEqual(adjusted.values, { value: -1, note: '裁判修正' });
+  publicRoomSample('settle-settlement-judge-adjust-completed', { registrations: [adjusted] });
+  const back = f.find(judge, 'back_to_results');
+  assert.ok(back.confirmation);
+  f.send(judge, back.command);
+  assert.equal(f.page(judge).display.stage, 'postgame');
+  f.send(judge, f.page(judge).control.command);
+  f.send(judge, f.page(judge).control.command);
+  assert.equal(f.page(judge).display.stage, 'finished');
+  const archived = f.rows(owner).find(row => row.values?.coinCap === 873);
+  assert.equal(archived.status, 'completed');
+  assert.equal(archived.command, null);
+  for (const token of [peer, null]) assert.doesNotMatch(JSON.stringify(f.rows(token)), /873/);
+  const overtime = f.find(judge, 'add_overtime');
+  assert.ok(overtime.confirmation);
+  f.send(judge, overtime.command);
+  assert.equal(f.page(judge).display.stage, 'ban');
+  const finish = f.find(judge, 'finish_match');
+  assert.ok(finish.confirmation);
+  f.send(judge, finish.command);
+  assert.equal(f.page(judge).display.stage, 'finished');
+  assert.equal(f.rows(owner).find(row => row.values?.coinCap === 873).command, null);
+});

@@ -29,15 +29,29 @@ const actor = ctx => ({ role: ctx.actor.role, id: ctx.actor.id, name: ctx.sessio
 function early(room, payload, ctx) {
   exact(payload, ['decision', 'gameRound', 'evidenceDigest', 'confirmedComplete', 'note']);
   if (!['confirm', 'withdraw'].includes(payload.decision)) fail('请选择确认或撤回提前终局');
-  const candidate = room.current.earlyGameEndConfirmation;
-  if (!candidate || candidate.evidenceDigest !== payload.evidenceDigest || candidate.gameRound !== payload.gameRound
-    || candidate.scope && !sameScope(candidate.scope, ctx.scope)) fail('本局终点或事实已变化，请刷新后核对', 409);
+  const candidate = checkEarlyCandidate(room, payload, ctx);
   if (payload.decision === 'confirm' && payload.confirmedComplete !== true) fail('请明确确认完整八人终局及淘汰时点');
   return { candidate, note: note(payload.note) };
 }
 /** @param {DraftRoom} room */
+export function checkEarlyCandidate(room, payload, ctx) {
+  const candidate = room.current.earlyGameEndConfirmation;
+  if (!candidate || candidate.evidenceDigest !== payload.evidenceDigest || candidate.gameRound !== payload.gameRound
+    || candidate.scope && !sameScope(candidate.scope, ctx.scope)) fail('本局终点或事实已变化，请刷新后核对', 409);
+  return candidate;
+}
+/** @param {DraftRoom} room */
 function animalDecision(room, payload, ctx, commandType = 'adjudicate_panda') {
   exact(payload, ['requestId', 'playerId', 'instanceId', 'payload', 'note']);
+  const { use, review, grant, definition, registration, previous } = animalDecisionSource(room, payload, ctx, commandType);
+  const data = payload.payload;
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length) fail('请填写有效裁定');
+  const result = registration.validate(data, { selected: { use, playerId: grant.subject }, players: room.roster.players,
+    params: definition.params, previous, fail, note });
+  return { use, review, grant, ...result, note: note(payload.note) };
+}
+/** @param {DraftRoom} room */
+export function animalDecisionSource(room, payload, ctx, commandType) {
   const supports = definition => definition?.registrations?.find(row => row.command === commandType);
   let use = null, review = null, identity = null;
   if (payload.requestId != null) {
@@ -56,25 +70,27 @@ function animalDecision(room, payload, ctx, commandType = 'adjudicate_panda') {
     && (!identity || grant.owner === (identity.actorType === 'god' ? identity.ownerId : identity.playerId)
       && (grant.origin === 'symbiosis') === (identity.actorType === 'god')));
   if (grants.length !== 1) fail('请明确选择唯一实际技能来源', 409);
-  const grant = grants[0], data = payload.payload;
-  if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length) fail('请填写有效裁定');
+  const grant = grants[0];
   const definition = RULE_SET.animals.find(row => row.key === grant.animalKey), registration = supports(definition);
   const previous = (room.current.records.decisions.ruleHistory ?? []).findLast(row => row.kind === 'panda_adjudication'
     && row.instanceId === grant.instanceId && sameScope(row.scope, ctx.scope));
-  const result = registration.validate(data, { selected: { use, playerId: grant.subject }, players: room.roster.players,
-    params: definition.params, previous, fail, note });
-  return { use, review, grant, ...result, note: note(payload.note) };
+  return { use, review, grant, definition, registration, previous };
 }
 /** @param {DraftRoom} room */
 function penalty(room, payload, ctx) {
   exact(payload, ['penaltyId', 'active', 'note', 'version']);
+  const result = penaltyCandidate(room, payload, ctx);
+  if (typeof payload.active !== 'boolean') fail('请明确保留或撤回罚分');
+  return { ...result, note: note(payload.note, true) };
+}
+/** @param {DraftRoom} room */
+export function penaltyCandidate(room, payload, ctx) {
   const stored = room.observationInputs?.penalties?.find(row => row.id === payload.penaltyId);
   const record = stored ?? room.current.ruleProjection?.executionPenalties?.find(row => row.id === payload.penaltyId && row.source === 'rules');
   const sourceScope = stored ? room.observationInputs?.scope : record?.scope;
   if (!record || !sameScope(sourceScope, ctx.scope) || !record.obligationBindings?.length) fail('罚分来源或范围已变化，不能补造义务绑定', 409);
   const previousReview = room.current.records.decisions.executionPenaltyReviews.find(row => row.id === record.id);
   if (payload.version !== undefined && payload.version !== (previousReview?.version ?? record.version ?? 1)) fail('罚分决定已变化，请刷新后复核', 409);
-  if (typeof payload.active !== 'boolean') fail('请明确保留或撤回罚分');
   const definition = RULE_SET.constraints.find(row => row.penalty.requirement === record.requirement && row.penalty.delta === record.delta);
   if (!definition) fail('罚分种类不受当前规则支持');
   // Current bindings must identify the original source exactly. A retired source
@@ -96,7 +112,7 @@ function penalty(room, payload, ctx) {
     if (expected.obligationBindings.some(binding => !record.obligationBindings.some(original => original.key === binding.key
       && original.digest === binding.digest && original.generation === binding.generation))) fail('罚分义务来源已变化，请明确复核旧代', 409);
   }
-  return { record, previousReview, note: note(payload.note, true), obligations };
+  return { record, previousReview, rule: definition, obligations };
 }
 /** @param {(room: DraftRoom, payload: any, ctx: any, checked: any) => import('../records/room-record-types.js').DraftRecordPatch} mutate */
 function definition(type, authority, recordPaths, check, mutate, allowedPhases = phases) {
@@ -113,6 +129,12 @@ function definition(type, authority, recordPaths, check, mutate, allowedPhases =
 function affordability(room, payload) {
   exact(payload, ['requestId', 'playerId', 'gameRound', 'acceptedCannotUpgrade', 'evidenceDigest', 'note']);
   if (typeof payload.acceptedCannotUpgrade !== 'boolean') fail('请选择裁判复核结论');
+  const record = affordabilityCandidate(room, payload);
+  return { record, note: note(payload.note), reviewedValue: { canUpgrade: false,
+    exceptionAccepted: payload.acceptedCannotUpgrade, shortfall: record.value.shortfall ?? null } };
+}
+/** @param {DraftRoom} room */
+export function affordabilityCandidate(room, payload) {
   const use = declarationUses(room).find(row => row.id === payload.requestId);
   if (!use || declarationReview(room, use)?.status !== 'approved' || use.withdrawal.active || use.kind === 'copy') fail('请选择当前有效的小猫或兔子声明', 409);
   let animalKey; try { animalKey = animalForUse(room, use); } catch { fail('升本技能授予来源不明确', 409); }
@@ -130,8 +152,7 @@ function affordability(room, payload) {
   if (rows.length !== 1) fail('没有当前回合的升本能力事实', 409);
   const record = rows[0];
   if (record.kind !== 'tavern.affordability' || record.value.canUpgrade !== false) fail('当前升本能力事实不是无法升本', 409);
-  return { record, note: note(payload.note), reviewedValue: { canUpgrade: false,
-    exceptionAccepted: payload.acceptedCannotUpgrade, shortfall: record.value.shortfall ?? null } };
+  return record;
 }
 const commands = [
   definition('review_formal_upgrade_affordability', ['judge'],

@@ -1,0 +1,28 @@
+{
+  "registrations": [
+    {
+      "subject": {
+        "playerId": "C",
+        "gameRound": 12,
+        "participant": {
+          "kind": "player",
+          "id": "A"
+        }
+      },
+      "title": "第 1 局 · 真实击杀（已确认）",
+      "status": "completed",
+      "values": {
+        "fact": {
+          "type": "kill",
+          "subjectId": "C",
+          "targetId": "D",
+          "gameRound": 12,
+          "value": 1,
+          "occurrence": 1,
+          "note": "verified detail"
+        }
+      },
+      "command": null
+    }
+  ]
+}

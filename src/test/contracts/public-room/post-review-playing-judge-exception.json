@@ -1,0 +1,42 @@
+{
+  "registrations": [
+    {
+      "id": "review:afford:page-id-25:page-id-55",
+      "kind": "review",
+      "title": "核对无法升本例外",
+      "subject": {
+        "playerId": "page-id-3",
+        "gameRound": 2,
+        "useId": "page-id-25"
+      },
+      "command": {
+        "type": "review_formal_upgrade_affordability",
+        "payload": {
+          "requestId": "page-id-25",
+          "playerId": "page-id-3",
+          "gameRound": 2
+        }
+      },
+      "status": "available",
+      "blocking": null,
+      "form": {
+        "type": "object",
+        "properties": {
+          "acceptedCannotUpgrade": {
+            "title": "接受无法升本例外",
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "title": "核对说明",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "acceptedCannotUpgrade"
+        ],
+        "description": "第2回合GuardPlayer1#1001无法升本；金币差额：7。"
+      }
+    }
+  ]
+}

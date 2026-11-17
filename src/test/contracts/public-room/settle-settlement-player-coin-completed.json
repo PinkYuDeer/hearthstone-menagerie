@@ -1,0 +1,39 @@
+{
+  "registrations": [
+    {
+      "id": "settle:cap:1:A",
+      "kind": "fact-record",
+      "subject": {
+        "playerId": "A"
+      },
+      "blocking": null,
+      "title": "第 1 局 · 完赛铸币上限（已确认）",
+      "status": "completed",
+      "form": {
+        "type": "object",
+        "properties": {
+          "coinCap": {
+            "type": "integer",
+            "title": "完赛时的实际铸币上限（仅本人和裁判可见）",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "coinCap"
+        ],
+        "additionalProperties": false
+      },
+      "values": {
+        "coinCap": 873
+      },
+      "command": {
+        "type": "report_achievement",
+        "payload": {
+          "playerId": "A",
+          "roundNumber": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,3 +1,6 @@
+import { reviewRegistrations } from './reviews.mjs';
+import { settlementRegistrations } from './settlements.mjs';
+import { placementRegistrations } from './placements.mjs';
 import { inputRegistrations } from './ability-inputs.mjs';
 import { executionRegistrations } from './execution.mjs';
 import { declarationRegistrations } from './declarations.mjs';
@@ -16,6 +19,9 @@ export function roomPage(room, viewer, offer, options, lookupCommand) {
     ...declarationRegistrations(room, viewer, offer, options),
     ...executionRegistrations(room, viewer, offer, options),
     ...inputRegistrations(room, viewer, offer, options),
+    ...settlementRegistrations(room, viewer, offer, options, lookupCommand),
+    ...reviewRegistrations(room, viewer, offer, options),
+    ...placementRegistrations(room, viewer, offer),
     ...factRegistrations(room, offer),
     ...waiverRegistrations(room, viewer, control, lookupCommand, options),
   ];

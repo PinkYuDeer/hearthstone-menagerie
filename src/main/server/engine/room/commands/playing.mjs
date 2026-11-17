@@ -19,14 +19,31 @@ function participant(room, id) {
   if (!person) fail('该选手不在本房间');
   return person;
 }
-function registrar(room, ctx) {
-  if (ctx.actor.role === 'judge') return;
-  if (ctx.actor.role !== 'player' || !room.roster.players.some(player => player.id === ctx.actor.playerId)) fail('请先以选手身份加入本房间', 403);
-  if (room.meta?.phase !== 'playing') fail('对局后更正须由本房间裁判登记', 403);
+export function placementRefusal(room, actor) {
+  if (actor.role === 'judge') return null;
+  if (actor.role !== 'player' || !room.roster.players.some(player => player.id === actor.playerId)) return '请先以选手身份加入本房间';
+  return room.meta.phase === 'playing' ? null : '对局后更正须由本房间裁判登记';
 }
+function registrar(room, ctx) {
+  const reason = placementRefusal(room, ctx.actor);
+  if (reason) fail(reason, 403);
+}
+/** All editing options describe recorded physical results, not ability-adjusted standings. */
 /** @param {DraftRoom} room */
 const orderOf = room => [...(room.current.records.facts.physicalPlacements ?? Array(8).fill(null))];
-const eliminated = room => orderOf(room).slice(1).reverse().filter(Boolean);
+export const eliminated = room => orderOf(room).slice(1).reverse().filter(Boolean);
+export const rankAvailable = (room, rank, playerId) => !orderOf(room).some((id, index) => id === playerId && index !== rank - 1);
+export function eliminationRefusal(room, playerId) {
+  const order = orderOf(room);
+  if (order.includes(playerId)) return '该选手已登记名次，请先撤回或更正原记录';
+  if (!order.slice(1).some(id => id == null)) return '全部出局名次已登记，请等待核对完赛';
+  return null;
+}
+export function bindingRefusal(room) {
+  if (room.meta.gameNumber !== 1) return '后续局按累计总积分自动确定共生对象';
+  if (room.current.records.decisions.godBinding || room.current.god?.boundPlayerId) return '本局共生对象已经确认，不能更改';
+  return null;
+}
 function orderedEliminations(room, ids) {
   const order = [orderOf(room)[0] ?? null, ...Array(7).fill(null)];
   ids.forEach((id, index) => { order[7 - index] = id; });
@@ -92,7 +109,7 @@ const commands = [
   command('rank', ['judge', 'player'], (room, payload, ctx) => {
     exact(payload, ['rank', 'playerId']); registrar(room, ctx); integer(payload.rank, 1, 8, '名次');
     if (payload.playerId !== null) participant(room, payload.playerId);
-    if (payload.playerId != null && orderOf(room).some((id, index) => id === payload.playerId && index !== payload.rank - 1))
+    if (payload.playerId != null && !rankAvailable(room, payload.rank, payload.playerId))
       fail('该选手已登记其他名次，请先清除原名次', 409);
   }, (room, payload, ctx) => {
     const order = orderOf(room), previous = [...order]; order[payload.rank - 1] = payload.playerId;
@@ -103,8 +120,8 @@ const commands = [
   }, placementPaths),
   command('record_elimination', ['judge', 'player'], (room, payload, ctx) => {
     exact(payload, ['playerId']); registrar(room, ctx); participant(room, payload.playerId);
-    if (orderOf(room).includes(payload.playerId)) fail('该选手已登记名次，请先撤回或更正原记录', 409);
-    if (!orderOf(room).slice(1).some(id => id == null)) fail('全部出局名次已登记，请等待核对完赛', 409);
+    const reason = eliminationRefusal(room, payload.playerId);
+    if (reason) fail(reason, 409);
   }, (room, payload, ctx) => {
     const order = orderOf(room), previous = [...order];
     for (let index = 7; index >= 1; index--) if (order[index] == null) { order[index] = payload.playerId; break; }
@@ -153,8 +170,8 @@ const commands = [
   { type: 'bind_god', authority: ['judge'], phases: ['playing'], recordPaths: ['current.records.decisions.godBinding'],
     validate(room, payload) {
       exact(payload, ['playerId', 'gameRound', 'rankings', 'alivePlayerIds']);
-      if (room.meta?.gameNumber !== 1) fail('后续局按累计总积分自动确定共生对象', 409);
-      if (room.current.records.decisions.godBinding || room.current.god?.boundPlayerId) fail('本局共生对象已经确认，不能更改', 409);
+      const reason = bindingRefusal(room);
+      if (reason) fail(reason, 409);
       if (payload.gameRound !== 8) fail('首局共生只能在第 8 回合开始时确认', 409);
       const order = payload.rankings ?? (payload.playerId == null ? payload.alivePlayerIds : undefined);
       if (order != null) {

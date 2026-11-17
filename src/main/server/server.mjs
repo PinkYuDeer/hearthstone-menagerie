@@ -227,6 +227,7 @@ export async function createServer(options = {}) {
   const maxSseBufferBytes = options.maxSseBufferBytes ?? 512 * 1024;
   const maxSsePendingEvents = options.maxSsePendingEvents ?? 8;
   const roomStreams = createRoomStreams({ storedRoom, actorForToken, viewerFor, refreshRoomProjection,
+    getRoomPage: (id, token) => engine.getRoomPage(id, token),
     getRoom: (id, token) => engine.getRoom(id, token), accountLive: request => accountHttp.live(request), bearer,
     onConnected: (id, actor, response) => roomPresence.connected(id, actor, response),
     onDisconnected: (id, actor, response) => roomPresence.disconnected(id, actor, response),

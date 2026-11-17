@@ -55,6 +55,17 @@ function scoreRows(results, godResult) {
   }));
 }
 
+/** Only the contradictory measurements are shown; source documents and private provenance stay server-side. */
+function resultConflicts(rows = []) {
+  const measured = ({ playerId, rank, gameRound }) => ({ playerId, rank, gameRound });
+  return rows.map(row => {
+    if (row.code === 'elimination_order_disagrees') {
+      return { code: row.code, earlier: measured(row.earlier), later: measured(row.later) };
+    }
+    return { code: row.code, ...measured(row), ...(row.terminalRound != null && { terminalRound: row.terminalRound }) };
+  });
+}
+
 /** @param {DisplayRoom} room
  * @param {import('./public-page.js').PageViewer} viewer Already authenticated by the room boundary.
  * @param {object} [_options]
@@ -100,6 +111,7 @@ export function pageDisplay(room, viewer, _options = {}) {
     plannedGames: meta.plannedGames ?? null,
     revision: meta.revision ?? 0,
     viewingAs,
+    resultConflicts: judge ? resultConflicts(current.ruleProjection?.lifecycle?.physicalConflicts) : [],
     participants,
     referees: (roster.judges ?? []).map(referee => ({ id: referee.id, name: referee.name ?? '' })),
     symbiosis: god ? {
