@@ -4,7 +4,7 @@
  * execution/notification conclusions are never rewritten by these commands. */
 import { appendFactHistory } from '#server/engine/room/records/facts.mjs';
 import { isDeepStrictEqual } from 'node:util';
-import { applyRuleFactAction, RULE_FACT_ACTIONS } from '#server/engine/rule-fact-actions.mjs';
+import { applyRuleFactAction, RULE_FACT_ACTIONS, RULE_FACT_PHASES } from '#server/engine/rule-fact-actions.mjs';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
@@ -15,7 +15,7 @@ import { declarationUses, declarationReview } from '#server/engine/rules/shared/
 
 const clone = structuredClone;
 const recordPaths = ['current.records.facts.entries', 'current.records.receipts.ruleFactOperations', 'current.records.decisions.ruleHistory'];
-const phases = ['pregame', 'playing', 'postgame', 'settlement'];
+
 function fields(payload, allowed) {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', 'expectedScope', 'version', ...allowed].includes(key))) fail('登记命令包含无效字段');
 }
@@ -105,7 +105,7 @@ function patch(work) { return { patch: /** @satisfies {DraftRecordPatch} */ (
      'current.records.decisions.ruleHistory': work.current.records.decisions.ruleHistory ?? [] }
 ) }; }
 /** @param {import('../records/room-record-types.js').DraftCommandCallback} mutate */
-function command(type, mutate, authority = ['judge'], allowedPhases = phases) {
+function command(type, mutate, authority = ['judge'], allowedPhases = RULE_FACT_PHASES) {
   return { type, authority, phases: allowedPhases, recordPaths,
     validate(previous, payload, ctx) { mutate(clone(previous), payload, { ...ctx, id: () => 'validation-fact-operation-0001' }); },
     write(previous, payload, ctx) { const work = clone(previous); mutate(work, payload, ctx); return patch(work); } };

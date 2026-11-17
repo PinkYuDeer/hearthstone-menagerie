@@ -1,11 +1,4 @@
 /** Non-record imports are opaque at the staged record type boundary; command bodies are checked in full. */
-declare module '#server/engine/room/authority.mjs' {
-  export function reject(message: string, status?: number): never;
-  export function authenticate(...args: unknown[]);
-  export function authorize(...args: unknown[]): void;
-  export function authorizeIngestEntry(capability: string, type: string): void;
-  export const INGEST_CAPABILITY_COMMANDS: Readonly<Record<string, readonly string[]>>;
-}
 declare module '#server/engine/room/*';
 declare module '#server/engine/rules/*';
 declare module '#server/tournament/*';

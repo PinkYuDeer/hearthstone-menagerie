@@ -70,17 +70,20 @@ function refreshEnabled(room, ctx) {
   return (ctx.options.refreshAnimalEnabled || room.meta?.settings?.automaticReferee) && (!room.meta?.testMode?.demo || ctx.options.demoAnimalRefreshEnabled);
 }
 /** @param {DraftRoom} room */
-function assignFirstRoundDraw(room, payload, ctx) {
-  phase(room, 'lobby', 'draw');
-  if (room.meta?.gameNumber !== 1) fail('仅首局可随机抽签', 409);
+function validateDraw(room, payload, ctx) {
+  phase(room, ...(payload.type === 'begin_ban' ? ['lobby'] : ['lobby', 'draw']));
   requireFullSeats(room);
+  if (room.meta?.gameNumber !== 1) fail('仅首局可随机抽签', 409);
   if (refreshEnabled(room, ctx) && ((room.current.records.draft.refreshes ?? []).length
     || Object.keys(room.current.records.draft.drawConfirmations ?? {}).length)) fail('已有选手刷新或确认动物，不能重新抽签', 409);
   if (declarationUses(room).some(request => request.actorType === 'god' && declarationReview(room, request)?.status !== 'rejected'))
     fail('已有上帝技能申请，不能重新抽签以改变技能主体或动物池', 409);
+  if (allowedAnimals(room, true).length < 8) fail('未禁用的动物不足 8 个，无法抽签', 409);
+}
+/** @param {DraftRoom} room */
+function assignFirstRoundDraw(room, payload, ctx) {
   const numbers = shuffle([1, 2, 3, 4, 5, 6, 7, 8], ctx);
   const available = shuffle(allowedAnimals(room, true), ctx);
-  if (available.length < 8) fail('未禁用的动物不足 8 个，无法抽签', 409);
   room.current.records.draft.bans = {}; room.current.records.draft.banConfirmations = {}; room.current.records.draft.picks = {};
   room.roster.players.forEach((player, index) => { player.number = numbers[index]; room.current.records.draft.picks[player.id] = available[index]; });
   room.current.records.draft.godAnimalKey = null; room.current.records.draft.godChosenAt = null; room.current.records.decisions.godBinding = null;
@@ -92,16 +95,20 @@ function assignFirstRoundDraw(room, payload, ctx) {
   if (typeof ctx.options.assignFirstRoundDraw === 'function') ctx.options.assignFirstRoundDraw(room, ctx);
 }
 /** @param {DraftRoom} room */
+function automaticDrawReason(room, player, ctx) {
+  const remaining = animalRefreshAvailability(room, player.id, { allowDemo: ctx.options.demoAnimalRefreshEnabled }).remaining;
+  const balance = ctx.options.refreshCoinBalance?.(player, room);
+  if (!remaining) return 'refresh_limit';
+  return Number.isSafeInteger(balance) && balance <= 0 ? 'no_coins' : null;
+}
+/** @param {DraftRoom} room */
 function automaticDrawConfirmations(room, ctx) {
   const result = structuredClone(room.current.records.draft.drawConfirmations ?? {});
   if (!refreshEnabled(room, ctx)) return result;
   for (const player of room.roster.players) {
     if (result[player.id]) continue;
-    const remaining = animalRefreshAvailability(room, player.id, { allowDemo: ctx.options.demoAnimalRefreshEnabled }).remaining;
-    const balance = ctx.options.refreshCoinBalance?.(player, room);
-    if (remaining && !(Number.isSafeInteger(balance) && balance <= 0)) continue;
-    result[player.id] = { confirmedAt: new Date(now(ctx)).toISOString(), confirmedBy: 'automatic',
-      automaticReason: remaining ? 'no_coins' : 'refresh_limit' };
+    const automaticReason = automaticDrawReason(room, player, ctx);
+    if (automaticReason) result[player.id] = { confirmedAt: new Date(now(ctx)).toISOString(), confirmedBy: 'automatic', automaticReason };
   }
   return result;
 }
@@ -127,8 +134,6 @@ function command(type, authority, validate, write, advance) {
       return { patch: roomRecordPatch(previous, work) };
     }, ...(advance ? { advance } : {}) };
 }
-/** @param {DraftRoom} room */
-function validateDraw(room) { phase(room, 'lobby', 'draw'); requireFullSeats(room); }
 /** @param {DraftRoom} room */
 function stageDraft(room, payload, ctx) {
   phase(room, 'ban');
@@ -180,7 +185,7 @@ function pick(room, payload, ctx) {
 
 export const DRAFT_COMMANDS = [
   command('draw', ['judge'], validateDraw, assignFirstRoundDraw, () => 'draw'),
-  command('begin_ban', ['judge'], room => { phase(room, 'lobby'); requireFullSeats(room); }, assignFirstRoundDraw, () => 'draw'),
+  command('begin_ban', ['judge'], validateDraw, assignFirstRoundDraw, () => 'draw'),
   command('ban', ['player', 'judge'], room => { phase(room, 'ban'); fail('请依次完成选择动物与禁用，并确认本阶段', 409); }),
   command('stage_draft', ['player', 'judge'], stageDraft, (room, payload, ctx) => {
     const { playerId, animalKey, roles } = stageDraft(room, payload, ctx);
@@ -238,8 +243,9 @@ export const DRAFT_COMMANDS = [
         || !room.roster.players.every(player => room.current.records.draft.picks[player.id])) fail('请先抽签分配序号与角色', 409);
       if (refreshEnabled(room, ctx)) {
         if (room.roster.players.some(player => Date.parse(animalRefreshAvailability(room, player.id, { allowDemo: ctx.options.demoAnimalRefreshEnabled }).opensAt ?? '') > now(ctx))) fail('请等待动物揭晓动画结束再进入赛前准备', 409);
-        const confirmations = automaticDrawConfirmations(room, ctx);
-        if (!room.roster.players.every(player => confirmations[player.id])) fail('请等待所有选手准备就绪，离线选手可由裁判代为确认', 409);
+        if (!room.roster.players.every(player => room.current.records.draft.drawConfirmations[player.id] || automaticDrawReason(room, player, ctx))) {
+          fail('请等待所有选手准备就绪，离线选手可由裁判代为确认', 409);
+        }
       }
       return;
     }

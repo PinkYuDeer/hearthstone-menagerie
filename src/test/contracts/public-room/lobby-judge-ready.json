@@ -1,0 +1,13 @@
+{
+  "display": {
+    "stage": "lobby"
+  },
+  "control": {
+    "next": "draw",
+    "command": {
+      "type": "draw",
+      "payload": {}
+    },
+    "blockers": []
+  }
+}

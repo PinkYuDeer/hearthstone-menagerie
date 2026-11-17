@@ -5,6 +5,7 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { roomScope, canonicalFactKey } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
 
+export const RULE_FACT_PHASES = Object.freeze(['pregame', 'playing', 'postgame', 'settlement']);
 export const RULE_FACT_ACTIONS = Object.freeze(['record_rule_fact', 'revise_rule_fact', 'withdraw_rule_fact']);
 const stable = value => JSON.stringify(canonicalFactKey(value));
 const digest = value => createHash('sha256').update(stable(value)).digest('hex');
@@ -48,7 +49,7 @@ export function applyRuleFactAction(room, payload, context, fail, { now = () => 
     || Object.keys(payload.expectedScope).some(key => !['roomId', 'roomRound', 'attemptId'].includes(key))
     || !sameRuleFactScope(payload.expectedScope, roomScope(room))))
     fail('对局已变化，请在当前局重新填写事实', 409);
-  if (!['pregame', 'playing', 'postgame', 'settlement'].includes(room.meta?.phase)) fail('当前阶段不能登记本局事实', 409);
+  if (!RULE_FACT_PHASES.includes(room.meta?.phase)) fail('当前阶段不能登记本局事实', 409);
   const records = clone(room.current.records.facts.entries ?? []), scope = roomScope(room), at = now();
   let record = payload.type === 'record_rule_fact' ? null : records.find(row => row.id === payload.factId && sameRuleFactScope(row.scope, scope));
   if (payload.type !== 'record_rule_fact' && !record) fail('本局事实不存在', 404);

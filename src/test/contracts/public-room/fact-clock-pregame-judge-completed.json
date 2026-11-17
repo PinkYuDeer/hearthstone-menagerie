@@ -1,0 +1,83 @@
+{
+  "registrations": [
+    {
+      "id": "fact:page-id-23:edit",
+      "kind": "fact-record",
+      "title": "核对：当前实际游戏回合",
+      "status": "completed",
+      "form": {
+        "type": "object",
+        "required": [
+          "key",
+          "value",
+          "note"
+        ],
+        "properties": {
+          "key": {
+            "type": "object",
+            "required": [],
+            "properties": {}
+          },
+          "value": {
+            "type": "object",
+            "required": [
+              "gameRound",
+              "phase"
+            ],
+            "properties": {
+              "gameRound": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "title": "游戏回合"
+              },
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "recruit",
+                  "combat",
+                  "complete"
+                ],
+                "optionLabels": {
+                  "recruit": "招募中",
+                  "combat": "战斗中",
+                  "complete": "已结束"
+                },
+                "title": "实际阶段"
+              }
+            }
+          },
+          "note": {
+            "type": "string",
+            "title": "原因",
+            "maxLength": 500,
+            "minLength": 1
+          }
+        }
+      },
+      "values": {
+        "key": {},
+        "value": {
+          "gameRound": 1,
+          "phase": "recruit"
+        }
+      },
+      "command": {
+        "type": "revise_rule_fact",
+        "payload": {
+          "factId": "page-id-23",
+          "version": 1,
+          "expectedScope": {
+            "roomId": "page-id-1",
+            "roomRound": 1,
+            "attemptId": null
+          }
+        }
+      },
+      "subject": {
+        "factKind": "game.clock"
+      },
+      "blocking": null
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "display": {
+    "stage": "settlement",
+    "scores": [
+      {
+        "participantId": "sample-2",
+        "placement": 1,
+        "base": 9,
+        "skill": 3.5,
+        "adjustment": 0,
+        "penalty": 0,
+        "total": 12.5,
+        "details": [
+          {
+            "label": "蜣螂·酒馆清道夫·等级：终点酒馆等级 3 本",
+            "delta": 1.5
+          },
+          {
+            "label": "蜣螂·酒馆清道夫·投票：3/5 票认定在推粪球",
+            "delta": 2
+          }
+        ],
+        "note": "蜣螂·酒馆清道夫·等级：终点酒馆等级 3 本；蜣螂·酒馆清道夫·投票：3/5 票认定在推粪球"
+      }
+    ]
+  }
+}

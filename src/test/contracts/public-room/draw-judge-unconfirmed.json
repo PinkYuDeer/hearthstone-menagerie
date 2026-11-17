@@ -1,0 +1,28 @@
+{
+  "display": {
+    "stage": "draw",
+    "viewingAs": {
+      "role": "judge",
+      "playerId": null
+    },
+    "participants": [
+      {
+        "id": "sample-2",
+        "seat": 1,
+        "animalKey": "dung-beetle"
+      },
+      {
+        "id": "sample-3",
+        "seat": 2,
+        "animalKey": "dog"
+      }
+    ]
+  },
+  "control": {
+    "next": "pregame",
+    "command": null,
+    "blockers": [
+      "请等待所有选手准备就绪，离线选手可由裁判代为确认"
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "display": {
+    "stage": "draw",
+    "viewingAs": {
+      "role": "player",
+      "playerId": "sample-2"
+    },
+    "participants": [
+      {
+        "id": "sample-2",
+        "seat": 1,
+        "animalKey": "dung-beetle"
+      },
+      {
+        "id": "sample-3",
+        "seat": 2,
+        "animalKey": null
+      }
+    ]
+  },
+  "control": {
+    "next": null,
+    "command": null,
+    "blockers": []
+  }
+}

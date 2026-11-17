@@ -1,0 +1,73 @@
+{
+  "registrations": [
+    {
+      "id": "fact:game.clock",
+      "kind": "fact-record",
+      "title": "当前实际游戏回合",
+      "status": "available",
+      "command": {
+        "type": "record_rule_fact",
+        "payload": {
+          "kind": "game.clock",
+          "expectedScope": {
+            "roomId": "page-id-1",
+            "roomRound": 1,
+            "attemptId": null
+          }
+        }
+      },
+      "subject": {
+        "factKind": "game.clock"
+      },
+      "blocking": null,
+      "form": {
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "object",
+            "required": [],
+            "properties": {}
+          },
+          "value": {
+            "type": "object",
+            "required": [
+              "gameRound",
+              "phase"
+            ],
+            "properties": {
+              "gameRound": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "title": "游戏回合"
+              },
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "recruit",
+                  "combat",
+                  "complete"
+                ],
+                "optionLabels": {
+                  "recruit": "招募中",
+                  "combat": "战斗中",
+                  "complete": "已结束"
+                },
+                "title": "实际阶段"
+              }
+            }
+          },
+          "note": {
+            "type": "string",
+            "title": "说明",
+            "maxLength": 500
+          }
+        }
+      }
+    }
+  ]
+}

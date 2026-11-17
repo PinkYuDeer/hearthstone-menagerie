@@ -2,7 +2,8 @@
 export class RoomError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
-export const reject = (message, status = 400) => { throw new RoomError(message, status); };
+/** @returns {never} */
+export function reject(message, status = 400) { throw new RoomError(message, status); }
 
 /** Server entry points each hold a distinct capability. No uploader-supplied
  * verdict or capability name can grant a room lifecycle/receipt permission.
@@ -21,6 +22,10 @@ export function authenticate(sessions, room, supplied, capability, capabilities)
     if (!name) reject('伴侣自动登记不支持此操作', 403);
     return Object.freeze({ role: 'companion', id: `capability:${name}`, capability: name });
   }
+  return authenticateViewer(sessions, room, supplied);
+}
+
+export function authenticateViewer(sessions, room, supplied) {
   const token = typeof supplied === 'string' ? supplied : supplied?.token;
   if (token == null) return Object.freeze({ role: 'observer', id: 'anonymous' });
   const session = Object.hasOwn(sessions, token) ? sessions[token] : null;
@@ -35,11 +40,19 @@ export function authenticate(sessions, room, supplied, capability, capabilities)
 }
 
 /** Each registered command supplies one row of the authority table. */
-export function authorize(command, actor, payload) {
-  const allowed = command.authority.some(rule => {
+export function mayAuthorize(command, actor, payload) {
+  return command.authority.some(rule => {
     if (typeof rule === 'string') return rule.startsWith('capability:')
       ? actor.role === 'companion' && rule === `capability:${actor.capability}` : actor.role === rule;
     return rule.role === actor.role && (!rule.own || actor.playerId === payload[rule.own]);
   });
-  if (!allowed) reject(command.deniedMessage ?? '没有权限执行此操作', 403);
+}
+
+export function phaseRefusal(command, phase) {
+  if (command.phases && !command.phases.includes(phase)) return `当前阶段不能执行此操作（${phase}）`;
+  return phase === 'finished' && !command.allowFinished ? '已归档的对局不能修改' : null;
+}
+
+export function authorize(command, actor, payload) {
+  if (!mayAuthorize(command, actor, payload)) reject(command.deniedMessage ?? '没有权限执行此操作', 403);
 }

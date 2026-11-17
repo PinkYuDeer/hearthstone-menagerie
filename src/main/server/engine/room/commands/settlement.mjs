@@ -9,7 +9,9 @@ import { coinCapReportSignatureMaterial } from '#server/engine/rules/automatic-c
 import { copyDraftFields } from '#server/engine/room/records/draft.mjs';
 import { reject } from '#server/engine/room/authority.mjs';
 import { emptyCurrent, integer } from '#server/engine/room/commands/room-roster.mjs';
-import { canAdvance, canDraft, hasPostgameObligations } from '#server/engine/rules/kernel/lifecycle.mjs';
+import { canAdvance, canDraft } from '#server/engine/rules/kernel/lifecycle.mjs';
+import { afterArchive, finishTarget, lastLifecycle, requirePostgameAdvance, missingPostgameDeclarations,
+  gateMessages, PhaseBlocked } from './phase-gates.mjs';
 
 const clone = structuredClone;
 const godFields = [];
@@ -34,19 +36,12 @@ function participant(room, id) {
   if (!player) reject('该选手不在本房间');
   return player;
 }
-/** The last committed projection is the only gate input; no fresh derivation. */
-/** @param {DraftRoom} room */
-function lastDerivation(room) {
-  const state = room.current.ruleProjection?.lifecycle;
-  if (!state) reject('请等待当前事实完成投影', 409);
-  return { ...state, obligationState: room.current.obligations ?? {} };
-}
 /** @param {DraftRoom} room */
 function settlementArchive(room) {
   const projection = room.current.ruleProjection, lifecycle = projection?.lifecycle, snapshot = projection?.settlementArchive;
   if (!lifecycle || !snapshot) reject('当前结算投影尚未完成，请等待事实重评', 409);
   const gate = canAdvance(room, { ...lifecycle, obligationState: room.current.obligations ?? {} }, 'settlement', 'committed');
-  if (!gate.ok) reject(gate.blockers[0]?.message ?? '请先补齐当前结算事实', 409);
+  if (!gate.ok) throw new PhaseBlocked(gateMessages(gate, '请先补齐当前结算事实'));
   const players = room.roster.players.map(player => player.id), results = snapshot.results;
   if (lifecycle.settlement?.state !== 'ready' || !Array.isArray(results) || results.length !== 8
     || players.length !== 8 || new Set(results.map(row => row.playerId)).size !== 8
@@ -133,7 +128,7 @@ const confirm = {
     const snapshot = ready(room, payload);
     return { patch: confirmPatch(room, snapshot, roundReferees(room), ctx) };
   },
-  advance(room) { return room.games.length >= (room.meta?.plannedGames ?? Number.NaN) ? 'finished' : 'ban'; },
+  advance(room) { return afterArchive(room.games.length, room.meta.plannedGames); },
 };
 const adjust = {
   type: 'adjust', authority: ['judge'], phases: ['settlement'],
@@ -207,56 +202,28 @@ function transition(room, to, payload, ctx) {
     from: room.meta?.phase, to, action: payload.type, actor: { role: ctx.actor.role, id: ctx.actor.id }, scope: clone(ctx.scope) }] }
 );
 }
-function missingDeclarations(derivation) {
-  return Object.values(derivation.obligationState ?? {}).filter(row => row.state === 'open' && row.kind === 'review'
-    && row.content?.purpose === 'declaration' && row.content.stage === 'post' && row.content.enforced
-    && !row.content.uses.some(use => use.status === 'pending') && row.blocks.includes('postgame->settlement'));
-}
-/** @param {DraftRoom} room */
-function checkSkip(room, derivation, payload) {
-  // The confirmation workflow owns the exact waiver list; other rooms ignore the
-  // field exactly like the lifecycle gate's waiveDeclarations.
-  if (payload.skipPostgamePlayerIds === undefined) return;
-  const expected = [...new Set(missingDeclarations(derivation).map(row => row.content.ownerId))];
-  const values = payload.skipPostgamePlayerIds;
-  if (!Array.isArray(values) || new Set(values).size !== values.length || values.length !== expected.length
-    || values.some(id => !expected.includes(id))) reject('未发动名单已变化，请重新确认', 409);
-}
-function targetOf(derivation, ctx) {
-  return typeof ctx.options.formalSettlementGuard === 'function' || hasPostgameObligations(derivation) ? 'postgame' : 'settlement';
-}
-/** @param {DraftRoom} room */
-function gate(room, derivation, to, payload) {
-  if (to === 'settlement' && room.meta?.phase === 'postgame') checkSkip(room, derivation, payload);
-  const outcome = canAdvance(room, derivation, room.meta?.phase, to, payload);
-  if (!outcome.ok) reject(outcome.blockers[0]?.message ?? '请先完成当前赛后义务', 409);
-  if (derivation.terminal?.state !== 'known') reject('请先登记真实终局回合', 409);
-  if (to === 'settlement' && (derivation.settlement?.state !== 'ready'
-    || !Array.isArray(derivation.settlement.results) || derivation.settlement.results.length !== room.roster.players.length
-    || !derivation.settlement.results.length)) reject('当前结算事实尚未完整，不能进入空结算', 409);
-}
 const settleMatch = {
   type: 'settle_match', authority: ['judge'], phases: ['playing', 'postgame', 'settlement'],
   receipts: true, recordPaths: ['current.records.decisions.phaseTransitions', 'current.records.decisions.declarationWaivers'],
   /** @param {DraftRoom} room */
   validate(room, payload, ctx) {
     exact(payload, ['skipPostgamePlayerIds']);
-    const derivation = lastDerivation(room);
+    const derivation = lastLifecycle(room);
     if (room.meta?.phase === 'settlement') {
       const outcome = canAdvance({ ...room, meta: { ...room.meta, phase: 'postgame' } }, derivation, 'postgame', 'settlement', payload);
       if (!outcome.ok) reject(outcome.blockers[0]?.message ?? '请先补齐当前结算事实', 409);
       if (derivation.terminal?.state !== 'known') reject('请先登记真实终局回合', 409);
       return;
     }
-    gate(room, derivation, room.meta?.phase === 'playing' ? targetOf(derivation, ctx) : 'settlement', payload);
+    requirePostgameAdvance(room, derivation, room.meta?.phase === 'playing' ? finishTarget(derivation, ctx.options) : 'settlement', payload);
   },
   /** @param {DraftRoom} room */
   write(room, payload, ctx) {
     if (room.meta?.phase === 'settlement') return { patch: {} };
-    const derivation = lastDerivation(room), to = room.meta?.phase === 'playing' ? targetOf(derivation, ctx) : 'settlement',
+    const derivation = lastLifecycle(room), to = room.meta?.phase === 'playing' ? finishTarget(derivation, ctx.options) : 'settlement',
       patch = transition(room, to, payload, ctx);
     const waived = room.meta?.phase === 'postgame'
-      && Array.isArray(payload.skipPostgamePlayerIds) ? missingDeclarations(derivation) : [];
+      && Array.isArray(payload.skipPostgamePlayerIds) ? missingPostgameDeclarations(derivation) : [];
     if (waived.length) {
       const waiver = { id: ctx.id(), at: ctx.at, actorRole: 'judge', actorId: ctx.actor.id,
         edge: 'postgame->settlement', playerIds: [...payload.skipPostgamePlayerIds].sort(),
@@ -272,11 +239,11 @@ const settleMatch = {
       // The validated owner list was consumed by authentic waiver receipts; the
       // fresh reconciliation must only check that no new declaration appeared.
       const current = payload.skipPostgamePlayerIds === undefined ? payload : { ...payload, skipPostgamePlayerIds: [] };
-      gate(room, ctx.derivation, 'settlement', current);
+      requirePostgameAdvance(room, ctx.derivation, 'settlement', current);
       return 'settlement';
     }
-    const to = targetOf(ctx.derivation, ctx);
-    gate(room, ctx.derivation, to, payload);
+    const to = finishTarget(ctx.derivation, ctx.options);
+    requirePostgameAdvance(room, ctx.derivation, to, payload);
     return to;
   },
 };

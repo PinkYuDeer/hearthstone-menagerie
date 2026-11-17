@@ -1,0 +1,26 @@
+{
+  "display": {
+    "stage": "draw",
+    "viewingAs": {
+      "role": "observer",
+      "playerId": null
+    },
+    "participants": [
+      {
+        "id": "sample-2",
+        "seat": 1,
+        "animalKey": null
+      },
+      {
+        "id": "sample-3",
+        "seat": 2,
+        "animalKey": null
+      }
+    ]
+  },
+  "control": {
+    "next": null,
+    "command": null,
+    "blockers": []
+  }
+}

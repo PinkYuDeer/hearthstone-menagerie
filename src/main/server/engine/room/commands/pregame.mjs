@@ -10,6 +10,7 @@ import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { approvedCopy, animalForUse } from '#server/engine/rules/kernel/grants.mjs';
+import { lastLifecycle, PhaseBlocked, gateMessages } from './phase-gates.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
@@ -202,7 +203,7 @@ function startGate(room, derivation, payload) {
       || supplied.some(id => !expected.includes(id))) fail('未发动名单已变化，请重新确认', 409);
   }
   const gate = canAdvance(room, derivation, 'pregame', 'playing', payload);
-  if (!gate.ok) fail(gate.blockers[0]?.message ?? '当前仍有未完成的赛前义务', 409);
+  if (!gate.ok) throw new PhaseBlocked(gateMessages(gate, '当前仍有未完成的赛前义务'));
 }
 /** @param {import('../records/room-record-types.js').DraftCommandCallback} validate
  * @param {import('../records/room-record-types.js').DraftCommandCallback<import('../records/room-record-types.js').DraftCommandResult>} write
@@ -322,7 +323,7 @@ export const PREGAME_COMMANDS = [request(false), request(true),
   }),
   command('start_game', ['judge', 'capability:setup'], (room, payload) => {
     exactFields(payload, ['skipPregamePlayerIds']);
-    startGate(room, { obligationState: room.current.obligations }, payload);
+    startGate(room, lastLifecycle(room), payload);
   }, (room, payload, ctx) => {
     if (payload.skipPregamePlayerIds === undefined) return { patch: {} };
     const scope = missingDeclarations(room).map(({ key, digest, generation }) => ({ key, digest, generation, active: true }));

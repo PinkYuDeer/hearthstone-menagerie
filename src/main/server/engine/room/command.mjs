@@ -17,8 +17,10 @@ import { deriveGodBinding } from '#server/engine/rules/adapters/god-binding.mjs'
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 import { allocateObligationGenerations, findCommandOperation } from '#server/engine/room/records/receipts.mjs';
 import { recordedObligations } from '#server/engine/rules/kernel/recorded-obligations.mjs';
-import { authenticate, authorize, reject, INGEST_CAPABILITY_COMMANDS, authorizeIngestEntry } from '#server/engine/room/authority.mjs';
+import { authenticate, authenticateViewer, authorize, mayAuthorize, phaseRefusal, reject,
+  INGEST_CAPABILITY_COMMANDS, authorizeIngestEntry } from '#server/engine/room/authority.mjs';
 import { projectRoom, projectFinishedRoom, assertProjectionPatch, cumulativeTotals } from '#server/engine/room/projection.mjs';
+import { roomPage } from '#server/engine/room/page/room-page.mjs';
 import { publicRoom } from '#server/engine/room/public-room.mjs';
 import { ROOM_COMMANDS } from '#server/engine/room/commands/rooms.mjs';
 import { DRAFT_COMMANDS } from '#server/engine/room/commands/draft.mjs';
@@ -353,9 +355,10 @@ function patchRecords(work, patch, command, options) {
 /** @param {DraftRoom} work
  * @param {DraftRoom} previous
  * @param {CommandReceiptInput[] | undefined} receipts
- * @param {{id: string, role: 'judge'|'player'|'companion'|'system'}} actor */
+ * @param {{id: string, role: 'judge'|'player'|'companion'|'system'|'observer'}} actor */
 function appendReceipts(work, previous, receipts, actor, command, ctx) {
   if (!receipts?.length) return;
+  if (actor.role === 'observer') reject('观战者不能登记回执', 403);
   if (!command.receipts) throw new TypeError('Command cannot write obligation receipts');
   let state = recordedObligations(previous.current.records.receipts.obligations, scopeOf(previous));
   if (!isDeepStrictEqual(scopeOf(work), scopeOf(previous)))
@@ -517,11 +520,22 @@ function readRoom(engine, roomId, supplied = null, privateView = false) {
   const rt = runtime(engine), room = lookup(rt.state.rooms, roomId); if (!room) reject('房间不存在', 404);
   if (privateView) return observationRoom(rt, copy(room));
   const observed = observationRoom(rt, room);
-  const actor = authenticate(rt.state.sessions, room, supplied, null, rt.capabilities);
+  const actor = authenticateViewer(rt.state.sessions, room, supplied);
   // Stored rooms are only ever replaced, never edited in place (every write path
   // copies first), so the record itself is frozen and projected without a copy.
   // The projection's single clone is the caller's own mutable output.
   return sync(rt.publicRoom(readonly(observed), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null }));
+}
+/** Only the authenticated actor reaches the page builder, never the token or the session table. */
+export function queryRoomPage(engine, roomId, token = null) {
+  const rt = runtime(engine), room = queryStoredRoom(engine, roomId);
+  const actor = authenticateViewer(rt.state.sessions, room, token);
+  const lookupCommand = type => rt.commands.get(type);
+  const offer = (type, payload = {}) => {
+    const command = lookupCommand(type);
+    return !!command && mayAuthorize(command, actor, payload) && phaseRefusal(command, room.meta.phase) === null;
+  };
+  return roomPage(readonly(observationRoom(rt, room)), actor, offer, rt.options, lookupCommand);
 }
 export function querySession(engine, token) {
   const session = lookup(runtime(engine).state.sessions, token); if (!session) reject('请先选择身份登录', 403); return copy(session);
@@ -589,8 +603,8 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
     return prior ? copy(prior.result) : sync(rt.publicRoom(readonly(observationRoom(rt, before)), viewer));
   }
   revision(before, payload);
-  if (command.phases && !command.phases.includes(before.meta?.phase)) reject(`当前阶段不能执行此操作（${before.meta?.phase}）`, 409);
-  if (before.meta?.phase === 'finished' && !command.allowFinished) reject('已归档的对局不能修改', 409);
+  const refusal = phaseRefusal(command, before.meta?.phase);
+  if (refusal) reject(refusal, 409);
   const previous = readonly(observationRoom(rt, before)), work = copyRoom(before), frozenPayload = readonly(copy(payload));
   const at = rt.now(), ctx = Object.freeze({ actor, at, id: rt.id, token: rt.token, randomInt: rt.randomInt,
     observationSources: rt.observationTransaction,
